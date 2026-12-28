@@ -399,6 +399,11 @@ export function bindMaterialPublication(
     if (source.kind !== 'file' || !isSubtitleType(mediaType)) return invalid('transcriptOf')
     const target = transcripts.validateTarget(entries, id)
     if ('kind' in target) return target
+    const invalidCue = prepared.extraction.fragments.some(
+      ({ locator, recognised, checkOriginal }) =>
+        locator.kind !== 'time' || recognised || checkOriginal,
+    )
+    if (invalidCue) return invalid('transcriptOf')
   }
 
   /**
@@ -462,6 +467,8 @@ export function bindMaterialPublication(
       return invalid('source')
     const proof = await sourceProof(prepared, signal)
     const prior = repeat(captured.entries, prepared.source, proof, matchesReceived)
+    if (prior && transcriptOf !== undefined && !transcripts.subtitleResult(prior))
+      return invalid('transcriptOf')
     const initial = prior
       ? {
           publish: (metadata: NewMetadata) =>
@@ -469,6 +476,26 @@ export function bindMaterialPublication(
         }
       : await stageFirst(courseId, prepared, content, proof, signal)
     if (!('publish' in initial)) return initial
+    return withTranscript(courseId, initial, prior, transcriptOf, signal)
+  }
+
+  /**
+   * Never start a video effect before the ordinary subtitle publication acknowledges.
+   * @param courseId The already-held write scope.
+   * @param initial Ordinary publication, including same-course repeat handling.
+   * @param initial.publish Await the original deciding write before extending the operation.
+   * @param prior Existing material when the source was a repeat.
+   * @param transcriptOf The validated same-course video, if requested.
+   * @param signal The admitting scope's lifetime.
+   * @returns The ordered continuation; a wholly unread file remains standalone.
+   */
+  function withTranscript(
+    courseId: string,
+    initial: { publish(metadata: NewMetadata): ReturnType<typeof commitFirst> },
+    prior: MaterialEntry | undefined,
+    transcriptOf: string | undefined,
+    signal: AbortSignal,
+  ) {
     const reactivated =
       prior?.material.storedState === 'excluded' && prior.material.transcriptOf !== null
     if (transcriptOf === undefined && !reactivated) return initial

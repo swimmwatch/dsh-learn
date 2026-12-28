@@ -42,11 +42,13 @@ function time(start: number, end: number): Extract<SourceLocator, { kind: 'time'
 
 function remainingGap(gap: Gap, through: number, duration: number | null): Gap[] {
   if (gap.reason !== 'speech-not-analysed') return [gap]
-  const place =
-    gap.locator.kind === 'time' ? gap.locator : duration === null ? null : time(0, duration)
-  if (!place || place.start >= through) return [gap]
-  if (place.end <= through) return []
-  return [{ ...gap, locator: time(through, place.end) }]
+  const { locator } = gap
+  const place = locator.kind === 'time' ? locator : undefined
+  const known =
+    place ?? (locator.kind === 'unknown' && duration !== null ? time(0, duration) : undefined)
+  if (!known || known.start >= through) return [gap]
+  if (known.end <= through) return []
+  return [{ ...gap, locator: time(through, known.end) }]
 }
 
 function addSpeech(

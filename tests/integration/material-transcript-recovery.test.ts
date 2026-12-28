@@ -18,6 +18,7 @@ import { bindMaterialListSnapshot } from '../../packages/learn/src/host/material
 import { bindMaterialPublication } from '../../packages/learn/src/host/materials/storage/material-publication.ts'
 import { bindMaterialUpdate } from '../../packages/learn/src/host/materials/storage/material-update.ts'
 import { bindSourceSnapshot } from '../../packages/learn/src/host/materials/storage/source-snapshot.ts'
+import { createCourseFileRepository } from '../../packages/learn/src/host/reading/index.ts'
 import { CourseWriteQueue } from '../../packages/learn/src/host/storage/course-write-queue.ts'
 import { createGenerationFence } from '../../packages/learn/src/host/storage/generation-fence.ts'
 import {
@@ -27,6 +28,7 @@ import {
 import { captureDirectory } from '../../packages/learn/src/host/storage/owned-directory-chain.ts'
 import { profileKey } from '../../packages/learn/src/host/storage/record-formats.ts'
 import { createRecordWriter } from '../../packages/learn/src/host/storage/record-writer.ts'
+import { stageCourseFile } from '../../packages/learn/src/host/storage/stage-course-file.ts'
 import { prepareStartupRecovery } from '../../packages/learn/src/host/storage/startup-recovery.ts'
 import { readStoreGeneration } from '../../packages/learn/src/host/storage/store-state.ts'
 import { courseId, initializeProfile, stepId } from '../fixtures/storage/course-crash-profile.ts'
@@ -58,7 +60,7 @@ const videoPreparation =
         fragments: [],
         gaps: [
           { locator: at(0, 3), reason: 'speech-not-analysed', remedy: null },
-          { locator: at(3, 10), reason: 'speech-not-analysed', remedy: null },
+          { locator: at(2, 10), reason: 'speech-not-analysed', remedy: null },
           { locator: at(0, 3), reason: 'image-not-analysed', remedy: null },
         ],
       },
@@ -75,6 +77,20 @@ const subtitle: PrepareMaterial = (stage) =>
     },
     mediaType: 'application/x-subrip',
     extraction: readSubtitleCues(captions, 'srt'),
+  })
+
+const vtt = Buffer.from('WEBVTT\n\n00:01.000 --> 00:03.000\nSupplied words.\n')
+const webvtt: PrepareMaterial = (stage) =>
+  stage({
+    source: {
+      kind: 'file',
+      address: 'captions.vtt',
+      sourceLocation: 'captions.vtt',
+      mediaType: null,
+      open: () => Readable.from([vtt]),
+    },
+    mediaType: 'text/vtt',
+    extraction: readSubtitleCues(vtt, 'webvtt'),
   })
 const request = {
   kind: 'add',
@@ -136,7 +152,7 @@ test('add publishes readable subtitle cues then links an immutable video result 
   onTestFinished,
 }) => {
   const root = await profile(onTestFinished)
-  await withOpening(root, async ({ publication, facts }) => {
+  await withOpening(root, async ({ publication, facts, store }) => {
     const video = await add(publication, videoPreparation('one.mp4'))
     const linked = await add(publication, subtitle, video.materialId)
     expect(linked.transcriptOf).toEqual({ materialId: video.materialId, materialVersion: 1 })
@@ -156,6 +172,14 @@ test('add publishes readable subtitle cues then links an immutable video result 
     expect(await read(linked.materialId, 1)).toEqual(cues)
     expect(await read(video.materialId, 2)).toEqual(cues)
     expect(await read(video.materialId, 1)).toEqual({ kind: 'readable', value: [] })
+    expect(
+      store.table('processing_results').get(`${courseId}/${video.materialId}/1/2`),
+    ).toMatchObject({
+      data: {
+        operationId: null,
+        manifest: { transcriptFrom: { materialId: linked.materialId, materialVersion: 1 } },
+      },
+    })
     expect(view(publication, video.materialId)).toMatchObject({
       currentVersion: 1,
       gaps: [
@@ -296,7 +320,7 @@ test('exclusion decides first, startup restores speech gaps, and returning does 
       injected.mockRestore()
     }
   })
-  await withOpening(root, async ({ publication, facts, updates, queue }) => {
+  await withOpening(root, async ({ publication, store, updates, queue }) => {
     await publication.transcripts.recover(queue.signal)
     expect(view(publication, captionsId)).toMatchObject({
       state: 'excluded',
@@ -304,15 +328,38 @@ test('exclusion decides first, startup restores speech gaps, and returning does 
     })
     expect(view(publication, video).gaps).toMatchObject([
       { reason: 'speech-not-analysed', locator: { start: 0, end: 3 } },
-      { reason: 'speech-not-analysed', locator: { start: 3, end: 10 } },
+      { reason: 'speech-not-analysed', locator: { start: 2, end: 10 } },
       { reason: 'image-not-analysed', locator: { start: 0, end: 3 } },
     ])
-    const request = { kind: 'update', courseId, materialId: captionsId, excluded: false } as const
-    expect(await updateMaterial(updates, request)).toMatchObject({
-      kind: 'acknowledged',
-      value: { state: 'candidate' },
-    })
-    expect(await updateMaterial(updates, { ...request, transcriptOf: video })).toMatchObject({
+    const lostReturn = vi.spyOn(store.table('processing_results'), 'put').mockRejectedValueOnce(
+      Object.assign(new Error('Synthetic loss before the return result reaches SQLite'), {
+        code: 'unknown-state',
+      }),
+    )
+    try {
+      expect(
+        await updateMaterial(updates, {
+          kind: 'update',
+          courseId,
+          materialId: captionsId,
+          excluded: false,
+        }),
+      ).toEqual({ kind: 'TOOL_OUTCOME_UNKNOWN' })
+    } finally {
+      lostReturn.mockRestore()
+    }
+  })
+  await withOpening(root, async ({ publication, facts, updates, queue }) => {
+    await publication.transcripts.recover(queue.signal)
+    expect(
+      await updateMaterial(updates, {
+        kind: 'update',
+        courseId,
+        materialId: captionsId,
+        excluded: false,
+        transcriptOf: video,
+      }),
+    ).toMatchObject({
       kind: 'acknowledged',
       value: { state: 'candidate' },
     })
@@ -366,6 +413,100 @@ test('a foreign target or non-video target cannot publish add or update metadata
     expect(view(publication, source.materialId)).toMatchObject({
       title: 'captions.srt',
       transcriptOf: null,
+    })
+  })
+})
+
+/**
+ * Seed an already completed recognition result through the existing owned placement seam.
+ * @param opening The synthetic native opening.
+ * @param opening.store The native domain containing the fixture course.
+ * @param opening.writer The guarded writer for its private file metadata.
+ * @param opening.directory The matching managed directory.
+ * @param materialId The fixture video.
+ */
+async function seedRecognition(
+  { store, writer, directory }: ReturnType<typeof opening>,
+  materialId: string,
+) {
+  const place = { kind: 'time', label: '0–3 с', start: 0, end: 3 }
+  const content = {
+    fragments: [
+      {
+        locator: place,
+        fragmentKind: 'verbatim',
+        processingKind: 'speech',
+        recognised: true,
+        checkOriginal: false,
+        text: 'Originally recognized words.',
+        imageFileId: null,
+        area: null,
+      },
+    ],
+    frames: [],
+  }
+  const staged = await stageCourseFile(
+    directory,
+    courseId,
+    Readable.from([Buffer.from(JSON.stringify(content))]),
+    {
+      role: 'material-result',
+      audience: 'server',
+      fileName: 'result.json',
+      mediaType: 'application/json',
+    },
+  )
+  assert(await createCourseFileRepository(directory, writer, 'material').confirm(staged.file))
+  await store.table('processing_results').put(`${courseId}/${materialId}/1/2`, {
+    v: 1,
+    owner: courseId,
+    data: {
+      courseId,
+      materialId,
+      materialVersion: 1,
+      resultNumber: 2,
+      operationId: stepId,
+      contentFileId: staged.file.fileId,
+      text: null,
+      imageFileIds: [],
+      gaps: [],
+      includedPartCount: 1,
+      manifest: { processors: [], settings: '', coveredParts: [place], transcriptFrom: null },
+      createdAt: '2026-01-02T03:04:05.000Z',
+    },
+  })
+  staged.retire()
+}
+
+test('excluding WebVTT restores recognized speech while older video and subtitle pins stay readable', async ({
+  onTestFinished,
+}) => {
+  const root = await profile(onTestFinished)
+  await withOpening(root, async (opening) => {
+    const { publication, updates, facts } = opening
+    const video = await add(publication, videoPreparation('one.mp4'))
+    await seedRecognition(opening, video.materialId)
+    const subtitle = await add(publication, webvtt, video.materialId)
+    const update = await updateMaterial(updates, {
+      kind: 'update',
+      courseId,
+      materialId: subtitle.materialId,
+      excluded: true,
+    })
+    expect(update).toMatchObject({ kind: 'acknowledged', value: { state: 'excluded' } })
+    const read = (resultNumber: number) =>
+      facts.readFragments(
+        { courseId, changeNumber: 0 },
+        { materialId: video.materialId, materialVersion: 1, resultNumber },
+      )
+    expect(await read(2)).toMatchObject({
+      kind: 'readable',
+      value: [{ text: 'Originally recognized words.' }],
+    })
+    expect(await read(3)).toMatchObject({ kind: 'readable', value: [{ text: 'Supplied words.' }] })
+    expect(await read(4)).toMatchObject({
+      kind: 'readable',
+      value: [{ text: 'Originally recognized words.' }],
     })
   })
 })

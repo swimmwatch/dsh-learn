@@ -80,6 +80,7 @@ function pendingHead(entries: readonly MaterialEntry[], material: MaterialEntry[
   const heads = transcriptHeads(entries, materialId)
   const later = heads.filter(({ result }) => {
     if (samePin(pinOf(result), transcriptOf)) return false
+    if (transcriptOf && !bound) throw transcriptUnavailable()
     if (bound?.createdAt === result.createdAt) throw transcriptUnavailable()
     return !bound || Date.parse(result.createdAt) > Date.parse(bound.createdAt)
   })
@@ -152,6 +153,7 @@ export function bindMaterialTranscripts(
     if (!video) return
     const latest = latestMaterialResult(video.entry, video.version)
     if (latest?.manifest.transcriptFrom?.materialId !== subtitleId) return
+    if (!results.copiedAs(video.version, videoType)) throw transcriptUnavailable()
     checkAck(await results.append(video, entries, signal), signal)
   }
 
@@ -254,6 +256,13 @@ export function bindMaterialTranscripts(
     return transcriptOf
   }
 
+  /**
+   * Resume returning an excluded file without replacing a different subtitle's later result.
+   * @param entries Confirmed same-course material records.
+   * @param entry The participating subtitle.
+   * @param active Its already confirmed exact target version.
+   * @param signal The locked pre-ready opening's lifetime.
+   */
   async function recoverReturn(
     entries: readonly MaterialEntry[],
     entry: MaterialEntry,
@@ -263,6 +272,12 @@ export function bindMaterialTranscripts(
     const video = exactVersion(entries, active)
     const head = liveHead(video)
     if (!video || head?.manifest.transcriptFrom !== null) return
+    const previousLink = video.entry.results.find(
+      ({ materialVersion, manifest }) =>
+        materialVersion === active.materialVersion && manifest.transcriptFrom !== null,
+    )?.manifest.transcriptFrom
+    if (previousLink && previousLink.materialId !== entry.material.materialId) return
+    if (!results.copiedAs(video.version, videoType)) throw transcriptUnavailable()
     const subtitle = subtitleResult(entry)
     if (!subtitle?.includedPartCount) return
     checkAck(await results.append(video, entries, signal, subtitle), signal)
@@ -279,8 +294,13 @@ export function bindMaterialTranscripts(
     for (const head of heads) {
       const source = pinnedSubtitle(entry, head.result)
       const pin = pinOf(head.version)
-      if (source && samePin(active, pin)) await firstRead(head, signal)
-      else await restore(entries, pin, entry.material.materialId, signal)
+      if (!source || !samePin(active, pin)) {
+        await restore(entries, pin, entry.material.materialId, signal)
+      } else if (head.entry.material.firstReadVersion === null) {
+        if (!results.copiedAs(head.version, videoType)) throw transcriptUnavailable()
+        await results.contentOf(head.result, signal)
+        await firstRead(head, signal)
+      }
     }
   }
 
@@ -344,5 +364,5 @@ export function bindMaterialTranscripts(
     }
   }
 
-  return { change, requireSettled, validateTarget, recover }
+  return { change, requireSettled, validateTarget, subtitleResult, recover }
 }
