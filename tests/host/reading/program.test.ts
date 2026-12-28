@@ -1,13 +1,18 @@
 import { expect, test, vi } from 'vitest'
 
-import { createProgramService } from '../../../packages/learn/src/host/reading/service/program.ts'
+import {
+  createProgramService,
+  type ProgramRead,
+} from '../../../packages/learn/src/host/reading/service/program.ts'
+
+type ReadProgram = (courseId: string, signal?: AbortSignal) => Promise<ProgramRead>
 
 const courseId = '93e371c6-5518-4d58-bf62-3b3667e2a41f'
 const request = { courseId }
 
 // Failure changes reading/service/program.ts: retain the plan and an installed course's names.
 test('projects the ordered plan and only published lessons while awaiting diagnosis', async () => {
-  const read = vi.fn<Parameters<typeof createProgramService>[0]>().mockResolvedValue({
+  const read = vi.fn<ReadProgram>().mockResolvedValue({
     kind: 'snapshot',
     course: {
       courseId,
@@ -119,7 +124,7 @@ test('projects the ordered plan and only published lessons while awaiting diagno
 
 // Failure changes reading/service/program.ts: a malformed identifier never reaches the store.
 test('refuses a noncanonical course ID before reading', async () => {
-  const read = vi.fn<Parameters<typeof createProgramService>[0]>()
+  const read = vi.fn<ReadProgram>()
   await expect(
     createProgramService(read).getProgram({ courseId: 'not-an-id' }),
   ).resolves.toStrictEqual({
@@ -133,7 +138,7 @@ test('refuses a noncanonical course ID before reading', async () => {
 test('does not admit an aborted request or return an abandoned snapshot result', async () => {
   const abort = new AbortController()
   const reason = new Error('test cancellation')
-  const read = vi.fn<Parameters<typeof createProgramService>[0]>().mockImplementation(() => {
+  const read = vi.fn<ReadProgram>().mockImplementation(() => {
     abort.abort(reason)
     return Promise.resolve({ kind: 'storage-unavailable', reason: 'not-open' })
   })
@@ -148,9 +153,9 @@ test('does not admit an aborted request or return an abandoned snapshot result',
   })
 })
 
-// Failure changes reading/service/program.ts: material steps count for progress, never points.
+// Failure changes program.ts for view mapping or program-progress.ts for weighted arithmetic.
 test('uses stable moved step IDs and rounds weighted progress only after summing', async () => {
-  const read = vi.fn<Parameters<typeof createProgramService>[0]>().mockResolvedValue({
+  const read = vi.fn<ReadProgram>().mockResolvedValue({
     kind: 'snapshot',
     course: {
       courseId,
@@ -298,6 +303,215 @@ test('uses stable moved step IDs and rounds weighted progress only after summing
           ],
         },
       ],
+    },
+  })
+})
+
+type Snapshot = Extract<ProgramRead, { kind: 'snapshot' }>
+type ModuleFact = Snapshot['course']['modules'][number]
+type LessonFact = NonNullable<ModuleFact['lessons']>[number]
+
+function readProgram(modules: readonly ModuleFact[], passThreshold = 0) {
+  const snapshot: Snapshot = {
+    kind: 'snapshot',
+    course: {
+      courseId,
+      title: 'Geometry',
+      awaitingDiagnostic: false,
+      passThreshold,
+      changeNumber: 8,
+      modules,
+    },
+  }
+  return createProgramService(() => Promise.resolve(snapshot)).getProgram(request)
+}
+
+function textLesson(lessonId: string, markers: readonly boolean[]): LessonFact {
+  return {
+    lessonId,
+    title: lessonId,
+    steps: markers.map((completed, index) => ({
+      stepId: `${lessonId}-${String(index + 1)}`,
+      kind: 'text',
+      exerciseType: null,
+      completed,
+      score: 0,
+      maxPoints: 0,
+    })),
+  }
+}
+
+function prepared(moduleId: string, weightPercent: number, ...lessons: LessonFact[]): ModuleFact {
+  return { moduleId, title: moduleId, weightPercent, maxPoints: 0, lessons }
+}
+
+// Failure changes reading/model/program-progress.ts: a step counts equally regardless of lesson size.
+test('counts three of six steps across uneven lessons as 50 percent', async () => {
+  const module = prepared(
+    'triangles',
+    100,
+    textLesson('sides', [true]),
+    textLesson('angles', [true, false, false, true, false]),
+  )
+
+  await expect(readProgram([module])).resolves.toMatchObject({
+    kind: 'program',
+    program: {
+      modules: [
+        {
+          progressPercent: 50,
+          completed: false,
+          lessons: [
+            { completedSteps: 1, totalSteps: 1, completed: true },
+            { completedSteps: 2, totalSteps: 5, completed: false },
+          ],
+        },
+      ],
+    },
+  })
+})
+
+// Completion failures belong to program-progress.ts; score and marker mapping belong to program.ts.
+test('counts zero-point success but not positive partial points as completion', async () => {
+  const practice = [
+    { stepId: 'worked', completed: true, score: 7, maxPoints: 7 },
+    { stepId: 'partial', completed: false, score: 3, maxPoints: 5 },
+  ]
+  const readWithZeroPointMarker = (completed: boolean) => {
+    const facts = [...practice, { stepId: 'unscored', completed, score: 0, maxPoints: 0 }]
+    const exercises = facts.map<LessonFact['steps'][number]>((fact) => ({
+      ...fact,
+      kind: 'exercise',
+      exerciseType: 'single-choice',
+    }))
+    const lesson: LessonFact = {
+      lessonId: 'proofs',
+      title: 'Proofs',
+      steps: [...textLesson('intro', [true]).steps, ...exercises],
+    }
+    return readProgram([{ ...prepared('triangles', 100, lesson), maxPoints: 12 }], 10)
+  }
+
+  await expect(readWithZeroPointMarker(false)).resolves.toMatchObject({
+    kind: 'program',
+    program: {
+      metrics: { progressPercent: 50, score: 10, passed: true },
+      modules: [
+        {
+          progressPercent: 50,
+          score: 10,
+          lessons: [{ completedSteps: 2, totalSteps: 4, completed: false, score: 10 }],
+        },
+      ],
+    },
+  })
+  await expect(readWithZeroPointMarker(true)).resolves.toMatchObject({
+    kind: 'program',
+    program: {
+      metrics: { progressPercent: 75, score: 10, passed: true },
+      modules: [
+        {
+          progressPercent: 75,
+          score: 10,
+          lessons: [
+            {
+              completedSteps: 3,
+              totalSteps: 4,
+              completed: false,
+              score: 10,
+              steps: [
+                { completed: true },
+                { stepId: 'worked', completed: true },
+                { stepId: 'partial', completed: false },
+                { stepId: 'unscored', completed: true },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  })
+})
+
+// Failure changes reading/model/program-progress.ts: add both fractional shares before flooring.
+test('displays 33 percent for two of six completed steps in each equally weighted module', async () => {
+  const proofs = textLesson('proofs', [false, true, false, false, true, false])
+  const radius = textLesson('radius', [true, false, false, true, false, false])
+  const modules = [prepared('triangles', 50, proofs), prepared('circles', 50, radius)]
+  await expect(readProgram(modules)).resolves.toMatchObject({
+    kind: 'program',
+    program: {
+      metrics: { progressPercent: 33 },
+      modules: [
+        {
+          progressPercent: 33,
+          completed: false,
+          lessons: [{ completedSteps: 2, totalSteps: 6, completed: false }],
+        },
+        {
+          progressPercent: 33,
+          completed: false,
+          lessons: [{ completedSteps: 2, totalSteps: 6, completed: false }],
+        },
+      ],
+    },
+  })
+})
+
+// Weighted progress belongs to program-progress.ts; retained plan metadata belongs to program.ts.
+test('reports 45 percent without redistributing the unprepared module weight', async () => {
+  const sides = textLesson('sides', [true, true, true, true, true])
+  const radius = textLesson('radius', [true, false, true, false, true, false])
+  const modules = [
+    prepared('triangles', 20, sides),
+    prepared('circles', 50, radius),
+    { moduleId: 'lines', title: 'Lines', weightPercent: 30, maxPoints: 7, lessons: null },
+  ]
+  await expect(readProgram(modules)).resolves.toMatchObject({
+    kind: 'program',
+    program: {
+      metrics: { progressPercent: 45, maxScore: 7, preparedMaxScore: 0 },
+      modules: [
+        { progressPercent: 100, lessons: [{ completedSteps: 5, totalSteps: 5, completed: true }] },
+        { progressPercent: 50, lessons: [{ completedSteps: 3, totalSteps: 6, completed: false }] },
+        {
+          readiness: 'not-prepared',
+          weightPercent: 30,
+          maxPoints: 7,
+          progressPercent: 0,
+          completed: false,
+          lessons: [],
+        },
+      ],
+    },
+  })
+})
+
+// Failure changes reading/model/program-progress.ts: one remaining step keeps progress below 100%.
+test('displays 99 percent when one of 400 steps remains incomplete', async () => {
+  const completed = Array.from({ length: 399 }, () => true)
+  const lesson = textLesson('proofs', [...completed, false])
+  await expect(readProgram([prepared('triangles', 100, lesson)])).resolves.toMatchObject({
+    kind: 'program',
+    program: {
+      metrics: { progressPercent: 99 },
+      modules: [{ progressPercent: 99, completed: false }],
+    },
+  })
+})
+
+// Failure changes reading/model/program-progress.ts: exact progress avoids floating-point loss.
+test('displays 100 percent for complete modules weighted 84, 8 and 8', async () => {
+  const modules = [
+    prepared('triangles', 84, textLesson('sides', [true])),
+    prepared('circles', 8, textLesson('radius', [true])),
+    prepared('lines', 8, textLesson('segments', [true])),
+  ]
+  await expect(readProgram(modules)).resolves.toMatchObject({
+    kind: 'program',
+    program: {
+      metrics: { progressPercent: 100 },
+      modules: [{ completed: true }, { completed: true }, { completed: true }],
     },
   })
 })
