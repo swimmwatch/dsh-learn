@@ -239,3 +239,9 @@ The search belongs to Task 47, scans, tables and formulas to 49, recordings to 5
   agents, with the correction agent reused for one focused fix. Reviewer
   `openai-codex/gpt-6.2-sol` (`xhigh`): 2 distinct agents, reused for targeted rechecks.
   Final checked code is `ce811d6b`; group 2 has not started.
+
+- 2026-12-28 — Reserved disposable stand port 43188 for DSL-48 after checking live
+  listeners and active Task reservations. Keep the reservation until this Task ends.
+  Group 2 changed plugin dependencies, so the existing disposable activation gate
+  applies to integrated code `610eb06c`; no browser, live model or lasting update.
+  Ordinary `openai-codex/gpt-6.2-sol` (`high`) confirmed by Dot.
