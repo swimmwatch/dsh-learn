@@ -2,13 +2,13 @@ import { setImmediate } from 'node:timers/promises'
 
 import { CourseWriteQueue } from '../packages/learn/src/host/storage/course-write-queue.ts'
 
-const lifecyclesPerBatch = 128
-const measuredBatches = 5
+const LIFECYCLES_PER_BATCH = 128
+const MEASURED_BATCHES = 5
 const usage = `Usage: node --expose-gc scripts/test-memory.ts
        node scripts/test-memory.ts --help
 
 Run CourseWriteQueue.within/trackRead/dispose with synthetic promises in one Node process.
-One warm-up batch and ${String(measuredBatches)} measured batches, each with ${String(lifecyclesPerBatch)} queue lifecycles.
+One warm-up batch and ${String(MEASURED_BATCHES)} measured batches, each with ${String(LIFECYCLES_PER_BATCH)} queue lifecycles.
 Sample after cleanup, one event-loop turn, and one explicit synchronous GC request.
 Heap used, external memory, and resident set size (RSS) are reported separately in bytes.
 GC, normal allocations, caches, and RSS changes alone do not establish owned retention.`
@@ -41,8 +41,8 @@ async function measure(collect: () => void) {
   console.log(
     '\npost-cleanup point, heapUsed bytes, external bytes, rss bytes, write drains, read drains',
   )
-  for (let batch = 0; batch <= measuredBatches; batch += 1) {
-    for (let index = 0; index < lifecyclesPerBatch; index += 2) {
+  for (let batch = 0; batch <= MEASURED_BATCHES; batch += 1) {
+    for (let index = 0; index < LIFECYCLES_PER_BATCH; index += 2) {
       await runLifecycle('write')
       await runLifecycle('read')
     }
@@ -50,7 +50,7 @@ async function measure(collect: () => void) {
     collect()
     const { heapUsed, external, rss } = process.memoryUsage()
     const point = batch === 0 ? 'warm-up baseline' : `batch ${String(batch)}`
-    const drainsPerKind = lifecyclesPerBatch / 2
+    const drainsPerKind = LIFECYCLES_PER_BATCH / 2
     console.log([point, heapUsed, external, rss, drainsPerKind, drainsPerKind].join(', '))
   }
 }
