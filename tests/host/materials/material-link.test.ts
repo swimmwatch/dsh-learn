@@ -1,0 +1,397 @@
+import { once } from 'node:events'
+import { createServer, type RequestListener } from 'node:http'
+import { createConnection } from 'node:net'
+import { gzipSync } from 'node:zlib'
+
+import { describe, expect, it, vi } from 'vitest'
+
+import {
+  acquireMaterialLink,
+  type MaterialLinkTransport,
+} from '../../../packages/learn/src/host/materials/service/acquire-material-link.ts'
+import {
+  acquireCheckedMaterialLink,
+  createMaterialLinkTransport,
+} from '../../../packages/learn/src/host/materials/tools/material-link-transport.ts'
+
+const unusedConnection = () => Promise.reject(new Error('Unexpected connection'))
+const FIXTURE_HOST = '127.0.0.1'
+const CHECKED_IP = '192.0.2.10'
+const HTML_BYTES = 4 * 1024 * 1024
+const FILE_BYTES = 32 * 1024 * 1024
+const FOUND = 302
+const TEMPORARY_REDIRECT = 307
+const UNAUTHORIZED = 401
+const FORBIDDEN = 403
+const NOT_FOUND = 404
+const SUCCESS = 200
+const PARTIAL_CONTENT = 206
+
+/**
+ * Use real HTTP framing on a loopback server without admitting loopback in production.
+ * @param handler The fixture response handler.
+ * @param run Test actions to perform while the fixture is listening.
+ */
+async function withLinkFixture(
+  handler: RequestListener,
+  run: (origin: string, transport: MaterialLinkTransport) => Promise<void>,
+) {
+  const server = createServer(handler).listen(0, FIXTURE_HOST)
+  try {
+    await once(server, 'listening')
+    const bound = server.address()
+    if (!bound || typeof bound === 'string') throw new Error('Expected an owned fixture port')
+    const transport = createMaterialLinkTransport(
+      () => Promise.resolve(['::ffff:c000:20a']),
+      async (address, port) => {
+        expect([address, port]).toEqual(['192.0.2.10', bound.port])
+        const socket = createConnection({ host: FIXTURE_HOST, port: bound.port })
+        await once(socket, 'connect')
+        // Only this fixture substitutes the peer fact; the real adapter still verifies the fact.
+        Object.defineProperty(socket, 'remoteAddress', { value: CHECKED_IP })
+        return socket
+      },
+    )
+    await run(`http://materials.test:${String(bound.port)}`, transport)
+  } finally {
+    server.close()
+    server.closeAllConnections()
+  }
+}
+
+async function collectCopy(bytes: AsyncIterable<Uint8Array>): Promise<Buffer> {
+  const chunks: Uint8Array[] = []
+  for await (const chunk of bytes) chunks.push(chunk)
+  return Buffer.concat(chunks)
+}
+
+describe('supplied material link acquisition', () => {
+  it.each([
+    ['ftp://materials.test/file', 'scheme-not-allowed'],
+    ['https://learner@materials.test/', 'address-not-allowed'],
+    ['http://localhost./', 'address-not-allowed'],
+    ['http://127.0.0.1/', 'address-not-allowed'],
+    ['http://[::1]/', 'address-not-allowed'],
+    ['http://169.254.1.2/', 'address-not-allowed'],
+    ['http://[::ffff:169.254.1.2]/', 'address-not-allowed'],
+    ['http://0.0.0.0/', 'address-not-allowed'],
+    ['http://[::]/', 'address-not-allowed'],
+  ])('refuses %s without resolution or a connection', async (address, reason) => {
+    const resolve = vi.fn(() => Promise.resolve(['192.0.2.10']))
+    const connect = vi.fn(unusedConnection)
+    const transport: MaterialLinkTransport = { resolve, connect }
+
+    await expect(acquireMaterialLink(address, transport)).resolves.toEqual({
+      kind: 'material-unavailable',
+      reason,
+    })
+    expect(resolve).not.toHaveBeenCalled()
+    expect(connect).not.toHaveBeenCalled()
+  })
+
+  it('refuses a hop whose complete resolution includes a denied address', async () => {
+    const resolve = vi.fn(() => Promise.resolve(['192.0.2.10', '::FFFF:A9FE:0102']))
+    const connect = vi.fn(unusedConnection)
+
+    await expect(
+      acquireMaterialLink('http://materials.test/', { resolve, connect }),
+    ).resolves.toEqual({ kind: 'material-unavailable', reason: 'address-not-allowed' })
+    expect(connect).not.toHaveBeenCalled()
+  })
+
+  it.each([undefined, '127.0.0.1', '192.0.2.11'])(
+    'closes an unexpected peer (%s) without sending an HTTP request',
+    async (peerAddress) => {
+      const read = vi.fn()
+      const close = vi.fn()
+      const connect = vi.fn(() => Promise.resolve({ peerAddress, read, close }))
+
+      await expect(
+        acquireMaterialLink('https://192.0.2.10/', { resolve: unusedConnection, connect }),
+      ).resolves.toEqual({ kind: 'material-unavailable', reason: 'address-not-allowed' })
+      expect(read).not.toHaveBeenCalled()
+      expect(close).toHaveBeenCalledOnce()
+    },
+  )
+
+  it('pins an allowed private route while preserving the original HTTPS name for the request', async () => {
+    const resolve = vi.fn(() => Promise.resolve(['192.168.0.23']))
+    const read = vi.fn((url: URL) => {
+      expect(url.href).toBe('https://materials.test/closed')
+      return Promise.resolve({
+        status: UNAUTHORIZED,
+        location: undefined,
+        mediaType: undefined,
+        contentEncoding: undefined,
+        body: new ReadableStream<Uint8Array>(),
+      })
+    })
+    const connect = vi.fn(() =>
+      Promise.resolve({ peerAddress: '::ffff:c0a8:17', read, close: vi.fn() }),
+    )
+
+    await expect(
+      acquireMaterialLink('https://materials.test/closed', { resolve, connect }),
+    ).resolves.toMatchObject({ kind: 'acquired', source: { mediaType: 'text/html', open: null } })
+    expect(resolve).toHaveBeenCalledExactlyOnceWith('materials.test')
+    expect(connect).toHaveBeenCalledExactlyOnceWith('192.168.0.23', 443, expect.any(AbortSignal))
+    expect(read).toHaveBeenCalledOnce()
+  })
+
+  it('reads one admitted relative hop without cookies or a subresource request', async () => {
+    const requests: {
+      path: string | undefined
+      host: string | undefined
+      cookie: string | undefined
+      authorization: string | undefined
+    }[] = []
+    await withLinkFixture(
+      (request, response) => {
+        const { host, cookie, authorization } = request.headers
+        requests.push({ path: request.url, host, cookie, authorization })
+        if (request.url === '/start') {
+          response.writeHead(FOUND, { location: 'page.pdf', 'set-cookie': 'learner=fixture' })
+          response.end()
+          return
+        }
+        response.end('<main>Owned static fixture<img src="/not-requested"></main>')
+      },
+      async (origin, transport) => {
+        const address = `${origin}/start`
+        const resolve = vi.fn((hostname: string) => transport.resolve(hostname))
+        const result = await acquireMaterialLink(address, { ...transport, resolve })
+        expect(result).toMatchObject({
+          kind: 'acquired',
+          source: { kind: 'link', address, mediaType: 'text/html' },
+        })
+        if (result.kind !== 'acquired' || result.source.kind !== 'link' || !result.source.open) {
+          throw new Error('Expected readable link fixture')
+        }
+        const firstCopy = await collectCopy(result.source.open())
+        expect(firstCopy.toString()).toBe(
+          '<main>Owned static fixture<img src="/not-requested"></main>',
+        )
+        expect(await collectCopy(result.source.open())).toEqual(firstCopy)
+        expect(resolve.mock.calls).toEqual([['materials.test'], ['materials.test']])
+        const host = new URL(origin).host
+        expect(requests).toStrictEqual([
+          { path: '/start', host, cookie: undefined, authorization: undefined },
+          { path: '/page.pdf', host, cookie: undefined, authorization: undefined },
+        ])
+      },
+    )
+  })
+
+  it('does not contact the forbidden endpoint of a redirect', async () => {
+    let requests = 0
+    await withLinkFixture(
+      (_request, response) => {
+        requests += 1
+        response
+          .writeHead(TEMPORARY_REDIRECT, { location: 'http://127.0.0.1/must-not-request' })
+          .end()
+      },
+      async (origin, transport) => {
+        await expect(acquireMaterialLink(origin, transport)).resolves.toEqual({
+          kind: 'material-unavailable',
+          reason: 'address-not-allowed',
+        })
+        expect(requests).toBe(1)
+      },
+    )
+  })
+
+  it('stops at the sixth redirect without requesting its Location', async () => {
+    const paths: (string | undefined)[] = []
+    await withLinkFixture(
+      (request, response) => {
+        paths.push(request.url)
+        response.writeHead(FOUND, { location: `/hop-${String(paths.length)}` }).end()
+      },
+      async (origin, transport) => {
+        await expect(acquireMaterialLink(origin, transport)).resolves.toEqual({
+          kind: 'material-unavailable',
+          reason: 'unreachable',
+          limit: 'redirects',
+        })
+        expect(paths).toEqual(['/', '/hop-1', '/hop-2', '/hop-3', '/hop-4', '/hop-5'])
+      },
+    )
+  })
+
+  it.each([UNAUTHORIZED, FORBIDDEN])(
+    'keeps allowed but inaccessible HTTP %i distinct',
+    async (status) => {
+      await withLinkFixture(
+        (_request, response) => {
+          response.writeHead(status).end('Closed fixture that must not be copied')
+        },
+        async (origin, transport) => {
+          await expect(acquireMaterialLink(origin, transport)).resolves.toEqual({
+            kind: 'acquired',
+            source: { kind: 'link', address: origin, mediaType: 'text/html', open: null },
+          })
+        },
+      )
+    },
+  )
+
+  it('distinguishes a missing page from an acquired but inaccessible page', async () => {
+    await withLinkFixture(
+      (_request, response) => {
+        response.writeHead(NOT_FOUND).end('Missing fixture')
+      },
+      async (origin, transport) => {
+        await expect(acquireMaterialLink(origin, transport)).resolves.toEqual({
+          kind: 'material-unavailable',
+          reason: 'not-found',
+        })
+      },
+    )
+  })
+
+  it('reads a compressed document by its bytes even if both the path and header say HTML', async () => {
+    const bytes = Buffer.concat([Buffer.from('%PDF-1.7\n'), Buffer.alloc(HTML_BYTES)])
+    await withLinkFixture(
+      (_request, response) => {
+        response.setHeader('content-type', 'text/html')
+        response.setHeader('content-encoding', 'gzip')
+        response.end(gzipSync(bytes))
+      },
+      async (origin, transport) => {
+        const result = await acquireMaterialLink(`${origin}/file.html`, transport)
+        expect(result).toMatchObject({ kind: 'acquired', source: { mediaType: 'application/pdf' } })
+        if (result.kind !== 'acquired' || result.source.kind !== 'link' || !result.source.open) {
+          throw new Error('Expected the complete linked file')
+        }
+        expect((await collectCopy(result.source.open())).equals(bytes)).toBe(true)
+      },
+    )
+  })
+
+  it.each([
+    {
+      title: 'decoded HTML',
+      limit: 'html-bytes',
+      prefix: '<html>',
+      size: HTML_BYTES + 1,
+      level: 1,
+    },
+    { title: 'streamed HTML', limit: 'html-bytes', prefix: '<html>', size: HTML_BYTES, level: 0 },
+    { title: 'streamed file', limit: 'file-bytes', prefix: '%PDF-1.7\n', size: FILE_BYTES + 1 },
+  ])(
+    'refuses oversized $title without yielding a truncated copy',
+    async ({ limit, prefix, size, level }) => {
+      const bytes = Buffer.alloc(size, ' ')
+      bytes.write(prefix)
+      await withLinkFixture(
+        (_request, response) => {
+          let body = bytes
+          if (level !== undefined) {
+            response.setHeader('content-encoding', 'gzip')
+            body = gzipSync(body, { level })
+          }
+          response.write(body)
+          response.end()
+        },
+        async (origin, transport) => {
+          await expect(acquireMaterialLink(origin, transport)).resolves.toEqual({
+            kind: 'material-unavailable',
+            reason: 'too-large',
+            limit,
+          })
+        },
+      )
+    },
+  )
+
+  it.each([SUCCESS, PARTIAL_CONTENT])(
+    'does not make an incomplete HTTP %i response available',
+    async (status) => {
+      await withLinkFixture(
+        (_request, response) => {
+          response.statusCode = status
+          if (status === PARTIAL_CONTENT) {
+            response.end('<main>A completed partial response</main>')
+            return
+          }
+          response.setHeader('content-length', 1_000)
+          response.write('<main>A fragment', () => {
+            response.destroy()
+          })
+        },
+        async (origin, transport) => {
+          await expect(acquireMaterialLink(origin, transport)).resolves.toEqual({
+            kind: 'material-unavailable',
+            reason: 'unreachable',
+          })
+        },
+      )
+    },
+  )
+
+  it('counts DNS time against the 30-second budget of an endless response', async () => {
+    vi.useFakeTimers()
+    const releaseDNS = Promise.withResolvers<null>()
+    const sent = Promise.withResolvers<null>()
+    try {
+      await withLinkFixture(
+        (_request, response) => {
+          response.write('<main>Not complete', () => {
+            sent.resolve(null)
+          })
+        },
+        async (origin, transport) => {
+          const result = acquireMaterialLink(origin, {
+            ...transport,
+            async resolve(hostname) {
+              await releaseDNS.promise
+              return transport.resolve(hostname)
+            },
+          })
+          await vi.advanceTimersByTimeAsync(20_000)
+          releaseDNS.resolve(null)
+          await sent.promise
+          await vi.advanceTimersByTimeAsync(10_000)
+          await expect(result).resolves.toEqual({
+            kind: 'material-unavailable',
+            reason: 'unreachable',
+            limit: 'time',
+          })
+        },
+      )
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('times out DNS without allowing a late result to open a connection', async () => {
+    vi.useFakeTimers()
+    const dns = Promise.withResolvers<readonly string[]>()
+    const connect = vi.fn(unusedConnection)
+    try {
+      const result = acquireMaterialLink('https://materials.test/', {
+        resolve: () => dns.promise,
+        connect,
+      })
+      await vi.advanceTimersByTimeAsync(30_000)
+      await expect(result).resolves.toEqual({
+        kind: 'material-unavailable',
+        reason: 'unreachable',
+        limit: 'time',
+      })
+      dns.resolve(['192.0.2.10'])
+      await vi.advanceTimersByTimeAsync(0)
+      expect(connect).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('uses the same refusal in the production adapter without contacting the local endpoint', async () => {
+    await expect(acquireCheckedMaterialLink('http://127.0.0.1/')).resolves.toEqual({
+      kind: 'material-unavailable',
+      reason: 'address-not-allowed',
+    })
+  })
+})
