@@ -49,3 +49,7 @@ Evidence is controlled: inert archive bytes, typed process and write results, an
 
 Ticket 14 binds the existing typed stage/readiness records to the profile's durable owned-artifact
 evidence. The new checkpoint is not a native schema change or a public `ready` state.
+
+| Residual finding and rule | Code | Test |
+| --- | --- | --- |
+| S08-STAGE, D5/D6 and install 2360: an unchanged placement directory or stored download pin is not evidence that its files are unchanged. Compare decoded archive members to the verified source stream (weights to the weight pin) at publication; keep regular-file identity and content digests in private part-stage evidence. Reprove before fresh or resumed launch; invalid evidence permits neither launch nor removal. | `publishAsset`, `observeContent`, `reuseAsset`, `stagePart`; `recordPart` retains the internal manifest in the existing stage record. | `stops between model assets and resumes only a %s verified executable` (unchanged, leaf replacement, alias and missing manifest); `does not launch or delete weights changed in place after verified publication`; `cannot attest changed bytes as verified merely because the archive was verified`. |

@@ -185,62 +185,79 @@ function updateFixture() {
 }
 
 describe('update admission inspection', () => {
-  it('explains the disk shortage for two copies without asking to replace the ready pair', async () => {
-    const ready = {
-      state: 'ready' as const,
-      choice: 'accepted' as const,
-      parts: [],
-      pendingChange: null,
-      freeableBytes: null,
-      affectedCourses: [],
-      updateAvailable: true,
-    }
-    const view = { available: [], selections: [], consents: [], environment: ready }
-    const read = () => Promise.resolve({ kind: 'view' as const, view })
-    const refuse = inspectProcessingUpdate({ ...previous, state: 'ready' }, successor, {
-      ...space,
+  it.each([
+    {
+      prerequisite: 'disk shortage for two copies',
+      candidate: successor,
       freeDiskBytes: 699,
-    })
-    const decide = vi.fn()
-    const change = createProcessingAdmission({
-      inspect: () => Promise.resolve(refuse),
-      withinProfile: (work, signal) => work(signal),
-      writeConfirmation: vi.fn(),
-      declineInstall: vi.fn(),
-      decide,
-      readAfterReopen: vi.fn(),
-      readEnvironment: () => Promise.resolve({ kind: 'view', view: ready }),
-      dispatch: vi.fn(),
-    })
-    const operations = bindProcessingToolOperations(
-      { read, stop: read, change },
-      { userQuestions: undefined, approval: undefined },
-    )
-    await expect(
-      operations.environmentChange(
-        { kind: 'update-processing' },
-        {
-          agent: { session: { id: 'tool-chat' } },
-          callId: 'update',
-          signal: new AbortController().signal,
-        },
-      ),
-    ).rejects.toMatchObject({
-      code: 'dsh-learn/precondition-failed',
-      details: {
-        failedChecks: [
+      detail:
+        'Free disk space for the new copy while keeping the current version, then retry the update.',
+    },
+    {
+      prerequisite: 'no approved route for the pinned successor',
+      candidate: { ...successor, eligibility: { ...successor.eligibility, installation: null } },
+      freeDiskBytes: 1_000,
+      detail:
+        'Keep the current version. Retry only when an approved installation route is available for both pinned components.',
+    },
+  ])(
+    'explains $prerequisite without asking to replace the ready pair',
+    async ({ candidate, freeDiskBytes, detail }) => {
+      const ready = {
+        state: 'ready' as const,
+        choice: 'accepted' as const,
+        parts: [],
+        pendingChange: null,
+        freeableBytes: null,
+        affectedCourses: [],
+        updateAvailable: true,
+      }
+      const view = { available: [], selections: [], consents: [], environment: ready }
+      const read = () => Promise.resolve({ kind: 'view' as const, view })
+      const refuse = inspectProcessingUpdate({ ...previous, state: 'ready' }, candidate, {
+        ...space,
+        freeDiskBytes,
+      })
+      const decide = vi.fn()
+      const change = createProcessingAdmission({
+        inspect: () => Promise.resolve(refuse),
+        withinProfile: (work, signal) => work(signal),
+        writeConfirmation: vi.fn(),
+        declineInstall: vi.fn(),
+        decide,
+        readAfterReopen: vi.fn(),
+        readEnvironment: () => Promise.resolve({ kind: 'view', view: ready }),
+        dispatch: vi.fn(),
+      })
+      const operations = bindProcessingToolOperations(
+        { read, stop: read, change },
+        { userQuestions: undefined, approval: undefined },
+      )
+      await expect(
+        operations.environmentChange(
+          { kind: 'update-processing' },
           {
-            code: 'environment-not-ready',
-            detail:
-              'Free disk space for the new copy while keeping the current version, then retry the update.',
-            moduleIds: [],
-            stepIds: [],
+            agent: { session: { id: 'tool-chat' } },
+            callId: 'update',
+            signal: new AbortController().signal,
           },
-        ],
-      },
-    })
-    expect(decide).not.toHaveBeenCalled()
-  })
+        ),
+      ).rejects.toMatchObject({
+        code: 'dsh-learn/precondition-failed',
+        details: {
+          failedChecks: [
+            {
+              code: 'environment-not-ready',
+              detail,
+              moduleIds: [],
+              stepIds: [],
+            },
+          ],
+        },
+      })
+      expect(decide).not.toHaveBeenCalled()
+    },
+  )
 
   it('distinguishes no source, no successor, and a newer pin with no proved route', () => {
     expect(inspectProcessingUpdate(null, successor, space)).toMatchObject({

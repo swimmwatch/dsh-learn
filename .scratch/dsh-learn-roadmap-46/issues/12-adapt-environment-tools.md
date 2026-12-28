@@ -45,7 +45,7 @@
 | Finding and rule | Code | Test |
 | --- | --- | --- |
 | ST11/12-ERROR / S11/12-SEAM, persistence 67 and D3: carry removal's typed refusal once, recognize `record-newer`, include only a syntactically safe known `pluginVersion`, and never leak a path or address. | `ProcessingRemovalRefusal`, `unavailableRemoval`; no extra view wrapper or Stop override. | Ticket 11's `composes the real removal reply and compatible-version refusals at the tool adapter` and `prepares only native-safe fields for %j`. |
-| S12-REASON, tools 103 and MENV-11: report the checked temporary-space shortage for a second copy, not a generic status read of an otherwise serving profile. All unclassified details remain generic. | `inspectProcessingUpdate` supplies the closed `UPDATE_DISK_SHORTAGE` fact; `failedChecksDetails` translates approved facts without copying raw error values. | Ticket 10's `explains the disk shortage for two copies without asking to replace the ready pair`; unclassified diagnostic case in `prepares only native-safe fields for %j`. |
+| S12-REASON, tools 103 and MENV-11: report the checked temporary-space shortage for a second copy, not a generic status read of an otherwise serving profile. All unclassified details remain generic. | `inspectProcessingUpdate` supplies the closed `UPDATE_DISK_SHORTAGE` fact; `failedChecksDetails` translates approved facts without copying raw error values. | Ticket 10's `explains disk shortage for two copies without asking to replace the ready pair`; unclassified diagnostic case in `prepares only native-safe fields for %j`. |
 | ST12-FRAME, tools 77–91 and 121–163: the existing native renderer alone owns marker, escaping, envelope, snapshots and answer/error budgets. | `bindProcessingToolOperations` returns `{ answer, variant, status, next }` and raises `ProcessingToolError` with unframed `code`, `problem`, `next` and safe `details`. List length and all sanitized checks remain available for native budgeting. | Exact semantic read/stop and change outcome assertions; `preserves every safe failed check for the shared native budget owner`. Existing course rendering tests retain codec obligations. |
 
 14 supplies the projected view and scoped operations. The generic canonical answer writer is
@@ -55,3 +55,7 @@ those existing owners (shared `more` snapshot, 40,000-character answer and 4,000
 budget with omission count); it should expose only the needed common entry, not create a second
 codec. Native access, unexpected failures and cancellation still belong to the existing wrapper.
 The processing variants are not mounted by this ticket.
+
+| Residual finding and rule | Code | Test |
+| --- | --- | --- |
+| S12-REASON, common changes 2326: keep the current ready version when a pinned successor lacks an approved route. Give that specific next step in `failedChecks.detail` without forwarding raw eligibility or host diagnostics. | `safeCheckDetail` translates only the closed route and disk refusal tags; the existing failure shape and unknown reason fallback stay unchanged. | Ticket 10's `explains no approved route for the pinned successor without asking to replace the ready pair` crosses real typed admission into the adapter; the generic untrusted-detail case remains. |

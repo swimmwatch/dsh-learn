@@ -635,6 +635,7 @@ test('a reopened marker without a live attempt blocks cleanup and duplicate repa
 
 const settlementRetries = {
   'same pending repair': 'confirmed',
+  'temporarily unreadable pending repair': 'confirmed',
   'different pending change': 'stale',
   'opening already closed': 'stop-unconfirmed',
   'opening closes during recheck': 'stop-unconfirmed',
@@ -673,6 +674,12 @@ test.each(Object.entries(settlementRetries))(
     release.resolve(null)
     await expect(stopping).resolves.toEqual(failure)
 
+    if (condition === 'temporarily unreadable pending repair') {
+      const unreadable = { kind: 'storage-unavailable', reason: 'read-failed' } as const
+      ports.read.mockResolvedValueOnce(unreadable)
+      await expect(restore.compensate('approved-restore')).resolves.toEqual(unreadable)
+      expect(ports.finish).toHaveBeenCalledExactlyOnceWith('approved-restore', 'unavailable')
+    }
     if (condition === 'different pending change')
       replace({ pendingChange: { kind: 'remove', operationId: 'other-change' } })
     if (condition === 'opening already closed') await queue.dispose()

@@ -143,6 +143,7 @@ async function runNext(
     (stop) => {
       work.stop = stop
     },
+    opening,
     signal,
   )
   if (work.unwrittenStage) return stageRefusal

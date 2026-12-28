@@ -2,7 +2,7 @@ import type { ProcessingChangeKind } from '../model/processing-change.ts'
 import type { projectProcessorsView } from '../model/processors-view.ts'
 import type { createProcessingAdmission } from '../service/admit-processing-change.ts'
 import type { ProcessingRemovalRefusal } from '../service/remove-processing.ts'
-import { UPDATE_DISK_SHORTAGE } from '../service/update-processing.ts'
+import { UPDATE_DISK_SHORTAGE, UPDATE_ROUTE_UNAVAILABLE } from '../service/update-processing.ts'
 
 export type ProcessingToolView = ReturnType<typeof projectProcessorsView>
 type AdmissionOutcome = Awaited<
@@ -97,20 +97,25 @@ const UNKNOWN_OUTCOME = 'TOOL_OUTCOME_UNKNOWN'
 // Match the native course error's bounded release vocabulary. A stored version is untrusted data.
 const SAFE_VERSION = /^\d{1,8}\.\d{1,8}\.\d{1,8}(?:-(?:alpha|beta|rc)\.\d{1,8})?$/u
 
+function safeCheckDetail(reason: unknown) {
+  // Admission can carry raw host diagnostics. Interpret only these closed server-owned reasons.
+  switch (reason) {
+    case UPDATE_DISK_SHORTAGE:
+      return 'Free disk space for the new copy while keeping the current version, then retry the update.'
+    case UPDATE_ROUTE_UNAVAILABLE:
+      return 'Keep the current version. Retry only when an approved installation route is available for both pinned components.'
+    default:
+      return 'Read learn_profile_read:processors and address the reported requirements.'
+  }
+}
+
 function failedChecksDetails(failure: Extract<ChangeFailure, { kind: 'precondition-failed' }>) {
-  const failedChecks = failure.failedChecks.map((check) => {
-    // Admission may carry raw host diagnostics. Only a closed, producer-classified reason can
-    // replace the generic next action; keep all sanitized checks for the native budget owner.
-    const diskShortage = 'reason' in check && check.reason === UPDATE_DISK_SHORTAGE
-    return {
-      code: check.code,
-      detail: diskShortage
-        ? 'Free disk space for the new copy while keeping the current version, then retry the update.'
-        : 'Read learn_profile_read:processors and address the reported requirements.',
-      moduleIds: [],
-      stepIds: [],
-    }
-  })
+  const failedChecks = failure.failedChecks.map((check) => ({
+    code: check.code,
+    detail: safeCheckDetail('reason' in check ? check.reason : undefined),
+    moduleIds: [],
+    stepIds: [],
+  }))
   return { failedChecks }
 }
 

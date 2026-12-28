@@ -1,4 +1,12 @@
-import { mkdir, mkdtempDisposable, readdir, readFile, rename } from 'node:fs/promises'
+import {
+  link,
+  mkdir,
+  mkdtempDisposable,
+  readdir,
+  readFile,
+  rename,
+  writeFile,
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -41,6 +49,10 @@ const effect = {
 } satisfies ProcessingInstallEffect
 const PARTIAL_CONTENT = 206
 
+async function* archiveMember() {
+  yield await Promise.resolve(new TextEncoder().encode('controlled library'))
+}
+
 /**
  * Expose actual staging with inert bytes and the existing profile ordering seam.
  * @param path Private fixture directory, never a real processing environment.
@@ -81,6 +93,13 @@ function fixture(path: string) {
         return await Promise.resolve(new Response('abc'))
       }),
       async *readArchive(source: AsyncIterable<Uint8Array>) {
+        yield await Promise.resolve({ kind: 'directory', path: 'lib' } as const)
+        yield await Promise.resolve({
+          kind: 'file',
+          path: 'lib/backend',
+          executable: false,
+          bytes: archiveMember(),
+        } as const)
         yield await Promise.resolve({
           kind: 'file',
           path: 'program',
@@ -248,6 +267,9 @@ it('resumes only the exact authorized pair, keeping the checked store and compat
 const resumedExecutables = {
   retained: 'ready',
   replaced: 'ownership',
+  'replaced-executable': 'integrity',
+  'aliased-executable': 'ownership',
+  'missing-content-proof': 'integrity',
   missing: 'ownership',
   'foreign-path': 'ownership',
   'different-pin': 'integrity',
@@ -265,12 +287,30 @@ function resumeSnapshot(
   if (placement === 'foreign-path')
     stored = { ...receipt, asset: { ...receipt.asset, directory: join(profilePath, 'foreign') } }
   if (placement === 'different-pin') stored = { ...receipt, sha256: '1'.repeat(64) }
+  if (placement === 'missing-content-proof') {
+    const { asset, identity, sha256 } = receipt
+    stored = { asset, identity, ...(sha256 && { sha256 }) }
+  }
   return {
     ...settled,
     parts: { ...settled.parts, 'search-model': { ...model, stages: { 'search-model': stored } } },
     state: 'installing',
     pending: { kind: 'install', operationId: 'install-2' },
   }
+}
+
+async function changePublishedExecutable(profile: string, directory: string, scenario: string) {
+  if (scenario === 'replaced' || scenario === 'missing') {
+    await rename(directory, join(profile, 'displaced'))
+    if (scenario === 'replaced') await mkdir(directory)
+  }
+  if (scenario === 'replaced-executable') {
+    const executable = join(directory, 'program')
+    await rename(executable, join(profile, 'original-executable'))
+    await writeFile(executable, 'abc', { mode: 0o700 })
+  }
+  if (scenario === 'aliased-executable')
+    await link(join(directory, 'program'), join(directory, 'program-alias'))
 }
 
 it.each(Object.entries(resumedExecutables))(
@@ -302,10 +342,7 @@ it.each(Object.entries(resumedExecutables))(
     const directory = join(slot, stage, 'files')
     expect(await readFile(join(directory, 'program'), 'utf8')).toBe('abc')
     expect(await readdir(join(slot, 'downloads'))).toEqual(['.dsh-learn-owner'])
-    if (placement === 'replaced' || placement === 'missing') {
-      await rename(directory, join(slot, stage, 'displaced'))
-      if (placement === 'replaced') await mkdir(directory)
-    }
+    await changePublishedExecutable(temp.path, directory, placement)
 
     const settled = structuredClone(state())
     expect(settled.parts['search-model']).toMatchObject({
@@ -334,9 +371,71 @@ it.each(Object.entries(resumedExecutables))(
       expect(parts.openProcess).toHaveBeenCalledOnce()
       expect(state().parts['search-model']).toMatchObject({ state: 'failed', reason: outcome })
     }
+    if (placement === 'replaced-executable') {
+      expect(await readFile(join(temp.path, 'original-executable'), 'utf8')).toBe('abc')
+      expect(await readFile(join(directory, 'program'), 'utf8')).toBe('abc')
+    }
     expect((await readdir(slot)).filter((name) => name.startsWith('asset-'))).toEqual([stage])
   },
 )
+
+it('does not launch or delete weights changed in place after verified publication', async () => {
+  await using temp = await mkdtempDisposable(join(tmpdir(), 'learn-pair-'))
+  const { owner, state, parts, ports, persist } = fixture(temp.path)
+  let published: string | undefined
+  ports.recordPart.mockImplementation(async (...args) => {
+    const [, record] = args
+    const outcome = await persist(...args)
+    const weights = record.stages['search-weights']
+    if (record.state === 'staged' && weights) {
+      published = join(weights.asset.directory, 'weights.gguf')
+      await writeFile(published, 'xyz')
+    }
+    return outcome
+  })
+
+  await expect(owner.start(effect)).resolves.toEqual({ kind: 'confirmed' })
+  expect(parts.openProcess.mock.calls.map(([input]) => input.part)).toEqual(['vector-store'])
+  expect(state().parts['search-model']).toMatchObject({ state: 'failed', reason: 'integrity' })
+  if (!published) throw new Error('Weights were not published')
+  expect(await readFile(published, 'utf8')).toBe('xyz')
+})
+
+it('cannot attest changed bytes as verified merely because the archive was verified', async () => {
+  await using temp = await mkdtempDisposable(join(tmpdir(), 'learn-pair-'))
+  const { owner, state, parts } = fixture(temp.path)
+  const readArchive = parts.staging.readArchive.bind(parts.staging)
+  let decoded = 0
+  parts.staging.readArchive = async function* (source) {
+    yield* readArchive(source)
+    decoded += 1
+    if (decoded !== 2) return
+    // The staging owner has finished writing this member, but has not yet published its directory.
+    const root = join(temp.path, 'processing-environment', 'search-model')
+    const asset = (await readdir(root)).find((name) => name.startsWith('asset-'))
+    if (!asset) throw new Error('Expected the model program to be staged')
+    await writeFile(join(root, asset, 'pending', 'lib', 'backend'), 'unverified library')
+  }
+
+  await expect(owner.start(effect)).resolves.toEqual({ kind: 'confirmed' })
+  expect(parts.openProcess.mock.calls.map(([input]) => input.part)).toEqual(['vector-store'])
+  expect(state().parts['search-model']).toMatchObject({ state: 'failed', reason: 'integrity' })
+})
+
+it('does not start a native transfer without the required archive reader', async () => {
+  await using temp = await mkdtempDisposable(join(tmpdir(), 'learn-pair-'))
+  const { state, parts, ports, opening } = fixture(temp.path)
+  const { transport } = parts.staging
+  const owner = createProcessingInstall(ports, { ...parts, staging: { transport } }, opening.signal)
+
+  await expect(owner.start(effect)).resolves.toEqual({ kind: 'confirmed' })
+  expect(state().parts).toMatchObject({
+    'vector-store': { state: 'failed', reason: 'transfer-unavailable' },
+    'search-model': { state: 'failed', reason: 'transfer-unavailable' },
+  })
+  expect(transport).not.toHaveBeenCalled()
+  expect(parts.openProcess).not.toHaveBeenCalled()
+})
 
 it('does not turn a verified transfer or a single checked part into semantic readiness', async () => {
   await using temp = await mkdtempDisposable(join(tmpdir(), 'learn-pair-'))

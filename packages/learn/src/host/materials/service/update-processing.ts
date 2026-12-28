@@ -28,15 +28,27 @@ type Space = Readonly<{
   freeDiskBytes: number | null
 }>
 
-const notReady = (detail: string) => ({
+export const UPDATE_DISK_SHORTAGE = 'update-disk-shortage'
+export const UPDATE_ROUTE_UNAVAILABLE = 'update-route-unavailable'
+type UpdateRefusal = typeof UPDATE_DISK_SHORTAGE | typeof UPDATE_ROUTE_UNAVAILABLE
+
+const notReady = (detail: string, reason?: UpdateRefusal) => ({
   kind: 'precondition-failed' as const,
-  failedChecks: [{ code: 'environment-not-ready', detail, moduleIds: [], stepIds: [] }] as const,
+  failedChecks: [
+    {
+      code: 'environment-not-ready',
+      detail,
+      moduleIds: [],
+      stepIds: [],
+      ...(reason && { reason }),
+    },
+  ] as const,
 })
 
-export const UPDATE_DISK_SHORTAGE = 'update-disk-shortage'
 const alreadyApplied = { kind: 'already-applied' } as const
 const noProvedRoute = notReady(
   'Для новых закреплённых версий нет подтверждённого способа установки.',
+  UPDATE_ROUTE_UNAVAILABLE,
 )
 const bytesOrUnknown = (bytes: number | null) =>
   bytes === null ? 'неизвестно' : `${String(bytes)} байт`
@@ -101,11 +113,11 @@ export function inspectProcessingUpdate(
     footprint.stagedArtifactBytes,
     footprint.currentDataBytes,
   )
-  if (extra !== null && freeDiskBytes !== null && freeDiskBytes < extra) {
-    const refusal = notReady('Не хватает места для обновления рядом с прежней версией.')
-    const [check] = refusal.failedChecks
-    return { ...refusal, failedChecks: [{ ...check, reason: UPDATE_DISK_SHORTAGE }] }
-  }
+  if (extra !== null && freeDiskBytes !== null && freeDiskBytes < extra)
+    return notReady(
+      'Не хватает места для обновления рядом с прежней версией.',
+      UPDATE_DISK_SHORTAGE,
+    )
   return {
     kind: 'new' as const,
     detail: describeUpdate(previous.versions, successor.versions, footprint, extra),

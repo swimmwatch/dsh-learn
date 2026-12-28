@@ -1,4 +1,8 @@
+import { createHash } from 'node:crypto'
+import { type BigIntStats, constants, readdirSync } from 'node:fs'
+import { open } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 
 import type { ProcessingPairPlan } from '../model/processing-eligibility.ts'
 import type { SearchModelSpeed } from '../model/search-model-readiness.ts'
@@ -10,6 +14,7 @@ import {
   type ProcessingAssetSlot,
   requireAssetOwnership,
 } from './processing-asset-layout.ts'
+import { processingBytes } from './processing-download.ts'
 import type { ProcessingProcess } from './processing-process.ts'
 import type { checkSearchModelReadiness } from './search-model.ts'
 import type { checkVectorStoreReadiness } from './vector-store.ts'
@@ -41,7 +46,15 @@ type StagedPart =
   | { part: 'vector-store'; artifacts: { program: Asset } }
   | { part: 'search-model'; artifacts: { program: Asset; weights: Asset } }
 
-type PublishedAsset = Readonly<{ asset: Asset; sha256?: string; identity: string }>
+type AssetMember = Readonly<{ name: string; stamp: string; directory: boolean }>
+type ContentManifest = readonly Readonly<AssetMember & { sha256: string | null }>[]
+type PublishedAsset = Readonly<{
+  asset: Asset
+  sha256?: string
+  identity: string
+  manifest?: ContentManifest
+}>
+type CheckedAsset = { asset: Asset; verify(): void }
 type Stages = Readonly<Partial<Record<ProcessingAssetSlot, PublishedAsset>>>
 export type ProcessingPartStage = PartIdentity & { part: Part; state: 'staged'; stages: Stages }
 
@@ -125,36 +138,243 @@ function placementIdentity(profile: Profile, slot: ProcessingAssetSlot, asset: A
     .join('/')
 }
 
-function reuseAsset(profile: Profile, route: AssetRoute, retained: PublishedAsset, pin: string) {
+function requireEvidence(expected: unknown, found: unknown) {
+  if (!isDeepStrictEqual(expected, found)) throw new ProcessingAssetFailure('integrity')
+}
+
+function entryStamp({ dev, ino, birthtimeNs, ctimeNs, mtimeNs, mode, size }: BigIntStats) {
+  return [dev, ino, birthtimeNs, ctimeNs, mtimeNs, mode, size].join(':')
+}
+
+function fileStamp(stat: BigIntStats | undefined) {
+  if (!stat?.isFile() || stat.nlink !== 1n || stat.ino === 0n)
+    throw new ProcessingAssetFailure('ownership')
+  return entryStamp(stat)
+}
+
+function assetMembers(root: string) {
+  const members: AssetMember[] = []
+  const scan = (directory: string, prefix: readonly string[]) => {
+    for (const leaf of readdirSync(directory).sort()) {
+      const path = join(directory, leaf)
+      const parts = [...prefix, leaf]
+      const name = parts.join('/')
+      const stat = assetIdentity(path)
+      if (stat?.isDirectory()) {
+        members.push({ name, stamp: entryStamp(stat), directory: true })
+        scan(path, parts)
+      } else {
+        members.push({ name, stamp: fileStamp(stat), directory: false })
+      }
+    }
+  }
+  scan(root, [])
+  return members
+}
+
+async function* recordArchiveBytes(
+  name: string,
+  bytes: AsyncIterable<Uint8Array>,
+  expected: Map<string, string>,
+) {
+  const hash = createHash('sha256')
+  for await (const chunk of bytes) {
+    hash.update(chunk)
+    yield chunk
+  }
+  expected.set(name, hash.digest('hex'))
+}
+
+function trackArchive(staging: Staging, expected: Map<string, string>): Staging {
+  const { readArchive } = staging
+  if (!readArchive) return staging
+  return {
+    ...staging,
+    async *readArchive(verified, signal) {
+      for await (const member of readArchive(verified, signal)) {
+        if (member.kind === 'file')
+          yield { ...member, bytes: recordArchiveBytes(member.path, member.bytes, expected) }
+        else yield member
+      }
+    },
+  }
+}
+
+async function digestMember(directory: string, member: AssetMember, signal: AbortSignal) {
+  const path = join(directory, ...member.name.split('/'))
+  const flags = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
+  await using file = await open(path, flags)
+  requireEvidence(member.stamp, fileStamp(await file.stat({ bigint: true })))
+  const hash = createHash('sha256')
+  for await (const chunk of processingBytes(file, signal)) hash.update(chunk)
+  requireEvidence(member.stamp, fileStamp(await file.stat({ bigint: true })))
+  return hash.digest('hex')
+}
+
+/**
+ * Corroborate every regular file and all directory membership. A final synchronous reproof
+ * catches changes while hashing another member or waiting for the other model asset.
+ * @param directory Exact owned publication directory, not an address from the learner.
+ * @param verifyPlacement Reproof of the held profile, slot, and original directory identities.
+ * @param signal Bound the file reads to the current authorized lifetime.
+ * @param verifyMembers Check the approved membership and any retained identities before reading bytes.
+ * @returns Private content and identity evidence plus a last-use metadata check.
+ */
+async function observeContent(
+  directory: string,
+  verifyPlacement: () => void,
+  signal: AbortSignal,
+  verifyMembers: (members: readonly AssetMember[]) => void,
+) {
+  verifyPlacement()
+  const members = assetMembers(directory)
+  verifyMembers(members)
+  const files = new Map<string, string>()
+  const manifest: ContentManifest[number][] = []
+  for (const member of members) {
+    if (member.directory) manifest.push({ ...member, sha256: null })
+    else {
+      const sha256 = await digestMember(directory, member, signal)
+      files.set(member.name, sha256)
+      manifest.push({ ...member, sha256 })
+    }
+  }
+  const verify = () => {
+    verifyPlacement()
+    requireEvidence(members, assetMembers(directory))
+  }
+  verify()
+  return { files, manifest, verify }
+}
+
+function verifyOwnedPlacement(profile: Profile, slot: ProcessingAssetSlot, record: PublishedAsset) {
+  if (placementIdentity(profile, slot, record.asset) !== record.identity)
+    throw new ProcessingAssetFailure('ownership')
+}
+
+/**
+ * Bind the owned publication to the already verified transfer. The digest of a native archive
+ * authenticates its source stream, not the extracted executable or its companion files by name.
+ * @param ports The held profile and ticket 02's existing staging adapters.
+ * @param ports.profile Profile anchoring all owned directories.
+ * @param ports.staging Existing transfer and archive adapters used for this pin.
+ * @param route The exact authorized asset pin.
+ * @param signal The explicitly stoppable staging lifetime.
+ * @param opening The profile opening lifetime; Stop must still account for a completed publication.
+ * @returns Durable private evidence, only if the published files still match the verified bytes.
+ */
+async function publishAsset(
+  { profile, staging }: ProcessingPartInstallPorts,
+  route: AssetRoute,
+  signal: AbortSignal,
+  opening: AbortSignal,
+): Promise<PublishedAsset> {
+  const expected = new Map<string, string>()
+  if (route.slot === 'search-weights') expected.set('weights.gguf', route.pin.sha256)
+  const asset = await stageProcessingArtifact(
+    profile,
+    route,
+    trackArchive(staging, expected),
+    signal,
+  )
+  const record = { asset, identity: placementIdentity(profile, route.slot, asset) }
+  if (route.kind === 'container') return record
+  const verify = () => {
+    verifyOwnedPlacement(profile, route.slot, record)
+  }
+  const observed = await observeContent(asset.directory, verify, opening, (members) => {
+    const files = members
+      .filter(({ directory }) => !directory)
+      .map(({ name }) => name)
+      .sort()
+    requireEvidence([...expected.keys()].sort(), files)
+  })
+  requireEvidence(expected, observed.files)
+  return { ...record, sha256: route.pin.sha256, manifest: observed.manifest }
+}
+
+/**
+ * Treat persisted placement evidence as a claim to reprove, not a read or launch authorization
+ * on its own. Reject unlisted files and replaced identities before opening their bytes.
+ * @param profile The currently held processing profile.
+ * @param route The exact authorized asset route and slot.
+ * @param retained The previously acknowledged private publication.
+ * @param pin The checksum or digest of the selected immutable input.
+ * @param signal The current installation or resumption lifetime.
+ * @returns The verified placement and a synchronous check at handoff.
+ */
+async function reuseAsset(
+  profile: Profile,
+  route: AssetRoute,
+  retained: PublishedAsset,
+  pin: string,
+  signal: AbortSignal,
+): Promise<CheckedAsset> {
   const { asset } = retained
   const recordedPin = asset.kind === 'native' ? retained.sha256 : asset.imageDigest
   if (recordedPin !== pin || asset.kind !== route.kind)
     throw new ProcessingAssetFailure('integrity')
-  if (placementIdentity(profile, route.slot, asset) !== retained.identity)
-    throw new ProcessingAssetFailure('ownership')
-  return asset
+  const verifyPlacement = () => {
+    verifyOwnedPlacement(profile, route.slot, retained)
+  }
+  if (asset.kind === 'native') {
+    const expected = retained.manifest?.map(({ name, stamp, directory }) => ({
+      name,
+      stamp,
+      directory,
+    }))
+    const observed = await observeContent(asset.directory, verifyPlacement, signal, (members) => {
+      requireEvidence(expected, members)
+    })
+    requireEvidence(retained.manifest, observed.manifest)
+    return { asset, verify: observed.verify }
+  }
+  verifyPlacement()
+  return { asset, verify: verifyPlacement }
 }
 
+/**
+ * Sequence the exact program and, for the model, its weights. Rehash both after staging, then
+ * hand off a synchronous last-use check so neither can change while verifying the other.
+ * @param plan The already authorized pair, including the weight pin.
+ * @param part The one component being prepared for its actual readiness check.
+ * @param route The selected program route for that component.
+ * @param stage Publish or corroborate one exact asset before moving to the next.
+ * @returns Private readiness inputs, only after all assets are verified and acknowledged.
+ */
 async function stagePart(
   plan: ProcessingPairPlan,
   part: Part,
   route: ProcessingPairPlan['vectorStore'],
-  stage: (route: AssetRoute) => Promise<(() => Asset) | undefined>,
-): Promise<StagedPart | undefined> {
+  stage: (route: AssetRoute) => Promise<(() => Promise<CheckedAsset>) | undefined>,
+): Promise<(() => StagedPart) | undefined> {
   const program = await stage(
     route.installation === 'native'
       ? { kind: 'native', slot: part, pin: route.pin }
       : { kind: 'container', slot: part, imageDigest: imageDigest(route.pin.reference) },
   )
   if (!program) return
-  if (part === 'vector-store') return { part, artifacts: { program: program() } }
+  if (part === 'vector-store') {
+    const checked = await program()
+    return () => {
+      checked.verify()
+      return { part, artifacts: { program: checked.asset } }
+    }
+  }
   const weights = await stage({
     kind: 'native',
     slot: 'search-weights',
     pin: plan.searchModel.weights,
   })
-  // A transfer or acknowledgement may have waited since the executable was last verified.
-  if (weights) return { part, artifacts: { program: program(), weights: weights() } }
+  if (!weights) return
+  // Both assets must survive any transfers, acknowledgements and subsequent content reads.
+  const checkedProgram = await program()
+  const checkedWeights = await weights()
+  return () => {
+    checkedProgram.verify()
+    checkedWeights.verify()
+    return { part, artifacts: { program: checkedProgram.asset, weights: checkedWeights.asset } }
+  }
 }
 
 /**
@@ -167,6 +387,7 @@ async function stagePart(
  * @param previous That part's durable checks or verified staging, if any.
  * @param checkpoint Acknowledge each publication independently of this part's readiness check.
  * @param ownStop Retains only this unacknowledged part's stop handle before the first launch.
+ * @param opening The profile opening allowed to finish recording an already published asset.
  * @param signal Installation lifetime, independent of the confirming turn.
  * @returns A sanitized individual result, or undefined if stopped before publication.
  */
@@ -177,12 +398,13 @@ export async function installProcessingPart(
   previous: ProcessingPartRecord | undefined,
   checkpoint: (stage: ProcessingPartStage) => Promise<boolean>,
   ownStop: (stop: StopProcess) => void,
+  opening: AbortSignal,
   signal: AbortSignal,
 ): Promise<ProcessingPartOutcome | undefined> {
   const { plan, basis } = approved
   const route = routeFor(plan, part)
   const identity = { basis, installation: route.installation, version: route.pin.version } as const
-  const { profile, staging } = ports
+  const { profile } = ports
   let stages: Stages = {}
   async function stage(assetRoute: AssetRoute) {
     signal.throwIfAborted()
@@ -190,28 +412,24 @@ export async function installProcessingPart(
     const { slot } = assetRoute
     const retained = stages[slot]
     if (retained) {
-      const verifyRetained = () => reuseAsset(profile, assetRoute, retained, pin)
-      verifyRetained()
+      const verifyRetained = () => reuseAsset(profile, assetRoute, retained, pin, signal)
+      await verifyRetained()
       return verifyRetained
     }
-    const asset = await stageProcessingArtifact(profile, assetRoute, staging, signal)
-    const published = {
-      asset,
-      identity: placementIdentity(profile, slot, asset),
-      ...(assetRoute.kind === 'native' ? { sha256: pin } : {}),
-    }
+    const published = await publishAsset(ports, assetRoute, signal, opening)
     stages = { ...stages, [slot]: published }
     // The verified transfer is already published; a concurrent Stop must account for it even
     // when it is too late to begin another transfer or start the runtime check.
     if (await checkpoint({ ...identity, part, state: 'staged', stages }))
-      return () => reuseAsset(profile, assetRoute, published, pin)
+      return () => reuseAsset(profile, assetRoute, published, pin, signal)
   }
   let staged: StagedPart | undefined
   try {
     if (previous && identityMatches(part, previous, plan, basis)) stages = previous.stages
-    staged = await stagePart(plan, part, route, stage)
-    if (!staged) return
+    const checkPlacement = await stagePart(plan, part, route, stage)
+    if (!checkPlacement) return
     signal.throwIfAborted()
+    staged = checkPlacement()
     const runtime = ports.openProcess({ ...identity, ...staged, route })
     ownStop(() => runtime.stop())
     const check = await runtime.check(signal)
