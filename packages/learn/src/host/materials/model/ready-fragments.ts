@@ -36,7 +36,7 @@ const joinSamePlace = <Locator extends ReadyFragment['locator']>(
 const MAX_GROUP_CHARACTERS = 700
 const MAX_WHOLE_PARAGRAPH_CHARACTERS = 2_000
 const sentences = new Intl.Segmenter('und', { granularity: 'sentence' })
-const UNKNOWN_PLACE: Readonly<SourceLocator> = {
+export const UNKNOWN_PLACE: Readonly<SourceLocator> = {
   kind: 'unknown',
   label: 'unknown',
   start: null,
@@ -188,7 +188,14 @@ function standaloneEnd(lines: readonly string[], index: number, line: string): n
   return line.includes('|') ? tableEnd(lines, index, line) : undefined
 }
 
-function sectionLocator(
+/**
+ * Use a stable lookup label for a proved heading path, even when titles repeat.
+ * @param section Sequential section number in the source.
+ * @param titles Active heading titles from outermost to innermost.
+ * @param labels Lookup labels already used by this source.
+ * @returns The exact section place used by text and gaps.
+ */
+export function sectionLocator(
   section: number,
   titles: Iterable<string>,
   labels: Set<string>,

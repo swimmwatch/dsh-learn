@@ -2,32 +2,29 @@ import { createHash, randomUUID } from 'node:crypto'
 import { Readable } from 'node:stream'
 import { ReadableStream } from 'node:stream/web'
 
-import { readPlanVersion } from '../../authoring/index.ts'
-import { courseRecordContract, type PublishedCourseStore } from '../../library/index.ts'
+import type { PublishedCourseStore } from '../../library/index.ts'
 import { createCourseFileRepository } from '../../reading/index.ts'
 import type { CourseWriteQueue } from '../../storage/course-write-queue.ts'
 import type { OwnedDirectory } from '../../storage/owned-directory-chain.ts'
 import { readCourseFile } from '../../storage/read-course-file.ts'
-import {
-  classifyRecord,
-  type OccupiedRecord,
-  type RecordContract,
-} from '../../storage/record-envelope.ts'
+import type { RecordContract } from '../../storage/record-envelope.ts'
 import { formatChecksum } from '../../storage/record-formats.ts'
-import {
-  type createRecordWriter,
-  requireSettledMaterialPublication,
-} from '../../storage/record-writer.ts'
+import type { createRecordWriter } from '../../storage/record-writer.ts'
 import { stageCourseFile } from '../../storage/stage-course-file.ts'
 import { storageUnavailable, StoreError } from '../../storage/store-error.ts'
 import { isUnknownWriteFailure } from '../../storage/store-write-errors.ts'
-import { projectMaterialView, repeatMaterialState } from '../model/material-view.ts'
+import { repeatMaterialState } from '../model/material-view.ts'
 import { isClosedPageGap } from '../model/read-static-page.ts'
-import { selectedMaterialVersion } from '../model/source-availability.ts'
-import { isErasedResult } from '../model/source-fragment.ts'
 import type { MaterialPublication, PreparedMaterial } from '../service/add-material.ts'
 import type { AuthorizedMaterialSource } from '../service/material-ports.ts'
 import { bindGapDecisionRecords } from './gap-decision-record.ts'
+import {
+  captureMaterialAuthority,
+  latestMaterialResult,
+  type MaterialEntry,
+  projectMaterialEntry,
+  readMaterialRows,
+} from './material-list-snapshot.ts'
 import {
   MATERIAL_COPY_UNAVAILABLE,
   materialKey,
@@ -44,7 +41,6 @@ import {
   materialsContract,
   materialVersionsContract,
   processingResultsContract,
-  sourceInventory,
 } from './source-snapshot.ts'
 
 type Writer = ReturnType<typeof createRecordWriter>
@@ -69,13 +65,6 @@ const matchesGrant = (current: ReuseGrant | undefined, previous: ReuseGrant) =>
   current?.scope === previous.scope &&
   current.courseId === previous.courseId &&
   current.materialId === previous.materialId
-type Entry = {
-  material: Material
-  versions: MaterialVersionRecord[]
-  results: ProcessingResultRecord[]
-  planned: number | null
-  current: number | null
-}
 const FIRST = 1
 const ORIGINAL = 'material-original'
 const RESULT = 'material-result'
@@ -89,84 +78,19 @@ const invalid = (field: 'source' | 'transcriptOf') =>
     issues: [{ path: `request.${field}`, reason: 'unknown-value', limit: null }],
   }) as const
 
-function readable<T>(rows: Iterable<[string, OccupiedRecord<T>]>) {
-  return [...rows].map(([, row]) => {
-    if (row.kind !== 'readable') throw unavailable()
-    return row.data
-  })
-}
-
-function liveResults(entry: Entry, version: MaterialVersionRecord) {
-  if (version.storedState === 'erased') return []
-  return entry.results.filter((result) => {
-    const erased = isErasedResult(result.resultNumber, version.erasedResultNumber)
-    return !erased && result.materialVersion === version.materialVersion
-  })
-}
-
-function view(entry: Entry, choices: Parameters<typeof projectMaterialView>[5]) {
-  const latest = new Map<number, ProcessingResultRecord>()
-  for (const version of entry.versions) {
-    const result = liveResults(entry, version)[0]
-    if (result) latest.set(version.materialVersion, result)
-  }
-  return projectMaterialView(
-    entry.material,
-    entry.versions,
-    latest,
-    entry.current,
-    entry.planned !== null,
-    choices,
-  )
-}
-
 /**
- * A standalone version/result is not a published material.
  * @param store The selected ready native opening.
- * @param writer Authority reads using that same opening.
- * @param courseId Exact course to capture without crossing an await.
- * @returns Classified, joined material facts, or undefined for a missing course.
+ * @param writer Lookup of authority through that opening's existing writer.
+ * @param courseId The publication's exact course.
+ * @returns The admitted metadata and prior choices for the existing publication snapshot.
  */
 function capture(store: PublishedCourseStore, writer: Writer, courseId: string) {
-  requireSettledMaterialPublication(store, courseId)
-  const raw = writer.read('courses', courseId)
-  if (raw === undefined) return
-  const course = classifyRecord(courseId, raw, courseRecordContract)
-  if (course.kind !== 'readable' || course.data.state === 'deleting') throw unavailable()
-  const { state, changeNumber, currentPlanVersion } = course.data
-  const plan =
-    currentPlanVersion === null
-      ? null
-      : readPlanVersion(writer.read, courseId, currentPlanVersion).record
-  if (plan?.kind === 'unreadable') throw unavailable()
-  const rows = sourceInventory(store, () => {}, courseId)
-  const versions = readable(rows.versions().entries())
-  const results = readable(rows.results().entries())
-  const materials = readable(rows.materials().entries())
-  const entries = materials.map((material): Entry => {
-    const { materialId } = material
-    const planned =
-      plan?.data.materials.find((ref) => ref.materialId === materialId)?.materialVersion ?? null
-    const selected = selectedMaterialVersion(
-      { ...material, plannedMaterialVersion: planned },
-      changeNumber,
-    )
-    const owned = versions.filter((version) => version.materialId === materialId)
-    const current = owned.some((v) => v.materialVersion === selected && v.storedState !== 'erased')
-      ? selected
-      : null
-    return {
-      material,
-      planned,
-      current,
-      versions: owned.sort((left, right) => right.materialVersion - left.materialVersion),
-      results: results
-        .filter((result) => result.materialId === materialId)
-        .sort((left, right) => right.resultNumber - left.resultNumber),
-    }
-  })
-  const decisions = readable(bindGapDecisionRecords(store, () => {}).course(courseId).records).sort(
-    (left, right) => left.decidedAt.localeCompare(right.decidedAt),
+  const captured = captureMaterialAuthority(store, courseId, writer.read)
+  if (!captured) return
+  const { results } = captured
+  const records = bindGapDecisionRecords(store, () => {}).course(courseId).records
+  const decisions = readMaterialRows(records).sort((left, right) =>
+    left.decidedAt.localeCompare(right.decidedAt),
   )
   const choices = decisions.map(({ choice, gaps }) => ({
     choice,
@@ -181,7 +105,7 @@ function capture(store: PublishedCourseStore, writer: Writer, courseId: string) 
       return shown ? [{ ref, locator: shown.locator }] : []
     }),
   }))
-  return { state, entries, choices }
+  return { ...captured, choices }
 }
 
 function acquiredBytes(source: AuthorizedMaterialSource) {
@@ -233,7 +157,7 @@ async function sourceProof(prepared: PreparedMaterial, signal: AbortSignal): Pro
 }
 
 function repeat(
-  entries: readonly Entry[],
+  entries: readonly MaterialEntry[],
   source: AuthorizedMaterialSource,
   proof: SourceProof,
   matches: (version: MaterialVersionRecord, fingerprint: Fingerprint) => boolean,
@@ -291,10 +215,10 @@ function readyContent({ extraction }: PreparedMaterial) {
   }
 }
 
-function reusableResult(entry: Entry, sum: string) {
+function reusableResult(entry: MaterialEntry, sum: string) {
   const version = entry.versions.find((candidate) => candidate.materialVersion === entry.current)
   if (!version || version.checksum !== sum || version.copyState !== 'full') return
-  const result = liveResults(entry, version)[0]
+  const result = latestMaterialResult(entry, version)
   if (result?.contentFileId && !hasAugmentation(result)) return result
 }
 
@@ -480,7 +404,7 @@ export function bindMaterialPublication(
   function validateTranscript(
     prepared: PreparedMaterial,
     id: string | undefined,
-    entries: readonly Entry[],
+    entries: readonly MaterialEntry[],
   ) {
     if (id === undefined) return
     const { source, mediaType } = prepared
@@ -577,7 +501,7 @@ export function bindMaterialPublication(
    * @returns The ordinary acknowledged projection or a cancellation.
    */
   async function publishRepeat(
-    prior: Entry,
+    prior: MaterialEntry,
     captured: NonNullable<ReturnType<typeof capture>>,
     source: AuthorizedMaterialSource,
     metadata: NewMetadata,
@@ -608,7 +532,10 @@ export function bindMaterialPublication(
     } else if (signal.aborted) {
       return aborted
     }
-    return { kind: 'acknowledged', value: view({ ...prior, material }, captured.choices) } as const
+    return {
+      kind: 'acknowledged',
+      value: projectMaterialEntry({ ...prior, material }, captured.choices),
+    } as const
   }
 
   /**
@@ -753,7 +680,17 @@ export function bindMaterialPublication(
     for (const copy of staged) copy?.retire()
     return {
       kind: 'acknowledged',
-      value: view({ material, versions: [version], results: [result], planned: null, current }, []),
+      value: projectMaterialEntry(
+        {
+          material,
+          versions: [version],
+          results: [result],
+          planned: null,
+          current,
+          previous: new Set(),
+        },
+        [],
+      ),
     } as const
   }
 
@@ -764,7 +701,7 @@ export function bindMaterialPublication(
       if (!current) return { kind: 'unreadable', reason: 'missing' } as const
       return {
         kind: 'readable',
-        items: current.entries.map((entry) => view(entry, current.choices)),
+        items: current.entries.map((entry) => projectMaterialEntry(entry, current.choices)),
       } as const
     },
   }
