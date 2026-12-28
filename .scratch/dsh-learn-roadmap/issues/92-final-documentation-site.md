@@ -4,13 +4,15 @@
 
 **Blocked by:** 69, 76
 
+**Starts when:** Task 69 records no required product corrections, or every required correction it records is resolved, checked and merged into the final product build.
+
 **Issue:** #165
 
 **Status:** needs-triage
 
 **Route:** larger Task ([steps](../../../WORKFLOW.md#route-larger-task)); documentation site and owned build tooling, with site verification instead of a new product check. No lasting-stand update.
 
-**Sources:** [project README](../../../README.md), [architecture](../../../docs/ARCHITECTURE.md), [contracts](../../../docs/contracts/README.md), [contributing](../../../docs/CONTRIBUTING.md), [linting and testing](../../../docs/LINTING.md), and the [plugin listing and release preparation](70-plugin-page-and-listing.md); reference: CloakBrowser MCP's pinned [MkDocs configuration](https://github.com/swimmwatch/cloakbrowser-mcp/blob/2f3086fa3e90033ed8367e82c6d2042c6d94a382/mkdocs.yml), [documentation tree](https://github.com/swimmwatch/cloakbrowser-mcp/tree/2f3086fa3e90033ed8367e82c6d2042c6d94a382/docs), [requirements](https://github.com/swimmwatch/cloakbrowser-mcp/blob/2f3086fa3e90033ed8367e82c6d2042c6d94a382/docs/requirements.txt), [CLI generation hook](https://github.com/swimmwatch/cloakbrowser-mcp/blob/2f3086fa3e90033ed8367e82c6d2042c6d94a382/docs/hooks/generate_cli_docs.py) and [documentation checks](https://github.com/swimmwatch/cloakbrowser-mcp/blob/2f3086fa3e90033ed8367e82c6d2042c6d94a382/package.json).
+**Sources:** [installation and user commands](../../../README.md#commands), [folder map](../../../docs/ARCHITECTURE.md#folder-map-and-imports), [contract index](../../../docs/contracts/README.md), [commit rules](../../../docs/CONTRIBUTING.md#commits), [linting and testing](../../../docs/LINTING.md), and [plugin listing scope and release preparation](70-plugin-page-and-listing.md#scope); reference: CloakBrowser MCP's pinned [MkDocs configuration](https://github.com/swimmwatch/cloakbrowser-mcp/blob/2f3086fa3e90033ed8367e82c6d2042c6d94a382/mkdocs.yml), [documentation tree](https://github.com/swimmwatch/cloakbrowser-mcp/tree/2f3086fa3e90033ed8367e82c6d2042c6d94a382/docs), [requirements](https://github.com/swimmwatch/cloakbrowser-mcp/blob/2f3086fa3e90033ed8367e82c6d2042c6d94a382/docs/requirements.txt), [CLI generation hook](https://github.com/swimmwatch/cloakbrowser-mcp/blob/2f3086fa3e90033ed8367e82c6d2042c6d94a382/docs/hooks/generate_cli_docs.py) and [documentation checks](https://github.com/swimmwatch/cloakbrowser-mcp/blob/2f3086fa3e90033ed8367e82c6d2042c6d94a382/package.json).
 
 **Designs:** none: this Task has no panel screen.
 
@@ -49,7 +51,7 @@ No product operation. The documented commands produce a local preview and a stri
 
 ## Dependencies
 
-- [Acceptance of milestone 6](69-accept-exchange-release.md) (#105) and [its refactoring](76-refactor-milestone-6.md) (#120) jointly establish the final baseline. Task 70 and the other product Tasks are already required transitively by both gates. Any product corrections required for the final build become explicit blockers here when the owner confirms the correction plan; no such work belongs to this documentation milestone.
+- [Acceptance of milestone 6](69-accept-exchange-release.md) (#105) and [its refactoring](76-refactor-milestone-6.md) (#120) jointly establish the baseline. Task 70 and the other product Tasks are already required transitively by both gates. Any required post-close product corrections fall outside milestone 7 and are checked by `Starts when`, under the [final product baseline rule](../../../docs/agents/acceptance.md#final-documentation-acceptance).
 - [Task 93](93-accept-final-documentation.md) reviews the resulting site. Neither Task replaces the owner's separate decision to make the site public.
 
 ## Acceptance Criteria
