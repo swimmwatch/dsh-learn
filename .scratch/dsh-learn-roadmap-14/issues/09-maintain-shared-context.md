@@ -4,7 +4,7 @@
 
 **Blocked by:** [08](08-remember-practice-choice.md).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Screens, design state IDs and boards:** None. Contract scope: shared only; readable, absent, unreadable; `set` and `erase`. No panel projection.
 
@@ -62,3 +62,5 @@ No new draft/course facts write behavior, generation change, vendor-only test, s
 
 - Criterion 3, D3/D4 and ONB-60: the [existing saved-preference snapshot test](../../../tests/integration/library/course-list-snapshot.test.ts#L123) now includes a readable `deleting` authority absent from the pending-ID input. Its saved preference and title cannot contribute to `erasedStillUsedIn`; the test refuses a plan or draft-preference read for that course and does not allow an unreadable diagnostic to explain the exclusion. No production, tooling or threshold change.
 - The coordinator's integrated `check` on `a021a4d` passed 2,471 tests (3 skipped) but failed branch coverage at 6,599/6,600; `check:package` passed. In the correction receipts, `deleting-regression` passed. Initial `deleting-coverage` observed the target branch but missed the unrelated damaged-plan branch (372 tests passed, 1 skipped; 86/87 branches). `deleting-coverage-rerun` includes the existing damaged-plan control and passed (395 tests passed, 1 skipped; 87/87 branches in `course-list.ts`, LCOV `BRDA:472,38,0,1`). `deleting-style` found an implicit void return; `deleting-style-rerun` passed ESLint, formatting, whitespace and commit-message checks. Full `check` will be rerun by the coordinator.
+
+- 2026-12-28 UTC — Resolved for code in group 6. The original Standards and Spec reviewers closed their findings on `a021a4d00698c06a7dbcc1dce44cd8069c222970`. `pnpm run check` passed on `78a5fac12b9945c7190db416d4676a51fd28da7b` after the test-only follow-up; the package already passed with the identical production tree ([outcome](../map.md#group-6-outcome)). Installed activation, final product verification and credential cleanup remain pending. No new stand, live operation or access to 43186. Course-scoped work stays with 10/11.
