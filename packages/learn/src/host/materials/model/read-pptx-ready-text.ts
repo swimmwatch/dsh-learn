@@ -15,6 +15,12 @@ const MAIN_TYPE =
   'application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml'
 const MAIN_PART = 'ppt/presentation.xml'
 const MAX_TARGET_UNITS = 1_024
+// Relationship IDs are XML NCNames (name characters without a namespace colon).
+const NAME_START = String.raw`A-Z_a-z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u02FF\u0370-\u037D\u037F-\u1FFF\u200C-\u200D\u2070-\u218F\u2C00-\u2FEF\u3001-\uD7FF\uF900-\uFDCF\uFDF0-\uFFFD\u{10000}-\u{EFFFF}`
+const RELATIONSHIP_ID = new RegExp(
+  `^[${NAME_START}][${NAME_START}0-9.\\-\u00B7\u0300-\u036F\u203F-\u2040]*$`,
+  'u',
+)
 const MAX_PARAGRAPH_UNITS = 128 * 1_024
 const MAX_PROJECTED_BYTES = 8 * 1_024 * 1_024
 const PROJECTED_RECORD_OVERHEAD = 256
@@ -87,7 +93,7 @@ function relationships(office: Office, source: string, accept: (link: Relationsh
       const { Id, Type, Target, TargetMode } = tag.attributes
       const internal = TargetMode === undefined || TargetMode.value === 'Internal'
       accept({
-        id: Id?.value,
+        id: Id && RELATIONSHIP_ID.test(Id.value) ? Id.value : undefined,
         type: Type?.value,
         target: internal ? localTarget(source, Target?.value) : undefined,
       })
@@ -96,27 +102,43 @@ function relationships(office: Office, source: string, accept: (link: Relationsh
 }
 
 /**
+ * Require a unique relationship of this type and its ID, including collisions with other types.
+ * @param office Bounded package reader.
+ * @param source Source whose relationship IDs share a namespace.
+ * @param type Requested Office relationship kind.
+ * @returns Verified target, or no relationship of that kind.
+ */
+function uniqueTarget(office: Office, source: string, type: string) {
+  const counts = new Map<string, number>()
+  let selected: Relationship | undefined
+  relationships(office, source, (link) => {
+    if (link.id) counts.set(link.id, (counts.get(link.id) ?? 0) + 1)
+    if (link.type !== `${OFFICE_REL}/${type}`) return
+    if (selected) invalid()
+    selected = link
+  })
+  if (!selected) return undefined
+  const { id, target } = selected
+  if (!id || counts.get(id) !== 1 || !target) invalid()
+  return target
+}
+
+/**
  * Prove the transitional presentation identity before treating any package contents as slides.
  * @param office Bounded reader for the conventional package metadata members.
  */
 function requireIdentity(office: Office) {
-  const identity = { declared: false, related: false }
+  let declared = false
   office.readXml('[Content_Types].xml', {
     open(tag, depth) {
       if (depth === 1 && !is(tag, CONTENT_TYPES, 'Types')) invalid()
       if (depth !== 2 || !is(tag, CONTENT_TYPES, 'Override')) return
       if (tag.attributes.PartName?.value !== `/${MAIN_PART}`) return
-      if (identity.declared || tag.attributes.ContentType?.value !== MAIN_TYPE) invalid()
-      identity.declared = true
+      if (declared || tag.attributes.ContentType?.value !== MAIN_TYPE) invalid()
+      declared = true
     },
   })
-  if (!identity.declared) invalid()
-  relationships(office, '', ({ type, target }) => {
-    if (type !== `${OFFICE_REL}/officeDocument`) return
-    if (identity.related || target !== MAIN_PART) invalid()
-    identity.related = true
-  })
-  if (!identity.related) invalid()
+  if (!declared || uniqueTarget(office, '', 'officeDocument') !== MAIN_PART) invalid()
 }
 
 /**
@@ -158,16 +180,6 @@ function slideTargets(office: Office) {
     byId.set(id, slide ? target : undefined)
   })
   return byId
-}
-
-function notesTarget(office: Office, slide: string) {
-  let target: string | undefined
-  relationships(office, slide, (link) => {
-    if (link.type !== `${OFFICE_REL}/notesSlide`) return
-    if (target || !link.id || !link.target) invalid()
-    target = link.target
-  })
-  return target
 }
 
 function objectGap(tag: SaxesTagNS) {
@@ -377,7 +389,7 @@ function readSlides(office: Office, order: readonly (string | undefined)[]): Mat
     if (!accepted) continue
     recoverLocal(
       () => {
-        const notes = notesTarget(office, accepted)
+        const notes = uniqueTarget(office, accepted, 'notesSlide')
         if (notes) addPart(notes, 'notes', locator)
       },
       () => {

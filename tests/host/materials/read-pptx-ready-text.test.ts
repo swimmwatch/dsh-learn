@@ -237,6 +237,26 @@ test.each([
     },
   ],
   [
+    'package relationship without an ID',
+    {
+      '_rels/.rels': relationships(
+        rel('main', 'officeDocument', 'ppt/presentation.xml').replace(' Id="main"', ''),
+      ),
+    },
+  ],
+  [
+    'package relationship with a malformed ID',
+    { '_rels/.rels': relationships(rel('not an ID', 'officeDocument', 'ppt/presentation.xml')) },
+  ],
+  [
+    'package relationship ID shared with an unrelated relationship',
+    {
+      '_rels/.rels': relationships(
+        rel('main', 'officeDocument', 'ppt/presentation.xml') + rel('main', 'image', 'image.png'),
+      ),
+    },
+  ],
+  [
     'wrong main root',
     { 'ppt/presentation.xml': drawable('sld', shape(para('Not a presentation list.'))) },
   ],
@@ -331,6 +351,12 @@ test.each([
     {},
   ],
   ['without an ID', rel('notes', 'notesSlide', 'notes.xml').replace(' Id="notes"', ''), {}],
+  ['with a malformed ID', rel('1notes', 'notesSlide', 'notes.xml'), {}],
+  [
+    'sharing an ID with a different relationship',
+    rel('notes', 'image', 'image.png') + rel('notes', 'notesSlide', 'notes.xml'),
+    {},
+  ],
   [
     'wrong root',
     rel('notes', 'notesSlide', 'notes.xml'),
