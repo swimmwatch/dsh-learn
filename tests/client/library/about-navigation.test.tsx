@@ -117,8 +117,10 @@ test('one addressed read replaces the row facts in every copy without changing r
       expect(panel.getByText('Подготовлено 0 из 3 модулей')).toBeDefined()
       expect(panel.getByText('Порог зачёта: 40 / 90 баллов')).toBeDefined()
     }
-    fireEvent.click(second.getByRole('button', { name: 'К курсам' }))
-    expect(document.activeElement).toBe(source)
+    const peerBack = second.getByRole('button', { name: 'К курсам' })
+    peerBack.focus()
+    fireEvent.click(peerBack, { detail: 0 })
+    expect(document.activeElement).toBe(second.getByRole('heading', { name: 'Моё обучение' }))
     expect(mounted.courseRequests).toStrictEqual([{ courseId: row.courseId }])
     expect(mounted.calls).toStrictEqual(priorCalls)
   } finally {
@@ -372,9 +374,10 @@ test('preserves the filtered page and copy-local scroll, restoring focus only in
     const scrollPane = panel.getByRole('region', { name: 'Courses' })
     const peerScrollPane = peerPanel.getByRole('region', { name: 'Courses' })
     scrollPane.scrollTop = 137
-    fireEvent.scroll(scrollPane)
     peerScrollPane.scrollTop = 68
     fireEvent.scroll(peerScrollPane)
+    fireEvent.change(search, { target: { value: '  Computing  ' } })
+    await navigate(() => fireEvent.click(panel.getByRole('button', { name: 'Search' })))
     fireEvent.click(source)
     expect(scrollPane.scrollTop).toBe(0)
     expect(peerScrollPane.scrollTop).toBe(0)
@@ -399,12 +402,13 @@ test('preserves the filtered page and copy-local scroll, restoring focus only in
       </>,
     )
     expect(document.activeElement).toBe(chat)
-    fireEvent.click(peerPanel.getByRole('button', { name: 'Back to Courses' }))
-    expect(document.activeElement).toBe(source)
+    fireEvent.click(peerPanel.getByRole('button', { name: 'Back to Courses' }), { detail: 1 })
+    expect(document.activeElement).toBe(chat)
     expect(scrollPane.scrollTop).toBe(137)
     expect(peerScrollPane.scrollTop).toBe(68)
     expect(panel.getByRole('heading', { name: 'All Courses' })).toBeDefined()
-    expect(panel.getByDisplayValue('computing')).toBe(search)
+    expect(panel.getByRole('textbox', { name: 'Search by course title' })).toBe(search)
+    expect(search).toHaveProperty('value', '  Computing  ')
     expect(panel.getByRole('button', { name: 'Page 2', current: 'page' })).toBeDefined()
     expect(otherPanel.getByRole('button', { name: 'Back to Courses' })).toBeDefined()
     expect(first.calls).toEqual(calls)
@@ -418,7 +422,8 @@ test('preserves the filtered page and copy-local scroll, restoring focus only in
     fireEvent.click(panel.getByRole('button', { name: 'Back to Courses' }))
     expect(panel.getByRole('button', { name: 'Advanced computing' })).toBeDefined()
     expect(source.isConnected).toBe(false)
-    expect(document.activeElement).not.toBe(source)
+    expect(document.activeElement).toBe(panel.getByRole('heading', { name: 'All Courses' }))
+    expect(scrollPane.scrollTop).toBe(0)
   } finally {
     main.unmount()
     peer.unmount()
@@ -511,24 +516,35 @@ test('confirmed removal cannot restore focus or reopen a stale row during refres
   }
 })
 
-// Failure changes the shared icon stylesheet mounted by panel.tsx, not the browser layout engine.
-test('keeps the About icon layout when a background list read fails', async () => {
+// Failure changes panel.tsx: the hidden list can recreate the exact opener at a new row offset.
+test('keeps the About icon layout on list failure and restores the recovered opener', async () => {
   let refreshing = false
+  let items: typeof normalPage.items = [recent]
   const mounted = await mountPlugin(apply, {
     language: 'en',
     list: (request) => {
       if (refreshing) return { ok: false, error: { code: 'dsh-learn/storage-unavailable' } }
-      if (request.hasActivity) return noRecentItems
-      return { ok: true, value: { ...normalPage, items: [recent] } }
+      return {
+        ok: true,
+        value: { ...normalPage, items: request.hasActivity ? [recent] : items },
+      }
     },
   })
   const Copy = mounted.tab.component
   const { unmount } = render(<Copy visible />)
   try {
     await ready(mounted)
-    fireEvent.click(screen.getByRole('button', { name: recent.title }))
-    const about = screen.getByRole('region', { name: 'About the Course' })
     const panel = screen.getByRole('region', { name: 'Courses' })
+    const openerName = `About the Course: ${recent.title}`
+    const openerListName = 'Learning now'
+    const opener = within(screen.getByRole('list', { name: openerListName })).getByRole('button', {
+      name: openerName,
+    })
+    panel.scrollTop = 120
+    vi.spyOn(panel, 'getBoundingClientRect').mockReturnValue(DOMRect.fromRect({ y: 30 }))
+    vi.spyOn(opener, 'getBoundingClientRect').mockReturnValue(DOMRect.fromRect({ y: 54 }))
+    fireEvent.click(opener)
+    const about = screen.getByRole('region', { name: 'About the Course' })
     refreshing = true
     await act(async () => {
       mounted.open({
@@ -547,6 +563,28 @@ test('keeps the About icon layout when a background list read fails', async () =
     )
     expect(iconLayout).toBeDefined()
     expect(iconLayout?.textContent).toContain('.dsh-learn-course-icon :is(svg, img)')
+    expect(opener.isConnected).toBe(false)
+
+    refreshing = false
+    items = [row, recent]
+    await act(async () => {
+      mounted.open({
+        topic: 'course',
+        cursor: { epoch: 'one', sequence: 2 },
+        courseId: row.courseId,
+      })
+      await Promise.resolve()
+    })
+    const replacement = within(
+      screen.getByRole('list', { name: openerListName, hidden: true }),
+    ).getByRole('button', { name: openerName, hidden: true })
+    expect(replacement).not.toBe(opener)
+    vi.spyOn(replacement, 'getBoundingClientRect').mockImplementation(() =>
+      DOMRect.fromRect({ y: 240 - panel.scrollTop }),
+    )
+    fireEvent.click(within(about).getByRole('button', { name: 'Back to Courses' }))
+    expect(document.activeElement).toBe(replacement)
+    expect(panel.scrollTop).toBe(186)
   } finally {
     unmount()
     await mounted.dispose()

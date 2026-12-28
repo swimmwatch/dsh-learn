@@ -237,7 +237,16 @@ test('one material skeleton preserves lesson controls; retry and Back keep the p
   const origin = await panel.findByRole('button', { name: '1.1 Concurrency lesson' })
   const pane = panel.getByRole('region', { name: 'Courses' })
   pane.scrollTop = 137
-  fireEvent.scroll(pane)
+  vi.spyOn(pane, 'getBoundingClientRect').mockReturnValue(DOMRect.fromRect({ y: 20 }))
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    if (this === origin) return DOMRect.fromRect({ y: 55 })
+    if (this.classList.contains('dsh-learn-program-lesson')) {
+      return DOMRect.fromRect({ y: 244 - pane.scrollTop })
+    }
+    return DOMRect.fromRect()
+  })
   origin.focus()
   fireEvent.click(origin, { detail: 0 })
   const lessonEntryScroll = pane.scrollTop
@@ -274,7 +283,7 @@ test('one material skeleton preserves lesson controls; retry and Back keep the p
     lessonEntryScroll,
     programReturnScroll: pane.scrollTop,
     focusedOrigin: document.activeElement === returnedRow,
-  }).toEqual({ lessonEntryScroll: 0, programReturnScroll: 137, focusedOrigin: true })
+  }).toEqual({ lessonEntryScroll: 0, programReturnScroll: 189, focusedOrigin: true })
   expect(mounted.stepRequests).toEqual([
     { courseId: 'course-a', stepId: 'first' },
     { courseId: 'course-a', stepId: 'first' },

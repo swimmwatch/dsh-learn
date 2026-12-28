@@ -14,7 +14,11 @@ interface Props {
   bookIcon: ReactNode
   loading: ReactNode
   onReturn: () => void
-  onLesson: (moduleId: string, lessonId: string, onDiagnostic: () => void) => void
+  onLesson: (
+    moduleId: string,
+    lessonId: string,
+    onDiagnostic: (canFocus: () => boolean) => void,
+  ) => void
   onRetry: () => void
 }
 
@@ -60,8 +64,9 @@ function ProgramFailure({
   )
 }
 
-function focusNotice(notice: HTMLParagraphElement | null): void {
-  notice?.focus()
+type DiagnosticChoice = {
+  lessonId: string
+  focus: (notice: HTMLParagraphElement | null) => void
 }
 
 // eslint-disable-next-line jsdoc-length/require-jsdoc -- Renders supplied lesson rows and attaches the supplied diagnostic to its addressed lesson.
@@ -74,7 +79,7 @@ function ProgramModule({
 }: Pick<Props, 't'> & {
   module: ModuleView
   onLesson: (moduleId: string, lessonId: string) => void
-  diagnostic: { lessonId: string; message: string } | undefined
+  diagnostic: (DiagnosticChoice & { message: string }) | undefined
   hasPreparedModules: boolean
 }) {
   return (
@@ -100,7 +105,7 @@ function ProgramModule({
               <Button
                 type="button"
                 className="dsh-learn-program-lesson"
-                data-dsh-learn-lesson-id={lesson.lessonId}
+                data-dsh-learn-return-row={lesson.lessonId}
                 onClick={() => {
                   onLesson(module.moduleId, lesson.lessonId)
                 }}
@@ -116,7 +121,7 @@ function ProgramModule({
                   .replace('{max}', String(lesson.maxPoints))}
               </p>
               {diagnostic?.lessonId === lesson.lessonId && (
-                <p className="dsh-learn-program-note" tabIndex={-1} ref={focusNotice}>
+                <p className="dsh-learn-program-note" tabIndex={-1} ref={diagnostic.focus}>
                   {diagnostic.message}
                 </p>
               )}
@@ -142,16 +147,21 @@ function ProgramModules({
   program,
   onLesson,
 }: Pick<Props, 't' | 'onLesson'> & { program: ProgramView }) {
-  const [diagnosticLesson, setDiagnosticLesson] = useState<string>()
+  const [diagnosticChoice, setDiagnosticChoice] = useState<DiagnosticChoice>()
   const { awaitingDiagnostic, modules, title } = program
   const hasPreparedModules = modules.some((module) => module.readiness === 'prepared')
   const diagnostic =
-    awaitingDiagnostic && diagnosticLesson !== undefined
-      ? { lessonId: diagnosticLesson, message: courseDiagnosticInstruction(t, title) }
+    awaitingDiagnostic && diagnosticChoice
+      ? { ...diagnosticChoice, message: courseDiagnosticInstruction(t, title) }
       : undefined
   function chooseLesson(moduleId: string, lessonId: string) {
-    onLesson(moduleId, lessonId, () => {
-      setDiagnosticLesson(lessonId)
+    onLesson(moduleId, lessonId, (canFocus) => {
+      setDiagnosticChoice({
+        lessonId,
+        focus: (notice) => {
+          if (notice && canFocus()) notice.focus({ preventScroll: true })
+        },
+      })
     })
   }
   return (

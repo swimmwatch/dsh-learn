@@ -473,18 +473,27 @@ test('a fatal library read does not silence program activity or removal', async 
   expect(listCourses).toHaveBeenCalledTimes(1)
 })
 
-// Failure changes watch-changes.ts or library/window.ts: one mounted watch and a read-only unlock across copies.
+// Failure changes the shared read or panel.tsx: the late diagnostic is shown only in the initiating copy without moving Chat focus.
 test('one mounted stream delivers selected-course preparation and diagnostic changes to both copies', async () => {
-  const initial = { ...view, awaitingDiagnostic: true }
-  const updated = { ...view, changeNumber: 9 }
+  const held = Promise.withResolvers<ProgramReply>()
+  const diagnostic = { ...view, awaitingDiagnostic: true, changeNumber: 9 }
+  const updated = { ...view, changeNumber: 10 }
   const program = vi
     .fn<ProgramRead>()
-    .mockReturnValueOnce(ready(initial))
+    .mockReturnValueOnce(ready())
+    .mockReturnValueOnce(held.promise)
     .mockReturnValueOnce(ready(updated))
   const mounted = await mountPlugin(apply, { language: 'en', program })
   disposals.push(mounted.dispose)
   const Copy = mounted.tab.component
-  const first = within(render(<Copy visible />).container)
+  const first = within(
+    render(
+      <>
+        <button>Chat</button>
+        <Copy visible />
+      </>,
+    ).container,
+  )
   const second = within(render(<Copy visible />).container)
   await act(() => {
     mounted.open({ topic: 'opened', cursor: { epoch: 'one', sequence: 0 }, resumed: false })
@@ -495,17 +504,38 @@ test('one mounted stream delivers selected-course preparation and diagnostic cha
     fireEvent.click(first.getByRole('button', { name: 'Content' }))
     return Promise.resolve()
   })
-  fireEvent.click(first.getByRole('button', { name: '3.1 Later lesson' }))
-  expect(first.getByRole('heading', { name: 'Course program' })).toBeDefined()
   await act(() => {
     mounted.open({
       topic: 'preparation',
       cursor: { epoch: 'one', sequence: 1 },
+      courseId: 'course-a',
+    })
+    return Promise.resolve()
+  })
+  const lesson = first.getByRole('button', { name: '3.1 Later lesson' })
+  lesson.focus()
+  fireEvent.click(lesson, { detail: 0 })
+  expect(first.getByRole('heading', { name: 'Course program' })).toBeDefined()
+  const chat = first.getByRole('button', { name: 'Chat' })
+  chat.focus()
+  await act(() => {
+    held.resolve(ready(diagnostic))
+    return held.promise
+  })
+  const instruction =
+    'To open the lessons, answer a few short questions in DSH chat. “I don’t know” is an answer too. Write to the agent: “Continue the diagnosis for the course Concurrency”'
+  expect(first.getByText(instruction).closest('li')).toBe(lesson.closest('li'))
+  expect(second.queryByText(instruction)).toBeNull()
+  expect(document.activeElement).toBe(chat)
+  await act(() => {
+    mounted.open({
+      topic: 'preparation',
+      cursor: { epoch: 'one', sequence: 2 },
       courseId: 'another-course',
     })
     mounted.open({
       topic: 'lessons-opened',
-      cursor: { epoch: 'one', sequence: 2 },
+      cursor: { epoch: 'one', sequence: 3 },
       courseId: 'course-a',
     })
     return Promise.resolve()
@@ -514,8 +544,21 @@ test('one mounted stream delivers selected-course preparation and diagnostic cha
   expect(first.getByRole('heading', { name: /Later lesson/ })).toBeDefined()
   expect(second.getByRole('heading', { name: /Later lesson/ })).toBeDefined()
   expect(mounted.rawRequests).toEqual([{ after: null }])
-  expect(mounted.programRequests).toEqual([{ courseId: 'course-a' }, { courseId: 'course-a' }])
-  expect(mounted.calls).toEqual(['accept', 'list', 'list', 'program', 'program', 'list', 'list'])
+  expect(mounted.programRequests).toEqual([
+    { courseId: 'course-a' },
+    { courseId: 'course-a' },
+    { courseId: 'course-a' },
+  ])
+  expect(mounted.calls).toEqual([
+    'accept',
+    'list',
+    'list',
+    'program',
+    'program',
+    'program',
+    'list',
+    'list',
+  ])
 })
 
 // Failure changes index.ts or library/window.ts: opening a marker affects only that window's copies.
@@ -543,7 +586,13 @@ test('open steps are shared by copies of one window but independent between wind
   })
   fireEvent.click(first.getByRole('button', { name: '3.1 Later lesson' }))
   fireEvent.click(other.getByRole('button', { name: '3.1 Later lesson' }))
+  const firstPane = first.getByRole('region', { name: 'Courses' })
+  const copyPane = copy.getByRole('region', { name: 'Courses' })
+  firstPane.scrollTop = 137
+  copyPane.scrollTop = 64
   fireEvent.click(copy.getByRole('button', { name: 'Step 2 of 2, text, not completed' }))
+  expect(firstPane.scrollTop).toBe(0)
+  expect(copyPane.scrollTop).toBe(0)
   const second = 'Step 2 of 2, text, current, not completed'
   expect(first.getByRole('button', { name: second }).getAttribute('aria-current')).toBe('step')
   expect(copy.getByRole('button', { name: second }).getAttribute('aria-current')).toBe('step')
@@ -620,6 +669,8 @@ test('a streamed outline failure retries the same course and recovers the curren
   })
   expect(mounted.calls).toEqual(['accept', 'list', 'list', 'program', 'program', 'program'])
   expect(document.activeElement).toBe(marker)
+  const scrollport = pane.getByRole('region', { name: 'Courses' })
+  scrollport.scrollTop = 129
   await act(() => {
     retryReply.resolve(ready({ ...view, title: 'Concurrency recovered', changeNumber: 9 }))
     return retryReply.promise
@@ -632,6 +683,7 @@ test('a streamed outline failure retries the same course and recovers the curren
   expect(pane.getByRole('button', { name: markerName })).toBe(marker)
   expect(marker.getAttribute('aria-current')).toBe('step')
   expect(document.activeElement).toBe(marker)
+  expect(scrollport.scrollTop).toBe(129)
   expect(mounted.rawRequests).toEqual([{ after: null }])
   expect(mounted.programRequests).toEqual([
     { courseId: 'course-a' },

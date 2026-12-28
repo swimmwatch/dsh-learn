@@ -214,7 +214,7 @@ test('supplied recent courses keep their ordered rows and show only supplied les
   expect(rows().getAllByRole('button')).toHaveLength(6)
   const recentTitle = cards().getByRole('button', { name: 'Порядок вычислений' })
   fireEvent.click(recentTitle)
-  expect(onOpenAbout).toHaveBeenLastCalledWith(recent, recentTitle)
+  expect(onOpenAbout).toHaveBeenLastCalledWith(recent, recentTitle, expect.any(String))
   expect(screen.queryByRole('link')).toBeNull()
   expect(await accessibilityViolations(container)).toEqual([])
 

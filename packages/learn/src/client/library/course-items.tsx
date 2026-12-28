@@ -13,7 +13,7 @@ interface CourseItemsProps {
   /** Omit outside My Learning; otherwise pass its up to two canonical recent items. */
   recentItems?: readonly Item[]
   t: Translate
-  onOpenAbout: (item: Item, source: HTMLButtonElement) => void
+  onOpenAbout: (item: Item, source: HTMLButtonElement, rowId: string) => void
 }
 
 /** @returns The decorative shared book glyph for navigation and courses without a cover. */
@@ -83,7 +83,24 @@ function CourseFacts({ item, t }: { item: Item; t: Translate }) {
 
 type EntryProps = Pick<CourseItemsProps, 't' | 'onOpenAbout'> & { item: Item }
 
-function AboutButton({ item, t, onOpenAbout, title = false }: EntryProps & { title?: boolean }) {
+/**
+ * Distinguish both controls in both lists even when the same course appears twice.
+ * @param props - The course entry, action and precise variant to restore.
+ * @param props.item - The addressed course.
+ * @param props.t - Translator for the action label.
+ * @param props.onOpenAbout - Receives the opener and its stable identity.
+ * @param props.title - Whether this control is the course title rather than the About action.
+ * @param props.recent - Whether this control belongs to the recent list.
+ * @returns The About entry control with a stable return identity.
+ */
+function AboutButton({
+  item,
+  t,
+  onOpenAbout,
+  title = false,
+  recent = false,
+}: EntryProps & { title?: boolean; recent?: boolean }) {
+  const rowId = JSON.stringify([item.courseId, recent, title])
   return (
     <Button
       type="button"
@@ -91,8 +108,9 @@ function AboutButton({ item, t, onOpenAbout, title = false }: EntryProps & { tit
       size="sm"
       className={title ? 'dsh-learn-course-title-action' : 'dsh-learn-course-about-action'}
       aria-label={title ? undefined : t('libraryAboutNamed').replace('{title}', () => item.title)}
+      data-dsh-learn-return-row={rowId}
       onClick={(event) => {
-        onOpenAbout(item, event.currentTarget)
+        onOpenAbout(item, event.currentTarget, rowId)
       }}
     >
       {title ? item.title : t('libraryAbout')}
@@ -143,7 +161,7 @@ function RecentCard({ item, t, onOpenAbout }: EntryProps) {
     <li className="dsh-learn-course-card">
       <div className="dsh-learn-course-item-heading">
         <h3 className="dsh-learn-course-title">
-          <AboutButton item={item} t={t} onOpenAbout={onOpenAbout} title />
+          <AboutButton item={item} t={t} onOpenAbout={onOpenAbout} recent title />
         </h3>
         <CourseIcon icon={item.icon} />
       </div>
@@ -154,7 +172,7 @@ function RecentCard({ item, t, onOpenAbout }: EntryProps) {
       )}
       <CourseFacts item={item} t={t} />
       {current && lessonNote(current)}
-      <AboutButton item={item} t={t} onOpenAbout={onOpenAbout} />
+      <AboutButton item={item} t={t} onOpenAbout={onOpenAbout} recent />
     </li>
   )
 }
