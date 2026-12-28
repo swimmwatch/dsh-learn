@@ -32,7 +32,7 @@ The owner tries the real documentation site and explicitly accepts a known site 
 
 - Verify a private preview of the exact site revision and its associated final build; send one short invitation in Russian and record the result of the script.
 - Ask the owner to find installation and compatibility, follow the first-course instructions and a representative user workflow against the final product, and locate troubleshooting, data/security and developer guidance. Check links, search, locale selection, mobile and wide layout and light/dark themes on the actual site.
-- The team checks all eleven actual builds: `en`, `ru`, `be`, `uk`, `es`, `pt-BR`, `zh` (Simplified Chinese), `ja`, `de`, `fr`, `hi`. Verify both guides, no missing translations masked by fallback, links and switcher, language-appropriate search, titles/descriptions, and discovery metadata where applicable. Use selective visual and semantic review of key instructions and glossary consistency. Give the owner the results and any limitations; the owner does not have to read all eleven languages personally.
+- For the locale step of the acceptance route, the team checks all eleven builds in [Task 92's required roster](92-final-documentation-site.md#scope) on the same revision shown to the owner. Verify both guides, no missing translations masked by fallback, links and switcher, language-appropriate search, titles/descriptions, and discovery metadata where applicable. Use selective visual and semantic review of key instructions and glossary consistency. Give the owner the results and any limitations; the owner's own checks may use selected locales, not all eleven.
 - Record remarks without editing during the review. After the owner confirms corrections, handle them as scoped documentation tickets of this Task and show the rebuilt site. The correction PR leaves this issue open. Final acceptance requires the owner's explicit «принято» or equivalent for the reviewed revision; silence, automated success or a preliminary impression are insufficient.
 
 ## Business logic
@@ -59,7 +59,7 @@ No product operation. Preview and acceptance are private, and neither implies au
 
 ## Testing
 
-Use the already verified site build and reproduce only the documented owner review steps against the final build. Do not start a product stand or model or repeat unrelated feature regressions. Rebuild and recheck corrected documentation before showing it again.
+Use the already verified site build for the owner's documented scenarios against the final build, and record the team's all-locale evidence on that same site revision. Rebuild after corrections and verify the locale evidence on the corrected revision before showing it again, including checks of the changed pages and shared navigation or search. Do not start a product stand or model or repeat unrelated feature regressions.
 
 ## Out of Scope
 
