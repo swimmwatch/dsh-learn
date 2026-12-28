@@ -10,10 +10,10 @@
 | 2 | [02 — Keep the shared frame and navigation anchor stable](issues/02-shared-frame-and-anchors.md) | 01 resolved | **Resolved** — shared frame and copy-local scroll/focus restoration on navigation. | 5–6 files, about 300 lines. |
 | 3 | [03 — Present one delayed read region for library and About](issues/03-library-about-read-regions.md) | 02 resolved | **Resolved** — one reusable delay/skeleton; retained list and immediate known About facts. | 5–6 files, about 300 lines. |
 | 4 | [04 — Keep confirmed material and address step retry](issues/04-program-step-read-regions.md) | 03 resolved | **Resolved** — program/material reuse the presenter; same-step rereads, verified new targets and outline failures stay distinct. | 5–6 files, about 300 lines. |
-| 5 | [05 — Apply shared semantic roles and control states](issues/05-semantic-roles-and-controls.md) | 04 resolved | Soft themed surfaces/tracks and stable owned control states. | 5–6 files, about 250 lines. |
+| 5 | [05 — Apply shared semantic roles and control states](issues/05-semantic-roles-and-controls.md) | 04 resolved | **Resolved** — shared native semantic roles, solid muted tracks and distinct Learn control states. | 5–6 files, about 250 lines. |
 | 6 | [06 — Exercise actual panel transitions on the disposable stand](issues/06-browser-transition-regression.md) | 05 resolved; verify the [browser read seam](#browser-read-seam) before relying on it | One focused regression scenario using the assembled panel; diagnostics are not a second application harness. | 3–4 test files, about 250 lines. |
 
-**4/6 resolved; next group 05 only.** The fixture came before panel code. 02–05 share panel, window or style owners and remain sequential across groups. Within a group, independent file sets can run in parallel; the coordinator alone integrates a shared entry point. Each group's implementation/review stops as [WORKFLOW](../../WORKFLOW.md#route-larger-task) requires.
+**5/6 resolved; next group 06 only.** The fixture came before panel code. 02–05 share panel, window or style owners and remain sequential across groups. Within a group, independent file sets can run in parallel; the coordinator alone integrates a shared entry point. Each group's implementation/review stops as [WORKFLOW](../../WORKFLOW.md#route-larger-task) requires.
 
 **G1 complete.** [The receipt](issues/01-russian-reading-fixture.md#g1-completion-receipt) distinguishes native content/paging and zero metrics from the shared synthetic appearance map, and records the explicit stand-only selection without changes to the legacy launch. 06 alone wires the Playwright overlay. The ten Penpot comparisons are still open for final design acceptance.
 
@@ -22,6 +22,8 @@
 **G3 complete.** [The receipt](issues/03-library-about-read-regions.md#g3-completion-receipt) records the retained origin, one request-owned announcement, 180 ms regional wait, immediate About facts and green integrated gates. 04 starts after this group and consumes the shared presenter. No 04 behavior was written in G3; live evidence and the ten deferred wide boards stay open.
 
 **G4 complete.** [The receipt](issues/04-program-step-read-regions.md#g4-completion-receipt) records confirmed structure/material retention, exact retry and removed/diagnostic outcomes, copy-visible indicator ownership and the green integrated gates. Parallel writes were disjoint production and tests. No 05 code was started; actual visual evidence stays at 06 and final acceptance.
+
+**G5 complete.** [The receipt](issues/05-semantic-roles-and-controls.md#g5-completion-receipt) records the source palette, state/contrast fixes, separate style and contrast-helper work and green integrated gates. Actual theme/contrast/geometry and ten wide board comparisons are still open; 06 implementation has not started.
 
 ## Evidence paths and board ownership
 
