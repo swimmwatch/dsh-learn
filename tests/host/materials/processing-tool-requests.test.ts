@@ -47,6 +47,7 @@ test.each(schemaCases)('advertises only the closed %s request', (tool, selector,
 })
 
 const invalidCases = [
+  ['profileRead', undefined, [['request', 'required']]],
   ['profileRead', [], [['request', 'format']]],
   [
     'profileRead',

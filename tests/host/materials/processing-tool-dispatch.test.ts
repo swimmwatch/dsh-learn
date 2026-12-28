@@ -300,6 +300,25 @@ test('requires a readback instead of reporting stopped when the owned stop is un
   })
 })
 
+test('reports unavailable profile storage instead of a not-installed view', async () => {
+  const { caller, change, stop } = fixture()
+  const operations = bindProcessingToolOperations(
+    {
+      read: () => Promise.resolve({ kind: 'storage-unavailable', reason: 'not-open' }),
+      change,
+      stop,
+    },
+    noNativeInteraction,
+  )
+  await expect(operations.profileRead({ view: 'processors' }, caller)).rejects.toMatchObject({
+    code: 'dsh-learn/storage-unavailable',
+    message:
+      'dsh-learn/storage-unavailable: Storage is unavailable. Next: read learn_profile_read:processors before retrying. Details: {"reason":"not-open"}',
+  })
+  expect(change).not.toHaveBeenCalled()
+  expect(stop).not.toHaveBeenCalled()
+})
+
 test('binds the calling agent and signal to 07 while leaving acknowledged work independent', async () => {
   const { caller, read, stop } = fixture()
   const turn = new AbortController()
