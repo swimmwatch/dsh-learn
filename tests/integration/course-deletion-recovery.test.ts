@@ -23,6 +23,7 @@ import {
   bindCourseDeletionDecision,
   readableDeletionChecksum,
 } from '../../packages/learn/src/host/authoring/storage/course-deletion-decision.ts'
+import { hasRowsOutsideDeletionInventory } from '../../packages/learn/src/host/authoring/storage/course-deletion-inventory.ts'
 import { bindCourseDeletionStatus } from '../../packages/learn/src/host/authoring/storage/course-deletion-status.ts'
 import { bindPriorDeletions } from '../../packages/learn/src/host/authoring/storage/pre-material-deletions.ts'
 import { inspectPublicationInventory } from '../../packages/learn/src/host/authoring/storage/publication-inventory.ts'
@@ -39,6 +40,7 @@ import {
 import { CourseWriteQueue } from '../../packages/learn/src/host/storage/course-write-queue.ts'
 import { deletionEvidenceChecksum } from '../../packages/learn/src/host/storage/deletion-scope-evidence.ts'
 import { createGenerationFence } from '../../packages/learn/src/host/storage/generation-fence.ts'
+import { generationHistory } from '../../packages/learn/src/host/storage/generation-history.ts'
 import { openNativeDomain } from '../../packages/learn/src/host/storage/native-domain.ts'
 import {
   captureDirectory,
@@ -63,7 +65,8 @@ const legacyStamp = {
   owner: '',
   data: { generation: 7, pluginVersion: '1.0.0', updatedAt: at },
 }
-const stamp = { ...legacyStamp, data: { ...legacyStamp.data, generation: 8 } }
+const materialStamp = { ...legacyStamp, data: { ...legacyStamp.data, generation: 8 } }
+const stamp = { ...legacyStamp, data: { ...legacyStamp.data, generation: 9 } }
 const draft = (id: string) => ({
   v: 1,
   owner: id,
@@ -324,16 +327,40 @@ function materialRows(id: string) {
   ] as const
 }
 
-async function seedPriorDecision(store: Store, damaged: boolean) {
+function priorCourseAuthority(
+  course: ReturnType<typeof draft>,
+  damaged: boolean,
+  opaque?: boolean,
+) {
+  if (!damaged) return course
+  return { ...course, data: opaque ? null : { courseId, state: 'broken' } }
+}
+
+async function seedPriorDecision(
+  store: Store,
+  damaged: boolean,
+  options: {
+    stamp?: typeof legacyStamp
+    extraRows?: readonly (readonly [Table, string, unknown])[]
+    opaque?: boolean
+  } = {},
+) {
+  const source = options.stamp ?? legacyStamp
+  const extraRows = options.extraRows ?? []
   const course = draft(courseId)
-  const authority = damaged ? { ...course, data: { courseId, state: 'broken' } } : course
+  const authority = priorCourseAuthority(course, damaged, options.opaque)
   const scope = {
     courseId,
-    generation: 7,
+    generation: source.data.generation,
     authorityChecksum: deletionEvidenceChecksum(authority),
     inventory: {
       rows: [
         { table: 'conversation_links', key: linkKey, checksum: deletionEvidenceChecksum(link) },
+        ...extraRows.map(([table, key, raw]) => ({
+          table,
+          key,
+          checksum: deletionEvidenceChecksum(raw),
+        })),
       ],
       files: [],
     },
@@ -355,9 +382,10 @@ async function seedPriorDecision(store: Store, damaged: boolean) {
       answeredAt: at,
     },
   }
-  await store.table('store_state').put('profile', legacyStamp)
+  await store.table('store_state').put('profile', source)
   await store.table('courses').put(otherId, draft(otherId))
   await store.table('conversation_links').put(linkKey, link)
+  for (const [table, key, raw] of extraRows) await store.table(table).put(key, raw)
   await store.table('confirmations').put(questionId, answer)
   if (damaged) {
     await store.table('courses').put(courseId, authority)
@@ -413,7 +441,7 @@ test('the locked Host continues an ordinary generation 7 decision before promoti
       expect(after.table('confirmations').get(questionId)).toBeUndefined()
       expect(after.table('conversation_links').get(linkKey)).toBeUndefined()
       expect(after.table('courses').get(otherId)).toStrictEqual(draft(otherId))
-      expect(after.table('store_state').get('profile')).toMatchObject({ data: { generation: 8 } })
+      expect(after.table('store_state').get('profile')).toMatchObject({ data: { generation: 9 } })
     } finally {
       await mount.dispose()
     }
@@ -552,13 +580,11 @@ test('a higher target retires the generation 7 decision before the only stamp wr
 })
 
 test('promotion uses the generation 8 decision and retains another course’s material', async () => {
-  const { store, decide } = await controlledFixture(true)
+  const { store } = controlledStore()
   const owned = materialRows(courseId)
   const retained = materialRows(otherId)
-  await store.table('courses').put(otherId, draft(otherId))
-  for (const [table, key, value] of [...owned, ...retained])
-    await store.table(table).put(key, value)
-  expect(await decide()).toMatchObject({ kind: 'decided' })
+  await seedPriorDecision(store, true, { stamp: materialStamp, extraRows: owned })
+  for (const [table, key, value] of retained) await store.table(table).put(key, value)
   const { promote, effects } = promoteWithRecovery(store, 9)
 
   await expect(promote()).resolves.toStrictEqual({ kind: 'current' })
@@ -572,12 +598,7 @@ test('promotion uses the generation 8 decision and retains another course’s ma
 
 test('locked generation 8 cleanup rechecks the full prior inventory before effects', async () => {
   const { store, affected } = controlledStore()
-  await store.table('store_state').put('profile', stamp)
-  await store.table('courses').put(courseId, draft(courseId))
-  await store.table('courses').put(otherId, draft(otherId))
-  await store.table('conversation_links').put(linkKey, link)
-  const { decide } = decisionsFor(store, () => [])
-  expect(await decide()).toMatchObject({ kind: 'decided' })
+  await seedPriorDecision(store, false, { stamp: materialStamp })
   const { promote, effects, removeFiles } = promoteWithRecovery(store, 9)
   const unsupported = { ...draft(otherId), v: 2 }
   effects.stopCourseWork.mockImplementationOnce(async () => {
@@ -590,7 +611,7 @@ test('locked generation 8 cleanup rechecks the full prior inventory before effec
   expect(removeFiles).not.toHaveBeenCalled()
   expect(store.table('courses').get(courseId)).toMatchObject({ data: { state: 'deleting' } })
   expect(store.table('courses').get(otherId)).toStrictEqual(unsupported)
-  expect(store.table('store_state').get('profile')).toStrictEqual(stamp)
+  expect(store.table('store_state').get('profile')).toStrictEqual(materialStamp)
 })
 
 test('ordinary owner deletion removes all three material families only for the approved course', async () => {
@@ -608,6 +629,74 @@ test('ordinary owner deletion removes all three material families only for the a
   for (const [table, key] of owned) expect(store.table(table).get(key)).toBeUndefined()
   for (const [table, key, value] of retained)
     expect(store.table(table).get(key)).toStrictEqual(value)
+})
+
+const profileChoice = { v: 1, owner: '', data: { choice: 'enabled', updatedAt: at } }
+const sharedContext = { v: 1, owner: '', data: { facts: [], updatedAt: at } }
+const profilePreserve = {
+  v: 3,
+  owner: '',
+  data: {
+    setAsideId: receiptId,
+    table: 'practice_choice',
+    key: 'profile',
+    raw: { v: 1, owner: '', data: { choice: 'broken' } },
+    problem: 'damaged',
+    at,
+  },
+}
+
+test('removes a course without taking either profile singleton or a profile preserve', async () => {
+  const { store, open, decide, affected } = await controlledFixture()
+  await store.table('learner_context').put('profile', sharedContext)
+  await store.table('practice_choice').put('profile', profileChoice)
+  await store.table('set_aside_records').put(receiptId, profilePreserve)
+
+  await expect(decide()).resolves.toMatchObject({ kind: 'decided' })
+  affected.length = 0
+  await open().finish.recover(active())
+  expect(store.table('courses').get(courseId)).toBeUndefined()
+  expect(store.table('learner_context').get('profile')).toStrictEqual(sharedContext)
+  expect(store.table('practice_choice').get('profile')).toStrictEqual(profileChoice)
+  expect(store.table('set_aside_records').get(receiptId)).toStrictEqual(profilePreserve)
+  expect(affected.map(({ table }) => table)).not.toContain('set_aside_records')
+})
+
+test.for([
+  ['learner_context', 'profile', sharedContext],
+  ['set_aside_records', receiptId, profilePreserve],
+] as const)(
+  'does not stamp a generation 8 profile already containing %s from a later layout',
+  async ([table, key, row]) => {
+    const { store, affected } = controlledStore()
+    await store.table('store_state').put('profile', materialStamp)
+    await store.table(table).put(key, row)
+    const { promote, effects } = promoteWithRecovery(store)
+    affected.length = 0
+
+    await expect(promote()).rejects.toThrow('Rows outside the legacy inventory')
+    expect(affected).toStrictEqual([])
+    expect(effects.stopCourseWork).not.toHaveBeenCalled()
+    expect(store.table('store_state').get('profile')).toStrictEqual(materialStamp)
+    expect(store.table(table).get(key)).toStrictEqual(row)
+  },
+)
+
+test('a live profile-slot owner conflict is not course authority or proved inventory', async () => {
+  const { store, decide } = await controlledFixture()
+  const inventory = generationHistory.find(({ generation }) => generation === 9)
+  assert(inventory)
+  await store.table('practice_choice').put('profile', profileChoice)
+  expect(hasRowsOutsideDeletionInventory(store, inventory)).toBe(false)
+  const misowned = { ...profileChoice, owner: courseId }
+  await store.table('practice_choice').put('profile', misowned)
+  expect(hasRowsOutsideDeletionInventory(store, inventory)).toBe(true)
+  await expect(decide()).resolves.toMatchObject({
+    kind: 'content-unavailable',
+    reason: 'record-damaged',
+  })
+  expect(store.table('practice_choice').get('profile')).toStrictEqual(misowned)
+  expect(store.table('courses').get(courseId)).toStrictEqual(draft(courseId))
 })
 
 test('promotes a stable older store without acting on an ordinary answer without a deciding record', async () => {
@@ -668,7 +757,7 @@ test.for([
 
 test('preserves recognizable damage when prior source address and ownership agree', async () => {
   const { store, affected } = controlledStore()
-  await store.table('store_state').put('profile', stamp)
+  await store.table('store_state').put('profile', materialStamp)
   const preserved = { v: 1, owner: courseId, data: { table: 'last_places', key: courseId } }
   const diagnostic = { v: 1, owner: courseId, data: { courseId, diagnosticId: receiptId } }
   const [table, key, material] = materialRows(courseId)[0]
@@ -746,16 +835,17 @@ test('an opaque ordinary authority vetoes promotion after cleanup retired its co
 })
 
 test('a proved damaged decision can retire an opaque course and an earlier ordinary answer', async () => {
-  const { store, affected, decide } = await controlledFixture(true)
-  const ordinary = await seedPriorDecision(store, false)
-  await store.table('store_state').put('profile', stamp)
-  await store.table('confirmations').delete(questionId)
-  await store.table('confirmations').put(receiptId, {
+  const { store, affected } = controlledStore()
+  const ordinary = await seedPriorDecision(store, false, { stamp: materialStamp })
+  const earlier = {
     ...ordinary,
     data: { ...ordinary.data, confirmationId: receiptId, callId: 'earlier-ordinary-call' },
+  }
+  await seedPriorDecision(store, true, {
+    stamp: materialStamp,
+    extraRows: [['confirmations', receiptId, earlier]],
+    opaque: true,
   })
-  await store.table('courses').put(courseId, { ...draft(courseId), data: null })
-  await expect(decide()).resolves.toMatchObject({ kind: 'decided' })
   const { promote, effects } = promoteWithRecovery(store, 9)
   affected.length = 0
 
@@ -1087,7 +1177,7 @@ test.for([
     'new-generation': () =>
       store
         .table('store_state')
-        .put('profile', { ...stamp, data: { ...stamp.data, generation: 9 } }),
+        .put('profile', { ...stamp, data: { ...stamp.data, generation: 10 } }),
     'unknown-generation': () => store.table('store_state').delete('profile'),
   }
   await mutations[scenario]()

@@ -882,6 +882,8 @@ test.each<{
             'materials',
             'material_versions',
             'processing_results',
+            'learner_context',
+            'practice_choice',
             'set_aside_records',
             'store_state',
           ])

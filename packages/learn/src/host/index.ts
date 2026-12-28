@@ -27,6 +27,7 @@ import {
 import { bindCourseDeletionDecision } from './authoring/storage/course-deletion-decision.ts'
 import { bindCourseDeletionStatus } from './authoring/storage/course-deletion-status.ts'
 import { bindCourseUpdate } from './authoring/storage/course-update.ts'
+import { bindLearnerContext } from './authoring/storage/learner-context-record.ts'
 import { bindPriorDeletions } from './authoring/storage/pre-material-deletions.ts'
 import {
   bindPublicationCourseRecords,
@@ -56,6 +57,7 @@ import {
   registerCourseTools,
 } from './library/tools/register-course-tools.ts'
 import { bindSourceSnapshot, createSourceService } from './materials/index.ts'
+import { bindPracticeChoice } from './practice/storage/practice-choice-record.ts'
 import {
   bindAgentCourseReader,
   bindAgentCourseSnapshot,
@@ -310,6 +312,8 @@ const assembleStore =
     const report: Parameters<typeof bindCourseSnapshots>[1] = ({ table, problem }) => {
       logger.warn('Private store %o', { table, problem })
     }
+    bindLearnerContext(store.table('learner_context'), report)
+    bindPracticeChoice(store.table('practice_choice'), report)
     const { status, recover, operations } = composeCourseAgent(
       ctx,
       changes,

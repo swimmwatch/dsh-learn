@@ -8,6 +8,7 @@ import { nativeDomain } from '../../storage/native-domain.ts'
 import { type RecordContract, recordOwnerSchema } from '../../storage/record-envelope.ts'
 import * as formats from '../../storage/record-formats.ts'
 import { createRecordReader, type RecordDiagnosticSink } from '../../storage/record-reader.ts'
+import { contextFactKey } from './learner-context-record.ts'
 
 export { conversationLinkKey } from '../../storage/record-formats.ts'
 
@@ -80,19 +81,6 @@ export const conversationLinkContract = {
   ...courseOwnership(LINK_TABLE),
 } satisfies RecordContract<z.infer<typeof link>>
 
-const contextFact = z.enum([
-  'age',
-  'education',
-  'occupation',
-  'interests',
-  'familiar-areas',
-  'learning-experience',
-  'explanation-detail',
-  'example-context',
-  'explanation-language',
-  'reading-languages',
-  'format-limits',
-])
 const text = z.string().nullable()
 const profileIdentity = z.object({ courseId: formats.recordId })
 const profile = z.strictObject({
@@ -112,7 +100,7 @@ const profile = z.strictObject({
       .strictObject({ impossible: z.array(z.string()), inconvenient: z.array(z.string()) })
       .nullable(),
   }),
-  excludedFacts: z.array(contextFact).refine((facts) => new Set(facts).size === facts.length),
+  excludedFacts: z.array(contextFactKey).refine((facts) => new Set(facts).size === facts.length),
   updatedAt: formats.recordTimestamp,
 })
 
