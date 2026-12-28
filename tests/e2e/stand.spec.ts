@@ -239,9 +239,22 @@ async function selectWorkspace(page: Page, name: string) {
   await expect(workspacePicker(page)).toHaveText(name)
 }
 
-async function addWorkspace(page: Page, folder: string, title: string) {
+/**
+ * Open the exact disposable workspace through the actual native directory picker.
+ * @param page - The authenticated stand page.
+ * @param folder - Canonical task-local workspace directory.
+ * @param title - Expected workspace label.
+ * @param options - Selection policy.
+ * @param options.reuse - Reuse the registered workspace when continuing a read-only case.
+ */
+async function addWorkspace(page: Page, folder: string, title: string, { reuse = false } = {}) {
   const pick = workspacePicker(page)
+  if (reuse) {
+    const current = await pick.textContent()
+    if (current?.trim() === title) return
+  }
   const add = page.getByRole('menuitem', { name: 'Add workspace…', exact: true })
+  const existing = page.getByRole('menuitem', { name: title, exact: true })
   const loading = page.getByText('Loading workspaces…', { exact: true })
   const dialog = page.getByRole('dialog', { name: 'Select Workspace Directory', exact: true })
   await pick.click()
@@ -252,6 +265,11 @@ async function addWorkspace(page: Page, folder: string, title: string) {
         (await dialog.isVisible()) || ((await add.isVisible()) && !(await loading.isVisible())),
     )
     .toBe(true)
+  if (reuse && (await existing.isVisible())) {
+    await existing.click()
+    await expect(pick).toHaveText(title)
+    return
+  }
   if (!(await dialog.isVisible())) await add.click()
   await expect(dialog).toBeVisible()
   await dialog.getByRole('button', { name: 'Edit path', exact: true }).click()
@@ -2075,12 +2093,7 @@ async function checkRussianReading(page: Page, info: TestInfo, completedOnly = f
   await signIn(page, 'product-2')
   await clickIfVisible(page, 'Continue')
   await clickIfVisible(page, 'Close')
-  if (completedOnly) {
-    const current = await workspacePicker(page).textContent()
-    if (current?.trim() !== 'workspace') await selectWorkspace(page, 'workspace')
-  } else {
-    await addWorkspace(page, join(stand, 'workspace'), 'workspace')
-  }
+  await addWorkspace(page, join(stand, 'workspace'), 'workspace', { reuse: completedOnly })
   await clickIfVisible(page, 'Close')
   await openLibrary(page)
   const panel = page.locator(`${panelSelector}:visible`)
