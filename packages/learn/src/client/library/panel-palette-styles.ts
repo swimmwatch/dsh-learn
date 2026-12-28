@@ -13,6 +13,7 @@ export const panelPaletteStyles = `
   --dsh-learn-progress-fill: color-mix(in oklab, var(--dsw-alias-label-primary) 80%, var(--dsw-alias-state-business-primary));
   --dsh-learn-selection: color-mix(in srgb, var(--dsw-alias-label-primary) 55%, var(--dsw-alias-state-business-primary));
   --dsh-learn-selection-hover: color-mix(in srgb, var(--dsh-learn-selection) 88%, var(--dsh-learn-material));
+  --dsh-learn-selection-pressed: color-mix(in srgb, var(--dsh-learn-selection) 60%, var(--dsw-alias-label-primary));
   --dsh-learn-selection-ink: var(--dsh-learn-material);
   --dsh-learn-input-edge: var(--dsw-alias-label-secondary);
   /* Keep the native hue but give a translucent theme focus role enough backing ink. */

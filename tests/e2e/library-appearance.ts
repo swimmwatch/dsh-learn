@@ -111,8 +111,20 @@ export async function checkContrast(
       const action = sample('.dsh-learn-about-summary-action:focus-visible')
       const css = getComputedStyle(action)
       if (css.boxShadow === 'none') throw new Error('Expected the About action outline')
+      const description = sample('.dsh-learn-about-nav [aria-current="page"]')
+      const descriptionCss = getComputedStyle(description)
+      const underline = descriptionCss.textDecorationLine.split(' ').includes('underline')
+      const thickness = parseFloat(descriptionCss.textDecorationThickness)
+      if (!underline || !(thickness > 0))
+        throw new Error('Expected a rendered About selection underline')
+      const descriptionSurface = backgrounds(description)
       return [
-        text('description selection', sample('.dsh-learn-about-nav [aria-current="page"]')),
+        text('description label', description),
+        contrast(
+          'description selection underline',
+          [...descriptionSurface, descriptionCss.textDecorationColor],
+          descriptionSurface,
+        ),
         text('course content action', action),
         focus(action),
       ]

@@ -44,7 +44,7 @@ export const lessonStyles = `
   }
 }
 .dsh-learn-reading :is(.dsh-learn-outline-menu[aria-expanded='true'], button[aria-current]):active:not(:disabled) {
-  background: var(--dsh-learn-selection-hover);
+  background: var(--dsh-learn-selection-pressed);
 }
 .dsh-learn-reading > [role='alert'] { margin: 0; padding: 8px 16px; background: var(--dsh-learn-status); }
 .dsh-learn-reading-layout { display: flex; flex: 1; flex-direction: column; }

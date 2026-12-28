@@ -25,7 +25,7 @@ export const aboutStyles = `
   gap: 12px;
   font-size: 14px;
 }
-.dsh-learn-about-nav [aria-current] {
+.dsh-learn-about-nav [aria-current='page'] {
   display: grid;
   place-items: center;
   min-block-size: 42px;
@@ -33,6 +33,8 @@ export const aboutStyles = `
   background: color-mix(in srgb, var(--dsh-learn-selection) 12%, var(--dsh-learn-material));
   color: var(--dsh-learn-selection);
   font-weight: 600;
+  text-decoration: underline var(--dsh-learn-selection) 2px;
+  text-underline-offset: 3px;
 }
 .dsh-learn-about-summary-slot { grid-area: summary; align-self: start; min-block-size: 15rem; }
 .dsh-learn-about [data-dsh-learn-about-summary] { background: var(--dsh-learn-summary); }
