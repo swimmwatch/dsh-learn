@@ -1,7 +1,7 @@
 import { bindCourseRecords, courseRecordContract } from '../../library/index.ts'
 import { dependentRecordError } from '../../storage/record-read-errors.ts'
 import type { createRecordWriter } from '../../storage/record-writer.ts'
-import { storageUnavailable, StoreError } from '../../storage/store-error.ts'
+import { StoreError } from '../../storage/store-error.ts'
 import { isUnknownWriteFailure, readConfirmed } from '../../storage/store-write-errors.ts'
 import { CourseOperationFailure } from '../model/course-operation-failure.ts'
 import type { CourseLinkRepository } from '../service/link-course-conversation.ts'
@@ -22,7 +22,6 @@ type Pending = (id: string) => { lastFailure: string | null } | undefined
 type LinkAdmission = { readPending: Pending; canChangeCourse(courseId: string): boolean }
 type ConversationLinks = CourseLinkRepository & {
   captureUnconfirmedCourseIds: () => readonly string[]
-  requireConfirmedCourseRead: () => void
   confirmAuthority(write: () => Promise<boolean>, draftId?: string): Promise<boolean>
   readPending: Pending | undefined
   mainTaken(courses: Courses, courseId: string, sessionId: string): boolean
@@ -212,10 +211,6 @@ export function bindCourseConversationLinks(
   return {
     ...repository,
     captureUnconfirmedCourseIds,
-    requireConfirmedCourseRead() {
-      if (captureUnconfirmedCourseIds().length)
-        throw storageUnavailable('read-failed', 'Хранилище недоступно.')
-    },
     confirmAuthority,
     readPending: admission?.readPending,
     mainTaken: (courses: Courses, courseId: string, sessionId: string) =>

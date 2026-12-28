@@ -115,10 +115,12 @@ function bind(
     pendingDeletionCourseIds: () => new Set(links.captureUnconfirmedCourseIds()),
   })
   const { readLinks, hasCourseLink } = bindCourseLinkFacts(store, report, deletions.readPending)
-  const detail = bindAgentCourseSnapshot(store, readLinks, () => {
-    links.requireConfirmedCourseRead()
-    return undefined
-  })
+  const detail = bindAgentCourseSnapshot(
+    store,
+    readLinks,
+    deletions.readPending,
+    links.captureUnconfirmedCourseIds,
+  )
   return {
     create: createCourseDraft(drafts, options?.now, nextId),
     listAgent,
@@ -232,6 +234,10 @@ test('hides an unacknowledged deciding row and blocks retry until an authoritati
       kind: 'storage-unavailable',
       reason: 'read-failed',
     })
+    expect(before.detail({ courseId: knownId }, knownTurn.sessionId)).toMatchObject({
+      kind: 'snapshot',
+      course: { courseId: knownId },
+    })
     expect(before.hasCourseLink(turn.sessionId)).toBe(false)
     expect(before.hasCourseLink(knownTurn.sessionId)).toBe(true)
   } finally {
@@ -239,6 +245,10 @@ test('hides an unacknowledged deciding row and blocks retry until an authoritati
     await expect(outcome).resolves.toMatchObject({ outcome: { kind: 'TOOL_OUTCOME_UNKNOWN' } })
   }
   await expect(listAgentCourses(before.listAgent, {}, 'en')).resolves.toEqual({
+    kind: 'storage-unavailable',
+    reason: 'read-failed',
+  })
+  expect(before.detail({ courseId: knownId }, knownTurn.sessionId)).toEqual({
     kind: 'storage-unavailable',
     reason: 'read-failed',
   })
@@ -447,32 +457,44 @@ test('does not republish a deleting identity or reserve its former main role', a
   await current.queue.dispose()
 })
 
-test.for([false, true])(
-  'does not create a replacement after recovery leaves a damaged decision (conflicting: %s)',
-  async (conflicting) => {
+test.for([
+  'valid',
+  'conflicting',
+  'malformed',
+  'foreign-owner',
+  'newer',
+  'ordinary',
+  'malformed ordinary',
+] as const)(
+  'distinguishes a %s recovered confirmation during a missing creation lookup',
+  async (scenario) => {
     const { store, intercept } = memoryStore()
     const initial = bind(store, () => second)
     const independent = { ...turn, openingMessageId: 'independent-message' }
     const retained = await initial.create(request, independent)
     await initial.queue.dispose()
     const confirmationId = '347d9d19-1a73-4306-9fd8-3287bfd59319'
+    const ordinary = scenario === 'ordinary' || scenario === 'malformed ordinary'
+    const malformed = scenario === 'malformed' || scenario === 'malformed ordinary'
     const answer = {
-      v: 1,
-      owner: first,
+      v: scenario === 'newer' ? 2 : 1,
+      owner: scenario === 'foreign-owner' ? fourth : first,
       data: {
         courseId: first,
         confirmationId,
-        subject: {
-          kind: 'delete-damaged-course',
-          basis: {
-            courseId: first,
-            generation: 8,
-            authorityChecksum: `sha256:${'b'.repeat(64)}`,
-            inventory: { rows: [], files: [] },
-          },
-          sessionIds: [],
-        },
-        shown: 'Fixture damaged deletion',
+        subject: ordinary
+          ? { kind: 'delete-course', changeNumber: 0, sessionIds: [] }
+          : {
+              kind: 'delete-damaged-course',
+              basis: {
+                courseId: first,
+                generation: 8,
+                authorityChecksum: `sha256:${'b'.repeat(64)}`,
+                inventory: { rows: [], files: [] },
+              },
+              sessionIds: [],
+            },
+        shown: malformed ? '' : 'Fixture damaged deletion',
         answers: [{ kind: 'decision', part: 'main', approved: true }],
         sessionId: 'current',
         callId: 'fixture-call',
@@ -485,7 +507,7 @@ test.for([false, true])(
       data: { generation: 8, pluginVersion: '1.0.0', updatedAt: at },
     })
     await store.table('confirmations').put(confirmationId, answer)
-    if (conflicting) {
+    if (scenario === 'conflicting') {
       const conflictingId = fourth
       await store.table('confirmations').put(conflictingId, {
         ...answer,
@@ -494,7 +516,7 @@ test.for([false, true])(
     }
     const reopened = bind(store, () => third)
     expect(reopened.deletions.capturePendingIds()).toStrictEqual(
-      new Set(conflicting ? [] : [first]),
+      new Set(scenario === 'valid' ? [first] : []),
     )
     const writes: Table[] = []
     intercept((table, commit) => {
@@ -504,12 +526,21 @@ test.for([false, true])(
     })
 
     await expect(reopened.create(request, independent)).resolves.toStrictEqual(retained)
-    await expect(reopened.create(request, turn)).rejects.toMatchObject({
-      outcome: { kind: 'storage-unavailable', reason: 'read-failed' },
-    })
-    expect(writes).toStrictEqual([])
+    if (ordinary) {
+      await expect(reopened.create(request, turn)).resolves.toStrictEqual({
+        kind: 'confirmed',
+        courseId: third,
+        needsOwnConversation: true,
+      })
+      expect(writes).toStrictEqual(publicationTables)
+    } else {
+      await expect(reopened.create(request, turn)).rejects.toMatchObject({
+        outcome: { kind: 'storage-unavailable', reason: 'read-failed' },
+      })
+      expect(writes).toStrictEqual([])
+      expect(store.table('courses').get(third)).toBeUndefined()
+    }
     expect(store.table('confirmations').get(confirmationId)).toStrictEqual(answer)
-    expect(store.table('courses').get(third)).toBeUndefined()
     await reopened.queue.dispose()
   },
 )

@@ -15,7 +15,11 @@ import {
 import { CourseOperationFailure } from '../model/course-operation-failure.ts'
 import type { CourseDeletionRepository, DeletionIntent } from '../service/decide-course-deletion.ts'
 import type { ProvenCourse } from '../service/preview-course-deletion.ts'
-import { bindCourseAgentRecords, confirmationContract } from './course-agent-records.ts'
+import {
+  bindCourseAgentRecords,
+  confirmationContract,
+  hasDamagedDeletionHint,
+} from './course-agent-records.ts'
 import { bindCourseDeletionInventory } from './course-deletion-inventory.ts'
 
 type Store = Pick<Awaited<ReturnType<typeof openNativeDomain>>, 'table'>
@@ -116,6 +120,17 @@ function* damagedAnswers(records: Iterable<[string, OccupiedRecord<Confirmation>
   for (const [, row] of records) {
     if (row.kind === 'readable' && row.data.subject.kind === 'delete-damaged-course')
       yield { ...row.data, subject: row.data.subject }
+  }
+}
+
+function* possibleDamagedDecisionIds(store: Store) {
+  const raw = store.table('confirmations')
+  for (const [key, row] of confirmationRecords(store).entries()) {
+    if (row.kind === 'readable') {
+      if (row.data.subject.kind === 'delete-damaged-course') yield row.data.courseId
+    } else if (hasDamagedDeletionHint(raw.get(key))) {
+      yield row.problem === 'damaged' ? row.owner : null
+    }
   }
 }
 
@@ -246,8 +261,6 @@ async function publishReadable(
  * @returns Pending authority facts accessible to both the writer and startup.
  */
 export function bindPendingCourseDeletion(store: Store, inventory: Inventory) {
-  const damagedDecisionIds = () =>
-    [...damagedAnswers(confirmationRecords(store).entries())].map(({ courseId }) => courseId)
   function readPending(courseId: string): PendingCourseDeletion | undefined {
     const candidate = pendingCandidate(store, courseId)
     if (!candidate) return
@@ -260,14 +273,15 @@ export function bindPendingCourseDeletion(store: Store, inventory: Inventory) {
 
   return {
     readPending,
-    damagedDecisionIds,
+    possibleDamagedDecisionIds: () => [...possibleDamagedDecisionIds(store)],
     pendingCourseIds() {
       return readConfirmed(() => {
         const candidates = new Set<string>()
         for (const [id, course] of bindCourseRecords(store, ignoreDiagnostic).entries()) {
           if (course.kind === 'readable' && course.data.state === 'deleting') candidates.add(id)
         }
-        for (const id of damagedDecisionIds()) candidates.add(id)
+        for (const answer of damagedAnswers(confirmationRecords(store).entries()))
+          candidates.add(answer.courseId)
         return new Set([...candidates].filter((id) => readPending(id) !== undefined))
       })
     },

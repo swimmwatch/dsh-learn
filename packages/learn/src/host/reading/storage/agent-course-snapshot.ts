@@ -148,8 +148,12 @@ function changeDiagnostics(store: Store, courseId: string): RecordDiagnostic[] {
   )
 }
 
-function visibleCourse(record: ReturnType<ReturnType<typeof bindCourseRecords>['read']>) {
-  if (record.kind === 'readable' && record.data.state !== 'deleting') return record.data
+function visibleCourse(
+  record: ReturnType<ReturnType<typeof bindCourseRecords>['read']>,
+  unconfirmed: boolean,
+) {
+  if (!unconfirmed && record.kind === 'readable' && record.data.state !== 'deleting')
+    return record.data
 }
 
 function captureConversations(
@@ -159,17 +163,21 @@ function captureConversations(
   readLinks: ReadLinks,
   readPendingDeletion: ReadPendingDeletion,
   unreadable: RecordDiagnostic[],
+  unconfirmed: ReadonlySet<string>,
 ) {
   const links = conversationFacts(
     readLinks,
-    (id) => (readPendingDeletion(id) ? undefined : visibleCourse(courses.read(id))?.title),
+    (id) =>
+      readPendingDeletion(id)
+        ? undefined
+        : visibleCourse(courses.read(id), unconfirmed.has(id))?.title,
     course,
     unreadable,
   )
   if (course.mainSessionId !== null) return { links, callingConversationMainElsewhere: false }
   const callingConversationMainElsewhere = [...courses.entries()].some(([id, record]) => {
     if (id === course.courseId) return false
-    const other = visibleCourse(record)
+    const other = visibleCourse(record, unconfirmed.has(id))
     return other?.mainSessionId === callingSessionId && !readPendingDeletion(id)
   })
   return { links, callingConversationMainElsewhere }
@@ -181,6 +189,7 @@ function capture(
   readPendingDeletion: ReadPendingDeletion,
   { courseId, moduleId }: AgentCourseRequest,
   callingSessionId: string,
+  unconfirmed: ReadonlySet<string>,
 ): AgentCourseSnapshot | AgentCourseReadFailure {
   const pending = readPendingDeletion(courseId)
   if (pending) return { kind: 'course-deleting', courseId, lastFailure: pending.lastFailure }
@@ -212,6 +221,7 @@ function capture(
     readLinks,
     readPendingDeletion,
     unreadable,
+    unconfirmed,
   )
   return { kind: 'snapshot', course, ...detail, ...conversations, unreadable }
 }
@@ -220,12 +230,14 @@ function capture(
  * @param store The ready native store for the current profile.
  * @param readLinks The fresh classified conversation-link inventory from Authoring.
  * @param readPendingDeletion The separately acknowledged damaged-course deletion status, if wired.
+ * @param captureUnconfirmedCourseIds The same opening's not-yet-acknowledged draft authorities.
  * @returns One synchronous capture of course authority before any native conversation lookup.
  */
 export function bindAgentCourseSnapshot(
   store: Store | undefined,
   readLinks: ReadLinks,
   readPendingDeletion: ReadPendingDeletion = () => undefined,
+  captureUnconfirmedCourseIds: () => readonly string[] = () => [],
 ) {
   return (
     request: AgentCourseRequest,
@@ -233,7 +245,10 @@ export function bindAgentCourseSnapshot(
   ): AgentCourseSnapshot | AgentCourseReadFailure => {
     if (!store) return { kind: 'storage-unavailable', reason: 'not-open' }
     try {
-      return capture(store, readLinks, readPendingDeletion, request, callingSessionId)
+      const unconfirmed = new Set(captureUnconfirmedCourseIds())
+      if (unconfirmed.has(request.courseId))
+        return { kind: 'storage-unavailable', reason: 'read-failed' }
+      return capture(store, readLinks, readPendingDeletion, request, callingSessionId, unconfirmed)
     } catch {
       return { kind: 'storage-unavailable', reason: 'read-failed' }
     }

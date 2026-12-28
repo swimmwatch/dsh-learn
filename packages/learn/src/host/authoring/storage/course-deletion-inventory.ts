@@ -426,15 +426,27 @@ export type PriorDeletionAuthority =
   | { basis: 'damaged'; courseId: string; key: string }
   | { basis: 'unproved' }
 
-function mayConcealOrdinaryDecision(
-  courses: ReturnType<Reader['table']>,
-  { courseId, answers }: NonNullable<ReturnType<typeof parseConfirmationRecord>>,
-) {
-  const approved = answers.some((answer) => answer.kind === 'decision' && answer.approved)
-  if (!approved) return false
-  const raw = courses.get(courseId)
-  if (raw === undefined) return false
-  return classifyRecord(courseId, raw, courseRecordContract).kind === 'unreadable'
+function explicitlyNondeleting(raw: unknown) {
+  const data = ownField(raw, 'data')
+  const state = ownField(data, 'state')
+  const nondeleting = state === 'draft' || state === 'active'
+  return nondeleting && ownField(data, 'deletion') === null
+}
+
+function priorCourseAuthority(
+  courseId: string,
+  raw: unknown,
+  damaged: ReadonlySet<string>,
+  approvals: ReadonlySet<string>,
+): PriorDeletionAuthority | undefined {
+  const course = classifyRecord(courseId, raw, courseRecordContract)
+  if (course.kind === 'readable') {
+    if (course.data.state === 'deleting') return { basis: 'readable', courseId }
+    return
+  }
+  // Only the independently verified damaged decision can retire an opaque course.
+  if (damaged.has(courseId)) return
+  if (approvals.has(courseId) || !explicitlyNondeleting(raw)) return { basis: 'unproved' }
 }
 
 /**
@@ -442,22 +454,25 @@ function mayConcealOrdinaryDecision(
  * @yields {object} Slots that may contain decisions. These hints can veto promotion, never grant cleanup.
  */
 export function* priorDeletionAuthorities(store: Reader): Generator<PriorDeletionAuthority, void> {
-  const courses = store.table('courses')
-  for (const [key, raw] of courses.entries()) {
-    const data = ownField(raw, 'data')
-    const deletion = ownField(data, 'deletion')
-    const hasDeletion = deletion !== null && deletion !== undefined
-    if (ownField(data, 'state') === 'deleting' || hasDeletion)
-      yield { basis: 'readable', courseId: key }
-  }
+  const damaged = new Set<string>()
+  const approvals = new Set<string>()
   for (const [key, raw] of store.table('confirmations').entries()) {
     const row = classifyRecord(key, raw, confirmationContract)
     // An opaque confirmation may contain the only deciding record of a damaged course.
     if (row.kind === 'unreadable') yield { basis: 'unproved' }
-    else if (row.data.subject.kind === 'delete-damaged-course')
-      yield { basis: 'damaged', courseId: row.data.courseId, key }
-    // Consent is not authority, but an occupied unreadable course may conceal the decision.
-    else if (mayConcealOrdinaryDecision(courses, row.data)) yield { basis: 'unproved' }
+    else {
+      const { courseId, subject, answers } = row.data
+      if (subject.kind === 'delete-damaged-course') {
+        damaged.add(courseId)
+        yield { basis: 'damaged', courseId, key }
+      } else if (answers.some((answer) => answer.kind === 'decision' && answer.approved)) {
+        approvals.add(courseId)
+      }
+    }
+  }
+  for (const [key, raw] of store.table('courses').entries()) {
+    const authority = priorCourseAuthority(key, raw, damaged, approvals)
+    if (authority) yield authority
   }
 }
 

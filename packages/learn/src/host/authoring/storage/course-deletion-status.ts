@@ -31,13 +31,13 @@ export function bindCourseDeletionStatus(cleanup: Cleanup) {
     readPending,
     read,
     hasDeletionWithoutCourse(hasCourse: (id: string) => boolean) {
-      // Do not discard conflicting damaged decisions just because they cannot grant cleanup.
+      // An unreadable or conflicting decision cannot grant cleanup or establish key absence.
       const candidates = [
-        ...cleanup.damagedDecisionIds(),
+        ...cleanup.possibleDamagedDecisionIds(),
         ...uncertain,
         ...cleanup.uncertainCourseIds(),
       ]
-      return candidates.some((id) => !hasCourse(id))
+      return candidates.some((id) => !id || !hasCourse(id))
     },
     capturePendingIds: () => {
       const ids = new Set(cleanup.pendingCourseIds())

@@ -275,10 +275,12 @@ function composeCourseAgent(
           new Set([...status.capturePendingIds(), ...links.captureUnconfirmedCourseIds()]),
       })
       const detail = bindAgentCourseReader({
-        readSnapshot: bindAgentCourseSnapshot(store, readLinks, (id) => {
-          links.requireConfirmedCourseRead()
-          return status.readPending(id)
-        }),
+        readSnapshot: bindAgentCourseSnapshot(
+          store,
+          readLinks,
+          status.readPending,
+          links.captureUnconfirmedCourseIds,
+        ),
         readConversations: native.read,
       })
       const link = linkCourseConversation(links, native.read)

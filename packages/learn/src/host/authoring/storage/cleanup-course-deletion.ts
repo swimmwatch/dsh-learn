@@ -252,7 +252,7 @@ export function bindCourseDeletionCleanup(
 ): DeletionCleanupRepository & {
   read: Inventory['previewEvidence']
   readPending: PendingReader['readPending']
-  damagedDecisionIds: PendingReader['damagedDecisionIds']
+  possibleDamagedDecisionIds: PendingReader['possibleDamagedDecisionIds']
   uncertainCourseIds(): Iterable<string>
 } {
   const generation = prior?.generation ?? storeGeneration
@@ -276,7 +276,7 @@ export function bindCourseDeletionCleanup(
     signal: queue.signal,
     within: queue.within.bind(queue),
     pendingCourseIds: () => pending.pendingCourseIds(),
-    damagedDecisionIds: () => readConfirmed(pending.damagedDecisionIds),
+    possibleDamagedDecisionIds: () => readConfirmed(pending.possibleDamagedDecisionIds),
     *uncertainCourseIds() {
       for (const [id] of fallback) if (needsReopen(id)) yield id
     },

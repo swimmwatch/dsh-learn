@@ -615,7 +615,8 @@ test('promotes a stable older store without acting on an ordinary answer without
   await seedPriorDecision(store, false)
   await store.table('courses').put(courseId, draft(courseId))
   const answer = store.table('confirmations').get(questionId)
-  const unrelatedDamage = { ...draft(otherId), data: { courseId: otherId, state: 'broken' } }
+  const healthy = draft(otherId)
+  const unrelatedDamage = { ...healthy, data: { ...healthy.data, title: null } }
   await store.table('courses').put(otherId, unrelatedDamage)
   const { promote, effects } = promoteWithRecovery(store)
   await expect(promote()).resolves.toStrictEqual({ kind: 'current' })
@@ -692,7 +693,11 @@ test.for(['absent course', 'declined answer'] as const)(
     const answer = await seedPriorDecision(store, false)
     if (scenario === 'absent course') await store.table('courses').delete(courseId)
     else {
-      await store.table('courses').put(courseId, { ...draft(courseId), data: null })
+      const nondeleting = draft(courseId)
+      await store.table('courses').put(courseId, {
+        ...nondeleting,
+        data: { ...nondeleting.data, title: null },
+      })
       await store.table('confirmations').put(questionId, {
         ...answer,
         data: { ...answer.data, answers: [{ kind: 'decision', part: 'main', approved: false }] },
@@ -721,6 +726,48 @@ test('an approved ordinary answer cannot rule out a decision in an opaque course
   expect(store.table('courses').get(courseId)).toStrictEqual(opaque)
   expect(store.table('confirmations').get(questionId)).toStrictEqual(answer)
   expect(store.table('store_state').get('profile')).toStrictEqual(legacyStamp)
+})
+
+test('an opaque ordinary authority vetoes promotion after cleanup retired its confirmation', async () => {
+  const { store, affected } = controlledStore()
+  await seedPriorDecision(store, false)
+  await store.table('confirmations').delete(questionId)
+  const opaque = { ...draft(courseId), data: null }
+  await store.table('courses').put(courseId, opaque)
+  const { promote, effects, removeFiles } = promoteWithRecovery(store)
+  affected.length = 0
+
+  await expect(promote()).rejects.toThrow('Legacy deletion authority could not be established')
+  expect(affected).toStrictEqual([])
+  expect(effects.stopCourseWork).not.toHaveBeenCalled()
+  expect(removeFiles).not.toHaveBeenCalled()
+  expect(store.table('courses').get(courseId)).toStrictEqual(opaque)
+  expect(store.table('store_state').get('profile')).toStrictEqual(legacyStamp)
+})
+
+test('a proved damaged decision can retire an opaque course and an earlier ordinary answer', async () => {
+  const { store, affected, decide } = await controlledFixture(true)
+  const ordinary = await seedPriorDecision(store, false)
+  await store.table('store_state').put('profile', stamp)
+  await store.table('confirmations').delete(questionId)
+  await store.table('confirmations').put(receiptId, {
+    ...ordinary,
+    data: { ...ordinary.data, confirmationId: receiptId, callId: 'earlier-ordinary-call' },
+  })
+  await store.table('courses').put(courseId, { ...draft(courseId), data: null })
+  await expect(decide()).resolves.toMatchObject({ kind: 'decided' })
+  const { promote, effects } = promoteWithRecovery(store, 9)
+  affected.length = 0
+
+  await expect(promote()).resolves.toStrictEqual({ kind: 'current' })
+  expect(store.table('courses').get(courseId)).toBeUndefined()
+  expect(store.table('courses').get(otherId)).toStrictEqual(draft(otherId))
+  expect(store.table('confirmations').size).toBe(0)
+  expect(affected.slice(-2)).toStrictEqual([
+    { action: 'delete', table: 'confirmations', key: questionId },
+    { action: 'put', table: 'store_state', key: 'profile' },
+  ])
+  expect(effects.archiveConversation).not.toHaveBeenCalled()
 })
 
 test('a later unproved ordinary authority vetoes promotion before any course cleanup', async () => {
