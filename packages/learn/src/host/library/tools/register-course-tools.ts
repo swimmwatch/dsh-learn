@@ -24,7 +24,7 @@ import { type CourseRequest, courseRequests } from './course-requests.ts'
 import { createCourseSidebarNotices } from './course-sidebar-notice.ts'
 import { CourseToolAnswers, renderCourseToolAnswer } from './course-tool-answer.ts'
 import { CourseToolError } from './course-tool-error.ts'
-import type { PracticeView } from './course-tool-operations.ts'
+import type { ProfileView } from './course-tool-operations.ts'
 
 type Context = ConstructorParameters<typeof ToolsService>[0]
 type Agent = NonNullable<ToolRunContext['agent']>
@@ -57,8 +57,8 @@ export interface CourseOperations {
     }
   >
   discard: Operation<CourseRequest<'discard'>, CourseDiscardAnswer>
-  profileRead: Operation<CourseRequest<'profileRead'>, PracticeView>
-  learnerWrite: Operation<CourseRequest<'learnerWrite'>, PracticeView>
+  profileRead: Operation<CourseRequest<'profileRead'>, ProfileView>
+  learnerWrite: Operation<CourseRequest<'learnerWrite'>, ProfileView>
   hasCourseLink: (id: Agent['session']['id'], signal: AbortSignal) => boolean | Promise<boolean>
   readSidebarAvailability?: () => Promise<SidebarAvailability>
   onStoreReady?: (restore: () => void) => () => void
@@ -298,13 +298,13 @@ export async function registerCourseTools(
     tool(
       logger,
       PROFILE_READ,
-      'Read the saved choice about executable practice. Changes nothing.',
+      'Read dated shared learner facts or the saved choice about executable practice. Changes nothing.',
       courseRequests.profileRead,
       signal,
       async (request, caller) => {
-        const practice = await operations.profileRead(request, caller)
+        const profile = await operations.profileRead(request, caller)
         caller.signal.throwIfAborted()
-        return answers.practice('learn_profile_read:practice', practice)
+        return answers.profile(caller.agent.session.id, `${PROFILE_READ}:${request.view}`, profile)
       },
     ),
   )
@@ -312,12 +312,13 @@ export async function registerCourseTools(
     tool(
       logger,
       LEARNER_WRITE,
-      'Save the learner’s explicit choice about executable practice, or unanswered only if asked without a clear answer. Installs nothing.',
+      'Save shared facts the learner stated; erase only on a direct request. For executable practice, save the explicit choice or unanswered only if asked. Installs nothing.',
       courseRequests.learnerWrite,
       signal,
       async (request, caller) =>
-        answers.practice(
-          'learn_learner_write:practice',
+        answers.profile(
+          caller.agent.session.id,
+          `${LEARNER_WRITE}:${request.kind}`,
           await operations.learnerWrite(request, caller),
         ),
     ),

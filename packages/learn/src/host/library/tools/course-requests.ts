@@ -10,7 +10,13 @@ import {
 import { isLanguageTag } from '../../../shared/language-tag.ts'
 import { recordId } from '../../../shared/record-id.ts'
 import type { ValidationIssue, ValidationReason } from '../../types.ts'
-import { learnerWrite, profileRead } from './profile-tool-requests.ts'
+import {
+  factFields,
+  factValueFields,
+  learnerWriteBranches,
+  prepareLearnerWrite,
+  profileReadBranches,
+} from './profile-tool-requests.ts'
 
 const FIRST_OFFSET = 0
 const MIN_LIST_LIMIT = 1
@@ -113,11 +119,13 @@ const variants = {
   read: z.discriminatedUnion('view', readBranches),
   write: z.discriminatedUnion('kind', writeBranches),
   discard,
-  profileRead,
-  learnerWrite,
+  profileRead: z.discriminatedUnion('view', profileReadBranches),
+  learnerWrite: z.discriminatedUnion('kind', learnerWriteBranches),
 }
 
-export type CourseRequest<Tool extends keyof typeof variants> = z.output<(typeof variants)[Tool]>
+export type CourseRequest<Tool extends keyof typeof variants> = Tool extends 'learnerWrite'
+  ? ReturnType<typeof prepareLearnerWrite>
+  : z.output<(typeof variants)[Tool]>
 
 const fields = (branches: readonly { shape: object }[]) =>
   new Set(branches.flatMap(({ shape }) => Object.keys(shape)))
@@ -127,9 +135,14 @@ const containerFields = new Map<string, ReadonlySet<string>>([
   ['', new Set(['request'])],
   [
     'request',
-    new Set([...readFields, ...writeFields, ...fields([discard, profileRead, learnerWrite])]),
+    new Set([
+      ...readFields,
+      ...writeFields,
+      ...fields([discard, ...profileReadBranches, ...learnerWriteBranches]),
+    ]),
   ],
   ['request.description', fields([description])],
+  ['request.facts.#', new Set(factFields)],
 ])
 const childPath = (container: string, field: string) =>
   container ? `${container}.${field}` : field
@@ -138,6 +151,8 @@ const knownPaths = new Set(
     [...keys].map((key) => childPath(container, key)),
   ),
 )
+const factRowPath = /^request\.facts\.\d{1,6}(?=\.|$)/u
+const factValuePath = new RegExp(`^(?:${factValueFields.join('|')})\\.\\d{1,6}$`, 'u')
 
 /**
  * @param path The path in a supplied tool validation issue.
@@ -145,6 +160,13 @@ const knownPaths = new Set(
  */
 export function safeCourseFieldPath(path: string): string {
   if (knownPaths.has(path)) return path
+  const row = factRowPath.exec(path)?.[0]
+  if (row !== undefined) {
+    if (path === row) return row
+    const field = path.slice(row.length + 1)
+    const known = knownPaths.has(`request.facts.#.${field}`) || factValuePath.test(field)
+    return known ? path : `${row}.*`
+  }
   if (path.startsWith('request.description.')) return 'request.description.*'
   if (path.startsWith('request.')) return 'request.*'
   return '*'
@@ -172,7 +194,7 @@ function boundIssue(
       limit: Number(issue.maximum),
     }
   }
-  return issue.origin === 'string'
+  return issue.origin === 'string' || (issue.origin === 'array' && issue.minimum === 1)
     ? { path, reason: 'empty', limit: null }
     : { path, reason: 'too-small', limit: Number(issue.minimum) }
 }
@@ -198,18 +220,20 @@ function fieldIssue(path: string, issue: z.core.$ZodIssue): ValidationIssue {
 }
 
 function unknownFields(container: string, keys: readonly string[]): ValidationIssue[] {
-  const known = containerFields.get(container)
+  const known = containerFields.get(container.replace(factRowPath, 'request.facts.#'))
   const paths = keys.map((key) => childPath(container, known?.has(key) ? key : '*'))
   return [...new Set(paths)].map((path) => ({ path, reason: 'unknown-value', limit: null }))
 }
 
-function validationIssues(issue: z.core.$ZodIssue): ValidationIssue[] {
+function validationIssues(
+  issue: z.core.$ZodIssue,
+  possible: ReadonlySet<string>,
+): ValidationIssue[] {
   const path = issue.path.join('.')
   if (issue.code === 'unrecognized_keys') return unknownFields(path, issue.keys)
   const field = fieldIssue(path || 'request', issue)
   if (issue.code === 'invalid_union') {
     // No branch matched. Only surplus fields that no branch declares can be reported.
-    const possible = issue.discriminator === 'view' ? readFields : writeFields
     const keys = Object.keys(Object.getOwnPropertyDescriptors(issue.input))
     return [
       field,
@@ -225,9 +249,10 @@ function validationIssues(issue: z.core.$ZodIssue): ValidationIssue[] {
 /**
  * Derive a model-facing shape from the authoritative decoder so validation still runs before dispatch.
  * @param schema Closed tool DTO that owns the operation's validation rules.
+ * @param possible All fields known to the tool when no selector matches.
  * @returns Model parameters and a dispatch boundary that reports field-level failures.
  */
-function requestBoundary<T>(schema: z.ZodType<{ request: T }>) {
+function requestBoundary<T>(schema: z.ZodType<{ request: T }>, possible: ReadonlySet<string>) {
   const modelSchema = z.toJSONSchema(schema, {
     target: 'draft-07',
     override({ jsonSchema }) {
@@ -250,7 +275,7 @@ function requestBoundary<T>(schema: z.ZodType<{ request: T }>) {
       const parsed = schema.safeParse(input, { reportInput: true })
       if (!parsed.success) {
         throw new RemoteError(LEARN_INVALID_INPUT_CODE, 'Correct the course tool request.', {
-          issues: parsed.error.issues.flatMap(validationIssues),
+          issues: parsed.error.issues.flatMap((issue) => validationIssues(issue, possible)),
         })
       }
       return dispatch(parsed.data.request)
@@ -258,10 +283,23 @@ function requestBoundary<T>(schema: z.ZodType<{ request: T }>) {
   }
 }
 
+const learnerBoundary = requestBoundary(
+  z.strictObject({ request: variants.learnerWrite }),
+  fields(learnerWriteBranches),
+)
+
 export const courseRequests = {
-  read: requestBoundary(z.strictObject({ request: variants.read })),
-  write: requestBoundary(z.strictObject({ request: variants.write })),
-  discard: requestBoundary(z.strictObject({ request: variants.discard })),
-  profileRead: requestBoundary(z.strictObject({ request: variants.profileRead })),
-  learnerWrite: requestBoundary(z.strictObject({ request: variants.learnerWrite })),
+  read: requestBoundary(z.strictObject({ request: variants.read }), readFields),
+  write: requestBoundary(z.strictObject({ request: variants.write }), writeFields),
+  discard: requestBoundary(z.strictObject({ request: variants.discard }), fields([discard])),
+  profileRead: requestBoundary(
+    z.strictObject({ request: variants.profileRead }),
+    fields(profileReadBranches),
+  ),
+  learnerWrite: {
+    parameters: learnerBoundary.parameters,
+    execute<R>(input: unknown, dispatch: (request: CourseRequest<'learnerWrite'>) => R): R {
+      return learnerBoundary.execute(input, (request) => dispatch(prepareLearnerWrite(request)))
+    },
+  },
 }

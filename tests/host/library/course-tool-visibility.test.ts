@@ -467,6 +467,59 @@ test('practice validation frames name the choice without echoing values or unkno
   expect(loadPractice).not.toHaveBeenCalled()
 })
 
+// Failure changes the fact issue allowlist: indexed paths survive the native error frame.
+test('reports closed shared facts paths and never dispatches a mixed or malformed request', async () => {
+  const caller = agent('linked')
+  const save = vi.fn(() => noPractice)
+  await exercise(
+    async (ctx) => {
+      const request = {
+        kind: 'facts',
+        facts: [{ key: 'age', action: 'set', values: ['2001-02-14'] }],
+      }
+      const invalid = await call(ctx, caller, learnerWrite, {
+        request: {
+          kind: 'facts',
+          facts: [
+            ...request.facts,
+            { key: 'age', action: 'erase' },
+            { key: 'format-limits', action: 'set' },
+          ],
+        },
+      })
+      expect(invalid).toMatchObject(failure('dsh-learn/invalid-input'))
+      const frame = text(invalid)
+      expect(frame).toContain('{"path":"request.facts.0.values.0","reason":"format","limit":null}')
+      expect(frame).toContain('{"path":"request.facts.1.key","reason":"duplicate","limit":null}')
+      expect(frame).toContain('{"path":"request.facts.2","reason":"required","limit":null}')
+      expect(frame).not.toContain('2001-02-14')
+      const mixed = await call(ctx, caller, learnerWrite, {
+        request: {
+          kind: 'facts',
+          courseId,
+          profile: { goal: 'synthetic-private-goal' },
+          facts: [
+            { key: 'education', action: 'set', values: ['Geometry'], syntheticPrivateFact: true },
+          ],
+        },
+      })
+      expect(mixed).toMatchObject(failure('dsh-learn/invalid-input'))
+      const mixedFrame = text(mixed)
+      expect(mixedFrame).toContain(
+        '{"path":"request.facts.0.*","reason":"unknown-value","limit":null}',
+      )
+      expect(mixedFrame).toContain(
+        '{"path":"request.courseId","reason":"unknown-value","limit":null}',
+      )
+      expect(mixedFrame).not.toContain('syntheticPrivateFact')
+      expect(mixedFrame).not.toContain('synthetic-private-goal')
+    },
+    [caller],
+    { learnerWrite: save },
+  )
+  expect(save).not.toHaveBeenCalled()
+})
+
 // Failure changes register-course-tools.ts: a discarded mount cannot frame a late read answer.
 test('does not frame a practice read after its tool mount is withdrawn', async () => {
   const caller = agent('linked')

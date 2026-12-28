@@ -591,6 +591,15 @@ test('a lost practice acknowledgement blocks read and replay but leaves acknowle
     await expect(operations.profileRead({ view: 'practice' }, caller)).rejects.toMatchObject(
       code('dsh-learn/storage-unavailable'),
     )
+    await expect(operations.profileRead({ view: 'learner' }, caller)).rejects.toMatchObject(
+      code('dsh-learn/storage-unavailable'),
+    )
+    await expect(
+      operations.learnerWrite(
+        { kind: 'facts', actions: [{ action: 'erase', key: 'age' }] },
+        caller,
+      ),
+    ).rejects.toMatchObject(code('dsh-learn/storage-unavailable'))
     await expect(operations.learnerWrite(request, caller)).rejects.toMatchObject(
       code('dsh-learn/storage-unavailable'),
     )
@@ -626,6 +635,49 @@ test('a lost practice acknowledgement blocks read and replay but leaves acknowle
     }
   })
 })
+
+// Failure changes the learner composition and agent-only profile warnings, not native classification.
+test('names an unreadable shared singleton without exposing keys or learner data to the tool or panel', () =>
+  fixture(async ({ ctx, operations, caller, records, learn }) => {
+    ctx.provide('sessionQuery', {
+      listSessions: () => Promise.resolve([{ header: { id: caller.agent.session.id } }]),
+    })
+    ctx.provide('workspaceRegistry', { archivedSessionIds: [] })
+    const stored = records('learner_context')
+    stored.set('Synthetic private address', { v: 1, owner: '', data: 'Synthetic private value' })
+    const list = await operations.list({ view: 'list' }, caller)
+    expect(list.unreadableProfileRecords).toContainEqual({
+      table: 'learner_context',
+      key: '[invalid-key]',
+      problem: 'damaged',
+    })
+    expect(JSON.stringify(list)).not.toContain('Synthetic private')
+    const failure = {
+      code: 'dsh-learn/content-unavailable',
+      details: { entity: 'learner-context', id: '[redacted]', reason: 'record-damaged' },
+    }
+    await expect(operations.profileRead({ view: 'learner' }, caller)).rejects.toMatchObject(failure)
+    await expect(
+      operations.learnerWrite(
+        { kind: 'facts', actions: [{ action: 'erase', key: 'age' }] },
+        caller,
+      ),
+    ).rejects.toMatchObject(failure)
+    const panel = await learn.listCourses({})
+    expect(panel).not.toHaveProperty('unreadableProfileRecords')
+    expect(JSON.stringify(panel)).not.toContain('Synthetic private')
+    stored.clear()
+    stored.set('profile', { v: 2, owner: '', data: 'Synthetic future value' })
+    await expect(operations.profileRead({ view: 'learner' }, caller)).rejects.toMatchObject({
+      ...failure,
+      details: { ...failure.details, reason: 'record-newer' },
+    })
+    await expect(operations.list({ view: 'list' }, caller)).resolves.toMatchObject({
+      unreadableProfileRecords: [
+        { table: 'learner_context', key: 'profile', problem: 'newer-version' },
+      ],
+    })
+  }))
 
 // Failure changes host/index.ts: no operation without ready storage, exact current caller or allowed authority.
 test('composed display and write adapters preserve readiness, typed failures and scoped files', () =>

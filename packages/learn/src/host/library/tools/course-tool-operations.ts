@@ -6,6 +6,7 @@ import type {
   bindCourseUpdateTool,
   CourseConversationFacts,
   createCourseDraft,
+  createLearnerContext,
   ReadCourseOpeningMessage,
 } from '../../authoring/index.ts'
 import type { createPracticeChoice } from '../../practice/index.ts'
@@ -55,20 +56,24 @@ interface ReadyCoursePorts {
   link: ReturnType<typeof bindCourseLinkTool>
   discard: ReturnType<typeof bindCourseDiscard>
   practice: ReturnType<typeof createPracticeChoice>
+  learnerContext: ReturnType<typeof createLearnerContext>
   hasCourseLink(id: string): boolean
   isLive(agent: Agent): boolean
   lifetime: AbortSignal
 }
 
-type PracticeOutcome = Awaited<ReturnType<ReadyCoursePorts['practice']['write']>>
-export type PracticeView = Extract<PracticeOutcome, { kind: 'view' }>['view']
+type ProfileOutcome = Awaited<ReturnType<ReadyCoursePorts['practice' | 'learnerContext']['write']>>
+export type ProfileView = Extract<ProfileOutcome, { kind: 'view' }>['view']
 
-function practiceResult(outcome: PracticeOutcome): PracticeView {
+function profileResult(
+  outcome: ProfileOutcome,
+  entity: 'practice-choice' | 'learner-context',
+): ProfileView {
   if (outcome.kind === 'view') return outcome.view
   if (outcome.kind === 'unreadable')
     throw new CourseToolError({
       kind: 'content-unavailable',
-      entity: 'practice-choice',
+      entity,
       id: '',
       reason: outcome.reason,
     })
@@ -140,15 +145,22 @@ export function bindCourseToolOperations(ports: ReadyCoursePorts): CourseOperati
       if (outcome.kind !== 'answer') throw new CourseToolError(outcome)
       return outcome.answer
     },
-    async profileRead(_request, caller) {
+    async profileRead({ view }, caller) {
       await inProfile(caller)
       // Preflight has its own continuation; recheck the caller at the synchronous read boundary.
       live(caller)
-      return practiceResult(ports.practice.read())
+      return view === 'learner'
+        ? profileResult(ports.learnerContext.read(), 'learner-context')
+        : profileResult(ports.practice.read(), 'practice-choice')
     },
-    async learnerWrite({ choice }, caller) {
+    async learnerWrite(request, caller) {
       const { signal } = await inProfile(caller)
-      return practiceResult(await ports.practice.write(choice, signal))
+      return request.kind === 'facts'
+        ? profileResult(
+            await ports.learnerContext.write(request.actions, live(caller).signal),
+            'learner-context',
+          )
+        : profileResult(await ports.practice.write(request.choice, signal), 'practice-choice')
     },
     hasCourseLink(id, signal) {
       signal.throwIfAborted()

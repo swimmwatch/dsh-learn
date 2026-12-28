@@ -10,6 +10,7 @@ import {
   bindAgentCourseListSnapshot,
   bindCourseListSnapshot,
   bindCourseSnapshots,
+  bindSavedCoursePreferences,
   createLibraryService,
   listAgentCourses,
   projectCourseListItem,
@@ -117,6 +118,67 @@ const agentReaders = {
   agentRecords: bindCourseAgentRecords,
   pendingDeletionCourseIds: () => new Set<string>(),
 }
+
+// Failure changes course-list.ts: the report's source is readable saved authority, not drafts.
+test('captures saved preferences only for readable active authorities without a pending deletion', () => {
+  const pending = id(41)
+  const broken = id(42)
+  const draft = id(43)
+  const damaged = id(44)
+  const tables = new Map<string, Map<string, unknown>>([
+    [
+      'courses',
+      new Map([
+        [courseId, row(courseId, courseData)],
+        [pending, row(pending, { ...courseData, courseId: pending, title: 'Pending' })],
+        [broken, row(broken, { ...courseData, courseId: broken, title: 'No current plan' })],
+        [
+          draft,
+          row(draft, {
+            ...courseData,
+            courseId: draft,
+            state: 'draft',
+            currentPlanVersion: null,
+            currentCompositions: [],
+            preferences: null,
+            rules: null,
+            changeNumber: 0,
+          }),
+        ],
+        [damaged, row(damaged, 'Unreadable authority')],
+      ]),
+    ],
+    ['plan_versions', new Map([[`${courseId}/1`, row(courseId, planData)]])],
+    ['compositions', new Map([[`${courseId}/${preparedId}/1`, row(courseId, compositionData)]])],
+  ])
+  const store = {
+    table(name: string) {
+      const selected = tables.get(name)
+      if (!selected) throw new Error('Preference scan must not reach course drafts or diagnostics')
+      return selected
+    },
+  }
+  const read = bindSavedCoursePreferences(
+    store,
+    () => {},
+    authority,
+    () => new Set([pending]),
+  )
+  expect(read()).toStrictEqual([{ title: 'Geometry', preferences }])
+  const unavailable = bindSavedCoursePreferences(
+    store,
+    () => {},
+    authority,
+    () => {
+      throw new Error('Pending effects cannot be settled in this opening')
+    },
+  )
+  expect(unavailable).toThrow(
+    expect.objectContaining({
+      outcome: { kind: 'storage-unavailable', reason: 'read-failed' },
+    }),
+  )
+})
 
 test('reads profile authority and preserves unreadable rows without loading step texts', async ({
   onTestFinished,

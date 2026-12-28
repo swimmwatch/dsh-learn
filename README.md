@@ -80,6 +80,8 @@ To start a new course, ask for a draft in the chosen chat. After looking for a m
 
 In a Learn conversation, ask the agent to read or change your choice about executable practice. `learn_profile_read:practice` reads the choice for your DSH profile; `learn_learner_write:practice` saves an explicit yes or no, or marks a question that was asked but not answered. The choice neither installs nor checks an execution environment. These registrations are verified offline; installed activation is pending.
 
+You can ask the agent what shared facts it has saved about you and ask it to correct or erase them. `learn_profile_read:learner` reads dated facts for your DSH profile; `learn_learner_write:facts` saves only facts you state and erases them only at your request. Erasing a shared preference does not change saved course preferences or erase chat history. None of these facts appears in the sidebar. The shared read and write are verified offline; installed activation is pending.
+
 For `learn_course_read` sorted by title, the Host uses the saved DSH language preference (**Settings → General → Language**). Without a usable saved preference, title sorting uses English; the Host cannot read automatic browser language selection.
 
 The Web interfaces below were checked against the installed DSH 0.3.0-rc.4 sources and `dsh-better-sidebar` 0.36.0 package types. The [Task 05 installed product check](.scratch/dsh-learn-roadmap-05/map.md#product-check-outcome) passed for the four library views, keyboard search and focus, selection across chats and workspaces, hide/show, and rereading after a confirmed change. The two samples fit on one page. Page turns, disabled pager actions and list loading/error variants were checked offline, not observed in that installed run.

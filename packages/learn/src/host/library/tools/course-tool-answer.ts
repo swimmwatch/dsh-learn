@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto'
 
 import { CourseAnswerSnapshots, CURSOR_LENGTH } from './course-answer-cursor.ts'
 import { CourseToolError } from './course-tool-error.ts'
-import type { PracticeView } from './course-tool-operations.ts'
+import type { ProfileView } from './course-tool-operations.ts'
 
 const MAX_ANSWER = 40_000
 const MARKER_BYTES = 4
@@ -188,11 +188,12 @@ export class CourseToolAnswers {
     return this.#result(summary, jsonLine(summary), readback, null)
   }
 
-  practice(
-    variant: 'learn_profile_read:practice' | 'learn_learner_write:practice',
-    answer: PracticeView,
-  ) {
-    return this.#result(answer, jsonLine(answer), outcome(variant, NOTHING_REQUIRED), null)
+  profile(conversation: string, variant: string, answer: ProfileView) {
+    const lead = outcome(variant, NOTHING_REQUIRED)
+    const json = jsonLine(answer)
+    if (frame(lead, sampleMarker, json, null).length <= MAX_ANSWER)
+      return this.#result(answer, json, lead, null)
+    return this.#split(conversation, answer, variant, false)
   }
 
   /**

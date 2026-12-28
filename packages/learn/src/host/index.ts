@@ -15,6 +15,7 @@ import {
   finishCourseDeletion,
   finishPreMaterialDeletions,
 } from './authoring/service/finish-course-deletion.ts'
+import { createLearnerContext } from './authoring/service/learner-context.ts'
 import { linkCourseConversation } from './authoring/service/link-course-conversation.ts'
 import { publishCourseContent } from './authoring/service/publish-course-content.ts'
 import { updateCourse } from './authoring/service/update-course.ts'
@@ -54,6 +55,7 @@ import { LIBRARY_CHANGES, LibraryChanges } from './library/events/index.ts'
 import {
   bindAgentCourseListSnapshot,
   bindCourseSnapshots,
+  bindSavedCoursePreferences,
   createLibraryService,
 } from './library/index.ts'
 import { CourseToolError } from './library/tools/course-tool-error.ts'
@@ -322,13 +324,29 @@ function composeCourseAgent(
         readPending: status.readPending,
         canChangeCourse: (id) => eligibility.canChangeCourse(id),
       })
-      const list = bindAgentCourseListSnapshot(store, report, {
+      const listReaders = {
         plan: readPlanVersion,
         composition: readModuleComposition,
         agentRecords: bindCourseAgentRecords,
         pendingDeletionCourseIds: () =>
           new Set([...status.capturePendingIds(), ...links.captureUnconfirmedCourseIds()]),
+      }
+      const list = bindAgentCourseListSnapshot(store, report, {
+        ...listReaders,
+        inspectLearnerContext: (diagnose) => {
+          bindLearnerContext(store, fence, diagnose).read()
+        },
       })
+      const context = createLearnerContext(
+        learnerContext,
+        queue.withinProfile,
+        bindSavedCoursePreferences(
+          store,
+          report,
+          listReaders,
+          listReaders.pendingDeletionCourseIds,
+        ),
+      )
       const detail = bindAgentCourseReader({
         readSnapshot: bindAgentCourseSnapshot(store, {
           readLinks,
@@ -351,6 +369,7 @@ function composeCourseAgent(
         link: bindCourseLinkTool(link),
         discard,
         practice,
+        learnerContext: context,
         hasCourseLink: (id) => hasCourseLink(id, links.captureUnconfirmedCourseIds),
         isLive,
         lifetime: queue.signal,

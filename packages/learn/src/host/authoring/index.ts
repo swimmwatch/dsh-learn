@@ -4,6 +4,7 @@ import type { bindAuthoredCourseReadback } from './storage/read-authored-course.
 
 export { CourseOperationFailure } from './model/course-operation-failure.ts'
 export type { createCourseDraft } from './service/create-course-draft.ts'
+export type { createLearnerContext, SharedFactAction } from './service/learner-context.ts'
 export type { CourseConversationFacts } from './service/link-course-conversation.ts'
 export {
   bindCourseChanges,

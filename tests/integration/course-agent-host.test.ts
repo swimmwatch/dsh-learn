@@ -471,7 +471,26 @@ test('the mounted tools publish one decision, archive only the chosen chat, and 
             total: 1,
           })
           await linkArchiveCandidates(ctx, agent, sibling)
+          // Host composition shares the singleton across authorized chats, not courses.
+          const saved = await call(ctx, agent, 'learn_learner_write', {
+            kind: 'facts',
+            facts: [{ key: 'interests', action: 'set', values: ['Synthetic geometry'] }],
+          })
+          const answer = {
+            context: [{ key: 'interests', text: 'Synthetic geometry' }],
+            profile: null,
+            preferences: null,
+            ownPreferences: null,
+            erasedStillUsedIn: [],
+          }
+          expect(saved).toMatchObject({ isError: false, value: { answer, nextCursor: null } })
+          expect(JSON.stringify(saved.value)).toMatch(/"updatedAt":"\d{4}-\d{2}-\d{2}T/u)
           await deletion(ctx, agent, sibling, learn, stream, archive)
+          const read = await call(ctx, sibling, 'learn_profile_read', { view: 'learner' })
+          expect(read).toMatchObject({ isError: false, value: { answer, nextCursor: null } })
+          const [frame] = read.content
+          assert(frame?.type === 'text')
+          expect(frame.text).toMatch(/^learn_profile_read:learner done\./u)
           expect(cleanup).not.toHaveBeenCalled()
           await expect(readFile(copy, 'utf8')).resolves.toBe(material)
         } finally {

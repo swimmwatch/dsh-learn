@@ -313,6 +313,7 @@ const validRequests: readonly ValidRequest[] = [
   ],
   ['discard', { kind: 'course', courseId }],
   ['profileRead', { view: 'practice' }],
+  ['profileRead', { view: 'learner' }],
   ['learnerWrite', { kind: 'practice', choice: 'unanswered' }],
   ['learnerWrite', { kind: 'practice', choice: 'enabled' }],
   ['learnerWrite', { kind: 'practice', choice: 'disabled' }],
@@ -393,14 +394,26 @@ const addressedSchemas = [
   ['write', 1, ['kind', 'courseId', 'role']],
 ] as const
 
-test('advertises only the selector and required explicit choice for the practice tools', () => {
-  expect(courseRequests.profileRead.parameters.properties?.request).toEqual({
-    type: 'object',
-    additionalProperties: false,
-    required: ['view'],
-    properties: { view: { type: 'string', const: 'practice' } },
-  })
-  expect(courseRequests.learnerWrite.parameters.properties?.request).toEqual({
+test('advertises closed profile branches for practice and shared facts, not course fields', () => {
+  const reads = courseRequests.profileRead.parameters.properties?.request
+  const writes = courseRequests.learnerWrite.parameters.properties?.request
+  expect(typeof reads === 'object' && reads.oneOf).toEqual([
+    {
+      type: 'object',
+      additionalProperties: false,
+      required: ['view'],
+      properties: { view: { type: 'string', const: 'practice' } },
+    },
+    {
+      type: 'object',
+      additionalProperties: false,
+      required: ['view'],
+      properties: { view: { type: 'string', const: 'learner' } },
+    },
+  ])
+  const branches = typeof writes === 'object' ? writes.oneOf : undefined
+  expect(branches).toHaveLength(2)
+  expect(branches?.[0]).toEqual({
     type: 'object',
     additionalProperties: false,
     required: ['kind', 'choice'],
@@ -408,6 +421,14 @@ test('advertises only the selector and required explicit choice for the practice
       kind: { type: 'string', const: 'practice' },
       choice: { type: 'string', enum: ['unanswered', 'enabled', 'disabled'] },
     },
+  })
+  const facts = branches?.[1]
+  const properties = typeof facts === 'object' ? facts.properties : undefined
+  expect(Object.keys(properties ?? {})).toEqual(['kind', 'facts'])
+  expect(facts).toMatchObject({
+    additionalProperties: false,
+    required: ['kind', 'facts'],
+    properties: { facts: { minItems: 1, maxItems: 11, items: { additionalProperties: false } } },
   })
 })
 

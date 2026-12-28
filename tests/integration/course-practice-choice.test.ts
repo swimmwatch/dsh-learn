@@ -77,6 +77,7 @@ function profileTools(practice: ReturnType<typeof createPracticeChoice>, lifetim
     discard: unused,
     hasCourseLink: unused,
     practice,
+    learnerContext: { read: unused, write: unused },
     isLive,
     readConversations,
     lifetime,
