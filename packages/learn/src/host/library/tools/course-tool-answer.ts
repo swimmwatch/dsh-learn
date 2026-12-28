@@ -184,7 +184,11 @@ export class CourseToolAnswers {
   }
 
   profile(conversation: string, variant: string, answer: ProfileView) {
-    return this.#canonical(conversation, variant, answer)
+    const next =
+      'conflicts' in answer
+        ? 'ask which value to keep for each reported conflict'
+        : NOTHING_REQUIRED
+    return this.#canonical(conversation, variant, answer, next)
   }
 
   /**
@@ -234,8 +238,13 @@ export class CourseToolAnswers {
     this.#snapshots.dispose()
   }
 
-  #canonical<T extends object>(conversation: string, variant: string, answer: T) {
-    const lead = outcome(variant, NOTHING_REQUIRED)
+  #canonical<T extends object>(
+    conversation: string,
+    variant: string,
+    answer: T,
+    next = NOTHING_REQUIRED,
+  ) {
+    const lead = outcome(variant, next)
     const json = jsonLine(answer)
     if (frame(lead, sampleMarker, json, null).length <= MAX_ANSWER)
       return this.#result(answer, json, lead, null)

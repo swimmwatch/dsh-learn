@@ -11,6 +11,12 @@ import {
 } from '../model/course-learner-profile.ts'
 import { CourseOperationFailure } from '../model/course-operation-failure.ts'
 import {
+  addressedConflicts,
+  applicableConflicts,
+  type LearnerBaseline,
+  type LearnerConflict,
+} from '../model/learner-fact-conflicts.ts'
+import {
   applicableContext,
   inheritedPreferences,
   resolveDraftPreferences,
@@ -43,6 +49,7 @@ type CoursePlan = {
   current: Addressed
   profile: LearnerProfile | undefined
   numbered: NumberedEdit | undefined
+  conflicts: LearnerConflict[]
 }
 type CourseFailure =
   | { kind: 'course-not-found'; courseId: string }
@@ -56,9 +63,15 @@ export interface CourseLearnerRecords {
 
 const aborted = { kind: 'ABORTED' } as const
 
-function addressedView(course: Course, saved: LearnerProfile, shared: SharedView) {
+function addressedView(
+  course: Course,
+  saved: LearnerProfile,
+  shared: SharedView,
+  courseConflicts: LearnerConflict[] = [],
+) {
   const { ownPreferences, ...profile } = saved
   const draft = course.state === 'draft' ? resolveDraftPreferences(saved, shared.context) : null
+  const evidence = applicableConflicts([...(shared.conflicts ?? []), ...courseConflicts], saved)
   return {
     kind: 'view',
     view: {
@@ -67,6 +80,7 @@ function addressedView(course: Course, saved: LearnerProfile, shared: SharedView
       preferences: draft ? draft.preferences : course.preferences,
       ownPreferences: draft ? ownPreferences : null,
       erasedStillUsedIn: shared.erasedStillUsedIn,
+      ...(evidence.length ? { conflicts: evidence } : {}),
     },
   } as const
 }
@@ -106,6 +120,32 @@ function preparePreferenceEdit(
 }
 
 type NumberedEdit = NonNullable<ReturnType<typeof preparePreferenceEdit>>
+
+/**
+ * Precompute evidence under the same course scope as the deciding puts; no readback can
+ * reconstruct a value that the admitted change has overwritten.
+ * @param current Confirmed course authority and its addressed profile.
+ * @param next The prospective learner profile, including exclusions and draft overrides.
+ * @param numbered The admitted active preference change, if any.
+ * @param baseline The calling chat's observations.
+ * @returns Addressed candidates, still private until the complete reply can be confirmed.
+ */
+function plannedConflicts(
+  current: Addressed,
+  next: LearnerProfile,
+  numbered: NumberedEdit | undefined,
+  baseline: readonly LearnerBaseline[],
+) {
+  const currentPreferences = current.course.preferences
+  return addressedConflicts(
+    baseline,
+    { profile: current.profile, preferences: currentPreferences ?? current.profile.ownPreferences },
+    {
+      profile: next,
+      preferences: numbered?.preferences ?? currentPreferences ?? next.ownPreferences,
+    },
+  )
+}
 
 /**
  * Own addressed facts without borrowing the profile queue for course effects. Acquire the course
@@ -169,6 +209,7 @@ export function createCourseLearnerProfile(
    * @param plan.current Addressed authority and profile read inside the course scope.
    * @param plan.profile Replacement profile, absent if its fields and date must remain untouched.
    * @param plan.numbered Preflighted active preference revision, if any.
+   * @param plan.conflicts Evidence candidates based on the addressed authority before the put.
    * @param shared Confirmed shared view, carrying this erase's report.
    * @param caller Live Agent admission and original session identity.
    * @param signal Active course scope, not the invalidation lifetime.
@@ -192,10 +233,12 @@ export function createCourseLearnerProfile(
     const latest = context.read()
     if (latest.kind !== 'view') return latest
     const decided = numbered ? { state: 'active' as const, ...numbered } : current.course
-    return addressedView(decided, saved, {
-      ...latest.view,
-      erasedStillUsedIn: shared.erasedStillUsedIn,
-    })
+    return addressedView(
+      decided,
+      saved,
+      { ...shared, context: latest.view.context },
+      plan.conflicts,
+    )
   }
 
   /**
@@ -236,6 +279,7 @@ export function createCourseLearnerProfile(
    * @param actions Independently validated shared actions of the same request.
    * @param signal Combined course and request lifetime.
    * @param caller Live Agent admission, session identity and notification receipt.
+   * @param baseline The calling chat's previous values for the submitted fields.
    * @returns Confirmed readback or a refusal leaving any acknowledged writes in force.
    */
   async function save(
@@ -243,6 +287,7 @@ export function createCourseLearnerProfile(
     actions: readonly SharedFactAction[],
     signal: AbortSignal,
     caller: Save,
+    baseline: readonly LearnerBaseline[],
   ) {
     const { checkAdmission } = caller
     checkAdmission()
@@ -255,16 +300,23 @@ export function createCourseLearnerProfile(
     const changed = !isDeepStrictEqual(profile, next)
     if (changed) records.admit(edit.courseId)
     let numbered: NumberedEdit | undefined
-    const shared = await context.write(actions, signal, checkAdmission, (proposed) => {
-      if (course.state === 'draft')
-        return changed ? { courseId: edit.courseId, preferences: next.ownPreferences } : undefined
-      const admit = (id: string, number: number | undefined) => {
-        publication.admit(id, number)
-      }
-      numbered = preparePreferenceEdit(admit, edit, course, next, proposed)
-      return numbered ? { courseId: edit.courseId, preferences: numbered.preferences } : undefined
-    })
-    const plan = { current, profile: changed ? next : undefined, numbered }
+    const shared = await context.write(
+      actions,
+      signal,
+      checkAdmission,
+      (proposed) => {
+        if (course.state === 'draft')
+          return changed ? { courseId: edit.courseId, preferences: next.ownPreferences } : undefined
+        const admit = (id: string, number: number | undefined) => {
+          publication.admit(id, number)
+        }
+        numbered = preparePreferenceEdit(admit, edit, course, next, proposed)
+        return numbered ? { courseId: edit.courseId, preferences: numbered.preferences } : undefined
+      },
+      baseline,
+    )
+    const conflicts = plannedConflicts(current, next, numbered, baseline)
+    const plan = { current, profile: changed ? next : undefined, numbered, conflicts }
     if (shared.kind === 'unreadable' && actions.length === 0)
       return commitIndependentDraft(plan, edit, shared, caller, signal)
     if (shared.kind !== 'view') return shared
@@ -304,6 +356,7 @@ export function createCourseLearnerProfile(
      * @param checkAdmission Recheck live Agent ownership after each queue wait.
      * @param sessionId Native calling conversation for the numbered change basis.
      * @param edit Addressed data, absent on a profile-only request.
+     * @param baseline The calling chat's previous values for the submitted fields.
      * @returns The write's readback or refusal, not its event delivery status.
      */
     async write(
@@ -312,8 +365,10 @@ export function createCourseLearnerProfile(
       checkAdmission: () => void,
       sessionId: string,
       edit?: CourseFactEdit,
+      baseline: readonly LearnerBaseline[] = [],
     ) {
-      if (edit === undefined) return context.write(actions, signal, checkAdmission)
+      if (edit === undefined)
+        return context.write(actions, signal, checkAdmission, undefined, baseline)
       let acknowledgement: Acknowledged | undefined
       const acknowledge = (change: Acknowledged) => {
         acknowledgement = change
@@ -321,7 +376,8 @@ export function createCourseLearnerProfile(
       try {
         const result = await queue.within(
           edit.courseId,
-          (active) => save(edit, actions, active, { sessionId, checkAdmission, acknowledge }),
+          (active) =>
+            save(edit, actions, active, { sessionId, checkAdmission, acknowledge }, baseline),
           signal,
         )
         return result ?? aborted

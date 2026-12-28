@@ -4,6 +4,8 @@ import { overlappingFormatValues } from '../../../shared/learner-facts.ts'
 import type { ValidationIssue } from '../../types.ts'
 import type { FactKey, SavedCoursePreferences } from './learner-preferences.ts'
 
+export const MAX_PROFILE_TEXT = 2_000
+
 type TextFields = {
   goal: string | null
   scope: string | null
@@ -27,6 +29,7 @@ type ProfileFields = {
   [K in keyof (TextFields & StudyTime & Preferences)]?:
     NonNullable<(TextFields & StudyTime & Preferences)[K]> | undefined
 }
+export type CourseProfileField = keyof ProfileFields
 
 export type LearnerProfile = TextFields & {
   courseId: string
@@ -39,7 +42,7 @@ export type LearnerProfile = TextFields & {
 export type CourseFactEdit = {
   courseId: string
   profile?: ProfileFields | undefined
-  clearProfile?: readonly (keyof ProfileFields)[] | undefined
+  clearProfile?: readonly CourseProfileField[] | undefined
   exclusions: readonly { action: 'exclude' | 'include'; key: FactKey }[]
 }
 

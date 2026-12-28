@@ -779,6 +779,317 @@ function learnerTools({ ctx, operations, caller }: MountedCourseFixture, other?:
   return { write, read }
 }
 
+// Failure changes the facts decoder or shared save workflow, not native session concurrency.
+test('reports the value displaced by the second chat after both read the same old shared fact', () =>
+  fixture(async (mounted) => {
+    const { operations, caller, records, setLive, writeDraft } = mounted
+    const agent = {
+      ...caller.agent,
+      session: { ...caller.agent.session, id: linkedId as Agent['session']['id'] },
+    }
+    const other = { ...caller, agent }
+    const { read, write } = learnerTools(mounted, agent)
+    writeDraft.mockImplementation((table, key, value) => {
+      records(table).set(key, value)
+      return Promise.resolve()
+    })
+    const age = (value: string) => [{ key: 'age', action: 'set', values: [value] }]
+    await write({ facts: age('20') })
+    await expect(read()).resolves.toMatchObject({ context: [{ key: 'age', text: '20' }] })
+    setLive(agent)
+    await expect(operations.profileRead({ view: 'learner' }, other)).resolves.toMatchObject({
+      context: [{ key: 'age', text: '20' }],
+    })
+
+    const baseline = [{ scope: 'shared', field: 'age', value: '20' }]
+    setLive(caller.agent)
+    const first = await write({ facts: age('21'), baseline })
+    expect(first).toMatchObject({ context: [{ key: 'age', text: '21' }] })
+    expect(first).not.toHaveProperty('conflicts')
+    setLive(agent)
+    const second = await write({ facts: age('22'), baseline }, other)
+    expect(second).toMatchObject({
+      context: [{ key: 'age', text: '22' }],
+      conflicts: [{ scope: 'shared', field: 'age', value: '21' }],
+    })
+  }))
+
+// Failure changes the addressed workflow, which must compare stored, not inherited, values.
+test.each(['draft', 'active'] as const)(
+  'compares edited answers and %s preferences independently',
+  (state) =>
+    fixture(async (mounted) => {
+      const { records, writeDraft } = mounted
+      const id = state === 'draft' ? courseId : otherId
+      const { read, write } = learnerTools(mounted)
+      if (state === 'active')
+        seedSavedCourse(records, id, 'Geometry practice', 'ja', { readingLanguages: ['de'] })
+      const empty = emptyLearnerProfile(id)
+      records('learner_profiles').set(id, {
+        v: 1,
+        owner: id,
+        data: {
+          ...empty,
+          goal: 'Initial goal',
+          scope: 'Triangles',
+          updatedAt: at,
+          ownPreferences: {
+            ...empty.ownPreferences,
+            readingLanguages: state === 'draft' ? ['de'] : null,
+          },
+        },
+      })
+      writeDraft.mockImplementation((table, key, value) => {
+        records(table).set(key, value)
+        return Promise.resolve()
+      })
+      await expect(read(id)).resolves.toMatchObject({
+        profile: { goal: 'Initial goal', scope: 'Triangles', updatedAt: at },
+        preferences: { readingLanguages: ['de'] },
+      })
+
+      const baseline = [
+        { scope: 'profile', field: 'goal', value: 'Initial goal' },
+        { scope: 'profile', field: 'readingLanguages', value: ['de'] },
+      ]
+      const first = await write({
+        courseId: id,
+        profile: { goal: 'Interim goal', readingLanguages: ['it'] },
+        baseline,
+      })
+      expect(first).not.toHaveProperty('conflicts')
+      assert('profile' in first && first.profile)
+      expect(first.profile.updatedAt).not.toBe(at)
+      const second = await write({
+        courseId: id,
+        profile: { goal: 'Final goal', readingLanguages: ['fr'] },
+        baseline,
+      })
+      expect(second).toMatchObject({
+        profile: { goal: 'Final goal', scope: 'Triangles' },
+        preferences: { readingLanguages: ['fr'] },
+        conflicts: [
+          { scope: 'profile', field: 'goal', value: 'Interim goal' },
+          { scope: 'profile', field: 'readingLanguages', value: ['it'] },
+        ],
+      })
+      const independent = await write({
+        courseId: id,
+        profile: { scope: 'Similar triangles' },
+        baseline: [{ scope: 'profile', field: 'scope', value: 'Triangles' }],
+      })
+      expect(independent).toMatchObject({
+        profile: { goal: 'Final goal', scope: 'Similar triangles' },
+      })
+      expect(independent).not.toHaveProperty('conflicts')
+      const before = writeDraft.mock.calls.length
+      const unchanged = await write({
+        courseId: id,
+        profile: { readingLanguages: ['FR'] },
+        baseline: [{ scope: 'profile', field: 'readingLanguages', value: ['de'] }],
+      })
+      expect(unchanged).toEqual(independent)
+      expect(writeDraft).toHaveBeenCalledTimes(before)
+    }),
+)
+
+// Failure changes mixed readback: an addressed course may identify but never return an excluded value.
+test('withholds the value of an erased excluded shared fact while reporting a competing course clear', () =>
+  fixture(async (mounted) => {
+    const { records, writeDraft } = mounted
+    const { read, write } = learnerTools(mounted)
+    writeDraft.mockImplementation((table, key, value) => {
+      records(table).set(key, value)
+      return Promise.resolve()
+    })
+    const occupation = (text: string) => [{ key: 'occupation', action: 'set', values: [text] }]
+    await write({ facts: occupation('Prior occupation') })
+    await write({
+      courseId,
+      facts: [{ key: 'occupation', action: 'exclude' }],
+      profile: { motivation: 'Prior motivation' },
+    })
+    await write({ facts: occupation('Withheld occupation') })
+    await write({ courseId, profile: { motivation: 'Competing motivation' } })
+
+    const mixed = await write({
+      courseId,
+      facts: [{ key: 'occupation', action: 'erase' }],
+      clearProfile: ['motivation'],
+      baseline: [
+        { scope: 'shared', field: 'occupation', value: 'Prior occupation' },
+        { scope: 'profile', field: 'motivation', value: 'Prior motivation' },
+      ],
+    })
+    expect(mixed).toMatchObject({
+      context: [],
+      profile: { motivation: null, excludedFacts: ['occupation'] },
+      conflicts: [
+        { scope: 'shared', field: 'occupation', withheld: true },
+        { scope: 'profile', field: 'motivation', value: 'Competing motivation' },
+      ],
+    })
+    expect(JSON.stringify(mixed)).not.toContain('Withheld occupation')
+    expect(JSON.stringify(mixed)).not.toContain('Prior motivation')
+    await expect(read()).resolves.toMatchObject({ context: [] })
+  }))
+
+// Failure changes stored course field comparison: exclusions and format sides must not borrow a default.
+test('does not treat a format-side edit as changing the other side and reports actual course conflicts', () =>
+  fixture(async (mounted) => {
+    const { records, writeDraft } = mounted
+    const { write } = learnerTools(mounted)
+    writeDraft.mockImplementation((table, key, value) => {
+      records(table).set(key, value)
+      return Promise.resolve()
+    })
+    await write({
+      facts: [{ key: 'format-limits', action: 'set', impossible: ['inherited format'] }],
+    })
+    const first = await write({
+      courseId,
+      profile: { impossibleFormats: ['audio'] },
+      baseline: [{ scope: 'profile', field: 'impossibleFormats', value: null }],
+    })
+    expect(first).not.toHaveProperty('conflicts')
+    const independent = await write({
+      courseId,
+      profile: {
+        inconvenientFormats: ['drawing'],
+        hoursPerWeek: '3–4',
+        exampleContext: 'Geometry',
+      },
+      baseline: [
+        { scope: 'profile', field: 'inconvenientFormats', value: null },
+        { scope: 'profile', field: 'hoursPerWeek', value: null },
+        { scope: 'profile', field: 'exampleContext', value: null },
+      ],
+    })
+    expect(independent).toMatchObject({
+      ownPreferences: { formatLimits: { impossible: ['audio'], inconvenient: ['drawing'] } },
+    })
+    expect(independent).not.toHaveProperty('conflicts')
+    await write({ courseId, facts: [{ key: 'interests', action: 'exclude' }] })
+    const replaced = await write({
+      courseId,
+      facts: [{ key: 'interests', action: 'include' }],
+      clearProfile: ['inconvenientFormats', 'hoursPerWeek', 'exampleContext'],
+      baseline: [
+        { scope: 'exclusion', field: 'interests', value: false },
+        { scope: 'profile', field: 'inconvenientFormats', value: null },
+        { scope: 'profile', field: 'hoursPerWeek', value: null },
+        { scope: 'profile', field: 'exampleContext', value: null },
+      ],
+    })
+    expect(replaced).toMatchObject({
+      profile: { excludedFacts: [], time: null },
+      ownPreferences: {
+        exampleContext: null,
+        formatLimits: { impossible: ['audio'], inconvenient: [] },
+      },
+      conflicts: [
+        { scope: 'exclusion', field: 'interests', value: true },
+        { scope: 'profile', field: 'inconvenientFormats', value: ['drawing'] },
+        { scope: 'profile', field: 'hoursPerWeek', value: '3–4' },
+        { scope: 'profile', field: 'exampleContext', value: 'Geometry' },
+      ],
+    })
+  }))
+
+// Failure changes the acknowledged evidence projection, not the historical record schema.
+test('identifies an oversized historical displaced answer without returning it', () =>
+  fixture(async (mounted) => {
+    const { records, writeDraft } = mounted
+    const { write } = learnerTools(mounted)
+    const old = 'Synthetic historical text '.repeat(100)
+    records('learner_profiles').set(courseId, {
+      v: 1,
+      owner: courseId,
+      data: { ...emptyLearnerProfile(courseId), goal: old, updatedAt: at },
+    })
+    writeDraft.mockImplementation((table, key, value) => {
+      records(table).set(key, value)
+      return Promise.resolve()
+    })
+    const confirmed = await write({
+      courseId,
+      profile: { goal: 'Bounded replacement' },
+      baseline: [{ scope: 'profile', field: 'goal', value: 'Earlier bounded goal' }],
+    })
+    expect(confirmed).toMatchObject({
+      profile: { goal: 'Bounded replacement' },
+      conflicts: [{ scope: 'profile', field: 'goal', withheld: true }],
+    })
+    expect(JSON.stringify(confirmed)).not.toContain('Synthetic historical text')
+  }))
+
+// Failure changes shared evidence: absence and the two limits lists have distinct stored shapes.
+test('reports overwritten shared absence and bounded format lists without returning a legacy oversize list', () =>
+  fixture(async (mounted) => {
+    const { records, writeDraft } = mounted
+    const { write } = learnerTools(mounted)
+    const longName = 'Synthetic historical format '.repeat(25)
+    records('learner_context').set('profile', {
+      v: 1,
+      owner: '',
+      data: {
+        facts: [
+          {
+            key: 'format-limits',
+            limits: { impossible: ['music'], inconvenient: [longName] },
+            updatedAt: at,
+          },
+        ],
+        updatedAt: at,
+      },
+    })
+    writeDraft.mockImplementation((table, key, value) => {
+      records(table).set(key, value)
+      return Promise.resolve()
+    })
+    const erased = await write({
+      facts: [{ key: 'format-limits', action: 'erase' }],
+      baseline: [
+        {
+          scope: 'shared',
+          field: 'format-limits',
+          value: { impossible: [], inconvenient: ['drawing'] },
+        },
+      ],
+    })
+    expect(erased).toMatchObject({
+      context: [],
+      conflicts: [{ scope: 'shared', field: 'format-limits', withheld: true }],
+    })
+    expect(JSON.stringify(erased)).not.toContain('Synthetic historical format')
+    const restored = await write({
+      facts: [{ key: 'format-limits', action: 'set', impossible: ['audio'] }],
+      baseline: [
+        {
+          scope: 'shared',
+          field: 'format-limits',
+          value: { impossible: [], inconvenient: ['drawing'] },
+        },
+      ],
+    })
+    expect(restored).toMatchObject({
+      conflicts: [{ scope: 'shared', field: 'format-limits', value: null }],
+    })
+    const updated = await write({
+      facts: [{ key: 'format-limits', action: 'set', inconvenient: ['drawing'] }],
+      baseline: [{ scope: 'shared', field: 'format-limits', value: null }],
+    })
+    expect(updated).toMatchObject({
+      conflicts: [
+        {
+          scope: 'shared',
+          field: 'format-limits',
+          value: { impossible: ['audio'], inconvenient: [] },
+        },
+      ],
+    })
+  }))
+
 const damagedContext = { v: 1, owner: '', data: 'Synthetic malformed private context' }
 const damagedContextError = {
   code: 'dsh-learn/content-unavailable',
@@ -1114,6 +1425,11 @@ test.each(['rejected', 'unknown'] as const)(
     fixture(async (mounted) => {
       const { operations, caller, records, writeDraft } = mounted
       const { write, read } = learnerTools(mounted)
+      records('learner_context').set('profile', {
+        v: 1,
+        owner: '',
+        data: { facts: [{ key: 'age', text: '29', updatedAt: at }], updatedAt: at },
+      })
       const reached = Promise.withResolvers<undefined>()
       const hold = Promise.withResolvers<undefined>()
       const persist = (table: TableName, key: string, value: unknown) => {
@@ -1132,6 +1448,11 @@ test.each(['rejected', 'unknown'] as const)(
         courseId,
         facts: [{ key: 'age', action: 'set', values: ['30'] }],
         profile: { goal: 'Practice', scope: 'Angles' },
+        baseline: [
+          { scope: 'shared', field: 'age', value: '28' },
+          { scope: 'profile', field: 'goal', value: null },
+          { scope: 'profile', field: 'scope', value: null },
+        ],
       }
       const save = Promise.resolve(write(patch)).catch((error: unknown) => error)
       await reached.promise
@@ -1153,6 +1474,9 @@ test.each(['rejected', 'unknown'] as const)(
         )
         await save
       }
+      const refusal = await save
+      expect(refusal).not.toHaveProperty('conflicts')
+      expect(String(refusal)).not.toContain('"value":"29"')
       if (failure === 'unknown') {
         expect(await save).toMatchObject(code('TOOL_OUTCOME_UNKNOWN'))
         await expect(write(patch)).rejects.toMatchObject(code('dsh-learn/storage-unavailable'))

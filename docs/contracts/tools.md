@@ -452,7 +452,16 @@ interface LearnLearnerWriteFactsRequest {
   facts?: FactInput[] // Facts shared by all courses
   profile?: LearnerProfileInput // Facts of this course
   clearProfile?: LearnerProfileField[] // Course facts to empty. An emptied preference takes the shared value
+  baseline?: LearnerFactObservation[] // One observation per submitted field; no dates or unrelated values
 }
+type LearnerFactObservation =
+  | { scope: 'shared'; field: ContextFactKey; value: string | string[] | { impossible: string[]; inconvenient: string[] } | null }
+  | { scope: 'profile'; field: LearnerProfileField; value: string | string[] | null }
+  | { scope: 'exclusion'; field: ContextFactKey; value: boolean }
+type LearnerFactConflict = LearnerFactObservation | {
+  scope: LearnerFactObservation['scope']; field: LearnerFactObservation['field']; withheld: true
+}
+type LearnLearnerWriteFactsResult = LearnerView & { conflicts?: LearnerFactConflict[] }
 interface FactInput {
   key: ContextFactKey
   action: 'set' | 'erase' | 'exclude' | 'include' // exclude only stops using the fact in the course

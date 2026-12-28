@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { exceedsCharacterLimit, LEARN_INVALID_INPUT_CODE } from '../../../shared/input-limits.ts'
 import { isLanguageTag } from '../../../shared/language-tag.ts'
 import {
+  containsBirthDate,
   CONTEXT_FACT_KEYS,
   MAX_FACT_TEXT,
   MAX_FACT_VALUES,
@@ -12,7 +13,11 @@ import {
 } from '../../../shared/learner-facts.ts'
 import { PRACTICE_CHOICES } from '../../../shared/practice-choice.ts'
 import { recordId } from '../../../shared/record-id.ts'
-import type { SharedFactAction } from '../../authoring/index.ts'
+import {
+  type LearnerBaseline,
+  MAX_PROFILE_TEXT,
+  type SharedFactAction,
+} from '../../authoring/index.ts'
 import type { ValidationIssue, ValidationReason } from '../../types.ts'
 
 // Admit only an age or range; do not generalize this to detection of dates in arbitrary text.
@@ -42,11 +47,12 @@ const fact = z.strictObject({
   impossible: z.array(text).max(MAX_FACT_VALUES).optional(),
   inconvenient: z.array(text).max(MAX_FACT_VALUES).optional(),
 })
-const MAX_PROFILE_TEXT = 2_000
-const profileText = z.string().superRefine((value, ctx) => {
-  if (value.trim() === '') ctx.addIssue({ code: 'too_small', origin: 'string', minimum: 1 })
+const boundedProfileText = z.string().superRefine((value, ctx) => {
   if (exceedsCharacterLimit(value, MAX_PROFILE_TEXT))
     ctx.addIssue({ code: 'too_big', origin: 'string', maximum: MAX_PROFILE_TEXT })
+})
+const profileText = boundedProfileText.superRefine((value, ctx) => {
+  if (value.trim() === '') ctx.addIssue({ code: 'too_small', origin: 'string', minimum: 1 })
 })
 const formatList = z.array(text).max(MAX_FACT_VALUES)
 const profile = z.strictObject({
@@ -63,12 +69,47 @@ const profile = z.strictObject({
   impossibleFormats: formatList.optional(),
   inconvenientFormats: formatList.optional(),
 })
+const observedText = z.string().max(MAX_FACT_TEXT)
+const observedList = z.array(observedText).max(MAX_FACT_VALUES)
+const observedFormats = z.strictObject({ impossible: observedList, inconvenient: observedList })
+const observedLanguages = observedList.refine((tags) => tags.every(isLanguageTag))
+const observedSharedLanguages = observedLanguages.min(1).refine((tags) => {
+  const folded = new Set(tags.map((tag) => tag.toLowerCase()))
+  return folded.size === tags.length
+})
+const observedSharedFormats = observedFormats.refine(({ impossible, inconvenient }) => {
+  const populated = impossible.length > 0 || inconvenient.length > 0
+  return populated && inconvenient.every((name) => !impossible.includes(name))
+})
+const sharedBaseline = z.strictObject({
+  scope: z.literal('shared'),
+  field: z.enum(CONTEXT_FACT_KEYS),
+  value: z.union([z.null(), boundedProfileText, observedList, observedFormats]),
+})
+const baselineEntry = z.discriminatedUnion('scope', [
+  sharedBaseline,
+  z.strictObject({
+    scope: z.literal('profile'),
+    field: profile.keyof(),
+    value: z.union([z.null(), boundedProfileText, observedList]),
+  }),
+  z.strictObject({
+    scope: z.literal('exclusion'),
+    field: z.enum(CONTEXT_FACT_KEYS),
+    value: z.boolean(),
+  }),
+])
 const facts = z.strictObject({
   kind: z.literal('facts'),
   courseId: courseToolId.optional(),
   facts: z.array(fact).min(1).max(CONTEXT_FACT_KEYS.length).optional(),
   profile: profile.optional(),
   clearProfile: z.array(profile.keyof()).optional(),
+  baseline: z
+    .array(baselineEntry)
+    .min(1)
+    .max(CONTEXT_FACT_KEYS.length + Object.keys(profile.shape).length)
+    .optional(),
 })
 
 export const profileReadBranches = [
@@ -81,6 +122,7 @@ export const learnerWriteBranches = [
 ] as const
 export const factFields = Object.keys(fact.shape)
 export const profileFields = Object.keys(profile.shape)
+export const baselineFields = Object.keys(sharedBaseline.shape)
 
 type FactInput = z.output<typeof fact>
 type FactField = keyof FactInput
@@ -195,6 +237,59 @@ function prepareActions(facts: FactInput[] | undefined, report: Issue) {
 
 type FactsInput = z.output<typeof facts>
 
+const baselineValueTypes = new Map<string, z.ZodType>([
+  ['shared:age', observedText.refine((value) => !containsBirthDate(value))],
+  ['shared:explanation-language', observedText.refine(isLanguageTag)],
+  ['shared:reading-languages', observedSharedLanguages],
+  ['shared:format-limits', observedSharedFormats],
+  ['profile:readingLanguages', observedLanguages],
+  ['profile:impossibleFormats', observedList],
+  ['profile:inconvenientFormats', observedList],
+])
+const fieldAddress = (scope: LearnerBaseline['scope'], field: string) => `${scope}:${field}`
+
+function requestedFields(request: FactsInput, suppliedProfileFields: ReadonlySet<string>) {
+  const fields = new Set<string>()
+  for (const { action, key } of request.facts ?? []) {
+    const scope = action === 'set' || action === 'erase' ? 'shared' : 'exclusion'
+    fields.add(fieldAddress(scope, key))
+  }
+  for (const field of suppliedProfileFields) fields.add(fieldAddress('profile', field))
+  return fields
+}
+
+function matchesBaselineType({ scope, value }: LearnerBaseline, address: string): boolean {
+  if (scope === 'exclusion') return true
+  if (value === null) return true
+  const fallback = scope === 'shared' ? observedText : boundedProfileText
+  return (baselineValueTypes.get(address) ?? fallback).safeParse(value).success
+}
+
+/**
+ * One observation must address each submitted edit, not other facts from the learner view.
+ * @param request The closed facts DTO before any write.
+ * @param suppliedProfileFields The already validated set and clear field names.
+ * @param report Report only sanitized validation paths, never observed content.
+ */
+function validateBaseline(
+  request: FactsInput,
+  suppliedProfileFields: ReadonlySet<string>,
+  report: Issue,
+) {
+  if (request.baseline === undefined) return
+  const remaining = requestedFields(request, suppliedProfileFields)
+  const seen = new Set<string>()
+  request.baseline.forEach((entry, index) => {
+    const address = fieldAddress(entry.scope, entry.field)
+    const path = `request.baseline.${index.toString()}`
+    if (seen.has(address)) report(`${path}.field`, 'duplicate')
+    else if (!remaining.delete(address)) report(`${path}.field`, 'not-allowed-together')
+    seen.add(address)
+    if (!matchesBaselineType(entry, address)) report(`${path}.value`, 'format')
+  })
+  if (remaining.size) report('request.baseline', 'required')
+}
+
 function validateProfile({ profile, clearProfile }: FactsInput, report: Issue) {
   const supplied = Object.entries(profile ?? {}).filter(([, value]) => value !== undefined)
   const seen = new Set(supplied.map(([field]) => field))
@@ -203,12 +298,13 @@ function validateProfile({ profile, clearProfile }: FactsInput, report: Issue) {
     if (seen.has(field)) report(`request.clearProfile.${index.toString()}`, 'duplicate')
     seen.add(field)
   })
-  if (!profile) return
+  if (!profile) return seen
   const { readingLanguages: languages, impossibleFormats = [], inconvenientFormats = [] } = profile
   if (languages) readingLanguages(languages, report, 'request.profile.readingLanguages')
   for (const index of overlappingFormatValues(inconvenientFormats, impossibleFormats)) {
     report(`request.profile.inconvenientFormats.${index.toString()}`, 'not-allowed-together')
   }
+  return seen
 }
 
 function validateScope(
@@ -234,12 +330,14 @@ export function prepareLearnerWrite(request: z.output<(typeof learnerWriteBranch
     issues.push({ path, reason, limit: limit ?? null })
   }
   const { actions, exclusions } = prepareActions(facts, report)
-  validateProfile(request, report)
+  const suppliedProfileFields = validateProfile(request, report)
   validateScope(request, exclusions.length > 0, report)
+  validateBaseline(request, suppliedProfileFields, report)
   if (issues.length) {
     throw new RemoteError(LEARN_INVALID_INPUT_CODE, 'Correct the course tool request.', { issues })
   }
   const course =
     courseId === undefined ? undefined : { courseId, profile, clearProfile, exclusions }
-  return { kind: request.kind, actions, ...(course && { course }) }
+  const { baseline } = request
+  return { kind: request.kind, actions, ...(course && { course }), ...(baseline && { baseline }) }
 }

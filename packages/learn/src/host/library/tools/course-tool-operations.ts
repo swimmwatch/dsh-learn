@@ -166,6 +166,7 @@ export function bindCourseToolOperations(ports: ReadyCoursePorts): CourseOperati
               },
               agent.session.id,
               request.course,
+              request.baseline,
             ),
             'learner-context',
           )

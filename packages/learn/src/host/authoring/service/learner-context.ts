@@ -1,7 +1,12 @@
-import { isDeepStrictEqual } from 'node:util'
-
 import { RECORD_READ_REASON, type RecordReadReason } from '../../../shared/course-read-errors.ts'
 import { CONTEXT_FACT_KEYS, type UndatedContextFact } from '../../../shared/learner-facts.ts'
+import {
+  displacedFact,
+  type LearnerBaseline,
+  type LearnerConflict,
+  sameFactValue,
+  sharedFactValue,
+} from '../model/learner-fact-conflicts.ts'
 import type {
   DatedContextFact as ContextFact,
   SavedCoursePreferences,
@@ -31,9 +36,20 @@ type SavedPreference = { title: string; preferences: SavedCoursePreferences }
 export type PreferencesAfterAck = { courseId: string; preferences: SavedCoursePreferences }
 type Preflight = (context: readonly UndatedContextFact[]) => PreferencesAfterAck | undefined
 
-const view = (context: ContextFact[], erasedStillUsedIn: string[] = []) => ({
+const view = (
+  context: ContextFact[],
+  erasedStillUsedIn: string[] = [],
+  conflicts?: LearnerConflict[],
+) => ({
   kind: 'view' as const,
-  view: { context, profile: null, preferences: null, ownPreferences: null, erasedStillUsedIn },
+  view: {
+    context,
+    profile: null,
+    preferences: null,
+    ownPreferences: null,
+    erasedStillUsedIn,
+    ...(conflicts?.length ? { conflicts } : {}),
+  },
 })
 const cancelled = { kind: 'ABORTED' } as const
 const foldTag = (tag: string) => tag.toLowerCase()
@@ -72,20 +88,6 @@ function savedPreferenceMatch(
   }
 }
 
-function comparableFact(value: UndatedContextFact): UndatedContextFact {
-  const { key } = value
-  switch (key) {
-    case 'explanation-language':
-      return { key, language: foldTag(value.language) }
-    case 'reading-languages':
-      return { key, languages: value.languages.map(foldTag) }
-    case 'format-limits':
-      return { key, limits: value.limits }
-    default:
-      return { key, text: value.text }
-  }
-}
-
 /**
  * Compute the delta from readable facts only. Omitted keys and equal values retain their old date.
  * @param facts The acknowledged context, or an empty starting point after explicit replacement.
@@ -108,12 +110,27 @@ function contextChanges(facts: ContextFact[], actions: readonly SharedFactAction
     const { value } = action
     const previous = values.get(value.key)
     if (previous) {
-      const equal = isDeepStrictEqual(comparableFact(previous), comparableFact(value))
+      const equal = sameFactValue(value.key, sharedFactValue(previous), sharedFactValue(value))
       if (equal) continue
     }
     sets.push(value)
   }
   return { values, erased, sets }
+}
+
+function sharedConflicts(
+  baseline: readonly LearnerBaseline[],
+  facts: ContextFact[],
+  proposed: ReadonlyMap<string, UndatedContextFact>,
+) {
+  const before = new Map<string, UndatedContextFact>(facts.map((fact) => [fact.key, fact]))
+  return baseline.flatMap((entry) => {
+    if (entry.scope !== 'shared') return []
+    const previous = sharedFactValue(before.get(entry.field))
+    const desired = sharedFactValue(proposed.get(entry.field))
+    const conflict = displacedFact(entry, previous, desired)
+    return conflict ? [conflict] : []
+  })
 }
 
 /**
@@ -146,6 +163,7 @@ export function createLearnerContext(
    * @param actions The validated shared changes, prepared before admission.
    * @param signal The active profile scope's signal.
    * @param repairing Whether the whole request explicitly replaces the damaged singleton.
+   * @param baseline The calling chat's field observations, if supplied.
    * @param preflight Validate and admit the addressed edit against the proposed shared context.
    * @returns The profile-only view or a refusal that does not expose preserved data.
    */
@@ -154,6 +172,7 @@ export function createLearnerContext(
     actions: readonly SharedFactAction[],
     signal: AbortSignal,
     repairing: boolean,
+    baseline: readonly LearnerBaseline[],
     preflight?: Preflight,
   ) {
     const { values, erased, sets } = contextChanges(facts, actions)
@@ -165,6 +184,7 @@ export function createLearnerContext(
     if (!repairing && !changed) return view(facts)
 
     const erasedStillUsedIn = erasedUses(erased, addressed)
+    const conflicts = sharedConflicts(baseline, facts, proposed)
     const updatedAt = now()
     for (const value of sets) values.set(value.key, { ...value, updatedAt })
     const context = [...values.values()]
@@ -172,26 +192,28 @@ export function createLearnerContext(
     const result = await records.write({ facts: context, updatedAt }, options)
     if (result.kind === 'refused') return { kind: 'unreadable', reason: result.reason } as const
     if (result.kind === 'cancelled') return cancelled
-    return view(context, erasedStillUsedIn)
+    return view(context, erasedStillUsedIn, conflicts)
   }
 
   async function save(
     actions: readonly SharedFactAction[],
     signal: AbortSignal,
+    baseline: readonly LearnerBaseline[],
     preflight?: Preflight,
   ) {
     const previous = records.read()
     if (previous.kind === 'unreadable') {
       // Require a decision for every unique key; neither omission nor damaged bytes fill gaps.
       if (previous.reason === RECORD_READ_REASON.newer) return previous
-      if (actions.length !== CONTEXT_FACT_KEYS.length) return previous
-      return commit([], actions, signal, true, preflight)
+      if (actions.length !== CONTEXT_FACT_KEYS.length || baseline.length) return previous
+      return commit([], actions, signal, true, baseline, preflight)
     }
     return commit(
       previous.kind === 'readable' ? previous.data.facts : [],
       actions,
       signal,
       false,
+      baseline,
       preflight,
     )
   }
@@ -207,12 +229,13 @@ export function createLearnerContext(
       signal: AbortSignal,
       checkAdmission?: () => void,
       preflight?: Preflight,
+      baseline: readonly LearnerBaseline[] = [],
     ) {
       return (
         (await withinProfile((active) => {
           // Identity can change while queued, independently of cancellation.
           checkAdmission?.()
-          return save(actions, active, preflight)
+          return save(actions, active, baseline, preflight)
         }, signal)) ?? cancelled
       )
     },

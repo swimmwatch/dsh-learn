@@ -430,11 +430,38 @@ test('advertises closed facts and learner branches including only supported cour
     'facts',
     'profile',
     'clearProfile',
+    'baseline',
   ])
   expect(facts).toMatchObject({
     additionalProperties: false,
     required: ['kind'],
-    properties: { facts: { minItems: 1, maxItems: 11, items: { additionalProperties: false } } },
+    properties: {
+      facts: { minItems: 1, maxItems: 11, items: { additionalProperties: false } },
+      baseline: {
+        type: 'array',
+        minItems: 1,
+        maxItems: 23,
+        items: {
+          oneOf: [
+            {
+              additionalProperties: false,
+              required: ['scope', 'field', 'value'],
+              properties: { scope: { const: 'shared' } },
+            },
+            {
+              additionalProperties: false,
+              required: ['scope', 'field', 'value'],
+              properties: { scope: { const: 'profile' } },
+            },
+            {
+              additionalProperties: false,
+              required: ['scope', 'field', 'value'],
+              properties: { scope: { const: 'exclusion' }, value: { type: 'boolean' } },
+            },
+          ],
+        },
+      },
+    },
   })
 })
 

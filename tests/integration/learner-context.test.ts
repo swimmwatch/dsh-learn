@@ -28,11 +28,14 @@ function substitute(initial: ReturnType<Repository['read']> = { kind: 'missing' 
   const courses = vi.fn<Parameters<typeof createLearnerContext>[2]>(() => [])
   const now = vi.fn(() => at)
   const context = createLearnerContext({ read, write }, queue.withinProfile, courses, now)
-  const run = (facts: unknown, active = signal) =>
-    courseRequests.learnerWrite.execute({ request: { kind: 'facts', facts } }, (request) => {
-      if (request.kind !== 'facts') throw new Error('Expected shared facts')
-      return context.write(request.actions, active)
-    })
+  const run = (facts: unknown, active = signal, baseline?: unknown) =>
+    courseRequests.learnerWrite.execute(
+      { request: { kind: 'facts', facts, ...(baseline === undefined ? {} : { baseline }) } },
+      (request) => {
+        if (request.kind !== 'facts') throw new Error('Expected shared facts')
+        return context.write(request.actions, active, undefined, undefined, request.baseline)
+      },
+    )
   return { context, run, read, write, courses, now }
 }
 
@@ -352,6 +355,12 @@ test.each(['record-damaged', 'record-newer'] as const)(
     expect(context.read()).toEqual(unreadable)
     await expect(run([set('age', '24–30')])).resolves.toEqual(unreadable)
     await expect(run([erase('age')])).resolves.toEqual(unreadable)
+    const observed = complete.map((action) => ({
+      scope: 'shared' as const,
+      field: action.key,
+      value: null,
+    }))
+    await expect(run(complete, signal, observed)).resolves.toEqual(unreadable)
     expect(write).not.toHaveBeenCalled()
     if (reason === 'record-newer') {
       await expect(run(complete)).resolves.toEqual(unreadable)

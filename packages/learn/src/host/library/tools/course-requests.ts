@@ -10,6 +10,7 @@ import {
 import { isLanguageTag } from '../../../shared/language-tag.ts'
 import type { ValidationIssue, ValidationReason } from '../../types.ts'
 import {
+  baselineFields,
   courseToolId as id,
   factFields,
   factValueFields,
@@ -137,6 +138,7 @@ const containerFields = new Map<string, ReadonlySet<string>>([
   ['request.description', fields([description])],
   ['request.facts.#', new Set(factFields)],
   ['request.profile', new Set(profileFields)],
+  ['request.baseline.#', new Set(baselineFields)],
 ])
 const childPath = (container: string, field: string) =>
   container ? `${container}.${field}` : field
@@ -145,7 +147,7 @@ const knownPaths = new Set(
     [...keys].map((key) => childPath(container, key)),
   ),
 )
-const factRowPath = /^request\.facts\.\d{1,6}(?=\.|$)/u
+const nestedRowPath = /^(request\.(?:facts|baseline))\.\d{1,6}(?=\.|$)/u
 const factValuePath = new RegExp(`^(?:${factValueFields.join('|')})\\.\\d{1,6}$`, 'u')
 const profileItemPath =
   /^request\.(?:clearProfile|profile\.(?:readingLanguages|impossibleFormats|inconvenientFormats))\.\d{1,6}$/u
@@ -156,11 +158,13 @@ const profileItemPath =
  */
 export function safeCourseFieldPath(path: string): string {
   if (knownPaths.has(path)) return path
-  const row = factRowPath.exec(path)?.[0]
+  const row = nestedRowPath.exec(path)?.[0]
   if (row !== undefined) {
     if (path === row) return row
+    const container = row.slice(0, row.lastIndexOf('.'))
     const field = path.slice(row.length + 1)
-    const known = knownPaths.has(`request.facts.#.${field}`) || factValuePath.test(field)
+    const factItem = container === 'request.facts' && factValuePath.test(field)
+    const known = knownPaths.has(`${container}.#.${field}`) || factItem
     return known ? path : `${row}.*`
   }
   if (profileItemPath.test(path)) return path
@@ -197,12 +201,23 @@ function boundIssue(
     : { path, reason: 'too-small', limit: Number(issue.minimum) }
 }
 
+/**
+ * Match decoder issues to the stable Learn vocabulary without exposing the candidate input.
+ * @param path The affected request field.
+ * @param issue The native decoder failure.
+ * @returns The classified field issue, separate from path allowlisting.
+ */
 function fieldIssue(path: string, issue: z.core.$ZodIssue): ValidationIssue {
   switch (issue.code) {
     case 'invalid_value':
       return { path, reason: valueReason(issue.input), limit: null }
     case 'invalid_union':
-      return { path, reason: variantReason(issue), limit: null }
+      return {
+        path,
+        reason:
+          issue.discriminator === undefined ? valueShapeReason(issue.input) : variantReason(issue),
+        limit: null,
+      }
     case 'too_big':
     case 'too_small':
       return boundIssue(path, issue)
@@ -213,12 +228,15 @@ function fieldIssue(path: string, issue: z.core.$ZodIssue): ValidationIssue {
         limit: null,
       }
     default:
-      return { path, reason: issue.input === undefined ? 'required' : 'format', limit: null }
+      return { path, reason: valueShapeReason(issue.input), limit: null }
   }
 }
 
+const valueShapeReason = (input: unknown) => (input === undefined ? 'required' : 'format')
+
 function unknownFields(container: string, keys: readonly string[]): ValidationIssue[] {
-  const known = containerFields.get(container.replace(factRowPath, 'request.facts.#'))
+  const fieldContainer = container.replace(nestedRowPath, '$1.#')
+  const known = containerFields.get(fieldContainer)
   const paths = keys.map((key) => childPath(container, known?.has(key) ? key : '*'))
   return [...new Set(paths)].map((path) => ({ path, reason: 'unknown-value', limit: null }))
 }
@@ -230,7 +248,10 @@ function validationIssues(
   const path = issue.path.join('.')
   if (issue.code === 'unrecognized_keys') return unknownFields(path, issue.keys)
   const field = fieldIssue(path || 'request', issue)
-  if (issue.code === 'invalid_union') {
+  if (
+    issue.code === 'invalid_union' &&
+    (issue.discriminator === 'kind' || issue.discriminator === 'view')
+  ) {
     // No branch matched. Only surplus fields that no branch declares can be reported.
     const keys = Object.keys(Object.getOwnPropertyDescriptors(issue.input))
     return [
