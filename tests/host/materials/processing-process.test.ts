@@ -68,7 +68,6 @@ function fixture(
     runtimeDirectory,
     route: { kind: 'native', executable },
     minimumFreeMemory: 1_000,
-    idleMs: 200,
     prepare,
     ready,
     ...overrides,
@@ -286,6 +285,216 @@ test('temporary free-memory failure neither prepares nor launches and can retry 
   } finally {
     await runner.stop()
   }
+})
+
+test.each([
+  ['relative executable', { route: { kind: 'native', executable: 'server' } }, 'linux'],
+  [
+    'relative working folder',
+    { runtimeDirectory: 'runtime', dataDirectory: resolve('owned-data') },
+    'linux',
+  ],
+  ['unproved Windows system root', {}, 'win32'],
+] as const)('refuses %s without preparing a launch', async (_title, options, platform) => {
+  const { runner, port, prepare } = fixture(options, platform)
+  await expect(runner.withProcess(() => 'unreachable')).resolves.toEqual({
+    kind: 'failed',
+    reason: 'unavailable',
+  })
+  expect(port.launch).not.toHaveBeenCalled()
+  expect(prepare).not.toHaveBeenCalled()
+})
+
+test.each([
+  ['unknown memory', undefined, true],
+  ['damaged memory reading', -1, true],
+  ['unproved private directory', 10_000, false],
+] as const)('refuses %s without preparing secrets', async (_title, memory, directories) => {
+  const { runner, port, prepare } = fixture()
+  port.freeMemory.mockResolvedValue(memory)
+  port.preparePrivateDirectories.mockResolvedValue(directories)
+  await expect(runner.withProcess(() => 'unreachable')).resolves.toEqual({
+    kind: 'failed',
+    reason: 'unavailable',
+  })
+  expect(prepare).not.toHaveBeenCalled()
+  expect(port.launch).not.toHaveBeenCalled()
+})
+
+test('exhausts the port budget without using an absent or repeated occupied port', async () => {
+  const { runner, port, prepare } = fixture()
+  port.choosePort.mockResolvedValueOnce(undefined)
+  port.isPortFree.mockResolvedValue(false)
+  await expect(runner.withProcess(() => 'unreachable')).resolves.toEqual({
+    kind: 'failed',
+    reason: 'unavailable',
+  })
+  expect(port.choosePort).toHaveBeenCalledTimes(3)
+  expect(port.isPortFree).toHaveBeenCalledExactlyOnceWith(endpoint, expect.any(AbortSignal))
+  expect(prepare).not.toHaveBeenCalled()
+})
+
+test('an aborted lease never allocates a process; cancellation during fence write never dispatches', async () => {
+  const { runner, port, slot } = fixture()
+  const signal = AbortSignal.abort()
+  await expect(runner.withProcess(() => 'unreachable', signal)).resolves.toEqual({
+    kind: 'cancelled',
+  })
+  expect(port.lock).not.toHaveBeenCalled()
+
+  const writing = Promise.withResolvers<undefined>()
+  const acknowledged = Promise.withResolvers<undefined>()
+  slot.begin.mockImplementationOnce(() => {
+    writing.resolve(undefined)
+    return acknowledged.promise
+  })
+  const pending = runner.withProcess(() => 'unreachable')
+  await writing.promise
+  const stopped = runner.stop()
+  acknowledged.resolve(undefined)
+  await expect(pending).resolves.toEqual({ kind: 'cancelled' })
+  await expect(stopped).resolves.toEqual({ kind: 'ok', value: undefined })
+  expect(port.launch).not.toHaveBeenCalled()
+  expect(slot.clear).toHaveBeenCalledTimes(1)
+})
+
+test('an unavailable launch is sanitized and clears only a definitely unstarted launch fence', async () => {
+  const { runner, port, slot } = fixture()
+  port.launch.mockResolvedValue({ kind: 'not-started' })
+  await expect(runner.withProcess(() => 'unreachable')).resolves.toEqual({
+    kind: 'failed',
+    reason: 'unavailable',
+  })
+  expect(slot.clear).toHaveBeenCalledTimes(1)
+  expect(port.terminate).not.toHaveBeenCalled()
+})
+
+test('a Windows exit without its NTSTATUS is not inferred to be a missing requirement', async () => {
+  const { runner, port } = fixture({}, 'win32', resolve('Windows'))
+  port.launch.mockResolvedValue({ kind: 'not-started', exit: { code: null, signal: 'SIGTERM' } })
+  await expect(runner.withProcess(() => 'unreachable')).resolves.toEqual({
+    kind: 'failed',
+    reason: 'unavailable',
+  })
+  expect(port.launch).toHaveBeenCalledTimes(1)
+})
+
+test.each([
+  ['different port', { ...identity, port: 49_019 }],
+  [
+    'different route',
+    {
+      kind: 'container',
+      name: 'wrong-route',
+      image: 'pinned-image',
+      containerId: 'original',
+      port: 49_012,
+    },
+  ],
+] as const)('does not trust a launch acknowledgement with a %s', async (_title, returned) => {
+  const { runner, port, slot, ready } = fixture()
+  port.launch.mockResolvedValue({ kind: 'started', identity: returned })
+  await expect(runner.withProcess(() => 'unreachable')).resolves.toEqual({
+    kind: 'failed',
+    reason: 'ownership-unproven',
+  })
+  expect(slot.save).not.toHaveBeenCalled()
+  expect(port.terminate).not.toHaveBeenCalled()
+  expect(ready).not.toHaveBeenCalled()
+})
+
+test('retries a definite bind collision and waits for the replacement listener before proof', async () => {
+  const { runner, port, ready, slot } = fixture()
+  port.choosePort.mockResolvedValueOnce(49_011)
+  port.launch.mockResolvedValueOnce({ kind: 'not-started', portTaken: true })
+  port.observe.mockResolvedValueOnce({ identity, listener: 'pending' })
+  ready.mockImplementationOnce((_target, signal) => {
+    expect(port.observe).toHaveBeenCalledTimes(2)
+    expect(signal.aborted).toBe(false)
+    return Promise.resolve('ready')
+  })
+  try {
+    await expect(runner.withProcess(() => 'ready')).resolves.toEqual({ kind: 'ok', value: 'ready' })
+    expect(port.terminate).not.toHaveBeenCalled()
+    expect(slot.clear).toHaveBeenCalledTimes(1)
+  } finally {
+    await runner.stop()
+  }
+})
+
+test('a late authenticated refusal uses another port only after the candidate has retired', async () => {
+  const { runner, port, ready } = fixture()
+  const first = { ...identity, port: 49_011, instance: 'previous-candidate' }
+  port.choosePort.mockResolvedValueOnce(49_011)
+  port.launch.mockResolvedValueOnce({ kind: 'started', identity: first })
+  port.observe.mockImplementation((selected) =>
+    Promise.resolve({ identity: selected, listener: 'owned' }),
+  )
+  ready.mockResolvedValueOnce('foreign')
+  try {
+    await expect(runner.withProcess((target) => target.port)).resolves.toEqual({
+      kind: 'ok',
+      value: 49_012,
+    })
+    expect(port.terminate).toHaveBeenCalledExactlyOnceWith(first, 'SIGTERM')
+  } finally {
+    await runner.stop()
+  }
+})
+
+test('an already absent child is replaced; caller diagnostics do not escape the lease', async () => {
+  const { runner, port } = fixture()
+  try {
+    await expect(
+      runner.withProcess(() => {
+        throw new Error('private request details')
+      }),
+    ).resolves.toEqual({ kind: 'failed', reason: 'unavailable' })
+    await expect(runner.retireOrphan()).resolves.toEqual({
+      kind: 'failed',
+      reason: 'ownership-unproven',
+    })
+    port.observe.mockResolvedValueOnce('absent').mockResolvedValueOnce('absent')
+    await expect(runner.withProcess(() => 'replacement')).resolves.toEqual({
+      kind: 'ok',
+      value: 'replacement',
+    })
+    expect(port.launch).toHaveBeenCalledTimes(2)
+    expect(port.terminate).not.toHaveBeenCalled()
+  } finally {
+    await runner.stop()
+  }
+})
+
+test('a readiness deadline stops a still-pending listener without making a protocol call', async () => {
+  const { runner, port, ready } = fixture({ startupMs: 30 })
+  port.observe.mockResolvedValue({ identity, listener: 'pending' })
+  await expect(runner.withProcess(() => 'unreachable')).resolves.toEqual({
+    kind: 'failed',
+    reason: 'unavailable',
+  })
+  expect(ready).not.toHaveBeenCalled()
+  expect(port.terminate).toHaveBeenCalledExactlyOnceWith(identity, 'SIGTERM')
+})
+
+test('unproven live listener revokes endpoint proof and retains the process slot when stop is not proven', async () => {
+  const { runner, port, ready, slot } = fixture()
+  let proved: boolean | undefined
+  ready.mockImplementationOnce(async (target) => {
+    port.observe.mockResolvedValue('unknown')
+    proved = await target.isOwned()
+    return 'ready'
+  })
+  await expect(runner.withProcess(() => 'unreachable')).resolves.toEqual({
+    kind: 'failed',
+    reason: 'ownership-unproven',
+  })
+  expect(slot.release).not.toHaveBeenCalled()
+  expect(port.terminate).not.toHaveBeenCalled()
+  expect(proved).toBe(false)
+  port.observe.mockResolvedValue('absent')
+  await expect(runner.stop()).resolves.toEqual({ kind: 'ok', value: undefined })
+  expect(slot.release).toHaveBeenCalledTimes(1)
 })
 
 test.each([

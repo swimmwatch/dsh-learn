@@ -127,6 +127,23 @@ test.each([
     { ...orphan, executable: resolve('foreign', 'server.exe') },
   ],
   ['native start evidence absent', { ...orphan, instance: '' }, orphan],
+  ['recorded port is invalid', { ...orphan, port: 0 }, orphan],
+  [
+    'observed port differs despite the same process identifiers',
+    orphan,
+    { ...orphan, port: 49_022 },
+  ],
+  [
+    'observed kind differs despite the same port',
+    orphan,
+    {
+      kind: 'container',
+      name: 'same-name',
+      image: 'pinned-image',
+      containerId: 'original',
+      port: 49_012,
+    },
+  ],
   [
     'only container name and port reused',
     {

@@ -244,12 +244,13 @@ export class ProcessingProcess {
   }
 
   async #acquireSlot() {
-    if (this.#slot) return
+    if (this.#slot) return this.#slot
     const directory = this.#options.dataDirectory ?? this.#options.runtimeDirectory
     requireOwnership(isAbsolute(directory))
     const slot = await this.#port.lock(directory)
     if (!slot) throw new StartFailure('ownership-unproven')
     this.#slot = slot
+    return slot
   }
 
   async #retireHeld(): Promise<Outcome<undefined>> {
@@ -366,8 +367,7 @@ export class ProcessingProcess {
   }
 
   async #dispatch(command: ProcessLaunch, signal: AbortSignal): Promise<Candidate | undefined> {
-    const slot = this.#slot
-    if (!slot) throw new StartFailure('ownership-unproven')
+    const slot = await this.#acquireSlot()
     signal.throwIfAborted()
     await slot.begin()
     if (signal.aborted) {
