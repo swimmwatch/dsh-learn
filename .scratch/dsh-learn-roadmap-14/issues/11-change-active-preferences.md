@@ -4,7 +4,7 @@
 
 **Blocked by:** [10](10-save-course-onboarding-answers.md).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Screens, design state IDs and boards:** None. Contract states: active stored preference, an acknowledged new `changeNumber`, unchanged or unconfirmed outcome.
 
@@ -60,3 +60,5 @@ Receipts: `.local/task-runs/dsh-learn-roadmap-14/group-8-fixes/` keeps separate 
 | [D2](../spec.md#d2-draft-creation-identity-and-conversation-links), [D4](../spec.md#d4-existing-storage-and-recovery-boundaries), TEACH-68: an unsettled preference put must not hide a proved main reservation or certify its absence. An actually unproved reservation blocks only the conversation-dependent answer; it must not expose the related title or admit a write. | The [course contract](../../../packages/learn/src/host/library/storage/course-record.ts) projects only the main reservation of a valid nondeleting record. The [existing ACK owner](../../../packages/learn/src/host/storage/record-writer.ts) retains that fact from the settled prior record and compares it with the validated intent, never provisional native bytes. The [canonical snapshot](../../../packages/learn/src/host/reading/storage/agent-course-snapshot.ts) uses the agreed relation only for `needsOwnConversation`; unsettled authority and titles stay fenced. | [Composed substitute](../../../tests/host/library/course-agent-wiring.test.ts), `keeps the proved main reservation over an unsettled sibling preference put`: `relation-red` returned false instead of true. Green verifies the proved role through pending and unknown ACK, no related title leakage, and refusal only for the affected conversation while assignment itself is unproved. |
 
 Follow-up receipts in the same local directory: `relation-green-rerun`, `relation-focused-final` (439 tests across 17 files), `relation-branches` (36/36 changed production branch entries), `relation-types-final`, `relation-lint-final`, formatting and commit-message check passed. `relation-coverage-final` passed all selected tests and exited 1 only against unchanged repository-wide floors on the focused subset. No full, package or live checks in this follow-up.
+
+- 2026-12-28 UTC — Resolved for code in group 8. Both reviewers closed their original findings on `1c0ae2afddc66e06f49ecd72ab1d1d964cd32979`; Spec also closed the related main-reservation finding on `25df7b44c4d1ae20bb32d3f2502a889194b7456c`, the exact head that passed the integrated check and archive verification ([outcome](../map.md#group-8-outcome)). This does not change the separate damaged-delete confirmation path or the existing conservative refusal after a lost `link:main` ACK. Installed activation, final product verification and credential cleanup are pending. 12 was not started.
