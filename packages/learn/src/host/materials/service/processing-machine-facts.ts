@@ -26,8 +26,10 @@ function kernelVersion(release: string): ProcessingMachineFacts['osVersion'] {
 
 async function availableDiskBytes(volumePath: string): Promise<number | undefined> {
   try {
-    const { bavail, bsize } = await fs.statfs(volumePath, { bigint: true })
-    const bytes = Number(bavail * bsize)
+    const { bavail, frsize } = await fs.statfs(volumePath, { bigint: true })
+    // Available blocks are counted in the filesystem's fundamental units, not transfer units.
+    if (frsize <= 0n) return undefined
+    const bytes = Number(bavail * frsize)
     if (Number.isSafeInteger(bytes) && bytes >= 0) return bytes
   } catch {
     // Do not guess from a parent path: it can be on a different volume.

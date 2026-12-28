@@ -291,6 +291,7 @@ test('unreadable release and unsafe byte count stay unknown, even on a known ARM
   const disk = vi.spyOn(fs, 'statfs').mockResolvedValueOnce({
     type: 0n,
     bsize: 4096n,
+    frsize: 512n,
     blocks: blockCount,
     bfree: blockCount,
     bavail: blockCount,
@@ -309,3 +310,28 @@ test('unreadable release and unsafe byte count stay unknown, even on a known ARM
   assert.equal(facts.osVersion, undefined)
   assert.equal(facts.freeDiskBytes, undefined)
 })
+
+test.each([
+  [512n, 1536],
+  [0n, undefined],
+] as const)(
+  'uses the filesystem accounting unit %s, not the transfer block size',
+  async (frsize, expected) => {
+    const disk = vi.spyOn(fs, 'statfs').mockResolvedValueOnce({
+      type: 0n,
+      bsize: 4096n,
+      frsize,
+      blocks: 10n,
+      bfree: 4n,
+      bavail: 3n,
+      files: 1n,
+      ffree: 1n,
+    })
+    try {
+      const facts = await readProcessingMachineFacts(tmpdir())
+      assert.equal(facts.freeDiskBytes, expected)
+    } finally {
+      disk.mockRestore()
+    }
+  },
+)
