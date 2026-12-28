@@ -33,9 +33,9 @@ What the owner says meanwhile reaches these Tasks at once: code that one of his 
 ## Parallel Tasks
 
 1. **Claim** all of them at once, each with its own Session, worktree and branch, by step 1 of the larger route. Survey, specification and tickets exist already.
-2. **`/implement-spec`** with [behaviour kept](#behaviour-stays), without waves: a ticket starts as soon as its own blockers are `resolved`, and an implementer that is done makes room for the next ticket. The Session merges each finished ticket at once.
-3. **One review** of the whole Task at its end by fresh `reviewer` subagents, then corrections and one recheck. No review per group.
-4. **`/pr`** and merge as [the workflow](../../WORKFLOW.md#pull-request-and-merge) says, in the order in which they are ready: merge `origin/main`, repeat the checks, merge. No product check here; the closing steps do it once for all.
+2. **`/implement-spec`** with [behaviour kept](#behaviour-stays), without waves: a ticket starts as soon as its own blockers are `resolved`, and an implementer that is done makes room for the next ticket. Use focused ticket evidence under [Required checks](../../WORKFLOW.md#required-checks). The Session merges each finished ticket at once.
+3. **One review** of the whole integrated Task by fresh `reviewer` subagents, then corrections and a targeted recheck by the same reviewers. Apply the [refactoring finding gate](#what-a-finding-is). The Task coordinator runs the whole-Task aggregate under [Required checks](../../WORKFLOW.md#required-checks) on the corrected result. Proceed only after it passes.
+4. **`/pr`** and merge as [the workflow](../../WORKFLOW.md#pull-request-and-merge) says, in the order in which they are ready. No product check here; the closing steps do it once for all.
 
 A Task writes only its own files. When it needs another one, its Session asks Dot, who gives the file to one of the two Tasks. A new finding goes to the survey Task, and is corrected at once only inside the own files.
 

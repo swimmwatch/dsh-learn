@@ -10,7 +10,7 @@ If the user passes a ticket reference, fetch it from the issue tracker and state
 
 Call the Skill tool with "tdd" where possible, at pre-agreed seams.
 
-Run typechecking regularly, single test files regularly, and the full test suite once at the end.
+Run typechecking and single test files regularly. Run the full test suite once at the end, except on a DSH Learn Task: follow [Required checks](../../../WORKFLOW.md#required-checks) for its handoff to review.
 
 Once done, call the Skill tool with "code-review" to review the work.
 
