@@ -130,12 +130,11 @@ export const courseItemStyles = `
 }
 .dsh-learn-course-progress {
   height: 8px;
-  outline: 1px solid var(--dsw-alias-label-secondary);
-  background: var(--dsw-alias-bg-module-platform);
+  background: var(--dsh-learn-progress-track);
 }
 .dsh-learn-course-progress > span {
   display: block;
   height: 100%;
-  background: var(--dsw-alias-link);
+  background: var(--dsh-learn-progress-fill);
 }
 `

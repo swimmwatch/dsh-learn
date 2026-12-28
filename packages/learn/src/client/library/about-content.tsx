@@ -14,7 +14,7 @@ type KnownSummary = Pick<CourseView, 'counts' | 'metrics'>
 export type CourseSummary = (KnownSummary & { description?: never }) | CourseView
 
 const summaryStyles = {
-  panel: { background: 'var(--dsw-alias-bg-layer-1)', padding: 16, fontSize: 16, lineHeight: 1.6 },
+  panel: { padding: 16, fontSize: 16, lineHeight: 1.6 },
   heading: { margin: '0 0 16px', fontSize: 18, fontWeight: 600 },
   prepared: { marginBlock: '16px', color: 'var(--dsw-alias-label-secondary)', fontSize: 14 },
   threshold: { margin: 0 },

@@ -10,10 +10,8 @@ export const aboutStyles = `
   font-size: 16px;
   line-height: 1.6;
   overflow-wrap: anywhere;
-  --dsh-button-outline-color: var(--dsw-alias-label-secondary);
 }
 .dsh-learn-about button { min-block-size: 42px; height: auto; white-space: normal; }
-.dsh-learn-about a:focus-visible { outline: 2px solid var(--dsw-alias-label-primary); outline-offset: 2px; }
 .dsh-learn-about-back { grid-area: back; justify-self: start; }
 .dsh-learn-about-header { grid-area: header; }
 .dsh-learn-about-header p { margin: 16px 0 0; }
@@ -32,18 +30,26 @@ export const aboutStyles = `
   place-items: center;
   min-block-size: 42px;
   border-radius: var(--dsw-radius-md);
-  background: var(--dsw-alias-interactive-bg-hover);
-  color: var(--dsw-alias-label-primary);
+  background: color-mix(in srgb, var(--dsh-learn-selection) 12%, var(--dsh-learn-material));
+  color: var(--dsh-learn-selection);
   font-weight: 600;
 }
 .dsh-learn-about-summary-slot { grid-area: summary; align-self: start; min-block-size: 15rem; }
+.dsh-learn-about [data-dsh-learn-about-summary] { background: var(--dsh-learn-summary); }
 .dsh-learn-about-summary-action { inline-size: 100%; margin-block-start: 16px; }
 .dsh-learn-about-body { grid-area: body; min-inline-size: 0; min-block-size: 22rem; }
 .dsh-learn-about-body h3 { margin: 0 0 16px; font-size: 20px; font-weight: 600; }
 .dsh-learn-about-read:not(:empty) { margin-block-end: 24px; }
 .dsh-learn-about [data-dsh-learn-about-details] + .dsh-learn-about-read { margin-block-start: 24px; }
+.dsh-learn-about-read [role='alert'] { background: var(--dsh-learn-status); }
 .dsh-learn-about-read [role='alert'] h3 { display: flex; align-items: baseline; gap: 12px; }
 .dsh-learn-about-read [role='alert'] p { margin: 0 0 16px; }
+/* Retry keeps focus during the read; the native button only styles the disabled attribute. */
+.dsh-learn-about .dsh-learn-about-read button[aria-disabled='true'] {
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  cursor: not-allowed;
+}
 .dsh-learn-about [data-dsh-learn-about-details] > :first-child { margin-block-start: 0; }
 .dsh-learn-about [data-dsh-learn-about-details] > * { margin-block: 24px 0; }
 .dsh-learn-about [data-dsh-learn-about-details] ol { margin: 0; padding-inline-start: 17px; }
@@ -63,7 +69,7 @@ export const aboutStyles = `
   .dsh-learn-about::before {
     content: '';
     grid-area: 1 / 1 / -1 / 2;
-    background: var(--dsw-alias-bg-layer-1);
+    background: var(--dsh-learn-rail);
   }
   .dsh-learn-about-back, .dsh-learn-about-nav { z-index: 1; margin-inline: var(--dsh-learn-frame-inset); }
   .dsh-learn-about-back {

@@ -1,5 +1,11 @@
 export const listStateStyles = {
-  stack: { display: 'grid', justifyItems: 'start', gap: '12px', minWidth: 0 },
+  stack: {
+    display: 'grid',
+    justifyItems: 'start',
+    gap: '12px',
+    minWidth: 0,
+    background: 'var(--dsh-learn-status)',
+  },
   heading: {
     margin: 0,
     display: 'flex',
