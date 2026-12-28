@@ -17,7 +17,7 @@ The roadmap has six milestones. After each one Dot stops, and the owner tries th
 | Milestone | What the owner can do then | Tasks in order | Refactoring | Acceptance |
 | --- | --- | --- | --- | --- |
 | 1 | Open a sample course and read it in the panel; find, rename and delete a course from the chat | 01, 02, 03, 04, 45, 61, 54, 60, 56, 63, 05, 77, 07, 13, 08, 06, 78 | 71 | 64 |
-| 2 | First try the corrected library and reading panel; mark theory as studied, answer choice exercises and return to the same place; start an own course in the chat up to the diagnostic, with materials that can be searched | 79, 80, 81, 82, 83, 87, 88, 11, 14, 12, 48, 46, 21, 47, 15, 84, 85, 86 | 72 | 65 |
+| 2 | First try the corrected library and reading panel; mark theory as studied, answer choice exercises and return to the same place; start an own course in the chat up to the diagnostic, with materials that can be searched | 79, 80, 81, 82, 83, 87, 88, 89, 90, 11, 14, 12, 48, 46, 21, 47, 15, 84, 85, 86 | 72 | 65 |
 | 3 | Get an own course from own materials: plan, prepared module, study with video, formulas and diagrams, help of the teacher | 16, 49, 17, 18, 10, 20, 09 | 73 | 66 |
 | 4 | Practise with every exercise type, attempts, points and open work; pass a course; change the plan | 24, 22, 19, 27, 25, 23, 26, 28, 30, 29, 58, 36 | 74 | 67 |
 | 5 | Install the environment, write and run code; use books, recordings, slides and new source versions | 31, 38, 53, 32, 57, 33, 40, 55, 39, 50 | 75 | 68 |
@@ -27,6 +27,7 @@ The roadmap has six milestones. After each one Dot stops, and the owner tries th
 - [The confirmed milestone 1 corrections](issues/64-accept-reading.md#owner-answers) start milestone 2. Tasks 11, 14, 79 and 83 explicitly wait for both acceptance 64 and refactoring 71. Tasks 80–82 use the frame and common fixture of Task 79 before Task 11 extends those surfaces. Tasks 12 and 21 inherit that order. The icon in Task 83 and the chat/materials Tasks 14, 48, 46, 47 and 15 do not wait for the other panel corrections.
 - The separately confirmed motion Tasks [84](issues/84-native-panel-motion.md) and [85](issues/85-panel-transitions.md) follow the three corrected surfaces without blocking Task 11. [Task 86](issues/86-panel-theme-acceptance.md) accepts all stage-2 panel surfaces in the agreed themes after Tasks 79–85, 11, 12 and 21. Acceptance and refactoring for milestone 2 wait for all three additions.
 - [Task 87](issues/87-test-suite-efficiency.md) and [Task 88](issues/88-explain-complex-code.md) can run beside the milestone 2 product Tasks once milestone 1 closes. The owner authorized one extra slot for each of these two Tasks only. The normal limit and other card order stay unchanged; coordinate shared rule files and merge one implementation at a time.
+- [Task 89](issues/89-confirmed-progress-core.md) prepares the shared calculation used by Task 11. [Task 90](issues/90-local-processing-plan.md) pins and classifies local parts for Task 46. They can start with the merged milestone 1 results, without the pending panel or onboarding changes. Tasks 11 and 46 keep their integration prerequisites, and milestone 2 acceptance and refactoring wait for both additions. See the [rollout and tracker reconciliation](../../docs/agents/milestone-2-parallel-plan.md).
 - Task 54 creates only the tables that reading a course needs. Every other table is added by the Task that first writes or reads it, together with its line of the recovery from Task 60 and, for data of a course, its line in the inventory of the deletion from Task 13. While Task 13 is not merged, that line is added by Task 13 for everything on `main`. A Task that adds a table, a kind of record or a place for files, or that keeps something an earlier version would clean away, also raises the [generation of the store](../../docs/contracts/entities/persistence.md#storestaterecord) and names it in its Data, even if its text does not repeat this. Otherwise an older plugin would delete the learner's files; a test of Task 54 fails without the new number.
 - Up to five independent Tasks run at once, as set by [the workflow](../../WORKFLOW.md#tasks-and-the-tracker) (owner, 2026-12-27). After Task 05 the agent tools of Task 13 start beside the panel Tasks 07, 08, 11, 12 and 21, so the creation of a course does not wait for them.
 - Tasks 03 and 04 are document Tasks without blockers. They ran beside the first Tasks.
@@ -84,14 +85,16 @@ What the panel is built on, in one place; panel Tasks link here and name only wh
 | 86 | 1 | [Accept the panel in DSH Claude Style and other themes](issues/86-panel-theme-acceptance.md) | 11, 12, 21, 79, 80, 81, 82, 83, 84, 85 | All milestone 2 panel screens (shared) | 4–5 |
 | 87 | 2 | [Simplify and speed up tests and diagnose memory leaks](issues/87-test-suite-efficiency.md) | 64, 71 | — | 4 |
 | 88 | 2 | [Explain complex code and enforce useful documentation](issues/88-explain-complex-code.md) | 64, 71 | — | 4 |
-| 11 | 1 | Mark theory as studied and see progress | 08, 64, 71, 80, 81, 82 | STUDIED, REQ-STATUS, C-13 | 4 |
+| 89 | 2 | [Reuse confirmed progress calculations in the reading model](issues/89-confirmed-progress-core.md) | 08, 64, 71 | — | 3 |
+| 90 | 2 | [Pin local processing parts and decide eligible installation routes](issues/90-local-processing-plan.md) | 04, 64, 71 | — | 3 |
+| 11 | 1 | Mark theory as studied and see progress | 08, 64, 71, 80, 81, 82, 89 | STUDIED, REQ-STATUS, C-13 | 4 |
 | 10 | 1 | Watch a video step and read formulas | 11, 17 | VIDEO-STEP, C-15 | 3–4 |
 | 50 | 1 | See slides and interactive illustrations | 10, 17, 67, 74 | C-15 | 6 |
 | 12 | 1 | Continue where the learner left off | 07, 11 | — | 4 |
 | 13 | 2 | Give the agent tools to read and change courses | 01, 02, 05 | — | 4 |
 | 14 | 2 | Onboard a new course in the chat | 13, 64, 71 | — | 5–6 |
 | 48 | 2 | Add course materials in the chat and see what was read | 04, 14 | — | 4–5 |
-| 46 | 2 | Install the local material processing environment | 04, 14 | — | 5–6 |
+| 46 | 2 | Install the local material processing environment | 04, 14, 90 | — | 5–6 |
 | 47 | 2 | Build the course knowledge base and search it | 46, 48 | — | 5–6 |
 | 15 | 2 | Run the short diagnostic without scores | 14, 48 | — | 3 |
 | 16 | 2 | Build a personal plan from the learner's sources | 15, 47, 65, 72 | — | 4 |
