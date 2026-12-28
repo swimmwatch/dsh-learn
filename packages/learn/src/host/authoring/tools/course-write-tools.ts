@@ -40,7 +40,13 @@ export function bindCourseUpdateTool(
       signal,
     )
     if (outcome.kind !== 'readback') return outcome
-    if (outcome.acknowledged) confirmed(outcome.acknowledged)
+    if (outcome.acknowledged) {
+      try {
+        confirmed(outcome.acknowledged)
+      } catch {
+        // The metadata decision is already durable, including preference-only updates.
+      }
+    }
     return outcome.readback
   }
 }

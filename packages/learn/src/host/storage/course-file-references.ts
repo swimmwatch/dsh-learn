@@ -2,7 +2,7 @@ import type { KvTable } from '@deepseek-ai/dsh-storage-domain'
 
 import { createGenerationFence } from './generation-fence.ts'
 import { envelopeSchema } from './record-envelope.ts'
-import { profileKey } from './record-formats.ts'
+import { isProfileRecordTable, profileKey, profileRecordOwnership } from './record-formats.ts'
 import { readStoreGeneration } from './store-state.ts'
 
 export type NativeFileInventory<T extends string> = {
@@ -16,6 +16,9 @@ export type LeftoverProof = {
   isLeftover(table: string, key: string, raw: unknown): boolean
 }
 type Candidate = { key: string; fileId: string; metadata: unknown }
+
+const hasRequiredProfileOwner = (table: string, key: string, raw: unknown) =>
+  !isProfileRecordTable(table) || profileRecordOwnership.verifyOwner(key, raw)
 
 function namesFile(value: unknown, id: string): boolean {
   if (value === id) return true
@@ -54,7 +57,7 @@ export function courseFileCleanupBlock<T extends string>(
       const { recordVersion } = inventory.tables[table]
       for (const [key, raw] of inventory.table(table).entries()) {
         const row = envelopeSchema.safeParse(raw)
-        if (!row.success) return 'unknown-ownership'
+        if (!row.success || !hasRequiredProfileOwner(table, key, raw)) return 'unknown-ownership'
         if (row.data.v > recordVersion) return 'insufficient-inventory'
         if (table === 'course_files' && key === keyOfFile) continue
         if (namesFile(raw, fileId) && !proof.isLeftover(table, key, raw)) return 'referenced'

@@ -47,6 +47,7 @@ type ContentFailure = {
   id: string
   reason: 'missing' | 'altered' | 'unreadable' | 'erased' | 'record-damaged' | 'record-newer'
   requiredVersion?: string
+  courseBlockAcknowledged?: boolean
 }
 type CourseFailure =
   | ContentFailure
@@ -116,13 +117,31 @@ function durability(code: string, failure: DurabilityFailure) {
   }
 }
 
-function contentNext({ reason, requiredVersion }: ContentFailure): string {
+function contentNext({ entity, reason, requiredVersion }: ContentFailure): string {
+  if (entity === 'practice-choice') return practiceChoiceNext(reason)
   if (reason !== 'record-newer') return 'report the unavailable content without guessing'
   if (requiredVersion && SAFE_VERSION.test(requiredVersion)) {
     return `update DSH Learn to ${requiredVersion} or newer without changing the course`
   }
   return 'update DSH Learn without changing the course'
 }
+
+function unavailableContent(code: string, failure: ContentFailure) {
+  const { courseBlockAcknowledged, entity, id, reason } = failure
+  const prefix = courseBlockAcknowledged
+    ? errorLine(
+        code,
+        'The course answers were saved; shared learner context is unreadable',
+        'report the saved course answers and the shared readback failure without retrying the write or assuming defaults',
+      )
+    : errorLine(code, 'The content is unreadable', contentNext(failure))
+  return { prefix, details: { entity, id: safeId(id), reason } }
+}
+
+const practiceChoiceNext = (reason: ContentFailure['reason']) =>
+  reason === 'record-newer'
+    ? 'update DSH Learn without changing the saved choice'
+    : 'report the saved choice as unknown; only save a complete, explicit reply'
 
 function cleanupMessage(reason: string | null): string | null {
   return reason === null ? null : (CLEANUP_FAILURES.get(reason) ?? 'Cleanup could not complete')
@@ -132,6 +151,12 @@ const iconNext = (reason: MaterialUnavailableReason) =>
   reason === 'changed-while-reading'
     ? 'retry with a stable icon file'
     : 'choose another accessible icon file'
+
+const ENTITY_NEXT: Partial<Record<EntityKind, string>> = {
+  'answer-page':
+    'repeat the original read or read the confirmed course by ID; do not repeat a write',
+  conversation: 'use an available chat in the current DSH profile',
+}
 
 /**
  * Give the agent a safe next action without echoing private addresses or raw cleanup failures.
@@ -143,10 +168,7 @@ function courseError(code: string, failure: CourseFailure) {
   switch (failure.kind) {
     case 'entity-not-found': {
       const { entity, id } = failure
-      const next =
-        entity === 'answer-page'
-          ? 'repeat the original read, not a write'
-          : 'find the item with learn_course_read:course'
+      const next = ENTITY_NEXT[entity] ?? 'find the item with learn_course_read:course'
       return {
         prefix: errorLine(code, 'The requested item is unavailable', next),
         details: { entity, id: safeId(id) },
@@ -169,10 +191,7 @@ function courseError(code: string, failure: CourseFailure) {
       }
     }
     case 'content-unavailable':
-      return {
-        prefix: errorLine(code, 'The content is unreadable', contentNext(failure)),
-        details: { entity: failure.entity, id: safeId(failure.id), reason: failure.reason },
-      }
+      return unavailableContent(code, failure)
     case 'material-unavailable': {
       const next = iconNext(failure.reason)
       return {

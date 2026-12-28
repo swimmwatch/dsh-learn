@@ -1,30 +1,23 @@
 import { BUNDLED_SKILL_RANK, renderSkillContent, type SkillCandidate } from '@deepseek-ai/dsh-skill'
 import type { ToolRunContext, ToolsService } from '@deepseek-ai/dsh-tools'
 
-import type { PrepareCourseReplyStep } from '../../authoring/index.ts'
+import { courseOnboarding, type PrepareCourseReplyStep } from '../../authoring/index.ts'
 
 type Context = ConstructorParameters<typeof ToolsService>[0]
 type Agent = NonNullable<ToolRunContext['agent']>
 
-const name = 'dsh-learn-course-management'
 const provider = 'dsh-learn'
-const summary = {
-  name,
-  provider,
-  source: 'bundled',
+const management = {
+  name: 'dsh-learn-course-management',
   description: 'Find, read, update, link or remove a personal DSH Learn course.',
-  invocation: { modelInvocable: true, userInvocable: true },
-} as const
-
-const skill = {
-  ...summary,
   content: `# Manage a DSH Learn course
 
-1. Find the named course with learn_course_read:list. Use a title substring and sort by title.
+1. Find the named course with learn_course_read:list. Use a title substring and sort: 'title'.
    Keep the same filters and follow nextOffset while hasMore is true. If there are multiple matches,
-   ask the learner which course they mean; if there is no match, ask for a different title. Name
-   unreadable courses or profile data as unavailable, not absent. Never guess a course ID or assume
-   that the panel selection or the current chat identifies the requested course.
+   ask the learner which course they mean. For a draft described by subject, use the draft lookup
+   in ${courseOnboarding.name} without creating one. Otherwise, if no title matches, ask for a
+   different title. Name unreadable courses or profile data as unavailable, not absent. Never
+   guess a course ID or treat the panel selection or current chat as the requested course.
 2. Read the selected course with learn_course_read:course using its exact courseId. Use an explicit
    module ID from that course for lesson markers and conversationsOffset for more conversations.
    Use learn_course_read:more with a returned cursor to continue an answer in the same chat. Report
@@ -40,22 +33,30 @@ const skill = {
 If the chat hides a required capability, explain the restriction instead of using another route.`,
 }
 
-const candidate: SkillCandidate = { ...summary, rank: BUNDLED_SKILL_RANK, locator: name }
+const bundled = {
+  provider,
+  source: 'bundled',
+  invocation: { modelInvocable: true, userInvocable: true },
+} as const
+const skills = [management, courseOnboarding].map((skill) => ({ ...bundled, ...skill }))
+const candidates = skills.map(({ name, description }): SkillCandidate => ({
+  ...bundled,
+  name,
+  description,
+  rank: BUNDLED_SKILL_RANK,
+  locator: name,
+}))
+const rendered = skills.map((skill) => ({ name: skill.name, text: renderSkillContent(skill) }))
 
 function isBundledSkill(value: unknown): boolean {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'provider' in value &&
-    value.provider === provider &&
-    'name' in value &&
-    value.name === name &&
-    'content' in value &&
-    value.content === skill.content
-  )
+  if (typeof value !== 'object' || value === null || !('provider' in value)) return false
+  if (value.provider !== provider || !('name' in value) || !('content' in value)) return false
+  const { name, content } = value
+  return skills.some((skill) => skill.name === name && skill.content === content)
 }
 
 /**
+ * Both workflows share discovery and activate only on native proof of an exact bundled load.
  * @param ctx The Learn Host activation scope owning discovery and instructions.
  * @param activate Offer the remaining course tools to the Agent that loaded the skill.
  * @param prepareReplyStep Observe the native model-step identity when assembling course instructions.
@@ -67,11 +68,13 @@ export function registerCourseManagement(
 ): void {
   ctx.skills.registerProvider(() => ({
     name: provider,
-    list: () => Promise.resolve([candidate]),
-    get: () => Promise.resolve(skill),
+    list: () => Promise.resolve(candidates),
+    get: ({ locator }) => Promise.resolve(skills.find(({ name }) => name === locator)),
   }))
   const instructions =
-    'For DSH Learn course management, start with learn_course_read or load the dsh-learn-course-management skill. If the chat does not offer a required capability, explain the restriction and do not bypass it.'
+    `Load ${courseOnboarding.name} for first-use practice, panel directions on a chat’s first course request (even read-only), or to start or resume a draft. ` +
+    `For ordinary course management, start with learn_course_read or load ${management.name}. Create a draft only on a request to start a new course, not to find, read, manage or resume one. ` +
+    'If this chat hides a required capability, explain the restriction and do not bypass it.'
   ctx.effect(() =>
     ctx.systemPrompt.section({
       name: provider,
@@ -90,16 +93,12 @@ export function registerCourseManagement(
 
   // User-invoked skills have a committed native message rather than a tool result.
   // Check its rendered body because another provider can shadow a name in this chat.
-  const rendered = renderSkillContent(skill)
   ctx.on('session/event', (session, event) => {
-    if (
-      event.type !== 'user/message' ||
-      event.data.source.kind !== 'skill-invocation' ||
-      event.data.source.name !== name
-    )
-      return
+    if (event.type !== 'user/message' || event.data.source.kind !== 'skill-invocation') return
+    const { name } = event.data.source
     const body = event.data.content[0]
-    if (body?.type !== 'text' || body.text !== rendered) return
+    if (body?.type !== 'text') return
+    if (!rendered.some((skill) => skill.name === name && skill.text === body.text)) return
     const agent = ctx.agents.get(session.id)
     if (agent?.session === session) activate(agent)
   })

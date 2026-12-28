@@ -86,7 +86,10 @@ export const courseRecordContract = {
   parse: parseCourseRecord,
   ownerOf: ({ courseId }) => courseId,
   ownerFromKey: (key) => (isCourseId(key) ? key : undefined),
-} satisfies RecordContract<z.infer<typeof courseRecord>>
+  mainReservation: ({ state, mainSessionId }) => (state === 'deleting' ? null : mainSessionId),
+} satisfies RecordContract<z.infer<typeof courseRecord>> & {
+  mainReservation(data: z.infer<typeof courseRecord>): string | null
+}
 
 /**
  * @param store The open Learn domain.

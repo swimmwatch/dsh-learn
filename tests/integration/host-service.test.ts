@@ -161,7 +161,7 @@ async function seedExistingPreservation(path: string) {
     await store.table('store_state').put('profile', {
       v: 1,
       owner: '',
-      data: { generation: 1, pluginVersion: '0.1.0', updatedAt: value.openedAt },
+      data: { generation: publishedGeneration, pluginVersion: '0.1.0', updatedAt: value.openedAt },
     })
     for (const [key, record] of preservationRows) {
       await store.table('set_aside_records').put(key, record)
@@ -923,6 +923,8 @@ test.each<{
             'materials',
             'material_versions',
             'processing_results',
+            'learner_context',
+            'practice_choice',
             'set_aside_records',
             'store_state',
           ])
@@ -1307,7 +1309,31 @@ test('startup checks captured temporary files against live native references and
             bindCourseChanges(store, report),
           ],
         })
-        const ready = await prepareStartupRecovery({ captureLeftovers }, 'current', queue.signal)
+        const prepare = () => prepareStartupRecovery({ captureLeftovers }, 'current', queue.signal)
+        const contexts = store.table('learner_context')
+        const context = { v: 1, owner: '', data: { facts: [], updatedAt: value.openedAt } }
+        for (const [key, row] of [
+          [otherCourse, context],
+          ['profile', { ...context, owner: otherCourse }],
+          ['profile', { ...context, v: 2 }],
+        ] as const) {
+          await contexts.put(key, row)
+          await (await prepare()).removeLeftovers?.()
+          await expect(readFile(temp(safe), 'utf8')).resolves.toBe('partial bytes')
+          expect(metadata.get(acknowledgedKey)).toBeDefined()
+          expect(contexts.get(key)).toStrictEqual(row)
+          await contexts.delete(key)
+        }
+        await contexts.put('profile', context)
+        const stale = await prepare()
+        const misowned = { ...context, owner: otherCourse }
+        await contexts.put('profile', misowned)
+        await stale.removeLeftovers?.()
+        await expect(readFile(temp(safe), 'utf8')).resolves.toBe('partial bytes')
+        expect(metadata.get(acknowledgedKey)).toBeDefined()
+        expect(contexts.get('profile')).toStrictEqual(misowned)
+        await contexts.put('profile', context)
+        const ready = await prepare()
         await expect(readFile(temp(safe), 'utf8')).resolves.toBe('partial bytes')
         expect(records.get(courseId)).toEqual(savedRow)
         expect(records.get(stepId)).toBeUndefined()
@@ -1343,6 +1369,7 @@ test('startup checks captured temporary files against live native references and
         )
         expect(records.get(courseId)).toEqual(savedRow)
         expect(records.get(stepId)).toEqual(liveRow)
+        expect(contexts.get('profile')).toStrictEqual(context)
         expect(store.table('course_files').get(`${courseId}/${safe}`)).toBeUndefined()
         for (const id of Object.values(poisoned)) {
           await expect(readFile(temp(id), 'utf8')).resolves.toBe('retain')

@@ -4,7 +4,12 @@ import type {
   bindCourseDiscard,
   bindCourseLinkTool,
   bindCourseUpdateTool,
+  CourseConversationFacts,
+  createCourseDraft,
+  createCourseLearnerProfile,
+  ReadCourseOpeningMessage,
 } from '../../authoring/index.ts'
+import type { createPracticeChoice } from '../../practice/index.ts'
 import type { bindAgentCourseReader } from '../../reading/index.ts'
 import { listAgentCourses } from '../service/list-agent-courses.ts'
 import { CourseToolError } from './course-tool-error.ts'
@@ -44,12 +49,36 @@ function listLocale(ctx: Scope) {
 interface ReadyCoursePorts {
   list: Parameters<typeof listAgentCourses>[0]
   detail: ReturnType<typeof bindAgentCourseReader>
+  create: ReturnType<typeof createCourseDraft>
+  readOpening: ReadCourseOpeningMessage
+  readConversations: CourseConversationFacts
   update: ReturnType<typeof bindCourseUpdateTool>
   link: ReturnType<typeof bindCourseLinkTool>
   discard: ReturnType<typeof bindCourseDiscard>
+  practice: ReturnType<typeof createPracticeChoice>
+  learnerContext: Pick<ReturnType<typeof createCourseLearnerProfile>, 'read' | 'write'>
   hasCourseLink(id: string): boolean
   isLive(agent: Agent): boolean
   lifetime: AbortSignal
+}
+
+type ProfileOutcome = Awaited<ReturnType<ReadyCoursePorts['practice' | 'learnerContext']['write']>>
+export type ProfileView = Extract<ProfileOutcome, { kind: 'view' }>['view']
+
+function profileResult(
+  outcome: ProfileOutcome,
+  entity: 'practice-choice' | 'learner-context',
+): ProfileView {
+  if (outcome.kind === 'view') return outcome.view
+  if (outcome.kind === 'unreadable' || outcome.kind === 'course-block-acknowledged')
+    throw new CourseToolError({
+      kind: 'content-unavailable',
+      entity,
+      id: '',
+      reason: outcome.reason,
+      courseBlockAcknowledged: outcome.kind === 'course-block-acknowledged',
+    })
+  throw new CourseToolError(outcome)
 }
 
 /**
@@ -64,6 +93,24 @@ export function bindCourseToolOperations(ports: ReadyCoursePorts): CourseOperati
     if (signal.aborted) throw new CourseToolError({ kind: 'ABORTED' })
     return { ...caller, signal }
   }
+  const inProfile = async (caller: CourseToolCaller) => {
+    const { agent, signal } = live(caller)
+    const { id } = agent.session
+    const conversations = await ports.readConversations([id], signal)
+    // The ownership lookup can suspend while the Agent or its turn is withdrawn.
+    const checked = live(caller)
+    if (conversations.get(id)?.available !== true)
+      throw new CourseToolError({ kind: 'entity-not-found', entity: 'conversation', id })
+    return checked
+  }
+  const detail = async (
+    request: Parameters<ReadyCoursePorts['detail']>[0],
+    { agent, signal }: CourseToolCaller,
+  ) => {
+    const outcome = await ports.detail(request, agent, signal)
+    if (outcome.kind !== 'course') throw new CourseToolError(outcome)
+    return outcome.view
+  }
   return {
     async list(request, caller) {
       const { agent, signal } = live(caller)
@@ -73,11 +120,16 @@ export function bindCourseToolOperations(ports: ReadyCoursePorts): CourseOperati
       if (outcome.kind !== 'page') throw new CourseToolError(outcome)
       return outcome.page
     },
-    async course(request, caller) {
-      const { agent, signal } = live(caller)
-      const outcome = await ports.detail(request, agent, signal)
-      if (outcome.kind !== 'course') throw new CourseToolError(outcome)
-      return outcome.view
+    course: (request, caller) => detail(request, live(caller)),
+    async create(request, caller) {
+      const checked = await inProfile(caller)
+      const { id: sessionId } = checked.agent.session
+      const openingMessageId = await ports.readOpening(checked)
+      const active = live(caller)
+      const turn = openingMessageId ? { sessionId, openingMessageId } : undefined
+      const outcome = await ports.create(request, turn, active.signal)
+      if (outcome.kind !== 'confirmed') throw new CourseToolError(outcome)
+      return detail({ courseId: outcome.courseId }, active)
     },
     async update(request, caller) {
       const outcome = await ports.update(request, live(caller))
@@ -93,6 +145,30 @@ export function bindCourseToolOperations(ports: ReadyCoursePorts): CourseOperati
       const outcome = await ports.discard(courseId, caller)
       if (outcome.kind !== 'answer') throw new CourseToolError(outcome)
       return outcome.answer
+    },
+    async profileRead(request, caller) {
+      await inProfile(caller)
+      // Preflight has its own continuation; recheck the caller at the synchronous read boundary.
+      live(caller)
+      return request.view === 'learner'
+        ? profileResult(ports.learnerContext.read(request.courseId), 'learner-context')
+        : profileResult(ports.practice.read(), 'practice-choice')
+    },
+    async learnerWrite(request, caller) {
+      const { signal, agent } = await inProfile(caller)
+      return request.kind === 'facts'
+        ? profileResult(
+            await ports.learnerContext.write(request.actions, live(caller).signal, {
+              checkAdmission: () => {
+                live(caller)
+              },
+              sessionId: agent.session.id,
+              edit: request.course,
+              baseline: request.baseline,
+            }),
+            'learner-context',
+          )
+        : profileResult(await ports.practice.write(request.choice, signal), 'practice-choice')
     },
     hasCourseLink(id, signal) {
       signal.throwIfAborted()

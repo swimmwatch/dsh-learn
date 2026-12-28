@@ -26,6 +26,7 @@ export {
   bindAgentCourseListSnapshot,
   bindCourseListSnapshot,
   bindCourseSnapshots,
+  bindSavedCoursePreferences,
   type PublishedCourseStore,
   type PublishedModuleReaders,
   readPublishedModules,

@@ -1,15 +1,19 @@
-import { mkdir, mkdtemp, rm } from 'node:fs/promises'
+import assert from 'node:assert/strict'
+import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { expect, test } from 'vitest'
 
+import { apply } from '../../packages/learn/src/host/index.ts'
 import { parseCourseRecord } from '../../packages/learn/src/host/library/storage/course-record.ts'
 import { parseLastPlaceRecord } from '../../packages/learn/src/host/reading/storage/last-place-record.ts'
 import { createGenerationFence } from '../../packages/learn/src/host/storage/generation-fence.ts'
 import { nativeDomain } from '../../packages/learn/src/host/storage/native-domain.ts'
 import { acquireProfileStore } from '../../packages/learn/src/host/storage/profile-store-lock.ts'
 import { createRecordReader } from '../../packages/learn/src/host/storage/record-reader.ts'
+import { preservation } from '../../packages/learn/src/host/storage/set-aside-record.ts'
+import type { StoreReadiness } from '../../packages/learn/src/host/storage/store-readiness.ts'
 import {
   initializeStoreState,
   readStoreGeneration,
@@ -21,7 +25,7 @@ const stampMetadata = {
   updatedAt: '2026-01-02T03:04:05.000Z',
 }
 // Pin the persisted generation independently of the writer's default.
-const current = { ...stampMetadata, generation: 8 }
+const current = { ...stampMetadata, generation: 9 }
 const currentRow = { v: 1, owner: '', data: current }
 
 test('classifies persisted generation stamps without initialization', () => {
@@ -32,8 +36,9 @@ test('classifies persisted generation stamps without initialization', () => {
   })
   expect(readStoreGeneration(stamp(6))).toStrictEqual({ kind: 'unreadable' })
   expect(readStoreGeneration(stamp(7))).toStrictEqual({ kind: 'unreadable' })
-  expect(readStoreGeneration(stamp(8))).toStrictEqual({ kind: 'current' })
-  expect(readStoreGeneration(stamp(9, '2.0.0'))).toStrictEqual({
+  expect(readStoreGeneration(stamp(8))).toStrictEqual({ kind: 'unreadable' })
+  expect(readStoreGeneration(stamp(9))).toStrictEqual({ kind: 'current' })
+  expect(readStoreGeneration(stamp(10, '2.0.0'))).toStrictEqual({
     kind: 'newer',
     pluginVersion: '2.0.0',
   })
@@ -63,10 +68,63 @@ test('stamps confirmed locked creation before any product write', async ({ onTes
 })
 
 const newer = { v: 1, owner: '', data: { ...current, generation: 2, pluginVersion: '2.0.0' } }
-const future = { ...newer, data: { ...newer.data, generation: 9 } }
+const future = { ...newer, data: { ...newer.data, generation: 10 } }
 const damaged = { ...newer, data: { ...newer.data, generation: '2' } }
 const knownCourseId = '93e371c6-5518-4d58-bf62-3b3667e2a41f'
 const compatible = { v: 1, owner: knownCourseId, data: 'compatible fixture' }
+const preservedId = '504fcbb5-f31d-4fed-9f7d-d981dd380bf0'
+
+test('admits a generation 8 profile and reads its preserved original without rewriting it', async ({
+  onTestFinished,
+}) => {
+  const home = await realpath(await mkdtemp(join(tmpdir(), 'dsh-learn-generation-')))
+  onTestFinished(() => rm(home, { recursive: true, force: true }))
+  const name = 'fixture'
+  const dir = join(home, 'profiles', name)
+  const directory = join(dir, 'dsh-learn')
+  await mkdir(directory, { recursive: true })
+  await withNativeStore(join(directory, 'courses.sqlite'), async (facility, ctx) => {
+    const seed = await facility.open(nativeDomain)
+    const data = {
+      setAsideId: preservedId,
+      table: 'last_places',
+      key: knownCourseId,
+      raw: { v: 1, owner: knownCourseId, data: { position: 'damaged fixture' } },
+      problem: 'damaged',
+      at: stampMetadata.updatedAt,
+    }
+    const original = { v: 1, owner: knownCourseId, data }
+    await seed.table('store_state').put('profile', {
+      v: 1,
+      owner: '',
+      data: { ...stampMetadata, generation: 8 },
+    })
+    await seed.table('set_aside_records').put(preservedId, original)
+    await seed.close()
+
+    ctx.provide('profileContext', { home, name, dir })
+    const mount = ctx.plugin({ apply })
+    try {
+      await mount
+      const readiness = ctx.get('dshLearnStoreReadiness') as StoreReadiness
+      expect(await readiness.wait()).toBe('ready')
+      const upgraded = facility.get('dsh_learn')
+      assert(upgraded)
+      expect(upgraded.table('store_state').get('profile')).toMatchObject({
+        data: { generation: 9 },
+      })
+      const preserved = upgraded.table('set_aside_records')
+      expect(preservation.inspect(preserved, () => {}).read(preservedId)).toStrictEqual({
+        kind: 'readable',
+        owner: knownCourseId,
+        data,
+      })
+      expect(preserved.get(preservedId)).toStrictEqual(original)
+    } finally {
+      await mount.dispose()
+    }
+  })
+})
 const futureDomain = {
   ...nativeDomain,
   tables: { ...nativeDomain.tables, future_data: nativeDomain.tables.courses },
