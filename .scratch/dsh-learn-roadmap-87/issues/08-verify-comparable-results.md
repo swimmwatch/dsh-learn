@@ -4,7 +4,7 @@
 
 **Blocked by:** [06 — Switch the generation gate to live contracts](06-switch-live-generation-gate.md) and [07 — Document the durable testing rule](07-document-testing-and-memory-guidance.md). If 05 confirms a leak, add the actual repair ticket as a direct blocker before starting; no placeholder or repair is required without attribution.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Designs:** No screen group, state IDs, board paths or board details ([spec](../spec.md#prd-and-screen-traceability), lines 65–70).
 
@@ -20,10 +20,10 @@
 
 ## Acceptance criteria
 
-- [ ] Record matched elapsed time, peak memory scope, exit status and changed/retained case counts for the generation group, other changed cost groups and routine suite. Keep the declared budget and report failures, missing comparison data, worker or cache differences and uncertain findings without inferring improvements from them.
-- [ ] Show that the routine generation check no longer builds the full program, while canonical drift, inventory and append-only history are still enforced. Preserve DSL-14's append if it has landed, and the final guidance from both DSL-87 and DSL-88 without rewriting either Task's evidence.
-- [ ] Carry forward 05's bounded synthetic diagnostic result and the limits of attribution. If an actual repair affects that flow, add the focused cleanup proof and matching post-fix observation, not an extra broad profiling run. No stand, browser or model check.
-- [ ] Record actual required local gates on the final integrated code, with unchanged floors, skips and timeouts. Reuse matching results and run the applicable local PR/merge checks when that step is reached. The offline stand-helper project may run only as part of the existing offline verification, not against a product stand.
+- [x] Record matched elapsed time, peak memory scope, exit status and changed/retained case counts for the generation group, other changed cost groups and routine suite. Keep the declared budget and report failures, missing comparison data, worker or cache differences and uncertain findings without inferring improvements from them.
+- [x] Show that the routine generation check no longer builds the full program, while canonical drift, inventory and append-only history are still enforced. Preserve DSL-14's append if it has landed, and the final guidance from both DSL-87 and DSL-88 without rewriting either Task's evidence.
+- [x] Carry forward 05's bounded synthetic diagnostic result and the limits of attribution. If an actual repair affects that flow, add the focused cleanup proof and matching post-fix observation, not an extra broad profiling run. No stand, browser or model check.
+- [x] Record actual required local gates on the final integrated code, with unchanged floors, skips and timeouts. Reuse matching results and run the applicable local PR/merge checks when that step is reached. The offline stand-helper project may run only as part of the existing offline verification, not against a product stand.
 
 ## Comments
 
@@ -71,3 +71,5 @@
 | Spec lines 29–30, 39–40, 74–75 and criterion 2: preserve both Tasks' guidance and any actual DSL-14 append | [07 guidance receipt](07-document-testing-and-memory-guidance.md#comments), [README](../../../README.md#memory-diagnosis), [generation history](../../../packages/learn/src/host/storage/generation-history.ts#L3) | Generation remains 8 at the verified main/integration pins; DSL-14's append is not present, and [06's append procedure](06-switch-live-generation-gate.md#dsl-14-append-procedure) is retained. The pin comparison leaves JSDoc linting, fixtures and checklist item 18 untouched; no later DSL-88 changes claimed. Fresh-base reconciliation is the serial merge step |
 | Spec lines 39, 54, 65–70 and criterion 4: unchanged checks with no product, screen, browser or model operation | Aggregate gate and [required checks](../../../WORKFLOW.md#required-checks) | Existing offline helpers ran only inside `check`; no product stand. Only these Comments change; no product RED/GREEN warranted |
 | Spec lines 72–76 and criterion 4: reuse results where applicable; keep later workflow checks with their owner | [Serial merge and CI-off rules](../../../WORKFLOW.md#pull-request-and-merge), [local PR procedure](../../../docs/agents/task-runs.md#checks-while-ci-is-off) | Linux gate measured once. macOS and Windows not run. Package, PR policy, fresh-base and merge checks remain with the Task coordinator at that step; no PR operation or new review started here |
+
+- 2026-12-28 — Resolved with the observed comparison above. The evidence receipt was integrated without a code or gate change. The measured `check` is the group check; no additional group suite or measurement is needed. The workflow's whole-Task final review and applicable PR checks follow separately.
