@@ -1,5 +1,6 @@
-import { expect, type Locator, type Request } from '@playwright/test'
+import { expect, type Locator, type Page, type Request, type Route } from '@playwright/test'
 
+import type { ContentBlock, SourceChip } from '../../packages/learn/src/host/types.ts'
 import {
   readingCourseKeys,
   readingCourseSlot,
@@ -12,6 +13,8 @@ import type { DesignCell, DesignContext } from './russian-design-batch.ts'
 import {
   armRussianDesignRead,
   exactRussianReadAddress,
+  responseField,
+  RUSSIAN_DESIGN_BATCH,
   unaryAddress,
 } from './russian-reading-route.ts'
 
@@ -32,6 +35,29 @@ const wide = 1440
 const wideBesideReady = '01 Normal / S3 — Текстовый шаг / Full content'
 const wideHiddenReady = '01 Normal / S3 — Текстовый шаг — Программа скрыта / Full content'
 const wideHiddenError = `02 Errors / Error / text / load / ${String(wide)} / program hidden / Full content`
+const imageOrigin = 'http://127.0.0.1:43182'
+const imageAlt = 'Три ожидания последовательно и одновременно'
+const imageCaption = 'Сверху — по очереди, снизу — с перекрытием.'
+const imageFollowing = 'Сравните длительность ожидания в двух примерах.'
+const imageSource: SourceChip = {
+  title: 'Проверочный источник схемы',
+  available: false,
+  olderVersion: false,
+  ref: {
+    materialId: 'diagram-display-only',
+    materialVersion: 1,
+    resultNumber: 1,
+    locator: { kind: 'page', label: 'Страница 1', start: 1, end: 1 },
+    fragmentKind: 'verbatim',
+  },
+}
+const imageTail: ContentBlock = {
+  kind: 'text',
+  blockId: 'diagram-following-prose',
+  markdown: imageFollowing,
+  modelSupplement: false,
+  sources: [],
+}
 
 function readingLocators(panel: Locator) {
   const bar = panel.locator('.dsh-learn-reading-bar')
@@ -115,6 +141,287 @@ async function readyHeading(panel: Locator, name: string) {
   await expect(
     readingLocators(panel).ready.getByRole('heading', { name, exact: true }),
   ).toBeVisible()
+}
+
+function ownsImageFixture(page: Page) {
+  const url = new URL(page.url())
+  return (
+    process.env.DSH_LEARN_STEP6_CONTINUE_READING === RUSSIAN_DESIGN_BATCH &&
+    url.origin === imageOrigin &&
+    !url.search &&
+    !url.hash
+  )
+}
+
+function ownedImageFrame(page: Page, request: Request) {
+  return (
+    ownsImageFixture(page) &&
+    request.redirectedFrom() === null &&
+    request.serviceWorker() === null &&
+    request.frame() === page.mainFrame()
+  )
+}
+
+function imageRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function imagePresentationBlocks(blocks: unknown[], issued: URL) {
+  const block = blocks.at(-1)
+  if (!imageRecord(block) || block.kind !== 'image' || block.blockId !== 'diagram')
+    throw new Error('Native image is not the final diagram block')
+  const file = responseField(block, 'file')
+  const fileId = issued.pathname.split('/').at(-1)
+  if (responseField(file, 'url') !== issued.pathname || responseField(file, 'fileId') !== fileId)
+    throw new Error('Native reply no longer contains the issued image file')
+  return [...blocks.slice(0, -1), { ...block, sources: [imageSource] }, imageTail]
+}
+
+function imagePresentation(envelope: unknown, rpcId: string, issued: URL) {
+  const result = responseField(envelope, 'result')
+  if (!imageRecord(envelope) || envelope.type !== 'server-response' || envelope.rpcId !== rpcId)
+    throw new Error('Image scenario requires a correlated native step reply')
+  if (!imageRecord(result) || result.ok !== true) throw new Error('Native step was not accepted')
+  const { value } = result
+  if (
+    !imageRecord(value) ||
+    value.courseId !== firstStep.courseId ||
+    value.stepId !== firstStep.stepId
+  )
+    throw new Error('Unexpected image step identity')
+  if (!Array.isArray(value.blocks)) throw new Error('Native image step has no blocks')
+  const blocks = imagePresentationBlocks(value.blocks, issued)
+  return {
+    ...envelope,
+    result: { ...result, value: { ...value, blocks } },
+  }
+}
+
+/**
+ * Project one acknowledged fixture reply. The original seed lacks a source and following prose;
+ * use a display-only source without changing the real issued file, content or native reads.
+ * @param page - The authenticated disposable Russian design page, not another tab or frame.
+ * @param issued - The exact path observed on the ordinary image before registering any control.
+ * @returns Cleanup for this single page registration.
+ */
+async function armImagePresentation(page: Page, issued: URL) {
+  const endpoint = `${imageOrigin}/api/dsh-learn/getStep`
+  let matched = false
+  const handler = async (route: Route) => {
+    const request = route.request()
+    const address = unaryAddress(request, 'getStep')
+    if (matched || !address || !ownedImageFrame(page, request)) return route.fallback()
+    if (!exactRussianReadAddress(address.input, firstStep)) return route.fallback()
+    matched = true
+    const native = await route.fetch({ maxRedirects: 0, timeout: 5000 }).catch(() => {
+      throw new Error('Could not forward the exact native image step read')
+    })
+    try {
+      if (!native.ok()) throw new Error('Native image step returned an HTTP error')
+      const envelope: unknown = await native.json().catch(() => {
+        throw new Error('Native image step did not return JSON')
+      })
+      await route.fulfill({
+        status: native.status(),
+        json: imagePresentation(envelope, address.rpcId, issued),
+      })
+    } finally {
+      await native.dispose()
+    }
+  }
+  await page.route(endpoint, handler)
+  return () => page.unroute(endpoint, handler)
+}
+
+/**
+ * Hold only two exact main-frame image GETs from this page: refuse the first and let the browser
+ * load the second normally after local Retry. Always release any outstanding request before cleanup.
+ * @param page - The authenticated disposable Russian design page.
+ * @param issued - Same-origin file URL already used by the unmodified fixture.
+ * @returns Observations, release controls and cleanup for this one route registration.
+ */
+async function armIssuedImage(page: Page, issued: URL) {
+  const first = Promise.withResolvers<boolean>()
+  const retry = Promise.withResolvers<boolean>()
+  let requests = 0
+  let delivery: Promise<void> | undefined
+  const handler = async (route: Route) => {
+    const request = route.request()
+    if (request.url() !== issued.href || request.method() !== 'GET') return route.fallback()
+    if (request.resourceType() !== 'image' || !ownedImageFrame(page, request))
+      return route.fallback()
+    if (requests >= 2) throw new Error('Unexpected repeat of the issued image GET')
+    const decision = requests++ === 0 ? first : retry
+    delivery = decision.promise.then((refused) => (refused ? route.abort() : route.continue()))
+    await delivery
+  }
+  await page.route(issued.href, handler)
+  return {
+    requests: () => requests,
+    refuse() {
+      first.resolve(true)
+    },
+    load() {
+      retry.resolve(false)
+    },
+    async close() {
+      first.resolve(false)
+      retry.resolve(false)
+      try {
+        await delivery
+      } finally {
+        await page.unroute(issued.href, handler)
+      }
+    },
+  }
+}
+
+async function ordinaryImage(ctx: DesignContext) {
+  // The unmodified fixture must load before any routing. Decoding only proves eventual dimensions.
+  const image = ctx.panel.getByRole('img', { name: imageAlt, exact: true })
+  await expect(image).toBeVisible()
+  const src = await image.getAttribute('src')
+  const prefix = `/dsh-learn/files/${courseAddress.courseId}/`
+  const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u
+  if (!ownsImageFixture(ctx.page) || !src?.startsWith(prefix))
+    throw new Error('Image scenario requires a file issued to the exact fixture course')
+  if (!uuid.test(src.slice(prefix.length))) throw new Error('Unexpected issued fixture file ID')
+  return new URL(src, imageOrigin)
+}
+
+/**
+ * Measure content offsets in the scrollport without mistaking scroll anchoring for reflow.
+ * @param panel - The same visible pane across all image states.
+ * @returns Content-relative edges plus the actual scroll offset.
+ */
+function imageGeometry(panel: Locator) {
+  return panel.evaluate((node) => {
+    const pane = node.getBoundingClientRect()
+    function box(selector: string) {
+      const region = node.querySelector(selector)
+      if (!region?.checkVisibility()) throw new Error('Expected visible geometry region')
+      const { x, y, width, height } = region.getBoundingClientRect()
+      return { x: x - pane.x, top: y - pane.y + node.scrollTop, width, height }
+    }
+    return {
+      scrollTop: node.scrollTop,
+      scrollLeft: node.scrollLeft,
+      shared: {
+        width: pane.width,
+        bar: box('.dsh-learn-reading-bar'),
+        summary: box('.dsh-learn-lesson-summary'),
+        prose: box('.dsh-learn-step-blocks :is(h1, h2, h3, h4, h5, h6)'),
+      },
+      figure: box('.dsh-learn-step-image'),
+      source: box('.dsh-learn-step-sources'),
+      lower: box('.dsh-learn-step-blocks > div:last-child p'),
+      next: box('.dsh-learn-step-next button'),
+    }
+  })
+}
+
+async function retainedImageContext(ctx: DesignContext, exposedImage: boolean) {
+  const { ready, material, stepFailure } = readingLocators(ctx.panel)
+  const figure = ready.getByRole('figure')
+  await readyHeading(ctx.panel, firstMaterial)
+  await expect(figure.getByText(imageCaption, { exact: true })).toBeVisible()
+  await expect(figure.getByText(imageAlt, { exact: true })).toBeVisible()
+  await expect(figure.getByRole('img', { name: imageAlt, exact: true })).toHaveCount(
+    exposedImage ? 1 : 0,
+  )
+  const source = ready.locator('.dsh-learn-step-sources')
+  await expect(source.getByText(/Проверочный источник схемы/u)).toBeVisible()
+  await expect(source.getByText(/Источник недоступен|Source unavailable/u)).toBeVisible()
+  await expect(ready.getByText(imageFollowing, { exact: true })).toBeVisible()
+  await expect(material.getByRole('button', { name: /^(Следующий шаг|Next step)$/u })).toBeEnabled()
+  await expect(stepFailure).toHaveCount(0)
+}
+
+/**
+ * T12 is a runtime witness, not a new design-board state. Measure unknown-size displacement
+ * against this pane, keeping the native file, synthetic context and browser geometry separate.
+ * @param ctx - Owned Russian layout capture phase.
+ * @param issued - URL used by the already decoded ordinary presentation.
+ */
+async function measureImageRetry(ctx: DesignContext, issued: URL) {
+  const { page, panel, info } = ctx
+  if (!ownsImageFixture(page)) throw new Error('Image control requires the owned Russian fixture')
+  const { bar, ready } = readingLocators(panel)
+  await bar.getByRole('button', { name: /^(Моё обучение|My Learning)$/u }).click()
+  const open = await openPythonProgram(panel)
+  const image = await armIssuedImage(page, issued)
+  try {
+    const closePresentation = await armImagePresentation(page, issued)
+    try {
+      await open.click()
+      await expect.poll(image.requests).toBe(1)
+      await retainedImageContext(ctx, false)
+    } finally {
+      await closePresentation()
+    }
+    await setOutline(ctx, 640, 'closed')
+    const figure = ready.getByRole('figure')
+    const pending = figure.getByRole('status')
+    await expect(pending).toBeVisible()
+    await figure.scrollIntoViewIfNeeded()
+    const reserved = await pending.evaluate(
+      (node) => node.parentElement?.getBoundingClientRect().height ?? 0,
+    )
+    expect(reserved).toBeGreaterThanOrEqual(48)
+    expect(reserved).toBeLessThanOrEqual(160)
+    const before = await imageGeometry(panel)
+
+    image.refuse()
+    await expect(figure.getByRole('alert')).toBeVisible()
+    await retainedImageContext(ctx, false)
+    const retry = figure.getByRole('button', { name: /^(Повторить|Retry)$/u })
+    await retry.focus()
+    const failed = await imageGeometry(panel)
+    await retry.press('Enter')
+    await expect.poll(image.requests).toBe(2)
+    await expect(figure).toBeFocused()
+    await expect(pending).toBeVisible()
+    await retainedImageContext(ctx, false)
+    const duringRetry = await imageGeometry(panel)
+    const reply = page.waitForResponse(issued.href)
+    image.load()
+    expect((await reply).ok()).toBe(true)
+    await retainedImageContext(ctx, true)
+    await expect(pending).toHaveCount(0)
+    const loaded = await imageGeometry(panel)
+    await info.attach('russian-image-t12', {
+      contentType: 'application/json',
+      body: JSON.stringify({
+        file: 'native decoded SVG; exact authorized image GET first refused, then loaded',
+        context: 'synthetic following prose and display-only source',
+        dimensions: 'unknown before load; native known-size case not witnessed',
+        reserved,
+        before,
+        failed,
+        duringRetry,
+        loaded,
+        lowerDisplacement: loaded.lower.top - duringRetry.lower.top,
+      }),
+    })
+    for (const sample of [failed, duringRetry, loaded]) {
+      expect(sample.shared).toEqual(before.shared)
+      expect(sample.scrollLeft).toBe(before.scrollLeft)
+      const { height, ...figureEdges } = sample.figure
+      expect(figureEdges).toEqual({
+        x: before.figure.x,
+        top: before.figure.top,
+        width: before.figure.width,
+      })
+      const growth = height - before.figure.height
+      for (const region of ['source', 'lower', 'next'] as const) {
+        expect(Math.abs(sample[region].top - before[region].top - growth)).toBeLessThan(1)
+      }
+    }
+    expect(duringRetry.scrollTop).toBe(failed.scrollTop)
+    expect(image.requests()).toBe(2)
+  } finally {
+    await image.close()
+  }
 }
 
 async function selectedOutlineLesson(outline: Locator, lesson: string) {
@@ -450,6 +757,9 @@ export async function captureReadingDesign(ctx: DesignContext) {
   await capturePending(ctx, pending, selectFirst)
   await readyHeading(panel, firstMaterial)
   await captureReadySteps(ctx, readySteps)
+  const issued = readySteps.some((cell) => cell.width === 640)
+    ? await ordinaryImage(ctx)
+    : undefined
   await captureOverlays(ctx, firstOutline, firstLesson)
   if (secondOutline.length > 0 || stepError.length > 0) {
     const { outline, stepFailure } = readingLocators(panel)
@@ -465,4 +775,5 @@ export async function captureReadingDesign(ctx: DesignContext) {
     } else if (navigationError) await returnFirst.click()
   }
   if (navigationError) await captureNavigationError(ctx, navigationError)
+  if (issued) await measureImageRetry(ctx, issued)
 }
