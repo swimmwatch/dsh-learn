@@ -763,14 +763,15 @@ type CourseRecords = Awaited<ReturnType<typeof mountFixture>>['records']
 
 type MountedCourseFixture = Awaited<ReturnType<typeof mountFixture>>
 
-function learnerTools({ ctx, operations, caller }: MountedCourseFixture) {
+function learnerTools({ ctx, operations, caller }: MountedCourseFixture, other?: Agent) {
+  const agents = other ? [caller.agent, other] : [caller.agent]
   ctx.provide('sessionQuery', {
-    listSessions: () => Promise.resolve([{ header: { id: caller.agent.session.id } }]),
+    listSessions: () => Promise.resolve(agents.map(({ session: { id } }) => ({ header: { id } }))),
   })
   ctx.provide('workspaceRegistry', { archivedSessionIds: [] })
-  const write = (patch: object) =>
+  const write = (patch: object, author = caller) =>
     courseRequests.learnerWrite.execute({ request: { kind: 'facts', ...patch } }, (request) =>
-      operations.learnerWrite(request, caller),
+      operations.learnerWrite(request, author),
     )
   const read = (id?: string) => operations.profileRead({ view: 'learner', courseId: id }, caller)
   return { write, read }
@@ -921,12 +922,46 @@ test('clears only named overrides, restores applicable defaults, and keeps no-op
       'learner_profiles',
       'learner_context',
     ])
-    await expect(write({ courseId, profile: { impossibleFormats: [] } })).resolves.toMatchObject({
+  }))
+
+// Failure changes the draft format merge, not persistence or the shared preference projection.
+test('keeps an explicit empty format override until both sides are cleared', () =>
+  fixture(async (mounted) => {
+    const { records, writeDraft } = mounted
+    const { write, read } = learnerTools(mounted)
+    writeDraft.mockImplementation((table, key, value) => {
+      records(table).set(key, value)
+      return Promise.resolve()
+    })
+    await write({ facts: [{ key: 'format-limits', action: 'set', impossible: ['audio'] }] })
+    const saved = await write({
+      courseId,
+      profile: { impossibleFormats: [], goal: 'Geometry', exampleContext: 'Own example' },
+    })
+    expect(saved).toMatchObject({
+      ownPreferences: { formatLimits: { impossible: [], inconvenient: [] } },
       preferences: { formatLimits: { impossible: [], inconvenient: [] } },
     })
-    await expect(write({ courseId, clearProfile: ['impossibleFormats'] })).resolves.toMatchObject({
+    // The full view comparison includes the saved timestamp, even if the wall clock has not ticked.
+    await expect(write({ courseId, clearProfile: ['inconvenientFormats'] })).resolves.toEqual(saved)
+    await expect(read(courseId)).resolves.toEqual(saved)
+    expect(writeDraft).toHaveBeenCalledTimes(2)
+
+    const cleared = await write({
+      courseId,
+      clearProfile: ['impossibleFormats', 'inconvenientFormats'],
+    })
+    expect(cleared).toMatchObject({
+      profile: { goal: 'Geometry' },
+      ownPreferences: { exampleContext: 'Own example', formatLimits: null },
       preferences: { formatLimits: { impossible: ['audio'], inconvenient: [] } },
     })
+    await expect(read(courseId)).resolves.toEqual(cleared)
+    expect(writeDraft.mock.calls.map(([table]) => table)).toEqual([
+      'learner_context',
+      'learner_profiles',
+      'learner_profiles',
+    ])
   }))
 
 // Failure changes the mixed workflow, readiness projection or exact acknowledged-slot guard.
@@ -1058,6 +1093,139 @@ test('reports the sibling but not the cleared draft after a mixed erase', () =>
       erasedStillUsedIn: ['Geometry', 'Geometry'],
     })
   }))
+
+// Failure changes course acknowledgement readback, not native ACK or standalone erase behavior.
+test.each(['corrected', 'erased'] as const)(
+  'shows shared language %s by another chat before course ACK without recomputing the erase report',
+  (change) =>
+    fixture(async (mounted) => {
+      const { ctx, caller, records, writeDraft } = mounted
+      const chatId = 'second-chat' as Agent['session']['id']
+      const second = { ...caller.agent, session: { ...caller.agent.session, id: chatId } }
+      const { write, read } = learnerTools(mounted, second)
+      vi.spyOn(ctx.agents, 'get').mockImplementation((id) =>
+        id === second.session.id ? second : caller.agent,
+      )
+      const sibling = course(otherId)
+      records('courses').set(otherId, { ...sibling, data: { ...sibling.data, title: 'Sibling' } })
+      writeDraft.mockImplementation((table, key, value) => {
+        records(table).set(key, value)
+        return Promise.resolve()
+      })
+      await write({
+        courseId: otherId,
+        facts: [
+          { key: 'example-context', action: 'set', values: ['Old example'] },
+          { key: 'explanation-language', action: 'set', values: ['fr'] },
+        ],
+        profile: { exampleContext: 'Old example' },
+      })
+      const entered = Promise.withResolvers<undefined>()
+      const confirm = Promise.withResolvers<undefined>()
+      writeDraft.mockClear().mockImplementation((table, key, value) => {
+        records(table).set(key, value)
+        if (table !== 'learner_profiles' || key !== courseId) return Promise.resolve()
+        entered.resolve(undefined)
+        return confirm.promise
+      })
+      const pending = write({
+        courseId,
+        facts: [{ key: 'example-context', action: 'erase' }],
+        profile: { goal: 'New goal', exampleContext: 'Old example' },
+      })
+      const outcome = Promise.resolve(pending).catch((error: unknown) => error)
+      await entered.promise
+      try {
+        const language = { key: 'explanation-language' }
+        const fact =
+          change === 'corrected'
+            ? { ...language, action: 'set', values: ['ja'] }
+            : { ...language, action: 'erase' }
+        await write(
+          { courseId: otherId, facts: [fact], profile: { exampleContext: 'New example' } },
+          { ...caller, agent: second },
+        )
+      } finally {
+        confirm.resolve(undefined)
+        await outcome
+      }
+      const latest = {
+        profile: { goal: 'New goal' },
+        context: change === 'corrected' ? [{ key: 'explanation-language', language: 'ja' }] : [],
+        preferences: {
+          language: change === 'corrected' ? 'ja' : null,
+          exampleContext: 'Old example',
+        },
+      }
+      await expect(outcome).resolves.toMatchObject({
+        ...latest,
+        erasedStillUsedIn: ['Geometry', 'Sibling'],
+      })
+      await expect(read(courseId)).resolves.toMatchObject({ ...latest, erasedStillUsedIn: [] })
+      expect(writeDraft.mock.calls.map(([table]) => table)).toEqual([
+        'learner_context',
+        'learner_profiles',
+        'learner_context',
+        'learner_profiles',
+      ])
+    }),
+)
+
+// Failure changes the post-ACK readback guard; it must not compensate for the course put.
+test.each(['newer', 'pending'] as const)(
+  'does not confirm %s shared readback after course ACK',
+  (state) =>
+    fixture(async (mounted) => {
+      const { records, writeDraft } = mounted
+      const { write, read } = learnerTools(mounted)
+      const profileRows = records('learner_context')
+      const courseEntered = Promise.withResolvers<undefined>()
+      const courseAck = Promise.withResolvers<undefined>()
+      const sharedEntered = Promise.withResolvers<undefined>()
+      const sharedAck = Promise.withResolvers<undefined>()
+      writeDraft.mockImplementation((table, key, value) => {
+        records(table).set(key, value)
+        if (table === 'learner_profiles') {
+          courseEntered.resolve(undefined)
+          return courseAck.promise
+        }
+        sharedEntered.resolve(undefined)
+        return sharedAck.promise
+      })
+      const pending = write({ courseId, profile: { goal: 'Durable goal' } })
+      const outcome = Promise.resolve(pending).catch((error: unknown) => error)
+      await courseEntered.promise
+      let sharedWrite: Promise<unknown> | undefined
+      try {
+        if (state === 'newer') profileRows.set('profile', { v: 2, owner: '', data: {} })
+        else {
+          const patch = write({
+            facts: [{ key: 'explanation-language', action: 'set', values: ['ja'] }],
+          })
+          sharedWrite = Promise.resolve(patch).catch((error: unknown) => error)
+          await sharedEntered.promise
+        }
+        courseAck.resolve(undefined)
+        await expect(outcome).resolves.toMatchObject(
+          state === 'newer'
+            ? { code: 'dsh-learn/content-unavailable', details: { reason: 'record-newer' } }
+            : code('dsh-learn/storage-unavailable'),
+        )
+      } finally {
+        if (state === 'newer') profileRows.delete('profile')
+        courseAck.resolve(undefined)
+        sharedAck.resolve(undefined)
+        await Promise.all([outcome, sharedWrite])
+      }
+      await expect(read(courseId)).resolves.toMatchObject({
+        profile: { goal: 'Durable goal' },
+        preferences: { language: state === 'newer' ? null : 'ja' },
+      })
+      expect(writeDraft.mock.calls.map(([table]) => table)).toEqual(
+        state === 'newer' ? ['learner_profiles'] : ['learner_profiles', 'learner_context'],
+      )
+    }),
+)
 
 // Failure changes stateful preflight, not the native table or the shared validator.
 test('refuses active publication, unsafe merges, and unproved courses before any shared put', () =>

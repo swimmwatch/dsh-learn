@@ -102,7 +102,15 @@ export function createCourseLearnerProfile(
     if (!changed) return addressedView(course, profile, shared.view)
     const saved = { ...next, updatedAt: now() }
     if (!(await records.write(saved, signal))) return aborted
-    return addressedView(course, saved, shared.view)
+    // Another chat can commit shared facts during the course put. Read through the existing
+    // authority guard; unavailable readback cannot undo the ACK. The original erase report still
+    // describes that erase, not the current preferences of other courses.
+    const latest = context.read()
+    if (latest.kind !== 'view') return latest
+    return addressedView(course, saved, {
+      ...latest.view,
+      erasedStillUsedIn: shared.view.erasedStillUsedIn,
+    })
   }
 
   return {

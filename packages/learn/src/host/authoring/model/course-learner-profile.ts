@@ -96,8 +96,8 @@ const countFormats = (limits: NonNullable<SavedCoursePreferences['formatLimits']
   limits.impossible.length + limits.inconvenient.length
 
 /**
- * Preserve an explicit empty override; clearing the last actual limit removes the override so the
- * draft can inherit again. A clear of a missing side does not change the profile timestamp.
+ * The stored pair has no per-side presence. Clearing one empty side is a no-op; clearing both
+ * sides or the last populated limit restores inheritance unless the edit supplies a replacement.
  * @param edit Supplied values and named clears.
  * @param previous Prior confirmed own limits, not the effective inherited values.
  * @returns Own limits after merging, or null when neither list is overridden.
@@ -108,9 +108,11 @@ function mergeFormats(edit: CourseFactEdit, previous: SavedCoursePreferences['fo
   const inconvenient = valueFor(edit, 'inconvenientFormats', before.inconvenient) ?? []
   const next = { impossible, inconvenient }
   if (countFormats(next)) return next
-  if (edit.profile?.impossibleFormats || edit.profile?.inconvenientFormats) return next
-  const clearsLimits = formatFields.some((field) => edit.clearProfile?.includes(field))
-  return clearsLimits ? null : previous
+  const hasReplacement = formatFields.some((field) => edit.profile?.[field] !== undefined)
+  if (hasReplacement) return next
+  if (countFormats(before)) return null
+  const clearsBoth = formatFields.every((field) => edit.clearProfile?.includes(field))
+  return clearsBoth ? null : previous
 }
 
 function formatConflicts(
