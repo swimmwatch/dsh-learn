@@ -713,8 +713,8 @@ function documentationFixture(opening: string, closing: string, additions = 18) 
 
 const longDeclaration = documentationFixture('export function count() {', '}')
 const documentedDeclaration = `/**
- * Use a straight-line 24-line callable to exercise JSDoc presence without adding branches.
- * @returns The total after the 18 fixed increments.
+ * Count fixed increments from local state so the fixture does not depend on external data.
+ * @returns The final numeric counter value.
  */\n${longDeclaration}`
 
 test.each([
