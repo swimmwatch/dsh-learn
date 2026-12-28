@@ -81,6 +81,116 @@ Use the [Task 79 fixture](79-stabilize-panel-loading.md) for all comparisons, in
 
 No early video (Task 10), study marks or progress writes (Task 11), saved place/outline changes (Task 12), exercises or their points (Task 21), or new quotation or file APIs. Do not remove safe blocks or add sidebar controls that have no action. No Penpot edits.
 
+## Preparation
+
+Source and scope review recorded on 2026-12-28. **The visual handoff is still open:** the live board
+inventory and five component previews are confirmed, but the renderer session disconnected before
+the product PNG pass. This is not specification or design acceptance.
+
+### Facts from the project
+
+- [PRD §8.1](../../dsh-learn/prd.md#L267-L271), [NAV-14–NAV-51](../../../docs/business-logic/library-and-navigation.md#L275-L299)
+  and [STEP rules](../../../docs/business-logic/lesson-steps.md#L24-L46) agree on a distinct strip with
+  named step markers, course/module scales and one current lesson in the outline. The outline shows
+  modules and lessons, not steps. It overlays on narrow widths and sits beside the material on wide
+  widths. Only the adjacent pin is actionable. Resize preserves the selected step and preference;
+  the board widths are not breakpoints. Reading or opening another step does not mark it studied.
+- [Navigation states](../../../docs/business-logic/library-and-navigation.md#L305-L324), [step states](../../../docs/business-logic/lesson-steps.md#L48-L65)
+  and [getProgram](../../../docs/contracts/reading.md#L388-L428) keep material on outline-only error;
+  Retry there reads only the outline. A new target retains the frame and uses the existing pending/error
+  region and exact-target Retry. [getStep](../../../docs/contracts/reading.md#L599-L633) keeps shown text
+  on same-step reread and does not replace it without the edition action. [getSource](../../../docs/contracts/reading.md#L714-L741)
+  stays versioned. [File reads](../../../docs/contracts/reading.md#L1195-L1227) use the issued protected URL.
+  No new writes, payloads, endpoints or preference behavior. The [glossary](../../../GLOSSARY.md#L19-L25)
+  and [ADR 0001](../../../docs/adr/0001-course-storage-and-recovery.md#L11-L15) already cover the model;
+  no glossary or ADR amendment is warranted.
+- **Base and fixture.** `779709de9d49b71c31171606154ed9b720e22c66` merged [PR #169](https://github.com/swimmwatch/dsh-learn/pull/169).
+  Reuse [its Russian fixture](../../dsh-learn-roadmap-79/issues/01-russian-reading-fixture.md#L43-L48):
+  six modules, four prepared, 18 lessons, 108 steps, six markers in lesson 2.1, two code blocks and
+  Next. The [seed places the image last](../../../tests/fixtures/sample-course/reading-fixture.ts#L641-L661)
+  with alt text, a caption and no sources. The previous synthetic progress was [list-only](../../dsh-learn-roadmap-79/issues/06-browser-transition-regression.md#L121-L125),
+  not filled outline data. The [same-step no-jump receipt](../../dsh-learn-roadmap-79/issues/06-browser-transition-regression.md#L142-L147)
+  is native evidence for the unchanged edition guard, not evidence for image loading or DSL-82 styling.
+- **Boundaries.** DSL-82's owners are [marker and lesson frame](../../../packages/learn/src/client/reading/lesson-frame.tsx#L79-L107),
+  [lesson styles](../../../packages/learn/src/client/reading/lesson-styles.ts), [outline rows and scales](../../../packages/learn/src/client/reading/outline.tsx#L54-L202),
+  [material](../../../packages/learn/src/client/reading/step-material.tsx) and [image figure](../../../packages/learn/src/client/reading/step-image.tsx).
+  The base marker accent [is an underline](../../../packages/learn/src/client/reading/lesson-styles.ts#L22-L39),
+  not the board triangle. Preserve shared `panel.tsx`, palette, frame, read-delay, skeleton, route state
+  and `SafeMarkdown`; the latter also renders About. [DSL-80](80-polish-course-library.md#L29-L36) owns
+  library views, search, pager and cards; [DSL-81](81-polish-about-program.md#L29-L34) owns `about-*` and
+  `program-page.tsx`/`program-style.ts`. Use its existing program return arrow as the reference without
+  taking ownership of those files. Reuse mounted tests for the lesson frame, material and image and the
+  existing Russian reading browser seam; there is no second frame or fixture infrastructure.
+- **SDK and specimens.** The installed `@deepseek-ai/dsh-client-ui-primitives` `0.3.0-rc.4`,
+  `src/client/index.ts:8–20,67–79,122–141`, exports `Button`, `DisclosureRow`, `StateDot`, `ReferenceChip`,
+  `MarkdownText` and `CodeBlock`. No exported lesson strip/triangle marker, outline tree, progress
+  scale or protected figure with reserved media area. Compose those in Learn with native roles and
+  keep the existing safe renderers; a `ReferenceChip` is not a source viewer or quotation workflow.
+  [DESIGN.md](../../../DESIGN.md#L323-L350) covers text, code, media, reference, navigation and progress;
+  [the responsive rules](../../../DESIGN.md#L375-L383) and [design acceptance](../../../docs/agents/design-acceptance.md#L7-L31)
+  keep the hierarchy and distinction of surfaces, with theme tones and measurable 3:1 contrast for
+  meaningful states, tracks and focus; not hard borders around labelled buttons or cards.
+- **Evidence provenance.** The [current package](../../design-remaining-2084/coding-agent-current/README.md#L5-L13)
+  uses Light 2295 as an index, not a substitute for live boards. Opened all five historical pairs linked
+  in Context after verifying their Git blobs at `0f966262a84b59b0da8252b3704068dd726227f2`. They show the
+  separate strip, six-marker triangle, centred hierarchy, solid scales and nested selected row. The
+  product half uses another course, and the wide pairs crop the lower material; the 640 comparison has
+  a 647 px candidate. They do not prove a focus source, marker crowding, hover or image shift.
+- **Live inventory and the reuse boundary.** The four named width pages matched all 42 IDs from
+  [the screen map](../screens.md#L29-L36): 16 `TEXT-STEP`, 10 `NAV-PROGRAM`, 10 `NAV-ERROR`, six
+  `NAV-RESTORE`. The eight standalone syllabus ready/error boards are arrow/region references, not
+  DSL-82 composition. [DSL-79's committed receipt](../../dsh-learn-roadmap-79/issues/06-browser-transition-regression.md#L114-L125)
+  verifies originals for all 26 overlapping text/ready-navigation IDs, including the two wide hidden
+  ready and target-error Viewer originals. The repository records provenance, not those PNG payloads.
+  Reuse its exact addressed originals for those states; acquire only the new DSL-82 outline errors
+  and recoveries (2.1/2.2 at each of 300/480/640). The 1440 outline-only error and open/hidden states
+  are in `TEXT-STEP`; there is no separate wide recovery board. No unrelated DSL-79 captures are needed.
+
+  | Live sheet opened | Exact board ID | Visible evidence and boundary |
+  | --- | --- | --- |
+  | C-04 | `e24280e9-9035-8039-8008-eaad04ad1a0b` | Read-only code, inline code, copy and width cases; practice execution/output stays with 32/57. |
+  | C-07 | `e24280e9-9035-8039-8008-eaad05658600` | Source, older/unavailable version and native reference; file answers and quote draft belong to 28/41. |
+  | C-11 | `e24280e9-9035-8039-8008-eaad0591e88d` | Expand/collapse, wrap, focus and press specimens; steps and prototype breadcrumbs are not outline controls. |
+  | C-13 | `e24280e9-9035-8039-8008-eaad05c12691` | Solid empty and filled tracks; study writes 11, preparation 18, exercises/attempts 21–29 and feedback 58 remain separate. |
+  | C-14 | `e24280e9-9035-8039-8008-eaad045a527f` | Prose hierarchy, wrapping, lists, table, inline code and attribution; the specimens are not a runtime test. |
+
+  Five readable PNG previews were seen. C-11 lacked text on first export; the second had readable
+  labels. No preview named a copyable original. The first new product export (wide ready with outline,
+  `56dfeee2-bda7-806c-8008-f105dc76d4eb`) returned `plugin tab appears to be suspended`; the prescribed
+  reconnect exited 1: `The browser profile is not signed in to Penpot: the owner has to sign in again.`
+  The connector stopped normally. No new product PNG was credited; board metadata is not the image.
+
+### Decided by Dot
+
+- Follow [the already resolved source differences](../../../docs/business-logic/library-and-navigation.md#L460-L474):
+  use the shared Russian title, wrap long outline titles rather than copying the wide board's clipping,
+  and treat `NAV-RESTORE` as successful outline Retry, not restored place (12). Apply the recommendation
+  in [Q50](../../../docs/business-logic/owner-questions.md#L271-L277) within this Task: no two bottom
+  icons or «Помощь» without actions. Keep the question's project status unchanged. Do not add step
+  arrows, prototype footer, video/formulas (10), study actions (11), exercises (21), or quotation (41).
+- **T12 is a runtime witness, not a separate board.** `Loading / text` concerns `getStep`, not the image.
+  [ImageBlockView](../../../docs/contracts/entities/course.md#L901-L915) has no dimensions, and
+  [the current figure](../../../packages/learn/src/client/reading/step-image.tsx#L25-L64) hides the image
+  until load. The fixture SVG's intrinsic size is not pre-load DTO metadata. Reserve exact geometry
+  only when trusted dimensions are already available for that exact image; first load without them
+  must have a bounded, measured fallback, not an exact-height promise. Do not add a file API, extra
+  request or persistence. In the existing test-only read seam, provide zero/filled projections and
+  a readable witness below the held/failed image with source and caption. Keep native reads separate
+  from synthetic evidence; retain the shared frame and no-jump edition behavior.
+- Keep the coordinator's aggregate lock and the exact hosted final Linux/macOS/Windows, package and
+  commits gates after restoration lands on `main`. GitHub reported `check` active; this preparation
+  did not change CI or run product checks. No disposable port, stand start or lasting update.
+
+### Owner answers
+
+- 2026-12-28 — Use the exact merged DSL-79 fixture and its pinned evidence, read only DSL-82
+  states in Penpot, keep DSL-80/81 and the shared frame independent, and stop before specification
+  or product code until preparation is ready. No new product decision was needed for the findings above.
+- **Access needed:** Dot needs the authorized editor signed in again or exact current PNG originals
+  with board-ID provenance. Then inspect and retain only DSL-82's outstanding pictures per
+  [Material](../../../docs/agents/design-acceptance.md#L33-L41). Preparation cannot be marked complete
+  on metadata and historical comparisons alone.
+
 ## Comments
 
 - 2026-12-28 — DSL-82 claim on `task-dsh-learn-roadmap-82` from `779709de9d49b71c31171606154ed9b720e22c66`.
@@ -100,3 +210,8 @@ No early video (Task 10), study marks or progress writes (Task 11), saved place/
   when directed by Dot. Before the first disposable stand start, coordinate and record a free port; none
   was reserved and no stand was started. The lasting stand is deferred until the next acceptance.
   CI restoration is owner-approved and separate; apply its updated merge rules once it lands on `main`.
+
+- 2026-12-28 — Recorded scoped preparation and the Penpot access blocker. Complex:
+  `openai-codex/gpt-6.2-sol` `xhigh` (confirmed). Researchers: `openai-codex/gpt-6.1-terra`
+  `medium` (requested ×2); reviewer: `openai-codex/gpt-6.2-sol` `xhigh` (requested ×1);
+  simple and implementer: not requested. No specification, product, Glossary, ADR or Penpot changes.
