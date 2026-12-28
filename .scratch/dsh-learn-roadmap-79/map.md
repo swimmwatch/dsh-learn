@@ -29,7 +29,9 @@
 
 **Scoped product scenario passed.** [The live receipt](issues/06-browser-transition-regression.md#product-scenario-passed-design-acceptance-still-open) records the specific refusal contrast proof, exact Retry, one confirmed fixture change, separate synthetic evidence and actual Base Light/Dark coverage. Do not replay the changed fixture. Seven further exact-original comparisons are viewport-only; no complete design pass and no waived 1440 states.
 
-**Completed badge:** [the focused follow-up](issues/06-browser-transition-regression.md#completed-badge-correction-and-independent-design-follow-up) measured the Light text failure and green Dark label, corrected only the source ink and passed offline/project package gates. The corrected build still needs a supported disposable deployment and targeted recheck. Design review is at 21/98 partial, 0 full neutral pairs; ten originals still unavailable and Claude Style is absent from the isolated profile.
+**Completed badge:** [the focused follow-up](issues/06-browser-transition-regression.md#completed-badge-correction-and-independent-design-follow-up) measured the Light text failure and green Dark label, corrected only the source ink and passed offline/project package gates. At that point the corrected build still needed a supported disposable deployment and targeted recheck. Design review then stood at 21/98 partial and 0 full neutral pairs; ten originals were unavailable and Claude Style was absent from the isolated profile.
+
+**Fixed badge verified on the live candidate.** [The PR 163 stop receipt](issues/06-browser-transition-regression.md#managed-shutdown-after-pr-163) records free 43182 with the old home/state preserved, not a fully verified stop. [The targeted runtime receipt](issues/06-browser-transition-regression.md#fixed-badge-verified-on-a-fresh-isolated-stand) measures 6.01:1 Light and 10.10:1 Dark on the fresh instance, and records six additional partial design comparisons. Design remains open: 27/98 partial, 0 full pairs, 61 still needing frames and ten still needing exact Viewer originals.
 
 ## Evidence paths and board ownership
 
