@@ -14,19 +14,20 @@ export function useCourseList(library: LibraryWindow, visible: boolean) {
   const { loadingCopy, ...snapshot } = useSyncExternalStore(library.subscribe, library.getSnapshot)
   const primaryCopy = visible && loadingCopy === copy
   const aboutVisible = snapshot.selection.about !== null
+  const { result } = snapshot
+  const aboutWaiting = snapshot.aboutWaiting && snapshot.courseView === null
+  const listPage =
+    result.kind === 'ready'
+      ? result.page
+      : result.kind === 'loading'
+        ? result.previous?.page
+        : undefined
   return {
     ...snapshot,
+    listPage,
     primaryCopy,
-    showLoading:
-      primaryCopy &&
-      !aboutVisible &&
-      snapshot.program === null &&
-      snapshot.result.kind === 'loading',
-    showAboutLoading:
-      primaryCopy &&
-      aboutVisible &&
-      snapshot.aboutPending &&
-      snapshot.courseView === null &&
-      snapshot.aboutError === null,
+    aboutWaiting,
+    showLoading: primaryCopy && !aboutVisible && snapshot.program === null && snapshot.listWaiting,
+    showAboutLoading: primaryCopy && aboutWaiting,
   }
 }

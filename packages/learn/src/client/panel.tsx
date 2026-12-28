@@ -2,16 +2,16 @@ import { useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 
 import { courseSearch } from '../shared/course-search.ts'
 import type { LocaleService, SourceRemote, Translate } from './host-types.ts'
-import type { CourseSummary } from './library/about-content.tsx'
 import { AboutPage } from './library/about-page.tsx'
 import { CourseItems, LibraryBookIcon } from './library/course-items.tsx'
-import { LibraryListState, LibrarySkeleton } from './library/list-state.tsx'
+import { LibraryListState } from './library/list-state.tsx'
 import { LibraryPager } from './library/pager.tsx'
 import { useCourseList } from './library/use-course-list.ts'
 import { learningView } from './library/view-definitions.ts'
 import { libraryViewStyles } from './library/view-styles.ts'
 import { LibraryNavigation, LibraryViewHeader } from './library/views.tsx'
 import type { LibraryWindow } from './library/window.ts'
+import { ReadSkeleton } from './read-skeleton.tsx'
 import { programNoticeCopy } from './reading/lesson-copy.ts'
 import { LessonFrame } from './reading/lesson-frame.tsx'
 import { ProgramPage } from './reading/program-page.tsx'
@@ -145,18 +145,13 @@ function panelLocation(panel: PanelState) {
 }
 
 function aboutReadDisplay(about: NonNullable<PanelState['selection']['about']>, state: PanelState) {
-  const { courseView, aboutError, aboutPending, showAboutLoading, rowItems, recentItems } = state
+  const { courseView, aboutError, aboutPending, aboutWaiting, showAboutLoading } = state
   const recordUnreadable = aboutError === 'record-damaged' || aboutError === 'record-newer'
-  let summary: CourseSummary | null = recordUnreadable ? null : courseView
-  if (!recordUnreadable && aboutError !== null && summary === null) {
-    const courseId = about.header.courseId
-    const matches = (item: (typeof rowItems)[number]) => item.courseId === courseId
-    summary = rowItems.find(matches) ?? recentItems?.find(matches) ?? about.row
-  }
   return {
     header: courseView ?? about.header,
-    summary,
+    summary: recordUnreadable ? null : (courseView ?? about.row),
     error: aboutError,
+    waiting: aboutWaiting,
     showLoading: showAboutLoading,
     retrying: aboutPending,
   }
@@ -197,6 +192,7 @@ export function createPanel(
       readIntent,
       effectiveQuery,
       showLoading,
+      listPage,
       libraryEmpty,
       rowItems,
       recentItems,
@@ -311,13 +307,13 @@ export function createPanel(
       library.returnToLibrary()
     }
     function materialSkeleton() {
-      return primaryCopy ? <LibrarySkeleton message={t('lessonMaterialLoading')} /> : null
+      return primaryCopy ? <ReadSkeleton message={t('lessonMaterialLoading')} /> : null
     }
     function programLoading(route: NonNullable<PanelState['program']>) {
       if (!primaryCopy || !route.pending) return null
       const message = t(route.target ? 'outlineLoading' : 'programLoading')
       return route.result.kind === 'loading' ? (
-        <LibrarySkeleton message={message} />
+        <ReadSkeleton message={message} />
       ) : (
         <p role="status" style={pendingStyle}>
           {message}
@@ -420,16 +416,14 @@ export function createPanel(
       )
     }
     /**
-     * Reuse the original row's metrics only on the no-error path or through About's vetted
-     * summary. Set the destination focus before opening Program so this copy can consume it.
+     * Forward only vetted metrics and set destination focus before opening the program.
      * @returns The selected About surface, if any.
      */
     function aboutPane() {
       if (!about) return null
       const read = aboutReadDisplay(about, panel)
       const { courseId, title } = read.header
-      const metrics =
-        read.summary?.metrics ?? (read.error === null ? about.row?.metrics : undefined)
+      const metrics = read.summary?.metrics
       function openProgram() {
         focusRoute.current = { route: `course:${courseId}` }
         library.openProgram({ courseId, title, metrics })
@@ -473,7 +467,7 @@ export function createPanel(
               <LibraryViewHeader
                 t={t}
                 view={view}
-                total={result.kind === 'ready' ? result.page.total : undefined}
+                total={listPage?.total}
                 search={search}
                 onSearch={(query) => {
                   library.setSearch(query)
@@ -481,7 +475,10 @@ export function createPanel(
               />
               {notice}
               <CourseGoneNotice notice={goneNotice} t={t} />
-              <div data-dsh-learn-list={result.kind}>
+              <div
+                data-dsh-learn-list={result.kind}
+                data-dsh-learn-list-unsettled={listPage === undefined}
+              >
                 <LibraryListState
                   t={t}
                   effectiveQuery={effectiveQuery}
@@ -496,12 +493,12 @@ export function createPanel(
                     library.setSearch('')
                   }}
                 >
-                  {result.kind === 'ready' && (
+                  {listPage && (
                     <>
                       <CourseItems
                         t={t}
                         items={rowItems}
-                        unreadable={result.page.unreadable}
+                        unreadable={listPage.unreadable}
                         onOpenAbout={(item, button, rowId) => {
                           const element = pane.current
                           rememberScroll(element)
@@ -516,7 +513,7 @@ export function createPanel(
                       />
                       <LibraryPager
                         t={t}
-                        page={result.page}
+                        page={listPage}
                         onPage={(offset) => {
                           library.setOffset(offset)
                         }}

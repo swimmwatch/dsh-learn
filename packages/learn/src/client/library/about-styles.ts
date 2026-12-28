@@ -12,9 +12,6 @@ export const aboutStyles = `
   overflow-wrap: anywhere;
   --dsh-button-outline-color: var(--dsw-alias-label-secondary);
 }
-.dsh-learn-about:where(:not(:has(> [data-dsh-learn-about-summary]))) {
-  grid-template-areas: 'back' 'header' 'navigation' 'body';
-}
 .dsh-learn-about button { min-block-size: 42px; height: auto; white-space: normal; }
 .dsh-learn-about a:focus-visible { outline: 2px solid var(--dsw-alias-label-primary); outline-offset: 2px; }
 .dsh-learn-about-back { grid-area: back; justify-self: start; }
@@ -39,13 +36,14 @@ export const aboutStyles = `
   color: var(--dsw-alias-label-primary);
   font-weight: 600;
 }
-.dsh-learn-about [data-dsh-learn-about-summary] { grid-area: summary; align-self: start; }
+.dsh-learn-about-summary-slot { grid-area: summary; align-self: start; min-block-size: 15rem; }
 .dsh-learn-about-summary-action { inline-size: 100%; margin-block-start: 16px; }
-.dsh-learn-about-body { grid-area: body; min-inline-size: 0; }
+.dsh-learn-about-body { grid-area: body; min-inline-size: 0; min-block-size: 22rem; }
 .dsh-learn-about-body h3 { margin: 0 0 16px; font-size: 20px; font-weight: 600; }
-.dsh-learn-about-error { margin-block-end: 24px; }
-.dsh-learn-about-error h3 { display: flex; align-items: baseline; gap: 12px; }
-.dsh-learn-about-error p { margin: 0 0 16px; }
+.dsh-learn-about-read:not(:empty) { margin-block-end: 24px; }
+.dsh-learn-about [data-dsh-learn-about-details] + .dsh-learn-about-read { margin-block-start: 24px; }
+.dsh-learn-about-read [role='alert'] h3 { display: flex; align-items: baseline; gap: 12px; }
+.dsh-learn-about-read [role='alert'] p { margin: 0 0 16px; }
 .dsh-learn-about [data-dsh-learn-about-details] > :first-child { margin-block-start: 0; }
 .dsh-learn-about [data-dsh-learn-about-details] > * { margin-block: 24px 0; }
 .dsh-learn-about [data-dsh-learn-about-details] ol { margin: 0; padding-inline-start: 17px; }

@@ -3,6 +3,7 @@ import type { CourseListPage, CourseView, ListCoursesRequest, ProgramView } from
 import { courseSearch } from '../../shared/course-search.ts'
 import { exceedsRequestByteLimit } from '../../shared/input-limits.ts'
 import type { CourseHeader, LibraryRemote, ProgramRemote, StepRemote } from '../host-types.ts'
+import { ReadDelay } from '../read-delay.ts'
 import {
   type CourseSummary,
   loadProgram,
@@ -50,7 +51,9 @@ interface Selection {
 }
 
 type ReadIntent = { readonly kind: 'initial' } | { readonly kind: 'page'; readonly page: number }
-type ListResult = LoadResult | { readonly kind: 'loading' }
+type ConfirmedList = { readonly page: CourseListPage; readonly effectiveQuery: string }
+type PendingList = { readonly kind: 'loading'; readonly previous?: ConfirmedList | undefined }
+type ListResult = LoadResult | PendingList
 type ReadyProgramRoute = ProgramRoute & {
   readonly result: Extract<ProgramRoute['result'], { kind: 'ready' }>
 }
@@ -66,12 +69,14 @@ type Snapshot = {
   readonly effectiveQuery: string
   readonly readIntent: ReadIntent
   readonly loadingCopy: object | undefined
+  readonly listWaiting: boolean
   readonly libraryEmpty: boolean
   readonly rowItems: readonly CourseListPage['items'][number][]
   readonly recentItems: readonly CourseListPage['items'][number][] | undefined
   readonly returnedAbout: CourseItem | null
   readonly courseView: CourseView | null
   readonly aboutPending: boolean
+  readonly aboutWaiting: boolean
   readonly aboutError: AboutError | null
   readonly goneNotice: CourseGoneReason | null
 }
@@ -132,6 +137,11 @@ function listResult(result: Snapshot['result']): ListResult {
   return result.kind === 'watch-failed' ? result.previous : result
 }
 
+function confirmedList(result: ListResult, effectiveQuery: string): ConfirmedList | undefined {
+  if (result.kind === 'ready') return { page: result.page, effectiveQuery }
+  if (result.kind === 'loading') return result.previous
+}
+
 function isReadyProgram(route: ProgramRoute | null): route is ReadyProgramRoute {
   return route?.result.kind === 'ready'
 }
@@ -175,6 +185,8 @@ function publishedSuccessor(program: ProgramView, stepId: string) {
 export class LibraryWindow {
   readonly #listeners = new Set<() => void>()
   readonly #visibleCopies = new Set<object>()
+  readonly #listDelay = new ReadDelay()
+  readonly #aboutDelay = new ReadDelay()
   #snapshot: Snapshot = {
     selection: { view: learningView, search: '', offset: 0, about: null, courseId: null },
     program: null,
@@ -184,12 +196,14 @@ export class LibraryWindow {
     effectiveQuery: '',
     readIntent: { kind: 'initial' },
     loadingCopy: undefined,
+    listWaiting: false,
     libraryEmpty: false,
     rowItems: [],
     recentItems: undefined,
     returnedAbout: null,
     courseView: null,
     aboutPending: false,
+    aboutWaiting: false,
     aboutError: null,
     goneNotice: null,
   }
@@ -322,7 +336,7 @@ export class LibraryWindow {
   }
 
   #readAboutIfVisible(): void {
-    const { loadingCopy, selection, aboutPending } = this.#snapshot
+    const { loadingCopy, selection } = this.#snapshot
     if (!selection.about || loadingCopy === undefined || !this.#aboutDirty || this.#aboutRead)
       return
     if (this.#aboutCarrier === 'interrupted' && this.#watchState !== 'opened') return
@@ -331,7 +345,8 @@ export class LibraryWindow {
     this.#aboutRead = pending
     this.#aboutDirty = false
     this.#aboutCarrier = null
-    if (!aboutPending) this.#publish({ aboutPending: true })
+    this.#aboutDelay.start(this.#publishElapsedDelay)
+    this.#publish({ aboutPending: true })
     void this.#loadAbout(courseId, pending)
   }
 
@@ -344,6 +359,7 @@ export class LibraryWindow {
   async #loadAbout(courseId: string, pending: CarrierRead): Promise<void> {
     const result = await loadCourse(this.#readCourse, { courseId }, pending.abort.signal)
     if (this.#aboutRead !== pending) return
+    this.#aboutDelay.cancel()
     this.#aboutRead = undefined
     // Withdrawal of the still-selected course is authoritative even after an invalidation.
     if (result.kind === 'gone') {
@@ -379,6 +395,7 @@ export class LibraryWindow {
   }
 
   #cancelAbout(): void {
+    this.#aboutDelay.cancel()
     this.#aboutRead?.abort.abort()
     this.#aboutRead = undefined
     this.#aboutDirty = false
@@ -816,7 +833,28 @@ export class LibraryWindow {
       return
     }
     this.#cancelRead()
-    const loading = { kind: 'loading' } as const
+    this.#showListIntent(selection, intent, effectiveQuery)
+    this.#invalidate()
+  }
+
+  /**
+   * Keep a page and its original query together while the selection addresses the next read.
+   * A different view must not present the old view's rows under its heading.
+   * @param selection - Next library controls.
+   * @param intent - The navigation action, before applying a search's page reset.
+   * @param effectiveQuery - Display query for the requested selection.
+   */
+  #showListIntent(
+    selection: Selection,
+    intent: 'view' | 'search' | 'page',
+    effectiveQuery: string,
+  ): void {
+    const { result: displayed, selection: current, rowItems } = this.#snapshot
+    const inSameView = selection.view === current.view
+    const previous = inSameView
+      ? confirmedList(listResult(displayed), this.#snapshot.effectiveQuery)
+      : undefined
+    const loading: PendingList = previous ? { kind: 'loading', previous } : { kind: 'loading' }
     this.#publish({
       selection: intent === 'search' ? { ...selection, offset: 0 } : selection,
       effectiveQuery,
@@ -824,12 +862,11 @@ export class LibraryWindow {
       readIntent: describeRead(
         intent === 'page' ? 'page' : 'initial',
         selection.offset,
-        kind === 'ready' ? result.page.limit : undefined,
+        previous?.page.limit,
       ),
       result: displayed.kind === 'watch-failed' ? { ...displayed, previous: loading } : loading,
-      rowItems: [],
+      rowItems: previous ? rowItems : [],
     })
-    this.#invalidate()
   }
 
   #invalidate(): void {
@@ -902,6 +939,7 @@ export class LibraryWindow {
   }
 
   #cancelRead(): void {
+    this.#listDelay.cancel()
     this.#pending?.abort.abort()
     this.#pending = undefined
   }
@@ -1092,7 +1130,9 @@ export class LibraryWindow {
     this.#pending = pending
     this.#dirty = false
     this.#possibleCarrierFailure = false
-    if (this.#snapshot.result.kind === 'failed') this.#publish({ result: { kind: 'loading' } })
+    this.#listDelay.start(this.#publishElapsedDelay)
+    const { result } = this.#snapshot
+    this.#publish({ result: result.kind === 'failed' ? { kind: 'loading' } : result })
     void this.#performRead(listRequest(this.#snapshot.selection), pending)
   }
 
@@ -1132,6 +1172,7 @@ export class LibraryWindow {
    */
   #finish(pending: PendingRead, outcome: ReadOutcome, libraryEmpty = false): void {
     if (this.#pending !== pending) return
+    this.#listDelay.cancel()
     this.#pending = undefined
     if (pending.revision === this.#revision) {
       const recovery = correlateCarrierFailure(outcome.kind, pending)
@@ -1156,8 +1197,17 @@ export class LibraryWindow {
     this.#readIfVisible()
   }
 
+  readonly #publishElapsedDelay = (): void => {
+    this.#publish({})
+  }
+
   #publish(patch: Partial<Snapshot>): void {
-    this.#snapshot = { ...this.#snapshot, ...patch }
+    this.#snapshot = {
+      ...this.#snapshot,
+      ...patch,
+      listWaiting: this.#listDelay.elapsed,
+      aboutWaiting: this.#aboutDelay.elapsed,
+    }
     this.#listeners.forEach((listener) => {
       listener()
     })

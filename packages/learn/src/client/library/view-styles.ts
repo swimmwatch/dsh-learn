@@ -77,6 +77,8 @@ export const libraryViewStyles = `
   color: var(--dsw-alias-label-secondary);
   font-size: 14px;
 }
+.dsh-learn-result-count { min-block-size: 1.25em; line-height: 1.25; }
+[data-dsh-learn-list-unsettled='true'] { min-block-size: 22rem; }
 .dsh-learn-search {
   display: flex;
   align-items: stretch;

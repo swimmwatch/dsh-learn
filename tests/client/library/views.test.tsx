@@ -253,8 +253,9 @@ test('paging uses the returned limit and corrected offset, never calling current
 
     await click('Page 3')
     expect(mounted.requests.at(-1)).toEqual({ offset: 6 })
-    expect(screen.getByText('Loading page 3…')).toBeDefined()
-    expect(screen.queryByText('Courses: 7')).toBeNull()
+    expect(screen.queryByRole('status')).toBeNull()
+    expect(screen.getByText('Courses: 7')).toBeDefined()
+    expect(pager().getByText('1–3 of 7 · Page 1 of 3')).toBeDefined()
     await act(async () => {
       pending.resolve({
         ok: true,
@@ -315,8 +316,8 @@ test('a failed request for page 2 keeps the filter and retries that page', async
     await click('Search')
     const before = mounted.requests.length
     await click('Page 2')
-    expect(screen.getByRole('status').textContent).toBe('Loading page 2…')
-    expect(screen.queryByRole('navigation', { name: 'Course pages' })).toBeNull()
+    expect(screen.queryByRole('status')).toBeNull()
+    expect(screen.getByRole('navigation', { name: 'Course pages' })).toBeDefined()
     search.focus()
 
     await act(async () => {

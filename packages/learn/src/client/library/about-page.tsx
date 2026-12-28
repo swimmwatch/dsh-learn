@@ -2,15 +2,16 @@ import { Button, StateDot } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { Ref } from 'react'
 
 import type { CourseHeader, Translate } from '../host-types.ts'
+import { ReadSkeleton } from '../read-skeleton.tsx'
 import { AboutDetails, AboutSummary, type CourseSummary } from './about-content.tsx'
 import { aboutStyles } from './about-styles.ts'
 import { CourseIcon } from './course-items.tsx'
-import { LibrarySkeleton } from './list-state.tsx'
 import type { AboutError } from './window.ts'
 
 interface AboutPageProps {
   header: CourseHeader
   summary: CourseSummary | null
+  waiting?: boolean
   showLoading?: boolean
   retrying?: boolean
   error?: AboutError | null
@@ -21,40 +22,73 @@ interface AboutPageProps {
   onProgram?: (() => void) | undefined
 }
 
-// eslint-disable-next-line jsdoc-length/require-jsdoc -- Projects typed failure copy and the supplied retry action; the caller owns the read.
-function AboutReadError({
+/**
+ * Choose guidance from the typed failure, never from Remote error text.
+ * @param props - Failure and actions relevant to the current course.
+ * @param props.error - Typed failure of the course read.
+ * @param props.t - About translator.
+ * @param props.hasProgram - Whether another way to read the course is available.
+ * @returns The local About failure alert.
+ */
+function AboutReadAlert({
   error,
   t,
-  onRetry,
-  retrying,
   hasProgram,
 }: {
-  error: AboutError | null | undefined
+  error: AboutError
   t: Translate
-  onRetry: (() => void) | undefined
-  retrying: boolean
   hasProgram: boolean
 }) {
-  if (!error || !onRetry) return null
   const retryable = error === 'retryable'
   const heading =
     retryable || error === 'unavailable' ? 'libraryAboutLoadFailed' : 'libraryAboutUnavailable'
   return (
-    <div className="dsh-learn-about-error">
-      <div role="alert">
-        <h3>
-          <StateDot state="error" /> {t(heading)}
-        </h3>
-        {retryable && (
-          <p>
-            {t('libraryAboutLoadFailedDetail')}
-            {hasProgram && ` ${t('libraryAboutProgramHint')}`}
-          </p>
-        )}
-        {error === 'record-damaged' && <p>{t('libraryAboutDamaged')}</p>}
-        {error === 'record-newer' && <p>{t('libraryAboutNewer')}</p>}
-      </div>
+    <div role="alert">
+      <h3>
+        <StateDot state="error" /> {t(heading)}
+      </h3>
       {retryable && (
+        <p>
+          {t('libraryAboutLoadFailedDetail')}
+          {hasProgram && ` ${t('libraryAboutProgramHint')}`}
+        </p>
+      )}
+      {error === 'record-damaged' && <p>{t('libraryAboutDamaged')}</p>}
+      {error === 'record-newer' && <p>{t('libraryAboutNewer')}</p>}
+    </div>
+  )
+}
+
+/**
+ * Replace the alert with the pending message, but keep the retry control and its focus.
+ * @param props - Deferred read presentation and exact-course retry intent.
+ * @param props.error - Failure of the current selection, if one has settled.
+ * @param props.waiting - The reserved region now presents waiting instead of failure.
+ * @param props.showLoading - This copy owns the shared wait announcement.
+ * @param props.t - About translator.
+ * @param props.onProgram - Available program navigation, if provided.
+ * @param props.retrying - Keep the recovery control unavailable during its read.
+ * @param props.onRetry - Retry only the selected course.
+ * @returns The contents of the reserved description-read region.
+ */
+function AboutDescriptionRead({
+  error,
+  waiting,
+  showLoading,
+  t,
+  onProgram,
+  retrying = false,
+  onRetry,
+}: Pick<
+  AboutPageProps,
+  'error' | 'waiting' | 'showLoading' | 't' | 'onProgram' | 'retrying' | 'onRetry'
+>) {
+  const alert = waiting ? null : error
+  return (
+    <div className="dsh-learn-about-read">
+      {showLoading && <ReadSkeleton message={t('libraryAboutLoading')} shape="about" />}
+      {alert && <AboutReadAlert error={alert} t={t} hasProgram={onProgram !== undefined} />}
+      {error === 'retryable' && (
         <Button type="button" variant="outline" aria-disabled={retrying} onClick={onRetry}>
           {t('libraryAboutRetry')}
         </Button>
@@ -67,7 +101,8 @@ function AboutReadError({
  * @param props - Available course metadata, translation and the copy's return control.
  * @param props.header - Known or confirmed header for the selected course.
  * @param props.summary - Confirmed counts and metrics or real list facts when available.
- * @param props.showLoading - Whether this copy owns the initial loading indicator.
+ * @param props.waiting - The unknown description has waited past the shared delay.
+ * @param props.showLoading - Whether this copy owns that waiting indicator.
  * @param props.retrying - Whether a read is already in flight.
  * @param props.error - Typed failure of the current read, if any.
  * @param props.t - Library translator.
@@ -80,14 +115,11 @@ function AboutReadError({
 export function AboutPage({
   header,
   summary,
-  showLoading,
-  retrying = false,
-  error,
   t,
   back,
   onBack,
-  onRetry,
   onProgram,
+  ...read
 }: AboutPageProps) {
   const confirmed = summary?.description === undefined ? null : summary
   return (
@@ -118,17 +150,12 @@ export function AboutPage({
           </Button>
         )}
       </nav>
-      {summary && <AboutSummary item={summary} t={t} onProgram={onProgram} />}
+      <div className="dsh-learn-about-summary-slot">
+        {summary && <AboutSummary item={summary} t={t} onProgram={onProgram} />}
+      </div>
       <div className="dsh-learn-about-body">
-        {showLoading && <LibrarySkeleton message={t('libraryAboutLoading')} />}
-        <AboutReadError
-          error={error}
-          t={t}
-          onRetry={onRetry}
-          retrying={retrying}
-          hasProgram={onProgram !== undefined}
-        />
         {confirmed && <AboutDetails item={confirmed} t={t} onProgram={onProgram} />}
+        <AboutDescriptionRead {...read} t={t} onProgram={onProgram} />
       </div>
     </section>
   )
