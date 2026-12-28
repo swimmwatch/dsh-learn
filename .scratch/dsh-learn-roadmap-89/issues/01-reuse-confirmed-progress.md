@@ -5,7 +5,7 @@ existing production projection use one reusable calculation for confirmed progre
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Screens, state IDs, boards:** None. In the [acceptance mapping](../spec.md#L81-L91),
 “Published program, incomplete” is a program data state, not a screen or board.
@@ -16,7 +16,7 @@ existing production projection use one reusable calculation for confirmed progre
 - [`getProgram` read contract](../../../docs/contracts/reading.md#L388-L426) and
   [PROG rules](../../../docs/business-logic/attempts-scores-progress.md#L241-L265). Use the
   [Reading model ownership boundary](../../../docs/ARCHITECTURE.md#L5-L16).
-- [Current program projection](../../../packages/learn/src/host/reading/service/program.ts#L15-L179),
+- [Current program projection](../../../packages/learn/src/host/reading/service/program.ts#L20-L176),
   [existing module projection caller](../../../packages/learn/src/host/reading/service/read-agent-course.ts#L71-L98),
   and [existing course points and thresholds](../../../packages/learn/src/host/library/model.ts#L100-L132).
   The agent caller and points owner are compatibility inputs, not edit targets.
@@ -28,23 +28,23 @@ existing production projection use one reusable calculation for confirmed progre
 ## Evidence seam
 
 Run the existing program service test file as the focused baseline: the
-[read contract cases](../../../tests/host/reading/program.test.ts#L8-L149) and
-[weighted projection case](../../../tests/host/reading/program.test.ts#L151-L303). These cases
+[read contract cases](../../../tests/host/reading/program.test.ts#L14-L154) and
+[weighted projection case](../../../tests/host/reading/program.test.ts#L157-L308). These cases
 prove the Reading projection, not the test runner. Leave this test file to 02 and keep the
 existing native readbacks and fixture data unchanged.
 The coordinator verifies both tickets together using the [map](../map.md#integration-and-seams).
 
 ## Acceptance criteria
 
-- [ ] The actual `getProgram` projection calls one pure Reading model calculation using the
+- [x] The actual `getProgram` projection calls one pure Reading model calculation using the
   required completion and plan facts; there is no parallel arithmetic, unused export or new consumer.
-- [ ] Existing completion counts, the empty/incomplete module boundary, and zero progress from
+- [x] Existing completion counts, the empty/incomplete module boundary, and zero progress from
   unprepared weighted modules are preserved. Course progress uses exact weighted fractions and
   one final floor, never the displayed module percentages.
-- [ ] The same `ProgramView`, ordering, marker positions, readiness, diagnostic state, scoring,
+- [x] The same `ProgramView`, ordering, marker positions, readiness, diagnostic state, scoring,
   refusals and cancellation remain through the current RPC; the agent module caller stays compatible
   and is not rewired.
-- [ ] The existing focused baseline stays green. The production diff is confined to the calculation
+- [x] The existing focused baseline stays green. The production diff is confined to the calculation
   and its existing caller; no test, fixture, transport, storage or UI changes belong to 01.
 
 ## Comments
@@ -91,7 +91,7 @@ projection. Checks and architecture boundaries are unchanged.
   interrupted by the harness without an exit result (`01-check.log` is empty). The aggregate rerun
   passed (exit 0): 2,285 node/client tests passed, two runner product cases skipped, and all 135
   offline stand tests passed. The native RPC and published sample cases ran and passed. Logs are
-  retained locally under `.local/task-runs/dsh-learn-roadmap-89/` as `01-focus-before.log`,
+  retained locally under `.local/task-runs/dsh-learn-roadmap-89/ticket-01/` as `01-focus-before.log`,
   `01-focus-after.log` and `01-check-rerun.log`.
 
 - 2026-12-28 — Group review corrections at Task base `2017d1a1e1f409b8bcacec419245cd6a0afb48d6`.
@@ -109,4 +109,15 @@ projection. Checks and architecture boundaries are unchanged.
   tests passed, 3 skipped, and all 135 offline stand tests passed. Type coverage was 99.79% for the
   Host and 100% for the browser; published sample and native RPC tests both passed. `git diff --check`
   and commit-message lint passed. Separate stdout, stderr and exit files are under
-  `.local/task-runs/dsh-learn-roadmap-89/` with stems `correction-01-focused` and `correction-01-check`.
+  `.local/task-runs/dsh-learn-roadmap-89/ticket-01/` with stems `correction-01-focused` and
+  `correction-01-check`.
+
+- 2026-12-28T14:39Z — Resolved 4/4. The same reviewers checked the correction at
+  `377143551f21f07a0a5bb2cd9c9142412a6c729b`: the major single-call finding and the named-result,
+  empty-denominator and mapper findings are closed. The calculated counts and collections are
+  readonly. The borrowed input facts are not deep-readonly; the only consumer reads them
+  immediately and does not mutate or expose them as model results to callers. The minor path note
+  in [Architecture](../../../docs/ARCHITECTURE.md#L142-L146) is retained: the existing canonical
+  view description is correct and the global document was outside the approved edit list. The
+  new owner is identified above. No major or critical finding remains. Combined checks are in
+  the [map](../map.md#group-1-checks).

@@ -6,8 +6,8 @@ Roadmap blockers **08, 64 and 71** are resolved. Task 11 is a downstream consume
 
 ## Groups and blockers
 
-**Total: 2 tickets, 1 parallel group, 0 resolved.** No ticket blocks another. Begin implementation
-only after Dot reads the map and both tickets and approves the plan.
+**Total: 2 tickets, 1 parallel group, 2 resolved.** No ticket blocked another. Dot read and
+approved the plan at `f4b5453cadd9feb0d15d7105ff25ae6de9d6d702` before implementation.
 
 | Group | Ticket | Direct blockers | Deliverable |
 | --- | --- | --- | --- |
@@ -29,6 +29,18 @@ only after Dot reads the map and both tickets and approves the plan.
   and [published sample readback](../../tests/integration/reading/sample-course.test.ts#L172-L186)
   remain read/run only under T2. They are not evidence of stored study marks. Use the existing
   gates, not a new adapter, vendor, provider, browser, stand or external product check.
+
+## Group 1 checks
+
+- Initial integration `2017d1a1e1f409b8bcacec419245cd6a0afb48d6` and corrected integration
+  `377143551f21f07a0a5bb2cd9c9142412a6c729b` both passed `pnpm run check` and
+  `pnpm run check:package` (exit 0). The corrected run passed 2,290 node/client tests, including
+  the 10 program cases and both existing native readbacks, with three skipped. All 135 offline
+  stand tests passed. No live stand was started; plugin mounting was not changed.
+- The group review used `f4b5453cadd9feb0d15d7105ff25ae6de9d6d702` as the fixed point. The same
+  two reviewers verified only the correction. The [01](issues/01-reuse-confirmed-progress.md#comments)
+  and [02](issues/02-lock-program-progress-outcomes.md#comments) records include dispositions.
+  Full check logs and exit files are retained locally under `.local/task-runs/dsh-learn-roadmap-89/`.
 
 ## Not in this Task
 
