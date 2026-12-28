@@ -213,6 +213,57 @@ test('ordinary metadata writes return the safe view and preserve omitted fields'
   })
 })
 
+test('the update service requires active admission and a confirmed put before acknowledging', async () => {
+  await withMaterial(async ({ materialId, snapshot }) => {
+    const stored = snapshot()
+    assert.equal(stored.kind, 'readable')
+    const [current] = stored.items
+    assert.ok(current)
+    const intent = { kind: 'update', courseId, materialId, title: 'Unconfirmed' } as const
+    const write = vi.fn(() => Promise.resolve(false))
+    const admission = new AbortController()
+    const repository: MaterialUpdate = {
+      within: (_course, _material, run) => run({ current, write }, admission.signal),
+    }
+    expect(await updateMaterial(repository, intent)).toEqual({ kind: 'ABORTED' })
+    expect(write).toHaveBeenCalledExactlyOnceWith({ title: 'Unconfirmed' })
+
+    admission.abort()
+    expect(await updateMaterial(repository, intent)).toEqual({ kind: 'ABORTED' })
+    expect(write).toHaveBeenCalledTimes(1)
+  })
+})
+
+test('linked participation is delegated to the supplied transcript scope, never an ordinary put', async () => {
+  await withMaterial(async ({ materialId, snapshot }) => {
+    const stored = snapshot()
+    assert.equal(stored.kind, 'readable')
+    const [current] = stored.items
+    assert.ok(current)
+    const video = 'c0d0e35d-6390-4617-9620-48b328448a38'
+    const write = vi.fn<Parameters<Parameters<MaterialUpdate['within']>[2]>[0]['write']>()
+    const updateTranscript = vi.fn(() => Promise.resolve({ kind: 'ABORTED' } as const))
+    const repository: MaterialUpdate = {
+      within: (_course, _material, run) =>
+        run(
+          {
+            current: { ...current, transcriptOf: { materialId: video, materialVersion: 1 } },
+            write,
+            updateTranscript,
+          },
+          new AbortController().signal,
+        ),
+    }
+    expect(
+      await updateMaterial(repository, { kind: 'update', courseId, materialId, excluded: true }),
+    ).toEqual({
+      kind: 'ABORTED',
+    })
+    expect(updateTranscript).toHaveBeenCalledExactlyOnceWith(undefined, { state: 'excluded' })
+    expect(write).not.toHaveBeenCalled()
+  })
+})
+
 test('rejects missing changes, invalid fields and noncanonical addresses before the scope', async () => {
   const within = vi.fn<MaterialUpdate['within']>()
   const base: LearnMaterialWriteUpdateRequest = {
