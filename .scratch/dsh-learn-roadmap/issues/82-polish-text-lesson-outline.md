@@ -83,9 +83,9 @@ No early video (Task 10), study marks or progress writes (Task 11), saved place/
 
 ## Preparation
 
-Source, scope and nonvisual preparation are complete. **The visual handoff remains open for 12 current
-outline boards.** The exact DSL-79 originals and existing comparison frames cover the other reading
-states; the five component PNGs are retained. This is not specification or design acceptance.
+Preparation is sufficient for the [specification](../../dsh-learn-roadmap-82/spec.md). **Final design
+evidence remains open for 12 current outline boards.** The exact DSL-79 originals and existing comparison
+frames cover the other reading states; the five component PNGs are retained. This is not design acceptance.
 
 ### Facts from the project
 
@@ -222,6 +222,15 @@ states; the five component PNGs are retained. This is not specification or desig
 - Keep the coordinator's aggregate lock and the exact hosted final Linux/macOS/Windows, package and
   commits gates after restoration lands on `main`. GitHub reported `check` active; this preparation
   did not change CI or run product checks. No disposable port, stand start or lasting update.
+- Allow the specification now: the inventory confirms all 42 current IDs, and the 26 originals,
+  five sheet PNGs, 12 inspected historical exact-ID PNGs and approved navigation/reading rules give
+  sufficient input. The one narrow metadata attempt returned `No Penpot plugin instances are currently
+  connected` before reading a board; the authorized laptop is offline. This supersedes the earlier
+  conservative stop before the spec, not the [final structure and raster requirement](../../dsh-learn-roadmap-82/spec.md#current-design-evidence-debt).
+  Plan independent strip, established outline, material and image behavior separately. Block any
+  state-specific correction that depends on a difference in one of the 12 narrow outline error/recovery
+  boards until the current source is verified. No current parity claim, requirement waiver or new
+  connector attempt. A genuine contradiction still goes to the owner before the affected work.
 
 ### Owner answers
 
@@ -231,7 +240,8 @@ states; the five component PNGs are retained. This is not specification or desig
 - 2026-12-28 — Reuse the authorized private handoff and existing design package first, then use the
   already authorized laptop Viewer when available. Do not retry the shared plugin or request a new
   owner sign-in. Complete the independent preparation now; specification and implementation stay
-  closed until the exact missing visual inputs are retained per [Material](../../../docs/agents/design-acceptance.md#L33-L41).
+  closed under that preparation decision; the later Dot decision above permits specification without
+  waiving [Material](../../../docs/agents/design-acceptance.md#L33-L41) for final design acceptance.
 
 ## Comments
 
@@ -262,3 +272,9 @@ states; the five component PNGs are retained. This is not specification or desig
   originals, 26 earlier product frames, five retained sheets and 16 historical PNGs in place. Simple
   `openai-codex/gpt-6-luna` `low` (requested ×3) inspected 300/480/640; coordinator inspected 1440.
   Twelve current outline PNGs remain. No stand, port, shared plugin call, credentials, spec or code.
+
+- 2026-12-28 — [Specification](../../dsh-learn-roadmap-82/spec.md) published on the Task branch in
+  `docs: specify dsh-learn-roadmap-82`. All PRD §11 scenarios and nine screen groups/sheets are mapped;
+  existing mounted panel and disposable Playwright seams only. The 12 exact current-board evidence
+  debts remain open. No open product question on the independent scope. Complex:
+  `openai-codex/gpt-6.2-sol` `xhigh` (confirmed); no children. No code, tickets, Penpot or stand changes.
