@@ -6,7 +6,7 @@
 
 **Issue:** #157
 
-**Status:** claimed
+**Status:** resolved
 
 **Route:** larger Task ([steps](../../../WORKFLOW.md#route-larger-task)); deterministic, document-led processing input contract with no installer or runtime surface.
 
@@ -177,3 +177,17 @@ Installer, runtime downloads, process launch, learner consent, profile state, ve
   `origin/main` `c7bb32d6ee868fa0a8e5c42c1cdc98ad8627af8b` was clean on both axes, including A–C.
   Requested `openai-codex/gpt-6.2-sol` high for three implementers (including one correction),
   xhigh for two reviewers; no researcher or simple-role delegation in this step.
+- 2026-12-28 — Resolution for [PR #159](https://github.com/swimmwatch/dsh-learn/pull/159), closing
+  #157 on merge. Dot verified both resolved tickets and T1–T5 at `d1b43f897c2040f8145cb0681a1c857154456f20`.
+  Merged `origin/main` base `a847c7051fcd299bd8786fa4d493559b2cb87bc9` (PR #158) without conflicts;
+  all nine DSL-90 documentation deltas match the approved patch. The issue card is in `Проверка`.
+- 2026-12-28 — Local Linux gates on `a094fe33df4bb8af44d43049d8731d3e65d02920`: frozen lockfile install,
+  `VITEST_MAX_WORKERS=2 pnpm run check`, `pnpm run check:package`, commit message lint and
+  `git diff --check` passed. 2,561 tests passed, including 109 roadmap tests; 3 skipped;
+  135 offline helper tests passed. CI is disabled; macOS and Windows: not run. The resolved status
+  record is the only subsequent content change. Final exact-head checks remain a pre-merge gate.
+- 2026-12-28 — Both review axes closed all four findings; the whole-Task review was clean. Task 46
+  uses the canonical two-part input, native first; unknown required facts fail closed, and the
+  hypothetical container case is not an approved route. No user-visible or package change.
+  Product check and lasting stand update do not apply. Do not merge until Dot verifies DSL-14
+  completion and the exact head/base under the serialized merge rule.
