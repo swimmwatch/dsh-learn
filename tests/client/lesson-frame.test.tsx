@@ -340,7 +340,7 @@ test('outline retry and recovery keep the selected marker without a separate pen
   expect(outline.queryByRole('button', { name: '1.1 Concurrency basics' })).toBeNull()
   expect(document.activeElement).toBe(navigation)
   expect(marker.getAttribute('aria-current')).toBe('step')
-  expect(screen.getByText('Points: 2/6', { exact: true })).toBeDefined()
+  expect(screen.getByText('2 of 6 points earned', { exact: true })).toBeDefined()
   fireEvent.click(outline.getByRole('button', { name: 'Retry loading' }))
   expect(retry).toHaveBeenCalledOnce()
 
