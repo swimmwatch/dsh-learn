@@ -1863,6 +1863,72 @@ test.each([
   }),
 )
 
+function holdAuthorityAcknowledgement({
+  records,
+  writeDraft,
+}: Pick<MountedCourseFixture, 'records' | 'writeDraft'>) {
+  const dispatched = Promise.withResolvers<undefined>()
+  const ack = Promise.withResolvers<undefined>()
+  writeDraft.mockImplementation((table, key, value) => {
+    records(table).set(key, value)
+    if (table !== 'courses') return Promise.resolve()
+    dispatched.resolve(undefined)
+    return ack.promise
+  })
+  return { dispatched: dispatched.promise, ack }
+}
+
+// Failure changes the related main reservation in canonical detail, not the related title.
+test('keeps the proved main reservation over an unsettled sibling preference put', () =>
+  fixture(async (mounted) => {
+    const { operations, caller, records, setLive } = mounted
+    const independent = {
+      ...caller.agent,
+      session: { ...caller.agent.session, id: linkedId as Agent['session']['id'] },
+    }
+    const { write } = learnerTools(mounted, independent)
+    seedSavedCourse(records, otherId, 'Confirmed main course', 'ja')
+    const linking = holdAuthorityAcknowledgement(mounted)
+    await operations.link({ kind: 'link-conversation', role: 'additional', courseId }, caller)
+    const read = () => operations.course({ view: 'course', courseId }, caller)
+    const assigned = operations.link(
+      { kind: 'link-conversation', role: 'main', courseId: otherId },
+      caller,
+    )
+    await linking.dispatched
+    try {
+      await expect(read()).rejects.toMatchObject(code('dsh-learn/storage-unavailable'))
+      setLive(independent)
+      await expect(
+        operations.course({ view: 'course', courseId }, { ...caller, agent: independent }),
+      ).resolves.toMatchObject({ needsOwnConversation: false })
+    } finally {
+      setLive(caller.agent)
+      linking.ack.resolve(undefined)
+      await assigned
+    }
+    await expect(read()).resolves.toMatchObject({
+      needsOwnConversation: true,
+      conversations: [{ otherCourseTitles: ['Confirmed main course'] }],
+    })
+    const saving = holdAuthorityAcknowledgement(mounted)
+    const result = write({ courseId: otherId, profile: { exampleContext: 'Geometry diagrams' } })
+    const outcome = Promise.resolve(result).catch((problem: unknown) => problem)
+    const sibling = { needsOwnConversation: true, conversations: [{ otherCourseTitles: [] }] }
+    await saving.dispatched
+    try {
+      await expect(read()).resolves.toMatchObject(sibling)
+    } finally {
+      saving.ack.reject(Object.assign(new Error('Lost authority ACK'), { code: 'unknown-state' }))
+      await outcome
+    }
+    expect(await outcome).toMatchObject(code('TOOL_OUTCOME_UNKNOWN'))
+    await expect(read()).resolves.toMatchObject(sibling)
+    await expect(
+      operations.course({ view: 'course', courseId: otherId }, caller),
+    ).rejects.toMatchObject(code('dsh-learn/storage-unavailable'))
+  }))
+
 // Failure changes the saved preference source, not draft readiness or its live defaults.
 test('reports acknowledged draft overrides but not inherited values or coincident titles', () =>
   fixture(async ({ ctx, operations, caller, records, writeDraft }) => {
