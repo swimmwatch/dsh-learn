@@ -1968,6 +1968,14 @@ async function checkRussianAppearanceWidth(
   await expect(course).toBeVisible()
 }
 
+async function setRussianAppearanceScheme(page: Page, scheme: 'light' | 'dark') {
+  await page.emulateMedia({ colorScheme: scheme })
+  // The installed presenter updates the body marker and applies the palette in the same turn.
+  await expect(page.locator('body[data-ds-dark-theme]'), `Installed ${scheme} scheme`).toHaveCount(
+    scheme === 'dark' ? 1 : 0,
+  )
+}
+
 /**
  * Run the existing appearance driver only after observing effective scheme paint for each skin.
  * @param panel - Actual Learn panel, on All Courses.
@@ -1980,7 +1988,7 @@ async function checkRussianAppearance(panel: Locator, info: TestInfo, theme: 'ba
   const backdrop = () => panel.evaluate((node) => getComputedStyle(node).backgroundColor)
   let lightBackdrop: string | undefined
   for (const scheme of ['light', 'dark'] as const) {
-    await page.emulateMedia({ colorScheme: scheme })
+    await setRussianAppearanceScheme(page, scheme)
     if (lightBackdrop === undefined) lightBackdrop = await backdrop()
     else
       await expect
@@ -2065,7 +2073,7 @@ async function checkRussianReading(page: Page, info: TestInfo) {
   const splitter = page.locator('div[data-side="rightbar"]:visible')
   await page.addScriptTag({ content: axe.source })
   await expect(page.locator('body[data-dsh-claude-style]')).toHaveCount(0)
-  await page.emulateMedia({ colorScheme: 'light' })
+  await setRussianAppearanceScheme(page, 'light')
   await page.setViewportSize({ width: 2300, height: 640 })
   try {
     expect(await resizePane(panel, splitter, 640)).toBe(640)
