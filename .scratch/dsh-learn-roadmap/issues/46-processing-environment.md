@@ -170,6 +170,117 @@ All six are variants of agent tools; the panel has none.
 
 Building and searching a base belong to [Build the course knowledge base and search it](47-course-knowledge-base.md), MinerU to [Read documents and scans on this computer](49-local-documents.md), faster-whisper with FFmpeg to [Read audio and video on this computer](53-local-recordings.md). Choosing a cloud processor and its consent belong to [Process materials in a cloud service on request](55-cloud-processing.md), the environment that runs code to [Choose and install the optional execution build](31-execution-build-consent.md).
 
+## Preparation
+
+### Facts from the project
+
+- **Product and design.** [PRD §13](../../dsh-learn/prd.md#13-отложено-в-technical-design) (476–486)
+  points to the [technical design](../../dsh-learn/technical-design.md#12-обработка-учебных-материалов)
+  (451–489); the [December 24 decisions](../../../docs/business-logic/README.md#решения-от-2026-12-24)
+  (73–81) supersede earlier deferrals in [OCR-Q1–Q14](../../../docs/research/document-ingestion-design.md#ответы-первого-раунда)
+  (11–37). DSL-46 contributes to [PRD §11](../../dsh-learn/prd.md#11-ключевые-сценарии-приёмки-согласованной-части)
+  scenarios 1, 11 and 13 as a prerequisite for search and as the chat-only fallback; scenario 22
+  constrains private-source disclosure, not installation. Scenarios 23–30 concern the separate
+  code-practice environment. The [design package](../../design-remaining-2084/coding-agent-current/README.md#что-читать)
+  (7–13) and [screen index](../screens.md#requirements-with-an-interface-and-no-screen) (80–98)
+  assign no DSL-46 screen, component sheet or board. MENV-16 and the Task agree: existing DSH chat
+  and questions, no panel control. No boards to export, board components to defer, or SDK component
+  gaps for this Task. The later document and speech work (49 and 53) is not a deferred board part.
+- **First course, not first set-up.** [DIAG-36](../../../docs/business-logic/onboarding-and-diagnostic.md#диагностика-вне-нового-курса)
+  (221), the [creation order](../../../docs/contracts/creation-course.md) (35), and the shipped
+  [onboarding skill](../../../packages/learn/src/host/authoring/agent/course-onboarding.ts#L11-L29)
+  distinguish initial practice choice from the new processors read before materials. The offer
+  follows an eligible pair and `undecided`; an explicit decline is remembered, no answer is not a
+  decline, and incompatibility is explained once without blocking course creation. The installers
+  never receive model-selected versions or routes. The [processors read](../../../docs/contracts/creation-materials.md#learn_profile_readprocessors)
+  (20–49) is profile-wide, safe to repeat and exposes neither keys nor addresses. The record and
+  projections are in [materials entities](../../../docs/contracts/entities/materials.md#среда-обработки-материалов)
+  (960–1071, 1263–1319). `documents` and `speech` are `not-supplied`; the shipped pair can be `ready`
+  without them. The real search port, collections and automatic knowledge-base building belong to
+  DSL-47; cloud selections and consent management to DSL-55.
+- **Eligibility and pin source.** [DSL-90's canonical plan](../../../docs/contracts/local-search-installation-plan.md)
+  (3–65, 67–110) is the sole source: Qdrant `v1.21.0`, llama.cpp `b13683` and the official
+  Qwen3-Embedding-4B `Q4_K_M` weight at the recorded revision, with exact addresses and checksums or
+  digests. Native first; container or mixed only for an explicitly approved and eligible pair.
+  The current inventory confirms no complete eligible pair and no approved container or mixed
+  fallback. It records no native Qdrant for Windows ARM64 and no native `llama-server` for Intel
+  macOS; other candidates are not support claims. The [install contract](../../../docs/contracts/creation-materials.md#learn_environment_changeinstall-processing)
+  (2344–2360) explicitly supersedes this Task's old unknown-instruction wording at line 99 for the
+  search pair: unknown required facts mean no offer; unknown descriptive values can be named.
+- **Decision and recovery.** [Common changes](../../../docs/contracts/creation-materials.md#изменения-среды-обработки)
+  (2300–2333) and [DSH question](../../../docs/contracts/conventions.md#вопрос-dsh) (519–549) define
+  a learner button, separate native DSH permission and rechecks after both. No download before both
+  and the deciding write; own text or silence does not authorize anything. The install contract
+  retains `declined` as the learner's choice, not a component change. `confirmations` comes before
+  `processing_environment` with `pendingChange`; `applied` means started, not ready. One change per
+  profile, no panel event; checked parts are recorded singly and `pendingChange` clears last.
+  [Restore, update, removal and stop](../../../docs/contracts/creation-materials.md#learn_environment_changerestore-processing)
+  are specified in lines 2476–2488, 2592–2604, 2717–2729 and 2833–2859. Stop or restart preserves
+  completed checks and resumable partial downloads, rolls an unfinished update back to the old
+  version, and does not undo a removal already started. Update copies Qdrant points and vectors to
+  a new directory, checks count and a trial search before dropping the old copy; no re-embedding.
+  Removal affects only owned components and derived Qdrant data. For damaged Qdrant data, confirmed
+  restore checks in place first and sets aside the damaged store; rebuilding course bases is DSL-47.
+- **Trust boundary and proof.** [Closed process](../../../docs/contracts/creation-materials.md#закрытая-среда-процесса)
+  (3028–3048, 3224–3235), [model process](../../../docs/contracts/creation-materials.md#процесс-модели-поиска)
+  (3237–3260), [Qdrant](../../../docs/contracts/creation-materials.md#хранилище-базы-знаний)
+  (3401–3415, 3465–3474), and [integration rules](../../../docs/INTEGRATIONS.md#credentials-files-and-diagnostics)
+  (31–42) require empty-by-default environments, offline model, loopback and owner-only key files,
+  no inherited proxy/settings, and ownership checks before calls or cleanup. Public health endpoints
+  do not prove identity. The authenticated model check must return finite 2,560-value vectors;
+  Qdrant must write, find and delete a trial point, not touch user collections. The
+  [search trial](../../../docs/research/knowledge-base-search.md#speed-and-memory-of-the-model)
+  (63–108, 131–153) and [technical design](../../dsh-learn/technical-design.md#что-ещё-проверяется)
+  (470–474, 505–513) document one Linux x64 trial, not a support matrix, measured minimum or promise.
+- **Persistence boundary.** [Persistence](../../../docs/contracts/entities/persistence.md#storestaterecord)
+  (45–67, 198–208, 279–288), [native write scopes](../../../docs/ARCHITECTURE.md#native-write-scopes)
+  (178–182), [ADR 0001](../../../docs/adr/0001-course-storage-and-recovery.md#публикация-и-восстановление)
+  (5–9) and the [adaptation register](../../dsh-learn-roadmap-54/map.md#adaptation-register)
+  (47–71) keep native acknowledgement, the profile lock and the generation fence in common
+  storage. An unknown deciding-write result is neither success nor rollback; read after reopen
+  before retry. Unknown generation or ownership prevents cleanup or stamping. The
+  [parallel plan](../../../docs/agents/milestone-2-parallel-plan.md) (40–44) requires integrating
+  the preceding merge before allocating a generation.
+
+### Decided by Dot
+
+- Apply the existing MENV-04–07, MENV-16, MAT-57 and MAT-131 recommendations to this slice:
+  continue the course with ready text and word search when no eligible pair exists; distinguish
+  no answer, refusal and denied permission. Use the existing chat question, tool and approval
+  boundaries, with no panel control, extra prompts or event stream. MENV-09/KB-16 do not pull DSL-47
+  knowledge-base building into this Task.
+- Apply MENV-05/22–24 and MAT-148 within the DSL-90 boundary: check required platform, processor,
+  total memory and disk facts before offering both parts, allow for the OS reporting less on a
+  nominal 16 GB computer, and treat temporarily low free memory separately at start. The 16 GB
+  target is a policy proposal, not a benchmark result. Confirm exact requirements from release
+  metadata or source, not build names; leave version-specific resource limits and evidence to
+  the specification and verification. Do not select GPU, emulation, another model, cloud or an
+  unapproved image if the facts do not close a pair. This avoids downloads on a machine that
+  cannot use the pair and does not mistake a plan, permission or consent for readiness.
+- Apply MENV-10–12/14/21 and MAT-145: reuse the profile change and recovery sequence, disclose
+  native residual filesystem access before consent, and keep settings and keys private. Repair
+  only after consent for real changes; recovery of a simply unavailable service may recheck it
+  without repair. Keep old data until an update checks out; resume only a confirmed removal of
+  owned data. These are existing safeguards, not new permissions or cleanup policy.
+- Keep the required real adapter and chat checks distinct from controlled tests. Use substitutes
+  for routing, failure, interruption and installer branches, not as evidence of actual runtime
+  readiness. Time eight 700-character texts as part of the one ordinary model adapter run, not
+  as a vendor benchmark. Real installation and the positive chat scenario require a documented
+  eligible pair and an authorized compatible disposable environment off the Worker; neither
+  has been established here. Preserve these gates and report them as blocked if still unavailable
+  at verification; do not make a one-part install, skip the checks or infer platform support.
+
+### Owner answers
+
+- 2026-12-28 — Use the exact merged DSL-90 pins and route contract with no unapproved fallback. No
+  real installation on the Worker. Permanent stand (43181) migration is deferred to acceptance.
+- 2026-12-28 — DSL-48 owns `gap_decisions`, the next shared inventory/recovery generation and the
+  overlapping files. DSL-46 may prepare disjoint work; defer shared `native-domain.ts`,
+  `generation-history.ts`, inventory and recovery integration edits until DSL-48 merges. Select the
+  next generation only on fresh `main`; never rewrite a published generation or commit.
+- No further owner product decision is needed for preparation. The unresolved facts concern
+  eligibility and where the required real checks can run, not permission to change the policy.
+
 ## Comments
 
 - 2026-12-28 — Claimed DSL-46 on `task-dsh-learn-roadmap-46` from approved `main`
@@ -193,3 +304,7 @@ Building and searching a base belong to [Build the course knowledge base and sea
   implementer `openai-codex/gpt-6.2-sol` high; reviewer `openai-codex/gpt-6.2-sol` xhigh;
   researcher `openai-codex/gpt-6.1-terra` medium; simple `openai-codex/gpt-6-luna` low.
   The owner confirmed `openai-codex/gpt-6.2-sol` high for the next Session.
+- 2026-12-28 — Preparation only. Dot confirmed Claim `openai-codex/gpt-6.2-sol` high (ordinary)
+  and Preparation `openai-codex/gpt-6.2-sol` xhigh (complex). Researcher requested:
+  `openai-codex/gpt-6.1-terra` medium ×1; no implementer, reviewer or simple-role delegation.
+  No installation, stand run, storage changes or implementation.
