@@ -149,12 +149,18 @@ importers:
       '@mozilla/readability':
         specifier: 0.6.0
         version: 0.6.0
+      fflate:
+        specifier: 0.8.3
+        version: 0.8.3
       fs-native-extensions:
         specifier: 1.6.0
         version: 1.6.0
       linkedom:
         specifier: 0.18.12
         version: 0.18.12
+      saxes:
+        specifier: 6.0.0
+        version: 6.0.0
       unpdf:
         specifier: 3.1.0
         version: 3.1.0
@@ -1681,6 +1687,9 @@ packages:
     peerDependenciesMeta:
       picomatch:
         optional: true
+
+  fflate@0.8.3:
+    resolution: {integrity: sha512-tbZNuJrLwGUp3zshBtdy4W+ORxZuIh8a5ilyIEQDC5rY1f3U20JMry0Ll3WBzU58EZKsEuJFXhb5gwv8CsPvgA==}
 
   file-entry-cache@11.1.7:
     resolution: {integrity: sha512-aSZGs82wJcgA4Glc/SYnd93U8Odp/p2NhksStVjstLTS4aqKShQ2MKP13iE+yVibPCAhr/kePUSceis7dcSs3A==}
@@ -4198,6 +4207,8 @@ snapshots:
   fdir@6.5.0(picomatch@4.0.7):
     optionalDependencies:
       picomatch: 4.0.7
+
+  fflate@0.8.3: {}
 
   file-entry-cache@11.1.7:
     dependencies:
