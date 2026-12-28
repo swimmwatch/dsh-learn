@@ -3,7 +3,7 @@ import { writeFileSync } from 'node:fs'
 
 import { expect, type Locator } from '@playwright/test'
 
-import { tabTo } from './library-appearance.ts'
+import { resizePane, tabTo, transitionFrame } from './library-appearance.ts'
 import type { DesignCell, DesignContext } from './russian-design-batch.ts'
 import { armRussianDesignRead, responseField } from './russian-reading-route.ts'
 
@@ -92,6 +92,14 @@ const families = [
 ] as const
 
 type Family = (typeof families)[number]
+
+/**
+ * @param id - An indexed exact board ID, independent of its broader family label.
+ * @returns Whether this capture branch owns the board.
+ */
+export function isAboutProgramDesign(id: string) {
+  return families.some(({ ids }) => ids.some((candidate) => candidate === id))
+}
 
 function exactPythonAddress(input: unknown) {
   if (typeof input !== 'object' || input === null || Array.isArray(input)) return false
@@ -465,6 +473,120 @@ async function openNativeState(ctx: DesignContext, open: Locator, operation: Fam
 }
 
 /**
+ * Measure the actual native scrollbar in the existing overflowing Program pane; a launch option
+ * alone is not evidence that the browser allocated layout width for the scrollbar.
+ * @param ctx - The visible native Program after all requested state frames.
+ */
+async function observeProgramScrollbar(ctx: DesignContext) {
+  const { page, panel, info } = ctx
+  await page.setViewportSize({ width: 2300, height: 640 })
+  const splitter = page.locator('div[data-side="rightbar"]:visible')
+  expect(await resizePane(panel, splitter, 640)).toBe(640)
+  await page.mouse.move(0, 0)
+  await panel.evaluate((node) => {
+    node.scrollTop = 0
+  })
+  const extent = await panel.evaluate((node) => ({
+    viewport: node.clientHeight,
+    content: node.scrollHeight,
+  }))
+  const before = await transitionFrame(panel, info, 'design-native-scrollbar-before', true)
+  await panel.evaluate((node) => {
+    node.scrollTop = 100
+  })
+  const after = await transitionFrame(panel, info, 'design-native-scrollbar-scrolled', true)
+  const horizontal = (frame: typeof before) =>
+    [frame.header, frame.rail, frame.content].map((region) => region && [region.x, region.width])
+  const geometryObserved = horizontal(before).every((region) => region !== null)
+  const fixedHorizontalEdges =
+    JSON.stringify(horizontal(before)) === JSON.stringify(horizontal(after))
+  const classicObserved =
+    extent.content > extent.viewport &&
+    before.nativeScrollbarGutter > 0 &&
+    before.paneGutter > 0 &&
+    after.scroll > 0
+  writeFileSync(
+    info.outputPath('design-native-scrollbar.json'),
+    JSON.stringify(
+      {
+        extent,
+        before,
+        after,
+        classicObserved,
+        geometryObserved,
+        fixedHorizontalEdges,
+      },
+      null,
+      2,
+    ),
+    { mode: 0o600, flag: 'wx' },
+  )
+  if (classicObserved) {
+    expect(geometryObserved).toBe(true)
+    expect(fixedHorizontalEdges).toBe(true)
+  }
+  await panel.evaluate((node) => {
+    node.scrollTop = 0
+  })
+}
+
+/**
+ * Check whether this exact native fixture offers the read-only recovery entry. Never invent a
+ * source or inject a refusal just to make the reread action appear.
+ * @param ctx - The unchanged native Python Program.
+ */
+async function observeSameStepTrigger(ctx: DesignContext) {
+  const { panel, info } = ctx
+  const firstLesson = panel.getByRole('button', {
+    name: '2.1 Введение в асинхронность',
+    exact: true,
+  })
+  await firstLesson.click(timeout)
+  await expect(
+    panel.locator('.dsh-learn-step-blocks').getByRole('heading', {
+      name: 'Зачем нужна асинхронность',
+      exact: true,
+    }),
+  ).toBeVisible(timeout)
+  const sourceRows = await panel.locator('.dsh-learn-step-sources > li:visible').count()
+  const recoveryButtons = await panel
+    .getByRole('button', { name: /^(Перечитать этот шаг|Reread this step)$/u })
+    .count()
+  writeFileSync(
+    info.outputPath('design-native-same-step-trigger.json'),
+    JSON.stringify(
+      {
+        confirmedLesson: '2.1',
+        confirmedMaterialVisible: true,
+        sourceRows,
+        recoveryButtons,
+        rereadProven: false,
+        reason:
+          sourceRows === 0
+            ? 'The native fixture has no source entry.'
+            : 'No genuine recovery-triggering source refusal was observed.',
+      },
+      null,
+      2,
+    ),
+    { mode: 0o600, flag: 'wx' },
+  )
+}
+
+/**
+ * @param ctx - The visible page after the requested neutral frames.
+ * @param family - Its exact captured state.
+ * @param narrowError - Whether the About 300 error frame was requested.
+ */
+async function observeRequestedFollowup(ctx: DesignContext, family: Family, narrowError: boolean) {
+  if (narrowError && ctx.fullHeight) await captureAboutRetry(ctx)
+  if (family.state !== 'syllabus-ready') return
+  if (process.env.DSH_LEARN_DESIGN_NATIVE_SCROLLBARS !== '1') return
+  await observeProgramScrollbar(ctx)
+  await observeSameStepTrigger(ctx)
+}
+
+/**
  * One scoped native read serves the four widths; resizing never needs another fixture response.
  * Unroute before the next family, and do not continue if cleanup itself failed.
  * @param ctx - Shared visual evidence operations for the disposable page.
@@ -504,7 +626,7 @@ async function captureFamily(ctx: DesignContext, family: Family, cells: readonly
     read?.release()
     await read?.close()
   }
-  if (narrowError && ctx.fullHeight) await captureAboutRetry(ctx)
+  await observeRequestedFollowup(ctx, family, narrowError)
 }
 
 /**

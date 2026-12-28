@@ -41,8 +41,8 @@ import {
   transitionFrame,
 } from './library-appearance.ts'
 import { confirmSampleChange } from './library-fixture-change.ts'
-import { captureAboutProgramDesign } from './russian-design-about-program.ts'
-import { designCapture } from './russian-design-batch.ts'
+import { captureAboutProgramDesign, isAboutProgramDesign } from './russian-design-about-program.ts'
+import { designCapture, type DesignCell } from './russian-design-batch.ts'
 import { captureLibraryPendingDesign } from './russian-design-library-pending.ts'
 import { captureReadingDesign } from './russian-design-reading.ts'
 import { captureReadyDesign } from './russian-design-ready.ts'
@@ -1553,6 +1553,41 @@ async function observeOrdinaryRussianProgram(program: Locator, open: () => Promi
 }
 
 /**
+ * @param button - Native About action opening the selected Russian Program.
+ * @param open - Native action and actual ready-lesson observation.
+ * @param info - Private timing receipt for the focused Program capture.
+ */
+async function recordDesignProgramTiming(
+  button: Locator,
+  open: () => Promise<void>,
+  info: TestInfo,
+) {
+  const timing = await observeOrdinaryRussianProgram(button, async () => {
+    const reply = await observeDuring(button.page(), 'getProgram', open, (request) => {
+      const address = unaryAddress(request, 'getProgram')
+      return responseField(address?.input, 'courseId') === russianCourseId
+    })
+    expect(responseField(reply, 'courseId')).toBe(russianCourseId)
+  })
+  const observedBrief = timing.elapsedMs !== null && timing.elapsedMs < 170
+  writeFileSync(
+    info.outputPath('design-ordinary-program-timing.json'),
+    JSON.stringify(
+      {
+        ...timing,
+        nativeExactCourseReply: true,
+        observedBrief,
+        minimumDelayMs: 180,
+      },
+      null,
+      2,
+    ),
+    { mode: 0o600, flag: 'wx' },
+  )
+  if (observedBrief) expect(timing.skeletonInsertions).toBe(0)
+}
+
+/**
  * The ordinary native library-to-lesson chain also exercises scrolled Back with keyboard focus.
  * @param panel - The fixture's visible All Courses page on its first page.
  * @param info - Private transition frames and geometry.
@@ -2328,12 +2363,14 @@ if (process.env.DSH_LEARN_STEP6_CONTINUE_READING === RUSSIAN_DESIGN_BATCH) {
     { name: 'pending library', groups: ['LIB-LOAD'], run: captureLibraryPendingDesign },
     {
       name: 'About and pending program',
-      groups: ['LIB-ABOUT', 'NAV-LOAD'],
+      groups: ['LIB-ABOUT', 'NAV-LOAD', 'NAV-PROGRAM'],
+      accepts: (cell: DesignCell) => cell.group !== 'NAV-PROGRAM' || isAboutProgramDesign(cell.id),
       run: captureAboutProgramDesign,
     },
     {
       name: 'outline and material',
       groups: ['NAV-PROGRAM', 'TEXT-STEP'],
+      accepts: (cell: DesignCell) => cell.group !== 'NAV-PROGRAM' || !isAboutProgramDesign(cell.id),
       run: captureReadingDesign,
     },
   ]
@@ -2349,24 +2386,7 @@ if (process.env.DSH_LEARN_STEP6_CONTINUE_READING === RUSSIAN_DESIGN_BATCH) {
             panel,
             info,
             readRows: () => observeRussianLibrary(panel, info, false),
-            observeOrdinaryProgram: async (button, open) => {
-              const timing = await observeOrdinaryRussianProgram(button, open)
-              const observedBrief = timing.elapsedMs !== null && timing.elapsedMs < 170
-              writeFileSync(
-                info.outputPath('design-ordinary-program-timing.json'),
-                JSON.stringify(
-                  {
-                    ...timing,
-                    observedBrief,
-                    minimumDelayMs: 180,
-                  },
-                  null,
-                  2,
-                ),
-                { mode: 0o600, flag: 'wx' },
-              )
-              if (observedBrief) expect(timing.skeletonInsertions).toBe(0)
-            },
+            observeOrdinaryProgram: (button, open) => recordDesignProgramTiming(button, open, info),
             reopenLibrary: async () => {
               // The native reload dialog can cover the splitter and navigation without hiding
               // their DOM. Dismiss its own Close action, not an arbitrary panel control.
@@ -2377,6 +2397,7 @@ if (process.env.DSH_LEARN_STEP6_CONTINUE_READING === RUSSIAN_DESIGN_BATCH) {
             },
           },
           phase.groups,
+          phase.accepts,
         )
         test.skip(capture.ctx.cells.length === 0, 'Prior exact frames preserved for this family')
         let unfinished = 'The phase did not obtain the exact fixture state'

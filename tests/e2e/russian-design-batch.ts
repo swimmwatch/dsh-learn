@@ -82,11 +82,13 @@ async function extendPaneViewport(panel: Locator) {
  * exact-width crop can never be mistaken for a full, neutral design pair.
  * @param context - Authenticated owned pane and native Playwright evidence location.
  * @param groups - Exact archived board families assigned to this isolated capture phase.
+ * @param accepts - Optional discriminator when two owners share a board-family label.
  * @returns Scoped capture driver and final row receipt writer.
  */
 export function designCapture(
   context: Omit<DesignContext, 'cells' | 'capture' | 'block' | 'fullHeight'>,
   groups: readonly string[],
+  accepts: (cell: DesignCell) => boolean = () => true,
 ) {
   const { page, panel, info } = context
   const splitter = page.locator('div[data-side="rightbar"]:visible')
@@ -101,7 +103,11 @@ export function designCapture(
     throw new Error('The design capture selection contains an unindexed board')
   const selection = fullHeight ? requested : normalIds
   const cells = originals.filter(
-    (cell) => groups.includes(cell.group) && selection.has(cell.id) && !preserved.has(cell.id),
+    (cell) =>
+      groups.includes(cell.group) &&
+      selection.has(cell.id) &&
+      !preserved.has(cell.id) &&
+      accepts(cell),
   )
   const receipts = new Map<string, unknown>()
   const file = (id: string) => `design-${id}`
