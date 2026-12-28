@@ -52,3 +52,61 @@ one distinct strip with the familiar return action, without changing where those
 - [ ] Pointer hover/press and keyboard focus are distinguishable, at least 3:1 where meaningful, without moving neighbours; the scoped design does not add a pointer-only keyboard ring.
 - [ ] Selecting a marker uses the same exact target and cannot write progress. «Моё обучение» uses the program's existing left-arrow shape and return route, with no new step arrow.
 - [ ] Pending/error of a new step retains the intended strip and metrics outside the material region; the existing ready and Retry contracts remain intact.
+
+## Comments
+
+- 2026-12-28 — Ticket 01 self-check. Source candidate `1553bb0edf12afd466ef736f511b410a89b6cd8f`;
+  merged local integration base `96432bb0d7b86838ca7b866c9ad07633ed3dbbe6` (already up to date).
+  The coordinator allowed the two lesson-only locale keys in `lesson-copy.ts` in addition to the planned
+  files. Both layouts use the same compact localized totals; there is no duplicate copy for assistive
+  technology. The wider board spells out the same totals. No change to outline, image, mount, shared
+  palette, route/read lifecycle, or common test harness. Status is for the coordinator.
+
+### Rule-to-test table
+
+| Rule | Owner | Evidence and limits |
+| --- | --- | --- |
+| D1, D6, PRD §8.1: tonal full-width strip distinct from the material | [Strip surface](../../../packages/learn/src/client/reading/lesson-styles.ts#L9-L20) uses the existing theme strip role. | [Installed appearance](../../../tests/e2e/text-step-appearance.ts#L83-L122) compares strip and pane bounds. Distinct tone in each actual theme needs the product witness. |
+| D1, NAV-27, NAV-45: 300/480/640 menu at left and Return at right precede one marker row; at 1440 markers stay beside the menu with either outline state | [Strip DOM](../../../packages/learn/src/client/reading/lesson-frame.tsx#L212-L246) and [pane-width grid](../../../packages/learn/src/client/reading/lesson-styles.ts#L87-L95). | [Mounted Return](../../../tests/client/lesson-frame.test.tsx#L195-L208) checks control order and the actual library destination. [Installed appearance](../../../tests/e2e/text-step-appearance.ts#L190-L210) checks row geometry with the wide outline closed and open; not run here. |
+| D1: six markers fit at 300 without a six-step limit | [Wrapping marker row](../../../packages/learn/src/client/reading/lesson-styles.ts#L20-L30); [published steps](../../../packages/learn/src/client/reading/lesson-frame.tsx#L78-L106) are not truncated. | Smaller installed sample is not evidence of six-marker fit. Measure all six in the [Russian capture](../../../tests/e2e/russian-design-reading.ts#L195-L219). |
+| D1, NAV-18, PRD §8.1: lesson name, then «Шаги» and «Баллы» on a shared narrow row; retain actual confirmed counts | [Summary hierarchy](../../../packages/learn/src/client/reading/lesson-styles.ts#L74-L95), [confirmed lesson projection](../../../packages/learn/src/client/reading/lesson-frame.tsx#L193-L199), [compact locale keys](../../../packages/learn/src/client/reading/lesson-copy.ts#L74-L85). | [Mounted marker case](../../../tests/client/lesson-frame.test.tsx#L164-L192) checks exact EN/RU totals from nonzero values; installed appearance checks rows, not their content origin. |
+| D1, NAV-14–NAV-16: only step markers (no arrows or breadcrumb), one current step, kind/ordinal/count/state in the accessible name, visible current triangle | [Marker semantics](../../../packages/learn/src/client/reading/lesson-frame.tsx#L78-L106), [triangle](../../../packages/learn/src/client/reading/lesson-styles.ts#L31-L41). | Mounted marker case asserts the exact button inventory, literals, focus and `aria-current` after two selections. Installed appearance checks the triangular border; the existing contrast check samples that real ink against the marker. Live visual witness still due. |
+| D6, C-11: enabled peers, distinguishable hover/press and keyboard focus, no movement or pointer keyboard ring | [Peer paint and response](../../../packages/learn/src/client/reading/lesson-styles.ts#L21-L65); existing focus-visible rule stays in its shared owner. | [Installed marker response](../../../tests/e2e/text-step-appearance.ts#L124-L158) checks distinct paint, bounds, focus modality and the existing 3:1 contrast sampler for current icon/focus. Peer icon contrast and all visible states in the Russian fixture remain for the installed comparison. |
+| D1, PRD §8.1, NAV-45: named menu, unchanged «Моё обучение» route and same left-arrow shape as the program | [Lesson action](../../../packages/learn/src/client/reading/lesson-frame.tsx#L212-L243) mirrors the [program arrow](../../../packages/learn/src/client/reading/program-page.tsx#L223-L241). | Mounted Return and existing mounted outline cases cover the actions and menu accessible name. Compare shape and placement in the installed panes; no standalone program changes. |
+| D1/D3, NAV-17, exact-target read: select the published address once, no study write or last-place effect from the strip itself; stale result cannot take over | [Marker dispatch](../../../packages/learn/src/client/reading/lesson-frame.tsx#L82-L103) still passes only `step.stepId` to the existing owner. | [Mounted exact-target case](../../../tests/client/step-window.test.tsx#L562-L622) asserts literal addresses, one read per selection and obsolete read cancellation. The mounted marker case adds no remote call with the read port absent; the diff adds no study action or write path. |
+| D3, NAV-46, PRD §8.1: new target retains its strip/summary; short read has no flash, long read one indicator, failure is local and Retry reads the same target | [Strip and summary outside material](../../../packages/learn/src/client/reading/lesson-frame.tsx#L212-L259); shared failure handling untouched. | [Mounted failed selection and retry](../../../tests/client/step-window.test.tsx#L625-L725) checks that the prior material is gone, the intended marker and material region persist, the delayed skeleton and read addresses are exact, and ready removes the error. Visual stability through real delay/error needs the Russian capture. |
+| D3, NAV-27/28: outline-only failure keeps material and results, Retry stays local; resize preserves meaningful selection/focus; same-step edition stays until explicit switch | [Frame boundary](../../../packages/learn/src/client/reading/lesson-frame.tsx#L247-L274) unchanged apart from line offsets. | [Mounted resize/outline recovery](../../../tests/client/lesson-frame.test.tsx#L262-L366), [local outline Retry](../../../tests/client/step-window.test.tsx#L488-L518) and [edition offer](../../../tests/client/step-window.test.tsx#L153-L190) passed. No change to the read owner's refusal, persistence, route, or other RPC contracts. |
+
+### Evidence and receipts
+
+Opened all fifteen exact `TEXT-STEP` ready/pending/target-error originals, the wide outline-only error,
+and C-11 from the [map](../map.md#text-step-originals) before implementation. Compared the retained
+DSL-79 baseline panels for 300 ready, 480 pending, 640 error and 1440 beside ready/pending and hidden
+error: baseline markers shared the controls' row and wrapped at 300, carried an underline and grey peer
+styling, and the verbose metrics wrapped; Return used a chevron. Wide hidden moved markers to the left.
+The candidate triangle is at the lower edge **inside** the marker, not the board cutout below it;
+the coordinator accepted this rendition for product comparison. No new product pair was captured.
+
+Receipts are in the ticket worktree `ticket-dsh-learn-roadmap-82-01`, under the ignored
+`.local/task-runs/dsh-learn-roadmap-82/ticket-01/`; each prefix has separate `.stdout`, `.stderr`, `.exit`.
+Commands ran from that worktree with the worker's pnpm/DSH binaries on `PATH`.
+
+| Receipt prefix | Exact command and scope | Actual exit |
+| --- | --- | --- |
+| `install` | `pnpm install --frozen-lockfile` at the integration base | 0 |
+| `return-red` | `pnpm exec vitest run --project client tests/client/lesson-frame.test.tsx -t 'narrow lesson strip offers'` before building generated imports | 1: unresolved `dsh-learn/remote`; retained separately |
+| `build-prerequisite` | `pnpm run build` at the integration base to generate mounted-test inputs, no installation | 0 |
+| `return-red-built`, `return-green` | Same narrow Return command, test-only base diff then strip change | 1: Return followed the markers; 0 after fix |
+| `metrics-red`, `metrics-green` | `pnpm exec vitest run --project client tests/client/lesson-frame.test.tsx -t 'lesson results and SVG markers'` after Return slice | 1: `Steps: 1/3` absent; 0 after fix |
+| `mounted-first`, `mounted-final` | `pnpm exec vitest run --project client tests/client/lesson-frame.test.tsx tests/client/step-window.test.tsx`; first working diff and then source candidate above | 0, 0; 32 tests passed in both |
+| `lint-first`, `lint-final`, `format-final` | `pnpm exec eslint --max-warnings 0` and `pnpm exec prettier --check`, each scoped to `packages/learn/src/client/reading/lesson-copy.ts`, `packages/learn/src/client/reading/lesson-frame.tsx`, `packages/learn/src/client/reading/lesson-styles.ts`, `tests/client/lesson-frame.test.tsx`, `tests/e2e/text-step-appearance.ts` | 0, 0, 0 |
+| `format-first` | `pnpm exec prettier --check packages/learn/src/client/reading/lesson-{copy,frame,styles}.t{s,sx} tests/client/lesson-frame.test.tsx tests/e2e/text-step-appearance.ts --ignore-unknown --no-error-on-unmatched-pattern` on the first working diff | 0 |
+| `tsconfig`, `tsconfig.client`, `tsconfig-final`, `tsconfig.client-final` | `pnpm exec tsc -p tsconfig.json` and `pnpm exec tsc -p tsconfig.client.json` on working diff then source candidate, no aggregate | 0 each |
+| `code-diff`, `code-commit-lint`, `merge` | `git diff --check`; source commit message via `pnpm run lint:commit`; `git merge --no-edit task-dsh-learn-roadmap-82` | 0 each |
+
+The coordinator still needs exact installed Russian ready/pending/target-error board pairs at
+300/480/640/1440, with beside/hidden wide and the retained wide outline-only error; verify all six
+markers in one row on narrow widths, strip/metrics geometry during exact-target delay, refusal and
+Retry, pointer hover/press and keyboard focus separately, and contrast in supported themes. No stand,
+Playwright, new image pair, aggregate, or hosted gate was run in this ticket. The separate
+[12-board current-structure and raster debt](../map.md#current-design-evidence-gate) is unchanged.
