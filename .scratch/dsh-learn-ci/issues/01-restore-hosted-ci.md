@@ -2,7 +2,7 @@
 
 **Issue:** [#170](https://github.com/swimmwatch/dsh-learn/issues/170)
 
-**Status:** claimed
+**Status:** resolved
 
 **Route:** [Small Task](../../../WORKFLOW.md#route-small-task)
 
@@ -37,3 +37,4 @@
 | Windows: archived runtime could not resolve `zod` | `tests/tooling/package.test.ts` now links the installed packages declared by the archive directly into its isolated consumer fixture, rather than routing pnpm's dependency links through a `node_modules` junction. The packed runtime and type imports remain real. | The existing archive case passed on Linux with the corrected fixture, exit 0. Windows behavior still needs hosted evidence. |
 
 - 2026-12-28 — Compared incoming work on the remote refs of DSL-46, DSL-48, DSL-81 and DSL-82 without touching their worktrees. DSL-48 shares two deletion test files and the archive test file, but the edits are in separate hunks. All five Task slots are occupied; no new Task was started.
+- 2026-12-28 — One independent correction review by `openai-codex/gpt-6.2-sol` (`xhigh`) covered `0780cf9` and `ff44320`; no findings. Focused checks covered the 12 target branches and the affected fixtures. Only the exact hosted run can confirm Windows and macOS. No package contents, production code, CI definitions or product behavior changed; no product check or stand update applies.
