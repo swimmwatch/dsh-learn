@@ -331,19 +331,31 @@ test('Next describes skips from the published navigation and returns to the prog
 })
 
 // Failure changes which owner outcome the initiating copy uses for focus and action eligibility.
-test.each([true, false])(
-  'Next focuses only a confirmed destination (agreed: %s)',
-  async (agreed) => {
+test.each([
+  { agreed: true, focusLeft: false },
+  { agreed: false, focusLeft: false },
+  { agreed: true, focusLeft: true },
+])(
+  'Next respects the confirmed route and later focus (agreed: $agreed, left: $focusLeft)',
+  async ({ agreed, focusLeft }) => {
     const checked = Promise.withResolvers<ProgramReply>()
     let reading: ReturnType<ProgramRead> = success(program)
     const { mounted, Copy, panel, notify, answer } = await openLesson(() => reading)
-    const peer = within(render(<Copy visible />).container)
+    const peer = within(
+      render(
+        <>
+          <button type="button">Chat</button>
+          <Copy visible />
+        </>,
+      ).container,
+    )
+    const chat = peer.getByRole('button', { name: 'Chat' })
     await answer(success(firstView))
     reading = checked.promise
     await notify('course', 1)
     const next = peer.getByRole('button', { name: 'Next step' })
     next.focus()
-    fireEvent.click(next)
+    fireEvent.click(next, { detail: 0 })
     expect(document.activeElement).toBe(next)
     await answer(
       success({
@@ -353,6 +365,7 @@ test.each([true, false])(
       }),
     )
 
+    if (focusLeft) chat.focus()
     await act(async () => {
       checked.resolve(
         success({
@@ -369,7 +382,7 @@ test.each([true, false])(
     if (agreed) {
       const heading = peer.getByRole('heading', { name: 'Course program' })
       expect(panel.getByRole('heading', { name: 'Course program' })).not.toBe(heading)
-      expect(document.activeElement).toBe(heading)
+      expect(document.activeElement).toBe(focusLeft ? chat : heading)
     } else {
       expect(peer.getByRole('alert').textContent).toBe(
         'That lesson or step is no longer available.',
@@ -443,17 +456,44 @@ test('diagnostic refusal uses the course explanation and has no retry or step ac
   expect(panel.getByRole('button', { name: 'Back to program' })).toBeDefined()
 })
 
-// Failure changes the step refusal message and actions, not the Host's preparation gate.
-test('explains how to prepare an unprepared module without offering retry', async () => {
-  const { mounted, panel, answer } = await openLesson()
+// Failure changes the step refusal or panel.tsx's fallback for a withdrawn program row.
+test('Back from a preparation refusal focuses the program heading if the origin disappears', async () => {
+  let published = program
+  const { mounted, panel, notify, answer } = await openProgram(() => success(published))
+  const origin = await panel.findByRole('button', { name: '1.1 Concurrency lesson' })
+  const pane = panel.getByRole('region', { name: 'Courses' })
+  pane.scrollTop = 137
+  fireEvent.scroll(pane)
+  fireEvent.click(origin)
   await answer({ ok: false, error: { code: 'dsh-learn/module-not-prepared' } })
   expect(panel.getByRole('heading', { name: 'Module not prepared' })).toBeDefined()
   expect(panel.getByText('Start preparing lessons in the DSH chat.')).toBeDefined()
   expect(panel.queryByRole('button', { name: 'Retry loading' })).toBeNull()
   expect(panel.queryByRole('button', { name: 'Next step' })).toBeNull()
-  fireEvent.click(panel.getByRole('button', { name: 'Back to program' }))
-  expect(panel.getByRole('heading', { name: 'Course program' })).toBeDefined()
-  expect(mounted.stepRequests).toHaveLength(1)
+
+  published = {
+    ...program,
+    changeNumber: 2,
+    modules: program.modules.map((module) => ({
+      ...module,
+      readiness: 'not-prepared',
+      caption: 'not-prepared',
+      score: 0,
+      lessons: [],
+    })),
+  }
+  await notify('course', 1)
+  await answer({ ok: false, error: { code: 'dsh-learn/module-not-prepared' } })
+  expect(panel.getByText('That lesson or step is no longer available.')).toBeDefined()
+  pane.scrollTop = 245
+  fireEvent.scroll(pane)
+  const back = panel.getByRole('button', { name: 'Back to program' })
+  back.focus()
+  fireEvent.click(back, { detail: 0 })
+  expect(panel.queryByRole('button', { name: '1.1 Concurrency lesson' })).toBeNull()
+  expect(document.activeElement).toBe(panel.getByRole('heading', { name: 'Course program' }))
+  expect(pane.scrollTop).toBe(0)
+  expect(mounted.stepRequests).toHaveLength(2)
 })
 
 // Failure changes how the panel presents a retained read after removal.
