@@ -4,6 +4,12 @@ import type { CheckLaunch, DockerReportDriver } from './docker-engine.ts'
 const busy = () => ({ outcome: { kind: 'busy' } as const, failures: [] })
 const notActive = () => Promise.reject(new Error('No active check'))
 const IDLE: CheckLaunch = { create: notActive, start: notActive }
+/**
+ * Serialize attachment ownership and cleanup: a settled promise alone does not prove inactivity.
+ * @param driver Creation, attachment and exact-object reconciliation ports.
+ * @param installationId Ownership identity for the runner's only check slot.
+ * @returns Check operations and an inactivity fence that prevents new admission during cleanup.
+ */
 export const checkRunner = (driver: DockerReportDriver, installationId: string) => {
   let active = IDLE
   let pending: ReturnType<ContainerRunner['run']> | undefined

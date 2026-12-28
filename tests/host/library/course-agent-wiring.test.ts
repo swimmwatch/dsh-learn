@@ -56,6 +56,12 @@ const at = '2026-01-02T03:04:05.000Z'
 const signal = new AbortController().signal
 const code = (code: string) => ({ code })
 
+/**
+ * Start with readable draft authority and no published or deleting state so the fixture can vary
+ * pending decisions without making the seeded course itself unreadable.
+ * @param id - Address used by both the owning envelope and the course data.
+ * @returns The unmodified draft against which wiring effects can be distinguished.
+ */
 function course(id: string) {
   return {
     v: 1,
@@ -82,6 +88,7 @@ function course(id: string) {
   }
 }
 
+// eslint-disable-next-line jsdoc-length/require-jsdoc -- One literal reply envelope with caller and source event identities supplied by the test.
 function replyFor(
   rootCallId: Caller['rootCallId'],
   source: Event['seq'],
@@ -119,6 +126,11 @@ async function fixture(
   }
 }
 
+/**
+ * Mount the real Host composition while controlling native events and storage separately.
+ * A tool reply, a deciding write and cleanup can therefore fail or settle independently.
+ * @returns The mounted operations and independently controllable reply and store evidence.
+ */
 async function mountFixture() {
   const { Context: NativeContext } = (await import(pathToFileURL(cordis).href)) as {
     Context: new () => Context
@@ -180,6 +192,15 @@ async function mountFixture() {
     | 'missing-model-step'
     | 'ambiguous-model-call'
     | 'substituted-model-reply'
+  /**
+   * Bind the model step before publishing its synthetic call. Vary missing, duplicate and
+   * replaced evidence independently of the tool invocation that follows.
+   * @param turn - Turn identity carried by the synthetic events.
+   * @param root - Root call whose model step and tool identity must correlate.
+   * @param raw - Wire argument text, which can deliberately be malformed.
+   * @param scenario - Which model or publication evidence to vary.
+   * @returns The published model reply used by later correlation assertions.
+   */
   function prepareModel(turn: number, root: RootExecution, raw: string, scenario?: Scenario) {
     assert(operations?.prepareReplyStep)
     if (scenario !== 'missing-model-step') {
@@ -219,6 +240,14 @@ async function mountFixture() {
     publish(modelMessage)
     return modelMessage
   }
+  /**
+   * Give a programmatic child its own execution identity while retaining the same root call.
+   * Settlement emits the child result before the root so tests can detect premature cleanup.
+   * @param ptc - Choose programmatic child execution rather than a direct tool call.
+   * @param turn - Turn whose model, tool and reply events should correlate.
+   * @param scenario - Which caller, approval or model evidence to vary.
+   * @returns Synthetic invocation and reply evidence with explicit settlement control.
+   */
   const start = async (ptc = true, turn = 1, scenario?: Scenario) => {
     const toolStep = modelStep()
     const root: RootExecution = {

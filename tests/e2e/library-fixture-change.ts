@@ -6,6 +6,10 @@ import type { TestInfo } from '@playwright/test'
 
 import { redactStandEvidence } from '../../scripts/stand/browser-safety.ts'
 
+/**
+ * Collect the result on close so failed commands still leave complete output for redaction.
+ * @returns Raw process receipts for redaction by the caller, including a failure to spawn.
+ */
 function changeSample() {
   return new Promise<{
     status: number | null

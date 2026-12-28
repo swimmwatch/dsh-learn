@@ -67,6 +67,15 @@ const kindIcons = {
   exercise: IconQuestionOutlineMedium,
 }
 
+/**
+ * Keep the step kind in the accessible name when a completed marker replaces the kind icon
+ * with a check mark, so completion never makes the type of material undiscoverable.
+ * @param props - The selected lesson's marker controls.
+ * @param props.t - Labels for step kind, position and status.
+ * @param props.target - The displayed lesson and step selection.
+ * @param props.onStep - Select the addressed step in this lesson.
+ * @returns Keyboard controls in the lesson's published step order.
+ */
 function LessonMarkers({ t, target, onStep }: Pick<LessonFrameProps, 't' | 'target' | 'onStep'>) {
   const { lesson, stepId } = target
   return (

@@ -37,6 +37,12 @@ const launcher = {
   launchArgs: ['--sample-run', state.sampleRun, '--', 'dsh', '--port', '43210'],
 }
 
+/**
+ * Record stop, port proof and cleanup separately so a test can detect successful reporting
+ * before ownership checks or cleanup, without using a real process or port.
+ * @param overrides - Individual observations or effects replaced by the case under test.
+ * @returns Fake effects and a single ordered receipt trace.
+ */
 function standFixture(overrides: Partial<StopEffects> = {}) {
   const receipts: string[] = []
   const effects: StopEffects = {

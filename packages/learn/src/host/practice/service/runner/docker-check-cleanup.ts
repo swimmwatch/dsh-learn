@@ -1,6 +1,12 @@
 import { observeDockerCheck, runDockerCheckCommand } from './docker-check-adapter.ts'
 import { fixedDeadlineFixture, observeDeadlineStop } from './docker-check-stop-evidence.ts'
 import { type ObjectInventory, type ObjectRef, ordinaryStop, stopDrain } from './owned-objects.ts'
+/**
+ * Keep an unproved identity or state distinct from absence so cleanup cannot retire a live check.
+ * @param installationId Only containers proved to belong to this runner may be changed.
+ * @param command Runs local inspection or lifecycle commands against exact object IDs.
+ * @returns Effects that recheck ownership and confirm inactivity or absence as appropriate.
+ */
 export const dockerCheckCleanup = (
   installationId: string,
   command = runDockerCheckCommand,

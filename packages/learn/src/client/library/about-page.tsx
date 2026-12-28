@@ -21,6 +21,7 @@ interface AboutPageProps {
   onProgram?: (() => void) | undefined
 }
 
+// eslint-disable-next-line jsdoc-length/require-jsdoc -- Projects typed failure copy and the supplied retry action; the caller owns the read.
 function AboutReadError({
   error,
   t,

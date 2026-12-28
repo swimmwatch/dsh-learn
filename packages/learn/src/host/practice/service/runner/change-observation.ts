@@ -14,6 +14,11 @@ const sameRuns = (left: Runs, right: Runs) =>
     )
   })
 
+/**
+ * Make a terminal receipt immutable to late progress, including work finishing after a stop.
+ * @param initial Starting or recovered receipt for this operation identity.
+ * @returns The receipt, waiters and cancellation control of one change.
+ */
 export const observeChange = (initial: RunnerChange) => {
   let current = initial
   const listeners = new Set<() => void>()

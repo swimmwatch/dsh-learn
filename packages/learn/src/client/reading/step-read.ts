@@ -20,7 +20,13 @@ export type StepReadState =
   | ({ readonly address: StepAddress } & Foreground &
       ({ readonly kind: 'loading' } | { readonly kind: 'failed'; readonly reason: StepFailure }))
 
-// Preserve the material edition in view while accepting compatible navigation facts.
+/**
+ * Compare against the newest accepted navigation, not just the material on screen, so a late
+ * reread cannot roll back an offer. Accept newer navigation without silently replacing material.
+ * @param shown - Displayed material and any newer navigation already accepted.
+ * @param view - Reply for the same step from the current reread.
+ * @returns The retained or refreshed state and any offer to replace its edition.
+ */
 function reconcileStep(shown: ReadyStep, view: StepView): ReadyStep {
   const previous = shown.view
   const { stepVersion, presentationRevision, next } = view

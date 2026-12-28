@@ -88,6 +88,12 @@ afterEach(async () => {
   for (const dispose of disposals.splice(0)) await dispose()
 })
 
+/**
+ * Enter a real lesson with its material read still pending. Tests can deliver a frame
+ * independently, then settle the latest material request without relying on timers.
+ * @param readProgram - Outline read seam, independent of the deferred material.
+ * @returns The panel with explicit frame and material reply controls.
+ */
 async function openLesson(readProgram: ProgramRead = () => success(program)) {
   const pending: PromiseWithResolvers<StepReply>[] = []
   const mounted = await mountPlugin(apply, {

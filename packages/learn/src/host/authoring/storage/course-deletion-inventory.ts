@@ -144,6 +144,14 @@ function namesFile(value: unknown, ids: ReadonlySet<string>): boolean {
   return Object.entries(value).some(([key, child]) => ids.has(key) || namesFile(child, ids))
 }
 
+/**
+ * A foreign row that cannot be interpreted cannot prove the absence of a file reference.
+ * @param store Source of raw entries outside the proven scope.
+ * @param ownedRows Table keys already proved to belong to the deletion candidate.
+ * @param files Captured placements, including their on-disk aliases.
+ * @param fileKeys Metadata addresses that may outlive their blobs.
+ * @returns Whether a reference exists or cannot safely be ruled out.
+ */
 function hasExternalReference(
   store: Reader,
   ownedRows: ReadonlyMap<NativeTable, ReadonlySet<string>>,
@@ -252,6 +260,17 @@ function matchesDamagedDecision({ key, basis }: DamagedDecision, current: Course
   })
 }
 
+/**
+ * Owned rows alone do not authorize cleanup. Capture file placement and reject references from
+ * outside the observed scope before returning evidence that later cleanup can compare.
+ * @param store - Opening used for both row inventory and reference checks.
+ * @param captureFiles - Capture of managed placements for the observed file rows.
+ * @param courseId - Course whose deletion scope is being proved.
+ * @param registry - Classified storage families used to determine row ownership.
+ * @param authority - Exact authority value to bind to the proof, when present.
+ * @param generation - Inventory generation the proof describes.
+ * @returns Frozen evidence, or a refusal when it cannot establish a closed scope.
+ */
 function takeScope(
   store: Reader,
   captureFiles: Files,

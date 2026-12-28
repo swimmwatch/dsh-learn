@@ -33,6 +33,11 @@ function agreesWithCourseAddress(table: AgentTable, key: string, courseId: strin
   )
 }
 
+/**
+ * Derive a stable owner even when the payload is opaque, but reject contradictory address evidence.
+ * @param table Selects the native address format and applicable record version.
+ * @returns The owner checks used before exposing or classifying stored data.
+ */
 function courseOwnership(
   table: typeof LINK_TABLE | typeof PROFILE_TABLE,
 ): Pick<RecordContract<unknown>, 'ownerFromKey' | 'verifyOwner'> {

@@ -5,6 +5,13 @@ import { observeChange } from './change-observation.ts'
 import { runnerChangeState } from './change-state.ts'
 import type { ChangeState } from './change-state-codec.ts'
 import { interrupted } from './pending-check-state.ts'
+/**
+ * Keep visible profiles at the last confirmed snapshot and keep uncertain check creation blocked
+ * until its persisted run identity can be reconciled.
+ * @param home Omitted only when the runner has no restart journal.
+ * @param installationId Identity used to reject another installation's saved state.
+ * @returns Restart state and serialized confirmation ports, or no journal when not configured.
+ */
 export const restoreRunnerState = async (home: string | undefined, installationId: string) => {
   if (home === undefined) return
   const file = runnerChangeState(home, installationId)

@@ -87,6 +87,13 @@ function standLaunchUrl(taskPort: boolean | 'product-2'): URL {
   return url
 }
 
+/**
+ * Keep the selected launch origin as the boundary for sign-in. Only an address at that same
+ * origin with the search and fragment cleared is accepted for subsequent browser observation.
+ * @param page - Browser copy being signed in to the selected disposable stand.
+ * @param taskPort - Select the stand's saved launch record.
+ * @param requiredPort - Additional continuation-port constraint, when supplied.
+ */
 async function signIn(
   page: Page,
   taskPort: boolean | 'product-2',
@@ -289,6 +296,12 @@ test('product-2 discovery through the native chat', async ({ page }) => {
   })
 })
 
+/**
+ * Keep partial native read results on failure, with run-specific values, IDs and paths masked.
+ * @param page - Chat page whose trajectory contains the native course calls.
+ * @param info - Private destination for the redacted receipt, including partial results.
+ * @returns Sanitized evidence and any capture error without hiding earlier results.
+ */
 async function captureCourseResults(page: Page, info: TestInfo) {
   const capture: { results: string[]; error: string } = { results: [], error: '' }
   try {
@@ -394,6 +407,12 @@ test('product-3 discovery through the native chat', async ({ page }, info) => {
   expect(response).toContain('Python: наблюдаемость backend')
 })
 
+/**
+ * Retain redacted evidence even when a later tool result cannot be opened in the trajectory.
+ * @param page - Chat page where the deletion tool was invoked.
+ * @param info - Private destination for the deletion-specific receipt.
+ * @returns Redacted results in trajectory order and any capture error.
+ */
 async function captureDiscardResult(page: Page, info: TestInfo) {
   const capture: { results: string[]; error: string } = { results: [], error: '' }
   try {
@@ -631,6 +650,14 @@ function numberField(value: unknown, key: string) {
   return typeof field === 'number' ? field : null
 }
 
+/**
+ * Match the original page origin and the operation so other replies cannot satisfy the watch.
+ * Remove private values from observation failures before they reach the scenario report.
+ * @param page - The native copy whose successful read is required.
+ * @param operation - The exact read expected from that copy.
+ * @param signal - Ends the observation when the owning scenario unwinds.
+ * @returns The successful RPC value for the caller's independent assertions.
+ */
 async function observeLearnRead(page: Page, operation: LearnRead, signal: AbortSignal) {
   const origin = new URL(page.url()).origin
   const observed = await page
@@ -699,6 +726,12 @@ async function openAboutWindow(page: Page) {
   return peer
 }
 
+/**
+ * Arm both copies' reads before the confirmed edit, with rejection already captured while
+ * confirmation runs. Then prove About returns to the filtered title rather than resetting it.
+ * @param page - Original reading copy kept visible alongside the About copy.
+ * @param info - Evidence output for the fixture edit.
+ */
 async function checkAboutAndOutlineUpdate(page: Page, info: TestInfo) {
   const peer = await openAboutWindow(page)
   const activity = observeLearnActivity(peer)
@@ -770,6 +803,11 @@ async function checkAboutAndOutlineUpdate(page: Page, info: TestInfo) {
   }
 }
 
+/**
+ * Keep the opaque chat ID inside the page for both comparisons and native row selection.
+ * @param page - Page with the original native chat visible before the scenario switches away.
+ * @returns Chat and pane ownership probes plus a way to reselect the original row without exposing its key.
+ */
 async function trackNativeChat(page: Page) {
   const chat = page.locator('[data-conversation-variant="main"][data-conversation-session]:visible')
   const sessionRows = '[role="treeitem"][data-row-key^="session:"]'
@@ -814,6 +852,14 @@ async function trackNativeChat(page: Page) {
   }
 }
 
+/**
+ * Count subsequent reads against the same filtered selection: changing the native chat or
+ * visibility must not reread it, while a confirmed edit refreshes the list without replacing material.
+ * @param page - The native copy that must retain the user's reading position.
+ * @param info - Evidence output for the fixture scenario.
+ * @param otherWorkspace - Distinct workspace used to exercise the scope change.
+ * @returns A selector that restores the original native chat for later cases.
+ */
 async function checkSampleLibrary(page: Page, info: TestInfo, otherWorkspace: string) {
   const panel = page.locator(`${panelSelector}:visible`)
   const { currentChat, originalScope, selectOriginalChat } = await trackNativeChat(page)
@@ -1011,6 +1057,11 @@ async function checkSourceDialogAxe(dialog: Locator) {
   await checkAxe(dialog)
 }
 
+/**
+ * Check policy on the same issued URL: the keyboard-initiated download exposes the artifact
+ * but not its response headers. Attach the download observer before activating the link.
+ * @param dialog - The retained source copy that issued the download link.
+ */
 async function checkSavedPdf(dialog: Locator) {
   const link = dialog.getByRole('link', { name: 'Download: field-notes.pdf', exact: true })
   await expect(link).toHaveAttribute('download', 'field-notes.pdf')
@@ -1023,7 +1074,6 @@ async function checkSavedPdf(dialog: Locator) {
     /^\/dsh-learn\/files\/f5b0d12e-bc67-4a81-b800-000000000100\/[\da-f-]+$/u,
   )
   expect(file.search + file.hash).toBe('')
-  // The download event supplies the artifact, not HTTP headers. Read policy on the same issued URL.
   const response = await page.request.head(file.href, { maxRedirects: 0, timeout: 5000 })
   expect(response.ok()).toBe(true)
   expect(response.headers()['content-security-policy']).toBe(
@@ -1040,6 +1090,11 @@ async function checkSavedPdf(dialog: Locator) {
   expect(bytes).toMatch(/%%EOF\n$/u)
 }
 
+/**
+ * Follow the same copy through pinned-source closure and Next. Check focus at each boundary so
+ * successfully rendering the destination cannot mask a lost keyboard position.
+ * @param panel - The reading copy retained across source dialogs and navigation.
+ */
 async function checkReadingJourney(panel: Locator) {
   const page = panel.page()
   const activity = observeLearnActivity(page)
@@ -1277,6 +1332,11 @@ test('replaces the placeholder with the ready DSH Learn library', async ({ page 
   if (continuationActivity) expect(continuationActivity.unexpectedOperations).toBe(0)
 })
 
+/**
+ * An advertised entry alone proves nothing: map the script that loaded back to installed bytes.
+ * @param page - Browser page with its script-load observer installed before navigation.
+ * @returns Evidence that distinguishes missing metadata, missing loads and mismatched bundle bytes.
+ */
 async function loadedFixture(page: Page) {
   const expected = readFileSync(
     join(stand, 'dsh-home', 'profiles', 'web', 'node_modules', fixture, 'lib', 'client.js'),

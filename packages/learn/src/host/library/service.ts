@@ -69,6 +69,15 @@ function selectCourses(
   })
 }
 
+/**
+ * Default ordering groups by completion when no section was selected, even after filtering by
+ * title or activity. Explicit activity ordering ignores creation.
+ * @param courses Active courses already selected for the requested view.
+ * @param request Effective ordering and section constraints.
+ * @param request.section An explicit section needs no cross-section grouping.
+ * @param request.sort The default order uses creation as a floor for activity.
+ * @returns A total order suitable for slicing into stable pages of this snapshot.
+ */
 function orderCourses(
   courses: readonly ActiveCourseListFacts[],
   { section, sort = LIBRARY_ORDER }: ListCoursesRequest,
@@ -125,6 +134,12 @@ export function createLibraryService(
       if (read.kind !== 'active') return read
       return { kind: 'view', view: projectCourseView(read.course) }
     },
+    /**
+     * Verify paging and search before opening storage, then clamp the offset against the filtered set.
+     * @param request Selection and paging as supplied by the library consumer.
+     * @param signal Optional cancellation of snapshot acquisition.
+     * @returns A page and diagnostics from the same snapshot, or a request/storage refusal.
+     */
     async listCourses(
       request: ListCoursesRequest,
       signal?: AbortSignal,

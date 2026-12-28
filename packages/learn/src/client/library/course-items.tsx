@@ -41,6 +41,14 @@ export function CourseIcon({ icon }: { icon: Item['icon'] }) {
   )
 }
 
+/**
+ * Distinguish finishing the material from passing the course. A diagnostic can still block
+ * continuation independently of either progress or score, so its guidance remains separate.
+ * @param props - Facts and translations supplied by the library surface.
+ * @param props.item - Course metrics and diagnostic status from the same projection.
+ * @param props.t - Course status labels in the current locale.
+ * @returns Textual facts shared by list and recent-course presentations.
+ */
 function CourseFacts({ item, t }: { item: Item; t: Translate }) {
   const { progressPercent, score, maxScore, passed, passThreshold } = item.metrics
   const belowThreshold = () => (
@@ -92,6 +100,7 @@ function AboutButton({ item, t, onOpenAbout, title = false }: EntryProps & { tit
   )
 }
 
+// eslint-disable-next-line jsdoc-length/require-jsdoc -- Only the layout, heading and decoration vary; the supplied About action is unchanged.
 function CourseRow({ item, compact, t, onOpenAbout }: EntryProps & { compact: boolean }) {
   const Title = compact ? 'h4' : 'h3'
   return (
@@ -117,6 +126,7 @@ function CourseRow({ item, compact, t, onOpenAbout }: EntryProps & { compact: bo
   )
 }
 
+// eslint-disable-next-line jsdoc-length/require-jsdoc -- Renders an already selected lesson with supplied next title or step counts.
 function RecentCard({ item, t, onOpenAbout }: EntryProps) {
   const current = item.currentLesson
   const nextLessonTitle = current?.nextLessonTitle

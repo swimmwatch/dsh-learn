@@ -28,6 +28,12 @@ export function createAuthoredStepContent(
       if (!contract.ownerFromKey(stepContentKey(courseId, stepId, 1, 0)))
         throw new TypeError('Invalid authored step identity')
     },
+    /**
+     * Allocate from the course's occupied slots and retain the verified text across the staged write.
+     * @param input Exact text reference and identity to capture before awaiting file I/O.
+     * @param signal Active scope used to refuse staging before any proof work.
+     * @returns A prerequisite write whose acknowledged version must be verified before publication.
+     */
     async stage(input: AuthoredText, signal: AbortSignal) {
       const verifiedInput = { ...input, text: { ...input.text } }
       const { courseId, stepId, text, createdAt } = verifiedInput

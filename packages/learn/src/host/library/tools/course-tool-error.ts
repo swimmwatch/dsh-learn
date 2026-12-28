@@ -133,6 +133,12 @@ const iconNext = (reason: MaterialUnavailableReason) =>
     ? 'retry with a stable icon file'
     : 'choose another accessible icon file'
 
+/**
+ * Give the agent a safe next action without echoing private addresses or raw cleanup failures.
+ * @param code Stable error identity used in the model-facing frame.
+ * @param failure Classified course or material outcome, still subject to redaction.
+ * @returns A bounded-vocabulary lead and allowlisted details for framing.
+ */
 function courseError(code: string, failure: CourseFailure) {
   switch (failure.kind) {
     case 'entity-not-found': {

@@ -76,6 +76,12 @@ type Reading = {
   ): Promise<{ kind: 'source'; source: SourceView } | ReadingFailure>
 }
 
+/**
+ * Step and source reads share one error projection so callers can recover by code and details,
+ * without interpreting localized prose.
+ * @param failure Classified read outcome, with no raw storage exception.
+ * @returns The remote error preserving the failed entity or input fields when available.
+ */
 function readingError(failure: ReadingFailure) {
   switch (failure.kind) {
     case 'invalid-input':
@@ -127,6 +133,17 @@ export class DshLearnService extends TypertRemoteService {
   private readonly reading: Reading
   private readonly changes: Pick<LibraryChanges, 'watch'>
 
+  /**
+   * Bind Host-only authoring to the current store per call, rather than retaining a stale opening.
+   * @param ctx Context owning the service lifetime.
+   * @param services The read flows and late-bound Host adapters.
+   * @param services.useStore Reserves the active opening only for the duration of a call.
+   * @param services.readSidebarAvailability Native panel availability for internal consumers.
+   * @param services.library Browsing flows over confirmed library snapshots.
+   * @param services.program Current program projection.
+   * @param services.reading Published step and source reads.
+   * @param services.changes Confirmed invalidations for the current mount.
+   */
   constructor(
     ctx: Context,
     {
@@ -208,6 +225,13 @@ export class DshLearnService extends TypertRemoteService {
     throw readingError(outcome)
   }
 
+  /**
+   * Report a broken dependent program record at the addressed course, not as a missing course.
+   * @param request The course address submitted at the remote boundary.
+   * @param signal The caller's lifetime for the read.
+   * @returns The confirmed program with `awaitingDiagnostic`; the diagnostic gate for step bodies
+   * does not withhold the program.
+   */
   @Remote
   async getProgram(request: GetProgramRequest, signal?: AbortSignal): Promise<ProgramView> {
     checkInputLimits(request)

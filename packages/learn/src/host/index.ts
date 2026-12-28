@@ -135,6 +135,20 @@ function bindFileOpener(
   }
 }
 
+/**
+ * Link issuance and download share file access rules, but download rechecks current confirmed use
+ * in the store opening that serves it. A closing opening cannot return a successful step or source
+ * read to its caller.
+ * @param store Opening that owns the confirmed content records.
+ * @param report Metadata-only diagnostics for broken dependent records.
+ * @param readers Owners of the plan and composition record formats.
+ * @param readText Reads stored text within that opening.
+ * @param scope The directory and read queue of the same opening.
+ * @param scope.directory Proof of the private directory's identity.
+ * @param scope.queue Bounds reads and file reopening to the current lifetime.
+ * @param readPending Acknowledged deletion state that can override readable content.
+ * @returns Step, source and file reads bound to one store lifetime.
+ */
 function bindPublishedReads(
   store: StoreAssembly['store'],
   report: Parameters<typeof bindStepSnapshot>[1],
@@ -206,6 +220,20 @@ const courseDeletionEffects = (archiveConversation: ArchiveCourseConversation) =
   archiveConversation,
 })
 
+/**
+ * Share deletion status and the opening's queue between agent reads, writes and recovery.
+ * Expose pending decisions to readers before they can treat a still-present row as available.
+ * @param ctx - Native context for conversation facts and live-agent lookup.
+ * @param changes - Publisher for confirmed library invalidation.
+ * @param afterReply - Handoff for cleanup that must follow the tool reply.
+ * @param store - Records of the same private opening used by recovery.
+ * @param generation - Fence for writes in this opening.
+ * @param report - Sink for bounded record diagnostics.
+ * @param scope - Managed placement and lifetime of the private opening.
+ * @param scope.directory - Course-file placement used by deletion proof and removal.
+ * @param scope.queue - Course ordering and cancellation shared by the composed operations.
+ * @returns Deletion status, recovery and an agent facade bound after admission is known.
+ */
 function composeCourseAgent(
   ctx: Context,
   changes: LibraryChanges,
@@ -292,6 +320,14 @@ function composeCourseAgent(
   }
 }
 
+/**
+ * Feed the same deletion status into publication recovery and leftover capture. Otherwise
+ * a pending deletion could be mistaken for an ordinary publication or leftover cleanup candidate.
+ * @param ctx - Native context used by the assembled service.
+ * @param changes - Publisher for confirmed library changes.
+ * @param afterReply - Deferred deletion handoff shared with the tools.
+ * @returns An assembler whose recovery and ready service describe one private opening.
+ */
 const assembleStore =
   (ctx: Context, changes: LibraryChanges, afterReply: CourseDeletionReplies): Assemble =>
   (store, generation, logger, scope) => {
@@ -326,6 +362,11 @@ const assembleStore =
         captureLeftovers: (eligibility, signal) =>
           captureLeftovers(allowChanges(eligibility), signal),
       },
+      /**
+       * Bind the write services only after recovery supplies eligibility for this opening.
+       * @param eligibility Recovered per-course readiness, further fenced by deletion state.
+       * @returns The ready facade, with publication observers outside the deciding write.
+       */
       service(eligibility) {
         const reading = createReading({ ...readingStorage, generation, logger })
         const readers = { plan: readPlanVersion, composition: readModuleComposition }

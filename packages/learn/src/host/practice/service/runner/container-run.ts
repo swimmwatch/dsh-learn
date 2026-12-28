@@ -26,6 +26,15 @@ export class ContainerRunner {
     return this.active?.runId === runId && this.active.stop.request()
   }
 
+  /**
+   * Once the container ID is known, confirmed inactivity releases the slot even if removal fails.
+   * A rejected create can release it without that proof; the Docker creator fences an uncertain
+   * dispatch separately.
+   * @param language Selects the shipped image and resource bounds.
+   * @param runId Ownership identity shared by creation, stop and cleanup.
+   * @param options Tighter caller ceilings and optional deadline-specific evidence reader.
+   * @returns A run outcome with independent cleanup failures and available stop evidence.
+   */
   async run(language: RunnerLanguage, runId: string, options: RunOptions = {}) {
     if (this.active) return { outcome: { kind: 'busy' } as const, failures: [] }
     const { deadlineInventory, ...ceilings } = options

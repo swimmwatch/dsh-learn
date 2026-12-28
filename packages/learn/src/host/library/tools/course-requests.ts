@@ -209,6 +209,11 @@ function validationIssues(issue: z.core.$ZodIssue): ValidationIssue[] {
   return [field]
 }
 
+/**
+ * Derive a model-facing shape from the authoritative decoder so validation still runs before dispatch.
+ * @param schema Closed tool DTO that owns the operation's validation rules.
+ * @returns Model parameters and a dispatch boundary that reports field-level failures.
+ */
 function requestBoundary<T>(schema: z.ZodType<{ request: T }>) {
   const modelSchema = z.toJSONSchema(schema, {
     target: 'draft-07',

@@ -185,6 +185,11 @@ test('the Learn bundle uses unique IDs in the shared Loader entry tree', () => {
 })
 
 // Failure changes the packed library surface in packages/learn/package.json or src/host/{rpc,types}.ts.
+/**
+ * Resolve the public runtime and type entries from the extracted archive, not from workspace source.
+ * @param archive - Entries in the packed library, before adding test dependencies.
+ * @param directory - Disposable parent for extraction and the consumer probe.
+ */
 function verifyPackedLibrary(archive: Map<string, Buffer>, directory: string) {
   const mapPath = 'lib/typert.remote-client.d.ts.map'
   const map = archive.get(mapPath)
