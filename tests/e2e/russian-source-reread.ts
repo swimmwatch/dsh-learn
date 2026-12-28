@@ -3,6 +3,7 @@ import { writeFileSync } from 'node:fs'
 
 import { expect, type Locator, type Page, type TestInfo } from '@playwright/test'
 
+import { tabTo } from './library-appearance.ts'
 import { confirmFixtureCommand } from './library-fixture-change.ts'
 import {
   armRussianDesignRead,
@@ -76,6 +77,32 @@ function edition(result: unknown) {
 }
 
 /**
+ * Measure existing content and its action in the same pane coordinate system.
+ * @param panel - The visible pane before replacement of the confirmed edition.
+ * @returns The real shared and material bounds and the pane's scroll offsets.
+ */
+function editionPlacement(panel: Locator) {
+  return panel.evaluate((node) => {
+    const pane = node.getBoundingClientRect()
+    function locate(selector: string) {
+      const target = node.querySelector(selector)
+      if (!target || !target.checkVisibility())
+        throw new Error('Edition placement region is missing')
+      const box = target.getBoundingClientRect()
+      return { x: box.x - pane.x, y: box.y - pane.y, width: box.width, height: box.height }
+    }
+    return {
+      scrollTop: node.scrollTop,
+      scrollLeft: node.scrollLeft,
+      header: locate('.dsh-learn-reading-bar'),
+      summary: locate('.dsh-learn-lesson-summary'),
+      material: locate('.dsh-learn-step-blocks'),
+      next: locate('.dsh-learn-step-next button'),
+    }
+  })
+}
+
+/**
  * Establish that the actual source is available, retire its fixture-owned row, then observe the
  * genuine Host rejection from the still confirmed chip. No response or event is substituted.
  * @param ctx - Owned fresh source-reread context and private artifacts.
@@ -109,7 +136,7 @@ async function openMissingSource(ctx: Context) {
  * @param ctx - The owned page, not another tab or profile.
  * @param action - The one native trigger for this read.
  * @param label - The phase name of the private retained-frame receipt.
- * @returns The actual returned step version.
+ * @returns The actual returned step version and placement while its response was held.
  */
 async function holdSameStep(ctx: Context, action: () => Promise<void>, label: string) {
   const { page, panel, info } = ctx
@@ -117,6 +144,7 @@ async function holdSameStep(ctx: Context, action: () => Promise<void>, label: st
   const shown = await confirmed.elementHandle()
   const read = await armRussianDesignRead(page, 'getStep', exactStep, 'hold')
   try {
+    let placement: Awaited<ReturnType<typeof editionPlacement>> | undefined
     const result = await observeRead(page, 'getStep', exactStep, async () => {
       await action()
       await expect
@@ -130,10 +158,11 @@ async function holdSameStep(ctx: Context, action: () => Promise<void>, label: st
       await expect(confirmed).toBeVisible()
       await expect(panel.locator('[data-dsh-learn-skeleton="material"]')).toHaveCount(0)
       await expect(panel.getByText(nextText, { exact: true })).toHaveCount(0)
+      placement = await editionPlacement(panel)
       await panel.screenshot({ path: info.outputPath(`${label}-held.png`) })
       read.release()
     })
-    return edition(result)
+    return { version: edition(result), placement }
   } finally {
     await read.close()
     await shown.dispose()
@@ -161,12 +190,14 @@ export async function proveNativeSourceReread(ctx: Context) {
   await expect(material(initialText)).toBeVisible()
   await panel.screenshot({ path: info.outputPath('reread-confirmed-before.png') })
   const recover = await openMissingSource(ctx)
-  const same = await holdSameStep(ctx, () => recover.click(), 'native-source-recovery')
+  const { version: same } = await holdSameStep(ctx, () => recover.click(), 'native-source-recovery')
   expect(same).toBe(initial)
   await expect(material(initialText)).toBeVisible()
   await expect(button(new RegExp(`^${sourceTitle} · `, 'u'))).toHaveCount(0)
   await panel.screenshot({ path: info.outputPath('reread-confirmed-after.png') })
-  const offered = await holdSameStep(
+  const next = button(/^(Next step|Следующий шаг)$/u)
+  await next.focus()
+  const { version: offered, placement: heldPlacement } = await holdSameStep(
     ctx,
     () =>
       confirmFixtureCommand(
@@ -182,8 +213,26 @@ export async function proveNativeSourceReread(ctx: Context) {
   await expect(showUpdate).toBeVisible()
   await expect(material(initialText)).toBeVisible()
   await expect(material(nextText)).toHaveCount(0)
+  const offeredPlacement = await editionPlacement(panel)
+  const placement = { before: heldPlacement, offered: offeredPlacement }
+  writeFileSync(
+    info.outputPath('native-edition-offer-geometry.json'),
+    JSON.stringify(placement, null, 2),
+    {
+      flag: 'wx',
+      mode: 0o600,
+    },
+  )
   await panel.screenshot({ path: info.outputPath('reread-new-edition-offered.png') })
-  const accepted = edition(await observeRead(page, 'getStep', exactStep, () => showUpdate.click()))
+  expect(offeredPlacement, 'The offer does not shift confirmed material, Next or scroll').toEqual(
+    heldPlacement,
+  )
+  await expect(next, 'The offer must not steal focus from Next').toBeFocused()
+  await tabTo(panel, showUpdate)
+  expect(await showUpdate.evaluate((node) => node.matches(':focus-visible'))).toBe(true)
+  const accepted = edition(
+    await observeRead(page, 'getStep', exactStep, () => showUpdate.press('Enter')),
+  )
   expect(accepted).toBe(offered)
   await expect(material(nextText)).toBeVisible()
   await expect(material(initialText)).toHaveCount(0)
@@ -199,6 +248,8 @@ export async function proveNativeSourceReread(ctx: Context) {
       offered,
       accepted,
       replacedOnlyAfterExplicitAction: true,
+      placementUnchanged: true,
+      focusRetainedAndOfferReachableByKeyboard: true,
     },
     null,
     2,

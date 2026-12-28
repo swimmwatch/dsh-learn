@@ -213,6 +213,7 @@ function ReadyStep({
   const removed = removedFromProgram || notice === 'removed'
   const current = !removed && view.isCurrentVersion
   const canReplace = !removed && (notice === 'version' || notice === 'presentation')
+  const freshnessId = useId()
   const lastFocusedAction = useRef<HTMLButtonElement>(null)
   const actionRef = useCallback<RefCallback<HTMLButtonElement>>(
     (button) => () => {
@@ -231,16 +232,6 @@ function ReadyStep({
   })
   return (
     <>
-      {canReplace && (
-        <div className="dsh-learn-step-freshness">
-          <p role="status">
-            {t(notice === 'version' ? 'lessonNewVersion' : 'lessonNewPresentation')}
-          </p>
-          <Button ref={actionRef} type="button" variant="outline" onClick={onReplace}>
-            {t('lessonReplaceStep')}
-          </Button>
-        </div>
-      )}
       <StepBody
         key={edition}
         t={t}
@@ -251,6 +242,25 @@ function ReadyStep({
       />
       <p className="dsh-learn-step-theory">{t('lessonTheoryPoints')}</p>
       {current && <NextStep t={t} next={next} onNext={onNext} actionRef={actionRef} />}
+      {/* Announce in place without moving the retained material, Next, or focus. */}
+      <div className="dsh-learn-step-freshness">
+        <p id={freshnessId} aria-live="polite" aria-atomic="true">
+          {canReplace
+            ? t(notice === 'version' ? 'lessonNewVersion' : 'lessonNewPresentation')
+            : null}
+        </p>
+        {canReplace && (
+          <Button
+            ref={actionRef}
+            type="button"
+            variant="outline"
+            aria-describedby={freshnessId}
+            onClick={onReplace}
+          >
+            {t('lessonReplaceStep')}
+          </Button>
+        )}
+      </div>
     </>
   )
 }

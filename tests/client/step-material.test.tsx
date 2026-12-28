@@ -418,15 +418,16 @@ test.each([
   },
 )
 
-// Failure changes the step area's freshness notices and the panel's replacement action.
+// Failure changes the step area's freshness placement and the panel's replacement focus.
 test.each([
   { edition: { presentationRevision: 1 }, notice: 'A new presentation of this step is available.' },
   { edition: { stepVersion: 2 }, notice: 'A new version of this step is available.' },
 ])('offers explicit replacement: $notice', async ({ edition, notice }) => {
-  const { mounted, panel, notify, answer } = await openLesson()
+  const { mounted, panel, container, notify, answer } = await openLesson()
   await answer(success(firstView))
   const shown = panel.getByText('Foundations.')
   const next = panel.getByRole('button', { name: 'Next step' })
+  const liveNotice = container.querySelector('p[aria-live="polite"]')
   next.focus()
   vi.useFakeTimers()
   await notify('course', 1)
@@ -449,20 +450,28 @@ test.each([
     ],
   }
   await answer(success(replacement))
-  expect(panel.getByRole('status').textContent).toBe(notice)
+  const offered = panel.getByText(notice)
+  expect(shown.compareDocumentPosition(offered)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  expect(next.compareDocumentPosition(offered)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  expect(offered).toBe(liveNotice)
   expect(panel.getByText('Foundations.')).toBe(shown)
+  expect(panel.getByRole('button', { name: 'Next step' })).toBe(next)
   expect(panel.queryByText('Updated material.')).toBeNull()
   expect(document.activeElement).toBe(next)
   expect(mounted.stepRequests).toHaveLength(2)
 
-  fireEvent.click(panel.getByRole('button', { name: 'Show updated step' }))
+  const replace = panel.getByRole('button', { name: 'Show updated step', description: notice })
+  expect(offered.compareDocumentPosition(replace)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  replace.focus()
+  fireEvent.click(replace, { detail: 0 })
+  expect(document.activeElement).toBe(panel.getByRole('heading', { name: 'Concurrency lesson' }))
   expect(panel.queryByText('Loading material…')).toBeNull()
   expect(panel.queryByRole('button', { name: 'Next step' })).toBeNull()
   expect(panel.queryByText('Foundations.')).toBeNull()
   expect(mounted.stepRequests.at(-1)).toEqual({ courseId: 'course-a', stepId: 'first' })
   expect(mounted.stepRequests).toHaveLength(3)
   await answer(success(replacement))
-  expect(panel.queryByRole('status')).toBeNull()
+  expect(panel.queryByText(notice)).toBeNull()
   expect(panel.queryByRole('button', { name: 'Show updated step' })).toBeNull()
   expect(panel.getByRole('button', { name: 'Next step' })).toBeDefined()
   expect(panel.getByText('Updated material.')).toBeDefined()

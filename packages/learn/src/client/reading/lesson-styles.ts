@@ -76,8 +76,8 @@ export const lessonStyles = `
 .dsh-learn-step-failure h3 { margin: 0; font-size: 20px; font-weight: 600; }
 .dsh-learn-step-failure p { margin: 20px 0; line-height: 1.6; max-inline-size: 70ch; }
 .dsh-learn-step-recovery { display: flex; flex-wrap: wrap; gap: 8px; }
-.dsh-learn-step-freshness { margin-block-end: 20px; }
-.dsh-learn-step-freshness p { margin: 0 0 8px; }
+.dsh-learn-step-freshness p { margin: 0; }
+.dsh-learn-step-freshness p:not(:empty) { margin-block: 20px 8px; }
 .dsh-learn-step-blocks {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
