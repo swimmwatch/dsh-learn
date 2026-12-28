@@ -1,0 +1,38 @@
+# DSL-89: Implementation map
+
+**Task:** [DSL-89](../dsh-learn-roadmap/issues/89-confirmed-progress-core.md).
+**Accepted spec:** [spec](spec.md), `8f5fe93729de62405ad175fb09e579ac3fa1e7ab`.
+Roadmap blockers **08, 64 and 71** are resolved. Task 11 is a downstream consumer, not a blocker.
+
+## Groups and blockers
+
+**Total: 2 tickets, 1 parallel group, 0 resolved.** No ticket blocks another. Begin implementation
+only after Dot reads the map and both tickets and approves the plan.
+
+| Group | Ticket | Direct blockers | Deliverable |
+| --- | --- | --- | --- |
+| 1 | [01: Reuse the confirmed calculation in the program read](issues/01-reuse-confirmed-progress.md) | None | One pure Reading calculation used by the existing production projection, with the same results. |
+| 1 | [02: Lock the current program progress outcomes](issues/02-lock-program-progress-outcomes.md) | None | Independent expected counts, completion, points and weighted percentages through the unchanged program service. |
+
+## Integration and seams
+
+- 01 owns only the calculation and its existing production caller. 02 owns only the existing
+  program service test file. Its assertions apply to the accepted baseline and do not import the
+  new callable, so it can be written and checked without 01. Neither ticket changes RPC bindings
+  or rewires another read. No third integration ticket is needed.
+- The coordinator integrates both reviewed changes on the Task branch, checks the combined diff
+  against the two edit lists, and runs the normal `pnpm run check` on the combined head. Review
+  each ticket once under the normal review rule, then verify only its corrections if any. The
+  integration check does not repeat either review.
+- Reuse [spec T1: the existing program service seam](spec.md#testing-decisions) for controlled
+  completion facts. The [existing native program assertion](../../tests/integration/library/native-rpc.test.ts#L408-L461)
+  and [published sample readback](../../tests/integration/reading/sample-course.test.ts#L172-L186)
+  remain read/run only under T2. They are not evidence of stored study marks. Use the existing
+  gates, not a new adapter, vendor, provider, browser, stand or external product check.
+
+## Not in this Task
+
+- A separate current-contract discovery ticket: the accepted preparation already established it.
+- Any screen, board, SDK component, UI or navigation change; changes to other progress reads.
+- Study writes, storage, schema or generation, grading, events, or shared fixture edits. Task 11
+  retains study marks and their integration. No work in Tasks 79 or 14 is needed.

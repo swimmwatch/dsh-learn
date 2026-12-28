@@ -147,3 +147,8 @@ Use the existing Reading projection test and published fixture integration, with
   (confirmed); `lastUsed` ordinary: `openai-codex/gpt-6.2-sol`, `high` (confirmed).
   Researcher: `openai-codex/gpt-6.1-terra`, `medium` (requested; 1 completed).
   Simple: `openai-codex/gpt-6-luna`, `low` (0 used).
+- 2026-12-28T13:56Z — Dot read the [spec](../../dsh-learn-roadmap-89/spec.md) at
+  `8f5fe93729de62405ad175fb09e579ac3fa1e7ab` and accepted it under automatic specification
+  approval. Complex model and effort `openai-codex/gpt-6.2-sol`, `xhigh` confirmed. The
+  [ticket map](../../dsh-learn-roadmap-89/map.md) has two unblocked tickets in one parallel
+  group. No implementation before Dot reads the map and tickets.
