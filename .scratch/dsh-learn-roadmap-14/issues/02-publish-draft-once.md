@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Screens, design state IDs and boards:** None. Contract states: absent → `draft`, `main`, `additional`, `needsOwnConversation`; public library stays `active` only.
 
@@ -74,3 +74,5 @@
 - Receipts in the existing log directory: `discriminator-red` exited 1 on missing-course publication with the damaged discriminator and the malformed ordinary-shaped confirmation; `discriminator-green` exited 0. Scoped lint and typecheck passed after separating the fixture data from its assertions. The first coverage selection passed 146 tests but missed an unchanged Host admission branch. `discriminator-branches-verified` included that existing Host regression and exited 0: 149/149 tests in six files, 22 draft cases, and 203/203 branches across four scoped modules. No new mount, schema, generation or tooling change. The full gate is with the coordinator.
 
 - 2026-12-28 UTC — Both axes closed their 02 findings in targeted rechecks, including refusing new creation when a surviving unreadable confirmation cannot be ruled out without treating it as cleanup authority. The canonical read gate also covers list, detail and link restoration. The integrated full check passed. The ticket stays `ready-for-agent` with group 1 blocked on the [disposable stand stop](../map.md#group-1-outcome). Native creation and any recovery lacking exact ownership remain unmounted.
+
+- 2026-12-28 UTC — Decided by Dot after reading `8c0fd449e7261162c6b849d5d48b8e45684ab329`: resolve the verified code ticket independently of the failed technical stop. Existing review, integrated check, package and activation receipts are sufficient for this code group and were not repeated. Cleanup is unconfirmed after both ordinary stop refusals; no live use or reuse of 43186 and no waiver of eventual product or credential cleanup. Native creation and any recovery lacking exact ownership remain unmounted ([decision and exact evidence](../map.md#group-1-outcome)).

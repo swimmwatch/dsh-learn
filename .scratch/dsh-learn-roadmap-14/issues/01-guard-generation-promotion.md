@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Screens, design state IDs and boards:** None. Contract states: compatible prior generation, current, unknown/newer, `deleting`, cleanup pending. No UI change.
 
@@ -66,3 +66,5 @@
 - 2026-12-28 UTC — Coverage follow-up, status unchanged. [One controlled-store regression](../../../tests/integration/course-deletion-recovery.test.ts#L1002) verifies [D4](../spec.md#d4-existing-storage-and-recovery-boundaries), criterion 3: [`initializeStoreState`](../../../packages/learn/src/host/storage/store-state.ts#L68) reports `unreadable` for synthetic prior 91 and target 92 because no published descriptor covers 91. It never calls recovery or `put` and retains the original stamp. `unknown-prior-branches` exited 0: 81 tests in two suites, 30/30 branches for store state; `coverage-unknown-prior/lcov.info` records the previously missed [fallback](../../../packages/learn/src/host/storage/store-state.ts#L43) once. Scoped lint, formatting, diff and commit-message checks passed. Only test and ticket evidence changed; the integrated gate is with the coordinator.
 
 - 2026-12-28 UTC — The same Standards and Spec reviewers closed all 01 findings in targeted rechecks. The final integrated test head passed the full check without changing the generation tooling. The ticket stays `ready-for-agent` because the [group activation smoke](../map.md#group-1-outcome) could not safely stop the disposable stand, not because a code finding or an integrated check remains open.
+
+- 2026-12-28 UTC — Decided by Dot after reading `8c0fd449e7261162c6b849d5d48b8e45684ab329`: resolve the verified code ticket. The targeted rechecks closed the substantive findings; integrated check and package verification passed, and the installed candidate passed its activation guard. Both normal stand stops refused ownership verification. This is a technical cleanup failure with cleanup unconfirmed, not a passed stop, successful overall smoke or product acceptance. Keep 43186 isolated and reserved; no repeat, bypass, force, restart or live reuse. The source-only next ticket does not depend on shutdown. Final product and credential cleanup obligations remain ([decision and exact evidence](../map.md#group-1-outcome)).
