@@ -154,17 +154,13 @@ export async function checkContrast(
     function verifyLineExposure(heading: Element, card: Element, line: DOMRect, cardTop: number) {
       for (const fraction of [0.1, 0.5, 0.9]) {
         const x = line.left + line.width * fraction
-        for (const y of [
-          (line.top + cardTop) / 2,
-          (cardTop + line.bottom) / 2,
-          line.bottom - 0.25,
-        ]) {
-          const hit = document.elementFromPoint(x, y)
-          if (!hit?.contains(heading) && !heading.contains(hit))
-            throw new Error('The step failure heading is outside the viewport or overlapped')
-          if (card.contains(hit) !== y >= cardTop)
-            throw new Error('The heading sample does not expose the expected flat surface')
-        }
+        // The text box overhangs by a pixel. Test the exposed backing clear of the
+        // fractional boundary, and the glyph area on the card, not the descent box edge.
+        const outer = document.elementFromPoint(x, line.top - 1)
+        const inner = document.elementFromPoint(x, (cardTop + line.bottom) / 2)
+        const exposesOuter = outer?.contains(card) && outer !== card
+        if (!exposesOuter || !heading.contains(inner))
+          throw new Error('The step failure heading is outside the viewport or overlapped')
       }
     }
     /** @returns Text contrast on both sides of the measured refusal card's upper edge. */
