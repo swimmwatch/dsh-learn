@@ -2086,14 +2086,18 @@ async function resizeRussianLesson(panel: Locator, splitter: Locator, info: Test
  * registering the separate projection. Use the existing theme lifecycle, never install a skin.
  * @param page - The placeholder-selected Playwright page.
  * @param info - Private per-run evidence.
- * @param completedOnly - Measure the projected badge without replaying the recorded fixture edit.
+ * @param followup - Capture one exact read-only state without replaying the fixture edit.
  */
-async function checkRussianReading(page: Page, info: TestInfo, completedOnly = false) {
+async function checkRussianReading(
+  page: Page,
+  info: TestInfo,
+  followup?: 'badge' | 'all-page-two',
+) {
   assertProduct2Stand()
   await signIn(page, 'product-2')
   await clickIfVisible(page, 'Continue')
   await clickIfVisible(page, 'Close')
-  await addWorkspace(page, join(stand, 'workspace'), 'workspace', { reuse: completedOnly })
+  await addWorkspace(page, join(stand, 'workspace'), 'workspace', { reuse: followup !== undefined })
   await clickIfVisible(page, 'Close')
   await openLibrary(page)
   const panel = page.locator(`${panelSelector}:visible`)
@@ -2106,12 +2110,17 @@ async function checkRussianReading(page: Page, info: TestInfo, completedOnly = f
   await page.addScriptTag({ content: axe.source })
   await expect(page.locator('body[data-dsh-claude-style]')).toHaveCount(0)
   await setRussianAppearanceScheme(page, 'light')
-  await page.setViewportSize({ width: 2300, height: completedOnly ? 938 : 640 })
+  await page.setViewportSize({ width: 2300, height: followup ? 938 : 640 })
   try {
     expect(await resizePane(panel, splitter, 640)).toBe(640)
+    if (followup === 'all-page-two') {
+      await captureRussianAllPageTwo(panel, info)
+      expect(activity.unexpectedOperations).toBe(0)
+      return
+    }
     const rows = await test.step('Observe unmodified Russian library pages', () =>
       observeRussianLibrary(panel, info))
-    if (completedOnly) {
+    if (followup === 'badge') {
       await checkRussianCompletedBadge(panel, info, rows)
       expect(activity.unexpectedOperations).toBe(0)
       return
@@ -2149,6 +2158,46 @@ async function checkRussianReading(page: Page, info: TestInfo, completedOnly = f
     }
   }
 }
+
+/**
+ * Capture the native All Courses second page only, at the exact saved reference widths and heights.
+ * @param panel - Isolated Learn library before opening All Courses.
+ * @param info - Private destination for neutral pane crops.
+ */
+async function captureRussianAllPageTwo(panel: Locator, info: TestInfo) {
+  const page = panel.page()
+  const splitter = page.locator('div[data-side="rightbar"]:visible')
+  const pager = panel.getByRole('navigation', { name: 'Course pages' })
+  const selected = pager.getByRole('button', { name: 'Page 2', exact: true })
+  await russianJourney(panel).all.click()
+  await expect(pager.getByRole('button', { name: 'Page 1', exact: true })).toHaveAttribute(
+    'aria-current',
+    'page',
+  )
+  await selected.click()
+  await expect(selected).toHaveAttribute('aria-current', 'page')
+  await expect(
+    panel.getByRole('list', { name: 'Courses', exact: true }).getByRole('listitem'),
+  ).toHaveCount(5)
+  for (const [width, height] of [
+    [300, 2485],
+    [480, 2102],
+    [640, 2102],
+    [1440, 1552],
+  ] as const) {
+    await page.setViewportSize({ width: 2300, height: height + 38 })
+    expect(await resizePane(panel, splitter, width)).toBe(width)
+    await page.mouse.move(0, 0)
+    await panel.evaluate((node) => {
+      const active = node.ownerDocument.activeElement
+      if (active instanceof HTMLElement && node.contains(active)) active.blur()
+    })
+    await expect(selected).toHaveAttribute('aria-current', 'page')
+    await transitionFrame(panel, info, `russian-native-all-page-two-base-light-${String(width)}`)
+  }
+}
+
+const RUSSIAN_ALL_PAGE_TWO = 'russian-all-page-two-captures'
 
 /**
  * Read-only continuation after the one authorized fixture edit. Reuse acknowledged rows and the
@@ -2221,14 +2270,19 @@ function ordinaryMode() {
     DSL83_OBSERVATION,
     RUSSIAN_READING_SAMPLE,
     RUSSIAN_COMPLETED_BADGE,
+    RUSSIAN_ALL_PAGE_TWO,
   ].includes(phase ?? '')
   if (change && readOnly) throw new Error('Choose either sample change or reading continuation')
   if (change) return 'change'
-  if (phase === RUSSIAN_COMPLETED_BADGE) return phase
-  if (phase === DSL83_OBSERVATION || phase === RUSSIAN_READING_SAMPLE) return phase
   if (phase === '1') return 'continue'
   if (phase === 'appearance') return 'appearance'
-  return 'default'
+  const namedPhases = [
+    DSL83_OBSERVATION,
+    RUSSIAN_READING_SAMPLE,
+    RUSSIAN_COMPLETED_BADGE,
+    RUSSIAN_ALL_PAGE_TWO,
+  ] as const
+  return namedPhases.find((name) => name === phase) ?? 'default'
 }
 
 async function checkInstalledAppearance(
@@ -2245,9 +2299,10 @@ async function checkInstalledAppearance(
 
 test('replaces the placeholder with the ready DSH Learn library', ({ page }, info) => {
   const mode = ordinaryMode()
+  if (mode === RUSSIAN_ALL_PAGE_TWO) return checkRussianReading(page, info, 'all-page-two')
   if (mode === RUSSIAN_READING_SAMPLE || mode === RUSSIAN_COMPLETED_BADGE) {
     test.setTimeout(240_000)
-    return checkRussianReading(page, info, mode === RUSSIAN_COMPLETED_BADGE)
+    return checkRussianReading(page, info, mode === RUSSIAN_COMPLETED_BADGE ? 'badge' : undefined)
   }
   return mode === DSL83_OBSERVATION
     ? observeDsl83TabBoundary(page, info)
@@ -2266,7 +2321,10 @@ async function checkReadyLibrary(
   info: TestInfo,
   mode: Exclude<
     ReturnType<typeof ordinaryMode>,
-    typeof DSL83_OBSERVATION | typeof RUSSIAN_READING_SAMPLE | typeof RUSSIAN_COMPLETED_BADGE
+    | typeof DSL83_OBSERVATION
+    | typeof RUSSIAN_READING_SAMPLE
+    | typeof RUSSIAN_COMPLETED_BADGE
+    | typeof RUSSIAN_ALL_PAGE_TWO
   >,
 ) {
   const readOnly = ['continue', 'appearance'].includes(mode)
