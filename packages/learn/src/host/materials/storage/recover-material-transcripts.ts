@@ -42,9 +42,8 @@ function exactVersion(entries: readonly MaterialEntry[], pin: Pin): Video | unde
 }
 
 function checkAck(ack: boolean, signal: AbortSignal) {
-  if (ack) return
-  signal.throwIfAborted()
-  throw transcriptUnavailable()
+  // Guarded puts return false only before dispatch with this same signal already aborted.
+  if (!ack) signal.throwIfAborted()
 }
 
 function patchedMaterial(
@@ -159,13 +158,13 @@ export function bindMaterialTranscripts(
 
   type Attachment = { video: Video; subtitle: ProcessingResultRecord; returning: boolean }
   function attachmentFor(
-    video: Video,
-    subtitle: ProcessingResultRecord,
+    video: Video | null | undefined,
+    subtitle: ProcessingResultRecord | undefined,
     current: MaterialEntry['material'],
     next: MaterialEntry['material'],
     repeated: boolean,
   ): Attachment | undefined {
-    if (next.storedState === 'excluded') return
+    if (!video || !subtitle?.includedPartCount || next.storedState === 'excluded') return
     const moved = !samePin(current.transcriptOf, next.transcriptOf)
     const restored = current.storedState === 'excluded' && next.storedState === 'candidate'
     if (moved || repeated || restored) return { video, subtitle, returning: !moved }
@@ -201,16 +200,27 @@ export function bindMaterialTranscripts(
     changes: Readonly<MaterialChanges>,
     repeated: boolean,
   ) {
-    const subtitle = subtitleResult(entry)
-    if (!subtitle?.includedPartCount) return invalid
     const current = entry.material
     const prior = current.transcriptOf
-    const video =
-      target === undefined ? prior && exactVersion(entries, prior) : validateTarget(entries, target)
+    // Exclusion is still a valid deciding write after an already linked subtitle was erased.
+    const requestedLink = target !== undefined
+    const subtitle =
+      changes.state !== 'excluded' || requestedLink ? subtitleResult(entry) : undefined
+    if (requestedLink && !subtitle?.includedPartCount) return invalid
+    const video = selectVideo(entries, target, prior)
     if (video && 'kind' in video) return video
     const next = patchedMaterial(current, changes, video ? pinOf(video.version) : prior)
-    const attachment = video ? attachmentFor(video, subtitle, current, next, repeated) : undefined
+    const attachment = attachmentFor(video, subtitle, current, next, repeated)
     return { next, attachment }
+  }
+
+  function selectVideo(
+    entries: readonly MaterialEntry[],
+    target: string | undefined,
+    prior: Pin | null,
+  ) {
+    if (target !== undefined) return validateTarget(entries, target)
+    return prior && exactVersion(entries, prior)
   }
 
   async function change(
@@ -240,12 +250,12 @@ export function bindMaterialTranscripts(
   async function completeBinding(
     entry: MaterialEntry,
     video: Video & { result: ProcessingResultRecord },
+    subtitle: ProcessingResultRecord,
     signal: AbortSignal,
   ) {
-    const subtitle = pinnedSubtitle(entry, video.result)
-    if (!subtitle?.includedPartCount || !results.copiedAs(video.version, videoType))
-      throw transcriptUnavailable()
-    for (const result of [subtitle, video.result]) await results.contentOf(result, signal)
+    if (!results.copiedAs(video.version, videoType)) throw transcriptUnavailable()
+    await results.cuesOf(subtitle, signal)
+    await results.contentOf(video.result, signal)
     const material = entry.material
     const storedState = material.storedState === 'excluded' ? 'candidate' : material.storedState
     const transcriptOf = pinOf(video.version)
@@ -318,11 +328,11 @@ export function bindMaterialTranscripts(
     const { storedState, transcriptOf } = entry.material
     const { pending, heads } = pendingHead(entries, entry.material)
     const source = pending && pinnedSubtitle(entry, pending.result)
-    const unfinished = source && pending
-    const active = unfinished ? await completeBinding(entry, unfinished, signal) : transcriptOf
-    const participates = Boolean(unfinished) || storedState !== 'excluded'
+    const recovered = pending && source && (await completeBinding(entry, pending, source, signal))
+    const active = recovered ?? transcriptOf
+    const participates = Boolean(recovered) || storedState !== 'excluded'
     await settleHeads(entries, entry, heads, participates ? active : null, signal)
-    if (active && participates && !unfinished) await recoverReturn(entries, entry, active, signal)
+    if (active && participates && !recovered) await recoverReturn(entries, entry, active, signal)
   }
 
   async function recoverCourse(courseId: string, signal: AbortSignal) {

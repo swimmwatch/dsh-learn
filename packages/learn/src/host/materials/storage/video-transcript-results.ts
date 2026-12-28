@@ -53,18 +53,13 @@ function remainingGap(gap: Gap, through: number, duration: number | null): Gap[]
 
 function addSpeech(
   base: Content,
-  captions: Content,
+  speech: readonly (Content['fragments'][number] & {
+    locator: Extract<SourceLocator, { kind: 'time' }>
+  })[],
   result: ProcessingResultRecord,
   duration: number | null,
 ) {
-  let through = 0
-  const speech = captions.fragments.map((fragment) => {
-    if (fragment.locator.kind !== 'time' || fragment.recognised || fragment.checkOriginal)
-      throw transcriptUnavailable()
-    through = Math.max(through, fragment.locator.end)
-    return { ...fragment, processingKind: 'speech' as const }
-  })
-  if (!speech.length) throw transcriptUnavailable()
+  const through = speech.reduce((end, { locator }) => Math.max(end, locator.end), 0)
   const other = base.fragments.filter(
     ({ locator, processingKind }) =>
       processingKind !== 'speech' || (locator.kind === 'time' && locator.start >= through),
@@ -113,6 +108,16 @@ export function bindVideoTranscriptResults(writer: Writer, directory: OwnedDirec
     return content
   }
 
+  async function cuesOf(result: ProcessingResultRecord, signal: AbortSignal) {
+    const { fragments } = await contentOf(result, signal)
+    if (!fragments.length) throw transcriptUnavailable()
+    return fragments.map((fragment) => {
+      const { locator, recognised, checkOriginal } = fragment
+      if (locator.kind !== 'time' || recognised || checkOriginal) throw transcriptUnavailable()
+      return { ...fragment, locator, processingKind: 'speech' as const }
+    })
+  }
+
   function writeMaterial(data: MaterialEntry['material'], signal: AbortSignal) {
     const { courseId, materialId } = data
     const key = materialKey(courseId, materialId)
@@ -144,7 +149,7 @@ export function bindVideoTranscriptResults(writer: Writer, directory: OwnedDirec
     signal: AbortSignal,
   ) {
     const original = await contentOf(base, signal)
-    const cues = await contentOf(subtitle, signal)
+    const cues = await cuesOf(subtitle, signal)
     const { content, gaps } = addSpeech(original, cues, base, duration)
     const { courseId } = base
     const staged = await stageCourseFile(
@@ -159,7 +164,7 @@ export function bindVideoTranscriptResults(writer: Writer, directory: OwnedDirec
       },
     )
     if (!(await files.confirm(staged.file, signal))) return false
-    const covered = cues.fragments.map(({ locator }) => locator)
+    const covered = cues.map(({ locator }) => locator)
     const confirmed = await writeResult(
       key,
       {
@@ -232,5 +237,5 @@ export function bindVideoTranscriptResults(writer: Writer, directory: OwnedDirec
     return writeResult(key, data, signal)
   }
 
-  return { append, contentOf, writeMaterial, copiedAs }
+  return { append, contentOf, cuesOf, writeMaterial, copiedAs }
 }
