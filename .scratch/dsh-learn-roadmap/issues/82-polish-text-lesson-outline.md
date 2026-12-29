@@ -278,3 +278,10 @@ frames cover the other reading states; the five component PNGs are retained. Thi
   existing mounted panel and disposable Playwright seams only. The 12 exact current-board evidence
   debts remain open. No open product question on the independent scope. Complex:
   `openai-codex/gpt-6.2-sol` `xhigh` (confirmed); no children. No code, tickets, Penpot or stand changes.
+
+- 2026-12-29 — Reserved disposable stand port `43182` for DSL-82 before its first start, as directed
+  for group 1. Verified no active reservation on `origin`, no TCP listener and no existing Task stand
+  state. Use the existing Russian fixture without a model key for the installed strip and image
+  witnesses. Keep the reservation until the end of the Task, including while stopped. Integrated
+  current `main` `42d3c50653cdda8dabb4706650019987d09f81bd` (restored hosted CI); no overlap with the
+  reviewed Group 1 code or test files. The lasting stand remains deferred.
