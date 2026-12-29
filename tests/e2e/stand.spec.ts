@@ -19,9 +19,9 @@ import {
   redactBrowserDetail,
   redactStandEvidence,
   RUSSIAN_DESIGN_BATCH,
-  RUSSIAN_DESIGN_OVERRIDE_PORT,
   RUSSIAN_READING_PORT,
   russianDesignListenerPid,
+  type RussianDesignOverridePort,
   russianReadingPort,
 } from '../../scripts/stand/browser-safety.ts'
 import { RUSSIAN_READING_SAMPLE, SOURCE_REREAD_SAMPLE } from '../../scripts/stand/layout.ts'
@@ -340,7 +340,7 @@ async function openLibrary(page: Page) {
  */
 function assertProduct2Stand(port: ReturnType<typeof russianReadingPort> = RUSSIAN_READING_PORT) {
   const run = join(stand, 'run')
-  const designOverride = port === RUSSIAN_DESIGN_OVERRIDE_PORT
+  const designOverride = port !== RUSSIAN_READING_PORT
   const state = readSampleState(run, join(run, 'state.json'), designOverride ? port : undefined)
   if (!state?.sampleRun) throw new Error('The disposable sample runner is not recorded')
   const runner = resolve('scripts/stand/serve.ts')
@@ -365,7 +365,7 @@ function assertProductListenerChild(pid: number, runner: number, designOverride:
     throw new Error('The listener is not the owned runner child in the disposable workspace')
 }
 
-function designStandArguments(port: typeof RUSSIAN_DESIGN_OVERRIDE_PORT) {
+function designStandArguments(port: RussianDesignOverridePort) {
   const option = `--with-sample-course=${RUSSIAN_READING_SAMPLE}`
   const sample = sampleCourseArguments(resolve('.'), 'start', [option], true)
   if (sample?.variant !== RUSSIAN_READING_SAMPLE) throw new Error('Expected the Russian sample')
@@ -373,11 +373,11 @@ function designStandArguments(port: typeof RUSSIAN_DESIGN_OVERRIDE_PORT) {
 }
 
 function productListenerPid(port: ReturnType<typeof russianReadingPort>) {
-  const override = port === RUSSIAN_DESIGN_OVERRIDE_PORT
+  const override = port !== RUSSIAN_READING_PORT
   const listener = execFileSync('ss', [override ? '-Hltnp' : '-ltnp', `sport = :${String(port)}`], {
     encoding: 'utf8',
   })
-  if (override) return russianDesignListenerPid(listener)
+  if (override) return russianDesignListenerPid(listener, port)
   const pids = [...listener.matchAll(/pid=(\d+)/g)].map((match) => Number(match[1]))
   const [pid] = pids
   if (pids.length !== 1 || pid === undefined)
@@ -2738,11 +2738,11 @@ async function selectDesignWorkspace(
   }: {
     legacyWitness: boolean
     narrowRecovery: boolean
-    port: number
+    port: ReturnType<typeof russianReadingPort>
     libraryCapture: boolean
   },
 ) {
-  if (legacyWitness || narrowRecovery || port === RUSSIAN_DESIGN_OVERRIDE_PORT || libraryCapture) {
+  if (legacyWitness || narrowRecovery || port !== RUSSIAN_READING_PORT || libraryCapture) {
     // On a fresh profile this prompt can cover the directory picker. Dismiss it without setup.
     const welcome = page.getByRole('dialog', { name: /^(Get started|Начать)$/u, exact: true })
     await clickIfVisible(welcome, /^(Close|Закрыть)$/u)
