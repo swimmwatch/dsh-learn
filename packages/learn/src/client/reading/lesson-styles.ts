@@ -96,6 +96,13 @@ export const lessonStyles = `
 .dsh-learn-step-material {
   padding: clamp(16px, 3cqi, 40px) clamp(16px, 5cqi, 80px) 32px;
 }
+.dsh-learn-step-material:not([data-unsettled]) {
+  /* Size the ready column in the material pane, not in the pane plus outline. */
+  box-sizing: border-box;
+  max-inline-size: calc(64rem + 32px);
+  margin-inline: auto;
+  padding: clamp(16px, 3cqi, 48px) 16px 32px;
+}
 .dsh-learn-step-material[data-unsettled] { min-block-size: 22rem; }
 .dsh-learn-step-failure { background: var(--dsh-learn-status); }
 .dsh-learn-step-failure h3 { margin: 0; font-size: 20px; font-weight: 600; }
@@ -109,11 +116,34 @@ export const lessonStyles = `
   gap: 16px;
   margin-block-end: 20px;
 }
+.dsh-learn-step-blocks .dsh-learn-safe-markdown > div {
+  font-size: calc(16px + var(--dsh-content-font-delta, 0px));
+  line-height: 1.6;
+}
 .dsh-learn-step-blocks .dsh-learn-safe-markdown :where(p, h1, h2, h3, h4, h5, h6, :is(ul, ol, blockquote):not(:has(pre, table))) {
-  max-inline-size: 70ch;
+  max-inline-size: 88ch;
+}
+/* Style only the first block's opening heading and its immediate subtitle, not section headings. */
+.dsh-learn-step-blocks > :first-child > .dsh-learn-safe-markdown > div > :is(h1, h2):first-child {
+  max-inline-size: none;
+  text-align: center;
+  font-size: calc(clamp(24px, 2.25cqi, 32px) + var(--dsh-content-font-delta, 0px));
+  font-weight: 700;
+  line-height: 1.3;
+}
+.dsh-learn-step-blocks > :first-child > .dsh-learn-safe-markdown > div > h1:first-child + h2 {
+  max-inline-size: none;
+  margin-block-start: 24px;
+  text-align: center;
+  font-size: calc(18px + var(--dsh-content-font-delta, 0px));
+  font-weight: 700;
+  line-height: 1.4;
 }
 .dsh-learn-step-blocks .dsh-learn-safe-markdown pre {
   /* Keep the native code scrollport, but preserve columns instead of wrapping. */
+  padding-block-start: 8px;
+  font-size: calc(14px + var(--dsh-content-font-delta, 0px));
+  line-height: 1.4;
   white-space: pre;
   word-break: normal;
   overflow-wrap: normal;
