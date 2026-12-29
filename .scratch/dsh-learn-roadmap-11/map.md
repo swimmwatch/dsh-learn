@@ -231,3 +231,36 @@ invisible title is not a product instruction. Use the approved title/neutral bod
   `4ae67793433b00b444efd90417e01b66a1a8304b9c64701324d9f3e49ff75141`. This receipt changes
   only Markdown records. Own ticket/correction worktrees retain focused evidence until verified
   merge/cleanup. Group 3 was not started; Dot directs it separately.
+
+## Group 3 integration checkpoint
+
+- 2026-12-29 UTC — Dot approved 05 and 06 only from published G2 receipt
+  `8495f186d625fef7b8307ff186f3d3fd40c6aa41`. Local branches were developed in parallel.
+  [05](issues/05-accept-studied-mark.md) landed first at `4a496596b77c2697a1597cba3fc8c60f34763458`;
+  [06](issues/06-mark-and-recheck-in-panel.md) then integrated at
+  `07cf043a286c930b139d3d0bd2df90a6048aafb0`, including the exact generated-descriptor fixture
+  expectation. The Host and Client contributions are built together by the existing build,
+  not hand-edited. Generation 11, DSL-89, DSL-15 diagnostic/learner-write, DSL-47 material/KB
+  and DSL-85 route/track motion remain unchanged. Fresh main
+  `50196545de7e403dd5360505c9137aab79cf42d7` (PR #187) has no new in-scope drift. This delivers
+  the agreed contract without changing source rules or renaming an interface, so no
+  unclaimed Task description required reconciliation at this checkpoint. No sibling edited.
+- **Ticket evidence, not the group gate.** 05 reports 200 focused tests, including the native
+  generated-Client round trip; its scoped Reading run passed with 100% branches. 06 opened all
+  15 retained board references, reports 103 nearest Client and one native RPC test pass, and
+  287 Client tests passed in the partial coverage run. The latter command still exited 1 on
+  the global floors; changed Client branch evidence was 243/260, not a coverage pass. Exact
+  obligations and logs are in each ticket's Comments. No installed geometry, contrast or restart
+  claim. Requested roles: two implementers `openai-codex/gpt-6.2-sol` `high`; coordinator
+  ordinary `high`; no fallback, activation operator or reviewers started for this group yet.
+  Coordinator `pnpm run build && pnpm run typecheck` on the combined code head `07cf043a`
+  exited 0, with exact metadata/stdout/stderr/exit under `.local/task-runs/dsh-learn-roadmap-11/group-3/`.
+- **Activation blocked before review.** The 05 registration changes the Host entry. The
+  [required ordered activation](../../docs/agents/larger-task-texts.md#implement-spec-step-5)
+  therefore applies. G2's `stop` exited 1 and left this Task's owned `.local/stand/` state
+  with home ownership unverified; that path is still present. Port 43180 being free does not
+  clear this guard. [Stand isolation](../../README.md#test-stand) says `start` and `reset` refuse
+  that retained run. No start, reset, deletion, state inspection or fresh environment in G3.
+  Dot needs to coordinate authorized ownership verification and an eligible activation path
+  before review. The group review, locked corrected aggregate, whole-Task final review and T5
+  are not run. 05/06 stay `ready-for-agent`; overall status remains **4/6**.

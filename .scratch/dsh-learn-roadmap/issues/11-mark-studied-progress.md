@@ -432,3 +432,9 @@ Attempts belong to [Limit and count attempts](24-attempts-limits.md), passing to
   `0cb13215cb2906cfbee5aac870ba6141f3c1a9d6` passed, exit 0 (3165 app tests, 3 skipped,
   100% branches, 146 offline stand tests); the earlier coverage failure is retained.
   No Group 3, model, UI or board action.
+- 2026-12-29 UTC — [Group 3 integration checkpoint](../../dsh-learn-roadmap-11/map.md#group-3-integration-checkpoint):
+  05 and 06 implemented and integrated native-first; ticket checks do not prove the group gate.
+  The Host entry changes, so pre-review activation is required. The existing disposable state
+  is preserved after the Group 2 ownership refusal; no permissible stand start was attempted.
+  Dot coordinates verification before activation. 05/06 are not resolved (4/6), and no group
+  aggregate, final review or product check has started.
