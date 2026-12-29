@@ -78,8 +78,8 @@ No SDK patch, vendor workaround, new animation library, surface redesign, new me
 
 ## Preparation
 
-Status: source and SDK review and the addressed design inspection are recorded. One exact pager raster detail remains open below.
-No specification or product change.
+Status: preparation accepted at `02060490e6e2545993d77b9f7826c9e5d35f8a6e`. The pager raster detail below is a scoped source limitation,
+not an unresolved design or a gate on specification. No product change.
 
 ### Facts from the project
 
@@ -153,9 +153,10 @@ The [addressed index and capture paths](../screens.md#L5-L12) identify 66 produc
 - **Only remaining targeted raster gap:** My Learning page 2 at 300 px, `6694e711-09ae-8097-8008-f1aeeeb5a160`. The retained DSL-79 original
   (300×1789, SHA-256 `304aeca7baedd203beac13eccb55b6f42084fc66a1b925fd8bbb7600b7761166`) has the range and selected button fill,
   but omits pager digits and chevrons. The exact-ID 2295 copy shows `‹ 1 2 ›`, with page 2 current and Next unavailable;
-  it supplies the visual detail, not current raster parity. Neither the DSL-81 nor DSL-82 transfer contains this ID. If an exact
-  text-complete original is needed for the final comparison, Dot retrieves only that board or pager section through Viewer.
-  No missing design, new product decision, repeat of the full export, or new approval step.
+  it supplies the visual detail, not current raster parity. DSL-80 confirmed the actual pager, and DSL-84 does not change pagination.
+  Check the existing pager and absence of visual regression at the final relevant product/design step. If an exact text-complete original
+  is truly needed then, Dot may retrieve just that board or pager section once through Viewer. No missing design, new product decision,
+  repeat of the full export, new approval step or delay to specification.
 
 ### Decided by Dot
 
@@ -208,3 +209,7 @@ The [addressed index and capture paths](../screens.md#L5-L12) identify 66 produc
 - 2026-12-29 — Resumed from `28841cc4`. The read-only handoff supplied all 66 addressed product originals, including eight approved pager
   boards and the four previously open About/lesson references. Reused the two component-sheet equivalence receipts; only the narrow My Learning
   page-2 pager raster remains partial. No browser, Penpot, stand, specification, product code or full check in this continuation.
+- 2026-12-29 — Dot directly reviewed and accepted preparation at `02060490`. The [specification](../../dsh-learn-roadmap-84/spec.md)
+  maps all 30 PRD §11 scenarios and all eight design groups/sheets. It reuses the mounted Client and DSL-79 disposable seams and assigns no
+  production change absent an evidenced control gap. Complex `openai-codex/gpt-6.2-sol` xhigh confirmed; no subagents in this step.
+  Next: Dot reads the exact committed specification for automatic approval, then plans tickets. No implementation started.
