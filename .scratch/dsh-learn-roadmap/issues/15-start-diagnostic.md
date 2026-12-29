@@ -28,7 +28,7 @@ Before the plan the learner answers a few questions in the chat, in about 5–10
 
 ## Scope
 
-- **Place in the order:** goal, materials read, diagnostic, plan. The questions depend on the goal and the materials, so the first set-up of DSH Learn contains no diagnostic (DIAG-36). The agent starts when the materials are ready: read, their gaps decided, and the knowledge base built or not available ([table](../../../docs/business-logic/onboarding-and-diagnostic.md#черновик-курса-до-плана)). The server demands only a goal and one material read at least in part, because the learner may not want to wait for long processing.
+- **Place in the order:** goal, materials read, diagnostic, plan. The questions depend on the goal and the materials, so the first set-up of DSH Learn contains no diagnostic (DIAG-36). The agent uses actual readable material and respects gap decisions; it does not wait for search or a built knowledge base to ask diagnostic questions. To start the diagnostic, the server requires only a saved goal and learner material read at least in part. When local construction is due, the agent checks the local pair, prepares only what is missing and calls it directly; the plugin admits the work and records confirmed results ([DSL-47 contract](../../../docs/contracts/entities/materials.md#как-строится-база)). Existing plan readiness, wait, stop and resume rules remain in force. The learner-selected configured provider does not require separate consent.
 - **The block:** a few key prerequisites that could change the program, each with one or more questions. The agent chooses them, asks in the chat, records every answer word for word at once, clarifies a contradiction with one small example, and closes nothing by itself.
 - **The record** separates four things: what the learner said about themselves (the profile of Task 14), the answers, the careful interpretation of the agent, and the prerequisites that stay unverified.
 - **Refusal.** The block cannot be skipped as a whole. If the learner declines or puts it off, the course stays a draft with everything saved, and no plan is offered for approval. The agent explains the purpose once and does not persuade again.
@@ -427,3 +427,13 @@ The summary, its confirmation and the support for unverified prerequisites in th
   and two fresh reviewers on that route (`xhigh`, reused for their findings). All seven tickets are
   resolved; this is not the product-check or PR step. The two preserved stand states still require
   verified ownership before reuse or cleanup.
+- 2026-12-29 21:08 UTC (2026-12-30 00:08 MSK) — At the completed final-review boundary, applied the
+  owner correction under [PR 187](https://github.com/swimmwatch/dsh-learn/pull/187), merge `50196545`
+  (`WORKFLOW.md:128–132`), and the [DSL-47 source correction](https://github.com/swimmwatch/dsh-learn/commit/8d838f34932daef0e3bd862bb88c5f9b27d38c77).
+  In this Task's Scope, line 31 formerly put a built or unavailable knowledge base in the ordinary
+  diagnostic path. The corrected ownership comes from `docs/contracts/creation-materials.md:2360`
+  and `docs/contracts/entities/materials.md:573–587` at that exact DSL-47 commit. Spec D1–D2 and ticket
+  07 already treat search readiness and construction as separate from the diagnostic; no code or
+  rule change. The reviewed implementation remains `a99537f6037d20b8315ae803432bd72d6428ca64`.
+  No product test rerun for this description-only correction; the next route step remains product
+  check with the existing stand isolation and ownership checks.
