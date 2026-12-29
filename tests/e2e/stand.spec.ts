@@ -1469,6 +1469,7 @@ const completeDsl85Step6 = process.env.DSH_LEARN_DSL85_STEP6_COMPLETION === '1'
 const completionWidths = [300, 480, 1440] as const
 const requestedCompletionCells = process.env.DSH_LEARN_DSL85_THEME_CELLS?.split(',')
 const reducedCompletion = process.env.DSH_LEARN_DSL85_REDUCED_INTERRUPTION === '1'
+const outlineGeometryRecheck = process.env.DSH_LEARN_DSL85_OUTLINE_GEOMETRY === '1'
 const recheckCompletion = requestedCompletionCells !== undefined || reducedCompletion
 
 function russianJourney(panel: Locator) {
@@ -2911,8 +2912,8 @@ async function checkOutlineArrivalContrast(
   const outline = panel.getByRole('navigation', { name: 'Course outline', exact: true })
   const pane = panel.locator('.dsh-learn-outline-pane')
   const menu = panel.getByRole('button', { name: 'Course outline', exact: true })
-  // Cropping a tall beside outline scrolls it into view. Capture its containing pane instead.
-  const crop = beside ? panel : outline
+  // Cropping a tall outline scrolls it into view in either layout. Keep the pane as the crop.
+  const crop = panel
   const effect = await pane.evaluateHandle((node) => {
     let active: CSSAnimation | undefined
     const hold = (event: Event) => {
@@ -3173,7 +3174,8 @@ async function checkTransitionAppearance(ctx: TransitionContext, completion = fa
           await auditCompletionAppearanceRoutes(ctx, width, key, base && width === 1440)
         }
         stage(`${key}: opening and settled outline`)
-        await checkTransitionOutlineWidth(ctx, width, key)
+        if (!(outlineGeometryRecheck && width === 1440))
+          await checkTransitionOutlineWidth(ctx, width, key)
       })
     } catch (error) {
       if (!completion) throw error
@@ -3212,13 +3214,14 @@ async function auditCompletionAppearanceRoutes(
   await all.press('Tab')
   await expect(search).toBeFocused()
   await expect(course).toBeVisible()
-  const library = await audit('library')
+  const library = outlineGeometryRecheck ? 'preserved' : await audit('library')
   await course.click()
   await expect(topics).toBeVisible()
-  const about = reuseWideBase ? 'reused wide Base' : await audit('about', program)
+  const about =
+    reuseWideBase || outlineGeometryRecheck ? 'preserved' : await audit('about', program)
   await program.press('Enter')
   await expect(lesson).toBeVisible()
-  const programSurface = reuseWideBase ? 'reused wide Base' : await audit('program', lesson)
+  const programSurface = await programEvidence()
   await lesson.press('Enter')
   await expect(first).toBeVisible()
   if ((await menu.getAttribute('aria-expanded')) === 'true') await menu.press('Enter')
@@ -3228,12 +3231,26 @@ async function auditCompletionAppearanceRoutes(
   await next.focus()
   await expect(next).toBeFocused()
   expect(await next.evaluate((node) => node.matches(':focus-visible'))).toBe(true)
-  const material = await audit('reading')
+  const material = outlineGeometryRecheck ? 'preserved' : await audit('reading')
   const evidence = { width, library, about, programSurface, material }
   writeFileSync(info.outputPath(`dsl85-${key}-routes.json`), JSON.stringify(evidence, null, 2), {
     flag: 'wx',
     mode: 0o600,
   })
+
+  /** @returns The ready Program audit or a bounded classification of its outstanding finding. */
+  async function programEvidence() {
+    if (!outlineGeometryRecheck)
+      return reuseWideBase ? 'reused wide Base' : audit('program', lesson)
+    if (!key.startsWith('claude-light-')) return 'preserved'
+    await tabTo(panel, lesson)
+    const result = await checkAxe(panel, {
+      reading: true,
+      readingContrastDetail: true,
+      assert: expect.soft,
+    })
+    return { diagnosis: result?.nodeStyles ?? [] }
+  }
 
   /**
    * @param view - Representative owned region whose focus, paint and geometry are inspected.
@@ -3315,6 +3332,7 @@ function assertCompletionSelection() {
     for (const cell of requestedCompletionCells)
       expect(cell).toMatch(/^(base|claude)-(light|dark)-(300|480|1440)$/u)
   }
+  if (outlineGeometryRecheck) expect(requestedCompletionCells).toBeDefined()
 }
 
 /** @param ctx - The verified Russian pane already bound to the exact 12 board originals. */
