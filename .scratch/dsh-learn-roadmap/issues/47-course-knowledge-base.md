@@ -342,3 +342,9 @@ Plugin installation and lifecycle management for material tools are out of scope
   The existing Markdown skill qualifies only an owned, verified local pair. Standards and Spec
   closed their findings, and the locked aggregate passed on `18b77e47`. No stand or provider was
   run. The next group is 03, the remaining material continuation gate; it was not started.
+- 2026-12-29 — [G2 confirmed](../../dsh-learn-roadmap-47/map.md#group-2-check-receipts), 3/14.
+  The ordinary native material continuation no longer needs consent, recipient evidence or a
+  fingerprint. It checks the original course, exact version/result, transcript, live conversation,
+  route, expiry and cancellation. The reviewers closed their blocking finding; the locked aggregate
+  passed on `91de5e0d`. Ordinary course continuation and diagnostic siblings were left intact.
+  No stand, provider call or G3 work.

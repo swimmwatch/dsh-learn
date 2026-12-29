@@ -145,3 +145,32 @@ receipts are preserved in `01/`, `02/` and `corrections/` in that same directory
 The closing status and receipt edit is documentation only; the passing head's executable, skill,
 check configuration and test inputs are unchanged. Keep owned worktrees and evidence for the active
 unmerged Task; eventual cleanup follows the workflow's final receipt.
+
+### Group 2 check receipts
+
+- 2026-12-29 — G2 resolved, **3/14**. The first review used `ce8a79bb..b5edb407`. Spec's major
+  (replay after confirmed deletion) and Standards' literal error assertion were closed by the same
+  reviewers on `6efd7549`. The optional rename was deferred. Both rechecked only the additional
+  native replay witnesses at `91de5e0d` after the branch gate found three missing cases. No open
+  critical or major findings. See [ticket 03](issues/03-continue-material-answers-natively.md#comments).
+- One initial and one correction implementer requested `openai-codex/gpt-6.2-sol` / `high`;
+  two fresh reviewers requested the same model / `xhigh`. The correction implementer and the same
+  reviewers were reused for targeted follow-up. No researcher/simple calls, provider switch or
+  draft pull request. Package dependencies, patch and Host entry are unchanged; no stand used.
+- G3 was not started. It can extend the same native material route only after this confirmation.
+
+The exact command on both candidates was
+`VITEST_MAX_WORKERS=2 flock --exclusive --close "$HOME/.local/state/dsh-learn/check.lock" pnpm run check`,
+with Node 24.22.3, pnpm 11.9.0 and base `2c30c40121aba3d483f36b43e3cb2fb568db666f`.
+Receipt stems below are in `.local/task-runs/dsh-learn-roadmap-47/group-2/` in the Task worktree
+with `.meta`, `.stdout`, `.stderr`, `.exit`. Focused logs are retained in `03/`, `corrections/` and
+`coverage/`; `aggregate-uncovered.lcov` preserves the first coverage diagnosis.
+
+| Head / receipt | Observed result |
+| --- | --- |
+| `793452f12a035fd15285dbb40e763d65fea3652e`, `aggregate` | Exit 1: 3,134 passed, 3 skipped; branch coverage 9,958/9,961. Offline stand tests did not start. No gate or timeout was changed. |
+| `91de5e0d9ad0c4d9c3925f4cf6bef100cbf4b1ac`, `aggregate-rerun` | Exit 0: type coverage, lint, formatting and build passed; 3,135 tests passed, 3 skipped; branches 9,961/9,961; 146 offline stand tests passed. |
+
+The status and receipt commit changes documentation only; executable, skill, check configuration
+and test inputs are identical to the passing head. Owned worktrees and receipts are retained for
+the active, unmerged Task.

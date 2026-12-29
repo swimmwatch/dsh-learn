@@ -4,7 +4,7 @@
 
 **Blocked by:** 01.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Scope:** D1, US-07/09, T1; MAT-96/133/138. Uses the normal page producer from 01. No new tool or cursor kind.
 
@@ -108,3 +108,8 @@ Receipts use the same runtime and native temporary-store fixture as above. Separ
 | `pnpm exec vitest run --project node tests/integration/material-chat-workflow.test.ts -t 'replays a real material snapshot\|replays oversized gaps from a material result'` | Both witnesses passed: 2 passed, 14 unselected, exit 0. First run and rerun after isolating the fixture assertions. | `ticket-03-coverage-replay-focused`, `ticket-03-coverage-replay-final` |
 | `pnpm exec eslint --max-warnings 0 tests/integration/material-chat-workflow.test.ts` | First lint exit 1 for the expanded fixture's complexity; isolated the authority-loss setup from the replay loop. Rerun exit 0. | `ticket-03-coverage-eslint`, `ticket-03-coverage-eslint-final` |
 | `pnpm exec prettier --check tests/integration/material-chat-workflow.test.ts`; `pnpm exec tsc --noEmit -p tsconfig.json`; `git diff --check` | Changed fixture format, Host types, and whitespace all passed, exit 0. | `ticket-03-coverage-format-final`, `ticket-03-coverage-tsc-final`; whitespace had no output. |
+
+- 2026-12-29 — Resolved with G2. Both original reviewers closed the test-only follow-up on
+  `91de5e0d`; no open critical or major findings. The [locked group check](../map.md#group-2-check-receipts)
+  passed unchanged after the targeted test additions. Normal course continuation and the diagnostic
+  sibling slots are unchanged. No stand, real model, search or follow-on ticket was started.
