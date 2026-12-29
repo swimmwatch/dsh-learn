@@ -633,3 +633,28 @@ test('disposing the window aborts its pending intent and ignores a late unknown 
   await pending.promise
   expect(stepRequests).toHaveLength(1)
 })
+
+// Failure changes window.ts: a definite refusal still belongs to the material snapshot at dispatch.
+test('a late refusal cannot replace newer accepted material at the same address', async () => {
+  const pending = Promise.withResolvers<ReturnType<typeof refusal>>()
+  const marker = vi.fn(() => pending.promise)
+  const revised = {
+    ...view,
+    presentationRevision: 2,
+    blocks: [{ ...body, markdown: '# Новое оформление' }],
+  }
+  const step = vi.fn().mockResolvedValueOnce(ready(view)).mockResolvedValueOnce(ready(revised))
+  const { pane, open } = await openMaterial({ mark: marker, step })
+  fireEvent.click(pane.getByRole('button', { name: 'Отметить изученным' }))
+  await act(() => {
+    open({ topic: 'course', courseId: 'course-a', cursor: { epoch: 'one', sequence: 1 } })
+    return Promise.resolve()
+  })
+  const replace = pane.getByRole('button', { name: 'Показать обновлённый шаг' })
+  await act(() => {
+    pending.resolve(refusal('dsh-learn/diagnostic-required'))
+    return pending.promise
+  })
+  expect(pane.getByRole('heading', { name: 'Материал' })).toBeTruthy()
+  expect(pane.getByRole('button', { name: 'Показать обновлённый шаг' })).toBe(replace)
+})

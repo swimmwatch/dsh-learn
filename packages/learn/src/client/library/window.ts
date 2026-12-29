@@ -822,7 +822,8 @@ export class LibraryWindow {
     const { address } = attempt.shown
     const { step } = this.#snapshot
     const key = studyKey(address)
-    if (step?.kind !== 'ready' || step.address !== address || step.view.studied) {
+    // Unlike the durable mark, a refusal describes only the snapshot that sent the request.
+    if (step !== attempt.shown) {
       this.#studyAttempts.delete(key)
       this.#publish({})
       return
