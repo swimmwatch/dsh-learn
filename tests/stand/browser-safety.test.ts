@@ -14,6 +14,7 @@ import {
   russianDesignListenerPid,
   russianReadingPort,
 } from '../../scripts/stand/browser-safety.ts'
+import { fixtureFile } from '../e2e/russian-design-reading.ts'
 import { unaryAddress } from '../e2e/russian-reading-route.ts'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
@@ -89,6 +90,34 @@ test('the batch override moves the exact unary match without admitting another e
     vi.stubEnv('DSH_LEARN_STEP6_CONTINUE_READING', 'russian-reading')
     assert.deepEqual(address(legacy), expected)
     assert.equal(address(exact), undefined)
+  } finally {
+    vi.unstubAllEnvs()
+  }
+})
+
+// Failure changes the fixture's image binding, not image delivery or the browser.
+test('the image witness only accepts the selected port and exact course file', () => {
+  vi.stubEnv('DSH_LEARN_STEP6_CONTINUE_READING', 'russian-design-batch')
+  vi.stubEnv('DSH_LEARN_RUSSIAN_DESIGN_PORT', '43186')
+  const fixture = { courseId: '01234567-abcd-4567-8123-0123456789ab' }
+  const path =
+    '/dsh-learn/files/01234567-abcd-4567-8123-0123456789ab/12345678-abcd-4567-8123-0123456789ab'
+  const exact = `http://127.0.0.1:43186${path}`
+  try {
+    assert.equal(fixtureFile(path, fixture)?.href, exact)
+    assert.equal(fixtureFile(exact, fixture)?.href, exact)
+    for (const foreign of [
+      exact.replace('43186', '43182'),
+      exact.replace('43186', '43180'),
+      exact.replace('127.0.0.1', 'localhost'),
+      exact.replace('127.0.0.1', 'user@127.0.0.1'),
+      exact.replace('01234567-abcd', '11234567-abcd'),
+      `${exact}/extra`,
+      `${exact}?other=1`,
+      `${exact}#other`,
+    ]) {
+      assert.equal(fixtureFile(foreign, fixture), undefined)
+    }
   } finally {
     vi.unstubAllEnvs()
   }

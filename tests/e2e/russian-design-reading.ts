@@ -10,7 +10,7 @@ import {
 } from '@playwright/test'
 import axe from 'axe-core'
 
-import { RUSSIAN_DESIGN_BATCH } from '../../scripts/stand/browser-safety.ts'
+import { RUSSIAN_DESIGN_BATCH, russianReadingPort } from '../../scripts/stand/browser-safety.ts'
 import {
   readingCourseKeys,
   readingCourseSlot,
@@ -49,7 +49,6 @@ const wide = 1440
 const wideBesideReady = '01 Normal / S3 — Текстовый шаг / Full content'
 const wideHiddenReady = '01 Normal / S3 — Текстовый шаг — Программа скрыта / Full content'
 const wideHiddenError = `02 Errors / Error / text / load / ${String(wide)} / program hidden / Full content`
-const imageOrigin = 'http://127.0.0.1:43182'
 const theoryLabel = /^(Теория · 0 баллов|Theory · 0 points)$/u
 export const LEGACY_IMAGE_WITNESS = 'legacy-image'
 export const POPULATED_OUTLINE_ONLY = 'populated-outline-only'
@@ -169,11 +168,18 @@ async function readyHeading(panel: Locator, name: string) {
   ).toBeVisible()
 }
 
+/** @returns The same validated loopback origin as the batch sign-in and unary reads. */
+function imageOrigin() {
+  return `http://127.0.0.1:${String(russianReadingPort(process.env))}`
+}
+
 function ownsImageFixture(page: Page) {
   const url = new URL(page.url())
   return (
     process.env.DSH_LEARN_STEP6_CONTINUE_READING === RUSSIAN_DESIGN_BATCH &&
-    url.origin === imageOrigin &&
+    url.origin === imageOrigin() &&
+    !url.username &&
+    !url.password &&
     !url.search &&
     !url.hash
   )
@@ -191,10 +197,17 @@ function matchesIssuedImage(page: Page, issued: URL, request: Request) {
   )
 }
 
-function fixtureFile(src: string | null, fixture: FixtureImage) {
+/**
+ * @param src - The image source issued in the exact fixture's native document.
+ * @param fixture - The expected course owner of the file.
+ * @returns The exact same-origin course file address, if accepted.
+ */
+export function fixtureFile(src: string | null, fixture: Pick<FixtureImage, 'courseId'>) {
   if (!src) return undefined
-  const url = new URL(src, imageOrigin)
-  if (url.origin !== imageOrigin || url.search || url.hash) return undefined
+  const origin = imageOrigin()
+  const url = new URL(src, origin)
+  if (url.origin !== origin || url.username || url.password || url.search || url.hash)
+    return undefined
   const prefix = `/dsh-learn/files/${fixture.courseId}/`
   const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u
   if (!url.pathname.startsWith(prefix)) return undefined
