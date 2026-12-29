@@ -207,7 +207,8 @@ function readPaintState(panel: PanelState): ReadPaintState {
   if (program) {
     return programPaintState(program, panel.primaryCopy && panel.programAnnouncement !== undefined)
   }
-  return { phase: result.kind, delayed: panel.showLoading }
+  // A retained list page suppresses the skeleton even after the read delay expires.
+  return { phase: result.kind, delayed: panel.showLoading && panel.listPage === undefined }
 }
 
 interface ReadPaintFrame {
@@ -237,6 +238,19 @@ function shouldAcknowledge(previous: CommittedReadPaint, current: ReadPaintFrame
   return current.phase === 'ready' || current.phase === 'failed'
 }
 
+function activeReadIdentity({
+  selection,
+  courseView,
+  aboutError,
+  program,
+  result,
+  step,
+}: PanelState) {
+  if (selection.about) return courseView ?? aboutError
+  if (program?.target) return step
+  return program?.result ?? result
+}
+
 /**
  * One effect per copy acknowledges either route arrival or the current read region's settlement.
  * @param pane - Learn's scrollport, which positions the painted region.
@@ -252,13 +266,15 @@ function usePanelArrival(
 ) {
   const { route, surface } = location
   const shown = useRef<CommittedReadPaint | null>(null)
-  const { selection, courseView, aboutError, program, result, rowItems, recentItems, step } = panel
-  const { about, view } = selection
-  const shownRead = about ? (courseView ?? aboutError) : program ? program.result : result
-  const listVisible = !about && !program
-  const listView = listVisible ? view : undefined
-  const shownRows = listVisible ? rowItems : undefined
-  const shownRecent = listVisible && view === learningView ? recentItems : undefined
+  const { selection, program, rowItems, recentItems } = panel
+  const { about } = selection
+  const shownRead = activeReadIdentity(panel)
+  const materialRemoved = program?.target?.removed
+  // Competing input still retires list paint, but hidden list selection cannot retire About paint.
+  const listSelection = !about && !program ? selection : undefined
+  const listView = listSelection?.view
+  const shownRows = listSelection ? rowItems : undefined
+  const shownRecent = listView === learningView ? recentItems : undefined
   const { phase, delayed, retainedFailure, retainedPending } = readPaintState(panel)
   useLayoutEffect(() => {
     const previous = shown.current
@@ -280,18 +296,19 @@ function usePanelArrival(
       return acknowledgeRegion(region, scrollport)
     }
   }, [
+    about,
     delayed,
+    listSelection,
     listView,
+    materialRemoved,
     pane,
     phase,
     retainedFailure,
     retainedPending,
     route,
-    selection,
     shownRead,
     shownRecent,
     shownRows,
-    step,
     surface,
     visible,
   ])

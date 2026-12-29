@@ -580,7 +580,7 @@ test('paints Program and lesson arrivals, retires accepted reads and paints only
 
 // Failure changes panel.tsx: only the current addressed material can settle with paint.
 test('paints the current material after a held read and keeps Next immediate when replies compete', async () => {
-  const { mounted, panel, container, answer } = await openProgram()
+  const { mounted, panel, container, notify, answer } = await openProgram()
   const click = (button: HTMLElement) =>
     act(async () => {
       fireEvent.click(button, { detail: 0 })
@@ -614,6 +614,9 @@ test('paints the current material after a held read and keeps Next immediate whe
   expect(painting()).toEqual([])
   await answer(success(firstView))
   expect(material.querySelector(skeleton)).toBeNull()
+  expect(painting()).toEqual([material])
+  await notify('preparation', 1)
+  expect(mounted.programRequests).toEqual([{ courseId: 'course-a' }, { courseId: 'course-a' }])
   expect(painting()).toEqual([material])
 
   await click(panel.getByRole('button', { name: 'Next step' }))

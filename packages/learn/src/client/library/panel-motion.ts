@@ -27,7 +27,7 @@ export const panelMotionStyles = `
 
 function beginPaint(region: HTMLElement) {
   const canObservePaint = typeof region.getAnimations === 'function'
-  // Resolve the prior cleanup before starting again on a reused region (e.g. cross-lesson Next).
+  // Flush the previously removed animation styling before reusing this region (e.g. cross-lesson Next).
   if (canObservePaint) region.getAnimations()
   region.setAttribute(arrivalAttribute, '')
   if (!canObservePaint) return

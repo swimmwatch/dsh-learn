@@ -191,8 +191,10 @@ async function assertHeldSettlement(ctx: DesignContext, hold: Hold, view: View, 
       pending,
       reduced,
     }))
-    const expected = reduced ? [] : [pending]
-    if (!reduced) {
+    // assertPending witnessed a skeleton only on first-page reads. Retained rows settle quietly.
+    const shouldPaint = page === 1 && !reduced
+    const expected = shouldPaint ? [pending] : []
+    if (shouldPaint) {
       await expect.poll(() => probe.evaluate(({ during }) => during), wait).toEqual(expected)
     }
     await expect(list).not.toHaveAttribute(paintAttribute, '', wait)

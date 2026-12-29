@@ -1037,16 +1037,17 @@ async function observeArrivalReturn(
       contentType: 'application/json',
     })
     const during = await transitionFrame(panel, info, 'about-rail-returning', true)
-    // Keep an accepted About projection from retiring the paint before the preference can.
+    // Neither the reply nor the delayed skeleton may retire the arrival before the preference.
     const read = await armRussianDesignRead(page, 'getCourse', exactPythonAddress, 'hold')
     try {
+      await page.clock.pauseAt(Date.now() + 1000)
       await page.keyboard.press('Enter')
       await expect(back).toBeFocused(timeout)
-      await expect.poll(states).toEqual(['idle', 'paused'])
       await expect.poll(read.seen, timeout).toBe(true)
       const scroll = () => panel.evaluate((node) => node.scrollTop)
       const arrivalTop = await scroll()
 
+      await expect.poll(states).toEqual(['idle', 'paused'])
       await page.emulateMedia({ reducedMotion: 'reduce' })
       await expect.poll(states).toEqual(['idle', 'idle'])
       await expect(back).toBeFocused(timeout)
@@ -1066,7 +1067,11 @@ async function observeArrivalReturn(
       // The held description may now qualify for settlement. Keep it reduced for the Back witness.
       await page.emulateMedia({ reducedMotion: 'reduce' })
     } finally {
-      await read.close()
+      try {
+        await read.close()
+      } finally {
+        await page.clock.resume()
+      }
     }
 
     await verifyAboutReady(panel)

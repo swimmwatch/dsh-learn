@@ -186,3 +186,44 @@ env VITEST_MAX_WORKERS=2 pnpm exec vitest run --project client --coverage \
 
 - `lint-first`, `typecheck-first`: 1 and 2, respectively (typing, complexity and witness lint); corrected. `build-handoff`: `pnpm run build`, 0. `typecheck-handoff`: `pnpm run typecheck`, 0 (99.81% and 100%). `lint-handoff`, `format-handoff`: `pnpm exec eslint --max-warnings 0` and `pnpm exec prettier --check`, 0 on all seven changed code files only; format also passed first. `commit-message` and `git diff --check` passed.
 - `browser-list-first`, `browser-list-handoff`: `DSH_LEARN_STEP6_CONTINUE_READING=russian-design-batch pnpm exec playwright test --list --grep 'placeholder Russian design capture batch.*(About|outline and material)'`, 0, two cases collected. Browser execution, stand, Penpot/re-export and the aggregate were not run here. The coordinator owns the installed and corrected-group checks.
+
+### Final whole-Task review correction — 2026-12-29 UTC
+
+| Rule and review finding | Owner and witness |
+| --- | --- |
+| D3, US11–13, LIB-24/28 and NAV-46: only a visibly committed wait can qualify as delayed. A confirmed page stays quiet through 180 ms and its accepted successor does not get speed-dependent paint. | [The frame](../../../packages/learn/src/client/panel.tsx#L198-L212) uses the already displayed `listPage` projection, with no change to the reader, timer, announcer or rows. [Mounted slow page 2](../../../tests/client/library/list-states.test.tsx#L293-L355) keeps the original pager, rows, menu/search, count, focus and silent wait, then shows `Numerical methods` on page 2 with no paint. The [installed pending/settlement witness](../../../tests/e2e/russian-design-library-pending.ts#L93-L116) requires a visible skeleton for a missing first page; its [settlement receipt](../../../tests/e2e/russian-design-library-pending.ts#L156-L209) expects one start only from that wait with motion enabled, none for retained page 2 or reduced motion, and the same ready-page and heading/scroll assertions. No extra capture phase. |
+| D1/D4, US16–17 and NAV-31: an unrelated outline acceptance or hidden library selection clone must not cancel the active material or About paint. A new accepted current projection or competing active input still can. | [Active read identity and effect dependencies](../../../packages/learn/src/client/panel.tsx#L241-L314) follow the current region, preserve the material's removal state, and keep list selection identity only in the visible list. [Mounted current material](../../../tests/client/step-material.test.tsx#L581-L655) survives the outline-only preparation refresh with one painted region; the same case still checks superseded step replies and immediate Next/Back. Existing [About accepted facts](../../../tests/client/library/about-navigation.test.tsx#L84) and [copy-local Back/competing search](../../../tests/client/library/about-navigation.test.tsx#L471) cover the preserved behavior; hidden list selection isolation is verified by source, not a second mounted case. |
+
+Board boundary: the wide All loading original shows a list skeleton with shared heading and search
+outside it; page-2 boards do not override LIB-24. The About waiting original places placeholders in
+the description, not the rail. No board structure, native control, geometry owner or read/retry
+semantics changed. Earlier board and unaffected rule rows still apply; no new installed comparison.
+
+**Correction receipts.** Checked over published `2c4b82064e0521f7957c7814fbf9d5fb9aeff622` with the
+same local Task tip (merge already up to date, exit 0), unchanged locked dependencies, and final
+code/test binary diff `35342f45b6722ef54db4318a49ed6af464ddd49b`. Split `.command`, `.stdout`,
+`.stderr` and `.exit` under `.local/task-runs/dsh-learn-roadmap-85/final-correction/` in this ticket
+worktree, not the Task worktree. Worker PATH as above.
+
+- `list-red` → `list-green`: `pnpm exec vitest run --project client tests/client/library/list-states.test.tsx -t 'keeps the confirmed list with its original controls'`, exit 1 (accepted page wrongly painted) → 0.
+- `outline-red` → `outline-green`: `pnpm exec vitest run --project client tests/client/step-material.test.tsx -t 'paints the current material'`, exit 1 (accepted outline canceled the current material paint) → 0.
+- `coverage` and `coverage-final` passed on the first and complexity-corrected projections,
+  respectively, before final formatting. `coverage-handoff` below exited 0: 16 files, 271 passed,
+  284/284 panel and 20/20 shared-motion branches. Coverage floors and exclusions are unchanged.
+
+```bash
+env VITEST_MAX_WORKERS=2 pnpm exec vitest run --project client --coverage \
+  --coverage.include=packages/learn/src/client/panel.tsx \
+  --coverage.include=packages/learn/src/client/library/panel-motion.ts \
+  --coverage.reporter=text --coverage.reporter=json \
+  --coverage.reportsDirectory=.local/task-runs/dsh-learn-roadmap-85/final-correction/coverage-handoff-report
+```
+
+- `browser-list`: `DSH_LEARN_STEP6_CONTINUE_READING=russian-design-batch pnpm exec playwright test --list --grep 'placeholder Russian design capture batch.*(pending library|About and pending program)'`, exit 0, two cases collected. No browser case, stand, full check, Penpot/re-export or dependency installation ran here.
+- `lint` exited 1 for effect complexity. The named region projection fixed it; `format-final`
+  then exited 1 for the helper's signature wrapping. Final `lint-handoff` (`pnpm exec eslint
+  --max-warnings 0`) and `format-handoff` (`pnpm exec prettier --check`) exited 0 over the seven
+  changed source/test files. `typecheck-handoff` (`pnpm run typecheck`) exited 0 (99.81% / 100%).
+  `whitespace` (`git diff --cached --check`) and `commit-message` (`pnpm run lint:commit` on the
+  Conventional Commit subject) exited 0. No fresh package build was needed for the mounted source
+  regression or static browser collection.

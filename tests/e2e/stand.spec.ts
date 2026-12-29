@@ -2823,6 +2823,8 @@ if (process.env.DSH_LEARN_STEP6_CONTINUE_READING === RUSSIAN_DESIGN_BATCH) {
           )
           if (narrowRecovery) expect(port).toBe(RUSSIAN_READING_PORT)
           assertProduct2Stand(port)
+          // Install before page scripts create timers; only the About arrival probe pauses it.
+          if (phase.run === captureAboutProgramDesign) await page.clock.install()
           await signIn(page, RUSSIAN_DESIGN_BATCH)
           await clickIfVisible(page, /^(Continue|Продолжить)$/u)
           await clickIfVisible(page, /^(Close|Закрыть)$/u)

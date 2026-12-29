@@ -290,3 +290,20 @@ read-only rechecks did not run the installed browser or substitute for the corre
   result was claimed or stand started for this group; plugin mount did not change. Actual
   painted transitions, input, active resize, theme and neutral board/panel pairs remain for the
   authorized product check. No code work on 02–04 started.
+
+### Final whole-Task review correction — 2026-12-29 UTC
+
+| Rule and review finding | Owner and witness |
+| --- | --- |
+| D2/D4, US06/17/19 and ABOUT-03: turn motion off during an active About arrival without moving focus or scroll, do not replay on the same About, and check Back under reduced motion separately. | The [existing installed witness](../../../tests/e2e/russian-design-about-program.ts#L1039-L1084) holds the same native reply and pauses browser timers **before** trusted Enter. Neither delayed skeleton nor reply acceptance can retire the paused paint before the preference switch. It checks the active paint immediately before switching, checks no replay on the same held About, then turns motion off again, releases the reply, resumes time, and checks keyboard Back and return geometry. [Clock setup](../../../tests/e2e/stand.spec.ts#L2825-L2828) runs before page scripts, only in the same About/Program case. |
+| D1 and standards: explain the ordering for a reused region. | [The comment](../../../packages/learn/src/client/library/panel-motion.ts#L28-L36) now describes the first animation query flushing previously removed styling, not running cleanup itself. The motion module's behavior and 04's CSS are unchanged. |
+
+The About board still separates the heading, Back and description; no markup, route, timing role,
+read delay, focus or scroll owner changed. The [mounted preference witness](../../../tests/client/library/about-navigation.test.tsx#L147)
+remains green in the focused Client coverage. Static collection found the original About/Program
+case; there is no installed red/green run. The browser-only red is the reviewed race: a held reply
+alone let the 180 ms skeleton retire paint before the preference assertions. Clock API checked
+against [Playwright's Clock reference](https://playwright.dev/docs/api/class-clock) and the locked
+1.66.1 declarations after Context7 quota exhaustion. The [shared correction receipts](02-settle-read-region.md#final-whole-task-review-correction--2026-12-29-utc)
+record the base, exact scope and actual exits. Browser/stand, design comparison of the installed
+candidate, and aggregate remain with the coordinator.
