@@ -1,5 +1,3 @@
-import { processingOfferInstructions } from './processing-offer.ts'
-
 export const courseOnboarding = {
   name: 'dsh-learn-course-onboarding',
   description:
@@ -109,8 +107,6 @@ An unreadability error without that acknowledgement is not proof of a save.
 After interruption, read authoritative state before filling gaps, waiting for reopen if needed.
 Apply only missing answers from this chat. Ask again only if an answer is neither saved nor
 available in this chat. Report only acknowledged work as saved.
-
-${processingOfferInstructions}
 
 ## Materials in the same draft
 

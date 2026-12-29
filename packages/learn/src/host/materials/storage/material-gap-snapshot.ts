@@ -58,8 +58,7 @@ function requireReceipt(store: PublishedCourseStore, decision: Decision) {
   if (!isRecordPutSettled(store, 'confirmations', confirmationId)) throw gapStorageUnavailable()
   const raw = readConfirmed(() => store.table('confirmations').get(confirmationId))
   const row = classifyRecord(confirmationId, raw, confirmationContract)
-  // The classifier has already corroborated the envelope owner against this course id.
-  if (row.kind !== 'readable' || row.data.courseId !== courseId) throw gapStorageUnavailable()
+  if (row.kind !== 'readable' || row.owner !== courseId) throw gapStorageUnavailable()
   const { subject, answers } = row.data
   const [answer] = answers
   if (subject.kind !== 'gap-decision' || answer?.kind !== 'gap-choice' || answer.choice !== choice)

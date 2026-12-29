@@ -1,6 +1,6 @@
 export { COURSE_FILE_PLACEMENTS as managedFilePlacements } from './course-file-names.ts'
 
-export const storeGeneration = 11
+export const storeGeneration = 10
 
 const initialHistory = [
   {
@@ -113,20 +113,11 @@ const profileHistory = [
   },
 ] as const
 
-const gapDecisionHistory = [
+export const generationHistory = [
   ...profileHistory,
   {
     ...profileHistory[8],
-    generation: 10,
-    tables: { ...profileHistory[8].tables, gap_decisions: 1 },
-  },
-] as const
-
-export const generationHistory = [
-  ...gapDecisionHistory,
-  {
-    ...gapDecisionHistory[9],
     generation: storeGeneration,
-    tables: { ...gapDecisionHistory[9].tables, processing_environment: 1 },
+    tables: { ...profileHistory[8].tables, gap_decisions: 1 },
   },
 ] as const

@@ -21,11 +21,6 @@ import {
 } from './tools/prepare-material-source.ts'
 
 export type { MaterialSnapshot } from './service/material-ports.ts'
-export {
-  bindProcessingEnvironment,
-  bindProcessingFileRetirement,
-  bindProcessingUpdateRetirement,
-} from './service/processing-environment.ts'
 export { createSourceService } from './service/source.ts'
 export { bindMaterialChatSnapshots } from './storage/material-chat-snapshot.ts'
 export { bindMaterialGapPublication } from './storage/material-gap-publication.ts'
@@ -33,8 +28,6 @@ export { readConfirmedMaterialGapDecisions } from './storage/material-gap-snapsh
 export { bindMaterialListSnapshot } from './storage/material-list-snapshot.ts'
 export { bindMaterialPublication } from './storage/material-publication.ts'
 export { bindMaterialUpdate } from './storage/material-update.ts'
-export { bindProcessingEnvironmentRecord } from './storage/processing-environment-record.ts'
-export { bindProcessingRecovery } from './storage/processing-recovery.ts'
 export { bindSourceSnapshot, inspectSourceInventory } from './storage/source-snapshot.ts'
 export { captureUnpublishedMaterials } from './storage/unpublished-material.ts'
 export {

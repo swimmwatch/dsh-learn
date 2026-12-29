@@ -10,11 +10,11 @@ import {
 } from './record-envelope.ts'
 import {
   isNativeRowKey,
-  isReplaceableProfileTable,
+  isProfileRecordTable,
   profileKey,
+  profileRecordTables,
   recordId,
   recordTimestamp,
-  replaceableProfileTables,
 } from './record-formats.ts'
 import { dependentRecordError } from './record-read-errors.ts'
 import { createRecordReader } from './record-reader.ts'
@@ -36,7 +36,7 @@ const setAsideV3 = z.union([
   setAsideV2,
   z.strictObject({
     ...setAsideV2.shape,
-    table: z.enum(replaceableProfileTables),
+    table: z.enum(profileRecordTables),
     key: z.literal(profileKey),
   }),
 ])
@@ -60,7 +60,7 @@ parseSetAsideRecord.recordSchema = setAsideV3
 function profileOwner(id: string, envelope: z.infer<typeof envelopeSchema>) {
   if (envelope.v !== 3 || envelope.owner !== '') return
   const source = parseSetAsideRecord(id, envelope.data)
-  if (source && isReplaceableProfileTable(source.table)) return envelope.owner
+  if (source && isProfileRecordTable(source.table)) return envelope.owner
 }
 
 const contract: RecordContract<Preserved> = {
@@ -71,7 +71,7 @@ const contract: RecordContract<Preserved> = {
   ]),
   parse: parseSetAsideRecord,
   ownerOf({ key, table }) {
-    if (isReplaceableProfileTable(table)) return ''
+    if (isProfileRecordTable(table)) return ''
     return table === 'last_places' ? key : key.slice(0, key.indexOf('/'))
   },
   allowsProfileOwner: 'supported-only',
@@ -157,7 +157,7 @@ export const preservation = {
    */
   async writeProfile(
     rows: PreservationRows,
-    source: { table: (typeof replaceableProfileTables)[number]; raw: unknown; at: string },
+    source: { table: (typeof profileRecordTables)[number]; raw: unknown; at: string },
     signal: AbortSignal,
   ) {
     await putOriginal(rows, '', { ...source, key: profileKey }, contract.version, signal)

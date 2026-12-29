@@ -22,10 +22,7 @@ import { publishCourseContent } from './authoring/service/publish-course-content
 import { updateCourse } from './authoring/service/update-course.ts'
 import { bindAuthoredPublication } from './authoring/storage/bind-authored-publication.ts'
 import { bindCourseDeletionCleanup } from './authoring/storage/cleanup-course-deletion.ts'
-import {
-  bindCourseAgentRecords,
-  bindProcessingConfirmation,
-} from './authoring/storage/course-agent-records.ts'
+import { bindCourseAgentRecords } from './authoring/storage/course-agent-records.ts'
 import {
   bindCourseConversationLinks,
   bindCourseLinkFacts,
@@ -77,11 +74,6 @@ import {
   bindMaterialOperations,
   bindMaterialPublication,
   bindMaterialUpdate,
-  bindProcessingEnvironment,
-  bindProcessingEnvironmentRecord,
-  bindProcessingFileRetirement,
-  bindProcessingRecovery,
-  bindProcessingUpdateRetirement,
   bindSourceSnapshot,
   createSourceService,
   type MaterialOperations,
@@ -145,7 +137,6 @@ type ReadyStore = AuthoredCoursePort &
     replace: ReturnType<typeof createReading>['replace']
     agent: CourseOperations
     material: MaterialOperations
-    processing: ReturnType<typeof bindProcessingEnvironment>
   }
 export const name = 'dsh-learn'
 
@@ -256,8 +247,6 @@ const courseDeletionEffects = (archiveConversation: ArchiveCourseConversation) =
   archiveConversation,
 })
 
-type HostPorts = { updateStaging?: Parameters<typeof bindProcessingUpdateRetirement>[0] }
-
 /**
  * Share deletion status and the opening's queue between agent reads, writes and recovery.
  * Expose pending decisions to readers before they can treat a still-present row as available.
@@ -271,7 +260,6 @@ type HostPorts = { updateStaging?: Parameters<typeof bindProcessingUpdateRetirem
  * @param scope - Managed placement and lifetime of the private opening.
  * @param scope.directory - Course-file placement used by deletion proof and removal.
  * @param scope.queue - Course ordering and cancellation shared by the composed operations.
- * @param ports - Optional owned processing adapters available to this Host.
  * @returns Deletion status, recovery and an agent facade bound after admission is known.
  */
 function composeCourseAgent(
@@ -283,7 +271,6 @@ function composeCourseAgent(
   generation: StoreAssembly['generation'],
   report: Parameters<typeof bindCourseSnapshots>[1],
   { directory, queue }: StoreAssembly['scope'],
-  ports: HostPorts,
 ) {
   const native = bindNativeCourseConversations(ctx)
   const capture = bindCourseDeletionFiles(directory)
@@ -296,20 +283,6 @@ function composeCourseAgent(
     fence,
     (courseId) => inspectPublicationInventory(store).course(courseId).scope,
   )
-  const processingRecord = bindProcessingEnvironmentRecord(store, fence, report)
-  const confirmations = bindProcessingConfirmation(writer, report)
-  const { updateStaging } = ports
-  const recoverProcessing = bindProcessingRecovery({
-    repository: processingRecord,
-    readApproval(id) {
-      const approval = confirmations.read(id)
-      return approval.kind === 'readable' ? approval.data : undefined
-    },
-    queue,
-    retireFiles: bindProcessingFileRetirement(directory),
-    retireUpdate: updateStaging ? bindProcessingUpdateRetirement(updateStaging) : undefined,
-    fence,
-  })
   // Before the ready facade exists, this publication owns only technical recovery.
   let materialEligibility: CourseChangeEligibility | undefined
   const canChangeMaterial = (id: string) => materialEligibility?.canChangeCourse(id) === true
@@ -364,23 +337,6 @@ function composeCourseAgent(
     status,
     recover: finish.recover,
     recoverMaterial: materialPublication.transcripts.recover,
-    recoverProcessing,
-    processing: bindProcessingEnvironment({
-      readRecord() {
-        const unavailable = { kind: 'storage-unavailable', reason: 'read-failed' } as const
-        try {
-          const current = processingRecord.read()
-          return current.kind === 'unreadable' ? unavailable : current
-        } catch (error) {
-          if (error instanceof StoreError) return unavailable
-          throw error
-        }
-      },
-      resumeRemoval: (signal) => recoverProcessing(signal, 'remove'),
-      directory,
-      opening: queue.signal,
-      canMutate: () => generation.kind === 'current',
-    }),
     /**
      * @param eligibility The write admission settled for this same opening.
      * @returns The operations using the opening's shared transcript and decision gates.
@@ -508,7 +464,6 @@ function composeCourseAgent(
  * @param changes - Publisher for confirmed library changes.
  * @param afterReply - Deferred deletion handoff shared with the tools.
  * @param readOpening - Read-only native opening-message correlation.
- * @param ports - Processing adapters to bind to the locked profile opening.
  * @returns An assembler whose recovery and ready service describe one private opening.
  */
 const assembleStore =
@@ -517,7 +472,6 @@ const assembleStore =
     changes: LibraryChanges,
     afterReply: CourseDeletionReplies,
     readOpening: ReadCourseOpeningMessage,
-    ports: HostPorts,
   ): Assemble =>
   (store, generation, logger, scope) => {
     const { directory, queue } = scope
@@ -529,15 +483,7 @@ const assembleStore =
     const report: Parameters<typeof bindCourseSnapshots>[1] = ({ table, problem }) => {
       logger.warn('Private store %o', { table, problem })
     }
-    const {
-      status,
-      recover,
-      recoverMaterial,
-      recoverProcessing,
-      operations,
-      material,
-      processing,
-    } = composeCourseAgent(
+    const { status, recover, recoverMaterial, operations, material } = composeCourseAgent(
       ctx,
       changes,
       afterReply,
@@ -546,7 +492,6 @@ const assembleStore =
       generation,
       report,
       scope,
-      ports,
     )
     const { readPending, allowChanges } = status
     const publication = authored.steps.recoverNumberedPublications
@@ -559,7 +504,6 @@ const assembleStore =
           courses: status.bindRecoveryCourses(publication.courses),
         },
         finishTechnicalWrites: recoverMaterial,
-        stopInterruptedOperations: recoverProcessing,
         captureLeftovers: (eligibility, signal) =>
           captureLeftovers(allowChanges(eligibility), signal),
       },
@@ -611,17 +555,13 @@ const assembleStore =
           readProgramSnapshot,
           agent: operations(eligibility),
           material: material(guarded),
-          processing,
         } satisfies ReadyStore)
       },
     }
   }
 
-/**
- * @param ctx The owning Host context; private storage is optional.
- * @param ports In-process owned effect adapters, if available for the profile.
- */
-export async function apply(ctx: Context, ports: HostPorts = {}): Promise<void> {
+/** @param ctx - owning Host context; private storage is optional. */
+export async function apply(ctx: Context): Promise<void> {
   const readiness = new StoreReadiness()
   const changes = new LibraryChanges()
   const sidebarAvailability = () =>
@@ -699,7 +639,7 @@ export async function apply(ctx: Context, ports: HostPorts = {}): Promise<void> 
   activatePrivateStore(
     ctx,
     readiness,
-    assembleStore(ctx, changes, replies.reserve, opening.read, ports),
+    assembleStore(ctx, changes, replies.reserve, opening.read),
     (store, { directory, queue }, prior) =>
       finishPreMaterialDeletions(
         bindPriorDeletions(

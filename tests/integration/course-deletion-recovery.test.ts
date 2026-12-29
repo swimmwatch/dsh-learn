@@ -67,7 +67,7 @@ const legacyStamp = {
   data: { generation: 7, pluginVersion: '1.0.0', updatedAt: at },
 }
 const materialStamp = { ...legacyStamp, data: { ...legacyStamp.data, generation: 8 } }
-const stamp = { ...legacyStamp, data: { ...legacyStamp.data, generation: 11 } }
+const stamp = { ...legacyStamp, data: { ...legacyStamp.data, generation: 10 } }
 const draft = (id: string) => ({
   v: 1,
   owner: id,
@@ -195,21 +195,6 @@ async function seedPlacements(folder: string) {
   return [receipted, single]
 }
 
-const profileConfirmation = {
-  v: 1,
-  owner: '',
-  data: {
-    confirmationId: '79c57e9d-77a0-4b9e-891b-454a23a36d42',
-    courseId: null,
-    subject: { kind: 'processing-environment-change', change: { kind: 'remove' } },
-    shown: 'Remove locally installed processing parts.',
-    answers: [{ kind: 'decision', part: 'main', approved: true }],
-    sessionId: 'test-chat',
-    callId: 'test-call',
-    answeredAt: at,
-  },
-}
-
 test('startup finishes a native acknowledged deletion and leaves original and foreign records intact', async ({
   onTestFinished,
 }) => {
@@ -239,9 +224,6 @@ test('startup finishes a native acknowledged deletion and leaves original and fo
     const result = await decide()
     expect(result).toMatchObject({ kind: 'decided' })
     expect(decisions.read(courseId)).toMatchObject({ kind: 'course-deleting' })
-    await store
-      .table('confirmations')
-      .put(profileConfirmation.data.confirmationId, profileConfirmation)
     await store.close()
   })
   await withNativeStore(database, async (facility) => {
@@ -270,10 +252,7 @@ test('startup finishes a native acknowledged deletion and leaves original and fo
     expect(clearLastSelectionIf.mock.calls).toStrictEqual([[courseId, expect.any(AbortSignal)]])
     expect(archiveConversation).not.toHaveBeenCalled()
     expect(repository.read(courseId)).toStrictEqual({ kind: 'course-not-found', courseId })
-    expect([...store.table('confirmations').entries()]).toStrictEqual([
-      [profileConfirmation.data.confirmationId, profileConfirmation],
-    ])
-    expect(bindCourseDeletionStatus(repository).hasDeletionWithoutCourse(() => false)).toBe(false)
+    expect([...store.table('confirmations').entries()]).toStrictEqual([])
     expect([...store.table('course_files').entries()]).toStrictEqual([])
     expect([...store.table('conversation_links').entries()]).toStrictEqual([])
     expect(store.table('store_state').get('profile')).toStrictEqual(stamp)
@@ -488,7 +467,7 @@ test('the locked Host continues an ordinary generation 7 decision before promoti
       expect(after.table('confirmations').get(questionId)).toBeUndefined()
       expect(after.table('conversation_links').get(linkKey)).toBeUndefined()
       expect(after.table('courses').get(otherId)).toStrictEqual(draft(otherId))
-      expect(after.table('store_state').get('profile')).toMatchObject({ data: { generation: 11 } })
+      expect(after.table('store_state').get('profile')).toMatchObject({ data: { generation: 10 } })
     } finally {
       await mount.dispose()
     }
@@ -626,28 +605,6 @@ function promoteWithRecovery(store: Store, generation?: number) {
   }
 }
 
-test('a later profile answer vetoes legacy promotion without becoming deletion authority', async ({
-  onTestFinished,
-}) => {
-  const root = await mkdtemp(join(tmpdir(), 'dsh-learn-legacy-confirmation-'))
-  onTestFinished(() => rm(root, { force: true, recursive: true }))
-  await withNativeStore(join(root, 'fixture.sqlite'), async (facility) => {
-    const store = await openNativeDomain(facility, () => {})
-    const prior = { ...stamp, data: { ...stamp.data, generation: 10 } }
-    const key = profileConfirmation.data.confirmationId
-    await store.table('store_state').put('profile', prior)
-    await store.table('confirmations').put(key, profileConfirmation)
-    const { promote, effects, removeFiles } = promoteWithRecovery(store)
-
-    await expect(promote()).rejects.toThrow('Rows outside the legacy inventory')
-    expect(effects.stopCourseWork).not.toHaveBeenCalled()
-    expect(removeFiles).not.toHaveBeenCalled()
-    expect(store.table('store_state').get('profile')).toStrictEqual(prior)
-    expect(store.table('confirmations').get(key)).toStrictEqual(profileConfirmation)
-    await store.close()
-  })
-})
-
 test('a higher target retires the generation 7 decision before the only stamp write', async () => {
   const { store, affected } = controlledStore()
   await seedPriorDecision(store, false)
@@ -689,17 +646,14 @@ test.for([false, true])(
     const { store, affected } = controlledStore()
     const prior = { ...stamp, data: { ...stamp.data, generation: 9 } }
     await seedPriorDecision(store, damaged, { stamp: prior })
-    const { promote, effects } = promoteWithRecovery(store, 10)
+    const { promote, effects } = promoteWithRecovery(store)
     affected.length = 0
 
     await expect(promote()).resolves.toStrictEqual({ kind: 'current' })
     expect(store.table('courses').get(courseId)).toBeUndefined()
     expect(store.table('confirmations').get(questionId)).toBeUndefined()
     expect(store.table('courses').get(otherId)).toStrictEqual(draft(otherId))
-    expect(store.table('store_state').get('profile')).toStrictEqual({
-      ...stamp,
-      data: { ...stamp.data, generation: 10 },
-    })
+    expect(store.table('store_state').get('profile')).toStrictEqual(stamp)
     expect(affected.filter(({ table }) => table === 'store_state')).toHaveLength(1)
     expect(affected.at(-1)).toStrictEqual({ action: 'put', table: 'store_state', key: 'profile' })
     expect(effects.archiveConversation).not.toHaveBeenCalled()
@@ -1313,7 +1267,7 @@ test.for([
     'new-generation': () =>
       store
         .table('store_state')
-        .put('profile', { ...stamp, data: { ...stamp.data, generation: 12 } }),
+        .put('profile', { ...stamp, data: { ...stamp.data, generation: 11 } }),
     'unknown-generation': () => store.table('store_state').delete('profile'),
   }
   await mutations[scenario]()

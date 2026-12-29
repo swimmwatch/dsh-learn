@@ -8,7 +8,6 @@ import { isDeepStrictEqual } from 'node:util'
 
 import { expect, test, vi } from 'vitest'
 
-import { parseProcessingEnvironmentRecord } from '../../packages/learn/src/host/materials/storage/processing-environment-record.ts'
 import { cleanupReasons } from '../../packages/learn/src/host/storage/generation-fence.ts'
 import {
   generationHistory,
@@ -25,7 +24,6 @@ const runtimeInputV1Digests = new Map<number, string>([
   [CUTOVER_GENERATION, '919192a18cf5ed499af7fb2ebf39ffcbccfafd291a50830e447cf4be20feccf5'],
   [9, 'a24d9863e4781900066d5f02e6eb8fa6a731426f9b0ead412b00d7e0236ff251'],
   [10, '1acbcd3b2ac9ab42c74e836a9082658cbb49762a708b79fa1945373755272a2a'],
-  [11, '5cba5fc6a72b7816bff2607ed3ec00f025be6ef1f75bd6297f44901c37e95066'],
 ])
 
 // Archived TypeScript return-type digests, frozen at the runtime cutover. Do not append here.
@@ -52,7 +50,6 @@ const publishedHistoryDigests = [
   '1df09e3759c674e60ee2de97ae7d60832ffed56f9268a617367e14f939040bfa',
   '8db36e4e1db54507a479ecafed4a765f5ed111364e0dd5466ba5a4e4bc6680aa',
   '44bf62d30d99eec3765d727b790a3ae21319670bcd881b79e289ec5cc4556fc6',
-  '78995b0e7f079acb203db57a1e8e54fd87cfc98510379ed06cb3beb6600b8cb2',
 ]
 
 type StorageModule = Readonly<Record<string, unknown>>
@@ -218,13 +215,7 @@ test('requires a new generation for a change to the live storage inventory', () 
 })
 
 test('requires a new generation when a strict persisted record shape changes', async () => {
-  const modules = await readFeatureStorageModules()
-  expect(
-    modules.some(
-      (module) => module.parseProcessingEnvironmentRecord === parseProcessingEnvironmentRecord,
-    ),
-  ).toBe(true)
-  expect(runtimeInputProblem(modules)).toBeUndefined()
+  expect(runtimeInputProblem(await readFeatureStorageModules())).toBeUndefined()
 })
 
 test('keeps published generation entries append-only', () => {

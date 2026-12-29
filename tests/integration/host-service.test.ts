@@ -924,7 +924,6 @@ test.each<{
             'material_versions',
             'processing_results',
             'gap_decisions',
-            'processing_environment',
             'learner_context',
             'practice_choice',
             'set_aside_records',

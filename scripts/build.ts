@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import {
@@ -8,8 +8,6 @@ import {
   writeWorkspaceArtifacts,
 } from '@deepseek-ai/dsh-typert-generator'
 import { build } from 'esbuild'
-
-import { parseLocalSearchPins } from './local-search-pins.ts'
 
 // Modules the Web shell supplies to every plugin bundle (the shared baseline).
 const SHARED_MODULES = ['react', 'react/jsx-runtime']
@@ -49,15 +47,6 @@ export async function buildHost(workspaceRoot: string, packageRoot: string): Pro
     target: 'node24',
     logLevel: 'warning',
   })
-
-  if (resolve(packageRoot) === resolve(workspaceRoot, 'packages', 'learn')) {
-    // Keep the generated input in the already packed Host entry, not in a second manifest.
-    const source = join(workspaceRoot, 'docs', 'contracts', 'local-search-installation-plan.md')
-    const pins = parseLocalSearchPins(readFileSync(source, 'utf8'))
-    const entry = join(lib, 'index.js')
-    const host = readFileSync(entry, 'utf8')
-    writeFileSync(entry, `const __dshLearnLocalSearchPins = ${JSON.stringify(pins)}\n${host}`)
-  }
 }
 
 /**

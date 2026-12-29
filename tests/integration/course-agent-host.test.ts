@@ -291,9 +291,6 @@ async function checkWithdrawal(ctx: Context, agent: Agent, dispose: () => Promis
   )
   const onboarding = await ctx.skills.get(onboardingName, { scope: agent })
   expect(onboarding?.content).toContain('learn_profile_read:practice')
-  expect(onboarding?.content).toContain(
-    'Skip this step unless the current chat offers the `processors` view and `install-processing` change.',
-  )
   const instructions = (await learnSection())?.text
   expect(instructions).toContain(skillName)
   expect(instructions).toContain(onboardingName)

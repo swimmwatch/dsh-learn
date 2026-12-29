@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
 
 import { COURSE_CLEANUP_FAILURE } from '../../../shared/course-read-errors.ts'
-import { PROCESSING_CHANGE_SUBJECT } from '../../../shared/processing-change.ts'
 import { courseRecordContract } from '../../library/index.ts'
 import {
   courseCleanupName,
@@ -433,13 +432,11 @@ function isOutsidePriorLayout(
   if (supported === undefined || !isNativeRowKey(nativeDomain.tables, table, key)) return true
   const version = recordVersion.safeParse(ownField(raw, 'v')).data
   if (version !== undefined && version > supported) return true
-  // The confirmation table kept v1; each new subject still requires its own published layout.
-  if (table !== 'confirmations') return false
+  // The confirmation table kept v1, but a gap answer was not part of any pre-gap proof.
+  if (table !== 'confirmations' || versions.gap_decisions !== undefined) return false
   const data = ownField(raw, 'data')
   const subject = ownField(data, 'subject')
-  const kind = ownField(subject, 'kind')
-  if (kind === 'gap-decision') return versions.gap_decisions === undefined
-  return kind === PROCESSING_CHANGE_SUBJECT && versions.processing_environment === undefined
+  return ownField(subject, 'kind') === 'gap-decision'
 }
 
 /**
@@ -516,7 +513,6 @@ export function* priorDeletionAuthorities(store: Reader): Generator<PriorDeletio
     if (row.kind === 'unreadable') yield { basis: 'unproved' }
     else {
       const { courseId, subject, answers } = row.data
-      if (courseId === null) continue
       if (subject.kind === 'delete-damaged-course') {
         damaged.add(courseId)
         yield { basis: 'damaged', courseId, key }

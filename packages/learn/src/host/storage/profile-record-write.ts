@@ -4,12 +4,11 @@ import { nativeDomain } from './native-domain.ts'
 import { parseLearnerContextRecord, parsePracticeChoiceRecord } from './profile-record-shapes.ts'
 import { classifyRecord, type RecordContract } from './record-envelope.ts'
 import {
-  isReplaceableProfileTable,
+  isProfileRecordTable,
   profileKey,
   profileRecordOwnership,
   profileRecordProblem,
   type profileRecordTables,
-  type replaceableProfileTables,
 } from './record-formats.ts'
 import { recordReadReason } from './record-read-errors.ts'
 import type { RecordDiagnostic, RecordDiagnosticSink } from './record-reader.ts'
@@ -18,36 +17,27 @@ import { storageUnavailable } from './store-error.ts'
 import { isUnknownWriteFailure, putConfirmed, readConfirmed } from './store-write-errors.ts'
 
 type ProfileTable = (typeof profileRecordTables)[number]
-type ReplaceableProfileTable = (typeof replaceableProfileTables)[number]
 type ProfileData = {
   learner_context: NonNullable<ReturnType<typeof parseLearnerContextRecord>>
   practice_choice: NonNullable<ReturnType<typeof parsePracticeChoiceRecord>>
 }
-const canonicalParsers: {
-  [T in ReplaceableProfileTable]: RecordContract<ProfileData[T]>['parse']
-} = {
+const canonicalParsers: { [T in ProfileTable]: RecordContract<ProfileData[T]>['parse'] } = {
   learner_context: parseLearnerContextRecord,
   practice_choice: parsePracticeChoiceRecord,
-}
-type ProfileShape<T> = {
-  parse: RecordContract<T>['parse']
-  acceptsReplacement?: (previous: T | undefined, next: T) => boolean
 }
 type Rows = {
   entries(): Iterable<[string, unknown]>
   get(key: string): unknown
   put(key: string, value: unknown): Promise<void>
 }
-export type ProfileRecordStore<T extends ProfileTable = ReplaceableProfileTable> = {
-  table(table: T | 'set_aside_records'): Rows
-}
+export type ProfileRecordStore = { table(table: ProfileTable | 'set_aside_records'): Rows }
 type ProfileOpening = {
   writes: Map<ProfileTable, 'preparing' | 'deciding'>
   uncertain: Set<ProfileTable>
 }
-const openings = new WeakMap<object, ProfileOpening>()
+const openings = new WeakMap<ProfileRecordStore, ProfileOpening>()
 
-function profileOpening(store: object): ProfileOpening {
+function profileOpening(store: ProfileRecordStore): ProfileOpening {
   const existing = openings.get(store)
   if (existing) return existing
   // Rebinding a repository is not an authoritative reopen of the native domain.
@@ -64,16 +54,6 @@ type ProfileRead<T> =
   | { kind: 'unreadable'; reason: RecordReadReason }
 
 type WriteOptions = { signal: AbortSignal; replaceDamagedAt?: string }
-
-function validateReplacement<T>(
-  state: ProfileRead<T>,
-  data: T,
-  accepts: ProfileShape<T>['acceptsReplacement'],
-) {
-  if (!accepts || state.kind === 'unreadable') return
-  const previous = state.kind === 'readable' ? state.data : undefined
-  if (!accepts(previous, data)) throw new TypeError('Invalid profile record transition')
-}
 
 /**
  * An empty canonical key is not absence if the table has any misaddressed entry.
@@ -111,59 +91,23 @@ function inspectSlot<T>(
 }
 
 /**
- * Bind a legacy replaceable profile singleton to its canonical shape and preservation policy.
+ * Resolve both classification and replacement from the native table identity. A feature owns
+ * authorization, but neither a feature nor a dynamic caller can supply the persisted shape.
  * @param store The opened native domain providing the singleton and preservation tables.
  * @param fence The established generation of this opening.
- * @param table The exact registered profile singleton table.
+ * @param table The profile singleton table, not a caller-supplied record contract.
  * @param report Metadata-only diagnostics for unreadable profile data.
  * @returns Classified reads and guarded writes for that singleton only.
  */
-export function bindProfileRecord<T extends ReplaceableProfileTable>(
-  store: ProfileRecordStore<NoInfer<T>>,
+export function bindProfileRecord<T extends ProfileTable>(
+  store: ProfileRecordStore,
   fence: ReturnType<typeof createGenerationFence>,
   table: T,
   report: RecordDiagnosticSink,
 ) {
-  if (!isReplaceableProfileTable(table)) throw new TypeError('Invalid profile table')
-  return bindProfileSlot(store, fence, table, report, { parse: canonicalParsers[table] })
-}
-
-/**
- * The feature supplies data validation only; the native address and no-replacement policy are fixed.
- * @param store The opened native domain providing the exact registered table.
- * @param fence The established generation of this opening.
- * @param report Metadata-only diagnostics for unreadable profile data.
- * @param shape The owning feature's parser and replacement invariant.
- * @returns Classified reads and guarded writes for the processing singleton.
- */
-export function bindProcessingProfileSlot<Data>(
-  store: ProfileRecordStore<'processing_environment'>,
-  fence: ReturnType<typeof createGenerationFence>,
-  report: RecordDiagnosticSink,
-  shape: ProfileShape<Data>,
-) {
-  return bindProfileSlot(store, fence, 'processing_environment', report, shape)
-}
-
-/**
- * Share the native opening fence and write ordering across every registered profile singleton.
- * @param store The opened native domain.
- * @param fence The established generation of this opening.
- * @param table The registered native table selected by a binding above.
- * @param report Metadata-only diagnostics for unreadable profile data.
- * @param shape The table's typed validation at the fixed profile address.
- * @param shape.parse Validate and decode persisted data.
- * @param shape.acceptsReplacement Validate any table-specific transition before dispatch.
- * @returns The singleton's guarded native repository.
- */
-function bindProfileSlot<T extends ProfileTable, Data>(
-  store: ProfileRecordStore<T>,
-  fence: ReturnType<typeof createGenerationFence>,
-  table: T,
-  report: RecordDiagnosticSink,
-  { parse, acceptsReplacement }: ProfileShape<Data>,
-) {
-  const contract: RecordContract<Data> = {
+  if (!isProfileRecordTable(table)) throw new TypeError('Invalid profile table')
+  const parse = canonicalParsers[table]
+  const contract: RecordContract<ProfileData[T]> = {
     ...profileRecordOwnership,
     version: nativeDomain.tables[table].recordVersion,
     parse,
@@ -187,9 +131,8 @@ function bindProfileSlot<T extends ProfileTable, Data>(
     const data = parse(profileKey, value)
     if (data === undefined) throw new TypeError('Invalid profile record write')
     const { state, preservable } = inspectSlot(rows, contract)
-    validateReplacement(state, data, acceptsReplacement)
     if (state.kind === 'unreadable') {
-      if (!isReplaceableProfileTable(table) || !preservable || replaceDamagedAt === undefined)
+      if (!preservable || replaceDamagedAt === undefined)
         return { kind: 'refused', reason: state.reason } as const
       const source = { table, raw: preservable.raw, at: replaceDamagedAt }
       await preservation.writeProfile(store.table('set_aside_records'), source, signal)

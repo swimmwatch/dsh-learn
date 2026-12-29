@@ -26,8 +26,7 @@ type FinalGuard = Parameters<CourseDeletionRepository['writeDecision']>[2]
 type OrdinaryIntent = DeletionIntent & {
   preview: Extract<DeletionIntent['preview'], { basis: 'readable' }>
 }
-type StoredConfirmation = NonNullable<ReturnType<typeof confirmationContract.parse>>
-type Confirmation = Extract<StoredConfirmation, { courseId: string }>
+type Confirmation = NonNullable<ReturnType<typeof confirmationContract.parse>>
 type AnswerRecord = { v: number; owner: string; data: Confirmation }
 type DamagedSubject = Extract<Confirmation['subject'], { kind: 'delete-damaged-course' }>
 type DeletingCourse = Extract<
@@ -118,10 +117,9 @@ function usedAnswer(store: Store, { confirmationId, courseId, callId, sessionId 
     )
 }
 
-function* damagedAnswers(records: Iterable<[string, OccupiedRecord<StoredConfirmation>]>) {
+function* damagedAnswers(records: Iterable<[string, OccupiedRecord<Confirmation>]>) {
   for (const [, row] of records) {
-    if (row.kind !== 'readable' || row.data.courseId === null) continue
-    if (row.data.subject.kind === 'delete-damaged-course')
+    if (row.kind === 'readable' && row.data.subject.kind === 'delete-damaged-course')
       yield { ...row.data, subject: row.data.subject }
   }
 }
@@ -129,7 +127,6 @@ function* damagedAnswers(records: Iterable<[string, OccupiedRecord<StoredConfirm
 function* possibleDamagedDecisionIds(store: Store) {
   for (const [, row] of confirmationRecords(store).entries()) {
     if (row.kind === 'readable') {
-      if (row.data.courseId === null) continue
       if (row.data.subject.kind === 'delete-damaged-course') yield row.data.courseId
     } else {
       // An unreadable subject cannot rule out a deciding record. Keep only classified ownership.
