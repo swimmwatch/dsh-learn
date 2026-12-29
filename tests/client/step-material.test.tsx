@@ -544,6 +544,8 @@ test('paints Program and lesson arrivals, retires accepted reads and paints only
     expect(panel.queryByText('Foundations.')).toBeNull()
 
     pane.scrollTop = 137
+    fireEvent(pane, new Event('resize'))
+    expect(arriving()).toBe(material)
     paneWidth = 1280
     fireEvent(pane, new Event('resize'))
     expect(arriving()).toBeNull()

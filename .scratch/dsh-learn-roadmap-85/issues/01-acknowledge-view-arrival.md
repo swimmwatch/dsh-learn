@@ -42,8 +42,8 @@ or the next eligible action. Back and cross-lesson Next use the same presentatio
 ## Change boundary and tests
 
 - Expected writes: `packages/learn/src/client/panel.tsx` (import/style mount and view-arrival
-  presentation at the current composition only), `packages/learn/src/client/panel-motion.ts` (new,
-  small shared region-effect policy), `tests/client/library/about-navigation.test.tsx` and
+  presentation at the current composition only), `packages/learn/src/client/library/panel-motion.ts`
+  (new, small shared region-effect policy), `tests/client/library/about-navigation.test.tsx` and
   `tests/e2e/russian-design-about-program.ts` (arrival/return witness only). About 170–240 changed
   lines in four files. The shared policy is the reusable output for 02–04. Keep current
   selection/anchor/read owners; no route, wait state or native-control styles.
@@ -78,13 +78,13 @@ installed check. No stand, browser execution, Penpot, or aggregate ran here.
 
 | Rule | Owner if it fails | Smallest witness and what it proves |
 | --- | --- | --- |
-| D1, US19–20, DESIGN motion, verified theme roles: one brief Learn-owned paint; no copied duration, row/menu effect, or second platform owner | [`panel-motion.ts`](../../../packages/learn/src/client/panel-motion.ts#L1-L42) | Source and type/lint pass: one CSS background keyframe reads inherited DSH timing and targets the existing region. The [installed arrival witness](../../../tests/e2e/russian-design-about-program.ts#L961-L1062) samples non-neutral paint and computed timing on the restored list; runtime **deferred**. |
+| D1, US19–20, DESIGN motion, verified theme roles: one brief Learn-owned paint; no copied duration, row/menu effect, or second platform owner | [`panel-motion.ts`](../../../packages/learn/src/client/library/panel-motion.ts#L1-L42) | Source and type/lint pass: one CSS background keyframe reads inherited DSH timing and targets the existing region. The [installed arrival witness](../../../tests/e2e/russian-design-about-program.ts#L961-L1062) samples non-neutral paint and computed timing on the restored list; runtime **deferred**. |
 | D2, US01–02, ABOUT-03: enter About, then return to the exact library view, query, canonical page, scroll and usable row without remounting it for motion | [`panel.tsx`](../../../packages/learn/src/client/panel.tsx#L76-L125), [arrival placement](../../../packages/learn/src/client/panel.tsx#L306-L314) | Mounted [copy-local back](../../../tests/client/library/about-navigation.test.tsx#L430-L570) checks immediate paint placement, retained search DOM, exact page and restored offsets. Mounted [superseded-query return](../../../tests/client/library/about-navigation.test.tsx#L336-L428) keeps the actual retained row and request; no additional list-read case. |
 | US03–04, D2: eligible About actions go to standalone Program, eligible lesson opens immediately under existing reads, and returning restores Program scroll and opener (or its existing fallback) | [`panel.tsx`](../../../packages/learn/src/client/panel.tsx#L290-L355) | Mounted [`About Content opens one pending program`](../../../tests/client/program-page.test.tsx#L141-L179), [prepared lesson](../../../tests/client/program-page.test.tsx#L217-L249), and [material retry and Back](../../../tests/client/step-material.test.tsx#L395-L459) check the existing address, immediately eligible controls, and restored origin. Shared rail and scroll geometry in the [installed Program witness](../../../tests/e2e/russian-design-about-program.ts#L1150-L1180) is **deferred**. |
 | US05, NAV-06 and NAV-21–22: marker/intra-lesson Next remain navigation only; cross-lesson Next uses the committed lesson arrival, no stale pending destination and no progress write | [`panel.tsx`](../../../packages/learn/src/client/panel.tsx#L135-L156), [existing Next and marker wiring](../../../packages/learn/src/client/panel.tsx#L420-L452) | Mounted [Next crosses the lesson](../../../tests/client/step-window.test.tsx#L383-L435), [skips and Program return](../../../tests/client/step-material.test.tsx#L464-L486), and the unchanged material interface. Reuse the [installed held-Next control](../../../tests/e2e/russian-reading-route.ts#L242-L312) for runtime; no new native control, write, progress markup or derived metrics. |
-| LIB-24/28, D2/D4, US17: leave retained results/read delays with the read owner and retire obsolete paint on a new view, step, competing list input, layout width change or hidden copy | [`panel.tsx`](../../../packages/learn/src/client/panel.tsx#L306-L314), [`panel-motion.ts`](../../../packages/learn/src/client/panel-motion.ts#L17-L70) | Mounted [superseded-query return](../../../tests/client/library/about-navigation.test.tsx#L336-L428) and [copy-local Back with competing search](../../../tests/client/library/about-navigation.test.tsx#L430-L570); new search cancels the just-returned list paint and keeps focus. Same-node replacement and resize cleanup are inspected in source; installed animation/layout evidence is **deferred**. |
+| LIB-24/28, D2/D4, US17: leave retained results/read delays with the read owner and retire obsolete paint on a new view, step, competing list input, layout width change or hidden copy | [`panel.tsx`](../../../packages/learn/src/client/panel.tsx#L306-L314), [`panel-motion.ts`](../../../packages/learn/src/client/library/panel-motion.ts#L17-L70) | Mounted [superseded-query return](../../../tests/client/library/about-navigation.test.tsx#L336-L428) and [copy-local Back with competing search](../../../tests/client/library/about-navigation.test.tsx#L430-L570); new search cancels the just-returned list paint and keeps focus. Same-node replacement and resize cleanup are inspected in source; installed animation/layout evidence is **deferred**. |
 | US06–07, D2/D4: pointer and keyboard keep the current focus rules, with no keyboard ring after a pointer return, no delayed refocus, and an eligible next action during paint | [`panel.tsx`](../../../packages/learn/src/client/panel.tsx#L263-L314) | Mounted [copy-local back](../../../tests/client/library/about-navigation.test.tsx#L430-L570) and [keyboard Program](../../../tests/client/program-page.test.tsx#L181-L216) cover the existing focus ownership and no theft. The [existing return witness plus real Enter during paint](../../../tests/e2e/russian-design-about-program.ts#L1040-L1138) tests real modality and input without awaiting animation; **deferred**. |
-| D4, US19: prefer no motion before entry or while one is already active; keep the same destination, focus, scroll and input, with no replay on enabling motion | [`panel-motion.ts`](../../../packages/learn/src/client/panel-motion.ts#L6-L15), [preference and cleanup](../../../packages/learn/src/client/panel-motion.ts#L28-L70) | [Installed return witness](../../../tests/e2e/russian-design-about-program.ts#L1040-L1065) switches the live preference during About arrival, takes keyboard Back with motion off, and checks geometry and no reactivation. Static validation **passed**; installed execution **deferred**. No vendor-only animation test. |
+| D4, US19: prefer no motion before entry or while one is already active; keep the same destination, focus, scroll and input, with no replay on enabling motion | [`panel-motion.ts`](../../../packages/learn/src/client/library/panel-motion.ts#L6-L15), [preference and cleanup](../../../packages/learn/src/client/library/panel-motion.ts#L28-L70) | [Installed return witness](../../../tests/e2e/russian-design-about-program.ts#L1040-L1065) switches the live preference during About arrival, takes keyboard Back with motion off, and checks geometry and no reactivation. Static validation **passed**; installed execution **deferred**. No vendor-only animation test. |
 | US21, ABOUT-04, SDK boundary: keep chat untouched; no host DOM, mount, routing or SDK changes | [`panel.tsx`](../../../packages/learn/src/client/panel.tsx#L483-L533) | Scoped diff leaves plugin registration and chat untouched; mounted [copy-local Back](../../../tests/client/library/about-navigation.test.tsx#L450-L527) keeps the external Chat button's focus across hide/return. The fixture does not establish a running chat/draft result. |
 
 #### Board/change boundary
@@ -146,9 +146,9 @@ which uses the existing typed Program/Step fixtures and mounted panel to observe
 | --- | --- | --- |
 | D2/D4, LIB-24/28, ABOUT-03: same-address accepted projections and competing input retire paint without replay | [`usePanelArrival`](../../../packages/learn/src/client/panel.tsx#L159) | [About changed facts](../../../tests/client/library/about-navigation.test.tsx#L84) observes the confirmed title in the same body with no arrival marker. [Program/material arrival](../../../tests/client/step-material.test.tsx#L463) observes the Program structure and material painting at entry, and no paint as their accepted content replaces the pending projection. The existing filtered return still checks exact page, query, row, focus, scroll and competing search. The displayed list result and rows use their existing snapshot identities; no read changes. |
 | D2, US03–05, NAV-06/21/22: the Program structure and material, not their surrounding controls, own entry paint. Within-lesson Next has no arrival; cross-lesson Next paints the new destination | [`usePanelArrival`](../../../packages/learn/src/client/panel.tsx#L159) | The same mounted case checks the selected second marker without paint, then keyboard Next to `Advanced concurrency` with new paint on the very same material element. Older text is absent and the new confirmed excerpt appears. The existing Program and material cases still check immediate eligibility and Program return to the opener; no study or outline changes. |
-| D4, NAV-27/28, DESIGN: retire active paint when the scrollport changes width while material stays capped | [`watchArrivalWidth`](../../../packages/learn/src/client/panel-motion.ts#L34) | The same mounted case sends a scrollport-only resize (1440→1280, material stays 760) while cross-lesson paint is active. The paint retires before the step reply. The heading keeps focus and scroll stays 137; the confirmed new excerpt arrives on the same element without replay. This simulates the width notification at the mounted seam, not installed layout. |
-| D4, US19: toggling reduced motion stops an active arrival, enabling motion on the same About does not replay, and Back under reduced motion still restores the original library | [`panel-motion.ts`](../../../packages/learn/src/client/panel-motion.ts#L31), [installed return witness](../../../tests/e2e/russian-design-about-program.ts#L1003) | Uses the same trusted Enter and existing native read hold so a newly accepted About reply cannot mask broken cleanup. Before releasing the hold, verify no paint on the same About after restoring motion, the same focused Back and unchanged scroll. Then release the exact read, turn reduced motion back on and use keyboard Back separately; the original return geometry and focus assertions remain. Static compile only; runtime deferred. |
-| D1 and standards: identify the transient paint and cancellation mechanism without assigning it navigation, reads, scroll or focus | [Shared mechanisms](../../../docs/ARCHITECTURE.md#shared-mechanisms) | One row names `client/panel-motion.ts`; no other architecture or registration changes. No new export, dependency, wait, DSL-84 control changes or G2 behavior. |
+| D4, NAV-27/28, DESIGN: retire active paint when the scrollport changes width while material stays capped | [`watchArrivalWidth`](../../../packages/learn/src/client/library/panel-motion.ts#L34) | The same mounted case sends a scrollport-only resize (1440→1280, material stays 760) while cross-lesson paint is active. The paint retires before the step reply. The heading keeps focus and scroll stays 137; the confirmed new excerpt arrives on the same element without replay. This simulates the width notification at the mounted seam, not installed layout. |
+| D4, US19: toggling reduced motion stops an active arrival, enabling motion on the same About does not replay, and Back under reduced motion still restores the original library | [`panel-motion.ts`](../../../packages/learn/src/client/library/panel-motion.ts#L31), [installed return witness](../../../tests/e2e/russian-design-about-program.ts#L1003) | Uses the same trusted Enter and existing native read hold so a newly accepted About reply cannot mask broken cleanup. Before releasing the hold, verify no paint on the same About after restoring motion, the same focused Back and unchanged scroll. Then release the exact read, turn reduced motion back on and use keyboard Back separately; the original return geometry and focus assertions remain. Static compile only; runtime deferred. |
+| D1 and standards: identify the transient paint and cancellation mechanism without assigning it navigation, reads, scroll or focus | [Shared mechanisms](../../../docs/ARCHITECTURE.md#shared-mechanisms) | The review recorded the owner in one row (now `client/library/panel-motion.ts`); no other architecture or registration changes. No new export, dependency, wait, DSL-84 control changes or G2 behavior. |
 
 #### Correction receipts
 
@@ -205,3 +205,62 @@ corrected aggregate after the review recheck, and the authorized installed/desig
   product-check evidence, not an installed pass. The original and correction receipts are retained
   in the Task worktree under `.local/task-runs/dsh-learn-roadmap-85/g1/ticket-01-focused/` and
   `.local/task-runs/dsh-learn-roadmap-85/g1/ticket-01-correction/`.
+
+### G1 integrated gate correction — 2026-12-29 UTC
+
+On integrated `f761838e22b4a5311d3f13378d9a9fa38acb9c63`, the coordinator's locked
+aggregate exited 1 at `tests/tooling/source-folders.test.ts:55–57`: the only misplaced source
+was `client/panel-motion.ts` (3140 passed, 3 skipped); the offline stage was not reached. The local
+integration ref already matched that SHA when verified from this ticket worktree. The module moved
+unchanged into `client/library/`, alongside the shared panel styles and read skeleton. The panel
+import, architecture, map and ticket path references follow it. Ticket 04's only change is the
+path of its planned CSS edit. The approved spec blob remains `359a72ad864ff96141e422a88c64382f03a36bbb`.
+
+| Rule | Owner if it fails | Focused evidence |
+| --- | --- | --- |
+| Source folders and architecture: put presentation in the existing client owner, no gate change | [`panel-motion.ts`](../../../packages/learn/src/client/library/panel-motion.ts), [import](../../../packages/learn/src/client/panel.tsx#L10-L14), [Shared mechanisms](../../../docs/ARCHITECTURE.md#shared-mechanisms) | Unmodified source-folder test reproduces the exact failure before the rename and passes after it; the moved module has the same Git blob. |
+| D1/D2, LIB-24/28, ABOUT-03, NAV-06/21/22: paint only a new visible, mounted route; preserve original read, focus, scroll and Next owners | [`usePanelArrival`](../../../packages/learn/src/client/panel.tsx#L166-L188) | One early guard keeps the existing fail-closed check for a missing scrollport. Mounted copy-local Back and Program/lesson cases retain the exact origin, accepted projections and the cross-lesson distinction. No host lookup, casts, scripted focus or new route. |
+| D4, US17/19 and DESIGN: stop paint on a reduced-motion change, do not replay, and keep navigation available when a browser capability is missing | [`panel-motion.ts`](../../../packages/learn/src/client/library/panel-motion.ts) | [Mounted About](../../../tests/client/library/about-navigation.test.tsx#L84-L231) checks addressed read and return without a preference query, live preference cancellation, no replay, Back under reduced motion, and that only the matching canceled animation clears paint without moving focus or scroll. Native signals are substituted; no vendor animation is exercised. |
+| D4, NAV-27/28: keep current paint through a same-width notice; cancel on changed pane width without disturbing material, scroll or focus | [`watchArrivalWidth`](../../../packages/learn/src/client/library/panel-motion.ts#L34-L44) | [Mounted material](../../../tests/client/step-material.test.tsx#L513-L554) checks both outcomes on the same capped region. Installed geometry and paint remain separate product evidence. |
+
+Receipts (`.stdout`, `.stderr`, `.status`, with recorded heads and coverage JSON) are under the
+ticket worktree's ignored `.local/task-runs/dsh-learn-roadmap-85/g1-gate-correction/`. Commands ran
+from the ticket root with the installed locked dependencies. Final checks used
+`f761838e22b4a5311d3f13378d9a9fa38acb9c63` plus the scoped Client patch
+`4ee73538d2378b01b5c39120dd9da56189377be5` (hash of the Client binary diff).
+
+- `source-folders-red` and `source-folders-green`: `pnpm exec vitest run --project node tests/tooling/source-folders.test.ts`.
+  The original `4e9856b1548bb53bc290507e3e0c2607a280f9e9` reproduced the single misplaced path
+  (exit 1, 1/2); the rename on the reviewed integration passed (exit 0, 2/2).
+- The targeted coverage command below was identical for `coverage-probe`, `coverage-rerun` and
+  `coverage-final` except for each receipt's report directory. The first run passed 199/199 tests
+  but exited 1 at 96.76% branches; the second passed 200/200 tests but exited 1 at 99.59% with only
+  the missing preference-query case uncovered. The final rerun exited 0 with 200/200 and 100% in
+  all four coverage measures for both owned files. Existing jsdom canvas diagnostics appear in
+  stderr; no test failed on them. Context7 returned a quota error; flag syntax was checked against
+  the [official Vitest 5.1.2 coverage CLI reference](https://vitest.dev/config/coverage).
+
+```bash
+pnpm exec vitest run --project client \
+  tests/client/{panel,program-page,program-refresh,lesson-frame,step-material,step-window,step-source-image}.test.tsx \
+  tests/client/library/{about-actions,about-content,about-navigation,about-read-states,list-states,views}.test.tsx \
+  --coverage.enabled --coverage.include=packages/learn/src/client/library/panel-motion.ts \
+  --coverage.include=packages/learn/src/client/panel.tsx --coverage.reporter=text \
+  --coverage.reporter=json \
+  --coverage.reportsDirectory=.local/task-runs/dsh-learn-roadmap-85/g1-gate-correction/coverage-final
+```
+
+- `mounted-witnesses`: `pnpm exec vitest run --project client tests/client/library/about-navigation.test.tsx tests/client/step-material.test.tsx -t 'retires arrival paint|paints Program'`, exit 0 (2 matched tests).
+- `pnpm exec tsc -p tsconfig.client.json` first exited 2 because an optional lookup did not narrow
+  the scrollport; both the consolidated-guard rerun and the final check exited 0. `pnpm exec eslint
+  --max-warnings 0` first exited 1 for the new fixture's promise types and callbacks; the final rerun
+  exited 0. `pnpm exec prettier --check` exited 0 on both runs. Lint and format used exactly
+  `packages/learn/src/client/{library/panel-motion.ts,panel.tsx}` and
+  `tests/client/{library/about-navigation,step-material}.test.tsx`.
+- `pnpm exec markdownlint-cli2 docs/ARCHITECTURE.md`, `git diff --check` and `pnpm run lint:commit`
+  (stdin `fix(library): place panel arrival motion with its owner`) exited 0.
+
+Ticket 01 remains `ready-for-agent`; the prior rule and board comparisons stand. No new export,
+dependency, workflow, coverage configuration, G2 scope or installed behavior was added. No broad
+suite, aggregate, offline stand, browser or Penpot ran here. The coordinator owns the integration
+recheck, locked aggregate and installed/design acceptance.

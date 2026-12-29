@@ -24,7 +24,7 @@ not ticket inputs. No Host, schema, RPC, dependency, packaging setup or wiring o
 
 | Region | DSL-85 ownership | Leave unchanged |
 | --- | --- | --- |
-| Panel frame | 01: presentation at the existing route composition, mount the shared motion module and declare the reusable region policy. | Current route selection, scroll/focus algorithms, actions, read delay and announcements; shell and shared frame geometry. |
+| Panel frame | 01: presentation at the existing route composition, mount the shared motion module (`client/library/panel-motion.ts`) and declare the reusable region policy. | Current route selection, scroll/focus algorithms, actions, read delay and announcements; shell and shared frame geometry. |
 | List, description, standalone program, text material | 02: only the changing content/read regions of those views; share the policy without editing it. Intra-lesson Next/step changes belong here; cross-view/lesson arrival belongs to 01. | DSL-84's native row, tab, menu and button behavior; DSL-11's values, reads, writes and study-action content. Do not layer two effects on the same region if route and result arrive together. |
 | Course outline | 03: outline visibility and the active local failure/recovery region in the lesson frame. Use the existing layout/outline read state. | No edits to module disclosure, lesson-row buttons, outline progress values or pin/menu behavior. DSL-84 owns native effects; DSL-11 owns progress semantics. |
 | Existing fill selectors | 04: only the fill-specific CSS block in the new shared motion module, after 01; 02/03 only consume 01's common policy. | Row/outline rendering, labels, accessible values, solid track dimensions and weights. No writes in the existing row/outline component owners. |

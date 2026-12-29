@@ -38,7 +38,7 @@ scoped theme-motion stylesheet and reduced-motion policy. No dependency on DSL-1
 
 ## Change boundary and tests
 
-- Expected writes: `packages/learn/src/client/panel-motion.ts` (only the dedicated fill CSS block),
+- Expected writes: `packages/learn/src/client/library/panel-motion.ts` (only the dedicated fill CSS block),
   `tests/e2e/stand.spec.ts` (only the existing library scale witness),
   `tests/e2e/russian-design-reading.ts` (only populated-outline scale evidence, disjoint from 03), and
   `tests/e2e/russian-reading-route.ts` only if a narrow extension of an existing test-only projection

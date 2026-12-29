@@ -92,6 +92,8 @@ test('one addressed read replaces the row facts in every copy without changing r
   })
   const Copy = mounted.tab.component
   const main = render(<Copy visible />)
+  // This mounted read must also work without a native motion-preference query.
+  vi.stubGlobal('matchMedia', undefined)
   try {
     await ready(mounted)
     const first = within(main.container)
@@ -136,6 +138,91 @@ test('one addressed read replaces the row facts in every copy without changing r
     expect(mounted.courseRequests).toStrictEqual([{ courseId: row.courseId }])
     expect(mounted.calls).toStrictEqual(priorCalls)
   } finally {
+    vi.unstubAllGlobals()
+    await mounted.dispose()
+  }
+})
+
+// Failure changes library/panel-motion.ts: preference and animation signals own paint only.
+test('retires arrival paint on reduced motion and animation cancellation without replay or navigation', async () => {
+  const held = Promise.withResolvers<CourseReply>()
+  const mounted = await mountPlugin(apply, {
+    language: 'en',
+    list: (request) =>
+      request.hasActivity ? noRecentItems : { ok: true, value: { ...normalPage, items: [row] } },
+    readCourse: () => held.promise,
+  })
+  const preference = Object.assign(new EventTarget(), { matches: false })
+  const setReducedMotion = (matches: boolean) => {
+    preference.matches = matches
+    preference.dispatchEvent(new Event('change'))
+  }
+  const arrival = Promise.withResolvers<undefined>()
+  const other = Promise.withResolvers<undefined>()
+  class ObservedAnimation {
+    readonly animationName: string
+    readonly finished: Promise<undefined>
+
+    constructor(name: string, finished: Promise<undefined>) {
+      this.animationName = name
+      this.finished = finished
+    }
+  }
+  vi.stubGlobal('matchMedia', () => preference)
+  vi.stubGlobal('CSSAnimation', ObservedAnimation)
+  const Copy = mounted.tab.component
+  const { container, unmount } = render(<Copy visible />)
+  const panel = within(container)
+  const painted = () => container.querySelector('[data-dsh-learn-arrival]')
+  try {
+    await ready(mounted)
+    const source = panel.getByRole('button', { name: row.title })
+    const list = source.closest('[data-dsh-learn-list]')
+    if (!list) throw new Error('Missing course list region')
+    Object.defineProperty(list, 'getAnimations', {
+      value: () => [
+        new ObservedAnimation('native-control-effect', other.promise),
+        new ObservedAnimation('dsh-learn-region-arrival', arrival.promise),
+      ],
+    })
+    const pane = panel.getByRole('region', { name: 'Courses' })
+    pane.scrollTop = 137
+    fireEvent.click(source, { detail: 0 })
+    const back = panel.getByRole('button', { name: 'Back to Courses' })
+    expect(painted()).toBe(container.querySelector('.dsh-learn-about-body'))
+    expect(painted()).not.toBeNull()
+    expect(document.activeElement).toBe(back)
+
+    setReducedMotion(true)
+    expect(painted()).toBeNull()
+    setReducedMotion(false)
+    expect(painted()).toBeNull()
+    expect(document.activeElement).toBe(back)
+    setReducedMotion(true)
+    fireEvent.click(back, { detail: 0 })
+    expect(painted()).toBeNull()
+    expect(document.activeElement).toBe(source)
+    expect(pane.scrollTop).toBe(137)
+
+    setReducedMotion(false)
+    fireEvent.click(source, { detail: 0 })
+    fireEvent.click(panel.getByRole('button', { name: 'Back to Courses' }), { detail: 0 })
+    expect(painted()).toBe(list)
+    await act(async () => {
+      other.resolve(undefined)
+      await other.promise
+    })
+    expect(painted()).toBe(list)
+    await act(async () => {
+      arrival.reject(new DOMException('Canceled', 'AbortError'))
+      await Promise.resolve()
+    })
+    expect(painted()).toBeNull()
+    expect(document.activeElement).toBe(source)
+    expect(pane.scrollTop).toBe(137)
+  } finally {
+    unmount()
+    vi.unstubAllGlobals()
     await mounted.dispose()
   }
 })

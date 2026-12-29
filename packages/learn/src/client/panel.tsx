@@ -8,13 +8,13 @@ import { CourseItems, LibraryBookIcon } from './library/course-items.tsx'
 import { coursePaging } from './library/course-paging.ts'
 import { LibraryListState, listWaitMessage } from './library/list-state.tsx'
 import { LibraryPager } from './library/pager.tsx'
+import { acknowledgeRegion, panelMotionStyles } from './library/panel-motion.ts'
 import { ReadSkeleton, ReadStatus } from './library/read-skeleton.tsx'
 import { useCourseList } from './library/use-course-list.ts'
 import { learningView } from './library/view-definitions.ts'
 import { libraryViewStyles } from './library/view-styles.ts'
 import { LibraryNavigation, LibraryViewHeader } from './library/views.tsx'
 import type { LibraryWindow } from './library/window.ts'
-import { acknowledgeRegion, panelMotionStyles } from './panel-motion.ts'
 import { programNoticeCopy } from './reading/lesson-copy.ts'
 import { LessonFrame } from './reading/lesson-frame.tsx'
 import { ProgramPage } from './reading/program-page.tsx'
@@ -180,10 +180,9 @@ function usePanelArrival(
   useLayoutEffect(() => {
     const previous = shownRoute.current
     shownRoute.current = visible ? route : null
-    // Input and accepted projections retire obsolete paint; only a new route starts it.
-    if (!visible || previous === null || previous === route) return
     const scrollport = pane.current
-    if (!scrollport) return
+    // Input and accepted projections retire obsolete paint; only a new, mounted route starts it.
+    if (!visible || previous === null || previous === route || !scrollport) return
     const region = scrollport.querySelector<HTMLElement>(arrivalRegions)
     if (region && !region.closest('[hidden]')) return acknowledgeRegion(region, scrollport)
   }, [pane, route, selection, shownRead, shownRecent, shownRows, step, surface, visible])
