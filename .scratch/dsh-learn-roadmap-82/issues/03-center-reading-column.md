@@ -117,3 +117,15 @@ its ignored `.local/task-runs/dsh-learn-roadmap-82/g2-correction/`.
 | `final-types` and `final-*` | First committed pass: scoped mounted tests, both TS projects, scoped ESLint/Prettier, diff and commit message checks. | `164550bf7ede0b9c0038e460347fd707fca3fa50`: root TypeScript exit 2 (`Math.max` received possibly undefined sizes); others exit 0. Used a fixed `Promise.all` tuple and reran. The first window filter selected one related case; `final-window-selected` used the three intended cases and passed (exit 0). |
 | `corrected-client`, `corrected-window` | `pnpm exec vitest run --project client tests/client/step-material.test.tsx tests/client/step-source-image.test.tsx tests/client/lesson-frame.test.tsx`; then same project, `tests/client/step-window.test.tsx -t 'Next revalidates published order\|an accepted replacement supersedes\|lesson and marker selection read exactly'`. | `6603accd86307869cc33319520791ee83c584905`: exits 0, 49/49 and 3/3 selected. |
 | `corrected-types`, `corrected-client-types`, `corrected-lint`, `corrected-format`, `corrected-whitespace`, `corrected-commitlint` | `pnpm exec tsc -p tsconfig.json`; `pnpm exec tsc -p tsconfig.client.json`; `pnpm exec eslint --max-warnings 0` and `pnpm exec prettier --check` on the three owned TS/TSX files; `git diff --check e6651a3b130831d95fd5bdf34391b97c2127b209..HEAD`; `pnpm run lint:commit` on the corrected commit's message. | Same corrected code head, all exits 0. |
+
+### Integrated review — 2026-12-29 UTC
+
+- Standards and Spec reviewed `ab58b7a...e6651a3` independently, then rechecked only their findings on
+  `cee091824b35bd8ac4b5c02eb7e251f0f2d752a2`. Standards closed both minor findings. Spec closed the
+  major opening hierarchy and minor list-measure findings; the exact Russian installed appearance
+  witness remains deferred to final product acceptance. No open critical or major finding.
+- The coordinator verified the integrated tree matches the correction branch and its code/tests
+  match the focused candidate `6603accd86307869cc33319520791ee83c584905`. Retained receipts:
+  `.local/task-runs/dsh-learn-roadmap-82/g2-focused/` in the Task worktree. No Group 1 read, image or
+  outline behavior changed. No stand restart, guard experiment, or review of current narrow outline
+  variants. The 16 Group 1 observations remain pre-03 evidence only.
