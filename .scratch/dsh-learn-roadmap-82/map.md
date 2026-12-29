@@ -76,6 +76,13 @@ attributes the observed Base Light colors to the SDK syntax palette. The latest 
 affected node role, weight and size, without storing selectors or text. The upstream report remains
 a local draft. No project CSS or keyboard behavior changed.
 
+**Claude Style 0.24.0 native check ran; strict gate failed.** See the [outcome](../dsh-learn-roadmap/issues/82-polish-text-lesson-outline.md#native-claude-style-0240-check--failed-strict-gate).
+Light and Dark were both observed on the installed reading pane. Owned focus/disclosure/Retry
+actions completed, but axe still reports narrow material scrollability and selected syntax-token
+findings. The Retry fill and actual border measurements are separate; the labels and focus passed.
+No Base replay, rerun or aggregate. The new home is preserved and the reserved port is free.
+The 12 current narrow originals and the unpublished Base Light SDK report are still pending. No PR.
+
 ## Boards and evidence paths
 
 In the coordinator's DSL-82 worktree, `design/` below means `.local/task-runs/dsh-learn-roadmap-82/design/`.

@@ -566,3 +566,64 @@ frames cover the other reading states; the five component PNGs are retained. Thi
   narrow structure/PNG pairs](../../dsh-learn-roadmap-82/spec.md#current-design-evidence-debt) remain
   mandatory; laptop offline, no Penpot/auth retry. Dot coordinates upstream contrast, theme access
   and current originals before another acceptance decision. No PR.
+
+### Native Claude Style 0.24.0 check — failed strict gate
+
+- On published `be9abb0457275e1f1ca67f61efd7172c42b04722`, `origin/main` `42d3c506`, verified free
+  exclusive `43182`, then used the [published DSL-81 native recipe](https://github.com/swimmwatch/dsh-learn/blob/193ab68a42bc4e66f4061389d94a0ee50df3db1f/.scratch/dsh-learn-roadmap-81/map.md#proven-native-claude-provisioning-recipe-for-dsl-82-only)
+  in a new canonical private detached worktree, without reading or copying any other Task's home.
+  The [npm version record](https://registry.npmjs.org/dsh-claude-style/0.24.0), archive and
+  [provenance statement](https://registry.npmjs.org/-/npm/v1/attestations/dsh-claude-style@0.24.0)
+  matched SHA-512
+  `6bbf81451e43145f03193a7e4150311f9919b644beefeb0061fdfed7b22f2d0565e2982f74d2fdee9d02faeaee7d8541b1bee8b60581d6399368785b96bf8d20`
+  and provenance source `c904b4bd5053e1f748b4a2df04bb91fc95cedbf2`; signature chain not independently
+  verified. The exact manifest declares web and DSH `>=0.2.2-rc.3`. Native Harness `0.3.0-rc.4`
+  `plugin add --ignore-scripts` and the one no-model start exited 0; verified 130/130 skin and 18/18
+  Learn archive files and HTTP 401 on the owned listener. No provider keys were provisioned or read.
+  The first post-start probe incorrectly expected no credentials file after native Web login
+  initialization. Source confirms Web creates its own local signing record; only file metadata was
+  checked, and package/ownership verification then passed without any restart. Standalone peer
+  probes did not prove every peer resolution; the installed SDK primitives and Schemastery versions
+  matched, and native compatibility/activation was observed through the effective browser marker.
+- **One actual Playwright invocation, exit 1** (one scoped failure, one skipped placeholder), with
+  local test-only runner `6dce37ff88fc2bdd397ee7550c6e6a2dd4548ebb`. Effective native skin marker was
+  stable and Light/Dark markers and pane paint changed (`#fff` / `#191919`); no page/console errors.
+  In each scheme: ready material at 300/480/640/1440, overlay outline at 640, beside outline at 1440,
+  and exact local step refusal/keyboard Retry at 640. Ready fit, disclosure, Escape/Unpin focus
+  restoration, and Retry returning to the same step completed. No Base runs, board pairs, projection,
+  T12, code-scroll replay, or aggregate. The witness used the real native outline tracks, with no
+  filled-state claim. Focused typecheck, lint/format and test collection passed. Runner stays local;
+  its exact diff, focused receipts, browser commands/streams/exits and 52 scoped artifacts are in
+  `.local/task-runs/dsh-learn-roadmap-82/claude-style-be9abb04/`.
+
+| State | Light axe | Dark axe |
+| --- | --- | --- |
+| Ready 300 | Scrollable region not focusable | Same rule |
+| Ready 480 | Same rule; 5 syntax-token contrast findings; 2 incomplete | Same rule; 1 incomplete |
+| Ready 640 and 1440 (each) | 7 syntax-token contrast findings; 1 incomplete | Clean |
+| Outline 640 overlay | Clean | Clean |
+| Outline 1440 beside | 7 findings and 1 incomplete, all from code in the material | Clean |
+| Material refusal 640 | Clean | Clean |
+
+- **Findings and ownership.** Ready 300/480 has `scrollable-region-focusable` in the Learn material
+  surface, but the sanitized report does not identify the exact DOM owner; do not infer that the
+  prior Base keyboard test or a project CSS change settles it. Light findings are 15 px, weight 500
+  code tokens using SDK colors on white, not headings or outline labels. The orange, gray and green
+  values remain below 4.5:1; the short blue token is 4.19:1. One incomplete at 480 in each scheme is
+  `elmPartiallyObscured`, with no proven background or ratio. Keep all incompletes open. The Base SDK
+  draft remains unpublished; no vendor edit or rule suppression.
+- **Control paint.** Outline purposes (selected label, indication and focus) and native horizontal
+  and vertical tracks cleared their thresholds at 640 overlay and 1440 beside in both schemes;
+  track/surface ratios 3.08:1 Light and 3.29:1 Dark. Ready Next and focus passed. The material Retry
+  probe reported 1:1 for the transparent fill versus its surroundings, not the physical border.
+  Four verified samples along the actual top edge in each neutral 640 refusal PNG showed 1.558:1
+  Light (`#cfcfcf` on white) and 2.711:1 Dark (`#5e5e5e` on `#191919`), below the 3:1 check. This is
+  the native outline-variant button in the material failure, not the outline failure Retry. Label
+  and focus contrast pass; the independent reviewer identified no new critical or major Learn
+  defect based solely on a soft border on a readable button. The strict gate is still failed.
+- One native guarded stop exited 1: the launcher stopped, listener absent, ownership unverified,
+  state preserved. Kept the new home and all six earlier homes. No reset, force or other profile
+  operation. `43182` remains reserved and free. Dot coordinates the exact scroll-target and
+  obscuration follow-up and decides the Retry-border criterion; [12 current narrow originals and
+  matching comparisons](../../dsh-learn-roadmap-82/spec.md#current-design-evidence-debt) remain
+  mandatory, laptop offline. No Penpot/auth retry, issue publication or PR.
