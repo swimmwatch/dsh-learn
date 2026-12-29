@@ -175,3 +175,11 @@ No changes to native controls owned by Task 84, score or progress rules, learnin
   accessibility checks ran inside the batch; no page/console errors. The single corrected locked
   aggregate passed. Previously unrun cases remain distinct from the corrected scope; Task remains
   `claimed`. No PR, merge or deployment. Port 43188 is free; profiles and evidence remain without reset.
+- 2026-12-29 UTC — [Remaining Step 6 witnesses](../../dsh-learn-roadmap-85/map.md#remaining-step-6-witnesses)
+  ran after documentation-only PR #187 was integrated at base `50196545de7e403dd5360505c9137aab79cf42d7`.
+  Independently reviewed 12 new exact narrow pairs, native same-step, competing input/resize/Back
+  with normal and reduced motion, and the missing theme widths. The strict axe gate remains
+  failed: settled Claude Light Program lesson metrics, known Base Light beside syntax, and
+  narrow material scroll-focus findings. No product fix for another owner or audit waiver.
+  One locked aggregate at `0fc6716f66645099c0624dedb5501eb5278db4df` passed. Native launcher stopped,
+  43188 is free and the profile is preserved without reset. Task remains `claimed`; no PR or deploy.

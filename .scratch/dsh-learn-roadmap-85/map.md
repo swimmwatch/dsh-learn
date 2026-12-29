@@ -233,3 +233,68 @@ commit and package checks. Refresh the base before any merge. If the merged tree
 [post-merge rule](../../docs/agents/task-runs.md#merge) still requires the locked check on the fetched
 merge and the separate package check when package contents changed; the pre-merge receipt is not a
 substitute.
+
+## Remaining Step 6 witnesses
+
+**The remaining requested scenarios were exercised, but the strict Step 6 gate failed.** No new
+major or critical defect in DSL-85 motion was found in the covered interactions. PR #187's
+documentation-only base `50196545de7e403dd5360505c9137aab79cf42d7` was integrated on the Task
+branch at `5ec0e7726a7384e7f9710f2c39f8f066c7030f95`. The new reconciliation rule does not require
+editing other Tasks here: this work changed no business rule, product contract, PRD, technical
+design or owner's decision. The installed Learn remained byte-identical to `27d6cd61`: SHA-256
+`e4d545e36848c24344a9e9a090e69b28d44eeb01ef6cc15c60f0a69b86d2b99f`, 22/22 files; pinned Claude
+Style 0.24.0 also matched 130/130. The exact launcher/fixture revision was
+`212d98bfe4f36f70305b4a25d53a54f472589f90`. An existing vacant DSL-85 ticket worktree hosted the
+normal fresh disposable on 43188 (unauthenticated HTTP 401). The combined test-only fixture puts
+the existing Russian and source-reread courses in the same profile and only offers the owned
+source-retirement command, with the exact no-model port and a fresh-profile guard. Prior homes,
+25 verified pairs, 640 theme cells, same-track fill and other proved scenarios were not replayed.
+
+| Witness (expected) | Actual result and evidence |
+| --- | --- |
+| Narrow outline only at 300, 480, 640: error and Retry return the same 2.1 / 2.2 learner context. | 12/12 `captured`, none blocked; source/hash/width matched the 12 retained originals. Six controlled `getProgram` refusals kept the same material; six native same-course Retry results restored the original lesson (1 refusal read + 1 Retry read, zero `getStep` calls). Independent reviewer opened all 24 images, accepted the neutral pairs without a major finding, and noted the shared refusal text does not repeat the lesson number. Exact per-state results `narrow-actual.tsv` and `browser-01-artifacts/`. |
+| Current edition stays mounted through native same-step reread. | Positive native source read, isolated fixture source retirement, real native `dsh-learn/entity-not-found`, then actual same-step `getStep` held while the original edition-1 node remained attached and visible with no material skeleton. The same edition 1 was observed after release; no newer edition was published and no progress write ran. `browser-01-artifacts/*/native-same-step-reread.json` and before/held/after frames. |
+| Newer step wins; resize and Back while a material target is held do not replay the older target. | Normal and reduced paths passed. Actual Next and competing keyboard marker, then held material during 480→1440 resize and native Back; latest label, selection, focus and material or My Learning remained current after release. Both older browser carriers settled **cancelled**, not delivered. The mounted [late reply tests](../../tests/client/step-material.test.tsx#L628-L658) separately exercise an offered stale result; installed cancellation does not prove delivery. The reduced path compared shared geometry at fixed width and scroll 0 before/pending and on each stable destination after late release; no Learn region or skeleton animation started, and visible waits had no shimmer. See settlement JSON in `browser-01-artifacts/` and `browser-02-artifacts/`, plus reduced frame/paint metrics. |
+| Missing theme cells at 300/480/1440, with retained 640 cells: actual outline paint, focus, contrast and stable opening/settled geometry. | All 16 addressed outline cells are indexed in `theme-final-scoped.tsv`. The 12 new measurements passed their ratios; both outline tracks reached at least `3.07737:1`. Six narrow samples initially scrolled during screenshot capture; the target recheck captured the containing pane and verified equal opening/settled boxes and scroll 0, without changing production CSS. The wide geometry also matched. Library, About, Program and material route observations and actual axe results are separate in `theme-observed.tsv` and per-cell JSON; the earlier wide Base About/Program samples were preserved, not re-audited. No whole-window or milestone-wide theme certification. |
+
+Commands used the ordinary `pnpm run stand:browser` route with the exact completion inventory and
+the installed sandboxed Chromium; after the initial batch only missing or failed cells were
+selected. Under `.local/task-runs/dsh-learn-roadmap-85/step6-completion/`: `narrow-expected.tsv`,
+`theme-expected.tsv`, `interactive-expected.tsv`, archive verification, split results, and
+`browser-01-summary.txt` identify the expected and actual conditions. The first executor's raw
+streams remained in its tool result rather than the requested streams files; the full safe
+original matcher and restored theme were retained in the browser lifecycle JSON. Later runs have
+saved stdout, stderr, inputs, and exit files. No such output includes sign-in or credential data.
+
+| Browser receipt | Actual exit, without relabelling an earlier failure |
+| --- | --- |
+| `browser-01`, `2d8d7baf615de55096d4e60028b54d609b98fb3c` | **1** (3 passed, 1 failed, 1 skipped). The three interaction/pair phases and Base Light 300/480 finished; the first missing wide cell hit the generic Next keyboard focus assertion. |
+| `browser-02-run`, `788f8ed9eef7ca3ab7d1d7e58e3ccf801e9b1dab` | **1**, reduced-only interruption passed. Theme audit reached Base Light 1440 and encountered capture-induced scroll and beside-pane axe findings; the subsequent Base Dark 300 focus assertion failed. An earlier missing runner-local inventory preflight did not launch a browser and was separately recorded. |
+| `browser-03`, `dcd2c47f8ccfee2d43376a52c3beea55b762d24f` | **1**. All ten remaining theme cells produced scoped numeric and route reports. Wide geometry was stable; six narrow captures showed scroll-induced movement, strict tests recorded the other findings below, and the original skin was restored. |
+| `browser-04`, `ebdc37b136bf225a5022178daf0c87998be53b4f` | **1**. Only the six unproved narrow geometry checks and three Claude Light Program diagnostics. The tested outline stayed in place and the outline scope passed; three Program diagnostics reproduced the same strict contrast failure. |
+| `browser-05`, `0fc6716f66645099c0624dedb5501eb5278db4df` | **1**. Exactly one settled Claude Light Program cell, at 300, confirmed absent arrival paint and the same metrics failure; no previous pair, motion or width was repeated. Original skin restored. |
+| Corrected offline aggregate, `0fc6716f66645099c0624dedb5501eb5278db4df` | **0** on base `50196545de7e403dd5360505c9137aab79cf42d7`: once, `VITEST_MAX_WORKERS=2 NO_COLOR=1`, `flock --exclusive --close "$HOME/.local/state/dsh-learn/check.lock" pnpm run check`; 3,148 passed, 3 skipped, 150 offline passed, 100% branches (10,102/10,102). Earlier focused stand tests: 57/57. Inputs, exit and both streams in `aggregate-0fc6716f/`. |
+
+**Strict axe findings remain, not waivers.** In Claude Light 300/480/1440, 14 px Program lesson
+metrics `#70696b` on `#ebebeb` measure `4.49156242:1`, below `4.5:1`. At 300 the same finding was
+present without the arrival attribute; the [metrics style](../../packages/learn/src/client/reading/program-style.ts#L17-L20)
+is unchanged from the base. This does not establish sole theme ownership. Base Light 1440 beside
+matches the [known DSL-82 native syntax signature](../dsh-learn-roadmap/issues/82-polish-text-lesson-outline.md#base-light-ownership-diagnosis-and-t12-preparation):
+12 contrast violations and two `shortTextContent` incomplete results. The narrow material
+`scrollable-region-focusable` findings are separate: Base Dark and Claude Light/Dark at 300/480;
+precise node ownership is not established by the compact audit and these are not declared vendor
+findings or passes. No changes were made to Program colors, vendor code, native rendering or
+these audit rules. Runtime diagnostics contained no page or console errors. The affected native
+input paths were exercised; the numeric sample of Next's focus-visible paint is not a claim about
+every intervening native tab stop.
+
+Independent review covered fixture isolation, test scope and all 12 new visual pairs; the returning
+reviewer found no open critical/major in the observed motion and independently confirmed the strict
+limits. Roles: one Sol/high implementer, one Terra/medium researcher, three Luna/low browser
+executors, and three Sol/xhigh reviewers including the returning design reviewer, all `openai-codex`.
+The recorded launcher stopped; native stop exited 1 because home cleanup ownership was unverified.
+Native status exited 0 with state preserved; TCP and UDP 43188 are independently free. No reset.
+The Task is `claimed`, and the local record does not authorize PR, merge or deployment. Next: Dot
+records the concrete Program palette and narrow scroll-focus cases at the existing theme/material
+boundary, with ownership still open where noted, and applies the strict gate without a waiver.
+The hosted, package and [post-merge obligations](../../docs/agents/task-runs.md#merge) remain.
