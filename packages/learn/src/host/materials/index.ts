@@ -62,7 +62,7 @@ interface MaterialPorts {
   list: MaterialListReader
   text: MaterialChatTextPorts
   search: ReadEligibleMaterials
-  localSearchObservation?: () => LocalSearchObservationSource | undefined
+  localSearchObservation: () => LocalSearchObservationSource | undefined
   gaps(callId: string): GapDecisionPorts
   requireTranscriptSettled: (courseId: string) => void
   isLive(agent: Agent): boolean
@@ -105,7 +105,6 @@ function confirmation(outcome: Awaited<ReturnType<typeof decideMaterialGaps>>) {
  */
 export function bindMaterialOperations(ports: MaterialPorts) {
   const previews = new KnowledgeBasePreviews()
-  const { localSearchObservation = () => undefined } = ports
   function live(caller: MaterialCaller) {
     if (!ports.isLive(caller.agent))
       throw new CourseToolError({ kind: 'confirmation-unavailable', reason: 'no-live-agent' })
@@ -169,7 +168,7 @@ export function bindMaterialOperations(ports: MaterialPorts) {
           previews,
           requireLive,
           observation: {
-            source: localSearchObservation(),
+            source: ports.localSearchObservation(),
             workspace: () => localWorkspace(caller.agent),
             opening: ports.lifetime,
           },

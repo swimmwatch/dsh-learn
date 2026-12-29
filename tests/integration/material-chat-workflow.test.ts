@@ -1253,6 +1253,7 @@ test.each(['returns oversized text', 'throws on abort'])(
         update: { within: unused },
         list: unused,
         search: unused,
+        localSearchObservation: unused,
         gaps: unused,
         requireTranscriptSettled: unused,
         text: {

@@ -118,3 +118,9 @@ Coordinator: route this correction to the original reviewers and run the correct
   materials facade exported `KnowledgeBasePreviewRequest` without an external consumer. Removed
   that re-export only; the native adapter still owns the type and the facade uses it internally.
   The first full run never reached build or tests. Its receipts are retained; rerun the same gate.
+- 2026-12-29 — The locked run on `bfddab03` passed all 3,168 selected tests and found one
+  uncovered branch (10,216/10,217): the facade's default getter for a missing collaborator.
+  Every mounted opening already supplies a getter that may return no observation, and the native
+  preview fixture independently verifies this outcome. The facade now requires that getter rather
+  than representing absence twice. The direct text fixture supplies its existing unused-operation
+  guard; no assertion, mounted behavior, coverage floor or timeout changes.
