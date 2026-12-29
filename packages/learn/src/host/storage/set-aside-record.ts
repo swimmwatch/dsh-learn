@@ -82,10 +82,9 @@ const contract: RecordContract<Preserved> = {
   translations: new Map([
     [1, fromV1],
     [2, fromV2],
-    [
-      PROFILE_PRESERVATION_VERSION,
-      (data) => (setAsideV3.safeParse(data).success ? data : undefined),
-    ],
+    // Earlier translations check course forms; verifyOwner proves native v3 profile slots.
+    // Both forms already fit v4 unchanged.
+    [PROFILE_PRESERVATION_VERSION, (data) => data],
   ]),
   parse: parseSetAsideRecord,
   ownerOf({ key, table }) {

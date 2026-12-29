@@ -605,6 +605,27 @@ test('preserves the first studied mark at its stable address after native reopen
   })
 })
 
+test('does not recognize a versioned alias as an owned studied mark slot', async () => {
+  await using root = await mkdtempDisposable(join(tmpdir(), 'dsh-learn-mark-'))
+  await withNativeStore(join(root.path, 'fixture.sqlite'), async (facility) => {
+    const store = await facility.open(nativeDomain)
+    const marks = store.table('studied_marks')
+    const alias = `${studiedMark.stepId}/2`
+    const invalidKey = `${studiedKey}/2`
+    await marks.put(invalidKey, studiedRow)
+    expect(readStudiedMark(store, knownCourseId, alias)).toStrictEqual({
+      kind: 'unreadable',
+      owner: null,
+      problem: 'damaged',
+    })
+    expect(readStudiedMark(store, knownCourseId, studiedMark.stepId)).toStrictEqual({
+      kind: 'missing',
+    })
+    expect(marks.get(invalidKey)).toStrictEqual(studiedRow)
+    await store.close()
+  })
+})
+
 test('replaces a damaged studied mark only after acknowledged preservation of the opaque original', async () => {
   await using root = await mkdtempDisposable(join(tmpdir(), 'dsh-learn-mark-'))
   await withNativeStore(join(root.path, 'fixture.sqlite'), async (facility) => {
@@ -680,6 +701,19 @@ test('replaces a damaged studied mark only after acknowledged preservation of th
       })
     }
     await reopened.close()
+  })
+})
+
+test('pre-aborted replacement neither preserves nor overwrites the damaged studied mark', async () => {
+  await using root = await mkdtempDisposable(join(tmpdir(), 'dsh-learn-mark-'))
+  await withNativeStore(join(root.path, 'fixture.sqlite'), async (facility) => {
+    const store = await facility.open(nativeDomain)
+    const marks = store.table('studied_marks')
+    await marks.put(studiedKey, damagedMark)
+    expect(await putStudiedMark(writerForMark(store), studiedMark, AbortSignal.abort())).toBe(false)
+    expect(marks.get(studiedKey)).toStrictEqual(damagedMark)
+    expect([...store.table('set_aside_records').entries()]).toStrictEqual([])
+    await store.close()
   })
 })
 

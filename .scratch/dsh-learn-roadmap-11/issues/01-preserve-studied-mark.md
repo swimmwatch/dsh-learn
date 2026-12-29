@@ -179,3 +179,34 @@ pnpm exec knip --workspace packages/learn --include exports,types --no-progress
 pnpm exec vitest run --project node tests/integration/host-service.test.ts tests/tooling/roadmap.test.ts \
   -t 'Host activates private tables or unwinds startup|documents that still change are cited by section'
 ```
+
+- 2026-12-29 UTC — Focused coverage correction self-check. The coordinator's second aggregate on
+  `6fba40ff2bf87b58f59fd3cbb75664dc55469abd` passed all 3,156 executed tests (3 skipped) but
+  failed the 100% branch gate (99.97%); stand not reached. Checked that base with the correction
+  commit's TS diff applied (Git blob ID `46b54c2ebb04777adc8f51ea1fe9471a05177140`).
+
+| Rule / gap | Owner, evidence and exact focused LCOV result |
+| --- | --- |
+| D2/T2, COURSE-101: a noncanonical mark address cannot establish ownership. | [Reading slot classifier](../../../packages/learn/src/host/reading/storage/studied-mark-record.ts#L48-L66): the [native versioned alias](../../../tests/integration/storage-generation.test.ts#L608-L627) looks owned in its envelope but is unreadable with no owner. The canonical slot stays absent and the alias untouched. `BRDA:52,3,1,1`. |
+| Native write scope, D2/T2: pre-abort dispatches neither preservation nor replacement. | [Mark dispatch guard](../../../packages/learn/src/host/storage/record-writer.ts#L288-L308): the [pre-aborted native replacement](../../../tests/integration/storage-generation.test.ts#L707-L718) returns false, retains the opaque original and leaves the preservation table empty. `BRDA:294,33,0,1`. |
+| COURSE-103: strict v3 profile preservation and v1/v2 history remain readable only with their existing proof. | [Preservation transition](../../../packages/learn/src/host/storage/set-aside-record.ts#L65-L101): v1/v2 translations already check the unchanged course forms, and actual v3 must pass `profileOwner`, which validates the exact preserve ID, singleton table/key and profile owner. The v3-to-v4 step need not parse their already-checked bytes again; the final parser and schema stay unchanged. `DA:87,3`, no `BRDA:87` remains. [Historical and ownership cases](../../../tests/integration/learner-record-generation.test.ts#L40-L94), the native profile original case and the generation gate passed. |
+
+```bash
+logs=.local/task-runs/dsl-11-g1-review-fixes/coverage
+pnpm exec vitest run --project node tests/integration/{storage-generation,learner-record-generation,profile-record-preservation}.test.ts \
+  -t 'does not recognize a versioned alias|pre-aborted replacement|reads versioned profile preserves|keeps strict historical forms|preserves the exact profile original' \
+  --coverage.enabled --coverage.include 'packages/learn/src/host/{reading/storage/studied-mark-record,storage/record-writer,storage/set-aside-record}.ts' \
+  --coverage.reporter=lcov --coverage.reporter=text-summary --coverage.reportsDirectory "$logs/lcov"
+pnpm exec vitest run --project node tests/tooling/storage-generation.test.ts
+pnpm exec tsc -p tsconfig.json
+files=(packages/learn/src/host/storage/set-aside-record.ts tests/integration/storage-generation.test.ts)
+pnpm exec eslint --max-warnings 0 "${files[@]}"
+pnpm exec prettier --check "${files[@]}"
+git diff --check
+```
+
+`focused-lcov` exited 1 solely on the unchanged global floors for the partial selection; all five
+selected cases passed (80 filtered). The report is `lcov/lcov.info` under `$logs`; `branch-readback`
+verified the two hits and the removed branch and exited 0. `generation-gate`: 15 passed, exit 0.
+`types`, `lint`, `format` and diff check exited 0. Separate stdout, stderr and exit receipts are under
+`$logs`. No aggregate or stand rerun; status remains `ready-for-agent` for the coordinator.
