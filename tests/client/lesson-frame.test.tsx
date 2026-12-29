@@ -244,13 +244,14 @@ test('the beside-step outline exposes its heading, preserves the current module 
   const disclosure = outline.getByRole('button', {
     name: '1. Asynchronous programming fundamentals',
   })
+  const beforeDisclosure = [...calls]
   disclosure.focus()
   fireEvent.keyDown(disclosure, { key: 'Enter' })
   expect(disclosure.getAttribute('aria-expanded')).toBe('false')
   expect(outline.getByText('Contains the current lesson')).toBeDefined()
   expect(outline.queryByRole('button', { name: '1.1 Concurrency basics' })).toBeNull()
   expect(document.activeElement).toBe(disclosure)
-  expect(calls).toEqual(['accept', 'list', 'list', 'program'])
+  expect(calls).toEqual(beforeDisclosure)
   expect(await accessibilityViolations(view.container)).toEqual([])
 
   fireEvent.click(outline.getByRole('button', { name: 'Unpin course outline' }))
@@ -378,7 +379,7 @@ test('outline retry and recovery keep the selected marker without a separate pen
 
 // Failure changes reading/lesson-frame.tsx or outline.tsx: focus must not be stolen from the reading pane.
 test('outline failure keeps focus on a surviving marker and reopening the failed tree focuses its region', async () => {
-  panelWidth(1440)
+  const resize = panelWidth(1440)
   const { tab, view, windowOwner } = await openLesson()
   const Copy = tab.component
   const menu = screen.getByRole('button', { name: 'Course outline' })
@@ -407,6 +408,21 @@ test('outline failure keeps focus on a surviving marker and reopening the failed
   view.rerender(<Copy visible />)
   expect(screen.getByRole('alert').textContent).toContain('Could not load lessons')
   expect(document.activeElement).toBe(screen.getByRole('navigation', { name: 'Course outline' }))
+
+  // The unverified overlay failure keeps the original title and decorative pin, not the ready layout.
+  resize(300)
+  projectedSnapshot = { ...ready, program: failed, outline: { beside: true, overlay: true } }
+  view.rerender(<Copy visible />)
+  const overlay = within(screen.getByRole('navigation', { name: 'Course outline' }))
+  const title = overlay.getByText('Concurrency in Python', { exact: true })
+  expect(title.tagName).toBe('STRONG')
+  expect(title.nextElementSibling?.tagName).toBe('svg')
+  expect(title.nextElementSibling?.getAttribute('aria-hidden')).toBe('true')
+  expect(overlay.queryByRole('button', { name: 'Unpin course outline' })).toBeNull()
+  expect(overlay.getByRole('alert').textContent).toContain('Could not load lessons')
+  expect(overlay.getByRole('button', { name: 'Retry loading' }).hasAttribute('disabled')).toBe(
+    false,
+  )
 })
 
 // A failure changes panel.tsx or reading/lesson-copy.ts: safe refusal guidance belongs to the current pane.

@@ -133,6 +133,8 @@ export function Outline(props: OutlineProps) {
   const { t, program, target, outlineRef, onUnpin, onLesson, failure, pending, onRetry } = props
   const { title, modules, metrics } = program
   const progress = metrics.progressPercent
+  // Keep the original headline in narrow failures until their design is verified.
+  const CourseTitle = failure && !onUnpin ? 'strong' : 'h2'
   const lastFocus = useRef<EventTarget | null>(null)
   useLayoutEffect(() => {
     const former = lastFocus.current
@@ -160,7 +162,7 @@ export function Outline(props: OutlineProps) {
       }}
     >
       <div className="dsh-learn-outline-heading">
-        <h2>{title}</h2>
+        <CourseTitle>{title}</CourseTitle>
         {onUnpin ? (
           <Button size="sm" aria-label={t('outlineUnpin')} onClick={onUnpin}>
             <IconPinFillMedium aria-hidden="true" />

@@ -211,8 +211,9 @@ export const lessonStyles = `
 }
 .dsh-learn-outline { padding: 16px 12px 16px 14px; font-size: 14px; }
 .dsh-learn-outline-heading { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.dsh-learn-outline-heading strong { font-size: 16px; }
 .dsh-learn-outline-heading h2 { margin: 0; font-size: 16px; font-weight: 700; }
-.dsh-learn-outline-heading > :last-child { flex: none; }
+.dsh-learn-outline-heading h2 + * { flex: none; }
 .dsh-learn-outline-progress-copy { margin: 8px 0 4px; }
 .dsh-learn-outline-progress { display: flex; gap: 4px; max-inline-size: 212px; }
 .dsh-learn-outline-progress > span, .dsh-learn-module-progress {

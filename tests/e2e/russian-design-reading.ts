@@ -398,13 +398,38 @@ async function outlineGeometry(outline: Locator) {
       const { x, y, width, height } = row.getBoundingClientRect()
       return { x: x - origin.x, y: y - origin.y, width, height }
     }
-    function text(row: Element) {
+    /**
+     * Compare actual text fragments with both the row and its nested label when present.
+     * @param row - Row containing the visible label.
+     * @param label - Text container, separate from the module chevron.
+     * @returns Text indentation, line count and worst clipping overhang in CSS pixels.
+     */
+    function text(row: Element, label = row) {
       const range = document.createRange()
-      range.selectNodeContents(row)
-      const rects = Array.from(range.getClientRects())
+      const walker = document.createTreeWalker(label, NodeFilter.SHOW_TEXT)
+      const rects: DOMRect[] = []
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        range.selectNodeContents(node)
+        rects.push(...Array.from(range.getClientRects()).filter(({ width }) => width > 0))
+      }
       const left = rects[0]?.left
       if (left === undefined) throw new Error('Expected rendered outline label')
-      return { left, lines: new Set(rects.map(({ top }) => Math.round(top))).size }
+      // Check the label and row client boxes, not only the number of Range fragments.
+      const overhang = Math.max(
+        0,
+        ...[row, label].flatMap((element) => {
+          const box = element.getBoundingClientRect()
+          const x = box.left + element.clientLeft
+          const y = box.top + element.clientTop
+          return rects.flatMap((rect) => [
+            x - rect.left,
+            rect.right - (x + element.clientWidth),
+            y - rect.top,
+            rect.bottom - (y + element.clientHeight),
+          ])
+        }),
+      )
+      return { left, lines: new Set(rects.map(({ top }) => Math.round(top))).size, overhang }
     }
     function scales(selector: string, vertical: boolean) {
       return Array.from(nav.querySelectorAll(selector), (track) => {
@@ -416,19 +441,22 @@ async function outlineGeometry(outline: Locator) {
       })
     }
     const module = nav.querySelectorAll('.dsh-learn-outline-module')[1]
+    const moduleRow = module?.querySelector('.dsh-learn-module-toggle')
     const title = module?.querySelector('.dsh-learn-module-title')
     const lessons = module?.querySelectorAll('button')
-    const longLesson = lessons?.[4]
-    if (!title || !lessons || !longLesson) throw new Error('Expected the published module 2 rows')
+    if (!moduleRow || !title || !lessons) throw new Error('Expected the published module 2 rows')
+    const labels = Array.from(lessons, (row) => text(row))
+    const longLesson = labels[4]
+    if (!longLesson) throw new Error('Expected the long published lesson in module 2')
     return {
-      fits: nav.scrollWidth <= nav.clientWidth,
-      module: text(title),
+      overflow: nav.scrollWidth - nav.clientWidth,
+      module: text(moduleRow, title),
       rows: Array.from(
         nav.querySelectorAll('.dsh-learn-module-toggle, .dsh-learn-outline-lesson'),
         box,
       ),
-      lessons: Array.from(lessons, text),
-      longLesson: text(longLesson),
+      lessons: labels,
+      longLesson,
       courseScales: scales('.dsh-learn-outline-progress > span', false),
       moduleScales: scales('.dsh-learn-module-progress', true),
     }
@@ -465,9 +493,13 @@ async function recordReadyOutline(ctx: DesignContext, cell: DesignCell, lesson: 
     outline.getByRole('meter', { name: 'Прогресс по курсу', exact: true }),
   ).toHaveAttribute('aria-valuenow', '0')
   const geometry = await outlineGeometry(outline)
-  expect(geometry.fits).toBe(true)
+  expect(geometry.overflow).toBeLessThanOrEqual(1)
+  expect(geometry.module.overhang).toBeLessThanOrEqual(1)
   expect(geometry.lessons).toHaveLength(6)
-  for (const { left } of geometry.lessons) expect(left).toBeGreaterThan(geometry.module.left)
+  for (const { left, overhang } of geometry.lessons) {
+    expect(left).toBeGreaterThan(geometry.module.left)
+    expect(overhang).toBeLessThanOrEqual(1)
+  }
   if (cell.width === 300 || cell.width === wide) {
     expect(geometry.module.lines).toBeGreaterThan(1)
     expect(geometry.longLesson.lines).toBeGreaterThan(1)
@@ -497,47 +529,161 @@ async function recordReadyOutline(ctx: DesignContext, cell: DesignCell, lesson: 
 }
 
 /**
- * Real pointer paint changes must leave the disclosure and its neighbouring lessons in place.
- * @param ctx - Installed Russian outline, with the first lesson current at 640 px.
+ * Measure the CSS paints on these flat rows, composited over their actual ancestors.
+ * The shared outline contrast probe measures the current row and scales only and cannot sample
+ * a different row or pointer state. Screenshot evidence remains separate from computed paint.
+ * @param control - Module disclosure, peer lesson or current lesson.
+ * @param state - The input state already produced with real pointer or keyboard events.
+ * @returns Composited row color and ratios for the visible label and indicators.
  */
+async function outlineRowPaint(
+  control: Locator,
+  state: 'rest' | 'hover' | 'active' | 'focus-visible',
+) {
+  const paint = await control.evaluate((row, input) => {
+    const label = row.querySelector('.dsh-learn-module-title') ?? row
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 1
+    const painter = canvas.getContext('2d')
+    if (!painter) throw new Error('Cannot measure outline row paint')
+    const context = painter
+
+    function stack(node: Element | null): string[] {
+      if (!node) return []
+      const css = getComputedStyle(node)
+      if (css.backgroundImage !== 'none' || css.opacity !== '1' || css.mixBlendMode !== 'normal')
+        throw new Error('Expected flat outline row paint')
+      return [...stack(node.parentElement), css.backgroundColor]
+    }
+    function swatch(colors: string[]) {
+      context.clearRect(0, 0, 1, 1)
+      for (const color of colors) {
+        context.fillStyle = color
+        context.fillRect(0, 0, 1, 1)
+      }
+      const { data } = context.getImageData(0, 0, 1, 1)
+      const [r = 0, g = 0, b = 0, alpha] = data
+      if (alpha !== 255) throw new Error('Outline row backdrop is not opaque')
+      return [r, g, b] as const
+    }
+    function luminance([r, g, b]: ReturnType<typeof swatch>) {
+      const channel = (value: number) => {
+        const code = value / 255
+        return code <= 0.04045 ? code / 12.92 : ((code + 0.055) / 1.055) ** 2.4
+      }
+      return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b)
+    }
+    function contrast(ink: string, surface: string[]) {
+      const foreground = luminance(swatch([...surface, ink]))
+      const background = luminance(swatch(surface))
+      return (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05)
+    }
+
+    const background = stack(row)
+    const labelRatio = contrast(getComputedStyle(label).color, stack(label))
+    const ratios = [{ role: 'label', ratio: labelRatio, min: 4.5 }]
+    if (row.hasAttribute('aria-current')) {
+      const indicator = getComputedStyle(row, '::after')
+      if (indicator.content === 'none' || parseFloat(indicator.borderInlineEndWidth) <= 0)
+        throw new Error('Expected a painted current lesson triangle')
+      ratios.push({
+        role: 'current indicator',
+        ratio: contrast(indicator.borderInlineEndColor, background),
+        min: 3,
+      })
+    }
+    function focusColor(css: CSSStyleDeclaration) {
+      if (
+        css.outlineStyle !== 'solid' ||
+        parseFloat(css.outlineWidth) <= 0 ||
+        parseFloat(css.outlineOffset) < 0
+      )
+        throw new Error('Expected a visible outer outline focus ring')
+      return css.outlineColor
+    }
+    if (input === 'focus-visible') {
+      ratios.push({
+        role: 'focus ring',
+        ratio: contrast(focusColor(getComputedStyle(row)), stack(row.parentElement)),
+        min: 3,
+      })
+    }
+    const active = input === 'rest' ? !row.matches(':hover, :active') : row.matches(`:${input}`)
+    return { active, background: swatch(background), ratios }
+  }, state)
+  expect(paint.active, `outline row ${state}`).toBe(true)
+  for (const { role, ratio, min } of paint.ratios)
+    expect(ratio, `${state} ${role}`).toBeGreaterThanOrEqual(min)
+  return paint
+}
+
+/**
+ * Sample real input without activation so the same rows can be compared before, during and after.
+ * @param ctx - Installed Russian outline, with the first lesson current at 640 px.
+ * @param outline - The open ready outline.
+ * @param control - The row that receives the pointer and keyboard.
+ * @param name - The observation's stable artifact label.
+ */
+async function recordOutlineRowInput(
+  ctx: DesignContext,
+  outline: Locator,
+  control: Locator,
+  name: string,
+) {
+  await ctx.page.mouse.move(0, 0)
+  const geometry = async () => ({
+    origin: await outline.boundingBox(),
+    rows: await outlineGeometry(outline),
+  })
+  const neutral = await geometry()
+  const rest = await outlineRowPaint(control, 'rest')
+  const capture = async (state: string, scope = control) => {
+    expect(await geometry(), `${name} ${state} geometry`).toEqual(neutral)
+    await scope.screenshot({
+      path: ctx.info.outputPath(`outline-${name}-${state}.png`),
+      scale: 'css',
+    })
+  }
+  await control.hover()
+  const hover = await outlineRowPaint(control, 'hover')
+  expect(hover.background).not.toEqual(rest.background)
+  await capture('hover')
+  await ctx.page.mouse.down()
+  let pressed: Awaited<ReturnType<typeof outlineRowPaint>>
+  try {
+    pressed = await outlineRowPaint(control, 'active')
+    expect(pressed.background).not.toEqual(hover.background)
+    expect(pressed.background).not.toEqual(rest.background)
+    expect(await control.evaluate((row) => row.matches(':focus-visible'))).toBe(false)
+    await capture('pressed')
+  } finally {
+    // Do not select another lesson or fold the module while measuring paint.
+    await ctx.page.mouse.move(0, 0)
+    await ctx.page.mouse.up()
+  }
+  expect(await outlineRowPaint(control, 'rest')).toEqual(rest)
+  expect(await geometry()).toEqual(neutral)
+
+  await control.press('Tab')
+  await ctx.page.keyboard.press('Shift+Tab')
+  await expect(control).toBeFocused()
+  const focus = await outlineRowPaint(control, 'focus-visible')
+  await capture('keyboard', ctx.panel)
+  await ctx.info.attach(`russian-outline-${name}-input`, {
+    contentType: 'application/json',
+    body: JSON.stringify({ rest, hover, pressed, focus, geometry: neutral }),
+  })
+}
+
 async function checkOutlineInput(ctx: DesignContext) {
   const { outline } = readingLocators(ctx.panel)
   const module = outline.getByRole('button', { name: '2. Основы асинхронного программирования' })
   const peer = outline.getByRole('button', { name: secondLesson, exact: true })
   const current = outline.getByRole('button', { name: firstLesson, exact: true })
+  await recordOutlineRowInput(ctx, outline, module, 'module')
+  await recordOutlineRowInput(ctx, outline, peer, 'lesson')
+  await recordOutlineRowInput(ctx, outline, current, 'selected-lesson')
   const neutral = await outlineGeometry(outline)
-  const controls = [
-    ['module', module],
-    ['lesson', peer],
-    ['selected-lesson', current],
-  ] as const
-  for (const [name, control] of controls) {
-    const paint = () => control.evaluate((node) => getComputedStyle(node).backgroundColor)
-    const rest = await paint()
-    await control.hover()
-    const hovered = await paint()
-    expect(hovered).not.toBe(rest)
-    expect(await outlineGeometry(outline)).toEqual(neutral)
-    await control.screenshot({
-      path: ctx.info.outputPath(`outline-${name}-hover.png`),
-      scale: 'css',
-    })
-    await ctx.page.mouse.down()
-    try {
-      const pressed = await paint()
-      expect(pressed).not.toBe(hovered)
-      expect(pressed).not.toBe(rest)
-      expect(await outlineGeometry(outline)).toEqual(neutral)
-      await control.screenshot({
-        path: ctx.info.outputPath(`outline-${name}-pressed.png`),
-        scale: 'css',
-      })
-    } finally {
-      // Do not select another lesson or fold the module while measuring paint.
-      await ctx.page.mouse.move(0, 0)
-      await ctx.page.mouse.up()
-    }
-  }
   await module.click()
   await expect(module).toHaveAttribute('aria-expanded', 'false')
   await expect(peer).toHaveCount(0)
@@ -545,16 +691,7 @@ async function checkOutlineInput(ctx: DesignContext) {
   await module.press('Space')
   await expect(module).toHaveAttribute('aria-expanded', 'true')
   await selectedOutlineLesson(outline, firstLesson)
-  await module.press('Tab')
-  await ctx.page.keyboard.press('Shift+Tab')
-  await expect(module).toBeFocused()
-  expect(await module.evaluate((node) => node.matches(':focus-visible'))).toBe(true)
-  await expect(module).toHaveCSS('outline-style', 'solid')
   expect(await outlineGeometry(outline)).toEqual(neutral)
-  await outline.screenshot({
-    path: ctx.info.outputPath('outline-module-keyboard.png'),
-    scale: 'css',
-  })
 }
 
 /**
@@ -747,19 +884,29 @@ async function captureStepError(ctx: DesignContext, cells: readonly DesignCell[]
 
 /**
  * Check the outline's own retry, not the failed material's retry or another Next action.
- * Keep the original material node in view while the exact successful outline reply is held.
+ * Keep the original material and Next while the exact successful outline reply is held.
  * @param ctx - Owned page on the captured wide outline-only error.
  */
 async function retryOutline(ctx: DesignContext) {
   const { page, panel, info } = ctx
-  const { outline, ready } = readingLocators(panel)
+  const { material, outline } = readingLocators(panel)
   const failed = outline.locator('.dsh-learn-outline-failure')
   const retry = failed.getByRole('button', { name: retryName })
+  const next = material.getByRole('button', { name: /^(Следующий шаг|Next step)$/u, exact: true })
   const completed = panel.getByText(/^Шаги: 0\/6$/u)
   const points = panel.getByText(/^Баллы: 0\/0$/u)
-  const retained = await ready.evaluateHandle(
-    (node) => () => node.isConnected && node.checkVisibility(),
-  )
+  const retained = await next.evaluateHandle((button) => {
+    const body = button.closest('.dsh-learn-step-material')?.querySelector('.dsh-learn-step-blocks')
+    if (!body) throw new Error('Expected the original material beside the outline failure')
+    return (matched: Element) => matched === button && body.isConnected && body.checkVisibility()
+  })
+  const expectRetained = async () => {
+    await expect(completed).toBeVisible()
+    await expect(points).toBeVisible()
+    await expect(next).toBeVisible()
+    await expect(next).toBeEnabled()
+    expect(await next.evaluate((node, retained) => retained(node), retained)).toBe(true)
+  }
   try {
     const hold = await armRussianDesignRead(
       page,
@@ -775,23 +922,18 @@ async function retryOutline(ctx: DesignContext) {
     }
     page.on('request', observeRead)
     try {
-      await expect(completed).toBeVisible()
-      await expect(points).toBeVisible()
+      await expectRetained()
       await retry.click()
       await expect.poll(hold.seen, { message: 'Native outline Retry response was held' }).toBe(true)
       await expect(retry).toBeDisabled()
       await firstStepSelected(panel)
-      await expect(completed).toBeVisible()
-      await expect(points).toBeVisible()
-      expect(await retained.evaluate((visible) => visible())).toBe(true)
+      await expectRetained()
       hold.release()
       await expect(failed).toHaveCount(0)
       await selectedOutlineLesson(outline, firstLesson)
       await firstStepSelected(panel)
       await readyHeading(panel, firstMaterial)
-      await expect(completed).toBeVisible()
-      await expect(points).toBeVisible()
-      expect(await retained.evaluate((visible) => visible())).toBe(true)
+      await expectRetained()
       expect(programRequests).toBe(1)
       expect(stepRequests).toBe(0)
       await info.attach('russian-design-outline-retry', {
@@ -801,6 +943,7 @@ async function retryOutline(ctx: DesignContext) {
           programRequests,
           stepRequests,
           retainedMaterialVisible: true,
+          retainedNextVisibleAndEnabled: true,
         }),
       })
     } finally {
