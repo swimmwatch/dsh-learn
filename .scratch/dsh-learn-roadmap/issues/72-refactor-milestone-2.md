@@ -28,9 +28,9 @@ The code after milestone 2 is simpler than before it, every item of the checklis
 
 ## Scope
 
-- **New here:** the first exercise, the first writes of the learner and the first local service with its own process, Qdrant.
+- **New here:** the first exercise, the first learner writes and course search with agent-run local tools.
 - Compare the merged milestone 1 corrections and additions (Tasks 79–86) alongside the new screens: frame and loading, shared fixture, three corrected surfaces, approved tab icon, native motion and cross-theme roles. Keep the approved observable behaviour; do not implement acceptance remarks in this refactoring.
-- **Look first at** the state of a step, which panel, scores and agent all need (item 6); requests and their late answers in the panel (item 28); the parts of the panel that several screens draw (item 33); the processes and downloads of the knowledge base beside those of the execution server (items 8, 26).
+- **Look first at** step state (item 6), late panel answers (item 28) and shared panel parts (item 33). Check search results and [tool ownership](../../../docs/agents/task-description-template.md#course-material-tools); do not combine Session tool setup with the separate execution server.
 - Everything else as the [steps](../../../docs/agents/refactoring.md#steps) say: survey, choice of findings and division here, corrections in parallel Tasks, then second pass and product check here.
 
 ## Business logic
