@@ -136,3 +136,44 @@ invisible title is not a product instruction. Use the approved title/neutral bod
 - No DSL-47 knowledge-base/provider changes, DSL-84 controls motion, DSL-85 route/track effects,
   theme replacement, new dependencies, new test seam, additional screenshots in this step,
   new design, other branch writes, or implementation before Dot reads this cut.
+
+## Group 1 receipt
+
+- 2026-12-29 UTC — Dot approved Group 1 only at `e608a7091ca6b8c25528d9b08182d72bab60c77c`.
+  [01](issues/01-preserve-studied-mark.md) and [02](issues/02-show-confirmed-progress.md) are
+  resolved. Group 1 chart: 2/6 tickets overall; no Group 2 or Group 3 work started.
+  Main at the generation allocation, integration and final check: `ef766324556b6718b5d2270994fd380f1a80a8a4`,
+  with live generation 10 and no conflicting inventory hunk. Appended generation 11 for
+  `studied_marks` v1 and mark-specific preservation v4; prior storage proofs are unchanged.
+  02 verifies existing confirmed-value rendering and stable mounted state; no Client
+  production changes. DSL-89, DSL-84/85 motion, diagnostic chat and search/provider are unchanged.
+- Initial integrated review head `3e72b5047b6a45ae382e9a8efddc0bd0c65aab1e` was pushed first.
+  One full two-axis review: Standards 2 major/1 minor (Reading policy ownership, newer
+  envelope, duplicate helper); Spec 2 major/1 minor (newer envelope, isolation of a damaged
+  record, same-number reread). Corrections `65544b0d7c12cc9fa171fe565179a607c8f36a96`;
+  both original reviewers rechecked their findings and the subsequent gate-only changes.
+  All closed; no open critical, major or minor. Role launches: three implementers (two ticket
+  workers and one correction worker) at `openai-codex/gpt-6.2-sol` `high`; two reviewers at
+  `openai-codex/gpt-6.2-sol` `xhigh`, reused for targeted rechecks. No other delegated role.
+- [Earlier failure](issues/01-preserve-studied-mark.md#comments) `65544b0d`: exit 1, missing
+  `studied_marks` from the exact integration-test table list and line-based citations in the
+  roadmap. `6fba40ff2` corrected both (23 affected tests passed); all 3156 application tests
+  passed with 3 skipped, but that aggregate exited 1 on branch coverage 99.97% with three
+  new storage branches missed. Neither failed attempt ran offline stand tests. Two boundary
+  regressions and removal of a redundant v3 parse closed that gap without lowering the threshold.
+- **Passing candidate:** `130661f7d60e5fc71ac637350ef4f046ec2b8de6` on the main base above,
+  Node 24.22.3 and pnpm 11.9.0. Started 20:45:12 UTC, ended 20:50:31 UTC, real exit 0:
+
+  ```bash
+  VITEST_MAX_WORKERS=2 flock --exclusive --close "$HOME/.local/state/dsh-learn/check.lock" pnpm run check
+  ```
+
+  Type checks and type coverage, lint, formatting, build, 3158 Node/Client tests (3 skipped,
+  148 files), 100% branch coverage (10049/10049) and 146 offline stand tests (9 files) passed.
+  The two failed attempts, focused correction receipts and passing metadata/stdout/stderr/exit/LCOV
+  are separate under `.local/task-runs/dsh-learn-roadmap-11/group-1/`. Passing stdout SHA-256:
+  `568dcadbe8a9c191f4e6b31195ec2bf13411e6479e559145d56234497eccbd45`.
+  This receipt commit changes only Markdown records; the checked product, test and config tree
+  is unchanged. No activation trigger: Host entry, manifest and plugin dependencies are unchanged.
+  No stand start, model run, screenshot or export. Keep the three owned implementation worktrees
+  with their focused receipts until verified merge/cleanup. Next: Dot directs Group 2 separately.

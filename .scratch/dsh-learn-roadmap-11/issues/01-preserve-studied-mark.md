@@ -7,7 +7,7 @@ Prove this at the owned native store boundary before exposing the action to the 
 
 **Blocked by:** None (can start immediately after Dot starts group 1).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 ## Inputs and scope
 
@@ -210,3 +210,9 @@ selected cases passed (80 filtered). The report is `lcov/lcov.info` under `$logs
 verified the two hits and the removed branch and exited 0. `generation-gate`: 15 passed, exit 0.
 `types`, `lint`, `format` and diff check exited 0. Separate stdout, stderr and exit receipts are under
 `$logs`. No aggregate or stand rerun; status remains `ready-for-agent` for the coordinator.
+
+- 2026-12-29 UTC — Coordinator resolved this ticket in Group 1 after the same reviewers
+  closed the Reading ownership, future envelope, damaged-scope and duplication findings.
+  The coverage correction changes no generation history or legacy schema. The final locked
+  aggregate passed on `130661f7d60e5fc71ac637350ef4f046ec2b8de6` with 100% branch coverage.
+  See the [group receipt](../map.md#group-1-receipt) for the exact command and prior failed results.

@@ -414,3 +414,12 @@ Attempts belong to [Limit and count attempts](24-attempts-limits.md), passing to
   passed; offline stand tests did not start. Updated only the independent Host fixture, this
   Task's links and records. The targeted two-file rerun passed (23 tests, exit 0). The first
   full receipt remains intact in `.local/task-runs/dsh-learn-roadmap-11/group-1/`.
+- 2026-12-29 UTC — [Group 1 receipt](../../dsh-learn-roadmap-11/map.md#group-1-receipt): 01 and 02
+  resolved, 2/6 overall. Generation 11 was appended after fresh main confirmed generation 10;
+  the mark stays immutable, and a damaged original is preserved before any replacement.
+  Existing progress consumers passed with unchanged points and course version; no Client
+  production edit. Both review axes closed all findings. After fixing the inventory/citation
+  failures and the three missed coverage branches, the corrected locked aggregate on
+  `130661f7d60e5fc71ac637350ef4f046ec2b8de6` passed, exit 0 (3158 application and 146 offline
+  stand tests, 100% branch coverage). No disposable stand start or model call. Group 2 waits
+  for a separate instruction.

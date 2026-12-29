@@ -7,7 +7,7 @@ typed replies at the mounted seam, independent of the later native mark writer.
 
 **Blocked by:** None (can start immediately after Dot starts group 1).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 ## Inputs and board
 
@@ -129,3 +129,8 @@ already accepts a same-number reply. `git diff --check` over both tests and this
 (`02-diff`). Separate stdout, stderr and exit files are under
 `.local/task-runs/dsl-11-g1-review-fixes/` in this correction worktree. No aggregate, stand,
 browser or export. Status stays `ready-for-agent`.
+
+- 2026-12-29 UTC — Coordinator resolved this ticket in Group 1 after the Spec recheck confirmed
+  both mounted progress replies use the unchanged course number. No product-UI edits were needed.
+  The [group receipt](../map.md#group-1-receipt) records the passing integrated check; installed
+  geometry, keyboard behavior and contrast remain in the existing later T5 product check.
