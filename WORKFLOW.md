@@ -10,8 +10,15 @@ approvals:
   merge: automatic
   deployment: owner
 max_active_tasks: 5
-# models and reasoning share their keys: steps of the Task Session (ordinary, complex) and its subagents by role.
+# models, fallback_models and reasoning share the same six role keys.
 models:
+  ordinary: dt-gateway/gpt-6.2-sol
+  complex: dt-gateway/gpt-6.2-sol
+  implementer: dt-gateway/gpt-6.2-sol
+  researcher: dt-gateway/gpt-6.1-terra
+  reviewer: dt-gateway/gpt-6.2-sol
+  simple: dt-gateway/gpt-6-luna
+fallback_models:
   ordinary: openai-codex/gpt-6.2-sol
   complex: openai-codex/gpt-6.2-sol
   implementer: openai-codex/gpt-6.2-sol
@@ -45,7 +52,7 @@ prohibited:
 
 # DSH Learn Project workflow
 
-The owner approved this workflow on 2026-12-23, the 60-task roadmap and its board on 2026-12-24; Task 61 was added at his request on 2026-12-25. Settings follow the DotBridge skill `conduct-task-run`. `models` are written `<modelProvider>/<model>`; `reasoning` holds the effort for the same key, one that the model catalogue of homelab-worker offers. Model calls have no budget (`paid_checks: automatic`); `stuck` stops a run that loops. The goal is a working plugin with which the owner creates courses and learns, practice included, as the [product requirements](.scratch/dsh-learn/prd.md) and the [technical design](.scratch/dsh-learn/technical-design.md) describe. Rules: [AGENTS.md](AGENTS.md), [Linting](docs/LINTING.md), [Test stand](docs/TEST-STAND.md), as items to check in the [refactoring checklist](docs/agents/refactoring-checklist.md); commands of every step: [Task run commands](docs/agents/task-runs.md).
+The owner approved this workflow on 2026-12-23, the 60-task roadmap and its board on 2026-12-24; Task 61 was added at his request on 2026-12-25. Settings follow the DotBridge skill `conduct-task-run`. `models` and `fallback_models` are written `<modelProvider>/<model>`; `reasoning` holds the effort for both routes of the same role. Model calls have no budget (`paid_checks: automatic`); `stuck` stops a run that loops. The goal is a working plugin with which the owner creates courses and learns, practice included, as the [product requirements](.scratch/dsh-learn/prd.md) and the [technical design](.scratch/dsh-learn/technical-design.md) describe. Rules: [AGENTS.md](AGENTS.md), [Linting](docs/LINTING.md), [Test stand](docs/TEST-STAND.md), as items to check in the [refactoring checklist](docs/agents/refactoring-checklist.md); commands of every step: [Task run commands](docs/agents/task-runs.md).
 
 ## Tasks and the tracker
 
@@ -64,7 +71,9 @@ The owner approved this workflow on 2026-12-23, the 60-task roadmap and its boar
 
 ## Sessions and models
 
-Task Sessions and subagents use `openai-codex`. Dot selects the provider and model for each Session; Sessions pass the provider, model and effort of the role to subagents. If that route is unavailable, report it and stop the step instead of switching providers.
+Task Session steps and new subagent calls start with `models` (DT Gateway). If the selected route is actually missing, rejected by the provider for a technical reason, out of capacity or at a usage limit after its normal retries, immediately use `fallback_models` (OpenAI Codex) for the same role. If Gateway itself is unavailable, use the fallback without waiting for retries. Do not use fallback to bypass a safety or approval decision. Keep the model ID and reasoning effort unchanged. Dot switches the same Task Session while idle and resumes from the last confirmed result without replaying completed actions. Start the next step on the primary again; a fallback does not change any profile or another run's route. Record each switch and its reason in the Task record, including the return to primary and any failure of both routes.
+
+A targeted follow-up continues the existing subagent where required by [Review](#review); a new fallback reviewer does not replace a required recheck by the same reviewer. If that recheck cannot run, it stays pending for the normal scheduled check.
 
 Model and reasoning effort of every kind of work stand in the settings block and only there. Neither is left to a default of the Host or of a model.
 
@@ -77,7 +86,7 @@ Model and reasoning effort of every kind of work stand in the settings block and
 | `reviewer` | Subagents that review | The Session |
 | `simple` | Subagents for browser scenarios, screenshots and simple test runs | The Session |
 
-A `subagent` call names `provider`, `model` and `reasoning_effort` together: with a model and no effort the inherited one is lost ([text](docs/agents/larger-task-texts.md#roles)). The Task file records per kind of work the effort that Dot read back (`confirmed`), did not find (`not reported`) or that the Session requested for subagents (`requested`).
+Dot explicitly selects provider, model and reasoning effort for every Task Session step. Every `subagent` launch, including a fallback, passes `provider`, `model` and `reasoning_effort` together: with a model and no effort the inherited one is lost ([text](docs/agents/larger-task-texts.md#roles)). The Task file records per kind of work the effort that Dot read back (`confirmed`), did not find (`not reported`) or that the Session requested for subagents (`requested`).
 
 Each step is one message. A step with a skill starts with exactly that skill command and names other skills without a slash. One Task has one Session, named `<id>`, for all its steps and ticket groups (owner, 2026-12-25); DSH compacts a long history itself. Dot opens another one, `<id> 2`, only when the Session cannot go on: it is lost, or stuck as `stuck` defines ([context rules](docs/agents/task-size.md#context-of-coordinating-sessions)).
 
@@ -102,7 +111,7 @@ Decided by the owner on 2026-12-25. For technical causes this replaces waiting f
 1. A technical failure (check script, stand, browser, environment, CI, unknown cause) never waits for the owner. After `stuck.attempts` failures at the same goal, also with different errors, Dot changes the method instead of repeating it: a subagent without the history finds the cause from the full error text, or a simpler established tool replaces the failing one. Dot records it under `Decided by Dot` and tells the owner in one message.
 2. A Task moves to `Ждёт владельца` only for a decision that [Decisions](#decisions) leaves to the owner. Its criteria are never weakened to get past a failure.
 3. If no other card is ready, Dot does not stop: it goes on with every part of the waiting Task that the answer does not touch. It stops only when nothing is left to do without the owner, and says so in one message. An acceptance is the exception: there Dot stops at once.
-4. When the usage limit of the model is exhausted, the scheduled check tries again.
+4. For a model-route failure, use the same-role fallback in [Sessions and models](#sessions-and-models), not a different model or a lower effort. If neither route can run the call, the normal scheduled check resumes the affected work starting on primary; do not loop or wait for the owner on this technical failure.
 
 ## Milestones and acceptance
 
