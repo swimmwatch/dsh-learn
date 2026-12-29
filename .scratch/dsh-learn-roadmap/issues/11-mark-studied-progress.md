@@ -33,8 +33,8 @@ The learner marks a theory step as studied, the mark survives a restart, and the
 - Texts of the states. Saved: «Отметка сохранена» under the buttons until the learner leaves the step; a studied step that is opened later has only the disabled «Изучено». The boards at 300 and 480 px add «Текущий материал изучен» and «Баллы и лучший результат сохранены»; these two lines are not built. Failed: «Не удалось сохранить отметку» and «Шаг пока не отмечен изученным. Материал остаётся доступен; подтверждённые результаты курса не изменились. Можно вернуться к чтению и повторить отметку.» «К материалу» closes this message, moves the focus to the heading of the material and sends nothing (when the message ends and what the button does are proposals).
 - The mark is made for the step kinds `text` and `video` alike. This Task delivers it on the text step and builds the control so that [Task 10](10-media-step.md) places it on the video step. No board shows it there: it follows the text step, and the missing drawing blocks nothing.
 - Reuse [Task 89's server calculation](89-confirmed-progress-core.md) for all operations here. This Task supplies confirmed marks and connects the current reads to it. The panel, the agent and the library never calculate progress on their own.
-- The shared overlay «Не удалось получить ответ» of `REQ-STATUS` for an action whose outcome is unknown: the title, the text «Данные и подтверждённый результат сохранены. Продолжите проверку этой же операции — без повторной отправки.», the button «Проверить статус», closing by Escape, focus. The boards are 268 and 440 px wide; anchor at 640 px `bb65c48f-7d07-8089-8008-f32f9f2711b8`. Its user passes the check to run; [Task 21](21-choice-exercises.md) and [Task 32](32-run-submit-code.md) reuse it. A failed read never opens it: it shows its own error with a retry.
-- From sheet C-13 the scale of progress and the lines of progress and points, integrated into the corrected library, About/program and lesson/outline surfaces. Reuse their track, action placement and reserved loading geometry; a progress refresh does not move the learner or change the separately shown points. The percentage always comes from the server: the card «изучено 8 из 20 шагов · 40%» divides steps by steps, which is right for a module only, because the progress of a course is weighted (PROG-05). The cards of attempts, results, the threshold and preparation belong to Tasks 18 and 21–29. The card «Диагностика завершена · 0 баллов» and the form that changes the limit are built by nobody: both belong to the chat (PRD lines 89 and 248).
+- The shared overlay «Не удалось получить ответ» of `REQ-STATUS` for an action whose outcome is unknown: keep the title, layout, «Проверить статус», Escape and focus. For an unverified mark the localized body is «Пока не удалось подтвердить, сохранена ли отметка. Проверьте статус этой же операции без повторной отправки.» ([Decided by Dot](#decided-by-dot)). The boards are 268 and 440 px wide; anchor at 640 px `bb65c48f-7d07-8089-8008-f32f9f2711b8`. Its user passes the check to run; [Task 21](21-choice-exercises.md) and [Task 32](32-run-submit-code.md) reuse it. A failed read never opens it: it shows its own error with a retry.
+- From sheet C-13 the scale of progress and the lines of progress and points, integrated into the corrected library, About/program and lesson/outline surfaces. Reuse their track, action placement and reserved loading geometry; a progress refresh does not move the learner or change the separately shown points. The percentage always comes from the server: the card «изучено 8 из 20 шагов · 40%» divides steps by steps, which is right for a module only, because the progress of a course is weighted (PROG-05). The cards of attempts, results, the threshold and preparation belong to Tasks 18 and 21–29. The card «Диагностика завершена · 0 баллов» and the form that changes the limit are built by nobody: both belong to the chat ([PRD §8.1](../../dsh-learn/prd.md#L251-L259), [scenario 13](../../dsh-learn/prd.md#L445)).
 - Numbers on the boards are samples. The saved board still says «Шаги: 2/6»; the product shows 3/6 after the mark ([contradictions](../../../docs/business-logic/attempts-scores-progress.md#противоречия-источников)).
 - Composition, hierarchy, details, states and density follow the indexed board at the panel width. Use the DSH theme's font family, colours, radii, borders and shadows; localized wording, real data and parts expressly left for a later Task may differ as set out in [design acceptance](../../../docs/agents/design-acceptance.md#what-has-to-match). Resizing keeps the step, the focus and a running save.
 - No open question blocks this Task.
@@ -230,23 +230,49 @@ Attempts belong to [Limit and count attempts](24-attempts-limits.md), passing to
   and theme roles; meaningful 3:1 contrast wins over a sample colour. Use a solid muted track
   and accent fill, not a text-coloured outline. The prototype strip and two extra narrow saved
   captions are not product elements for this Task.
-- **Board receipt, not live verification.** The shared editor first connected; live C-13 export
+- **Earlier export attempt.** The shared editor first connected; live C-13 export
   timed out, `REQ-STATUS` export reported a suspended tab, and reconnect exited 1: the browser
   profile is not signed in. The single export retry then reported no connected instance. The
-  browser was stopped. The [2295 capture inventory](../screens.md#L5-L13) supplied 7/11 STUDIED,
-  3/4 REQ-STATUS and C-13 (`e24280e9-9035-8039-8008-eaad05c12691`). The five 1440 entries below
-  exist in the index, but no image was available to inspect. Do not equate older captures or index
-  entries with a verified live board. Resume targeted read-only exports after access is restored;
-  no new design or broad export is needed.
+  browser was stopped. This is historical; continuation uses exact shared originals only and
+  does not depend on reopening the editor or another sign-in.
+- **2026-12-29 UTC, approved original receipts.** Verified DSL-79 `png-artifacts.tsv` SHA-256
+  `4ebe3673dfd5a57157a23831a121033f3d68b93644bb896ec5b5487519ba6811`. Compared the SHA-256,
+  bytes and PNG dimensions for the three exact 640 px source boards (`png-artifacts.tsv:23,25,29`)
+  and all eight DSL-80 `after` Library originals (`exports.tsv:3–17`, every `after` row;
+  `geometry.tsv:2–9` matches each width/view/page ID and reports zero invariant errors). All eleven
+  were opened: Courses has separate labels over a solid track and My Learning has textual metrics
+  in the existing rows/cards; in both views the pager precedes its list. About distinguishes course
+  structure/preparation and the threshold. Program separates course progress, module plan weight and
+  lesson counts/points. The ready text step has the mark and Next below the material, with separate
+  step and point counts in the header. These are inherited surface references, not substitutions
+  for saving/saved/failed or `REQ-STATUS`. No archive was copied or reprocessed.
+- **Exact gaps in the approved drop.** The DSL-79 manifests (including `viewer-originals.tsv`)
+  and DSL-80 manifests/files had zero exact hits for the 16 IDs below. No DSL-81/82 shared drop
+  was present at the check. The [2295 captures](../screens.md#L5-L13) previously opened for 7 STUDIED,
+  3 REQ-STATUS and C-13 still match their observed SHA-256 and PNG width; they are historical visual
+  references, not the approved originals from this drop. Four desktop STUDIED states and the
+  desktop-context 440 px REQ-STATUS have no inspected image at all. These are missing **originals**,
+  not missing designs. Dot can retrieve only the listed IDs through the existing Viewer; use verified
+  originals as they become available. No stand, browser or export was started in this continuation.
 
-| Board evidence | Exact indexed boards |
-| --- | --- |
-| STUDIED 300, capture opened | [Saving](../../design-preparation-2026-11-17/handoff-state-index.json#L898-L904), [saved](../../design-preparation-2026-11-17/handoff-state-index.json#L15805-L15811) |
-| STUDIED 480, capture opened | [Saving](../../design-preparation-2026-11-17/handoff-state-index.json#L16787-L16793), [saved](../../design-preparation-2026-11-17/handoff-state-index.json#L23958-L23964) |
-| STUDIED 640, capture opened | [Saving](../../design-preparation-2026-11-17/handoff-state-index.json#L24940-L24946), [saved](../../design-preparation-2026-11-17/handoff-state-index.json#L43885-L43891), [failed](../../design-preparation-2026-11-17/handoff-state-index.json#L27780-L27786) |
-| STUDIED 1440, index only | [Saving with outline](../../design-preparation-2026-11-17/handoff-state-index.json#L45957-L45963), [saving without outline](../../design-preparation-2026-11-17/handoff-state-index.json#L50537-L50543), [saved with outline](../../design-preparation-2026-11-17/handoff-state-index.json#L88288-L88294), [saved without outline](../../design-preparation-2026-11-17/handoff-state-index.json#L88579-L88585) |
-| REQ-STATUS, captures opened | [268 at 300](../../design-preparation-2026-11-17/handoff-state-index.json#L15774-L15780), [440 at 480](../../design-preparation-2026-11-17/handoff-state-index.json#L23927-L23933), [440 at 640](../../design-preparation-2026-11-17/handoff-state-index.json#L43854-L43860) |
-| REQ-STATUS 1440, index only | [440 at 1440](../../design-preparation-2026-11-17/handoff-state-index.json#L88257-L88263) |
+| State / width | Exact ID missing from the approved drop | Existing visual evidence |
+| --- | --- | --- |
+| STUDIED [saving 1440, outline shown](../../design-preparation-2026-11-17/handoff-state-index.json#L45957-L45963) | `78092807-2bb1-80e8-8008-f348a4d9b147` | Index only |
+| STUDIED [saving 1440, outline hidden](../../design-preparation-2026-11-17/handoff-state-index.json#L50537-L50543) | `78092807-2bb1-80e8-8008-f348adec9ccc` | Index only |
+| STUDIED [saved 1440, outline shown](../../design-preparation-2026-11-17/handoff-state-index.json#L88288-L88294) | `78092807-2bb1-80e8-8008-f3491be22561` | Index only |
+| STUDIED [saved 1440, outline hidden](../../design-preparation-2026-11-17/handoff-state-index.json#L88579-L88585) | `78092807-2bb1-80e8-8008-f34926394805` | Index only |
+| REQ-STATUS [440 at 1440](../../design-preparation-2026-11-17/handoff-state-index.json#L88257-L88263) | `bb65c48f-7d07-8089-8008-f31816d8b112` | Index only |
+| STUDIED [saving 300](../../design-preparation-2026-11-17/handoff-state-index.json#L898-L904) | `bb65c48f-7d07-8089-8008-f3231163418b` | 2295 opened |
+| STUDIED [saved 300](../../design-preparation-2026-11-17/handoff-state-index.json#L15805-L15811) | `bb65c48f-7d07-8089-8008-f324890d216d` | 2295 opened |
+| STUDIED [saving 480](../../design-preparation-2026-11-17/handoff-state-index.json#L16787-L16793) | `bb65c48f-7d07-8089-8008-f32c51229812` | 2295 opened |
+| STUDIED [saved 480](../../design-preparation-2026-11-17/handoff-state-index.json#L23958-L23964) | `bb65c48f-7d07-8089-8008-f32c6f9309db` | 2295 opened |
+| STUDIED [saving 640](../../design-preparation-2026-11-17/handoff-state-index.json#L24940-L24946) | `f0c9a63a-0f71-80d0-8008-f3375d41d033` | 2295 opened |
+| STUDIED [saved 640](../../design-preparation-2026-11-17/handoff-state-index.json#L43885-L43891) | `f0c9a63a-0f71-80d0-8008-f33852957f42` | 2295 opened |
+| STUDIED [failed 640](../../design-preparation-2026-11-17/handoff-state-index.json#L27780-L27786) | `6355b972-e08b-8059-8008-f1051e895b72` | 2295 opened |
+| REQ-STATUS [268 at 300](../../design-preparation-2026-11-17/handoff-state-index.json#L15774-L15780) | `bb65c48f-7d07-8089-8008-f31d98d4454f` | 2295 opened |
+| REQ-STATUS [440 at 480](../../design-preparation-2026-11-17/handoff-state-index.json#L23927-L23933) | `bb65c48f-7d07-8089-8008-f32c355de100` | 2295 opened |
+| REQ-STATUS [440 at 640](../../design-preparation-2026-11-17/handoff-state-index.json#L43854-L43860) | `bb65c48f-7d07-8089-8008-f32f9f2711b8` | 2295 opened |
+| [C-13, 1200 px sheet](../screens.md#L63-L66) | `e24280e9-9035-8039-8008-eaad05c12691` | 2295 opened |
 
 - [DESIGN](../../../DESIGN.md#L296-L302) provides Button states; the
   [Overlay, Navigation and Progress entries](../../../DESIGN.md#L335-L350) and the
@@ -287,12 +313,12 @@ Attempts belong to [Limit and count attempts](24-attempts-limits.md), passing to
   record as replaceable. Keep the known failure feedback after the actions; «К материалу» dismisses
   it and moves focus to the material heading without a request. Retain the single-action indicator,
   existing geometry and keyboard context rather than adding new panel infrastructure.
-- Open to the owner: keep the REQ-STATUS title, layout and action, but recommend neutral text for
+- Decided by Dot, open to the owner: keep the REQ-STATUS title, layout and action; use neutral text for
   an unverified mark: «Пока не удалось подтвердить, сохранена ли отметка. Проверьте статус этой же
   операции без повторной отправки.» The board's «Данные и подтверждённый результат сохранены» may
   be read as confirming this write before the readback; see [STUDY-04 and recovery](../../../docs/business-logic/attempts-scores-progress.md#L42-L62).
-  This is a reversible localized text choice; no change to the original board, and no new gate
-  for ordinary spec choices. Known differences (2/6, chat-only examples, video placement) follow
+  The recommendation was accepted on 2026-12-29 UTC for this Task. No original board change, new
+  approval gate or change to the check action. Known differences (2/6, chat-only examples, video placement) follow
   the existing project decisions rather than reopening them.
 - Add the product term to the glossary and extend the existing storage ADR, not a second ADR.
   Use the existing service, storage lifecycle and `apply(ctx)` seams; target the ticket behavior
@@ -304,8 +330,9 @@ Attempts belong to [Limit and count attempts](24-attempts-limits.md), passing to
 - 2026-12-24 UTC date — Changing the meaning of theory at the learner's request preserves the
   existing mark and completion; [COURSE-28](../../../docs/business-logic/course-structure.md#L369-L373).
 - 2026-12-29 16:28:30 UTC — Approved the four independent starts; only DSL-11 is claimed here.
-  Temporary role override recorded below. No new answer has been received about the optional
-  REQ-STATUS wording. Completing the visual part needs the owner to sign in to Penpot again.
+  Temporary role override recorded below. No owner decision is pending. The 2026-12-29 continuation
+  accepts the neutral REQ-STATUS wording as the reversible decision above and directs read-only use
+  of retained originals.
 
 ## Comments
 
@@ -324,6 +351,8 @@ Attempts belong to [Limit and count attempts](24-attempts-limits.md), passing to
   launched at Claim. Workflow defaults unchanged.
 - 2026-12-29 — Preparation: ordinary `openai-codex/gpt-6.2-sol` (`high`) readback confirmed at Claim;
   complex `openai-codex/gpt-6.2-sol` (`xhigh`) requested for this step, separate effort readback not
-  reported. Two researcher calls on `openai-codex/gpt-6.1-terra` (`medium`), effort requested, both
-  returned evidence. No reviewer, simple or implementer call. The design review is incomplete:
-  Penpot needs sign-in; five wide images have not been opened. No Penpot design or stand was changed.
+  reported at the first preparation pass. Two researcher calls on `openai-codex/gpt-6.1-terra`
+  (`medium`), effort requested, both returned evidence. No reviewer, simple or implementer call.
+- 2026-12-29 — Continuation reports `openai-codex/gpt-6.2-sol` (`xhigh`) selected for complex work,
+  same other role routes. Read-only inspection verified 11 inherited originals. Exact approved
+  DSL-11 originals remain outstanding as listed above; no new model calls, code, spec or tickets.
