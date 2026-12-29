@@ -518,3 +518,51 @@ frames cover the other reading states; the five component PNGs are retained. Thi
   aggregate, repeated A/B/paint checks, or PR. Claude Style and all 12 exact current narrow
   structures/PNG pairs remain unresolved. Dot coordinates the host theme proposal and the next
   live check; no Penpot or authentication retry.
+
+### Remaining installed witnesses on `5f7fcba9`
+
+- **Combined T12 passed.** Fresh unqualified sample stand on exclusive `43182`, no model/key,
+  English Workspace and unchanged rich legacy lesson. At 640 px the normal exact issued GET first
+  returned and decoded the native 120 × 80 SVG before interception. The guarded same-page GET was
+  then held/refused; keyboard Retry loaded the same image. The visible source, caption, alt,
+  following authored prose, theory and enabled Next remained present. Exactly two controlled GETs,
+  zero outline/step/source rereads during Retry. The reserved height was 96 px; the figure's outer
+  height changed from 184 to 160 px on decode; downstream source, prose, theory and Next moved by
+  that same −24 px with unchanged outer horizontal/vertical scroll. Natural dimensions before load
+  were not witnessed. Browser exit 0 (one scoped pass, one skipped); no page error, one expected
+  failed-resource diagnostic from the refusal. No board assignment or follow-up capture.
+- Legacy evidence: `.local/task-runs/dsh-learn-roadmap-82/final-live-5f7fcba9/legacy/browser/`, with
+  exact head, command, full stdout, stderr, exit, diagnostics and geometry. JSON SHA-256
+  `33cd74eaef4e33c09826df4fc931e6448fbd098d36c5b9864b700b013daf0849`. The initial incorrect
+  working-directory reference stopped at preflight before any browser operation; only the
+  verified canonical path was used after that. No Workspace mutation repeated.
+- **Keyboard path passed.** Fresh named Russian sample, same installed product as the legacy run,
+  test-only runner `814faa80224930a758aecb134880b5b64bda8a36`. In the exact synchronous Python fence
+  at 300 px, Tab from Copy focused the native scrollport with visible 2 px outline. ArrowRight moved
+  the inner scroll from 0 to 34 px (209 px available), while the enclosing geometry and both scroll
+  axes stayed unchanged. Next Tab left normally to the following Copy action; ordinary vertical
+  reveal on focus exit is not ArrowRight movement. No Copy activation or clipboard event. Bounded
+  keyboard JSON SHA-256 `edce19387277933c6239bd03ac75097b8787e8f1af386d671d81c1b9f20d0593`.
+- **Base Light still fails.** At 640 px, exactly 12 axe violations and two `shortTextContent`
+  incomplete results, all code tokens at computed 14 px / weight 400 on `#f9fafb`, no heading
+  among them. Foregrounds: `#d6336c` (5 at 4.417:1), `#e8590c` (1 at 3.426:1), `#868e96` (2 at
+  3.178:1), `#2b8a3e` (4 at 4.180:1). Both incomplete nodes also fail a separate normal-text 4.5:1
+  comparison (`#1c7ed6` 4.015:1; `#d6336c` 4.417:1). Dark had no violations/incomplete; boundary,
+  focus and current-step border contrast passed in both. The strict browser test exited 1 because
+  of Light; keyboard evidence is independently passing. No rule relaxation or vendor/theme edit.
+  The bounded JSON contains role/typography/color/ratio only (no node text, selector or URL), SHA-256
+  `5dd9a04e4e9498f97c59c2fda5c372cacee9599d02dd8093dbca2586d6e2d500`.
+- Stored exact runner, archive validation (18/18 per stand), commands, separate streams, exits and
+  browser evidence in `.local/task-runs/dsh-learn-roadmap-82/final-live-5f7fcba9/`. The scoped runner
+  changes only diagnostics and user-input measurement in two browser files; focused typecheck,
+  lint/format and test collection passed. No package changes, aggregate repetition, board pairs,
+  or zero/filled witness repetition. Both new managed stops exited 1: the listener disappeared but
+  the guard could not verify home ownership. Both new and all four previous homes preserved; no
+  credentials, reset or force. `43182` remains exclusive and free.
+- Unfiled upstream reproduction: `upstream-syntax-contrast-draft.md` in that run directory. Claude
+  Style remains untested: available docs establish only the historic laptop artifact and switching
+  a preinstalled disabled skin, not a compatible approved artifact/installation with a scoped
+  browser route for this disposable home. No global, owner or DSL-81 profile access. All [12 current
+  narrow structure/PNG pairs](../../dsh-learn-roadmap-82/spec.md#current-design-evidence-debt) remain
+  mandatory; laptop offline, no Penpot/auth retry. Dot coordinates upstream contrast, theme access
+  and current originals before another acceptance decision. No PR.

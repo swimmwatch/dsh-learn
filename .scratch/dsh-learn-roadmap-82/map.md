@@ -64,18 +64,17 @@ step only after a safe owned stand route is established; do not reset or bypass 
 
 **Installed product check incomplete.** See the [latest outcome](../dsh-learn-roadmap/issues/82-polish-text-lesson-outline.md#installed-recheck--ab-closed-acceptance-incomplete).
 The same reviewer closed both corrections against the seven exact installed Base Light pairs. The
-zero native outline, separately projected and raster-measured nonzero progress, and local 300 px
-code scroll were witnessed. Base Light axe failed on syntax contrast; scoped Dark passed but the
-theme/interaction matrix is incomplete. Legacy T12 exited before Workspace registration, so
-combined source/prose and exact image Retry remain open. The 12 current narrow outline structures
-and PNG comparisons remain mandatory. One locked aggregate on `20be38b6` passed. Both new managed
-stops exited 1, with no listener and unverified home ownership; preserve all homes. No PR.
+zero native outline and separately projected, raster-measured nonzero progress were witnessed.
+One locked aggregate on `20be38b6` passed. The [subsequent scoped run](../dsh-learn-roadmap/issues/82-polish-text-lesson-outline.md#remaining-installed-witnesses-on-5f7fcba9)
+passed local 300 px keyboard scroll and combined native T12. Base Light still fails SDK syntax
+contrast, including both manually assessed short tokens; scoped Dark passed. Claude Style and
+12 current narrow outline structures and PNG comparisons remain open. The two latest managed stops
+exited 1, with no listener and unverified home ownership; preserve all homes. No PR.
 
 **Ownership follow-up.** The [retained audit diagnosis](../dsh-learn-roadmap/issues/82-polish-text-lesson-outline.md#base-light-ownership-diagnosis-and-t12-preparation)
-attributes the observed Base Light colors to the SDK syntax palette and proposes correction at its
-owner. No project CSS or keyboard behavior changed; live keyboard discovery remains unverified.
-The legacy T12 test now selects the existing English Workspace flow. No live rerun, Claude Style
-check or new narrow originals in this step.
+attributes the observed Base Light colors to the SDK syntax palette. The latest audit confirmed the
+affected node role, weight and size, without storing selectors or text. The upstream report remains
+a local draft. No project CSS or keyboard behavior changed.
 
 ## Boards and evidence paths
 
