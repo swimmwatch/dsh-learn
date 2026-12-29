@@ -6,7 +6,7 @@
 
 **Issue:** #143
 
-**Status:** needs-triage
+**Status:** claimed
 
 **Sources:** [Task 64: owner answers](64-accept-reading.md#owner-answers), [PRD §8.1](../../dsh-learn/prd.md#81-библиотека-и-беседа), [DESIGN.md](../../../DESIGN.md#responsive-behavior), [screen map](../screens.md), [design acceptance: transitions and response](../../../docs/agents/design-acceptance.md#transitions-and-response), [navigation and read states](../../../docs/business-logic/library-and-navigation.md#34-состояния-и-переходы)
 
@@ -75,3 +75,18 @@ Use component tests of Learn state/effect ownership and controlled delayed, fail
 ## Out of Scope
 
 No changes to native controls owned by Task 84, score or progress rules, learning content, route/access semantics, Penpot, or vendor theme code. Task 86 handles the theme-role refactor and end-of-milestone design acceptance.
+
+## Comments
+
+- 2026-12-29 UTC — Claimed DSL-85 on `task-dsh-learn-roadmap-85` from
+  `2c30c40121aba3d483f36b43e3cb2fb568db666f`. The owner approved all four starts at
+  16:28:30 UTC (19:28:30 MSK): «Да, запускай все четыре». Blockers DSL-80, DSL-81
+  and DSL-82 were resolved. Reserved disposable stand port `43188` for DSL-85 only;
+  no stand was started.
+  - Temporary owner override until GAT1765 is usable; `WORKFLOW.md` and defaults stay unchanged.
+  - Ordinary: `openai-codex/gpt-6.2-sol`, `high` (confirmed).
+  - Complex and reviewer: `openai-codex/gpt-6.2-sol`, `xhigh`.
+  - Implementer: `openai-codex/gpt-6.2-sol`, `high`.
+  - Researcher: `openai-codex/gpt-6.1-terra`, `medium`.
+  - Simple: `openai-codex/gpt-6-luna`, `low`.
+    Only the ordinary route was used for this claim; no subagents were requested.
