@@ -8,7 +8,7 @@ status dialog geometry and copy.
 
 **Blocked by:** 03 (confirmed `getStep` and approved public DTOs).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 Develop at the existing mounted fake seam independently of 05; land with 05, not as a
 standalone runtime release.
@@ -236,3 +236,8 @@ Final pinned receipts in the same local log directory:
   instrumented by this focused run; the actual native mount was tested separately above.
 - `pinned-final-build`, `pinned-final-typecheck`, `pinned-final-lint`, `pinned-final-format`, and
   `pinned-final-whitespace`: exit 0. No aggregate, stand, browser or activation run.
+
+- 2026-12-29 UTC — Coordinator resolved 06 after both reviewers accepted the scoped coherence,
+  status and restored focus corrections. The [passing group gate](../map.md#group-3-receipt)
+  covers the merged native and mounted outcomes. Installed appearance, contrast and restart
+  readback remain T5; the activation smoke is not evidence for those checks.

@@ -8,7 +8,7 @@ be a confirmed mark.
 
 **Blocked by:** 03 (actual current step/read contract and DTOs), 04 (confirmed result projection).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 ## Inputs and scope
 
@@ -138,3 +138,7 @@ change in this follow-up. Checked code `26243e0c7cbe4aa6a185e9865df92f61e6b6a081
   passed the one selected case using the package script's normal environment. Both receipts
   and the full failure are under `.local/task-runs/dsh-learn-roadmap-11/group-3/`. No change
   to the packed product, test gates or mounted entry.
+
+- 2026-12-29 UTC — Coordinator resolved 05 after the same reviewers accepted the post-ACK
+  outcome distinction and the independent archive assertions. The first mark and exactly one
+  scoped event remain decisive. See the [passing group gate](../map.md#group-3-receipt).

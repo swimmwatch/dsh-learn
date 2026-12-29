@@ -264,3 +264,55 @@ invisible title is not a product instruction. Use the approved title/neutral bod
   Dot needs to coordinate authorized ownership verification and an eligible activation path
   before review. The group review, locked corrected aggregate, whole-Task final review and T5
   are not run. 05/06 stay `ready-for-agent`; overall status remains **4/6**.
+
+## Group 3 receipt
+
+- Dot authorized one stock no-model activation in a pre-existing, vacant Task-owned ticket
+  worktree at the already reserved port 43180. The canonical `ticket-dsh-learn-roadmap-11-06`
+  slot had exact clean code `07cf043a286c930b139d3d0bd2df90a6048aafb0`, the same non-Markdown
+  tree as published review head `62a02dacd45f899ba8333586f4de48fcfb80f0ab`, and no `.local/stand`.
+  The first preflight assertion about the parent `.local` was corrected without starting a
+  stand; the successful preflight verified that owned parent and absence of the stand root.
+  The single `pnpm run stand start --port 43180` exited 0: packed/installed archive
+  `dsh-learn-72a0c1c1f777.tgz` verified, native activation guard and running status passed,
+  HTTP 401 without authentication. The independent GET also returned 401 with curl exit 0;
+  its wrapper exited 1 only because it incorrectly required 200 beyond the native criterion.
+- **Teardown unverified, independently of activation:** one normal `stop` exited 1 after
+  the launcher stopped because home ownership could not be verified. Post-stop status exited
+  0 but reported unverified cleanup; port 43180 had no listener. Both G2's integration stand
+  state and G3's `ticket-dsh-learn-roadmap-11-06/.local/stand` were retained; no restart, reset,
+  replay, extra slot, alternate port, credential read or product check. Activation logs are
+  under `.local/task-runs/dsh-learn-roadmap-11/group-3/activation/`. Later corrections and
+  upstream merge did not change the DSH mounting inputs or Host entry relative to this smoke.
+- **Group review** on `8495f186..62a02dac`: Standards four major, one minor and a possible
+  composition smell; Spec four major and one minor (some findings overlap). Same-reviewer
+  targeted checks closed the ACK classification, stable reply/reading and progress races,
+  focus, read-only compatibility and duplicate type findings. The possible LastPlaceService
+  composition smell remains nonblocking: keep the current mounting interface; the separate
+  study service owns the workflow. Correction code `eaaeba8f`, `bc8940d5`, `26243e0c`; final
+  focused 228 passed, including generated native RPC and existing mounted motion checks.
+  Roles: three implementers (two ticket, one correction) and one activation operator,
+  `openai-codex/gpt-6.2-sol` `high`; two reviewers, same provider/model `xhigh`, reused for
+  exact rechecks. Coordinator ordinary `high`; no fallback.
+- Fetched and integrated `a0bac0add708ed3106aa4cafbf004b387be5bb4b` (main, DSL-85 PR #189) at
+  `eb230923`. Resolved only the panel composition/React import and About mounted witness
+  hunks, retaining both earlier motion and progress assertions. No source rule or public
+  name changed under PR #187 reconciliation; active DSL-15 and DSL-47 scopes were not edited.
+  Current main generation 10; Task generation 11 remains provisional and unchanged. Native
+  merge ordering still requires a fresh inventory check by the owning merge step.
+- First locked full check on `7794fc5f` exited 1 (3238 passed, 3 skipped) because the independent
+  exact archive witness omitted the new method in its checked contract. Only that fixture
+  and its receipt changed. Targeted archive rerun passed, and both reviewers accepted the hunk.
+- **Passing checked candidate** `743853952c3bbb285f776293176ef33b9f0d27ac` on `a0bac0ad`,
+  Node 24.22.3 and pnpm 11.9.0. Started 23:48:16 UTC, finished 23:53:24 UTC, exit 0:
+
+  ```bash
+  VITEST_MAX_WORKERS=2 flock --exclusive --close "$HOME/.local/state/dsh-learn/check.lock" pnpm run check
+  ```
+
+  The aggregate passed type and type coverage, lint, formatting, build, 3239 application tests
+  (3 skipped, 150 files), branch coverage 100% (10560/10560), and 150 offline stand tests
+  (9 files). Passing stdout SHA-256 `5b8376b36f7e261c8fb13b8bfa12d3f6774aceaf683c831aa3d8438966467d39`.
+  Separate first/final check metadata, output, actual exits and final LCOV are in
+  `.local/task-runs/dsh-learn-roadmap-11/group-3/`. All six local tickets are resolved; this
+  receipt only changes Markdown. It does not claim whole-Task final review, T5 or merge.

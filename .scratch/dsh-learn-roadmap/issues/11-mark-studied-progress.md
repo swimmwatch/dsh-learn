@@ -438,3 +438,10 @@ Attempts belong to [Limit and count attempts](24-attempts-limits.md), passing to
   is preserved after the Group 2 ownership refusal; no permissible stand start was attempted.
   Dot coordinates verification before activation. 05/06 are not resolved (4/6), and no group
   aggregate, final review or product check has started.
+- 2026-12-29 UTC — [Group 3 receipt](../../dsh-learn-roadmap-11/map.md#group-3-receipt):
+  05 and 06 resolved, 6/6 implementation tickets. Activation passed on the exact combined
+  code at the already reserved port 43180 in the owned vacant 06 slot. Normal stop left
+  ownership unverified and the port free; both disposable states remain untouched. Group
+  Standards and Spec accepted the corrections. The locked full check on `74385395` after
+  merging current main `a0bac0ad` passed: 3239 app tests, 3 skipped, 150 offline stand tests,
+  100% branch coverage. No installed product check or pull request. Whole-Task review follows.
