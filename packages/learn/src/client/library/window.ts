@@ -373,9 +373,19 @@ export class LibraryWindow {
     this.#searchTimer = undefined
   }
 
-  /** @param offset - Requested page offset. */
+  /**
+   * The visible pager belongs to the confirmed list, not to an edit or an unsettled search.
+   * @param offset - Requested page offset.
+   */
   setOffset(offset: number): void {
-    this.#select({ offset }, 'page')
+    const snapshot = this.#snapshot
+    const confirmed = snapshot.result.kind === 'watch-failed' ? undefined : confirmedList(snapshot)
+    if (!confirmed) {
+      this.#select({ offset }, 'page')
+      return
+    }
+    this.#cancelQueuedSearch()
+    this.#select({ offset, search: confirmed.search, searchDraft: null }, 'page')
   }
 
   /**

@@ -290,6 +290,63 @@ test('paging uses the returned limit and corrected offset, never calling current
   }
 })
 
+// Failure changes library/window.ts: the visible pager belongs to the confirmed query.
+test.each([
+  { timing: 'before the search debounce', pause: 100 },
+  { timing: 'while the dispatched search is pending', pause: 250 },
+])('pages the confirmed search $timing', async ({ pause }) => {
+  const obsolete = Promise.withResolvers<ListReply>()
+  const page = { ...normalPage, items: [course], total: 2, limit: 1, hasMore: true }
+  const next = { ...other, title: 'Python exercises' }
+  const mounted = await mountPlugin(apply, {
+    language: 'en',
+    list: ({ search, offset, hasActivity }) => {
+      if (hasActivity) return noRecentItems
+      if (search === 'plants') return obsolete.promise
+      const value = offset === 1 ? { ...page, items: [next], offset: 1, hasMore: false } : page
+      return { ok: true, value }
+    },
+  })
+  const Copy = mounted.tab.component
+  const { unmount } = render(<Copy visible />)
+  try {
+    await ready(mounted)
+    await click('Completed')
+    const field = screen.getByRole('textbox', { name: 'Search by course title' })
+    fireEvent.change(field, { target: { value: '  PyThOn  ' } })
+    await click('Search')
+    expect(screen.getByText('1–1 of 2 · Page 1 of 2')).toBeDefined()
+    const reads = mounted.requests.length
+
+    vi.useFakeTimers()
+    fireEvent.change(field, { target: { value: 'plants' } })
+    await act(() => vi.advanceTimersByTimeAsync(pause))
+    const searchReads = pause === 250 ? [{ section: 'completed', search: 'plants', offset: 0 }] : []
+    expect(mounted.requests.slice(reads)).toEqual(searchReads)
+    expect(screen.getByText('1–1 of 2 · Page 1 of 2')).toBeDefined()
+
+    await click('Page 2')
+    const expected = [...searchReads, { section: 'completed', search: '  PyThOn  ', offset: 1 }]
+    expect(mounted.requests.slice(reads)).toEqual(expected)
+    expect(field).toHaveProperty('value', '  PyThOn  ')
+    expect(screen.getByRole('button', { name: 'Python exercises' })).toBeDefined()
+
+    await act(async () => {
+      obsolete.resolve({ ok: true, value: { ...normalPage, items: [third] } })
+      await vi.advanceTimersByTimeAsync(500)
+    })
+    expect(mounted.requests.slice(reads)).toEqual(expected)
+    expect(field).toHaveProperty('value', '  PyThOn  ')
+    expect(screen.getByText('2–2 of 2 · Page 2 of 2')).toBeDefined()
+    expect(screen.getByRole('button', { name: 'Python exercises' })).toBeDefined()
+    expect(screen.queryByRole('button', { name: 'Растения' })).toBeNull()
+  } finally {
+    unmount()
+    vi.useRealTimers()
+    await mounted.dispose()
+  }
+})
+
 // Failure changes library/window.ts or the mounted list's page and error presentation.
 test.each([
   { context: 'without a draft', draft: null },
