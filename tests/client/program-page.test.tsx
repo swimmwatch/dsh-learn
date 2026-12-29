@@ -203,7 +203,7 @@ test('keyboard navigation focuses only the initiating copy', async () => {
     return Promise.resolve()
   })
 
-  activate(second.getByRole('button', { name: '2.1 Несколько задач' }))
+  activate(second.getByRole('button', { name: /^2\.1 Несколько задач(?: |$)/u }))
   expect(first.getByRole('heading', { name: 'Несколько задач' })).toBeDefined()
   expect(document.activeElement).toBe(second.getByRole('heading', { name: 'Несколько задач' }))
 
@@ -229,11 +229,11 @@ test('ordered modules and metrics give access to a later prepared lesson even wi
   )
   expect(screen.queryByRole('button', { name: /Проект/u })).toBeNull()
   expect(screen.getByText('Материал 25% · Баллы 3 / 100')).toBeDefined()
-  const earlier = screen.getByRole('button', { name: '1.1 Основы' })
   const later = screen.getByRole('button', {
-    name: '2.1 Несколько задач',
-    description: '1 / 2 шагов · 3 / 6 баллов',
+    name: '2.1 Несколько задач 1 / 2 шагов · 3 / 6 баллов',
+    description: '',
   })
+  const earlier = screen.getByRole('button', { name: /^1\.1 Основы(?: |$)/u })
   expect(within(earlier).getByText('0 / 1 шагов · 0 / 0 баллов')).toBeDefined()
   const laterMetrics = within(later).getByText('1 / 2 шагов · 3 / 6 баллов')
   expect(await accessibilityViolations(mounted.view.container)).toEqual([])
@@ -269,7 +269,7 @@ test('a waiting course keeps lesson names and supplies guidance only when a less
   const Copy = mounted.tab.component
   const other = within(render(<Copy visible />).container)
   const panel = within(mounted.view.container)
-  const lesson = other.getByRole('button', { name: '2.1 Несколько задач' })
+  const lesson = other.getByRole('button', { name: /^2\.1 Несколько задач(?: |$)/u })
   expect(other.queryByText(/Чтобы открыть уроки/u)).toBeNull()
   lesson.focus()
   fireEvent.click(lesson, { detail: 0 })
@@ -310,7 +310,7 @@ test('transient failure retains the known summary and retries the same course', 
     return Promise.resolve()
   })
   expect(screen.queryByRole('alert')).toBeNull()
-  expect(screen.getByRole('button', { name: '2.1 Несколько задач' })).toBeDefined()
+  expect(screen.getByRole('button', { name: /^2\.1 Несколько задач(?: |$)/u })).toBeDefined()
 })
 
 // Failure changes reading/api.ts, program-page.tsx or program-copy.ts: only known reasons guide recovery.

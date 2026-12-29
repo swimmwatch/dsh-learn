@@ -76,8 +76,7 @@ type DiagnosticChoice = {
 }
 
 /**
- * One button covers the whole lesson row. The visible figures describe the action without
- * becoming part of its name, which still consists of just the number and title.
+ * One button covers the whole lesson row, so its name includes all visible text in reading order.
  * @param props - Lesson projection and the existing selection intent.
  * @param props.t - Formats the step and point figures.
  * @param props.lesson - The prepared lesson shown in this row.
@@ -95,8 +94,7 @@ function ProgramLesson({
     <Button
       type="button"
       className="dsh-learn-program-lesson"
-      aria-labelledby={label}
-      aria-describedby={metrics}
+      aria-labelledby={`${label} ${metrics}`}
       data-dsh-learn-return-row={lesson.lessonId}
       onClick={onClick}
     >

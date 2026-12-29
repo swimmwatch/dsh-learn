@@ -1164,9 +1164,7 @@ async function readPublishedSample(panel: Locator) {
     await allCourses.click()
     await panel.getByRole('button', { name: sampleCourseTitle, exact: true }).press('Enter')
     await panel.getByRole('button', { name: 'Content', exact: true }).press('Enter')
-    await panel
-      .getByRole('button', { name: '1.1 Ориентирование карты', exact: true })
-      .press('Enter')
+    await panel.getByRole('button', { name: /^1\.1 Ориентирование карты(?: |$)/u }).press('Enter')
     await expect(panel.getByText(updatedSampleText, { exact: true })).toBeVisible()
     await panel.getByRole('button', { name: 'My Learning', exact: true }).press('Enter')
     await allCourses.click()
@@ -1463,7 +1461,7 @@ function russianJourney(panel: Locator) {
     sql: panel.getByRole('button', { name: sqlTitle, exact: true }),
     topics: panel.getByRole('heading', { name: 'Course Topics', exact: true }),
     program: panel.getByRole('button', { name: 'Content', exact: true }),
-    lesson: panel.getByRole('button', { name: '2.1 Введение в асинхронность', exact: true }),
+    lesson: panel.getByRole('button', { name: /^2\.1 Введение в асинхронность(?: |$)/u }),
     first: panel.getByRole('heading', { name: 'Зачем нужна асинхронность', exact: true }),
     second: panel.getByRole('heading', { name: 'Три независимых ожидания', exact: true }),
   }
