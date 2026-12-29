@@ -791,3 +791,107 @@ test.each(['source', 'built'] as const)(
     }
   },
 )
+
+// Failure changes the Host's ready progress binding or Reading's bounded agent projection.
+test('reports confirmed study progress to the existing agent and keeps unreadable marks metadata-only', async () => {
+  const home = await realpath(await mkdtemp(join(tmpdir(), 'Learn study agent ')))
+  const dir = join(home, 'profiles', 'test-profile')
+  try {
+    await initializeProfile(home)
+    await withNativeStore(join(dir, 'dsh-learn', 'courses.sqlite'), async (facility, ctx) => {
+      const [tools, skill, pipeline] = await Promise.all([
+        load<Plugin<Context['tools']>>('@deepseek-ai/dsh-tools'),
+        load<Plugin<Context['skills']>>('@deepseek-ai/dsh-skill'),
+        load<{ NativeToolRegistry: new () => Parameters<Context['tools']['setRoot']>[0] }>(
+          '@deepseek-ai/dsh-tools/pipeline',
+        ),
+      ])
+      const agent = {
+        ctx,
+        model: { current: () => undefined },
+        session: { id: 'course-study-reader', header: {}, requestHeader: () => undefined },
+      } as Agent
+      ctx.provide('systemPrompt', {
+        tools: () => () => undefined,
+        getSectionOrder: () => 0,
+        section: () => () => undefined,
+      })
+      ctx.provide('agents', { list: () => [agent], get: () => agent })
+      ctx.provide('profileContext', { home, name: 'test-profile', dir })
+      const infrastructure = ctx.plugin(async (scope) => {
+        await scope.plugin(tools.default)
+        await scope.plugin(skill.default)
+      })
+      await infrastructure
+      ctx.tools.setRoot(new pipeline.NativeToolRegistry())
+      const mount = ctx.plugin({ apply })
+      try {
+        await mount
+        const readiness = ctx.get('dshLearnStoreReadiness') as StoreReadiness
+        expect(await readiness.wait()).toBe('ready')
+        const learn = ctx.get('dshLearn') as DshLearnService
+        const input = publication('Study witness', 'A text step', 0)
+        expect(await learn.publishCourseContent(input)).toEqual({
+          kind: 'confirmed',
+          changeNumber: 1,
+        })
+        const store = facility.get('dsh_learn')
+        assert(store)
+        const stepId = retainedCourseId
+        const key = `${courseId}/${stepId}`
+        const marks = store.table('studied_marks')
+        await marks.put(key, { v: 2, owner: courseId, data: 'Private mark payload' })
+        const request = { view: 'course', courseId, moduleId: stepId }
+        const damaged = await call(ctx, agent, 'learn_course_read', request)
+        expect(damaged).toMatchObject({
+          isError: false,
+          value: {
+            answer: {
+              metrics: { progressPercent: 0, score: 0, maxScore: 1, passed: false },
+              unreadable: [{ table: 'studied_marks', key, problem: 'newer-version' }],
+            },
+          },
+        })
+        expect(JSON.stringify(damaged)).not.toContain('Private mark payload')
+        await marks.put(key, {
+          v: 1,
+          owner: courseId,
+          data: {
+            courseId,
+            stepId,
+            stepVersion: 1,
+            studiedAt: input.createdAt,
+          },
+        })
+        const metrics = { progressPercent: 100, score: 0, maxScore: 1, passed: false }
+        const module = { progressPercent: 100, lessons: [{ completedSteps: 1, totalSteps: 1 }] }
+        expect(await call(ctx, agent, 'learn_course_read', request)).toMatchObject({
+          isError: false,
+          value: { answer: { metrics, module, unreadable: [] } },
+        })
+        expect(
+          await call(ctx, agent, 'learn_course_read', { view: 'list', state: 'active' }),
+        ).toMatchObject({
+          isError: false,
+          value: { answer: { items: [{ courseId, metrics }] } },
+        })
+        await expect(learn.getProgram({ courseId })).resolves.toMatchObject({
+          metrics,
+          modules: [module],
+        })
+        await expect(learn.getCourse({ courseId })).resolves.toMatchObject({
+          metrics,
+          section: 'in-progress',
+        })
+        await expect(learn.listCourses({})).resolves.toMatchObject({
+          items: [{ courseId, metrics, section: 'in-progress' }],
+        })
+      } finally {
+        await mount.dispose()
+        await infrastructure.dispose()
+      }
+    })
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+})

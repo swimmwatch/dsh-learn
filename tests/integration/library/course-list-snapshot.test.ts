@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 
 import { readPlanVersion } from '../../../packages/learn/src/host/authoring/index.ts'
 import { bindCourseAgentRecords } from '../../../packages/learn/src/host/authoring/storage/course-agent-records.ts'
@@ -15,9 +15,17 @@ import {
   listAgentCourses,
   projectCourseListItem,
 } from '../../../packages/learn/src/host/library/index.ts'
-import { readModuleComposition } from '../../../packages/learn/src/host/reading/index.ts'
+import {
+  bindProgramSnapshot,
+  bindPublishedProgress,
+  createProgramService,
+  readModuleComposition,
+} from '../../../packages/learn/src/host/reading/index.ts'
+import { putStudiedMark } from '../../../packages/learn/src/host/reading/storage/studied-mark-record.ts'
+import { createGenerationFence } from '../../../packages/learn/src/host/storage/generation-fence.ts'
 import { nativeDomain } from '../../../packages/learn/src/host/storage/native-domain.ts'
 import { conversationLinkKey } from '../../../packages/learn/src/host/storage/record-formats.ts'
+import { createRecordWriter } from '../../../packages/learn/src/host/storage/record-writer.ts'
 import { publication } from '../../fixtures/storage/course-crash-profile.ts'
 import { withNativeStore } from '../fixtures/native-store.ts'
 
@@ -118,6 +126,178 @@ const agentReaders = {
   agentRecords: bindCourseAgentRecords,
   pendingDeletionCourseIds: () => new Set<string>(),
 }
+
+/**
+ * @param store Native test opening shared by program and library readers.
+ * @returns Acknowledged all-text publication with a full module, a six-step module and one unprepared.
+ */
+async function seedWeightedStudy(store: Parameters<typeof createRecordWriter>[0]) {
+  const firstModule = id(50)
+  const firstStep = id(51)
+  const otherCourse = id(60)
+  const plan = {
+    ...planData,
+    modules: [
+      { ...planData.modules[0], moduleId: firstModule, weightPercent: 20, maxPoints: 1 },
+      { ...planData.modules[0], weightPercent: 50 },
+      { ...planData.modules[1], weightPercent: 30 },
+    ],
+  }
+  const courses = store.table('courses')
+  await courses.put(
+    courseId,
+    row(courseId, {
+      ...courseData,
+      currentCompositions: [
+        { moduleId: firstModule, compositionNumber: 1 },
+        ...courseData.currentCompositions,
+      ],
+    }),
+  )
+  await courses.put(
+    otherCourse,
+    row(otherCourse, {
+      ...courseData,
+      courseId: otherCourse,
+      title: 'Unrelated',
+      currentCompositions: [],
+    }),
+  )
+  await store.table('plan_versions').put(`${courseId}/1`, row(courseId, plan))
+  await store
+    .table('plan_versions')
+    .put(`${otherCourse}/1`, row(otherCourse, { ...plan, courseId: otherCourse }))
+  const step = (stepId: string) => ({
+    stepId,
+    stepVersion: 1,
+    checkVersion: null,
+    presentationRevision: 0,
+    learnerActions: [],
+  })
+  const lesson = compositionData.lessons[0]
+  const compositions = store.table('compositions')
+  await compositions.put(
+    `${courseId}/${firstModule}/1`,
+    row(courseId, {
+      ...compositionData,
+      moduleId: firstModule,
+      lessons: [{ ...lesson, lessonId: id(52), steps: [step(firstStep)] }],
+    }),
+  )
+  await compositions.put(
+    `${courseId}/${preparedId}/1`,
+    row(courseId, {
+      ...compositionData,
+      lessons: [{ ...lesson, steps: [5, 6, 8, 53, 54, 55].map((n) => step(id(n))) }],
+    }),
+  )
+  const marks = store.table('studied_marks')
+  const mark = (stepId: string) => ({ courseId, stepId, stepVersion: 1, studiedAt: createdAt })
+  for (const stepId of [firstStep, id(5), id(6)])
+    await marks.put(`${courseId}/${stepId}`, row(courseId, mark(stepId)))
+  return { marks, third: mark(id(8)), fourth: mark(id(53)), otherCourse }
+}
+
+// Failure changes course-list.ts or the Reading callback: marks are not course activity or points.
+test('paired native library and program reads share weighted marks and refuse an unsettled visible course', async ({
+  onTestFinished,
+}) => {
+  const home = await mkdtemp(join(tmpdir(), 'dsh-learn-study-list-'))
+  onTestFinished(() => rm(home, { recursive: true, force: true }))
+  await withNativeStore(join(home, 'courses.sqlite'), async (facility) => {
+    const store = await facility.open(nativeDomain)
+    try {
+      const { marks, third, fourth, otherCourse } = await seedWeightedStudy(store)
+      const pending = new Set<string>()
+      const readers = { ...authority, readProgress: bindPublishedProgress(store) }
+      const ignore = () => {}
+      const paired = bindCourseSnapshots(store, ignore, readers, {
+        listPendingCourseIds: () => pending,
+      })
+      const library = createLibraryService(paired.readCourseListSnapshot, paired.readCourseSnapshot)
+      const readAgent = bindAgentCourseListSnapshot(store, ignore, {
+        ...agentReaders,
+        ...readers,
+        pendingDeletionCourseIds: () => pending,
+      })
+      const agentList = () => listAgentCourses(readAgent, {}, 'en')
+      const program = createProgramService(bindProgramSnapshot(store, ignore, readers))
+      const get = vi.spyOn(store.table('courses'), 'get')
+      for (const [progressPercent, modulePercent, completedSteps] of [
+        [36, 33, 2],
+        [45, 50, 3],
+      ]) {
+        const metrics = {
+          progressPercent,
+          score: 0,
+          maxScore: 19,
+          preparedMaxScore: 7,
+          passThreshold: 7,
+          passed: false,
+        }
+        get.mockClear()
+        await expect(library.getCourse({ courseId })).resolves.toMatchObject({
+          kind: 'view',
+          view: { metrics },
+        })
+        expect(get).toHaveBeenCalledExactlyOnceWith(courseId)
+        await expect(library.listCourses({})).resolves.toMatchObject({
+          kind: 'page',
+          page: {
+            items: [
+              { courseId, metrics, section: 'in-progress', lastActivityAt: null },
+              { courseId: otherCourse },
+            ],
+          },
+        })
+        await expect(program.getProgram({ courseId })).resolves.toMatchObject({
+          kind: 'program',
+          program: {
+            metrics,
+            modules: [
+              { progressPercent: 100 },
+              {
+                progressPercent: modulePercent,
+                lessons: [{ completedSteps, totalSteps: 6, score: 0 }],
+              },
+              { progressPercent: 0, readiness: 'not-prepared' },
+            ],
+          },
+        })
+        if (completedSteps === 2)
+          await marks.put(`${courseId}/${third.stepId}`, row(courseId, third))
+      }
+
+      const put = marks.put.bind(marks)
+      vi.spyOn(marks, 'put').mockImplementationOnce(async (key, value) => {
+        await put(key, value)
+        throw Object.assign(new Error('Fixture acknowledgement loss'), { code: 'unknown-state' })
+      })
+      const writer = createRecordWriter(store, createGenerationFence({ kind: 'current' }), () => [])
+      const readFailed = { kind: 'storage-unavailable', reason: 'read-failed' }
+      await expect(putStudiedMark(writer, fourth)).rejects.toMatchObject({ outcome: readFailed })
+      await expect(library.getCourse({ courseId })).resolves.toStrictEqual(readFailed)
+      await expect(program.getProgram({ courseId })).resolves.toStrictEqual(readFailed)
+      await expect(library.listCourses({})).resolves.toStrictEqual(readFailed)
+      await expect(agentList()).resolves.toStrictEqual(readFailed)
+      await expect(library.getCourse({ courseId: otherCourse })).resolves.toMatchObject({
+        kind: 'view',
+        view: { metrics: { progressPercent: 0 } },
+      })
+      pending.add(courseId)
+      await expect(library.listCourses({})).resolves.toMatchObject({
+        kind: 'page',
+        page: { total: 1, items: [{ courseId: otherCourse }] },
+      })
+      await expect(agentList()).resolves.toMatchObject({
+        kind: 'page',
+        page: { total: 1, items: [{ courseId: otherCourse }] },
+      })
+    } finally {
+      await store.close()
+    }
+  })
+})
 
 // Failure changes course-list.ts: only readable preferences are evidence, not draft fallbacks.
 test('captures readable active preferences and reads draft overrides only by admitted address', () => {
