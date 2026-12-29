@@ -349,6 +349,7 @@ export function bindSourceSnapshot(
     return {
       kind: 'readable',
       value: decoded.fragments,
+      frameIds: decoded.frames.map(({ imageFileId }) => imageFileId),
     } as const
   }
 
@@ -382,7 +383,8 @@ export function bindSourceSnapshot(
     const result = row('processing_results', key, processingResultsContract)
     if (result.kind === 'missing') return missing
     if (result.kind === 'unreadable') return unreadable(result.problem)
-    if (result.data.contentFileId === null) return { kind: 'readable', value: [] } as const
+    if (result.data.contentFileId === null)
+      return { kind: 'readable', value: [], frameIds: [] } as const
     const content = await verifiedContent(courseId, result.data.contentFileId, signal)
     if (!isRecordPutSettled(store, 'materials', owner))
       throw storageUnavailable('read-failed', 'Хранилище недоступно.')

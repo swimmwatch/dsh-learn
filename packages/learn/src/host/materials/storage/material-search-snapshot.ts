@@ -1,11 +1,12 @@
 import { isDeepStrictEqual } from 'node:util'
 
-import { CourseToolError, type PublishedCourseStore } from '../../library/index.ts'
+import type { PublishedCourseStore } from '../../library/index.ts'
 import type { CourseWriteQueue } from '../../storage/course-write-queue.ts'
-import { storageUnavailable, StoreError } from '../../storage/store-error.ts'
+import { StoreError } from '../../storage/store-error.ts'
 import type {
   EligibleMaterialSnapshot,
   ReadEligibleMaterials,
+  SearchReadFailure,
 } from '../service/search-materials.ts'
 import { readConfirmedMaterialGapDecisions } from './material-gap-snapshot.ts'
 import {
@@ -16,11 +17,15 @@ import {
 } from './material-list-snapshot.ts'
 import { type bindSourceSnapshot, hasPinnedMaterialText } from './source-snapshot.ts'
 
-const unavailable = () => storageUnavailable('read-failed', 'Хранилище недоступно.')
+const unavailable = { kind: 'storage-unavailable', reason: 'read-failed' } as const
+const readError = (error: unknown) =>
+  error instanceof StoreError && error.outcome.kind === 'storage-unavailable'
+    ? error.outcome
+    : unavailable
 type Fragments = ReturnType<typeof bindSourceSnapshot>['readPinnedFragments']
 type Content = Awaited<ReturnType<Fragments>>
 type ReadFragments = Extract<Content, { kind: 'readable' }>['value']
-type Candidate = ReturnType<typeof eligible>[number]
+type Candidate = ReturnType<typeof searchCandidates>[number]
 type Version = Pick<Candidate['version'], 'materialId' | 'materialVersion'>
 const sameVersion = (left: Version | null, right: Version) =>
   left?.materialId === right.materialId && left.materialVersion === right.materialVersion
@@ -30,9 +35,9 @@ const resultPin = ({ result: { materialId, materialVersion, resultNumber } }: Ca
   resultNumber,
 })
 const missingMaterial = (id: string) =>
-  new CourseToolError({ kind: 'entity-not-found', entity: 'material', id })
+  ({ kind: 'entity-not-found', entity: 'material', id }) as const
 
-function eligible(entry: MaterialEntry, state: 'draft' | 'active') {
+function searchCandidates(entry: MaterialEntry, state: 'draft' | 'active') {
   if (!eligibleMaterial(entry, state)) return []
   const { current } = entry
   // An initial, wholly unread result can explain its gaps but can never publish searchable text.
@@ -86,22 +91,24 @@ function readFailure(candidate: Candidate, content: Content) {
       : content.kind === 'unreadable'
         ? content.reason
         : content.kind
-  return new CourseToolError({
+  return {
     kind: 'content-unavailable',
     entity: 'material-version',
     id: `${materialId}/${String(materialVersion)}`,
     reason,
-  })
+  } as const
 }
 
 function verifiedText(candidate: Candidate, content: Content, materialId?: string) {
-  if (content.kind !== 'readable') throw readFailure(candidate, content)
-  if (!content.value.length) {
-    // A frames-only result can be valid but does not make an explicitly addressed source searchable.
-    if (!candidate.result.imageFileIds.length) throw readFailure(candidate, content)
-    if (materialId !== undefined) throw missingMaterial(materialId)
-  }
-  return content.value
+  if (content.kind !== 'readable') return readFailure(candidate, content)
+  if (content.value.length > 0) return content
+  // Image IDs alone do not prove a frames-only result; require the decoded, pinned frame entries.
+  const { includedPartCount, imageFileIds } = candidate.result
+  const { frameIds } = content
+  const framesOnly =
+    frameIds.length === includedPartCount && frameIds.every((id) => imageFileIds.includes(id))
+  if (!framesOnly) return readFailure(candidate, content)
+  return materialId === undefined ? content : missingMaterial(materialId)
 }
 
 /**
@@ -155,7 +162,7 @@ async function loadScope(
     materialId === undefined
       ? candidates
       : addressable.filter(({ version }) => version.materialId === materialId)
-  if (materialId !== undefined && !selected.length) throw missingMaterial(materialId)
+  if (materialId !== undefined && !selected.length) return missingMaterial(materialId)
   const sources: EligibleMaterialSnapshot['sources'][number][] = []
   const gaps: EligibleMaterialSnapshot['gaps'][number][] = []
   const reads = new Map<Candidate, Content>()
@@ -187,23 +194,25 @@ async function loadScope(
     const { title } = entry.material
     const { resultNumber } = result
     if (hasReadContent(candidate)) {
-      const content = verifiedText(candidate, await load(candidate), materialId)
+      const verified = verifiedText(candidate, await load(candidate), materialId)
+      if (verified.kind !== 'readable') return verified
+      const content = verified.value
       if (await redundant(candidate, content)) {
-        if (materialId !== undefined) throw missingMaterial(materialId)
+        if (materialId !== undefined) return missingMaterial(materialId)
         continue
       }
-      const fragments = projectFragments(content, fragmentKind)
-      if (fragments.length)
+      if (content.length > 0)
         sources.push({
           version: { materialId: sourceId, materialVersion },
           title,
           resultNumber,
-          fragments,
+          fragmentCount: content.length,
+          fragments: projectFragments(content, fragmentKind),
         })
     }
     gaps.push(...projectMaterialEntry({ ...entry, current: materialVersion }, choices).gaps)
   }
-  return { sources, gaps, reads }
+  return { kind: 'loaded', sources, gaps, reads } as const
 }
 
 /**
@@ -214,7 +223,7 @@ async function loadScope(
  * @param readFragments The existing verified owned-result reader.
  * @param requireTranscriptSettled The opening's transcript authority fence.
  * @param pendingDeletion The current deletion authority, including unknown decisions.
- * @returns A reusable read-only port for search consumers.
+ * @returns The verified basis and a synchronous guard for its use after queue handoff.
  */
 export function bindMaterialSearchSnapshot(
   store: PublishedCourseStore,
@@ -226,14 +235,15 @@ export function bindMaterialSearchSnapshot(
   function capture(courseId: string) {
     const pending = pendingDeletion(courseId)
     if (pending)
-      throw new CourseToolError({
+      return {
         kind: 'course-deleting',
         courseId,
         lastFailure: pending.lastFailure,
-      })
-    const current = captureMaterialAuthority(store, courseId)
-    if (current) requireTranscriptSettled(courseId)
-    return current
+      } as const
+    const value = captureMaterialAuthority(store, courseId)
+    if (!value) return { kind: 'course-not-found', courseId } as const
+    requireTranscriptSettled(courseId)
+    return { kind: 'captured', value } as const
   }
   return async (scope, signal) => {
     const { courseId } = scope
@@ -242,35 +252,47 @@ export function bindMaterialSearchSnapshot(
         courseId,
         async (active) => {
           const authority = capture(courseId)
-          if (!authority) throw new CourseToolError({ kind: 'course-not-found', courseId })
+          if (authority.kind !== 'captured') return authority
           const choices = readConfirmedMaterialGapDecisions(store, courseId)
-          const candidates = authority.entries.flatMap((entry) => eligible(entry, authority.state))
+          const { entries, state } = authority.value
+          const candidates = entries.flatMap((entry) => searchCandidates(entry, state))
           const read = async (pin: ReturnType<typeof resultPin>) => {
             active.throwIfAborted()
             const content = await readFragments(courseId, pin, active)
             active.throwIfAborted()
             return content
           }
-          const { sources, gaps, reads } = await loadScope(candidates, scope, choices, read)
-          // Reconfirm the metadata basis after file verification; do not repair stale scope with old bytes.
-          if (!isDeepStrictEqual(capture(courseId), authority)) throw unavailable()
-          for (const [candidate, content] of reads) {
-            if (content.kind !== 'readable') continue
-            const pin = resultPin(candidate)
-            if (!hasPinnedMaterialText(store, courseId, pin)) throw unavailable()
-          }
+          const loaded = await loadScope(candidates, scope, choices, read)
           active.throwIfAborted()
-          return { sources, gaps }
+          if (loaded.kind !== 'loaded') return loaded
+          const { sources, gaps, reads } = loaded
+          // A deciding write may start as soon as the queue hands off. Reconfirm this very basis
+          // at release, never repairing stale scope by matching old bytes from a different result.
+          function checkCurrent(): SearchReadFailure | undefined {
+            try {
+              const current = capture(courseId)
+              if (current.kind === 'course-deleting') return current
+              if (!isDeepStrictEqual(current, authority)) return unavailable
+              const currentChoices = readConfirmedMaterialGapDecisions(store, courseId)
+              if (!isDeepStrictEqual(currentChoices, choices)) return unavailable
+              for (const [candidate, content] of reads) {
+                if (content.kind !== 'readable') continue
+                if (!hasPinnedMaterialText(store, courseId, resultPin(candidate)))
+                  return unavailable
+              }
+            } catch (error) {
+              return readError(error)
+            }
+          }
+          return { kind: 'readable', value: { sources, gaps }, checkCurrent } as const
         },
         signal,
       )
       signal.throwIfAborted()
-      if (!snapshot) throw unavailable()
-      return snapshot
+      return snapshot ?? unavailable
     } catch (error) {
       signal.throwIfAborted()
-      if (error instanceof CourseToolError || error instanceof StoreError) throw error
-      throw unavailable()
+      return readError(error)
     }
   }
 }

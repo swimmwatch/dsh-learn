@@ -1,6 +1,7 @@
 import { z } from 'zod'
 
 import { recordId } from '../../../shared/record-id.ts'
+import { FRAGMENT_KINDS } from '../../../shared/source-reference.ts'
 import { requestBoundary } from '../../library/index.ts'
 
 export const MATERIAL_WRITE = 'learn_material_write'
@@ -54,7 +55,7 @@ const search = z.strictObject({
   courseId: recordId,
   query: z.string(),
   materialId: recordId.optional(),
-  fragmentKind: z.enum(['verbatim', 'derived']).optional(),
+  fragmentKind: z.enum(FRAGMENT_KINDS).optional(),
   limit: z.number().optional(),
 })
 const more = z.strictObject({ view: z.literal('more'), cursor: z.string().min(1) })

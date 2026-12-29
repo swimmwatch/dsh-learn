@@ -1,3 +1,6 @@
+export const FRAGMENT_KINDS = ['verbatim', 'derived'] as const
+export type FragmentKind = (typeof FRAGMENT_KINDS)[number]
+
 const placeFields = ['kind', 'label', 'start', 'end'] as const
 const sourceFields = ['materialId', 'materialVersion', 'resultNumber', 'fragmentKind'] as const
 

@@ -9,16 +9,13 @@ import type {
 import { addMaterial, type MaterialPublication } from './service/add-material.ts'
 import { decideMaterialGaps, type GapDecisionPorts } from './service/decide-material-gaps.ts'
 import { listMaterials, type MaterialListReader } from './service/list-materials.ts'
-import {
-  type MaterialSearchRequest,
-  type ReadEligibleMaterials,
-  searchMaterials,
-} from './service/search-materials.ts'
+import type { MaterialSearchRequest, ReadEligibleMaterials } from './service/search-materials.ts'
 import { type MaterialUpdate, updateMaterial } from './service/update-material.ts'
 import type { MaterialChatTextPorts } from './storage/material-chat-snapshot.ts'
 import { bindMaterialContinuation } from './tools/material-continuation.ts'
 import { prepareMaterialGapQuestion } from './tools/material-gap-question.ts'
 import { bindMaterialTextRead } from './tools/material-recipient.ts'
+import { readMaterialSearch } from './tools/material-search.ts'
 import {
   learnerSupplied,
   type MaterialCaller,
@@ -130,7 +127,7 @@ export function bindMaterialOperations(ports: MaterialPorts) {
       return bindMaterialTextRead(ports.text, answers)(request, live(caller))
     },
     search(request: MaterialSearchRequest, caller: MaterialCaller) {
-      return searchMaterials(ports.search, request, live(caller).signal, () => live(caller))
+      return readMaterialSearch(ports.search, request, live(caller).signal, () => live(caller))
     },
     more(cursor: string, caller: MaterialCaller, answers: CourseToolAnswers) {
       const more = bindMaterialContinuation(answers, (address) => {

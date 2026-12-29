@@ -8,7 +8,10 @@ import { pathToFileURL } from 'node:url'
 import { expect } from 'vitest'
 
 import { apply } from '../../../packages/learn/src/host/index.ts'
-import { nativeDomain } from '../../../packages/learn/src/host/storage/native-domain.ts'
+import {
+  nativeDomain,
+  type openNativeDomain,
+} from '../../../packages/learn/src/host/storage/native-domain.ts'
 import type { StoreReadiness } from '../../../packages/learn/src/host/storage/store-readiness.ts'
 import { initializeProfile } from '../../fixtures/storage/course-crash-profile.ts'
 import { type Context, withNativeStore } from './native-store.ts'
@@ -18,8 +21,7 @@ export type Agent = NonNullable<Batch['agent']>
 type Call = Batch['calls'][number]
 type Session = Agent['session']
 type Plugin<T> = { default: new (ctx: Context) => T }
-type Facility = Parameters<Parameters<typeof withNativeStore>[1]>[0]
-export type OpenStore = NonNullable<ReturnType<Facility['get']>>
+export type OpenStore = Awaited<ReturnType<typeof openNativeDomain>>
 const resolve = createRequire(
   new URL('../../../packages/learn/package.json', import.meta.url),
 ).resolve
@@ -139,7 +141,8 @@ export async function mounted(
         await mount
         const readiness = ctx.get('dshLearnStoreReadiness') as StoreReadiness
         expect(await readiness.wait()).toBe('ready')
-        const store = facility.get(nativeDomain.name)
+        // The name is the exact specification applied by the mounted Learn Host.
+        const store = facility.get(nativeDomain.name) as OpenStore | undefined
         assert(store)
         await run(ctx, owner, sibling, home, store, () => {
           agents.shift()

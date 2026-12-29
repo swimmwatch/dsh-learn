@@ -1,7 +1,12 @@
-import { boundedToolPage, CourseToolError, MATERIAL_TEXT } from '../../library/index.ts'
-import type { MaterialGapView, SourceLocator, ValidationIssue } from '../../types.ts'
+import type { RecordReadReason } from '../../../shared/course-read-errors.ts'
+import type { FragmentKind } from '../../../shared/source-reference.ts'
+import type {
+  MaterialGapView,
+  SourceLocator,
+  StorageUnavailableReason,
+  ValidationIssue,
+} from '../../types.ts'
 
-type FragmentKind = 'verbatim' | 'derived'
 type Version = { materialId: string; materialVersion: number }
 type Fragment = {
   locator: SourceLocator
@@ -22,27 +27,45 @@ export type MaterialSearchRequest = {
   limit?: number
 }
 type Scope = Pick<MaterialSearchRequest, 'courseId' | 'materialId' | 'fragmentKind'>
-export type EligibleSearchSource = {
+type SearchSource = {
   version: Version
   resultNumber: number
   title: string
+  fragmentCount: number
   fragments: readonly Fragment[]
 }
 export type EligibleMaterialSnapshot = {
-  sources: readonly EligibleSearchSource[]
+  sources: readonly SearchSource[]
   gaps: readonly MaterialGapView[]
 }
+export type SearchReadFailure =
+  | { kind: 'storage-unavailable'; reason: StorageUnavailableReason }
+  | { kind: 'course-not-found'; courseId: string }
+  | { kind: 'course-deleting'; courseId: string; lastFailure: string | null }
+  | { kind: 'entity-not-found'; entity: 'material'; id: string }
+  | {
+      kind: 'content-unavailable'
+      entity: 'material-version'
+      id: string
+      reason: RecordReadReason | 'erased' | 'missing'
+    }
 export type ReadEligibleMaterials = (
   scope: Scope,
   signal: AbortSignal,
-) => Promise<EligibleMaterialSnapshot>
+) => Promise<
+  | SearchReadFailure
+  | {
+      kind: 'readable'
+      value: EligibleMaterialSnapshot
+      checkCurrent(): SearchReadFailure | undefined
+    }
+>
 
 const MAX_QUERY = 200
 const DEFAULT_LIMIT = 20
 const MAX_LIMIT = 50
 export const MATERIAL_SEARCH_HELP = `Search current read material in one course by query (1–${String(MAX_QUERY)} characters after trimming), optional materialId and fragmentKind, and limit (1–${String(MAX_LIMIT)}, default ${String(DEFAULT_LIMIT)}). Returns whole hits with provenance and unread gaps.`
 const REASON = 'База знаний ещё не построена. Постройте её для поиска по смыслу.'
-const NEXT = `explain the words fallback once, including why and what will help; before relying on a hit, read around its version and position with ${MATERIAL_TEXT} and check the result number; a missed hit does not prove absence, so try other words or read the section`
 const tokenize = (text: string) =>
   text
     .normalize('NFC')
@@ -51,39 +74,49 @@ const tokenize = (text: string) =>
 const orderId = (left: string, right: string) => Number(left > right) - Number(left < right)
 
 function invalid(field: string, reason: ValidationIssue['reason'], limit: number | null = null) {
-  return new CourseToolError({
-    kind: 'invalid-input',
-    issues: [{ path: `request.${field}`, reason, limit }],
-  })
+  return { kind: 'invalid-input', issues: [{ path: `request.${field}`, reason, limit }] } as const
 }
 
 function checkQuery(query: string) {
   const start = query.search(/[^\p{White_Space}\uFEFF]/u)
-  if (start === -1) throw invalid('query', 'empty')
+  if (start === -1) return invalid('query', 'empty')
   let end = query.length
   while (/[\p{White_Space}\uFEFF]/u.test(query.charAt(end - 1))) end--
   const trimmed = query.slice(start, end)
-  if (trimmed.length > MAX_QUERY * 2) throw invalid('query', 'too-long', MAX_QUERY)
-  if (Array.from(trimmed).length > MAX_QUERY) throw invalid('query', 'too-long', MAX_QUERY)
+  if (trimmed.length > MAX_QUERY * 2) return invalid('query', 'too-long', MAX_QUERY)
+  if (Array.from(trimmed).length > MAX_QUERY) return invalid('query', 'too-long', MAX_QUERY)
   return trimmed
 }
 
-function checkLimit(limit: number) {
-  if (!Number.isSafeInteger(limit)) throw invalid('limit', 'format')
-  if (limit < 1) throw invalid('limit', 'too-small', 1)
-  if (limit > MAX_LIMIT) throw invalid('limit', 'too-large', MAX_LIMIT)
-  return limit
+/**
+ * Validate the typed search request before giving the repository only its scope, not the query.
+ * @param request Closed search variant after wire validation.
+ * @returns The normalized search terms and bounds or a typed validation failure.
+ */
+export function materialSearchInput(request: MaterialSearchRequest) {
+  const query = checkQuery(request.query)
+  if (typeof query !== 'string') return query
+  const limit = request.limit ?? DEFAULT_LIMIT
+  if (!Number.isSafeInteger(limit)) return invalid('limit', 'format')
+  if (limit < 1) return invalid('limit', 'too-small', 1)
+  if (limit > MAX_LIMIT) return invalid('limit', 'too-large', MAX_LIMIT)
+  const { courseId, materialId, fragmentKind } = request
+  const scope = {
+    courseId,
+    ...(materialId !== undefined && { materialId }),
+    ...(fragmentKind !== undefined && { fragmentKind }),
+  }
+  return { kind: 'valid', scope, query, limit } as const
 }
 
 /**
- * Rank exact case-insensitive Unicode words by distinct overlap. Positions are assigned by the
- * repository before filtering, so the surrounding text can still be read at the same offset.
- * @param sources The confirmed eligible read content, already restricted for this call.
+ * Rank exact case-insensitive Unicode words by distinct overlap. Position is the original offset;
+ * neither kind filtering nor omitting a nonfitting hit changes the address for a text read.
+ * @param sources The confirmed read content, already restricted for this call.
  * @param query The normalized search query.
- * @param limit The greatest number of whole hits to consider for framing.
  * @returns Ranked, whole fragments with no score in the product payload.
  */
-function matches(sources: EligibleMaterialSnapshot['sources'], query: string, limit: number) {
+function matches(sources: EligibleMaterialSnapshot['sources'], query: string) {
   const words = new Set(tokenize(query))
   return sources
     .flatMap(({ version, title, resultNumber, fragments }) =>
@@ -101,63 +134,33 @@ function matches(sources: EligibleMaterialSnapshot['sources'], query: string, li
       const byId = orderId(left.hit.version.materialId, right.hit.version.materialId)
       return right.count - left.count || byId || left.hit.position - right.hit.position
     })
-    .slice(0, limit)
     .map(({ hit }) => hit)
 }
 
 /**
- * @param read Repository for the confirmed basis; never sends the query to a storage or vendor API.
- * @param request The closed native search variant.
- * @param signal The invoking chat and opening lifetime.
- * @param requireLive The final native caller check, after asynchronous content verification.
- * @returns A bounded native frame, with no search cursor or partial fragment.
+ * @param snapshot The current, verified search basis.
+ * @param query The validated search query.
+ * @returns Unframed word matches and metadata for all eligible read sources and unread gaps.
  */
-export async function searchMaterials(
-  read: ReadEligibleMaterials,
-  request: MaterialSearchRequest,
-  signal: AbortSignal,
-  requireLive: () => void,
-) {
-  const query = checkQuery(request.query)
-  const limit = checkLimit(request.limit ?? DEFAULT_LIMIT)
-  const { courseId, materialId, fragmentKind } = request
-  const scope = {
-    courseId,
-    ...(materialId && { materialId }),
-    ...(fragmentKind && { fragmentKind }),
-  }
-  const { sources, gaps } = await read(scope, signal)
-  signal.throwIfAborted()
-  requireLive()
-  const fragments = matches(sources, query, limit)
-  const knowledgeBase = {
-    state: 'none',
-    model: null,
-    operationId: null,
-    expectedSeconds: null,
-    reason: REASON,
-    sources: sources.map(({ version, title, fragments: parts }) => ({
-      version,
-      title,
-      indexedCount: 0,
-      fragmentCount: parts.length,
-    })),
+export function searchMaterialWords(snapshot: EligibleMaterialSnapshot, query: string) {
+  const { sources, gaps } = snapshot
+  return {
+    fragments: matches(sources, query),
+    searchMode: 'words',
+    knowledgeBase: {
+      state: 'none',
+      model: null,
+      operationId: null,
+      expectedSeconds: null,
+      reason: REASON,
+      sources: sources.map(({ version, title, fragmentCount }) => ({
+        version,
+        title,
+        indexedCount: 0,
+        fragmentCount,
+      })),
+    },
+    nextOffset: null,
+    gaps,
   } as const
-  for (let count = fragments.length; count >= 0; count--) {
-    const answer = {
-      fragments: fragments.slice(0, count),
-      searchMode: 'words',
-      knowledgeBase,
-      nextOffset: null,
-      gaps,
-    } as const
-    const next =
-      count < fragments.length
-        ? `narrow the search; some whole hits did not fit. Then ${NEXT}`
-        : NEXT
-    const framed = boundedToolPage('learn_material_read:search', answer, next)
-    if (framed) return framed
-  }
-  // Never claim complete gap coverage if even the metadata cannot fit in a native answer.
-  throw new CourseToolError({ kind: 'TOOL_OUTCOME_UNKNOWN' })
 }

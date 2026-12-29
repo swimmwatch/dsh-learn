@@ -3,11 +3,17 @@ import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { Readable } from 'node:stream'
 
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 
+import { bindCourseDeletionCleanup } from '../../packages/learn/src/host/authoring/storage/cleanup-course-deletion.ts'
+import { bindCourseDeletionStatus } from '../../packages/learn/src/host/authoring/storage/course-deletion-status.ts'
 import { bindMaterialSearchSnapshot } from '../../packages/learn/src/host/materials/storage/material-search-snapshot.ts'
+import { materialsContract } from '../../packages/learn/src/host/materials/storage/source-snapshot.ts'
+import { readMaterialSearch } from '../../packages/learn/src/host/materials/tools/material-search.ts'
 import { CourseWriteQueue } from '../../packages/learn/src/host/storage/course-write-queue.ts'
+import { createGenerationFence } from '../../packages/learn/src/host/storage/generation-fence.ts'
 import { captureDirectory } from '../../packages/learn/src/host/storage/owned-directory-chain.ts'
+import { createRecordWriter } from '../../packages/learn/src/host/storage/record-writer.ts'
 import { stageCourseFile } from '../../packages/learn/src/host/storage/stage-course-file.ts'
 import { courseId, publication, stepId } from '../fixtures/storage/course-crash-profile.ts'
 import { call, mounted, type OpenStore, rendered, valueOf } from './fixtures/material-chat.ts'
@@ -48,14 +54,15 @@ function seeds(store: OpenStore, home: string, owner = courseId) {
   const directory = captureDirectory(join(home, 'profiles', 'test-profile', 'dsh-learn'))
   /**
    * @param fragments The literal processed result fragments.
+   * @param frames The literal processed frame entries.
    * @returns The private fixture file, absent for an unread result.
    */
-  async function saveContent(fragments: readonly object[]) {
-    if (!fragments.length) return undefined
+  async function saveContent(fragments: readonly object[], frames: readonly object[]) {
+    if (!fragments.length && !frames.length) return undefined
     const staged = await stageCourseFile(
       directory,
       owner,
-      Readable.from([Buffer.from(JSON.stringify({ fragments, frames: [] }))]),
+      Readable.from([Buffer.from(JSON.stringify({ fragments, frames }))]),
       {
         role: 'material-result',
         audience: 'server',
@@ -107,6 +114,9 @@ function seeds(store: OpenStore, home: string, owner = courseId) {
      * @param options.number The numbered result within that version.
      * @param options.gaps Recorded unread places.
      * @param options.transcriptFrom The subtitle version asserted by this result, if any.
+     * @param options.frames Confirmed frame placements included in the private result.
+     * @param options.includedPartCount Declared count, optionally inconsistent for a damaged result.
+     * @param options.imageFileIds Declared image references, independent of stored content.
      * @returns The artifact that the confirmed result names, if any.
      */
     async result(
@@ -117,11 +127,16 @@ function seeds(store: OpenStore, home: string, owner = courseId) {
         number = 1,
         gaps = [],
         transcriptFrom = null,
+        frames = [],
+        ...declaredContent
       }: {
         version?: number
         number?: number
         gaps?: readonly object[]
         transcriptFrom?: ReturnType<typeof pin> | null
+        frames?: readonly { at: number; imageFileId: string }[]
+        includedPartCount?: number
+        imageFileIds?: readonly string[]
       } = {},
     ) {
       const versionKey = `${owner}/${materialId}/${String(version)}`
@@ -144,7 +159,7 @@ function seeds(store: OpenStore, home: string, owner = courseId) {
           owner,
         ),
       )
-      const file = await saveContent(fragments)
+      const file = await saveContent(fragments, frames)
       await store.table('processing_results').put(
         `${versionKey}/${String(number)}`,
         envelope(
@@ -154,11 +169,12 @@ function seeds(store: OpenStore, home: string, owner = courseId) {
             operationId: null,
             contentFileId: file?.fileId ?? null,
             text: null,
-            imageFileIds: [],
+            imageFileIds: frames.map(({ imageFileId }) => imageFileId),
             manifest: { processors: [], settings: '', coveredParts: [], transcriptFrom },
             gaps,
-            includedPartCount: fragments.length,
+            includedPartCount: fragments.length + frames.length,
             createdAt: at,
+            ...declaredContent,
           },
           owner,
         ),
@@ -332,6 +348,7 @@ test('uses current draft and active authority before matching, not proposed or f
     expect(
       valueOf(await search({ materialId: id(2), fragmentKind: 'derived' })).answer,
     ).toMatchObject({
+      knowledgeBase: { sources: [{ version: pin(id(2)), fragmentCount: 3, indexedCount: 0 }] },
       fragments: [
         {
           version: pin(id(2)),
@@ -340,6 +357,25 @@ test('uses current draft and active authority before matching, not proposed or f
           processingKind: 'image-description',
         },
       ],
+    })
+    const derived = valueOf(await search({ fragmentKind: 'derived' })).answer
+    assert(derived && typeof derived === 'object' && 'knowledgeBase' in derived)
+    const { knowledgeBase } = derived
+    assert(knowledgeBase && typeof knowledgeBase === 'object' && 'sources' in knowledgeBase)
+    const { sources } = knowledgeBase
+    assert(Array.isArray(sources))
+    expect(sources).toHaveLength(2)
+    expect(sources).toContainEqual({
+      version: pin(id(1)),
+      title: `Fixture ${id(1)}`,
+      fragmentCount: 1,
+      indexedCount: 0,
+    })
+    expect(sources).toContainEqual({
+      version: pin(id(2)),
+      title: `Fixture ${id(2)}`,
+      fragmentCount: 3,
+      indexedCount: 0,
     })
     for (const materialId of [id(3), id(4), id(5), id(6)]) {
       const rejected = await search({ materialId })
@@ -495,10 +531,61 @@ test('returns ranked whole hits within the default, requested and native answer 
   })
 })
 
+// Failure changes search framing: a nonfitting hit must not consume the requested slot.
+test('skips an oversized best hit and returns the next whole hit at limit one', async () => {
+  await mounted(async (ctx, agent) => {
+    await call(ctx, agent, 'learn_course_read', { view: 'course', courseId })
+    const add = (text: string) =>
+      call(ctx, agent, 'learn_material_write', {
+        kind: 'add',
+        courseId,
+        source: { kind: 'chat-text', text },
+        addedBy: 'agent',
+        purpose: 'basis',
+      })
+    const large = valueOf(await add(`needle strong ${'whole '.repeat(6_900)}`)).answer
+    assert(large && typeof large === 'object' && 'materialId' in large)
+    assert(typeof large.materialId === 'string')
+    const whole = 'needle in one small paragraph'
+    valueOf(await add(whole))
+    const found = await call(ctx, agent, 'learn_material_read', {
+      ...query,
+      query: 'needle strong',
+      limit: 1,
+    })
+    expect(valueOf(found)).toMatchObject({
+      answer: { fragments: [{ text: whole, position: 0 }], nextOffset: null },
+      nextCursor: null,
+    })
+    const text = rendered(found)
+    expect(text).toContain('some whole hits did not fit')
+    expect(text).toContain(
+      `learn_material_read:text for materialId ${large.materialId}, materialVersion 1, offset 0 and check resultNumber 1`,
+    )
+    expect(text.length).toBeLessThanOrEqual(40_000)
+  })
+})
+
+// Keep the deciding row physically readable while pending cleanup blocks the search.
+async function seedPendingDeletion(store: OpenStore) {
+  const row = store.table('courses').get(courseId)
+  assert(row && typeof row === 'object' && 'data' in row)
+  assert(row.data && typeof row.data === 'object')
+  await store.table('courses').put(
+    courseId,
+    envelope({
+      ...row.data,
+      state: 'deleting',
+      deletion: { confirmedAt: at, sessionIds: [], lastFailure: null },
+    }),
+  )
+}
+
 // Hold the file-read seam to exercise authority and cancellation after the last asynchronous read.
 test.each([
   'abort',
-  'deletion',
+  'pending deletion',
+  'uncertain deletion',
   'exclusion',
   'new version',
   'new result',
@@ -511,6 +598,14 @@ test.each([
     await seed.material(materialId)
     await seed.result(materialId, [fragment('needle protected')])
     const queue = new CourseWriteQueue()
+    const deletion = bindCourseDeletionStatus(
+      bindCourseDeletionCleanup(
+        store,
+        queue,
+        () => [],
+        () => true,
+      ),
+    )
     const entered = Promise.withResolvers<undefined>()
     const release = Promise.withResolvers<undefined>()
     const abort = new AbortController()
@@ -522,21 +617,29 @@ test.each([
         entered.resolve(undefined)
         await release.promise
         if (change === 'storage failure') throw new Error('private file path')
-        return { kind: 'readable', value: [fragment('needle protected')] }
+        return { kind: 'readable', value: [fragment('needle protected')], frameIds: [] }
       },
       () => {
         if (change === 'unsettled transcript' && released)
           throw new Error('unsettled transcript fixture')
       },
-      () => undefined,
+      deletion.readPending,
     )
     let released = false
-    const pending = read({ courseId }, abort.signal)
-    const outcome = pending.catch((error: unknown) => error)
+    const outcome = readMaterialSearch(
+      read,
+      { ...query, view: 'search' },
+      abort.signal,
+      () => {},
+    ).catch((error: unknown) => error)
     try {
       await entered.promise
       if (change === 'abort') abort.abort(reason)
-      if (change === 'deletion') await store.table('courses').delete(courseId)
+      if (change === 'pending deletion') await seedPendingDeletion(store)
+      if (change === 'uncertain deletion') {
+        deletion.noteUnknownDecision(courseId)
+        expect(store.table('courses').get(courseId)).toMatchObject({ data: { state: 'draft' } })
+      }
       if (change === 'exclusion') await seed.material(materialId, { storedState: 'excluded' })
       if (change === 'new version') {
         await seed.result(materialId, [fragment('needle accepted')], { version: 2 })
@@ -547,13 +650,131 @@ test.each([
       released = true
       release.resolve(undefined)
       if (change === 'abort') expect(await outcome).toBe(reason)
+      else if (change === 'pending deletion')
+        expect(await outcome).toMatchObject({
+          code: 'dsh-learn/course-deleting',
+          details: { courseId, lastFailure: null },
+        })
       else
         expect(await outcome).toMatchObject({
-          outcome: { kind: 'storage-unavailable', reason: 'read-failed' },
+          code: 'dsh-learn/storage-unavailable',
+          details: { reason: 'read-failed' },
         })
     } finally {
       release.resolve(undefined)
       await queue.dispose()
+    }
+  })
+})
+
+// Failure changes search's release guard, not the queue order or record acknowledgement adapter.
+test('withholds old hits when a queued exclusion publishes before acknowledgement', async () => {
+  await mounted(async (_ctx, _agent, _sibling, home, store) => {
+    const seed = seeds(store, home)
+    const materialId = id(1)
+    await seed.material(materialId)
+    await seed.result(materialId, [fragment('needle protected')])
+    const key = `${courseId}/${materialId}`
+    const rows = store.table('materials')
+    const original = rows.get(key)
+    assert(original && typeof original === 'object' && 'data' in original)
+    assert(original.data && typeof original.data === 'object')
+    const originalData = original.data
+    const active = new AbortController().signal
+    const queue = new CourseWriteQueue()
+    const writer = createRecordWriter(store, createGenerationFence({ kind: 'current' }), () => [])
+    const fileRead = Promise.withResolvers<undefined>()
+    const releaseFile = Promise.withResolvers<undefined>()
+    const visible = Promise.withResolvers<undefined>()
+    const acknowledgement = Promise.withResolvers<undefined>()
+    const put = rows.put.bind(rows)
+    const held = vi.spyOn(rows, 'put').mockImplementation((key, value) => {
+      const saved = put(key, value)
+      visible.resolve(saved.then(() => undefined))
+      return saved.then(() => acknowledgement.promise)
+    })
+    const read = bindMaterialSearchSnapshot(
+      store,
+      queue,
+      async () => {
+        fileRead.resolve(undefined)
+        await releaseFile.promise
+        return { kind: 'readable', value: [fragment('needle protected')], frameIds: [] }
+      },
+      () => {},
+      () => undefined,
+    )
+    const search = () => readMaterialSearch(read, { ...query, view: 'search' }, active, () => {})
+    const outcome = search().catch((error: unknown) => error)
+    try {
+      await fileRead.promise
+      const write = queue
+        .within(courseId, (signal) =>
+          writer.write({
+            table: 'materials',
+            key,
+            courseId,
+            signal,
+            contract: materialsContract,
+            value: envelope({ ...originalData, storedState: 'excluded' }),
+          }),
+        )
+        .catch((error: unknown) => error)
+      releaseFile.resolve(undefined)
+      await visible.promise
+      expect(rows.get(key)).toMatchObject({ data: { storedState: 'excluded' } })
+      const expected = { code: 'dsh-learn/storage-unavailable', details: { reason: 'read-failed' } }
+      expect(await outcome).toMatchObject(expected)
+      acknowledgement.reject(
+        Object.assign(new Error('Fixture acknowledgement lost'), { code: 'unknown-state' }),
+      )
+      expect(await write).toMatchObject({
+        outcome: { kind: 'storage-unavailable', reason: 'read-failed' },
+      })
+      await expect(search()).rejects.toMatchObject(expected)
+    } finally {
+      releaseFile.resolve(undefined)
+      acknowledgement.resolve(undefined)
+      held.mockRestore()
+      await queue.dispose()
+    }
+  })
+})
+
+// Failure changes how search classifies missing saved content, not whether frames are searchable.
+test('distinguishes a verified frames-only result from an alleged read result with no saved content', async () => {
+  await mounted(async (ctx, agent, _sibling, home, store) => {
+    valueOf(await call(ctx, agent, 'learn_course_read', { view: 'course', courseId }))
+    const seed = seeds(store, home)
+    const materialId = id(1)
+    const imageFileId = id(2)
+    await seed.material(materialId)
+    await seed.result(materialId, [], { frames: [{ at: 1, imageFileId }], gaps: [speechGap] })
+    const search = (filters = {}) =>
+      call(ctx, agent, 'learn_material_read', { ...query, ...filters })
+    expect(valueOf(await search()).answer).toMatchObject({
+      fragments: [],
+      knowledgeBase: { sources: [] },
+      gaps: [{ ref: { ...pin(materialId), resultNumber: 1 } }],
+    })
+    expect(await search({ materialId })).toMatchObject({
+      isError: true,
+      error: { info: { code: 'dsh-learn/entity-not-found' } },
+    })
+    await seed.result(materialId, [], {
+      number: 2,
+      includedPartCount: 1,
+      imageFileIds: [imageFileId],
+    })
+    for (const failed of [await search({ materialId }), await search()]) {
+      expect(failed).toMatchObject({
+        isError: true,
+        error: { info: { code: 'dsh-learn/content-unavailable' } },
+      })
+      expect(rendered(failed)).toContain(
+        `"entity":"material-version","id":"${materialId}/1","reason":"record-damaged"`,
+      )
+      expect(failed).not.toHaveProperty('value')
     }
   })
 })

@@ -944,6 +944,71 @@ function expectReplayUnavailable(result: Awaited<ReturnType<typeof call>>) {
   expect(modelText).not.toContain('blank-or-damaged')
 }
 
+// Failure changes search framing, not the native PDF reader or the existing text continuation.
+test('reports bounded named gaps and exact omissions for a wholly unread PDF', async () => {
+  await mounted(async (ctx, agent, _sibling, home) => {
+    valueOf(await call(ctx, agent, 'learn_course_read', { view: 'course', courseId }))
+    const { materialId } = await openOwnedMaterialCursor(ctx, agent, home, ownedPdf(299, false))
+    const search = () =>
+      call(ctx, agent, 'learn_material_read', { view: 'search', courseId, query: 'needle' })
+    const found = await search()
+    const value = valueOf(found)
+    const { answer } = value
+    expect(value).toMatchObject({
+      nextCursor: null,
+      answer: {
+        searchMode: 'words',
+        fragments: [],
+        nextOffset: null,
+        knowledgeBase: { state: 'none', sources: [] },
+      },
+    })
+    assert(answer && typeof answer === 'object' && 'gaps' in answer && Array.isArray(answer.gaps))
+    expect(answer.gaps.length).toBeGreaterThan(0)
+    expect(answer.gaps.length).toBeLessThan(300)
+    expect(answer.gaps[0]).toMatchObject({
+      ref: { materialId, materialVersion: 1, resultNumber: 1, gapId: 'gap-1' },
+      locator: { start: 1, end: 1 },
+      reason: 'blank-or-damaged',
+    })
+    const text = rendered(found)
+    expect(text.split('\n')[0]).toContain(
+      `${String(300 - answer.gaps.length)} gaps and 0 sources omitted`,
+    )
+    expect(text.split('\n')[0]).toContain('learn_material_read:list and learn_material_read:text')
+    expect(text.length).toBeLessThanOrEqual(40_000)
+
+    valueOf(
+      await call(ctx, agent, 'learn_material_write', {
+        kind: 'add',
+        courseId,
+        source: { kind: 'chat-text', text: 'needle in a read source' },
+        addedBy: 'agent',
+        purpose: 'basis',
+      }),
+    )
+    const mixed = await search()
+    expect(valueOf(mixed)).toMatchObject({
+      nextCursor: null,
+      answer: {
+        fragments: [{ text: 'needle in a read source' }],
+        knowledgeBase: { sources: [{ fragmentCount: 1 }] },
+      },
+    })
+    const mixedAnswer = valueOf(mixed).answer
+    assert(
+      mixedAnswer &&
+        typeof mixedAnswer === 'object' &&
+        'gaps' in mixedAnswer &&
+        Array.isArray(mixedAnswer.gaps),
+    )
+    expect(mixedAnswer.gaps[0]).toMatchObject({
+      ref: { materialId, materialVersion: 1, resultNumber: 1, gapId: 'gap-1' },
+    })
+    expect(rendered(mixed).length).toBeLessThanOrEqual(40_000)
+  })
+})
+
 /**
  * Lose placement and erase the version independently, without changing either result slot.
  * @param store Isolated opening used to stage each controlled authority loss.
