@@ -3,10 +3,18 @@ import { randomUUID } from 'node:crypto'
 const SNAPSHOT_LIFETIME_MS = 60 * 60 * 1_000
 export const CURSOR_LENGTH = 36 // A server-generated UUID, never a record or conversation address.
 
+export type MaterialAnswerAnchor = Readonly<{ courseId: string; data: string }>
+
+export type AnswerScope =
+  | { readonly kind: 'ordinary' }
+  // Only the data anchor and read hint are retained, never recipient, consent or authority.
+  | { readonly kind: 'material-text'; readonly anchor: MaterialAnswerAnchor; readonly next: string }
+
 type AnswerPart = {
   readonly fragment: string
   readonly nextCursor: string | null
   readonly list: boolean
+  readonly scope: AnswerScope
 }
 type SavedPart = AnswerPart & { readonly conversation: string; readonly expiresAt: number }
 
@@ -19,14 +27,27 @@ export class CourseAnswerSnapshots {
     this.#now = now
   }
 
-  save(conversation: string, fragments: readonly string[], list: boolean): string | null {
+  /**
+   * Retain one scope and one expiry for all parts of the snapshot.
+   * @param conversation The only conversation allowed to address the parts.
+   * @param fragments The original answer's serialized fragments, in reading order.
+   * @param list Whether the terminal ordinary part should advise using list offsets.
+   * @param scope The route and data scope, not the proof needed to read the parts.
+   * @returns The first cursor or null for an empty sequence.
+   */
+  save(
+    conversation: string,
+    fragments: readonly string[],
+    list: boolean,
+    scope: AnswerScope = { kind: 'ordinary' },
+  ): string | null {
     const expiresAt = this.#now() + SNAPSHOT_LIFETIME_MS
     const cursors: string[] = []
     let nextCursor: string | null = null
     for (const fragment of [...fragments].reverse()) {
       let cursor = randomUUID()
       while (this.#parts.has(cursor)) cursor = randomUUID()
-      this.#parts.set(cursor, { conversation, expiresAt, fragment, nextCursor, list })
+      this.#parts.set(cursor, { conversation, expiresAt, fragment, nextCursor, list, scope })
       cursors.push(cursor)
       nextCursor = cursor
     }

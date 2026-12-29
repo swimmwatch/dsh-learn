@@ -14,9 +14,12 @@ import {
 import { isNativeRowKey } from '../../storage/record-formats.ts'
 import { recordReadReason } from '../../storage/record-read-errors.ts'
 import { createRecordReader, type RecordDiagnosticSink } from '../../storage/record-reader.ts'
+import { isRecordPutSettled } from '../../storage/record-writer.ts'
+import { storageUnavailable } from '../../storage/store-error.ts'
 import { readConfirmed } from '../../storage/store-write-errors.ts'
 import { isErasedResult } from '../model/source-fragment.ts'
 import type { CourseBasis, ResultPin, SourceFacts } from '../service/source.ts'
+import { bindGapDecisionRecords } from './gap-decision-record.ts'
 import {
   materialKey,
   materialVersionKey,
@@ -46,11 +49,23 @@ function courseContract<T extends { courseId: string }>(
   }
 }
 
-const materialsContract = courseContract('materials', parseMaterialRecord)
-const materialVersionsContract = courseContract('material_versions', parseMaterialVersionRecord)
-const processingResultsContract = courseContract('processing_results', parseProcessingResultRecord)
+export const materialsContract = courseContract('materials', parseMaterialRecord)
+export const materialVersionsContract = courseContract(
+  'material_versions',
+  parseMaterialVersionRecord,
+)
+export const processingResultsContract = courseContract(
+  'processing_results',
+  parseProcessingResultRecord,
+)
 
-function sourceInventory(
+/**
+ * @param store The selected ready native opening.
+ * @param report Metadata-only diagnostics for its occupied rows.
+ * @param courseId Optional owner filter; this inventory does not by itself prove acknowledgement.
+ * @returns Classified source record readers for the supplied scope.
+ */
+export function sourceInventory(
   store: PublishedCourseStore,
   report: RecordDiagnosticSink,
   courseId?: string,
@@ -75,7 +90,8 @@ function sourceInventory(
  */
 export function inspectSourceInventory(store: PublishedCourseStore, report: RecordDiagnosticSink) {
   const { materials, versions, results } = sourceInventory(store, report)
-  const readers = [materials(), versions(), results()].map((reader) => ({
+  const decisions = bindGapDecisionRecords(store, report)
+  const readers = [materials(), versions(), results(), decisions].map((reader) => ({
     table: reader.table,
     *entries(): Iterable<[string, OccupiedRecord<undefined>]> {
       for (const [key, row] of reader.entries())
@@ -116,7 +132,11 @@ function project<T, U>(row: OccupiedRecord<T> | typeof missing, value: (data: T)
 
 const isErased = ({ storedState }: MaterialVersionRecord) => storedState === 'erased'
 
-function decodeContent(bytes: Uint8Array) {
+/**
+ * @param bytes Verified bytes of a private material-result file.
+ * @returns Strictly decoded content without a reference to its original placement.
+ */
+export function decodeContent(bytes: Uint8Array) {
   let raw: unknown
   try {
     raw = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
@@ -126,14 +146,28 @@ function decodeContent(bytes: Uint8Array) {
   return processedContent.safeParse(raw).data
 }
 
-function owningOriginal(fileId: string, readers: ReturnType<typeof sourceInventory>) {
+function settledOwner(store: PublishedCourseStore, readers: ReturnType<typeof sourceInventory>) {
   const materials = readers.materials()
+  return ({ courseId, materialId }: { courseId: string; materialId: string }) => {
+    const key = materialKey(courseId, materialId)
+    if (!isRecordPutSettled(store, 'materials', key)) return false
+    return materials.read(key).kind === 'readable'
+  }
+}
+
+function owningOriginal(
+  store: PublishedCourseStore,
+  fileId: string,
+  readers: ReturnType<typeof sourceInventory>,
+) {
+  const owns = settledOwner(store, readers)
   let erased: boolean | undefined
-  for (const [, version] of readers.versions().entries()) {
+  for (const [key, version] of readers.versions().entries()) {
     if (version.kind === 'unreadable') return undefined
-    const { courseId, materialId, copyFileIds } = version.data
+    const { copyFileIds } = version.data
     if (!copyFileIds.includes(fileId)) continue
-    if (materials.read(materialKey(courseId, materialId)).kind !== 'readable') return undefined
+    if (!isRecordPutSettled(store, 'material_versions', key) || !owns(version.data))
+      return undefined
     // A conflicting live reference cannot bypass an erasure marker.
     erased = isErased(version.data) || erased === true
   }
@@ -144,19 +178,36 @@ function isPrivateResultFile(fileId: string, { contentFileId, text }: Processing
   return fileId === contentFileId || (text?.kind === 'file' && fileId === text.fileId)
 }
 
-function owningResult(fileId: string, readers: ReturnType<typeof sourceInventory>) {
-  const materials = readers.materials()
+/**
+ * Require acknowledged ownership for a result image without hiding unrelated settled files.
+ * @param store The selected ready native opening.
+ * @param fileId Exact file being considered for browser use.
+ * @param readers Classified source records for the file's course.
+ * @returns Whether the image is erased, or undefined if public use cannot be proved.
+ */
+function owningResult(
+  store: PublishedCourseStore,
+  fileId: string,
+  readers: ReturnType<typeof sourceInventory>,
+) {
+  const owns = settledOwner(store, readers)
   const versions = readers.versions()
+  const ownsResult = (key: string, data: ProcessingResultRecord) =>
+    isRecordPutSettled(store, 'processing_results', key) && owns(data)
+  const settledVersion = (key: string) => {
+    if (isRecordPutSettled(store, 'material_versions', key)) return versions.read(key)
+  }
   let erased: boolean | undefined
-  for (const [, result] of readers.results().entries()) {
+  for (const [key, result] of readers.results().entries()) {
     if (result.kind === 'unreadable') return undefined
     const { courseId, materialId, materialVersion, resultNumber, imageFileIds } = result.data
     // Only the result's images can be visible; the JSON and StoredText are server-only.
     if (isPrivateResultFile(fileId, result.data)) return undefined
     if (!imageFileIds.includes(fileId)) continue
-    const version = versions.read(materialVersionKey(courseId, materialId, materialVersion))
-    if (version.kind !== 'readable') return undefined
-    if (materials.read(materialKey(courseId, materialId)).kind !== 'readable') return undefined
+    if (!ownsResult(key, result.data)) return undefined
+    const versionKey = materialVersionKey(courseId, materialId, materialVersion)
+    const version = settledVersion(versionKey)
+    if (version?.kind !== 'readable') return undefined
     const erasedResult = isErasedResult(resultNumber, version.data.erasedResultNumber)
     erased = isErased(version.data) || erasedResult || erased === true
   }
@@ -175,7 +226,9 @@ export function bindSourceSnapshot(
   directory: OwnedDirectory,
 ) {
   const read = (table: Table, key: string) => readConfirmed(() => store.table(table).get(key))
-  function row<T>(table: Table, key: string, contract: RecordContract<T>) {
+  function row<T>(table: SourceTable | 'courses', key: string, contract: RecordContract<T>) {
+    if (!isRecordPutSettled(store, table, key))
+      throw storageUnavailable('read-failed', 'Хранилище недоступно.')
     const raw = read(table, key)
     if (raw === undefined) return missing
     const record = classifyRecord(key, raw, contract)
@@ -229,6 +282,8 @@ export function bindSourceSnapshot(
   async function verifiedContent(courseId: string, fileId: string, signal?: AbortSignal) {
     const table = 'course_files'
     const key = courseFileKey(courseId, fileId)
+    if (!isRecordPutSettled(store, table, key))
+      throw storageUnavailable('read-failed', 'Хранилище недоступно.')
     const file = readCourseFileMetadata(key, read(table, key))
     if (file?.role !== 'material-result') return unreadable('damaged')
     let bytes: Uint8Array
@@ -244,11 +299,7 @@ export function bindSourceSnapshot(
     if (!decoded) return unreadable('damaged')
     return {
       kind: 'readable',
-      value: decoded.fragments.map(({ locator, fragmentKind, text }) => ({
-        locator,
-        fragmentKind,
-        text,
-      })),
+      value: decoded.fragments,
     } as const
   }
 
@@ -258,14 +309,37 @@ export function bindSourceSnapshot(
     role,
   }: MaterialFile): CourseFileUse | undefined {
     if (role !== 'material-original' && role !== 'material-result') return undefined
+    if (!isRecordPutSettled(store, 'course_files', courseFileKey(courseId, fileId)))
+      return undefined
     const readers = sourceInventory(store, report, courseId)
     const erased =
-      role === 'material-original' ? owningOriginal(fileId, readers) : owningResult(fileId, readers)
+      role === 'material-original'
+        ? owningOriginal(store, fileId, readers)
+        : owningResult(store, fileId, readers)
     return erased === undefined ? undefined : { kind: role, courseId, fileId, erased }
   }
 
-  return {
-    readMaterialFileUse,
+  async function readPinnedFragments(courseId: string, pin: ResultPin, signal?: AbortSignal) {
+    signal?.throwIfAborted()
+    const owner = materialKey(courseId, pin.materialId)
+    if (!isRecordPutSettled(store, 'materials', owner))
+      throw storageUnavailable('read-failed', 'Хранилище недоступно.')
+    const version = pinnedVersion(courseId, pin)
+    if (version.kind !== 'readable') return version
+    const { materialId, materialVersion, resultNumber } = pin
+    const key = processingResultKey(courseId, materialId, materialVersion, resultNumber)
+    const result = row('processing_results', key, processingResultsContract)
+    if (result.kind === 'missing') return missing
+    if (result.kind === 'unreadable') return unreadable(result.problem)
+    if (result.data.contentFileId === null) return { kind: 'readable', value: [] } as const
+    const content = await verifiedContent(courseId, result.data.contentFileId, signal)
+    if (!isRecordPutSettled(store, 'materials', owner))
+      throw storageUnavailable('read-failed', 'Хранилище недоступно.')
+    const current = pinnedVersion(courseId, pin)
+    return current.kind === 'readable' ? content : current
+  }
+
+  const sourceFacts = {
     readMaterial(basis, materialId, signal?: AbortSignal) {
       signal?.throwIfAborted()
       const key = materialKey(basis.courseId, materialId)
@@ -290,20 +364,17 @@ export function bindSourceSnapshot(
       })
     },
     async readFragments({ courseId }, pin, signal?: AbortSignal) {
-      signal?.throwIfAborted()
-      const version = pinnedVersion(courseId, pin)
-      if (version.kind !== 'readable') return version
-      const { materialId, materialVersion, resultNumber } = pin
-      const key = processingResultKey(courseId, materialId, materialVersion, resultNumber)
-      const result = row('processing_results', key, processingResultsContract)
-      if (result.kind === 'missing') return missing
-      if (result.kind === 'unreadable') return unreadable(result.problem)
-      if (result.data.contentFileId === null) return { kind: 'readable', value: [] }
-      const content = await verifiedContent(courseId, result.data.contentFileId, signal)
-      const current = pinnedVersion(courseId, pin)
-      return current.kind === 'readable' ? content : current
+      const read = await readPinnedFragments(courseId, pin, signal)
+      if (read.kind !== 'readable') return read
+      return {
+        kind: 'readable',
+        value: read.value.map(({ locator, fragmentKind, text }) => ({
+          locator,
+          fragmentKind,
+          text,
+        })),
+      }
     },
-  } satisfies Pick<SourceFacts, 'readMaterial' | 'readVersion' | 'readFragments'> & {
-    readMaterialFileUse: (file: MaterialFile) => CourseFileUse | undefined
-  }
+  } satisfies Pick<SourceFacts, 'readMaterial' | 'readVersion' | 'readFragments'>
+  return { ...sourceFacts, readMaterialFileUse, readPinnedFragments }
 }

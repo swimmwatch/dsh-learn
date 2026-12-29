@@ -278,6 +278,9 @@ async function checkWithdrawal(ctx: Context, agent: Agent, dispose: () => Promis
     'learn_course_write',
     'learn_discard',
     'learn_learner_write',
+    'learn_material_decide',
+    'learn_material_read',
+    'learn_material_write',
     'learn_profile_read',
   ])
   expect(await ctx.skills.get(skillName)).toBeDefined()
@@ -407,7 +410,7 @@ async function saveDraftAnswers(ctx: Context, agent: Agent, sibling: Agent) {
   })
   expect(detail).toMatchObject({
     isError: false,
-    value: { answer: { changeNumber: 0, missingForPlan: ['explanation-language'] } },
+    value: { answer: { changeNumber: 0, missingForPlan: ['explanation-language', 'materials'] } },
   })
 }
 

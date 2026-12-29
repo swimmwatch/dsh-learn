@@ -255,8 +255,18 @@ function verifyPackedLibrary(
     `
     import 'dsh-learn/remote'
     import type { TypertClientRemote } from '@deepseek-ai/dsh-typert-protocol'
-    import type { ChangeEvent, CourseListPage, CourseView, GetSourceRequest, GetStepRequest, SourceView, StepView } from 'dsh-learn/types'
+    import type { ChangeEvent, CourseListPage, CourseView, GapChoice, GapRef, GetSourceRequest, GetStepRequest, LearnMaterialReadTextRequest, MaterialGapView, SourceView, StepView } from 'dsh-learn/types'
     declare const remote: TypertClientRemote
+    const materialRead: LearnMaterialReadTextRequest = { view: 'text', courseId: 'course-a', materialId: 'material-a' }
+    const reason: MaterialGapView['reason'] = 'source-checks-missing'
+    // @ts-expect-error The public reason must remain a closed union in the packed declarations.
+    const unknownReason: MaterialGapView['reason'] = 'not-a-gap-reason'
+    const choice: GapChoice = 'continue'
+    const ref: GapRef = { materialId: 'material-a', materialVersion: 1, resultNumber: 2, gapId: 'gap-1' }
+    // @ts-expect-error Missing packed declarations must not weaken these public types to any.
+    const unknownChoice: GapChoice = 'accept'
+    // @ts-expect-error A reference must identify the exact result, even outside the source checkout.
+    const incompleteRef: GapRef = { materialId: 'material-a', materialVersion: 1, gapId: 'gap-1' }
     async function read(stepRequest: GetStepRequest, sourceRequest: GetSourceRequest) {
       const library = remote['dsh-learn']
       const page = await library.listCourses({ section: 'completed', limit: 1 })
@@ -311,7 +321,7 @@ function verifyPackedLibrary(
       'NodeNext',
       probe,
     ],
-    { cwd: extracted },
+    { cwd: extracted, stdio: 'inherit' },
   )
 }
 
@@ -573,6 +583,9 @@ test('the product declares its Host, public types, Web client and bundle metadat
     'lib/host-types.js',
     'lib/types/host/index.d.ts',
     'lib/types/host/types.d.ts',
+    'lib/types/host/types/material-contracts.d.ts',
+    'lib/types/host/types/references.d.ts',
+    'lib/types/shared/material-gap-reasons.d.ts',
     'lib/typert.host.js',
     'lib/typert.host.d.ts',
     'lib/typert.remote-client.js',

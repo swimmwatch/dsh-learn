@@ -16,6 +16,13 @@ import {
   type CourseToolInvocation,
   type PrepareCourseReplyStep,
 } from '../../authoring/index.ts'
+import {
+  MATERIAL_DECIDE,
+  MATERIAL_READ,
+  MATERIAL_WRITE,
+  type MaterialOperations,
+  materialRequests,
+} from '../../materials/index.ts'
 import type { readAgentCourse } from '../../reading/index.ts'
 import type { SidebarAvailability } from '../../sidebar-availability.ts'
 import { registerCourseManagement } from '../agent/course-management.ts'
@@ -28,7 +35,7 @@ import type { ProfileView } from './course-tool-operations.ts'
 
 type Context = ConstructorParameters<typeof ToolsService>[0]
 type Agent = NonNullable<ToolRunContext['agent']>
-export type CourseToolCaller = CourseToolInvocation
+export type CourseToolCaller = CourseToolInvocation & Pick<ToolRunContext, 'host'>
 type Answer = { answer: object; text: string; nextCursor: string | null }
 type JsonValue = ToolExecutionSuccess['value']
 type Operation<Request, Result> = (
@@ -63,6 +70,7 @@ export interface CourseOperations {
   readSidebarAvailability?: () => Promise<SidebarAvailability>
   onStoreReady?: (restore: () => void) => () => void
   prepareReplyStep?: PrepareCourseReplyStep
+  material?: MaterialOperations
 }
 
 const READ = 'learn_course_read'
@@ -71,7 +79,8 @@ const DISCARD = 'learn_discard'
 const PROFILE_READ = 'learn_profile_read'
 const LEARNER_WRITE = 'learn_learner_write'
 const courseAware = [WRITE, DISCARD, PROFILE_READ, LEARNER_WRITE] as const
-type ToolName = typeof READ | (typeof courseAware)[number]
+const materialTools = [MATERIAL_WRITE, MATERIAL_READ, MATERIAL_DECIDE] as const
+type ToolName = typeof READ | (typeof courseAware)[number] | (typeof materialTools)[number]
 
 type RequestBoundary<T> = {
   parameters: Record<string, unknown>
@@ -140,6 +149,12 @@ function tool<T>(
   mount: AbortSignal,
   run: Operation<T, Answer>,
 ) {
+  /**
+   * Capture dispatch facts from the same native invocation, never its decoded JSON.
+   * @param input Raw tool request received by the registry.
+   * @param exec Current native execution, including the actual host and model step.
+   * @returns A validated native answer or a masked boundary failure.
+   */
   const execute = async (input: unknown, exec: ToolRunContext) => {
     let phase: ToolPhase = 'request'
     try {
@@ -148,9 +163,18 @@ function tool<T>(
           throw new ToolContextUnavailableError(`${name} requires a DSH conversation`)
         const signal = AbortSignal.any([mount, exec.signal])
         signal.throwIfAborted()
-        const { agent, callId, rootCallId, token, parent, toolStep } = exec
+        const { agent, callId, rootCallId, token, parent, toolStep, host } = exec
         phase = 'dispatch'
-        return run(request, { agent, callId, rootCallId, token, signal, parent, toolStep })
+        return run(request, {
+          agent,
+          callId,
+          rootCallId,
+          token,
+          signal,
+          parent,
+          toolStep,
+          ...(host && { host }),
+        })
       })
       // The native pipeline checks that this canonical value is lossless JSON.
       return { answer: answer as JsonValue, text, nextCursor }
@@ -253,9 +277,68 @@ export async function registerCourseTools(
   ctx.tools.register(read)
 
   const additional = new AgentToolRegistry()
+  const { material } = operations
+  const available = material ? [...courseAware, ...materialTools] : courseAware
   const activate = (agent: Agent) => {
     if (signal.aborted || additional.get(WRITE, agent)) return
-    additional.set(agent, courseAware)
+    additional.set(agent, available)
+  }
+  if (material) {
+    additional.register(
+      tool(
+        logger,
+        MATERIAL_WRITE,
+        'Add a supplied or found source, or update material metadata. Returns metadata and unread places.',
+        materialRequests.write,
+        signal,
+        async (request, caller) => {
+          const variant = `${MATERIAL_WRITE}:${request.kind}`
+          const conversation = caller.agent.session.id
+          if (request.kind === 'update')
+            return answers.materialMetadata(
+              conversation,
+              variant,
+              await material.update(request, caller),
+            )
+          const { answer, warning } = await material.add(request, caller)
+          return answers.materialMetadata(conversation, variant, answer, warning)
+        },
+      ),
+    )
+    additional.register(
+      tool(
+        logger,
+        MATERIAL_READ,
+        'List material metadata, request stored text with current recipient authorization, or continue a guarded text answer.',
+        materialRequests.read,
+        signal,
+        async (request, caller) => {
+          if (request.view === 'text') return material.text(request, caller, answers)
+          if (request.view === 'more') return material.more(request.cursor, caller, answers)
+          return answers.list(
+            caller.agent.session.id,
+            await material.list(request, caller),
+            undefined,
+            `${MATERIAL_READ}:${request.view}`,
+          )
+        },
+      ),
+    )
+    additional.register(
+      tool(
+        logger,
+        MATERIAL_DECIDE,
+        'Ask the learner what to do with the shown unread parts. Only the native answer can record the choice.',
+        materialRequests.decide,
+        signal,
+        async (request, caller) =>
+          answers.materialMetadata(
+            caller.agent.session.id,
+            `${MATERIAL_DECIDE}:${request.kind}`,
+            await material.decide(request, caller),
+          ),
+      ),
+    )
   }
   additional.register(
     tool(

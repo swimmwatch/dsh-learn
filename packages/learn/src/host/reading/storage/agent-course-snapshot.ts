@@ -37,9 +37,11 @@ type ReadDraftFacts = (
 type SnapshotPorts = {
   readLinks: ReadLinks
   readDraftFacts: ReadDraftFacts
+  readDraftMaterials?: (courseId: string) => NonNullable<AgentCourseSnapshot['draftMaterials']>
   readPendingDeletion?: ReadPendingDeletion
   captureUnconfirmedCourseIds?: () => readonly string[]
 }
+type DraftReaders = Pick<SnapshotPorts, 'readDraftFacts' | 'readDraftMaterials'>
 type CourseVisibility = {
   settled(id: string): boolean
   observedMain(): boolean | undefined
@@ -240,18 +242,19 @@ function captureConversations(
 
 function captureDraftFacts(
   course: AgentCourseSnapshot['course'],
-  readDraftFacts: ReadDraftFacts,
+  { readDraftFacts, readDraftMaterials }: DraftReaders,
   unreadable: RecordDiagnostic[],
-): AgentCourseSnapshot['draftFacts'] {
-  if (course.state !== 'draft') return null
+): Pick<AgentCourseSnapshot, 'draftFacts' | 'draftMaterials'> {
+  if (course.state !== 'draft') return { draftFacts: null }
   const { courseId } = course
   const result = readDraftFacts(courseId)
+  const draftMaterials = readDraftMaterials?.(courseId)
   if (result.kind === 'unreadable') {
     unreadable.push({ table: 'learner_profiles', key: courseId, problem: result.problem })
-    return null
+    return { draftFacts: null, draftMaterials }
   }
   const { hasGoalAndScope, hasExplanationLanguage } = result
-  return { hasGoalAndScope, hasExplanationLanguage }
+  return { draftFacts: { hasGoalAndScope, hasExplanationLanguage }, draftMaterials }
 }
 
 /**
@@ -265,7 +268,7 @@ function captureDraftFacts(
  * @param request.moduleId - Optional module to read from the active publication.
  * @param callingSessionId - Conversation whose relationship to the course is checked.
  * @param visibility - Same-opening proofs for authority and related main reservations.
- * @param readDraftFacts - Learner facts read only for an admitted draft in this opening.
+ * @param draftReaders - Learner and material facts read only for an admitted draft in this opening.
  * @returns A snapshot with only admitted detail, or the earlier read refusal.
  */
 function capture(
@@ -275,7 +278,7 @@ function capture(
   { courseId, moduleId }: AgentCourseRequest,
   callingSessionId: string,
   visibility: CourseVisibility,
-  readDraftFacts: ReadDraftFacts,
+  draftReaders: DraftReaders,
 ): AgentCourseSnapshot | AgentCourseReadFailure {
   const pending = readPendingDeletion(courseId)
   if (pending) return { kind: 'course-deleting', courseId, lastFailure: pending.lastFailure }
@@ -300,7 +303,7 @@ function capture(
     ...lastPlaceDiagnostics(read, courseId),
     ...changeDiagnostics(store, courseId),
   ]
-  const draftFacts = captureDraftFacts(course, readDraftFacts, unreadable)
+  const draftFields = captureDraftFacts(course, draftReaders, unreadable)
   const conversations = captureConversations(
     courses,
     course,
@@ -311,7 +314,7 @@ function capture(
     visibility,
   )
   if ('kind' in conversations) return conversations
-  return { kind: 'snapshot', course, draftFacts, ...detail, ...conversations, unreadable }
+  return { kind: 'snapshot', course, ...draftFields, ...detail, ...conversations, unreadable }
 }
 
 /**
@@ -321,15 +324,16 @@ function capture(
  * @param ports.readPendingDeletion The separately acknowledged damaged-course deletion status, if wired.
  * @param ports.captureUnconfirmedCourseIds The opening's not-yet-acknowledged draft authorities.
  * @param ports.readDraftFacts Classified, minimal learner facts, never fact text.
+ * @param ports.readDraftMaterials Classified material facts from the same opening, if wired.
  * @returns One synchronous capture of course authority before any native conversation lookup.
  */
 export function bindAgentCourseSnapshot(
   store: Store | undefined,
   {
     readLinks,
-    readDraftFacts,
     readPendingDeletion = () => undefined,
     captureUnconfirmedCourseIds = () => [],
+    ...draftReaders
   }: SnapshotPorts,
 ) {
   return (
@@ -354,7 +358,7 @@ export function bindAgentCourseSnapshot(
         request,
         callingSessionId,
         visibility,
-        readDraftFacts,
+        draftReaders,
       )
     } catch {
       return { kind: 'storage-unavailable', reason: 'read-failed' }

@@ -923,6 +923,7 @@ test.each<{
             'materials',
             'material_versions',
             'processing_results',
+            'gap_decisions',
             'learner_context',
             'practice_choice',
             'set_aside_records',

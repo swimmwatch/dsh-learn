@@ -113,7 +113,11 @@ const unexpectedDraftFacts = () => {
 }
 const emptyDraftFacts = () =>
   ({ kind: 'facts', hasGoalAndScope: false, hasExplanationLanguage: false }) as const
-const activeOnly = { readLinks: () => [], readDraftFacts: unexpectedDraftFacts }
+const activeOnly = {
+  readLinks: () => [],
+  readDraftFacts: unexpectedDraftFacts,
+  readDraftMaterials: unexpectedDraftFacts,
+}
 const withEmptyDraft = { readLinks: () => [], readDraftFacts: emptyDraftFacts }
 const current = createGenerationFence({ kind: 'current' })
 const ignoreDiagnostic = () => {}
@@ -475,7 +479,7 @@ test('reads drafts without a plan and does not treat an unavailable store as emp
   })
 })
 
-test('uses the captured draft facts if answers change during native conversation lookup', async () => {
+test('uses the captured learner and material facts if they change during conversation lookup', async () => {
   let hasExplanationLanguage = false
   const readSnapshot = bindAgentCourseSnapshot(
     storeFixture({ courses: new Map([[courseId, row(draft)]]) }),
@@ -491,6 +495,12 @@ test('uses the captured draft facts if answers change during native conversation
         ],
       ],
       readDraftFacts: () => ({ kind: 'facts', hasGoalAndScope: true, hasExplanationLanguage }),
+      readDraftMaterials(id: string) {
+        expect(id).toBe(courseId)
+        return hasExplanationLanguage
+          ? { kind: 'unreadable', reason: 'record-newer' }
+          : { kind: 'readable', items: [] }
+      },
     },
   )
   const read = () =>
@@ -508,9 +518,19 @@ test('uses the captured draft facts if answers change during native conversation
     )
   await expect(read()).resolves.toMatchObject({
     kind: 'course',
-    view: { missingForPlan: ['explanation-language'], conversations: [{ title: 'Geometry chat' }] },
+    view: {
+      missingForPlan: ['explanation-language', 'materials'],
+      unreadable: [],
+      conversations: [{ title: 'Geometry chat' }],
+    },
   })
-  await expect(read()).resolves.toMatchObject({ kind: 'course', view: { missingForPlan: [] } })
+  await expect(read()).resolves.toMatchObject({
+    kind: 'course',
+    view: {
+      missingForPlan: [],
+      unreadable: [{ table: 'materials', key: courseId, problem: 'newer-version' }],
+    },
+  })
 })
 
 test.each([

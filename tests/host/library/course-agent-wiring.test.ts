@@ -581,7 +581,7 @@ test('a lost practice acknowledgement blocks read and replay but leaves acknowle
     const reading = { view: 'course', courseId } as const
     await expect(operations.course(reading, caller)).resolves.toMatchObject({
       texts: { title: 'Geometry' },
-      missingForPlan: ['goal'],
+      missingForPlan: ['goal', 'materials'],
     })
     const nativeFailure = Object.assign(new Error('synthetic write acknowledgement loss'), {
       code: 'unknown-state',
@@ -612,7 +612,7 @@ test('a lost practice acknowledgement blocks read and replay but leaves acknowle
     expect(writePractice).toHaveBeenCalledOnce()
     await expect(operations.course(reading, caller)).resolves.toMatchObject({
       texts: { title: 'Geometry' },
-      missingForPlan: ['goal'],
+      missingForPlan: ['goal', 'materials'],
     })
     writeDraft.mockImplementation((table, key, value) => {
       records(table).set(key, value)
@@ -624,7 +624,7 @@ test('a lost practice acknowledgement blocks read and replay but leaves acknowle
       state: 'draft',
       texts: { title: 'Topology' },
       conversations: [{ sessionId: 'fixture-caller', role: 'main' }],
-      missingForPlan: ['goal'],
+      missingForPlan: ['goal', 'materials'],
     })
     expect(writeDraft.mock.calls.map(([table]) => table)).toEqual([
       'learner_profiles',
@@ -1306,7 +1306,7 @@ test('acknowledges independent draft answers without representing damaged shared
     })
     const request = { view: 'course', courseId } as const
     await expect(operations.course(request, caller)).resolves.toMatchObject({
-      missingForPlan: ['goal', 'explanation-language'],
+      missingForPlan: ['goal', 'explanation-language', 'materials'],
     })
 
     const saved = Promise.resolve(
@@ -1324,7 +1324,7 @@ test('acknowledges independent draft answers without representing damaged shared
     expect(records('learner_context').get('profile')).toEqual(damagedContext)
     await expect(operations.course(request, caller)).resolves.toMatchObject({
       changeNumber: 0,
-      missingForPlan: ['explanation-language'],
+      missingForPlan: ['explanation-language', 'materials'],
     })
     const readback = read(courseId)
     await expect(readback).rejects.toMatchObject(damagedContextError)

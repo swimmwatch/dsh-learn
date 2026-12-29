@@ -1,5 +1,6 @@
 import { z } from 'zod'
 
+import { MATERIAL_GAP_REASONS } from '../../../shared/material-gap-reasons.ts'
 import { sourceRef } from '../../authoring/index.ts'
 import { storedText } from '../../reading/index.ts'
 import * as formats from '../../storage/record-formats.ts'
@@ -79,24 +80,9 @@ const manifest = z.strictObject({
   transcriptFrom: formats.materialVersionRef.nullable(),
 })
 const gap = z.strictObject({
-  gapId: z.string().min(1).max(64),
+  gapId: formats.recordGapId,
   locator,
-  reason: z.enum([
-    'no-recognition',
-    'no-access',
-    'format-unsupported',
-    'file-damaged',
-    'blank-or-damaged',
-    'image-not-analysed',
-    'speech-not-analysed',
-    'scope-exceeded',
-    'no-transfer-consent',
-    'processor-failed',
-    'processing-stopped',
-    'outcome-unknown',
-    'not-in-package',
-    'source-checks-missing',
-  ]),
+  reason: z.enum(MATERIAL_GAP_REASONS),
   processingKind: processingKind.nullable(),
   remedy: z.string().nullable(),
 })
@@ -150,6 +136,7 @@ export const processedContent = z
   })
 
 export const materialKey = (courseId: string, materialId: string) => `${courseId}/${materialId}`
+export const MATERIAL_COPY_UNAVAILABLE = 'Копия недоступна.'
 export const materialVersionKey = (courseId: string, materialId: string, number: number) =>
   `${materialKey(courseId, materialId)}/${String(number)}`
 export const processingResultKey = (
