@@ -60,6 +60,7 @@ const course = z.strictObject({
   moduleId: id.optional(),
   conversationsOffset: offset,
 })
+const diagnostic = z.strictObject({ view: z.literal('diagnostic'), courseId: id })
 const more = z.strictObject({ view: z.literal('more'), cursor: nonblank })
 
 function exactText(maximum: number) {
@@ -107,7 +108,7 @@ const link = z.strictObject({
   role: z.enum(['main', 'additional']),
 })
 const discard = z.strictObject({ kind: z.literal('course'), courseId: id })
-const readBranches = [list, course, more] as const
+const readBranches = [list, course, diagnostic, more] as const
 const writeBranches = [update, link, create] as const
 const variants = {
   read: z.discriminatedUnion('view', readBranches),

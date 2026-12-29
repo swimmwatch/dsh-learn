@@ -253,6 +253,10 @@ export class CourseToolAnswers {
     return this.#canonical(conversation, variant, answer, next)
   }
 
+  diagnostic(conversation: string, variant: string, answer: object) {
+    return this.#canonical(conversation, variant, answer)
+  }
+
   /**
    * Preserve the outcome in the first bounded reply even when the archive report needs another page.
    * @param conversation The only conversation allowed to read any retained outcome fragments.

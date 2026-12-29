@@ -27,6 +27,7 @@ import type { readAgentCourse } from '../../reading/index.ts'
 import type { SidebarAvailability } from '../../sidebar-availability.ts'
 import { registerCourseManagement } from '../agent/course-management.ts'
 import type { listAgentCourses } from '../service/list-agent-courses.ts'
+import type { readDiagnosticHistory } from '../service/read-diagnostic-history.ts'
 import { type CourseRequest, courseRequests } from './course-requests.ts'
 import { createCourseSidebarNotices } from './course-sidebar-notice.ts'
 import { CourseToolAnswers, renderCourseToolAnswer } from './course-tool-answer.ts'
@@ -46,10 +47,12 @@ type Read<View> = Extract<CourseRequest<'read'>, { view: View }>
 type Write<Kind> = Extract<CourseRequest<'write'>, { kind: Kind }>
 type CourseView = Extract<Awaited<ReturnType<typeof readAgentCourse>>, { kind: 'course' }>['view']
 type ListPage = Extract<Awaited<ReturnType<typeof listAgentCourses>>, { kind: 'page' }>['page']
+type History = Extract<ReturnType<typeof readDiagnosticHistory>, { kind: 'history' }>['history']
 
 export interface CourseOperations {
   list: Operation<Read<'list'>, ListPage>
   course: Operation<Read<'course'>, CourseView>
+  diagnostic: Operation<Read<'diagnostic'>, History>
   create: Operation<Write<'create'>, CourseView>
   update: Operation<Write<'update'>, CourseView>
   link: Operation<
@@ -250,7 +253,7 @@ export async function registerCourseTools(
   const read = tool(
     logger,
     READ,
-    'Find saved courses, read their program and points, or continue an answer. Call this first; it changes nothing.',
+    'Find saved courses, read their program, points or diagnostic history, or continue an answer. Call this first; it changes nothing.',
     courseRequests.read,
     signal,
     async (request, caller) => {
@@ -268,6 +271,11 @@ export async function registerCourseTools(
           const course = await operations.course(request, caller)
           caller.signal.throwIfAborted()
           return answers.course(id, course)
+        }
+        case 'diagnostic': {
+          const history = await operations.diagnostic(request, caller)
+          caller.signal.throwIfAborted()
+          return answers.diagnostic(id, `${READ}:${request.view}`, history)
         }
         case 'more':
           return answers.more(id, request.cursor)

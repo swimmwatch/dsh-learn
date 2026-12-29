@@ -57,8 +57,10 @@ import { LIBRARY_CHANGES, LibraryChanges } from './library/events/index.ts'
 import {
   bindAgentCourseListSnapshot,
   bindCourseSnapshots,
+  bindDiagnosticHistorySnapshot,
   bindSavedCoursePreferences,
   createLibraryService,
+  readDiagnosticHistory,
 } from './library/index.ts'
 import { CourseToolError } from './library/tools/course-tool-error.ts'
 import { bindCourseToolOperations } from './library/tools/course-tool-operations.ts'
@@ -438,9 +440,15 @@ function composeCourseAgent(
         readConversations: native.read,
       })
       const link = linkCourseConversation(links, native.read)
+      const readDiagnosticSnapshot = bindDiagnosticHistorySnapshot(
+        store,
+        report,
+        status.readPending,
+      )
       return bindCourseToolOperations({
         list,
         detail,
+        diagnostic: (courseId) => readDiagnosticHistory(readDiagnosticSnapshot, courseId),
         create: createCourseDraft(bindCourseDraftWrites(store, writer, links, status)),
         readOpening,
         readConversations: native.read,
@@ -668,6 +676,7 @@ export async function apply(ctx: Context): Promise<void> {
     registerCourseTools(scope, {
       list: (...args) => agentCall(({ agent }) => agent.list(...args)),
       course: (...args) => agentCall(({ agent }) => agent.course(...args)),
+      diagnostic: (...args) => agentCall(({ agent }) => agent.diagnostic(...args)),
       create: (...args) => agentCall(({ agent }) => agent.create(...args)),
       update: (...args) => agentCall(({ agent }) => agent.update(...args)),
       link: (...args) => agentCall(({ agent }) => agent.link(...args)),
