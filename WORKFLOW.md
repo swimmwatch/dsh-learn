@@ -71,7 +71,9 @@ The owner approved this workflow on 2026-12-23, the 60-task roadmap and its boar
 
 ## Sessions and models
 
-Task Sessions and subagents start with `models` (DT Gateway). If the selected route is actually missing, refused, out of capacity or at a usage limit after its normal retries, immediately use `fallback_models` (OpenAI Codex) for the same role. If Gateway itself is unavailable, use the fallback without waiting for retries. Keep the model ID and reasoning effort unchanged. Start the next step on the primary again; a fallback does not change any profile or another run's route. Record each switch and its reason in the Task record, including the return to primary and any failure of both routes.
+Task Session steps and new subagent calls start with `models` (DT Gateway). If the selected route is actually missing, rejected by the provider for a technical reason, out of capacity or at a usage limit after its normal retries, immediately use `fallback_models` (OpenAI Codex) for the same role. If Gateway itself is unavailable, use the fallback without waiting for retries. Do not use fallback to bypass a safety or approval decision. Keep the model ID and reasoning effort unchanged. Dot switches the same Task Session while idle and resumes from the last confirmed result without replaying completed actions. Start the next step on the primary again; a fallback does not change any profile or another run's route. Record each switch and its reason in the Task record, including the return to primary and any failure of both routes.
+
+A targeted follow-up continues the existing subagent where required by [Review](#review); a new fallback reviewer does not replace a required recheck by the same reviewer. If that recheck cannot run, it stays pending for the normal scheduled check.
 
 Model and reasoning effort of every kind of work stand in the settings block and only there. Neither is left to a default of the Host or of a model.
 
