@@ -135,6 +135,8 @@ const materialFields = [
   'packageTransfer',
   'completeness',
   'materialVersion',
+  'query',
+  'fragmentKind',
   'gaps',
   'materialIds',
 ]

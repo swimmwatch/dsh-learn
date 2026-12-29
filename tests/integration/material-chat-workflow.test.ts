@@ -1,157 +1,38 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, realpath, rm } from 'node:fs/promises'
-import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ReadableStream } from 'node:stream/web'
-import { pathToFileURL } from 'node:url'
 
 import { expect, test, vi } from 'vitest'
 
-import { apply } from '../../packages/learn/src/host/index.ts'
 import { CourseToolAnswers } from '../../packages/learn/src/host/library/tools/course-tool-answer.ts'
 import { bindMaterialOperations } from '../../packages/learn/src/host/materials/index.ts'
 import { acquireMaterialLink } from '../../packages/learn/src/host/materials/service/acquire-material-link.ts'
 import type { prepareMaterialGapQuestion } from '../../packages/learn/src/host/materials/tools/material-gap-question.ts'
 import * as links from '../../packages/learn/src/host/materials/tools/material-link-transport.ts'
-import { nativeDomain } from '../../packages/learn/src/host/storage/native-domain.ts'
-import type { StoreReadiness } from '../../packages/learn/src/host/storage/store-readiness.ts'
 import { archive } from '../fixtures/materials/office-archive.ts'
-import { courseId, initializeProfile } from '../fixtures/storage/course-crash-profile.ts'
-import { type Context, withNativeStore } from './fixtures/native-store.ts'
-
-type Batch = Parameters<Context['tools']['execute']>[0]
-type Agent = NonNullable<Batch['agent']>
-type Call = Batch['calls'][number]
-type Session = Agent['session']
-type Message = Extract<Awaited<ReturnType<Session['readEvents']>>[number], { type: 'user/message' }>
+import { courseId } from '../fixtures/storage/course-crash-profile.ts'
+import {
+  type Agent,
+  call,
+  mounted,
+  type OpenStore,
+  rendered,
+  valueOf,
+} from './fixtures/material-chat.ts'
+import type { Context } from './fixtures/native-store.ts'
+type Message = Extract<
+  Awaited<ReturnType<Agent['session']['readEvents']>>[number],
+  { type: 'user/message' }
+>
 type Questions = NonNullable<
   Parameters<typeof prepareMaterialGapQuestion<Agent>>[0]['userQuestions']
 >
-type Plugin<T> = { default: new (ctx: Context) => T }
-type Facility = Parameters<Parameters<typeof withNativeStore>[1]>[0]
-type OpenStore = NonNullable<ReturnType<Facility['get']>>
-const resolve = createRequire(new URL('../../packages/learn/package.json', import.meta.url)).resolve
-const load = async <T>(name: string) => (await import(pathToFileURL(resolve(name)).href)) as T
 const secret = 'Synthetic integral identity not present in the registry or material metadata.'
 const addressed = '00000000-0000-4000-8000-000000000001'
 const pdfText = 'Owned synthetic PDF explains integration and its slope.'
 const SUCCESS = 200
 const FORBIDDEN = 403
-
-function chat(ctx: Context, id: string) {
-  const sessionId = id as Agent['session']['id']
-  const selected = { provider: 'fixture-provider-label' } as NonNullable<
-    ReturnType<Agent['model']['current']>
-  >
-  const session: Pick<
-    Session,
-    'id' | 'header' | 'requestHeader' | 'inheritedEventCount' | 'readEvents'
-  > = {
-    id: sessionId,
-    header: { id: sessionId } as Session['header'],
-    requestHeader: () => undefined,
-    inheritedEventCount: 0 as Session['inheritedEventCount'],
-    readEvents: () => Promise.resolve([]),
-  }
-  return {
-    ctx,
-    model: { current: () => selected } as Agent['model'],
-    session: session as Session,
-  } as Agent
-}
-
-async function call(ctx: Context, agent: Agent, name: string, request: object) {
-  const {
-    results: [first],
-  } = await ctx.tools.execute({
-    agent,
-    calls: [
-      { type: 'tool-call', id: name as Call['id'], name, arguments: JSON.stringify({ request }) },
-    ],
-    signal: new AbortController().signal,
-  })
-  assert(first)
-  return first.result
-}
-
-function valueOf(result: Awaited<ReturnType<typeof call>>) {
-  assert(!result.isError)
-  const { value } = result
-  assert(value && typeof value === 'object' && 'answer' in value)
-  return value
-}
-
-function rendered(result: Awaited<ReturnType<typeof call>>) {
-  assert.equal(result.content.length, 1)
-  const [block] = result.content
-  assert(block?.type === 'text')
-  return block.text
-}
-
-/** @param run Test body through native tool dispatch and the ordinary mounted Host. */
-async function mounted(
-  run: (
-    ctx: Context,
-    owner: Agent,
-    sibling: Agent,
-    home: string,
-    store: OpenStore,
-    withdrawOwner: () => void,
-  ) => Promise<void>,
-) {
-  const home = await realpath(await mkdtemp(join(tmpdir(), 'learn-material-chat-')))
-  const dir = join(home, 'profiles', 'test-profile')
-  try {
-    await initializeProfile(home)
-    await withNativeStore(join(dir, 'dsh-learn', 'courses.sqlite'), async (facility, ctx) => {
-      const tools = await load<Plugin<Context['tools']>>('@deepseek-ai/dsh-tools')
-      const skills = await load<Plugin<Context['skills']>>('@deepseek-ai/dsh-skill')
-      const { NativeToolRegistry } = await load<{
-        NativeToolRegistry: new () => Parameters<Context['tools']['setRoot']>[0]
-      }>('@deepseek-ai/dsh-tools/pipeline')
-      const owner = chat(ctx, 'fixture-material-owner')
-      const sibling = chat(ctx, 'fixture-material-sibling')
-      const agents = [owner, sibling]
-      ctx.provide('agents', {
-        list: () => agents,
-        get: (id: string) => agents.find(({ session }) => session.id === id),
-      })
-      ctx.provide('profileContext', { home, name: 'test-profile', dir })
-      ctx.provide('sessionQuery', {
-        listSessions: () =>
-          Promise.resolve(agents.map(({ session }) => ({ header: session.header }))),
-      })
-      ctx.provide('systemPrompt', {
-        tools: () => () => undefined,
-        getSectionOrder: () => 0,
-        section: () => () => undefined,
-      })
-      const infrastructure = ctx.plugin(async (scope) => {
-        await scope.plugin(tools.default)
-        await scope.plugin(skills.default)
-      })
-      await infrastructure
-      ctx.tools.setRoot(new NativeToolRegistry())
-      const mount = ctx.plugin({ apply })
-      try {
-        await mount
-        const readiness = ctx.get('dshLearnStoreReadiness') as StoreReadiness
-        expect(await readiness.wait()).toBe('ready')
-        const store = facility.get(nativeDomain.name)
-        assert(store)
-        await run(ctx, owner, sibling, home, store, () => {
-          agents.shift()
-        })
-      } finally {
-        await mount.dispose()
-        await infrastructure.dispose()
-      }
-    })
-  } finally {
-    await rm(home, { recursive: true, force: true })
-  }
-}
 
 // A failure changes registration or composition, not the standalone material service rules.
 test('adds and lists safe material metadata only after the native course stage', async () => {
@@ -580,7 +461,7 @@ test('rejects nonowned variants and preserves only safe material validation path
       { isError: false },
     )
     for (const [name, request, path] of [
-      ['learn_material_read', { view: 'search', courseId }, 'request.view'],
+      ['learn_material_read', { view: 'replace', courseId }, 'request.view'],
       ['learn_material_write', { kind: 'refresh', courseId }, 'request.kind'],
       ['learn_material_write', { kind: 'update', courseId, materialId: addressed }, 'request'],
       [
@@ -1306,6 +1187,7 @@ test.each(['returns oversized text', 'throws on abort'])(
         publication: { within: unused },
         update: { within: unused },
         list: unused,
+        search: unused,
         gaps: unused,
         requireTranscriptSettled: unused,
         text: {
@@ -1396,9 +1278,6 @@ test('reads stored text natively without a provider notice and refuses unrelated
     })
     const materialId = materialIdFrom(added)
     const request = { view: 'text', courseId, materialId }
-    expect(ctx.tools.get('learn_material_read', agent)?.description).toBe(
-      'List material metadata, read stored text in the addressed course, or continue a text answer in this conversation.',
-    )
     const read = await call(ctx, agent, 'learn_material_read', request)
     expect(read).toMatchObject({
       isError: false,

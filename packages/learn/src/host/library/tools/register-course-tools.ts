@@ -19,6 +19,7 @@ import {
 import {
   MATERIAL_DECIDE,
   MATERIAL_READ,
+  MATERIAL_SEARCH_HELP,
   MATERIAL_WRITE,
   type MaterialOperations,
   materialRequests,
@@ -309,11 +310,12 @@ export async function registerCourseTools(
       tool(
         logger,
         MATERIAL_READ,
-        'List material metadata, read stored text in the addressed course, or continue a text answer in this conversation.',
+        `List material metadata, read stored text, or continue a text answer in this conversation. ${MATERIAL_SEARCH_HELP}`,
         materialRequests.read,
         signal,
         async (request, caller) => {
           if (request.view === 'text') return material.text(request, caller, answers)
+          if (request.view === 'search') return material.search(request, caller)
           if (request.view === 'more') return material.more(request.cursor, caller, answers)
           return answers.list(
             caller.agent.session.id,

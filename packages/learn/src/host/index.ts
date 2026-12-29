@@ -73,6 +73,7 @@ import {
   bindMaterialListSnapshot,
   bindMaterialOperations,
   bindMaterialPublication,
+  bindMaterialSearchSnapshot,
   bindMaterialUpdate,
   bindSourceSnapshot,
   createSourceService,
@@ -343,10 +344,11 @@ function composeCourseAgent(
      */
     material: (eligibility: CourseChangeEligibility) => {
       materialEligibility = eligibility
+      const { readPinnedFragments } = bindSourceSnapshot(store, report, directory)
       const { readGaps, text } = bindMaterialChatSnapshots(
         store,
         queue,
-        bindSourceSnapshot(store, report, directory).readPinnedFragments,
+        readPinnedFragments,
         requireTranscriptSettled,
       )
       return bindMaterialOperations({
@@ -354,6 +356,13 @@ function composeCourseAgent(
         update: bindMaterialUpdate(writer, queue, canChangeMaterial, materialPublication),
         list: materialList,
         text,
+        search: bindMaterialSearchSnapshot(
+          store,
+          queue,
+          readPinnedFragments,
+          requireTranscriptSettled,
+          status.readPending,
+        ),
         requireTranscriptSettled,
         gaps: (callId) =>
           bindMaterialGapPublication(store, writer, queue, {
@@ -680,6 +689,7 @@ export async function apply(ctx: Context): Promise<void> {
         update: (...args) => agentCall(({ material }) => material.update(...args)),
         list: (...args) => agentCall(({ material }) => material.list(...args)),
         text: (...args) => agentCall(({ material }) => material.text(...args)),
+        search: (...args) => agentCall(({ material }) => material.search(...args)),
         more: (...args) => agentCall(({ material }) => material.more(...args)),
         decide: (...args) => agentCall(({ material }) => material.decide(...args)),
       },

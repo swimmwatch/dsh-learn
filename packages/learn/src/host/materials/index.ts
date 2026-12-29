@@ -9,6 +9,11 @@ import type {
 import { addMaterial, type MaterialPublication } from './service/add-material.ts'
 import { decideMaterialGaps, type GapDecisionPorts } from './service/decide-material-gaps.ts'
 import { listMaterials, type MaterialListReader } from './service/list-materials.ts'
+import {
+  type MaterialSearchRequest,
+  type ReadEligibleMaterials,
+  searchMaterials,
+} from './service/search-materials.ts'
 import { type MaterialUpdate, updateMaterial } from './service/update-material.ts'
 import type { MaterialChatTextPorts } from './storage/material-chat-snapshot.ts'
 import { bindMaterialContinuation } from './tools/material-continuation.ts'
@@ -21,12 +26,14 @@ import {
 } from './tools/prepare-material-source.ts'
 
 export type { MaterialSnapshot } from './service/material-ports.ts'
+export { MATERIAL_SEARCH_HELP } from './service/search-materials.ts'
 export { createSourceService } from './service/source.ts'
 export { bindMaterialChatSnapshots } from './storage/material-chat-snapshot.ts'
 export { bindMaterialGapPublication } from './storage/material-gap-publication.ts'
 export { readConfirmedMaterialGapDecisions } from './storage/material-gap-snapshot.ts'
 export { bindMaterialListSnapshot } from './storage/material-list-snapshot.ts'
 export { bindMaterialPublication } from './storage/material-publication.ts'
+export { bindMaterialSearchSnapshot } from './storage/material-search-snapshot.ts'
 export { bindMaterialUpdate } from './storage/material-update.ts'
 export { bindSourceSnapshot, inspectSourceInventory } from './storage/source-snapshot.ts'
 export { captureUnpublishedMaterials } from './storage/unpublished-material.ts'
@@ -43,6 +50,7 @@ interface MaterialPorts {
   update: MaterialUpdate
   list: MaterialListReader
   text: MaterialChatTextPorts
+  search: ReadEligibleMaterials
   gaps(callId: string): GapDecisionPorts
   requireTranscriptSettled: (courseId: string) => void
   isLive(agent: Agent): boolean
@@ -120,6 +128,9 @@ export function bindMaterialOperations(ports: MaterialPorts) {
       answers: CourseToolAnswers,
     ) {
       return bindMaterialTextRead(ports.text, answers)(request, live(caller))
+    },
+    search(request: MaterialSearchRequest, caller: MaterialCaller) {
+      return searchMaterials(ports.search, request, live(caller).signal, () => live(caller))
     },
     more(cursor: string, caller: MaterialCaller, answers: CourseToolAnswers) {
       const more = bindMaterialContinuation(answers, (address) => {

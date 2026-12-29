@@ -49,6 +49,14 @@ const text = z.strictObject({
   offset: z.number().optional(),
   limit: z.number().optional(),
 })
+const search = z.strictObject({
+  view: z.literal('search'),
+  courseId: recordId,
+  query: z.string(),
+  materialId: recordId.optional(),
+  fragmentKind: z.enum(['verbatim', 'derived']).optional(),
+  limit: z.number().optional(),
+})
 const more = z.strictObject({ view: z.literal('more'), cursor: z.string().min(1) })
 const gap = z.strictObject({
   materialId: recordId,
@@ -91,9 +99,10 @@ export const materialRequests = {
     update,
   ),
   read: materialBoundary(
-    z.strictObject({ request: z.discriminatedUnion('view', [list, text, more]) }),
+    z.strictObject({ request: z.discriminatedUnion('view', [list, text, search, more]) }),
     list,
     text,
+    search,
     more,
   ),
   decide: materialBoundary(z.strictObject({ request: decide }), decide),
