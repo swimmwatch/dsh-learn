@@ -85,6 +85,8 @@ export const aboutStyles = `
 /* A rail, a comfortable measure of prose, and the summary need room side by side. */
 @container (min-width: 65rem) {
   .dsh-learn-about {
+    position: relative;
+    anchor-scope: --dsh-learn-about-back;
     grid-template-areas: 'rail . header header header' 'rail . body . summary';
     grid-template-columns: var(--dsh-learn-frame-lead-tracks) minmax(0, 1fr)
       var(--dsh-learn-frame-gap) minmax(14rem, 19rem);
@@ -93,10 +95,10 @@ export const aboutStyles = `
   .dsh-learn-about-rail {
     grid-area: rail;
     display: grid;
-    grid-template-areas: 'identity' 'back' 'navigation';
+    grid-template-areas: 'identity' 'back';
     align-content: start;
     align-self: start;
-    gap: 24px;
+    gap: var(--dsh-learn-frame-gap);
     min-inline-size: 0;
     min-block-size: min(80vh, 52rem);
     padding: var(--dsh-learn-frame-inset);
@@ -115,8 +117,16 @@ export const aboutStyles = `
     background: var(--dsh-learn-material);
     color: var(--dsw-alias-link);
   }
-  .dsh-learn-about-back { margin-inline-start: 6px; }
-  .dsh-learn-about-nav { grid-auto-flow: row; gap: 8px; }
+  .dsh-learn-about-back { margin-inline-start: 6px; anchor-name: --dsh-learn-about-back; }
+  /* The nav follows the title in DOM order, but aligns to the rail's own Back on wide panes. */
+  .dsh-learn-about-nav {
+    position: absolute;
+    grid-area: rail;
+    inset-inline: var(--dsh-learn-frame-inset);
+    inset-block-start: calc(anchor(--dsh-learn-about-back bottom) + var(--dsh-learn-frame-gap));
+    grid-auto-flow: row;
+    gap: 8px;
+  }
   .dsh-learn-about-header h2 { font-size: 32px; }
 }
 `

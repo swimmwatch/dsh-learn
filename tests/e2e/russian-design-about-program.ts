@@ -520,6 +520,7 @@ function returnState(button: Locator) {
     return {
       hover: node.matches(':hover'),
       pressed: node.matches(':active'),
+      focused: node === node.ownerDocument.activeElement,
       keyboard: node.matches(':focus-visible'),
       outline: css.outlineStyle !== 'none' && parseFloat(css.outlineWidth) > 0,
       fill: css.backgroundColor,
@@ -527,43 +528,90 @@ function returnState(button: Locator) {
   })
 }
 
+async function returnFrame(
+  ctx: DesignContext,
+  button: Locator,
+  neighbors: Locator[],
+  label: string,
+) {
+  const { width, header, rail, content, scroll } = await transitionFrame(
+    ctx.panel,
+    ctx.info,
+    label,
+    false,
+  )
+  const boxes = await Promise.all([button, ...neighbors].map((node) => node.boundingBox(timeout)))
+  const state = await returnState(button)
+  await ctx.info.attach(`${label}-control`, {
+    body: JSON.stringify({ state, boxes }),
+    contentType: 'application/json',
+  })
+  await ctx.panel.screenshot({ path: ctx.info.outputPath(`${label}.png`), scale: 'css' })
+  return { state, geometry: { width, header, rail, content, scroll, boxes } }
+}
+
 /**
- * Use a real Tab path, then hover and click the same control without changing its location.
+ * Measure the actual states against a neutral frame; active may legitimately reuse hover paint.
  * @param ctx - The owned wide pane and private browser evidence directory.
  * @param button - The return button directly before the active control or heading.
+ * @param neighbors - Actual regions around the return control, in receipt order.
  * @param label - Stable evidence label for this return route.
  */
-async function observeReturn(ctx: DesignContext, button: Locator, label: string) {
-  const { page, info } = ctx
+async function observeReturn(
+  ctx: DesignContext,
+  button: Locator,
+  neighbors: Locator[],
+  label: string,
+) {
+  const { page } = ctx
+  await page.mouse.move(0, 0)
+  await button.scrollIntoViewIfNeeded(timeout)
+  const sample = (state: string) => returnFrame(ctx, button, neighbors, `${label}-${state}`)
+  const neutral = await sample('neutral')
   // From the action or heading directly after Return, go backwards in the real tab order.
   await page.keyboard.press('Shift+Tab')
   await expect(button).toBeFocused(timeout)
-  const focus = await returnState(button)
-  const box = await button.boundingBox()
-  await ctx.panel.screenshot({ path: info.outputPath(`${label}-focus.png`), scale: 'css' })
+  const focus = await sample('focus')
   // The pointer sequence must not inherit focus from the previous keyboard sequence.
   await button.evaluate((node) => {
     node.blur()
   })
   await button.hover(timeout)
-  const hover = await returnState(button)
-  await ctx.panel.screenshot({ path: info.outputPath(`${label}-hover.png`), scale: 'css' })
+  const hover = await sample('hover')
   await page.mouse.down()
   try {
-    const pressed = await returnState(button)
-    await info.attach(label, {
-      body: JSON.stringify({ focus, hover, pressed, box }),
-      contentType: 'application/json',
+    const pressed = await sample('pressed')
+    expect(neutral.geometry.boxes).not.toContain(null)
+    for (const observed of [focus, hover, pressed])
+      expect(observed.geometry).toEqual(neutral.geometry)
+    expect(neutral.state).toMatchObject({ focused: false, hover: false, pressed: false })
+    expect(focus.state).toMatchObject({
+      keyboard: true,
+      outline: true,
+      hover: false,
+      pressed: false,
     })
-    expect(await button.boundingBox()).toEqual(box)
-    expect(focus).toMatchObject({ keyboard: true, outline: true, hover: false })
-    expect(hover.hover).toBe(true)
-    expect(hover.fill).not.toBe(focus.fill)
-    expect(pressed).toMatchObject({ pressed: true, keyboard: false, outline: false })
-    expect(pressed.fill).not.toBe(hover.fill)
-  } finally {
+    expect(hover.state).toMatchObject({
+      hover: true,
+      pressed: false,
+      keyboard: false,
+      outline: false,
+    })
+    expect(pressed.state).toMatchObject({
+      hover: true,
+      pressed: true,
+      keyboard: false,
+      outline: false,
+    })
+    expect(hover.state.fill).not.toBe(neutral.state.fill)
+    expect(pressed.state.fill).not.toBe(neutral.state.fill)
+  } catch (error) {
+    // An unsuccessful observation must release outside Return, not navigate on mouseup.
+    await page.mouse.move(0, 0)
     await page.mouse.up()
+    throw error
   }
+  await page.mouse.up()
 }
 
 /**
@@ -594,6 +642,44 @@ async function sizeWideRailPane(ctx: DesignContext) {
 }
 
 /**
+ * Record the visible reading place separately from the space the reordered regions take up.
+ * @param ctx - The unchanged About route on the native splitter.
+ * @param label - The resize point being observed.
+ * @returns Actual pane geometry, focus and reading location.
+ */
+async function aboutReadPosition(ctx: DesignContext, label: string) {
+  const { page, panel, info } = ctx
+  const about = panel.getByRole('region', { name: aboutName })
+  const anchor = about.getByRole('heading', {
+    name: /^(?:Чему вы научитесь|What You Will Learn)$/u,
+  })
+  const action = about.getByRole('button', { name: programAction })
+  const frame = await transitionFrame(panel, info, label, false)
+  const pane = await panel.boundingBox()
+  const box = await anchor.boundingBox()
+  if (!pane || !box || !frame.header || !frame.rail || !frame.content)
+    throw new Error('Missing About resize geometry')
+  const relativeTop = box.y - pane.y
+  const position = {
+    viewport: page.viewportSize(),
+    frame: { ...frame, header: frame.header, rail: frame.rail },
+    anchor: { y: relativeTop, contentY: relativeTop + frame.scroll, height: box.height },
+    anchorVisible: relativeTop >= 0 && relativeTop + box.height <= pane.height,
+    focused: await action.evaluate((node) => node.ownerDocument.activeElement === node),
+    sameCourse: await about.getByRole('heading', { name: pythonTitle, exact: true }).isVisible(),
+    descriptionSelected: await about
+      .locator('.dsh-learn-about-nav [aria-current="page"]')
+      .textContent(timeout),
+    railIcon: await about.locator('.dsh-learn-about-identity .dsh-learn-course-icon').isVisible(),
+  }
+  await info.attach(`${label}-reading-position`, {
+    body: JSON.stringify(position),
+    contentType: 'application/json',
+  })
+  return position
+}
+
+/**
  * Preserve About's actual return and keyboard context while its rail reflows.
  * @param ctx - The confirmed About page reset to the original wide pane.
  * @param opener - The exact Python course button in the original library view.
@@ -607,26 +693,55 @@ async function observeAboutBack(
   const { page, panel, info } = ctx
   const about = panel.getByRole('region', { name: aboutName })
   const action = about.getByRole('button', { name: programAction })
-  const icon = about.locator('.dsh-learn-about-identity .dsh-learn-course-icon')
-  await expect(icon).toBeVisible(timeout)
+  const splitter = page.locator('div[data-side="rightbar"]:visible')
   await action.focus(timeout)
-  await page.setViewportSize({ width: 1100, height: 900 })
+  // Start below the top, then leave scroll and focus entirely to the native splitter and pane.
+  await panel.evaluate((node) => {
+    node.scrollTop = 128
+  })
+  const wide = await aboutReadPosition(ctx, 'about-rail-before-resize')
+  let narrow: typeof wide
+  let restored: typeof wide
   try {
-    await expect(action).toBeFocused(timeout)
-    await expect(icon).toBeHidden(timeout)
-    await expect(about.getByRole('heading', { name: pythonTitle, exact: true })).toBeVisible(
-      timeout,
-    )
-    const narrow = await transitionFrame(panel, info, 'about-rail-narrow', false)
-    expect(narrow.header?.y).toBeLessThan(narrow.rail?.y ?? 0)
+    await resizePane(panel, splitter, 640)
+    narrow = await aboutReadPosition(ctx, 'about-rail-narrow')
   } finally {
-    await page.setViewportSize({ width: 2300, height: 900 })
+    await resizePane(panel, splitter, 1440)
+    restored = await aboutReadPosition(ctx, 'about-rail-restored')
   }
-  await expect(action).toBeFocused(timeout)
-  await expect(icon).toBeVisible(timeout)
-  await page.mouse.move(0, 0)
-  await observeReturn(ctx, about.getByRole('button', { name: aboutBack }), 'about-return-input')
+  expect([wide.frame.width, narrow.frame.width, restored.frame.width].map(Math.round)).toEqual([
+    1440, 640, 1440,
+  ])
+  for (const position of [wide, narrow, restored]) {
+    expect(position).toMatchObject({
+      viewport: wide.viewport,
+      focused: true,
+      sameCourse: true,
+      anchorVisible: true,
+      descriptionSelected: 'Описание',
+    })
+    expect(position.frame.scroll).toBeGreaterThan(0)
+  }
+  expect([wide.railIcon, narrow.railIcon, restored.railIcon]).toEqual([true, false, true])
+  // The narrow nav and summary move into the prose stack; its readable anchor must not disappear.
+  expect(wide.frame.rail.x).toBeLessThan(wide.frame.header.x)
+  expect(narrow.frame.rail.x).toBe(narrow.frame.header.x)
+  expect(narrow.frame.header.y).toBeLessThan(narrow.frame.rail.y)
+  expect(narrow.anchor.contentY).toBeGreaterThan(wide.anchor.contentY)
+  expect(Math.abs(restored.frame.scroll - wide.frame.scroll)).toBeLessThanOrEqual(1)
+  expect(Math.abs(restored.anchor.y - wide.anchor.y)).toBeLessThanOrEqual(1)
+  await observeReturn(
+    ctx,
+    about.getByRole('button', { name: aboutBack }),
+    [
+      about.locator('.dsh-learn-about-identity'),
+      action,
+      about.locator('[data-dsh-learn-about-summary]'),
+    ],
+    'about-return-input',
+  )
   await expect(opener).toBeFocused(timeout)
+  await expect(opener).toBeInViewport(timeout)
   expect(await opener.evaluate((node) => node.matches(':focus-visible'))).toBe(false)
   const returned = await transitionFrame(panel, info, 'about-rail-returned', false)
   expect(returned).toMatchObject({
@@ -655,7 +770,16 @@ async function observeProgramReturn(
   expect(pending.edges).toEqual(about.edges)
   expect(ready).toEqual(pending)
   await program.getByRole('heading', { level: 2 }).focus(timeout)
-  await observeReturn(ctx, program.getByRole('button', { name: learning }), 'program-return-input')
+  await observeReturn(
+    ctx,
+    program.getByRole('button', { name: learning }),
+    [
+      program.locator('.dsh-learn-program-book'),
+      program.locator('.dsh-learn-program-course-title'),
+      program.locator('.dsh-learn-program-summary .dsh-learn-program-metrics'),
+    ],
+    'program-return-input',
+  )
   const heading = ctx.panel.getByRole('heading', { name: learning })
   await expect(heading).toBeFocused(timeout)
   expect(await heading.evaluate((node) => node.matches(':focus-visible'))).toBe(false)
@@ -669,6 +793,7 @@ async function observeProgramReturn(
  * @param family - The state being captured.
  * @param cells - Selected boards for this family.
  * @param course - The existing opener for this exact course.
+ * @param failures - Geometry failures reported once after all independent capture families.
  * @returns Observations at the existing route and read boundaries.
  */
 function railJourney(
@@ -676,6 +801,7 @@ function railJourney(
   family: Family,
   cells: readonly DesignCell[],
   course: Locator,
+  failures: string[],
 ) {
   const wide = ctx.fullHeight && cells.some(({ width }) => width === 1440)
   const inspectBack = wide && family.state === 'about-ready'
@@ -683,28 +809,36 @@ function railJourney(
   let origin: Awaited<ReturnType<typeof transitionFrame>> | undefined
   let about: Awaited<ReturnType<typeof railFrame>> | undefined
   let pending: Awaited<ReturnType<typeof railFrame>> | undefined
+  // These observations must not gate a neutral board or the owned read's release/unroute.
+  const at = (stage: string, observe: () => Promise<void>) => async () => {
+    try {
+      await observe()
+    } catch (error) {
+      failures.push(`${family.state}: ${stage}: ${String(error)}`)
+    }
+  }
   return {
-    async beforeOpen() {
+    beforeOpen: at('library origin', async () => {
       if (inspectBack || inspectProgram) await sizeWideRailPane(ctx)
       if (!inspectBack) return
       await course.scrollIntoViewIfNeeded(timeout)
       origin = await transitionFrame(ctx.panel, ctx.info, 'about-rail-origin', false)
-    },
-    async inAbout() {
+    }),
+    inAbout: at('About before Program', async () => {
       if (inspectProgram) about = await railFrame(ctx, 'about-rail-before-program')
-    },
-    async afterCapture() {
-      if (!inspectProgram) return
+    }),
+    afterCapture: at('held Program', async () => {
+      if (!about) return
       await sizeWideRailPane(ctx)
       pending = await railFrame(ctx, 'program-rail-pending')
-    },
-    async settled() {
+    }),
+    settled: at('settled rail, resize and Return', async () => {
       if (origin) {
         await sizeWideRailPane(ctx)
         await observeAboutBack(ctx, course, origin)
       }
       if (about && pending) await observeProgramReturn(ctx, about, pending)
-    },
+    }),
   }
 }
 
@@ -833,14 +967,20 @@ async function observeRequestedFollowup(
  * @param ctx - Shared visual evidence operations for the disposable page.
  * @param family - Exact board identities and the corresponding regional read.
  * @param cells - This family's requested pictures.
+ * @param railFailures - Separate rail observations, never blocked board rows.
  */
-async function captureFamily(ctx: DesignContext, family: Family, cells: readonly DesignCell[]) {
+async function captureFamily(
+  ctx: DesignContext,
+  family: Family,
+  cells: readonly DesignCell[],
+  railFailures: string[],
+) {
   const { page, panel } = ctx
   let read: Awaited<ReturnType<typeof armRussianDesignRead>> | undefined
   let aboutNarrowErrorAttempted = false
   let observed = false
   const course = panel.getByRole('button', { name: pythonTitle, exact: true })
-  const geometry = railJourney(ctx, family, cells, course)
+  const geometry = railJourney(ctx, family, cells, course, railFailures)
   let stage = 'Open the first native All Courses page from My Learning'
   try {
     await showLearning(panel)
@@ -870,14 +1010,13 @@ async function captureFamily(ctx: DesignContext, family: Family, cells: readonly
     for (const cell of cells) ctx.block(cell, `${stage}: could not establish the requested state`)
   } finally {
     try {
-      // Geometry failures must fail the phase, not be absorbed as already captured board rows.
       if (observed) await geometry.afterCapture()
     } finally {
       read?.release()
       await read?.close()
     }
   }
-  await geometry.settled()
+  if (observed) await geometry.settled()
   await observeRequestedFollowup(ctx, family, aboutNarrowErrorAttempted)
 }
 
@@ -902,8 +1041,18 @@ export async function captureAboutProgramDesign(ctx: DesignContext) {
         ctx.block(cell, 'Expected one native Python course with the exact fixture identity')
     return
   }
-  for (const { family, cells } of batches) {
-    if (cells.length > 0) await captureFamily(ctx, family, cells)
+  const railFailures: string[] = []
+  try {
+    for (const { family, cells } of batches) {
+      if (cells.length > 0) await captureFamily(ctx, family, cells, railFailures)
+    }
+    await showLearning(ctx.panel)
+  } finally {
+    if (railFailures.length > 0)
+      await ctx.info.attach('g2-rail-geometry-failures', {
+        body: JSON.stringify(railFailures),
+        contentType: 'application/json',
+      })
   }
-  await showLearning(ctx.panel)
+  expect(railFailures, 'G2 rail geometry and return observations').toEqual([])
 }

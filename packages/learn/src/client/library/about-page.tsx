@@ -151,20 +151,20 @@ export function AboutPage({
         >
           {t('libraryAboutBack')}
         </Button>
-        {/* Content navigates out of this page, not to another local tabpanel. */}
-        <nav className="dsh-learn-about-nav" aria-label={t('libraryAbout')}>
-          <span aria-current="page">{t('libraryAboutDescription')}</span>
-          {onProgram && (
-            <Button type="button" variant="ghost" onClick={onProgram}>
-              {t('libraryAboutContent')}
-            </Button>
-          )}
-        </nav>
       </div>
       <header className="dsh-learn-about-header">
         <h2>{header.title}</h2>
         {header.shortDescription !== null && <p>{header.shortDescription}</p>}
       </header>
+      {/* Content navigates out of this page, not to another local tabpanel. */}
+      <nav className="dsh-learn-about-nav" aria-label={t('libraryAbout')}>
+        <span aria-current="page">{t('libraryAboutDescription')}</span>
+        {onProgram && (
+          <Button type="button" variant="ghost" onClick={onProgram}>
+            {t('libraryAboutContent')}
+          </Button>
+        )}
+      </nav>
       <div className="dsh-learn-about-summary-slot">
         {summary && <AboutSummary item={summary} t={t} onProgram={onProgram} />}
       </div>
