@@ -276,3 +276,27 @@ The [addressed index and capture paths](../screens.md#L5-L12) identify 66 produc
   `.local/task-runs/dsh-learn-roadmap-84/product-43186/`; local frames remain in the owned stand evidence directory. Next: Dot coordinates
   the remaining image-specific binding without weakening course/file ownership and the outstanding installed witnesses; do not reuse the
   retained home, repeat the completed captures, or open a PR on this partial result.
+- 2026-12-29 — Dot authorized the image-origin continuation. At `9187f638`, both [existing image guards](../../../tests/e2e/russian-design-reading.ts#L171-L214)
+  use the validated batch selector, as does the [existing unary reader](../../../tests/e2e/russian-reading-route.ts#L51-L58). Course prefix,
+  file UUID, exact request identity and unmodified program assertions remain in place. The remaining literal `43182` browser checks belong
+  to the separate Product 2 scenarios, not to this batch. [Focused regression](../../../tests/stand/browser-safety.test.ts#L97-L125): RED
+  1 failed, returning the previous port; GREEN 4 passed, 20 filtered out. Initial format failed; its correction, scoped lint and TypeScript
+  passed. Correction-only Standards and Spec reviews raised no findings. No product or dependency change.
+- 2026-12-29 — A native read-only observation of the original retained home found zero exact matches but incomplete process visibility.
+  Left it intact and started a clean detached DSL-84 worktree on the same exclusive `43186`, using the standard no-model fixture.
+  Candidate `9187f6388cef072b49b5ee119fe58b2de595b95b`: frozen install and start exit 0, HTTP 401 before sign-in, same
+  `dsh-learn-01499ece4466.tgz` SHA-256 `01499ece4466f586f3ab38ba59d205d24844a37e2a3cca10a1d178c3cbfc9d39`, 22/22 files matched.
+  Once in the existing batch, selected the five previously blocked IDs and excluded the prior 17. Exit 0: outline/material passed, five
+  unselected phases skipped. Captured all five (four native, one controlled refusal), no repeat of the 17 or the 300 px My Learning pager.
+  The selected phase did not repeat the ready-material image Retry path; the corrected address has focused off-line evidence.
+  Split receipts and exact five paths/widths/hashes: `.local/task-runs/dsh-learn-roadmap-84/product-image-43186/`.
+- 2026-12-29 — The new owned launcher's native stop exited 1, same home-ownership refusal; native status reported cleanup unverified,
+  and `43186` was independently free. Both homes and evidence remain preserved. No reset, force, other port, design export or PR.
+- 2026-12-29 — A fresh design reviewer compared the five new exact neutral pairs and nine 640 Base Light input frames only. No material
+  DSL-84 control regression: the outline preserves 2.1 at 300/480/640 and 2.2 at 480, with readable module wrapping and selected markers.
+  The controlled 1440 outline-only refusal leaves material and Next available; native Retry acknowledged one outline read, no step read,
+  and restored selection. Module/lesson/current-lesson hover, press and keyboard focus were distinct, with stable measured row geometry
+  and passing scoped contrast (text ≥4.5:1, focus/triangle ≥3:1); pointer fold and keyboard Space reopen preserved selection.
+  Total exact addressed pairs: 22/22 across two attempts, linked by the two capture inventories; no full design gate. Native source-dialog
+  focus return, rapid competing actions/resize during loading, reduced motion, and the complete theme/accessibility matrix remain unrun
+  by the scoped existing batch. Next: Dot targets only those remaining interactive witnesses, not another round of board captures.
