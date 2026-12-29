@@ -326,3 +326,9 @@ Plugin installation and lifecycle management for material tools are out of scope
 - 2026-12-29 — Resumed at 16:16 UTC. The owner superseded both questions; the agreed boundary
   and the scope of the next specification are recorded above. Complex route confirmed:
   `openai-codex/gpt-6.2-sol` / `xhigh`; no new delegation. Preparation documentation only.
+- 2026-12-29 — [Specification](../../dsh-learn-roadmap-47/spec.md) maps PRD §11 scenarios and
+  records no applicable screen groups. It uses the existing native tool, temporary store,
+  controlled result and disposable stand seams. Integrated DSL-80 from `origin/main`
+  `2c30c40121aba3d483f36b43e3cb2fb568db666f` in `1c2c440071809f39c5854237ced803c071201104`,
+  with no conflicts or local code changes. Complex `openai-codex/gpt-6.2-sol` / `xhigh` confirmed;
+  no subagents. Dot reads the exact spec before tickets. No implementation or stand run.
