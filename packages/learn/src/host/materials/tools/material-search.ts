@@ -1,3 +1,5 @@
+import assert from 'node:assert/strict'
+
 import { boundedToolPage, CourseToolError, MATERIAL_TEXT } from '../../library/index.ts'
 import {
   materialSearchInput,
@@ -116,7 +118,8 @@ function frameSearch(page: Page, limit: number) {
     considered < ranked.length,
   )
   const result = frame(hits, gapCount, sourceCount, next)
-  if (!result) throw new CourseToolError({ kind: 'TOOL_OUTCOME_UNKNOWN' })
+  // The chosen page fit with the longest hint; its exact counts and address cannot be longer.
+  assert(result, 'Measured search page exceeds its reserved frame')
   return result
 }
 

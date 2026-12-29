@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { writeFile } from 'node:fs/promises'
+import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Readable } from 'node:stream'
 
@@ -12,11 +13,18 @@ import { materialsContract } from '../../packages/learn/src/host/materials/stora
 import { readMaterialSearch } from '../../packages/learn/src/host/materials/tools/material-search.ts'
 import { CourseWriteQueue } from '../../packages/learn/src/host/storage/course-write-queue.ts'
 import { createGenerationFence } from '../../packages/learn/src/host/storage/generation-fence.ts'
+import { nativeDomain } from '../../packages/learn/src/host/storage/native-domain.ts'
 import { captureDirectory } from '../../packages/learn/src/host/storage/owned-directory-chain.ts'
 import { createRecordWriter } from '../../packages/learn/src/host/storage/record-writer.ts'
 import { stageCourseFile } from '../../packages/learn/src/host/storage/stage-course-file.ts'
-import { courseId, publication, stepId } from '../fixtures/storage/course-crash-profile.ts'
+import {
+  courseId,
+  initializeProfile,
+  publication,
+  stepId,
+} from '../fixtures/storage/course-crash-profile.ts'
 import { call, mounted, type OpenStore, rendered, valueOf } from './fixtures/material-chat.ts'
+import { withNativeStore } from './fixtures/native-store.ts'
 
 const at = '2026-01-02T03:04:05.000Z'
 const id = (number: number) => `00000000-0000-4000-8000-${String(number).padStart(12, '0')}`
@@ -41,6 +49,18 @@ const speechGap = {
   reason: 'speech-not-analysed',
   processingKind: 'speech',
   remedy: 'Supply captions.',
+}
+
+/** @param run Search repository and handler exercise without an unused mounted Host. */
+async function withSearchStore(run: (store: OpenStore, home: string) => Promise<void>) {
+  const home = await realpath(await mkdtemp(join(tmpdir(), 'learn-search-snapshot-')))
+  try {
+    await initializeProfile(home)
+    const path = join(home, 'profiles', 'test-profile', 'dsh-learn', 'courses.sqlite')
+    await withNativeStore(path, async (facility) => run(await facility.open(nativeDomain), home))
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
 }
 
 /**
@@ -76,7 +96,29 @@ function seeds(store: OpenStore, home: string, owner = courseId) {
     staged.retire()
     return staged.file
   }
+  async function saveVersion(materialId: string, version: number, storedState: string) {
+    const address = { courseId: owner, ...pin(materialId, version) }
+    await store.table('material_versions').put(
+      `${owner}/${materialId}/${String(version)}`,
+      envelope(
+        {
+          ...address,
+          origin: { address: '', readAt: at },
+          checksum: null,
+          copyState: 'none',
+          copyFileIds: [],
+          noCopyReason: 'Fixture',
+          volume: null,
+          storedState,
+          erasedResultNumber: null,
+          createdAt: at,
+        },
+        owner,
+      ),
+    )
+  }
   return {
+    version: saveVersion,
     /**
      * @param materialId The deciding row's material identity within this course.
      * @param data Authority fields that differ from the default candidate fixture.
@@ -141,24 +183,7 @@ function seeds(store: OpenStore, home: string, owner = courseId) {
     ) {
       const versionKey = `${owner}/${materialId}/${String(version)}`
       const address = { courseId: owner, ...pin(materialId, version) }
-      await store.table('material_versions').put(
-        versionKey,
-        envelope(
-          {
-            ...address,
-            origin: { address: '', readAt: at },
-            checksum: null,
-            copyState: 'none',
-            copyFileIds: [],
-            noCopyReason: 'Fixture',
-            volume: null,
-            storedState: 'received',
-            erasedResultNumber: null,
-            createdAt: at,
-          },
-          owner,
-        ),
-      )
+      await saveVersion(materialId, version, 'received')
       const file = await saveContent(fragments, frames)
       await store.table('processing_results').put(
         `${versionKey}/${String(number)}`,
@@ -459,6 +484,7 @@ test('accepts Unicode query boundaries and refuses noncontractual fields and lim
       [{ query: undefined }, 'request.query', 'required'],
       [{ query: '\u0085\u3000\uFEFF' }, 'request.query', 'empty'],
       [{ query: '𐐀'.repeat(201) }, 'request.query', 'too-long'],
+      [{ query: `${'𐐀'.repeat(199)}ab` }, 'request.query', 'too-long'],
       [{ limit: 0 }, 'request.limit', 'too-small'],
       [{ limit: 51 }, 'request.limit', 'too-large'],
       [{ limit: 1.5 }, 'request.limit', 'format'],
@@ -476,6 +502,11 @@ test('accepts Unicode query boundaries and refuses noncontractual fields and lim
       expect(rendered(invalid)).toContain(`"path":"${path}","reason":"${reason}"`)
       expect(rendered(invalid)).not.toContain('private value')
     }
+    expect(valueOf(await search({ query: '…?!' })).answer).toMatchObject({
+      fragments: [],
+      searchMode: 'words',
+      nextOffset: null,
+    })
   })
 })
 
@@ -543,14 +574,16 @@ test('skips an oversized best hit and returns the next whole hit at limit one', 
         addedBy: 'agent',
         purpose: 'basis',
       })
-    const large = valueOf(await add(`needle strong ${'whole '.repeat(6_900)}`)).answer
+    const large = valueOf(await add(`needle strong rare ${'whole '.repeat(6_900)}`)).answer
     assert(large && typeof large === 'object' && 'materialId' in large)
     assert(typeof large.materialId === 'string')
-    const whole = 'needle in one small paragraph'
+    const whole = 'needle strong in one small paragraph'
     valueOf(await add(whole))
+    // A lower-ranked third hit distinguishes the requested limit from a nonfitting match.
+    valueOf(await add('strong in another small paragraph'))
     const found = await call(ctx, agent, 'learn_material_read', {
       ...query,
-      query: 'needle strong',
+      query: 'needle strong rare',
       limit: 1,
     })
     expect(valueOf(found)).toMatchObject({
@@ -559,10 +592,68 @@ test('skips an oversized best hit and returns the next whole hit at limit one', 
     })
     const text = rendered(found)
     expect(text).toContain('some whole hits did not fit')
+    expect(text).toContain('more matches are beyond the requested limit')
     expect(text).toContain(
       `learn_material_read:text for materialId ${large.materialId}, materialVersion 1, offset 0 and check resultNumber 1`,
     )
     expect(text.length).toBeLessThanOrEqual(40_000)
+  })
+})
+
+// Failure changes search eligibility, never reviving old or unapproved text under a different pin.
+test('omits unprocessed, unselected, declined and erased versions without falling back', async () => {
+  await mounted(async (ctx, agent, _sibling, home, store) => {
+    valueOf(await call(ctx, agent, 'learn_course_read', { view: 'course', courseId }))
+    const seed = seeds(store, home)
+    await seed.material(id(1), { firstReadVersion: null })
+    await seed.version(id(1), 1, 'received')
+    await seed.material(id(2), { firstReadVersion: null })
+    await seed.result(id(2), [fragment('needle not accepted')], { gaps: [speechGap] })
+    await seed.material(id(3), { firstReadVersion: null })
+    await seed.result(id(3), [], { gaps: [speechGap] })
+    await seed.version(id(3), 1, 'declined')
+    await seed.material(id(4), { firstReadVersion: 2 })
+    await seed.result(id(4), [fragment('needle obsolete')])
+    await seed.version(id(4), 2, 'erased')
+
+    const search = (filters = {}) =>
+      call(ctx, agent, 'learn_material_read', { ...query, ...filters })
+    expect(valueOf(await search()).answer).toMatchObject({
+      fragments: [],
+      gaps: [],
+      knowledgeBase: { sources: [] },
+    })
+    expect(await search({ materialId: id(4) })).toMatchObject({
+      isError: true,
+      error: { info: { code: 'dsh-learn/entity-not-found' } },
+    })
+  })
+})
+
+// An indivisible oversized metadata entry cannot starve the leading result or hide its omission.
+test('keeps whole hits and counts omitted sources as well as an oversized gap', async () => {
+  await mounted(async (ctx, agent, _sibling, home, store) => {
+    valueOf(await call(ctx, agent, 'learn_course_read', { view: 'course', courseId }))
+    const seed = seeds(store, home)
+    const oversized = 'large field '.repeat(3_500)
+    await seed.material(id(1))
+    await seed.result(id(1), [fragment('needle visible')], {
+      gaps: [{ ...speechGap, remedy: oversized }],
+    })
+    await seed.material(id(2), { title: oversized })
+    await seed.result(id(2), [fragment('a read source without a match')])
+    const found = await call(ctx, agent, 'learn_material_read', query)
+    expect(valueOf(found)).toMatchObject({
+      nextCursor: null,
+      answer: {
+        fragments: [{ text: 'needle visible' }],
+        gaps: [],
+        nextOffset: null,
+        knowledgeBase: { sources: [{ version: pin(id(1)), fragmentCount: 1 }] },
+      },
+    })
+    expect(rendered(found).split('\n')[0]).toContain('1 gaps and 1 sources omitted')
+    expect(rendered(found)).not.toContain('large field')
   })
 })
 
@@ -581,22 +672,155 @@ async function seedPendingDeletion(store: OpenStore) {
   )
 }
 
-// Hold the file-read seam to exercise authority and cancellation after the last asynchronous read.
-test.each([
+// Failure changes initial admission, not file verification or native queue behavior.
+test('refuses missing, deleting or retired course scopes before reading saved content', async () => {
+  await withSearchStore(async (store) => {
+    const queue = new CourseWriteQueue()
+    const deletion = bindCourseDeletionStatus(
+      bindCourseDeletionCleanup(
+        store,
+        queue,
+        () => [],
+        () => true,
+      ),
+    )
+    const readFile = vi.fn(() => Promise.resolve({ kind: 'missing' } as const))
+    const read = bindMaterialSearchSnapshot(store, queue, readFile, () => {}, deletion.readPending)
+    const signal = new AbortController().signal
+    expect(await read({ courseId: id(1) }, signal)).toEqual({
+      kind: 'course-not-found',
+      courseId: id(1),
+    })
+    await seedPendingDeletion(store)
+    expect(await read({ courseId }, signal)).toEqual({
+      kind: 'course-deleting',
+      courseId,
+      lastFailure: null,
+    })
+    await queue.dispose()
+    expect(await read({ courseId: stepId }, signal)).toEqual({
+      kind: 'storage-unavailable',
+      reason: 'read-failed',
+    })
+    expect(readFile).not.toHaveBeenCalled()
+  })
+})
+
+/**
+ * Record a choice with its independently acknowledged receipt, without replacing the search pin.
+ * @param store The temporary native opening where the pinned gap remains readable.
+ * @param materialId The exact material with the fixture's unread speech gap.
+ */
+async function seedGapChoice(store: OpenStore, materialId: string) {
+  const confirmationId = id(20)
+  const gapDecisionId = id(21)
+  const choice = 'continue'
+  const gaps = [{ ...pin(materialId), resultNumber: 1, gapId: 'unread-speech' }]
+  await store.table('confirmations').put(
+    confirmationId,
+    envelope({
+      confirmationId,
+      courseId,
+      subject: { kind: 'gap-decision', courseId, gaps },
+      shown: 'Continue without the unread speech?',
+      answers: [{ kind: 'gap-choice', choice }],
+      sessionId: 'fixture-search-chat',
+      callId: 'fixture-gap-choice',
+      answeredAt: at,
+    }),
+  )
+  await store.table('gap_decisions').put(
+    gapDecisionId,
+    envelope({
+      gapDecisionId,
+      courseId,
+      gaps,
+      choice,
+      confirmationId,
+      decidedAt: at,
+    }),
+  )
+}
+
+const lateChanges = [
   'abort',
   'pending deletion',
   'uncertain deletion',
   'exclusion',
   'new version',
   'new result',
+  'confirmed gap choice',
+  'lost file placement',
+  'missing pinned result',
   'unsettled transcript',
   'storage failure',
-] as const)('releases no search snapshot after late %s', async (change) => {
-  await mounted(async (_ctx, _agent, _sibling, home, store) => {
+] as const
+
+/**
+ * @param change Controlled store change after the search has admitted its original basis.
+ * @param fixture The temporary opening and the original source address.
+ * @param fixture.seed Independent material records and content writer.
+ * @param fixture.store The same native store opening search reads.
+ * @param fixture.fileId The exact saved file whose placement the search pins.
+ * @param fixture.materialId The exact material initially admitted to search.
+ * @param fixture.deletion The real opening's pending-deletion and uncertainty owner.
+ */
+async function changeSearchAuthority(
+  change: (typeof lateChanges)[number],
+  {
+    seed,
+    store,
+    fileId,
+    materialId,
+    deletion,
+  }: {
+    seed: ReturnType<typeof seeds>
+    store: OpenStore
+    fileId: string
+    materialId: string
+    deletion: ReturnType<typeof bindCourseDeletionStatus>
+  },
+) {
+  switch (change) {
+    case 'pending deletion':
+      await seedPendingDeletion(store)
+      break
+    case 'uncertain deletion':
+      deletion.noteUnknownDecision(courseId)
+      expect(store.table('courses').get(courseId)).toMatchObject({ data: { state: 'draft' } })
+      break
+    case 'exclusion':
+      await seed.material(materialId, { storedState: 'excluded' })
+      break
+    case 'new version':
+      await seed.result(materialId, [fragment('needle accepted')], { version: 2 })
+      await seed.material(materialId, { firstReadVersion: 2 })
+      break
+    case 'new result':
+      await seed.result(materialId, [fragment('needle replacement')], { number: 2 })
+      break
+    case 'confirmed gap choice':
+      await seedGapChoice(store, materialId)
+      break
+    case 'lost file placement':
+      await store.table('course_files').delete(`${courseId}/${fileId}`)
+      break
+    case 'missing pinned result':
+      await store.table('processing_results').delete(`${courseId}/${materialId}/1/1`)
+      break
+  }
+}
+
+// Hold the file-read seam to exercise authority and cancellation after the last asynchronous read.
+test.each(lateChanges)('releases no search snapshot after late %s', async (change) => {
+  await withSearchStore(async (store, home) => {
     const seed = seeds(store, home)
     const materialId = id(1)
     await seed.material(materialId)
-    await seed.result(materialId, [fragment('needle protected')])
+    const file = await seed.result(materialId, [fragment('needle protected')], {
+      gaps: [speechGap],
+    })
+    assert(file)
     const queue = new CourseWriteQueue()
     const deletion = bindCourseDeletionStatus(
       bindCourseDeletionCleanup(
@@ -617,6 +841,7 @@ test.each([
         entered.resolve(undefined)
         await release.promise
         if (change === 'storage failure') throw new Error('private file path')
+        if (change === 'missing pinned result') return { kind: 'missing' }
         return { kind: 'readable', value: [fragment('needle protected')], frameIds: [] }
       },
       () => {
@@ -635,18 +860,13 @@ test.each([
     try {
       await entered.promise
       if (change === 'abort') abort.abort(reason)
-      if (change === 'pending deletion') await seedPendingDeletion(store)
-      if (change === 'uncertain deletion') {
-        deletion.noteUnknownDecision(courseId)
-        expect(store.table('courses').get(courseId)).toMatchObject({ data: { state: 'draft' } })
-      }
-      if (change === 'exclusion') await seed.material(materialId, { storedState: 'excluded' })
-      if (change === 'new version') {
-        await seed.result(materialId, [fragment('needle accepted')], { version: 2 })
-        await seed.material(materialId, { firstReadVersion: 2 })
-      }
-      if (change === 'new result')
-        await seed.result(materialId, [fragment('needle replacement')], { number: 2 })
+      await changeSearchAuthority(change, {
+        seed,
+        store,
+        fileId: file.fileId,
+        materialId,
+        deletion,
+      })
       released = true
       release.resolve(undefined)
       if (change === 'abort') expect(await outcome).toBe(reason)
@@ -654,6 +874,11 @@ test.each([
         expect(await outcome).toMatchObject({
           code: 'dsh-learn/course-deleting',
           details: { courseId, lastFailure: null },
+        })
+      else if (change === 'missing pinned result')
+        expect(await outcome).toMatchObject({
+          code: 'dsh-learn/content-unavailable',
+          details: { entity: 'material-version', id: `${materialId}/1`, reason: 'missing' },
         })
       else
         expect(await outcome).toMatchObject({
@@ -669,7 +894,7 @@ test.each([
 
 // Failure changes search's release guard, not the queue order or record acknowledgement adapter.
 test('withholds old hits when a queued exclusion publishes before acknowledgement', async () => {
-  await mounted(async (_ctx, _agent, _sibling, home, store) => {
+  await withSearchStore(async (store, home) => {
     const seed = seeds(store, home)
     const materialId = id(1)
     await seed.material(materialId)
@@ -786,10 +1011,13 @@ test('returns typed content-unavailable for altered saved bytes and no partial h
       { isError: false },
     )
     const seed = seeds(store, home)
-    await seed.material(id(1))
-    await seed.result(id(1), [fragment('needle readable')])
+    const subtitle = { ...fragment('needle readable'), locator: time }
+    await seed.material(id(1), { transcriptOf: pin(id(2)) })
+    await seed.result(id(1), [subtitle])
     await seed.material(id(2))
-    const file = await seed.result(id(2), [fragment('needle checksum fixture')])
+    const file = await seed.result(id(2), [{ ...subtitle, processingKind: 'speech' }], {
+      transcriptFrom: pin(id(1)),
+    })
     assert(file)
     const location = join(
       home,
@@ -801,6 +1029,10 @@ test('returns typed content-unavailable for altered saved bytes and no partial h
       file.relativePath,
     )
     await writeFile(location, Buffer.alloc(file.byteSize, 65))
+    const addressed = await call(ctx, agent, 'learn_material_read', { ...query, materialId: id(1) })
+    expect(valueOf(addressed).answer).toMatchObject({
+      fragments: [{ version: pin(id(1)), text: 'needle readable', locator: time }],
+    })
     const failed = await call(ctx, agent, 'learn_material_read', query)
     expect(failed).toMatchObject({
       isError: true,
