@@ -9,6 +9,10 @@ ${panelPaletteStyles}
   --dsh-learn-course-icon-height: 48px;
   container-type: inline-size;
 }
+.dsh-learn-library:has(> .dsh-learn-layout) {
+  /* The list can outgrow the scroll pane; the wide rail uses the pane's block size. */
+  container-type: size;
+}
 .dsh-learn-layout, .dsh-learn-about, .dsh-learn-program {
   gap: var(--dsh-learn-frame-gap);
   padding: var(--dsh-learn-frame-inset);
@@ -118,7 +122,7 @@ ${panelPaletteStyles}
 }
 .dsh-learn-search .dsh-learn-search-submit {
   min-inline-size: min(100%, 100px);
-  box-shadow: inset 0 0 0 var(--dsh-hairline-width, 0.5px) var(--dsw-alias-border-l3);
+  box-shadow: inset 0 0 0 var(--dsh-hairline-width, 0.5px) var(--dsh-button-outline-color, var(--dsw-alias-border-l3));
 }
 .dsh-learn-library .dsh-learn-search-input input::placeholder {
   color: var(--dsw-alias-label-secondary);
@@ -168,25 +172,13 @@ ${panelPaletteStyles}
   .dsh-learn-view-content, .dsh-learn-about-header, .dsh-learn-program-main {
     padding-block-start: var(--dsh-learn-frame-block-inset);
   }
-  .dsh-learn-layout {
-    box-sizing: border-box;
-    min-block-size: 100%;
-  }
   .dsh-learn-view-nav {
     --dsh-learn-nav-icon-gap: 12px;
-    align-self: stretch;
-    position: relative;
-    isolation: isolate;
+    box-sizing: border-box;
+    block-size: 100cqb;
+    /* Include the frame's bottom inset without making a short list scroll. */
+    margin-block-end: calc(0px - var(--dsh-learn-frame-block-inset));
     padding: var(--dsh-learn-frame-inset);
-  }
-  .dsh-learn-view-nav::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    /* Color the frame's bottom inset without changing its size or the controls. */
-    inset-block-end: calc(0px - var(--dsh-learn-frame-block-inset));
-    z-index: -1;
-    pointer-events: none;
     background: var(--dsh-learn-rail);
   }
   .dsh-learn-nav-top, .dsh-learn-course-views { flex-direction: column; align-items: flex-start; }
