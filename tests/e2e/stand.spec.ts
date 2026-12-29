@@ -47,6 +47,7 @@ import { captureLibraryPendingDesign } from './russian-design-library-pending.ts
 import {
   captureReadingDesign,
   LEGACY_IMAGE_WITNESS,
+  NATIVE_MATERIAL_ONLY,
   POPULATED_OUTLINE_ONLY,
 } from './russian-design-reading.ts'
 import { captureReadyDesign } from './russian-design-ready.ts'
@@ -2403,7 +2404,10 @@ async function selectDesignWorkspace(page: Page, legacyWitness: boolean) {
 if (process.env.DSH_LEARN_STEP6_CONTINUE_READING === RUSSIAN_DESIGN_BATCH) {
   const readingWitness = process.env.DSH_LEARN_DESIGN_READING_WITNESS
   const legacyWitness = readingWitness === LEGACY_IMAGE_WITNESS
-  const readingOnly = legacyWitness || readingWitness === POPULATED_OUTLINE_ONLY
+  const readingOnly =
+    legacyWitness ||
+    readingWitness === POPULATED_OUTLINE_ONLY ||
+    readingWitness === NATIVE_MATERIAL_ONLY
   const phases = [
     { name: 'ready library', groups: ['LIB-LIST'], run: captureReadyDesign },
     { name: 'pending library', groups: ['LIB-LOAD'], run: captureLibraryPendingDesign },

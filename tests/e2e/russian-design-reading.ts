@@ -51,6 +51,7 @@ const imageOrigin = 'http://127.0.0.1:43182'
 const theoryLabel = /^(Теория · 0 баллов|Theory · 0 points)$/u
 export const LEGACY_IMAGE_WITNESS = 'legacy-image'
 export const POPULATED_OUTLINE_ONLY = 'populated-outline-only'
+export const NATIVE_MATERIAL_ONLY = 'native-material-only'
 const populatedOutlineWitness = 'populated-outline'
 const russianImage = {
   course: 'Python: от основ к практике',
@@ -978,7 +979,8 @@ async function witnessLocalCodeScroll(ctx: DesignContext) {
   await setOutline(ctx, 300, 'closed')
   const code = readingLocators(ctx.panel)
     .ready.locator('pre')
-    .filter({ hasText: 'def fetch(name):' })
+    .filter({ hasText: '# Simulate a blocking network call' })
+  await expect(code, 'Only the synchronous Python fixture fence').toHaveCount(1)
   await expect(code).toBeVisible()
   const geometry = await code.evaluate((pre) => {
     const pane = pre.closest('.dsh-learn-lesson-pane')
@@ -1780,7 +1782,8 @@ export async function captureReadingDesign(ctx: DesignContext) {
     await witnessLegacyImage(ctx)
     return
   }
-  const witnessOnly = witness === POPULATED_OUTLINE_ONLY
+  const nativeMaterialOnly = witness === NATIVE_MATERIAL_ONLY
+  const witnessOnly = nativeMaterialOnly || witness === POPULATED_OUTLINE_ONLY
   if (witnessOnly) {
     if (ctx.cells.length !== 0 || ctx.fullHeight)
       throw new Error('The board-free witness must run without a design board selection')
@@ -1789,8 +1792,11 @@ export async function captureReadingDesign(ctx: DesignContext) {
     if (witness !== populatedOutlineWitness) return
     if (!ctx.fullHeight) throw new Error('Reading witnesses require an explicitly selected A/B run')
   }
-  await witnessPopulatedOutline(ctx, witnessOnly)
-  await reopenNativePythonStep(ctx)
+  if (nativeMaterialOnly) await selectNativePythonStep(ctx.panel)
+  else {
+    await witnessPopulatedOutline(ctx, witnessOnly)
+    await reopenNativePythonStep(ctx)
+  }
   await witnessLocalCodeScroll(ctx)
   await witnessBaseReading(ctx)
 }
