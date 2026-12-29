@@ -6,7 +6,7 @@
 
 **Issue:** #26
 
-**Status:** claimed
+**Status:** resolved
 
 **Designs:** none: this Task has no panel screen.
 
@@ -55,10 +55,10 @@ Reuse the native bundled-skill provider already used by the Host. No new package
 
 ## Acceptance Criteria
 
-- [ ] The actual plugin-shipped Markdown course skill tells the session agent to work out what a new course needs, check permitted existing resources, and reuse suitable ones.
-- [ ] The skill tells the agent to provision only missing essentials, in dedicated directories, services or containers as needed, through available native tools and within existing user permissions and safety boundaries.
-- [ ] If prerequisites or permission are unavailable, the agent names the limit, makes no readiness claim, and continues the parts of the course it can complete.
-- [ ] The delivery contains no plugin provisioning logic, installer tools, lifecycle state, storage/generation changes, test harness, or new package dependencies.
+- [x] The actual plugin-shipped Markdown course skill tells the session agent to work out what a new course needs, check permitted existing resources, and reuse suitable ones.
+- [x] The skill tells the agent to provision only missing essentials, in dedicated directories, services or containers as needed, through available native tools and within existing user permissions and safety boundaries.
+- [x] If prerequisites or permission are unavailable, the agent names the limit, makes no readiness claim, and continues the parts of the course it can complete.
+- [x] The delivery contains no plugin provisioning logic, installer tools, lifecycle state, storage/generation changes, test harness, or new package dependencies.
 
 ## Testing
 
@@ -129,3 +129,17 @@ The [superseded Task record](https://github.com/swimmwatch/dsh-learn/blob/fbd856
   > Нет, плагин ничего не делает, устанавливает агент в сессии. Когда мы в сессии просим создать курс, у нас там проверяется, что нужно установить, установлен у нас или нет. Создаются нужные сервисы, контейнеры, устанавливаются нужные зависимости в нужных папках. И всё, плагин не должен этим вообще управлять. Мы никак в коде плагина это не фиксируем, это только правило в самом Markdown, то есть это в скиллах в плагинных должно быть
 
   The installer, its local continuation and implementation tickets 01–15 are superseded, not resolved in the new scope. Preserve the earlier evidence; it does not verify the new rule.
+
+## Outcome
+
+[PR #177](https://github.com/swimmwatch/dsh-learn/pull/177) delivers only the new skill rule and the minimal text loading and packing it needs. Review on both Standards and Spec closed all findings at `ee5cf5f`; integration at `6ef74dda` preserved the contracts and downstream Tasks from PR #178, changing only Task 46's summary in the shared roadmap.
+
+| Obligation and owner | Evidence |
+| --- | --- |
+| The course onboarding Markdown scopes inspections to actual needs, limits preparation and disclosure to authorized work, and requires readiness verification and a fallback. | Spec recheck passed. A comparison of the packaged text against the previous runtime text showed exactly one inserted section and 10,473 unchanged prior bytes, with the same skill name and description. |
+| The course onboarding text reader and package manifest deliver the Markdown to the existing native provider without changing activation. | `pnpm run build`, `pnpm pack`, and `node scripts/package-check.ts <archive>` passed at `ee5cf5f`. The extracted Host served the asset and accepted its rendered invocation at `6ef74dda` using that archive; the package inputs were unchanged. |
+| The native course creation path remains available after invocation; the plugin gains no setup tools or state. | Existing `course-onboarding-skill`, `course-tool-visibility`, `course-agent-host`, and `course-agent-create` tests passed in the full check. Standards recheck and the integrated diff confirmed the limited package changes. |
+
+The [locked aggregate](../../../docs/agents/task-runs.md#full-local-check) passed at `6ef74dda017b7c9f24e4286d7bd5a967294c681f` on `ba2c7ef3310c8e1a3b32dd398528bf01153e14fb`: 3,127 tests passed, 3 skipped; 146 offline stand helper tests passed. The first run was interrupted in typecheck. Receipts under `.local/task-runs/dsh-learn-roadmap-46/shipped-skill/` record the exact revisions, commands, outputs and exit statuses; hosted results for the resolved head go in the PR.
+
+The product evidence is offline: native loading and activation from an unpacked archive, plus the existing native create integration path. No live model, stand, profile installation or dependency provisioning was run. After an owner merge and deployment, the existing course-creation skill will guide the agent when a new course needs prerequisites; there is no new setup screen or command.
