@@ -177,3 +177,57 @@ invisible title is not a product instruction. Use the approved title/neutral bod
   is unchanged. No activation trigger: Host entry, manifest and plugin dependencies are unchanged.
   No stand start, model run, screenshot or export. Keep the three owned implementation worktrees
   with their focused receipts until verified merge/cleanup. Next: Dot directs Group 2 separately.
+
+## Group 2 receipt
+
+- 2026-12-29 UTC — Dot approved Group 2 only from the published G1 receipt
+  `576ac03f6a1b637b6e1da0d2e833004d747408f2`. [03](issues/03-read-confirmed-step.md) and
+  [04](issues/04-project-confirmed-progress.md) are resolved: **4/6** overall. Exact frontier
+  implementation commits: 03 `6999fa3336774f1a6dc4311507a2a9e16841bcfe`, 04
+  `4d79098249611335acfe0185a3e3ba4836403bf6`. Published review candidate
+  `1aa96f0312e7a9be54cc7f93c85967c86be7b9a7`. Fetched main approached from `ef766324` and
+  advanced to `50196545de7e403dd5360505c9137aab79cf42d7` (PR #187, documentation and future
+  reconciliation workflow; no changes to the in-scope read code, generation, fixtures, or
+  studied-read contracts). No sibling branch edits or shared diagnostic/material registrations
+  changed. Generation 11 and the DSL-89 calculator were retained. No write RPC or Client edit.
+- **Activation** (required by the read-only Host entry binding): on the review candidate,
+  single `pnpm run stand start --port 43180` exit 0. Packed and installed archive comparison,
+  native activation guard and HTTP readiness passed (401 on the unauthenticated loopback
+  request, as expected). Correction commits do not change the mounted entry or its inputs.
+  **Teardown not verified:** the documented `pnpm run stand stop` exited 1 after the launcher
+  stopped because home ownership could not be verified. Post-stop status exited 0 but reported
+  unverified cleanup; port 43180 had no listener. Keep this Task's stand state untouched; no
+  reset, re-run, credential read, model, UI browser or capture. Dot coordinates verification
+  of ownership before any reuse. Separate metadata-only receipts are under
+  `.local/task-runs/dsh-learn-roadmap-11/group-2/activation/` (`preflight.txt`, `start.txt`,
+  `stop.txt`). This is not a pass for teardown or the later T5 product check.
+- **Review**: once on both axes against `576ac03f`. Standards: one major (plural module
+  progress), two minors (optional projection port type and slot key), one possible duplicate
+  fact adapter. Spec: three majors (plural module progress, retained diagnostics, filter/page
+  locality). Corrections `c639206ea20c059dc3eb04fc3cdbd8d310f2e663`, same-reviewer targeted
+  rechecks passed. Standards records one nonblocking typing limitation: the metadata-only
+  snapshot seam does not require the callback at compile time, but both native bindings supply
+  it. The duplicate-code heuristic was withdrawn; distinct fact sources reuse one calculation.
+  No open critical or major. Launches: three implementers (two tickets and one corrections) and
+  one activation operator, all `openai-codex/gpt-6.2-sol` `high`; two reviewers on the same
+  provider/model `xhigh`, reused for rechecks. Coordinator ordinary `high`; no fallback.
+- **Aggregate**: first locked run on `c639206e` passed 3165 app tests (3 skipped) but exited 1 on
+  99.99% branch coverage, so offline stand tests did not start. The existing image-authority
+  witness was corrupting an older, no longer selected presentation. The fixture-only fix
+  restored the literal branch; the isolated case passed with three hits (partial coverage
+  command exit 1 on full floors). Same reviewers accepted the changed lines. No gate change.
+- **Passing checked candidate** `0cb13215cb2906cfbee5aac870ba6141f3c1a9d6`; observed main
+  `50196545de7e403dd5360505c9137aab79cf42d7`, Node 24.22.3, pnpm 11.9.0. Started 21:46:15 UTC,
+  ended 21:55:12 UTC, exit 0:
+
+  ```bash
+  VITEST_MAX_WORKERS=2 flock --exclusive --close "$HOME/.local/state/dsh-learn/check.lock" pnpm run check
+  ```
+
+  Type checks and type coverage, lint, formatting, build, 3165 Node/Client tests (3 skipped,
+  148 files), 100% branch coverage (10094/10094) and 146 offline stand tests (9 files) passed.
+  The failed and passing metadata/stdout/stderr/exit/LCOV receipts are separate under
+  `.local/task-runs/dsh-learn-roadmap-11/group-2/`. Passing stdout SHA-256:
+  `4ae67793433b00b444efd90417e01b66a1a8304b9c64701324d9f3e49ff75141`. This receipt changes
+  only Markdown records. Own ticket/correction worktrees retain focused evidence until verified
+  merge/cleanup. Group 3 was not started; Dot directs it separately.

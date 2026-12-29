@@ -423,3 +423,12 @@ Attempts belong to [Limit and count attempts](24-attempts-limits.md), passing to
   `130661f7d60e5fc71ac637350ef4f046ec2b8de6` passed, exit 0 (3158 application and 146 offline
   stand tests, 100% branch coverage). No disposable stand start or model call. Group 2 waits
   for a separate instruction.
+- 2026-12-29 UTC — [Group 2 receipt](../../dsh-learn-roadmap-11/map.md#group-2-receipt):
+  03 and 04 resolved, 4/6 overall. Current-step and confirmed program/library/agent projection
+  only, public declarations without a write route, generation 11 unchanged. Standards and
+  Spec closed all blocking findings. Host activation passed on `1aa96f0312e7a9be54cc7f93c85967c86be7b9a7`;
+  stop exited 1 with home ownership unverified and port 43180 free. Leave the disposable state
+  unchanged until ownership is verified before reuse. The corrected locked check on
+  `0cb13215cb2906cfbee5aac870ba6141f3c1a9d6` passed, exit 0 (3165 app tests, 3 skipped,
+  100% branches, 146 offline stand tests); the earlier coverage failure is retained.
+  No Group 3, model, UI or board action.

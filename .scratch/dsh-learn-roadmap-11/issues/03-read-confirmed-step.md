@@ -7,7 +7,7 @@ the clicked version. This is the authoritative read after an uncertain save.
 
 **Blocked by:** 01 (the ready classified mark reader, including unsettled-slot protection).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 ## Inputs and scope
 
@@ -109,3 +109,8 @@ typecheck, ESLint and focused failures were outside this hunk and are recorded s
   The partial coverage command still exited 1 because the full floors apply to its one case;
   branch readback exited 0. Logs and first group attempt are separate under
   `.local/task-runs/dsh-learn-roadmap-11/group-2/`. No change to source, gate or activation.
+
+- 2026-12-29 UTC — Coordinator resolved 03 after the same reviewers confirmed the canonical
+  diagnostic address and preserved image-authority witness. The current/historical read and
+  browser-safe declarations are integrated without exposing a write. The
+  [passing Group 2 check](../map.md#group-2-receipt) covers `0cb13215cb2906cfbee5aac870ba6141f3c1a9d6`.

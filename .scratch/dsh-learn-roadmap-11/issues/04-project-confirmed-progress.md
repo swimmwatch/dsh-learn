@@ -8,7 +8,7 @@ mark RPC or any Client changes.
 
 **Blocked by:** 01 (the classified confirmed study slot).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 ## Inputs and scope
 
@@ -148,3 +148,10 @@ Commands use `PATH=$HOME/.local/bin:$PATH`. `pnpm install --frozen-lockfile` exi
   → 0, 40/40 measured lines and 18/18 changed measured branches. CLI thresholds above isolate this
   audit; global configuration and its 100% branch floor were not changed or run. Context7 returned
   a quota error; options were verified via the locked Vitest CLI help.
+
+- 2026-12-29 UTC — Coordinator resolved 04. Standards and Spec rechecked the matching
+  module overview/detail, the retained metadata-only damaged mark and selected-page locality.
+  The optional metadata-only fixture port remains a documented typing limitation; both
+  native composition bindings supply it. The two fact adapters have different inputs and
+  share the existing calculator. The [passing Group 2 check](../map.md#group-2-receipt) and
+  disposable activation/stop receipts remain distinct.
