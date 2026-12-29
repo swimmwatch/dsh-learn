@@ -1,6 +1,6 @@
 # DSL-46 — Course dependencies are prepared by the session agent
 
-**Status:** blocked on an existing plugin-shipped Markdown skill; rule specified, not shipped.
+**Delivery:** the existing `dsh-learn-course-onboarding` skill reads its bundled Markdown body through the existing native provider.
 
 **Task:** [DSL-46](../dsh-learn-roadmap/issues/46-processing-environment.md). The [prior installer specification](https://github.com/swimmwatch/dsh-learn/blob/fbd8560bcce3d3606d624384a4e02f2f92060267/.scratch/dsh-learn-roadmap-46/spec.md) (D1–D6) and [tickets 01–15](map.md) are superseded. Their results are historical, not acceptance evidence for this rule.
 
@@ -10,9 +10,11 @@
 
 > Нет, плагин ничего не делает, устанавливает агент в сессии. Когда мы в сессии просим создать курс, у нас там проверяется, что нужно установить, установлен у нас или нет. Создаются нужные сервисы, контейнеры, устанавливаются нужные зависимости в нужных папках. И всё, плагин не должен этим вообще управлять. Мы никак в коде плагина это не фиксируем, это только правило в самом Markdown, то есть это в скиллах в плагинных должно быть
 
+2026-12-29 16:43 MSK — Shell helpers are optional and only needed if the task requires them. No JavaScript wrappers for OCR, embeddings or media processing. The existing skill may move from embedded text to shipped Markdown with the minimum code needed to read the asset. No helper is needed here.
+
 ## Rule for the course creation skill
 
-This copy belongs in the existing plugin-shipped Markdown skill for creating a course. It is not loaded from this specification.
+The [shipped skill text](../../packages/learn/src/host/authoring/agent/course-onboarding.md#prepare-only-the-dependencies-this-new-course-needs), not this specification, is what the agent loads.
 
 1. When the learner asks to create a course, determine which dependencies the requested work actually needs. In the current session, use permitted inspection to check available services, containers, dependencies and resources. Verify suitability and reuse what already works.
 2. Before making changes, obtain any required user consent and native approval. With the session's available native tools, install only missing essentials in dedicated directories and create only the services or containers needed there. Stay within authorized paths, resources and tool scope; do not modify unrelated installations or bypass restrictions. The plugin does not manage provisioning.
@@ -22,9 +24,11 @@ No profile-wide first-use offer, pinned-pair installer, tool registration, lifec
 
 ## Delivery boundary
 
-Merged `main` at `f780607470eee09be8a9b3cec28adc4ddb4202a6` registers onboarding from a [TypeScript string](../../packages/learn/src/host/authoring/agent/course-onboarding.ts) through the [native provider](../../packages/learn/src/host/library/agent/course-management.ts). The [package manifest](../../packages/learn/package.json) has no skill Markdown entry. The shipped package README is not read by that provider; the repository's developer skills are not in the plugin. Leave this rule unshipped rather than editing runtime code, changing packaging, or adding a loader in DSL-46. Existing runtime behavior is unchanged.
+The baseline embeds onboarding text in TypeScript. Move that text to Markdown and add only the new-course rule. The [package manifest](../../packages/learn/package.json) ships the asset and maps it for [reading the body](../../packages/learn/src/host/authoring/agent/course-onboarding.ts) in both the checkout and packed Host. Keep the [native provider](../../packages/learn/src/host/library/agent/course-management.ts), skill identity and activation unchanged. No new loader service, dependency or build mechanism.
 
-## Related text to align separately
+## Related documentation
+
+[Maintenance PR #178](https://github.com/swimmwatch/dsh-learn/pull/178) owns the shared map, material contracts and downstream Task alignment. DSL-46 keeps its skill and Task evidence separate.
 
 - [Course creation order](../../docs/contracts/creation-course.md) still specifies an installer offer in step 5. [Material operations](../../docs/contracts/creation-materials.md#изменения-среды-обработки), the [operation index](../../docs/contracts/operations.md), and the [material records](../../docs/contracts/entities/materials.md#среда-обработки-материалов) describe the old plugin-managed path. Do not implement that path for DSL-46.
 - The [MENV rules](../../docs/business-logic/materials.md#среда-обработки-материалов), [storage rules](../../docs/contracts/entities/persistence.md#материалы-пакеты-и-среда), and the [DSL-90 installation plan](../../docs/contracts/local-search-installation-plan.md#выбор-маршрута-пары) assume that path. The historical pins and compatibility gaps are not a runtime plan or evidence of readiness.

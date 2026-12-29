@@ -4,10 +4,10 @@
 
 The [owner's Markdown-only decision](spec.md#owner-decision) supersedes implementation tickets **01–15**. There is no active implementation frontier. Previously resolved 01–13 and partial local 14–15 are all `superseded`, not accepted work for the new scope. Do not resume their runtime implementation or checks.
 
-| Remaining work | Evidence or gate |
+| Delivery | Evidence or gate |
 | --- | --- |
-| Remove the abandoned implementation from the Task delta | The exact `main` comparison must have no runtime, build, storage or test changes. |
-| Put the [course dependency rule](spec.md#rule-for-the-course-creation-skill) in the already shipped Markdown skill | Blocked: `main` only embeds the onboarding skill in TypeScript. No loader, package change, or substitute skill is in scope. |
+| Remove the abandoned implementation from the Task delta | Against fresh `main`, the only Host change may read the packaged skill text; no installer, build, storage or test changes. |
+| Put the [course dependency rule](spec.md#rule-for-the-course-creation-skill) in the existing onboarding skill | Ship the Markdown body. Verify its prior text and the existing native activation from the packed plugin. |
 
 ## Historical implementation record
 

@@ -26,7 +26,7 @@ The agent in the current session, not the plugin, prepares dependencies needed f
 
 ## Scope
 
-One rule in the existing plugin-shipped Markdown course creation skill. See the [specification](../../dsh-learn-roadmap-46/spec.md#rule-for-the-course-creation-skill).
+One rule in the [existing course creation skill](../../../packages/learn/src/host/authoring/agent/course-onboarding.md#prepare-only-the-dependencies-this-new-course-needs). Move the original body to that Markdown asset and use the minimum text-reading and package metadata needed to ship it; do not change discovery or activation. See the [specification](../../dsh-learn-roadmap-46/spec.md#delivery-boundary).
 
 ## Business logic
 
@@ -51,7 +51,7 @@ The skill rule does not introduce an API. The roadmap entries below refer to the
 
 ## Dependencies
 
-Delivery is blocked: merged `main` has no externally editable Markdown course skill shipped and loaded by Learn. Its onboarding text is embedded in TypeScript. Do not change the TypeScript, introduce a loader, or treat a repository document as a shipped skill.
+Reuse the native bundled-skill provider already used by the Host. No new package dependency. [Maintenance PR #178](https://github.com/swimmwatch/dsh-learn/pull/178) owns shared documentation and downstream Task alignment.
 
 ## Acceptance Criteria
 
@@ -62,11 +62,11 @@ Delivery is blocked: merged `main` has no externally editable Markdown course sk
 
 ## Testing
 
-Check Markdown, links, roadmap consistency and the exact diff against fresh `main`. Verify that the rule actually ships and loads via the existing skill path before claiming delivery. No vendor installation, live product check or stand change for this documentation candidate.
+Compare the packed Markdown with the exact previous text plus the new rule. Check native skill loading and course-create activation without installing into a live profile. Run the existing package and workflow gates. No live vendor calls, installation or deployment.
 
 ## Out of Scope
 
-No plugin installer or lifecycle implementation, new skill-loading mechanism, real installation on the Worker, or changes to downstream Tasks or cards.
+No plugin installer or lifecycle implementation, JavaScript wrappers for OCR, embeddings or media, separate skill loader, real installation on the Worker, or changes to downstream Tasks or cards. No shell helper is needed to deliver this rule.
 
 ## Preparation
 
