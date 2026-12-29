@@ -4,7 +4,7 @@
 
 **Blocked by:** [01](01-approve-eight-pager-boards.md) resolved **and** explicit owner approval of all eight actual post-edit exports; [03](03-stabilize-pager-and-activity.md) resolved. The preceding 02 owns `views.tsx` first, and 03 owns the page/count layout in `view-styles.ts` first.
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 ## Inputs
 
