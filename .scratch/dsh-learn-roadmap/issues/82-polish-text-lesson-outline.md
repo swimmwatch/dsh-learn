@@ -315,3 +315,16 @@ frames cover the other reading states; the five component PNGs are retained. Thi
   mandatory as specified. Implementers: `openai-codex/gpt-6.2-sol` `high` ×2; reviewers: same provider
   and model `xhigh` ×2, reused for targeted rechecks; no researcher or simple-role child. Next: 04
   only when Dot directs group 3.
+
+- 2026-12-29 — [Group 3 resolved](../../dsh-learn-roadmap-82/issues/04-restore-ready-outline.md), **4/4**
+  implementation tickets. Group and final whole-Task Standards A–C/Spec rechecks found no open
+  critical/major implementation issue. The corrected locked `pnpm run check` on
+  `61a3eba7f6b767e13ed88034d93bdcefae94c270`, base `42d3c50653cdda8dabb4706650019987d09f81bd`,
+  exited 0: 2,592 Node/client passes, three skips, 141 offline stand passes. Split receipt:
+  `.local/task-runs/dsh-learn-roadmap-82/g3-aggregate-61a3eba/`. No stand or shared-owner operation.
+  Final installed reading and outline checks, painted filled progress, the combined T12 source/prose
+  witness and all 12 exact current outline structure/PNG comparisons remain mandatory. No PR or
+  hosted final gate run. `43182` reservation and the preserved home are unchanged. Implementers:
+  `openai-codex/gpt-6.2-sol` `high` ×3; reviewers: same provider/model `xhigh` ×4, reused for finding
+  rechecks; no researcher or simple-role child. Next: Dot directs the final product check after
+  confirming a safe owned stand route and the remaining evidence path.

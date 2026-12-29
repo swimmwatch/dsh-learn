@@ -7,7 +7,7 @@ focused controls, solid progress tracks and the same open step through local fai
 (shared reading-browser helper) and [03 — Restore the centered reading column](03-center-reading-column.md)
 (shared lesson stylesheet; 01 is transitive, including the mounted lesson-frame tests).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 ## Inputs
 
@@ -195,3 +195,10 @@ Collection is not execution; installed input and paint remain for the coordinato
   12 exact current outline structures/PNG pairs, four theme modes and geometry/input/axe, painted
   nonzero and the combined source/prose T12 case. Native zero and mounted filled evidence are not
   merged into a live claim. The scoped final receipt tree is `.local/task-runs/dsh-learn-roadmap-82/g3-focused/`.
+
+- 2026-12-29 — Group 3 resolved. The single corrected locked `pnpm run check` on
+  `61a3eba7f6b767e13ed88034d93bdcefae94c270`, base `42d3c50653cdda8dabb4706650019987d09f81bd`,
+  exited 0: 2,592 Node/client passes, three skipped; 141 offline stand passes. Exact command and
+  split receipt: `.local/task-runs/dsh-learn-roadmap-82/g3-aggregate-61a3eba/`. No stand operation
+  or current design recheck in this group. Closing the implementation ticket does not close
+  the installed-witness and current-design requirements above.
