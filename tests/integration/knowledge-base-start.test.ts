@@ -1,0 +1,795 @@
+import assert from 'node:assert/strict'
+import { join } from 'node:path'
+
+import { expect, test, vi } from 'vitest'
+
+import {
+  bindCourseDeletionInventory,
+  hasRowsOutsideDeletionInventory,
+} from '../../packages/learn/src/host/authoring/storage/course-deletion-inventory.ts'
+import {
+  bindKnowledgeBaseRecords,
+  parseKnowledgeBaseOperationRecord,
+  parseKnowledgeBasePartRecord,
+  parseKnowledgeBaseRecord,
+} from '../../packages/learn/src/host/materials/storage/knowledge-base-records.ts'
+import { createGenerationFence } from '../../packages/learn/src/host/storage/generation-fence.ts'
+import { generationHistory } from '../../packages/learn/src/host/storage/generation-history.ts'
+import { createRecordWriter } from '../../packages/learn/src/host/storage/record-writer.ts'
+import { courseId, stepId } from '../fixtures/storage/course-crash-profile.ts'
+import type { OpenStore } from './fixtures/material-chat.ts'
+import { type Agent, call, mounted, valueOf } from './fixtures/material-chat.ts'
+import type { Context } from './fixtures/native-store.ts'
+
+const preview = { view: 'knowledge-base', courseId }
+
+/**
+ * @param ctx The native fixture's context.
+ * @param agent The live originating chat.
+ * @param workspace Local fixture root.
+ * @param count Independently chosen number of separate read paragraphs.
+ * @returns A source pin and controls for independently scoped local observations.
+ */
+async function showBuild(ctx: Context, agent: Agent, workspace: string, count = 1) {
+  await call(ctx, agent, 'learn_course_read', { view: 'course', courseId })
+  const added = valueOf(
+    await call(ctx, agent, 'learn_material_write', {
+      kind: 'add',
+      courseId,
+      source: {
+        kind: 'chat-text',
+        // Equal occurrences remain individual stored fragments instead of grouping short prose.
+        text: Array.from({ length: count }, () => 'Readable paragraph.').join('\n\n'),
+      },
+      title: 'Source',
+      addedBy: 'agent',
+      purpose: 'basis',
+    }),
+  ).answer
+  assert(added && typeof added === 'object' && 'materialId' in added)
+  const version = { materialId: added.materialId, materialVersion: 1 }
+  let directory = workspace
+  ctx.provide('workingDirectory', { get: () => directory, host: () => undefined })
+  let opening: unknown
+  let receipt: object | undefined
+  let duringRead: (() => void) | undefined
+  ctx.provide('dshLearnLocalSearchObservation', {
+    read(scope: { opening: unknown }) {
+      opening ??= scope.opening
+      duringRead?.()
+      return receipt
+    },
+  })
+  await call(ctx, agent, 'learn_preview', preview)
+  assert(opening instanceof AbortSignal)
+  const qualified = (session = agent.session, modelVerified = true, storeVerified = true) => {
+    receipt = {
+      session,
+      workspace: directory,
+      opening,
+      observedAt: 399_000,
+      modelVerified,
+      storeVerified,
+      basis: {
+        courseId,
+        generation: 1,
+        model: {
+          processorId: 'qwen-embedding',
+          location: 'local',
+          modelName: 'Qwen3-Embedding-4B-Q4_K_M/1',
+        },
+        sources: [{ version, resultNumber: 1, fragmentCount: count }],
+      },
+    }
+  }
+  qualified()
+  return {
+    version,
+    qualified,
+    onObserve: (action?: () => void) => {
+      duringRead = action
+    },
+    move: (value: string) => {
+      directory = value
+    },
+    unobserve: () => {
+      receipt = undefined
+    },
+  }
+}
+
+async function buildRequest(ctx: Context, agent: Agent) {
+  const shown = valueOf(await call(ctx, agent, 'learn_preview', preview)).answer
+  assert(shown && typeof shown === 'object' && 'previewId' in shown)
+  return { kind: 'knowledge-base', courseId, previewId: shown.previewId }
+}
+
+/**
+ * Read the fixture's single occupied slot through its actual native table.
+ * @param store The temporary native store.
+ * @param table The exact fixture family expected to contain one occupied row.
+ * @returns Its untouched envelope and address for controlled storage cases.
+ */
+function onlyRow(store: OpenStore, table: 'operations' | 'knowledge_bases' | 'processing_parts') {
+  const [entry] = [...store.table(table).entries()]
+  assert(entry)
+  const [key, envelope] = entry
+  assert(envelope && typeof envelope === 'object' && 'data' in envelope)
+  return { key, envelope }
+}
+
+// The agreed native seam checks the closed start request and never treats unobserved tools as ready.
+test('refuses a preview with unmet local conditions without writing', async () => {
+  await mounted(async (ctx, agent, sibling) => {
+    await call(ctx, agent, 'learn_course_read', { view: 'course', courseId })
+    const shown = valueOf(await call(ctx, agent, 'learn_preview', preview)).answer
+    assert(shown && typeof shown === 'object' && 'previewId' in shown)
+    const request = { kind: 'knowledge-base', courseId, previewId: shown.previewId }
+    expect(
+      await call(ctx, agent, 'learn_work_start', { ...request, processorReady: true }),
+    ).toMatchObject({
+      error: { info: { code: 'dsh-learn/invalid-input' } },
+    })
+    expect(await call(ctx, sibling, 'learn_work_start', request)).toMatchObject({
+      error: { info: { code: 'UNKNOWN_TOOL' } },
+    })
+    const failed = await call(ctx, agent, 'learn_work_start', request)
+    expect(failed).toMatchObject({ error: { info: { code: 'dsh-learn/precondition-failed' } } })
+    expect(JSON.stringify(failed.content)).toContain('nothing-to-process')
+    expect(JSON.stringify(failed.content)).toContain('processor-not-ready')
+  })
+})
+
+// Failure changes durable admission, history replay or the acknowledged tool projection.
+test('admits one verified numbered build and replays its start without current observations', async () => {
+  using clock = vi.spyOn(performance, 'now')
+  clock.mockReturnValue(400_000)
+  await mounted(async (ctx, agent, sibling, home, store, _withdraw, reopen) => {
+    const { version, unobserve } = await showBuild(ctx, agent, home)
+    const request = await buildRequest(ctx, agent)
+    const [started, repeated] = await Promise.all([
+      call(ctx, agent, 'learn_work_start', request),
+      call(ctx, agent, 'learn_work_start', request),
+    ])
+    const first = valueOf(started).answer
+    assert(first && typeof first === 'object' && 'operation' in first)
+    expect(valueOf(repeated).answer).toEqual({ ...first, result: 'already-applied' })
+    expect(first).toMatchObject({
+      result: 'applied',
+      confirmationId: null,
+      changeNumber: null,
+      operation: {
+        kind: 'knowledge-base',
+        courseId,
+        state: 'running',
+        executor: 'this-conversation',
+        subject: { kind: 'knowledge-base', materials: [version] },
+        partCounts: { ready: 0, unfinished: 1, outcomeUnknown: 0, total: 1 },
+      },
+    })
+    const operation = first.operation
+    assert(operation && typeof operation === 'object' && 'operationId' in operation)
+    const { operationId } = operation
+    assert(typeof operationId === 'string')
+    expect(store.table('operations').get(operationId)).toMatchObject({
+      owner: courseId,
+      data: {
+        courseId,
+        operationId,
+        baseNumber: 1,
+        starts: [{ sessionId: agent.session.id, previewId: request.previewId, estimate: null }],
+      },
+    })
+    expect(store.table('knowledge_bases').get(`${courseId}/1`)).toMatchObject({
+      owner: courseId,
+      data: {
+        operationId,
+        baseNumber: 1,
+        completedAt: null,
+        sources: [{ version, resultNumber: 1, fragmentCount: 1, indexedCount: 0 }],
+      },
+    })
+    expect(store.table('processing_parts').get(`${operationId}/p0001`)).toMatchObject({
+      owner: courseId,
+      data: {
+        operationId,
+        partId: 'p0001',
+        version,
+        fragmentRange: { resultNumber: 1, first: 0, last: 0 },
+        processingKind: 'search-data',
+        state: 'not-started',
+        sends: [],
+        cost: null,
+      },
+    })
+    expect([...store.table('confirmations').entries()]).toEqual([])
+    expect([...store.table('course_changes').entries()]).toEqual([])
+    const courses = store.table('courses')
+    const course = courses.get(courseId)
+    assert(course && typeof course === 'object' && 'data' in course)
+    assert(course.data && typeof course.data === 'object')
+    await courses.put(courseId, {
+      ...course,
+      data: { ...course.data, title: 'Geometry '.repeat(5_000) },
+    })
+    const oversizedReplay = await call(ctx, agent, 'learn_work_start', request)
+    expect(oversizedReplay).toMatchObject({ error: { info: { code: 'TOOL_OUTCOME_UNKNOWN' } } })
+    expect(JSON.stringify(oversizedReplay.content)).toContain('output-too-large')
+    await courses.put(courseId, course)
+    await call(ctx, sibling, 'learn_course_read', { view: 'course', courseId })
+    const foreign = await call(ctx, sibling, 'learn_work_start', request)
+    expect(foreign).toMatchObject({ error: { info: { code: 'dsh-learn/preview-outdated' } } })
+    expect(JSON.stringify(foreign.content)).toContain('other-conversation')
+    const ownDisplay = await buildRequest(ctx, sibling)
+    expect(valueOf(await call(ctx, sibling, 'learn_work_start', ownDisplay)).answer).toMatchObject({
+      result: 'already-applied',
+      operation: { operationId, executor: 'other-conversation' },
+    })
+    unobserve()
+    const opened = await reopen()
+    await call(ctx, agent, 'learn_course_read', { view: 'course', courseId })
+    expect(valueOf(await call(ctx, agent, 'learn_work_start', request)).answer).toEqual({
+      ...first,
+      result: 'already-applied',
+    })
+    expect([...opened.table('operations').entries()]).toHaveLength(1)
+  })
+})
+
+// Failure changes the shared observed-write fence or the authority of the operations decision.
+test.for([
+  { table: 'processing_parts', committed: true, decided: false },
+  { table: 'knowledge_bases', committed: true, decided: false },
+  { table: 'operations', committed: false, decided: false },
+  { table: 'operations', committed: true, decided: true },
+] as const)(
+  'does not replay unknown $table writes (committed: $committed)',
+  async ({ table, committed, decided }) => {
+    using clock = vi.spyOn(performance, 'now')
+    clock.mockReturnValue(400_000)
+    await mounted(async (ctx, agent, _sibling, home, store, _withdraw, reopen) => {
+      await showBuild(ctx, agent, home)
+      const request = await buildRequest(ctx, agent)
+      const rows = store.table(table)
+      const put = rows.put.bind(rows)
+      const entered = Promise.withResolvers<undefined>()
+      const ack = Promise.withResolvers<undefined>()
+      using intercepted = vi.spyOn(rows, 'put').mockImplementation(async (key, value) => {
+        if (committed) await put(key, value)
+        entered.resolve(undefined)
+        await ack.promise
+      })
+      const initial = call(ctx, agent, 'learn_work_start', request)
+      await entered.promise
+      const simultaneous = call(ctx, agent, 'learn_work_start', request)
+      try {
+        const inventory = bindCourseDeletionInventory(store, () => [])
+        expect(inventory.previewEvidence(courseId)).toMatchObject({
+          kind: 'storage-unavailable',
+          reason: 'read-failed',
+        })
+      } finally {
+        ack.reject(
+          Object.assign(new Error('Fixture lost acknowledgement'), { code: 'unknown-state' }),
+        )
+      }
+      expect(await initial).toMatchObject({ error: { info: { code: 'TOOL_OUTCOME_UNKNOWN' } } })
+      expect(await simultaneous).toMatchObject({
+        error: { info: { code: 'dsh-learn/storage-unavailable' } },
+      })
+      expect(intercepted).toHaveBeenCalledTimes(1)
+      const after = await reopen()
+      await call(ctx, agent, 'learn_course_read', { view: 'course', courseId })
+      const readback = await call(ctx, agent, 'learn_work_start', request)
+      if (decided) expect(valueOf(readback).answer).toMatchObject({ result: 'already-applied' })
+      else
+        expect(readback).toMatchObject({ error: { info: { code: 'dsh-learn/preview-outdated' } } })
+      expect([...after.table('operations').entries()]).toHaveLength(decided ? 1 : 0)
+    })
+  },
+)
+
+// Failure changes retained scope matching or the fresh qualified pair check, not vendor behavior.
+test('refuses unmatched, expired, changed and no-longer-observed previews', async () => {
+  using clock = vi.spyOn(performance, 'now').mockReturnValue(400_000)
+  await mounted(async (ctx, agent, sibling, home, store) => {
+    const { version, unobserve, qualified, move, onObserve } = await showBuild(ctx, agent, home)
+    const request = await buildRequest(ctx, agent)
+    await call(ctx, sibling, 'learn_course_read', { view: 'course', courseId })
+    const assertFailure = async (result: ReturnType<typeof call>, code: string, reason: string) => {
+      const native = await result
+      expect(native).toMatchObject({ error: { info: { code } } })
+      expect(JSON.stringify(native.content)).toContain(reason)
+    }
+    await assertFailure(
+      call(ctx, sibling, 'learn_work_start', request),
+      'dsh-learn/preview-outdated',
+      'other-conversation',
+    )
+    await assertFailure(
+      call(ctx, agent, 'learn_work_start', { ...request, courseId: stepId }),
+      'dsh-learn/preview-outdated',
+      'missing',
+    )
+    const original = agent.session
+    try {
+      onObserve(() => {
+        Object.assign(agent, { session: sibling.session })
+      })
+      await assertFailure(
+        call(ctx, agent, 'learn_work_start', request),
+        'dsh-learn/confirmation-unavailable',
+        'no-live-agent',
+      )
+    } finally {
+      Object.assign(agent, { session: original })
+      onObserve()
+    }
+    unobserve()
+    await assertFailure(
+      call(ctx, agent, 'learn_work_start', request),
+      'dsh-learn/processor-unavailable',
+      'local-pair-unverified',
+    )
+    qualified(agent.session, false, true)
+    await assertFailure(
+      call(ctx, agent, 'learn_work_start', request),
+      'dsh-learn/processor-unavailable',
+      'search-model',
+    )
+    qualified(agent.session, true, false)
+    await assertFailure(
+      call(ctx, agent, 'learn_work_start', request),
+      'dsh-learn/processor-unavailable',
+      'vector-store',
+    )
+    qualified(agent.session, false, false)
+    await assertFailure(
+      call(ctx, agent, 'learn_work_start', request),
+      'dsh-learn/processor-unavailable',
+      'local-pair-unverified',
+    )
+    move(join(home, 'another-workspace'))
+    qualified()
+    await assertFailure(
+      call(ctx, agent, 'learn_work_start', request),
+      'dsh-learn/preview-outdated',
+      'basis-changed',
+    )
+    move(home)
+    qualified()
+    clock.mockReturnValue(4_000_001)
+    await assertFailure(
+      call(ctx, agent, 'learn_work_start', request),
+      'dsh-learn/preview-outdated',
+      'missing',
+    )
+    clock.mockReturnValue(400_000)
+    const current = await buildRequest(ctx, agent)
+    expect(
+      await call(ctx, agent, 'learn_material_write', {
+        kind: 'update',
+        courseId,
+        materialId: version.materialId,
+        excluded: true,
+      }),
+    ).toMatchObject({ isError: false })
+    await assertFailure(
+      call(ctx, agent, 'learn_work_start', current),
+      'dsh-learn/preview-outdated',
+      'basis-changed',
+    )
+    expect([...store.table('operations').entries()]).toEqual([])
+    expect([...store.table('processing_parts').entries()]).toEqual([])
+  })
+})
+
+// Failure changes prerequisite release and strict acknowledged put readback, not native I/O.
+test.for([
+  'late expiry',
+  'known rejection',
+  'unconfirmed readback',
+  'unreadable readback',
+] as const)('does not decide a start on %s', async (scenario) => {
+  using clock = vi.spyOn(performance, 'now')
+  clock.mockReturnValue(400_000)
+  await mounted(async (ctx, agent, _sibling, home, store) => {
+    await showBuild(ctx, agent, home)
+    const request = await buildRequest(ctx, agent)
+    const table = store.table(scenario === 'late expiry' ? 'knowledge_bases' : 'operations')
+    const put = table.put.bind(table)
+    using readback = vi.spyOn(table, 'get')
+    using intercepted = vi.spyOn(table, 'put').mockImplementationOnce(async (key, value) => {
+      if (scenario === 'unconfirmed readback') return
+      if (scenario === 'known rejection')
+        throw Object.assign(new Error('Fixture full medium'), {
+          code: 'ERR_SQLITE_ERROR',
+          errcode: 13,
+        })
+      await put(key, value)
+      if (scenario === 'unreadable readback')
+        readback.mockImplementationOnce(() => {
+          throw new Error('Fixture unreadable slot')
+        })
+      else clock.mockReturnValue(4_000_001)
+    })
+    const refused = await call(ctx, agent, 'learn_work_start', request)
+    const expected = {
+      'late expiry': 'dsh-learn/preview-outdated',
+      'known rejection': 'dsh-learn/write-failed',
+      'unconfirmed readback': 'TOOL_OUTCOME_UNKNOWN',
+      'unreadable readback': 'TOOL_OUTCOME_UNKNOWN',
+    }
+    expect(refused).toMatchObject({ error: { info: { code: expected[scenario] } } })
+    expect([...store.table('operations').entries()]).toHaveLength(
+      scenario === 'unreadable readback' ? 1 : 0,
+    )
+    expect([...store.table('processing_parts').entries()]).toHaveLength(1)
+    expect(intercepted).toHaveBeenCalledTimes(1)
+    if (scenario === 'unconfirmed readback' || scenario === 'unreadable readback') {
+      expect(await call(ctx, agent, 'learn_work_start', request)).toMatchObject({
+        error: { info: { code: 'dsh-learn/storage-unavailable' } },
+      })
+    } else if (scenario === 'known rejection') {
+      expect(valueOf(await call(ctx, agent, 'learn_work_start', request)).answer).toMatchObject({
+        result: 'applied',
+      })
+      expect([...store.table('operations').entries()]).toHaveLength(1)
+      expect([...store.table('knowledge_bases').entries()]).toHaveLength(2)
+    }
+  })
+})
+
+// Failure changes the start service's remainder, exact continuation order or accepted history.
+test('continues exact remaining numbered work from another admitted chat without rewriting prior portions', async () => {
+  using clock = vi.spyOn(performance, 'now')
+  clock.mockReturnValue(400_000)
+  await mounted(async (ctx, agent, sibling, home, store) => {
+    const { qualified } = await showBuild(ctx, agent, home, 65)
+    const original = await buildRequest(ctx, agent)
+    expect(valueOf(await call(ctx, agent, 'learn_work_start', original)).answer).toMatchObject({
+      operation: { partCounts: { ready: 0, unfinished: 2, outcomeUnknown: 0, total: 2 } },
+    })
+    const { key: operationId, envelope } = onlyRow(store, 'operations')
+    const saved = parseKnowledgeBaseOperationRecord(operationId, envelope.data)
+    assert(saved)
+    const rows = store.table('processing_parts')
+    const firstKey = `${operationId}/p0001`
+    const first = rows.get(firstKey)
+    assert(first && typeof first === 'object' && 'data' in first)
+    const part = parseKnowledgeBasePartRecord(firstKey, first.data)
+    assert(part)
+    expect(part.fragmentRange).toEqual({ resultNumber: 1, first: 0, last: 63 })
+    expect(rows.get(`${operationId}/p0002`)).toMatchObject({
+      data: { fragmentRange: { resultNumber: 1, first: 64, last: 64 } },
+    })
+    // Seed a completed part and a stopped decision; executor/stop are not invoked by this ticket.
+    const confirmed = { ...first, data: { ...part, state: 'read' } }
+    await rows.put(firstKey, confirmed)
+    await store.table('operations').put(operationId, {
+      ...envelope,
+      data: { ...saved, state: 'stopped', stopReason: 'host-restarted' },
+    })
+    expect(valueOf(await call(ctx, agent, 'learn_work_start', original)).answer).toMatchObject({
+      result: 'already-applied',
+      operation: { operationId, state: 'stopped', executor: 'none' },
+    })
+    await call(ctx, sibling, 'learn_course_read', { view: 'course', courseId })
+    qualified(sibling.session)
+    const display = valueOf(await call(ctx, sibling, 'learn_preview', preview)).answer
+    assert(display && typeof display === 'object' && 'previewId' in display)
+    expect(display).toMatchObject({
+      scope: 'Продолжение построения. Фрагментов для построения: 1.',
+      failedChecks: [],
+    })
+    const next = { kind: 'knowledge-base', courseId, previewId: display.previewId }
+    const tailKey = `${operationId}/p0002`
+    const tail = rows.get(tailKey)
+    assert(tail && typeof tail === 'object' && 'data' in tail)
+    const tailData = parseKnowledgeBasePartRecord(tailKey, tail.data)
+    assert(tailData)
+    await rows.put(tailKey, { ...tail, data: { ...tailData, state: 'read' } })
+    expect(await call(ctx, sibling, 'learn_work_start', next)).toMatchObject({
+      error: { info: { code: 'dsh-learn/preview-outdated' } },
+    })
+    // Restore the synthetic part and obtain a new display, never reuse the refused one.
+    await rows.put(tailKey, tail)
+    const continued = await buildRequest(ctx, sibling)
+    expect(valueOf(await call(ctx, sibling, 'learn_work_start', continued)).answer).toMatchObject({
+      result: 'applied',
+      confirmationId: null,
+      operation: {
+        operationId,
+        state: 'running',
+        executor: 'this-conversation',
+        partCounts: { ready: 1, unfinished: 1, outcomeUnknown: 0, total: 2 },
+      },
+    })
+    expect(rows.get(firstKey)).toEqual(confirmed)
+    expect([...rows.entries()]).toHaveLength(2)
+    expect(store.table('operations').get(operationId)).toMatchObject({
+      data: {
+        starts: [
+          saved.starts[0],
+          { sessionId: sibling.session.id, previewId: continued.previewId },
+        ],
+      },
+    })
+  })
+})
+
+// Failure changes the persisted contract join or the course-only destructive inventory.
+test('deletion captures all owned build kinds and admission refuses mismatched or newer dependencies', async () => {
+  using clock = vi.spyOn(performance, 'now')
+  clock.mockReturnValue(400_000)
+  await mounted(async (ctx, agent, _sibling, home, store) => {
+    await showBuild(ctx, agent, home)
+    const request = await buildRequest(ctx, agent)
+    expect(await call(ctx, agent, 'learn_work_start', request)).toMatchObject({ isError: false })
+    const operation = onlyRow(store, 'operations')
+    const base = onlyRow(store, 'knowledge_bases')
+    const part = onlyRow(store, 'processing_parts')
+    const saved = parseKnowledgeBaseRecord(base.key, base.envelope.data)
+    const planned = parseKnowledgeBasePartRecord(part.key, part.envelope.data)
+    assert(saved && planned)
+    const otherOp = '716b3602-7739-4ad0-91e7-5e74d43a0065'
+    const otherBase = {
+      ...base.envelope,
+      owner: stepId,
+      data: { ...saved, courseId: stepId, operationId: otherOp },
+    }
+    const bases = store.table('knowledge_bases')
+    await bases.put(`${stepId}/1`, otherBase)
+    const inventory = bindCourseDeletionInventory(store, () => [])
+    const ownProof = inventory.previewEvidence(courseId)
+    assert(ownProof.kind === 'readable')
+    const buildRows = ownProof.scope.inventory.rows.filter(({ table }) =>
+      ['operations', 'processing_parts', 'knowledge_bases'].includes(table),
+    )
+    expect(buildRows.map(({ table, key }) => ({ table, key }))).toEqual([
+      { table: 'knowledge_bases', key: base.key },
+      { table: 'operations', key: operation.key },
+      { table: 'processing_parts', key: part.key },
+    ])
+    await bases.put(base.key, {
+      ...base.envelope,
+      data: { ...saved, sources: saved.sources.map((row) => ({ ...row, fragmentCount: 2 })) },
+    })
+    expect(await call(ctx, agent, 'learn_work_start', request)).toMatchObject({
+      error: { info: { code: 'dsh-learn/storage-unavailable' } },
+    })
+    await bases.put(base.key, base.envelope)
+    const rows = store.table('processing_parts')
+    const crossOwner = { ...part.envelope, owner: stepId, data: { ...planned, courseId: stepId } }
+    await rows.put(part.key, crossOwner)
+    expect(inventory.previewEvidence(courseId)).toMatchObject({
+      kind: 'content-unavailable',
+      reason: 'record-damaged',
+    })
+    expect(await call(ctx, agent, 'learn_work_start', request)).toMatchObject({
+      error: { info: { code: 'dsh-learn/storage-unavailable' } },
+    })
+    expect(rows.get(part.key)).toEqual(crossOwner)
+    const damaged = { ...part.envelope, data: { ...planned, operationId: 'damaged-address' } }
+    await rows.put(part.key, damaged)
+    expect(inventory.previewEvidence(courseId)).toMatchObject({
+      kind: 'content-unavailable',
+      reason: 'record-damaged',
+    })
+    const generation = generationHistory.at(-1)
+    assert(generation)
+    expect(hasRowsOutsideDeletionInventory(store, generation)).toBe(true)
+    expect(rows.get(part.key)).toEqual(damaged)
+    await rows.put(part.key, part.envelope)
+    for (const partId of ['p0000', 'p00001']) {
+      const alias = `${operation.key}/${partId}`
+      const invalid = { ...part.envelope, data: { ...planned, partId } }
+      await rows.put(alias, invalid)
+      expect(inventory.previewEvidence(courseId)).toMatchObject({
+        kind: 'content-unavailable',
+        reason: 'record-damaged',
+      })
+      expect(rows.get(alias)).toEqual(invalid)
+      await rows.delete(alias)
+    }
+    const newer = { ...part.envelope, v: 2 }
+    await rows.put(part.key, newer)
+    expect(inventory.previewEvidence(courseId)).toMatchObject({
+      kind: 'content-unavailable',
+      reason: 'record-newer',
+    })
+    expect(await call(ctx, agent, 'learn_work_start', request)).toMatchObject({
+      error: { info: { code: 'dsh-learn/storage-unavailable' } },
+    })
+    expect(rows.get(part.key)).toEqual(newer)
+    expect(bases.get(`${stepId}/1`)).toEqual(otherBase)
+  })
+})
+
+// Failure changes exact join/refusal. These are storage corruption probes, not alternate producers.
+test('preserves occupied noncanonical, contradictory and incomplete durable start records', async () => {
+  using clock = vi.spyOn(performance, 'now')
+  clock.mockReturnValue(400_000)
+  await mounted(async (ctx, agent, _sibling, home, store) => {
+    await showBuild(ctx, agent, home)
+    const request = await buildRequest(ctx, agent)
+    expect(await call(ctx, agent, 'learn_work_start', request)).toMatchObject({ isError: false })
+    const operation = onlyRow(store, 'operations')
+    const base = onlyRow(store, 'knowledge_bases')
+    const part = onlyRow(store, 'processing_parts')
+    const decided = parseKnowledgeBaseOperationRecord(operation.key, operation.envelope.data)
+    const saved = parseKnowledgeBaseRecord(base.key, base.envelope.data)
+    const planned = parseKnowledgeBasePartRecord(part.key, part.envelope.data)
+    assert(decided && saved && planned)
+    const wrongPin = { ...planned.version, materialVersion: 2 }
+    const complete = {
+      ...decided,
+      state: 'done',
+      outcome: { kind: 'knowledge-base' },
+      finishedAt: decided.updatedAt,
+    }
+    const cases = [
+      { table: 'operations', slot: operation, data: { ...decided, baseNumber: 2 } },
+      { table: 'operations', slot: operation, data: { ...decided, cloudCharge: 'not supported' } },
+      {
+        table: 'operations',
+        slot: operation,
+        data: {
+          ...decided,
+          processingCounts: { ...decided.processingCounts, ready: 1, unfinished: 0 },
+        },
+      },
+      {
+        table: 'operations',
+        slot: operation,
+        data: {
+          ...decided,
+          processingCounts: { ...decided.processingCounts, total: 2, unfinished: 2 },
+        },
+      },
+      { table: 'operations', slot: operation, data: complete },
+      { table: 'knowledge_bases', slot: base, data: { ...saved, baseNumber: 2 } },
+      {
+        table: 'knowledge_bases',
+        slot: base,
+        data: { ...saved, model: { ...saved.model, modelName: 'Wrong model' } },
+      },
+      {
+        table: 'knowledge_bases',
+        slot: base,
+        data: { ...saved, sources: saved.sources.map((row) => ({ ...row, version: wrongPin })) },
+      },
+      {
+        table: 'knowledge_bases',
+        slot: base,
+        data: { ...saved, sources: saved.sources.map((row) => ({ ...row, indexedCount: 1 })) },
+      },
+      { table: 'processing_parts', slot: part, data: { ...planned, partId: 'p0002' } },
+      { table: 'processing_parts', slot: part, data: { ...planned, version: wrongPin } },
+      {
+        table: 'processing_parts',
+        slot: part,
+        data: { ...planned, processorId: 'foreign-local-processor' },
+      },
+      {
+        table: 'processing_parts',
+        slot: part,
+        data: { ...planned, fragmentRange: { ...planned.fragmentRange, resultNumber: 2 } },
+      },
+      {
+        table: 'processing_parts',
+        slot: part,
+        data: { ...planned, fragmentRange: { resultNumber: 1, first: 1, last: 1 } },
+      },
+      {
+        table: 'processing_parts',
+        slot: part,
+        data: { ...planned, fragmentRange: { ...planned.fragmentRange, last: 1 } },
+      },
+    ] as const
+    for (const { table, slot, data } of cases) {
+      const rows = store.table(table)
+      const corrupted = { ...slot.envelope, data }
+      await rows.put(slot.key, corrupted)
+      expect(await call(ctx, agent, 'learn_work_start', request)).toMatchObject({
+        error: { info: { code: 'dsh-learn/storage-unavailable' } },
+      })
+      expect(rows.get(slot.key)).toEqual(corrupted)
+      await rows.put(slot.key, slot.envelope)
+    }
+    const parts = store.table('processing_parts')
+    await parts.delete(part.key)
+    expect(await call(ctx, agent, 'learn_work_start', request)).toMatchObject({
+      error: { info: { code: 'dsh-learn/storage-unavailable' } },
+    })
+    await parts.put(part.key, { ...part.envelope, data: { ...planned, state: 'read' } })
+    const decisions = store.table('operations')
+    await decisions.put(operation.key, { ...operation.envelope, data: complete })
+    expect(await call(ctx, agent, 'learn_work_start', request)).toMatchObject({
+      error: { info: { code: 'dsh-learn/storage-unavailable' } },
+    })
+    await store
+      .table('knowledge_bases')
+      .put(base.key, { ...base.envelope, data: { ...saved, completedAt: decided.updatedAt } })
+    expect(valueOf(await call(ctx, agent, 'learn_work_start', request)).answer).toMatchObject({
+      result: 'already-applied',
+      operation: { state: 'done', allowedActions: [], executor: 'none' },
+    })
+    await parts.put(part.key, { ...part.envelope, owner: stepId })
+    expect(await call(ctx, agent, 'learn_work_start', request)).toMatchObject({
+      error: { info: { code: 'dsh-learn/storage-unavailable' } },
+    })
+    await parts.put(part.key, { ...part.envelope, data: { ...planned, state: 'read' } })
+    const secondId = '22792d61-a49e-46b9-98d7-6188adead228'
+    await store.table('knowledge_bases').put(`${courseId}/2`, {
+      ...base.envelope,
+      data: { ...saved, baseNumber: 2, operationId: secondId },
+    })
+    await parts.put(`${secondId}/p0001`, {
+      ...part.envelope,
+      data: { ...planned, operationId: secondId },
+    })
+    await decisions.put(secondId, {
+      ...operation.envelope,
+      data: { ...decided, baseNumber: 2, operationId: secondId },
+    })
+    expect(await call(ctx, agent, 'learn_work_start', request)).toMatchObject({
+      error: { info: { code: 'dsh-learn/storage-unavailable' } },
+    })
+    await decisions.put(operation.key, operation.envelope)
+    expect(await call(ctx, agent, 'learn_work_start', request)).toMatchObject({
+      error: { info: { code: 'dsh-learn/storage-unavailable' } },
+    })
+  })
+})
+
+// Failure changes native course admission, complete framing or the existing mutation gate.
+test('withholds deciding writes for an unavailable course, damaged source or nonfitting reply', async () => {
+  using clock = vi.spyOn(performance, 'now')
+  clock.mockReturnValue(400_000)
+  await mounted(async (ctx, agent, _sibling, home, store) => {
+    await showBuild(ctx, agent, home)
+    const request = await buildRequest(ctx, agent)
+    const result = () => call(ctx, agent, 'learn_work_start', request)
+    expect(
+      await call(ctx, agent, 'learn_work_start', {
+        ...request,
+        courseId: 'aa8659e0-c1fe-4356-bd5e-72ecc3a15ba2',
+      }),
+    ).toMatchObject({ error: { info: { code: 'dsh-learn/course-not-found' } } })
+    const courses = store.table('courses')
+    const row = courses.get(courseId)
+    assert(row && typeof row === 'object' && 'data' in row)
+    const { data } = row
+    assert(data && typeof data === 'object')
+    await courses.put(courseId, { ...row, data: { ...data, title: 'Geometry '.repeat(5_000) } })
+    const nonfitting = await result()
+    expect(nonfitting).toMatchObject({ error: { info: { code: 'TOOL_OUTCOME_UNKNOWN' } } })
+    expect(JSON.stringify(nonfitting.content)).toContain('output-too-large')
+    await courses.put(courseId, {
+      ...row,
+      data: {
+        ...data,
+        state: 'deleting',
+        deletion: { confirmedAt: '2026-01-02T03:04:05.000Z', sessionIds: [], lastFailure: null },
+      },
+    })
+    expect(await result()).toMatchObject({ error: { info: { code: 'dsh-learn/course-deleting' } } })
+    await courses.put(courseId, row)
+    const repository = bindKnowledgeBaseRecords(
+      store,
+      createRecordWriter(store, createGenerationFence({ kind: 'current' }), () => []),
+      { pending: () => undefined, canChange: () => false },
+    )
+    expect(() => repository.title(courseId)).toThrow('Хранилище недоступно.')
+    const results = store.table('processing_results')
+    const [saved] = [...results.entries()]
+    assert(saved)
+    await results.delete(saved[0])
+    expect(await result()).toMatchObject({
+      error: { info: { code: 'dsh-learn/storage-unavailable' } },
+    })
+    expect([...store.table('processing_parts').entries()]).toEqual([])
+    expect([...store.table('operations').entries()]).toEqual([])
+  })
+})

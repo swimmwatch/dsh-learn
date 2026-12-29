@@ -14,6 +14,7 @@ import { nativeDomain } from '../../storage/native-domain.ts'
 import { classifyRecord, envelopeSchema, recordOwnerSchema } from '../../storage/record-envelope.ts'
 import {
   courseAtNativeKey,
+  isKnowledgeBaseTable,
   isNativeRowKey,
   isProfileRecordTable,
   profileKey,
@@ -103,7 +104,29 @@ function isNewerRow(table: NativeTable, raw: unknown) {
   return v > recordVersion
 }
 
-function rawRowProblem(table: NativeTable, key: string, raw: unknown, courseId: string) {
+function operationOwner(store: Reader, table: NativeTable, raw: unknown) {
+  if (table !== 'knowledge_bases' && table !== 'processing_parts') return
+  const operationId = recordId.safeParse(ownField(ownField(raw, 'data'), 'operationId')).data
+  if (operationId === undefined) return
+  return ownerCourse(envelopeOwner(store.table('operations').get(operationId)))
+}
+
+/**
+ * Course evidence must not disagree across a native address, owner, or deciding operation.
+ * @param table Native record family.
+ * @param key Exact occupied slot.
+ * @param raw Original payload, before classification.
+ * @param courseId Deletion candidate under examination.
+ * @param linkedOwner Course named by an existing operation linked from a base or portion.
+ * @returns Why this row stops exact ownership proof, if applicable.
+ */
+function rawRowProblem(
+  table: NativeTable,
+  key: string,
+  raw: unknown,
+  courseId: string,
+  linkedOwner?: string,
+) {
   if (!isNativeRowKey(nativeDomain.tables, table, key)) return 'record-damaged'
   const preserved = table === 'set_aside_records' ? preservedAddress(key, raw) : undefined
   const owner = envelopeOwner(raw)
@@ -112,6 +135,7 @@ function rawRowProblem(table: NativeTable, key: string, raw: unknown, courseId: 
     ownerCourse(owner),
     declaredCourse(raw),
     preserved,
+    linkedOwner,
   ]
   if (candidates.includes(courseId)) {
     if (isNewerRow(table, raw)) return 'record-newer'
@@ -129,7 +153,7 @@ function rawScopeProblem(store: Reader, courseId: string) {
     for (const [key, raw] of store.table(table).entries()) {
       const problem = isProfileRecordTable(table)
         ? profileRecordProblem(key, raw, nativeDomain.tables[table].recordVersion)
-        : rawRowProblem(table, key, raw, courseId)
+        : rawRowProblem(table, key, raw, courseId, operationOwner(store, table, raw))
       if (problem === 'record-newer') return problem
       if (problem === 'record-damaged') damaged = true
     }
@@ -147,6 +171,7 @@ function rowOwned(
   if (ownerCourse(row.owner) !== courseId) return false
   if (row.kind === 'readable') return true
   // A damaged opaque row cannot independently corroborate its owner's envelope.
+  if (isKnowledgeBaseTable(table)) return false
   if (table === 'course_files' || courseAtNativeKey(table, key) !== courseId) return false
   return agreesWithCourseOwner(raw, row.owner, courseId)
 }
@@ -176,6 +201,7 @@ function hasInventoryOwner(
   if (owner === null) return false
   if (table === 'set_aside_records') return hasPreservedOwner(raw, key, owner, versions)
   if (row.kind === 'readable') return true
+  if (isKnowledgeBaseTable(table)) return false
   const addressed = courseAtNativeKey(table, key)
   if (addressed === undefined) return recordId.safeParse(declaredCourse(raw)).data === owner
   return ownerCourse(owner) === addressed && agreesWithCourseOwner(raw, owner, addressed)

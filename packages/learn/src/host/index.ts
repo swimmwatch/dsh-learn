@@ -68,6 +68,7 @@ import {
   registerCourseTools,
 } from './library/tools/register-course-tools.ts'
 import {
+  bindKnowledgeBaseRecords,
   bindMaterialChatSnapshots,
   bindMaterialGapPublication,
   bindMaterialListSnapshot,
@@ -353,18 +354,27 @@ function composeCourseAgent(
         readPinnedFragments,
         requireTranscriptSettled,
       )
+      const search = bindMaterialSearchSnapshot(
+        store,
+        queue,
+        readPinnedFragments,
+        requireTranscriptSettled,
+        status.readPending,
+      )
       return bindMaterialOperations({
         publication: materialPublication,
         update: bindMaterialUpdate(writer, queue, canChangeMaterial, materialPublication),
         list: materialList,
         text,
-        search: bindMaterialSearchSnapshot(
-          store,
-          queue,
-          readPinnedFragments,
-          requireTranscriptSettled,
-          status.readPending,
-        ),
+        search,
+        build: {
+          ...bindKnowledgeBaseRecords(store, writer, {
+            pending: status.readPending,
+            canChange: canChangeMaterial,
+          }),
+          within: queue.within.bind(queue),
+          eligible: search.inScope,
+        },
         localSearchObservation: () =>
           ctx.get(LOCAL_SEARCH_OBSERVATION) as LocalSearchObservationSource | undefined,
         requireTranscriptSettled,
@@ -695,6 +705,7 @@ export async function apply(ctx: Context): Promise<void> {
         text: (...args) => agentCall(({ material }) => material.text(...args)),
         search: (...args) => agentCall(({ material }) => material.search(...args)),
         preview: (...args) => agentCall(({ material }) => material.preview(...args)),
+        start: (...args) => agentCall(({ material }) => material.start(...args)),
         more: (...args) => agentCall(({ material }) => material.more(...args)),
         decide: (...args) => agentCall(({ material }) => material.decide(...args)),
       },

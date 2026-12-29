@@ -59,9 +59,29 @@ type CourseFailure =
     }
   | {
       kind: 'precondition-failed'
-      failedChecks: readonly { code: 'main-conversation-taken' | 'material-in-plan' }[]
+      failedChecks: readonly (
+        | { code: 'main-conversation-taken' | 'material-in-plan' }
+        | {
+            code: 'nothing-to-process' | 'processor-not-ready' | 'processor-not-selected'
+            detail: string
+            moduleIds: readonly never[]
+            stepIds: readonly never[]
+          }
+      )[]
     }
   | { kind: 'confirmation-unavailable'; reason: 'subagent' | 'no-live-agent' | 'no-answerer' }
+
+type BuildFailure =
+  | {
+      kind: 'preview-outdated'
+      previewId: string
+      reason: 'missing' | 'other-conversation' | 'basis-changed'
+    }
+  | {
+      kind: 'processor-unavailable'
+      processorId: string
+      reason: 'search-model' | 'vector-store' | 'local-pair-unverified'
+    }
 
 type DurabilityFailure =
   | { kind: 'storage-unavailable'; reason: StorageUnavailableReason }
@@ -70,6 +90,7 @@ type DurabilityFailure =
 type Failure =
   | DurabilityFailure
   | CourseFailure
+  | BuildFailure
   | { kind: 'invalid-input'; issues: readonly ValidationIssue[] }
   | { kind: 'output-too-large' }
 
@@ -203,7 +224,17 @@ function unmetPrecondition(
   code: string,
   failure: Extract<CourseFailure, { kind: 'precondition-failed' }>,
 ) {
-  const inPlan = failure.failedChecks[0]?.code === 'material-in-plan'
+  const first = failure.failedChecks[0]
+  if (first && 'detail' in first)
+    return {
+      prefix: errorLine(
+        code,
+        'The knowledge base cannot be built yet',
+        'resolve the failed preview checks',
+      ),
+      details: { failedChecks: failure.failedChecks },
+    }
+  const inPlan = first?.code === 'material-in-plan'
   const check = inPlan ? 'material-in-plan' : 'main-conversation-taken'
   const detail = inPlan
     ? 'Change the in-force plan to revise this material.'
@@ -271,6 +302,26 @@ function courseError(code: string, failure: CourseFailure) {
   }
 }
 
+function buildError(code: string, failure: BuildFailure) {
+  if (failure.kind === 'preview-outdated')
+    return {
+      prefix: errorLine(
+        code,
+        'The knowledge-base preview is not current here',
+        'call learn_preview:knowledge-base again',
+      ),
+      details: { previewId: safeId(failure.previewId), reason: failure.reason },
+    }
+  return {
+    prefix: errorLine(
+      code,
+      'The local search pair is unavailable',
+      'verify or restore the same local pair',
+    ),
+    details: { processorId: failure.processorId, reason: failure.reason },
+  }
+}
+
 /**
  * @param code Stable native tool error code.
  * @param failure Classified error, still subject to the model-facing allowlist.
@@ -300,6 +351,9 @@ function describe(code: string, failure: Failure) {
     case 'ABORTED':
     case 'TOOL_OUTCOME_UNKNOWN':
       return durability(code, failure)
+    case 'preview-outdated':
+    case 'processor-unavailable':
+      return buildError(code, failure)
     default:
       return courseError(code, failure)
   }

@@ -19,6 +19,7 @@ import {
 import {
   knowledgeBaseRequests,
   LEARN_PREVIEW,
+  LEARN_WORK_START,
   MATERIAL_DECIDE,
   MATERIAL_READ,
   MATERIAL_SEARCH_HELP,
@@ -82,7 +83,13 @@ const DISCARD = 'learn_discard'
 const PROFILE_READ = 'learn_profile_read'
 const LEARNER_WRITE = 'learn_learner_write'
 const courseAware = [WRITE, DISCARD, PROFILE_READ, LEARNER_WRITE] as const
-const materialTools = [MATERIAL_WRITE, MATERIAL_READ, MATERIAL_DECIDE, LEARN_PREVIEW] as const
+const materialTools = [
+  MATERIAL_WRITE,
+  MATERIAL_READ,
+  MATERIAL_DECIDE,
+  LEARN_PREVIEW,
+  LEARN_WORK_START,
+] as const
 type ToolName = typeof READ | (typeof courseAware)[number] | (typeof materialTools)[number]
 
 type RequestBoundary<T> = {
@@ -351,6 +358,16 @@ export async function registerCourseTools(
         knowledgeBaseRequests.preview,
         signal,
         (request, caller) => material.preview(request, caller),
+      ),
+    )
+    additional.register(
+      tool(
+        logger,
+        LEARN_WORK_START,
+        'Start or explicitly continue the local knowledge-base build shown in this conversation. Records the admitted work; does not execute it.',
+        knowledgeBaseRequests.start,
+        signal,
+        (request, caller) => material.start(request, caller),
       ),
     )
   }

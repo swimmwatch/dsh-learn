@@ -101,6 +101,7 @@ export async function mounted(
     home: string,
     store: OpenStore,
     withdrawOwner: () => void,
+    reopen: () => Promise<OpenStore>,
   ) => Promise<void>,
 ) {
   const home = await realpath(await mkdtemp(join(tmpdir(), 'learn-material-chat-')))
@@ -136,17 +137,32 @@ export async function mounted(
       })
       await infrastructure
       ctx.tools.setRoot(new NativeToolRegistry())
-      const mount = ctx.plugin({ apply })
-      try {
+      let mount = ctx.plugin({ apply })
+      async function opened() {
         await mount
         const readiness = ctx.get('dshLearnStoreReadiness') as StoreReadiness
         expect(await readiness.wait()).toBe('ready')
         // The name is the exact specification applied by the mounted Learn Host.
         const store = facility.get(nativeDomain.name) as OpenStore | undefined
         assert(store)
-        await run(ctx, owner, sibling, home, store, () => {
-          agents.shift()
-        })
+        return store
+      }
+      try {
+        await run(
+          ctx,
+          owner,
+          sibling,
+          home,
+          await opened(),
+          () => {
+            agents.shift()
+          },
+          async () => {
+            await mount.dispose()
+            mount = ctx.plugin({ apply })
+            return opened()
+          },
+        )
       } finally {
         await mount.dispose()
         await infrastructure.dispose()

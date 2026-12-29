@@ -67,7 +67,7 @@ const legacyStamp = {
   data: { generation: 7, pluginVersion: '1.0.0', updatedAt: at },
 }
 const materialStamp = { ...legacyStamp, data: { ...legacyStamp.data, generation: 8 } }
-const stamp = { ...legacyStamp, data: { ...legacyStamp.data, generation: 10 } }
+const stamp = { ...legacyStamp, data: { ...legacyStamp.data, generation: 11 } }
 const draft = (id: string) => ({
   v: 1,
   owner: id,
@@ -467,7 +467,7 @@ test('the locked Host continues an ordinary generation 7 decision before promoti
       expect(after.table('confirmations').get(questionId)).toBeUndefined()
       expect(after.table('conversation_links').get(linkKey)).toBeUndefined()
       expect(after.table('courses').get(otherId)).toStrictEqual(draft(otherId))
-      expect(after.table('store_state').get('profile')).toMatchObject({ data: { generation: 10 } })
+      expect(after.table('store_state').get('profile')).toMatchObject({ data: { generation: 11 } })
     } finally {
       await mount.dispose()
     }
@@ -640,11 +640,16 @@ test('promotion uses the generation 8 decision and retains another course’s ma
   expect(effects.archiveConversation).not.toHaveBeenCalled()
 })
 
-test.for([false, true])(
-  'promotion to generation 10 retires the exact generation 9 proof (damaged: %s)',
-  async (damaged) => {
+test.for([
+  { predecessor: 9, damaged: false },
+  { predecessor: 9, damaged: true },
+  { predecessor: 10, damaged: false },
+  { predecessor: 10, damaged: true },
+])(
+  'promotion retires the exact generation $predecessor proof (damaged: $damaged)',
+  async ({ predecessor, damaged }) => {
     const { store, affected } = controlledStore()
-    const prior = { ...stamp, data: { ...stamp.data, generation: 9 } }
+    const prior = { ...stamp, data: { ...stamp.data, generation: predecessor } }
     await seedPriorDecision(store, damaged, { stamp: prior })
     const { promote, effects } = promoteWithRecovery(store)
     affected.length = 0
@@ -1267,7 +1272,7 @@ test.for([
     'new-generation': () =>
       store
         .table('store_state')
-        .put('profile', { ...stamp, data: { ...stamp.data, generation: 11 } }),
+        .put('profile', { ...stamp, data: { ...stamp.data, generation: 12 } }),
     'unknown-generation': () => store.table('store_state').delete('profile'),
   }
   await mutations[scenario]()

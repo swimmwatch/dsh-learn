@@ -1,0 +1,431 @@
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { isDeepStrictEqual } from 'node:util'
+
+import { numberedPartId } from '../../../shared/processing-part-id.ts'
+import {
+  type BuildAdmission,
+  type BuildHistory,
+  type BuildOperation,
+  type BuildPart,
+  type BuildStart,
+  countBuildParts,
+  KNOWLEDGE_BASE,
+  type KnowledgeBaseBuild,
+  MAX_PORTION_FRAGMENTS,
+  SEARCH_DATA,
+} from '../model/knowledge-base.ts'
+import {
+  type KnowledgeBaseBasis,
+  knowledgeBaseBasis,
+  type KnowledgeBasePreviews,
+} from './preview-knowledge-base.ts'
+import type {
+  EligibleMaterialSnapshot,
+  ReadEligibleMaterials,
+  SearchReadFailure,
+} from './search-materials.ts'
+
+type Address = { courseId: string; previewId: string }
+type Pair = { modelVerified: boolean; storeVerified: boolean; workspace: string }
+type Observe = (
+  basis: KnowledgeBaseBasis,
+  signal: AbortSignal,
+) => Promise<(() => Pair | undefined) | undefined>
+type Caller = {
+  conversation: object
+  sessionId: string
+  requireLive(): void
+  observe: Observe
+  answerFits(started: ReturnType<typeof accepted>): boolean
+  signal: AbortSignal
+}
+export interface BuildAdmissionPorts {
+  within<T>(
+    courseId: string,
+    work: (signal: AbortSignal) => Promise<T>,
+    signal: AbortSignal,
+  ): Promise<T | undefined>
+  title(
+    courseId: string,
+  ):
+    | { kind: 'admitted'; title: string }
+    | { kind: 'course-not-found'; courseId: string }
+    | { kind: 'course-deleting'; courseId: string; lastFailure: string | null }
+  read: (courseId: string) => BuildHistory
+  eligible: ReadEligibleMaterials
+  prepare(admission: BuildAdmission, signal: AbortSignal): Promise<void>
+  decide(operation: BuildOperation, signal: AbortSignal): Promise<void>
+}
+const stale = (previewId: string, reason: 'missing' | 'other-conversation' | 'basis-changed') =>
+  ({ kind: 'preview-outdated', previewId, reason }) as const
+const declinedPair = (pair: Pair) => {
+  if (!pair.modelVerified && !pair.storeVerified) return 'local-pair-unverified'
+  if (!pair.modelVerified) return 'search-model'
+  if (!pair.storeVerified) return 'vector-store'
+}
+const accepted = (kind: 'applied' | 'already-applied', build: KnowledgeBaseBuild, title: string) =>
+  ({ kind, operation: build.operation, parts: build.parts, title }) as const
+
+const currentBuild = (history: BuildHistory) =>
+  [...history.builds].sort((left, right) => left.base.baseNumber - right.base.baseNumber).at(-1)
+
+function samePins(build: KnowledgeBaseBuild, basis: KnowledgeBaseBasis) {
+  const { model, sources } = build.base
+  const pins = sources.map(({ version, resultNumber, fragmentCount }) => ({
+    version,
+    resultNumber,
+    fragmentCount,
+  }))
+  return isDeepStrictEqual(model, basis.model) && isDeepStrictEqual(pins, basis.sources)
+}
+
+/**
+ * @param history The acknowledged local builds of this course.
+ * @param basis Its current verified model and numbered source pins.
+ * @returns Exact remaining work of the same basis, not a projection from an older course revision.
+ */
+export function remainingBuild(history: BuildHistory, basis: KnowledgeBaseBasis) {
+  const current = currentBuild(history)
+  if (!current || !samePins(current, basis)) return
+  const pending = current.parts.filter(({ state }) => state !== 'read')
+  const unindexed = new Set(pending.map(({ version }) => version.materialId))
+  const materials = basis.sources
+    .map(({ version }) => version)
+    .filter(({ materialId }) => unindexed.has(materialId))
+  const count = pending.reduce(
+    (total, { fragmentRange: { first, last } }) => total + last - first + 1,
+    0,
+  )
+  const key = `${current.operation.operationId}/${pending.map(({ partId }) => partId).join(',')}`
+  return { materials, count, key }
+}
+
+/**
+ * Each part addresses a contiguous portion of one exact numbered result, never copied content.
+ * @param operation Exact owner of each planned part.
+ * @param operation.operationId New immutable build identifier.
+ * @param operation.courseId Admitted course identifier.
+ * @param operation.processorId The local processor selected for this build.
+ * @param sources The same ordered, pinned results shown in the display.
+ * @param at Timestamp shared by the new records.
+ * @returns Numbered ranges, never a copy of the input text.
+ */
+function planParts(
+  operation: { operationId: string; courseId: string; processorId: string },
+  sources: EligibleMaterialSnapshot['sources'],
+  at: string,
+) {
+  const parts: BuildPart[] = []
+  for (const { version, resultNumber, fragments } of sources) {
+    for (const [first, fragment] of fragments.entries()) {
+      if (first % MAX_PORTION_FRAGMENTS !== 0) continue
+      const last = Math.min(fragments.length, first + MAX_PORTION_FRAGMENTS) - 1
+      parts.push({
+        ...operation,
+        partId: numberedPartId(parts.length + 1),
+        version,
+        locator: fragment.locator,
+        fragmentRange: { resultNumber, first, last },
+        processingKind: SEARCH_DATA,
+        state: 'not-started',
+        unreadReason: null,
+        sends: [],
+        repeatConfirmationId: null,
+        contentFileId: null,
+        imageFileIds: [],
+        innerGaps: [],
+        cost: null,
+        updatedAt: at,
+      })
+    }
+  }
+  return parts
+}
+
+/**
+ * The unacknowledged candidate begins with zero confirmed portions and no executor or sends.
+ * @param history Existing acknowledged builds and occupied base numbers.
+ * @param scope The preview's shown quantity.
+ * @param begin Exact acknowledged-request candidate.
+ * @param basis The newly verified, selected model and source pins.
+ * @param snapshot Verified full sources of this first build.
+ * @returns The unpublished local start candidate.
+ */
+function newBuild(
+  history: BuildHistory,
+  scope: string,
+  begin: BuildStart,
+  basis: KnowledgeBaseBasis & { model: NonNullable<KnowledgeBaseBasis['model']> },
+  snapshot: EligibleMaterialSnapshot,
+): BuildAdmission {
+  const { courseId, model } = basis
+  const at = begin.requestedAt
+  const operationId = randomUUID()
+  const baseNumber = history.lastBaseNumber + 1
+  const identity = { courseId, operationId, baseNumber }
+  const sources = basis.sources.map((source) => ({ ...source, indexedCount: 0 }))
+  const parts = planParts(
+    { courseId, operationId, processorId: model.processorId },
+    snapshot.sources,
+    at,
+  )
+  return {
+    kind: 'new',
+    parts,
+    base: { ...identity, model, sources, completedAt: null, updatedAt: at },
+    operation: {
+      ...identity,
+      kind: KNOWLEDGE_BASE,
+      starts: [begin],
+      subject: {
+        kind: KNOWLEDGE_BASE,
+        model,
+        materials: sources.map(({ version }) => version),
+        scope,
+      },
+      state: 'running',
+      executorSessionId: null,
+      lessons: [],
+      repairs: [],
+      processingCounts: countBuildParts(parts),
+      stopReason: null,
+      failure: null,
+      outcome: null,
+      closure: null,
+      actualCost: null,
+      createdAt: at,
+      updatedAt: at,
+      finishedAt: null,
+    },
+  }
+}
+
+function resume(build: KnowledgeBaseBuild, begin: BuildStart): BuildAdmission {
+  const { operation, parts } = build
+  return {
+    ...build,
+    kind: 'resume',
+    operation: {
+      ...operation,
+      state: 'running',
+      stopReason: null,
+      failure: null,
+      starts: [...operation.starts, begin],
+      updatedAt: begin.requestedAt,
+      processingCounts: countBuildParts(parts),
+    },
+  }
+}
+
+/**
+ * Serialize new authority and replay with the same course order and native write acknowledgements.
+ * @param ports Same-opening course order and acknowledged repositories.
+ * @param previews Retained displays of this opening.
+ * @param address Exact course and preview requested.
+ * @param caller Live conversation, observations and reply boundary.
+ * @returns A confirmed new or existing operation, or a scoped refusal.
+ */
+export async function startKnowledgeBase(
+  ports: BuildAdmissionPorts,
+  previews: KnowledgeBasePreviews,
+  address: Address,
+  caller: Caller,
+) {
+  const { courseId, previewId } = address
+  const outcome = await ports.within(
+    courseId,
+    async (signal) => {
+      caller.requireLive()
+      const course = ports.title(courseId)
+      if (course.kind !== 'admitted') return course
+      const { title } = course
+      const history = ports.read(courseId)
+      const previous = history.builds.find(({ operation }) =>
+        operation.starts.some((start) => start.previewId === previewId),
+      )
+      if (previous) {
+        const ours = previous.operation.starts.some(
+          (start) => start.previewId === previewId && start.sessionId === caller.sessionId,
+        )
+        return ours
+          ? accepted('already-applied', previous, title)
+          : stale(previewId, 'other-conversation')
+      }
+      const lookup = previews.lookup(caller.conversation, previewId, courseId)
+      if (lookup.kind !== 'retained') return lookup
+      return admitNew(ports, previews, address, caller, history, title, signal)
+    },
+    caller.signal,
+  )
+  // An admitted native write may finish after cancellation; its ACK remains durable.
+  caller.signal.throwIfAborted()
+  caller.requireLive()
+  assert(outcome, 'Course scope ended without a start outcome')
+  return outcome
+}
+
+/**
+ * Decide against a fresh snapshot; running replay never changes the admitted operation.
+ * @param ports Same-opening course order and record access.
+ * @param previews Retained displays of this opening.
+ * @param address Exact course and preview requested.
+ * @param caller Live conversation and observation source.
+ * @param history The acknowledged course history already inspected in this scope.
+ * @param title The course title for the reply, not scope authority.
+ * @param signal Combined cancellation while holding the course queue.
+ * @returns A confirmed or existing operation, or an exact refusal.
+ */
+async function admitNew(
+  ports: BuildAdmissionPorts,
+  previews: KnowledgeBasePreviews,
+  address: Address,
+  caller: Caller,
+  history: BuildHistory,
+  title: string,
+  signal: AbortSignal,
+) {
+  const { courseId, previewId } = address
+  const snapshot = await ports.eligible({ courseId }, signal)
+  if (snapshot.kind !== 'readable') return snapshot
+  const scope = { courseId, generation: snapshot.previewBasis.generation }
+  const basis = knowledgeBaseBasis(scope, snapshot.value)
+  const current = () => {
+    signal.throwIfAborted()
+    caller.requireLive()
+    // The entire admission still owns the course queue. The captured revision is compared to
+    // the display, while the placement guard independently rechecks facts before dispatch.
+    return snapshot.checkCurrent()
+  }
+  const retained = previews.match(caller.conversation, previewId, basis)
+  if (retained.kind !== 'retained') return retained
+  const running = history.builds.find(({ operation }) => operation.state === 'running')
+  if (running) return accepted('already-applied', running, title)
+  const { failedChecks, shown, workspace, remainderKey } = retained.value
+  if (failedChecks.length) return { kind: 'precondition-failed', failedChecks } as const
+  const { model } = basis
+  const begin = {
+    sessionId: caller.sessionId,
+    previewId,
+    requestedAt: new Date().toISOString(),
+    shown,
+    planVersion: null,
+    estimate: null,
+  }
+  const candidate = planAdmission(
+    history,
+    { begin, remainderKey, scope: retained.value.scope },
+    { ...basis, model },
+    snapshot.value,
+  )
+  if (candidate.kind === 'preview-outdated') return candidate
+  const check = () => current() ?? refreshedDisplay(previews, caller, basis, previewId)
+  return confirmAdmission(ports, caller, candidate, {
+    model,
+    basis,
+    workspace,
+    previewId,
+    title,
+    check,
+    signal,
+  })
+}
+
+/**
+ * A continuation can reuse only this build's exact acknowledged remainder, without a new base.
+ * @param history The acknowledged history for this course.
+ * @param display The exact retained work display.
+ * @param display.begin The start history entry prepared for the latest request.
+ * @param display.remainderKey Identity of the unfinished portions at preview time.
+ * @param display.scope The original display scope.
+ * @param basis Verified ordered model and source pins.
+ * @param snapshot Exact verified fragments for a first build.
+ * @returns A candidate that preserves any confirmed portions, or stale scope.
+ */
+function planAdmission(
+  history: BuildHistory,
+  display: { begin: BuildStart; remainderKey: string | undefined; scope: string },
+  basis: KnowledgeBaseBasis & { model: NonNullable<KnowledgeBaseBasis['model']> },
+  snapshot: EligibleMaterialSnapshot,
+) {
+  const last = currentBuild(history)
+  const { begin, remainderKey, scope } = display
+  if (!last) return newBuild(history, scope, begin, basis, snapshot)
+  const remainder = remainingBuild(history, basis)
+  return remainder && remainderKey === remainder.key
+    ? resume(last, begin)
+    : stale(begin.previewId, 'basis-changed')
+}
+
+function refreshedDisplay(
+  previews: KnowledgeBasePreviews,
+  caller: Caller,
+  basis: KnowledgeBaseBasis,
+  id: string,
+) {
+  const display = previews.match(caller.conversation, id, basis)
+  if (display.kind !== 'retained') return display
+}
+
+type AdmissionCheck = {
+  model: NonNullable<KnowledgeBaseBasis['model']>
+  basis: KnowledgeBaseBasis
+  workspace: string | undefined
+  previewId: string
+  title: string
+  check: () => SearchReadFailure | ReturnType<typeof stale> | undefined
+  signal: AbortSignal
+}
+
+/**
+ * Keep the same display and qualified observation through the actual deciding dispatch.
+ * @param ports Open repository and acknowledgement paths.
+ * @param caller Live registered conversation and reply boundary.
+ * @param candidate Exact prerequisite records and deciding intent.
+ * @param admission Rechecks bound to the admitted scope and display.
+ * @returns The acknowledged joined decision or a typed refusal.
+ */
+async function confirmAdmission(
+  ports: BuildAdmissionPorts,
+  caller: Caller,
+  candidate: BuildAdmission,
+  admission: AdmissionCheck,
+) {
+  const {
+    model: { processorId },
+    basis,
+    workspace,
+    previewId,
+    title,
+    check,
+    signal,
+  } = admission
+  const observation = await caller.observe(basis, signal)
+  function failure() {
+    const changed = check()
+    if (changed) return changed
+    const pair = observation?.()
+    if (!pair)
+      return {
+        kind: 'processor-unavailable',
+        processorId,
+        reason: 'local-pair-unverified',
+      } as const
+    const reason = declinedPair(pair)
+    if (reason) return { kind: 'processor-unavailable', processorId, reason } as const
+    if (pair.workspace !== workspace) return stale(previewId, 'basis-changed')
+  }
+  const refusal = failure()
+  if (refusal) return refusal
+  if (!caller.answerFits(accepted('applied', candidate, title)))
+    return { kind: 'output-too-large' } as const
+  await ports.prepare(candidate, signal)
+  const beforeDeciding = failure()
+  if (beforeDeciding) return beforeDeciding
+  await ports.decide(candidate.operation, signal)
+  const decided = ports
+    .read(basis.courseId)
+    .builds.find(({ operation }) => operation.operationId === candidate.operation.operationId)
+  assert(decided, 'Acknowledged operation is absent from the joined readback')
+  return accepted('applied', decided, title)
+}

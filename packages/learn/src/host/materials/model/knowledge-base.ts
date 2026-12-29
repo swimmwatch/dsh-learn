@@ -1,0 +1,94 @@
+import type { SourceLocator } from '../../types.ts'
+
+export const KNOWLEDGE_BASE = 'knowledge-base'
+export const SEARCH_DATA = 'search-data'
+export const MAX_PORTION_FRAGMENTS = 64
+
+type Version = { materialId: string; materialVersion: number }
+export type SearchModel = { processorId: string; location: 'local'; modelName: string }
+export type BuildSource = { version: Version; resultNumber: number; fragmentCount: number }
+export type KnowledgeBase = {
+  courseId: string
+  baseNumber: number
+  model: SearchModel
+  sources: (BuildSource & { indexedCount: number })[]
+  operationId: string
+  completedAt: string | null
+  updatedAt: string
+}
+
+export type BuildStart = {
+  sessionId: string
+  previewId: string
+  requestedAt: string
+  shown: string
+  planVersion: null
+  estimate: null
+}
+type PartCounts = { ready: number; unfinished: number; outcomeUnknown: 0; total: number }
+export type BuildOperation = {
+  kind: typeof KNOWLEDGE_BASE
+  courseId: string
+  operationId: string
+  baseNumber: number
+  subject: { kind: typeof KNOWLEDGE_BASE; model: SearchModel; materials: Version[]; scope: string }
+  starts: BuildStart[]
+  state: 'running' | 'stopped' | 'failed' | 'done'
+  stopReason:
+    | 'learner'
+    | 'host-restarted'
+    | 'plugin-disabled'
+    | 'executor-lost'
+    | 'environment-removed'
+    | null
+  failure: {
+    reason: 'storage-error' | 'processor-unavailable' | 'source-file-missing'
+    detail: string
+    stepIds: []
+  } | null
+  executorSessionId: null
+  lessons: []
+  processingCounts: PartCounts
+  repairs: []
+  actualCost: null
+  outcome: { kind: typeof KNOWLEDGE_BASE } | null
+  closure: null
+  createdAt: string
+  updatedAt: string
+  finishedAt: string | null
+}
+export type BuildPart = {
+  operationId: string
+  partId: string
+  courseId: string
+  version: Version
+  locator: SourceLocator
+  fragmentRange: { resultNumber: number; first: number; last: number }
+  processingKind: typeof SEARCH_DATA
+  processorId: string
+  state: 'not-started' | 'read'
+  unreadReason: null
+  sends: []
+  repeatConfirmationId: null
+  contentFileId: null
+  imageFileIds: []
+  innerGaps: []
+  cost: null
+  updatedAt: string
+}
+export type KnowledgeBaseBuild = {
+  operation: BuildOperation
+  base: KnowledgeBase
+  parts: BuildPart[]
+}
+export type BuildHistory = { builds: KnowledgeBaseBuild[]; lastBaseNumber: number }
+export type BuildAdmission = KnowledgeBaseBuild & { kind: 'new' | 'resume' }
+
+/**
+ * @param parts The exact joined plan, including its acknowledged completed portions.
+ * @returns Counts from those parts, not the last stored progress projection.
+ */
+export function countBuildParts(parts: readonly BuildPart[]): PartCounts {
+  const ready = parts.filter(({ state }) => state === 'read').length
+  return { ready, unfinished: parts.length - ready, outcomeUnknown: 0, total: parts.length }
+}

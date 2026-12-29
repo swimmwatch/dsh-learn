@@ -4,6 +4,7 @@ import { z } from 'zod'
 
 import { recordId } from '../../../shared/record-id.ts'
 import { boundedToolPage, CourseToolError, requestBoundary } from '../../library/index.ts'
+import { countBuildParts, KNOWLEDGE_BASE } from '../model/knowledge-base.ts'
 import {
   type KnowledgeBaseBasis,
   knowledgeBaseBasis,
@@ -11,17 +12,30 @@ import {
   projectKnowledgeBasePreview,
 } from '../service/preview-knowledge-base.ts'
 import type { ReadEligibleMaterials } from '../service/search-materials.ts'
+import {
+  type BuildAdmissionPorts,
+  remainingBuild,
+  startKnowledgeBase,
+} from '../service/start-knowledge-base.ts'
 
 export const LEARN_PREVIEW = 'learn_preview'
+export const LEARN_WORK_START = 'learn_work_start'
 export const LOCAL_SEARCH_OBSERVATION = 'dshLearnLocalSearchObservation'
 const MAX_OBSERVATION_AGE_MS = 5 * 60 * 1_000
-const preview = z.strictObject({ view: z.literal('knowledge-base'), courseId: recordId })
+const preview = z.strictObject({ view: z.literal(KNOWLEDGE_BASE), courseId: recordId })
+const start = z.strictObject({
+  kind: z.literal(KNOWLEDGE_BASE),
+  courseId: recordId,
+  previewId: recordId,
+})
 export type KnowledgeBasePreviewRequest = z.infer<typeof preview>
+export type KnowledgeBaseStartRequest = z.infer<typeof start>
 export const knowledgeBaseRequests = {
   preview: requestBoundary(
     z.strictObject({ request: preview }),
     new Set(Object.keys(preview.shape)),
   ),
+  start: requestBoundary(z.strictObject({ request: start }), new Set(Object.keys(start.shape))),
 }
 
 type ObservationScope = {
@@ -50,6 +64,7 @@ type PreviewOpening = {
   previews: KnowledgeBasePreviews
   requireLive: () => { session: object; chatModelProvider: string | null }
   observation?: ObservationPort
+  history?: BuildAdmissionPorts['read']
 }
 
 const observation = z.strictObject({
@@ -58,8 +73,8 @@ const observation = z.strictObject({
   opening: z.unknown(),
   basis: z.unknown(),
   observedAt: z.number().min(0),
-  modelVerified: z.literal(true),
-  storeVerified: z.literal(true),
+  modelVerified: z.boolean(),
+  storeVerified: z.boolean(),
   measurement: z.unknown().optional(),
 })
 const measured = z.strictObject({ fragments: z.number(), seconds: z.number() })
@@ -67,7 +82,16 @@ const measured = z.strictObject({ fragments: z.number(), seconds: z.number() })
 function verifiedFacts(raw: unknown, scope: ObservationScope, port: ObservationPort) {
   const decoded = observation.safeParse(raw)
   if (!decoded.success) return
-  const { session, workspace, opening, basis, observedAt, measurement } = decoded.data
+  const {
+    session,
+    workspace,
+    opening,
+    basis,
+    observedAt,
+    measurement,
+    modelVerified,
+    storeVerified,
+  } = decoded.data
   if (session !== scope.session || workspace !== scope.workspace || opening !== scope.opening)
     return
   const age = performance.now() - observedAt
@@ -75,7 +99,7 @@ function verifiedFacts(raw: unknown, scope: ObservationScope, port: ObservationP
   if (!isDeepStrictEqual(basis, scope.basis)) return
   if (port.workspace() !== workspace) return
   const sample = measured.safeParse(measurement)
-  return { selected: true, modelVerified: true, storeVerified: true, measurement: sample.data }
+  return { selected: true, modelVerified, storeVerified, measurement: sample.data, workspace }
 }
 
 /**
@@ -123,7 +147,7 @@ export async function readKnowledgeBasePreview(
   request: KnowledgeBasePreviewRequest,
   signal: AbortSignal,
 ) {
-  const { read, previews, requireLive, observation } = opening
+  const { read, previews, requireLive, observation, history } = opening
   const { view, courseId } = request
   const { session } = requireLive()
   const sameConversation = () => {
@@ -150,9 +174,116 @@ export async function readKnowledgeBasePreview(
   signal.throwIfAborted()
   const current = sameConversation()
   requireCurrent()
-  const preview = projectKnowledgeBasePreview(scope, value, current.chatModelProvider, observed?.())
+  const prior = history?.(courseId)
+  const remainder = prior && remainingBuild(prior, basis)
+  const facts = observed?.()
+  const preview = projectKnowledgeBasePreview(
+    scope,
+    value,
+    current.chatModelProvider,
+    facts,
+    remainder,
+  )
   const frame = boundedToolPage(`${LEARN_PREVIEW}:${view}`, preview.answer)
   if (!frame) throw new CourseToolError({ kind: 'output-too-large' })
-  previews.remember(session, preview)
+  previews.remember(session, preview, facts?.workspace)
   return frame
+}
+
+type Started = Extract<
+  Awaited<ReturnType<typeof startKnowledgeBase>>,
+  { kind: 'applied' | 'already-applied' }
+>
+
+/**
+ * @param started The acknowledged operation with its confirmed portions.
+ * @param sessionId The live calling conversation, never returned as data.
+ * @returns The contracted start outcome without stored source/part internals.
+ */
+function startAnswer(started: Started, sessionId: string) {
+  const { operation, kind, title, parts } = started
+  const {
+    state,
+    starts,
+    operationId,
+    courseId,
+    subject,
+    stopReason,
+    failure,
+    outcome,
+    createdAt,
+    updatedAt,
+  } = operation
+  const executor =
+    starts.at(-1)?.sessionId === sessionId ? 'this-conversation' : 'other-conversation'
+  const allowedActions = { running: ['stop'], stopped: ['resume'], failed: ['resume'], done: [] }
+  return {
+    result: kind,
+    confirmationId: null,
+    changeNumber: null,
+    approvedParts: ['main'],
+    proposal: null,
+    operation: {
+      operationId,
+      kind: KNOWLEDGE_BASE,
+      courseId,
+      subject,
+      title,
+      state,
+      stopReason,
+      failure,
+      closeReason: null,
+      parts: [],
+      partCounts: countBuildParts(parts),
+      executor: state === 'running' ? executor : 'none',
+      actualCost: null,
+      outcome,
+      exportedPackage: null,
+      allowedActions: allowedActions[state],
+      createdAt,
+      updatedAt,
+    },
+    queue: null,
+    practice: null,
+    processingEnvironment: null,
+    gapChoice: null,
+    learnerText: null,
+    failedSessions: [],
+  }
+}
+
+/**
+ * Reuse the preview's live observation reader; a start cannot qualify its own request.
+ * @param opening The native caller and admission collaborators of this store opening.
+ * @param request The closed native start variant.
+ * @param signal Combined caller and store lifetime.
+ * @returns The normal bounded response, only after confirmation or acknowledged replay.
+ */
+export async function startKnowledgeBaseTool(
+  opening: Pick<PreviewOpening, 'previews' | 'observation'> & {
+    ports: BuildAdmissionPorts
+    live: () => { session: { id: string } }
+  },
+  request: KnowledgeBaseStartRequest,
+  signal: AbortSignal,
+) {
+  const { session } = opening.live()
+  const { id: sessionId } = session
+  const frame = (started: Started) =>
+    boundedToolPage(`${LEARN_WORK_START}:${request.kind}`, startAnswer(started, sessionId))
+  const started = await startKnowledgeBase(opening.ports, opening.previews, request, {
+    sessionId,
+    conversation: session,
+    signal,
+    requireLive() {
+      if (opening.live().session !== session)
+        throw new CourseToolError({ kind: 'confirmation-unavailable', reason: 'no-live-agent' })
+    },
+    observe: (basis, active) => observePair(opening.observation, session, basis, active),
+    answerFits: (candidate) => frame(candidate) !== null,
+  })
+  if (!('operation' in started)) throw new CourseToolError(started)
+  const reply = frame(started)
+  if (!reply) throw new CourseToolError({ kind: 'output-too-large' })
+  return reply
 }

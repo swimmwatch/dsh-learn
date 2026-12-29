@@ -11,12 +11,15 @@ import { decideMaterialGaps, type GapDecisionPorts } from './service/decide-mate
 import { listMaterials, type MaterialListReader } from './service/list-materials.ts'
 import { KnowledgeBasePreviews } from './service/preview-knowledge-base.ts'
 import type { MaterialSearchRequest, ReadEligibleMaterials } from './service/search-materials.ts'
+import type { BuildAdmissionPorts } from './service/start-knowledge-base.ts'
 import { type MaterialUpdate, updateMaterial } from './service/update-material.ts'
 import type { MaterialChatTextPorts } from './storage/material-chat-snapshot.ts'
 import {
   type KnowledgeBasePreviewRequest,
+  type KnowledgeBaseStartRequest,
   type LocalSearchObservationSource,
   readKnowledgeBasePreview,
+  startKnowledgeBaseTool,
 } from './tools/knowledge-base-requests.ts'
 import { bindMaterialContinuation } from './tools/material-continuation.ts'
 import { prepareMaterialGapQuestion } from './tools/material-gap-question.ts'
@@ -31,6 +34,10 @@ import {
 export type { MaterialSnapshot } from './service/material-ports.ts'
 export { MATERIAL_SEARCH_HELP } from './service/search-materials.ts'
 export { createSourceService } from './service/source.ts'
+export {
+  bindKnowledgeBaseRecords,
+  inspectKnowledgeBaseInventory,
+} from './storage/knowledge-base-records.ts'
 export { bindMaterialChatSnapshots } from './storage/material-chat-snapshot.ts'
 export { bindMaterialGapPublication } from './storage/material-gap-publication.ts'
 export { readConfirmedMaterialGapDecisions } from './storage/material-gap-snapshot.ts'
@@ -43,6 +50,7 @@ export { captureUnpublishedMaterials } from './storage/unpublished-material.ts'
 export {
   knowledgeBaseRequests,
   LEARN_PREVIEW,
+  LEARN_WORK_START,
   LOCAL_SEARCH_OBSERVATION,
   type LocalSearchObservationSource,
 } from './tools/knowledge-base-requests.ts'
@@ -62,6 +70,7 @@ interface MaterialPorts {
   list: MaterialListReader
   text: MaterialChatTextPorts
   search: ReadEligibleMaterials
+  build: BuildAdmissionPorts
   localSearchObservation: () => LocalSearchObservationSource | undefined
   gaps(callId: string): GapDecisionPorts
   requireTranscriptSettled: (courseId: string) => void
@@ -112,6 +121,11 @@ export function bindMaterialOperations(ports: MaterialPorts) {
     signal.throwIfAborted()
     return { ...caller, signal, conversation: caller.agent.session.id }
   }
+  const observation = (caller: MaterialCaller) => ({
+    source: ports.localSearchObservation(),
+    workspace: () => localWorkspace(caller.agent),
+    opening: ports.lifetime,
+  })
   return {
     async add(request: LearnMaterialWriteAddRequest, caller: MaterialCaller) {
       const checked = live(caller)
@@ -154,6 +168,18 @@ export function bindMaterialOperations(ports: MaterialPorts) {
     search(request: MaterialSearchRequest, caller: MaterialCaller) {
       return readMaterialSearch(ports.search, request, live(caller).signal, () => live(caller))
     },
+    start(request: KnowledgeBaseStartRequest, caller: MaterialCaller) {
+      return startKnowledgeBaseTool(
+        {
+          ports: ports.build,
+          previews,
+          observation: observation(caller),
+          live: () => ({ session: live(caller).agent.session }),
+        },
+        request,
+        live(caller).signal,
+      )
+    },
     preview(request: KnowledgeBasePreviewRequest, caller: MaterialCaller) {
       const requireLive = () => {
         const { agent } = live(caller)
@@ -167,11 +193,8 @@ export function bindMaterialOperations(ports: MaterialPorts) {
           read: ports.search,
           previews,
           requireLive,
-          observation: {
-            source: ports.localSearchObservation(),
-            workspace: () => localWorkspace(caller.agent),
-            opening: ports.lifetime,
-          },
+          observation: observation(caller),
+          history: ports.build.read,
         },
         request,
         live(caller).signal,

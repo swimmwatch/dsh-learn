@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 
+import { MAX_PORTION_FRAGMENTS, SEARCH_DATA, type SearchModel } from '../model/knowledge-base.ts'
 import type { EligibleMaterialSnapshot } from './search-materials.ts'
 
 const LOCAL_SEARCH = {
@@ -10,7 +11,6 @@ const LOCAL_SEARCH = {
 } as const
 
 const PREVIEW_LIFETIME_MS = 60 * 60 * 1_000
-const MAX_SAMPLE_FRAGMENTS = 64
 const MAX_SAMPLE_SECONDS = 30
 type Source = EligibleMaterialSnapshot['sources'][number]
 type BasisScope = {
@@ -18,14 +18,19 @@ type BasisScope = {
   generation: number
 }
 export type KnowledgeBaseBasis = BasisScope & {
-  model: { processorId: string; location: 'local'; modelName: string } | null
+  model: SearchModel | null
   sources: readonly Pick<Source, 'version' | 'resultNumber' | 'fragmentCount'>[]
 }
 type FailedCode = 'nothing-to-process' | 'processor-not-ready' | 'processor-not-selected'
+type FailedCheck = ReturnType<typeof failed>
 type Saved = {
   id: string
   basis: KnowledgeBaseBasis
-  failedChecks: readonly FailedCode[]
+  failedChecks: readonly FailedCheck[]
+  scope: string
+  shown: string
+  remainderKey: string | undefined
+  workspace: string | undefined
   expiresAt: number
 }
 // Facts must already be qualified for this execution scope and exact local model. None of this
@@ -43,21 +48,42 @@ const failed = (code: FailedCode, detail: string) => ({ code, detail, moduleIds:
 export class KnowledgeBasePreviews {
   // One latest display per live Session in this store opening; no text or runtime handles retained.
   readonly #latest = new WeakMap<object, Saved>()
+  readonly #owner = new Map<string, WeakRef<object>>()
   readonly #now: () => number
 
   constructor(now: () => number = () => performance.now()) {
     this.#now = now
   }
 
+  /**
+   * Retain the single latest display, not source content, per live Session in this opening.
+   * @param conversation The live native Session.
+   * @param display The complete bounded display and the pins it was derived from.
+   * @param workspace Local workspace corroborated by the observation, if present.
+   */
   remember(
     conversation: object,
-    { answer, basis }: ReturnType<typeof projectKnowledgeBasePreview>,
+    display: ReturnType<typeof projectKnowledgeBasePreview>,
+    workspace?: string,
   ) {
+    const { answer, basis, remainderKey } = display
+    const now = this.#now()
+    // The reverse lookup distinguishes a foreign current ID without retaining Sessions.
+    for (const [id, ref] of this.#owner) {
+      const session = ref.deref()
+      const prior = session && this.#latest.get(session)
+      if (!prior || prior.expiresAt <= now || session === conversation) this.#owner.delete(id)
+    }
+    this.#owner.set(answer.previewId, new WeakRef(conversation))
     this.#latest.set(conversation, {
       id: answer.previewId,
       basis: structuredClone(basis),
-      failedChecks: answer.failedChecks.map(({ code }) => code),
-      expiresAt: this.#now() + PREVIEW_LIFETIME_MS,
+      failedChecks: answer.failedChecks,
+      scope: answer.scope,
+      shown: answer.shown,
+      remainderKey,
+      workspace,
+      expiresAt: now + PREVIEW_LIFETIME_MS,
     })
   }
 
@@ -68,23 +94,67 @@ export class KnowledgeBasePreviews {
    * @returns Retained conditions for the same display; this does not admit any work.
    */
   read(conversation: object, id: string, basis: KnowledgeBaseBasis) {
-    const saved = this.#latest.get(conversation)
-    if (saved?.id !== id) return
-    if (saved.basis.courseId !== basis.courseId) return
-    if (saved.expiresAt <= this.#now()) {
-      this.#latest.delete(conversation)
-      return
-    }
-    if (isDeepStrictEqual(saved.basis, basis)) return saved.failedChecks
+    const retained = this.match(conversation, id, basis)
+    return retained.kind === 'retained'
+      ? retained.value.failedChecks.map(({ code }) => code)
+      : undefined
+  }
+
+  /**
+   * @param conversation The live native Session.
+   * @param id The presented display identifier.
+   * @param basis The newly verified, settled material and model basis.
+   * @returns The exact retained display or its current refusal.
+   */
+  match(conversation: object, id: string, basis: KnowledgeBaseBasis) {
+    const lookup = this.lookup(conversation, id, basis.courseId)
+    if (lookup.kind !== 'retained') return lookup
+    if (isDeepStrictEqual(lookup.value.basis, basis)) return lookup
     // An observed change cannot be undone by restoring an earlier selection or version.
     this.#latest.delete(conversation)
+    this.#owner.delete(id)
+    return { kind: 'preview-outdated', previewId: id, reason: 'basis-changed' } as const
+  }
+
+  /**
+   * @param conversation The live native Session.
+   * @param id The requested display identifier.
+   * @param courseId The addressed course.
+   * @returns Scoped display metadata before any material lookup or observation.
+   */
+  lookup(conversation: object, id: string, courseId: string) {
+    const missing = { kind: 'preview-outdated', previewId: id, reason: 'missing' } as const
+    const owner = this.#owner.get(id)?.deref()
+    const saved = owner && this.#latest.get(owner)
+    if (!saved || saved.basis.courseId !== courseId) return missing
+    if (saved.expiresAt <= this.#now()) {
+      this.#owner.delete(id)
+      return missing
+    }
+    return owner === conversation
+      ? ({ kind: 'retained', value: saved } as const)
+      : ({ ...missing, reason: 'other-conversation' } as const)
+  }
+}
+
+type Remainder = { count: number; materials: readonly Source['version'][]; key: string }
+
+function displayedWork(
+  sources: EligibleMaterialSnapshot['sources'],
+  remainder: Remainder | undefined,
+) {
+  if (remainder) return { ...remainder, prefix: 'Продолжение построения.' }
+  return {
+    count: sources.reduce((sum, source) => sum + source.fragmentCount, 0),
+    materials: sources.map((source) => source.version),
+    prefix: 'Первое построение.',
   }
 }
 
 function estimateSeconds(count: number, measurement: LocalFacts['measurement']) {
   if (!measurement) return null
   const { fragments, seconds } = measurement
-  if (!Number.isSafeInteger(fragments) || fragments < 1 || fragments > MAX_SAMPLE_FRAGMENTS)
+  if (!Number.isSafeInteger(fragments) || fragments < 1 || fragments > MAX_PORTION_FRAGMENTS)
     return null
   if (!Number.isFinite(seconds) || seconds <= 0 || seconds > MAX_SAMPLE_SECONDS) return null
   return (count * seconds) / fragments
@@ -107,14 +177,22 @@ function learnerSummary(
 /**
  * @param scope The addressed course and revision captured with the material snapshot.
  * @param snapshot The verified eligible read-material snapshot, not historical text.
- * @param selected Whether local semantic search is selected.
  * @returns Compact pins for observation matching and retention, excluding material contents.
  */
 export function knowledgeBaseBasis(
   scope: BasisScope,
   snapshot: EligibleMaterialSnapshot,
+): KnowledgeBaseBasis & { model: SearchModel }
+export function knowledgeBaseBasis(
+  scope: BasisScope,
+  snapshot: EligibleMaterialSnapshot,
+  selected: boolean,
+): KnowledgeBaseBasis
+export function knowledgeBaseBasis(
+  scope: BasisScope,
+  snapshot: EligibleMaterialSnapshot,
   selected = true,
-) {
+): KnowledgeBaseBasis {
   return {
     ...scope,
     model: selected ? LOCAL_SEARCH : null,
@@ -127,11 +205,12 @@ export function knowledgeBaseBasis(
 }
 
 /**
- * Project only confirmed eligible work. There are no published build portions in this opening yet.
+ * Project only confirmed eligible work and exclude already acknowledged portions from the display.
  * @param basisScope The addressed course and revision captured with the material snapshot.
  * @param snapshot The settled eligible read-material snapshot, not historical text.
  * @param chatModelProvider Informational native provider label, never a gate.
  * @param local Verified local facts; absence leaves the default route unqualified.
+ * @param remainder Acknowledged remaining work, when it exactly matches the current source basis.
  * @returns A new local preview, with timing only when measured for the verified pair.
  */
 export function projectKnowledgeBasePreview(
@@ -139,10 +218,11 @@ export function projectKnowledgeBasePreview(
   snapshot: EligibleMaterialSnapshot,
   chatModelProvider: string | null,
   local = UNOBSERVED,
+  remainder?: Remainder,
 ) {
   const { sources } = snapshot
-  const count = sources.reduce((sum, source) => sum + source.fragmentCount, 0)
-  const scope = `Первое построение. Фрагментов для построения: ${String(count)}.`
+  const { count, materials, prefix } = displayedWork(sources, remainder)
+  const scope = `${prefix} Фрагментов для построения: ${String(count)}.`
   const { modelVerified, storeVerified, selected, measurement } = local
   const ready = modelVerified && storeVerified
   const failedChecks = []
@@ -163,11 +243,11 @@ export function projectKnowledgeBasePreview(
   const answer = {
     previewId: randomUUID(),
     courseId: basis.courseId,
-    materials: sources.map((source) => source.version),
+    materials,
     recipients: model
       ? [
           {
-            processingKind: 'search-data',
+            processingKind: SEARCH_DATA,
             processorId: model.processorId,
             location: model.location,
           },
@@ -183,5 +263,5 @@ export function projectKnowledgeBasePreview(
     shown: learnerSummary(scope, model, ready, expectedSeconds),
     failedChecks,
   }
-  return { answer, basis }
+  return { answer, basis, remainderKey: remainder?.key }
 }

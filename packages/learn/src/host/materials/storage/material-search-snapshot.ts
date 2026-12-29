@@ -232,7 +232,7 @@ export function bindMaterialSearchSnapshot(
   readFragments: Fragments,
   requireTranscriptSettled: (courseId: string) => void,
   pendingDeletion: (courseId: string) => { lastFailure: string | null } | undefined,
-): ReadEligibleMaterials {
+) {
   function capture(courseId: string) {
     const pending = pendingDeletion(courseId)
     if (pending)
@@ -246,57 +246,68 @@ export function bindMaterialSearchSnapshot(
     requireTranscriptSettled(courseId)
     return { kind: 'captured', value } as const
   }
-  return async (scope, signal) => {
+  /**
+   * Use the caller's existing course scope; do not enter the queue again during admission.
+   * @param scope The already ordered course and optional material/kind restrictions.
+   * @param active Cancellation while holding that exact course scope.
+   * @returns Verified source content and its original placement guard.
+   */
+  const inScope: ReadEligibleMaterials = async (scope, active) => {
     const { courseId } = scope
     try {
-      const snapshot = await queue.within(
-        courseId,
-        async (active) => {
-          const authority = capture(courseId)
-          if (authority.kind !== 'captured') return authority
-          const generation = materialBasisGeneration(store, courseId)
-          const choices = readConfirmedMaterialGapDecisions(store, courseId)
-          const { entries, state } = authority.value
-          const candidates = entries.flatMap((entry) => searchCandidates(entry, state))
-          const read = async (pin: ReturnType<typeof resultPin>) => {
-            active.throwIfAborted()
-            const content = await readFragments(courseId, pin, active)
-            active.throwIfAborted()
-            return content
+      const authority = capture(courseId)
+      if (authority.kind !== 'captured') return authority
+      const generation = materialBasisGeneration(store, courseId)
+      const choices = readConfirmedMaterialGapDecisions(store, courseId)
+      const { entries, state } = authority.value
+      const candidates = entries.flatMap((entry) => searchCandidates(entry, state))
+      const read = async (pin: ReturnType<typeof resultPin>) => {
+        active.throwIfAborted()
+        const content = await readFragments(courseId, pin, active)
+        active.throwIfAborted()
+        return content
+      }
+      const loaded = await loadScope(candidates, scope, choices, read)
+      active.throwIfAborted()
+      if (loaded.kind !== 'loaded') return loaded
+      const { sources, gaps, reads } = loaded
+      // A deciding write may start as soon as the queue hands off. Reconfirm this very basis
+      // at release, never repairing stale scope by matching old bytes from a different result.
+      function checkCurrent(): SearchReadFailure | undefined {
+        try {
+          const current = capture(courseId)
+          if (current.kind === 'course-deleting') return current
+          if (!isDeepStrictEqual(current, authority)) return unavailable
+          const currentChoices = readConfirmedMaterialGapDecisions(store, courseId)
+          if (!isDeepStrictEqual(currentChoices, choices)) return unavailable
+          for (const [candidate, content] of reads) {
+            if (content.kind !== 'readable') continue
+            if (!hasPinnedMaterialText(store, courseId, resultPin(candidate))) return unavailable
           }
-          const loaded = await loadScope(candidates, scope, choices, read)
-          active.throwIfAborted()
-          if (loaded.kind !== 'loaded') return loaded
-          const { sources, gaps, reads } = loaded
-          // A deciding write may start as soon as the queue hands off. Reconfirm this very basis
-          // at release, never repairing stale scope by matching old bytes from a different result.
-          function checkCurrent(): SearchReadFailure | undefined {
-            try {
-              const current = capture(courseId)
-              if (current.kind === 'course-deleting') return current
-              if (!isDeepStrictEqual(current, authority)) return unavailable
-              const currentChoices = readConfirmedMaterialGapDecisions(store, courseId)
-              if (!isDeepStrictEqual(currentChoices, choices)) return unavailable
-              for (const [candidate, content] of reads) {
-                if (content.kind !== 'readable') continue
-                if (!hasPinnedMaterialText(store, courseId, resultPin(candidate)))
-                  return unavailable
-              }
-            } catch (error) {
-              return readError(error)
-            }
-          }
-          return {
-            kind: 'readable',
-            value: { sources, gaps },
-            checkCurrent,
-            // Only preview requires continuity across awaits, not just current search authority.
-            previewBasis: {
-              generation,
-              isCurrent: () => generation === materialBasisGeneration(store, courseId),
-            },
-          } as const
+        } catch (error) {
+          return readError(error)
+        }
+      }
+      return {
+        kind: 'readable',
+        value: { sources, gaps },
+        checkCurrent,
+        // Only preview requires continuity across awaits, not just current search authority.
+        previewBasis: {
+          generation,
+          isCurrent: () => generation === materialBasisGeneration(store, courseId),
         },
+      } as const
+    } catch (error) {
+      active.throwIfAborted()
+      return readError(error)
+    }
+  }
+  const read: ReadEligibleMaterials = async (scope, signal) => {
+    try {
+      const snapshot = await queue.within(
+        scope.courseId,
+        (active) => inScope(scope, active),
         signal,
       )
       signal.throwIfAborted()
@@ -306,4 +317,6 @@ export function bindMaterialSearchSnapshot(
       return readError(error)
     }
   }
+  // Admission already owns the same course queue; entering it recursively cannot make progress.
+  return Object.assign(read, { inScope })
 }

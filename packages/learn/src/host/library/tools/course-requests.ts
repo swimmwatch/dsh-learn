@@ -139,6 +139,7 @@ const materialFields = [
   'fragmentKind',
   'gaps',
   'materialIds',
+  'previewId',
 ]
 const containerFields = new Map<string, ReadonlySet<string>>([
   ['', new Set(['request'])],
