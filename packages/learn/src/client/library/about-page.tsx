@@ -1,7 +1,7 @@
 import {
   Button,
   IconChevronLeftOutlineMedium,
-  StateDot,
+  IconWarningOutlineMedium,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { Ref } from 'react'
 
@@ -27,29 +27,37 @@ interface AboutPageProps {
 }
 
 /**
- * Choose guidance from the typed failure, never from Remote error text.
+ * Choose guidance from the typed failure, never from Remote error text. During the wait it still
+ * sizes the recovery slot but is no longer visible or announced.
  * @param props - Failure and actions relevant to the current course.
  * @param props.error - Typed failure of the course read.
  * @param props.t - About translator.
  * @param props.hasProgram - Whether another way to read the course is available.
+ * @param props.concealed - Whether the skeleton has replaced the alert visually.
  * @returns The local About failure alert.
  */
 function AboutReadAlert({
   error,
   t,
   hasProgram,
+  concealed,
 }: {
   error: AboutError
   t: Translate
   hasProgram: boolean
+  concealed: boolean
 }) {
   const retryable = error === 'retryable'
   const heading =
     retryable || error === 'unavailable' ? 'libraryAboutLoadFailed' : 'libraryAboutUnavailable'
   return (
-    <div role="alert">
+    <div
+      className="dsh-learn-about-alert"
+      role={concealed ? undefined : 'alert'}
+      aria-hidden={concealed}
+    >
       <h3>
-        <StateDot state="error" size={16} /> {t(heading)}
+        <IconWarningOutlineMedium size={16} aria-hidden="true" /> {t(heading)}
       </h3>
       {retryable && (
         <p>
@@ -87,12 +95,28 @@ function AboutDescriptionRead({
   AboutPageProps,
   'error' | 'waiting' | 'showLoading' | 't' | 'onProgram' | 'retrying' | 'onRetry'
 >) {
-  const alert = waiting ? null : error
+  const canRetry = error === 'retryable'
+  const alert = waiting && !canRetry ? null : error
   return (
     <div className="dsh-learn-about-read">
-      {showLoading && <ReadSkeleton message={t('libraryAboutLoading')} shape="about" />}
-      {alert && <AboutReadAlert error={alert} t={t} hasProgram={onProgram !== undefined} />}
-      {error === 'retryable' && (
+      {(alert || showLoading) && (
+        <div className="dsh-learn-about-read-slot">
+          {alert && (
+            <AboutReadAlert
+              error={alert}
+              t={t}
+              hasProgram={onProgram !== undefined}
+              concealed={waiting === true}
+            />
+          )}
+          {showLoading && (
+            <div className={canRetry ? 'dsh-learn-about-retry-wait' : undefined}>
+              <ReadSkeleton message={t('libraryAboutLoading')} shape="about" />
+            </div>
+          )}
+        </div>
+      )}
+      {canRetry && (
         <Button
           className="dsh-learn-about-outline"
           type="button"

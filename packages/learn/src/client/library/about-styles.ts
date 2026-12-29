@@ -59,16 +59,29 @@ export const aboutStyles = `
   background: var(--dsw-alias-interactive-bg-active);
 }
 .dsh-learn-about-body { grid-area: body; min-inline-size: 0; min-block-size: 22rem; }
-.dsh-learn-about-body :is([data-dsh-learn-about-details] > section, [role='alert']) > h3 {
+.dsh-learn-about-body :is([data-dsh-learn-about-details] > section, .dsh-learn-about-alert) > h3 {
   margin: 0 0 16px;
   font-size: 20px;
   font-weight: 600;
 }
 .dsh-learn-about-read:not(:empty) { margin-block-end: 24px; }
 .dsh-learn-about [data-dsh-learn-about-details] + .dsh-learn-about-read:not(:empty) { margin-block-start: 24px; }
-.dsh-learn-about-read [role='alert'] h3 { display: flex; align-items: start; gap: 12px; }
-.dsh-learn-about-read [role='alert'] h3 > [aria-hidden='true'] { flex: none; margin-block-start: 0.4em; }
-.dsh-learn-about-read [role='alert'] p { margin: 0 0 16px; }
+.dsh-learn-about-read-slot { display: flow-root; position: relative; }
+.dsh-learn-about-alert h3 { display: flex; align-items: start; gap: 12px; }
+.dsh-learn-about-alert h3 > svg {
+  flex: none;
+  margin-block-start: 0.4em;
+  color: var(--dsw-alias-state-error-primary);
+}
+.dsh-learn-about-alert p { margin: 0 0 16px; }
+/* Let the wrapped alert, not the skeleton, continue to place the focused Retry button. */
+.dsh-learn-about-alert[aria-hidden='true'] { visibility: hidden; }
+.dsh-learn-about-retry-wait { position: absolute; inset: 0; }
+/* A single group fits the retry slot even when the widest alert only takes two lines. */
+.dsh-learn-about-retry-wait .dsh-learn-skeleton-bars { padding-block: 8px; }
+.dsh-learn-about-retry-wait .dsh-learn-skeleton-bars > div { gap: 6px; }
+.dsh-learn-about-retry-wait .dsh-learn-skeleton-bars > div + div { display: none; }
+.dsh-learn-about-retry-wait .dsh-learn-skeleton-bars span { block-size: 10px; }
 /* Retry keeps focus during the read; the native button only styles the disabled attribute. */
 .dsh-learn-about .dsh-learn-about-read button[aria-disabled='true'] {
   background: transparent;
@@ -77,6 +90,11 @@ export const aboutStyles = `
 }
 .dsh-learn-about [data-dsh-learn-about-details] > :first-child { margin-block-start: 0; }
 .dsh-learn-about [data-dsh-learn-about-details] > * { margin-block: 28px 0; }
+/* About prose follows the introduction, not the assistant Markdown text scale. */
+.dsh-learn-about [data-dsh-learn-about-details] .dsh-learn-safe-markdown > div { font: inherit; }
+.dsh-learn-about [data-dsh-learn-about-details] .dsh-learn-safe-markdown > div > :is(ul, ol) > li + li {
+  margin-block-start: 12px;
+}
 .dsh-learn-about [data-dsh-learn-about-details] > section > ol { margin: 0; padding-inline-start: 1.25em; }
 .dsh-learn-about [data-dsh-learn-about-details] > section > ol > li + li { margin-block-start: 12px; }
 .dsh-learn-about-unprepared { color: var(--dsw-alias-label-secondary); }
