@@ -6,7 +6,7 @@
 
 **Issue:** #140
 
-**Status:** claimed
+**Status:** resolved
 
 **Sources:** [PRD §8.1](../../dsh-learn/prd.md#81-библиотека-и-беседа); [lesson and outline navigation](../../../docs/business-logic/library-and-navigation.md#33-правила-урока-шага-и-оглавления), [text-step rules](../../../docs/business-logic/lesson-steps.md#1-текстовый-шаг-и-общие-правила); [`getProgram`](../../../docs/contracts/reading.md#getprogram), [`getStep`](../../../docs/contracts/reading.md#getstep), [`getCourseFile`](../../../docs/contracts/reading.md#getcoursefile); [DESIGN.md](../../../DESIGN.md#responsive-behavior), [screen map](../screens.md), [design acceptance](../../../docs/agents/design-acceptance.md)
 
@@ -760,3 +760,7 @@ frames cover the other reading states; the five component PNGs are retained. Thi
   the delta from the prior base is confined to the workflow and larger-task instructions. The
   accepted product, test and package inputs are unchanged. Cleanup and DT Gateway primary /
   same-role OpenAI Codex fallback rules are retained. The final hosted gate remains separate.
+- Resolution recorded for [PR #175](https://github.com/swimmwatch/dsh-learn/pull/175): all four
+  implementation tickets resolved, owner accepted the scoped installed Learn result, and the same
+  independent reviewer closed the last Learn-owned Major. See the run and review receipts above
+  and the PR check receipt for the exact five hosted results on the resolved candidate.
