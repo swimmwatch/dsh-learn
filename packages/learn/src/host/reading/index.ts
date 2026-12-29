@@ -1,5 +1,6 @@
 import type { CourseToolInvocation } from '../authoring/index.ts'
 import { LastPlaceService } from './service/last-place.ts'
+import { createMarkStudied } from './service/mark-studied.ts'
 import {
   type AgentCourseRequest,
   readAgentCourse,
@@ -10,6 +11,7 @@ import { createReadingWriter } from './storage/course-writer.ts'
 import { createLastPlaceRepository } from './storage/last-place-repository.ts'
 import { createLastPlaceTransactions } from './storage/last-place-write.ts'
 import type { ReadingOpeningFields } from './storage/reading-opening.ts'
+import { bindStudiedMarkWrite } from './storage/studied-mark-write.ts'
 
 export { createCourseFileHandler } from './http/course-file.ts'
 export type { CourseFileUse } from './model/file-link.ts'
@@ -66,7 +68,7 @@ type ReadingOpening = ReadingStorage & ReadingOpeningFields
  * @param storage The current opening and the Host-composed course inventory and log sink.
  * @returns The internal reading workflow for this opening.
  */
-export function createReading(storage: ReadingOpening): LastPlaceService {
+export function createReading(storage: ReadingOpening) {
   const { store, generation, logger, bindCourseInventory } = storage
   const { writer, report, requiredVersion } = createReadingWriter(
     store,
@@ -76,8 +78,19 @@ export function createReading(storage: ReadingOpening): LastPlaceService {
     },
     bindCourseInventory,
   )
-  return new LastPlaceService(
+  const lastPlace = new LastPlaceService(
     createLastPlaceRepository(store, report, requiredVersion),
     createLastPlaceTransactions(writer, logger),
   )
+  return Object.assign(lastPlace, {
+    bindMarkStudied(
+      queue: Parameters<typeof createMarkStudied>[0],
+      eligibility: Parameters<typeof bindStudiedMarkWrite>[2],
+      ports: Omit<Parameters<typeof createMarkStudied>[1], 'readMark' | 'put'>,
+    ) {
+      const { failure, ...writes } = bindStudiedMarkWrite(store, writer, eligibility)
+      const mark = createMarkStudied(queue, { ...ports, ...writes })
+      return (...args: Parameters<typeof mark>) => mark(...args).catch(failure)
+    },
+  })
 }

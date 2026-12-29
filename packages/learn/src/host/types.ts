@@ -375,6 +375,12 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
       reason: 'missing' | 'altered' | 'unreadable' | 'erased' | 'record-damaged' | 'record-newer'
     }
     'dsh-learn/storage-unavailable': { reason: StorageUnavailableReason }
+    'dsh-learn/step-version-outdated': {
+      stepId: string
+      requestedVersion: number
+      currentVersion: number
+    }
+    'dsh-learn/wrong-step-kind': { stepId: string; kind: StepKind }
     'dsh-learn/write-failed': { reason: 'disk-full' | 'backend-error' }
   }
 }
