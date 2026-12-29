@@ -264,3 +264,13 @@ Ticket 01 remains `ready-for-agent`; the prior rule and board comparisons stand.
 dependency, workflow, coverage configuration, G2 scope or installed behavior was added. No broad
 suite, aggregate, offline stand, browser or Penpot ran here. The coordinator owns the integration
 recheck, locked aggregate and installed/design acceptance.
+
+The coordinator retained the first locked failure as
+`.local/task-runs/dsh-learn-roadmap-85/g1/aggregate-f761838e/` (actual exit 1), separate from
+`.local/task-runs/dsh-learn-roadmap-85/g1/ticket-01-gate-correction/` (focused 2/2 on placement,
+200/200 and 100% branches on the two owned Client files). A fresh `openai-codex/gpt-6.2-sol` / `high`
+implementer corrected the gate finding. The same Standards and Spec reviewers checked only
+`f761838e22b4a5311d3f13378d9a9fa38acb9c63...a982cec66ecb7194d9c0014a622a1a55437c4f78`:
+proper documented placement, byte-identical relocated module, equivalent guard, and independent
+mounted lifecycle evidence. No finding reopened and no new finding remains in that diff. The
+read-only rechecks did not run the installed browser or substitute for the corrected aggregate.
