@@ -584,10 +584,10 @@ function nativeLibraryTrackRow(rows: readonly Row[], courseId: string) {
 }
 
 /**
- * Use only distinct title searches that return the same native row. The second and fourth
- * acknowledged envelopes carry the board's existing progress value, not any other board facts.
+ * Use only distinct title searches that return the same native row. Project only the board's
+ * existing progress value, including on the rapid reversal and final reduced-motion read.
  * @param page - The authenticated disposable design page, on All Courses.
- * @returns The four search inputs, release of the final read, separate receipts and exact cleanup.
+ * @returns The exact search inputs, release of the rapid reply, separate receipts and cleanup.
  */
 export async function projectRussianLibraryTrack(page: Page) {
   if (process.env.DSH_LEARN_STEP6_CONTINUE_READING !== RUSSIAN_DESIGN_BATCH)
@@ -601,6 +601,8 @@ export async function projectRussianLibraryTrack(page: Page) {
     increase: 'от основ к практике',
     decrease: pythonTitle,
     competing: 'Python: от основ к',
+    cancel: 'основ к практике',
+    reduced: 'Python: от основ к пр',
   }
   const stages = Object.entries(searches)
   const native: { stage: string; courseId: string; offset: number; total: number; progress: 0 }[] =
@@ -622,7 +624,7 @@ export async function projectRussianLibraryTrack(page: Page) {
         native.push({ stage, courseId, offset: 0, total: 1, progress: source.nativeProgress })
         if (stage === 'competing') await gate.promise
         if (!ownsPage()) throw new RouteEvidenceError('Library track read lost the fixture page')
-        const project = stage === 'increase' || stage === 'competing'
+        const project = stage === 'increase' || stage === 'competing' || stage === 'reduced'
         if (!isClosing() && project) {
           const row = { ...source.row, metrics: { ...source.metrics, progressPercent: progress } }
           await route.fulfill({

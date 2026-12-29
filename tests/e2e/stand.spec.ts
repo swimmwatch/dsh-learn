@@ -2904,6 +2904,7 @@ async function checkOutlineArrivalContrast({ panel, info }: DesignContext, name:
     let active: CSSAnimation | undefined
     const hold = (event: Event) => {
       if (!(event instanceof AnimationEvent) || !(event.target instanceof HTMLElement)) return
+      if (active || !event.target.matches('nav.dsh-learn-outline')) return
       if (event.animationName !== 'dsh-learn-region-arrival') return
       active = event.target
         .getAnimations()

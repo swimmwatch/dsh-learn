@@ -1168,6 +1168,7 @@ function observeLibraryTrack(list: Locator) {
           bounds.x - paneBox.x + pane.scrollLeft,
           bounds.y - paneBox.y + pane.scrollTop,
         ],
+        scroll: [pane.scrollLeft, pane.scrollTop],
         geometry: stable.map((element) => {
           const box = element.getBoundingClientRect()
           // The text's own intrinsic width may differ between 0% and 16%, not its baseline or row.
@@ -1271,6 +1272,7 @@ function expectLibraryTrackFrame(
 ) {
   expect(frame.sameNodes, 'The same mounted list, row, track, fill and label nodes').toBe(true)
   expect(frame.listPosition).toEqual(before.listPosition)
+  expect(frame.scroll).toEqual(before.scroll)
   expect(frame.geometry).toEqual(before.geometry)
   expect(frame.trackPaint).toBe(before.trackPaint)
   expect(frame.hiddenTrack).toBe('true')
@@ -1285,8 +1287,8 @@ function expectLibraryTrackFrame(
 }
 
 /**
- * Submit same-view searches through the visible UI. Keep the final native reply held while
- * reduced motion cancels the real decrease; sample its accepted projection on the first commit.
+ * Submit same-view searches through the visible UI. Reverse an active transition with an accepted
+ * reply, then cancel a separate in-flight decrease with reduced motion.
  * @param ctx - Board-free authenticated phase with no other library reply projection active.
  */
 export async function witnessLibraryTrackUpdate(ctx: DesignContext) {
@@ -1308,7 +1310,10 @@ export async function witnessLibraryTrackUpdate(ctx: DesignContext) {
     await search.press('Enter')
   }
   let probe: LibraryTrackProbe | undefined
-  let samples: Awaited<ReturnType<typeof measureLibraryTrackChanges>>
+  let samples: Awaited<ReturnType<typeof measureLibraryTrackChanges>> | undefined
+  let incomplete: unknown
+  let failure: { error: unknown } | undefined
+  let cleanupFailed = false
   try {
     await page.emulateMedia({ reducedMotion: 'no-preference' })
     await submit(projection.searches.baseline)
@@ -1323,7 +1328,13 @@ export async function witnessLibraryTrackUpdate(ctx: DesignContext) {
     )
     probe = await observeLibraryTrack(list)
     samples = await measureLibraryTrackChanges(page, probe, projection, submit)
-  } finally {
+  } catch (error) {
+    failure = { error }
+    incomplete = await probe
+      ?.evaluate(({ before, updates, snapshot }) => ({ before, updates, last: snapshot() }))
+      .catch(() => undefined)
+  }
+  try {
     try {
       await projection.close()
     } finally {
@@ -1336,8 +1347,24 @@ export async function witnessLibraryTrackUpdate(ctx: DesignContext) {
         await page.emulateMedia({ reducedMotion: null })
       }
     }
+  } catch (error) {
+    cleanupFailed = true
+    failure ??= { error }
   }
-  const stages = ['baseline', 'increase', 'decrease', 'competing']
+  await readingReceipt(info, 'russian-library-track-native', {
+    source: 'native',
+    acknowledged: projection.native,
+    cleanupFailed,
+  })
+  await readingReceipt(info, 'russian-library-track-projected', {
+    source: 'page-local reply projection only',
+    projected: projection.projected,
+    samples,
+    incomplete,
+    cleanupFailed,
+  })
+  if (failure) throw failure.error
+  const stages = ['baseline', 'increase', 'decrease', 'competing', 'cancel', 'reduced']
   expect(projection.native).toEqual(
     stages.map((stage) => ({
       stage,
@@ -1348,21 +1375,12 @@ export async function witnessLibraryTrackUpdate(ctx: DesignContext) {
     })),
   )
   expect(projection.projected).toEqual(
-    ['increase', 'competing'].map((stage) => ({
+    ['increase', 'competing', 'reduced'].map((stage) => ({
       stage,
       courseId: courseAddress.courseId,
       progress: 16,
     })),
   )
-  await readingReceipt(info, 'russian-library-track-native', {
-    source: 'native',
-    acknowledged: projection.native,
-  })
-  await readingReceipt(info, 'russian-library-track-projected', {
-    source: 'page-local reply projection only',
-    projected: projection.projected,
-    samples,
-  })
 }
 
 /**
@@ -1370,7 +1388,7 @@ export async function witnessLibraryTrackUpdate(ctx: DesignContext) {
  * without assuming the installed theme's easing is linear or symmetric at half the duration.
  * @param page - Owned page supplying the actual reduced-motion preference.
  * @param probe - The original list and its real fill transitions.
- * @param projection - Acknowledged reads and the exact fourth delivery gate.
+ * @param projection - Acknowledged reads and the exact competing delivery gate.
  * @param submit - Real title search input and Enter.
  * @returns Measured frames from the native baseline through the reduced-motion acceptance.
  */
@@ -1434,6 +1452,32 @@ async function measureLibraryTrackChanges(
   expect(pending.active).toBe(1)
   expect(pending.ratio).toBe(decrease.frame.ratio)
   expect(pending.heldState).toBe('paused')
+
+  projection.release()
+  await expect.poll(updates).toHaveLength(3)
+  const [, , competing] = await updates()
+  if (!competing) throw new Error('Missing the accepted reversal before switching motion off')
+  expectLibraryTrackFrame(competing.frame, before, 16)
+  expect(competing.frame.reduced).toBe(false)
+  expect(competing.animating).toBe(decrease.animating)
+  expect(competing.frame.active).toBe(1)
+  expect(competing.frame.ratio).toBeGreaterThan(pending.ratio)
+  expect(competing.frame.ratio).toBeLessThan(0.16)
+  await probe.evaluate((state) => {
+    state.resume()
+  })
+  await expect.poll(async () => (await sample()).active).toBe(0)
+  const latest = await sample()
+  expectLibraryTrackFrame(latest, before, 16)
+  expect(latest.fillWidth).toBeCloseTo(latest.trackWidth * 0.16, 1)
+
+  await submit(projection.searches.cancel)
+  await expect.poll(updates).toHaveLength(4)
+  const [, , , inFlight] = await updates()
+  if (!inFlight) throw new Error('Missing the in-flight fill to cancel')
+  expectLibraryTrackFrame(inFlight.frame, before, 0)
+  expect(inFlight.frame.active).toBe(1)
+  expect(inFlight.frame.ratio).toBeGreaterThan(0)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const cancelled = await sample()
   expectLibraryTrackFrame(cancelled, before, 0)
@@ -1443,17 +1487,32 @@ async function measureLibraryTrackChanges(
   expect(cancelled.active).toBe(0)
   expect(cancelled.ratio).toBe(0)
 
-  projection.release()
-  await expect.poll(updates).toHaveLength(3)
-  const [, , competing] = await updates()
-  if (!competing) throw new Error('Missing the first sample of the competing accepted reply')
-  expectLibraryTrackFrame(competing.frame, before, 16)
-  expect(competing.frame.reduced).toBe(true)
-  expect(competing.frame.active).toBe(0)
-  expect(competing.animating).toBeNull()
-  expect(competing.midpoint).toBeNull()
-  expect(competing.frame.fillWidth).toBeCloseTo(competing.frame.trackWidth * 0.16, 1)
-  return { before, increase, settled, decrease, pending, cancelled, competing }
+  await submit(projection.searches.reduced)
+  await expect.poll(updates).toHaveLength(5)
+  const reduced = (await updates()).at(-1)
+  if (!reduced) throw new Error('Missing the first reply accepted in reduced motion')
+  expectLibraryTrackFrame(reduced.frame, before, 16)
+  expect(reduced.frame.reduced).toBe(true)
+  expect(reduced.frame.active).toBe(0)
+  expect(reduced.animating).toBeNull()
+  expect(reduced.frame.fillWidth).toBeCloseTo(reduced.frame.trackWidth * 0.16, 1)
+  const final = await sample()
+  expectLibraryTrackFrame(final, before, 16)
+  expect(final.active).toBe(0)
+  expect(final.fillWidth).toBeCloseTo(final.trackWidth * 0.16, 1)
+  return {
+    before,
+    increase,
+    settled,
+    decrease,
+    pending,
+    competing,
+    latest,
+    inFlight,
+    cancelled,
+    reduced,
+    final,
+  }
 }
 
 /**
