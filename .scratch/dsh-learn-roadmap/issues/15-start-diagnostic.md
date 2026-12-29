@@ -394,3 +394,20 @@ The summary, its confirmation and the support for unverified prerequisites in th
   `.local/task-runs/dsh-learn-roadmap-15/group-3-check.*`. Three `openai-codex/gpt-6.2-sol` implementer
   calls (`high`) and two reviews on the same model (`xhigh`, same reviewers for recheck). No other
   subagent roles used. Ticket 07 was not started.
+- 2026-12-29 — Group 4 integrates [07](../../dsh-learn-roadmap-15/issues/07-save-diagnostic-through-native-chat.md).
+  The stand started once without a model from a separate fresh verification worktree for
+  `c1eb19b413c1f2319328408c66710e7c92305052`: all entries activated; port `43182` returned HTTP 401.
+  Stop exited 1 after the launcher stopped because home ownership could not be verified; status
+  returned 0 with cleanup unverified, and the port had no listener. Both the earlier and this
+  stand states were preserved; do not reset or reuse without verified ownership. The sanitized
+  receipt is `.local/task-runs/dsh-learn-roadmap-15/g4-activation/receipt.txt`.
+- 2026-12-29 — The same reviewers rechecked the group corrections at
+  `c752a31d4fa75aea8bff9d3b70ecf692ec8c8bca`. One distinct major and two minor defects were fixed;
+  the initial storage-error finding was disproved by the unchanged Host conversion and mounted
+  evidence. Focused corrected checks: 343 passed, 257/257 scoped branches and build passed, exits 0.
+  The staged diagnostic write changes do not replace the material/KB or progress routes. The
+  activation candidate has the same mounting configuration and Host entry as the corrected result.
+  The locked aggregate receipt is `.local/task-runs/dsh-learn-roadmap-15/group-4-check.*`.
+  Group roles: two implementer calls and one activation call on `openai-codex/gpt-6.2-sol` (`high`),
+  two reviewers on the same provider/model (`xhigh`, reused for targeted recheck). No product check
+  or pull request in this group.

@@ -4,7 +4,7 @@
 
 **Blocked by:** 04, 05, 06 (native read and composition, durable lifecycle, readiness witness).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Screens and states:** No screen, component, board or asset. `required`/`in-progress` → `required`/`finished`, independent `optional` lifecycle; acknowledged result, invalid input, and unknown outcome are distinct native results.
 
@@ -32,6 +32,8 @@
 The native schema, dispatch and composition own failures. Run the existing node Host test focused on the diagnostic native write-to-read case; use the existing request seam for exact negative wire codes/paths. Keep durable restart at 05, read `more` at 04, and shipped-skill controls at 02 instead of duplicating them here. The later real-model disposable-stand restart is product acceptance, not this ticket's check.
 
 ## Comments
+
+- 2026-12-29 — Group 4 review fixed point `46799a7667a9ca264faee7251e34109023eeffca`, candidate `c1eb19b413c1f2319328408c66710e7c92305052`. The same reviewers verified the affected lines at `c752a31d4fa75aea8bff9d3b70ecf692ec8c8bca`: the native live check runs after queue admission, local IDs are masked regardless of shape, and malformed premise references are distinct from unknown values. Standards withdrew the storage-error finding: the unchanged Host mapping already preserves definitive failures versus unknown acknowledgement, now witnessed at the mounted seam. No open major or critical findings. Publish only after the integrated aggregate; receipt `.local/task-runs/dsh-learn-roadmap-15/group-4-check.*`.
 
 - 2026-12-29 — Implemented on `ticket-dsh-learn-roadmap-15-07`; status stays `ready-for-agent` for the coordinator. Added only two diagnostic variants to the existing learner-write contract and their ready Host ports. The Authoring request type accepts the decoder's optional-field type without changing service or persistence rules. No other tool registration, material/knowledge-base behavior, auxiliary event, consent, first-use action, screen or provider call changed.
 
