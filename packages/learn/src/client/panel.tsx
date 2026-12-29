@@ -5,6 +5,7 @@ import { courseSearch } from '../shared/course-search.ts'
 import type { LocaleService, SourceRemote, Translate } from './host-types.ts'
 import { AboutPage } from './library/about-page.tsx'
 import { CourseItems, LibraryBookIcon } from './library/course-items.tsx'
+import { coursePaging } from './library/course-paging.ts'
 import { LibraryListState, listWaitMessage } from './library/list-state.tsx'
 import { LibraryPager } from './library/pager.tsx'
 import { ReadSkeleton, ReadStatus } from './library/read-skeleton.tsx'
@@ -209,9 +210,9 @@ export function createPanel(
 ) {
   const subscribe = (listener: () => void): (() => void) => locale.subscribe(listener)
   const snapshot = (): unknown => locale.getSnapshot()
-  function pagerFor(page: CourseListPage) {
-    // A watch removal can empty the projected rows before the confirmed page changes.
-    if (page.total <= page.limit) return null
+  function pagerFor(page: CourseListPage, hasRows: boolean) {
+    // With no rows, the slot alone determines whether to keep the My Learning heading.
+    if (!hasRows && !coursePaging(page)) return null
     return (
       <LibraryPager
         t={t}
@@ -560,7 +561,7 @@ export function createPanel(
                         if (entry && library.openAbout(item)) source.current = entry
                       }}
                       {...(view === learningView ? { recentItems: recentItems ?? [] } : {})}
-                      beforeRows={pagerFor(listPage)}
+                      beforeRows={pagerFor(listPage, rowItems.length > 0)}
                     />
                   )}
                 </LibraryListState>
