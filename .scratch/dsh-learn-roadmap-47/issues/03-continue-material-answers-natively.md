@@ -83,3 +83,12 @@ All receipts are separate sanitized `.stdout`, `.stderr`, and `.exit` files unde
 | `pnpm exec markdownlint-cli2 docs/ARCHITECTURE.md`; `git diff --check` | Configured documentation scope, 63 files and 0 issues; whitespace clean. Both exit 0. | `ticket-03-correction-architecture`; whitespace had no output. |
 
 No aggregate, stand, model, or vendor gate was run in this correction. The coordinator owns the corrected group gate after the targeted recheck.
+
+- 2026-12-29 — Standards and Spec reviewed `ce8a79bb..b5edb407`. Spec found one major: a retained
+  chat could replay an undelivered frame after confirmed course deletion. Standards found two minor
+  points: the missing literal `read-failed` assertion and the obsolete module name (judgement).
+  The same reviewers checked only `b5edb407..6efd7549`: the exact admitted-result fence and both
+  native revocation witnesses closed the major; the literal assertion closed the test finding;
+  the optional rename is deferred to avoid churn. No open critical or major findings. The focused
+  correction suite passed 123 tests across seven files. Receipts for implementation and correction
+  are preserved in the Task worktree under `.local/task-runs/dsh-learn-roadmap-47/group-2/{03,corrections}/`.
