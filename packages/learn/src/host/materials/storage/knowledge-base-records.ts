@@ -258,12 +258,14 @@ function ownedRows<T>(read: ReturnType<typeof createRecordReader<T>>, courseId: 
   })
 }
 
-function samePartSource(
+function matchesPlannedPart(
   row: BuildPart,
   source: KnowledgeBase['sources'][number],
   processorId: string,
+  ordinal: number,
 ) {
   return (
+    row.partId === numberedPartId(ordinal + 1) &&
     isDeepStrictEqual(row.version, source.version) &&
     row.processorId === processorId &&
     row.fragmentRange.resultNumber === source.resultNumber
@@ -274,28 +276,31 @@ function samePartSource(
  * A base is usable as start evidence only when its portions cover each exact source once.
  * @param rows Readable parts in exact ordinal order.
  * @param target The base whose pins and counts must match.
- * @returns Whether the plan covers the asserted result ranges and preserves valid counts.
+ * @returns Exact source counts from acknowledged parts, if their plan and stored counts agree.
  */
-function partsMatchBase(rows: BuildPart[], target: KnowledgeBase) {
+function indexedSources(rows: BuildPart[], target: KnowledgeBase) {
   let ordinal = 0
+  const sources: KnowledgeBase['sources'] = []
   for (const source of target.sources) {
     const { fragmentCount, indexedCount } = source
     let next = 0
     let ready = 0
     while (next < fragmentCount) {
       const row = rows[ordinal]
-      if (!row || row.partId !== numberedPartId(ordinal + 1)) return false
-      if (!samePartSource(row, source, target.model.processorId)) return false
+      if (!row || !matchesPlannedPart(row, source, target.model.processorId, ordinal))
+        throw unavailable()
       const { first, last } = row.fragmentRange
-      if (first !== next || last >= fragmentCount) return false
+      if (first !== next || last >= fragmentCount) throw unavailable()
       if (row.state === 'read') ready += last - first + 1
       next = last + 1
       ordinal++
     }
     // The part is authoritative; the base's separate counts can lag an acknowledged part.
-    if (indexedCount > ready) return false
+    if (indexedCount > ready) throw unavailable()
+    sources.push({ ...source, indexedCount: ready })
   }
-  return ordinal === rows.length
+  if (ordinal !== rows.length) throw unavailable()
+  return sources
 }
 
 function operationBase(value: BuildOperation, allBases: KnowledgeBase[]) {
@@ -334,8 +339,8 @@ function join(
 ) {
   const target = operationBase(value, allBases)
   const rows = operationParts(value, partRows)
-  if (!partsMatchBase(rows, target) || rows.length !== value.processingCounts.total)
-    throw unavailable()
+  indexedSources(rows, target)
+  if (rows.length !== value.processingCounts.total) throw unavailable()
   const counts = countBuildParts(rows)
   if (counts.ready < value.processingCounts.ready) throw unavailable()
   if (value.state === 'done' && (counts.unfinished || target.completedAt === null))
@@ -402,7 +407,14 @@ export function bindKnowledgeBaseRecords(
       })
     },
     async prepare(admission: BuildAdmission, signal: AbortSignal) {
-      if (admission.kind === 'resume') return
+      if (admission.kind === 'resume') {
+        const { base, parts, operation } = admission
+        const sources = indexedSources(parts, base)
+        if (isDeepStrictEqual(sources, base.sources)) return
+        // The parts already have ACKs; only the lagging base projection needs a write.
+        await bases.write(writer, { ...base, sources, updatedAt: operation.updatedAt }, signal)
+        return
+      }
       for (const row of admission.parts) {
         signal.throwIfAborted()
         await parts.write(writer, row, signal)
@@ -413,7 +425,6 @@ export function bindKnowledgeBaseRecords(
     async decide(operation: BuildOperation, signal: AbortSignal) {
       signal.throwIfAborted()
       await operations.write(writer, operation, signal)
-      signal.throwIfAborted()
     },
   }
 }

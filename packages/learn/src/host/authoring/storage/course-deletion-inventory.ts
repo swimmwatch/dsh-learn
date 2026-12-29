@@ -104,11 +104,16 @@ function isNewerRow(table: NativeTable, raw: unknown) {
   return v > recordVersion
 }
 
-function operationOwner(store: Reader, table: NativeTable, raw: unknown) {
-  if (table !== 'knowledge_bases' && table !== 'processing_parts') return
-  const operationId = recordId.safeParse(ownField(ownField(raw, 'data'), 'operationId')).data
-  if (operationId === undefined) return
-  return ownerCourse(envelopeOwner(store.table('operations').get(operationId)))
+function operationOwners(store: Reader, table: NativeTable, key: string, raw: unknown) {
+  if (table !== 'knowledge_bases' && table !== 'processing_parts') return []
+  const operations = store.table('operations')
+  const ownerAt = (id: string) => ownerCourse(envelopeOwner(operations.get(id)))
+  const declared = recordId.safeParse(ownField(ownField(raw, 'data'), 'operationId')).data
+  const addressed = table === 'processing_parts' ? key.split('/', 1)[0] : undefined
+  // A foreign payload cannot erase the course named by its occupied portion slot.
+  return [...new Set([addressed, declared])].map((id) =>
+    id === undefined ? undefined : ownerAt(id),
+  )
 }
 
 /**
@@ -117,7 +122,7 @@ function operationOwner(store: Reader, table: NativeTable, raw: unknown) {
  * @param key Exact occupied slot.
  * @param raw Original payload, before classification.
  * @param courseId Deletion candidate under examination.
- * @param linkedOwner Course named by an existing operation linked from a base or portion.
+ * @param store Reader for operations linked from a base or portion, if applicable.
  * @returns Why this row stops exact ownership proof, if applicable.
  */
 function rawRowProblem(
@@ -125,7 +130,7 @@ function rawRowProblem(
   key: string,
   raw: unknown,
   courseId: string,
-  linkedOwner?: string,
+  store?: Reader,
 ) {
   if (!isNativeRowKey(nativeDomain.tables, table, key)) return 'record-damaged'
   const preserved = table === 'set_aside_records' ? preservedAddress(key, raw) : undefined
@@ -135,7 +140,7 @@ function rawRowProblem(
     ownerCourse(owner),
     declaredCourse(raw),
     preserved,
-    linkedOwner,
+    ...(store ? operationOwners(store, table, key, raw) : []),
   ]
   if (candidates.includes(courseId)) {
     if (isNewerRow(table, raw)) return 'record-newer'
@@ -153,7 +158,7 @@ function rawScopeProblem(store: Reader, courseId: string) {
     for (const [key, raw] of store.table(table).entries()) {
       const problem = isProfileRecordTable(table)
         ? profileRecordProblem(key, raw, nativeDomain.tables[table].recordVersion)
-        : rawRowProblem(table, key, raw, courseId, operationOwner(store, table, raw))
+        : rawRowProblem(table, key, raw, courseId, store)
       if (problem === 'record-newer') return problem
       if (problem === 'record-damaged') damaged = true
     }

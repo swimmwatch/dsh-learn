@@ -97,7 +97,12 @@ export function remainingBuild(history: BuildHistory, basis: KnowledgeBaseBasis)
     (total, { fragmentRange: { first, last } }) => total + last - first + 1,
     0,
   )
-  const key = `${current.operation.operationId}/${pending.map(({ partId }) => partId).join(',')}`
+  const { operationId, state, starts } = current.operation
+  // A read of a running build never becomes consent to resume it after a stop.
+  const attempt = starts.at(-1)
+  assert(attempt, 'An acknowledged build has an admitted start')
+  const pendingParts = pending.map(({ partId }) => partId).join(',')
+  const key = `${operationId}/${attempt.previewId}/${state}/${pendingParts}`
   return { materials, count, key }
 }
 
@@ -258,7 +263,8 @@ export async function startKnowledgeBase(
     },
     caller.signal,
   )
-  // An admitted native write may finish after cancellation; its ACK remains durable.
+  // A confirming ACK decides the operation even if the caller can no longer receive it.
+  if (outcome?.kind === 'applied') return outcome
   caller.signal.throwIfAborted()
   caller.requireLive()
   assert(outcome, 'Course scope ended without a start outcome')
@@ -400,8 +406,7 @@ async function confirmAdmission(
     check,
     signal,
   } = admission
-  const observation = await caller.observe(basis, signal)
-  function failure() {
+  function failure(observation: Awaited<ReturnType<Observe>>) {
     const changed = check()
     if (changed) return changed
     const pair = observation?.()
@@ -415,12 +420,14 @@ async function confirmAdmission(
     if (reason) return { kind: 'processor-unavailable', processorId, reason } as const
     if (pair.workspace !== workspace) return stale(previewId, 'basis-changed')
   }
-  const refusal = failure()
+  const refusal = failure(await caller.observe(basis, signal))
   if (refusal) return refusal
   if (!caller.answerFits(accepted('applied', candidate, title)))
     return { kind: 'output-too-large' } as const
   await ports.prepare(candidate, signal)
-  const beforeDeciding = failure()
+  // Prerequisite ACKs may outlive the observed pair. Rebind it, then check release synchronously.
+  signal.throwIfAborted()
+  const beforeDeciding = failure(await caller.observe(basis, signal))
   if (beforeDeciding) return beforeDeciding
   await ports.decide(candidate.operation, signal)
   const decided = ports

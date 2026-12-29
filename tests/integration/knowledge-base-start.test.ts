@@ -289,6 +289,64 @@ test.for([
   },
 )
 
+// Exercise the mounted Learn result before DSH can suppress delivery of a cancelled call.
+test('returns the confirmed deciding acknowledgement despite cancellation after dispatch', async () => {
+  using clock = vi.spyOn(performance, 'now')
+  clock.mockReturnValue(400_000)
+  await mounted(async (ctx, agent, _sibling, home, store, _withdraw, reopen) => {
+    await showBuild(ctx, agent, home)
+    const request = await buildRequest(ctx, agent)
+    const name = 'learn_work_start'
+    const definition = ctx.tools.get(name, agent)
+    assert(definition)
+    type Execution = Parameters<typeof definition.execute>[1]
+    const callId = 'synthetic-start-ack' as Execution['callId']
+    const args = { request }
+    const execute = (signal: AbortSignal) =>
+      definition.execute(args, {
+        name,
+        arguments: args,
+        agent,
+        signal,
+        callId,
+        rootCallId: callId,
+        token: Symbol() as Execution['token'],
+        deferContext() {},
+        concludeTurn() {},
+      })
+    const operations = store.table('operations')
+    const put = operations.put.bind(operations)
+    const entered = Promise.withResolvers<undefined>()
+    const ack = Promise.withResolvers<undefined>()
+    using intercepted = vi.spyOn(operations, 'put').mockImplementationOnce(async (key, value) => {
+      entered.resolve(undefined)
+      await ack.promise
+      await put(key, value)
+    })
+    const stopped = AbortSignal.abort()
+    await expect(execute(stopped)).rejects.toBe(stopped.reason)
+    expect(intercepted).not.toHaveBeenCalled()
+    expect([...store.table('processing_parts').entries()]).toEqual([])
+
+    const controller = new AbortController()
+    const pending = execute(controller.signal)
+    await entered.promise
+    controller.abort()
+    ack.resolve(undefined)
+    const result = await pending
+    const { key: operationId } = onlyRow(store, 'operations')
+    expect(result).toMatchObject({ answer: { result: 'applied', operation: { operationId } } })
+    expect(intercepted).toHaveBeenCalledTimes(1)
+    const opened = await reopen()
+    await call(ctx, agent, 'learn_course_read', { view: 'course', courseId })
+    expect(valueOf(await call(ctx, agent, name, request)).answer).toMatchObject({
+      result: 'already-applied',
+      operation: { operationId, state: 'running' },
+    })
+    expect([...opened.table('operations').entries()]).toHaveLength(1)
+  })
+})
+
 // Failure changes retained scope matching or the fresh qualified pair check, not vendor behavior.
 test('refuses unmatched, expired, changed and no-longer-observed previews', async () => {
   using clock = vi.spyOn(performance, 'now').mockReturnValue(400_000)
@@ -384,6 +442,39 @@ test('refuses unmatched, expired, changed and no-longer-observed previews', asyn
   })
 })
 
+// Failure changes the final readiness lookup across acknowledged prerequisite writes.
+test('refuses a replaced readiness receipt before deciding the build', async () => {
+  using clock = vi.spyOn(performance, 'now')
+  clock.mockReturnValue(400_000)
+  await mounted(async (ctx, agent, _sibling, home, store) => {
+    const { qualified } = await showBuild(ctx, agent, home)
+    const request = await buildRequest(ctx, agent)
+    const bases = store.table('knowledge_bases')
+    const put = bases.put.bind(bases)
+    const entered = Promise.withResolvers<undefined>()
+    const ack = Promise.withResolvers<undefined>()
+    using prepared = vi.spyOn(bases, 'put').mockImplementationOnce(async (key, value) => {
+      await put(key, value)
+      entered.resolve(undefined)
+      await ack.promise
+    })
+    using deciding = vi.spyOn(store.table('operations'), 'put')
+    const pending = call(ctx, agent, 'learn_work_start', request)
+    await entered.promise
+    qualified(agent.session, true, false)
+    ack.resolve(undefined)
+    const refused = await pending
+    expect(refused).toMatchObject({ error: { info: { code: 'dsh-learn/processor-unavailable' } } })
+    expect(JSON.stringify(refused.content)).toContain('vector-store')
+    expect(await call(ctx, agent, 'learn_work_start', request)).toMatchObject({
+      error: { info: { code: 'dsh-learn/processor-unavailable' } },
+    })
+    expect(deciding).not.toHaveBeenCalled()
+    expect(prepared).toHaveBeenCalledTimes(1)
+    expect([...bases.entries()]).toHaveLength(1)
+  })
+})
+
 // Failure changes prerequisite release and strict acknowledged put readback, not native I/O.
 test.for([
   'late expiry',
@@ -440,8 +531,9 @@ test.for([
   })
 })
 
+const repairAcks = ['confirmed', 'unknown'] as const
 // Failure changes the start service's remainder, exact continuation order or accepted history.
-test('continues exact remaining numbered work from another admitted chat without rewriting prior portions', async () => {
+test.for(repairAcks)('resumes exact remaining work only after a %s base repair', async (ack) => {
   using clock = vi.spyOn(performance, 'now')
   clock.mockReturnValue(400_000)
   await mounted(async (ctx, agent, sibling, home, store) => {
@@ -466,6 +558,15 @@ test('continues exact remaining numbered work from another admitted chat without
     // Seed a completed part and a stopped decision; executor/stop are not invoked by this ticket.
     const confirmed = { ...first, data: { ...part, state: 'read' } }
     await rows.put(firstKey, confirmed)
+    await call(ctx, sibling, 'learn_course_read', { view: 'course', courseId })
+    qualified(sibling.session)
+    const runningDisplay = await buildRequest(ctx, sibling)
+    expect(
+      valueOf(await call(ctx, sibling, 'learn_work_start', runningDisplay)).answer,
+    ).toMatchObject({
+      result: 'already-applied',
+      operation: { operationId, state: 'running', executor: 'other-conversation' },
+    })
     await store.table('operations').put(operationId, {
       ...envelope,
       data: { ...saved, state: 'stopped', stopReason: 'host-restarted' },
@@ -474,7 +575,16 @@ test('continues exact remaining numbered work from another admitted chat without
       result: 'already-applied',
       operation: { operationId, state: 'stopped', executor: 'none' },
     })
-    await call(ctx, sibling, 'learn_course_read', { view: 'course', courseId })
+    const runningReplay = await call(ctx, sibling, 'learn_work_start', runningDisplay)
+    expect(runningReplay).toMatchObject({
+      error: { info: { code: 'dsh-learn/preview-outdated' } },
+    })
+    expect(JSON.stringify(runningReplay.content)).toContain('basis-changed')
+    expect(store.table('operations').get(operationId)).toMatchObject({
+      data: { state: 'stopped', starts: saved.starts },
+    })
+    qualified()
+    const firstStopDisplay = await buildRequest(ctx, agent)
     qualified(sibling.session)
     const display = valueOf(await call(ctx, sibling, 'learn_preview', preview)).answer
     assert(display && typeof display === 'object' && 'previewId' in display)
@@ -495,7 +605,47 @@ test('continues exact remaining numbered work from another admitted chat without
     // Restore the synthetic part and obtain a new display, never reuse the refused one.
     await rows.put(tailKey, tail)
     const continued = await buildRequest(ctx, sibling)
-    expect(valueOf(await call(ctx, sibling, 'learn_work_start', continued)).answer).toMatchObject({
+    const bases = store.table('knowledge_bases')
+    const { key: baseKey } = onlyRow(store, 'knowledge_bases')
+    expect(bases.get(baseKey)).toMatchObject({ data: { sources: [{ indexedCount: 0 }] } })
+    const decisions = store.table('operations')
+    const putDecision = decisions.put.bind(decisions)
+    let atDispatch: unknown
+    using deciding = vi.spyOn(decisions, 'put').mockImplementationOnce(async (key, value) => {
+      atDispatch = bases.get(baseKey)
+      await putDecision(key, value)
+    })
+    const putBase = bases.put.bind(bases)
+    using baseRepair = vi.spyOn(bases, 'put')
+    using partsWrite = vi.spyOn(rows, 'put')
+    if (ack === 'unknown') {
+      baseRepair.mockImplementationOnce(async (key, value) => {
+        await putBase(key, value)
+        throw Object.assign(new Error('Fixture lost base repair acknowledgement'), {
+          code: 'unknown-state',
+        })
+      })
+    }
+    const continuation = await call(ctx, sibling, 'learn_work_start', continued)
+    expect(baseRepair).toHaveBeenCalledTimes(1)
+    expect(partsWrite).not.toHaveBeenCalled()
+    expect(rows.get(firstKey)).toEqual(confirmed)
+    expect([...rows.entries()]).toHaveLength(2)
+    if (ack === 'unknown') {
+      expect(continuation).toMatchObject({ error: { info: { code: 'TOOL_OUTCOME_UNKNOWN' } } })
+      expect(deciding).not.toHaveBeenCalled()
+      expect(onlyRow(store, 'operations').envelope).toMatchObject({
+        data: { state: 'stopped', starts: saved.starts },
+      })
+      expect(await call(ctx, sibling, 'learn_work_start', continued)).toMatchObject({
+        error: { info: { code: 'dsh-learn/storage-unavailable' } },
+      })
+      return
+    }
+    expect(atDispatch).toMatchObject({
+      data: { sources: [{ resultNumber: 1, fragmentCount: 65, indexedCount: 64 }] },
+    })
+    expect(valueOf(continuation).answer).toMatchObject({
       result: 'applied',
       confirmationId: null,
       operation: {
@@ -505,9 +655,9 @@ test('continues exact remaining numbered work from another admitted chat without
         partCounts: { ready: 1, unfinished: 1, outcomeUnknown: 0, total: 2 },
       },
     })
-    expect(rows.get(firstKey)).toEqual(confirmed)
-    expect([...rows.entries()]).toHaveLength(2)
-    expect(store.table('operations').get(operationId)).toMatchObject({
+    expect(deciding).toHaveBeenCalledTimes(1)
+    const resumed = onlyRow(store, 'operations').envelope
+    expect(resumed).toMatchObject({
       data: {
         starts: [
           saved.starts[0],
@@ -515,6 +665,26 @@ test('continues exact remaining numbered work from another admitted chat without
         ],
       },
     })
+    const runningAgain = parseKnowledgeBaseOperationRecord(operationId, resumed.data)
+    assert(runningAgain)
+    // The same pending range in a second stopped attempt is not the first stopped attempt.
+    await decisions.put(operationId, {
+      ...resumed,
+      data: { ...runningAgain, state: 'stopped', stopReason: 'host-restarted' },
+    })
+    qualified()
+    expect(await call(ctx, agent, 'learn_work_start', firstStopDisplay)).toMatchObject({
+      error: { info: { code: 'dsh-learn/preview-outdated' } },
+    })
+    const currentStopDisplay = await buildRequest(ctx, agent)
+    expect(
+      valueOf(await call(ctx, agent, 'learn_work_start', currentStopDisplay)).answer,
+    ).toMatchObject({
+      result: 'applied',
+      operation: { operationId, state: 'running' },
+    })
+    expect(baseRepair).toHaveBeenCalledTimes(1)
+    expect(partsWrite).not.toHaveBeenCalled()
   })
 })
 
@@ -580,6 +750,31 @@ test('deletion captures all owned build kinds and admission refuses mismatched o
     assert(generation)
     expect(hasRowsOutsideDeletionInventory(store, generation)).toBe(true)
     expect(rows.get(part.key)).toEqual(damaged)
+    await rows.put(part.key, part.envelope)
+    const decided = parseKnowledgeBaseOperationRecord(operation.key, operation.envelope.data)
+    assert(decided)
+    await store.table('operations').put(otherOp, {
+      ...operation.envelope,
+      owner: stepId,
+      data: { ...decided, courseId: stepId, operationId: otherOp },
+    })
+    expect(hasRowsOutsideDeletionInventory(store, generation)).toBe(false)
+    const foreignPayload = {
+      ...part.envelope,
+      owner: stepId,
+      data: { ...planned, courseId: stepId, operationId: otherOp },
+    }
+    await rows.put(part.key, foreignPayload)
+    expect(inventory.previewEvidence(courseId)).toMatchObject({
+      kind: 'content-unavailable',
+      reason: 'record-damaged',
+    })
+    expect(inventory.capture(courseId)).toMatchObject({
+      kind: 'content-unavailable',
+      reason: 'record-damaged',
+    })
+    expect(hasRowsOutsideDeletionInventory(store, generation)).toBe(true)
+    expect(rows.get(part.key)).toEqual(foreignPayload)
     await rows.put(part.key, part.envelope)
     for (const partId of ['p0000', 'p00001']) {
       const alias = `${operation.key}/${partId}`
@@ -698,12 +893,28 @@ test('preserves occupied noncanonical, contradictory and incomplete durable star
       await rows.put(slot.key, slot.envelope)
     }
     const parts = store.table('processing_parts')
+    const decisions = store.table('operations')
+    const extraKey = `${operation.key}/p0002`
+    const duplicateRange = { ...part.envelope, data: { ...planned, partId: 'p0002' } }
+    await parts.put(extraKey, duplicateRange)
+    await decisions.put(operation.key, {
+      ...operation.envelope,
+      data: {
+        ...decided,
+        processingCounts: { ...decided.processingCounts, total: 2, unfinished: 2 },
+      },
+    })
+    expect(await call(ctx, agent, 'learn_work_start', request)).toMatchObject({
+      error: { info: { code: 'dsh-learn/storage-unavailable' } },
+    })
+    expect(parts.get(extraKey)).toEqual(duplicateRange)
+    await parts.delete(extraKey)
+    await decisions.put(operation.key, operation.envelope)
     await parts.delete(part.key)
     expect(await call(ctx, agent, 'learn_work_start', request)).toMatchObject({
       error: { info: { code: 'dsh-learn/storage-unavailable' } },
     })
     await parts.put(part.key, { ...part.envelope, data: { ...planned, state: 'read' } })
-    const decisions = store.table('operations')
     await decisions.put(operation.key, { ...operation.envelope, data: complete })
     expect(await call(ctx, agent, 'learn_work_start', request)).toMatchObject({
       error: { info: { code: 'dsh-learn/storage-unavailable' } },

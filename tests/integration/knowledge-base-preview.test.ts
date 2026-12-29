@@ -36,12 +36,21 @@ test('keeps only the exact short-lived preview of this conversation and opening'
     sources: [{ version, resultNumber: 3, fragmentCount: 2 }],
   }
   previews.remember(conversation, preview)
-  expect(previews.read(conversation, previewId, basis)).toEqual(['processor-not-ready'])
-  expect(previews.read({}, previewId, basis)).toBeUndefined()
-  expect(new KnowledgeBasePreviews().read(conversation, previewId, basis)).toBeUndefined()
+  const retained = {
+    kind: 'retained',
+    value: { failedChecks: [{ code: 'processor-not-ready' }] },
+  }
+  const missing = { kind: 'preview-outdated', reason: 'missing' }
+  expect(previews.match(conversation, previewId, basis)).toMatchObject(retained)
+  expect(previews.match({}, previewId, basis)).toMatchObject({
+    kind: 'preview-outdated',
+    reason: 'other-conversation',
+  })
+  expect(new KnowledgeBasePreviews().match(conversation, previewId, basis)).toMatchObject(missing)
   const foreign = { ...basis, courseId: '62e12de5-9d44-4623-839e-fa86e4c10eff' }
-  expect(previews.read(conversation, previewId, foreign)).toBeUndefined()
-  expect(previews.read(conversation, previewId, basis)).toEqual(['processor-not-ready'])
+  expect(previews.match(conversation, previewId, foreign)).toMatchObject(missing)
+  expect(previews.match(conversation, previewId, basis)).toMatchObject(retained)
+  const changedBasis = { kind: 'preview-outdated', reason: 'basis-changed' }
   for (const changed of [
     { ...basis, model: { ...basis.model, modelName: 'Qwen3-Embedding-4B-Q4_K_M/2' } },
     {
@@ -59,18 +68,22 @@ test('keeps only the exact short-lived preview of this conversation and opening'
   ]) {
     const fresh = projectKnowledgeBasePreview(basisScope, snapshot, null)
     previews.remember(conversation, fresh)
-    expect(previews.read(conversation, fresh.answer.previewId, changed)).toBeUndefined()
-    expect(previews.read(conversation, fresh.answer.previewId, basis)).toBeUndefined()
+    expect(previews.match(conversation, fresh.answer.previewId, changed)).toMatchObject(
+      changedBasis,
+    )
+    expect(previews.match(conversation, fresh.answer.previewId, basis)).toMatchObject(missing)
   }
   previews.remember(conversation, preview)
   // The exact pins have returned after two confirmed changes; no mismatch was probed in between.
-  expect(previews.read(conversation, previewId, { ...basis, generation: 3 })).toBeUndefined()
+  expect(previews.match(conversation, previewId, { ...basis, generation: 3 })).toMatchObject(
+    changedBasis,
+  )
   const repeated = projectKnowledgeBasePreview(basisScope, snapshot, null)
   previews.remember(conversation, preview)
   previews.remember(conversation, repeated)
-  expect(previews.read(conversation, previewId, basis)).toBeUndefined()
+  expect(previews.match(conversation, previewId, basis)).toMatchObject(missing)
   now += 60 * 60 * 1_000
-  expect(previews.read(conversation, repeated.answer.previewId, basis)).toBeUndefined()
+  expect(previews.match(conversation, repeated.answer.previewId, basis)).toMatchObject(missing)
 })
 
 // Failure changes the preview's read-only local condition and estimate projection.
@@ -488,8 +501,8 @@ test('withholds stale or oversized scope rather than issuing a partial preview',
   })
   assert(failure instanceof Error)
   expect(failure.message).toContain('The complete answer does not fit in the tool response')
-  expect(previews.read(scope.session, prior.answer.previewId, prior.basis)).toEqual([
-    'nothing-to-process',
-    'processor-not-ready',
-  ])
+  expect(previews.match(scope.session, prior.answer.previewId, prior.basis)).toMatchObject({
+    kind: 'retained',
+    value: { failedChecks: [{ code: 'nothing-to-process' }, { code: 'processor-not-ready' }] },
+  })
 })

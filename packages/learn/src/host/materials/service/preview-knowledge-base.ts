@@ -88,19 +88,6 @@ export class KnowledgeBasePreviews {
   }
 
   /**
-   * @param conversation The live native Session, never an address supplied by the caller.
-   * @param id The preview identifier to compare in this opening.
-   * @param basis The newly verified, settled material and model basis.
-   * @returns Retained conditions for the same display; this does not admit any work.
-   */
-  read(conversation: object, id: string, basis: KnowledgeBaseBasis) {
-    const retained = this.match(conversation, id, basis)
-    return retained.kind === 'retained'
-      ? retained.value.failedChecks.map(({ code }) => code)
-      : undefined
-  }
-
-  /**
    * @param conversation The live native Session.
    * @param id The presented display identifier.
    * @param basis The newly verified, settled material and model basis.

@@ -173,7 +173,9 @@ export function bindMaterialOperations(ports: MaterialPorts) {
         {
           ports: ports.build,
           previews,
-          observation: observation(caller),
+          get observation() {
+            return observation(caller)
+          },
           live: () => ({ session: live(caller).agent.session }),
         },
         request,
