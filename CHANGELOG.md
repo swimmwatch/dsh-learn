@@ -37,5 +37,6 @@ Notable changes for learners and package users are recorded here. This changelog
 - Keep the learning pane stable while opening, retrying, or offering a newer edition of a lesson (#169).
 - Restore a readable course About page and program, keeping known course information visible during loading and retry (#172).
 - Restore a distinct lesson strip and readable text layout, with local outline retry that keeps the current step (#175).
+- Keep course library search and paging stable during loading, and make list errors easier to read and retry (#179).
 
 ### Security
