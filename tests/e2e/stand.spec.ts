@@ -2291,7 +2291,21 @@ async function checkRussianOutline(
   })
   await expect(selected).toBeFocused()
   await expect(selected).toHaveAttribute('aria-current', 'page')
-  await checkContrast(panel, 'outline', assert)
+  const contrast = await checkContrast(panel, 'outline', assert)
+  if (assert !== expect) {
+    const paint = await outline.evaluate((node) => {
+      const style = getComputedStyle(node)
+      return {
+        background: style.backgroundColor,
+        shadow: style.boxShadow,
+        arriving: node.hasAttribute('data-dsh-learn-arrival'),
+      }
+    })
+    await info.attach(`${suffix}-outline-contrast`, {
+      body: JSON.stringify({ contrast, paint }),
+      contentType: 'application/json',
+    })
+  }
   await transitionFrame(panel, info, `${suffix}-outline-keyboard`)
   await selected.press('Escape')
   await expect(menu).toBeFocused()

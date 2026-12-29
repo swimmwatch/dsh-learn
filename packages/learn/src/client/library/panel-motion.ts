@@ -8,8 +8,16 @@ export const panelMotionStyles = `
   .dsh-learn-library [${arrivalAttribute}] {
     animation: ${arrivalAnimation} var(--ds-transition-duration) var(--ds-ease-in-out);
   }
+  .dsh-learn-library .dsh-learn-outline-pane [${arrivalAttribute}] {
+    /* A whole-surface tint can reduce the contrast of the outline's progress tracks. */
+    --dsh-learn-arrival-tint: transparent;
+    --dsh-learn-arrival-edge: color-mix(in srgb, var(--dsw-alias-state-business-primary) 55%, transparent);
+  }
   @keyframes ${arrivalAnimation} {
-    from { background-color: color-mix(in srgb, var(--dsw-alias-state-business-primary) 10%, transparent); }
+    from {
+      background-color: var(--dsh-learn-arrival-tint, color-mix(in srgb, var(--dsw-alias-state-business-primary) 10%, transparent));
+      box-shadow: inset 0 2px 0 var(--dsh-learn-arrival-edge, transparent);
+    }
   }
 }
 
