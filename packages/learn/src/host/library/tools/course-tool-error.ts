@@ -68,7 +68,10 @@ type DurabilityFailure =
   | { kind: 'write-failed'; reason: 'disk-full' | 'backend-error' }
   | { kind: 'ABORTED' | 'TOOL_OUTCOME_UNKNOWN' }
 type Failure =
-  DurabilityFailure | CourseFailure | { kind: 'invalid-input'; issues: readonly ValidationIssue[] }
+  | DurabilityFailure
+  | CourseFailure
+  | { kind: 'invalid-input'; issues: readonly ValidationIssue[] }
+  | { kind: 'output-too-large' }
 
 const safeId = (id: string) => (UUID.test(id) ? id : REDACTED)
 
@@ -275,6 +278,15 @@ function courseError(code: string, failure: CourseFailure) {
  */
 function describe(code: string, failure: Failure) {
   switch (failure.kind) {
+    case 'output-too-large':
+      return {
+        prefix: errorLine(
+          code,
+          'The complete answer does not fit in the tool response',
+          'report the size limit without treating an incomplete answer as authority',
+        ),
+        details: { reason: failure.kind },
+      }
     case 'invalid-input': {
       const issues = safeIssues(failure.issues)
       const count = issues.length
@@ -301,6 +313,8 @@ export class CourseToolError extends Error {
     const { kind } = failure
     let code: string
     if (kind === 'invalid-input') code = LEARN_INVALID_INPUT_CODE
+    // This is a safe diagnostic for the existing tool failure, not a new preview error code.
+    else if (kind === 'output-too-large') code = 'TOOL_OUTCOME_UNKNOWN'
     else if (kind === 'ABORTED' || kind === 'TOOL_OUTCOME_UNKNOWN') code = kind
     else code = `dsh-learn/${kind}`
     const { prefix, details } = describe(code, failure)

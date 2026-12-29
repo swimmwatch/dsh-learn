@@ -165,16 +165,18 @@ export function bindMaterialOperations(ports: MaterialPorts) {
         }
       }
       return readKnowledgeBasePreview(
-        ports.search,
+        {
+          read: ports.search,
+          previews,
+          requireLive,
+          observation: {
+            source: localSearchObservation(),
+            workspace: () => localWorkspace(caller.agent),
+            opening: ports.lifetime,
+          },
+        },
         request,
         live(caller).signal,
-        previews,
-        requireLive,
-        {
-          source: localSearchObservation(),
-          workspace: () => localWorkspace(caller.agent),
-          opening: ports.lifetime,
-        },
       )
     },
     more(cursor: string, caller: MaterialCaller, answers: CourseToolAnswers) {

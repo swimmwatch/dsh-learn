@@ -13,8 +13,11 @@ const PREVIEW_LIFETIME_MS = 60 * 60 * 1_000
 const MAX_SAMPLE_FRAGMENTS = 64
 const MAX_SAMPLE_SECONDS = 30
 type Source = EligibleMaterialSnapshot['sources'][number]
-export type KnowledgeBaseBasis = {
+type BasisScope = {
   courseId: string
+  generation: number
+}
+export type KnowledgeBaseBasis = BasisScope & {
   model: { processorId: string; location: 'local'; modelName: string } | null
   sources: readonly Pick<Source, 'version' | 'resultNumber' | 'fragmentCount'>[]
 }
@@ -102,18 +105,18 @@ function learnerSummary(
 }
 
 /**
- * @param courseId The addressed course admitted by the material snapshot.
+ * @param scope The addressed course and revision captured with the material snapshot.
  * @param snapshot The verified eligible read-material snapshot, not historical text.
  * @param selected Whether local semantic search is selected.
  * @returns Compact pins for observation matching and retention, excluding material contents.
  */
 export function knowledgeBaseBasis(
-  courseId: string,
+  scope: BasisScope,
   snapshot: EligibleMaterialSnapshot,
   selected = true,
 ) {
   return {
-    courseId,
+    ...scope,
     model: selected ? LOCAL_SEARCH : null,
     sources: snapshot.sources.map(({ version, resultNumber, fragmentCount }) => ({
       version,
@@ -125,14 +128,14 @@ export function knowledgeBaseBasis(
 
 /**
  * Project only confirmed eligible work. There are no published build portions in this opening yet.
- * @param courseId The addressed course admitted by the material snapshot.
+ * @param basisScope The addressed course and revision captured with the material snapshot.
  * @param snapshot The settled eligible read-material snapshot, not historical text.
  * @param chatModelProvider Informational native provider label, never a gate.
  * @param local Verified local facts; absence leaves the default route unqualified.
  * @returns A new local preview, with timing only when measured for the verified pair.
  */
 export function projectKnowledgeBasePreview(
-  courseId: string,
+  basisScope: BasisScope,
   snapshot: EligibleMaterialSnapshot,
   chatModelProvider: string | null,
   local = UNOBSERVED,
@@ -155,11 +158,11 @@ export function projectKnowledgeBasePreview(
   if (!selected)
     failedChecks.push(failed('processor-not-selected', 'Semantic search is turned off.'))
   const expectedSeconds = failedChecks.length ? null : estimateSeconds(count, measurement)
-  const basis = knowledgeBaseBasis(courseId, snapshot, selected)
+  const basis = knowledgeBaseBasis(basisScope, snapshot, selected)
   const { model } = basis
   const answer = {
     previewId: randomUUID(),
-    courseId,
+    courseId: basis.courseId,
     materials: sources.map((source) => source.version),
     recipients: model
       ? [

@@ -7,11 +7,13 @@ import {
   projectKnowledgeBasePreview,
 } from '../../packages/learn/src/host/materials/service/preview-knowledge-base.ts'
 import { readKnowledgeBasePreview } from '../../packages/learn/src/host/materials/tools/knowledge-base-requests.ts'
-import { courseId } from '../fixtures/storage/course-crash-profile.ts'
+import { materialBasisGeneration } from '../../packages/learn/src/host/storage/record-writer.ts'
+import { courseId, stepId } from '../fixtures/storage/course-crash-profile.ts'
 import { call, mounted, valueOf } from './fixtures/material-chat.ts'
 
 const request = { view: 'knowledge-base', courseId } as const
 const version = { materialId: '4bef1433-fc95-44ad-96c5-c8269196aabc', materialVersion: 2 }
+const basisScope = { courseId, generation: 1 }
 
 // Failure changes only retention of the compact preview basis, not operation admission.
 test('keeps only the exact short-lived preview of this conversation and opening', () => {
@@ -22,10 +24,10 @@ test('keeps only the exact short-lived preview of this conversation and opening'
     sources: [{ version, resultNumber: 3, fragmentCount: 2, fragments: [], title: 'Source' }],
     gaps: [],
   }
-  const preview = projectKnowledgeBasePreview(courseId, snapshot, null)
+  const preview = projectKnowledgeBasePreview(basisScope, snapshot, null)
   const { previewId } = preview.answer
   const basis = {
-    courseId,
+    ...basisScope,
     model: {
       processorId: 'qwen-embedding',
       location: 'local' as const,
@@ -55,12 +57,15 @@ test('keeps only the exact short-lived preview of this conversation and opening'
     },
     { ...basis, sources: [{ version, resultNumber: 4, fragmentCount: 2 }] },
   ]) {
-    const fresh = projectKnowledgeBasePreview(courseId, snapshot, null)
+    const fresh = projectKnowledgeBasePreview(basisScope, snapshot, null)
     previews.remember(conversation, fresh)
     expect(previews.read(conversation, fresh.answer.previewId, changed)).toBeUndefined()
     expect(previews.read(conversation, fresh.answer.previewId, basis)).toBeUndefined()
   }
-  const repeated = projectKnowledgeBasePreview(courseId, snapshot, null)
+  previews.remember(conversation, preview)
+  // The exact pins have returned after two confirmed changes; no mismatch was probed in between.
+  expect(previews.read(conversation, previewId, { ...basis, generation: 3 })).toBeUndefined()
+  const repeated = projectKnowledgeBasePreview(basisScope, snapshot, null)
   previews.remember(conversation, preview)
   previews.remember(conversation, repeated)
   expect(previews.read(conversation, previewId, basis)).toBeUndefined()
@@ -75,7 +80,7 @@ test('keeps failed checks independent and estimates only from a bounded observed
   const pair = { modelVerified: true, storeVerified: true, selected: true }
   const sample = { fragments: 4, seconds: 10 }
   const preview = (facts: Parameters<typeof projectKnowledgeBasePreview>[3]) =>
-    projectKnowledgeBasePreview(courseId, inputs, 'Informational provider', facts).answer
+    projectKnowledgeBasePreview(basisScope, inputs, 'Informational provider', facts).answer
   const ready = preview({ ...pair, measurement: sample })
   expect(ready.expectedSeconds).toBe(15)
   expect(ready.shown).toContain('Оценка времени: 15 с.')
@@ -91,7 +96,7 @@ test('keeps failed checks independent and estimates only from a bounded observed
   expect(noSelection.failedChecks.map(({ code }) => code)).toEqual(['processor-not-selected'])
   expect(noSelection.recipients).toEqual([])
   expect(noSelection.expectedSeconds).toBeNull()
-  const empty = projectKnowledgeBasePreview(courseId, { ...inputs, sources: [] }, null, {
+  const empty = projectKnowledgeBasePreview(basisScope, { ...inputs, sources: [] }, null, {
     ...pair,
     storeVerified: false,
     selected: false,
@@ -102,7 +107,7 @@ test('keeps failed checks independent and estimates only from a bounded observed
     'processor-not-selected',
   ])
   expect(
-    projectKnowledgeBasePreview(courseId, { ...inputs, sources: [] }, null, {
+    projectKnowledgeBasePreview(basisScope, { ...inputs, sources: [] }, null, {
       ...pair,
       measurement: sample,
     }).answer.expectedSeconds,
@@ -256,6 +261,7 @@ test('consumes an exact scoped two-tool observation through native preview', asy
     assert(added && typeof added === 'object' && 'materialId' in added)
     const basis = {
       courseId,
+      generation: materialBasisGeneration(store, courseId),
       model: {
         processorId: 'qwen-embedding',
         location: 'local',
@@ -269,27 +275,20 @@ test('consumes an exact scoped two-tool observation through native preview', asy
         },
       ],
     }
-    const evidence = {
-      session: agent.session,
-      workspace,
-      basis,
-      modelVerified: true,
-      storeVerified: true,
-      measurement: { fragments: 2, seconds: 5 },
-    }
-    let response: object | undefined = evidence
+    using clock = vi.spyOn(performance, 'now')
+    clock.mockReturnValue(400_000)
+    let response: object | undefined
     let whileReading: (() => void | Promise<void>) | undefined
     const observed: unknown[] = []
     ctx.provide('dshLearnLocalSearchObservation', {
-      async read(scope: { opening: AbortSignal }) {
+      async read(scope: unknown) {
         observed.push(scope)
         await whileReading?.()
-        return response && { observedAt: performance.now(), opening: scope.opening, ...response }
+        return response
       },
     })
     const native = async (caller = agent) =>
       valueOf(await call(ctx, caller, 'learn_preview', request)).answer
-    const rows = [...store.table('processing_results').entries()]
     const notReady = { failedChecks: [{ code: 'processor-not-ready' }], expectedSeconds: null }
     expect(await native()).toMatchObject(notReady)
     expect(observed).toEqual([])
@@ -300,18 +299,52 @@ test('consumes an exact scoped two-tool observation through native preview', asy
       error: { info: { code: 'dsh-learn/course-not-found' } },
     })
     expect(observed).toEqual([])
-    expect(await native()).toMatchObject({
-      failedChecks: [],
-      expectedSeconds: 2.5,
-      confirmationRequired: false,
-    })
+    // Pin the opening from a native lookup without a receipt; later reads never restamp it.
+    expect(await native()).toMatchObject(notReady)
     const [scope] = observed
     assert(scope && typeof scope === 'object' && 'opening' in scope && 'session' in scope)
     expect(scope).toMatchObject({ workspace, basis })
     expect(scope.session).toBe(agent.session)
     expect(scope.opening).toBeInstanceOf(AbortSignal)
-    expect([...store.table('processing_results').entries()]).toEqual(rows)
+    const evidence = {
+      session: agent.session,
+      workspace,
+      opening: scope.opening,
+      observedAt: 399_000,
+      basis,
+      modelVerified: true,
+      storeVerified: true,
+      measurement: { fragments: 2, seconds: 5 },
+    }
+    response = evidence
+    const resultsBeforePreview = [...store.table('processing_results').entries()]
+    expect(await native()).toMatchObject({
+      failedChecks: [],
+      expectedSeconds: 2.5,
+      confirmationRequired: false,
+    })
+    expect([...store.table('processing_results').entries()]).toEqual(resultsBeforePreview)
     expect([...store.table('confirmations').entries()]).toEqual([])
+    // A real publication in a different course leaves this exact receipt valid.
+    expect(
+      await call(ctx, agent, 'learn_material_write', {
+        kind: 'add',
+        courseId: stepId,
+        source: { kind: 'chat-text', text: 'Unrelated material.' },
+        title: 'Source',
+        addedBy: 'agent',
+        purpose: 'basis',
+      }),
+    ).toMatchObject({ isError: false })
+    expect(
+      await call(ctx, agent, 'learn_material_write', {
+        kind: 'update',
+        courseId,
+        materialId: added.materialId,
+        title: 'Renamed material',
+      }),
+    ).toMatchObject({ isError: false })
+    expect(await native()).toMatchObject({ expectedSeconds: 2.5 })
 
     await call(ctx, sibling, 'learn_course_read', { view: 'course', courseId })
     expect(await native(sibling)).toMatchObject(notReady)
@@ -324,8 +357,6 @@ test('consumes an exact scoped two-tool observation through native preview', asy
     cwd = workspace
     expect(observed).toHaveLength(attempts)
 
-    using clock = vi.spyOn(performance, 'now')
-    clock.mockReturnValue(400_000)
     for (const invalid of [
       undefined,
       { ...evidence, storeVerified: false },
@@ -372,16 +403,26 @@ test('consumes an exact scoped two-tool observation through native preview', asy
     } finally {
       Object.assign(agent, { session: admitted })
     }
-    whileReading = async () => {
+    const exclude = async (excluded: boolean) => {
       expect(
         await call(ctx, agent, 'learn_material_write', {
           kind: 'update',
           courseId,
           materialId: added.materialId,
-          excluded: true,
+          excluded,
         }),
       ).toMatchObject({ isError: false })
     }
+    whileReading = async () => {
+      await exclude(true)
+      await exclude(false)
+    }
+    expect.soft(await call(ctx, agent, 'learn_preview', request)).toMatchObject({
+      error: { info: { code: 'dsh-learn/storage-unavailable' } },
+    })
+    whileReading = undefined
+    expect.soft(await native()).toMatchObject(notReady)
+    whileReading = () => exclude(true)
     expect(await call(ctx, agent, 'learn_preview', request)).toMatchObject({
       error: { info: { code: 'dsh-learn/storage-unavailable' } },
     })
@@ -396,18 +437,24 @@ test('withholds stale or oversized scope rather than issuing a partial preview',
   const authority = () => scope
   const signal = new AbortController().signal
   const value = { sources: [], gaps: [] }
+  const previewBasis = { generation: 0, isCurrent: () => true }
+  const prior = projectKnowledgeBasePreview({ courseId, generation: 0 }, value, null)
+  previews.remember(scope.session, prior)
   await expect(
     preview(
-      () =>
-        Promise.resolve({
-          kind: 'readable',
-          value,
-          checkCurrent: () => ({ kind: 'storage-unavailable', reason: 'not-open' }),
-        }),
+      {
+        read: () =>
+          Promise.resolve({
+            kind: 'readable',
+            value,
+            checkCurrent: () => ({ kind: 'storage-unavailable', reason: 'not-open' }),
+            previewBasis,
+          }),
+        previews,
+        requireLive: authority,
+      },
       request,
       signal,
-      previews,
-      authority,
     ),
   ).rejects.toMatchObject({ code: 'dsh-learn/storage-unavailable' })
   const oversized = {
@@ -420,13 +467,29 @@ test('withholds stale or oversized scope rather than issuing a partial preview',
     })),
     gaps: [],
   }
-  await expect(
-    preview(
-      () => Promise.resolve({ kind: 'readable', value: oversized, checkCurrent: () => undefined }),
-      request,
-      signal,
+  const failure = await preview(
+    {
+      read: () =>
+        Promise.resolve({
+          kind: 'readable',
+          value: oversized,
+          checkCurrent: () => undefined,
+          previewBasis,
+        }),
       previews,
-      authority,
-    ),
-  ).rejects.toMatchObject({ code: 'TOOL_OUTCOME_UNKNOWN' })
+      requireLive: authority,
+    },
+    request,
+    signal,
+  ).catch((error: unknown) => error)
+  expect(failure).toMatchObject({
+    code: 'TOOL_OUTCOME_UNKNOWN',
+    details: { reason: 'output-too-large' },
+  })
+  assert(failure instanceof Error)
+  expect(failure.message).toContain('The complete answer does not fit in the tool response')
+  expect(previews.read(scope.session, prior.answer.previewId, prior.basis)).toEqual([
+    'nothing-to-process',
+    'processor-not-ready',
+  ])
 })

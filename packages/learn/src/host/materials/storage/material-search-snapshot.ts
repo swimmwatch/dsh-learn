@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from 'node:util'
 
 import type { PublishedCourseStore } from '../../library/index.ts'
 import type { CourseWriteQueue } from '../../storage/course-write-queue.ts'
+import { materialBasisGeneration } from '../../storage/record-writer.ts'
 import { StoreError } from '../../storage/store-error.ts'
 import type {
   EligibleMaterialSnapshot,
@@ -253,6 +254,7 @@ export function bindMaterialSearchSnapshot(
         async (active) => {
           const authority = capture(courseId)
           if (authority.kind !== 'captured') return authority
+          const generation = materialBasisGeneration(store, courseId)
           const choices = readConfirmedMaterialGapDecisions(store, courseId)
           const { entries, state } = authority.value
           const candidates = entries.flatMap((entry) => searchCandidates(entry, state))
@@ -284,7 +286,16 @@ export function bindMaterialSearchSnapshot(
               return readError(error)
             }
           }
-          return { kind: 'readable', value: { sources, gaps }, checkCurrent } as const
+          return {
+            kind: 'readable',
+            value: { sources, gaps },
+            checkCurrent,
+            // Only preview requires continuity across awaits, not just current search authority.
+            previewBasis: {
+              generation,
+              isCurrent: () => generation === materialBasisGeneration(store, courseId),
+            },
+          } as const
         },
         signal,
       )

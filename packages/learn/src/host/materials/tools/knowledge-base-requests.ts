@@ -45,6 +45,13 @@ type ObservationPort = {
   opening: AbortSignal
 }
 
+type PreviewOpening = {
+  read: ReadEligibleMaterials
+  previews: KnowledgeBasePreviews
+  requireLive: () => { session: object; chatModelProvider: string | null }
+  observation?: ObservationPort
+}
+
 const observation = z.strictObject({
   session: z.unknown(),
   workspace: z.string(),
@@ -106,22 +113,17 @@ async function observePair(
 }
 
 /**
- * @param read Current profile's settled material search basis.
+ * @param opening The settled reader, live conversation, retained displays and observation source.
  * @param request Closed native preview variant.
  * @param signal Combined tool and store lifetime.
- * @param previews In-memory displays for this store opening.
- * @param requireLive Recheck native liveness and take the Session and chat label at release.
- * @param observationPort Trusted native source and current workspace, when supported.
  * @returns A native read-only preview; approval and execution are not part of this variant.
  */
 export async function readKnowledgeBasePreview(
-  read: ReadEligibleMaterials,
+  opening: PreviewOpening,
   request: KnowledgeBasePreviewRequest,
   signal: AbortSignal,
-  previews: KnowledgeBasePreviews,
-  requireLive: () => { session: object; chatModelProvider: string | null },
-  observationPort?: ObservationPort,
 ) {
+  const { read, previews, requireLive, observation } = opening
   const { view, courseId } = request
   const { session } = requireLive()
   const sameConversation = () => {
@@ -134,23 +136,23 @@ export async function readKnowledgeBasePreview(
   signal.throwIfAborted()
   sameConversation()
   if (snapshot.kind !== 'readable') throw new CourseToolError(snapshot)
-  const failure = snapshot.checkCurrent()
-  if (failure) throw new CourseToolError(failure)
-
-  const basis = knowledgeBaseBasis(courseId, snapshot.value)
-  const observed = await observePair(observationPort, session, basis, signal)
+  const { previewBasis, value } = snapshot
+  const requireCurrent = () => {
+    const failure = snapshot.checkCurrent()
+    if (failure) throw new CourseToolError(failure)
+    if (!previewBasis.isCurrent())
+      throw new CourseToolError({ kind: 'storage-unavailable', reason: 'read-failed' })
+  }
+  requireCurrent()
+  const scope = { courseId, generation: previewBasis.generation }
+  const basis = knowledgeBaseBasis(scope, value)
+  const observed = await observePair(observation, session, basis, signal)
   signal.throwIfAborted()
   const current = sameConversation()
-  const changed = snapshot.checkCurrent()
-  if (changed) throw new CourseToolError(changed)
-  const preview = projectKnowledgeBasePreview(
-    courseId,
-    snapshot.value,
-    current.chatModelProvider,
-    observed?.(),
-  )
+  requireCurrent()
+  const preview = projectKnowledgeBasePreview(scope, value, current.chatModelProvider, observed?.())
   const frame = boundedToolPage(`${LEARN_PREVIEW}:${view}`, preview.answer)
-  if (!frame) throw new CourseToolError({ kind: 'TOOL_OUTCOME_UNKNOWN' })
+  if (!frame) throw new CourseToolError({ kind: 'output-too-large' })
   previews.remember(session, preview)
   return frame
 }

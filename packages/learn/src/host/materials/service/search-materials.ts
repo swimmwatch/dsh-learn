@@ -58,6 +58,7 @@ export type ReadEligibleMaterials = (
       kind: 'readable'
       value: EligibleMaterialSnapshot
       checkCurrent(): SearchReadFailure | undefined
+      previewBasis: { generation: number; isCurrent(): boolean }
     }
 >
 

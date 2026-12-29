@@ -49,7 +49,22 @@ function courseContract<T extends { courseId: string }>(
   }
 }
 
-export const materialsContract = courseContract('materials', parseMaterialRecord)
+export const materialsContract = {
+  ...courseContract('materials', parseMaterialRecord),
+  // Only mutable deciding fields can restore earlier search pins. Numbered results and versions
+  // have their own identities; descriptive metadata and staged records do not decide participation.
+  materialBasis: ({
+    storedState,
+    firstReadVersion,
+    acceptedVersions,
+    transcriptOf,
+  }: NonNullable<ReturnType<typeof parseMaterialRecord>>) => ({
+    storedState,
+    firstReadVersion,
+    acceptedVersions,
+    transcriptOf,
+  }),
+}
 export const materialVersionsContract = courseContract(
   'material_versions',
   parseMaterialVersionRecord,
