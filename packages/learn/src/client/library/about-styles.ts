@@ -17,7 +17,7 @@ export const aboutStyles = `
   white-space: normal;
 }
 .dsh-learn-about-rail { display: contents; }
-.dsh-learn-about-identity { display: none; }
+.dsh-learn-about-identity, .dsh-learn-about-rail-tone { display: none; }
 .dsh-learn-about .dsh-learn-about-back {
   grid-area: back;
   justify-self: start;
@@ -86,7 +86,8 @@ export const aboutStyles = `
 @container (min-width: 65rem) {
   .dsh-learn-about {
     position: relative;
-    anchor-scope: --dsh-learn-about-back;
+    isolation: isolate;
+    anchor-scope: all;
     grid-template-areas: 'rail . header header header' 'rail . body . summary';
     grid-template-columns: var(--dsh-learn-frame-lead-tracks) minmax(0, 1fr)
       var(--dsh-learn-frame-gap) minmax(14rem, 19rem);
@@ -94,6 +95,7 @@ export const aboutStyles = `
   }
   .dsh-learn-about-rail {
     grid-area: rail;
+    anchor-name: --dsh-learn-about-rail;
     display: grid;
     grid-template-areas: 'identity' 'back';
     align-content: start;
@@ -102,7 +104,6 @@ export const aboutStyles = `
     min-inline-size: 0;
     min-block-size: min(80vh, 52rem);
     padding: var(--dsh-learn-frame-inset);
-    background: var(--dsh-learn-rail);
   }
   .dsh-learn-about-identity {
     grid-area: identity;
@@ -121,11 +122,27 @@ export const aboutStyles = `
   /* The nav follows the title in DOM order, but aligns to the rail's own Back on wide panes. */
   .dsh-learn-about-nav {
     position: absolute;
+    anchor-name: --dsh-learn-about-nav;
     grid-area: rail;
     inset-inline: var(--dsh-learn-frame-inset);
     inset-block-start: calc(anchor(--dsh-learn-about-back bottom) + var(--dsh-learn-frame-gap));
     grid-auto-flow: row;
     gap: 8px;
+  }
+  /* Paint to the lower of the rail and nav edges; a short pane must not cut off the tint. */
+  .dsh-learn-about-rail-tone {
+    display: block;
+    position: absolute;
+    position-anchor: --dsh-learn-about-rail;
+    grid-area: rail;
+    inset: 0;
+    inset-block-end: min(
+      anchor(bottom),
+      calc(anchor(--dsh-learn-about-nav bottom) - var(--dsh-learn-frame-inset))
+    );
+    z-index: -1;
+    pointer-events: none;
+    background: var(--dsh-learn-rail);
   }
   .dsh-learn-about-header h2 { font-size: 32px; }
 }

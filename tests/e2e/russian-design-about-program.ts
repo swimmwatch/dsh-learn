@@ -642,6 +642,38 @@ async function sizeWideRailPane(ctx: DesignContext) {
 }
 
 /**
+ * Give the wide rail less height than its navigation needs without reopening or changing the course.
+ * @param ctx - The settled wide About route at the ordinary comparison viewport.
+ * @param about - The same About region observed through the short-height variant.
+ */
+async function observeShortRailTint(ctx: DesignContext, about: Locator) {
+  const { page, panel, info } = ctx
+  const viewport = page.viewportSize()
+  if (!viewport) throw new Error('Missing About viewport')
+  try {
+    await page.setViewportSize({ ...viewport, height: 280 })
+    const pane = await panel.boundingBox()
+    const rail = await about.locator('.dsh-learn-about-rail').boundingBox()
+    const nav = await about.locator('nav').boundingBox()
+    const tone = about.locator('.dsh-learn-about-rail-tone')
+    const surface = await tone.boundingBox()
+    if (!pane || !rail || !nav || !surface) throw new Error('Missing short About rail geometry')
+    const background = await tone.evaluate((node) => getComputedStyle(node).backgroundColor)
+    await info.attach('about-rail-short-tint', {
+      body: JSON.stringify({ pane, rail, nav, surface, background }),
+      contentType: 'application/json',
+    })
+    expect(Math.round(pane.width)).toBe(1440)
+    expect(nav.y + nav.height).toBeGreaterThan(rail.y + rail.height)
+    expect(surface).toMatchObject({ x: rail.x, y: rail.y, width: rail.width })
+    expect(surface.y + surface.height).toBeGreaterThan(nav.y + nav.height)
+    expect(background).not.toBe('rgba(0, 0, 0, 0)')
+  } finally {
+    await page.setViewportSize(viewport)
+  }
+}
+
+/**
  * Record the visible reading place separately from the space the reordered regions take up.
  * @param ctx - The unchanged About route on the native splitter.
  * @param label - The resize point being observed.
@@ -694,6 +726,7 @@ async function observeAboutBack(
   const about = panel.getByRole('region', { name: aboutName })
   const action = about.getByRole('button', { name: programAction })
   const splitter = page.locator('div[data-side="rightbar"]:visible')
+  await observeShortRailTint(ctx, about)
   await action.focus(timeout)
   // Start below the top, then leave scroll and focus entirely to the native splitter and pane.
   await panel.evaluate((node) => {
@@ -753,16 +786,26 @@ async function observeAboutBack(
   })
 }
 
+async function settledLearningFrame(ctx: DesignContext, label: string) {
+  const { panel, info } = ctx
+  await expect(panel.locator('[data-dsh-learn-list="ready"]')).toBeVisible(timeout)
+  const { width, header, rail, content, scroll } = await transitionFrame(panel, info, label, false)
+  if (!header || !rail || !content) throw new Error('Missing settled My Learning geometry')
+  return { width, header, rail, content, scroll }
+}
+
 /**
  * Use the existing held Program response; no second fault or fetch is needed to compare rails.
  * @param ctx - The same wide pane after the existing scoped observer released the native response.
  * @param about - The wide About frame before the read starts.
  * @param pending - The wide Program frame while the read was held.
+ * @param learningOrigin - Settled My Learning before All Courses and About, if measured.
  */
 async function observeProgramReturn(
   ctx: DesignContext,
   about: Awaited<ReturnType<typeof railFrame>>,
   pending: Awaited<ReturnType<typeof railFrame>>,
+  learningOrigin: Awaited<ReturnType<typeof settledLearningFrame>> | undefined,
 ) {
   const program = await verifyProgramSummary(ctx.panel)
   await expect(program.locator('.dsh-learn-program-modules')).toBeVisible(timeout)
@@ -781,9 +824,10 @@ async function observeProgramReturn(
     'program-return-input',
   )
   const heading = ctx.panel.getByRole('heading', { name: learning })
+  const returned = await settledLearningFrame(ctx, 'program-rail-returned')
   await expect(heading).toBeFocused(timeout)
   expect(await heading.evaluate((node) => node.matches(':focus-visible'))).toBe(false)
-  await transitionFrame(ctx.panel, ctx.info, 'program-rail-returned', false)
+  if (learningOrigin) expect(returned).toEqual(learningOrigin)
 }
 
 /**
@@ -807,6 +851,7 @@ function railJourney(
   const inspectBack = wide && family.state === 'about-ready'
   const inspectProgram = wide && family.state === 'syllabus-pending'
   let origin: Awaited<ReturnType<typeof transitionFrame>> | undefined
+  let learningOrigin: Awaited<ReturnType<typeof settledLearningFrame>> | undefined
   let about: Awaited<ReturnType<typeof railFrame>> | undefined
   let pending: Awaited<ReturnType<typeof railFrame>> | undefined
   // These observations must not gate a neutral board or the owned read's release/unroute.
@@ -818,9 +863,14 @@ function railJourney(
     }
   }
   return {
+    beforeList: at('My Learning origin', async () => {
+      if (!inspectProgram) return
+      await sizeWideRailPane(ctx)
+      learningOrigin = await settledLearningFrame(ctx, 'program-rail-learning-origin')
+    }),
     beforeOpen: at('library origin', async () => {
-      if (inspectBack || inspectProgram) await sizeWideRailPane(ctx)
       if (!inspectBack) return
+      await sizeWideRailPane(ctx)
       await course.scrollIntoViewIfNeeded(timeout)
       origin = await transitionFrame(ctx.panel, ctx.info, 'about-rail-origin', false)
     }),
@@ -837,7 +887,7 @@ function railJourney(
         await sizeWideRailPane(ctx)
         await observeAboutBack(ctx, course, origin)
       }
-      if (about && pending) await observeProgramReturn(ctx, about, pending)
+      if (about && pending) await observeProgramReturn(ctx, about, pending, learningOrigin)
     }),
   }
 }
@@ -984,6 +1034,7 @@ async function captureFamily(
   let stage = 'Open the first native All Courses page from My Learning'
   try {
     await showLearning(panel)
+    await geometry.beforeList()
     await panel.getByRole('button', { name: /^(?:Все курсы|All Courses)$/u }).click(timeout)
     await geometry.beforeOpen()
     let open = course

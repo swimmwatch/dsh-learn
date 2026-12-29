@@ -165,6 +165,7 @@ export function AboutPage({
           </Button>
         )}
       </nav>
+      <div className="dsh-learn-about-rail-tone" aria-hidden="true" />
       <div className="dsh-learn-about-summary-slot">
         {summary && <AboutSummary item={summary} t={t} onProgram={onProgram} />}
       </div>
