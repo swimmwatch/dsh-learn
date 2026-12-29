@@ -1092,12 +1092,12 @@ async function witnessLibraryFillBinding(ctx: DesignContext, fromLibrary: boolea
     else await reopenNativePythonStep(ctx)
     const sample = await probe.evaluate((frame) => frame.sample())
     if (!sample) throw new Error('Expected to measure the native library fill before opening About')
+    await readingReceipt(info, 'russian-library-fill-binding-native', sample)
     expect(sample.property).toBe('inline-size')
     expect(sample.duration).toBe(sample.themeDuration)
     expect(Number.parseFloat(sample.duration)).toBeGreaterThan(0)
     expect(sample.otherDurations.every((duration) => duration === '0s')).toBe(true)
     expect(sample.active).toBe(0)
-    await readingReceipt(info, 'russian-library-fill-binding-native', sample)
   } finally {
     try {
       await probe.evaluate((frame) => {

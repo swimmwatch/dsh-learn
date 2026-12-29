@@ -4,6 +4,7 @@ import { writeFileSync } from 'node:fs'
 import { expect, type Locator, test } from '@playwright/test'
 import axe from 'axe-core'
 
+import { redactStandEvidence } from '../../scripts/stand/browser-safety.ts'
 import {
   checkAxe,
   checkContrast,
@@ -1493,11 +1494,19 @@ export async function captureAboutProgramDesign(ctx: DesignContext) {
     }
     await showLearning(ctx.panel)
   } finally {
-    if (railFailures.length > 0)
+    if (railFailures.length > 0) {
+      const failures = railFailures.map((failure) => redactStandEvidence(failure, []))
+      // The list reporter does not persist inline attachments after this phase's final assertion.
+      writeFileSync(
+        ctx.info.outputPath('g2-rail-geometry-failures.json'),
+        JSON.stringify(failures),
+        { mode: 0o600, flag: 'wx' },
+      )
       await ctx.info.attach('g2-rail-geometry-failures', {
-        body: JSON.stringify(railFailures),
+        body: JSON.stringify(failures),
         contentType: 'application/json',
       })
+    }
   }
   expect(railFailures, 'G2 rail geometry and return observations').toEqual([])
 }
