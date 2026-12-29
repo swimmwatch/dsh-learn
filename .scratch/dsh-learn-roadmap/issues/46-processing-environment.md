@@ -322,3 +322,10 @@ Building and searching a base belong to [Build the course knowledge base and sea
   tickets 08–12 resolved, 12/15 total. Both review axes closed their major findings and the final
   offline checks passed. Ticket 13 still waits for the DSL-48 merge on fresh `main`; no shared
   generation or runtime/stand changes were made.
+- 2026-12-29 — The previous DT Gateway turn failed during compaction before executing the step;
+  the owner confirmed its pending prompt was removed. The exact provider error was not visible.
+  For this turn the owner confirmed `openai-codex/gpt-6.2-sol` high instead, with no change to the
+  model or effort. Ticket 13 used `dt-gateway/gpt-6.2-sol`: high for one implementer and one
+  correction implementer, xhigh for two reviewers. Targeted checks reused the same reviewers;
+  no role needed a provider fallback. DSL-48's merged inventory was integrated before assigning
+  generation 11. Earlier groups were not rerun or reopened.

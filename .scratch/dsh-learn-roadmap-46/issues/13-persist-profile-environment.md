@@ -24,3 +24,21 @@
 - [ ] The repository uses the existing profile lock, native write acknowledgement/reopen and generation/ownership fence. Malformed, unreadable or newer records are not coerced/defaulted/overwritten, or treated as permission to dispatch effects or cleanup.
 - [ ] Add one fresh generation matching the live inventory, persisted shapes and applicable preservation reasons after inspecting the merged baseline. Retain all earlier history entries, archived digests and evidence unchanged, and do not weaken the existing generation assertions.
 - [ ] Verify independent accepted/refused schemas, preservation of profile confirmations in course deletion inventory, and unchanged unknown-generation refusal. Only 14 may add the shared startup/reopen integration.
+
+## Comments
+
+- 2026-12-29 — The gate opened at the verified DSL-48 merge `f780607470eee09be8a9b3cec28adc4ddb4202a6`
+  (PR #176, all five hosted checks passed, issue #25 closed). Integration base `4cfdfd9d11b4fb4edbb73bcaeb084ea4c1012474`
+  includes both the earlier DSL-46 groups and that merge. Added generation 11 without rewriting
+  generations 1–10 or changing DSL-48's behavior.
+- 2026-12-29 — Both original reviewers closed their findings on the targeted rechecks. Standards:
+  STD-13-01/02/03. Spec: S1/S2/S3. The final correction `1d0eb3ffd09663cde90926d3059a3b66d2e29972`
+  preserves install authorization on an exact update rollback and clears it on a verified switch.
+  The initial focused check passed 269 cases; after the last correction, the profile and generation
+  checks passed 39 cases, and the final scoped profile check passed 24 cases. Initial red and rerun
+  streams, actual exit codes, and rule-to-test mappings are retained under the ignored
+  `.local/task-runs/dsh-learn-roadmap-46/ticket-13/` directory.
+- For 14: bind durable placement references and terminal evidence only under the existing native
+  opening. The existing install service can request `partially-ready` when zero delivered parts
+  passed; the integration must reconcile that result with the strict invariant without loosening
+  persisted ownership or losing valid install authorization. No Host or startup wiring in 13.
