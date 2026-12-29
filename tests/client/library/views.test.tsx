@@ -441,8 +441,11 @@ test('section views use their own requests and native title submission preserves
     expect([...navigation.querySelectorAll('[aria-current="page"]')]).toEqual([home])
     expect(screen.queryByRole('list', { name: 'Недавние курсы' })).toBeNull()
     await click('Прохожу')
-    expect(screen.getByRole('heading', { name: 'Прохожу' })).toBeDefined()
-    expect(screen.getByText('Курсов: 2')).toBeDefined()
+    const section = screen.getByRole('heading', { name: 'Прохожу' })
+    const header = section.closest('header')
+    if (!header) throw new Error('Expected the course view header')
+    expect(within(header).getByText('Курсы')).toBeDefined()
+    expect(within(header).getByText('Курсов: 2').parentElement).toBe(section.parentElement)
     expect(mounted.requests).toHaveLength(2) // Same unfiltered page as My Learning.
 
     vi.useFakeTimers()

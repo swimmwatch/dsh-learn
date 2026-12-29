@@ -141,12 +141,20 @@ export function LibraryViewHeader({
   }
   return (
     <header className="dsh-learn-view-header">
-      <h2 tabIndex={-1}>{t(label)}</h2>
-      {searchable && (
+      {searchable ? (
         <>
-          <p className="dsh-learn-result-count">{resultCount()}</p>
+          {/* The section remains the focus target and accessible heading for this view. */}
+          <div className="dsh-learn-view-family" aria-hidden="true">
+            {t('libraryTitle')}
+          </div>
+          <div className="dsh-learn-view-section">
+            <h2 tabIndex={-1}>{t(label)}</h2>
+            <p className="dsh-learn-result-count">{resultCount()}</p>
+          </div>
           <TitleSearch t={t} search={search} onSearchChange={onSearchChange} onSearch={onSearch} />
         </>
+      ) : (
+        <h2 tabIndex={-1}>{t(label)}</h2>
       )}
     </header>
   )
