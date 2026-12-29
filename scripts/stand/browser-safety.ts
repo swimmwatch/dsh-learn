@@ -26,6 +26,43 @@ export function assertLocalBrowserEnvironment(env: NodeJS.ProcessEnv): void {
   }
 }
 
+export const RUSSIAN_DESIGN_BATCH = 'russian-design-batch'
+export const RUSSIAN_READING_PORT = 43182
+export const RUSSIAN_DESIGN_OVERRIDE_PORT = 43180
+
+/**
+ * The batch may use its reserved disposable port; the other Russian read paths remain fixed.
+ * @param env - Browser scenario and its optional batch-only port override.
+ * @returns The single loopback port expected for this run.
+ */
+export function russianReadingPort(env: NodeJS.ProcessEnv) {
+  if (env.DSH_LEARN_STEP6_CONTINUE_READING !== RUSSIAN_DESIGN_BATCH) return RUSSIAN_READING_PORT
+  const override = env.DSH_LEARN_RUSSIAN_DESIGN_PORT
+  if (override === undefined) return RUSSIAN_READING_PORT
+  if (override !== String(RUSSIAN_DESIGN_OVERRIDE_PORT))
+    throw new Error('The Russian design batch port override must be exactly 43180')
+  return RUSSIAN_DESIGN_OVERRIDE_PORT
+}
+
+/**
+ * Count socket rows as well as identified PIDs so an unreported owner cannot hide another listener.
+ * @param snapshot - Headerless TCP listener rows for the reserved design port.
+ * @returns The single identified loopback listener PID.
+ */
+export function russianDesignListenerPid(snapshot: string): number {
+  const rows = snapshot.trim().split('\n')
+  const [row] = rows
+  const refused = () => new Error('Expected exactly one identified loopback design listener')
+  if (rows.length !== 1 || !row) throw refused()
+  const [state, , , endpoint] = row.split(/\s+/u)
+  if (state !== 'LISTEN' || endpoint !== `127.0.0.1:${String(RUSSIAN_DESIGN_OVERRIDE_PORT)}`)
+    throw refused()
+  const owners = [...row.matchAll(/\bpid=(\d+)\b/gu)]
+  const pid = Number(owners[0]?.[1])
+  if (owners.length !== 1 || !Number.isSafeInteger(pid) || pid <= 1) throw refused()
+  return pid
+}
+
 /**
  * Keep bounded diagnostic detail, without signed URLs, headers or opaque values.
  * @param text - Browser diagnostic text.

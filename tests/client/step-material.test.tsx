@@ -14,6 +14,7 @@ vi.mock('@deepseek-ai/dsh-client-ui-primitives/client', async (importActual) => 
 
 const course = normalPage.items[0]
 if (!course) throw new Error('Missing course fixture')
+const programLessonName = /^1\.1 Concurrency lesson(?: |$)/u
 const first = {
   stepId: 'first',
   position: 1,
@@ -137,7 +138,7 @@ async function openProgram(readProgram: ProgramRead = () => success(program)) {
 
 async function openLesson(readProgram?: ProgramRead) {
   const opened = await openProgram(readProgram)
-  fireEvent.click(await opened.panel.findByRole('button', { name: '1.1 Concurrency lesson' }))
+  fireEvent.click(await opened.panel.findByRole('button', { name: programLessonName }))
   return opened
 }
 
@@ -235,7 +236,7 @@ test('shows native lesson Markdown and code with block-level attribution and saf
 // Failure changes panel.tsx, the program row or the step area, not the request lifecycle.
 test('material loading preserves lesson controls; retry and Back keep the program origin', async () => {
   const { mounted, Copy, panel, answer, container } = await openProgram()
-  const origin = await panel.findByRole('button', { name: '1.1 Concurrency lesson' })
+  const origin = await panel.findByRole('button', { name: programLessonName })
   const pane = panel.getByRole('region', { name: 'Courses' })
   pane.scrollTop = 137
   vi.spyOn(pane, 'getBoundingClientRect').mockReturnValue(DOMRect.fromRect({ y: 20 }))
@@ -278,7 +279,7 @@ test('material loading preserves lesson controls; retry and Back keep the progra
   pane.scrollTop = 245
   fireEvent.scroll(pane)
   fireEvent.click(panel.getByRole('button', { name: 'Back to program' }), { detail: 0 })
-  const returnedRow = panel.getByRole('button', { name: '1.1 Concurrency lesson' })
+  const returnedRow = panel.getByRole('button', { name: programLessonName })
   expect(returnedRow).not.toBe(origin)
   expect({
     lessonEntryScroll,
@@ -344,7 +345,7 @@ test('Next describes skips from the published navigation and returns to the prog
     fireEvent.click(panel.getByRole('button', { name: 'Next step' }))
     return Promise.resolve()
   })
-  const origin = panel.getByRole('button', { name: '1.1 Concurrency lesson' })
+  const origin = panel.getByRole('button', { name: programLessonName })
   expect(document.activeElement).toBe(origin)
   expect(mounted.stepRequests).toHaveLength(3)
 })
@@ -494,7 +495,7 @@ test('diagnostic refusal uses the course explanation and has no retry or step ac
 test('Back from a preparation refusal focuses the program heading if the origin disappears', async () => {
   let published = program
   const { mounted, panel, notify, answer } = await openProgram(() => success(published))
-  const origin = await panel.findByRole('button', { name: '1.1 Concurrency lesson' })
+  const origin = await panel.findByRole('button', { name: programLessonName })
   const pane = panel.getByRole('region', { name: 'Courses' })
   pane.scrollTop = 137
   fireEvent.scroll(pane)
@@ -524,7 +525,7 @@ test('Back from a preparation refusal focuses the program heading if the origin 
   const back = panel.getByRole('button', { name: 'Back to program' })
   back.focus()
   fireEvent.click(back, { detail: 0 })
-  expect(panel.queryByRole('button', { name: '1.1 Concurrency lesson' })).toBeNull()
+  expect(panel.queryByRole('button', { name: programLessonName })).toBeNull()
   expect(document.activeElement).toBe(panel.getByRole('heading', { name: 'Course program' }))
   expect(pane.scrollTop).toBe(0)
   expect(mounted.stepRequests).toHaveLength(2)
@@ -632,7 +633,7 @@ test('only the missing material waits while a confirmed outline is reread', asyn
   let reading: ReturnType<ProgramRead> = success(program)
   const { mounted, Copy, container, panel, notify, answer } = await openProgram(() => reading)
   container.setAttribute('data-narrow', '')
-  const origin = await panel.findByRole('button', { name: '1.1 Concurrency lesson' })
+  const origin = await panel.findByRole('button', { name: programLessonName })
   vi.useFakeTimers()
   fireEvent.click(origin)
   const outlineToggle = panel.getByRole('button', { name: 'Course outline' })

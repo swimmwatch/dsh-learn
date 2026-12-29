@@ -33,5 +33,6 @@ Notable changes for learners and package users are recorded here. This changelog
 ### Fixed
 
 - Keep the learning pane stable while opening, retrying, or offering a newer edition of a lesson (#169).
+- Restore a readable course About page and program, keeping known course information visible during loading and retry (#172).
 
 ### Security
