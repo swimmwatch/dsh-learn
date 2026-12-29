@@ -4,7 +4,7 @@
 
 **Blocked by:** [01 — Restore About summary and actions](01-about-summary-and-actions.md#L1-L7) and [02 — Restore program hierarchy and read states](02-program-hierarchy-and-read-states.md#L1-L7). Their local page markup and styles (and 02's scoped capture owner if extended) must be integrated first. No additional product dependency.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 ## Input sections
 
@@ -103,3 +103,4 @@ Own receipts: `.local/task-runs/dsh-learn-roadmap-81/g2-fix/` in `ticket-dsh-lea
 Separate receipts: `.local/task-runs/dsh-learn-roadmap-81/g2-fix/recheck/`; correction parent `57e0c7834d87c0bbc6058e8fcca085a1212fee2b`, official main `42d3c50653cdda8dabb4706650019987d09f81bd`, checked code/test diff Git blob `fe0b2721cbb49c358430b5ba952ba6e334fa4e60`. The same filtered About mounted command above passed (exit 0; 1 passed, 14 outside the filter). Both `tsc` projects, scoped `eslint --max-warnings 0` and `prettier --check` on the three changed code/test files, `git diff --check`, and Conventional Commit lint passed (exit 0 each). Browser/stand, theme/axe, comparison pairs and aggregate remain unrun here. The guard decision and both exact fresh PNG debts remain open for Dot.
 
 - 2026-12-29 — G2 Standards and Spec reviewed `ac65f39e7208abcf42b49541d3224ce22e833cec` from `1356075957875bb7096dc95147b4a8021b25d6a6`. Targeted recheck at `57e0c7834d87c0bbc6058e8fcca085a1212fee2b` closed the neutral/hover/neighbor measurements, fixed-width splitter/resize, independent capture failures, DOM reading order and press findings. At `93cb8e5a98ae61845c016ce37f3e71daf7aba99a` the same reviewers closed the remaining Program Return origin comparison and short wide About backdrop findings. No open critical, major or minor G2 code-review findings. These are source and focused checks, not proof of actual pane geometry, focus paint, accessibility or design acceptance.
+- 2026-12-29 — G2 implementation resolved after the [locked group aggregate](../map.md#group-2-receipt) exited 0 on `dadac46d2d46edfbea9788aca2a485300235fa4c`, base `42d3c50653cdda8dabb4706650019987d09f81bd`. The live items in the checklist remain open for the separate product check; neither fresh Program error PNG is registered, and no stand or port was used.
