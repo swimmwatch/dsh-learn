@@ -2,7 +2,7 @@
 
 **Stage:** Milestone 6: acceptance by the owner
 
-**Blocked by:** 34, 35, 37, 41, 42, 43, 44, 51, 52, 59, 62, 70
+**Blocked by:** 34, 35, 37, 41, 42, 43, 44, 51, 52, 59, 62, 70, 97
 
 **Issue:** #105
 
@@ -64,6 +64,8 @@ None of its own. Remarks go under `## Remarks` in this file, in the words of the
 This Task owns no operation.
 
 ## Dependencies
+
+- [97: Accept milestone 6 UI across DSH themes](97-milestone-6-theme-acceptance.md) finishes the milestone's scoped theme review before owner acceptance.
 
 - Blocking: every Task of milestone 6; the stand shows them only together.
 - Consumer: [the final documentation site](92-final-documentation-site.md) waits for this acceptance, Task 76 and any required final product corrections. The release is the decision of the owner.
