@@ -36,9 +36,17 @@ export interface DiagnosticStartRepository extends CourseScope {
   ): Promise<boolean | { kind: 'TOOL_OUTCOME_UNKNOWN' }>
 }
 
+// Keep declaration emission tied to the Library projection, not its private field types.
+type AcknowledgedStart = {
+  readonly kind: 'acknowledged'
+  readonly value: ReturnType<typeof projectDiagnosticView>
+}
+
 const aborted = { kind: 'ABORTED' } as const
-const acknowledged = (value: ReturnType<typeof projectDiagnosticView>) =>
-  ({ kind: 'acknowledged', value }) as const
+const acknowledged = (value: AcknowledgedStart['value']): AcknowledgedStart => ({
+  kind: 'acknowledged',
+  value,
+})
 const invalid = (path: string, reason: ValidationIssue['reason'], limit: number | null = null) =>
   ({ kind: 'invalid-input', issues: [{ path: `request.${path}`, reason, limit }] }) as const
 const localId = /^[\w-]{1,64}$/u
