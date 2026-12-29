@@ -90,6 +90,7 @@ function OutlineModule({
         expandOnRowClick
         previewChevron={false}
         rowClassName="dsh-learn-module-toggle"
+        leadingClassName="dsh-learn-module-chevron"
         contentLayoutClassName="dsh-learn-module-layout"
         titleClassName="dsh-learn-module-title"
         collapsedContent={foldedCurrent ? <span>{t('outlineCurrentModule')}</span> : undefined}
@@ -159,7 +160,7 @@ export function Outline(props: OutlineProps) {
       }}
     >
       <div className="dsh-learn-outline-heading">
-        <strong>{title}</strong>
+        <h2>{title}</h2>
         {onUnpin ? (
           <Button size="sm" aria-label={t('outlineUnpin')} onClick={onUnpin}>
             <IconPinFillMedium aria-hidden="true" />
