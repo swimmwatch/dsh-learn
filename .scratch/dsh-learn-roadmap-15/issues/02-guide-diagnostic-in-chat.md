@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately against the approved contract).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Screens and states:** No screen, component, board or asset. Chat moves from `draft` with no diagnostic to `required`/`in-progress` to `required`/`finished`; optional agreement can start a separate `optional`/`in-progress`, which may finish on request. No UI, timer or grade.
 
@@ -74,3 +74,4 @@ Committed focused check (`committed.*`): head `a5b8986b18bed96e65140002b41da97a7
 | Map: keep the exact diagnostic insertion slot and leave DSL-47 and first use intact | [Diagnostic section](../../../packages/learn/src/host/authoring/agent/course-onboarding.md#L107-L190) | `scope-code` byte-compares everything outside the diagnostic section and the full DIAG-43/D3 answer subsection to the candidate, checks the insertion spot before `Prepare` and compares the existing non-diagnostic fixture prefix. No new first-use test or provider/search gate. |
 
 - 2026-12-29 — `pnpm exec vitest run --project node tests/integration/course-onboarding-skill.test.ts`: `02-red-resume` and `02-red-announcements` each exited 1 (2 missing controls / 17 passed); `02-green-resume` and `02-green-announcements` each exited 0 (19 passed). Receipts are under ignored `.local/task-runs/dsh-learn-roadmap-15/g1-review-fixes/` with each head, base, patch, stdout, stderr and exit. On the correction code head, `correction-code` ran both ticket suites (19 skill + 43 history, exit 0); scope, scoped ESLint and Prettier, and whitespace passed (`scope-code`, `lint-code`, `format-code`, `whitespace-code`, each exit 0). No aggregate, stand or push in this correction.
+- 2026-12-29 — Group 1 review fixed point `7b37cc4cee3f5cac77db2299ea8117e3a07beab1`, reviewed candidate `01aeb3cebefe0c6c982b2bb8dbcec45513946a5a`. Spec closed its major finished-optional resumption and minor acknowledgement wording findings on targeted recheck at `b706c64b82b2d13f31c0e8b005e2891d3cdc6dd9`; Standards had no 02 findings. DIAG-43 and the reserved insertion boundary did not change. Handoff: 19 skill and 43 history tests, exit 0. Publication requires the integrated group check recorded under `.local/task-runs/dsh-learn-roadmap-15/group-1-check.*`.

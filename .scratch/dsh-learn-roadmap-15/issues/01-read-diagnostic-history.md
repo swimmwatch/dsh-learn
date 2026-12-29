@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Screens and states:** No screen, component, board or asset. Course states `draft`/`active`, diagnostic states `not-started` (no new record), `in-progress`, `finished`, and classified unreadable. Keep `required` distinct from `optional`.
 
@@ -57,3 +57,4 @@ The history service/storage owner changes if the tests fail. Run the existing no
 | Canonical finite values; v1 shape and dependency direction unchanged | [Library model](../../../packages/learn/src/host/library/model.ts#L44-L47) supplies the premise and answer outcome sets for the [parser](../../../packages/learn/src/host/library/storage/diagnostic-record.ts#L21-L35) and [view](../../../packages/learn/src/host/library/service/read-diagnostic-history.ts#L23-L39). | Existing native history and parser cases retain independent literals. The service imports the model by type only; scoped lint and `knip` passed. |
 
 - 2026-12-29 — `pnpm exec vitest run --project node tests/integration/library/diagnostic-projection.test.ts`: deletion red exit 1 (1 failed / 40 passed), green exit 0 (41 passed); ownership red exit 1 (2 failed / 41 passed), green exit 0 (43 passed). Receipts `01-red-deletion`, `01-green-deletion`, `01-red-owner`, `01-green-owner` are under ignored `.local/task-runs/dsh-learn-roadmap-15/g1-review-fixes/` with each head, base, patch, stdout, stderr and exit. On the correction code head `correction-code` ran both ticket suites (43 history + 19 skill, exit 0); scoped ESLint (`lint-code`), Prettier (`format-code`) and `git diff --check` (`whitespace-code`) exited 0. `pnpm run typecheck` (99.81% Host, 100% Client) and `pnpm exec knip` exited 0 on the correction working tree before comment-only source changes (`typecheck`, `unused`). No aggregate, stand or push in this correction.
+- 2026-12-29 — Group 1 review fixed point `7b37cc4cee3f5cac77db2299ea8117e3a07beab1`, reviewed candidate `01aeb3cebefe0c6c982b2bb8dbcec45513946a5a`. Standards closed its major deletion-uncertainty and minor outcome-ownership findings; Spec closed its major unassignable-record and minor evidence-wording findings. The same reviewers verified the affected changes at `b706c64b82b2d13f31c0e8b005e2891d3cdc6dd9` against the handoff receipt (43 history and 19 skill tests, exit 0). Publication of the resolution requires the integrated group check; see `.local/task-runs/dsh-learn-roadmap-15/group-1-check.*` for the command, checked commits and actual result.

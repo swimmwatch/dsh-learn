@@ -342,3 +342,11 @@ The summary, its confirmation and the support for unverified prerequisites in th
   Ticket planning: complex `openai-codex/gpt-6.2-sol` (`xhigh`, reported); one researcher
   `openai-codex/gpt-6.1-terra` (`medium`) and one reviewer `openai-codex/gpt-6.2-sol` (`xhigh`), both
   explicitly requested and completed. Incorporated the coverage and acknowledgement clarifications.
+- 2026-12-29 — Group 1 integrates tickets [01](../../dsh-learn-roadmap-15/issues/01-read-diagnostic-history.md)
+  and [02](../../dsh-learn-roadmap-15/issues/02-guide-diagnostic-in-chat.md), with no change to mounting
+  or dependency on DSL-47 and no stand run. Both reviewers closed their findings on the targeted
+  recheck. The corrected handoff passed 62 focused tests, exit 0. The aggregate receipt is
+  `.local/task-runs/dsh-learn-roadmap-15/group-1-check.*`; publish the resolutions only after it passes.
+  Ordinary `openai-codex/gpt-6.2-sol` (`high`, confirmed); three implementer calls on this route and
+  two fresh reviewer calls on `openai-codex/gpt-6.2-sol` (`xhigh`), both reused at recheck. No later
+  ticket group was started.
