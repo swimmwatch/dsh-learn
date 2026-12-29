@@ -183,3 +183,25 @@ and `<receipt>.status`. All commands ran from the ticket root; original receipts
 No aggregate, build, browser, stand or Penpot ran in this correction. The installed witness proves
 neither real paint nor focus/geometry until it runs. The coordinator owns integration and the
 corrected aggregate after the review recheck, and the authorized installed/design acceptance.
+
+### Independent G1 review — 2026-12-29 UTC
+
+- Fixed point `04170b0c598bba7dcbbdd9281829c9b734cf6466`, published initial candidate
+  `ae8352008f8eca17d8958b5c72cfb7e4df8bf5b1`, corrected candidate
+  `4e9856b1548bb53bc290507e3e0c2607a280f9e9`. Two fresh reviewers and the same targeted rechecks
+  used `openai-codex/gpt-6.2-sol` / `xhigh` (requested). The implementation and fresh correction
+  used `openai-codex/gpt-6.2-sol` / `high` (requested); no route switch.
+- **Standards: three major, one minor on the initial candidate; none open after the recheck.** The
+  pane-only resize, discriminating Program/material and cross-lesson Next witness, and same-About
+  reduced-motion no-replay witness were corrected in the owned sites. The shared-mechanism owner
+  was recorded in Architecture as the minor correction.
+- **Spec: two major, one minor on the initial candidate; none open after the recheck.** An accepted
+  same-address projection and a resize of the capped material's scrollport now retire paint without
+  replay. The reduced-motion witness stays on the same About before Back; the related mounted
+  Program/cross-lesson evidence gap was closed without changing navigation semantics.
+- Both reviewers used matching correction evidence (61 mounted passes and static browser/client
+  validation); they did not repeat the aggregate or run the browser. Actual installed paint,
+  keyboard/pointer, cross-lesson Next, active resize, and neutral pairs in the required themes remain
+  product-check evidence, not an installed pass. The original and correction receipts are retained
+  in the Task worktree under `.local/task-runs/dsh-learn-roadmap-85/g1/ticket-01-focused/` and
+  `.local/task-runs/dsh-learn-roadmap-85/g1/ticket-01-correction/`.
