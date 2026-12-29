@@ -1,2 +1,152 @@
+import { type CourseToolAnswers, CourseToolError } from '../library/index.ts'
+import type {
+  LearnMaterialDecideGapsRequest,
+  LearnMaterialReadListRequest,
+  LearnMaterialReadTextRequest,
+  LearnMaterialWriteAddRequest,
+  LearnMaterialWriteUpdateRequest,
+} from '../types.ts'
+import { addMaterial, type MaterialPublication } from './service/add-material.ts'
+import { decideMaterialGaps, type GapDecisionPorts } from './service/decide-material-gaps.ts'
+import { listMaterials, type MaterialListReader } from './service/list-materials.ts'
+import type { MaterialTextReadPorts } from './service/read-material-page.ts'
+import { type MaterialUpdate, updateMaterial } from './service/update-material.ts'
+import { bindMaterialContinuation } from './tools/material-continuation.ts'
+import { prepareMaterialGapQuestion } from './tools/material-gap-question.ts'
+import { bindMaterialTextRead } from './tools/material-recipient.ts'
+import {
+  learnerSupplied,
+  type MaterialCaller,
+  prepareMaterialSource,
+} from './tools/prepare-material-source.ts'
+
+export type { MaterialSnapshot } from './service/material-ports.ts'
 export { createSourceService } from './service/source.ts'
+export { bindMaterialChatSnapshots } from './storage/material-chat-snapshot.ts'
+export { bindMaterialGapPublication } from './storage/material-gap-publication.ts'
+export { readConfirmedMaterialGapDecisions } from './storage/material-gap-snapshot.ts'
+export { bindMaterialListSnapshot } from './storage/material-list-snapshot.ts'
+export { bindMaterialPublication } from './storage/material-publication.ts'
+export { bindMaterialUpdate } from './storage/material-update.ts'
 export { bindSourceSnapshot, inspectSourceInventory } from './storage/source-snapshot.ts'
+export { captureUnpublishedMaterials } from './storage/unpublished-material.ts'
+export {
+  MATERIAL_DECIDE,
+  MATERIAL_READ,
+  MATERIAL_WRITE,
+  materialRequests,
+} from './tools/material-tool-requests.ts'
+
+type Agent = MaterialCaller['agent']
+interface MaterialPorts {
+  publication: MaterialPublication
+  update: MaterialUpdate
+  list: MaterialListReader
+  text: MaterialTextReadPorts
+  gaps(callId: string): GapDecisionPorts
+  requireTranscriptSettled: (courseId: string) => void
+  isLive(agent: Agent): boolean
+  lifetime: AbortSignal
+}
+
+function confirmation(outcome: Awaited<ReturnType<typeof decideMaterialGaps>>) {
+  const { kind } = outcome
+  if (kind !== 'applied' && kind !== 'no-answer' && kind !== 'consequences-changed')
+    throw new CourseToolError(outcome)
+  return {
+    result: kind,
+    confirmationId: kind === 'applied' ? outcome.confirmationId : null,
+    changeNumber: null,
+    approvedParts: kind === 'applied' ? (['main'] as const) : ([] as const),
+    proposal: null,
+    operation: null,
+    queue: null,
+    practice: null,
+    processingEnvironment: null,
+    gapChoice: kind === 'applied' ? outcome.gapChoice : null,
+    learnerText: kind === 'no-answer' ? (outcome.learnerText ?? null) : null,
+    failedSessions: [],
+  }
+}
+
+/**
+ * Join the opening's already guarded workflows without creating another storage or consent path.
+ * @param ports Confirmed storage operations and native caller liveness for this opening.
+ * @returns Ready material tool operations. Stored text is gated even for a visible tool.
+ */
+export function bindMaterialOperations(ports: MaterialPorts) {
+  function live(caller: MaterialCaller) {
+    if (!ports.isLive(caller.agent))
+      throw new CourseToolError({ kind: 'confirmation-unavailable', reason: 'no-live-agent' })
+    const signal = AbortSignal.any([caller.signal, ports.lifetime])
+    signal.throwIfAborted()
+    return { ...caller, signal, conversation: caller.agent.session.id }
+  }
+  return {
+    async add(request: LearnMaterialWriteAddRequest, caller: MaterialCaller) {
+      const checked = live(caller)
+      const supplied = await learnerSupplied(request, checked)
+      const active = live(caller)
+      let warning: string | undefined
+      const prepare = prepareMaterialSource(request, active, (message) => {
+        warning = message
+      })
+      const result = await addMaterial(
+        ports.publication,
+        { ...request, addedBy: supplied ? 'learner' : 'agent' },
+        prepare,
+        active.signal,
+      )
+      if (result.kind === 'material-unavailable')
+        throw new CourseToolError({ ...result, address: '', subject: 'material' })
+      if (result.kind !== 'acknowledged') throw new CourseToolError(result)
+      return { answer: result.value, warning }
+    },
+    async update(request: LearnMaterialWriteUpdateRequest, caller: MaterialCaller) {
+      const result = await updateMaterial(ports.update, request, live(caller).signal)
+      if (result.kind !== 'acknowledged') throw new CourseToolError(result)
+      return result.value
+    },
+    async list(request: LearnMaterialReadListRequest, caller: MaterialCaller) {
+      const { signal } = live(caller)
+      const result = await listMaterials(ports.list, request)
+      signal.throwIfAborted()
+      if (result.kind !== 'page') throw new CourseToolError(result)
+      return result.page
+    },
+    text(
+      request: LearnMaterialReadTextRequest,
+      caller: MaterialCaller,
+      answers: CourseToolAnswers,
+    ) {
+      // rc.4 tool execution has no current recipient, locality or disclosure consent evidence.
+      return bindMaterialTextRead(ports.text, undefined, answers)(request, live(caller))
+    },
+    more(cursor: string, caller: MaterialCaller, answers: CourseToolAnswers) {
+      const more = bindMaterialContinuation(answers, undefined, ports.requireTranscriptSettled)
+      return Promise.resolve(more(cursor, live(caller)))
+    },
+    async decide(request: LearnMaterialDecideGapsRequest, caller: MaterialCaller) {
+      const { agent, callId, signal, conversation: sessionId } = live(caller)
+      if (agent.session.header.origin === 'subagent')
+        throw new CourseToolError({ kind: 'confirmation-unavailable', reason: 'subagent' })
+      const result = await decideMaterialGaps(ports.gaps(callId), request, {
+        sessionId,
+        signal,
+        isCurrent: (id) => id === sessionId && ports.isLive(agent),
+        prepareQuestion: (preview) =>
+          prepareMaterialGapQuestion({
+            agent,
+            preview,
+            signal,
+            userQuestions: agent.ctx.get('userQuestions') as Parameters<
+              typeof prepareMaterialGapQuestion<Agent>
+            >[0]['userQuestions'],
+          }),
+      })
+      return confirmation(result)
+    },
+  }
+}
+
+export type MaterialOperations = ReturnType<typeof bindMaterialOperations>

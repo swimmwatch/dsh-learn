@@ -14,14 +14,32 @@ type NativeTableName = keyof typeof nativeDomain.tables
 type NativeStore = Awaited<ReturnType<typeof openNativeDomain>>
 type CourseTables = Pick<NativeStore, 'table'>
 type PreferenceTable = 'courses' | 'learner_profiles'
-type ObservedTable = PreferenceTable | 'course_changes'
+type MaterialTable = 'materials' | 'gap_decisions' | 'material_versions' | 'processing_results'
+type ObservedTable =
+  PreferenceTable | 'course_changes' | 'course_files' | 'confirmations' | MaterialTable
 type MainReservation = { before: string | null; proposed: string | null }
-type PutSlots = Map<string, MainReservation | undefined>
+type ObservedPut = {
+  table: ObservedTable
+  courseId: string
+  materialPublication: boolean
+  relation?: MainReservation | undefined
+}
+type PutSlots = Map<string, ObservedPut>
 type ObservedPuts = { pending: PutSlots; unknown: PutSlots }
 const observedPuts = new WeakMap<object, ObservedPuts>()
 const recordSlot = (table: ObservedTable, key: string) => `${table}/${key}`
+const tracksMaterial = (table: NativeTableName): table is MaterialTable =>
+  table === 'materials' ||
+  table === 'gap_decisions' ||
+  table === 'material_versions' ||
+  table === 'processing_results'
 const tracksPut = (table: NativeTableName): table is ObservedTable =>
-  table === 'courses' || table === 'learner_profiles' || table === 'course_changes'
+  table === 'courses' ||
+  table === 'learner_profiles' ||
+  table === 'course_changes' ||
+  table === 'course_files' ||
+  table === 'confirmations' ||
+  tracksMaterial(table)
 
 function observePuts(store: object) {
   const existing = observedPuts.get(store)
@@ -57,17 +75,39 @@ export function requireSettledCourseAuthority(store: object, courseId: string) {
 }
 
 /**
+ * Read the course's material set only when all publication effects are authoritative.
+ * Opaque decision keys are associated with their course at dispatch, not parsed as course IDs.
+ * @param store The selected ready native opening.
+ * @param courseId The owner of the publication being observed.
+ */
+export function requireSettledMaterialPublication(store: object, courseId: string) {
+  if (!isMaterialPublicationSettled(store, courseId))
+    throw storageUnavailable('read-failed', 'Хранилище недоступно.')
+}
+
+function unsettledPuts(store: object) {
+  const observed = observedPuts.get(store)
+  return observed ? [...observed.pending.values(), ...observed.unknown.values()] : []
+}
+
+function isMaterialPublicationSettled(store: object, courseId: string) {
+  return !unsettledPuts(store).some((put) => put.materialPublication && put.courseId === courseId)
+}
+
+/**
  * Deletion proves the whole owned history, including a dispatched slot not yet visible to reads.
  * @param store The exact ready native opening used by its writers.
  * @param courseId The owner portion of the numbered record keys.
  * @returns Whether this opening has no pending or unknown history put for this course.
  */
 export function isCourseHistorySettled(store: object, courseId: string) {
-  const observed = observedPuts.get(store)
-  if (!observed) return true
-  const prefix = recordSlot('course_changes', `${courseId}/`)
-  return ![...observed.pending.keys(), ...observed.unknown.keys()].some((slot) =>
-    slot.startsWith(prefix),
+  return !unsettledPuts(store).some(
+    ({ table, courseId: owner, materialPublication }) =>
+      owner === courseId &&
+      (materialPublication ||
+        table === 'course_files' ||
+        table === 'course_changes' ||
+        table === 'confirmations'),
   )
 }
 
@@ -87,7 +127,7 @@ export function observedMainReservation(
   const observed = observedPuts.get(store)
   const unsettled = new Map([...(observed?.pending ?? []), ...(observed?.unknown ?? [])])
   const unproved = new Set([...pendingDraftIds].map((id) => recordSlot('courses', id)))
-  for (const [slot, relation] of unsettled) {
+  for (const [slot, { relation }] of unsettled) {
     if (!relation) {
       unproved.add(slot)
       continue
@@ -112,19 +152,19 @@ export function observedMainReservation(
  * @param observed.unknown Slots that can only be settled after reopening.
  * @param slot The exact table and record key, without its value.
  * @param put The native effect whose table may show provisional bytes.
- * @param reservation The minimal relation before and after the intended course put, if supplied.
+ * @param intent Exact table and owner, and minimal course relation when relevant.
  */
 async function putObserved(
   { pending, unknown }: ObservedPuts,
   slot: string,
   put: () => Promise<void>,
-  reservation: MainReservation | undefined,
+  intent: ObservedPut,
 ) {
-  pending.set(slot, reservation)
+  pending.set(slot, intent)
   try {
     await putConfirmed(put)
   } catch (error) {
-    if (isUnknownWriteFailure(error)) unknown.set(slot, reservation)
+    if (isUnknownWriteFailure(error)) unknown.set(slot, intent)
     throw error
   } finally {
     pending.delete(slot)
@@ -136,6 +176,7 @@ interface Write<T> {
   courseId: string
   value: { v: number; owner: string; data: unknown }
   contract: RecordContract<T> & { mainReservation?: (data: T) => string | null }
+  materialPublication?: true | undefined
   signal?: AbortSignal | undefined
 }
 
@@ -181,9 +222,37 @@ export function createRecordWriter(
     return scope
   }
 
-  function requireConfirmedLearnerSlot(table: NativeTableName, key: string) {
-    if (table === 'learner_profiles' && !isRecordPutSettled(store, table, key))
+  function requireConfirmedSlot(table: NativeTableName, key: string) {
+    if (
+      (table === 'learner_profiles' ||
+        table === 'course_files' ||
+        table === 'confirmations' ||
+        tracksMaterial(table)) &&
+      !isRecordPutSettled(store, table, key)
+    )
       throw storageUnavailable('read-failed', 'Хранилище недоступно.')
+  }
+
+  function dispatch<T>(
+    intent: Write<T>,
+    put: () => Promise<void>,
+    relation: MainReservation | undefined,
+  ) {
+    const { table, courseId, key } = intent
+    if (!tracksPut(table)) return putConfirmed(put)
+    // A material answer is preservation, not deciding authority. Observe its exact slot
+    // for retries and cleanup, without fencing independent questions or ordinary confirmations.
+    if (table === 'confirmations' && intent.materialPublication !== true) return putConfirmed(put)
+    const materialPublication =
+      tracksMaterial(table) || (table === 'course_files' && intent.materialPublication === true)
+    requireConfirmedSlot(table, key)
+    if (materialPublication) requireSettledMaterialPublication(store, courseId)
+    return putObserved(observed, recordSlot(table, key), put, {
+      table,
+      courseId,
+      relation,
+      materialPublication,
+    })
   }
 
   return {
@@ -191,7 +260,7 @@ export function createRecordWriter(
     read: (table: NativeTableName, key: string) => {
       // Publication and preference writers must not merge provisional deciding or profile bytes.
       if (table === 'courses') requireSettledCourseAuthority(store, key)
-      requireConfirmedLearnerSlot(table, key)
+      requireConfirmedSlot(table, key)
       return readConfirmed(() => store.table(table).get(key))
     },
     requireCourseMutation(courseId: string) {
@@ -207,7 +276,7 @@ export function createRecordWriter(
      */
     async write<T>(intent: Write<T>, replace?: PreservationTimeProvider) {
       const { table, key, courseId, contract, signal = { aborted: false } } = intent
-      requireConfirmedLearnerSlot(table, key)
+      requireConfirmedSlot(table, key)
       const { v, owner, data } = checkedValue(intent)
       const rows = store.table(table)
       const raw = readConfirmed(() => rows.get(key))
@@ -220,11 +289,8 @@ export function createRecordWriter(
       if (at !== undefined && !signal.aborted)
         await preservation.write(store.table('set_aside_records'), owner, { table, key, raw, at })
       if (signal.aborted) return false
-      const put = () => rows.put(key, { v, owner, data })
-      if (tracksPut(table)) {
-        const relation = mainReservation(contract.mainReservation, previous, data)
-        await putObserved(observed, recordSlot(table, key), put, relation)
-      } else await putConfirmed(put)
+      const relation = mainReservation(contract.mainReservation, previous, data)
+      await dispatch(intent, () => rows.put(key, { v, owner, data }), relation)
       return true
     },
   }

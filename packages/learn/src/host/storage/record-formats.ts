@@ -3,7 +3,9 @@ import { Buffer } from 'node:buffer'
 import { z } from 'zod'
 
 import { isLanguageTag } from '../../shared/language-tag.ts'
+import { gapReferenceKey, MATERIAL_GAP_CHOICES } from '../../shared/material-gap-reasons.ts'
 import { recordId } from '../../shared/record-id.ts'
+import type { GapChoice, GapRef } from '../types.ts'
 
 export { recordId }
 export const recordTimestamp = z.iso.datetime({ precision: 3 })
@@ -64,7 +66,12 @@ const compositeKeyFormats = new Map<string, readonly (typeof recordId | typeof r
   ['processing_results', [recordId, recordId, recordVersion, recordVersion]],
 ])
 const courseIdKeyTables = new Set(['courses', 'last_places', 'learner_profiles'])
-const opaqueIdKeyTables = new Set(['diagnostics', 'set_aside_records', 'confirmations'])
+const opaqueIdKeyTables = new Set([
+  'diagnostics',
+  'set_aside_records',
+  'confirmations',
+  'gap_decisions',
+])
 
 /**
  * @param table The native table of a previously validated slot.
@@ -112,5 +119,19 @@ export const materialVersionRef = z.strictObject({
   materialId: recordId,
   materialVersion: recordVersion,
 })
+
+export const recordGapId = z.string().min(1).max(64)
+const gapRef = z.strictObject({
+  ...materialVersionRef.shape,
+  resultNumber: recordVersion,
+  gapId: recordGapId,
+}) satisfies z.ZodType<GapRef>
+
+export const gapRefs = z
+  .array(gapRef)
+  .min(1)
+  .refine((refs) => new Set(refs.map(gapReferenceKey)).size === refs.length)
+
+export const gapChoice = z.enum(MATERIAL_GAP_CHOICES) satisfies z.ZodType<GapChoice>
 
 export const recordLanguageTag = z.string().refine(isLanguageTag)

@@ -4,13 +4,20 @@ import {
   type RecordReadReason,
 } from '../../../shared/course-read-errors.ts'
 import { LEARN_INVALID_INPUT_CODE } from '../../../shared/input-limits.ts'
-import type { EntityKind, StorageUnavailableReason, ValidationIssue } from '../../types.ts'
+import type {
+  EntityKind,
+  MaterialUnavailableReason,
+  StorageUnavailableReason,
+  ValidationIssue,
+} from '../../types.ts'
 import { safeCourseFieldPath } from './course-requests.ts'
 
 const MAX_ERROR = 4_000
 const NATIVE_ERROR_PREFIX = 'Error: '
 const REDACTED = '[redacted]'
 const UUID = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/u
+const MATERIAL_VERSION_NUMBER = /^[1-9]\d{0,15}$/u
+const MAX_RECIPIENT_LABEL = 200
 const READ_FIRST = 'read authoritative state before retrying'
 const SAFE_VERSION = /^\d{1,8}\.\d{1,8}\.\d{1,8}(?:-(?:alpha|beta|rc)\.\d{1,8})?$/u
 const CLEANUP_FAILURES = new Map(
@@ -32,15 +39,6 @@ const CLEANUP_FAILURES = new Map(
   >),
 )
 
-type MaterialUnavailableReason =
-  | 'not-found'
-  | 'not-a-file'
-  | 'access-denied'
-  | 'scheme-not-allowed'
-  | 'address-not-allowed'
-  | 'too-large'
-  | 'changed-while-reading'
-  | 'unreachable'
 type ContentFailure = {
   kind: 'content-unavailable'
   entity: EntityKind
@@ -54,8 +52,16 @@ type CourseFailure =
   | { kind: 'course-not-found'; courseId: string }
   | { kind: 'course-deleting'; courseId: string; lastFailure: string | null }
   | { kind: 'entity-not-found'; entity: EntityKind; id: string }
-  | { kind: 'material-unavailable'; address: string; reason: MaterialUnavailableReason }
-  | { kind: 'precondition-failed'; failedChecks: readonly { code: 'main-conversation-taken' }[] }
+  | {
+      kind: 'material-unavailable'
+      address: string
+      reason: MaterialUnavailableReason
+      subject?: 'material'
+    }
+  | {
+      kind: 'precondition-failed'
+      failedChecks: readonly { code: 'main-conversation-taken' | 'material-in-plan' }[]
+    }
   | { kind: 'confirmation-unavailable'; reason: 'subagent' | 'no-live-agent' | 'no-answerer' }
 
 type DurabilityFailure =
@@ -63,14 +69,35 @@ type DurabilityFailure =
   | { kind: 'write-failed'; reason: 'disk-full' | 'backend-error' }
   | { kind: 'ABORTED' | 'TOOL_OUTCOME_UNKNOWN' }
 type Failure =
-  DurabilityFailure | CourseFailure | { kind: 'invalid-input'; issues: readonly ValidationIssue[] }
+  | DurabilityFailure
+  | CourseFailure
+  | { kind: 'invalid-input'; issues: readonly ValidationIssue[] }
+  | { kind: 'consent-required'; recipient: string | null }
 
 const safeId = (id: string) => (UUID.test(id) ? id : REDACTED)
+
+function safeEntityId(entity: EntityKind, id: string): string {
+  if (entity !== 'material-version') return safeId(id)
+  const separator = id.indexOf('/')
+  if (separator < 0) return REDACTED
+  const materialId = id.slice(0, separator)
+  if (!UUID.test(materialId)) return REDACTED
+  const version = id.slice(separator + 1)
+  if (!MATERIAL_VERSION_NUMBER.test(version)) return REDACTED
+  return Number.isSafeInteger(Number(version)) ? id : REDACTED
+}
+
+function safeRecipient(label: string | null) {
+  if (label === null || label.length > MAX_RECIPIENT_LABEL) return null
+  if (label.trim() === '' || /[\p{Cc}\p{Zl}\p{Zp}]/u.test(label)) return null
+  return label
+}
 
 function safeIssues(issues: readonly ValidationIssue[]) {
   const distinct = new Map<string, ValidationIssue>()
   for (const { path, reason, limit } of issues) {
-    const item = { path: safeCourseFieldPath(path), reason, limit }
+    const safePath = safeCourseFieldPath(path)
+    const item = { path: safePath, reason, limit }
     distinct.set(JSON.stringify(item), item)
   }
   return [...distinct.values()]
@@ -135,7 +162,7 @@ function unavailableContent(code: string, failure: ContentFailure) {
         'report the saved course answers and the shared readback failure without retrying the write or assuming defaults',
       )
     : errorLine(code, 'The content is unreadable', contentNext(failure))
-  return { prefix, details: { entity, id: safeId(id), reason } }
+  return { prefix, details: { entity, id: safeEntityId(entity, id), reason } }
 }
 
 const practiceChoiceNext = (reason: ContentFailure['reason']) =>
@@ -156,6 +183,48 @@ const ENTITY_NEXT: Partial<Record<EntityKind, string>> = {
   'answer-page':
     'repeat the original read or read the confirmed course by ID; do not repeat a write',
   conversation: 'use an available chat in the current DSH profile',
+  material: 'find the material with learn_material_read:list',
+  'material-version': 'find the material version with learn_material_read:list',
+}
+
+function acquisitionFailure(code: string, reason: MaterialUnavailableReason, material: boolean) {
+  return {
+    prefix: material
+      ? errorLine(
+          code,
+          'The material could not be acquired',
+          'ask for an accessible file, link or pasted text',
+        )
+      : errorLine(code, 'The icon file could not be read', iconNext(reason)),
+    details: { address: REDACTED, reason },
+  }
+}
+
+/**
+ * Keep the two acting preconditions distinct without copying arbitrary exception detail.
+ * @param code Stable precondition error identity.
+ * @param failure The classified precondition failure from the course or material workflow.
+ * @returns The relevant guidance and a safe failed check.
+ */
+function unmetPrecondition(
+  code: string,
+  failure: Extract<CourseFailure, { kind: 'precondition-failed' }>,
+) {
+  const inPlan = failure.failedChecks[0]?.code === 'material-in-plan'
+  const check = inPlan ? 'material-in-plan' : 'main-conversation-taken'
+  const detail = inPlan
+    ? 'Change the in-force plan to revise this material.'
+    : 'offer a new chat or use the additional role'
+  return {
+    prefix: inPlan
+      ? errorLine(
+          code,
+          'This material is part of the in-force plan',
+          'propose a plan change instead',
+        )
+      : errorLine(code, 'This conversation is already main for another course', detail),
+    details: { failedChecks: [{ code: check, detail, moduleIds: [], stepIds: [] }] },
+  }
 }
 
 /**
@@ -171,7 +240,7 @@ function courseError(code: string, failure: CourseFailure) {
       const next = ENTITY_NEXT[entity] ?? 'find the item with learn_course_read:course'
       return {
         prefix: errorLine(code, 'The requested item is unavailable', next),
-        details: { entity, id: safeId(id) },
+        details: { entity, id: safeEntityId(entity, id) },
       }
     }
     case 'course-not-found':
@@ -192,22 +261,10 @@ function courseError(code: string, failure: CourseFailure) {
     }
     case 'content-unavailable':
       return unavailableContent(code, failure)
-    case 'material-unavailable': {
-      const next = iconNext(failure.reason)
-      return {
-        prefix: errorLine(code, 'The icon file could not be read', next),
-        details: { address: REDACTED, reason: failure.reason },
-      }
-    }
-    case 'precondition-failed': {
-      const detail = 'offer a new chat or use the additional role'
-      return {
-        prefix: errorLine(code, 'This conversation is already main for another course', detail),
-        details: {
-          failedChecks: [{ code: 'main-conversation-taken', detail, moduleIds: [], stepIds: [] }],
-        },
-      }
-    }
+    case 'material-unavailable':
+      return acquisitionFailure(code, failure.reason, failure.subject === 'material')
+    case 'precondition-failed':
+      return unmetPrecondition(code, failure)
     case 'confirmation-unavailable': {
       const next =
         failure.reason === 'subagent'
@@ -221,8 +278,22 @@ function courseError(code: string, failure: CourseFailure) {
   }
 }
 
+/**
+ * @param code Stable native tool error code.
+ * @param failure Classified error, still subject to the model-facing allowlist.
+ * @returns A safe error line prefix and its typed details.
+ */
 function describe(code: string, failure: Failure) {
   switch (failure.kind) {
+    case 'consent-required':
+      return {
+        prefix: errorLine(
+          code,
+          'Material disclosure is not authorized',
+          'explain the refusal without excerpts and do not retry or switch handlers until it is resolved',
+        ),
+        details: { purpose: 'material-processing', recipient: safeRecipient(failure.recipient) },
+      }
     case 'invalid-input': {
       const issues = safeIssues(failure.issues)
       const count = issues.length

@@ -11,6 +11,7 @@ export type { createCourseLearnerProfile } from './service/course-learner-profil
 export type { createCourseDraft } from './service/create-course-draft.ts'
 export type { PreferencesAfterAck, SharedFactAction } from './service/learner-context.ts'
 export type { CourseConversationFacts } from './service/link-course-conversation.ts'
+export { confirmationContract } from './storage/course-agent-records.ts'
 export {
   bindCourseChanges,
   bindPlanVersions,

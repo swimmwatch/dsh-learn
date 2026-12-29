@@ -108,6 +108,23 @@ After interruption, read authoritative state before filling gaps, waiting for re
 Apply only missing answers from this chat. Ask again only if an answer is neither saved nor
 available in this chat. Report only acknowledged work as saved.
 
+## Materials in the same draft
+
+Before the first material reading in each course and whenever the chat model provider changes,
+tell the learner that the model of this chat may see the ready text returned to it. Name
+chatModelProvider from the addressed course, or say the provider is unknown if it is null.
+Check the current course view before reading; a notice for another course or provider does not
+count. The notice is not consent to disclose stored text. Respect every server disclosure check;
+do not infer local processing or consent from the provider name or the learner supplying a source.
+
+Keep the saved goal, scope and explanation language in the same draft. Use its missingForPlan and
+unreadable fields: unreadable material facts mean readiness is unknown, not that the learner supplied
+nothing. If materials is needed, ask for a learner source with readable content; a title or an agent
+candidate does not count. If gap-decision is needed, name each actual unread place and its reason,
+include a remedy when available, and explain which topics are affected without inventing content.
+Suggest another file, pasted text or a transcript. Do not offer to continue without the only learner
+material if it is wholly unread. Do not suggest installing an environment in this flow.
+
 ## Panel information, not navigation
 
 Use the Learn-owned list compatibility notice as learner-facing context once in this chat. Missing

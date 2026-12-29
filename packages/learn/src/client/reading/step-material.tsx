@@ -1,7 +1,7 @@
 import {
   Button,
   IconChevronRightOutlineMedium,
-  StateDot,
+  IconWarningOutlineMedium,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { NextTarget, StepView } from 'dsh-learn/types'
 import {
@@ -63,7 +63,8 @@ function FailedStep({
     <div className="dsh-learn-step-failure">
       <div role="alert">
         <h3>
-          <StateDot state="error" /> {title}
+          <IconWarningOutlineMedium size={20} />
+          <span>{title}</span>
         </h3>
         <p>{hint}</p>
       </div>

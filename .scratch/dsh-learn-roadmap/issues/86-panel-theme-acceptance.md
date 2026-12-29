@@ -71,6 +71,38 @@ The owner accepted only Learn's open-book A and chose «Да, принять и 
 
 Compare Learn's descriptor/output and the actual native surfaces to locate ownership on the end-of-stage-2 build. Fix owned Learn integration only when demonstrated; if the host or a theme owns the behavior, record the observed evidence and disposition separately. No vendor CSS, private overrides, or third-party tests beyond observing Learn's real integration. This handoff is not a pass and does not replace the rest of the stage-2 acceptance plan.
 
+## Task 82 SDK accessibility handoff
+
+At 11:15:02 MSK (08:15:02 UTC) on 29 December 2026 the owner chose **«Да, принять и перенести»**
+after the same reviewer accepted the six installed Learn corrections. See the
+[Task 82 decision and receipts](82-polish-text-lesson-outline.md#owner-acceptance-and-sdk-handoff) and
+[source audit record](82-polish-text-lesson-outline.md#claude-narrow-audit-targets-and-retry-disposition).
+This carries evidence into the existing acceptance run only; no new blocker, theme, or early work.
+
+- **Base Light, native syntax colors:** on SDK `0.3.0-rc.4`, axe found 12 `color-contrast`
+  violations in 14 px / 400 code tokens on `#f9fafb`; two short tokens also measured below 4.5:1
+  individually (overall observed 3.178–4.417:1). The corresponding scoped Base Dark audit had
+  no violations or incomplete results. On the actual stage-2 build, record effective SDK/theme
+  versions and rerun the same affected native code-token roles in both schemes. Record computed
+  foreground/background, font size/weight, axe counts and individually measure short tokens.
+  Normal-sized text passes only at 4.5:1 or above; do not round a failing value up.
+- **Claude Style `0.24.0` Light, 300 px, lazy code focus:** axe targeted the second native plain
+  `<pre>` before highlighting (`clientWidth` 266 px, `scrollWidth` 527 px, no `tabindex`). It was
+  replaced after Tab; final focus and ArrowRight on that target were not established. Recheck
+  native Tab reachability, actual horizontal scroll by keyboard and focus continuity before and
+  after lazy highlighting; distinguish the actual scrollport from the replaced node.
+- **Claude Style `0.24.0`, 480 px, Light and Dark, clipped token:** `elmPartiallyObscured` remained
+  incomplete in both schemes. One token extended 47.11 px beyond its own `<pre>` clip; in-clip hit
+  samples did not show an external overlap. Check the same token before and after native horizontal
+  scrolling and compare visible paint and contrast; record whether the full token becomes readable
+  and whether any other element occludes it. The prior 3.32:1 Light and 7.76:1 Dark were computed
+  from flat CSS ancestry in the clip, not evidence of paint outside it.
+
+Retain the exact version, scoped axe output, focus/scroll and token evidence, and separate SDK/theme
+findings from Learn-owned defects. The sanitized historical receipt is `dsl82-narrow-error-36415275-S81Mxi`
+(`sdk/upstream-syntax-contrast-draft.md` and `sdk/upstream-codeblock-accessibility-draft.md`, both
+unpublished). No SDK fix, override, pass, or permission to post upstream is implied.
+
 ## Acceptance Criteria
 
 - [ ] Record the latest applicable compatible Claude Style version and the version that actually loads, with the exact base/Claude matrix and fixture. The historical version reports and one archived light capture are not substituted for runtime evidence.
