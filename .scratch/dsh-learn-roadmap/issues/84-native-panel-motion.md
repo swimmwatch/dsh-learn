@@ -253,3 +253,26 @@ The [addressed index and capture paths](../screens.md#L5-L12) identify 66 produc
   RED 3 failed / exit 1, GREEN 3 passed / exit 0. Typecheck passed; initial formatting check failed, and scoped format/lint recheck passed.
   Correction-only Standards and Spec reviews: zero findings. No product, dependency, runner framework or legacy guard changes.
   Split receipts: `.local/task-runs/dsh-learn-roadmap-84/product-43186/`. Installed evidence follows separately; no full check repeated.
+- 2026-12-29 — One installed attempt on `2d3164762541f67e49fac6e6a4f2e31ab21b315e`. No-model Russian fixture start on
+  owned `127.0.0.1:43186` exited 0 (HTTP 401 before sign-in), `dsh-learn-01499ece4466.tgz`, SHA-256
+  `01499ece4466f586f3ab38ba59d205d24844a37e2a3cca10a1d178c3cbfc9d39`, 22/22 installed files matched. Unchanged
+  browser runner with `russian-design-batch`, exact override and 22 addressed board IDs: exit 1 (2 passed, 1 failed, 3 skipped,
+  57.1 s). Ready library and About/program passed their selected phases. Outline/material failed with
+  `Image scenario requires a file issued to the exact fixture course`. [The image-specific origin](../../../tests/e2e/russian-design-reading.ts#L46-L54)
+  is fixed at `43182`; [the refusal](../../../tests/e2e/russian-design-reading.ts#L282-L292) comes after native decode on `43186`.
+  No Learn image/control defect is established and no product patch, second browser run, export, PR or merge was made.
+- 2026-12-29 — Independent design reviewer matched all 17 retained exact-width neutral pairs (14 native responses, 3 projected), out of 22
+  requested, and found no material in-scope visual control defect in those frames. 6 library, 5 About, 1 Program and 5 text-step captures.
+  The installed 300 px My Learning page 2 (`6694e711-09ae-8097-8008-f1aeeeb5a160`) shows real ‹ 1 2 › above the rows, current 2 and
+  disabled Next; the board-matching My Learning data was projected. About 300 Retry has separate hover/pressed/focus/pending evidence and
+  stable measured shared geometry; About Back 1440 and narrow reading marker focus have partial evidence. Base Light/Dark About and
+  Program have scoped numeric/axe evidence, not a full theme or accessibility pass. Rapid competing input, reduced motion, real source dialog
+  return and outstanding outline/scroll observations and Claude Style schemes were not established. The design gate remains incomplete.
+  Blocked: `cce83b1c-a731-8066-8008-f1042ed7969b`, `6355b972-e08b-8059-8008-f104ef883fe0`, `6355b972-e08b-8059-8008-f104ef884da9`,
+  `6355b972-e08b-8059-8008-f1051e8c06a6`, `56dfeee2-bda7-806c-8008-f105dc772764`.
+- 2026-12-29 — Native `stand stop` exited 1: launcher stopped; home ownership could not be verified and state was preserved. Native
+  status exited 0 but reported cleanup not verified; `43186` independently free. No reset, force or action on another stand.
+  Separate start/browser/stop/status receipts, checksums and `capture-inventory.tsv` with exact original/candidate pairs are retained under
+  `.local/task-runs/dsh-learn-roadmap-84/product-43186/`; local frames remain in the owned stand evidence directory. Next: Dot coordinates
+  the remaining image-specific binding without weakening course/file ownership and the outstanding installed witnesses; do not reuse the
+  retained home, repeat the completed captures, or open a PR on this partial result.
