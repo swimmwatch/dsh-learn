@@ -11,6 +11,7 @@ export type { createCourseLearnerProfile } from './service/course-learner-profil
 export type { createCourseDraft } from './service/create-course-draft.ts'
 export type { PreferencesAfterAck, SharedFactAction } from './service/learner-context.ts'
 export type { CourseConversationFacts } from './service/link-course-conversation.ts'
+export { type DiagnosticStartRequest, startDiagnostic } from './service/start-diagnostic.ts'
 export { confirmationContract } from './storage/course-agent-records.ts'
 export {
   bindCourseChanges,
@@ -18,6 +19,7 @@ export {
   readPlanVersion,
   readPublishedChanges,
 } from './storage/course-inventory.ts'
+export { bindDiagnosticWrites } from './storage/diagnostic-writes.ts'
 export { parsePlanVersionRecord } from './storage/plan-version-record.ts'
 export { sourceRef } from './storage/source-reference.ts'
 export type { CourseToolInvocation, PrepareCourseReplyStep } from './tools/course-deletion-reply.ts'

@@ -42,7 +42,12 @@ export {
 } from './storage/course-record.ts'
 export { readCurrentCourseProgram } from './storage/current-course-program.ts'
 export { bindDiagnosticHistorySnapshot } from './storage/diagnostic-history-snapshot.ts'
-export { bindDiagnosticRecords } from './storage/diagnostic-record.ts'
+export {
+  bindDiagnosticRecords,
+  type DiagnosticRecord,
+  diagnosticRecordContract,
+  MAX_DIAGNOSTIC_TEXT,
+} from './storage/diagnostic-record.ts'
 export { requestBoundary } from './tools/course-requests.ts'
 export {
   boundedToolPage,

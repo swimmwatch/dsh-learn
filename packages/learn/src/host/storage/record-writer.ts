@@ -16,7 +16,12 @@ type CourseTables = Pick<NativeStore, 'table'>
 type PreferenceTable = 'courses' | 'learner_profiles'
 type MaterialTable = 'materials' | 'gap_decisions' | 'material_versions' | 'processing_results'
 type ObservedTable =
-  PreferenceTable | 'course_changes' | 'course_files' | 'confirmations' | MaterialTable
+  | PreferenceTable
+  | 'course_changes'
+  | 'course_files'
+  | 'confirmations'
+  | 'diagnostics'
+  | MaterialTable
 type MainReservation = { before: string | null; proposed: string | null }
 type ObservedPut = {
   table: ObservedTable
@@ -39,6 +44,7 @@ const tracksPut = (table: NativeTableName): table is ObservedTable =>
   table === 'course_changes' ||
   table === 'course_files' ||
   table === 'confirmations' ||
+  table === 'diagnostics' ||
   tracksMaterial(table)
 
 function observePuts(store: object) {
@@ -90,6 +96,26 @@ function unsettledPuts(store: object) {
   return observed ? [...observed.pending.values(), ...observed.unknown.values()] : []
 }
 
+/**
+ * Diagnostic IDs are opaque and a pending put may not appear in table entries yet.
+ * @param store The exact ready opening used by the writers.
+ * @returns Owners whose diagnostic facts cannot be classified until acknowledgement or reopen.
+ */
+export function unsettledDiagnosticCourses(store: object) {
+  return unsettledPuts(store)
+    .filter(({ table }) => table === 'diagnostics')
+    .map(({ courseId }) => courseId)
+}
+
+/**
+ * @param store The ready opening whose diagnostic slots may be provisional.
+ * @param courseId The addressed course, including the absence of a readable slot.
+ */
+export function requireSettledCourseDiagnostics(store: object, courseId: string) {
+  if (unsettledDiagnosticCourses(store).includes(courseId))
+    throw storageUnavailable('read-failed', 'Хранилище недоступно.')
+}
+
 function isMaterialPublicationSettled(store: object, courseId: string) {
   return !unsettledPuts(store).some((put) => put.materialPublication && put.courseId === courseId)
 }
@@ -107,7 +133,8 @@ export function isCourseHistorySettled(store: object, courseId: string) {
       (materialPublication ||
         table === 'course_files' ||
         table === 'course_changes' ||
-        table === 'confirmations'),
+        table === 'confirmations' ||
+        table === 'diagnostics'),
   )
 }
 
@@ -227,6 +254,7 @@ export function createRecordWriter(
       (table === 'learner_profiles' ||
         table === 'course_files' ||
         table === 'confirmations' ||
+        table === 'diagnostics' ||
         tracksMaterial(table)) &&
       !isRecordPutSettled(store, table, key)
     )
@@ -277,6 +305,7 @@ export function createRecordWriter(
     async write<T>(intent: Write<T>, replace?: PreservationTimeProvider) {
       const { table, key, courseId, contract, signal = { aborted: false } } = intent
       requireConfirmedSlot(table, key)
+      if (table === 'diagnostics') requireSettledCourseDiagnostics(store, courseId)
       const { v, owner, data } = checkedValue(intent)
       const rows = store.table(table)
       const raw = readConfirmed(() => rows.get(key))

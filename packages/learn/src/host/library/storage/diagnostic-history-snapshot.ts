@@ -1,6 +1,11 @@
 import { type RecordReadReason, recordReadReason } from '../../../shared/course-read-errors.ts'
 import type { RecordDiagnosticSink } from '../../storage/record-reader.ts'
-import { isRecordPutSettled, requireSettledCourseAuthority } from '../../storage/record-writer.ts'
+import {
+  isRecordPutSettled,
+  requireSettledCourseAuthority,
+  requireSettledCourseDiagnostics,
+  unsettledDiagnosticCourses,
+} from '../../storage/record-writer.ts'
 import { StoreError } from '../../storage/store-error.ts'
 import { readConfirmed } from '../../storage/store-write-errors.ts'
 import type { DiagnosticHistorySnapshot } from '../service/read-diagnostic-history.ts'
@@ -12,22 +17,27 @@ type ReadPendingDeletion = (courseId: string) => { lastFailure: string | null } 
 type CourseRecords = ReturnType<typeof bindCourseRecords>
 type DiagnosticRecords = ReturnType<typeof bindDiagnosticRecords>
 type Snapshot = Extract<DiagnosticHistorySnapshot, { kind: 'snapshot' }>
+type Capture =
+  (Snapshot & { courseState: 'draft' | 'active' }) | Exclude<DiagnosticHistorySnapshot, Snapshot>
 
 const unavailable = (entity: 'course' | 'diagnostic', id: string, reason: RecordReadReason) =>
   ({ kind: 'content-unavailable', entity, id, reason }) as const
+const readFailed = { kind: 'storage-unavailable', reason: 'read-failed' } as const
 
 /**
  * Past rows need live course authority; an unassignable row might belong to the addressed course.
  * @param records One classified diagnostics snapshot.
  * @param courseId The already admitted addressed course.
+ * @param courseState The state from that exact admitted authority read.
  * @param liveTitle Gets the current title only for a proved live past course.
  * @returns Classified facts for projection, not a silently incomplete history.
  */
 function diagnosticFacts(
   records: DiagnosticRecords,
   courseId: string,
+  courseState: 'draft' | 'active',
   liveTitle: (id: string) => string | undefined,
-): DiagnosticHistorySnapshot {
+): Capture {
   const diagnostics: Snapshot['diagnostics'] = []
   const prior: Snapshot['prior'] = []
   const titles = new Map<string, string | undefined>()
@@ -48,7 +58,7 @@ function diagnosticFacts(
     if (title === undefined) diagnostics.push(record.data)
     else prior.push({ title, record: record.data })
   }
-  return { kind: 'snapshot', diagnostics, prior }
+  return { kind: 'snapshot', courseState, diagnostics, prior }
 }
 
 function readLiveTitle(
@@ -77,7 +87,7 @@ export function bindDiagnosticHistorySnapshot(
   report: RecordDiagnosticSink,
   readPendingDeletion: ReadPendingDeletion,
 ) {
-  return (courseId: string): DiagnosticHistorySnapshot => {
+  return (courseId: string): Capture => {
     if (!store) return { kind: 'storage-unavailable', reason: 'not-open' }
     try {
       requireSettledCourseAuthority(store, courseId)
@@ -90,10 +100,14 @@ export function bindDiagnosticHistorySnapshot(
         return unavailable('course', courseId, recordReadReason(course.problem))
       if (course.data.state === 'deleting')
         return { kind: 'course-deleting', courseId, lastFailure: course.data.deletion.lastFailure }
+      requireSettledCourseDiagnostics(store, courseId)
+      const liveTitle = (id: string) => readLiveTitle(store, courses, readPendingDeletion, id)
+      // Check owning courses before reading rows: both invisible puts and provisional bytes
+      // might otherwise make the eligible prior history appear complete.
+      if (unsettledDiagnosticCourses(store).some((id) => liveTitle(id) !== undefined))
+        return readFailed
       const records = readConfirmed(() => bindDiagnosticRecords(store, report))
-      return diagnosticFacts(records, courseId, (id) =>
-        readLiveTitle(store, courses, readPendingDeletion, id),
-      )
+      return diagnosticFacts(records, courseId, course.data.state, liveTitle)
     } catch (error) {
       if (error instanceof StoreError && error.outcome.kind === 'storage-unavailable')
         return error.outcome

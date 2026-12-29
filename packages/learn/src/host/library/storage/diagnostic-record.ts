@@ -50,8 +50,8 @@ const diagnostic = z.strictObject({
 })
 
 const table = 'diagnostics'
-const MAX_ANSWER_CHARACTERS = 2000
-type DiagnosticRecord = z.infer<typeof diagnostic>
+export const MAX_DIAGNOSTIC_TEXT = 2000
+export type DiagnosticRecord = z.infer<typeof diagnostic>
 
 function validRequiredProgress({ state, startedAt, questions }: DiagnosticRecord): boolean {
   if (state !== 'not-started' && startedAt === null) return false
@@ -60,7 +60,7 @@ function validRequiredProgress({ state, startedAt, questions }: DiagnosticRecord
   return questions.every(
     ({ answer }) =>
       answer === null ||
-      (!exceedsCharacterLimit(answer.text, MAX_ANSWER_CHARACTERS) && answer.text.trim() !== ''),
+      (!exceedsCharacterLimit(answer.text, MAX_DIAGNOSTIC_TEXT) && answer.text.trim() !== ''),
   )
 }
 
@@ -107,7 +107,7 @@ export function parseDiagnosticRecord(key: string, value: unknown) {
 
 parseDiagnosticRecord.recordSchema = diagnostic
 
-const contract = {
+export const diagnosticRecordContract = {
   version: nativeDomain.tables[table].recordVersion,
   parse: parseDiagnosticRecord,
   ownerOf: ({ courseId }) => courseId,
@@ -123,7 +123,7 @@ export function bindDiagnosticRecords(
   store: { table(name: typeof table): { entries(): Iterable<[string, unknown]> } },
   report: RecordDiagnosticSink,
 ) {
-  return createRecordReader(table, store.table(table), contract, report, (key) =>
+  return createRecordReader(table, store.table(table), diagnosticRecordContract, report, (key) =>
     isNativeRowKey(nativeDomain.tables, table, key),
   )
 }
