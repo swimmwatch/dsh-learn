@@ -2425,7 +2425,8 @@ if (process.env.DSH_LEARN_STEP6_CONTINUE_READING === RUSSIAN_DESIGN_BATCH) {
     },
   ]
   test.describe('placeholder Russian design capture batch', () => {
-    test.use({ locale: 'ru-RU' })
+    // The board-free legacy witness registers a fresh workspace through the exact English picker.
+    test.use({ locale: legacyWitness ? 'en-US' : 'ru-RU' })
     for (const phase of phases) {
       if (readingOnly && phase.run !== captureReadingDesign) continue
       test(phase.name, async ({ page }, info) => {
