@@ -496,3 +496,26 @@ The summary, its confirmation and the support for unverified prerequisites in th
   `tests/stand/operator-diagnostics.test.ts`. Read-only merge preview conflicts at those two paths;
   preserve both DSL-85 fresh-profile restrictions and scoped ownership before any PR or merge.
   This product run stays on the exact DSL-15 candidate; no foreign branch or stand was changed.
+- **Checked `88ac96022772fb7ef502721c8fc14bb617478327`.** The single locked `pnpm run check` with two
+  workers passed: 3,218 tests, 3 skipped, 100% branches (10,414/10,414), 170 offline stand tests, exit 0.
+  The new DSL-15 slot at `43182` passed no-model start (HTTP 401), native stop/status and reset.
+  With the model enabled once, start also returned HTTP 401 and the sole listener was verified as
+  the direct DSH child of the namespace init in the canonical Task workspace. The earlier smoke
+  was not repeated. The three prior unverified homes still have no verified retirement.
+- **Product step 6 not passed.** The private Playwright case selected `dt-gateway/gpt-6.1-terra` with
+  `medium` effort before its only accepted submit. The first run failed at model/effort controls
+  before submitting (0/0). The second reached first-use (1/1 submits, three visible native request
+  boundaries, acknowledged practice-profile and course-list reads). It then failed before creating
+  the draft: the check asserted the empty-chat Workspace chip text after the chat was populated.
+  The installed DSH `ConversationContent.tsx` renders `heroWorkspaceRow` only with `hero`. This is a
+  defect in the private witness, not evidence that native diagnostics failed. The fixed replies,
+  mid-block restart/reopen, final history/readiness and unchanged points/progress remain untested.
+  Preserve both failed receipts: `.local/task-runs/dsh-learn-roadmap-15/lifecycle-product/`.
+- **Cleanup passed.** Native stop exited 0; status reported `stopped` and `stand namespace init: none`;
+  port `43182` was free. Native `reset --discard-credentials` exited 0; the coordinator confirmed
+  that the key file and disposable data directories were absent, and the port was still free.
+  Verified by metadata and existence only; no secret values were read. One `openai-codex/gpt-6-luna`
+  (`low`) executor, and the same `gpt-6.2-sol` (`xhigh`) reviewer checked actual receipt scope.
+  Next: the DSL-15 executor should bind the private check to the established native workspace and
+  exact conversation after the hero disappears, verify the predicate without a model, and resume
+  the still-unrun diagnostic without repeating the paid first-use turn. No PR or merge.
