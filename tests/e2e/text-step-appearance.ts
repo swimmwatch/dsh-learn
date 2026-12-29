@@ -48,7 +48,11 @@ async function checkReadingColumn(panel: Locator, width: number) {
   await expect(title).toHaveCSS('text-align', 'center')
   const textSize = (node: Locator) =>
     node.evaluate((element) => parseFloat(getComputedStyle(element).fontSize))
-  const [titleSize, lessonSize, proseSize] = await Promise.all([title, lesson, prose].map(textSize))
+  const [titleSize, lessonSize, proseSize] = await Promise.all([
+    textSize(title),
+    textSize(lesson),
+    textSize(prose),
+  ])
   expect(titleSize).toBeGreaterThan(Math.max(lessonSize, proseSize))
   expect(proseSize).toBeGreaterThanOrEqual(16)
   expect(await textSize(code)).toBeGreaterThanOrEqual(14)
