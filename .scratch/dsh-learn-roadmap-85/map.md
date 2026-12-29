@@ -104,3 +104,27 @@ in the ticket-planning step.
   value for that same mounted track. Actual interpolation on it is not counted as passed. The
   install, frames and affected-theme checks remain for the product-check step, not DSL-86's wider
   milestone matrix. The Task is still `claimed`.
+
+## Whole-Task review
+
+- 2026-12-29 UTC — Two fresh `openai-codex/gpt-6.2-sol` / `xhigh` reviewers independently used
+  `origin/main` at `ef766324556b6718b5d2270994fd380f1a80a8a4` against the published G2 head
+  `2c4b82064e0521f7957c7814fbf9d5fb9aeff622` (merge-base `2c30c40121aba3d483f36b43e3cb2fb568db666f`).
+  The shared browser source file also changed upstream in independent image/fixture hunks; no
+  concrete incompatibility was found. This review did not integrate the newer base.
+- **Standards:** initially two major and one minor. The About reduced-motion witness now isolates
+  the 180 ms timer and checks the paused paint immediately before reduced motion; the existing list
+  witness distinguishes a visible wait from quiet retained paging; the animation restart comment
+  explains the styling flush. The same reviewer closed S1–S3 and confirmed checklist A and B
+  unchanged, C18 clean after correction, and no open item in C.
+- **Spec:** initially one major and two minor. Retained paging no longer paints merely because a
+  hidden wait timer expired. Current material and About paint ignore settled reads of unrelated
+  regions. The reduced-motion witness can now distinguish cancellation from timer expiry. The
+  same reviewer closed all three, without claiming the installed witness ran.
+- A fresh `openai-codex/gpt-6.2-sol` / `high` implementer produced correction
+  `34b37fb213b801ac0a8a595989cc692a5fa1c70c`; only 01/02 were corrected. The two mounted regressions
+  went red to green; 271 focused tests passed with 100% branches in the two owned Client files.
+  Type checking, scoped lint/format and Playwright collection passed. Split receipts are retained
+  under `.local/task-runs/dsh-learn-roadmap-85/final-review/correction/`. The prior G2 aggregate is
+  valid for its recorded candidate; the new production correction requires validation on the
+  corrected whole-Task candidate. No installed product-check result or application to the owner's DSH.
