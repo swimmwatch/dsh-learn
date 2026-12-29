@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 
 import { PROCESSING_CHANGE } from '../../../shared/processing-change.ts'
@@ -16,66 +15,6 @@ type ProcessingDecidingChange = NonNullable<ProcessingRecord['pendingChange']>
 type Install = Extract<ProcessingDecidingChange, { kind: 'install' }>
 type Restore = Extract<ProcessingDecidingChange, { kind: 'restore' }>
 type Removal = Extract<ProcessingDecidingChange, { kind: 'remove' }>
-type Recoverable = Install | Restore | Removal
-
-function versionBasis(versions: Install['versions']) {
-  return [versions.vectorStore, versions.searchModel, versions.weights]
-}
-
-function partBasis(part: ProcessingRecord['parts'][number]) {
-  return [
-    part.part,
-    part.installation,
-    part.state,
-    part.version,
-    part.modelName,
-    part.sizeBytes,
-    part.downloadedBytes,
-    part.speed.map(({ unit, seconds }) => [unit, seconds]),
-    part.missingRequirements,
-    part.reason,
-  ]
-}
-
-function planBasis(change: Recoverable) {
-  if (change.kind === 'remove') {
-    const { files, processSlots, images } = change.retirement
-    const entries = files.map(({ segments, kind, identity }) => [
-      segments,
-      kind,
-      identity.device,
-      identity.inode,
-      identity.birthtimeNs,
-    ])
-    return [change.kind, entries, processSlots, images.map(({ id, digest }) => [id, digest])]
-  }
-  const placement = [change.kind, change.slot, change.installation, versionBasis(change.versions)]
-  return change.kind === 'restore'
-    ? [...placement, change.previousState, change.previousParts.map(partBasis)]
-    : placement
-}
-
-/**
- * Bind the actual immutable consent and the operation's stable authority, never a key alone.
- * @param consent The strictly decoded profile confirmation from this opening.
- * @param change The deciding record with stable plan fields and separately mutable progress.
- * @returns The exact persisted basis checksum for this consent and plan.
- */
-function processingDecisionBasis(consent: ProcessingConfirmation, change: Recoverable) {
-  const { confirmationId, subject, shown, sessionId, callId, answeredAt } = consent
-  const basis = [
-    'dsh-learn:processing-decision:v1',
-    confirmationId,
-    subject.change.kind,
-    shown,
-    sessionId,
-    callId,
-    answeredAt,
-    change.operationId,
-    planBasis(change),
-  ]
-  return `sha256:${createHash('sha256').update(JSON.stringify(basis)).digest('hex')}`
-}
 
 function stopInstall(record: ProcessingRecord, change: Install): ProcessingRecord {
   const { basisChecksum, confirmationId, operationId, installation, slot, versions } = change
@@ -107,15 +46,16 @@ function retainPlacement(record: ProcessingRecord, change: Install | Restore) {
   return { installation, versions, slot, assets: newAssets }
 }
 
-function hasUnsettledPlacement(record: ProcessingRecord, change: Install | Restore) {
+function installNeedsRetirement(record: ProcessingRecord, change: Install) {
   const assets = { ...record.ownedPlacement?.assets, ...change.assets }
-  const ready = (name: string) =>
-    record.parts.some(({ part, state }) => part === name && state === 'ready')
-  // The installer acknowledges its program placement before launch. Without a runtime owner,
-  // a program for any not-yet-checked part might still have an unacknowledged runner.
-  return (
-    (assets['vector-store'] !== undefined && !ready('vector-store')) ||
-    (assets['search-model'] !== undefined && !ready('search-model'))
+  // Install writes the stage before launch, but acknowledges a failed check only after retirement.
+  // A ready check is retained. Neither acknowledged outcome needs another cancellation here.
+  return (['vector-store', 'search-model'] as const).some(
+    (name) =>
+      assets[name] !== undefined &&
+      !record.parts.some(
+        ({ part, state }) => part === name && (state === 'ready' || state === 'failed'),
+      ),
   )
 }
 
@@ -186,9 +126,7 @@ function completeRemoval(record: ProcessingRecord): ProcessingRecord {
 }
 
 const qualifiesRemoval = ({ retirement }: Removal) =>
-  retirement.processSlots.length === 0 &&
-  retirement.images.length === 0 &&
-  retirement.files.some(({ kind }) => kind !== 'parent')
+  retirement.processSlots.length === 0 && retirement.images.length === 0
 
 interface RecoveryPorts {
   repository: ReturnType<typeof bindProcessingEnvironmentRecord>
@@ -221,17 +159,27 @@ export function bindProcessingRecovery({
     if (retireFiles(removalInventory(change), verify)) return completeRemoval(record)
   }
 
-  function hasConsent(change: Recoverable) {
+  function hasConsent(change: ProcessingDecidingChange) {
     const consent = readApproval(change.confirmationId)
-    if (!consent || consent.subject.change.kind !== change.kind) return false
-    if (!consent.answers[0].approved) return false
-    return processingDecisionBasis(consent, change) === change.basisChecksum
+    if (consent?.subject.change.kind !== change.kind) return false
+    return consent.answers[0].approved
   }
 
-  function settle(record: ProcessingRecord, change: Recoverable, verify: () => void) {
-    if (change.kind === 'remove') return reconcileRemoval(record, change, verify)
-    if (hasUnsettledPlacement(record, change)) return
-    return change.kind === 'restore' ? stopRestore(record, change) : stopInstall(record, change)
+  function settle(record: ProcessingRecord, change: ProcessingDecidingChange, verify: () => void) {
+    switch (change.kind) {
+      case PROCESSING_CHANGE.install:
+        return installNeedsRetirement(record, change) ? undefined : stopInstall(record, change)
+      case PROCESSING_CHANGE.restore:
+        // Restore's acknowledged part checkpoints follow checks, not launch preparation.
+        // Keep the prior aggregate and completed observations; do not touch the runtime or data.
+        return stopRestore(record, change)
+      case PROCESSING_CHANGE.remove:
+        return reconcileRemoval(record, change, verify)
+      case PROCESSING_CHANGE.update:
+        // The checks still describe the serving pair. No production staging port can prove the
+        // successor absent or retire it here; keep the deciding row and both placements intact.
+        return undefined
+    }
   }
 
   return async (signal: AbortSignal, only?: ProcessingDecidingChange['kind']) => {
@@ -241,7 +189,7 @@ export function bindProcessingRecovery({
         const current = repository.read()
         if (current.kind !== 'readable') return
         const change = current.data.pendingChange
-        if (!change || change.kind === PROCESSING_CHANGE.update) return
+        if (!change) return
         if (only !== undefined && change.kind !== only) return
         if (!hasConsent(change) || active.aborted) return
         function verify() {

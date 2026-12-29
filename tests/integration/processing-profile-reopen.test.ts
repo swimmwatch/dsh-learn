@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import { createHash } from 'node:crypto'
 import {
   lstat,
   mkdir,
@@ -25,6 +24,7 @@ import {
   STORE_READINESS,
   type StoreReadiness,
 } from '../../packages/learn/src/host/storage/store-readiness.ts'
+import { parseLocalSearchPins } from '../../scripts/local-search-pins.ts'
 import { withNativeStore } from './fixtures/native-store.ts'
 
 const at = '2026-03-04T05:06:07.000Z'
@@ -41,24 +41,14 @@ const receipt = {
   answeredAt: at,
 }
 const versions = { vectorStore: '1.2.3', searchModel: 'b4321', weights: 'fixture-weights' }
-const plan = ['install', 'fixture-install', 'native', ['1.2.3', 'b4321', 'fixture-weights']]
-const basis = (answer: typeof receipt, plan: unknown) =>
-  `sha256:${createHash('sha256')
-    .update(
-      JSON.stringify([
-        'dsh-learn:processing-decision:v1',
-        confirmationId,
-        answer.subject.change.kind,
-        answer.shown,
-        'fixture-session',
-        'fixture-call',
-        at,
-        operationId,
-        plan,
-      ]),
-    )
-    .digest('hex')}`
-const basisChecksum = basis(receipt, plan)
+const basisChecksum = `sha256:${'a'.repeat(64)}`
+const checkedAssets = {
+  'vector-store': {
+    name: 'staged-program',
+    identity: { device: '1', inode: '2', birthtimeNs: '3' },
+    checksum: `sha256:${'b'.repeat(64)}`,
+  },
+}
 const install = {
   operationId,
   confirmationId,
@@ -224,22 +214,21 @@ test.each([
       ...installing,
       pendingChange: {
         ...installing.pendingChange,
-        assets: {
-          'vector-store': {
-            name: 'staged-program',
-            identity: { device: '1', inode: '2', birthtimeNs: '3' },
-            checksum: `sha256:${'a'.repeat(64)}`,
-          },
-        },
+        assets: checkedAssets,
       },
     },
   },
   {
-    title: 'different operation',
+    title: 'missing bound confirmation',
     environment: {
       ...installing,
-      pendingChange: { ...installing.pendingChange, operationId: confirmationId },
+      pendingChange: { ...installing.pendingChange, confirmationId: operationId },
     },
+  },
+  {
+    title: 'confirmation for a different change',
+    environment: installing,
+    answer: { ...receipt, subject: { ...receipt.subject, change: { kind: 'restore' } } },
   },
   {
     title: 'explicit decline',
@@ -272,32 +261,24 @@ test('native reopen settles repair at its prior aggregate and retains completed 
       ...part,
       state: part.part === 'search-model' ? 'failed' : part.state,
     }))
-    const previousPartBasis = previousParts.map((part) => [
-      part.part,
-      part.installation,
-      part.state,
-      part.version,
-      null,
-      null,
-      part.downloadedBytes,
-      [],
-      [],
-      null,
-    ])
-    const basisProof = basis(answer, [
-      'restore',
-      'serving',
-      'native',
-      plan[3],
-      'unavailable',
-      previousPartBasis,
-    ])
-    const prior = { ...installing, parts: stopped.parts, state: 'unavailable', pendingChange: null }
+    const ownedPlacement = {
+      slot: 'serving',
+      installation: 'native',
+      versions,
+      assets: checkedAssets,
+    }
+    const prior = {
+      ...installing,
+      parts: stopped.parts,
+      state: 'unavailable',
+      pendingChange: null,
+      ownedPlacement,
+    }
     const pendingChange = {
       kind: 'restore',
       operationId,
       confirmationId,
-      basisChecksum: basisProof,
+      basisChecksum,
       slot: 'serving',
       installation: 'native',
       versions,
@@ -308,6 +289,96 @@ test('native reopen settles repair at its prior aggregate and retains completed 
     await seed(fixture, { ...prior, pendingChange }, answer)
     expect(await reopen(fixture)).toEqual(row(prior))
     expect(await reopen(fixture)).toEqual(row(prior))
+  })
+})
+
+test('native reopen preserves a failed install check already recorded after retirement', async () => {
+  await temporaryProfile(async (fixture) => {
+    const parts = installing.parts.map((part) =>
+      part.part === 'vector-store' ? { ...part, state: 'failed', reason: 'startup-failed' } : part,
+    )
+    await seed(fixture, {
+      ...installing,
+      parts,
+      pendingChange: { ...installing.pendingChange, assets: checkedAssets },
+    })
+    expect(await reopen(fixture)).toEqual(
+      row({
+        ...stopped,
+        parts,
+        ownedPlacement: {
+          slot: install.slot,
+          installation: 'native',
+          versions,
+          assets: checkedAssets,
+        },
+      }),
+    )
+  })
+})
+
+test('native reopen keeps the old update pair visible without claiming staging retirement', async ({
+  onTestFinished,
+}) => {
+  const plan = await readFile(
+    new URL('../../docs/contracts/local-search-installation-plan.md', import.meta.url),
+    'utf8',
+  )
+  vi.stubGlobal('__dshLearnLocalSearchPins', parseLocalSearchPins(plan))
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  await temporaryProfile(async (fixture) => {
+    const root = join(fixture.root, 'processing-environment')
+    const serving = join(root, 'serving')
+    const staged = join(root, 'staged')
+    await mkdir(serving, { recursive: true })
+    await mkdir(staged)
+    await writeFile(join(serving, 'points'), 'serving data')
+    await writeFile(join(staged, 'points'), 'unverified staging data')
+    const { identity } = await inventory(root, ['serving'], 'parent')
+    const answer = { ...receipt, subject: { ...receipt.subject, change: { kind: 'update' } } }
+    const updating = {
+      ...installing,
+      state: 'updating',
+      parts: parts.map((part) =>
+        part.part === 'vector-store' ? { ...part, state: 'ready' } : part,
+      ),
+      ownedPlacement: { slot: 'serving', installation: 'native', versions, assets: checkedAssets },
+      pendingChange: {
+        kind: 'update',
+        operationId,
+        confirmationId,
+        basisChecksum,
+        installation: 'native',
+        versions: { vectorStore: '2.0.0', searchModel: 'b4567', weights: 'new-weights' },
+        assets: {},
+        previous: { slot: 'serving', dataIdentity: identity, state: 'ready', versions },
+        nextSlot: 'staged',
+      },
+    }
+    await seed(fixture, updating, answer)
+    const writes = vi.fn<PutEffect>((put) => put())
+    const actual = await reopen(fixture, writes, async (processing) => {
+      const signal = new AbortController().signal
+      const observed = await processing.read(signal)
+      assert.equal(observed.kind, 'view')
+      const { environment } = observed.view
+      expect(environment).toMatchObject({
+        state: 'updating',
+        pendingChange: { kind: 'update' },
+      })
+      expect(environment.parts).toContainEqual(parts.find(({ part }) => part === 'search-model'))
+      expect(environment.parts.find(({ part }) => part === 'vector-store')).toMatchObject({
+        version: '1.2.3',
+        state: 'ready',
+      })
+      await expect(processing.stop(signal)).resolves.toEqual({ kind: 'stop-unconfirmed' })
+    })
+    expect(actual).toEqual(row(updating))
+    expect(writes).not.toHaveBeenCalled()
+    expect(await readFile(join(serving, 'points'), 'utf8')).toBe('serving data')
+    expect(await readFile(join(staged, 'points'), 'utf8')).toBe('unverified staging data')
   })
 })
 
@@ -338,18 +409,11 @@ test.each(['present', 'already removed', 'foreign replacement'])(
       ]
       const answer = { ...receipt, subject: { ...receipt.subject, change: { kind: 'remove' } } }
       const retirement = { files, processSlots: [], images: [] }
-      const fileBasis = files.map(({ segments, kind, identity }) => [
-        segments,
-        kind,
-        identity.device,
-        identity.inode,
-        identity.birthtimeNs,
-      ])
       const pendingChange = {
         kind: 'remove',
         operationId,
         confirmationId,
-        basisChecksum: basis(answer, ['remove', fileBasis, [], []]),
+        basisChecksum,
         retirement,
       }
       const removing = { ...installing, state: 'removing', pendingChange }
