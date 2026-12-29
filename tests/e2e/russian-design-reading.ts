@@ -2877,6 +2877,8 @@ async function captureNarrowOutlineRecovery(ctx: DesignContext) {
 }
 
 type InterruptionContext = Pick<DesignContext, 'page' | 'panel' | 'info'>
+type InterruptionMotion = 'normal' | 'reduced'
+type InterruptionFrame = Awaited<ReturnType<typeof transitionFrame>>
 
 function competingMarker(panel: Locator, ordinal: number) {
   const { bar } = readingLocators(panel)
@@ -2906,11 +2908,64 @@ async function observeReleasedStep(
 }
 
 /**
+ * Retain independently measured geometry and current CSS state at each reduced-motion checkpoint.
+ * @param ctx - The visible Learn pane and its private evidence location.
+ * @param label - The precise phase before or after a native action.
+ * @param motion - The opt-in mode; the prior normal witness retains its original outputs.
+ * @returns The frame used for within-width comparisons.
+ */
+async function interruptionFrame(
+  ctx: InterruptionContext,
+  label: string,
+  motion: InterruptionMotion,
+) {
+  const { panel, info } = ctx
+  if (motion === 'normal') return transitionFrame(panel, info, label)
+  const name = `${label}-reduced`
+  const frame = await transitionFrame(panel, info, name)
+  const paint = await panel.evaluate((node) => ({
+    reduced: matchMedia('(prefers-reduced-motion: reduce)').matches,
+    arrivalMarkers: node.querySelectorAll('[data-dsh-learn-arrival]').length,
+    animations: node.getAnimations({ subtree: true }).flatMap((effect) => {
+      if (!(effect instanceof CSSAnimation)) return []
+      const name = effect.animationName
+      return name === 'dsh-learn-region-arrival' || name === 'dsh-learn-skeleton-shimmer'
+        ? [name]
+        : []
+    }),
+    shimmer: [...node.querySelectorAll('[data-dsh-learn-skeleton="material"] span')].map(
+      (bar) => getComputedStyle(bar).animationName,
+    ),
+  }))
+  await readingReceipt(info, `${name}-metrics`, { frame, paint })
+  expect(paint).toMatchObject({ reduced: true, arrivalMarkers: 0, animations: [] })
+  for (const name of paint.shimmer) expect(name).toBe('none')
+  return frame
+}
+
+/**
+ * New step selections deliberately return to the top. With both samples at that origin, the
+ * geometry does not need scroll compensation; the skeleton itself can change body height.
+ * @param initial - The previously ready lesson at its top.
+ * @param pending - The held request at the same width, before starting the next action.
+ */
+function expectStablePendingFrame(initial: InterruptionFrame, pending: InterruptionFrame) {
+  expect(initial.width).toBe(480)
+  expect(initial.scroll).toBe(0)
+  expect(pending).toMatchObject({ width: initial.width, scroll: initial.scroll })
+  for (const region of ['header', 'rail', 'content'] as const) {
+    expect(initial[region], `${region} in the ready lesson`).not.toBeNull()
+    expect(pending[region], `${region} during the same-width read`).toEqual(initial[region])
+  }
+}
+
+/**
  * A marker must be accepted while the preceding Next is still waiting, with no outgoing material
  * under the pending target and no replay after native browser settlement of the older carrier.
  * @param ctx - The installed English Learn pane with the native Python step 1 open.
+ * @param motion - The explicit installed preference being witnessed.
  */
-async function observeCompetingStep(ctx: InterruptionContext) {
+async function observeCompetingStep(ctx: InterruptionContext, motion: InterruptionMotion) {
   const { page, panel, info } = ctx
   const next = panel.getByRole('button', { name: 'Next step', exact: true })
   const { ready, skeleton, stepFailure } = readingLocators(panel)
@@ -2919,26 +2974,31 @@ async function observeCompetingStep(ctx: InterruptionContext) {
   const control = await controlNextRead(page, addressedPythonStep(2))
   const label = 'dsl85-competing-step'
   try {
-    await transitionFrame(panel, info, `${label}-initial`)
+    const initial = await interruptionFrame(ctx, `${label}-initial`, motion)
     await next.click()
     await expect.poll(() => control.state.held).toBe(1)
     await expect(second).toHaveAttribute('aria-current', 'step')
     await expect(skeleton).toBeVisible()
     await expect(ready).toHaveCount(0)
-    await transitionFrame(panel, info, `${label}-next-held`)
+    const pending = await interruptionFrame(ctx, `${label}-next-held`, motion)
+    if (motion === 'reduced') expectStablePendingFrame(initial, pending)
     await third.press('Enter')
     await readyHeading(panel, 'Порядок результатов')
     await expect(third).toBeFocused()
     await expect(third).toHaveAttribute('aria-current', 'step')
-    const accepted = await transitionFrame(panel, info, `${label}-new-target`)
+    const accepted = await interruptionFrame(ctx, `${label}-new-target`, motion)
     await observeReleasedStep(panel, control)
+    if (motion === 'reduced') {
+      await readingReceipt(info, `${label}-settlement-reduced`, control.state)
+      await expect(second).not.toHaveAttribute('aria-current', 'step')
+    }
     await readyHeading(panel, 'Порядок результатов')
     await expect(third).toBeFocused()
     await expect(third).toHaveAttribute('aria-current', 'step')
     await expect(skeleton).toHaveCount(0)
     await expect(stepFailure).toHaveCount(0)
-    expect(await transitionFrame(panel, info, `${label}-late-settled`)).toEqual(accepted)
-    await readingReceipt(info, `${label}-settlement`, control.state)
+    expect(await interruptionFrame(ctx, `${label}-late-settled`, motion)).toEqual(accepted)
+    if (motion === 'normal') await readingReceipt(info, `${label}-settlement`, control.state)
   } finally {
     await control.close()
   }
@@ -2948,8 +3008,9 @@ async function observeCompetingStep(ctx: InterruptionContext) {
  * Resize a still-pending material target rather than repeating the earlier outline-only resize.
  * Then leave through the actual lesson return and verify that the late reply never leaves My Learning.
  * @param ctx - The installed pane on the accepted step 3 at 480 CSS px.
+ * @param motion - The explicit installed preference being witnessed.
  */
-async function observePendingStepReturn(ctx: InterruptionContext) {
+async function observePendingStepReturn(ctx: InterruptionContext, motion: InterruptionMotion) {
   const { page, panel, info } = ctx
   const { bar, outline, ready, skeleton } = readingLocators(panel)
   const back = bar.getByRole('button', { name: 'My Learning', exact: true })
@@ -2959,14 +3020,17 @@ async function observePendingStepReturn(ctx: InterruptionContext) {
   const control = await controlNextRead(page, addressedPythonStep(4))
   const label = 'dsl85-pending-step-return'
   try {
+    const initial =
+      motion === 'reduced' ? await interruptionFrame(ctx, `${label}-initial`, motion) : undefined
     await fourth.press('Enter')
     await expect.poll(() => control.state.held).toBe(1)
     await expect(fourth).toBeFocused()
     await expect(fourth).toHaveAttribute('aria-current', 'step')
     await expect(skeleton).toBeVisible()
     await expect(outline).toBeHidden()
-    const pending = await transitionFrame(panel, info, `${label}-pending-480`)
+    const pending = await interruptionFrame(ctx, `${label}-pending-480`, motion)
     expect(pending.width).toBe(480)
+    if (initial) expectStablePendingFrame(initial, pending)
     expect(await resizePane(panel, splitter, wide)).toBe(wide)
     await expect(panel.locator('.dsh-learn-reading[data-beside]')).toBeVisible()
     await expect(outline.getByRole('button', { name: firstLesson, exact: true })).toHaveAttribute(
@@ -2977,34 +3041,94 @@ async function observePendingStepReturn(ctx: InterruptionContext) {
     await expect(fourth).toHaveAttribute('aria-current', 'step')
     await expect(skeleton).toBeVisible()
     await expect(ready).toHaveCount(0)
-    await transitionFrame(panel, info, `${label}-pending-1440`)
+    const resized = await interruptionFrame(ctx, `${label}-pending-1440`, motion)
+    if (motion === 'reduced') {
+      // The beside outline changes the column edges and can reflow the strip; compare only the scroll origin across widths.
+      expect(resized).toMatchObject({ width: wide, scroll: pending.scroll })
+    }
     await back.press('Enter')
     await expect(home).toBeVisible()
     await expect(home).toBeFocused()
     await expect(panel.locator('[data-dsh-learn-list="ready"]')).toBeVisible()
     await expect(panel.locator('.dsh-learn-reading')).toHaveCount(0)
-    const returned = await transitionFrame(panel, info, `${label}-back-before-release`)
+    const returned = await interruptionFrame(ctx, `${label}-back-before-release`, motion)
     await observeReleasedStep(panel, control)
+    if (motion === 'reduced')
+      await readingReceipt(info, `${label}-settlement-reduced`, control.state)
     await expect(home).toBeVisible()
     await expect(home).toBeFocused()
     await expect(panel.locator('.dsh-learn-reading')).toHaveCount(0)
-    expect(await transitionFrame(panel, info, `${label}-back-after-release`)).toEqual(returned)
-    await readingReceipt(info, `${label}-settlement`, control.state)
+    expect(await interruptionFrame(ctx, `${label}-back-after-release`, motion)).toEqual(returned)
+    if (motion === 'normal') await readingReceipt(info, `${label}-settlement`, control.state)
   } finally {
     await control.close()
   }
 }
 
-/** @param ctx - The authenticated DSL-85 completion pane on My Learning. */
-export async function witnessMissingReadingInterruptions(ctx: InterruptionContext) {
+/**
+ * Catch brief region starts between screenshots without holding or modifying the actual CSS.
+ * @param ctx - The installed pane, before opening the lesson.
+ * @param run - The same interruption sequence, under the explicit reduced-motion preference.
+ */
+async function withReducedReadingMotion(ctx: InterruptionContext, run: () => Promise<void>) {
+  const { page, panel, info } = ctx
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  try {
+    const probe = await panel.evaluateHandle((node) => {
+      const starts: string[] = []
+      const observe = (event: Event) => {
+        if (!(event instanceof AnimationEvent)) return
+        const { animationName } = event
+        if (
+          animationName === 'dsh-learn-region-arrival' ||
+          animationName === 'dsh-learn-skeleton-shimmer'
+        ) {
+          starts.push(animationName)
+        }
+      }
+      node.addEventListener('animationstart', observe)
+      return () => {
+        node.removeEventListener('animationstart', observe)
+        return starts
+      }
+    })
+    let starts: string[]
+    try {
+      await run()
+    } finally {
+      try {
+        starts = await probe.evaluate((stop) => stop())
+        await readingReceipt(info, 'dsl85-reduced-reading-animation-starts', starts)
+      } finally {
+        await probe.dispose()
+      }
+    }
+    expect(starts).toEqual([])
+  } finally {
+    await page.emulateMedia({ reducedMotion: null })
+  }
+}
+
+/**
+ * @param ctx - The authenticated DSL-85 completion pane on My Learning.
+ * @param motion - Normal keeps the original witness; reduced also measures the matching frames.
+ */
+export async function witnessMissingReadingInterruptions(
+  ctx: InterruptionContext,
+  motion: InterruptionMotion = 'normal',
+) {
   const { page, panel } = ctx
   const splitter = page.locator('div[data-side="rightbar"]:visible')
   expect(await resizePane(panel, splitter, 480)).toBe(480)
-  await selectNativePythonStep(panel)
-  await test.step('Accept a competing marker before the held Next settles', () =>
-    observeCompetingStep(ctx))
-  await test.step('Resize during a held material read and return before the late reply', () =>
-    observePendingStepReturn(ctx))
+  const run = async () => {
+    await selectNativePythonStep(panel)
+    await test.step('Accept a competing marker before the held Next settles', () =>
+      observeCompetingStep(ctx, motion))
+    await test.step('Resize during a held material read and return before the late reply', () =>
+      observePendingStepReturn(ctx, motion))
+  }
+  if (motion === 'reduced') await withReducedReadingMotion(ctx, run)
+  else await run()
 }
 
 /**

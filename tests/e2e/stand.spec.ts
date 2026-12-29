@@ -1467,6 +1467,9 @@ const sqlTitle = 'SQL: выборка и анализ данных'
 const transitionClaude = 'dsl85-transition-claude'
 const completeDsl85Step6 = process.env.DSH_LEARN_DSL85_STEP6_COMPLETION === '1'
 const completionWidths = [300, 480, 1440] as const
+const requestedCompletionCells = process.env.DSH_LEARN_DSL85_THEME_CELLS?.split(',')
+const reducedCompletion = process.env.DSH_LEARN_DSL85_REDUCED_INTERRUPTION === '1'
+const recheckCompletion = requestedCompletionCells !== undefined || reducedCompletion
 
 function russianJourney(panel: Locator) {
   return {
@@ -2941,11 +2944,17 @@ async function checkOutlineArrivalContrast(
     contrast: await checkContrast(panel, 'outline', expect.soft),
     geometry: await outline.evaluate((node) => {
       const { x, y, width, height } = node.getBoundingClientRect()
+      const pane = node.closest('[data-dsh-learn-panel]')
+      if (!pane) throw new Error('Missing opening outline pane')
+      const origin = pane.getBoundingClientRect()
       const selected = node.querySelector('[aria-current="page"]')?.getBoundingClientRect()
       return {
+        x: x - origin.x,
+        y: y - origin.y,
         width,
         height,
         scrollTop: node.scrollTop,
+        paneScrollTop: pane.scrollTop,
         current: selected && { x: selected.x - x, y: selected.y - y, width: selected.width },
       }
     }),
@@ -3112,6 +3121,8 @@ async function checkTransitionAppearance(ctx: TransitionContext, completion = fa
       await setRussianAppearanceScheme(page, scheme)
       for (const width of widths) {
         const key = `${theme}-${scheme}-${String(width)}`
+        if (completion && requestedCompletionCells && !requestedCompletionCells.includes(key))
+          continue
         await test.step(key, async () => {
           if (completion) {
             stage(`${key}: current course routes`)
@@ -3167,7 +3178,14 @@ async function auditCompletionAppearanceRoutes(
   await lesson.press('Enter')
   await expect(first).toBeVisible()
   if ((await menu.getAttribute('aria-expanded')) === 'true') await menu.press('Enter')
-  const material = await audit('reading', next)
+  // The wide explicit route has more keyboard stops than its button count. Test the real
+  // predecessor and the Tab back to Next, rather than a bounded walk from the previous route.
+  await expect(menu).toHaveAttribute('aria-expanded', 'false')
+  await next.press('Shift+Tab')
+  await expect(next).not.toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(next).toBeFocused()
+  const material = await audit('reading')
   const evidence = { width, library, about, programSurface, material }
   writeFileSync(info.outputPath(`dsl85-${key}-routes.json`), JSON.stringify(evidence, null, 2), {
     flag: 'wx',
@@ -3249,6 +3267,11 @@ function assertCompletionSelection() {
   expect(process.env.DSH_LEARN_STEP6_CHANGE_SAMPLE).not.toBe('1')
   expect(completionOutlineBoards).toHaveLength(12)
   expect(ids.toSorted()).toEqual(completionOutlineBoards.map(([id]) => id).toSorted())
+  if (requestedCompletionCells) {
+    expect(new Set(requestedCompletionCells).size).toBe(requestedCompletionCells.length)
+    for (const cell of requestedCompletionCells)
+      expect(cell).toMatch(/^(base|claude)-(light|dark)-(300|480|1440)$/u)
+  }
 }
 
 /** @param ctx - The verified Russian pane already bound to the exact 12 board originals. */
@@ -3319,7 +3342,10 @@ async function prepareCompletionWitness(ctx: TransitionContext) {
 
 if (completeDsl85Step6) assertCompletionSelection()
 
-if (process.env.DSH_LEARN_STEP6_CONTINUE_READING === RUSSIAN_DESIGN_BATCH) {
+if (
+  process.env.DSH_LEARN_STEP6_CONTINUE_READING === RUSSIAN_DESIGN_BATCH &&
+  !(completeDsl85Step6 && recheckCompletion)
+) {
   const readingWitness = process.env.DSH_LEARN_DESIGN_READING_WITNESS
   const controlsWitness = readingWitness === 'dsl84-native-controls'
   const transitionAppearance =
@@ -3446,6 +3472,7 @@ if (completeDsl85Step6) {
     test('retain the same installed edition during native source recovery', async ({
       page,
     }, info) => {
+      test.skip(recheckCompletion, 'The fixture source retirement already succeeded')
       const panel = page.locator(`${panelSelector}:visible`)
       const activity = await prepareCompletionWitness({ page, panel, info })
       await proveNativeSourceReread(
@@ -3457,17 +3484,22 @@ if (completeDsl85Step6) {
     test('keep only the latest reading route through competing input, resize and Back', async ({
       page,
     }, info) => {
+      test.skip(recheckCompletion && !reducedCompletion, 'Only the requested pending theme cells')
       const ctx = { page, panel: page.locator(`${panelSelector}:visible`), info }
       const activity = await prepareCompletionWitness(ctx)
       await withTransitionSkin(ctx, 'dsl85-interruption-theme-lifecycle.json', async (select) => {
         await select(false, 'establish Base for interrupted reading')
         await setRussianAppearanceScheme(page, 'light')
         await russianJourney(ctx.panel).home.click()
-        await witnessMissingReadingInterruptions(ctx)
+        await witnessMissingReadingInterruptions(ctx, reducedCompletion ? 'reduced' : 'normal')
       })
       expect(activity.unexpectedOperations).toBe(0)
     })
     test('audit only missing Base and Claude Light and Dark widths', async ({ page }, info) => {
+      test.skip(
+        recheckCompletion && !requestedCompletionCells,
+        'Only the missing reduced-motion reading path',
+      )
       test.setTimeout(240_000)
       const ctx = { page, panel: page.locator(`${panelSelector}:visible`), info }
       const activity = await prepareCompletionWitness(ctx)
