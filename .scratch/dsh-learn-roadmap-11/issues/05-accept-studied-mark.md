@@ -122,3 +122,9 @@ The Host mark suite contains 15 passing cases; the service's focused LCOV has 10
 including 8/8 on corrected lines. No RPC/Client mounting hunk, generation or protocol changed.
 `LastPlaceService` composition remains unchanged: returning a separate workflow pair would
 change the object consumed by the mounted Host, outside this correction.
+
+Follow-up after the pinned-main merge: [the bound native-store witness](../../../tests/host/reading/mark-studied.test.ts#L553)
+also exercises an unexpected eligibility error **before** the deciding write. It must remain an
+exception rather than a definite refusal, with no put, projection or event. No Host production
+change in this follow-up. Checked code `26243e0c7cbe4aa6a185e9865df92f61e6b6a081`; see the
+[pinned-main evidence in 06](06-mark-and-recheck-in-panel.md#pinned-main-merge-and-final-precise-recheck--2026-12-29-utc).

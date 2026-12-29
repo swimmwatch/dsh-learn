@@ -202,3 +202,37 @@ revision, stdout, stderr and exit files.
   source LCOV. The exact include and reports path appear in `followup-exact-lcov.meta`.
 - `followup-exact-build`, `followup-exact-typecheck`, `followup-exact-lint`,
   `followup-exact-format`, `followup-exact-whitespace`: exit 0. No aggregate, browser or stand run.
+
+### Pinned-main merge and final precise recheck — 2026-12-29 UTC
+
+Pre-merge receipt `93cdd1d7fde12181a49a627cc7cbb871cd8bd068`; pinned main
+`a0bac0add708ed3106aa4cafbf004b387be5bb4b`; two-parent merge
+`eb230923dd60523202e3272a1768aa85ebbb93ef`. Conflict resolution only combined React imports and put
+both About assertions in the existing mounted case: stable receipt/heading/focus and the arriving
+region's identity and paint cleanup. The exact merge-only `pinned-merge-mounted` run (mark, About,
+lesson frame and step window) passed 95/95, exit 0. No change to the imported motion behavior.
+
+Checked the precise follow-up on `26243e0c7cbe4aa6a185e9865df92f61e6b6a081`, still
+`ready-for-agent`. `pinned-exact-red` failed the changed placement number, same-edition compatibility
+refresh (RU and EN), and generic-event refresh cases before source edits (four cases, exit 1).
+`pinned-exact-green` passed those four plus the bound Host pre-acknowledgement witness (exit 0).
+
+| Rule / owner if it fails | Independent evidence |
+| --- | --- |
+| D4, STEP-22: a lesson may keep the same ID and ordered step IDs while its program number/placement changes. [Window](../../../packages/learn/src/client/library/window.ts#L150) waits for the full program on either mismatch. | The mounted topology table includes unchanged IDs and order but a new `2.1` number. It asserts the old projection during the deferred authoritative read and the new confirmed projection afterward. |
+| COURSE-103: an ordinary same-edition read is not permission to write. [Step reconciliation](../../../packages/learn/src/client/reading/step-read.ts#L58) keeps the read-only notice while preserving readable content/Next. | Both locale cases now deliver a successful same-edition `getStep` after a definite compatibility refusal, with the original heading, the explanation, and no Mark or generic Retry. |
+| D4/D5, LIB-29: only progress for the addressed step in the same attempt already requests post-confirmation projections; a generic course event can race before the write. [Window](../../../packages/learn/src/client/library/window.ts#L1173) does not treat the latter as causal proof. | A mounted generic event returns stale totals; its ordinary `getStep` then confirms the mark and requires one further program read. The existing scoped progress and manual-check cases still assert no duplicate refresh. |
+
+Final pinned receipts in the same local log directory:
+
+- `pinned-final-focused`: `pnpm exec vitest run --project node --project client` on the eight
+  pre-merge focused suites plus `tests/client/library/about-navigation.test.tsx` and
+  `tests/client/lesson-frame.test.tsx`: **228/228 in 10 suites**, exit 0. No new snapshots.
+- `pinned-final-lcov`: same minus the native integration test, **227/227**, exit 1 only because
+  selected files measured 94.66% against the unchanged global 100% branch floor. Exact options and
+  paths in its `.meta`; `pinned-final-branch-delta` compares pinned main `a0bac0ad` with checked
+  `26243e0c`, excluding motion code imported unchanged from main. All measured ticket-introduced
+  branches were hit: **338/338 Client, 63/63 instrumented Host**. The report lists other files not
+  instrumented by this focused run; the actual native mount was tested separately above.
+- `pinned-final-build`, `pinned-final-typecheck`, `pinned-final-lint`, `pinned-final-format`, and
+  `pinned-final-whitespace`: exit 0. No aggregate, stand, browser or activation run.
