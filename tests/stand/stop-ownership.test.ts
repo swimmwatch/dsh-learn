@@ -7,9 +7,12 @@ import { test } from 'vitest'
 
 import type { DisposableProcField, DisposableProcReader, StopEffects } from '../../scripts/stand.ts'
 import {
+  confirmReadyListener,
   observeDisposableHome,
   requireRetiredDisposableRun,
   stopRecordedStand,
+  verifyDisposableReset,
+  verifyPublishedNamespace,
   withDisposableLifecycle,
 } from '../../scripts/stand.ts'
 
@@ -97,7 +100,7 @@ test('a proved namespace retires the exact init without reading unrelated enviro
     namespace: {
       record: namespaceRecord,
       process: () => (initAlive ? namespaceLauncher : undefined),
-      retire: () => receipts.push('retire-namespace'),
+      retire: (port) => receipts.push(`retire-namespace:${String(port)}`),
     },
   })
   assert.deepEqual(receipts, [
@@ -106,7 +109,7 @@ test('a proved namespace retires the exact init without reading unrelated enviro
     'verify-cleanup',
     'delete-sample:f4961b6f-11fd-4f58-bf55-088f7bb8e03b',
     'delete-launch-url',
-    'retire-namespace',
+    'retire-namespace:43210',
     'delete-state',
     'report-success',
   ])
@@ -114,8 +117,8 @@ test('a proved namespace retires the exact init without reading unrelated enviro
 
 test.each([
   { name: 'missing lifecycle record', proof: undefined },
-  { name: 'unconfirmed preparation', proof: { phase: 'preparing' } as const },
-  { name: 'superseded retirement record', proof: { phase: 'retired' } as const },
+  { name: 'unconfirmed preparation', proof: { phase: 'preparing', port: 43210 } as const },
+  { name: 'superseded retirement record', proof: { phase: 'retired', port: 43210 } as const },
   { name: 'another recorded port', proof: { ...namespaceRecord, port: 43211 } },
   { name: 'another recorded nonce', proof: { ...namespaceRecord, run: state.sampleRun } },
 ])(
@@ -270,7 +273,7 @@ test.each([
   assert.deepEqual(receipts, [])
 })
 
-test('stops only the exact disposable launcher and then clears that run', async () => {
+test('a verified legacy launcher can stop, but a negative home scan cannot clear that run', async () => {
   let delivered = false
   const { receipts, effects } = standFixture({
     sessionMembers: () => (delivered ? [] : [launcher]),
@@ -292,25 +295,27 @@ test('stops only the exact disposable launcher and then clears that run', async 
       return Promise.resolve(true)
     },
   })
-  await stop(state, effects)
-  assert.deepEqual(receipts, [
-    'request-stop:d4961b6f-11fd-4f58-bf55-088f7bb8e03b',
-    'port:43210',
-    'verify-cleanup',
-    'delete-sample:f4961b6f-11fd-4f58-bf55-088f7bb8e03b',
-    'delete-launch-url',
-    'delete-state',
-    'report-success',
-  ])
+  await assert.rejects(stop(state, effects), {
+    message: 'stand launcher stopped; home ownership could not be verified; state preserved',
+  })
+  assert.deepEqual(receipts, ['request-stop:d4961b6f-11fd-4f58-bf55-088f7bb8e03b', 'port:43210'])
 })
 
 test('requires exact sample omission for an ordinary launch', async () => {
-  const ordinary = { pid: 51234, port: 43210, log: '', stopRun: state.stopRun }
-  const unexpectedSample = standFixture()
+  const ordinary = {
+    pid: 51234,
+    port: 43210,
+    log: '',
+    stopRun: state.stopRun,
+    namespaceBirth: '544981',
+  }
+  const namespace = { record: namespaceRecord, process: () => undefined, retire() {} }
+  const unexpectedSample = standFixture({ inspect: () => namespaceLauncher, namespace })
   await assert.rejects(stop(ordinary, unexpectedSample.effects), refused)
   assert.deepEqual(unexpectedSample.receipts, [])
   const { receipts, effects } = standFixture({
-    inspect: () => ({ ...launcher, launchArgs: ['--', 'dsh', '--port', '43210'] }),
+    inspect: () => ({ ...namespaceLauncher, launchArgs: ['--', 'dsh', '--port', '43210'] }),
+    namespace,
   })
   await stop(ordinary, effects)
   assert.deepEqual(receipts, [
@@ -520,7 +525,10 @@ test.each([
 ])(
   'cleanup failure at $stage keeps state and reports only the safe refusal',
   async ({ stage, before }) => {
-    const { receipts, effects } = standFixture()
+    const { receipts, effects } = standFixture({
+      inspect: () => namespaceLauncher,
+      namespace: { record: namespaceRecord, process: () => undefined, retire() {} },
+    })
     const cleanup = {
       ...effects.cleanup,
       [stage]() {
@@ -528,7 +536,7 @@ test.each([
         throw new Error('inaccessible /private/fixture/cleanup-target')
       },
     }
-    await assert.rejects(stop(state, { ...effects, cleanup }), refused)
+    await assert.rejects(stop(namespaceState, { ...effects, cleanup }), refused)
     assert.deepEqual(receipts, [
       'request-stop:d4961b6f-11fd-4f58-bf55-088f7bb8e03b',
       'port:43210',
@@ -547,6 +555,90 @@ test('an absent record never selects a process or deletes state', async () => {
   assert.deepEqual(receipts, [])
   await stop(undefined, effects)
   assert.deepEqual(receipts, ['port:43180'])
+})
+
+test('reset preserves unscoped data and an unconfirmed namespace preparation', async () => {
+  const effects = {
+    verifyDirectories: () => assert.fail('no namespace retirement proved'),
+    hasData: () => true,
+    probe: () => assert.fail('port alone is not retirement proof'),
+  }
+  await assert.rejects(verifyDisposableReset(undefined, effects), {
+    message: 'stand home ownership could not be verified; refusing to reset',
+  })
+  await assert.rejects(verifyDisposableReset({ phase: 'preparing', port: null }, effects), {
+    message: 'stand run state is still present; refusing to reuse this home',
+  })
+  await verifyDisposableReset(undefined, { ...effects, hasData: () => false })
+})
+
+test('reset rechecks the exact retired custom port after validating the directories', async () => {
+  const events: string[] = []
+  await assert.rejects(
+    verifyDisposableReset(
+      { phase: 'retired', port: 43210 },
+      {
+        verifyDirectories: () => events.push('directories'),
+        hasData: () => assert.fail('fresh-home fallback'),
+        probe(port) {
+          events.push(`port:${String(port)}`)
+          return Promise.resolve(false)
+        },
+      },
+    ),
+    { message: 'port 43210 still in use' },
+  )
+  assert.deepEqual(events, ['directories', 'port:43210'])
+})
+
+test.each([
+  { change: 'before', current: { birth: '544999' } },
+  { change: 'after', current: { launchArgs: ['--', 'other-dsh', '--port', '43210'] } },
+])(
+  'HTTP readiness refuses launcher identity loss $change the request',
+  async ({ change, current }) => {
+    const requests: string[] = []
+    const verify = () => {
+      verifyPublishedNamespace(namespaceState, namespaceLauncher, {
+        read: () => namespaceState,
+        phase: () => namespaceRecord,
+        inspect: () =>
+          change === 'before' || requests.length > 0
+            ? { ...namespaceLauncher, ...current }
+            : namespaceLauncher,
+      })
+    }
+    await assert.rejects(
+      confirmReadyListener(43210, verify, (url) => {
+        assert.ok(typeof url === 'string')
+        requests.push(url)
+        return Promise.resolve(new Response(null, { status: 401 }))
+      }),
+      { message: 'disposable launch ownership could not be verified; state preserved' },
+    )
+    assert.deepEqual(requests, change === 'before' ? [] : ['http://127.0.0.1:43210/'])
+  },
+)
+
+test('readiness refuses a substituted state nonce or retired scope with a live exact PID', () => {
+  const evidence = {
+    read: () => namespaceState,
+    phase: () => namespaceRecord,
+    inspect: () => namespaceLauncher,
+  }
+  const declined = { message: 'disposable launch ownership could not be verified; state preserved' }
+  assert.throws(() => {
+    verifyPublishedNamespace(namespaceState, namespaceLauncher, {
+      ...evidence,
+      read: () => ({ ...namespaceState, stopRun: state.sampleRun }),
+    })
+  }, declined)
+  assert.throws(() => {
+    verifyPublishedNamespace(namespaceState, namespaceLauncher, {
+      ...evidence,
+      phase: () => ({ phase: 'retired', port: 43210 }),
+    })
+  }, declined)
 })
 
 test(

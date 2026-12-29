@@ -35,10 +35,10 @@ import { fileURLToPath } from 'node:url'
 
 import { packageProblems, readArchive } from './package-check/archive.ts'
 import {
-  bubblewrap,
   detachedNamespacePid,
   isNamespaceInit,
   namespaceArgs,
+  namespaceExecutable,
   requireNamespace,
 } from './stand/disposable-namespace.ts'
 import {
@@ -104,6 +104,8 @@ const env = standEnv(layout, process.env)
 const statePath = join(layout.run, 'state.json')
 const launchUrlPath = join(layout.run, 'launch-url')
 const namespacePath = join(layout.run, 'pid-namespace.json')
+// V1 neither proves the privilege policy nor retains the last bound port.
+const namespaceVersion = 2
 // The archive the running build was installed from; it survives stop for rollback and restart.
 const currentArchivePath = join(layout.run, 'current-archive')
 const dsh = process.env.DSH_LEARN_DSH ?? 'dsh'
@@ -453,6 +455,7 @@ async function startProcess(port: number, sample?: SampleCourseArguments, sample
  * @param selection.sampleRun Optional sample activation nonce recorded with the launcher.
  * @param args Launcher argv, before entering the PID namespace.
  * @param launchEnv Allowlisted launcher environment.
+ * @returns Exact owner and the retained evidence required to declare readiness.
  */
 async function startNamespace(
   selection: { port: number; sampleRun: string | undefined },
@@ -465,7 +468,7 @@ async function startNamespace(
   writeNamespacePhase({ phase: 'launching', run: stopRun, port })
   try {
     const child = spawn(
-      bubblewrap,
+      namespaceExecutable,
       namespaceArgs(process.execPath, args, layout.workspace, 'detached'),
       {
         cwd: layout.workspace,
@@ -478,14 +481,26 @@ async function startNamespace(
     const pid = await detachedNamespacePid(child)
     const init = await waitNamespaceLauncher(pid, stopRun, args.slice(2))
     if (hasPrivateStopFile(statePath)) throw refusal()
-    writeRunRecord(statePath, {
+    const published: StopRecord = {
       pid,
       port,
       log: '',
-      sampleRun,
+      ...(sampleRun === undefined ? {} : { sampleRun }),
       stopRun,
       namespaceBirth: init.birth,
-    })
+    }
+    writeRunRecord(statePath, published)
+    return {
+      pid,
+      verify: () => {
+        verifyPublishedNamespace(published, init, {
+          read: readDisposableStopState,
+          phase: readNamespacePhase,
+          inspect: inspectDisposable,
+        })
+        return true
+      },
+    }
   } catch {
     throw new UnknownLaunchPublication()
   }
@@ -527,25 +542,47 @@ export async function waitReady(
   throw new StandOperatorError('dsh did not report readiness')
 }
 
-// Healthy: ready, every entry activated, still alive after a settling pause, answering HTTP.
+/**
+ * Declare readiness only after activation, the settling pause and the loopback response.
+ * @param port Reserved listener port.
+ * @param sample Optional sample activation passed unchanged to the launcher.
+ * @param sampleRun Optional nonce for the sample endpoint.
+ */
 async function launch(
   port: number,
   sample?: SampleCourseArguments,
   sampleRun?: string,
 ): Promise<void> {
   if (!(await portFree(port))) throw new StandOperatorError(`port ${String(port)} is in use`)
-  await startProcess(port, sample, sampleRun)
-  await waitReady()
+  const owner = await startProcess(port, sample, sampleRun)
+  const verify = owner?.verify
+  verify?.()
+  await waitReady({ running: verify ?? running, pause: sleep })
   await sleep(3000)
-  if (!running()) throw new StandOperatorError('dsh exited after startup')
-  const response = await fetch(`http://127.0.0.1:${String(port)}/`, {
-    signal: AbortSignal.timeout(10_000),
-  })
+  if (!owner && !running()) throw new StandOperatorError('dsh exited after startup')
+  const response = await confirmReadyListener(port, verify)
+  const pid = owner?.pid ?? runningPid()
   console.log(
-    `stand ready: http://127.0.0.1:${String(port)}/ (pid ${String(runningPid())}, HTTP ${String(response.status)})`,
+    `stand ready: http://127.0.0.1:${String(port)}/ (pid ${String(pid)}, HTTP ${String(response.status)})`,
   )
   console.log(`launch URL with token: ${launchUrlPath}`)
   if (!lasting) warnAboutOwner()
+}
+
+/**
+ * Confirm a response only while the same disposable launch owns the readiness handoff.
+ * @param port Reserved listener port.
+ * @param verify Exact namespace binding, unavailable for the lasting stand.
+ * @param request Loopback HTTP adapter.
+ * @returns The response if both ownership checks accepted it.
+ */
+export async function confirmReadyListener(port: number, verify?: () => void, request = fetch) {
+  verify?.()
+  const response = await request(`http://127.0.0.1:${String(port)}/`, {
+    signal: AbortSignal.timeout(10_000),
+  })
+  verify?.()
+  return response
 }
 
 // A stand started inside a system service's cgroup stops when that service restarts.
@@ -728,7 +765,8 @@ interface Launcher extends LinuxProcess {
 }
 
 type NamespacePhase =
-  { phase: 'preparing' | 'retired' } | { phase: 'launching'; run: string; port: number }
+  | { phase: 'preparing' | 'retired'; port: number | null }
+  | { phase: 'launching'; run: string; port: number }
 
 interface StopScope {
   runner: string
@@ -748,10 +786,10 @@ export interface StopEffects {
   namespace?: {
     record: NamespacePhase | undefined
     process(pid: number): LinuxProcess | undefined
-    retire(): void
+    retire(port: number): void
   }
   cleanup: {
-    verify(state: State): void
+    verify(state: StopRecord): void
     removeSample(sampleRun: string | undefined): void
     removeLaunchUrl(): void
     removeState(): void
@@ -826,21 +864,22 @@ function readNamespacePhase(): NamespacePhase | undefined {
   const data: unknown = JSON.parse(readFileSync(namespacePath, 'utf8'))
   if (!hasNamespaceHome(data)) throw refusal()
   const keys = Object.keys(data).length
-  if ((data.phase === 'retired' || data.phase === 'preparing') && keys === 3)
-    return { phase: data.phase }
+  if (data.phase === 'retired' || data.phase === 'preparing') {
+    if (keys !== 4) throw refusal()
+    return { phase: data.phase, port: data.port === null ? null : readStopPort(data.port) }
+  }
   return readNamespaceLaunch(data, keys)
 }
 
 function readNamespaceLaunch(data: Record<string, unknown>, keys: number): NamespacePhase {
   if (data.phase !== 'launching' || keys !== 5) throw refusal()
-  if (typeof data.port !== 'number' || !isStopRun(data.run)) throw refusal()
-  verifyStopPort(data.port)
-  return { phase: 'launching', run: data.run, port: data.port }
+  if (!isStopRun(data.run)) throw refusal()
+  return { phase: 'launching', run: data.run, port: readStopPort(data.port) }
 }
 
 function hasNamespaceHome(data: unknown): data is Record<string, unknown> {
   if (data === null || typeof data !== 'object' || Array.isArray(data)) return false
-  if (!('version' in data) || data.version !== 1 || !('home' in data)) return false
+  if (!('version' in data) || data.version !== namespaceVersion || !('home' in data)) return false
   return data.home === namespaceHomeIdentity()
 }
 
@@ -864,7 +903,11 @@ function writeRunRecord(path: string, data: object): void {
 }
 
 function writeNamespacePhase(phase: NamespacePhase): void {
-  writeRunRecord(namespacePath, { version: 1, home: namespaceHomeIdentity(), ...phase })
+  writeRunRecord(namespacePath, {
+    version: namespaceVersion,
+    home: namespaceHomeIdentity(),
+    ...phase,
+  })
 }
 
 async function prepareDisposableNamespace(port: number): Promise<typeof run> {
@@ -874,18 +917,19 @@ async function prepareDisposableNamespace(port: number): Promise<typeof run> {
   const known = readNamespacePhase()
   verifyNamespaceDirectories()
   if (known?.phase === 'retired') return runInDisposableNamespace
-  const priorData = [layout.home, layout.osHome, layout.agentsHome, layout.workspace].some(
-    ownPathInfo,
-  )
-  if (known || priorData) {
+  if (known || hasDisposableData()) {
     throw new StandOperatorError(
       'stand home is not a fresh or verified retired PID namespace; refusing to reuse it',
     )
   }
   mkdirSync(layout.home, { mode: 0o700 })
   mkdirSync(layout.run, { recursive: true, mode: 0o700 })
-  writeNamespacePhase({ phase: 'retired' })
+  writeNamespacePhase({ phase: 'retired', port: null })
   return runInDisposableNamespace
+}
+
+function hasDisposableData(): boolean {
+  return [layout.home, layout.osHome, layout.agentsHome, layout.workspace].some(ownPathInfo)
 }
 
 function verifyNamespaceDirectories(): void {
@@ -899,11 +943,17 @@ function verifyNamespaceDirectories(): void {
 const runInDisposableNamespace: typeof run = (command, args, options) => {
   // DSH version, config and install can all touch DSH_HOME. A failed attached invocation
   // leaves evidence rather than assuming that a child was never started.
-  if (readNamespacePhase()?.phase !== 'retired') throw refusal()
-  writeNamespacePhase({ phase: 'preparing' })
-  const output = run(bubblewrap, namespaceArgs(command, args, options.cwd, 'attached'), options)
-  if (readNamespacePhase()?.phase !== 'preparing') throw refusal()
-  writeNamespacePhase({ phase: 'retired' })
+  const previous = readNamespacePhase()
+  if (previous?.phase !== 'retired') throw refusal()
+  writeNamespacePhase({ phase: 'preparing', port: previous.port })
+  const output = run(
+    namespaceExecutable,
+    namespaceArgs(command, args, options.cwd, 'attached'),
+    options,
+  )
+  const prepared = readNamespacePhase()
+  if (prepared?.phase !== 'preparing' || prepared.port !== previous.port) throw refusal()
+  writeNamespacePhase(previous)
   return output
 }
 
@@ -1129,13 +1179,12 @@ function confirmLauncher(launcher: Launcher, current: Launcher | undefined): voi
  * @param run Run identity required by the launcher's private stop endpoint.
  * @param launcher Exact detached launcher selected from the private state.
  * @param effects Local observations and the bound request.
- * @returns Whether the home was verified after the acknowledged launcher stop.
  */
 async function terminateDisposable(
   run: string,
   launcher: Launcher,
   effects: StopEffects,
-): Promise<boolean> {
+): Promise<void> {
   const { pid, group, session } = launcher
   const members = effects.sessionMembers(session)
   if (members.some((member) => member.group !== group)) throw refusal()
@@ -1145,16 +1194,12 @@ async function terminateDisposable(
   // The exact launcher stops only its own group. Unknown home users outside it get no request.
   confirmLauncher(launcher, effects.inspect(pid))
   if (!(await effects.requestStop(run))) throw refusal()
-  let homeVerified = false
   const remaining = () => {
     // Scan the home last so a session member cannot leave an unobserved, detached child between scans.
     const sessionPids = effects.sessionMembers(session).map((member) => member.pid)
-    const observed = effects.homeProcesses()
-    homeVerified = !observed.unreadable
-    return [...sessionPids, ...observed.pids]
+    return [...sessionPids, ...effects.homeProcesses().pids]
   }
   if (!(await effects.waitGone(remaining, 20))) throw refusal()
-  return homeVerified
 }
 
 async function stopLastingRecorded(state: State): Promise<void> {
@@ -1225,6 +1270,12 @@ function verifyStopPort(port: number): void {
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw refusal()
 }
 
+function readStopPort(value: unknown): number {
+  if (typeof value !== 'number') throw refusal()
+  verifyStopPort(value)
+  return value
+}
+
 function matchesLaunchArguments(args: string[], state: State): boolean {
   const prefix = [...sampleRunArguments(state.sampleRun), '--']
   if (!prefix.every((arg, index) => args[index] === arg)) return false
@@ -1245,6 +1296,57 @@ function selectLauncher(state: State, scope: StopScope, target: Launcher | undef
   return target
 }
 
+function sameStopState(current: StopRecord | undefined, expected: StopRecord): boolean {
+  return (
+    current?.pid === expected.pid &&
+    current.port === expected.port &&
+    current.stopRun === expected.stopRun &&
+    current.sampleRun === expected.sampleRun &&
+    current.namespaceBirth === expected.namespaceBirth &&
+    current.log === expected.log
+  )
+}
+
+function requireNamespaceBinding(
+  state: StopRecord,
+  target: Launcher,
+  phase: NamespacePhase | undefined,
+): void {
+  if (phase?.phase !== 'launching' || phase.run !== state.stopRun || phase.port !== state.port)
+    throw refusal()
+  if (!target.namespaceInit || target.birth !== state.namespaceBirth) throw refusal()
+}
+
+/**
+ * Revalidate the live, positively identified launch against both private records.
+ * @param expected Record published by this start command.
+ * @param init Original namespace init facts, including the exact arguments and birth.
+ * @param effects Observations of the private files and live process.
+ * @param effects.read Current stop record contents.
+ * @param effects.phase Current namespace phase for this exact home.
+ * @param effects.inspect Current launcher process facts.
+ */
+export function verifyPublishedNamespace(
+  expected: StopRecord,
+  init: Launcher,
+  effects: {
+    read(): unknown
+    phase(): NamespacePhase | undefined
+    inspect(pid: number): Launcher | undefined
+  },
+): void {
+  try {
+    const current = readStopRecord(() => effects.read())
+    if (!sameStopState(current, expected)) throw refusal()
+    requireNamespaceBinding(expected, init, effects.phase())
+    confirmLauncher(init, effects.inspect(expected.pid))
+  } catch {
+    throw new StandOperatorError(
+      'disposable launch ownership could not be verified; state preserved',
+    )
+  }
+}
+
 async function terminateNamespace(run: string, init: Launcher, effects: StopEffects) {
   const namespace = effects.namespace
   if (!namespace) throw refusal()
@@ -1258,11 +1360,11 @@ async function terminateNamespace(run: string, init: Launcher, effects: StopEffe
 async function stopSelected(state: StopRecord, target: Launcher, effects: StopEffects) {
   const record = effects.namespace?.record
   if (state.namespaceBirth === undefined && record === undefined) {
-    return terminateDisposable(state.stopRun, target, effects)
+    await terminateDisposable(state.stopRun, target, effects)
+    // A snapshot cannot prove retirement of legacy descendants outside the launcher scope.
+    return false
   }
-  if (record?.phase !== 'launching' || record.run !== state.stopRun || record.port !== state.port)
-    throw refusal()
-  if (!target.namespaceInit || target.birth !== state.namespaceBirth) throw refusal()
+  requireNamespaceBinding(state, target, record)
   await terminateNamespace(state.stopRun, target, effects)
   return true
 }
@@ -1282,7 +1384,7 @@ export async function stopRecordedStand(
     const record = effects.namespace?.record
     if (record !== undefined && record.phase !== 'retired') throw refusal()
     if (effects.hasLaunchUrl()) throw refusal()
-    await requirePortFree(scope.defaultPort, effects.portFree)
+    await requirePortFree(record?.port ?? scope.defaultPort, effects.portFree)
     return
   }
   const target = selectLauncher(state, scope, effects.inspect(state.pid))
@@ -1292,16 +1394,20 @@ export async function stopRecordedStand(
     throw new StandOperatorError(
       'stand launcher stopped; home ownership could not be verified; state preserved',
     )
+  clearRecordedStand(state, effects)
+  effects.reportStopped()
+}
+
+function clearRecordedStand(state: StopRecord, effects: StopEffects): void {
   try {
     effects.cleanup.verify(state)
     effects.cleanup.removeSample(state.sampleRun)
     effects.cleanup.removeLaunchUrl()
-    if (state.namespaceBirth !== undefined) effects.namespace?.retire()
+    effects.namespace?.retire(state.port)
     effects.cleanup.removeState()
   } catch {
     throw refusal()
   }
-  effects.reportStopped()
 }
 
 async function requirePortFree(port: number, probe = portFree): Promise<void> {
@@ -1358,24 +1464,18 @@ async function stop(): Promise<void> {
       namespace: {
         record,
         process: linuxProcess,
-        retire() {
+        retire(port) {
           const current = readNamespacePhase()
           if (current?.phase !== 'launching' || record?.phase !== 'launching') throw refusal()
-          if (current.run !== record.run || current.port !== record.port) throw refusal()
-          writeNamespacePhase({ phase: 'retired' })
+          if (current.run !== record.run || current.port !== port || record.port !== port)
+            throw refusal()
+          writeNamespacePhase({ phase: 'retired', port })
         },
       },
       cleanup: {
         verify(state) {
           const latest = readStopRecord(readDisposableStopState)
-          if (
-            latest?.stopRun !== state.stopRun ||
-            latest?.pid !== state.pid ||
-            latest.port !== state.port
-          )
-            throw refusal()
-          if (latest.sampleRun !== state.sampleRun) throw refusal()
-          if (latest.namespaceBirth !== state.namespaceBirth) throw refusal()
+          if (!sameStopState(latest, state)) throw refusal()
           // The lifecycle slot excludes other CLI writers; child close ended launcher publication.
           hasPrivateStopFile(launchUrlPath)
         },
@@ -1465,11 +1565,14 @@ async function disposableLifecycle(operation: () => Promise<void>): Promise<void
  * file to distinguish a generated signing secret from a saved provider key; require consent.
  * @param discardCredentials - Explicit permission to discard an existing credentials file.
  */
-function reset(discardCredentials: boolean): void {
+async function reset(discardCredentials: boolean): Promise<void> {
   if (!instance.resettable)
     throw new StandOperatorError("the lasting stand holds the owner's data; it is never reset")
   if (running()) throw new StandOperatorError('stop the stand first')
-  if (process.platform === 'linux') verifyDisposableReset()
+  if (process.platform === 'linux') {
+    requireRetiredDisposableRun()
+    await verifyDisposableReset(readNamespacePhase())
+  }
   const credentialsPath = join(layout.home, '.credentials.yaml')
   if (existsSync(credentialsPath) && !discardCredentials) {
     throw new StandOperatorError(
@@ -1485,19 +1588,30 @@ function reset(discardCredentials: boolean): void {
   console.log('stand reset; logs and evidence kept')
 }
 
-function verifyDisposableReset(): void {
-  requireRetiredDisposableRun()
-  const known = readNamespacePhase()
+/**
+ * Admit reset only from absent data or positive retirement under the lifecycle slot.
+ * @param known Validated private namespace phase for the exact home, if present.
+ * @param effects Observations performed before deletion or credential handling.
+ * @param effects.verifyDirectories Require canonical owned data directories.
+ * @param effects.hasData Whether any of the four disposable data directories exists.
+ * @param effects.probe Whether the exact previously reserved port is still free.
+ */
+export async function verifyDisposableReset(
+  known: NamespacePhase | undefined,
+  effects = {
+    verifyDirectories: verifyNamespaceDirectories,
+    hasData: hasDisposableData,
+    probe: portFree,
+  },
+): Promise<void> {
   if (known?.phase === 'retired') {
-    verifyNamespaceDirectories()
+    effects.verifyDirectories()
+    if (known.port !== null) await requirePortFree(known.port, effects.probe)
     return
   }
   if (known)
     throw new StandOperatorError('stand run state is still present; refusing to reuse this home')
-  if (!ownPathInfo(layout.home)) return
-  const home = observeDisposableHome(layout.home, process.getuid?.())
-  if (home.pids.length > 0) throw new StandOperatorError('stop the stand first')
-  if (home.unreadable)
+  if (effects.hasData())
     throw new StandOperatorError('stand home ownership could not be verified; refusing to reset')
 }
 
@@ -1597,10 +1711,7 @@ if (isMain) {
     } else if (command === 'update') await update(port, flag)
     else if (command === 'stop') await disposableLifecycle(stop)
     else if (command === 'reset')
-      await disposableLifecycle(() => {
-        reset(flag === '--discard-credentials')
-        return Promise.resolve()
-      })
+      await disposableLifecycle(() => reset(flag === '--discard-credentials'))
     else if (command === 'status') status()
     else if (
       command === sampleRequest.change ||

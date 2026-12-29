@@ -22,7 +22,7 @@ import { sampleCourseArguments } from '../../scripts/stand/sample-course.ts'
 import { changeSampleCourse } from '../../scripts/stand/sample-course-command.ts'
 
 const { childResult, missingFixturePath } = vi.hoisted(() => ({
-  childResult: vi.fn<() => SpawnSyncReturns<string>>(),
+  childResult: vi.fn<(command: string, args: string[]) => SpawnSyncReturns<string>>(),
   missingFixturePath: (): never => {
     throw Object.assign(new Error('missing fixture path'), { code: 'ENOENT' })
   },
@@ -141,6 +141,41 @@ test(
   },
 )
 
+test.skipIf(process.platform !== 'linux').each([
+  { executable: '/usr/bin/setpriv', uid: 1201, mode: 0o100755 },
+  { executable: '/usr/bin/setpriv', uid: 0, mode: 0o104755 },
+  { executable: '/usr/bin/bwrap', uid: 1201, mode: 0o100755 },
+  { executable: '/usr/bin/bwrap', uid: 0, mode: 0o100775 },
+])(
+  'disposable start refuses an untrusted executable at $executable before dispatch',
+  async (entry) => {
+    const { statSync } = await vi.importActual<typeof import('node:fs')>('node:fs')
+    const info = statSync(fileURLToPath(import.meta.url))
+    const trusted = Object.assign(info, { uid: 0, mode: 0o100755 })
+    const untrusted = Object.assign(statSync(fileURLToPath(import.meta.url)), {
+      uid: entry.uid,
+      mode: entry.mode,
+    })
+    using uid = vi.spyOn(process, 'getuid').mockReturnValue(1201)
+    const stat = vi.mocked(lstatSync)
+    stat.mockImplementation((path) => {
+      if (path === entry.executable) return untrusted
+      if (path === '/usr/bin/bwrap' || path === '/usr/bin/setpriv') return trusted
+      return missingFixturePath()
+    })
+    childResult.mockClear()
+    try {
+      await assert.rejects(start(43182, true), {
+        message: 'the Linux disposable stand needs unprivileged Bubblewrap PID isolation',
+      })
+      assert.equal(uid.mock.calls.length, 1)
+      assert.deepEqual(childResult.mock.calls, [])
+    } finally {
+      stat.mockReset()
+    }
+  },
+)
+
 test(
   'disposable start checks the reserved port before model setup or install',
   {
@@ -154,9 +189,10 @@ test(
     })
     using uid = vi.spyOn(process, 'getuid').mockReturnValue(1201)
     const stat = vi.mocked(lstatSync)
-    stat.mockImplementation((path) =>
-      path === '/usr/bin/bwrap' ? executable : missingFixturePath(),
-    )
+    stat.mockImplementation((path) => {
+      if (path === '/usr/bin/bwrap' || path === '/usr/bin/setpriv') return executable
+      return missingFixturePath()
+    })
     childResult.mockClear().mockReturnValueOnce({
       ...failedChild,
       status: 0,
@@ -178,6 +214,19 @@ test(
       assert.equal(call[1], '127.0.0.1')
       assert.equal(uid.mock.calls.length, 1)
       assert.equal(childResult.mock.calls.length, 1, 'only the namespace capability probe can run')
+      const probe = childResult.mock.calls[0]
+      assert.ok(probe)
+      assert.equal(probe[0], '/usr/bin/setpriv')
+      assert.deepEqual(probe[1].slice(0, 8), [
+        '--no-new-privs',
+        '--',
+        '/usr/bin/bwrap',
+        '--unshare-pid',
+        '--as-pid-1',
+        '--new-session',
+        '--cap-drop',
+        'ALL',
+      ])
       assert.deepEqual(read.mock.calls, [])
     } finally {
       stat.mockReset()

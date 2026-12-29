@@ -4,7 +4,8 @@ import { Readable } from 'node:stream'
 
 import { StandOperatorError } from './operator-error.ts'
 
-export const bubblewrap = '/usr/bin/bwrap'
+export const namespaceExecutable = '/usr/bin/setpriv'
+const bubblewrap = '/usr/bin/bwrap'
 const infoFd = 3
 const infoLimit = 4096
 const setupTimeout = 5000
@@ -15,7 +16,7 @@ const setupTimeout = 5000
  * @param args Its unmodified arguments.
  * @param cwd Its canonical working directory.
  * @param mode Attachment and info-channel policy for this invocation.
- * @returns Arguments for the system Bubblewrap executable.
+ * @returns Arguments for the fixed unprivileged namespace executable chain.
  */
 export function namespaceArgs(
   command: string,
@@ -24,9 +25,14 @@ export function namespaceArgs(
   mode: 'probe' | 'attached' | 'detached',
 ): string[] {
   return [
+    '--no-new-privs',
+    '--',
+    bubblewrap,
     '--unshare-pid',
     '--as-pid-1',
     '--new-session',
+    '--cap-drop',
+    'ALL',
     '--dev-bind',
     '/',
     '/',
@@ -58,17 +64,27 @@ function namespaceChildPid(info: unknown): number {
   return pid
 }
 
+function requireTrustedExecutable(path: string): void {
+  const executable = lstatSync(path)
+  if (executable.uid !== 0 || !executable.isFile())
+    throw new Error('Unexpected namespace executable owner')
+  if ((executable.mode & 0o6022) !== 0) throw new Error('Unsafe namespace executable mode')
+}
+
 /** Prove the installed unprivileged primitive before a child can receive a stand home. */
 export function requireNamespace(): void {
   try {
     const uid = process.getuid?.()
-    const executable = lstatSync(bubblewrap)
-    if (uid === undefined || uid === 0 || executable.uid !== 0 || !executable.isFile())
-      throw new Error('Unexpected namespace executable owner')
-    if ((executable.mode & 0o6022) !== 0) throw new Error('Unsafe namespace executable mode')
-    const check = `if (process.pid !== 1 || process.getuid() !== ${String(uid)}) process.exitCode = 1`
+    if (uid === undefined || uid === 0) throw new Error('Unexpected namespace caller')
+    requireTrustedExecutable(namespaceExecutable)
+    requireTrustedExecutable(bubblewrap)
+    const check = [
+      "const status = require('node:fs').readFileSync('/proc/self/status', 'utf8')",
+      `if (process.pid !== 1 || process.getuid() !== ${String(uid)}) process.exitCode = 1`,
+      'if (!/^NoNewPrivs:\\t1$/m.test(status) || !/^CapEff:\\t0+$/m.test(status)) process.exitCode = 1',
+    ].join('\n')
     const probe = spawnSync(
-      bubblewrap,
+      namespaceExecutable,
       namespaceArgs(process.execPath, ['-e', check], process.cwd(), 'probe'),
       {
         env: {},
