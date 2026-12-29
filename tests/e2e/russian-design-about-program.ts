@@ -511,6 +511,204 @@ async function openNativeState(ctx: DesignContext, open: Locator, operation: Fam
 }
 
 /**
+ * @param button - One of the course view's labelled return controls.
+ * @returns The return button's actual input state and paint.
+ */
+function returnState(button: Locator) {
+  return button.evaluate((node) => {
+    const css = getComputedStyle(node)
+    return {
+      hover: node.matches(':hover'),
+      pressed: node.matches(':active'),
+      keyboard: node.matches(':focus-visible'),
+      outline: css.outlineStyle !== 'none' && parseFloat(css.outlineWidth) > 0,
+      fill: css.backgroundColor,
+    }
+  })
+}
+
+/**
+ * Use a real Tab path, then hover and click the same control without changing its location.
+ * @param ctx - The owned wide pane and private browser evidence directory.
+ * @param button - The return button directly before the active control or heading.
+ * @param label - Stable evidence label for this return route.
+ */
+async function observeReturn(ctx: DesignContext, button: Locator, label: string) {
+  const { page, info } = ctx
+  // From the action or heading directly after Return, go backwards in the real tab order.
+  await page.keyboard.press('Shift+Tab')
+  await expect(button).toBeFocused(timeout)
+  const focus = await returnState(button)
+  const box = await button.boundingBox()
+  await ctx.panel.screenshot({ path: info.outputPath(`${label}-focus.png`), scale: 'css' })
+  // The pointer sequence must not inherit focus from the previous keyboard sequence.
+  await button.evaluate((node) => {
+    node.blur()
+  })
+  await button.hover(timeout)
+  const hover = await returnState(button)
+  await ctx.panel.screenshot({ path: info.outputPath(`${label}-hover.png`), scale: 'css' })
+  await page.mouse.down()
+  try {
+    const pressed = await returnState(button)
+    await info.attach(label, {
+      body: JSON.stringify({ focus, hover, pressed, box }),
+      contentType: 'application/json',
+    })
+    expect(await button.boundingBox()).toEqual(box)
+    expect(focus).toMatchObject({ keyboard: true, outline: true, hover: false })
+    expect(hover.hover).toBe(true)
+    expect(hover.fill).not.toBe(focus.fill)
+    expect(pressed).toMatchObject({ pressed: true, keyboard: false, outline: false })
+    expect(pressed.fill).not.toBe(hover.fill)
+  } finally {
+    await page.mouse.up()
+  }
+}
+
+/**
+ * @param ctx - The live comparison on the same wide pane.
+ * @param label - The exact stable transition stage observed.
+ * @returns The pane-relative common edges and the actual course rail's horizontal bounds.
+ */
+async function railFrame(ctx: DesignContext, label: string) {
+  const { panel, info } = ctx
+  const frame = await transitionFrame(panel, info, label, false)
+  const rail = panel.locator('.dsh-learn-about-rail:visible, .dsh-learn-program-summary:visible')
+  const box = await rail.boundingBox()
+  const pane = await panel.boundingBox()
+  if (!box || !pane || !frame.header || !frame.content) throw new Error('Missing course rail frame')
+  const edges = { railStart: box.x - pane.x, railWidth: box.width, mainStart: frame.content.x }
+  await info.attach(`${label}-edges`, {
+    body: JSON.stringify(edges),
+    contentType: 'application/json',
+  })
+  return { edges, header: frame.header, content: frame.content, scroll: frame.scroll }
+}
+
+async function sizeWideRailPane(ctx: DesignContext) {
+  await ctx.page.setViewportSize({ width: 2300, height: 900 })
+  const splitter = ctx.page.locator('div[data-side="rightbar"]:visible')
+  expect(Math.round(await resizePane(ctx.panel, splitter, 1440))).toBe(1440)
+  await ctx.page.mouse.move(0, 0)
+}
+
+/**
+ * Preserve About's actual return and keyboard context while its rail reflows.
+ * @param ctx - The confirmed About page reset to the original wide pane.
+ * @param opener - The exact Python course button in the original library view.
+ * @param origin - The measured library before the About transition.
+ */
+async function observeAboutBack(
+  ctx: DesignContext,
+  opener: Locator,
+  origin: Awaited<ReturnType<typeof transitionFrame>>,
+) {
+  const { page, panel, info } = ctx
+  const about = panel.getByRole('region', { name: aboutName })
+  const action = about.getByRole('button', { name: programAction })
+  const icon = about.locator('.dsh-learn-about-identity .dsh-learn-course-icon')
+  await expect(icon).toBeVisible(timeout)
+  await action.focus(timeout)
+  await page.setViewportSize({ width: 1100, height: 900 })
+  try {
+    await expect(action).toBeFocused(timeout)
+    await expect(icon).toBeHidden(timeout)
+    await expect(about.getByRole('heading', { name: pythonTitle, exact: true })).toBeVisible(
+      timeout,
+    )
+    const narrow = await transitionFrame(panel, info, 'about-rail-narrow', false)
+    expect(narrow.header?.y).toBeLessThan(narrow.rail?.y ?? 0)
+  } finally {
+    await page.setViewportSize({ width: 2300, height: 900 })
+  }
+  await expect(action).toBeFocused(timeout)
+  await expect(icon).toBeVisible(timeout)
+  await page.mouse.move(0, 0)
+  await observeReturn(ctx, about.getByRole('button', { name: aboutBack }), 'about-return-input')
+  await expect(opener).toBeFocused(timeout)
+  expect(await opener.evaluate((node) => node.matches(':focus-visible'))).toBe(false)
+  const returned = await transitionFrame(panel, info, 'about-rail-returned', false)
+  expect(returned).toMatchObject({
+    width: origin.width,
+    header: origin.header,
+    content: origin.content,
+    rail: origin.rail,
+    scroll: origin.scroll,
+  })
+}
+
+/**
+ * Use the existing held Program response; no second fault or fetch is needed to compare rails.
+ * @param ctx - The same wide pane after the existing scoped observer released the native response.
+ * @param about - The wide About frame before the read starts.
+ * @param pending - The wide Program frame while the read was held.
+ */
+async function observeProgramReturn(
+  ctx: DesignContext,
+  about: Awaited<ReturnType<typeof railFrame>>,
+  pending: Awaited<ReturnType<typeof railFrame>>,
+) {
+  const program = await verifyProgramSummary(ctx.panel)
+  await expect(program.locator('.dsh-learn-program-modules')).toBeVisible(timeout)
+  const ready = await railFrame(ctx, 'program-rail-ready')
+  expect(pending.edges).toEqual(about.edges)
+  expect(ready).toEqual(pending)
+  await program.getByRole('heading', { level: 2 }).focus(timeout)
+  await observeReturn(ctx, program.getByRole('button', { name: learning }), 'program-return-input')
+  const heading = ctx.panel.getByRole('heading', { name: learning })
+  await expect(heading).toBeFocused(timeout)
+  expect(await heading.evaluate((node) => node.matches(':focus-visible'))).toBe(false)
+  await transitionFrame(ctx.panel, ctx.info, 'program-rail-returned', false)
+}
+
+/**
+ * Collect rail geometry only alongside the two explicitly requested wide captures. The Program
+ * measurement brackets the capture's existing held read instead of replaying the state.
+ * @param ctx - Scoped About and Program capture controls.
+ * @param family - The state being captured.
+ * @param cells - Selected boards for this family.
+ * @param course - The existing opener for this exact course.
+ * @returns Observations at the existing route and read boundaries.
+ */
+function railJourney(
+  ctx: DesignContext,
+  family: Family,
+  cells: readonly DesignCell[],
+  course: Locator,
+) {
+  const wide = ctx.fullHeight && cells.some(({ width }) => width === 1440)
+  const inspectBack = wide && family.state === 'about-ready'
+  const inspectProgram = wide && family.state === 'syllabus-pending'
+  let origin: Awaited<ReturnType<typeof transitionFrame>> | undefined
+  let about: Awaited<ReturnType<typeof railFrame>> | undefined
+  let pending: Awaited<ReturnType<typeof railFrame>> | undefined
+  return {
+    async beforeOpen() {
+      if (inspectBack || inspectProgram) await sizeWideRailPane(ctx)
+      if (!inspectBack) return
+      await course.scrollIntoViewIfNeeded(timeout)
+      origin = await transitionFrame(ctx.panel, ctx.info, 'about-rail-origin', false)
+    },
+    async inAbout() {
+      if (inspectProgram) about = await railFrame(ctx, 'about-rail-before-program')
+    },
+    async afterCapture() {
+      if (!inspectProgram) return
+      await sizeWideRailPane(ctx)
+      pending = await railFrame(ctx, 'program-rail-pending')
+    },
+    async settled() {
+      if (origin) {
+        await sizeWideRailPane(ctx)
+        await observeAboutBack(ctx, course, origin)
+      }
+      if (about && pending) await observeProgramReturn(ctx, about, pending)
+    },
+  }
+}
+
+/**
  * Measure the actual native scrollbar in the existing overflowing Program pane; a launch option
  * alone is not evidence that the browser allocated layout width for the scrollbar.
  * @param ctx - The visible native Program after all requested state frames.
@@ -640,11 +838,14 @@ async function captureFamily(ctx: DesignContext, family: Family, cells: readonly
   const { page, panel } = ctx
   let read: Awaited<ReturnType<typeof armRussianDesignRead>> | undefined
   let aboutNarrowErrorAttempted = false
+  let observed = false
+  const course = panel.getByRole('button', { name: pythonTitle, exact: true })
+  const geometry = railJourney(ctx, family, cells, course)
   let stage = 'Open the first native All Courses page from My Learning'
   try {
     await showLearning(panel)
     await panel.getByRole('button', { name: /^(?:Все курсы|All Courses)$/u }).click(timeout)
-    const course = panel.getByRole('button', { name: pythonTitle, exact: true })
+    await geometry.beforeOpen()
     let open = course
     if (family.operation === 'getProgram') {
       stage = 'Open the genuine Python About page before navigating to the program'
@@ -652,6 +853,7 @@ async function captureFamily(ctx: DesignContext, family: Family, cells: readonly
       const about = panel.getByRole('region', { name: aboutName })
       await expect(about.getByRole('heading', { name: courseTopics })).toBeVisible(timeout)
       open = about.getByRole('button', { name: programAction })
+      await geometry.inAbout()
     }
     stage = `Observe the exact native ${family.operation} address in ${family.mode} mode`
     if (family.mode === 'native') await openNativeState(ctx, open, family.operation)
@@ -663,12 +865,19 @@ async function captureFamily(ctx: DesignContext, family: Family, cells: readonly
     stage = `Verify ${family.state} with the genuine contextual summary`
     await family.verify(panel)
     aboutNarrowErrorAttempted = await captureCells(ctx, family, cells)
+    observed = true
   } catch {
     for (const cell of cells) ctx.block(cell, `${stage}: could not establish the requested state`)
   } finally {
-    read?.release()
-    await read?.close()
+    try {
+      // Geometry failures must fail the phase, not be absorbed as already captured board rows.
+      if (observed) await geometry.afterCapture()
+    } finally {
+      read?.release()
+      await read?.close()
+    }
   }
+  await geometry.settled()
   await observeRequestedFollowup(ctx, family, aboutNarrowErrorAttempted)
 }
 

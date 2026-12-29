@@ -663,9 +663,15 @@ test('keeps the About icon layout on list failure and restores the recovered ope
       await Promise.resolve()
     })
     expect(panel.querySelector('[data-dsh-learn-list="failed"]')).not.toBeNull()
-    expect(about.querySelector('.dsh-learn-course-icon img')?.getAttribute('src')).toBe(
+    const rail = about.querySelector('.dsh-learn-about-rail')
+    if (!(rail instanceof HTMLElement)) throw new Error('Expected the About course rail')
+    expect(rail.querySelector('.dsh-learn-course-icon img')?.getAttribute('src')).toBe(
       '/dsh-learn/files/math/cover',
     )
+    expect(within(rail).getByRole('button', { name: 'Back to Courses' })).toBeDefined()
+    expect(within(rail).getByRole('navigation', { name: 'About the Course' })).toBeDefined()
+    expect(about.querySelector('.dsh-learn-about-header img')).toBeNull()
+    expect(within(about).getByRole('heading', { name: 'Геометрия' })).toBeDefined()
     const iconLayout = [...panel.querySelectorAll('style')].find((style) =>
       style.textContent.includes('.dsh-learn-course-icon {\n  display: grid;'),
     )

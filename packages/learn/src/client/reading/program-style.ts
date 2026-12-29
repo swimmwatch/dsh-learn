@@ -95,7 +95,16 @@ export const programStyles = `
     padding: var(--dsh-learn-frame-inset);
     min-block-size: min(80vh, 52rem);
   }
-  .dsh-learn-program-summary .dsh-learn-program-back { order: 1; justify-self: start; }
+  .dsh-learn-program-summary .dsh-learn-program-back {
+    order: 1;
+    justify-self: start;
+    margin-inline-start: 6px;
+  }
+  .dsh-learn-program-summary > :is(.dsh-learn-program-book, .dsh-learn-program-course-title, .dsh-learn-program-metrics) {
+    margin-inline: 20px;
+  }
+  .dsh-learn-program-book { block-size: 56px; background: var(--dsh-learn-material); }
+  .dsh-learn-program-course-title { font-size: 16px; }
   .dsh-learn-program-main { margin-block-start: 0; }
   .dsh-learn-program-main > h2 { margin-block-end: 0; padding-block-end: 16px; border-block-end: 1px solid var(--dsw-alias-border-l3); }
   .dsh-learn-program-structure[data-unsettled] > .dsh-learn-program-failure { margin-block-start: 9rem; }

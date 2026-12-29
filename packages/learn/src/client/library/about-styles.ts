@@ -16,11 +16,16 @@ export const aboutStyles = `
   height: auto;
   white-space: normal;
 }
-.dsh-learn-about-back { grid-area: back; justify-self: start; }
+.dsh-learn-about-rail { display: contents; }
+.dsh-learn-about-identity { display: none; }
+.dsh-learn-about .dsh-learn-about-back {
+  grid-area: back;
+  justify-self: start;
+  color: var(--dsw-alias-label-secondary);
+}
 .dsh-learn-about-header { grid-area: header; }
 .dsh-learn-about-header p { margin: 16px 0 0; }
-.dsh-learn-about-title { display: flex; align-items: start; gap: 12px; }
-.dsh-learn-about-title h2 { margin: 0; min-inline-size: 0; font-size: 24px; line-height: 1.3; font-weight: 600; }
+.dsh-learn-about-header h2 { margin: 0; min-inline-size: 0; font-size: 24px; line-height: 1.3; font-weight: 600; }
 .dsh-learn-about-nav {
   grid-area: navigation;
   display: grid;
@@ -80,29 +85,38 @@ export const aboutStyles = `
 /* A rail, a comfortable measure of prose, and the summary need room side by side. */
 @container (min-width: 65rem) {
   .dsh-learn-about {
-    position: relative;
-    grid-template-areas: 'back . header header header' 'navigation . body . summary';
+    grid-template-areas: 'rail . header header header' 'rail . body . summary';
     grid-template-columns: var(--dsh-learn-frame-lead-tracks) minmax(0, 1fr)
       var(--dsh-learn-frame-gap) minmax(14rem, 19rem);
     grid-template-rows: auto minmax(min-content, 1fr);
   }
-  .dsh-learn-about::before {
-    content: '';
-    grid-area: 1 / 1 / -1 / 2;
+  .dsh-learn-about-rail {
+    grid-area: rail;
+    display: grid;
+    grid-template-areas: 'identity' 'back' 'navigation';
+    align-content: start;
+    align-self: start;
+    gap: 24px;
+    min-inline-size: 0;
+    min-block-size: min(80vh, 52rem);
+    padding: var(--dsh-learn-frame-inset);
     background: var(--dsh-learn-rail);
   }
-  .dsh-learn-about-back, .dsh-learn-about-nav { z-index: 1; margin-inline: var(--dsh-learn-frame-inset); }
-  .dsh-learn-about-back {
-    align-self: end;
-    /* Leave room for the rail icon when the header has no short description. */
-    margin-block-start: calc(var(--dsh-learn-frame-inset) + var(--dsh-learn-course-icon-height) + 8px);
+  .dsh-learn-about-identity {
+    grid-area: identity;
+    display: grid;
+    gap: 8px;
+    margin-inline: 20px;
+    font-weight: 700;
   }
-  .dsh-learn-about-nav { grid-auto-flow: row; align-self: start; }
-  .dsh-learn-about-title > .dsh-learn-course-icon {
-    position: absolute;
-    inset-block-start: var(--dsh-learn-frame-inset);
-    inset-inline-start: var(--dsh-learn-frame-inset);
+  .dsh-learn-about-identity > .dsh-learn-course-icon {
+    inline-size: 56px;
+    block-size: 56px;
+    background: var(--dsh-learn-material);
+    color: var(--dsw-alias-link);
   }
-  .dsh-learn-about-title h2 { font-size: 32px; }
+  .dsh-learn-about-back { margin-inline-start: 6px; }
+  .dsh-learn-about-nav { grid-auto-flow: row; gap: 8px; }
+  .dsh-learn-about-header h2 { font-size: 32px; }
 }
 `
