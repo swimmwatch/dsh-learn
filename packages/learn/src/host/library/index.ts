@@ -14,6 +14,7 @@ export {
   type ReadCourseSnapshot,
 } from './service.ts'
 export { type AgentCourseListRead, listAgentCourses } from './service/list-agent-courses.ts'
+export { projectDiagnosticView, readDiagnosticHistory } from './service/read-diagnostic-history.ts'
 export { bindAuthoredCourseDrafts } from './storage/authored-course-draft.ts'
 export {
   compositionPointer,
@@ -40,6 +41,7 @@ export {
   parseCourseRecord,
 } from './storage/course-record.ts'
 export { readCurrentCourseProgram } from './storage/current-course-program.ts'
+export { bindDiagnosticHistorySnapshot } from './storage/diagnostic-history-snapshot.ts'
 export { bindDiagnosticRecords } from './storage/diagnostic-record.ts'
 export { requestBoundary } from './tools/course-requests.ts'
 export {

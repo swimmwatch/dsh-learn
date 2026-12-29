@@ -8,8 +8,11 @@ import { readPlanVersion } from '../../../packages/learn/src/host/authoring/inde
 import { inspectPublicationInventory } from '../../../packages/learn/src/host/authoring/storage/publication-inventory.ts'
 import {
   bindCourseSnapshots,
+  bindDiagnosticHistorySnapshot,
   createLibraryService,
   projectCourseListItem,
+  projectDiagnosticView,
+  readDiagnosticHistory,
 } from '../../../packages/learn/src/host/library/index.ts'
 import { parseDiagnosticRecord } from '../../../packages/learn/src/host/library/storage/diagnostic-record.ts'
 import { readModuleComposition } from '../../../packages/learn/src/host/reading/index.ts'
@@ -92,8 +95,9 @@ const finishedWithAnswer = (text: string) => ({
  */
 function substitute(diagnostics: Iterable<[string, unknown]> = [], courseIds = [courseId]) {
   const rows = new Map(diagnostics)
+  const courses = new Map(courseIds.map((id) => [id, row({ ...course, courseId: id }, id)]))
   const tables = new Map<string, Map<string, unknown>>([
-    ['courses', new Map(courseIds.map((id) => [id, row({ ...course, courseId: id }, id)]))],
+    ['courses', courses],
     [
       'plan_versions',
       new Map(courseIds.map((id) => [`${id}/1`, row({ ...planData, courseId: id }, id)])),
@@ -120,7 +124,7 @@ function substitute(diagnostics: Iterable<[string, unknown]> = [], courseIds = [
       }
     },
   }
-  return { store, accesses, rows }
+  return { store, accesses, rows, courses }
 }
 
 // A failure changes library/storage/course-list.ts (snapshot) or library/model.ts (item).
@@ -198,6 +202,289 @@ test('reads finished required diagnosis with a do-not-know answer through the na
     } finally {
       await store.close()
     }
+  })
+})
+
+// Failure changes library/{storage/diagnostic-history-snapshot,service/read-diagnostic-history}.ts.
+test('reads diagnostic history from the native store in resume order', async ({
+  onTestFinished,
+}) => {
+  const home = await mkdtemp(join(tmpdir(), 'dsh-learn-diagnostic-history-'))
+  onTestFinished(() => rm(home, { recursive: true, force: true }))
+  await withNativeStore(join(home, 'courses.sqlite'), async (facility) => {
+    const store = await facility.open(nativeDomain)
+    const startedAt = '2026-02-02T00:00:00.000Z'
+    const open = {
+      ...finished,
+      diagnosticId: otherId,
+      state: 'in-progress',
+      startedAt,
+      finishedAt: null,
+      premises: [{ ...premise, outcome: null }],
+      questions: [
+        {
+          ...question,
+          answer: { ...question.answer, text: '  Я не знаю.  ', answeredAt: startedAt },
+        },
+        { ...question, questionId: 'third', text: '  Следующий?  ', answer: null },
+        { ...question, questionId: 'second', text: 'И ещё?', answer: null },
+      ],
+    }
+    try {
+      await store.table('courses').put(courseId, row(course))
+      await store.table('diagnostics').put(diagnosticId, row(finished))
+      await store.table('diagnostics').put(otherId, row(open))
+      const snapshot = bindDiagnosticHistorySnapshot(
+        store,
+        () => {},
+        () => undefined,
+      )
+      const result = readDiagnosticHistory(snapshot, courseId)
+      expect(result).toMatchObject({
+        kind: 'history',
+        history: {
+          diagnostics: [
+            {
+              diagnosticId: '51673b19-052a-4b6a-9c25-000000000002',
+              kind: 'required',
+              state: 'in-progress',
+              unansweredQuestionIds: ['third', 'second'],
+              blocksPlan: true,
+              questions: [
+                { questionId: 'first', answer: { text: '  Я не знаю.  ' } },
+                { questionId: 'third', text: '  Следующий?  ' },
+                { questionId: 'second', text: 'И ещё?' },
+              ],
+            },
+            {
+              diagnosticId: '51673b19-052a-4b6a-9c25-000000000001',
+              state: 'finished',
+              unansweredQuestionIds: [],
+              blocksPlan: false,
+            },
+          ],
+          pastObservations: [],
+          totalPastObservations: 0,
+        },
+      })
+      if (result.kind !== 'history') throw new Error('Expected diagnostic history')
+      expect(result.history.diagnostics[0]).not.toHaveProperty('courseId')
+    } finally {
+      await store.close()
+    }
+  })
+})
+
+// Failure changes library/service/read-diagnostic-history.ts, also used for acknowledged writes.
+test('projects a finished optional diagnostic without hiding its unanswered question', () => {
+  const diagnostic = parseDiagnosticRecord(diagnosticId, {
+    ...finished,
+    kind: 'optional',
+    questions: [{ ...question, answer: null }],
+  })
+  if (!diagnostic) throw new Error('Expected a valid finished optional diagnostic')
+  expect(projectDiagnosticView(diagnostic)).toMatchObject({
+    kind: 'optional',
+    state: 'finished',
+    unansweredQuestionIds: ['first'],
+    blocksPlan: false,
+  })
+})
+
+// Failure changes library/{storage/diagnostic-history-snapshot,service/read-diagnostic-history}.ts.
+test('caps finished observations from other live courses without changing saved use', () => {
+  const bulk = '51673b19-052a-4b6a-9c25-000000000003'
+  const peer = '51673b19-052a-4b6a-9c25-000000000004'
+  const deleted = '51673b19-052a-4b6a-9c25-000000000005'
+  const foreign = '51673b19-052a-4b6a-9c25-000000000006'
+  const peerDiagnostic = '51673b19-052a-4b6a-9c25-000000000000'
+  const saved = {
+    source:
+      'Circles (51673b19-052a-4b6a-9c25-000000000004) · 51673b19-052a-4b6a-9c25-000000000000/first',
+    description: 'What is an acute angle?\nне знаю',
+    observedAt: '2026-01-02T03:04:05.000Z',
+  }
+  const tied = Array.from({ length: 100 }, (_, index) => ({
+    ...question,
+    questionId: `q${String(index + 1)}`,
+    text: `Question ${String(index + 1)}`,
+  }))
+  const answeredAt = '2026-01-03T03:04:05.000Z'
+  const latest = { ...question, answer: { ...question.answer, answeredAt } }
+  const from = (id: string, owner: string, overrides: object = {}) =>
+    row({ ...finished, diagnosticId: id, courseId: owner, ...overrides }, owner)
+  const { store, courses, accesses } = substitute(
+    [
+      [
+        diagnosticId,
+        from(diagnosticId, bulk, { questions: [...tied, latest], finishedAt: answeredAt }),
+      ],
+      [
+        peerDiagnostic,
+        from(peerDiagnostic, peer, {
+          kind: 'optional',
+          questions: [
+            {
+              ...question,
+              clarifications: [{ text: 'Not the original answer', addedAt: answeredAt }],
+            },
+            { ...question, questionId: 'unanswered', answer: null },
+          ],
+        }),
+      ],
+      [
+        bulk,
+        from(bulk, bulk, {
+          state: 'in-progress',
+          finishedAt: null,
+          premises: [{ ...premise, outcome: null }],
+          questions: [question, { ...question, questionId: 'second', answer: null }],
+        }),
+      ],
+      [deleted, from(deleted, deleted)],
+      [foreign, from(foreign, foreign)],
+      [
+        otherId,
+        from(otherId, courseId, {
+          kind: 'optional',
+          state: 'in-progress',
+          finishedAt: null,
+          usedObservations: [saved],
+        }),
+      ],
+    ],
+    [courseId, bulk, peer, deleted],
+  )
+  courses.set(peer, row({ ...course, courseId: peer, title: 'Circles' }, peer))
+  courses.set(
+    deleted,
+    row(
+      {
+        ...course,
+        courseId: deleted,
+        state: 'deleting',
+        deletion: { confirmedAt: createdAt, sessionIds: [], lastFailure: null },
+      },
+      deleted,
+    ),
+  )
+  const snapshot = bindDiagnosticHistorySnapshot(
+    store,
+    () => {},
+    () => undefined,
+  )
+  const result = readDiagnosticHistory(snapshot, courseId)
+  if (result.kind !== 'history') throw new Error('Expected diagnostic history')
+  const { pastObservations } = result.history
+  expect(result.history.totalPastObservations).toBe(102)
+  expect(pastObservations).toHaveLength(100)
+  expect(pastObservations.map(({ description }) => description)).toStrictEqual([
+    'What is an acute angle?\nне знаю',
+    'What is an acute angle?\nне знаю',
+    ...Array.from({ length: 98 }, (_, index) => `Question ${String(index + 1)}\nне знаю`),
+  ])
+  expect(pastObservations[0]).toStrictEqual({
+    source:
+      'Installed geometry (51673b19-052a-4b6a-9c25-000000000003) · 51673b19-052a-4b6a-9c25-000000000001/first',
+    description: 'What is an acute angle?\nне знаю',
+    observedAt: '2026-01-03T03:04:05.000Z',
+  })
+  expect(pastObservations[1]).toStrictEqual(saved)
+  expect(accesses).toStrictEqual(['courses', 'diagnostics'])
+
+  courses.delete(peer)
+  expect(readDiagnosticHistory(snapshot, courseId)).toMatchObject({
+    kind: 'history',
+    history: {
+      totalPastObservations: 101,
+      diagnostics: [{ kind: 'optional', blocksPlan: false, usedObservations: [saved] }],
+    },
+  })
+})
+
+// Failures change the classification and authority rules in library/storage/diagnostic-history-snapshot.ts.
+test('distinguishes known absence, deletion and unreadable diagnostics', () => {
+  const { store, courses, rows } = substitute([], [courseId, otherId])
+  const draft = {
+    ...course,
+    state: 'draft',
+    currentPlanVersion: null,
+    preferences: null,
+    rules: null,
+  }
+  courses.set(courseId, row(draft))
+  const pending = new Set<string>()
+  const snapshot = bindDiagnosticHistorySnapshot(
+    store,
+    () => {},
+    (id) => (pending.has(id) ? { lastFailure: 'file-cleanup' } : undefined),
+  )
+  expect(readDiagnosticHistory(snapshot, courseId)).toStrictEqual({
+    kind: 'history',
+    history: { diagnostics: [], pastObservations: [], totalPastObservations: 0 },
+  })
+  rows.set(diagnosticId, row('opaque replacement', courseId, 2))
+  expect(readDiagnosticHistory(snapshot, courseId)).toStrictEqual({
+    kind: 'content-unavailable',
+    entity: 'diagnostic',
+    id: diagnosticId,
+    reason: 'record-newer',
+  })
+  rows.set(diagnosticId, row(null, otherId))
+  expect(readDiagnosticHistory(snapshot, courseId)).toStrictEqual({
+    kind: 'content-unavailable',
+    entity: 'diagnostic',
+    id: diagnosticId,
+    reason: 'record-damaged',
+  })
+  pending.add(otherId)
+  expect(readDiagnosticHistory(snapshot, courseId)).toStrictEqual({
+    kind: 'history',
+    history: { diagnostics: [], pastObservations: [], totalPastObservations: 0 },
+  })
+  pending.add(courseId)
+  expect(readDiagnosticHistory(snapshot, courseId)).toStrictEqual({
+    kind: 'course-deleting',
+    courseId,
+    lastFailure: 'file-cleanup',
+  })
+  pending.clear()
+  courses.set(
+    courseId,
+    row({
+      ...draft,
+      state: 'deleting',
+      deletion: { confirmedAt: createdAt, sessionIds: [], lastFailure: null },
+    }),
+  )
+  expect(readDiagnosticHistory(snapshot, courseId)).toStrictEqual({
+    kind: 'course-deleting',
+    courseId,
+    lastFailure: null,
+  })
+  courses.delete(courseId)
+  expect(readDiagnosticHistory(snapshot, courseId)).toStrictEqual({
+    kind: 'course-not-found',
+    courseId,
+  })
+  expect([...rows]).toStrictEqual([[diagnosticId, { v: 1, owner: otherId, data: null }]])
+})
+
+// Failure changes library/storage/diagnostic-history-snapshot.ts, not storage's error classifier.
+test('classifies a failed snapshot instead of reporting empty observations', () => {
+  const failed = {
+    table() {
+      throw new Error('test-only backend detail')
+    },
+  }
+  const snapshot = bindDiagnosticHistorySnapshot(
+    failed,
+    () => {},
+    () => undefined,
+  )
+  expect(readDiagnosticHistory(snapshot, courseId)).toStrictEqual({
+    kind: 'storage-unavailable',
+    reason: 'read-failed',
   })
 })
 
