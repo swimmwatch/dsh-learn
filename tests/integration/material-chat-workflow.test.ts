@@ -38,6 +38,7 @@ const secret = 'Synthetic integral identity not present in the registry or mater
 const addressed = '00000000-0000-4000-8000-000000000001'
 const pdfText = 'Owned synthetic PDF explains integration and its slope.'
 const SUCCESS = 200
+const FORBIDDEN = 403
 
 function chat(ctx: Context, id: string) {
   const sessionId = id as Agent['session']['id']
@@ -330,6 +331,8 @@ test('reads extensionless checked Office links without trusting a ZIP name or MI
     ['/handout', word],
     ['/slides', deck],
     ['/misleading.docx', unrelated],
+    ['/truncated', Buffer.from('PK\x03\x04truncated fixture')],
+    ['/closed', Buffer.from('<html><head><title>Private fixture title</title></head></html>')],
   ])
   const fixture = vi
     .spyOn(links, 'acquireCheckedMaterialLink')
@@ -346,7 +349,7 @@ test('reads extensionless checked Office links without trusting a ZIP name or MI
                 const bytes = files.get(url.pathname)
                 assert(bytes)
                 return Promise.resolve({
-                  status: SUCCESS,
+                  status: url.pathname === '/closed' ? FORBIDDEN : SUCCESS,
                   location: undefined,
                   mediaType:
                     'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
@@ -368,6 +371,7 @@ test('reads extensionless checked Office links without trusting a ZIP name or MI
       ['/handout', 'full', null, []],
       ['/slides', 'full', 1, []],
       ['/misleading.docx', 'none', null, [{ reason: 'format-unsupported' }]],
+      ['/truncated', 'none', null, [{ reason: 'format-unsupported' }]],
     ] as const) {
       const location = `https://${address}${path}`
       const added = await call(ctx, agent, 'learn_material_write', {
@@ -385,6 +389,29 @@ test('reads extensionless checked Office links without trusting a ZIP name or MI
       })
       expect(rendered(added)).not.toContain(location)
     }
+    const closed = await call(ctx, agent, 'learn_material_write', {
+      kind: 'add',
+      courseId,
+      source: { kind: 'source-course', location: `https://${address}/closed` },
+      addedBy: 'agent',
+      purpose: 'basis',
+    })
+    expect(closed).toMatchObject({
+      value: {
+        answer: {
+          kind: 'source-course',
+          title: 'Исходный курс',
+          completeness: 'none',
+          gaps: [
+            { reason: 'no-access' },
+            { reason: 'no-access' },
+            { reason: 'source-checks-missing' },
+          ],
+          versions: [{ copyState: 'none', volume: null }],
+        },
+      },
+    })
+    expect(rendered(closed)).not.toContain('Private fixture title')
   })
 })
 
@@ -660,6 +687,15 @@ test('reads an owned partial PDF, records only the native choice and updates the
     })
     expect(rendered(text)).toContain(pdfText)
     const decide = { kind: 'gaps', courseId, materialIds: [materialId] }
+    const explicit = (materialVersion: number) => ({
+      kind: 'gaps',
+      courseId,
+      gaps: [{ materialId, materialVersion, resultNumber: 1, gapId: 'gap-1' }],
+    })
+    expect(await call(ctx, agent, 'learn_material_decide', explicit(2))).toMatchObject({
+      isError: true,
+      error: { info: { code: 'dsh-learn/invalid-input' } },
+    })
     expect(await call(ctx, agent, 'learn_material_decide', decide)).toMatchObject({
       isError: true,
       error: { info: { code: 'dsh-learn/confirmation-unavailable' } },
@@ -673,11 +709,12 @@ test('reads an owned partial PDF, records only the native choice and updates the
         expect(question.detail).not.toContain(pdfText)
         const option = { label: 'Продолжить с прочитанным' }
         expect(question.options).toContainEqual(option)
-        return Promise.resolve(
-          ask.mock.calls.length === 1
-            ? { answers: [{ id: question.id, selected: [], custom: 'Сначала обсудим формулы' }] }
-            : { answers: [{ id: question.id, selected: [option.label] }] },
-        )
+        if (ask.mock.calls.length === 1)
+          return Promise.resolve({
+            answers: [{ id: question.id, selected: [], custom: 'Сначала обсудим формулы' }],
+          })
+        if (ask.mock.calls.length === 2) return Promise.resolve({ answers: [] })
+        return Promise.resolve({ answers: [{ id: question.id, selected: [option.label] }] })
       })
     ctx.provide('userQuestions', { ask } satisfies Questions)
     expect(await call(ctx, agent, 'learn_material_decide', decide)).toMatchObject({
@@ -693,8 +730,13 @@ test('reads an owned partial PDF, records only the native choice and updates the
     expect(await readDraft()).toMatchObject({
       value: { answer: { missingForPlan: ['goal', 'explanation-language', 'gap-decision'] } },
     })
-    const applied = await call(ctx, agent, 'learn_material_decide', decide)
-    const confirmed = ask.mock.calls[1]?.[0].questions[0]
+    expect(await call(ctx, agent, 'learn_material_decide', decide)).toMatchObject({
+      value: {
+        answer: { result: 'no-answer', confirmationId: null, approvedParts: [], learnerText: null },
+      },
+    })
+    const applied = await call(ctx, agent, 'learn_material_decide', explicit(1))
+    const confirmed = ask.mock.calls[2]?.[0].questions[0]
     assert(confirmed)
     expect(valueOf(applied).answer).toEqual({
       result: 'applied',
