@@ -161,3 +161,10 @@ No changes to native controls owned by Task 84, score or progress rules, learnin
   100% branches). Next: the authorized scoped product check, not PR or deployment. No installed
   result claimed. The Task is still `claimed`; owned worktrees are retained until the documented
   final cleanup after a verified merge or a confirmed final result without a merge.
+- 2026-12-29 UTC — [Step 6 product/design check](../../dsh-learn-roadmap-85/map.md#product-and-design-check)
+  is incomplete on `27d6cd61b4d55eede1a9418d7c54ac69278190c6`. Independent reviewer opened 25 exact
+  pairs and verified the corrected mid-flight cancellation of the outline fills. A separate live
+  opening contrast finding was corrected in source, but the guarded theme recheck failed before a
+  complete comparison. Mandatory Base smoke and actual same-row library interpolation are not
+  passed. The native launchers stopped and 43188 is free; all owned homes are retained, no reset.
+  Task remains `claimed` with 4/4 implementation tickets; no PR, merge to main or deployment.

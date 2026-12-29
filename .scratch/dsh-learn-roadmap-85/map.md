@@ -135,3 +135,55 @@ in the ticket-planning step.
   and 146 offline tests passed. Exact command, base, head, output and exit are retained in
   `.local/task-runs/dsh-learn-roadmap-85/final-review/aggregate-809881b3/`. No change to gates;
   this run validates changed production code, not a second run on the G2 candidate.
+
+## Product and design check
+
+**Step 6 did not pass.** The 4/4 implementation receipts precede this step; they are not browser
+acceptance. The Task is still `claimed`. No pull request, merge to `main`, deployment, model or
+new Penpot export. Current tested product candidate:
+`27d6cd61b4d55eede1a9418d7c54ac69278190c6`, based on `ef766324556b6718b5d2270994fd380f1a80a8a4`.
+
+| Attempt and owner | Actual result | Evidence (relative to `.local/task-runs/dsh-learn-roadmap-85/` unless noted) |
+| --- | --- | --- |
+| `697193206a5566b47d281744261a9a0a1f0f1761`: existing native Playwright, Russian reading fixture, 25 selected IDs on 43188. PR #186's already merged guard and image-origin work was integrated into the Task only; the focused 43188 literal host/PID selection regression passed 24/24. | Start exited 0, HTTP 401 before sign-in, Learn archive `f412579e12f46002d2e1527c597954fe769c4320609246b0b044c25ba7d82081`, 22/22 installed files. Browser batch exited 1: ready library, pending library, outline/material passed; About/Program failed; separate library-refusal phase skipped. | `step6-69719320/archive.txt`, `run-FFQMM8/`, and `base-light-pairs.tsv` (exact original and candidate IDs, PNG paths, widths and hashes). |
+| Same installed build; diagnostics `ba0a806a09a4f5fc234b30e795d911320deb5942`, CSS-time witness correction `c93c63aab18a4abeacade03eda3c79bc82a826bd`. | First scale and About/Program diagnostic checks exited 1 on equivalent `.2s` and `0.2s`. The test-only unit-normalized recheck passed for wide About (exit 0; input and return geometry, initial/mid-flight Back paint and reduced motion). Wide Program state and 480 Retry had been captured in the diagnostic; the three Program position samples were stable. The normalized outline test exited 1 at mid-flight reduced motion: two running fill transitions were not cancelled. | `step6-69719320/populated-outline-only/`, `followup-ba0a806a/`, and `case-{a-populated-outline,b-about-pending}/`; associated PNGs and receipt JSON under the initial stand's own `.local/stand/evidence/`. |
+| `79a671a18d533585a3c1af9b80b7239b82b90ebd`: fresh no-model stand, explicit `transition-property: none` only on the existing fills under reduced motion. Installed Learn `892ad0c1c139fcb50a38e00dd5909ba5d48a201855c4603177fd3ff14312b508`, 22/22; pinned Claude Style 0.24.0, `e98ec4a9baf98aba7a8682a30cbc477a5b90551c799bf71db82678baa576f16e`, 130/130. | Actual same-node outline correction **passed locally in the failed scenario**: accepted fixture projection 0/0 → 5/50 rendered intermediate extents, then native 0/0 immediately updated the labels. Switching to reduce during the decrease changed positive extents (`0.11147`, `0.11217`) to zero, active transitions 2→0, without changing tracks, current lesson, or geometry. Whole witness still exited 1 later at an expected Base marker with Claude active. Ordinary `stand:browser` also exited 1 at its Base marker before the mandatory smoke/axe assertions. | `step6-79a671a1/{verified-archives.txt,A-populated-outline,C-ordinary-browser-smoke,retained-frames/playwright-dsl85-A/}`; `russian-outline-reduced-motion-samples.json` and separate native/synthetic receipts. |
+| `79a671a1` existing 640 px route audit in Base and Claude Style Light/Dark, scoped to affected regions. | All four route cells completed with zero reported page/console errors or scoped axe exceptions, but audit exited 1. Six contrast assertions failed: horizontal and vertical outline tracks against the opening surface, one Base pair `2.93934:1` (scheme not recorded in failure), Claude Light `2.88834:1`, Claude Dark `2.96474:1`, each below 3:1. The pre-existing static track CSS was unchanged, and the later PNG samples were ≥3:1 in all four cells; the early live failure cannot be classified as an already accepted static theme defect. | `step6-79a671a1/B-transition-appearance/` and `retained-frames/playwright-dsl85-B/`. |
+| `27d6cd61b4d55eede1a9418d7c54ac69278190c6`: replaced only the outline arrival tint with an inset top-edge cue, preserving the original track and surface colors. Fresh no-model stand with pinned skin; Learn archive `e4d545e36848c24344a9e9a090e69b28d44eeb01ef6cc15c60f0a69b86d2b99f`, 22/22, Claude 130/130. | Scoped correction recheck exited 1: only Base Light reached, then the native Claude skin restoration assertion failed; no comparable four-cell result or current high-contrast frame proved the fix. No page/console errors reported. Focused Client tests 28/28, TypeScript (Node and browser), scoped lint, format, `git diff --check` and Conventional Commit verification passed. No full check on this new product candidate. | `step6-27d6cd61/` and `dsl85-step6-outline-contrast`'s own `.local/stand/evidence/playwright-outline-contrast-kih4dz/`. |
+
+### Independent review and remaining checks
+
+Fresh independent `openai-codex/gpt-6.2-sol` / `xhigh` opened all 25 Base Light pairs (50 images)
+and checked the focused receipts. No new critical or major composition defect was established in
+the static pairs. The four first-page library comparisons used the owner-approved revision 2350
+with the pager above the rows, not their older runner hashes; the manifest is unchanged. The one
+real reduced-motion fill cancellation defect is corrected and observed on `79a671a1`. The in-flight
+outline contrast finding remains **major, not verified closed** on `27d6cd61`; no waiver. Simple
+browser executors used `openai-codex/gpt-6-luna` / `low`; the read-only progress researcher used
+`openai-codex/gpt-6.1-terra` / `medium`. The reviewer compared current visual evidence independently
+but did not perform a separate installed interaction pass.
+
+- Confirmed on the addressed path: retained library rows and stable search/header on pending and
+  refusal/Retry, local About Retry and Program Retry, same-target outline-only Retry (one program
+  read, zero step reads), outline toggle/resize/Escape and reduced-motion behavior, and fast initial
+  Program result without inserting a skeleton. Do not equate these with every condition from the
+  existing ticket scenarios; separate narrow outline recovery pairs, installed same-step reread,
+  rapid competing step input and the complete scoped theme/axe result remain incomplete.
+- The native fixture has one confirmed library progress value, 0. This test confirmed the native
+  library's CSS transition binding, not interpolation on one mounted row. The outline rise used
+  the existing acknowledged synthetic fixture projection, with separate literal native zero
+  readback. Need a supported second accepted value on the same row, not SetStyle or a fabricated
+  native success; do not extend the fixture/feed without Dot's scope decision.
+- Separate, previously recorded DSL-84 → DSL-86 defect: Claude Light source dialog download link
+  `4.09:1` against `4.5:1`. The DSL-82/83 vendor/native syntax and launcher audit cases were not
+  repeated and are not new DSL-85 findings. They do not excuse the current outline finding.
+- All three native starts were on the exclusive 43188. Each native guarded stop exited 1 after
+  stopping its launcher: home ownership could not be verified and state was preserved. Status
+  exited 0; independent TCP and UDP checks confirm 43188 free. No reset, force or write to any
+  other stand. The Task and both owned detached candidate homes remain for evidence.
+
+Next: Dot coordinates a verified Base smoke and narrow current contrast/interaction recheck on an
+authorized fresh stand and settles the second accepted library progress witness. No product gate,
+PR or merge on the partial result. To try the visible change on the disposable build only: open
+About from Courses, return, then open a lesson's outline and toggle reduced motion while it is
+changing. This is not a request to install anything on the owner's working DSH.
