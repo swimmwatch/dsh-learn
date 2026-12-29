@@ -146,6 +146,10 @@ export const courseItemStyles = `
 .dsh-learn-course-about-action {
   justify-self: start;
 }
+/* Native Outline lacks the pressed fill that Ghost supplies for the Recent action. */
+.dsh-learn-course-row > .dsh-learn-course-about-action:active:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-active);
+}
 .dsh-learn-course-card .dsh-learn-course-title,
 .dsh-learn-course-list-heading {
   font-size: 18px;
