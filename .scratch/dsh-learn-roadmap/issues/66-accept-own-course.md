@@ -2,7 +2,7 @@
 
 **Stage:** Milestone 3: acceptance by the owner
 
-**Blocked by:** 09, 10, 16, 17, 18, 20, 49
+**Blocked by:** 09, 10, 16, 17, 18, 20, 49, 94
 
 **Issue:** #102
 
@@ -63,6 +63,8 @@ None of its own. Remarks go under `## Remarks` in this file, in the words of the
 This Task owns no operation.
 
 ## Dependencies
+
+- [94: Accept milestone 3 UI across DSH themes](94-milestone-3-theme-acceptance.md) finishes the milestone's scoped theme review before owner acceptance.
 
 - Blocking: every Task of milestone 3; the stand shows them only together.
 - Consumers: the first Tasks of milestone 4 start after the owner has accepted.
