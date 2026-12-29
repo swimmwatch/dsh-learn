@@ -105,15 +105,19 @@ If the post-merge trees differ, run the [full local check](#full-local-check) on
 
 ## Final cleanup and receipt
 
-Run once the merge is verified or a final result without a merge is confirmed. Do not waive a security, product or merge gate. Do not apply this step retroactively or to an active, paused, cancelled or unmerged run. Follow any explicit owner retention decision. On an ownership failure or cleanup refusal, leave the affected paths and data intact, continue only with independent proven-owned items and report what remains and why. Never force cleanup.
+Run once the merge is verified or a final result without a merge is confirmed. Do not waive a security, product or merge gate. Do not apply this step retroactively or to an active, paused, cancelled or unmerged run. Do not reset or remove anything inside an unknown, paused, cancelled, unmerged or dirty worktree. Follow any explicit owner retention decision. On an ownership failure or cleanup refusal, leave the affected paths and data intact, continue only with independent proven-owned items and report what remains and why. Never force cleanup.
 
-1. **Preserve evidence before removing anything.** Record the result, checked SHAs, check receipts, logs (including failures) and required screenshots. Keep sanitized evidence at a permitted durable path outside every tree or directory to be removed, verify it is readable there and record useful safe references in the applicable Task, PR or final report. Do not copy credential files, login URLs, private owner data or unrelated files. If evidence cannot be preserved safely, keep its source and report the residual.
+1. **Preserve evidence before removing anything.** Record the result, checked SHAs, check receipts, logs (including failures) and required screenshots. Put sanitized evidence at a permitted durable path outside every tree or directory to be removed, and verify it is readable there. Point required Task and PR receipt references there, or explicitly supersede the old references in those records before removal. Do not copy credential files, login URLs, private owner data or unrelated files. If evidence or its required references cannot be preserved safely, keep the source and report the residual.
 2. **Stop and verify only this run's resources.** Match each temporary job, process, stand and port to this run's recorded launcher or tool receipt. Use its normal cancellation, close or stop action; confirm completion and that the run's own ports no longer listen. Revoke any access granted just for this run with its normal revocation action and verify the outcome; never revoke shared or owner access. For a proven-owned disposable or acceptance stand, run the following from that stand's worktree, only after evidence is safe and the stand is no longer needed. Use the exact recorded port and verify the stop and status output before reset. If there was no stand or temporary access, record `not used`.
 
    ```sh
    pnpm run stand stop && pnpm run stand status &&
      listeners=$(ss -H -ltn "( sport = :${port:?} )") && test -z "$listeners"
-   # Only when the command above and its output confirm a stopped owned stand:
+   ```
+
+   Run this separate block only after the previous block exited zero, its status output says `stopped` and `stand processes: none`, and the owned port is free. If any fact is missing, do not reset.
+
+   ```sh
    pnpm run stand reset --discard-credentials &&
      test ! -e .local/stand/dsh-home/.credentials.yaml &&
      echo 'no key file on the disposable stand'
@@ -128,7 +132,11 @@ Run once the merge is verified or a final result without a merge is confirmed. D
      tip=$(git -C "$owned_tree" rev-parse HEAD) &&
      git -C "$repo" merge-base --is-ancestor "$tip" "${verified_main:?}" &&
      git -C "$repo" worktree remove -- "$owned_tree"
-   # Only after the worktree is gone; omit for detached worktrees:
+   ```
+
+   Verify that the exact owned path is gone and is no longer registered. Only then remove its recorded local branch; omit this for detached worktrees.
+
+   ```sh
    git -C "$repo" merge-base --is-ancestor "refs/heads/${owned_branch:?}" "$verified_main" &&
      git -C "$repo" branch -d -- "$owned_branch"
    ```
@@ -147,14 +155,15 @@ test -z "$(git -C ~/workspaces/dsh-learn status --porcelain)" && test "$(git -C 
 
 ## Lasting stand
 
-After the merge, outside the Task worktree:
+After the merge, outside the Task worktree, only when the update is due and the owner has not deferred it. Use a fresh, owned detached worktree at the path below; do not enter a pre-existing directory. Keep the output and the worktree until [final cleanup](#final-cleanup-and-receipt) can verify the evidence and handle the worktree, not the lasting stand.
 
 ```sh
-git -C ~/workspaces/dsh-learn fetch origin
-git -C ~/workspaces/dsh-learn worktree add --detach ~/workspaces/dsh-learn-worktrees/lasting-update origin/main
-cd ~/workspaces/dsh-learn-worktrees/lasting-update && pnpm install --frozen-lockfile
-pnpm run stand:lasting update && pnpm run stand:lasting status
-cd ~ && git -C ~/workspaces/dsh-learn worktree remove ~/workspaces/dsh-learn-worktrees/lasting-update
+(
+  git -C ~/workspaces/dsh-learn fetch origin &&
+    git -C ~/workspaces/dsh-learn worktree add --detach ~/workspaces/dsh-learn-worktrees/lasting-update origin/main &&
+    cd ~/workspaces/dsh-learn-worktrees/lasting-update && pnpm install --frozen-lockfile &&
+    pnpm run stand:lasting update && pnpm run stand:lasting status
+)
 ```
 
 Expected: `updated to …`, `unit dsh-learn-preview.service: enabled` and a cgroup under `user@1000.service`. Exit code 1 means the previous build was restored.
