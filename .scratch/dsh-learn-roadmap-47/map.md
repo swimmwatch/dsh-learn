@@ -42,8 +42,12 @@ its two lanes must stay disjoint. The normal integrated check/review rule still 
   publication/answering-basis owner. 14 consumes the final base projection and agent command order
   instead of maintaining a second readiness tracker.
 - **Ordinary command data path:** the existing native route, scoped file and command facilities are
-  real; the approved task-specific binding of a scoped local result is not yet implemented. 09 must
-  prove this in the real portion path and document its exact producer/consumer before 10 reuses it.
+  real. 05's native preview consumes a qualified observation of both tools only for the current
+  conversation, workspace, store opening, course, model and exact version/result basis. Without it,
+  preview reports `processor-not-ready`. 09 owns the real ordinary command-result producer for this
+  observation and the admitted portion: document the exact producer/consumer and show that the
+  ordinary results reach preview through the existing route. 10/T4 retains the real end-to-end
+  product gate; a controlled consumer test is not a substitute for it.
   A fixed candidate pin, a model assertion or a fixture does not establish that runtime path. A
   transport that needs a new public tool, wrapper, silent provider switch, protected handoff for
   consent or broader filesystem access does not meet the approved cut. Use existing scoped data
