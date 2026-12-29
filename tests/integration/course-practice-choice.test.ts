@@ -154,13 +154,13 @@ test.each(['diagnostic-start', 'diagnostic-update'] as const)(
       questions: [{ ...question, answer: null, clarifications: [] }],
       usedObservations: [],
     } satisfies DiagnosticSnapshot['diagnostics'][number]
-    const snapshot: Omit<DiagnosticSnapshot, 'history'> = {
+    const snapshot: Omit<DiagnosticSnapshot, 'history' | 'packageOrigin'> = {
       kind: 'snapshot',
       courseState: 'draft',
       prior: [],
       diagnostics: kind === 'diagnostic-start' ? [] : [record],
     }
-    const read = vi.fn(() => ({ ...snapshot, history: () => snapshot }))
+    const read = vi.fn(() => ({ ...snapshot, packageOrigin: false, history: () => snapshot }))
     const insert = vi.fn(() => Promise.resolve(false as const))
     const replace = vi.fn(() => Promise.resolve(false as const))
     const repository: DiagnosticRepository = {
