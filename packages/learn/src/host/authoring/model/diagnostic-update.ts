@@ -1,5 +1,9 @@
 import { exceedsCharacterLimit } from '../../../shared/input-limits.ts'
-import { type DiagnosticRecord, MAX_DIAGNOSTIC_TEXT } from '../../library/index.ts'
+import {
+  type DiagnosticRecord,
+  diagnosticReplyGroups,
+  MAX_DIAGNOSTIC_TEXT,
+} from '../../library/index.ts'
 import type { ValidationIssue } from '../../types.ts'
 
 type Premise = DiagnosticRecord['premises'][number]
@@ -74,7 +78,7 @@ function longReplies(request: DiagnosticUpdateRequest) {
   for (const [questionId, fragments] of replies) {
     if (fragments.length > 1) {
       const combined = fragments.join('')
-      if (exceedsCharacterLimit(combined, MAX_DIAGNOSTIC_TEXT)) continue
+      if (combined.trim() && exceedsCharacterLimit(combined, MAX_DIAGNOSTIC_TEXT)) continue
     }
     replies.delete(questionId)
   }
@@ -131,7 +135,8 @@ export function updateIssue(request: DiagnosticUpdateRequest) {
       answers,
       'answers',
       ({ questionId, text }, path, seen) =>
-        uniqueId(questionId, `${path}.questionId`, seen) ?? textIssue(text, `${path}.text`),
+        uniqueId(questionId, `${path}.questionId`, seen) ??
+        textIssue(text, `${path}.text`, continued.has(questionId)),
     ) ??
     listIssue(
       clarifications,
@@ -262,11 +267,23 @@ function reviseQuestions(
   )
 }
 
-function hasFragments(question: Question, start: number, fragments: readonly string[], at: string) {
-  return fragments.every((text, index) => {
-    const saved = question.clarifications[start + index]
-    return saved?.text === text && saved.addedAt === at
-  })
+/**
+ * @param at The one wall-clock sample for the update.
+ * @returns One evidence date per changed question, distinct from its already saved groups.
+ */
+function dateEvidence(at: string) {
+  const chosen = new Map<string, string>()
+  return (question: Question) => {
+    const { questionId, answer, clarifications } = question
+    const existing = chosen.get(questionId)
+    if (existing !== undefined) return existing
+    const taken = new Set([answer?.answeredAt, ...clarifications.map(({ addedAt }) => addedAt)])
+    // Keep the sampled date unless it would merge this reply with previously saved evidence.
+    let date = at
+    while (taken.has(date)) date = new Date(Date.parse(date) + 1).toISOString()
+    chosen.set(questionId, date)
+    return date
+  }
 }
 
 /**
@@ -284,17 +301,10 @@ function saveLongReply(
   first: boolean,
 ) {
   const { answer: original, clarifications } = question
-  const continuation = fragments.slice(1)
-  if (
-    original?.text === answer.text &&
-    hasFragments(question, 0, continuation, original.answeredAt)
-  )
+  const { initial, later } = diagnosticReplyGroups(question)
+  if (sameItems(initial, fragments) || later.some((group) => sameItems(group, fragments)))
     return question
-  if (
-    clarifications.some(({ addedAt }, index) => hasFragments(question, index, fragments, addedAt))
-  )
-    return question
-  const appended = (first ? continuation : fragments).map((text) => ({
+  const appended = (first ? fragments.slice(1) : fragments).map((text) => ({
     text,
     addedAt: answer.answeredAt,
   }))
@@ -306,24 +316,26 @@ function saveLongReply(
 }
 
 type LongReplies = ReturnType<typeof longReplies>
+type EvidenceDate = ReturnType<typeof dateEvidence>
 
 function saveAnswers(
   { finished, questions }: Edits,
   answers: DiagnosticUpdateRequest['answers'],
   continued: LongReplies,
-  at: string,
+  dateFor: EvidenceDate,
 ) {
   for (const { questionId, text, outcome } of answers ?? []) {
     const question = questions.get(questionId)
     if (!question) return missing('question', questionId)
     const fragments = continued.get(questionId)
     const first = !finished && !question.answer
-    const answer = { text, outcome, answeredAt: at }
+    const answeredAt = dateFor(question)
+    const answer = { text, outcome, answeredAt }
     if (fragments) {
       questions.set(questionId, saveLongReply(question, answer, fragments, first))
       continue
     }
-    questions.set(questionId, first ? { ...question, answer } : clarify(question, text, at))
+    questions.set(questionId, first ? { ...question, answer } : clarify(question, text, answeredAt))
   }
 }
 
@@ -331,14 +343,14 @@ function saveClarifications(
   { questions }: Edits,
   request: DiagnosticUpdateRequest,
   continued: LongReplies,
-  at: string,
+  dateFor: EvidenceDate,
 ) {
   const answeredHere = new Set(request.answers?.map(({ questionId }) => questionId))
   for (const [index, { questionId, text }] of (request.clarifications ?? []).entries()) {
     if (continued.has(questionId)) continue // Already saved together with the primary fragment.
     const question = questions.get(questionId)
     if (!question) return missing('question', questionId)
-    const next = clarify(question, text, at)
+    const next = clarify(question, text, dateFor(question))
     // An optional block stopped without an answer may already hold this late evidence.
     if (next === question) continue
     if (!question.answer && !answeredHere.has(questionId))
@@ -442,10 +454,11 @@ export function editDiagnostic(
     withdrawn: new Map(),
   }
   const continued = longReplies(request)
+  const dateFor = dateEvidence(at)
   const issue =
     reviseQuestions(edits, request, courseState) ??
-    saveAnswers(edits, request.answers, continued, at) ??
-    saveClarifications(edits, request, continued, at) ??
+    saveAnswers(edits, request.answers, continued, dateFor) ??
+    saveClarifications(edits, request, continued, dateFor) ??
     revisePremises(edits, request, courseState)
   return issue ?? settle(record, edits, request.finishOptional, at)
 }

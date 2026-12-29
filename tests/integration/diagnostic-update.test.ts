@@ -288,6 +288,25 @@ test('rejects malformed or empty updates before reading or writing', async () =>
     [{ answers: [reply, reply] }, 'request.answers.1.questionId', 'duplicate'],
     [{ answers: [{ ...reply, text: ' ' }] }, 'request.answers.0.text', 'empty'],
     [
+      {
+        answers: [{ ...reply, text: ' '.repeat(2000) }],
+        clarifications: [{ questionId: 'first', text: ' ' }],
+      },
+      'request.answers.0.text',
+      'empty',
+    ],
+    [
+      {
+        answers: [{ ...reply, text: '' }],
+        clarifications: [
+          { questionId: 'first', text: 'а'.repeat(2000) },
+          { questionId: 'first', text: 'б' },
+        ],
+      },
+      'request.answers.0.text',
+      'empty',
+    ],
+    [
       { clarifications: [{ questionId: 'first', text: '   ' }] },
       'request.clarifications.0.text',
       'empty',
@@ -774,6 +793,104 @@ test('preserves the full ordered long answer, replaying only saved sequences wit
   await expect(update(reordered)).resolves.toStrictEqual(late)
   await expect(update(request)).resolves.toStrictEqual(late)
   expect(put).toHaveBeenCalledTimes(2)
+})
+
+test('stores a proper prefix and a proper suffix as separate replies even at the same clock time', async () => {
+  const { update, replace } = prepare()
+  const first = 'а'.repeat(2000)
+  const shared = 'б'.repeat(2000)
+  const next = 'в'.repeat(2000)
+  const tail = ' конец '
+  const long = (head: string, ...remaining: string[]) => ({
+    ...address,
+    answers: [{ ...reply, text: head }],
+    clarifications: remaining.map((text) => ({ questionId: 'first', text })),
+  })
+  const original = long(first, shared, tail)
+  const ordinary = { ...address, clarifications: [{ questionId: 'first', text: 'Деталь.' }] }
+  const prefix = long(first, shared)
+  const another = long(next, shared, tail)
+  const suffix = long(shared, tail)
+  for (const request of [original, ordinary, prefix, another])
+    await expect(update(request)).resolves.toMatchObject({ kind: 'acknowledged' })
+  const result = await update(suffix)
+  expect(result).toMatchObject({
+    kind: 'acknowledged',
+    value: {
+      state: 'finished',
+      finishedAt: at,
+      questions: [
+        {
+          ...question,
+          answer: { text: first, outcome: 'correct', answeredAt: at },
+          clarifications: [
+            { text: shared, addedAt: at },
+            { text: tail, addedAt: at },
+            { text: 'Деталь.', addedAt: '2026-01-02T03:20:00.001Z' },
+            { text: first, addedAt: '2026-01-02T03:20:00.002Z' },
+            { text: shared, addedAt: '2026-01-02T03:20:00.002Z' },
+            { text: next, addedAt: '2026-01-02T03:20:00.003Z' },
+            { text: shared, addedAt: '2026-01-02T03:20:00.003Z' },
+            { text: tail, addedAt: '2026-01-02T03:20:00.003Z' },
+            { text: shared, addedAt: '2026-01-02T03:20:00.004Z' },
+            { text: tail, addedAt: '2026-01-02T03:20:00.004Z' },
+          ],
+        },
+      ],
+    },
+  })
+  for (const request of [original, ordinary, prefix, another, suffix])
+    await expect(update(request)).resolves.toStrictEqual(result)
+  expect(replace).toHaveBeenCalledTimes(5)
+})
+
+test('round-trips a whitespace-only primary fragment through the native diagnostic store', async ({
+  onTestFinished,
+}) => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-learn-diagnostic-leading-'))
+  onTestFinished(() => rm(root, { recursive: true, force: true }))
+  await withNativeStore(join(root, 'fixture.sqlite'), async (facility) => {
+    const store = await openNativeDomain(facility, noReport)
+    try {
+      await store.table('courses').put(courseId, row(draft))
+      await store.table('diagnostics').put(diagnosticId, row(open))
+      const { ports, read } = bind(store)
+      const leading = ' '.repeat(2000)
+      const expected = {
+        state: 'finished',
+        finishedAt: at,
+        questions: [
+          {
+            ...question,
+            answer: { text: leading, outcome: 'correct', answeredAt: at },
+            clarifications: [
+              { text: 'Да.', addedAt: at },
+              { text: '   ', addedAt: at },
+            ],
+          },
+        ],
+      }
+      await expect(
+        updateDiagnostic(
+          ports,
+          () => at,
+        )({
+          ...address,
+          answers: [{ ...reply, text: leading }],
+          clarifications: [
+            { questionId: 'first', text: 'Да.' },
+            { questionId: 'first', text: '   ' },
+          ],
+        }),
+      ).resolves.toMatchObject({ kind: 'acknowledged', value: expected })
+      expect(read(courseId)).toMatchObject({
+        kind: 'history',
+        history: { diagnostics: [expected] },
+      })
+    } finally {
+      await store.close()
+    }
+  })
 })
 
 test('foreign or pre-dispatch cancelled replies leave the first unanswered question intact', async () => {

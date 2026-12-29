@@ -87,9 +87,12 @@ const finished = {
   premises: [premise],
   questions: [question],
 }
-const finishedWithAnswer = (text: string) => ({
+const finishedWithAnswer = (
+  text: string,
+  clarifications: { text: string; addedAt: string }[] = [],
+) => ({
   ...finished,
-  questions: [{ ...question, answer: { ...question.answer, text } }],
+  questions: [{ ...question, answer: { ...question.answer, text }, clarifications }],
 })
 
 /**
@@ -688,6 +691,28 @@ test.each([
   ['finished with an empty required answer', finishedWithAnswer('')],
   ['finished with a blank required answer', finishedWithAnswer(' \t\n')],
   ['finished with an oversized required answer', finishedWithAnswer('🌱'.repeat(2001))],
+  [
+    'finished with nonblank text outside the initial reply date',
+    finishedWithAnswer(' '.repeat(2000), [
+      { text: ' ', addedAt: createdAt },
+      { text: 'Да.', addedAt: '2027-01-02T03:20:00.001Z' },
+    ]),
+  ],
+  [
+    'finished with an empty continuation in a whitespace-led answer',
+    finishedWithAnswer(' '.repeat(2000), [
+      { text: '', addedAt: createdAt },
+      { text: 'Да.', addedAt: createdAt },
+    ]),
+  ],
+  [
+    'finished with an oversized continuation in a whitespace-led answer',
+    finishedWithAnswer(' '.repeat(2000), [{ text: '😊'.repeat(2001), addedAt: createdAt }]),
+  ],
+  [
+    'finished with an unnecessary whitespace-only primary fragment',
+    finishedWithAnswer(' ', [{ text: 'Да.', addedAt: createdAt }]),
+  ],
   [
     'in-progress required without an unanswered question',
     { ...finished, state: 'in-progress', finishedAt: null },

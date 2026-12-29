@@ -54,6 +54,7 @@ export {
   bindDiagnosticRecords,
   type DiagnosticRecord,
   diagnosticRecordContract,
+  diagnosticReplyGroups,
   MAX_DIAGNOSTIC_TEXT,
 } from './storage/diagnostic-record.ts'
 export { requestBoundary } from './tools/course-requests.ts'
