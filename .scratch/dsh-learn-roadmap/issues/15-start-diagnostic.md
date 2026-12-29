@@ -350,3 +350,10 @@ The summary, its confirmation and the support for unverified prerequisites in th
   Ordinary `openai-codex/gpt-6.2-sol` (`high`, confirmed); three implementer calls on this route and
   two fresh reviewer calls on `openai-codex/gpt-6.2-sol` (`xhigh`), both reused at recheck. No later
   ticket group was started.
+- 2026-12-29 — The first locked aggregate on `8d59bc11c5450c2d62c278e7c51eff8810ea82e1` exited 1:
+  type checks, lint, formatting and build passed; the [archive test](../../../tests/tooling/package.test.ts#L328)
+  timed out at its 5,000 ms budget (3,155 passed, 1 failed, 3 skipped). Offline stand helpers did not
+  run. Keep `group-1-check.*` as the failed receipt. Retry the full locked aggregate with
+  `VITEST_MAX_WORKERS=2`, as in the [documented Node-timeout precedent](../../../docs/agents/task-runs.md#verification-examples),
+  to reduce concurrent test work without changing tests or timeouts. The rerun has separate
+  `group-1-check-rerun-1.*` receipts; no product code changed after the review recheck.
