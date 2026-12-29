@@ -6,7 +6,7 @@
 
 **Issue:** #142
 
-**Status:** needs-triage
+**Status:** claimed
 
 **Sources:** [Task 64: owner answers](64-accept-reading.md#owner-answers), [PRD §8.1](../../dsh-learn/prd.md#81-библиотека-и-беседа), [DESIGN.md](../../../DESIGN.md#responsive-behavior), [screen map](../screens.md), [design acceptance: transitions and response](../../../docs/agents/design-acceptance.md#transitions-and-response), [library and navigation](../../../docs/business-logic/library-and-navigation.md)
 
@@ -75,3 +75,16 @@ Use the [Task 79 fixture](79-stabilize-panel-loading.md), component tests for Le
 ## Out of Scope
 
 No SDK patch, vendor workaround, new animation library, surface redesign, new menu or state, or early implementation of other stage-2 Tasks. Task 85 adds route/content effects; Task 86 checks and refactors shared theme roles. No Penpot change.
+
+## Comments
+
+- 2026-12-29 — Claim on `task-dsh-learn-roadmap-84` from `2c30c40121aba3d483f36b43e3cb2fb568db666f`.
+  The owner explicitly approved the four concurrent starts at 16:28:30 UTC (19:28:30 MSK):
+  «Да, запускай все четыре». Disposable stand port: `43186`, reserved for DSL-84 only;
+  no stand started. Dependencies 80, 81 and 82 are resolved. `pnpm install --frozen-lockfile` passed.
+- 2026-12-29 — Owner's temporary provider override until GAT-1765 is usable; workflow defaults unchanged.
+  Ordinary: `openai-codex/gpt-6.2-sol`, `high` (readback confirmed).
+  Implementer: `openai-codex/gpt-6.2-sol`, `high`.
+  Complex and reviewer: `openai-codex/gpt-6.2-sol`, `xhigh`.
+  Researcher: `openai-codex/gpt-6.1-terra`, `medium`.
+  Simple: `openai-codex/gpt-6-luna`, `low`.
