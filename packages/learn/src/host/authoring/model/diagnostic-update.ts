@@ -44,8 +44,9 @@ function uniqueId(id: string, path: string, seen: Set<string>) {
   seen.add(id)
 }
 
-function textIssue(text: string, path: string) {
-  if (!text.trim()) return invalid(path, 'empty')
+function textIssue(text: string, path: string, allowWhitespace = false) {
+  const content = allowWhitespace ? text : text.trim()
+  if (!content) return invalid(path, 'empty')
   if (exceedsCharacterLimit(text, MAX_DIAGNOSTIC_TEXT))
     return invalid(path, 'too-long', MAX_DIAGNOSTIC_TEXT)
 }
@@ -60,6 +61,24 @@ function listIssue<T>(
     const issue = check(entry, `request.${field}.${String(index)}`, seen)
     if (issue) return issue
   }
+}
+
+/**
+ * @param request An answer and its same-question continuations, submitted together.
+ * @returns Ordered fragments only when the original text would exceed one field.
+ */
+function longReplies(request: DiagnosticUpdateRequest) {
+  const { answers, clarifications } = request
+  const replies = new Map(answers?.map(({ questionId, text }) => [questionId, [text]]))
+  for (const { questionId, text } of clarifications ?? []) replies.get(questionId)?.push(text)
+  for (const [questionId, fragments] of replies) {
+    if (fragments.length > 1) {
+      const combined = fragments.join('')
+      if (exceedsCharacterLimit(combined, MAX_DIAGNOSTIC_TEXT)) continue
+    }
+    replies.delete(questionId)
+  }
+  return replies
 }
 
 /**
@@ -87,6 +106,7 @@ export function updateIssue(request: DiagnosticUpdateRequest) {
   ].some((items) => items?.length)
   if (!hasEntries && doubtfulPremiseIds === undefined && !finishOptional)
     return invalid('request', 'empty')
+  const continued = longReplies(request)
   return (
     listIssue(withdrawQuestionIds, 'withdrawQuestionIds', idIssue) ??
     listIssue(
@@ -117,7 +137,8 @@ export function updateIssue(request: DiagnosticUpdateRequest) {
       clarifications,
       'clarifications',
       ({ questionId, text }, path) =>
-        idIssue(questionId, `${path}.questionId`) ?? textIssue(text, `${path}.text`),
+        idIssue(questionId, `${path}.questionId`) ??
+        textIssue(text, `${path}.text`, continued.has(questionId)),
     ) ??
     listIssue(doubtfulPremiseIds, 'doubtfulPremiseIds', idIssue) ??
     listIssue(
@@ -165,9 +186,9 @@ function withdrawQuestions(
   ids: DiagnosticUpdateRequest['withdrawQuestionIds'],
 ) {
   for (const [index, id] of (ids ?? []).entries()) {
-    if (finished) return forbidden('request.withdrawQuestionIds')
     const question = questions.get(id)
     if (!question) return missing('question', id)
+    if (finished) return forbidden('request.withdrawQuestionIds')
     if (question.answer) return forbidden(`request.withdrawQuestionIds.${String(index)}`)
     withdrawn.set(id, question)
     questions.delete(id)
@@ -241,25 +262,80 @@ function reviseQuestions(
   )
 }
 
+function hasFragments(question: Question, start: number, fragments: readonly string[], at: string) {
+  return fragments.every((text, index) => {
+    const saved = question.clarifications[start + index]
+    return saved?.text === text && saved.addedAt === at
+  })
+}
+
+/**
+ * Replay evidence as one dated, ordered sequence, not as individually deduplicated clarifications.
+ * @param question The immutable saved first answer and its dated evidence.
+ * @param answer This call's primary fragment, outcome and date.
+ * @param fragments The full verbatim reply, including the primary fragment.
+ * @param first Whether this call can still set the first answer.
+ * @returns The original question on replay or one question containing every submitted fragment.
+ */
+function saveLongReply(
+  question: Question,
+  answer: Answer,
+  fragments: readonly string[],
+  first: boolean,
+) {
+  const { answer: original, clarifications } = question
+  const continuation = fragments.slice(1)
+  if (
+    original?.text === answer.text &&
+    hasFragments(question, 0, continuation, original.answeredAt)
+  )
+    return question
+  if (
+    clarifications.some(({ addedAt }, index) => hasFragments(question, index, fragments, addedAt))
+  )
+    return question
+  const appended = (first ? continuation : fragments).map((text) => ({
+    text,
+    addedAt: answer.answeredAt,
+  }))
+  return {
+    ...question,
+    answer: first ? answer : original,
+    clarifications: [...clarifications, ...appended],
+  }
+}
+
+type LongReplies = ReturnType<typeof longReplies>
+
 function saveAnswers(
   { finished, questions }: Edits,
   answers: DiagnosticUpdateRequest['answers'],
+  continued: LongReplies,
   at: string,
 ) {
   for (const { questionId, text, outcome } of answers ?? []) {
     const question = questions.get(questionId)
     if (!question) return missing('question', questionId)
-    const next =
-      finished || question.answer
-        ? clarify(question, text, at)
-        : { ...question, answer: { text, outcome, answeredAt: at } }
-    questions.set(questionId, next)
+    const fragments = continued.get(questionId)
+    const first = !finished && !question.answer
+    const answer = { text, outcome, answeredAt: at }
+    if (fragments) {
+      questions.set(questionId, saveLongReply(question, answer, fragments, first))
+      continue
+    }
+    questions.set(questionId, first ? { ...question, answer } : clarify(question, text, at))
   }
 }
 
-function saveClarifications({ questions }: Edits, request: DiagnosticUpdateRequest, at: string) {
+function saveClarifications(
+  { questions }: Edits,
+  request: DiagnosticUpdateRequest,
+  continued: LongReplies,
+  at: string,
+) {
   const answeredHere = new Set(request.answers?.map(({ questionId }) => questionId))
   for (const [index, { questionId, text }] of (request.clarifications ?? []).entries()) {
+    if (continued.has(questionId)) continue // Already saved together with the primary fragment.
     const question = questions.get(questionId)
     if (!question) return missing('question', questionId)
     const next = clarify(question, text, at)
@@ -365,10 +441,11 @@ export function editDiagnostic(
     premises: new Map(record.premises.map((item) => [item.premiseId, item])),
     withdrawn: new Map(),
   }
+  const continued = longReplies(request)
   const issue =
     reviseQuestions(edits, request, courseState) ??
-    saveAnswers(edits, request.answers, at) ??
-    saveClarifications(edits, request, at) ??
+    saveAnswers(edits, request.answers, continued, at) ??
+    saveClarifications(edits, request, continued, at) ??
     revisePremises(edits, request, courseState)
   return issue ?? settle(record, edits, request.finishOptional, at)
 }

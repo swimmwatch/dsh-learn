@@ -54,6 +54,8 @@ export function updateDiagnostic(
         admission?.checkAdmission()
         const current = repository.read(courseId)
         if (current.kind !== 'snapshot') return current
+        // Recipient diagnostic completion has its own lesson-access boundary.
+        if (current.packageOrigin) return invalid('request.diagnosticId', 'not-allowed-together')
         const record = current.diagnostics.find(
           (candidate) => candidate.diagnosticId === diagnosticId,
         )

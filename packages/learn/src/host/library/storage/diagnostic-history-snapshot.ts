@@ -13,14 +13,15 @@ import { type PublishedCourseStore, safeProfileKey } from './course-list.ts'
 import { bindCourseRecords, isCourseId } from './course-record.ts'
 import { bindDiagnosticRecords } from './diagnostic-record.ts'
 
-type ReadPendingDeletion = (courseId: string) => { lastFailure: string | null } | undefined
+export type ReadPendingDeletion = (courseId: string) => { lastFailure: string | null } | undefined
 type CourseRecords = ReturnType<typeof bindCourseRecords>
 type DiagnosticRecords = ReturnType<typeof bindDiagnosticRecords>
 type Snapshot = Extract<DiagnosticHistorySnapshot, { kind: 'snapshot' }>
 type Capture =
   (Snapshot & { courseState: 'draft' | 'active' }) | Exclude<DiagnosticHistorySnapshot, Snapshot>
 export type CurrentDiagnosticCapture =
-  (Extract<Capture, { kind: 'snapshot' }> & { history(): Capture }) | Exclude<Capture, Snapshot>
+  | (Extract<Capture, { kind: 'snapshot' }> & { packageOrigin: boolean; history(): Capture })
+  | Exclude<Capture, Snapshot>
 
 const unavailable = (entity: 'course' | 'diagnostic', id: string, reason: RecordReadReason) =>
   ({ kind: 'content-unavailable', entity, id, reason }) as const
@@ -139,7 +140,9 @@ export function bindDiagnosticHistorySnapshot(
       if (scope !== 'current') return history()
       // Start needs only the current course; an unassignable row still cannot prove absence.
       const current = diagnosticFacts(classified(), courseId, state, () => undefined)
-      return current.kind === 'snapshot' ? { ...current, history } : current
+      return current.kind === 'snapshot'
+        ? { ...current, packageOrigin: course.data.origin.kind === 'package', history }
+        : current
     })
   }
   return capture

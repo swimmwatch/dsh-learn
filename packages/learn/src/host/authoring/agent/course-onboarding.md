@@ -142,8 +142,10 @@ diagnostic confirmation or speak of scores, grades, levels, marks or credit.
 For each answer as it arrives, save the exact text with learn_learner_write:diagnostic-update,
 using courseId and diagnosticId. Set the answer outcome to correct, with-error or do-not-know;
 these are question outcomes, not grades. Keep each text field within 1–2,000 characters; continue
-a longer answer verbatim in dated clarifications rather than truncating it. A required block
-finishes automatically when at least one answer remains and every remaining question has an answer.
+a longer answer verbatim in dated clarifications rather than truncating it. In one update, put
+the first fragment in answers and the remaining fragments in clarifications for the same question.
+Keep their order, repeated text and whitespace exactly as entered. A required block finishes
+automatically when at least one answer remains and every remaining question has an answer.
 
 - «не знаю» to one question is an answer to that question only. Accept one explicit «не знаю»
   for the whole block only if all current questions were shown and the learner explicitly answers

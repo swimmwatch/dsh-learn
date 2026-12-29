@@ -161,6 +161,8 @@ test.each([
     controls: [
       'save the exact text with learn_learner_write:diagnostic-update',
       'continue a longer answer verbatim in dated clarifications rather than truncating it',
+      'In one update, put the first fragment in answers and the remaining fragments in clarifications for the same question',
+      'Keep their order, repeated text and whitespace exactly as entered',
       '«не знаю» to one question is an answer to that question only',
       'only if all current questions were shown and the learner explicitly answers all of them',
       'copy the learner’s actual words only to remaining unanswered questions',

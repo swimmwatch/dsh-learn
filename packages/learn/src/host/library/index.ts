@@ -48,6 +48,7 @@ export { readCurrentCourseProgram } from './storage/current-course-program.ts'
 export {
   bindDiagnosticHistorySnapshot,
   type CurrentDiagnosticCapture,
+  type ReadPendingDeletion,
 } from './storage/diagnostic-history-snapshot.ts'
 export {
   bindDiagnosticRecords,

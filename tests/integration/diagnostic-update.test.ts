@@ -63,6 +63,7 @@ function prepare(record = open, courseState: 'draft' | 'active' = 'draft', now =
   const read = vi.fn((): CurrentDiagnosticCapture => ({
     kind: 'snapshot',
     courseState,
+    packageOrigin: false,
     diagnostics: [confirmed],
     prior: [],
     history: () => ({ kind: 'snapshot', courseState, diagnostics: [confirmed], prior: [] }),
@@ -287,6 +288,22 @@ test('rejects malformed or empty updates before reading or writing', async () =>
     [{ answers: [reply, reply] }, 'request.answers.1.questionId', 'duplicate'],
     [{ answers: [{ ...reply, text: ' ' }] }, 'request.answers.0.text', 'empty'],
     [
+      { clarifications: [{ questionId: 'first', text: '   ' }] },
+      'request.clarifications.0.text',
+      'empty',
+    ],
+    [
+      {
+        answers: [{ ...reply, text: '😀'.repeat(2000) }],
+        clarifications: [
+          { questionId: 'first', text: ' ' },
+          { questionId: 'first', text: '' },
+        ],
+      },
+      'request.clarifications.1.text',
+      'empty',
+    ],
+    [
       { clarifications: [{ questionId: 'first', text: '😀'.repeat(2001) }] },
       'request.clarifications.0.text',
       'too-long',
@@ -473,6 +490,10 @@ test('clears doubts on an explicit empty set and can finish by withdrawing only 
       ],
     },
   })
+  await expect(update({ ...address, withdrawQuestionIds: ['second'] })).resolves.toStrictEqual(
+    missing('question', 'second'),
+  )
+  expect(replace).toHaveBeenCalledTimes(2)
 })
 
 test('a doubt submitted with the last reply is reflected in the same settled outcome', async () => {
@@ -700,6 +721,60 @@ function substitute(
     },
   } as Opening
 }
+
+test('preserves the full ordered long answer, replaying only saved sequences without a put', async () => {
+  const put = vi.fn((key: string, value: unknown, rows: Map<string, unknown>) => {
+    rows.set(key, value)
+    return Promise.resolve()
+  })
+  const { ports, read } = bind(substitute(put))
+  const exactChunk = '🐈'.repeat(2000)
+  const spaces = '   '
+  const duplicate = { questionId: 'first', text: exactChunk }
+  const whitespace = { questionId: 'first', text: spaces }
+  const request = {
+    ...address,
+    answers: [{ ...reply, text: exactChunk }],
+    clarifications: [duplicate, whitespace],
+  }
+  const firstEvidence = {
+    ...question,
+    answer: { text: exactChunk, outcome: 'correct', answeredAt: at },
+    clarifications: [
+      { text: exactChunk, addedAt: at },
+      { text: '   ', addedAt: at },
+    ],
+  }
+  const expected = { state: 'finished', finishedAt: at, questions: [firstEvidence] }
+  const result = await updateDiagnostic(ports, () => at)(request)
+  expect(result).toMatchObject({ kind: 'acknowledged', value: expected })
+  expect(read(courseId)).toMatchObject({ kind: 'history', history: { diagnostics: [expected] } })
+  const update = updateDiagnostic(ports, () => later)
+  await expect(update(request)).resolves.toStrictEqual(result)
+  expect(put).toHaveBeenCalledTimes(1)
+
+  const reordered = { ...request, clarifications: [whitespace, duplicate] }
+  const revised = {
+    ...expected,
+    questions: [
+      {
+        ...firstEvidence,
+        clarifications: [
+          ...firstEvidence.clarifications,
+          { text: exactChunk, addedAt: later },
+          { text: '   ', addedAt: later },
+          { text: exactChunk, addedAt: later },
+        ],
+      },
+    ],
+  }
+  const late = await update(reordered)
+  expect(late).toMatchObject({ kind: 'acknowledged', value: revised })
+  expect(read(courseId)).toMatchObject({ kind: 'history', history: { diagnostics: [revised] } })
+  await expect(update(reordered)).resolves.toStrictEqual(late)
+  await expect(update(request)).resolves.toStrictEqual(late)
+  expect(put).toHaveBeenCalledTimes(2)
+})
 
 test('foreign or pre-dispatch cancelled replies leave the first unanswered question intact', async () => {
   const put = vi.fn<(key: string, value: unknown, rows: Map<string, unknown>) => Promise<void>>()

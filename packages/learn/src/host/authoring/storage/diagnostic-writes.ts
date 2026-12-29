@@ -2,9 +2,12 @@ import {
   bindDiagnosticHistorySnapshot,
   type DiagnosticRecord,
   diagnosticRecordContract,
+  type PublishedCourseStore,
+  type ReadPendingDeletion,
 } from '../../library/index.ts'
 import type { bindMaterialListSnapshot } from '../../materials/index.ts'
 import type { CourseWriteQueue } from '../../storage/course-write-queue.ts'
+import type { RecordDiagnosticSink } from '../../storage/record-reader.ts'
 import type { createRecordWriter } from '../../storage/record-writer.ts'
 import { storageUnavailable } from '../../storage/store-error.ts'
 import { isUnknownWriteFailure } from '../../storage/store-write-errors.ts'
@@ -18,12 +21,12 @@ import { readSavedLearnerProfile } from './course-learner-profile.ts'
 const table = 'diagnostics'
 
 interface DiagnosticWriteSources {
-  store: NonNullable<Parameters<typeof bindDiagnosticHistorySnapshot>[0]>
+  store: PublishedCourseStore
   writer: ReturnType<typeof createRecordWriter>
   queue: Pick<CourseWriteQueue, 'within'>
-  readPending: Parameters<typeof bindDiagnosticHistorySnapshot>[2]
+  readPending: ReadPendingDeletion
   readMaterials: ReturnType<typeof bindMaterialListSnapshot>
-  report: Parameters<typeof bindDiagnosticHistorySnapshot>[1]
+  report: RecordDiagnosticSink
 }
 
 /**

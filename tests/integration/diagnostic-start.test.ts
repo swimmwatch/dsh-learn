@@ -7,6 +7,7 @@ import { expect, test, vi } from 'vitest'
 import {
   bindDiagnosticWrites,
   startDiagnostic,
+  updateDiagnostic,
 } from '../../packages/learn/src/host/authoring/index.ts'
 import { emptyLearnerProfile } from '../../packages/learn/src/host/authoring/storage/course-agent-records.ts'
 import { inspectPublicationInventory } from '../../packages/learn/src/host/authoring/storage/publication-inventory.ts'
@@ -223,6 +224,68 @@ const finished = {
 const invalid = (path: string, reason: string, limit: number | null = null) => ({
   kind: 'invalid-input',
   issues: [{ path: `request.${path}`, reason, limit }],
+})
+
+test('does not start or finish a package recipient diagnostic through creation tools', async () => {
+  const put = vi.fn((key: string, value: unknown, rows: Map<string, unknown>) => {
+    rows.set(key, value)
+    return Promise.resolve()
+  })
+  const store = substitute(put)
+  const { preferences, plan } = publication('Installed geometry', '', 0)
+  await store.table('courses').put(
+    courseId,
+    row({
+      ...draft,
+      origin: {
+        kind: 'package',
+        package: {
+          packageId: diagnosticId,
+          sourceCourseId: courseId,
+          packageVersion: 1,
+          checksum: `sha256:${'a'.repeat(64)}`,
+        },
+        packageTitle: 'Geometry',
+      },
+      state: 'active',
+      currentPlanVersion: 1,
+      changeNumber: 1,
+      preferences,
+      rules: plan.rules,
+    }),
+  )
+  const recipient = {
+    ...finished,
+    state: 'in-progress',
+    finishedAt: null,
+    premises: [{ ...premise, outcome: null, doubtful: false, interpretation: null }],
+    questions: [{ ...question, answer: null, clarifications: [] }],
+  }
+  await store.table('diagnostics').put(priorDiagnosticId, row(recipient))
+  put.mockClear()
+  const { start, ports, snapshot } = bind(store)
+  const results = [
+    await start({ ...request, diagnosticKind: 'optional' }),
+    await updateDiagnostic(ports)({
+      courseId,
+      diagnosticId: priorDiagnosticId,
+      answers: [{ questionId: 'first', text: 'Да.', outcome: 'correct' }],
+    }),
+  ]
+  expect(results).toStrictEqual([
+    invalid('diagnosticKind', 'unknown-value'),
+    invalid('diagnosticId', 'not-allowed-together'),
+  ])
+  expect(put).not.toHaveBeenCalled()
+  expect([...store.table('diagnostics').entries()]).toStrictEqual([
+    [priorDiagnosticId, row(recipient)],
+  ])
+  expect(readDiagnosticHistory(snapshot, courseId)).toMatchObject({
+    kind: 'history',
+    history: {
+      diagnostics: [{ diagnosticId: priorDiagnosticId, state: 'in-progress', finishedAt: null }],
+    },
+  })
 })
 
 test('requires a saved draft goal independently of the material snapshot', async () => {

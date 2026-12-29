@@ -111,13 +111,15 @@ function questionIssue(questions: DiagnosticStartRequest['questions'], known: Se
 }
 
 type ConfirmedHistory = Extract<ReturnType<typeof readDiagnosticHistory>, { kind: 'history' }>
+type AdmittedDiagnostic = Extract<CurrentDiagnosticCapture, { kind: 'snapshot' }>
 
 function allowsKind(
-  state: 'draft' | 'active',
+  { courseState, packageOrigin }: AdmittedDiagnostic,
   diagnostics: ConfirmedHistory['history']['diagnostics'],
   kind: DiagnosticStartRequest['diagnosticKind'],
 ) {
-  if (state === 'active') return kind === 'optional'
+  if (packageOrigin) return false
+  if (courseState === 'active') return kind === 'optional'
   const completed = diagnostics.some(
     (record) => record.kind === 'required' && record.state === 'finished',
   )
@@ -153,10 +155,7 @@ function observationIssue(
  * @param request Observation snapshots submitted for a new record at this course address.
  * @returns A classified history failure or the first selected observation not proved eligible.
  */
-function priorIssue(
-  current: Extract<CurrentDiagnosticCapture, { kind: 'snapshot' }>,
-  request: DiagnosticStartRequest,
-) {
+function priorIssue(current: AdmittedDiagnostic, request: DiagnosticStartRequest) {
   if (!request.usedObservations.length) return
   const prior = readDiagnosticHistory(() => current.history(), request.courseId)
   if (prior.kind !== 'history') return prior
@@ -191,7 +190,7 @@ export function startDiagnostic(
         const current = repository.read(request.courseId)
         if (current.kind !== 'snapshot') return current
         const diagnostics = projectCurrentDiagnostics(current.diagnostics)
-        if (!allowsKind(current.courseState, diagnostics, request.diagnosticKind))
+        if (!allowsKind(current, diagnostics, request.diagnosticKind))
           return invalid('diagnosticKind', 'unknown-value')
         const open = diagnostics.find(
           ({ kind, state }) => kind === request.diagnosticKind && state === 'in-progress',
