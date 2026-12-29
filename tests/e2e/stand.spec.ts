@@ -2772,10 +2772,10 @@ async function checkRemainingNativeControls(panel: Locator, info: TestInfo) {
   const next = panel.getByRole('button', { name: 'Next step', exact: true })
   const marker = panel.getByRole('button', { name: /^Step 1 of 2, text, current, not completed$/u })
   const title = 'Полевые заметки: первая редакция'
-  const chip = panel.getByRole('button', {
-    name: `${title} · Version 1 · Earlier version`,
-    exact: true,
-  })
+  const chip = panel
+    .getByRole('list', { name: 'Sources', exact: true })
+    .filter({ hasText: 'Удалённая памятка' })
+    .getByRole('button', { name: `${title} · Version 1 · Earlier version`, exact: true })
   const dialog = page.getByRole('dialog', { name: title, exact: true })
   const close = dialog.getByRole('button', { name: 'Close source', exact: true })
   const skin = page.locator('body[data-dsh-claude-style]')
