@@ -1511,6 +1511,7 @@ async function libraryGeometry(panel: Locator) {
       field: box('.dsh-learn-search input'),
       submit: box('.dsh-learn-search button'),
       activity: box('.dsh-learn-recent-area'),
+      cards: Array.from(pane.querySelectorAll('.dsh-learn-course-cards > li'), relativeBox),
       learning: box('.dsh-learn-course-list-heading'),
       list: box('[data-dsh-learn-list]'),
       pager: box('.dsh-learn-pager'),
@@ -2099,6 +2100,45 @@ async function observeProjectedScale(row: Locator, info: TestInfo, width: number
 }
 
 /**
+ * Measure the cards themselves: a correctly reserved slot can still contain overlapping cards.
+ * @param panel - My Learning with both projected activity cards visible.
+ * @param info - Private destination for the geometry of the cards and following controls.
+ * @param width - Observed pane width for this frame.
+ */
+async function observeProjectedLearning(panel: Locator, info: TestInfo, width: number) {
+  const state = await libraryGeometry(panel)
+  const { activity, cards, learning, pager, firstRow } = state
+  if (!activity || !learning || !pager || !firstRow) throw new Error('Missing learning regions')
+  expect(cards).toHaveLength(2)
+  const [first, second] = cards
+  if (!first || !second) throw new Error('Missing recent card boxes')
+  for (const card of [first, second]) {
+    expect(card.width).toBeGreaterThan(0)
+    expect(card.height).toBeGreaterThan(0)
+    expect(card.x).toBeGreaterThanOrEqual(activity.x)
+    expect(card.x + card.width).toBeLessThanOrEqual(activity.x + activity.width)
+    expect(card.y).toBeGreaterThanOrEqual(activity.y)
+    expect(card.y + card.height).toBeLessThanOrEqual(activity.y + activity.height)
+  }
+  if (width === 1440) {
+    expect(second.y).toBe(first.y)
+    expect(second.x).toBeGreaterThanOrEqual(first.x + first.width)
+  } else {
+    expect(second.x).toBe(first.x)
+    expect(second.width).toBe(first.width)
+    expect(second.y).toBeGreaterThanOrEqual(first.y + first.height)
+  }
+  expect(activity.y + activity.height).toBeLessThanOrEqual(learning.y)
+  expect(learning.y + learning.height).toBeLessThanOrEqual(pager.y)
+  expect(pager.y + pager.height).toBeLessThanOrEqual(firstRow.y)
+  expect(state.field).toBeNull()
+  await info.attach(`russian-synthetic-learning-geometry-${String(width)}`, {
+    contentType: 'application/json',
+    body: JSON.stringify(state),
+  })
+}
+
+/**
  * Synthetic visuals use only previously observed fixture rows and leave the native evidence intact.
  * @param panel - The same page after the unmodified journey and real invalidation.
  * @param info - Private output for synthetic frames.
@@ -2112,8 +2152,12 @@ async function captureRussianProjection(
   const { home, all } = russianJourney(panel)
   const page = panel.page()
   const splitter = page.locator('div[data-side="rightbar"]:visible')
-  const frames = async (label: string, measure?: (width: number) => Promise<void>) => {
-    for (const width of [480, 1440]) {
+  const frames = async (
+    label: string,
+    measure?: (width: number) => Promise<void>,
+    widths = [480, 1440],
+  ) => {
+    for (const width of widths) {
       expect(await resizePane(panel, splitter, width)).toBe(width)
       await measure?.(width)
       await transitionFrame(panel, info, `russian-synthetic-${label}-${String(width)}`)
@@ -2129,19 +2173,11 @@ async function captureRussianProjection(
     await expect(
       recent.getByText('Completed 2 of 6 steps in the lesson', { exact: true }),
     ).toBeVisible()
-    await frames('recent-progress', async (width) => {
-      const state = await libraryGeometry(panel)
-      const { activity, learning, pager, firstRow } = state
-      if (!activity || !learning || !pager || !firstRow) throw new Error('Missing learning regions')
-      expect(activity.y + activity.height).toBeLessThanOrEqual(learning.y)
-      expect(learning.y + learning.height).toBeLessThanOrEqual(pager.y)
-      expect(pager.y + pager.height).toBeLessThanOrEqual(firstRow.y)
-      expect(state.field).toBeNull()
-      await info.attach(`russian-synthetic-learning-geometry-${String(width)}`, {
-        contentType: 'application/json',
-        body: JSON.stringify(state),
-      })
-    })
+    await frames(
+      'recent-progress',
+      (width) => observeProjectedLearning(panel, info, width),
+      [300, 480, 640, 1440],
+    )
     await panel.getByRole('button', { name: 'In Progress', exact: true }).click()
     const list = panel.getByRole('list', { name: 'Courses', exact: true })
     const python = list.getByRole('listitem').filter({

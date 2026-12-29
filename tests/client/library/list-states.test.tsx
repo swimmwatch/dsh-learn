@@ -356,6 +356,86 @@ test('keeps the confirmed list with its original controls for a slow read of ano
   }
 })
 
+// CourseItems must not hide a confirmed pager when a removal filters the only visible row.
+test('keeps the last-page controls usable while rereading after removal of its sole row', async () => {
+  const reread = Promise.withResolvers<ListReply>()
+  const lastPage = {
+    ...fullPage,
+    offset: 5,
+    hasMore: false,
+    items: normalPage.items.map((item) => ({
+      ...item,
+      courseId: 'numerical-methods',
+      title: 'Numerical methods',
+    })),
+  }
+  let removed = false
+  const mounted = await mountPlugin(apply, {
+    language: 'en',
+    list: (request) => {
+      if (request.hasActivity) return noRecentItems
+      if (request.offset === 5) return removed ? reread.promise : { ok: true, value: lastPage }
+      const page = removed ? { ...fullPage, total: 5, hasMore: false } : fullPage
+      return { ok: true, value: page }
+    },
+  })
+  const Copy = mounted.tab.component
+  render(<Copy visible />)
+  try {
+    await act(async () => {
+      mounted.open(opened)
+      await Promise.resolve()
+    })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Page 2' }))
+      await Promise.resolve()
+    })
+    const heading = screen.getByRole('heading', { name: 'Learning now' })
+    const pager = screen.getByRole('navigation', { name: 'Course pages' })
+    const range = within(pager).getByText('6–6 of 6 · Page 2 of 2')
+    const previous = within(pager).getByRole('button', { name: 'Previous page' })
+    expect(screen.getByRole('button', { name: 'Numerical methods' })).toBeDefined()
+    previous.focus()
+
+    removed = true
+    await act(async () => {
+      mounted.open({
+        topic: 'course-removed',
+        cursor: { epoch: 'one', sequence: 1 },
+        courseId: 'numerical-methods',
+      })
+      await Promise.resolve()
+    })
+    expect(mounted.requests.filter((request) => request.offset === 5)).toEqual([
+      { section: 'in-progress', offset: 5 },
+      { section: 'in-progress', offset: 5 },
+    ])
+    expect(screen.queryByRole('button', { name: 'Numerical methods' })).toBeNull()
+    expect(screen.queryByRole('list', { name: 'Learning now' })).toBeNull()
+    expect(screen.getByRole('navigation', { name: 'Course pages' })).toBe(pager)
+    expect(screen.getByRole('heading', { name: 'Learning now' })).toBe(heading)
+    expect(heading.nextElementSibling).toBe(pager)
+    expect(within(pager).getByText('6–6 of 6 · Page 2 of 2')).toBe(range)
+    expect(within(pager).getByRole('button', { name: 'Page 2', current: 'page' })).toBeDefined()
+    expect(document.activeElement).toBe(previous)
+
+    await act(async () => {
+      fireEvent.click(previous)
+      await Promise.resolve()
+    })
+    expect(mounted.requests.filter((request) => !request.hasActivity).at(-1)).toEqual({
+      section: 'in-progress',
+      offset: 0,
+    })
+    expect(screen.queryByRole('navigation', { name: 'Course pages' })).toBeNull()
+    expect(screen.getByRole('heading', { name: 'Learning now' })).toBe(heading)
+    const restored = screen.getByRole('list', { name: 'Learning now' })
+    expect(within(restored).getAllByRole('listitem')).toHaveLength(5)
+  } finally {
+    await mounted.dispose()
+  }
+})
+
 // panel.tsx owns the count and pager projection; exact Retry goes through the mounted read seam.
 test('a refused filtered page hides the count and exact Retry can return a single page', async () => {
   const refusal = Promise.withResolvers<ListReply>()

@@ -1,6 +1,6 @@
 import { Button, Tag } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { CourseListPage } from 'dsh-learn/types'
-import type { ReactNode } from 'react'
+import type { ReactElement } from 'react'
 
 import type { Translate } from '../host-types.ts'
 import { courseDiagnosticInstruction } from './course-items-copy.ts'
@@ -13,7 +13,7 @@ interface CourseItemsProps {
   unreadable: readonly CourseListPage['unreadable'][number][]
   /** Omit outside My Learning; otherwise pass its up to two canonical recent items. */
   recentItems?: readonly Item[]
-  beforeRows?: ReactNode
+  beforeRows?: ReactElement | null
   t: Translate
   onOpenAbout: (item: Item, source: HTMLButtonElement, rowId: string) => void
 }
@@ -196,11 +196,13 @@ export function CourseItems({
   items,
   unreadable,
   recentItems,
-  beforeRows,
+  beforeRows = null,
   t,
   onOpenAbout,
 }: CourseItemsProps) {
   const learning = recentItems !== undefined
+  const hasRows = items.length > 0
+  const showHeading = learning && (hasRows || beforeRows !== null)
   const rowsLabel = t(learning ? 'libraryCourseLearningNow' : 'libraryCourseRows')
   return (
     <>
@@ -220,22 +222,20 @@ export function CourseItems({
           )}
         </div>
       )}
-      {items.length > 0 && (
-        <>
-          {learning && <h3 className="dsh-learn-course-list-heading">{rowsLabel}</h3>}
-          {beforeRows}
-          <ul className="dsh-learn-course-rows" role="list" aria-label={rowsLabel}>
-            {items.map((item) => (
-              <CourseRow
-                key={item.courseId}
-                item={item}
-                compact={learning}
-                t={t}
-                onOpenAbout={onOpenAbout}
-              />
-            ))}
-          </ul>
-        </>
+      {showHeading && <h3 className="dsh-learn-course-list-heading">{rowsLabel}</h3>}
+      {beforeRows}
+      {hasRows && (
+        <ul className="dsh-learn-course-rows" role="list" aria-label={rowsLabel}>
+          {items.map((item) => (
+            <CourseRow
+              key={item.courseId}
+              item={item}
+              compact={learning}
+              t={t}
+              onOpenAbout={onOpenAbout}
+            />
+          ))}
+        </ul>
       )}
       {unreadable.length > 0 && (
         <ul

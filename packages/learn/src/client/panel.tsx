@@ -1,3 +1,4 @@
+import type { CourseListPage } from 'dsh-learn/types'
 import { useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 
 import { courseSearch } from '../shared/course-search.ts'
@@ -208,6 +209,19 @@ export function createPanel(
 ) {
   const subscribe = (listener: () => void): (() => void) => locale.subscribe(listener)
   const snapshot = (): unknown => locale.getSnapshot()
+  function pagerFor(page: CourseListPage) {
+    // A watch removal can empty the projected rows before the confirmed page changes.
+    if (page.total <= page.limit) return null
+    return (
+      <LibraryPager
+        t={t}
+        page={page}
+        onPage={(offset) => {
+          library.setOffset(offset)
+        }}
+      />
+    )
+  }
   return function Panel({ visible }: { visible: boolean }) {
     // Re-render when the active language changes.
     useSyncExternalStore(subscribe, snapshot)
@@ -546,15 +560,7 @@ export function createPanel(
                         if (entry && library.openAbout(item)) source.current = entry
                       }}
                       {...(view === learningView ? { recentItems: recentItems ?? [] } : {})}
-                      beforeRows={
-                        <LibraryPager
-                          t={t}
-                          page={listPage}
-                          onPage={(offset) => {
-                            library.setOffset(offset)
-                          }}
-                        />
-                      }
+                      beforeRows={pagerFor(listPage)}
                     />
                   )}
                 </LibraryListState>
