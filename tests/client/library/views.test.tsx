@@ -369,12 +369,17 @@ test('section views use their own requests and native title submission preserves
     expect(screen.getByText('Курсов: 2')).toBeDefined()
     expect(mounted.requests).toHaveLength(2) // Same unfiltered page as My Learning.
 
+    vi.useFakeTimers()
     const search = screen.getByRole('textbox', { name: 'Поиск по названию курса' })
     fireEvent.change(search, { target: { value: 'Ёлка %' } })
     expect(mounted.requests).toHaveLength(2)
     expect(screen.getByRole('button', { name: 'Искать' })).toHaveProperty('type', 'submit')
     await click('Искать')
     expect(mounted.requests.at(-1)).toEqual({ section: 'in-progress', search: 'Ёлка %', offset: 0 })
+    await act(() => vi.advanceTimersByTimeAsync(500))
+    expect(mounted.requests.slice(2)).toEqual([
+      { section: 'in-progress', search: 'Ёлка %', offset: 0 },
+    ])
 
     await click('Завершены')
     expect(screen.getByRole('heading', { name: 'Завершены' })).toBeDefined()
@@ -385,6 +390,7 @@ test('section views use their own requests and native title submission preserves
     expect(mounted.requests.at(-1)).toEqual({ search: 'Ёлка %', offset: 0 })
     expect(search).toHaveProperty('value', 'Ёлка %')
 
+    const reads = mounted.requests.length
     fireEvent.change(search, { target: { value: 'Карты' } })
     // Implicit Enter submission itself is exercised by the browser scenario (jsdom has no default key action).
     await act(async () => {
@@ -392,6 +398,8 @@ test('section views use their own requests and native title submission preserves
       await Promise.resolve()
     })
     expect(mounted.requests.at(-1)).toEqual({ search: 'Карты', offset: 0 })
+    await act(() => vi.advanceTimersByTimeAsync(500))
+    expect(mounted.requests.slice(reads)).toEqual([{ search: 'Карты', offset: 0 }])
     await click('Моё обучение')
     expect(mounted.requests.at(-1)).toEqual({ section: 'in-progress', offset: 0 })
     expect(screen.queryByRole('textbox')).toBeNull()
@@ -402,19 +410,104 @@ test('section views use their own requests and native title submission preserves
     )
   } finally {
     unmount()
+    vi.useRealTimers()
+    await mounted.dispose()
+  }
+})
+
+// Failure changes library/views.tsx or library/window.ts: typing dispatches one current query.
+test('searches from the first page after the learner pauses typing without moving focus', async () => {
+  const mounted = await mountPlugin(apply, {
+    language: 'ru',
+    list: (request) => ({
+      ok: true,
+      value: request.hasActivity
+        ? { ...normalPage, items: [], total: 0, limit: 2 }
+        : { ...normalPage, total: 7, offset: request.offset ?? 0 },
+    }),
+  })
+  const Copy = mounted.tab.component
+  const { unmount } = render(<Copy visible />)
+  try {
+    await ready(mounted)
+    await click('Прохожу')
+    await click('Страница 2')
+    expect(mounted.requests.at(-1)).toEqual({ section: 'in-progress', offset: 5 })
+    vi.useFakeTimers()
+    const search = screen.getByRole('textbox', { name: 'Поиск по названию курса' })
+    search.focus()
+    const reads = mounted.requests.length
+    fireEvent.change(search, { target: { value: 'Ёл' } })
+    await act(() => vi.advanceTimersByTimeAsync(100))
+    fireEvent.change(search, { target: { value: 'Ёлка %' } })
+    await act(() => vi.advanceTimersByTimeAsync(100))
+    expect(mounted.requests.slice(reads)).toEqual([])
+
+    await act(() => vi.advanceTimersByTimeAsync(400))
+    expect(mounted.requests.slice(reads)).toEqual([
+      { section: 'in-progress', search: 'Ёлка %', offset: 0 },
+    ])
+    expect(document.activeElement).toBe(search)
+    expect(search).toHaveProperty('value', 'Ёлка %')
+  } finally {
+    unmount()
+    vi.useRealTimers()
+    await mounted.dispose()
+  }
+})
+
+// Failure changes library/window.ts: only the current view owns the pending typing intent.
+test('switches with the submitted query, not an unsent edit', async () => {
+  const completed = Promise.withResolvers<ListReply>()
+  const mounted = await mountPlugin(apply, {
+    language: 'en',
+    list: (request) => {
+      if (request.hasActivity) return noRecentItems
+      if (request.section === 'completed') return completed.promise
+      return { ok: true, value: normalPage }
+    },
+  })
+  const Copy = mounted.tab.component
+  const { unmount } = render(<Copy visible />)
+  try {
+    await ready(mounted)
+    await click('In Progress')
+    vi.useFakeTimers()
+    const search = screen.getByRole('textbox', { name: 'Search by course title' })
+    fireEvent.change(search, { target: { value: 'computing' } })
+    await act(() => vi.advanceTimersByTimeAsync(500))
+    expect(screen.getByRole('button', { name: 'Concurrency in Python' })).toBeDefined()
+
+    const reads = mounted.requests.length
+    fireEvent.change(search, { target: { value: 'unsent' } })
+    await click('Completed')
+    expect(search).toHaveProperty('value', 'computing')
+    expect(screen.getByRole('heading', { name: 'Completed' })).toBeDefined()
+    expect(screen.queryByRole('button', { name: 'Concurrency in Python' })).toBeNull()
+    await act(() => vi.advanceTimersByTimeAsync(500))
+    expect(mounted.requests.slice(reads)).toEqual([
+      { section: 'completed', search: 'computing', offset: 0 },
+    ])
+  } finally {
+    unmount()
+    vi.useRealTimers()
     await mounted.dispose()
   }
 })
 
 // Failure changes library/window.ts or list-state.tsx: the confirmed page has its own search scope.
 test('a superseding search keeps the prior no-match query until the newest reply settles', async () => {
+  const refresh = Promise.withResolvers<ListReply>()
   const obsolete = Promise.withResolvers<ListReply>()
   const latest = Promise.withResolvers<ListReply>()
+  let refreshed = false
   const mounted = await mountPlugin(apply, {
     language: 'en',
     list: (request) => {
       if (request.hasActivity) return noRecentItems
       if (request.search === 'unmatched') {
+        if (refreshed) return refresh.promise
+        refreshed = true
         return { ok: true, value: { ...normalPage, items: [], total: 0 } }
       }
       if (request.search === 'second') return obsolete.promise
@@ -428,9 +521,16 @@ test('a superseding search keeps the prior no-match query until the newest reply
     await ready(mounted)
     await click('All Courses')
     const field = screen.getByRole('textbox', { name: 'Search by course title' })
-    for (const value of ['unmatched', 'second', 'third']) {
+    fireEvent.change(field, { target: { value: 'unmatched' } })
+    await click('Search')
+    await act(async () => {
+      mounted.open({ topic: 'library', cursor: { epoch: 'one', sequence: 1 } })
+      await Promise.resolve()
+    })
+    vi.useFakeTimers()
+    for (const value of ['second', 'third']) {
       fireEvent.change(field, { target: { value } })
-      await click('Search')
+      await act(() => vi.advanceTimersByTimeAsync(500))
     }
     expect(field).toHaveProperty('value', 'third')
     const previous = screen.getByText('Search: “unmatched”')
@@ -445,15 +545,55 @@ test('a superseding search keeps the prior no-match query until the newest reply
       latest.resolve({ ok: true, value: { ...normalPage, items: [other] } })
       await latest.promise
     })
+    await act(async () => {
+      refresh.resolve({ ok: true, value: normalPage })
+      await refresh.promise
+    })
     expect(screen.getByRole('button', { name: 'Карты' })).toBeDefined()
+    expect(screen.queryByRole('button', { name: 'Concurrency in Python' })).toBeNull()
     expect(screen.queryByRole('heading', { name: 'No results found' })).toBeNull()
     expect(mounted.requests.filter((request) => request.search)).toEqual([
+      { search: 'unmatched', offset: 0 },
       { search: 'unmatched', offset: 0 },
       { search: 'second', offset: 0 },
       { search: 'third', offset: 0 },
     ])
   } finally {
     unmount()
+    vi.useRealTimers()
+    await mounted.dispose()
+  }
+})
+
+// Failure changes library/window.ts: clearing the filter must also retire an unsent edit.
+test('clearing a no-match search does not dispatch the pending edit', async () => {
+  const mounted = await mountPlugin(apply, {
+    language: 'en',
+    list: ({ search, hasActivity }) => {
+      if (hasActivity) return noRecentItems
+      return { ok: true, value: search ? { ...normalPage, items: [], total: 0 } : normalPage }
+    },
+  })
+  const Copy = mounted.tab.component
+  const { unmount } = render(<Copy visible />)
+  try {
+    await ready(mounted)
+    await click('All Courses')
+    vi.useFakeTimers()
+    const field = screen.getByRole('textbox', { name: 'Search by course title' })
+    fireEvent.change(field, { target: { value: 'no matches' } })
+    await act(() => vi.advanceTimersByTimeAsync(500))
+    const reads = mounted.requests.length
+
+    fireEvent.change(field, { target: { value: 'unsent' } })
+    await click('Clear search')
+    await act(() => vi.advanceTimersByTimeAsync(500))
+    expect(mounted.requests.slice(reads)).toEqual([{ offset: 0 }])
+    expect(field).toHaveProperty('value', '')
+    expect(screen.getByRole('button', { name: 'Concurrency in Python' })).toBeDefined()
+  } finally {
+    unmount()
+    vi.useRealTimers()
     await mounted.dispose()
   }
 })

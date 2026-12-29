@@ -29,6 +29,7 @@ import { learningView, type LibraryView, viewDefinitions } from './view-definiti
 
 export type { AboutError } from './api.ts'
 
+const TITLE_SEARCH_PAUSE_MS = 250
 const RECENT_REQUEST = {
   section: viewDefinitions[learningView].section,
   hasActivity: true,
@@ -46,6 +47,7 @@ interface AboutEntry {
 interface Selection {
   readonly view: LibraryView
   readonly search: string
+  readonly searchDraft: string | null
   readonly offset: number
   readonly about: AboutEntry | null
   readonly courseId: string | null
@@ -208,7 +210,14 @@ export class LibraryWindow {
   readonly #programDelay = new ReadDelay()
   readonly #stepDelay = new ReadDelay()
   #snapshot: Snapshot = {
-    selection: { view: learningView, search: '', offset: 0, about: null, courseId: null },
+    selection: {
+      view: learningView,
+      search: '',
+      searchDraft: null,
+      offset: 0,
+      about: null,
+      courseId: null,
+    },
     program: null,
     step: null,
     programAnnouncement: undefined,
@@ -238,6 +247,7 @@ export class LibraryWindow {
   #contentsDirty = false
   #revision = 0
   #pending: PendingRead | undefined
+  #searchTimer: ReturnType<typeof setTimeout> | undefined
   #possibleCarrierFailure = false
   #recentDirty = true
   #recentRead: AbortController | undefined
@@ -314,12 +324,37 @@ export class LibraryWindow {
 
   /** @param view - Library view intent. */
   setView(view: LibraryView): void {
-    if (view !== this.#snapshot.selection.view) this.#select({ view, offset: 0 }, 'view')
+    if (view === this.#snapshot.selection.view) return
+    this.#cancelQueuedSearch()
+    this.#select({ view, offset: 0, searchDraft: null }, 'view')
+  }
+
+  /**
+   * Keep one pending edit across copies; paging and refresh still use the submitted query.
+   * @param search - Literal title text being edited.
+   */
+  queueSearch(search: string): void {
+    const { selection } = this.#snapshot
+    this.#cancelQueuedSearch()
+    this.#searchTimer = setTimeout(() => {
+      this.setSearch(search)
+    }, TITLE_SEARCH_PAUSE_MS)
+    this.#publish({ selection: { ...selection, searchDraft: search } })
   }
 
   /** @param search - Submitted title query. */
   setSearch(search: string): void {
-    if (search !== this.#snapshot.selection.search) this.#select({ search }, 'search')
+    this.#cancelQueuedSearch()
+    const { selection } = this.#snapshot
+    if (search !== selection.search) this.#select({ search, searchDraft: null }, 'search')
+    else if (selection.searchDraft !== null) {
+      this.#publish({ selection: { ...selection, searchDraft: null } })
+    }
+  }
+
+  #cancelQueuedSearch(): void {
+    clearTimeout(this.#searchTimer)
+    this.#searchTimer = undefined
   }
 
   /** @param offset - Requested page offset. */
@@ -354,12 +389,13 @@ export class LibraryWindow {
       this.#publish({ selection: { ...selection, about }, returnedAbout: null })
       return
     }
+    this.#cancelQueuedSearch()
     this.#cancelAbout()
     this.#cancelProgramRead()
     const origin = about.row === null ? undefined : this.#restoreRetainedList()
     this.#publish({
       ...origin,
-      selection: { ...(origin?.selection ?? selection), about, courseId: null },
+      selection: { ...(origin?.selection ?? selection), searchDraft: null, about, courseId: null },
       program: null,
       step: null,
       programNotice: undefined,
@@ -869,6 +905,7 @@ export class LibraryWindow {
 
   dispose(): void {
     this.#watchState = 'closed'
+    this.#cancelQueuedSearch()
     this.#cancelRead()
     this.#cancelRecent()
     this.#cancelAbout()

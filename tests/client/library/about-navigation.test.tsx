@@ -346,7 +346,15 @@ test.each([
         if (request.hasActivity) return noRecentItems
         if (request.search === 'geometry') return pending.promise
         const offset = request.offset ?? 0
-        return { ok: true, value: { ...normalPage, items: [row], total: 7, offset } }
+        return {
+          ok: true,
+          value: {
+            ...normalPage,
+            items: [row],
+            total: offset === 0 ? 12 : 7,
+            offset: Math.min(offset, 5),
+          },
+        }
       },
     })
     const Copy = mounted.tab.component
@@ -365,13 +373,16 @@ test.each([
       })
       if (originPage === 'Page 2') {
         await act(async () => {
-          fireEvent.click(panel.getByRole('button', { name: 'Page 2' }))
+          fireEvent.click(panel.getByRole('button', { name: 'Page 3' }))
           await Promise.resolve()
         })
+        expect(mounted.requests.at(-1)).toEqual({ offset: 10, search: '  Computing  ' })
+        expect(panel.getByRole('button', { name: 'Page 2', current: 'page' })).toBeDefined()
       }
       const opener = panel.getByRole('button', { name: row.title })
+      vi.useFakeTimers()
       fireEvent.change(search, { target: { value: 'geometry' } })
-      fireEvent.click(panel.getByRole('button', { name: 'Search' }))
+      await act(() => vi.advanceTimersByTimeAsync(500))
       expect(mounted.requests.at(-1)).toEqual({ offset: 0, search: 'geometry' })
       expect(panel.getByRole('button', { name: originPage, current: 'page' })).toBeDefined()
       expect(panel.getByRole('button', { name: row.title })).toBe(opener)
@@ -386,14 +397,16 @@ test.each([
       pane.scrollTop = 137
       peerPane.scrollTop = 68
       fireEvent.scroll(peerPane)
+      fireEvent.change(search, { target: { value: 'unsent' } })
       fireEvent.click(opener)
       expect(pane.scrollTop).toBe(0)
       expect(peerPane.scrollTop).toBe(0)
+      fireEvent.click(panel.getByRole('button', { name: 'Back to Courses' }))
+      await act(() => vi.advanceTimersByTimeAsync(500))
       await act(async () => {
         pending.resolve({ ok: true, value: { ...normalPage, items: [recent] } })
         await pending.promise
       })
-      fireEvent.click(panel.getByRole('button', { name: 'Back to Courses' }))
       expect(panel.getByRole('heading', { name: 'All Courses' })).toBeDefined()
       expect(search).toHaveProperty('value', '  Computing  ')
       expect(panel.getByRole('button', { name: originPage, current: 'page' })).toBeDefined()
@@ -408,6 +421,7 @@ test.each([
     } finally {
       main.unmount()
       peer.unmount()
+      vi.useRealTimers()
       await mounted.dispose()
     }
   },

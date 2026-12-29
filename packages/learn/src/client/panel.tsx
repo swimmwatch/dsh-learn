@@ -235,7 +235,7 @@ export function createPanel(
       stepAnnouncement,
       setMaterialVisible,
     } = panel
-    const { view, search, about } = selection
+    const { view, search, searchDraft, about } = selection
     const aboutRow = about?.row
     const { route, programKey, surface, libraryKey } = panelLocation(panel)
     const { pane, rememberScroll } = usePanelScroll(route, surface, libraryKey, programKey)
@@ -502,7 +502,10 @@ export function createPanel(
                 t={t}
                 view={view}
                 total={listPage?.total}
-                search={search}
+                search={searchDraft ?? search}
+                onSearchChange={(query) => {
+                  library.queueSearch(query)
+                }}
                 onSearch={(query) => {
                   library.setSearch(query)
                 }}

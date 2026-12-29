@@ -1,5 +1,4 @@
 import { Button, Input } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import { useState } from 'react'
 
 import type { Translate } from '../host-types.ts'
 import { LibraryBookIcon } from './course-items.tsx'
@@ -53,21 +52,24 @@ interface ViewHeaderProps {
   view: LibraryView
   total: number | undefined
   search: string
+  onSearchChange: (search: string) => void
   onSearch: (search: string) => void
 }
 
 /**
- * Keep edits local to this copy until submit. Reset the draft only when the window changes the
- * last submitted query, so unrelated list updates do not erase what the learner is typing.
- * @param props - Search state shared by the window and this copy's submission intent.
+ * @param props - The field and its edit and immediate-submit intents.
  * @param props.t - Supplies the shared label for the form and input.
- * @param props.search - The window's committed query, also changed by Clear Search.
- * @param props.onSearch - Submit the draft to the window without navigating the page.
- * @returns A search form whose field can temporarily differ from the committed query.
+ * @param props.search - The current field value, which can differ from the committed query.
+ * @param props.onSearchChange - Queue the edited title query in the window.
+ * @param props.onSearch - Submit the value immediately without navigating the page.
+ * @returns The native title search form.
  */
-function TitleSearch({ t, search, onSearch }: Pick<ViewHeaderProps, 't' | 'search' | 'onSearch'>) {
-  const [field, setField] = useState({ submitted: search, draft: search })
-  if (field.submitted !== search) setField({ submitted: search, draft: search })
+function TitleSearch({
+  t,
+  search,
+  onSearchChange,
+  onSearch,
+}: Pick<ViewHeaderProps, 't' | 'search' | 'onSearchChange' | 'onSearch'>) {
   const label = t('librarySearchTitle')
   return (
     <form
@@ -76,7 +78,7 @@ function TitleSearch({ t, search, onSearch }: Pick<ViewHeaderProps, 't' | 'searc
       aria-label={label}
       onSubmit={(event) => {
         event.preventDefault()
-        onSearch(field.draft)
+        onSearch(search)
       }}
     >
       <Input
@@ -84,9 +86,9 @@ function TitleSearch({ t, search, onSearch }: Pick<ViewHeaderProps, 't' | 'searc
         type="text"
         aria-label={label}
         placeholder={label}
-        value={field.draft}
+        value={search}
         onChange={(event) => {
-          setField({ submitted: search, draft: event.target.value })
+          onSearchChange(event.target.value)
         }}
       />
       <Button type="submit" variant="outline">
@@ -101,11 +103,19 @@ function TitleSearch({ t, search, onSearch }: Pick<ViewHeaderProps, 't' | 'searc
  * @param props.t - Library translator.
  * @param props.view - Currently selected view.
  * @param props.total - Result count, if ready.
- * @param props.search - Window's submitted query.
+ * @param props.search - Current field value.
+ * @param props.onSearchChange - Queue a title query after typing.
  * @param props.onSearch - Submit a title query.
  * @returns The view header.
  */
-export function LibraryViewHeader({ t, view, total, search, onSearch }: ViewHeaderProps) {
+export function LibraryViewHeader({
+  t,
+  view,
+  total,
+  search,
+  onSearchChange,
+  onSearch,
+}: ViewHeaderProps) {
   const { label, searchable } = viewDefinitions[view]
   function resultCount() {
     return total === undefined ? null : t('libraryResultCount').replace('{total}', String(total))
@@ -116,7 +126,7 @@ export function LibraryViewHeader({ t, view, total, search, onSearch }: ViewHead
       {searchable && (
         <>
           <p className="dsh-learn-result-count">{resultCount()}</p>
-          <TitleSearch t={t} search={search} onSearch={onSearch} />
+          <TitleSearch t={t} search={search} onSearchChange={onSearchChange} onSearch={onSearch} />
         </>
       )}
     </header>
