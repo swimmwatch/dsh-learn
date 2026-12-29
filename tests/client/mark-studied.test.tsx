@@ -994,6 +994,46 @@ test('ordinary confirmation on return refreshes stale totals without a progress 
   expect(mark).toHaveBeenCalledTimes(1)
 })
 
+// Failure changes window.ts: a generic course event does not prove that its program read saw the mark.
+test('ordinary confirmation after a generic course event still refreshes stale totals', async () => {
+  const check = Promise.withResolvers<ReturnType<typeof refusal>>()
+  const ordinary = Promise.withResolvers<ReturnType<typeof ready<StepView>>>()
+  const mark = vi.fn().mockResolvedValue(refusal('gateway/internal'))
+  const step = vi
+    .fn()
+    .mockResolvedValueOnce(ready(view))
+    .mockReturnValueOnce(check.promise)
+    .mockReturnValueOnce(ordinary.promise)
+  const getProgram = vi
+    .fn()
+    .mockReturnValueOnce(ready(program))
+    .mockReturnValueOnce(ready(program))
+    .mockReturnValueOnce(ready(updatedProgram))
+  const { pane, open } = await openMaterial({ mark, step, program: getProgram })
+  fireEvent.click(pane.getByRole('button', { name: 'Отметить изученным' }))
+  await vi.waitFor(() => {
+    expect(step).toHaveBeenCalledTimes(2)
+  })
+  await act(() => {
+    open({ topic: 'course', courseId: 'course-a', cursor: { epoch: 'one', sequence: 1 } })
+    return Promise.resolve()
+  })
+  expect(getProgram).toHaveBeenCalledTimes(2)
+  expect(pane.getByText('Шаги: 2/6')).toBeTruthy()
+  await act(() => {
+    ordinary.resolve(ready(confirmedView))
+    return ordinary.promise
+  })
+  expect(await pane.findByText('Шаги: 4/6')).toBeTruthy()
+  await act(() => {
+    check.resolve(refusal('gateway/internal'))
+    return check.promise
+  })
+  expect(getProgram).toHaveBeenCalledTimes(3)
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(mark).toHaveBeenCalledTimes(1)
+})
+
 // Failure changes window.ts: a compatible acknowledgement replaces just its lesson, not the current selection.
 test('a late compatible acknowledgement updates only the lesson it marked', async () => {
   const third = { ...second, stepId: 'text-c' }
@@ -1169,7 +1209,7 @@ test('a late mark for a moved step defers its new lesson to the program read', a
 })
 
 // Failure changes window.ts: even the same lesson ID cannot replace stale membership or marker order.
-test.each(['membership', 'order'] as const)(
+test.each(['membership', 'order', 'placement'] as const)(
   'a changed lesson %s waits for the full program',
   async (change) => {
     const third = { ...second, stepId: 'text-c', position: 3 }
@@ -1186,10 +1226,13 @@ test.each(['membership', 'order'] as const)(
     }
     const lessonAfterEdit = {
       ...result.lesson,
+      number: change === 'placement' ? '2.1' : result.lesson.number,
       steps:
         change === 'membership'
           ? [{ ...first, completed: true }, third]
-          : [second, { ...first, completed: true }],
+          : change === 'order'
+            ? [second, { ...first, completed: true }]
+            : result.lesson.steps,
     }
     const fresh = Promise.withResolvers<ReturnType<typeof ready<ProgramView>>>()
     const mark = vi.fn().mockResolvedValue(ready({ ...result, lesson: lessonAfterEdit }))
@@ -1251,7 +1294,7 @@ test.each([
     expect(read.pane.queryByRole('button', { name: retry })).toBeNull()
     read.panel.unmount()
     const mark = vi.fn().mockResolvedValue(newer)
-    const { pane, stepRequests } = await openMaterial({ language, mark })
+    const { pane, open, stepRequests } = await openMaterial({ language, mark })
     const heading = pane.getByRole('heading', { name: 'Материал' })
     const next = pane.getByRole('button', {
       name: language === 'ru' ? 'Следующий шаг' : 'Next step',
@@ -1265,6 +1308,14 @@ test.each([
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(stepRequests).toHaveLength(1)
     expect(mark).toHaveBeenCalledTimes(1)
+    await act(() => {
+      open({ topic: 'course', courseId: 'course-a', cursor: { epoch: 'one', sequence: 1 } })
+      return Promise.resolve()
+    })
+    expect(stepRequests).toHaveLength(2)
+    expect(pane.getByText(copy)).toBeTruthy()
+    expect(pane.getByRole('heading', { name: 'Материал' })).toBe(heading)
+    expect(pane.queryByRole('button', { name: action })).toBeNull()
   },
 )
 

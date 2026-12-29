@@ -59,6 +59,8 @@ function reconcileStep(shown: ReadyStep, view: StepView): ReadyStep {
     }
   }
   if (presentationRevision === previous.presentationRevision) {
+    // Reading the same edition again does not prove that the profile can write to it.
+    if (shown.notice === 'record-newer') return { ...shown, view }
     return { kind: 'ready', address: shown.address, view }
   }
   const { courseTitle, lesson, position, completed } = view

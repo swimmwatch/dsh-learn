@@ -153,6 +153,7 @@ function sameLessonSteps(
 ): boolean {
   return (
     previous.lessonId === next.lessonId &&
+    previous.number === next.number &&
     previous.steps.length === next.steps.length &&
     previous.steps.every(({ stepId }, index) => stepId === next.steps[index]?.stepId)
   )
@@ -401,7 +402,7 @@ export class LibraryWindow {
   #programRecovery: CarrierRecovery
   #programIntent: ProgramIntent | undefined
   #studyProgramDirty = false
-  #stepDirty = false
+  #stepDirty: false | { progressAttempt: StudyAttempt | undefined } = false
   readonly #studyAttempts = new Map<string, StudyAttempt>()
   #previousStepTarget: ProgramRoute['target'] = null
 
@@ -1170,7 +1171,7 @@ export class LibraryWindow {
     this.#loadStep(loading)
   }
 
-  #loadStep(shown: StepReadState, patch?: Partial<Snapshot>, surfacesInvalidated = false): void {
+  #loadStep(shown: StepReadState, patch?: Partial<Snapshot>, progressAttempt?: StudyAttempt): void {
     const { address } = shown
     if (shown.kind === 'loading') {
       this.#stepDelay.start(this.#publishElapsedDelay)
@@ -1179,6 +1180,8 @@ export class LibraryWindow {
     const attempt = this.#studyAttempts.get(studyKey(address))
     const pending = attempt?.confirmed ? undefined : attempt
     const checksUnknown = pending?.phase === 'checking' || pending?.phase === 'unknown'
+    // A generic change can precede the write; only matching scoped progress proves ordering.
+    const surfacesInvalidated = pending !== undefined && pending === progressAttempt
     void this.#stepRead?.load(address, (result) => {
       this.#acceptLoadedStep(shown, result, { pending, checksUnknown, surfacesInvalidated })
     })
@@ -1262,20 +1265,21 @@ export class LibraryWindow {
     } else this.#reportUnavailableTarget(confirm, { step })
   }
 
-  #invalidateStep(): void {
+  #invalidateStep(progressAttempt?: StudyAttempt): void {
     const { step, stepRetrying } = this.#snapshot
     // The queued retry reads the latest step only after fresh navigation has confirmed its ID.
     if (step === null || stepRetrying) return
     this.#cancelStepAttempt()
-    this.#stepDirty = true
+    this.#stepDirty = { progressAttempt }
     this.#readStepIfVisible()
   }
 
   #readStepIfVisible(): void {
     const { step, loadingCopy } = this.#snapshot
-    if (!this.#stepDirty || step === null || loadingCopy === undefined) return
+    const dirty = this.#stepDirty
+    if (!dirty || step === null || loadingCopy === undefined) return
     this.#stepDirty = false
-    this.#loadStep(step, undefined, true)
+    this.#loadStep(step, undefined, dirty.progressAttempt)
   }
 
   #cancelStepRead(): void {
@@ -1528,7 +1532,10 @@ export class LibraryWindow {
   ): void {
     const selected = this.#snapshot.step?.address
     if (selected && affected && selected.courseId === courseId) {
-      if (affected === 'selected' || affected.stepId === selected.stepId) this.#invalidateStep()
+      if (affected === 'selected') this.#invalidateStep()
+      else if (affected.stepId === selected.stepId) {
+        this.#invalidateStep(this.#studyAttempts.get(studyKey(selected)))
+      }
     }
   }
 

@@ -550,6 +550,27 @@ test('recovery cannot admit a first mark or hide a newer slot that the fence rec
     expect(publish).not.toHaveBeenCalled()
   }))
 
+// Failure changes reading/storage/studied-mark-write.ts: keep unexpected pre-write failures unknown.
+test('an unexpected eligibility failure before the mark is written remains an exception', () =>
+  withMarkStore(async (store) => {
+    const { ports, queue } = fixture()
+    const unexpected = new Error('Eligibility read interrupted')
+    const put = vi.spyOn(store.table('studied_marks'), 'put')
+    const mark = readingFor(store).bindMarkStudied(
+      queue,
+      {
+        canChangeCourse: () => {
+          throw unexpected
+        },
+      },
+      ports,
+    )
+    await expect(mark(request)).rejects.toBe(unexpected)
+    expect(put).not.toHaveBeenCalled()
+    expect(ports.program).not.toHaveBeenCalled()
+    expect(ports.publish).not.toHaveBeenCalled()
+  }))
+
 test('a late readback exception cannot become a determinate refusal of the acknowledged record', () =>
   withMarkStore(async (store) => {
     const { ports, queue } = fixture()
