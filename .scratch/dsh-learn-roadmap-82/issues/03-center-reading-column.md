@@ -136,3 +136,32 @@ its ignored `.local/task-runs/dsh-learn-roadmap-82/g2-correction/`.
   split receipt: `.local/task-runs/dsh-learn-roadmap-82/g2-aggregate-d5a1a30/`. Group 2 did not run
   the installed browser checks. The exact Russian title/subtitle, column geometry and lower Next
   still need the authorized final product check. The 12-board evidence gate remains unchanged.
+
+### Final review correction — 2026-12-29 UTC
+
+| Rule / finding | Owner and witness |
+| --- | --- |
+| D3 / NAV-30 / design transitions: a different step uses the same material region while held or refused | [Material CSS](../../../packages/learn/src/client/reading/lesson-styles.ts#L95-L107) now sizes and pads the same centered outer region in every state. Only the unsettled minimum height remains conditional. The existing card, Retry, skeleton, frame and read lifecycle are unchanged. The [mounted regression](../../../tests/client/step-material.test.tsx#L367-L391) checks the same node and applied column styles from pending through refusal and recovery; it does not measure rendered boxes. |
+| D3–D4 / S4–S5: no geometry jump at 1440 beside or hidden | The [Russian capture check](../../../tests/e2e/russian-design-reading.ts#L750-L800) compares the actual pane-relative position, material width and insets of the existing matched ready, held and typed refusal cases separately per layout. It uses the original readiness checks, records each board's measurements before screenshot resizing and adds no resize or request. Material height can vary with its content. This check is implemented and type-checked, not run against the installed panel. |
+| STEP-33 / C-14: remaining compact-list limitation | A tight item containing both bare text and a fence has no independent paragraph box to cap. The [existing rule](../../../packages/learn/src/client/reading/lesson-styles.ts#L120-L127) keeps that wide child usable, and still caps prose-only items and loose paragraphs. No shared SafeMarkdown/SDK rewrite or markup change is in scope. |
+
+**Receipts.** Local correction starts at `dd2bbd2fa3a873c93dcf39c3073546b1c8eb61a8`, with
+`origin/main` at `42d3c50653cdda8dabb4706650019987d09f81bd`. Checked code head:
+`4de8e9b742222d4e8a1e9fdfb3af2bd38b2c34c1`. The ignored
+`.local/task-runs/dsh-learn-roadmap-82/final-correction/` in `review-dsh-learn-roadmap-82-final`
+retains separate `.command`, `.head`, `.base`, `.stdout`, `.stderr`, `.exit` and, for working-tree
+checks, `.inputs.diff` receipts. Commands using `<owned files>` check `lesson-styles.ts`,
+`step-material.test.tsx` and `russian-design-reading.ts` only.
+
+| Receipt | Command / checked input | Actual exit / result |
+| --- | --- | --- |
+| `index`, `install`, `build` | `codegraph init . </dev/null`; `pnpm install --frozen-lockfile`; `pnpm run build` at the starting head | Each 0; build produced the local imports needed by the mounted checks and was not installed. |
+| `mounted-red`, `mounted-red-rerun`, `mounted-green` | `pnpm exec vitest run --project client tests/client/step-material.test.tsx -t 'keeps the centered material region'` at the starting head with recorded patches | 1 initially (the test did not await Retry dispatch); 1 after correcting the test (pending `content-box`, no width cap or auto margins vs ready); 0 after the material CSS fix (one selected test passed). |
+| `eslint-first`, `format-first`, `format-write` | Scoped ESLint with `--max-warnings 0` and `pnpm exec prettier --check <owned files>` on the starting head plus patch; then Prettier `--write` on `russian-design-reading.ts` only | 1 (two unnecessary optional chains), 1 (format), 0 (formatting edit). |
+| `scoped-eslint` and `scoped-*` | First committed check on `970e20f3900615d439886f207370588117ee8764` | ESLint 1 (missing JSDoc properties); client, types, format and code diff each 0. Added only the missing property documentation before rerunning. |
+| `final-client`, `final-types` | `pnpm exec vitest run --project client tests/client/step-material.test.tsx tests/client/lesson-frame.test.tsx`; `pnpm run typecheck` on the checked code head | Both 0; 30/30 mounted tests, type coverage 99.79% / 100.00%. |
+| `final-eslint`, `final-format`, `final-code-diff`, `task-merge` | `pnpm exec eslint --max-warnings 0 <owned files>`; `pnpm exec prettier --check <owned files>`; `git diff --check dd2bbd2fa3a873c93dcf39c3073546b1c8eb61a8..HEAD`; `git merge --no-edit task-dsh-learn-roadmap-82` into the correction branch only | Each 0; the local merge reported `Already up to date`. |
+
+The coordinator's authorized final witness still needs the Russian installed geometry and hierarchy
+checks and the separate [open witnesses](04-restore-ready-outline.md#final-review-correction--2026-12-29-utc).
+No browser, stand, reconciliation, Penpot, aggregate, push or PR was run in this correction.

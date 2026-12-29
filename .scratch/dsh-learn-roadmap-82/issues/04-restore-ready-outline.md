@@ -140,3 +140,26 @@ for focused runs. In the table, `<owned files>` is the four changed code files i
 | `typecheck-final`, corrected code | `pnpm run typecheck` | 0, 99.79% and 100.00% |
 | `eslint-final`, `format-final`, corrected code | `pnpm exec eslint --max-warnings 0 <owned files>`; `pnpm exec prettier --check <owned files>` | 0, no lint output; 0, all matched files formatted |
 | Correction commit and scope checks | `pnpm run lint:commit` on correction message; `git diff --check`; `git diff --cached --check` | 0, 0, 0 |
+
+### Final review correction — 2026-12-29 UTC
+
+| Rule / finding | Owner and witness |
+| --- | --- |
+| NAV-50 / D2: measure the intended wrapping rows | [Outline geometry](../../../tests/e2e/russian-design-reading.ts#L394-L470) now matches the exact published labels «2. Основы асинхронного программирования» and «2.5 Когда асинхронность не помогает», verified in [the Russian curriculum fixture](../../../tests/fixtures/sample-course/russian-reading-data.ts#L47-L60). The lesson is scoped to the named module. Existing fragment bounds and wrapping checks, actual read readiness and current-lesson ARIA checks remain. No production outline markup or styles changed. Installed measurement not run. |
+| D3 / D7: do not infer narrow outline failure or recovery | All [12 exact variants](../spec.md#L221-L243) still require current structure, exact PNGs and installed comparisons. No narrow outline error styling, read guard or registry change. |
+
+**Scope decision for standards observations (02/04).** Keep the [exact issued image GET guard](../../../tests/e2e/russian-design-reading.ts#L138-L201)
+independent of the [exact RPC boundary](../../../tests/e2e/russian-reading-route.ts#L161-L199): the
+former scopes an issued file URL, method and request context, and rechecks after held delivery;
+the latter scopes a typed operation/envelope and address. Sharing a predicate would obscure those
+separate obligations. Keep state assertions with their existing capture phase; there is no new
+lifecycle or distinct shared owner to justify extraction or indirection solely for file length.
+
+**Open installed witnesses (coordinator, separately authorized final product check).** A painted
+nonzero course segment and vertical module fill against their tracks must both be observed. Genuine
+native zero and the mounted filled projection do not prove that paint. The combined T12 witness of
+authored prose following the image and its source remaining available during the same failure and
+Retry is also pending: [ticket 02](02-stabilize-lesson-image.md#integrated-review-and-installed-image-witness)
+separates native file evidence from mounted prose/source evidence. No workaround or changes to the
+shared adapter, registry or fixture. See [ticket 03](03-center-reading-column.md#final-review-correction--2026-12-29-utc)
+for the exact code head and scoped check receipts, including first lint and formatting failures.
