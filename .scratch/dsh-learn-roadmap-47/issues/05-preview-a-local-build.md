@@ -107,3 +107,10 @@ Receipts use `PATH=/home/harness/.local/bin:$PATH`. Each `g4-05-corrections-` st
 | `pnpm exec markdownlint-cli2 docs/ARCHITECTURE.md .scratch/dsh-learn-roadmap-47/issues/05-preview-a-local-build.md`; `pnpm run lint:commit` on the correction message; `git diff --check` | Markdown: 64 files, zero issues, exit 0 `markdown-final`; commit message exit 0 `commit-message`; staged and committed whitespace checks pass. |
 
 Coordinator: route this correction to the original reviewers and run the corrected integration gate only after their recheck.
+
+- 2026-12-29 — Standards and Spec reviewed `529838f0..b43689a2` and rechecked only the affected
+  lines in `7bbc97ac`. Standards closed the native inventory/withdrawal major and both fixture
+  and dependency-shape minors. Spec closed the restored-basis major and both the independent
+  witness and bounded-answer minors. No open findings. The same reviewers matched the focused
+  six-test receipt and unchanged separate scope/coverage evidence. Main `50196545` was merged with
+  no overlap with the reviewed Task paths.
