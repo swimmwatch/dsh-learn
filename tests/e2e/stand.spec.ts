@@ -2273,14 +2273,8 @@ async function checkRussianMarker(panel: Locator, info: TestInfo) {
  * @param panel - The narrow reading pane with its closed overlay.
  * @param info - Private destination for the focused-outline crop.
  * @param suffix - Theme, scheme and width of this appearance cell.
- * @param assert - Record contrast failures without blocking the next appearance cell when requested.
  */
-async function checkRussianOutline(
-  panel: Locator,
-  info: TestInfo,
-  suffix: string,
-  assert = expect,
-) {
+async function checkRussianOutline(panel: Locator, info: TestInfo, suffix: string) {
   const menu = panel.getByRole('button', { name: 'Course outline', exact: true })
   const outline = panel.getByRole('navigation', { name: 'Course outline', exact: true })
   await expect(outline).toBeHidden()
@@ -2291,21 +2285,7 @@ async function checkRussianOutline(
   })
   await expect(selected).toBeFocused()
   await expect(selected).toHaveAttribute('aria-current', 'page')
-  const contrast = await checkContrast(panel, 'outline', assert)
-  if (assert !== expect) {
-    const paint = await outline.evaluate((node) => {
-      const style = getComputedStyle(node)
-      return {
-        background: style.backgroundColor,
-        shadow: style.boxShadow,
-        arriving: node.hasAttribute('data-dsh-learn-arrival'),
-      }
-    })
-    await info.attach(`${suffix}-outline-contrast`, {
-      body: JSON.stringify({ contrast, paint }),
-      contentType: 'application/json',
-    })
-  }
+  await checkContrast(panel, 'outline')
   await transitionFrame(panel, info, `${suffix}-outline-keyboard`)
   await selected.press('Escape')
   await expect(menu).toBeFocused()
@@ -2318,23 +2298,20 @@ async function checkRussianOutline(
  * @param panel - Actual Learn panel, on All Courses.
  * @param info - Private appearance evidence destination.
  * @param width - Observed pane width in CSS pixels.
- * @param evidence - The appearance label and independent audit matcher.
- * @param evidence.suffix - Theme, scheme and width of this appearance cell.
- * @param evidence.assert - Keep strict audit findings while allowing other affected surfaces to run.
+ * @param suffix - Theme, scheme and width of this appearance cell.
  */
 async function checkRussianAppearanceWidth(
   panel: Locator,
   info: TestInfo,
   width: number,
-  evidence: { suffix: string; assert?: typeof expect },
+  suffix: string,
 ) {
-  const { suffix, assert = expect } = evidence
   const { all, course, first, home, lesson, topics } = russianJourney(panel)
   const search = panel.getByRole('textbox', { name: 'Search by course title' })
   await all.press('Tab')
   await expect(search).toBeFocused()
-  await checkContrast(panel, 'library', assert)
-  await checkAxe(panel, { assert })
+  await checkContrast(panel)
+  await checkAxe(panel)
   await search.blur()
   const library = await transitionFrame(panel, info, `${suffix}-library`)
   await course.press('Enter')
@@ -2342,8 +2319,8 @@ async function checkRussianAppearanceWidth(
   const action = panel.getByRole('button', { name: 'Course Content', exact: true })
   const about = await transitionFrame(panel, info, `${suffix}-about`)
   await tabTo(panel, action)
-  await checkContrast(panel, 'about', assert)
-  await checkAxe(panel, { assert })
+  await checkContrast(panel, 'about')
+  await checkAxe(panel)
   await action.press('Enter')
   await expect(lesson).toBeVisible()
   const program = await transitionFrame(panel, info, `${suffix}-program`)
@@ -2354,15 +2331,15 @@ async function checkRussianAppearanceWidth(
     expect(program.content.x).toBe(library.content.x)
   }
   await tabTo(panel, lesson)
-  await checkContrast(panel, 'program', assert)
-  await checkAxe(panel, { assert })
+  await checkContrast(panel, 'program')
+  await checkAxe(panel)
   await lesson.press('Enter')
   await expect(first).toBeVisible()
   await transitionFrame(panel, info, `${suffix}-lesson`)
   await tabTo(panel, panel.getByRole('button', { name: 'Next step', exact: true }))
-  await checkContrast(panel, 'reading', assert)
-  await checkAxe(panel, { reading: true, assert })
-  if (width === 640) await checkRussianOutline(panel, info, suffix, assert)
+  await checkContrast(panel, 'reading')
+  await checkAxe(panel, { reading: true })
+  if (width === 640) await checkRussianOutline(panel, info, suffix)
   await home.press('Enter')
   await all.click()
   await expect(course).toBeVisible()
@@ -2433,7 +2410,7 @@ async function checkRussianAppearance(panel: Locator, info: TestInfo, theme: 'ba
       await recordLibraryAppearance(panel, info, suffix)
       // Other routes keep their original appearance matrix.
       if (width === 640 || (theme === 'base' && scheme === 'light')) {
-        await checkRussianAppearanceWidth(panel, info, width, { suffix })
+        await checkRussianAppearanceWidth(panel, info, width, suffix)
       }
     }
   }
@@ -2911,49 +2888,152 @@ async function checkRemainingNativeControls(ctx: DesignContext) {
 }
 
 /**
- * Reuse the installed route audit at one affected width, not the milestone or native-control matrix.
- * @param ctx - The authenticated Russian fixture pane, rendered with the existing English selectors.
+ * Sample the exact first painted outline frame before measuring the settled one.
+ * @param ctx - The owned reading pane with its narrow outline closed.
+ * @param ctx.panel - The installed Learn pane containing the outline.
+ * @param ctx.info - The private output paths for this case.
+ * @param name - Unique name for the current skin and color scheme.
+ */
+async function checkOutlineArrivalContrast({ panel, info }: DesignContext, name: string) {
+  const outline = panel.getByRole('navigation', { name: 'Course outline', exact: true })
+  const pane = panel.locator('.dsh-learn-outline-pane')
+  const menu = panel.getByRole('button', { name: 'Course outline', exact: true })
+  const effect = await pane.evaluateHandle((node) => {
+    let active: CSSAnimation | undefined
+    const hold = (event: Event) => {
+      if (!(event instanceof AnimationEvent) || !(event.target instanceof HTMLElement)) return
+      if (event.animationName !== 'dsh-learn-region-arrival') return
+      active = event.target
+        .getAnimations()
+        .find(
+          (animation): animation is CSSAnimation =>
+            animation instanceof CSSAnimation && animation.animationName === event.animationName,
+        )
+      if (!active) return
+      active.pause()
+      active.currentTime = 0
+    }
+    node.addEventListener('animationstart', hold)
+    return {
+      held: () => active?.playState === 'paused',
+      release() {
+        node.removeEventListener('animationstart', hold)
+        if (active?.playState === 'paused') active.play()
+      },
+    }
+  })
+  const sample = async () => ({
+    paint: await outline.evaluate((node) => {
+      const style = getComputedStyle(node)
+      return { backdrop: style.backgroundColor, inset: style.boxShadow }
+    }),
+    contrast: await checkContrast(panel, 'outline', expect.soft),
+  })
+
+  try {
+    await menu.press('Enter')
+    await expect(outline.locator('[aria-current="page"]')).toBeFocused()
+    await expect.poll(() => effect.evaluate((probe) => probe.held())).toBe(true)
+    const opening = await sample()
+    await outline.screenshot({ path: info.outputPath(`${name}-opening.png`), animations: 'allow' })
+    await effect.evaluate((probe) => {
+      probe.release()
+    })
+    await expect(outline).not.toHaveAttribute('data-dsh-learn-arrival', '')
+    const settled = await sample()
+    writeFileSync(info.outputPath(`${name}-contrast.json`), JSON.stringify({ opening, settled }), {
+      flag: 'wx',
+      mode: 0o600,
+    })
+    expect.soft(opening.paint.backdrop).toBe(settled.paint.backdrop)
+    expect.soft(opening.paint.inset).toContain('inset')
+    expect.soft(opening.paint.inset).not.toBe(settled.paint.inset)
+    await outline.screenshot({ path: info.outputPath(`${name}-settled.png`) })
+    await checkAxe(panel, { assert: expect.soft })
+    await outline.locator('[aria-current="page"]').press('Escape')
+    await expect(menu).toBeFocused()
+  } finally {
+    await effect.evaluate((probe) => {
+      probe.release()
+    })
+    await effect.dispose()
+  }
+}
+
+/**
+ * Use the ordinary library smoke and only the four affected outline opening states.
+ * @param ctx - The authenticated fixture pane, rendered with the existing English selectors.
  */
 async function checkTransitionAppearance(ctx: DesignContext) {
   const { page, panel, info } = ctx
   const { selectOriginalChat } = await trackNativeChat(page)
-  const splitter = page.locator('div[data-side="rightbar"]:visible')
   const skin = page.locator('body[data-dsh-claude-style]')
-  const initiallyActive = (await skin.count()) === 1
-  try {
-    if (initiallyActive) await restoreSkin(false)
-    await inspect('base')
-    await withInstalledClaude(page, info, selectOriginalChat, () => inspect('claude'))
-  } finally {
-    if (initiallyActive && (await skin.count()) === 0) await restoreSkin(true)
-  }
-
-  /** @param enabled - The original or temporary state of the exact preinstalled skin. */
-  async function restoreSkin(enabled: boolean) {
-    const toggle = page.locator('[data-plugin-package="dsh-claude-style"]').getByRole('switch')
+  const toggle = page.locator('[data-plugin-package="dsh-claude-style"]').getByRole('switch')
+  const privateValues = observations.get(page)?.privateValues ?? []
+  const setup = { initial: false, stage: 'read native switch', primary: '', restoration: '' }
+  const showSwitch = async () => {
     if (!(await toggle.isVisible()))
       await page.getByRole('button', { name: 'Plugins', exact: true }).click()
+    await expect(toggle).toBeEnabled()
+  }
+  const applySkin = async (enabled: boolean) => {
+    await showSwitch()
     if ((await toggle.isChecked()) !== enabled) await toggle.click()
-    await expect(skin).toHaveCount(enabled ? 1 : 0)
-    await selectOriginalChat()
-    await openLibrary(page)
+    if (enabled) await expect(toggle).toBeChecked()
+    else await expect(toggle).not.toBeChecked()
+    await expect(skin).toHaveCount(enabled ? 1 : 0, { timeout: 10_000 })
   }
 
-  /** @param theme - The expected effective skin for the selected appearance. */
+  await showSwitch()
+  setup.initial = await toggle.isChecked()
+  let failure: { error: unknown } | undefined
+  try {
+    setup.stage = 'establish Base'
+    await applySkin(false)
+    await inspect('base')
+    setup.stage = 'enable Claude'
+    await applySkin(true)
+    await inspect('claude')
+    setup.stage = 'complete'
+  } catch (error) {
+    setup.primary = redactStandEvidence(String(error), privateValues)
+    failure = { error }
+  }
+  try {
+    await applySkin(setup.initial)
+  } catch (error) {
+    setup.restoration = redactStandEvidence(String(error), privateValues)
+    failure ??= { error }
+  } finally {
+    writeFileSync(info.outputPath('dsl85-theme-lifecycle.json'), JSON.stringify(setup), {
+      flag: 'wx',
+      mode: 0o600,
+    })
+  }
+  if (failure) throw failure.error
+
+  /** @param theme - The confirmed effective appearance after the native toggle. */
   async function inspect(theme: 'base' | 'claude') {
+    await selectOriginalChat()
     await openLibrary(page)
-    await expect(skin).toHaveCount(theme === 'claude' ? 1 : 0)
     await page.addScriptTag({ content: axe.source })
-    await panel.getByRole('button', { name: 'All Courses', exact: true }).click()
+    const { all, course, first, home, lesson, program } = russianJourney(panel)
+    if (theme === 'base') {
+      setup.stage = 'ordinary Base Light/Dark library smoke'
+      await home.click()
+      await checkInstalledAppearance(panel, info, 'base', 'default')
+    }
+    const splitter = page.locator('div[data-side="rightbar"]:visible')
     expect(await resizePane(panel, splitter, 640)).toBe(640)
+    await all.click()
+    await course.click()
+    await program.click()
+    await lesson.click()
+    await expect(first).toBeVisible()
     for (const scheme of ['light', 'dark'] as const) {
-      await test.step(`DSL-85 ${theme} ${scheme}: affected route`, async () => {
-        await setRussianAppearanceScheme(page, scheme)
-        await checkRussianAppearanceWidth(panel, info, 640, {
-          suffix: `dsl85-${theme}-${scheme}-640`,
-          assert: expect.soft,
-        })
-      })
+      setup.stage = `${theme} ${scheme}: opening and settled outline`
+      await setRussianAppearanceScheme(page, scheme)
+      await checkOutlineArrivalContrast(ctx, `dsl85-${theme}-${scheme}-640`)
     }
   }
 }
