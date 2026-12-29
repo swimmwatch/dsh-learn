@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
+import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { test } from 'vitest'
@@ -13,7 +14,8 @@ import {
 } from '../../scripts/stand/browser-safety.ts'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
-const observationRoot = '/example/checkout/.local/stand'
+const observationCheckout = resolve('/example', 'checkout')
+const observationRoot = join(observationCheckout, '.local', 'stand')
 const observationOrigin = 'http://127.0.0.1:43184'
 
 function procStat(pid: number, parent: number, birth: number) {
@@ -25,21 +27,22 @@ function procStat(pid: number, parent: number, birth: number) {
 /**
  * Model one matched launcher and child listener so each refusal case can replace only the fact
  * it challenges, without consulting the test host or letting it choose a test outcome.
+ * @param launcher - The synthetic launcher path, overridden by the mismatched-launcher case.
  * @returns Synthetic evidence for the owned-stand navigation decision.
  */
-function observationFixture() {
+function observationFixture(launcher = join(observationCheckout, 'scripts', 'stand', 'serve.ts')) {
   return {
     uid: 1000,
     readState: () => '{"pid":120,"port":43184,"other":"fixture-only"}',
     readProcess: (pid: number) => ({
       stat: pid === 120 ? procStat(120, 1, 200) : procStat(121, 120, 211),
       status: `Uid:\t1000\t1000\t1000\t1000\nPPid:\t${pid === 120 ? '1' : '120'}\n`,
-      cwd: `${observationRoot}/workspace`,
+      cwd: join(observationRoot, 'workspace'),
     }),
     readLauncherArgs: () =>
       [
-        '/example/node',
-        '/example/checkout/scripts/stand/serve.ts',
+        resolve('/example', 'node'),
+        launcher,
         observationRoot,
         '--',
         'dsh',
@@ -110,16 +113,17 @@ test.each<[string, Partial<ReturnType<typeof observationFixture>>]>([
   [
     'an unrelated launcher script',
     {
-      readLauncherArgs: () =>
-        observationFixture()
-          .readLauncherArgs()
-          .replace('/example/checkout/scripts', '/other/scripts'),
+      readLauncherArgs: observationFixture(resolve('/other', 'scripts', 'stand', 'serve.ts'))
+        .readLauncherArgs,
     },
   ],
   [
     'an unrelated workspace',
     {
-      readProcess: (pid) => ({ ...observationFixture().readProcess(pid), cwd: '/other/workspace' }),
+      readProcess: (pid) => ({
+        ...observationFixture().readProcess(pid),
+        cwd: resolve('/other', 'workspace'),
+      }),
     },
   ],
   [

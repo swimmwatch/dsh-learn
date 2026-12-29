@@ -70,4 +70,4 @@ UI wrapping or redesign, product features, acceptance or milestone-wide refactor
 
 - [PRD §11](../dsh-learn/prd.md#11-ключевые-сценарии-приёмки-согласованной-части): **N/A**. None of its product scenarios is delivered or changed. The learner story is a compatibility obligation, not a new acceptance scenario.
 - [Screen groups and components](../dsh-learn-roadmap/screens.md#screen-groups): **N/A**. Task 77 declares no designs and is assigned no groups, state names, state IDs, snapshots or components.
-- The [required local checks](../../WORKFLOW.md#required-checks) and [checks while CI is off](../../docs/agents/task-runs.md#checks-while-ci-is-off) remain in force for the later route. No browser, product check or live or lasting stand is needed for this behaviour-preserving tooling change.
+- The [required local checks](../../WORKFLOW.md#required-checks) and [checks while CI is off](https://github.com/swimmwatch/dsh-learn/blob/779709de9d49b71c31171606154ed9b720e22c66/docs/agents/task-runs.md#checks-while-ci-is-off) remain in force for the later route. No browser, product check or live or lasting stand is needed for this behaviour-preserving tooling change.
