@@ -6,7 +6,7 @@
 
 **Issue:** #27
 
-**Status:** needs-triage
+**Status:** claimed
 
 **Sources:** [PRD](../../dsh-learn/prd.md) §5.4, §7.4; [course knowledge base](../../../docs/business-logic/materials.md#база-знаний-курса): rules KB; [plan and modules](../../../docs/business-logic/plan-and-modules.md): PLAN-49, PLAN-50, MOD-47, OP; [teacher help](../../../docs/business-logic/teacher-help.md): TEACH-70; contracts [`learn_material_read:search`](../../../docs/contracts/creation-materials.md#learn_material_readsearch), [`learn_preview:knowledge-base`](../../../docs/contracts/creation-materials.md#learn_previewknowledge-base), [`learn_work_start:knowledge-base`](../../../docs/contracts/creation-materials.md#learn_work_startknowledge-base), [`learn_course_read:operations`](../../../docs/contracts/creation-course.md#learn_course_readoperations), [`learn_stop:operation`](../../../docs/contracts/creation-course.md#learn_stopoperation); [store](../../../docs/contracts/creation-materials.md#хранилище-базы-знаний), [how a base is built](../../../docs/contracts/entities/materials.md#как-строится-база); [trial of the search](../../../docs/research/knowledge-base-search.md)
 
@@ -174,3 +174,34 @@ All five are variants of agent tools; the panel has none.
 ## Out of Scope
 
 Installing belongs to Task 46, reading scans and recordings to Tasks 49 and 53. A cloud model and its consent belong to [Process materials in a cloud service on request](55-cloud-processing.md), new versions to Task 40, the base of an installed course to Task 43.
+
+## Comments
+
+- 2026-12-29 — Claim: the owner explicitly selected DSL-47 at 15:46:09 UTC. Branch
+  `task-dsh-learn-roadmap-47` from `35fa437518f1ee7ae850ca3991a0d24878acb10e`.
+  DSL-46 and DSL-48 were resolved on `origin/main`, and both GitHub blockers of #27 were
+  closed. No additional `Starts when` condition, duplicate issue/PR or Task branch.
+  The card was in `Очередь`; only DSL-80 counted as active before the claim (1/5).
+- 2026-12-29 — **Disposable stand reservation: `43184` for DSL-47.** No TCP listener or
+  active reservation on that port. `43180` remains reserved by DSL-71; DSL-80 holds `43182`.
+  Use only this Task's isolated stand and recheck the port before its first start.
+  GitHub push and board update permissions, Node, pnpm and the DSH runner were verified;
+  `pnpm install --frozen-lockfile` passed in the Task worktree. Repository sources and public
+  URLs for pinned Qdrant, `llama-server`, Qwen3-Embedding-4B weights and both fixed XQuAD sets
+  were accessible. Native CPU preparation is in scope for the product session, but compatibility
+  and live readiness were not verified at Claim. No stand, download or local service was started.
+- 2026-12-29 — Temporary owner override at 15:23 UTC: all six roles use `openai-codex`.
+  Ordinary and implementer: `gpt-6.2-sol` / `high`; complex and reviewer: `gpt-6.2-sol` /
+  `xhigh`; researcher: `gpt-6.1-terra` / `medium`; simple: `gpt-6-luna` / `low`.
+  All pairs verified in the enabled model catalogue. Ordinary selection and effort read back
+  as confirmed; other roles not invoked. No change to `WORKFLOW.md`.
+- 2026-12-29 — Owner correction at 13:41–13:43 UTC: the product Session agent checks and
+  prepares only the needed dependencies with existing permissions and required consent, then
+  embeds and indexes with direct commands from a Markdown skill. No JavaScript/TypeScript
+  installer, plugin process or service management, wrapper or detached worker. Preserve the
+  search contract, records, consent checks, course/version isolation and stop/resume semantics.
+  For Preparation: reconcile the old “plugin server builds” wording above and the older
+  [background build contract](../../../docs/contracts/creation-materials.md#learn_work_startknowledge-base)
+  and [installation plan](../../../docs/contracts/local-search-installation-plan.md#граница-плана)
+  with the [agent-owned rule](../../../docs/agents/task-description-template.md#course-material-tools).
+  The older plan does not establish a ready native pair or authorize a container fallback.
