@@ -910,26 +910,151 @@ async function selectNativePythonStep(panel: Locator) {
 }
 
 /**
- * Reopen only this native program after all ordinary captures. The synthetic screenshot and
- * receipt are separate from the verified original's native zero board pair.
+ * Sample the already-mounted fills on the accepted read, not on a remount or injected style.
+ * @param outline - The open beside outline, where Next can refresh the same program.
+ * @returns Geometry and the actual fill transitions on the next change of the course meter.
+ */
+async function observeOutlineFills(outline: Locator) {
+  return await outline.evaluateHandle((nav) => {
+    const course = nav.querySelector('.dsh-learn-outline-progress')
+    const horizontal = nav.querySelector('.dsh-learn-outline-progress > span')
+    const vertical = nav.querySelector('.dsh-learn-module-progress')
+    const across = horizontal?.firstElementChild
+    const down = vertical?.firstElementChild
+    const copy = nav.querySelector('.dsh-learn-outline-progress-copy')
+    const selected = nav.querySelector('[aria-current="page"]')
+    if (!course || !horizontal || !vertical || !across || !down || !copy || !selected)
+      throw new Error('Expected the mounted outline scales, label and current lesson')
+    const stableNodes = [horizontal, vertical, copy, selected]
+    const fills = [across, down]
+    const trackedNodes = [course, ...stableNodes, ...fills]
+    const activeFills = () => fills.flatMap((fill) => fill.getAnimations())
+    const snapshot = () => {
+      const { x, y } = nav.getBoundingClientRect()
+      return {
+        sameNodes: nav.isConnected && trackedNodes.every((node) => nav.contains(node)),
+        stable: stableNodes.map((node) => {
+          const box = node.getBoundingClientRect()
+          return [box.x - x, box.y - y, box.width, box.height]
+        }),
+        trackPaint: [horizontal, vertical].map((node) => getComputedStyle(node).backgroundColor),
+        ratios: [
+          across.getBoundingClientRect().width / horizontal.getBoundingClientRect().width,
+          down.getBoundingClientRect().height / vertical.getBoundingClientRect().height,
+        ],
+        values: [course.getAttribute('aria-valuenow'), vertical.getAttribute('aria-valuenow')],
+        label: copy.textContent,
+        active: activeFills().length,
+      }
+    }
+    const before = snapshot()
+    let midway: ReturnType<typeof snapshot> | undefined
+    const observer = new MutationObserver(() => {
+      if (course.getAttribute('aria-valuenow') === before.values[0]) return
+      observer.disconnect()
+      // Seek the real CSS transitions to a common sample time without changing their targets.
+      for (const effect of activeFills()) {
+        const duration = effect.effect?.getTiming().duration
+        if (!(effect instanceof CSSTransition) || typeof duration !== 'number') continue
+        effect.pause()
+        effect.currentTime = duration / 2
+      }
+      midway = snapshot()
+    })
+    observer.observe(course, { attributes: true, attributeFilter: ['aria-valuenow'] })
+    return {
+      before,
+      midway: () => midway,
+      snapshot,
+      stop() {
+        observer.disconnect()
+        for (const effect of activeFills()) {
+          if (effect.playState === 'paused') effect.play()
+        }
+      },
+    }
+  })
+}
+
+/**
+ * Keep the mounted tracks and label geometry fixed while Next verifies the program.
+ * @param ctx - The owned page with the ready first step and its adjacent outline.
+ * @param reduced - Switch motion off while the decrease is still in flight.
+ * @returns The before, intermediate and current samples for the owned fill rule.
+ */
+async function witnessOutlineFillUpdate(ctx: DesignContext, reduced: boolean) {
+  const { material, outline } = readingLocators(ctx.panel)
+  const next = material.getByRole('button', { name: /^(Следующий шаг|Next step)$/u, exact: true })
+  const expected = reduced
+    ? { before: ['5', '50'], after: ['0', '0'], from: 0.5, to: 0, label: 'Прогресс по курсу: 0%' }
+    : { before: ['0', '0'], after: ['5', '50'], from: 0, to: 0.5, label: 'Прогресс по курсу: 5%' }
+  const observation = await observeOutlineFills(outline)
+  try {
+    const before = await observation.evaluate((sample) => sample.before)
+    expect(before.active).toBe(0)
+    expect(before.values).toEqual(expected.before)
+    for (const ratio of before.ratios) expect(ratio).toBeCloseTo(expected.from, 2)
+    await next.click()
+    await expect.poll(() => observation.evaluate((sample) => sample.midway())).toBeDefined()
+    const midway = await observation.evaluate((sample) => sample.midway())
+    if (!midway) throw new Error('No accepted update reached the original outline fills')
+    expect(midway.sameNodes).toBe(true)
+    expect(midway.stable).toEqual(before.stable)
+    expect(midway.trackPaint).toEqual(before.trackPaint)
+    expect(midway.values).toEqual(expected.after)
+    expect(midway.label).toBe(expected.label)
+    for (const ratio of midway.ratios) {
+      expect(ratio).toBeGreaterThan(0)
+      expect(ratio).toBeLessThan(0.5)
+    }
+    if (reduced) await ctx.page.emulateMedia({ reducedMotion: 'reduce' })
+    else {
+      await observation.evaluate((sample) => {
+        sample.stop()
+      })
+      const active = () => observation.evaluate((sample) => sample.snapshot().active)
+      await expect.poll(active).toBe(0)
+    }
+    const after = await observation.evaluate((sample) => sample.snapshot())
+    expect(after.sameNodes).toBe(true)
+    expect(after.stable).toEqual(before.stable)
+    expect(after.trackPaint).toEqual(before.trackPaint)
+    expect(after.active).toBe(0)
+    expect(after.values).toEqual(midway.values)
+    for (const ratio of after.ratios) expect(ratio).toBeCloseTo(expected.to, 2)
+    return { before, midway, after }
+  } finally {
+    try {
+      await observation.evaluate((sample) => {
+        sample.stop()
+      })
+    } finally {
+      await observation.dispose()
+    }
+  }
+}
+
+/**
+ * Use a guarded projection on Next's same-course verification after the native zero capture.
+ * Keep the existing 640 px raster and separate native/synthetic receipts.
  * @param ctx - Same authenticated reading phase that captured the normal 640 px outline.
  * @param fromLibrary - Start directly on the native library in the board-free retry.
  */
 async function witnessPopulatedOutline(ctx: DesignContext, fromLibrary: boolean) {
   const { page, panel, info } = ctx
-  const { bar, outline } = readingLocators(panel)
+  const { outline } = readingLocators(panel)
   if (fromLibrary) await selectNativePythonStep(panel)
   else await reopenNativePythonStep(ctx)
   await setOutline(ctx, 640, 'overlay')
   await selectedOutlineLesson(outline, firstLesson)
   await recordReadyOutline(ctx, { width: 640, id: 'witness-640' }, firstLesson)
-  await bar.getByRole('button', { name: /^(Моё обучение|My Learning)$/u }).click()
+  await setOutline(ctx, wide, 'beside')
+  await readyHeading(panel, firstMaterial)
   const firstModuleId = readingRecordId(readingModuleSlot(pythonSlot, 1))
   const projection = await projectRussianOutline(page, courseAddress.courseId, firstModuleId)
   try {
-    const open = await openFixtureProgram(panel)
-    await open.click()
-    await readyHeading(panel, firstMaterial)
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    const increase = await witnessOutlineFillUpdate(ctx, false)
     await setOutline(ctx, 640, 'overlay')
     // Measure the neutral scale rather than the native splitter's hover after resizing.
     await page.mouse.move(0, 0)
@@ -967,9 +1092,32 @@ async function witnessPopulatedOutline(ctx: DesignContext, fromLibrary: boolean)
       horizontal,
       vertical,
       contrast,
+      increase,
     })
   } finally {
-    await projection.close()
+    try {
+      await projection.close()
+    } finally {
+      await page.emulateMedia({ reducedMotion: null })
+    }
+  }
+  await setOutline(ctx, wide, 'beside')
+  // Return to the same starting step without reloading the already accepted program.
+  await outline.getByRole('button', { name: firstLesson, exact: true }).click()
+  await readyHeading(panel, firstMaterial)
+  try {
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    const decrease = await witnessOutlineFillUpdate(ctx, true)
+    await readingReceipt(info, 'russian-outline-native-zero-restored', {
+      source: 'native',
+      progress: decrease.after.values,
+    })
+    await readingReceipt(info, 'russian-outline-reduced-motion-decrease', {
+      source: 'synthetic-to-native-zero',
+      decrease,
+    })
+  } finally {
+    await page.emulateMedia({ reducedMotion: null })
   }
 }
 

@@ -12,6 +12,17 @@ export const panelMotionStyles = `
     from { background-color: color-mix(in srgb, var(--dsw-alias-state-business-primary) 10%, transparent); }
   }
 }
+
+/* Interpolate only the projected extent on an existing fill, never its track or value text. */
+@media (prefers-reduced-motion: no-preference) {
+  .dsh-learn-library .dsh-learn-course-progress > span,
+  .dsh-learn-library .dsh-learn-outline-progress > span > span {
+    transition: inline-size var(--ds-transition-duration) var(--ds-ease-in-out);
+  }
+  .dsh-learn-library .dsh-learn-module-progress > span {
+    transition: block-size var(--ds-transition-duration) var(--ds-ease-in-out);
+  }
+}
 `
 
 function beginPaint(region: HTMLElement) {
