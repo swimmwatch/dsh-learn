@@ -437,3 +437,37 @@ The summary, its confirmation and the support for unverified prerequisites in th
   rule change. The reviewed implementation remains `a99537f6037d20b8315ae803432bd72d6428ca64`.
   No product test rerun for this description-only correction; the next route step remains product
   check with the existing stand isolation and ownership checks.
+
+## Product check
+
+- 2026-12-29 UTC — **Partial: activation and ordinary browser smoke passed; native diagnostic and
+  live restart blocked.** Checked the published `0d9510e05ef83bd064b9e11cbed8bc5996b5c1a0` in a fresh
+  detached DSL-15 slot, reserved loopback port `43182`, with both earlier stand states untouched.
+  `pnpm run stand start --port 43182 --with-sample-course` activated all entries, HTTP 401, exit 0.
+  `pnpm run stand:browser /home/harness/.cloakbrowser/chromium-146.0.7680.177.5/chrome` ran the
+  ordinary native-sidebar/library smoke once: 1 passed, exit 0, light/dark axe passed, page and
+  console errors empty. The sample was provisioned but the course journeys were not exercised in
+  this mode. No screen/design acceptance applies to DSL-15. Actual commands, exits, sanitized
+  stdout/stderr and diagnostics are in `.local/task-runs/dsh-learn-roadmap-15/product-smoke/`;
+  the isolated slot retains its original browser artifacts.
+- **Ownership and cleanup.** `pnpm run stand stop` exited 1: the launcher stopped but home ownership
+  could not be verified. `pnpm run stand status` exited 0 with cleanup unverified, not `stopped` and
+  `stand processes: none`. The exact port had no listener. The [standard stop check](../../../scripts/stand.ts#L931-L954)
+  refuses completion if it cannot verify the home after stopping the launcher; a free port alone
+  does not establish that fact. This reproduces the G2/G4 safeguard on a fresh no-model slot.
+  `reset --discard-credentials` and same-home restart were not run; all three retained homes were
+  left intact. No Gateway key was copied, no model request sent, and no reasoning effort selected.
+- **Scenario 2, not run.** The agreed synthetic learner is a Python backend engineer with basic
+  theory, seeking advanced practical multithreading, multiprocessing, GIL, `asyncio` and backend
+  cases. Fixed synthetic replies for the pending run: «Для ожидания ответа сети потоки подходят:
+  блокирующий ввод-вывод освобождает GIL.»; «Для тяжёлого CPU-расчёта возьму отдельные процессы.»;
+  «не знаю». Use the exact configured `dt-gateway/gpt-6.1-terra` in the disposable stand, record the
+  selected effort and actual native calls, restart after the first saved answer, and check exact
+  words, resumption, history/readiness and unchanged points/progress. This planned evidence is not
+  a result. No extra provider consent or search dependency.
+- **Independent review.** On `openai-codex`: one `gpt-6-luna` (`low`) smoke executor, one
+  `gpt-6.1-terra` (`medium`) route researcher and one `gpt-6.2-sol` (`xhigh`) evidence reviewer.
+  The reviewer confirmed the bounded smoke pass and the real stop/restart safety block, with no
+  DSL-15 implementation finding to correct. Next: Dot routes the reproducible stop/ownership
+  refusal to the stand lifecycle owner; resume only with supported verified stop/restart and
+  cleanup. No PR or merge started.
