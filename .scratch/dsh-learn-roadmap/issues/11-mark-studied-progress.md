@@ -164,6 +164,149 @@ Full description, the source of truth: [`markStudied`](../../../docs/contracts/r
 
 Attempts belong to [Limit and count attempts](24-attempts-limits.md), passing to [Pass a course by its score threshold](25-pass-threshold.md), the best and the last result to [Count the best or the last result and continue](26-best-or-last.md). The change of a step and the display of its consequences belong to [Change the plan and adapt the course](19-plan-changes.md). Playing a video belongs to [Task 10](10-media-step.md).
 
+## Preparation
+
+### Facts from the project
+
+- [PRD §9.2, §9.5 and scenarios 5/14](../../dsh-learn/prd.md#L360-L371)
+  ([formula](../../dsh-learn/prd.md#L397-L410), [scenarios](../../dsh-learn/prd.md#L433-L449)):
+  a learner explicitly completes text or video, without points; a successful exercise can count even
+  at zero points, but partial points alone cannot. A lesson displays counts; all module steps weigh
+  equally, a course sums the exact weighted module shares, and an unprepared module contributes zero
+  without redistributing weight. Formal course passing is a separate points threshold. The
+  [worked examples](../../../docs/business-logic/attempts-scores-progress.md#L241-L306) give 3/6
+  in the module as 50%, the course as 45% for weights 20/50/30 in the example, and 100% for complete
+  modules weighing 84/8/8. At confirmation the sample lesson moves from 2/6 to 3/6 steps, while points
+  remain 4/6.
+- [STUDY](../../../docs/business-logic/attempts-scores-progress.md#L33-L65),
+  [COURSE](../../../docs/business-logic/course-structure.md#L359-L387),
+  [STEP-06](../../../docs/business-logic/lesson-steps.md#L22-L29),
+  [STEP-31](../../../docs/business-logic/lesson-steps.md#L53-L65),
+  [STEP-22](../../../docs/business-logic/lesson-steps.md#L89-L98): no auto-mark on viewing, scrolling,
+  watching or Next; no optimistic or removable mark. The first mark keeps the seen version and time.
+  A presentation correction does not change it. A new mark for an outdated content version is
+  refused and the current step is read. An existing mark survives confirmed meaning changes; a
+  removed step does not count, but its mark remains in history.
+- [RPC contract](../../../docs/contracts/reading.md#L815-L851),
+  [input order](../../../docs/contracts/conventions.md#L99-L117) and
+  [entity](../../../docs/contracts/entities/course.md#L315-L333): panel-only `markStudied`, no separate
+  confirmation or agent tool. After access, form and course, find the current step before checking a
+  repeat; check the repeat before diagnostic/version. The first writer in the course queue wins.
+  The reply has the first mark and current lesson/metrics. An acknowledged new `studied_marks` record
+  decides the outcome without changing the course change number or the points. Publish `progress`
+  with `courseId` and `stepId` after confirmation and the queue; don't publish on repeats.
+  [Persistence](../../../docs/contracts/entities/persistence.md#L81-L108) explicitly allows a damaged
+  mark to be set again: the raw record stays until the learner acts, is preserved in `set_aside_records`
+  before replacement, and the agent can see the unreadable entry. A record from a newer plugin
+  version makes the course read-only, not repairable through this path. See the
+  [storage design](../../dsh-learn/technical-design.md#L383-L410)
+  and [ADR 0001](../../../docs/adr/0001-course-storage-and-recovery.md#L7-L19).
+- [Window contract](../../../docs/contracts/conventions.md#L553-L588),
+  [operation repeats](../../../docs/contracts/conventions.md#L378-L393) and
+  [LIB-29](../../../docs/business-logic/library-and-navigation.md#L95-L101): a known write failure is
+  not an unknown outcome. Re-read `getStep` once automatically, without submitting again; show the
+  status dialog only if that check fails too. Its action reads again; Escape only closes the dialog
+  and restores focus. A fresh explicit mark attempt is idempotent. One window owns the in-flight
+  action across tab copies; a hidden window invalidates and reads once on show. Another panel reads
+  `getProgram`, `getCourse`, `listCourses`, and `getStep` as applicable. A late reply cannot navigate
+  back or replace a newer read. The [existing client](../../../packages/learn/src/client/watch-changes.ts#L105-L143)
+  already decodes scoped `progress`; the [window owner](../../../packages/learn/src/client/library/window.ts#L213-L301)
+  owns the visible state, not the individual React tab copies.
+- [DSL-89](89-confirmed-progress-core.md#L101-L124) provides
+  [`calculateModuleProgress` and `calculateProgramProgress`](../../../packages/learn/src/host/reading/model/program-progress.ts#L31-L78),
+  already called by [`getProgram`'s projection](../../../packages/learn/src/host/reading/service/program.ts#L119-L148).
+  The [snapshot](../../../packages/learn/src/host/reading/storage/program-snapshot.ts#L22-L26)
+  still emits incomplete marks and the [library projection](../../../packages/learn/src/host/library/storage/course-list.ts#L215-L225)
+  still supplies zero progress. The test obligation here is the write and its inputs to each
+  existing consumer, not a second calculator or duplicated arithmetic/vendor tests.
+- The [design index](../screens.md#L20-L35) identifies 11 `STUDIED` and four `REQ-STATUS` boards;
+  [C-13](../screens.md#L49-L68) is a component sheet. The ten available 2295 captures plus the
+  C-13 sheet were opened by exact ID. `STUDIED`: at 300 the mark spans the row above Next; at
+  480/640 the buttons share the row. Pending shows one in-button indicator and disabled Next;
+  saved shows disabled «Изучено» and inline «Отметка сохранена»; the 640 write-failure board keeps
+  the two actions and follows them with an error title, detail and «К материалу». `REQ-STATUS`
+  at 268/440 is a single panel with an error icon, title, body and «Проверить статус».
+  [Acceptance](../../../docs/agents/design-acceptance.md#L7-L19) keeps composition, focus, density,
+  and theme roles; meaningful 3:1 contrast wins over a sample colour. Use a solid muted track
+  and accent fill, not a text-coloured outline. The prototype strip and two extra narrow saved
+  captions are not product elements for this Task.
+- **Board receipt, not live verification.** The shared editor first connected; live C-13 export
+  timed out, `REQ-STATUS` export reported a suspended tab, and reconnect exited 1: the browser
+  profile is not signed in. The single export retry then reported no connected instance. The
+  browser was stopped. The [2295 capture inventory](../screens.md#L5-L13) supplied 7/11 STUDIED,
+  3/4 REQ-STATUS and C-13 (`e24280e9-9035-8039-8008-eaad05c12691`). The five 1440 entries below
+  exist in the index, but no image was available to inspect. Do not equate older captures or index
+  entries with a verified live board. Resume targeted read-only exports after access is restored;
+  no new design or broad export is needed.
+
+| Board evidence | Exact indexed boards |
+| --- | --- |
+| STUDIED 300, capture opened | [Saving](../../design-preparation-2026-11-17/handoff-state-index.json#L898-L904), [saved](../../design-preparation-2026-11-17/handoff-state-index.json#L15805-L15811) |
+| STUDIED 480, capture opened | [Saving](../../design-preparation-2026-11-17/handoff-state-index.json#L16787-L16793), [saved](../../design-preparation-2026-11-17/handoff-state-index.json#L23958-L23964) |
+| STUDIED 640, capture opened | [Saving](../../design-preparation-2026-11-17/handoff-state-index.json#L24940-L24946), [saved](../../design-preparation-2026-11-17/handoff-state-index.json#L43885-L43891), [failed](../../design-preparation-2026-11-17/handoff-state-index.json#L27780-L27786) |
+| STUDIED 1440, index only | [Saving with outline](../../design-preparation-2026-11-17/handoff-state-index.json#L45957-L45963), [saving without outline](../../design-preparation-2026-11-17/handoff-state-index.json#L50537-L50543), [saved with outline](../../design-preparation-2026-11-17/handoff-state-index.json#L88288-L88294), [saved without outline](../../design-preparation-2026-11-17/handoff-state-index.json#L88579-L88585) |
+| REQ-STATUS, captures opened | [268 at 300](../../design-preparation-2026-11-17/handoff-state-index.json#L15774-L15780), [440 at 480](../../design-preparation-2026-11-17/handoff-state-index.json#L23927-L23933), [440 at 640](../../design-preparation-2026-11-17/handoff-state-index.json#L43854-L43860) |
+| REQ-STATUS 1440, index only | [440 at 1440](../../design-preparation-2026-11-17/handoff-state-index.json#L88257-L88263) |
+
+- [DESIGN](../../../DESIGN.md#L296-L302) provides Button states; the
+  [Overlay, Navigation and Progress entries](../../../DESIGN.md#L335-L350) and the
+  [colour delta](../../design-remaining-2084/coding-agent-checkpoint-2246/DESIGN.md#L20-L32)
+  supply semantic roles, not ready-made public components. In the installed `dsh-client-ui-primitives`
+  0.3.0-rc.4 public `lib/types/client/index.d.ts:7–55` and `README.md:34–69`, `Button`,
+  `StateDot`, `Modal`, `DisclosureRow`, `Tag` and `Pill` exist. There is no exported C-13
+  `MaterialProgress`/solid track, mark action row plus success/error feedback, or exact `REQ-STATUS`
+  error body and recheck workflow. Compose those once in Learn on the existing UI owners, using
+  native button, focus and modal primitives where suitable. Do not add a confirmation dialog,
+  second spinner, parallel theme or new library. This is installed-package evidence, not live UI.
+- Later board parts: video mark placement DSL-10; C-13 module readiness/preparation/retry DSL-18;
+  exercise criterion, answer/results and zero-point feedback DSL-21–23, DSL-27–29 and DSL-58;
+  attempt history/cap DSL-24; threshold/formal pass DSL-25; best/last result and retained history
+  DSL-26. DSL-21/32 reuse the status overlay. The diagnostic card and the change-limit controls
+  and form are **not** panel work, per [PRD §8.1/scenario 13](../../dsh-learn/prd.md#L242-L259)
+  and [recorded precedence](../../../docs/business-logic/attempts-scores-progress.md#L447-L458).
+  [DSL-15](15-start-diagnostic.md#L11-L34) is chat-only with `Designs: none`; no Penpot work, points,
+  extra consent for the configured provider, or duplication of DSL-47's correction here.
+- Ownership for Dot coordination: DSL-11 owns reading/Host persistence and mark calls, the
+  existing read projections, window-owned mark/recheck state, and semantic marks and progress
+  values on the 80–82 surfaces. [DSL-84](84-native-panel-motion.md#L29-L35) owns native row/tab/menu
+  and disclosure effects; [DSL-85](85-panel-transitions.md#L29-L35) owns shared transitions and
+  visual progress motion only. This is not a request to change either branch. No shared refactor:
+  reserve precise file regions at tickets and coordinate any collision with Dot, then integrate
+  fresh main and keep merges serialized. The [parallel plan](../../../docs/agents/milestone-2-parallel-plan.md#L30-L44)
+  also reserves generation ordinal selection until preceding writes merge.
+
+### Decided by Dot
+
+- Adopt the reversible recommendations for first-write idempotency, version/revision distinction,
+  cross-panel refresh, exact rounding and separate lesson counts, and the LIB-29/NAV-34 recovery
+  in this Task. They preserve confirmed facts and the contract; the rule sources retain their
+  proposal status. Use COURSE-99's semantics for a confirmed agent proposal, like any confirmed
+  meaning change. Keep scope boundaries for weight validation (DSL-16), changed-plan consequences
+  (DSL-19), and attempt policy/scoring (DSL-21 onward).
+- Preserve the mark-specific damaged-record exception without silent deletion or treating a newer
+  record as replaceable. Keep the known failure feedback after the actions; «К материалу» dismisses
+  it and moves focus to the material heading without a request. Retain the single-action indicator,
+  existing geometry and keyboard context rather than adding new panel infrastructure.
+- Open to the owner: keep the REQ-STATUS title, layout and action, but recommend neutral text for
+  an unverified mark: «Пока не удалось подтвердить, сохранена ли отметка. Проверьте статус этой же
+  операции без повторной отправки.» The board's «Данные и подтверждённый результат сохранены» may
+  be read as confirming this write before the readback; see [STUDY-04 and recovery](../../../docs/business-logic/attempts-scores-progress.md#L42-L62).
+  This is a reversible localized text choice; no change to the original board, and no new gate
+  for ordinary spec choices. Known differences (2/6, chat-only examples, video placement) follow
+  the existing project decisions rather than reopening them.
+- Add the product term to the glossary and extend the existing storage ADR, not a second ADR.
+  Use the existing service, storage lifecycle and `apply(ctx)` seams; target the ticket behavior
+  and run the full check once per corrected group, as the workflow requires. No product code,
+  spec, or tickets added during this step.
+
+### Owner answers
+
+- 2026-12-24 UTC date — Changing the meaning of theory at the learner's request preserves the
+  existing mark and completion; [COURSE-28](../../../docs/business-logic/course-structure.md#L369-L373).
+- 2026-12-29 16:28:30 UTC — Approved the four independent starts; only DSL-11 is claimed here.
+  Temporary role override recorded below. No new answer has been received about the optional
+  REQ-STATUS wording. Completing the visual part needs the owner to sign in to Penpot again.
+
 ## Comments
 
 - 2026-12-29 — Claim on `task-dsh-learn-roadmap-11` from `origin/main` at
@@ -179,3 +322,8 @@ Attempts belong to [Limit and count attempts](24-attempts-limits.md), passing to
   `gpt-6.2-sol` (`xhigh`), researcher `gpt-6.1-terra` (`medium`), and simple
   `gpt-6-luna` (`low`). Ordinary effort readback confirmed; no other role
   launched at Claim. Workflow defaults unchanged.
+- 2026-12-29 — Preparation: ordinary `openai-codex/gpt-6.2-sol` (`high`) readback confirmed at Claim;
+  complex `openai-codex/gpt-6.2-sol` (`xhigh`) requested for this step, separate effort readback not
+  reported. Two researcher calls on `openai-codex/gpt-6.1-terra` (`medium`), effort requested, both
+  returned evidence. No reviewer, simple or implementer call. The design review is incomplete:
+  Penpot needs sign-in; five wide images have not been opened. No Penpot design or stand was changed.
