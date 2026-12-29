@@ -165,3 +165,40 @@ checks, `.inputs.diff` receipts. Commands using `<owned files>` check `lesson-st
 The coordinator's authorized final witness still needs the Russian installed geometry and hierarchy
 checks and the separate [open witnesses](04-restore-ready-outline.md#final-review-correction--2026-12-29-utc).
 No browser, stand, reconciliation, Penpot, aggregate, push or PR was run in this correction.
+
+### Product correction: Majors A and B — 2026-12-29 UTC
+
+| Affected rule | Owner and smallest witness |
+| --- | --- |
+| A — D1/D3/D4 and S4–S5: stable reading column start through ready, held and refused | [Lesson-only width and gutter](../../../packages/learn/src/client/reading/lesson-styles.ts#L87-L114) preserve the existing material dimensions and beside styling. See [Ticket 01](01-restore-lesson-strip.md#product-correction-major-a--2026-12-29-utc) for the title and metrics. The [retained mounted material region case](../../../tests/client/step-material.test.tsx#L367-L391) checks a stable node and applied styles; the [Russian geometry recorder](../../../tests/e2e/russian-design-reading.ts#L755-L813) adds the actual alignment check, not run here. |
+| B — D3/D6 and design composition: material refusal is open on its own surface, with a circled exclamation and a separate title, explanation and soft Retry | [Material refusal](../../../packages/learn/src/client/reading/step-material.tsx#L42-L82) selects the pinned public SDK `IconWarningOutlineMedium` at `0.3.0-rc.4`, verified in the `./client` declarations and matching circled-exclamation artwork. The redundant icon is hidden from assistive technology; the alert title and hint are unchanged. [Local CSS](../../../packages/learn/src/client/reading/lesson-styles.ts#L114-L129) removes the card fill, gives wrapped heading lines a common start, and restores text and action spacing. Existing outline/ghost DSH buttons are unchanged. The [mounted refusal and Retry](../../../tests/client/step-material.test.tsx#L393-L460) checks the requested message, hidden icon choice, axe, exact read and Back. The [existing Russian refused cells](../../../tests/e2e/russian-design-reading.ts#L924-L1018) now check the open surface, heading wrap and indentation, geometry, exact Russian copy and both actions at the four widths, including both wide layouts; not executed here. |
+| D3 and read errors: preserve the addressed read, restore program focus on Back, refuse Retry for diagnosis and unprepared targets, and leave the outline and ready/edition/Next behavior alone | [Mounted diagnostic and preparation refusals](../../../tests/client/step-material.test.tsx#L647-L698), [exact marker failure and recovery](../../../tests/client/step-window.test.tsx#L625-L725) and the existing mounted edition, image/source and outline recovery cases passed. No state/wire, route, shared style, outline or ready-material branch changed. |
+
+Before edits, opened the retained matching originals/product PNGs from the independent visual report:
+hidden 1440 ready `56dfeee2-bda7-806c-8008-f105dc7728ee`, held `bb65c48f-7d07-8089-8008-f30e1f6038e7`,
+refused `56dfeee2-bda7-806c-8008-f105dc774eba`; beside held `bb65c48f-7d07-8089-8008-f30e14cb564a`
+and refused `56dfeee2-bda7-806c-8008-f105dc7727fd`; narrow errors `cce83b1c-a731-8066-8008-f1042ed63c64`,
+`6355b972-e08b-8059-8008-f104ef8795a5`, `6355b972-e08b-8059-8008-f1051e895be4`. These are
+pre-correction evidence, not acceptance. The reference omits Back, but the existing contract keeps it.
+
+**Focused receipts.** Worktree `review-dsh-learn-roadmap-82-product`, initial head
+`1fa3f37931b7a0ae89392c7cf6d13776c7641195`, applicable `origin/main`
+`42d3c50653cdda8dabb4706650019987d09f81bd`, checked code `182040798f74341a009b88ec857a643259307880`.
+Under `.local/task-runs/dsh-learn-roadmap-82/product-correction/` each receipt has `.meta` (head, base,
+command and actual exit), separate `.stdout` and `.stderr`, and `.inputs.diff` for working patches.
+Scoped files are `lesson-styles.ts`, `step-material.tsx`, `step-material.test.tsx` and
+`russian-design-reading.ts`; commands use the worker pnpm and DSH binaries on `PATH`.
+
+| Receipts | Exact command and result |
+| --- | --- |
+| `codegraph-01`, `install-01`, `build-01` | `codegraph init . </dev/null`, `pnpm install --frozen-lockfile --offline`, `pnpm run build`: each exit 0 at the initial head. Build prepared mounted imports only. |
+| `error-red-01`, `error-green-01` | `pnpm exec vitest run --project client tests/client/step-material.test.tsx -t 'material loading preserves lesson controls'` at the initial head with recorded patches: exit 1 (missing circled-exclamation icon), then exit 0 (one test passed). No browser red/green was authorized. |
+| `types-01`, `prettier-01`, `prettier-write-01` | `pnpm run typecheck` exit 2 (a Playwright-only option in the mounted assertion); `pnpm exec prettier --check <scoped files>` exit 1 (reading helper formatting); `pnpm exec prettier --write tests/e2e/russian-design-reading.ts` exit 0. Both first failures were corrected before the final head. |
+| `mounted-01`, `mounted-02` | `pnpm exec vitest run --project client tests/client/step-material.test.tsx tests/client/lesson-frame.test.tsx tests/client/step-source-image.test.tsx tests/client/step-window.test.tsx`: exit 0 and 76 passed on each, first working patch and final code head. |
+| `types-02`, `eslint-02`, `prettier-02`, `whitespace-code-01`, `commitlint-code-01` | `pnpm run typecheck` (99.79% / 100%); `pnpm exec eslint --max-warnings 0 <scoped files>`; `pnpm exec prettier --check <scoped files>`; `git diff --check 1fa3f37931b7a0ae89392c7cf6d13776c7641195..HEAD`; `git log -1 --format=%B HEAD \| pnpm run lint:commit`: each exit 0 on the checked code. |
+| `browser-list-02` | `DSH_LEARN_STEP6_CONTINUE_READING=russian-design-batch pnpm exec playwright test --list --grep 'outline and material'`: exit 0, one test listed, no browser execution. |
+
+The coordinator and same reviewer still need the authorized installed A/B recheck: compare the
+updated PNG pairs, run the new geometry checks, and observe theme contrast and Retry/Back interaction.
+No stand, browser execution, Penpot, aggregate or network work was performed in this correction.
+The separate 12 current narrow outline structures and raster comparisons remain outstanding.

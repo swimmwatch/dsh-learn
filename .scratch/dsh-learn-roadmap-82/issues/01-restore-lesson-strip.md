@@ -171,3 +171,18 @@ all selected widths and themes. No product or aggregate result is claimed, and t
   2,586 passed / three skipped in Node/client and 141 offline stand tests passed. Split receipt:
   `.local/task-runs/dsh-learn-roadmap-82/g1-aggregate-e99d098/`. Installed code matches this candidate;
   remaining whole-Task theme/current-board evidence is for product and final design acceptance.
+
+### Product correction: Major A — 2026-12-29 UTC
+
+| Affected rule | Owner and witness |
+| --- | --- |
+| D1/D4, NAV-18/27: the wide hidden-outline title and metrics start with the material column, without narrowing the summary surface | [Reading CSS](../../../packages/learn/src/client/reading/lesson-styles.ts#L87-L114) shares the pane-local width and gutter between the summary's leading inset and the unchanged material box. The existing wide container rule applies, not a 1440-specific breakpoint. The [Russian reading helper](../../../tests/e2e/russian-design-reading.ts#L755-L813) checks the title against the material leading edge in ready/held/refused cells and retains the per-layout stability comparison. Geometry is not executed in this correction. |
+| D1/D3, NAV-14–18/27/28/45/46: keep confirmed metrics, markers, actions and layout control; do not make a separate alignment state for a refusal | No summary markup, beside sizing, narrow row, notice, focus or read behavior changed. The [mounted lesson-frame cases](../../../tests/client/lesson-frame.test.tsx#L164-L209) retain independent results and marker literals and the Return action; the [mounted resize case](../../../tests/client/lesson-frame.test.tsx#L276-L324) retains outline visibility, context and focus. The mounted exact-target Retry case still passes. |
+
+Compared the retained `a6234d08` ready, held and refused 1440 hidden PNG pairs and the adjacent held
+and refused neighbors before changing the stripe. The hidden alignment was substantially different;
+adjacent geometry was a separate minor observation and is not changed here. The exact board IDs and
+the split red/green, type, lint, formatting, collection and whitespace receipts are in
+[Ticket 03's product correction](03-center-reading-column.md#product-correction-majors-a-and-b--2026-12-29-utc).
+The coordinator and same reviewer still need new installed 1440 hidden ready/held/refused pairs and an
+adjacent guard on the authorized candidate. No status change or change to the 12-board evidence debt.
