@@ -78,7 +78,8 @@ No SDK patch, vendor workaround, new animation library, surface redesign, new me
 
 ## Preparation
 
-Status: source and SDK review recorded; current-original visual handoff is not complete. No specification or product change.
+Status: source and SDK review and the addressed design inspection are recorded. One exact pager raster detail remains open below.
+No specification or product change.
 
 ### Facts from the project
 
@@ -130,17 +131,31 @@ The [addressed index and capture paths](../screens.md#L5-L12) identify 66 produc
   [DSL-80's preparation](80-polish-course-library.md#preparation) and [the approved pager](../../dsh-learn-roadmap-80/issues/01-approve-eight-pager-boards.md#answer)
   settle the outdated pager and the formally-passed incomplete case for the existing library. The missing full board for the latter is known
   and belongs to the threshold owner, not to DSL-84. No new in-scope design/PRD contradiction is proved by the available images.
-- **Current-original gap.** The read-only connector initially returned `connected: DSH Learn`; the page IDs matched the index.
-  `export_shape` for About loading 1440 (`bb65c48f-7d07-8089-8008-f30e7f45a928`) returned `REQUEST_TIMEOUT`; the board metadata
-  call then reported no browser heartbeat. One documented reconnect exited `1`: `The browser profile is not signed in to Penpot`.
-  Released the editor with `penpot-connect stop` (exit `0`). No new PNG or board-level live readback obtained in this turn.
-  The two additional exact loading IDs without 2295 PNGs are text 1440 with outline `bb65c48f-7d07-8089-8008-f30e14cb564a`
-  and outline hidden `bb65c48f-7d07-8089-8008-f30e1f6038e7`. These are **missing evidence, not missing designs**:
-  [DSL-79 retained original evidence](../../dsh-learn-roadmap-79/issues/06-browser-transition-regression.md#completed-the-addressed-capture-and-original-inventory)
-  and [DSL-80's receipt](../../dsh-learn-roadmap-80/issues/01-approve-eight-pager-boards.md#answer) are available as provenance,
-  but their PNG payloads were not delivered to this worktree. Dot should supply those exact retained originals to DSL-84 (or approved read-only
-  access) for the visual gap, the blank 480 About, and the eight revised pager boards; reuse exact originals for other states where available.
-  Do not repeat the large export, treat a failed export as a missing design, or waive the handoff requirement.
+- **Retained original handoff, 2026-12-29.** The prior live export timed out; its reconnect required sign-in. This continuation used only the
+  shared read-only original handoff, not another live export. Matched the supplied DSL-79 `png-artifacts.tsv` SHA-256
+  `4ebe3673dfd5a57157a23831a121033f3d68b93644bb896ec5b5487519ba6811` and reconciled its Viewer entries with `viewer-originals.tsv`.
+  For each selected PNG matched exact board ID, width/height, byte count and SHA-256 and checked PNG chunk CRCs. The local receipt is
+  `.local/task-runs/dsh-learn-roadmap-84/preparation/originals-addressed.tsv` (SHA-256 `9ab50fc5b6724dfb273e2a79e2c378778df8cdc709d1fb8a58a6d4ad2866996c`).
+  This verifies the delivered originals against their manifests, not a new Penpot revision readback.
+- **Opened 66/66 product originals and two transferred sheets.** LIB-LIST 28/28, LIB-ABOUT 12/12, NAV-PROGRAM 10/10,
+  TEXT-STEP 16/16 and C-02/C-05. They include the now-readable Ready About 480 `6355b972-e08b-8059-8008-f104ef885052`,
+  loading About 1440 `bb65c48f-7d07-8089-8008-f30e7f45a928`, and both text-loading 1440 variants
+  `bb65c48f-7d07-8089-8008-f30e14cb564a` (outline open) and `bb65c48f-7d07-8089-8008-f30e1f6038e7` (hidden).
+  The About heading and navigation and the lesson header/step markers are readable; the latter two references distinguish the outline from the material skeleton.
+  The [eight approved DSL-80 revision 2350 originals](../../dsh-learn-roadmap-80/issues/01-approve-eight-pager-boards.md#answer) replace the older
+  versions by exact ID. Their `exports.tsv`, `geometry.tsv` and visible numbers/arrows agree: pager after search on Courses and after
+  «Прохожу сейчас» on My Learning at 300, 480, 640 and 1440 px, before the first row. No archive unpack or copy.
+- **Component sheets.** C-10 `e24280e9-9035-8039-8008-eaad03e5b2df` and C-11 `e24280e9-9035-8039-8008-eaad0591e88d` are not in the
+  supplied original-only directories. The already inspected addressed 2295 files (1200×2000 and 1200×2628) are usable here:
+  [DSL-81's exact-ID live check](81-polish-about-program.md#L91-L94) reports both PNG digests matched byte for byte, and
+  [DSL-82](82-polish-text-lesson-outline.md#L178-L183) independently records C-11 parity. This reuses the established match rather than claiming
+  a separate direct check of newly delivered bytes. No new exports of those sheets are needed.
+- **Only remaining targeted raster gap:** My Learning page 2 at 300 px, `6694e711-09ae-8097-8008-f1aeeeb5a160`. The retained DSL-79 original
+  (300×1789, SHA-256 `304aeca7baedd203beac13eccb55b6f42084fc66a1b925fd8bbb7600b7761166`) has the range and selected button fill,
+  but omits pager digits and chevrons. The exact-ID 2295 copy shows `‹ 1 2 ›`, with page 2 current and Next unavailable;
+  it supplies the visual detail, not current raster parity. Neither the DSL-81 nor DSL-82 transfer contains this ID. If an exact
+  text-complete original is needed for the final comparison, Dot retrieves only that board or pager section through Viewer.
+  No missing design, new product decision, repeat of the full export, or new approval step.
 
 ### Decided by Dot
 
@@ -157,13 +172,19 @@ The [addressed index and capture paths](../screens.md#L5-L12) identify 66 produc
 - Task **15** is chat only ([no screen groups](15-start-diagnostic.md#L11-L15)), without scores; no design work or provider-consent change belongs
   here. Do not add a consent step for the configured provider to DSL-15 or duplicate DSL-47's correction. No new domain vocabulary or
   hard-to-reverse tradeoff was identified: [Glossary](../../../GLOSSARY.md#language) and ADRs remain unchanged.
+- **Decided by Dot, open to the owner — DSL-11 wording only.** For the [unknown-outcome overlay](11-mark-studied-progress.md#L29-L36),
+  use neutral localized text: «Результат операции пока неизвестен. Проверьте статус этой же операции без повторной отправки.»
+  English: “The outcome is not yet known. Check the status of the same operation without resubmitting.” The
+  [unknown-outcome contract](../../../docs/contracts/conventions.md#повтор-и-неизвестный-исход) does not establish that the operation was saved or lost.
+  Keep the existing title «Не удалось получить ответ», layout, «Проверить статус» button, Escape and focus return. It is not a read Retry.
+  No board edit or approval gate; DSL-11 owns the copy and behavior. DSL-84 changes neither.
 
 ### Owner answers
 
 - 2026-12-27 16:44 UTC — [Owner decision](64-accept-reading.md#owner-answers), line 97: use supported native DSH motion in Task 84;
   shared page/content motion is separately Task 85, and neither blocks Task 11. The 2026-12-29 16:28:30 UTC start decision is in the claim below.
 - 2026-12-29 UTC — Temporary provider override retained. Ordinary `openai-codex/gpt-6.2-sol` high: claim readback confirmed.
-  Complex `openai-codex/gpt-6.2-sol` xhigh: selected in the preparation handoff; separate runtime readback not reported here.
+  Complex `openai-codex/gpt-6.2-sol` xhigh: selection explicitly confirmed by the continuation handoff; no separate runtime readback reported here.
   Researcher `openai-codex/gpt-6.1-terra` medium explicitly requested for independent image inventory; reviewer and simple roles not launched.
   No new product decision requested in this turn.
 
@@ -184,3 +205,6 @@ The [addressed index and capture paths](../screens.md#L5-L12) identify 66 produc
   property as an operation name; plain prose fixed the citation without changing the rule. Focused rerun: 112 passed, exit `0`.
   `git diff --check` passed; split receipts are under `.local/task-runs/dsh-learn-roadmap-84/preparation/`.
   No stand, aggregate, code or design edits; Dot owns the transfer of the exact retained originals before preparation closes.
+- 2026-12-29 — Resumed from `28841cc4`. The read-only handoff supplied all 66 addressed product originals, including eight approved pager
+  boards and the four previously open About/lesson references. Reused the two component-sheet equivalence receipts; only the narrow My Learning
+  page-2 pager raster remains partial. No browser, Penpot, stand, specification, product code or full check in this continuation.
