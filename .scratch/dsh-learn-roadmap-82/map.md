@@ -63,10 +63,13 @@ All 12 exact current structures and PNG comparisons remain mandatory. Dot direct
 step only after a safe owned stand route is established; do not reset or bypass the preserved home.
 
 **Product check incomplete on `a6234d08`.** See the [outcome](../dsh-learn-roadmap/issues/82-polish-text-lesson-outline.md#product-check--2026-12-29-utc-incomplete).
-The verified no-model candidate supplied 22 full exact Base Light pairs. Two major raster findings
-remain: wide hidden-outline alignment and material-error presentation. Theme/axe, painted nonzero,
-combined image-source and prose, and the 12 current narrow outline states remain open. The new
-managed stop also exited 1 with unverified home ownership, no listener; preserve both homes. No PR.
+The verified no-model candidate supplied 22 full exact Base Light pairs. Wide hidden-outline alignment
+and material-error presentation were [corrected in code](../dsh-learn-roadmap/issues/82-polish-text-lesson-outline.md#product-correction--2026-12-29-utc)
+and rechecked by the same reviewer; one locked aggregate on `74d65de` passed. The old pairs do not
+confirm the corrected appearance. No additional stand operation or capture. A/B installed visual
+confirmation, actual local code scroll, theme/axe, painted nonzero, combined image-source and prose,
+and the 12 current narrow outline states remain open. The new managed stop exited 1 with unverified
+home ownership and no listener; preserve both homes. No PR.
 
 ## Boards and evidence paths
 

@@ -388,6 +388,12 @@ frames cover the other reading states; the five component PNGs are retained. Thi
   passed. Browser collection is not execution. Full separate stdout/stderr/exit receipts are in
   `.local/task-runs/dsh-learn-roadmap-82/product-correction-focused-18204079/`. A/B remain open for
   installed visual confirmation on the corrected build. No stand action or repeated capture.
+- After that recheck, one locked `pnpm run check` on `74d65de3a82630a47930def65e1126238a84c7a7`, base
+  `42d3c50653cdda8dabb4706650019987d09f81bd`, exited 0: 2,592 Node/client passes, three skipped;
+  141 offline stand tests passed. Exact context, separate stdout/stderr and exit are retained in
+  `.local/task-runs/dsh-learn-roadmap-82/product-correction-aggregate-74d65de/`. Implementer
+  `openai-codex/gpt-6.2-sol` `high` ×1; same independent reviewer `openai-codex/gpt-6.2-sol` `xhigh`
+  ×1 for the targeted recheck; no new researcher or simple-role child.
 
 #### Existing-seam plan for remaining witnesses
 
