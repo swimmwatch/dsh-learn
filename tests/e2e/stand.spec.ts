@@ -1182,7 +1182,7 @@ async function readPublishedSample(panel: Locator) {
   })
 }
 
-async function checkSourceDialogAxe(dialog: Locator) {
+async function checkSourceDialogAxe(dialog: Locator, assert = expect) {
   // Focus can arrive before the native portal finishes fading in the card and mask.
   await expect
     .poll(() =>
@@ -1195,7 +1195,7 @@ async function checkSourceDialogAxe(dialog: Locator) {
       }),
     )
     .toEqual({ dialog: '1', mask: '1' })
-  await checkAxe(dialog)
+  await checkAxe(dialog, { assert })
 }
 
 /**
@@ -2758,9 +2758,123 @@ async function selectDesignWorkspace(
   if (current?.trim() !== 'workspace') await selectWorkspace(page, 'workspace')
 }
 
+/**
+ * Use the existing source-bearing lesson for the remaining control checks, without board captures.
+ * @param panel - The pane on the authenticated, owned disposable stand.
+ * @param info - Private destination for the focused contrast and interaction evidence.
+ */
+async function checkRemainingNativeControls(panel: Locator, info: TestInfo) {
+  const page = panel.page()
+  const { selectOriginalChat } = await trackNativeChat(page)
+  const activity = observeLearnActivity(page)
+  const all = panel.getByRole('button', { name: 'All Courses', exact: true })
+  const home = panel.getByRole('button', { name: 'My Learning', exact: true })
+  const next = panel.getByRole('button', { name: 'Next step', exact: true })
+  const marker = panel.getByRole('button', { name: /^Step 1 of 2, text, current, not completed$/u })
+  const title = 'Полевые заметки: первая редакция'
+  const chip = panel.getByRole('button', {
+    name: `${title} · Version 1 · Earlier version`,
+    exact: true,
+  })
+  const dialog = page.getByRole('dialog', { name: title, exact: true })
+  const close = dialog.getByRole('button', { name: 'Close source', exact: true })
+  const skin = page.locator('body[data-dsh-claude-style]')
+  if (await skin.count()) {
+    await page.getByRole('button', { name: 'Plugins', exact: true }).click()
+    await page.locator('[data-plugin-package="dsh-claude-style"]').getByRole('switch').click()
+    await expect(skin).toHaveCount(0)
+    await selectOriginalChat()
+    await openLibrary(page)
+  }
+  await page.addScriptTag({ content: axe.source })
+  await all.click()
+  await openReadingSample(panel)
+  const splitter = page.locator('div[data-side="rightbar"]:visible')
+  expect(await resizePane(panel, splitter, 640)).toBe(640)
+  for (const scheme of ['light', 'dark'] as const) {
+    await test.step(`Base ${scheme}: source and reading controls`, () => appearance('base', scheme))
+  }
+  await test.step('Keep newer input and focus when a reduced-motion step reply arrives late', async () => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    const hold = await armRussianDesignRead(
+      page,
+      'getStep',
+      (input) =>
+        exactRussianReadAddress(input, {
+          courseId: 'f5b0d12e-bc67-4a81-b800-000000000100',
+          stepId: 'f5b0d12e-bc67-4a81-b800-000000000108',
+        }),
+      'hold',
+    )
+    const skeleton = panel.locator('[data-dsh-learn-skeleton="material"]')
+    try {
+      const before = await (async () => {
+        try {
+          await next.click()
+          await expect.poll(hold.seen).toBe(true)
+          await expect(skeleton).toBeVisible()
+          await expect(skeleton.locator('span').first()).toHaveCSS('animation-name', 'none')
+          await home.press('Enter')
+          await all.click()
+          await openReadingSample(panel)
+          return await transitionFrame(panel, info, 'controls-newer-before-release', false)
+        } finally {
+          await hold.close()
+        }
+      })()
+      await expect(marker).toBeVisible()
+      await expect(skeleton).toHaveCount(0)
+      expect(await transitionFrame(panel, info, 'controls-newer-after-release', false)).toEqual(
+        before,
+      )
+    } finally {
+      await page.emulateMedia({ reducedMotion: null })
+    }
+  })
+  await withInstalledClaude(page, info, selectOriginalChat, async () => {
+    await openLibrary(page)
+    await expect(skin).toHaveCount(1)
+    await home.press('Enter')
+    await all.click()
+    await openReadingSample(panel)
+    expect(await resizePane(panel, splitter, 640)).toBe(640)
+    for (const scheme of ['light', 'dark'] as const) {
+      await test.step(`Claude ${scheme}: source and reading controls`, () =>
+        appearance('claude', scheme))
+    }
+  })
+  expect(activity.unexpectedOperations).toBe(0)
+
+  async function appearance(theme: 'base' | 'claude', scheme: 'light' | 'dark') {
+    await setRussianAppearanceScheme(page, scheme)
+    await next.press('Shift+Tab')
+    await page.keyboard.press('Tab')
+    await expect(next).toBeFocused()
+    const contrast = await checkContrast(panel, 'reading', expect.soft)
+    await chip.press('Enter')
+    await expect(close).toBeFocused()
+    await expect(dialog.getByRole('list', { name: 'Saved copy', exact: true })).toBeVisible()
+    await checkSourceDialogAxe(dialog, expect.soft)
+    if (scheme === 'light') await page.keyboard.press('Escape')
+    else await close.click()
+    await expect(dialog).toBeHidden()
+    await expect(chip).toBeFocused()
+    await expect(marker).toBeVisible()
+    await info.attach(`controls-${theme}-${scheme}`, {
+      contentType: 'application/json',
+      body: JSON.stringify({
+        contrast,
+        sourceFocusRestored: true,
+        sourceClose: scheme === 'light' ? 'Escape' : 'button',
+      }),
+    })
+  }
+}
+
 if (process.env.DSH_LEARN_STEP6_CONTINUE_READING === RUSSIAN_DESIGN_BATCH) {
   const readingWitness = process.env.DSH_LEARN_DESIGN_READING_WITNESS
-  const legacyWitness = readingWitness === LEGACY_IMAGE_WITNESS
+  const controlsWitness = readingWitness === 'dsl84-native-controls'
+  const legacyWitness = readingWitness === LEGACY_IMAGE_WITNESS || controlsWitness
   const readingOnly =
     legacyWitness ||
     readingWitness === POPULATED_OUTLINE_ONLY ||
@@ -2818,6 +2932,7 @@ if (process.env.DSH_LEARN_STEP6_CONTINUE_READING === RUSSIAN_DESIGN_BATCH) {
         try {
           expect(process.env.DSH_LEARN_STEP6_CHANGE_SAMPLE).not.toBe('1')
           const port = russianReadingPort(process.env)
+          if (controlsWitness) expect(port).toBe(43186)
           const narrowRecovery = capture.ctx.cells.some(
             (cell) => cell.group === NARROW_OUTLINE_RECOVERY,
           )
@@ -2855,7 +2970,10 @@ if (process.env.DSH_LEARN_STEP6_CONTINUE_READING === RUSSIAN_DESIGN_BATCH) {
               { mode: 0o600, flag: 'wx' },
             )
           }
-          await phase.run(capture.ctx)
+          if (controlsWitness) {
+            expect(capture.ctx.fullHeight).toBe(false)
+            await checkRemainingNativeControls(panel, info)
+          } else await phase.run(capture.ctx)
           expect(nativeActivity.unexpectedOperations).toBe(0)
         } catch (error) {
           unfinished = browserErrorDetail(error, observations.get(page)?.privateValues ?? [])
