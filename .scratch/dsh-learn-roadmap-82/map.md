@@ -71,6 +71,12 @@ combined source/prose and exact image Retry remain open. The 12 current narrow o
 and PNG comparisons remain mandatory. One locked aggregate on `20be38b6` passed. Both new managed
 stops exited 1, with no listener and unverified home ownership; preserve all homes. No PR.
 
+**Ownership follow-up.** The [retained audit diagnosis](../dsh-learn-roadmap/issues/82-polish-text-lesson-outline.md#base-light-ownership-diagnosis-and-t12-preparation)
+attributes the observed Base Light colors to the SDK syntax palette and proposes correction at its
+owner. No project CSS or keyboard behavior changed; live keyboard discovery remains unverified.
+The legacy T12 test now selects the existing English Workspace flow. No live rerun, Claude Style
+check or new narrow originals in this step.
+
 ## Boards and evidence paths
 
 In the coordinator's DSL-82 worktree, `design/` below means `.local/task-runs/dsh-learn-roadmap-82/design/`.

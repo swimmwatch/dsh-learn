@@ -469,3 +469,52 @@ frames cover the other reading states; the five component PNGs are retained. Thi
   scope and access. No PR. Implementer `openai-codex/gpt-6.2-sol` `high` ×1; researcher
   `openai-codex/gpt-6.1-terra` `medium` ×1; same independent reviewer `openai-codex/gpt-6.2-sol`
   `xhigh` ×1 and browser executor `openai-codex/gpt-6-luna` `low` ×1 reused.
+
+### Base Light ownership diagnosis and T12 preparation
+
+- Retained 640 px Base Light audit: `product-ab-recheck/russian/material-browser/run.stdout`. It
+  records 12 violations and two `shortTextContent` incomplete results in the step material. The
+  sanitizer grouped them by color and removed target selectors and markup; the accessibility
+  snapshot shows the title, subtitle and both Python fences, but does not identify which inline
+  nodes or exact computed font sizes produced the findings. The owned title and subtitle selectors
+  target the first Markdown `h1/h2` and its following `h2/h3`, at 24–32 px and 18 px respectively
+  plus the content-font delta. The owned `.dsh-learn-step-blocks .dsh-learn-safe-markdown pre`
+  sets 14 px plus that delta and preserves columns. None of those owned rules sets these colors.
+- The matching installed `0.3.0-rc.4` SDK path is `SafeMarkdown` → `MarkdownText` → `CodeBlock`
+  → `pre.shiki > code > .line > span`. Host `dsh-client-ui-theme` `src/styles/shiki.css` defines the
+  matching foreground values: keyword `#d6336c` (5 failures and 1 incomplete, 4.41:1), parameter
+  `#e8590c` (1 at 3.42:1), comment `#868e96` (2 at 3.17:1), string-expression `#2b8a3e` (4 at 4.17:1),
+  constant `#1c7ed6` (1 incomplete at 4.01:1). These are matches to the SDK roles, not retained DOM
+  classifications for each node. SDK `CodeBlock.module.css` paints the code surface via
+  `--dsw-alias-markdown-code-block`, which resolves to the Light neutral-bluish-50 `#f9fafb` under
+  the transparent token spans. The panel backdrop is `#fff`, not the measured code background.
+- **Disposition:** no corroborated project-owned contrast defect. Do not recolor the lesson, shadow
+  SDK tokens, suppress axe, or replace `renderCode` (which would alter native code/math/diff paths).
+  Minimal owner proposal: ask the host theme owner to adjust the affected semantic syntax roles
+  against the existing Light code-block surface, including the two incomplete roles, then recheck
+  the exact pane with the ordinary audit. If attribution still needs individual nodes, collect only
+  sanitized element kind/role, computed font size/weight, foreground and resolved background—not
+  full selectors or user text. No theme or vendor changes in DSL-82 in this step.
+- **Keyboard:** the audited highlighted branch already exposes a native `pre` with `tabIndex=0`,
+  `overflow-x: auto` and the host focus treatment. The prior 209 px result used programmatic scroll,
+  not Tab or arrow keys. There is no confirmed keyboard defect on that fence, so no additional
+  focus stop, handler or role was introduced. On the next authorized scoped run, Tab from that
+  fence's Copy action, verify visible focus and that ArrowRight moves only the code region, then
+  verify that Tab leaves normally. Plain/diff branches are separate SDK branches, not evidence
+  of a missing focus stop on the audited Python fence.
+- **T12 preparation:** test-only `f8ab813e6e0db450771aaca0613ea2a2dce86e68` selects `en-US` for
+  `legacy-image` alone so the exact English Workspace picker can register the fresh directory.
+  The ordinary Russian phases keep `ru-RU`; the source-bearing legacy fixture content stays
+  Russian. The lesson/image/source selectors and exact guarded GET, Retry, cleanup, no-change and
+  no-board gates are unchanged. Frozen offline install, scoped lint/format and Playwright collection
+  passed; separate command, stdout/stderr and exit receipts are in
+  `.local/task-runs/dsh-learn-roadmap-82/legacy-locale-focused-f8ab813e/`. Collection is not execution.
+  Next live route, once Dot coordinates it: fresh unqualified `--with-sample-course` on verified
+  exclusive `43182`, no model/key; then existing `stand:browser` in `russian-design-batch` with
+  `DSH_LEARN_DESIGN_READING_WITNESS=legacy-image`, no explicit board IDs or sample-change flag. Do not
+  retry a Workspace mutation with unknown outcome. The source/prose/caption/Next witness is open.
+- The same independent reviewer spot-checked the locale-only diff and the ownership diagnosis;
+  no new critical or major finding in the preparation. No production change, new stand, repeat
+  aggregate, repeated A/B/paint checks, or PR. Claude Style and all 12 exact current narrow
+  structures/PNG pairs remain unresolved. Dot coordinates the host theme proposal and the next
+  live check; no Penpot or authentication retry.
