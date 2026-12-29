@@ -6,7 +6,7 @@
 
 **Issue:** #25
 
-**Status:** claimed
+**Status:** resolved
 
 **Sources:** [PRD](../../dsh-learn/prd.md) §5, §5.1, §5.4; PRD §11 scenarios 11, 22; [materials](../../../docs/business-logic/materials.md): [composition](../../../docs/business-logic/materials.md#состав-материалов), [reading](../../../docs/business-logic/materials.md#чтение-источников), [unread parts](../../../docs/business-logic/materials.md#непрочитанные-части), [list](../../../docs/business-logic/materials.md#список-материалов); contracts [`learn_material_write:add`](../../../docs/contracts/creation-materials.md#learn_material_writeadd), [`learn_material_write:update`](../../../docs/contracts/creation-materials.md#learn_material_writeupdate), [`learn_material_read:list`](../../../docs/contracts/creation-materials.md#learn_material_readlist), [`learn_material_read:text`](../../../docs/contracts/creation-materials.md#learn_material_readtext), [`learn_material_decide:gaps`](../../../docs/contracts/creation-materials.md#learn_material_decidegaps); [reading of ready text](../../../docs/contracts/creation-materials.md#чтение-готового-текста); [files and addresses](../../../docs/contracts/tools.md#файлы-и-адреса-от-агента); [records](../../../docs/contracts/entities/materials.md#записи)
 
@@ -423,3 +423,20 @@ The search belongs to Task 47, scans, tables and formulas to 49, recordings to 5
   `openai-codex/gpt-6.2-sol`: one ticket and one correction implementer (`high`),
   two original reviewers (`xhigh`) reused for targeted rechecks. The ticket
   implementer also ran the isolated mount activation. Next: product check.
+
+- 2026-12-29 — [PR #176](https://github.com/swimmwatch/dsh-learn/pull/176).
+  All 19 source tickets are resolved, with the Standards and Spec reviews above.
+  The real `dt-gateway/gpt-6.1-terra` (`medium`) native-tool check verified a draft,
+  a two-page PDF with one unread page, exact learner-supplied text without a duplicate,
+  list/exclude/restore, two content-free `consent-required` refusals, and the page-2
+  choice “Continue with what was read”. The persisted draft, chat link, both materials
+  and that choice were read back without writes under the same identifiers after stop.
+  Real restart was **not confirmed**: the normal home guard refused to reuse the
+  preserved home. On 29.12.2026 at 11:27:56 MSK the owner selected «Да, принять и слить»,
+  accepting post-stop readback instead of another live restart. No stand replay or
+  guard change. The final candidate uses the fresh base with both PR #174 and PR #175;
+  their workflow, learner-facing changes and changelog entries are preserved.
+  Exact final local and hosted receipts are recorded on PR #176 before merge.
+
+  To try: in the native draft chat, add a PDF or paste text, then ask what was read.
+  For the unread PDF page, choose to continue with the parts already read.
