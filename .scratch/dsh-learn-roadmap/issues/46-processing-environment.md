@@ -8,15 +8,50 @@
 
 **Status:** claimed
 
-**Current scope:** one rule in the existing plugin-shipped Markdown course skill. The agent in the current session, not the plugin, prepares dependencies needed for the requested course. See the [specification](../../dsh-learn-roadmap-46/spec.md).
-
-**Blocked:** merged `main` has no externally editable Markdown course skill shipped and loaded by Learn. Its onboarding text is embedded in TypeScript. Do not change the TypeScript, introduce a loader, or treat a repository document as a shipped skill.
+**Designs:** none: this Task has no panel screen.
 
 **Owns:** rules MENV; operations `learn_profile_read:processors`, `learn_environment_change:install-processing`, `learn_environment_change:restore-processing`, `learn_environment_change:update-processing`, `learn_environment_change:remove-processing`, `learn_stop:processing-environment`
 
 **Shares:** PRD §13; rules MAT, ENV
 
 The ownership line above preserves the baseline roadmap and contract index. It does not give DSL-46 authority to ship those operations or to change downstream Tasks. The [ticket map](../../dsh-learn-roadmap-46/map.md) records the superseded implementation and prior results.
+
+## Context
+
+Course requests can need dependencies that are not available in the session. The owner superseded the old plugin installer with a [Markdown-only rule](../../dsh-learn-roadmap-46/spec.md#owner-decision).
+
+## Goal
+
+The agent in the current session, not the plugin, prepares dependencies needed for the requested course.
+
+## Scope
+
+One rule in the existing plugin-shipped Markdown course creation skill. See the [specification](../../dsh-learn-roadmap-46/spec.md#rule-for-the-course-creation-skill).
+
+## Business logic
+
+Inspect and reuse suitable resources first; prepare only what is needed and missing, with the user's existing permissions. Continue the available course work if a prerequisite cannot be met. The prior [MENV-03 installation offer](../../../docs/business-logic/materials.md#среда-обработки-материалов) is not part of this delivery.
+
+## Data
+
+No new plugin state, records, approvals database, migrations or storage generation. Preserve DSL-48's material reading and gap decisions.
+
+## Contract
+
+The skill rule does not introduce an API. The roadmap entries below refer to the prior design and are retained for cross-reference only; none is delivered here.
+
+| Legacy operation | DSL-46 disposition |
+| --- | --- |
+| `learn_profile_read:processors` | Not delivered; no new profile read. |
+| `learn_environment_change:install-processing` | Superseded; no plugin install. |
+| `learn_environment_change:restore-processing` | Superseded; no plugin repair. |
+| `learn_environment_change:update-processing` | Superseded; no plugin update. |
+| `learn_environment_change:remove-processing` | Superseded; no plugin removal. |
+| `learn_stop:processing-environment` | Superseded; no plugin lifecycle to stop. |
+
+## Dependencies
+
+Delivery is blocked: merged `main` has no externally editable Markdown course skill shipped and loaded by Learn. Its onboarding text is embedded in TypeScript. Do not change the TypeScript, introduce a loader, or treat a repository document as a shipped skill.
 
 ## Acceptance Criteria
 
@@ -28,6 +63,10 @@ The ownership line above preserves the baseline roadmap and contract index. It d
 ## Testing
 
 Check Markdown, links, roadmap consistency and the exact diff against fresh `main`. Verify that the rule actually ships and loads via the existing skill path before claiming delivery. No vendor installation, live product check or stand change for this documentation candidate.
+
+## Out of Scope
+
+No plugin installer or lifecycle implementation, new skill-loading mechanism, real installation on the Worker, or changes to downstream Tasks or cards.
 
 ## Preparation
 

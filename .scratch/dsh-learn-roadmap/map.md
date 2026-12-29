@@ -96,7 +96,7 @@ What the panel is built on, in one place; panel Tasks link here and name only wh
 | 13 | 2 | Give the agent tools to read and change courses | 01, 02, 05 | — | 4 |
 | 14 | 2 | Onboard a new course in the chat | 13, 64, 71 | — | 5–6 |
 | 48 | 2 | Add course materials in the chat and see what was read | 04, 14 | — | 4–5 |
-| 46 | 2 | Install the local material processing environment | 04, 14, 90 | — | 5–6 |
+| 46 | 2 | Guide the agent to prepare dependencies for a new course | 04, 14, 90 | — | One skill rule; delivery blocked |
 | 47 | 2 | Build the course knowledge base and search it | 46, 48 | — | 5–6 |
 | 15 | 2 | Run the short diagnostic without scores | 14, 48 | — | 3 |
 | 16 | 2 | Build a personal plan from the learner's sources | 15, 47, 65, 72 | — | 4 |
