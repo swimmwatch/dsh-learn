@@ -117,6 +117,33 @@ ${panelPaletteStyles}
 }
 [data-dsh-learn-list-unsettled='true'] { min-block-size: 22rem; }
 .dsh-learn-view-content [role='alert'] { background: var(--dsh-learn-status); }
+.dsh-learn-list-failure {
+  display: grid;
+  justify-items: start;
+  gap: 16px;
+  padding-block-start: 20px;
+}
+.dsh-learn-view-content .dsh-learn-list-failure > [role='alert'] {
+  display: grid;
+  gap: 20px;
+  background: transparent;
+}
+.dsh-learn-list-failure h3 {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.6;
+  color: var(--dsw-alias-label-primary);
+}
+.dsh-learn-list-failure h3 > svg {
+  flex: none;
+  color: var(--dsw-alias-state-error-primary);
+}
+.dsh-learn-list-failure p { margin: 0; font-size: 16px; line-height: 1.6; }
+.dsh-learn-list-failure p + p { font-size: 14px; line-height: 1.25; }
 .dsh-learn-search {
   display: flex;
   align-items: stretch;
