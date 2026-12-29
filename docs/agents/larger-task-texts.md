@@ -4,9 +4,9 @@
 
 ## Roles
 
-Dot fills in the values from `models` and `reasoning` of [WORKFLOW.md](../../WORKFLOW.md) and leaves out roles that the step does not need:
+Dot fills in both routes from `models`, `fallback_models` and `reasoning` of [WORKFLOW.md](../../WORKFLOW.md#sessions-and-models) and leaves out roles that the step does not need:
 
-> Start subagents only with all three fields. Implementer: `provider` …, `model` …, `reasoning_effort` …. Researcher: …. Reviewer: …. Simple work: …. Use `subagent` for them, not `subagent_fork` or `workflow`, which take no effort. Continue an existing subagent only for work of its own role. If a value is refused, report the refusal and stop this part; take no other value. End your report with one line per role: model, effort, number of subagents.
+> Start subagents with all three fields on every launch. For each applicable role (implementer, researcher, reviewer, simple), the primary is `provider` …, `model` …, `reasoning_effort` …; the fallback is `provider` …, `model` …, `reasoning_effort` …. Use `subagent` for these launches. Continue an existing subagent only for work of its own role on the selected route. Follow [Sessions and models](../../WORKFLOW.md#sessions-and-models) for when to switch and return to primary; report each switch and reason for the Task record. If both routes fail, leave the affected work for the scheduled check. End your report with one line per role: provider, model, effort and number of subagents on each route used.
 
 ## `/grill-with-docs` (step 2)
 
