@@ -6,7 +6,7 @@
 
 **Issue:** #19
 
-**Status:** needs-triage
+**Status:** claimed
 
 **Sources:** [PRD](../../dsh-learn/prd.md) §9.2, §9.5; PRD §11 scenarios 5, 14; [the mark](../../../docs/business-logic/attempts-scores-progress.md#отметка-изучено): STUDY; [progress](../../../docs/business-logic/attempts-scores-progress.md#прогресс): PROG, with [worked examples](../../../docs/business-logic/attempts-scores-progress.md#расчёты); [course structure](../../../docs/business-logic/course-structure.md): COURSE-28, COURSE-79, COURSE-83, COURSE-99; [lesson steps](../../../docs/business-logic/lesson-steps.md): STEP-06, STEP-22, STEP-31; contracts [`markStudied`](../../../docs/contracts/reading.md#markstudied), [repeat and unknown outcome](../../../docs/contracts/conventions.md#повтор-и-неизвестный-исход); [screens](../screens.md) of the groups below, [DESIGN.md](../../../DESIGN.md) tokens and components, [design package](../../design-remaining-2084/coding-agent-current/README.md)
 
@@ -163,3 +163,19 @@ Full description, the source of truth: [`markStudied`](../../../docs/contracts/r
 ## Out of Scope
 
 Attempts belong to [Limit and count attempts](24-attempts-limits.md), passing to [Pass a course by its score threshold](25-pass-threshold.md), the best and the last result to [Count the best or the last result and continue](26-best-or-last.md). The change of a step and the display of its consequences belong to [Change the plan and adapt the course](19-plan-changes.md). Playing a video belongs to [Task 10](10-media-step.md).
+
+## Comments
+
+- 2026-12-29 — Claim on `task-dsh-learn-roadmap-11` from `origin/main` at
+  `2c30c40121aba3d483f36b43e3cb2fb568db666f`. Owner decision at 19:28:30 MSK
+  (16:28:30 UTC): «Да, запускай все четыре». All seven blockers resolved;
+  `pnpm install --frozen-lockfile` exited 0 in the Task worktree.
+- 2026-12-29 — **Disposable stand reservation: `43180` for DSL-11.** No TCP
+  listener or reservation by another active Task at preflight. Stand not started.
+- 2026-12-29 — Owner's temporary provider override until GAT1765 is usable.
+  The configured pairs remain `dt-gateway` / `openai-codex` for the same model
+  and effort. The effective route is `openai-codex` for every role in this Task:
+  ordinary and implementer `gpt-6.2-sol` (`high`), complex and reviewer
+  `gpt-6.2-sol` (`xhigh`), researcher `gpt-6.1-terra` (`medium`), and simple
+  `gpt-6-luna` (`low`). Ordinary effort readback confirmed; no other role
+  launched at Claim. Workflow defaults unchanged.
