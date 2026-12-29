@@ -105,36 +105,26 @@ async function load(
 }
 
 /**
- * No native proof port exists in the pinned tool context: selection is only a provider notice.
- * @param ports Course-scoped repository callbacks, not consulted without an evidence port.
- * @param evidence Trusted Host lookup for this caller, not a tool input or a captured approval.
- * @param answers The existing answer owner shared with the guarded and ordinary continuations.
- * @returns The unregistered tool handler; the default refuses without loading stored data.
+ * Native admission and the verified course snapshot govern the text page, not provider metadata.
+ * @param ports Course-scoped repository callbacks for the addressed material and stored result.
+ * @param answers The existing answer owner for an oversized page.
+ * @returns The text handler for an admitted live tool caller.
  */
-export function bindMaterialTextRead<C extends MaterialTextCaller>(
+export function bindMaterialTextRead(
   ports: MaterialTextReadPorts,
-  evidence: ObserveMaterialEvidence<C> | undefined,
   answers: Pick<CourseToolAnswers, 'materialTextOverflow'>,
 ) {
-  return async (request: LearnMaterialReadTextRequest, caller: C) => {
-    if (!evidence) throw refusal(unproved)
+  return async (request: LearnMaterialReadTextRequest, caller: MaterialTextCaller) => {
     const issues = materialPageIssues(request)
     if (issues.length > 0) throw new CourseToolError({ kind: 'invalid-input', issues })
     const result = await load(ports, request, caller.signal)
-    let data: string | undefined
-    const dataScope = (snapshot: Parameters<typeof materialDataScope>[1]) =>
-      (data ??= materialDataScope(request.courseId, snapshot))
-    // No asynchronous work, old authorization or alternative handler between this check and release.
-    const denied = materialReleaseRefusal(caller, evidence, () =>
-      result.kind === 'readable' ? dataScope(result.value) : null,
-    )
-    if (denied) throw denied
     if (result.kind !== 'readable') throw new CourseToolError(result)
+    // Only the existing continuation still uses an overflow snapshot's data fingerprint.
     return fitPage(materialPageWindow(result.value, request), (answer, next) =>
       answers.materialTextOverflow(
         caller.conversation,
         answer,
-        { courseId: request.courseId, data: dataScope(result.value) },
+        { courseId: request.courseId, data: materialDataScope(request.courseId, result.value) },
         next,
       ),
     )

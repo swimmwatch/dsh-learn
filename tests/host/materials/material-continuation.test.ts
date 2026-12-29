@@ -118,7 +118,7 @@ function renderFragment(reply: ToolFrame, variant: string) {
 test('replays a bounded material snapshot in order under fresh local and external proof', async () => {
   const answers = new CourseToolAnswers()
   try {
-    const read = bindMaterialTextRead(ports, knownLocal, answers)
+    const read = bindMaterialTextRead(ports, answers)
     const first = await read(request, caller)
     expect(first).toHaveProperty('nextCursor', expect.stringMatching(/^[\da-f-]{36}$/u))
     expect(first).toHaveProperty('answer.fragment', expect.any(String))
@@ -163,7 +163,7 @@ test('rejects crossed kinds and conversations and does not extend the snapshot l
   let now = 0
   const answers = new CourseToolAnswers({ now: () => now })
   try {
-    const read = bindMaterialTextRead(ports, knownLocal, answers)
+    const read = bindMaterialTextRead(ports, answers)
     const materialCursor = continuationCursor(await read(request, caller))
     const course = answers.course(caller.conversation, { section: 'ordinary'.repeat(10_000) })
     const courseCursor = continuationCursor(course)
@@ -196,7 +196,7 @@ test('rechecks exact current proof on every cached frame without returning any r
   let current: MaterialOutputEvidence = { recipient: external, consent }
   const observe = () => current
   try {
-    const read = bindMaterialTextRead(ports, observe, answers)
+    const read = bindMaterialTextRead(ports, answers)
     const cursor = continuationCursor(await read(request, caller))
     const more = bindMaterialContinuation(answers, observe)
     const second = continuationCursor(more(cursor, caller))
