@@ -5,6 +5,7 @@
 ## Decisions so far
 
 - 2026-12-29 — G1/01 is resolved: the owner approved the top pager on all eight actual revised boards (Penpot 2350) after delivery of both Library overviews. [Exact approval, original IDs and SHA-256](issues/01-approve-eight-pager-boards.md#answer). G2/02 is unblocked by G1; use these eight originals, not the pre-move files or the overview crops, and keep the current evidence requirement for other states.
+- 2026-12-29 — The [G2 evidence update](issues/02-search-by-title.md#comments) adds 58 exact PNGs at revision 2351 for the indexed Courses lists, loading and errors, and C-05/C-06. Reuse those originals when an exact state and width match in later groups. `LIST-ALL-2` at 300 is geometry-only because its headings and labels are missing; it is not a usable full visual reference. This neither replaces the eight approved revision 2350 originals nor covers other states outside these 58 addresses.
 
 ## Groups and blocking edges
 
