@@ -2,9 +2,17 @@
 
 Use this format for a roadmap Task. Each Task has one file under `.scratch/dsh-learn-roadmap/issues/`, one outcome, and one pull request. Read [task size and evidence](task-size.md) before writing implementation tickets; this description does not replace those tickets or the Task's specification.
 
-A Task says what its implementer must build, down to the rules, the data and the contract. It takes them from the [business logic](../business-logic/README.md) and the [contracts](../contracts/README.md), cites rule IDs and operation names exactly, and does not contradict them: **the documents win**. A gap or an error found in a document is reported and fixed there, not worked around in the Task.
+A Task says what its implementer must build, down to the rules, the data and the contract. It follows the [business logic](../business-logic/README.md) and [contracts](../contracts/README.md), cites rule IDs and operation names exactly, and applies the [later ownership correction](#course-material-tools) where older material-tool instructions conflict. A gap or an error found in a document is reported and fixed there, not worked around in the Task.
 
 Models: [Task 05](../../.scratch/dsh-learn-roadmap/issues/05-course-library.md) (panel Task with a list) and [Task 21](../../.scratch/dsh-learn-roadmap/issues/21-choice-exercises.md) (exercise Task with a state machine).
+
+## Course material tools
+
+When asked to create a course or process its materials, the agent in the DSH Session follows a Markdown skill: check what is already installed and usable, obtain any required consent and permissions, install only missing dependencies in the proper directories, start the needed services or containers, and call the documented commands directly in order. Apply this to OCR/MinerU, embeddings and Qdrant, audio/video processing and FFmpeg conversion, and their supporting CLIs and dependencies. Prefer direct commands. Allow a small Bash or shell helper only when it clearly makes a repeatable, one-shot setup simpler; do not add a wrapper for its own sake.
+
+The plugin supplies the Markdown instructions, not JavaScript/TypeScript installers, process supervisors, dependency orchestration, utility wrappers, readiness or lifecycle tracking, or runtime schemas just to install or run those tools. Specify and check the skill's commands, order and failure decisions instead of inventing plugin runtime tests or retesting the vendor. Keep the approved course UI, data, product APIs, result validation, consent and isolation rules. This does not change authorized infrastructure or the separate execution build for programming exercises.
+
+The owner's correction of 29 December 2026 supersedes older material-tool implementation instructions that give this work to the plugin. Read the older rules and contracts for the product behavior they preserve, not as instructions to build the displaced installer or worker. Task 46 owns the reconciliation of its Task file, specification and skill; the shared rule applies before downstream work is specified.
 
 ## Tracker header
 

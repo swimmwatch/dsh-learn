@@ -188,6 +188,8 @@ Before implementing or changing providers, request construction, model catalogs,
 
 ## Agent skills
 
+Before specifying or implementing local material processing, search tooling or media conversion, apply the [agent-owned tool setup and execution rule](docs/agents/task-description-template.md#course-material-tools).
+
 ### Issue tracker
 
 Tasks and specs use local Markdown in `.scratch/<feature>/`. Before creating, reading or updating tasks, read [Issue tracker](docs/agents/issue-tracker.md).
