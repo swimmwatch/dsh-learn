@@ -165,6 +165,13 @@ test('reads back the exact acknowledged update and previous slot after clearing 
     ...environment,
     state: 'partially-ready',
     choice: 'accepted',
+    parts: environment.parts.map((part) => {
+      if (part.part === 'documents') return { ...part, state: 'failed' }
+      if (part.part === 'speech') return part
+      const version =
+        part.part === 'search-model' ? pending.versions.searchModel : pending.versions.vectorStore
+      return { ...part, state: 'ready', installation: 'native', version }
+    }),
     ownedPlacement,
     switchedUpdate,
   }
@@ -178,6 +185,12 @@ test('reads back the exact acknowledged update and previous slot after clearing 
     ownedPlacement: { ...ownedPlacement, slot: 'serving-1', versions: pending.previous.versions },
   }
   await expect(repository.write(updating, explicit)).resolves.toStrictEqual({ kind: 'confirmed' })
+  for (const unchecked of ['search-model', 'vector-store']) {
+    const parts = switched.parts.map((part) =>
+      part.part === unchecked ? { ...part, state: 'missing' } : part,
+    )
+    await expect(repository.write({ ...switched, parts }, explicit)).rejects.toThrow(TypeError)
+  }
   for (const receipt of [
     undefined,
     { ...switchedUpdate, operationId: '833179ac-19e6-4151-b6f7-0508111886bd' },
@@ -213,6 +226,161 @@ test('reads back the exact acknowledged update and previous slot after clearing 
   await expect(repository.write(switched, explicit)).resolves.toStrictEqual({ kind: 'confirmed' })
   expect(repository.read()).toStrictEqual({ kind: 'readable', data: switched })
   expect(rows.get('profile')).toStrictEqual({ v: 1, owner: '', data: switched })
+  const damagedSwitch = {
+    ...switched,
+    parts: switched.parts.map((part) =>
+      part.part === 'vector-store' ? { ...part, version: '1.1.0' } : part,
+    ),
+  }
+  await rows.put('profile', { v: 1, owner: '', data: damagedSwitch })
+  expect(repository.read()).toStrictEqual({ kind: 'unreadable', reason: 'record-damaged' })
+})
+
+test('settled readiness counts only supplied parts and does not change the prior repair state', async () => {
+  const rows = nativeRows()
+  const repository = bindProcessingEnvironmentRecord(
+    { table: () => rows },
+    current,
+    ignoreDiagnostic,
+  )
+  const accepted = { ...environment, choice: 'accepted' }
+  const ready = {
+    ...accepted,
+    state: 'ready',
+    parts: accepted.parts.map((part) =>
+      part.state === 'missing' ? { ...part, state: 'ready' } : part,
+    ),
+  }
+  const partial = {
+    ...ready,
+    state: 'partially-ready',
+    parts: ready.parts.map((part) =>
+      part.part === 'vector-store' ? { ...part, state: 'failed' } : part,
+    ),
+  }
+  for (const invalid of [
+    { ...ready, parts: partial.parts },
+    { ...partial, parts: ready.parts },
+    { ...partial, parts: accepted.parts },
+    { ...ready, parts: ready.parts.map((part) => ({ ...part, state: 'not-supplied' })) },
+  ]) {
+    await expect(repository.write(invalid, explicit)).rejects.toThrow(TypeError)
+  }
+  expect(rows.put).not.toHaveBeenCalled()
+  await expect(repository.write(ready, explicit)).resolves.toStrictEqual({ kind: 'confirmed' })
+  await expect(repository.write(partial, explicit)).resolves.toStrictEqual({ kind: 'confirmed' })
+  const repair = {
+    ...partial,
+    parts: ready.parts,
+    pendingChange: {
+      kind: 'restore',
+      operationId: pending.operationId,
+      confirmationId: pending.confirmationId,
+      basisChecksum: pending.basisChecksum,
+      installation: pending.installation,
+      versions: pending.versions,
+      assets: pending.assets,
+      slot: 'serving-1',
+      previousState: 'partially-ready',
+      previousParts: partial.parts,
+    },
+  }
+  await expect(repository.write(repair, explicit)).resolves.toStrictEqual({ kind: 'confirmed' })
+  expect(repository.read()).toStrictEqual({ kind: 'readable', data: repair })
+})
+
+test('only an exact install settlement can preserve authorization to resume', async () => {
+  const rows = nativeRows()
+  const repository = bindProcessingEnvironmentRecord(
+    { table: () => rows },
+    current,
+    ignoreDiagnostic,
+  )
+  const installAuthorization = {
+    operationId: '4a17f278-eb32-4e11-91a6-dcbb5cf2704e',
+    confirmationId: 'e7df0f74-9bba-4aa3-985a-fdd877a4632c',
+    basisChecksum: `sha256:${'c'.repeat(64)}`,
+    installation: 'native',
+    versions: { vectorStore: '1.2.0', searchModel: '2.2.0', weights: '3.2.0' },
+    slot: 'install-1',
+  }
+  const { installation, versions, slot } = installAuthorization
+  const ownedPlacement = { installation, versions, slot, assets: pending.assets }
+  const installing = {
+    ...environment,
+    state: 'installing',
+    choice: 'accepted',
+    ownedPlacement,
+    parts: environment.parts.map((part) =>
+      part.part === 'search-model' ? { ...part, state: 'ready' } : part,
+    ),
+    pendingChange: { ...installAuthorization, kind: 'install', assets: pending.assets },
+  }
+  const stopped = { ...installing, state: 'stopped', pendingChange: null, installAuthorization }
+  const partial = { ...stopped, state: 'partially-ready' }
+  await expect(repository.write(stopped, explicit)).rejects.toThrow(TypeError)
+  expect(rows.put).not.toHaveBeenCalled()
+  await expect(repository.write(installing, explicit)).resolves.toStrictEqual({ kind: 'confirmed' })
+  for (const invalid of [
+    { ...stopped, installAuthorization: undefined },
+    { ...partial, installAuthorization: undefined },
+    { ...stopped, ownedPlacement: { ...ownedPlacement, assets: {} } },
+    { ...stopped, installAuthorization: { ...installAuthorization, slot: 'other-slot' } },
+    {
+      ...stopped,
+      installAuthorization: {
+        ...installAuthorization,
+        versions: { ...versions, weights: 'other-version' },
+      },
+    },
+    ...[
+      { operationId: '833179ac-19e6-4151-b6f7-0508111886bd' },
+      { confirmationId: '833179ac-19e6-4151-b6f7-0508111886bd' },
+      { basisChecksum: `sha256:${'d'.repeat(64)}` },
+      { path: '/synthetic/foreign' },
+    ].map((authority) => ({
+      ...stopped,
+      installAuthorization: { ...installAuthorization, ...authority },
+    })),
+  ]) {
+    await expect(repository.write(invalid, explicit)).rejects.toThrow(TypeError)
+  }
+  expect(rows.put).toHaveBeenCalledTimes(1)
+  for (const settlement of [stopped, partial]) {
+    await expect(repository.write(installing, explicit)).resolves.toStrictEqual({
+      kind: 'confirmed',
+    })
+    await expect(repository.write(settlement, explicit)).resolves.toStrictEqual({
+      kind: 'confirmed',
+    })
+    expect(repository.read()).toStrictEqual({ kind: 'readable', data: settlement })
+  }
+  await expect(
+    repository.write({ ...partial, installAuthorization: undefined }, explicit),
+  ).rejects.toThrow(TypeError)
+  // Storage can retain the known basis without making this state a service-level resume grant.
+  const failedParts = environment.parts.map((part) =>
+    part.state === 'missing' ? { ...part, state: 'failed' } : part,
+  )
+  const unavailableInstall = { ...stopped, state: 'unavailable', parts: failedParts }
+  await expect(
+    repository.write({ ...installing, parts: failedParts }, explicit),
+  ).resolves.toStrictEqual({ kind: 'confirmed' })
+  await expect(repository.write(unavailableInstall, explicit)).resolves.toStrictEqual({
+    kind: 'confirmed',
+  })
+  expect(repository.read()).toStrictEqual({ kind: 'readable', data: unavailableInstall })
+  // An interruption before the first publication retains the exact plan but does not invent a placement.
+  const early = {
+    ...installing,
+    parts: environment.parts,
+    pendingChange: { ...installing.pendingChange, assets: {} },
+    ownedPlacement: undefined,
+  }
+  await expect(repository.write(early, explicit)).resolves.toStrictEqual({ kind: 'confirmed' })
+  const earlyStop = { ...early, state: 'stopped', pendingChange: null, installAuthorization }
+  await expect(repository.write(earlyStop, explicit)).resolves.toStrictEqual({ kind: 'confirmed' })
+  expect(repository.read()).toStrictEqual({ kind: 'readable', data: earlyStop })
 })
 
 test('rejects incompatible lifecycle rows but keeps stopped installation and interrupted repair', async () => {
@@ -225,9 +393,11 @@ test('rejects incompatible lifecycle rows but keeps stopped installation and int
   const { operationId, confirmationId, basisChecksum, installation, versions, assets } = pending
   const ownedPlacement = { slot: 'serving-1', installation, versions, assets }
   const operation = { operationId, confirmationId, basisChecksum }
-  const install = { ...operation, ...ownedPlacement, kind: 'install' }
+  const installAuthorization = { ...operation, slot: ownedPlacement.slot, installation, versions }
+  const install = { ...installAuthorization, assets, kind: 'install' }
   const restore = {
     ...operation,
+    operationId: '833179ac-19e6-4151-b6f7-0508111886bd',
     ...ownedPlacement,
     kind: 'restore',
     previousState: 'unavailable',
@@ -244,6 +414,7 @@ test('rejects incompatible lifecycle rows but keeps stopped installation and int
   const stopped = {
     ...accepted,
     state: 'stopped',
+    installAuthorization,
     ownedPlacement,
     parts: environment.parts.map((part) => ({
       ...part,
@@ -251,7 +422,11 @@ test('rejects incompatible lifecycle rows but keeps stopped installation and int
       downloadedBytes: part.part === 'vector-store' ? 70 : null,
     })),
   }
-  const repair = { ...stopped, state: 'unavailable', pendingChange: restore }
+  const repair = {
+    ...stopped,
+    state: 'unavailable',
+    pendingChange: restore,
+  }
   const interrupted = { ...repair, pendingChange: null }
   for (const invalid of [
     { ...installing, pendingChange: null },

@@ -6,3 +6,5 @@ export const PROCESSING_CHANGE = {
   update: 'update',
   remove: 'remove',
 } as const
+
+export type ProcessingChangeKind = (typeof PROCESSING_CHANGE)[keyof typeof PROCESSING_CHANGE]

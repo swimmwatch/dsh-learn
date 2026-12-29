@@ -77,11 +77,24 @@ const serving = z.strictObject({
   state: z.enum(['ready', 'partially-ready']),
   versions,
 })
-const placement = {
+const placementPlan = {
   installation: z.enum(['native', 'container']),
   versions,
+}
+const placement = {
+  ...placementPlan,
   assets: assetProofs,
 }
+const installAuthorization = z.strictObject({
+  ...operationAuthority,
+  ...placementPlan,
+  slot: placementName,
+})
+const pendingInstall = z.strictObject({
+  ...installAuthorization.shape,
+  assets: assetProofs,
+  kind: z.literal(PROCESSING_CHANGE.install),
+})
 const pendingUpdate = z
   .strictObject({
     ...operationAuthority,
@@ -105,12 +118,7 @@ const retirement = z.strictObject({
   images: z.array(z.strictObject({ id: recordChecksum, digest: recordChecksum })),
 })
 const pendingProcessingChange = z.union([
-  z.strictObject({
-    ...operationAuthority,
-    ...placement,
-    kind: z.literal(PROCESSING_CHANGE.install),
-    slot: placementName,
-  }),
+  pendingInstall,
   z.strictObject({
     ...operationAuthority,
     ...placement,
@@ -149,6 +157,7 @@ const environmentShape = z.strictObject({
   // A published release retains its exact placement even after the deciding operation clears.
   ownedPlacement: ownedPlacement.optional(),
   switchedUpdate: switchedUpdate.optional(),
+  installAuthorization: installAuthorization.optional(),
 })
 
 type Environment = z.infer<typeof environmentShape>
@@ -157,6 +166,15 @@ const activeStates = new Set<Environment['state']>(['installing', 'updating', 'r
 
 function matchesSlot(current: Environment['ownedPlacement'], slot: string) {
   return current === undefined || current.slot === slot
+}
+
+function matchesInstallPlan(
+  current: Environment['ownedPlacement'],
+  plan: z.infer<typeof installAuthorization>,
+) {
+  if (!current) return true
+  if (current.slot !== plan.slot || current.installation !== plan.installation) return false
+  return isDeepStrictEqual(current.versions, plan.versions)
 }
 
 /**
@@ -173,7 +191,7 @@ function validPending(
 ) {
   switch (pending.kind) {
     case PROCESSING_CHANGE.install:
-      return state === 'installing' && matchesSlot(current, pending.slot)
+      return state === 'installing' && matchesInstallPlan(current, pending)
     case PROCESSING_CHANGE.update:
       return state === 'updating' && matchesSlot(current, pending.previous.slot)
     case PROCESSING_CHANGE.remove: {
@@ -186,22 +204,60 @@ function validPending(
   }
 }
 
+function settledReadiness(state: Environment['state'], parts: Environment['parts']) {
+  if (state !== 'ready' && state !== 'partially-ready') return true
+  const ready = parts.filter((part) => part.state === 'ready').length
+  const supplied = parts.filter((part) => part.state !== 'not-supplied').length
+  if (ready === 0) return false
+  return state === 'ready' ? ready === supplied : ready < supplied
+}
+
 function validLifecycle({ state, choice, pendingChange, ownedPlacement, parts }: Environment) {
   if (pendingChange)
     return choice === 'accepted' && validPending(state, pendingChange, ownedPlacement)
   if (activeStates.has(state)) return false
-  if (state !== 'not-installed') return choice === 'accepted'
+  if (state !== 'not-installed') return choice === 'accepted' && settledReadiness(state, parts)
   if (ownedPlacement) return false
   return parts.every(({ state }) => state === 'missing' || state === 'not-supplied')
 }
 
-const processingEnvironment = environmentShape.refine(validLifecycle).refine((environment) => {
-  const { state, ownedPlacement, pendingChange, switchedUpdate: receipt } = environment
+function checkedSuccessor(parts: Environment['parts'], placement: z.infer<typeof ownedPlacement>) {
+  const pins = {
+    'search-model': placement.versions.searchModel,
+    'vector-store': placement.versions.vectorStore,
+  }
+  return parts.every((part) => {
+    if (part.part !== 'search-model' && part.part !== 'vector-store') return true
+    return part.state === 'ready' && part.version === pins[part.part] && part.installation !== null
+  })
+}
+
+function validSwitchReceipt(environment: Environment) {
+  const { state, ownedPlacement, pendingChange, parts, switchedUpdate: receipt } = environment
   if (!receipt) return true
   if (pendingChange !== null || ownedPlacement?.slot !== receipt.nextSlot) return false
   if (state !== 'ready' && state !== 'partially-ready' && state !== 'unavailable') return false
-  return receipt.previous.slot.toLowerCase() !== receipt.nextSlot.toLowerCase()
-})
+  const distinctSlots = receipt.previous.slot.toLowerCase() !== receipt.nextSlot.toLowerCase()
+  return distinctSlots && checkedSuccessor(parts, ownedPlacement)
+}
+
+function mayRetainInstall({ state, pendingChange }: Environment) {
+  if (state === 'stopped') return pendingChange === null
+  if (state !== 'partially-ready' && state !== 'unavailable') return false
+  return pendingChange === null || pendingChange.kind === PROCESSING_CHANGE.restore
+}
+
+function validInstallAuthorization(environment: Environment) {
+  const { state, ownedPlacement, switchedUpdate, installAuthorization: authority } = environment
+  if (!authority) return state !== 'stopped'
+  if (switchedUpdate || !mayRetainInstall(environment)) return false
+  return matchesInstallPlan(ownedPlacement, authority)
+}
+
+const processingEnvironment = environmentShape
+  .refine(validLifecycle)
+  .refine(validSwitchReceipt)
+  .refine(validInstallAuthorization)
 
 function exactSwitchReceipt(change: z.infer<typeof pendingUpdate>) {
   const { operationId, confirmationId, basisChecksum, previous, nextSlot } = change
@@ -243,13 +299,48 @@ function settlesUpdate(
   )
 }
 
+function preservesAssets(
+  required: z.infer<typeof assetProofs>,
+  candidate: z.infer<typeof assetProofs> | undefined,
+) {
+  return Object.entries(required).every(([asset, proof]) => {
+    if (proof === undefined) return true
+    const retained = Object.entries(candidate ?? {}).find(([name]) => name === asset)
+    return isDeepStrictEqual(retained?.[1], proof)
+  })
+}
+
+function settlesInstall(
+  active: z.infer<typeof pendingInstall>,
+  current: Environment['ownedPlacement'],
+  next: Environment,
+) {
+  const { installAuthorization: authority, ownedPlacement: candidate } = next
+  if (!preservesAssets(active.assets, candidate?.assets)) return false
+  if (!preservesAssets(current?.assets ?? {}, candidate?.assets)) return false
+  // An unavailable status alone need not represent an interrupted install or grant a resume.
+  if (!authority) return next.state === 'unavailable'
+  const { operationId, confirmationId, basisChecksum, installation, versions, slot } = active
+  const approvedPlan = { operationId, confirmationId, basisChecksum, installation, versions, slot }
+  return isDeepStrictEqual(authority, approvedPlan)
+}
+
+function retainsInstallAuthorization(previous: Environment | undefined, next: Environment) {
+  if (!mayRetainInstall(next)) return true
+  const active = previous?.pendingChange
+  if (active?.kind === PROCESSING_CHANGE.install)
+    return settlesInstall(active, previous?.ownedPlacement, next)
+  return isDeepStrictEqual(next.installAuthorization, previous?.installAuthorization)
+}
+
 /**
- * Check durable readback evidence against the current operation before dispatching a switch.
+ * Check durable evidence against the current operation before dispatching a settlement.
  * @param previous The last readable record under the held native write scope.
  * @param next The complete proposed deciding record.
- * @returns Whether this write may record or retain a switched receipt.
+ * @returns Whether this write may record or retain evidence of a switched or resumable operation.
  */
 function acceptsReplacement(previous: Environment | undefined, next: Environment) {
+  if (!retainsInstallAuthorization(previous, next)) return false
   const {
     pendingChange: active,
     ownedPlacement: current,
