@@ -379,6 +379,9 @@ test('section views use their own requests and native title submission preserves
   const { unmount } = render(<Copy visible />)
   try {
     await ready(mounted)
+    const navigation = screen.getByRole('navigation', { name: 'Виды библиотеки' })
+    const home = within(navigation).getByRole('button', { name: 'Моё обучение' })
+    expect([...navigation.querySelectorAll('[aria-current="page"]')]).toEqual([home])
     expect(screen.queryByRole('list', { name: 'Недавние курсы' })).toBeNull()
     await click('Прохожу')
     expect(screen.getByRole('heading', { name: 'Прохожу' })).toBeDefined()
@@ -403,6 +406,8 @@ test('section views use their own requests and native title submission preserves
     expect(mounted.requests.at(-1)).toEqual({ section: 'completed', search: 'Ёлка %', offset: 0 })
     await click('Все курсы')
     expect(screen.getByRole('heading', { name: 'Все курсы' })).toBeDefined()
+    const allCourses = within(navigation).getByRole('button', { name: 'Все курсы' })
+    expect([...navigation.querySelectorAll('[aria-current="page"]')]).toEqual([allCourses])
     expect(mounted.requests.at(-1)).toEqual({ search: 'Ёлка %', offset: 0 })
     expect(search).toHaveProperty('value', 'Ёлка %')
 

@@ -19,17 +19,31 @@ interface ViewNavigationProps {
  */
 export function LibraryNavigation({ t, view, onSelect }: ViewNavigationProps) {
   function viewButton(id: LibraryView) {
+    const isHome = id === learningView
     return (
       <Button
         key={id}
         type="button"
         size="sm"
+        variant="ghost"
         aria-current={id === view ? 'page' : undefined}
         onClick={() => {
           onSelect(id)
         }}
       >
-        {t(viewDefinitions[id].label)}
+        {isHome && (
+          <svg
+            className="dsh-learn-nav-home-icon"
+            width="16"
+            height="16"
+            viewBox="0 0 16 16"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <path fill="currentColor" d="M0 7.5 8 0l8 7.5h-2V15H9.5v-4h-3v4H2V7.5z" />
+          </svg>
+        )}
+        <span className="dsh-learn-nav-label">{t(viewDefinitions[id].label)}</span>
       </Button>
     )
   }
@@ -91,7 +105,7 @@ function TitleSearch({
           onSearchChange(event.target.value)
         }}
       />
-      <Button type="submit" variant="outline">
+      <Button className="dsh-learn-search-submit" type="submit" variant="ghost">
         {t('librarySearchSubmit')}
       </Button>
     </form>
