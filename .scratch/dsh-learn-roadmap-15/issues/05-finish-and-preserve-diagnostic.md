@@ -80,3 +80,26 @@ The update service/transform and the diagnostic write adapter own failures. Chec
 | D8 / DSL-43/59: no Authoring update to a package recipient; return `not-allowed-together` at `request.diagnosticId`. | [Queued update admission](../../../packages/learn/src/host/authoring/service/update-diagnostic.ts#L51). | [Package recipient](../../../tests/integration/diagnostic-start.test.ts#L229) attempts to finish the imported active required diagnostic and proves refusal, zero puts and unchanged recipient readback. |
 
 - `evidence-red`: three selected update cases failed (`1`) on confirmation, validation path or withdrawal error; `evidence-green`: those three plus the shipped skill case passed (`0`). See [ticket 03](03-start-diagnostic-once.md#final-task-review-correction) for the exact coverage scope, checked refs, build and lint receipts, and the retained stdout, stderr and exits. Of the 98 covered tests, 15 are update cases; this update model measured 189/189 branches. No new reopen/read-more, aggregate or stand check ran in this correction.
+
+### Final Task review targeted recheck: overflow replies
+
+- 2026-12-29 — Replay now compares complete, consecutive dated groups, not text windows within them. Use the sampled timestamp unless it collides with existing evidence for this question; then use the next unused millisecond. All fragments for that question in the call share the chosen date, including an ordinary clarification. This preserves existing evidence, dates and the v1 shape without a marker or migration.
+
+| Rule | Owner on failure | Focused evidence |
+| --- | --- | --- |
+| D3 and D5: a proper prefix or suffix is a distinct answer. Replaying a whole group is a no-op, even after later evidence at the same sampled time. | [Date reservation and replay](../../../packages/learn/src/host/authoring/model/diagnostic-update.ts#L274) and [consecutive groups](../../../packages/learn/src/host/library/storage/diagnostic-record.ts#L56). | [Tied-clock replies](../../../tests/integration/diagnostic-update.test.ts#L798) saves the first reply, an ordinary clarification, a proper prefix, another full reply and its proper suffix at one sampled time. It checks all five dates, unchanged first answer and finish, and exactly five writes after replaying every group. The adjacent repeated-chunk and trailing-whitespace witness still passes. |
+| D3 and v1 invariants: a nonempty bounded whitespace-only primary is valid only when its own dated continuation makes a nonblank long reply. An empty fragment, all-whitespace answer or unrelated later text cannot authorize it. | [Request grouping](../../../packages/learn/src/host/authoring/model/diagnostic-update.ts#L74) and [strict read invariant](../../../packages/learn/src/host/library/storage/diagnostic-record.ts#L79). | [Native store round-trip](../../../tests/integration/diagnostic-update.test.ts#L847) saves a 2,000-space primary plus nonblank and whitespace continuations, then reads them through the production classifier in the same opening. [Malformed updates](../../../tests/integration/diagnostic-update.test.ts#L279) and [classified damaged records](../../../tests/integration/library/diagnostic-projection.test.ts#L684) retain exact refusals. |
+
+- Checked against integrated Task head `e622c272ca9bb292f1c4765433bee6cc4cd82850`; checked source/test commit `36d33c9eb8520df804e9277b2940b33ea9962696`, tree `d7d67dff3ce2df902ef27c523de040549faf1c1a`. `red`: both focused regressions failed as expected (`1`); `green`: 66 passed (`0`). `coverage`: 104 passed in four suites, 245/245 scoped branches (189 model, 56 record), all other scoped metrics 100% (`0`). `pnpm run build` emitted Host, declarations and Web client; `pnpm run typecheck` passed with 99.81% Host and 100% client type coverage. Scoped ESLint, Prettier, Knip and commit lint also passed (`0` each). Exact commands, checked refs/diff, stdout, stderr and exit are retained under `.local/task-runs/dsh-learn-roadmap-15/final-review-fixes/final-overflow-recheck/`. No aggregate, stand, browser or additional restart check was run.
+
+```bash
+export VITEST_MAX_WORKERS=2
+p=packages/learn/src/host
+d=.local/task-runs/dsh-learn-roadmap-15/final-review-fixes/final-overflow-recheck
+pnpm exec vitest run --project node --maxWorkers=2 --coverage \
+  --coverage.include="$p/authoring/model/diagnostic-update.ts" \
+  --coverage.include="$p/library/storage/diagnostic-record.ts" \
+  --coverage.reporter=text --coverage.reporter=json --coverage.reportsDirectory="$d/v8" \
+  tests/integration/{diagnostic-start,diagnostic-update,course-onboarding-skill}.test.ts \
+  tests/integration/library/diagnostic-projection.test.ts
+```
