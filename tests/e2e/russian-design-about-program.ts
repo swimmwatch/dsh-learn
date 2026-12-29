@@ -1,9 +1,16 @@
 /// <reference lib="dom" />
 import { writeFileSync } from 'node:fs'
 
-import { expect, type Locator } from '@playwright/test'
+import { expect, type Locator, test } from '@playwright/test'
+import axe from 'axe-core'
 
-import { resizePane, tabTo, transitionFrame } from './library-appearance.ts'
+import {
+  checkAxe,
+  checkContrast,
+  resizePane,
+  tabTo,
+  transitionFrame,
+} from './library-appearance.ts'
 import type { DesignCell, DesignContext } from './russian-design-batch.ts'
 import { armRussianDesignRead, responseField } from './russian-reading-route.ts'
 
@@ -14,7 +21,7 @@ const pythonShortDescription =
 const learning = /^(?:Моё обучение|My Learning)$/u
 const aboutName = /^(?:О курсе|About the Course)$/u
 const aboutBack = /^(?:К курсам|Back to Courses)$/u
-const aboutRetry = /^(?:Повторить загрузку|Retry loading)$/u
+const readRetry = /^(?:Повторить загрузку|Retry loading)$/u
 const programAction = /^(?:Содержание|Content)$/u
 const courseTopics = /^(?:Темы курса|Course Topics)$/u
 const timeout = { timeout: 5000 }
@@ -165,7 +172,7 @@ async function verifyAboutError(panel: Locator) {
       name: /^(?:Описание не загрузилось|The description did not load)$/u,
     }),
   ).toBeVisible(timeout)
-  await expect(reader.getByRole('button', { name: aboutRetry })).toBeEnabled(timeout)
+  await expect(reader.getByRole('button', { name: readRetry })).toBeEnabled(timeout)
   await expect(about.getByRole('button', { name: programAction })).toBeVisible(timeout)
   await expect(about.locator('[data-dsh-learn-skeleton="about"]')).toHaveCount(0, timeout)
   await expect(about.locator('[data-dsh-learn-about-details]')).toHaveCount(0, timeout)
@@ -218,9 +225,7 @@ async function verifyProgramError(panel: Locator) {
     /Это не означает, что программа пуста\.|This does not mean the program is empty\./u,
     timeout,
   )
-  await expect(
-    structure.getByRole('button', { name: /^(?:Повторить загрузку|Retry loading)$/u }),
-  ).toBeEnabled(timeout)
+  await expect(structure.getByRole('button', { name: readRetry })).toBeEnabled(timeout)
   await expect(program.getByRole('button', { name: learning })).toBeVisible(timeout)
   await expect(structure.locator('[data-dsh-learn-skeleton="program"]')).toHaveCount(0, timeout)
   await expect(structure.locator('.dsh-learn-program-modules')).toHaveCount(0, timeout)
@@ -417,7 +422,7 @@ async function retryAbout(
 async function captureAboutRetry(ctx: DesignContext) {
   const { page, panel } = ctx
   const about = panel.getByRole('region', { name: aboutName })
-  const retry = about.getByRole('button', { name: aboutRetry })
+  const retry = about.getByRole('button', { name: readRetry })
   const neutral = await retryFrame(panel)
   const evidence = beginRetryEvidence(ctx, neutral)
   try {
@@ -479,9 +484,78 @@ async function captureAboutRetry(ctx: DesignContext) {
   }
 }
 
+/**
+ * Activate Retry once after closing the refusal route and keep its geometry separate from the pairs.
+ * @param ctx - The exact Program still open on its initial refusal.
+ * @param width - The representative narrow error board just attempted.
+ */
+async function captureProgramRetry(ctx: DesignContext, width: 300 | 480) {
+  const { page, panel, info } = ctx
+  const label = `program-retry-${String(width)}`
+  const assert = expect.configure({ soft: true })
+  const frame = async (phase: string) => {
+    const { width, header, rail, content, scroll } = await transitionFrame(
+      panel,
+      info,
+      `${label}-${phase}`,
+      false,
+    )
+    return { width, header, rail, content, scroll }
+  }
+  const refusal = await frame('refusal')
+  const evidence: Record<string, unknown> = { refusal, exactAddressAcknowledged: false }
+  try {
+    assert(Math.round(refusal.width), 'Program refusal pane width').toBe(width)
+    if (Math.round(refusal.width) !== width) return
+    assert([refusal.header, refusal.rail, refusal.content]).not.toContain(null)
+    const retry = panel
+      .locator('.dsh-learn-program-structure')
+      .getByRole('button', { name: readRetry })
+    const read = await armRussianDesignRead(page, 'getProgram', exactPythonAddress, 'hold')
+    try {
+      await retry.click(timeout)
+      await expect.poll(read.seen, timeout).toBe(true)
+      evidence.exactAddressAcknowledged = true
+      await verifyProgramPending(panel)
+      if (await retry.isVisible()) await expect(retry).toBeDisabled(timeout)
+      evidence.pending = await frame('pending')
+      assert(evidence.pending, 'Program geometry during Retry').toEqual(refusal)
+    } catch {
+      assert(
+        evidence.pending,
+        'Observed the exact Program Retry and held pending state',
+      ).toBeDefined()
+    } finally {
+      await read.close()
+    }
+    if (evidence.exactAddressAcknowledged !== true) return
+    try {
+      await verifyProgramReady(panel)
+      evidence.ready = await frame('ready')
+      assert(evidence.ready, 'Program geometry after Retry').toEqual(refusal)
+    } catch {
+      assert(
+        evidence.ready,
+        'Observed the original Program ready after releasing Retry',
+      ).toBeDefined()
+    }
+  } finally {
+    writeFileSync(info.outputPath(`${label}.json`), JSON.stringify(evidence, null, 2), {
+      mode: 0o600,
+      flag: 'wx',
+    })
+  }
+}
+
+/**
+ * @param ctx - The phase capturing its neutral board states.
+ * @param family - The one read state held through every requested width.
+ * @param cells - Selected exact boards for this family.
+ * @returns The last attempted narrow refusal width for the single follow-up, if requested.
+ */
 async function captureCells(ctx: DesignContext, family: Family, cells: readonly DesignCell[]) {
   const ordered = family.mode === 'refuse' ? cells.toSorted((a, b) => b.width - a.width) : cells
-  let aboutNarrowErrorAttempted = false
+  let retryWidth: 300 | 480 | undefined
   for (const cell of ordered) {
     try {
       await ctx.capture(cell, {
@@ -490,13 +564,13 @@ async function captureCells(ctx: DesignContext, family: Family, cells: readonly 
         qualifier: family.qualifier,
       })
       // The driver can record a blocked resize and return normally without a still.
-      if (family.state === 'about-description-error' && cell.width === 300)
-        aboutNarrowErrorAttempted = true
+      if (family.mode === 'refuse' && cell.width === 300) retryWidth = 300
+      if (family.state === 'syllabus-load-error' && cell.width === 480) retryWidth = 480
     } catch {
       ctx.block(cell, `Could not capture verified ${family.state} at ${String(cell.width)} px`)
     }
   }
-  return aboutNarrowErrorAttempted
+  return retryWidth
 }
 
 async function openNativeState(ctx: DesignContext, open: Locator, operation: Family['operation']) {
@@ -712,6 +786,131 @@ async function aboutReadPosition(ctx: DesignContext, label: string) {
 }
 
 /**
+ * Composite the two owned inks on the actual wide selection, not on its ancestor backgrounds alone.
+ * @param about - The already visible wide About region.
+ * @returns Paint inputs, composited samples and contrast against the selected surface.
+ */
+function wideSelectionContrast(about: Locator) {
+  return about.evaluate((page) => {
+    function verifyRailBackdrop(tone: Element, selected: Element) {
+      const rail = tone.getBoundingClientRect()
+      const label = selected.getBoundingClientRect()
+      const containedInline = label.left >= rail.left && label.right <= rail.right
+      const containedBlock = label.top >= rail.top && label.bottom <= rail.bottom
+      if (
+        !tone.checkVisibility() ||
+        !selected.checkVisibility() ||
+        !containedInline ||
+        !containedBlock
+      )
+        throw new Error('The rendered selection is not backed by the rail')
+      const aboutStyle = getComputedStyle(page)
+      const toneStyle = getComputedStyle(tone)
+      if (aboutStyle.isolation !== 'isolate' || !(Number(toneStyle.zIndex) < 0))
+        throw new Error('The rail is not in the isolated backdrop stack')
+    }
+    const nav = page.querySelector(':scope > .dsh-learn-about-nav')
+    const tone = page.querySelector(':scope > .dsh-learn-about-rail-tone')
+    const selected = nav?.querySelector(':scope > [aria-current="page"]')
+    if (!nav || !tone || !selected) throw new Error('Missing the wide About selection stack')
+    verifyRailBackdrop(tone, selected)
+    const selectedStyle = getComputedStyle(selected)
+    const underline = selectedStyle.textDecorationLine.split(' ').includes('underline')
+    if (!underline || !(parseFloat(selectedStyle.textDecorationThickness) > 0))
+      throw new Error('Missing the rendered selection underline')
+
+    const flatBackground = (node: Element) => {
+      const style = getComputedStyle(node)
+      if (
+        style.backgroundImage !== 'none' ||
+        style.opacity !== '1' ||
+        style.mixBlendMode !== 'normal'
+      )
+        throw new Error('Cannot composite non-flat About paint from styles')
+      return style.backgroundColor
+    }
+    const material: string[] = []
+    for (let layer: Element | null = page; layer; layer = layer.parentElement)
+      material.unshift(flatBackground(layer))
+    // The isolated negative-z sibling paints between About's material and its positioned nav.
+    const surrounding = [...material, flatBackground(tone), flatBackground(nav)]
+    const selection = [...surrounding, flatBackground(selected)]
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 1
+    const painter = canvas.getContext('2d')
+    if (!painter) throw new Error('Cannot composite About selection colors')
+    const paint = (layers: readonly string[]) => {
+      painter.clearRect(0, 0, 1, 1)
+      for (const layer of layers) {
+        painter.fillStyle = layer
+        painter.fillRect(0, 0, 1, 1)
+      }
+      const [red = 0, green = 0, blue = 0, alpha] = painter.getImageData(0, 0, 1, 1).data
+      if (alpha !== 255) throw new Error('About paint did not resolve to an opaque color')
+      const linear = (value: number) => {
+        const channel = value / 255
+        return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4
+      }
+      const luminance = 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
+      return { rgb: [red, green, blue], luminance }
+    }
+    const background = paint(selection)
+    const ratios = [
+      { role: 'selected label', ink: selectedStyle.color, minimum: 4.5 },
+      { role: 'selection underline', ink: selectedStyle.textDecorationColor, minimum: 3 },
+    ].map(({ role, ink, minimum }) => {
+      const foreground = paint([...selection, ink])
+      const light = Math.max(foreground.luminance, background.luminance)
+      const dark = Math.min(foreground.luminance, background.luminance)
+      return { role, ink, foreground, ratio: (light + 0.05) / (dark + 0.05), minimum }
+    })
+    return { selection, background, surrounding: paint(surrounding), ratios }
+  })
+}
+
+/**
+ * Check only the already opened route; restore base Light before further neutral captures.
+ * @param ctx - The same scoped capture page after the route's Light board stills.
+ * @param view - The owned ready view being observed.
+ */
+async function observeBaseAppearance(ctx: DesignContext, view: 'about' | 'program') {
+  const { page, panel, info } = ctx
+  const dark = page.locator('body[data-ds-dark-theme]')
+  const assert = expect.configure({ soft: true })
+  if (!(await page.evaluate(() => typeof window.axe !== 'undefined')))
+    await page.addScriptTag({ content: axe.source })
+  await expect(page.locator('body[data-dsh-claude-style]')).toHaveCount(0, timeout)
+  let lightBackdrop: string | undefined
+  try {
+    for (const scheme of ['light', 'dark'] as const) {
+      const label = `${view}-base-${scheme}-appearance`
+      await test.step(label, async () => {
+        await page.emulateMedia({ colorScheme: scheme })
+        await expect(dark).toHaveCount(scheme === 'dark' ? 1 : 0, timeout)
+        const backdrop = await panel.evaluate((node) => getComputedStyle(node).backgroundColor)
+        if (scheme === 'light') lightBackdrop = backdrop
+        else assert(backdrop, 'The pane paints a Dark backdrop').not.toBe(lightBackdrop)
+        const contrast =
+          view === 'about'
+            ? await wideSelectionContrast(panel.getByRole('region', { name: aboutName }))
+            : await checkContrast(panel, 'program', assert)
+        await info.attach(label, {
+          body: JSON.stringify({ backdrop, contrast }),
+          contentType: 'application/json',
+        })
+        if ('ratios' in contrast)
+          for (const { role, ratio, minimum } of contrast.ratios)
+            assert(ratio, role).toBeGreaterThanOrEqual(minimum)
+        await checkAxe(panel, { assert })
+      })
+    }
+  } finally {
+    await page.emulateMedia({ colorScheme: 'light' })
+    await expect(dark).toHaveCount(0, timeout)
+  }
+}
+
+/**
  * Preserve About's actual return and keyboard context while its rail reflows.
  * @param ctx - The confirmed About page reset to the original wide pane.
  * @param opener - The exact Python course button in the original library view.
@@ -882,6 +1081,11 @@ function railJourney(
       await sizeWideRailPane(ctx)
       pending = await railFrame(ctx, 'program-rail-pending')
     }),
+    aboutAppearance: at('wide About appearance', async () => {
+      if (!inspectBack) return
+      await sizeWideRailPane(ctx)
+      await observeBaseAppearance(ctx, 'about')
+    }),
     settled: at('settled rail, resize and Return', async () => {
       if (origin) {
         await sizeWideRailPane(ctx)
@@ -996,16 +1200,24 @@ async function observeSameStepTrigger(ctx: DesignContext) {
 /**
  * @param ctx - The visible page after the requested neutral frames.
  * @param family - Its exact captured state.
- * @param aboutNarrowErrorAttempted - Whether the About 300 error capture returned without throwing;
- *   the Retry path checks its own width and full height independently of the still receipt.
+ * @param retryWidth - The narrow refusal board attempted; Retry independently checks its pane width.
  */
 async function observeRequestedFollowup(
   ctx: DesignContext,
   family: Family,
-  aboutNarrowErrorAttempted: boolean,
+  retryWidth: 300 | 480 | undefined,
 ) {
-  if (aboutNarrowErrorAttempted && ctx.fullHeight) await captureAboutRetry(ctx)
+  if (retryWidth && ctx.fullHeight) {
+    if (family.state === 'about-description-error') await captureAboutRetry(ctx)
+    if (family.state === 'syllabus-load-error') await captureProgramRetry(ctx, retryWidth)
+  }
   if (family.state !== 'syllabus-ready') return
+  if (ctx.fullHeight) {
+    const program = ctx.panel.locator('.dsh-learn-program')
+    await program.getByRole('heading', { level: 2 }).focus(timeout)
+    await tabTo(program, program.locator('.dsh-learn-program-lesson').first())
+    await observeBaseAppearance(ctx, 'program')
+  }
   if (process.env.DSH_LEARN_DESIGN_NATIVE_SCROLLBARS !== '1') return
   await observeProgramScrollbar(ctx)
   await observeSameStepTrigger(ctx)
@@ -1027,7 +1239,7 @@ async function captureFamily(
 ) {
   const { page, panel } = ctx
   let read: Awaited<ReturnType<typeof armRussianDesignRead>> | undefined
-  let aboutNarrowErrorAttempted = false
+  let retryWidth: 300 | 480 | undefined
   let observed = false
   const course = panel.getByRole('button', { name: pythonTitle, exact: true })
   const geometry = railJourney(ctx, family, cells, course, railFailures)
@@ -1055,7 +1267,7 @@ async function captureFamily(
     }
     stage = `Verify ${family.state} with the genuine contextual summary`
     await family.verify(panel)
-    aboutNarrowErrorAttempted = await captureCells(ctx, family, cells)
+    retryWidth = await captureCells(ctx, family, cells)
     observed = true
   } catch {
     for (const cell of cells) ctx.block(cell, `${stage}: could not establish the requested state`)
@@ -1067,8 +1279,11 @@ async function captureFamily(
       await read?.close()
     }
   }
-  if (observed) await geometry.settled()
-  await observeRequestedFollowup(ctx, family, aboutNarrowErrorAttempted)
+  if (observed) {
+    await geometry.aboutAppearance()
+    await geometry.settled()
+    await observeRequestedFollowup(ctx, family, retryWidth)
+  }
 }
 
 /**
