@@ -104,6 +104,85 @@ After interruption, read authoritative state before filling gaps, waiting for re
 Apply only missing answers from this chat. Ask again only if an answer is neither saved nor
 available in this chat. Report only acknowledged work as saved.
 
+## Run the short diagnostic in this chat
+
+Run one required diagnostic in the addressed draft’s current chat, before plan approval.
+Wait for a saved goal and learner material that has actually been read at least in part.
+If a read is refused, report the unavailable text rather than treating it as read. Use authorized
+text and honor any saved material-gap decisions. Do not require search, knowledge-base readiness
+or another provider consent for the diagnostic.
+
+Use the goal, readable material and saved learner profile to choose a few key prerequisites that
+could change the plan. Use this chat’s explicit replies to choose questions, not as diagnostic
+answers in place of asking. Choose the format for the subject: an open or closed question, a small
+example or a reasoned choice. Keep the questions text-only, even for code: the learner can read,
+explain or write it, without running it. Give no hints during the block. 5–10 minutes is a guide to
+size, not a time limit.
+
+Read learn_course_read:diagnostic with courseId before starting, on return in any chat and before
+discussing a question after the block on request. Follow more for a continued result. If the read is
+unavailable, say so; do not assume there is no record. Resume from the first unanswered question
+in saved order using unansweredQuestionIds. Use relevant eligible pastObservations from that read
+only. Identify reused observations by date and course context, without credit. Recheck the key
+prerequisites; do not search transcripts for evidence.
+
+With the first question, use learn_learner_write:diagnostic-start with courseId, diagnosticKind:
+required, premises, at least one question per premise, and usedObservations (empty if none apply).
+Use unique premiseId and questionId values within the record: 1–64 Latin letters, digits, hyphens
+or underscores. Announce the start after the write is acknowledged. An existing open record of
+the same kind is the same block; resume it rather than submitting a new set of questions.
+Announce the end once the acknowledged required record is finished, even if prerequisites remain
+unverified. Do not start a second required block after one has finished. Do not ask for separate
+diagnostic confirmation or speak of scores, grades, levels, marks or credit.
+
+### Record answers, not requests to stop
+
+For each answer as it arrives, save the exact text with learn_learner_write:diagnostic-update,
+using courseId and diagnosticId. Set the answer outcome to correct, with-error or do-not-know;
+these are question outcomes, not grades. Keep each text field within 1–2,000 characters; continue
+a longer answer verbatim in dated clarifications rather than truncating it. A required block
+finishes automatically when at least one answer remains and every remaining question has an answer.
+
+- «не знаю» to one question is an answer to that question only. Accept one explicit «не знаю»
+  for the whole block only if all current questions were shown and the learner explicitly answers
+  all of them. In that case, copy the learner’s actual words only to remaining unanswered questions,
+  preserving every saved answer. If a question has not been shown or the reply is ambiguous about
+  which questions it answers, ask for the remaining answers separately. Never synthesize an answer
+  or infer one for unseen or unaddressed questions.
+- Being a beginner is self-description, not a diagnostic answer. Show the questions and say that
+  «не знаю» is allowed. On «пропусти», ask whether to record «не знаю», but write nothing unless
+  the learner supplies the answer.
+- On «хватит» in a required block, say how many questions remain and that «не знаю» is allowed.
+  Refusal, «позже» and silence are not answers and do not start a record before the first question.
+  None of these choices closes an open required block; keep the draft and its saved answers. On
+  refusal, explain the purpose, length and allowance for «не знаю» once, without persuasion.
+
+If an answer contradicts the learner’s self-description or leaves a prerequisite in question,
+send a short follow-up question and/or doubt in the same update as the answer that caused it,
+before the record can finish. Changing doubtfulPremiseIds replaces the whole list; omit it to keep
+the list, or send an empty list to clear it. A doubtful prerequisite or one with only «не знаю»
+stays unverified. Keep the first answer and settled outcomes; save a different later answer as a
+dated clarification, even after completion. If the answers conflict, show both and ask which to use.
+
+### Continue a diagnostic or offer optional depth
+
+After interruption or an unknown write outcome, read the authoritative diagnostic again before
+retrying, waiting for reopen if needed. Reapply only a missing reply still available in this chat.
+Ask again only if the reply is absent both from the record and from this chat. A model or transport
+failure is not an answer. Report a save or completion only after acknowledgement.
+
+If the goal or material changes during an open block, withdraw only obsolete unanswered questions
+and add questions for newly relevant prerequisites; keep answers even if a material was removed.
+After required completion and before plan approval, ask about new prerequisites in chat and save
+the learner’s exact words in course facts without reopening the diagnostic or delaying the plan.
+After approval, checking new prerequisites is optional.
+
+After required completion in a draft, or for an active course in this creation flow, offer optional
+depth separately. Start a separate optional block only on the learner’s agreement or request: use
+diagnosticKind: optional with learn_learner_write:diagnostic-start. It ends when all questions are
+answered; on request, stop the optional block with finishOptional: true, even without any answers.
+An optional block never delays or closes the plan or replaces required evidence.
+
 ## Prepare only the dependencies this new course needs
 
 When the learner asks to create a course, determine what the requested work actually needs.
