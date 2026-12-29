@@ -18,6 +18,11 @@ interface ViewNavigationProps {
  * @returns The library menu.
  */
 export function LibraryNavigation({ t, view, onSelect }: ViewNavigationProps) {
+  /**
+   * Keep the home glyph decorative so the visible label alone names every view.
+   * @param id - Library view selected by the button.
+   * @returns A native navigation button with the current view indicated.
+   */
   function viewButton(id: LibraryView) {
     const isHome = id === learningView
     return (
