@@ -393,3 +393,18 @@ Attempts belong to [Limit and count attempts](24-attempts-limits.md), passing to
   Documentation checks: Markdown lint and whitespace passed; the link/trace readback checked
   39 local links, 26 ordered stories, two scenarios, three design groups and five test groups.
   Product and aggregate checks were not run for this documentation change.
+- 2026-12-29 — The [specification](../../dsh-learn-roadmap-11/spec.md) at
+  `ccc92435257876842b0e08481e4f7810d69c1d60` was read in full and automatically approved.
+  [Ticket cut](../../dsh-learn-roadmap-11/map.md): six tickets, three parallel groups of two;
+  fresh planning main `7699b12a209544f784355051b5116100418f1542`, no code changes on the shared
+  inspected surfaces. Complex `openai-codex/gpt-6.2-sol` (`xhigh`) selection confirmed; two
+  read-only researcher calls requested on `openai-codex/gpt-6.1-terra` (`medium`), both returned.
+  The plan is for Dot's exact readback; no approval of the cut or permission to implement is
+  inferred. No code, design export, screenshots, stand or aggregate was run during ticketing.
+  Documentation readback: moved integration-only references out of `Blocked by`; the corrected
+  check found three disjoint two-ticket groups, 16 exact board IDs, 102 local links and at most
+  five criteria per ticket. Markdown lint and whitespace passed.
+- 2026-12-29 — Freshness guard stopped the first pre-commit attempt at main
+  `ef766324556b6718b5d2270994fd380f1a80a8a4` (PR #186, DSL-84 merged). Rechecked production
+  owners, generation and workflow unchanged; pinned the new reading-harness stand binding and
+  native-control witness as read-only for DSL-11. No blocker or group change, no sibling edits.

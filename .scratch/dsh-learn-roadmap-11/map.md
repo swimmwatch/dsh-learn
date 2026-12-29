@@ -1,0 +1,138 @@
+# DSL-11: Delivery map
+
+**Approved specification:** [DSL-11 spec](spec.md), exact commit
+`ccc92435257876842b0e08481e4f7810d69c1d60`, automatically approved and reported read in full.
+**Initial planning baseline:** `origin/main` `7699b12a209544f784355051b5116100418f1542` (PR #185,
+documentation). **Ownership recheck before push:** `ef766324556b6718b5d2270994fd380f1a80a8a4`
+(PR #186, DSL-84 merged). The Learn package, generation and workflow were unchanged. The merge
+added native-control evidence and changed stand/reading-test port binding; the cut preserves both.
+The [Task](../dsh-learn-roadmap/issues/11-mark-studied-progress.md) stays `claimed`. This publishes
+the ticket cut for Dot's readback, not approval of that cut or permission to start implementation.
+
+## Groups and blocking edges
+
+| Group | Ticket | Blocked by | Observable handoff | Target changed LOC |
+| --- | --- | --- | --- | --- |
+| 1 · parallel | [01 — Preserve the first studied mark in durable storage](issues/01-preserve-studied-mark.md) | None | A temporary native opening owns/reopens the exact slot and preserves a damaged original before replacement. | ≈300–340, including narrow table/key/registry/fence edits |
+| 1 · parallel | [02 — Show confirmed progress without moving the reading surfaces](issues/02-show-confirmed-progress.md) | None | Mounted consumers display supplied fields and unchanged separate points on the existing geometry; no dependency on a new writer. | ≈200–285, primarily existing components/tests |
+| 2 · parallel | [03 — Read the confirmed mark for the exact step version](issues/03-read-confirmed-step.md) | 01 | Existing `getStep` returns the confirmed mark for the current subject, without granting actions on historical content. | ≈220–280 |
+| 2 · parallel | [04 — Project the same confirmed progress into each course read](issues/04-project-confirmed-progress.md) | 01 | Reading, library and existing agent reads agree from one set of confirmed facts, with the DSL-89 calculation unchanged. | ≈280–340, including narrow caller/fixture wiring |
+| 3 · parallel | [05 — Accept an explicit mark once and notify other readers](issues/05-accept-studied-mark.md) | 03, 04 | Actual owner RPC writes through the existing queue, returns today's lesson and metrics, and emits one scoped event. | ≈280–330 |
+| 3 · parallel | [06 — Mark a text step and check an uncertain save](issues/06-mark-and-recheck-in-panel.md) | 03 | Mounted panel runs the exact save and recheck interaction using the approved native DTO and fake transport; installed product path is checked after combining with 05. | ≈300–350, with thin mount/locale adapters |
+
+- 01 and 02 write different halves. 02 consumes DTO fields that already exist, using independent
+  supplied numbers at the mounted seam, not a production fixture override. 03 and 04 both need the
+  real slot/classifier of 01, but do not edit each other's source or tests. 03 also publishes the
+  browser-safe mark request/result **types** under the existing types entry; it does not register
+  a method that cannot run. 04 owns the current program/metric readback used by 05, not its RPC.
+- 05 needs the correct step and program facts and the real returned values; it cannot expose the
+  new RPC before 03/04. 06 needs the exact `StepView` and public types from 03 but can implement and
+  check the client independently of 05 via the mounted seam. Land 05 before wiring the exposed
+  client in 06 on the integration branch; do not ship either alone, add a runtime fallback, or
+  call fake Client evidence a native pass. 06 does not own generated transport sources. No
+  dependency between projections or on a presentation change just to sequence a shared file.
+- Three groups are necessary on this cut: the persisted slot and preservation must exist before
+  confirmed projections, and the actual RPC needs those projections before it can truthfully
+  acknowledge a result. Smaller or parallel mechanical edit sets do not remove that path.
+  Every other independent behavior starts on its first usable group. If a necessary write falls
+  outside a reservation, stop that edit and update the grouping with Dot rather than making two
+  concurrent writers or inventing a cross-feature bridge.
+
+## File ownership and adjacent Tasks
+
+The exact paths and regions are in each ticket. `01` alone owns native table, key, preservation,
+generation inventory/history and its storage tests; `03` alone owns existing `getStep` snapshot,
+projection and public DTO declarations. `04` owns the program and course-list/detail/agent
+projections, including only the ready-opening read bindings in Host composition. `05` owns the
+mark write workflow, generated RPC **inputs**, one post-confirmation invalidation and its native
+integration test. `02` owns the already-corrected progress-value emitters and tracks; `06` owns
+window mark/recheck state, material action row, overlay, localized feedback and their tests.
+If `lesson-styles.ts` needs changes, 02 may touch only the existing track region, 06 only the
+mark/feedback region after it; leave existing marker/menu/disclosure/transition rules intact.
+
+- [DSL-84](../dsh-learn-roadmap/issues/84-native-panel-motion.md#L29-L35) owns native library row,
+  tab, menu and disclosure effects. No changes here to those lists, control adapters or their
+  timing. [DSL-85](../dsh-learn-roadmap/issues/85-panel-transitions.md#L29-L35) owns shared route,
+  skeleton and progress **motion**. DSL-11 supplies real values, accessible names and stable
+  track geometry, not animation. Verify only the changed value/layout regions even where a
+  containing surface is shared. Do not copy timing/theme aliases or bring in an effects library.
+  The merged DSL-84 native-control witness, exact image address and authorized port checks are
+  inherited read-only. Add mark-specific assertions without touching those blocks; inspect the
+  fresh reading harness at the eventual integration before using its older line anchors.
+- [DSL-15](../dsh-learn-roadmap/issues/15-start-diagnostic.md#L11-L36) owns chat-only diagnostic
+  tools; [DSL-47](../dsh-learn-roadmap/issues/47-course-knowledge-base.md#L29-L45) owns search and
+  related long operations/provider handling. No tool or prompt changes for them, no consent or
+  configuration gate. Recheck shared Host registration/inventory/generation after preceding
+  merges on fresh main with Dot. Do not allocate an ordinal on this plan, pre-reserve a
+  generation row, edit a published row, or touch a sibling branch. The current checked base
+  has generation 10; that is evidence, not the next value. Serialize merges and preserve any
+  preceding additions. See the [parallel plan](../../docs/agents/milestone-2-parallel-plan.md#L30-L44)
+  and [current inventory](../../packages/learn/src/host/storage/generation-history.ts#L116-L123).
+- The [DSL-89 calculator](../../packages/learn/src/host/reading/model/program-progress.ts#L25-L78)
+  remains unchanged; no second formula. Wire each consumer from its correct confirmed facts.
+  A local host composition adapter can pass an existing Reading projection into Library without
+  adding a reverse import into the Reading internals. Shared test data changes are reserved to
+  the named owner only; never use other Task worktrees as a source of code or evidence.
+
+## Exact board evidence to read, not export
+
+Use the [preparation receipt](../dsh-learn-roadmap/issues/11-mark-studied-progress.md#L250-L297).
+`retained2295` below means the **absolute** approved Light 2295 screenshot root already named in
+the [screen registry](../dsh-learn-roadmap/screens.md#L5-L13), read-only. `desktop` means the
+DSL-11 Task worktree's `.local/task-runs/dsh-learn-roadmap-11/design/`, evidenced by the retained
+`desktop-originals.tsv` in that directory. Paths below end in `<exact ID>.png` as printed; do not
+look up by drawable title, copy a whole archive or make a new export. `sheet` means the retained
+DSL-80 evidence at `~/.local/state/dsl80-evidence/dsl80-png-remaining-g3-g4-1217/evidence/png/`,
+read-only, rev 2351; its [receipt and pinned digest](../dsh-learn-roadmap/issues/11-mark-studied-progress.md#L250-L256)
+apply. No new screenshots or stand operation in ticketing.
+
+| Ticket / state | Exact reference path |
+| --- | --- |
+| 02 · C-13 MaterialProgress (empty/partial/full) | `sheet/e24280e9-9035-8039-8008-eaad05c12691.png` |
+| 06 · STUDIED saving 300 | `retained2295/V300-13/bb65c48f-7d07-8089-8008-f3231163418b.png` |
+| 06 · STUDIED saved 300 | `retained2295/V300-15/bb65c48f-7d07-8089-8008-f324890d216d.png` |
+| 06 · STUDIED saving 480 | `retained2295/V480-07/bb65c48f-7d07-8089-8008-f32c51229812.png` |
+| 06 · STUDIED saved 480 | `retained2295/V480-08/bb65c48f-7d07-8089-8008-f32c6f9309db.png` |
+| 06 · STUDIED saving 640 | `retained2295/V640-16/f0c9a63a-0f71-80d0-8008-f3375d41d033.png` |
+| 06 · STUDIED saved 640 | `retained2295/V640-18/f0c9a63a-0f71-80d0-8008-f33852957f42.png` |
+| 06 · STUDIED failed 640 | `retained2295/V640-06/6355b972-e08b-8059-8008-f1051e895b72.png` |
+| 06 · STUDIED saving 1440 outline shown | `desktop/78092807-2bb1-80e8-8008-f348a4d9b147.png` |
+| 06 · STUDIED saving 1440 outline hidden | `desktop/78092807-2bb1-80e8-8008-f348adec9ccc.png` |
+| 06 · STUDIED saved 1440 outline shown | `desktop/78092807-2bb1-80e8-8008-f3491be22561.png` |
+| 06 · STUDIED saved 1440 outline hidden | `desktop/78092807-2bb1-80e8-8008-f34926394805.png` |
+| 06 · REQ-STATUS 268 in panel 300 | `retained2295/V300-13/bb65c48f-7d07-8089-8008-f31d98d4454f.png` |
+| 06 · REQ-STATUS 440 in panel 480 | `retained2295/V480-07/bb65c48f-7d07-8089-8008-f32c355de100.png` |
+| 06 · REQ-STATUS 440 in panel 640 | `retained2295/V640-15/bb65c48f-7d07-8089-8008-f32f9f2711b8.png` |
+| 06 · REQ-STATUS 440 in panel 1440 | `desktop/bb65c48f-7d07-8089-8008-f31816d8b112.png` |
+
+Use the [known exceptions](spec.md#L193-L203): saved 3/6 steps, not the board's stale 2/6;
+points stay 4/6, no prototype links or two narrow extra captions. The desktop overlay raster's
+invisible title is not a product instruction. Use the approved title/neutral body/button.
+
+## Evidence and integration order
+
+- Each ticket owns the smallest named tests and one rule-to-test receipt. No new framework,
+  vendor checks, arithmetic matrix duplication, stand or aggregate in ticket worktrees.
+  Once a group is integrated, run one fresh Standards/Spec review on its exact range; apply
+  corrections and have the same reviewers recheck just findings and touched lines. Then run
+  [the locked full local check](../../docs/agents/task-runs.md#L70-L79) **once** on the corrected
+  integrated group. No speculative first aggregate, aggregate per ticket, or aggregate per
+  reviewer. The workflow's activation smoke only applies to a group that changes the mounting
+  boundary; keep the final whole-Task review and hosted checks separate.
+- After implementation groups, [T5](spec.md#L243-L254) is the existing product-check path, not
+  a seventh ticket or a second per-group test sweep. Run on the owned disposable reservation
+  `43180` only after its ordinary pre-start checks, no real model. Compare with the already
+  retained refs, including 1440 shown/hidden outlines, inspect control and contrast in the
+  required four theme modes, and measure unchanged geometry on progress refresh. Prove an
+  actual mark, reconnect/unknown outcome and restart with the existing Russian fixture, keeping
+  native restart readback separate from fake failure timing. Retain the normal candidate
+  evidence at that stage without any additional Penpot export campaign.
+
+## Not in this Task
+
+- No changes to DSL-10 video mounting, DSL-12 resume, DSL-15 diagnostic chat, DSL-16 weight
+  validation, DSL-18 preparation or DSL-19 change proposals. No scoring, attempts/limits,
+  passing, result/feedback forms, or chat-only C-13 examples. DSL-21/32 own their overlay use.
+- No DSL-47 knowledge-base/provider changes, DSL-84 controls motion, DSL-85 route/track effects,
+  theme replacement, new dependencies, new test seam, additional screenshots in this step,
+  new design, other branch writes, or implementation before Dot reads this cut.
