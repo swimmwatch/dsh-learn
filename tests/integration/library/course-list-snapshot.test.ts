@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict'
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -220,7 +221,8 @@ test('paired native library and program reads share weighted marks and refuse an
         ...readers,
         pendingDeletionCourseIds: () => pending,
       })
-      const agentList = () => listAgentCourses(readAgent, {}, 'en')
+      const agentList = (query: Parameters<typeof listAgentCourses>[1] = {}) =>
+        listAgentCourses(readAgent, query, 'en')
       const program = createProgramService(bindProgramSnapshot(store, ignore, readers))
       const get = vi.spyOn(store.table('courses'), 'get')
       for (const [progressPercent, modulePercent, completedSteps] of [
@@ -284,12 +286,44 @@ test('paired native library and program reads share weighted marks and refuse an
         kind: 'view',
         view: { metrics: { progressPercent: 0 } },
       })
+      const draftId = id(61)
+      await store.table('courses').put(
+        draftId,
+        row(draftId, {
+          ...courseData,
+          courseId: draftId,
+          title: 'Unrelated draft',
+          state: 'draft',
+          currentPlanVersion: null,
+          currentCompositions: [],
+          preferences: null,
+          rules: null,
+          changeNumber: 0,
+        }),
+      )
+      const unrelatedItem = { courseId: otherCourse, metrics: { progressPercent: 0 } }
+      await expect(library.listCourses({ search: 'unrelated' })).resolves.toMatchObject({
+        kind: 'page',
+        page: { total: 1, items: [unrelatedItem] },
+      })
+      await expect(library.listCourses({ offset: 9, limit: 1 })).resolves.toMatchObject({
+        kind: 'page',
+        page: { offset: 1, total: 2, hasMore: false, items: [unrelatedItem] },
+      })
+      await expect(agentList({ state: 'draft' })).resolves.toMatchObject({
+        kind: 'page',
+        page: { total: 1, items: [{ courseId: draftId, state: 'draft', metrics: null }] },
+      })
+      await expect(agentList({ state: 'active', offset: 1, limit: 1 })).resolves.toMatchObject({
+        kind: 'page',
+        page: { offset: 1, total: 2, hasMore: false, items: [unrelatedItem] },
+      })
       pending.add(courseId)
       await expect(library.listCourses({})).resolves.toMatchObject({
         kind: 'page',
         page: { total: 1, items: [{ courseId: otherCourse }] },
       })
-      await expect(agentList()).resolves.toMatchObject({
+      await expect(agentList({ state: 'active' })).resolves.toMatchObject({
         kind: 'page',
         page: { total: 1, items: [{ courseId: otherCourse }] },
       })
@@ -461,7 +495,8 @@ test('reads profile authority and preserves unreadable rows without loading step
       if (snapshot.kind !== 'snapshot') throw new Error('Expected the current profile snapshot')
       expect(snapshot.courses).toHaveLength(1)
       const [course] = snapshot.courses
-      if (course?.state !== 'active') throw new Error('Expected the active course')
+      assert(course?.state === 'active')
+      assert(course.progressPercent !== null)
       expect(projectCourseListItem(course)).toStrictEqual({
         courseId,
         title: 'Geometry',

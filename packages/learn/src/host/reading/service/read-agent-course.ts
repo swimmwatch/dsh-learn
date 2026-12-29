@@ -2,6 +2,7 @@ import { RECORD_READ_REASON } from '../../../shared/course-read-errors.ts'
 import type { parseCourseRecord, projectCourseListItem } from '../../library/index.ts'
 import type { MaterialSnapshot } from '../../materials/index.ts'
 import {
+  type ModuleOverviewFacts,
   type ProgramModuleFacts,
   projectModuleItem,
   type TextLessonFacts,
@@ -43,7 +44,7 @@ export interface AgentCourseSnapshot {
   draftFacts: { hasGoalAndScope: boolean; hasExplanationLanguage: boolean } | null
   draftMaterials?: MaterialSnapshot | undefined
   metrics: ReturnType<typeof projectCourseListItem>['metrics'] | null
-  modules: readonly ProgramModuleFacts[]
+  modules: readonly ModuleOverviewFacts[]
   selectedLessons: readonly StudiedLessonFacts[]
   links: readonly { sessionId: string; linkedAt: string; otherCourseTitles: readonly string[] }[]
   callingConversationMainElsewhere: boolean

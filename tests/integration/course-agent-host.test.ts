@@ -10,7 +10,11 @@ import { expect, test, vi } from 'vitest'
 import * as finishing from '../../packages/learn/src/host/authoring/service/finish-course-deletion.ts'
 import type { prepareCourseDeletionQuestion } from '../../packages/learn/src/host/authoring/tools/course-question.ts'
 import { apply } from '../../packages/learn/src/host/index.ts'
+import { readModuleComposition } from '../../packages/learn/src/host/reading/index.ts'
+import { putStudiedMark } from '../../packages/learn/src/host/reading/storage/studied-mark-record.ts'
 import type { DshLearnService } from '../../packages/learn/src/host/rpc.ts'
+import { createGenerationFence } from '../../packages/learn/src/host/storage/generation-fence.ts'
+import { createRecordWriter } from '../../packages/learn/src/host/storage/record-writer.ts'
 import type { StoreReadiness } from '../../packages/learn/src/host/storage/store-readiness.ts'
 import type { ChangeEvent } from '../../packages/learn/src/host/types.ts'
 import { pythonCourses } from '../fixtures/sample-course/sample.ts'
@@ -863,11 +867,57 @@ test('reports confirmed study progress to the existing agent and keeps unreadabl
             studiedAt: input.createdAt,
           },
         })
-        const metrics = { progressPercent: 100, score: 0, maxScore: 1, passed: false }
-        const module = { progressPercent: 100, lessons: [{ completedSteps: 1, totalSteps: 1 }] }
+        const secondStepId = 'c0d0e35d-6390-4617-9620-48b328448a39'
+        const compositions = store.table('compositions')
+        const composition = readModuleComposition(
+          (_table, key) => compositions.get(key),
+          courseId,
+          {
+            moduleId: stepId,
+            compositionNumber: 1,
+          },
+        )
+        assert(composition.record.kind === 'readable')
+        const { data } = composition.record
+        const [lesson] = data.lessons
+        assert(lesson?.steps[0])
+        await compositions.put(composition.key, {
+          v: 1,
+          owner: courseId,
+          data: {
+            ...data,
+            lessons: [
+              { ...lesson, steps: [...lesson.steps, { ...lesson.steps[0], stepId: secondStepId }] },
+            ],
+          },
+        })
+        const partial = { moduleId: stepId, progressPercent: 50, completed: false, score: 0 }
         expect(await call(ctx, agent, 'learn_course_read', request)).toMatchObject({
           isError: false,
-          value: { answer: { metrics, module, unreadable: [] } },
+          value: {
+            answer: {
+              modules: [partial],
+              module: { ...partial, lessons: [{ completedSteps: 1, totalSteps: 2 }] },
+            },
+          },
+        })
+        await marks.put(`${courseId}/${secondStepId}`, {
+          v: 1,
+          owner: courseId,
+          data: { courseId, stepId: secondStepId, stepVersion: 1, studiedAt: input.createdAt },
+        })
+        const metrics = { progressPercent: 100, score: 0, maxScore: 1, passed: false }
+        const summary = { moduleId: stepId, progressPercent: 100, completed: true, score: 0 }
+        const module = { ...summary, lessons: [{ completedSteps: 2, totalSteps: 2 }] }
+        expect(await call(ctx, agent, 'learn_course_read', request)).toMatchObject({
+          isError: false,
+          value: { answer: { metrics, modules: [summary], module, unreadable: [] } },
+        })
+        expect(
+          await call(ctx, agent, 'learn_course_read', { view: 'course', courseId }),
+        ).toMatchObject({
+          isError: false,
+          value: { answer: { metrics, modules: [summary], module: null } },
         })
         expect(
           await call(ctx, agent, 'learn_course_read', { view: 'list', state: 'active' }),
@@ -886,6 +936,65 @@ test('reports confirmed study progress to the existing agent and keeps unreadabl
         await expect(learn.listCourses({})).resolves.toMatchObject({
           items: [{ courseId, metrics, section: 'in-progress' }],
         })
+
+        // Restore the one-step composition; neither the removed mark nor preservation is progress.
+        await compositions.put(composition.key, { v: 1, owner: courseId, data })
+        const removedKey = `${courseId}/${secondStepId}`
+        const privatePayload = 'Private damaged mark before replacement'
+        await marks.put(key, { v: 1, owner: courseId, data: privatePayload })
+        const writer = createRecordWriter(
+          store as Parameters<typeof createRecordWriter>[0],
+          createGenerationFence({ kind: 'current' }),
+          () => [],
+        )
+        expect(
+          await putStudiedMark(writer, {
+            courseId,
+            stepId,
+            stepVersion: 1,
+            studiedAt: input.createdAt,
+          }),
+        ).toBe(true)
+        await marks.put(removedKey, { v: 1, owner: courseId, data: 'Private removed mark' })
+        await marks.put(`${retainedCourseId}/${secondStepId}`, {
+          v: 1,
+          owner: retainedCourseId,
+          data: 'Private foreign mark',
+        })
+        const originals = store.table('set_aside_records')
+        for (const [v, table, setAsideId] of [
+          [1, 'last_places', 'c0d0e35d-6390-4617-9620-48b328448a40'],
+          [3, 'studied_marks', 'c0d0e35d-6390-4617-9620-48b328448a41'],
+          [5, 'studied_marks', 'c0d0e35d-6390-4617-9620-48b328448a42'],
+        ] as const) {
+          await originals.put(setAsideId, {
+            v,
+            owner: courseId,
+            data: {
+              setAsideId,
+              table,
+              key: table === 'last_places' ? courseId : `${courseId}/${setAsideId}`,
+              problem: 'damaged',
+              raw: 'Private unsupported preservation',
+              at: input.createdAt,
+            },
+          })
+        }
+        const retained = await call(ctx, agent, 'learn_course_read', request)
+        expect(retained).toMatchObject({
+          isError: false,
+          value: {
+            answer: {
+              metrics,
+              module: { ...summary, lessons: [{ completedSteps: 1, totalSteps: 1 }] },
+              unreadable: [
+                { table: 'studied_marks', key, problem: 'damaged' },
+                { table: 'studied_marks', key: removedKey, problem: 'damaged' },
+              ],
+            },
+          },
+        })
+        expect(JSON.stringify(retained)).not.toContain('Private')
       } finally {
         await mount.dispose()
         await infrastructure.dispose()

@@ -94,3 +94,57 @@ Focused checks used locked dependencies; retained stdout, stderr and exit receip
 - LCOV versus staged changed production lines: 42/42 measured lines and 31/31 measured branches (`g2-changed-line-coverage-final`, exit 0); focused whole-file branch coverage 302/332, not the global gate. The coverage CLI options came from installed Vitest help because Context7 returned a quota error.
 - Kept failing receipts: `g2-program-red` → 1 (no progress at expected 30%); `g2-agent-red` → 1 (fixture lacked a prompt service), `g2-agent-red-rerun` → 1 (missing mark metadata before implementation), `g2-agent-green` → 1 (unfiltered list also contains the existing draft, then narrowed the fixture to active), `g2-native-new` → 1 (synthetic write failed before dispatch without the inventory port, then supplied the port), `g2-lint` → 1 (narrow store type needed a named alias for JSDoc), `g2-focus-sources` → 1 (99/100; an existing native fixture's table allowlist required `studied_marks`), `g2-focus-coverage` → 1 (139/140; concurrent build had not produced the bundle when it was opened). Sequential reruns passed; the final focused batch includes all of these paths.
 - Extra bounded writes approved by the coordinator: narrow `readStudiedMark` input without wrapping its opening or touching its writer, export its existing address builder for metadata, and adapt only the direct agent fixture's table type/allowlist. The production read boundaries stayed within the ticket; formatted integration setup and outcome tests exceeded the planning estimate. The full integration gate and any owner-authorized Host activation belong to the coordinator's later steps.
+
+- 2026-12-29 UTC — G2 review correction self-check, based on `1aa96f0312e7a9be54cc7f93c85967c86be7b9a7`.
+  Checked code/test tree `ce9a5deeca3acc59357e79e9d75afe134e6b4c44`. Status remains ready for review;
+  no Host wiring, generation, schema, writer, point policy, public wire, UI, browser or stand change.
+
+| Rule / owner if it fails | Smallest observable evidence |
+| --- | --- |
+| D3 / PROG-01–08/11/13/16/17: the calculator's confirmed module facts reach the plural agent summaries; no new arithmetic, points or stored projection. [Agent snapshot](../../../packages/learn/src/host/reading/storage/agent-course-snapshot.ts#L95-L117) and [overview](../../../packages/learn/src/host/reading/model/module-view.ts#L20-L39). | [Mounted agent progress](../../../tests/integration/course-agent-host.test.ts#L800) observes 50% / 1 of 2 / incomplete and 100% / 2 of 2 / complete, in both summaries and expansion, with no `moduleId` also tested. About, program, library and agent list continue to agree; native scores remain zero, with the original synthetic 4/6 and exercise success witnesses above. |
+| D2 / PROG-03/14 / COURSE-31: retain only the classified metadata of an owned unreadable removed mark and of an exactly proved v4 preserved original after replacement; neither history nor unreadable marks count. [Agent diagnostics](../../../packages/learn/src/host/reading/storage/agent-course-snapshot.ts#L204-L222). | The same temporary native mount first sees a newer current mark without its payload, then uses the real mark writer for preservation and replacement. The addressed reply after removal contains only the two expected mark diagnostics and 1 of 1 current steps, despite foreign and unsupported/past preservation data. No raw fields or foreign diagnostics are returned. |
+| D3 / criterion 4 / ADR 0001: keep failure local to the selected page or addressed read, without inventing absence/progress or reading a second opening. [Capture](../../../packages/learn/src/host/library/storage/course-list.ts#L233-L245), [owner page](../../../packages/learn/src/host/library/service.ts#L158-L169), [agent page](../../../packages/learn/src/host/library/service/list-agent-courses.ts#L103-L119). | [Paired native library/program](../../../tests/integration/library/course-list-snapshot.test.ts#L203) tests `read-failed` for the selected course, unrelated search, draft filtering, owner clamping, agent paging and pending deletion. The positive 36→45% transition still uses the same opening, and the separate diagnostic-projection cases guard existing precedence and continuation. |
+
+The optional `readProgress` seam remains for existing metadata-only fixtures; both production
+progress bindings already supply it. An unsettled capture has no percentage and is never the
+fixture's no-reader zero. The two text `StepFact` constructions remain local: program capture
+consumes confirmed native markers, while the existing selected module presenter also supports the
+authoring preview's marker-only facts. Neither shares a new persistence dependency or calculator.
+
+Separate stdout, stderr and exit receipts: ignored `.local/task-runs/dsl-11-g2/` in this checkout.
+Commands use `PATH=$HOME/.local/bin:$PATH`. `pnpm install --frozen-lockfile` exited 0 (`install`).
+
+- Test-first: `pnpm exec vitest run --project node tests/integration/course-agent-host.test.ts -t 'reports confirmed study progress'`:
+  `summary-red` → 1 (plural 0% instead of 50%); `diagnostic-red` → 1 (both diagnostics missing).
+  `summary-green` and `diagnostic-green` each passed the selected case, exit 0.
+- `pnpm exec vitest run --project node tests/integration/library/course-list-snapshot.test.ts -t 'paired native library and program reads'`:
+  `selection-red` → 1 (unrelated search failed), `selection-green` → 0.
+- First `pnpm exec tsc -p tsconfig.json` → 2 (`tsc-first`, narrower fixture/store types needed);
+  `pnpm run typecheck` → 0 (`typecheck-final`, Host 99.81%, Client 100%). First scoped ESLint → 1
+  (`eslint-first`: missing JSDoc, a complex operand and a fixture complexity limit), rerun → 0
+  (`eslint-final`). Scoped `pnpm exec prettier --check`, `pnpm run lint:commit` and `git diff --check`
+  → 0. Scoped commands used the changed TypeScript files before staging.
+- The following focused command (`focus-final`) exited 0: 115 passed on eight files, one existing
+  built-bundle case skipped because the correction checks use the source mount without a build.
+
+  ```sh
+  pnpm exec vitest run --project node --coverage \
+    --coverage.thresholds.statements 0 --coverage.thresholds.branches 0 \
+    --coverage.thresholds.functions 0 --coverage.thresholds.lines 0 \
+    --coverage.include 'packages/learn/src/host/{library/{model,service,service/list-agent-courses,storage/course-list},reading/{model/module-view,service/read-agent-course,storage/{agent-course-snapshot,step-snapshot,studied-mark-record}}}.ts' \
+    --coverage.reportsDirectory .local/task-runs/dsl-11-g2/coverage \
+    -t '^(?!.*native composed built course list)' \
+    tests/host/library/list-courses.test.ts tests/host/library/list-agent-courses.test.ts \
+    tests/host/reading/read-agent-course.test.ts tests/host/reading/step-snapshot.test.ts \
+    tests/integration/agent-course-snapshot.test.ts tests/integration/library/course-list-snapshot.test.ts \
+    tests/integration/library/diagnostic-projection.test.ts tests/integration/course-agent-host.test.ts
+  ```
+
+- First focused batch (`focus-first`) → 1, 114 passed, one failed at the existing fixture table
+  allowlist; `focus-second` → 0 after adding only the preservation table. Its first changed-line
+  LCOV audit (`lcov-second`) → 1, 18/20 branches: an unreachable agent diagnostic guard with no
+  diagnostic input and a missing readable legacy preservation case. The final explicit LCOV check
+  (`python3 .local/task-runs/dsl-11-g2/check-changed-lcov.py .local/task-runs/dsl-11-g2/coverage/lcov.info`)
+  → 0, 40/40 measured lines and 18/18 changed measured branches. CLI thresholds above isolate this
+  audit; global configuration and its 100% branch floor were not changed or run. Context7 returned
+  a quota error; options were verified via the locked Vitest CLI help.

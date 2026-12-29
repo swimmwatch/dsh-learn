@@ -24,7 +24,7 @@ import {
 } from './course-read-facts.ts'
 import { stepContentKey } from './step-content-record.ts'
 import type { createStoredText } from './stored-text.ts'
-import { readStudiedMark } from './studied-mark-record.ts'
+import { readStudiedMark, studiedMarkKey } from './studied-mark-record.ts'
 
 const contents = courseContract('step_contents')
 type Store = Parameters<typeof readPublishedChanges>[0]
@@ -58,7 +58,7 @@ function readStepMark(store: Store, courseId: string, pair: Pair, report: Record
     return { stepVersion, studiedAt }
   }
   const { problem } = mark
-  report({ table: 'studied_marks', key: `${courseId}/${stepId}`, problem })
+  report({ table: 'studied_marks', key: studiedMarkKey(courseId, stepId), problem })
   // Damage can be repaired by an explicit new mark; a newer record cannot be interpreted here.
   if (problem === 'newer-version')
     throw unavailable('step-version', revisionId(stepId, stepVersion), recordReadReason(problem))

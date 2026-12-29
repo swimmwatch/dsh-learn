@@ -88,3 +88,14 @@ Separate stdout, stderr and exit receipts use prefix `03-` under the ticket chec
 - `pnpm run lint:commit` on the complete local commit message and `git diff --cached --check` —
   exit 0. No independent new RPC witness, aggregate, stand, browser capture or model run: outside
   this read-only ticket; the coordinator owns the aggregate and 05 owns the native route witness.
+
+- 2026-12-29 UTC — G2 correction self-check, based on `1aa96f0312e7a9be54cc7f93c85967c86be7b9a7`.
+  Checked code/test tree `ce9a5deeca3acc59357e79e9d75afe134e6b4c44`. Status remains ready for review.
+
+| Rule / owner if it fails | Smallest observable evidence |
+| --- | --- |
+| G1 / STUDY-04 / COURSE-28, 03 diagnostic address: use the same validated slot key in the read and metadata. [Step snapshot](../../../packages/learn/src/host/reading/storage/step-snapshot.ts#L52-L67). | `reports damaged and newer marks without rewriting them or blocking history` in [step-snapshot.test.ts](../../../tests/host/reading/step-snapshot.test.ts#L443) asserts the literal address and refusal. The full file (11 cases) also keeps current/history, unsettled reads and the unchanged refusal ordering. Nothing else in the step, public declarations, files or writes changed. |
+
+The focused command and receipts are recorded in [04 Comments](04-project-confirmed-progress.md#comments).
+`focus-final` and `lcov-final` exited 0; the changed diagnostic line was hit. The group's initial
+typecheck, ESLint and focused failures were outside this hunk and are recorded separately there.

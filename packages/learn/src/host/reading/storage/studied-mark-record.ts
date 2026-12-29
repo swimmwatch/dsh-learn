@@ -69,13 +69,16 @@ const contract: RecordContract<StudiedMarkRecord> = {
 
 type Store = Pick<Awaited<ReturnType<typeof openNativeDomain>>, 'table'>
 type MarkReadStore = { table(name: typeof table): Pick<ReturnType<Store['table']>, 'get'> }
+type MarkInventoryStore = {
+  table(name: typeof table): { entries(): Iterable<[string, unknown]> }
+}
 
 /**
  * @param store The selected native opening.
  * @param report Metadata-only diagnostics for its occupied mark slots.
  * @returns The classified reader for course ownership and unreadable inventory.
  */
-export function bindStudiedMarkRecords(store: Store, report: RecordDiagnosticSink) {
+export function bindStudiedMarkRecords(store: MarkInventoryStore, report: RecordDiagnosticSink) {
   return createRecordReader(table, store.table(table), contract, report, validKey)
 }
 

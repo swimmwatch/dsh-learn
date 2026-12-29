@@ -269,7 +269,17 @@ test('projects one selected module and looks up only the requested conversation 
     draftFacts: null,
     draftMaterials: { kind: 'unreadable', reason: 'record-newer' },
     metrics: null,
-    modules: [{ moduleId, title: 'Angles', weightPercent: 100, maxPoints: 8, prepared: true }],
+    modules: [
+      {
+        moduleId,
+        title: 'Angles',
+        weightPercent: 100,
+        maxPoints: 8,
+        prepared: true,
+        progressPercent: 0,
+        completed: false,
+      },
+    ],
     selectedLessons: [{ lessonId, title: 'Triangles', steps: [{ stepId }] }],
     links: [
       ...Array.from({ length: 10 }, (_, index) => ({

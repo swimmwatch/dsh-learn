@@ -12,6 +12,7 @@ import { classifyRecord, type OccupiedRecord } from '../../storage/record-envelo
 import { conversationLinkKey } from '../../storage/record-formats.ts'
 import type { RecordDiagnostic } from '../../storage/record-reader.ts'
 import { isRecordPutSettled, observedMainReservation } from '../../storage/record-writer.ts'
+import { preservation } from '../../storage/set-aside-record.ts'
 import { calculateProgramProgress } from '../model/program-progress.ts'
 import type {
   AgentCourseReadFailure,
@@ -21,12 +22,13 @@ import type {
 import { readModuleComposition } from './course-inventory.ts'
 import { lastPlaceContract } from './last-place-repository.ts'
 import { readPublishedStudy } from './program-snapshot.ts'
+import { bindStudiedMarkRecords } from './studied-mark-record.ts'
 
 type ActiveCourse = Extract<NonNullable<ReturnType<typeof parseCourseRecord>>, { state: 'active' }>
 type ActiveSummary = Extract<CourseListFacts, { state: 'active' }>
 type TableName = 'courses' | 'plan_versions' | 'compositions' | 'last_places' | 'course_changes'
 type Store = {
-  table(name: TableName | 'studied_marks'): {
+  table(name: TableName | 'studied_marks' | 'set_aside_records'): {
     get(key: string): unknown
     entries(): Iterable<[string, unknown]>
   }
@@ -99,15 +101,21 @@ function program(
     maxPoints,
     lessons: compositions.get(moduleId)?.lessons ?? null,
   }))
-  const facts = readPublishedStudy(store, course.courseId, published, (issue) => {
-    unreadable.push(issue)
-  })
-  const modules = facts.map(({ lessons, ...module }) => ({ ...module, prepared: lessons !== null }))
-  const { progressPercent } = calculateProgramProgress(facts)
+  const facts = readPublishedStudy(store, course.courseId, published, ignoreDiagnostic)
+  unreadable.push(...markDiagnostics(store, course.courseId))
+  const progress = calculateProgramProgress(facts)
+  const modules = progress.modules.map(
+    ({ module: { lessons, ...module }, progress: { progressPercent, completed } }) => ({
+      ...module,
+      prepared: lessons !== null,
+      progressPercent,
+      completed,
+    }),
+  )
   return {
     modules,
     selectedLessons: facts.find((module) => module.moduleId === moduleId)?.lessons ?? [],
-    metrics: courseMetrics(course, modules, compositions, progressPercent),
+    metrics: courseMetrics(course, modules, compositions, progress.progressPercent),
   }
 }
 
@@ -192,6 +200,26 @@ function conversationFacts(
 }
 
 const ignoreDiagnostic = () => {}
+
+function markDiagnostics(store: Store, courseId: string) {
+  const issues = new Map<string, RecordDiagnostic>()
+  const originals = store.table('set_aside_records')
+  const saved = preservation.inspect(originals, ignoreDiagnostic).course(courseId)
+  for (const [id, record] of saved.records) {
+    if (record.kind !== 'readable') continue
+    // Only the v4 original proves a studied mark's exact source slot, not a legacy envelope.
+    const owner = preservation.studiedMarkOwner(id, originals.get(id))
+    if (owner !== courseId) continue
+    const { table, key, problem } = record.data
+    issues.set(key, { table, key, problem })
+  }
+  const { table, records } = bindStudiedMarkRecords(store, ignoreDiagnostic).course(courseId)
+  for (const [key, record] of records) {
+    // The current classification wins for a slot with an older archived original.
+    if (record.kind === 'unreadable') issues.set(key, { table, key, problem: record.problem })
+  }
+  return issues.values()
+}
 
 function lastPlaceDiagnostics(read: Read, courseId: string): RecordDiagnostic[] {
   const table = 'last_places'
