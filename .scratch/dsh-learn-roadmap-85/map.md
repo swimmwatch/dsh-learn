@@ -16,8 +16,8 @@ The spec blob is unchanged. This plan is for Dot to read and approve before impl
 
 Dot read and approved the exact ticket plan at `04170b0c598bba7dcbbdd9281829c9b734cf6466`.
 **G1 is resolved (1/4)** with the [corrected check receipt](issues/01-acknowledge-view-arrival.md#g1-resolved--2026-12-29-utc).
-G2 is unblocked but not started and has no internal dependency. Each slice reuses 01's motion policy
-and can be verified without the other two. No separate SDK-probe, refactor or interruption ticket: the first route proves the
+**G2 is resolved (4/4 total)**; its three slices had no internal dependency. Each reused 01's motion
+policy. No separate SDK-probe, refactor or interruption ticket: the first route proves the
 shared policy, and each user-visible slice owns its own fast-input and reduced-motion behavior.
 Section inputs are bounded in each ticket; the full screen index and the full evidence archive are
 not ticket inputs. No Host, schema, RPC, dependency, packaging setup or wiring of a new test seam.
@@ -85,3 +85,22 @@ the installed comparisons and frames once for affected 300/480/640/1440 px state
 Claude Style, Light and Dark. Check meaningful contrast, axe, and real keyboard/pointer behavior.
 The focused checks and original receipts are not final visual acceptance. No product checks run
 in the ticket-planning step.
+
+## Group two check
+
+- 2026-12-29 UTC — Both independent G2 reviews closed all findings on their targeted rechecks.
+  Initial review `3e331f6333a0c2898e05f945a64da2cadec00b69`, fixed point
+  `a8bc869eee370792ada9e4e4b4d9c668a37b7959`, corrected code
+  `8aaaf8dc9c6cfbd3267b72afabd4a8e80219519f`. Three ticket implementers and one fresh correction
+  implementer used `openai-codex/gpt-6.2-sol` / `high`; both reviewers used the same provider/model
+  / `xhigh`, including their respective rechecks. No route switch.
+- The single corrected locked `pnpm run check` with `VITEST_MAX_WORKERS=2` ran on
+  `065ae43cca4443eae2bdac90aabcdf03b9a98e19` (base `2c30c40121aba3d483f36b43e3cb2fb568db666f`),
+  exit 0. Typecheck, lint, formatting and build passed; 3,144 Node/Client tests passed, 3 skipped,
+  100% branches (10,100/10,100), and 146 offline stand tests passed. Exact inputs, split output and
+  exit are retained in `.local/task-runs/dsh-learn-roadmap-85/g2/aggregate-065ae43c/`.
+- No plugin mount changes, stand start or installed result. The library scale witness now checks
+  the actually bound CSS on the existing track, but the approved fixture has no second accepted
+  value for that same mounted track. Actual interpolation on it is not counted as passed. The
+  install, frames and affected-theme checks remain for the product-check step, not DSL-86's wider
+  milestone matrix. The Task is still `claimed`.

@@ -7,7 +7,7 @@ surrounding controls. Text and accessible values reflect the accepted result imm
 **Blocked by:** [01 — Acknowledge a new panel destination](01-acknowledge-view-arrival.md) provides the
 scoped theme-motion stylesheet and reduced-motion policy. No dependency on DSL-11 introducing a mark.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 ## Inputs
 
@@ -115,6 +115,9 @@ This verifies the witness source, not its execution. Actual mounted library inte
 be observed with the one confirmed value in the existing fixture; it is not counted as passed.
 Split receipts are retained under `.local/task-runs/dsh-learn-roadmap-85/g2/ticket-04/` and `g2/correction/`
 in the Task worktree.
+
+- 2026-12-29 UTC — Resolved with the [corrected G2 check](../map.md#group-two-check). Actual
+  installed paint and the remaining same-track library evidence limitation are unchanged.
 
 ### G2 review correction self-check — 2026-12-29 UTC
 

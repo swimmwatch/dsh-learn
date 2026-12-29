@@ -7,7 +7,7 @@ does not flash. A failed target can be retried without covering unaffected confi
 **Blocked by:** [01 — Acknowledge a new panel destination](01-acknowledge-view-arrival.md) supplies the
 shared view/region paint policy and reduced-motion behavior.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 ## Inputs
 
@@ -150,6 +150,9 @@ changes to the local failure/recovery without replacing confirmed Program rows. 
 271 mounted passes and static checks were matched, not repeated; the installed witnesses were not run.
 Split receipts are retained under `.local/task-runs/dsh-learn-roadmap-85/g2/ticket-02/` and `g2/correction/`
 in the Task worktree. No open review finding for 02.
+
+- 2026-12-29 UTC — Resolved with the [corrected G2 check](../map.md#group-two-check). Installed
+  settlement paint and interaction remain for the separate product check.
 
 ### G2 review correction self-check — 2026-12-29 UTC
 

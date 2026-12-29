@@ -7,7 +7,7 @@ leaves only the current outline state visible and usable.
 **Blocked by:** [01 — Acknowledge a new panel destination](01-acknowledge-view-arrival.md) supplies the
 shared region paint policy.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 ## Inputs
 
@@ -143,6 +143,9 @@ hiding a copy retires its paint, updates while hidden do not start an effect, an
 not replay. Reading, focus and preference keep their owners. Matching mounted and static browser
 evidence was used; no browser execution. Split receipts are retained under
 `.local/task-runs/dsh-learn-roadmap-85/g2/ticket-03/` and `g2/correction/` in the Task worktree.
+
+- 2026-12-29 UTC — Resolved with the [corrected G2 check](../map.md#group-two-check). Installed
+  outline input, animation and neutral pairs remain for the separate product check.
 
 ### G2 review correction self-check — 2026-12-29 UTC
 

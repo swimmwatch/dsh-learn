@@ -150,3 +150,8 @@ No changes to native controls owned by Task 84, score or progress rules, learnin
   policy to the documented Client owner and proving the scoped lifecycle, the locked aggregate
   passed at `4c2399bdf28b56b524036b02946676b4dc06fe95` (3,142 passed, 3 skipped; 146 offline passed).
   No stand start or installed result. Task remains `claimed`; G2 is unblocked and was not started.
+- 2026-12-29 UTC — **G2 resolved, 4/4.** [The corrected group check](../../dsh-learn-roadmap-85/map.md#group-two-check)
+  passed at `065ae43cca4443eae2bdac90aabcdf03b9a98e19` (3,144 passed, 3 skipped; 146 offline passed;
+  100% branches). Both targeted review rechecks are clean. The installed product check and actual
+  library same-track interpolation evidence remain separate. No stand start or PR; Task remains
+  `claimed`.
