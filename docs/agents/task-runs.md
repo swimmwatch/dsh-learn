@@ -61,10 +61,9 @@ pnpm run stand stop
 pnpm run stand reset --discard-credentials
 pnpm run stand start [--port 43180|43182|43184|43186|43188] [--with-model]
 pnpm run stand:browser /home/harness/.cloakbrowser/chromium-146.0.7680.177.5/chrome
-pnpm run stand stop
-pnpm run stand reset --discard-credentials
-test ! -e .local/stand/dsh-home/.credentials.yaml && echo "no key on the stand"
 ```
+
+After the last check, preserve its evidence before using the [owned stand stop and verification commands](#final-cleanup-and-receipt). This does not defer a required credential cleanup until after merge.
 
 ## Full local check
 
@@ -103,6 +102,40 @@ git diff --quiet "$head" origin/main   # the merge has the tree of head
 If the preflight stops, do not merge. A base, head or PR target change requires revalidating the candidate. For metadata-only drift, follow the [PR merge rule](../../WORKFLOW.md#pull-request-and-merge).
 
 If the post-merge trees differ, run the [full local check](#full-local-check) on the fetched `origin/main` in a detached worktree. Run `pnpm run check:package` there when package contents changed, outside the lock. Record these results on the tested `origin/main` SHA; they do not replace the pre-merge commit or PR checks. A failure goes to the owner and nothing is reverted. After verification, delete the branch with `git push origin --delete task-<id>`.
+
+## Final cleanup and receipt
+
+Run once the merge is verified or a final result without a merge is confirmed. Do not waive a security, product or merge gate. Do not apply this step retroactively or to an active, paused, cancelled or unmerged run. Follow any explicit owner retention decision. On an ownership failure or cleanup refusal, leave the affected paths and data intact, continue only with independent proven-owned items and report what remains and why. Never force cleanup.
+
+1. **Preserve evidence before removing anything.** Record the result, checked SHAs, check receipts, logs (including failures) and required screenshots. Keep sanitized evidence at a permitted durable path outside every tree or directory to be removed, verify it is readable there and record useful safe references in the applicable Task, PR or final report. Do not copy credential files, login URLs, private owner data or unrelated files. If evidence cannot be preserved safely, keep its source and report the residual.
+2. **Stop and verify only this run's resources.** Match each temporary job, process, stand and port to this run's recorded launcher or tool receipt. Use its normal cancellation, close or stop action; confirm completion and that the run's own ports no longer listen. Revoke any access granted just for this run with its normal revocation action and verify the outcome; never revoke shared or owner access. For a proven-owned disposable or acceptance stand, run the following from that stand's worktree, only after evidence is safe and the stand is no longer needed. Use the exact recorded port and verify the stop and status output before reset. If there was no stand or temporary access, record `not used`.
+
+   ```sh
+   pnpm run stand stop && pnpm run stand status &&
+     listeners=$(ss -H -ltn "( sport = :${port:?} )") && test -z "$listeners"
+   # Only when the command above and its output confirm a stopped owned stand:
+   pnpm run stand reset --discard-credentials &&
+     test ! -e .local/stand/dsh-home/.credentials.yaml &&
+     echo 'no key file on the disposable stand'
+   ```
+
+3. **Remove only this run's temporary material.** Check each exact path against the run's inventory. Remove only known temporary files, folders or private caches whose evidence is already retained. Never prune, sweep shared caches, remove owner data or touch the lasting stand or the current checkout. Leave unknown contents and unrelated worktrees untouched.
+4. **Leave and remove clean merged worktrees.** For a DSH worktree use `exit_worktree` first; for another checkout, leave it first. From outside the candidate, verify `git worktree list --porcelain` identifies the recorded owned `owned_tree` and its `owned_branch` (if any). Verify the absolute canonical path and ensure no session still uses it. In the following commands, `repo` is the project root and `verified_main` is the confirmed merged `origin/main` commit. Apply to each known owned worktree separately. Inspect untracked and ignored contents before deletion; a clean tracked tree alone is not proof that its ignored data is disposable.
+
+   ```sh
+   top=$(git -C "${owned_tree:?}" rev-parse --show-toplevel) && test "$top" = "$owned_tree" &&
+     state=$(git -C "$owned_tree" status --porcelain --untracked-files=all) && test -z "$state" &&
+     tip=$(git -C "$owned_tree" rev-parse HEAD) &&
+     git -C "$repo" merge-base --is-ancestor "$tip" "${verified_main:?}" &&
+     git -C "$repo" worktree remove -- "$owned_tree"
+   # Only after the worktree is gone; omit for detached worktrees:
+   git -C "$repo" merge-base --is-ancestor "refs/heads/${owned_branch:?}" "$verified_main" &&
+     git -C "$repo" branch -d -- "$owned_branch"
+   ```
+
+   Verify the exact path and local branch are gone. If there is no verified merged head, the worktree is dirty, or a command refuses, preserve the affected worktree or branch and report it. This step does not delete remote branches; the [merge policy](#merge) still governs those.
+
+**Final receipt:** `result/merge | owned jobs/processes and ports | stand/temp paths | worktrees/local branches | retained evidence | temporary access/revocation | residuals and next owner`. Mark each as verified, not used, or retained/unverified with the exact safe path or resource and reason. A successful merge alone is not a successful cleanup.
 
 ## Main copy
 
