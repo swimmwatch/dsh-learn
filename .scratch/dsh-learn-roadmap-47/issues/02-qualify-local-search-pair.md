@@ -88,3 +88,11 @@ Checked HEAD/base `9e603b9c02c33b5563d7a1dcf5195a9a4e78153c` plus the test-only 
 | `python3 .local/task-runs/dsh-learn-roadmap-47/g1-corrections/02-inventory.py` | `02-inventory-final` exit 0, all 11 native entries and the pinned GGUF match the checked contract. The comparison script is kept with the receipts, not shipped. |
 
 Shared focused TypeScript, ESLint and formatting checks and earlier lint failures are recorded in [01's correction Comments](01-read-stored-material-natively.md#comments); final checks passed. No vendor binary, downloads, actual store, credentials, stand, real provider or live readiness check. The inventory and these controls do not establish an eligible pair or runtime readiness; the combined live witness remains out of scope.
+
+- 2026-12-29 — Group 1 review fixed point `77e920ee`, reviewed head `9e603b9c`. Standards found
+  premature failure on the pinned model's anonymous startup response (major) and the weights URL
+  (minor); Spec found the missing exact archive pins (major) and effective reused quota (minor).
+  Correction `0c188444` addressed all four; the same reviewers closed their respective findings in
+  the targeted recheck of `af593a92`. The focused skill test was 13 passed, exit 0. No claim of live
+  readiness. Original and correction receipts are retained in the Task worktree under
+  `.local/task-runs/dsh-learn-roadmap-47/group-1/{02,corrections}/`.

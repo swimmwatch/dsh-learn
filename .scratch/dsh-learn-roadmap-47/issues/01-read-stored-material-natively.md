@@ -75,3 +75,11 @@ Checked HEAD/base `9e603b9c02c33b5563d7a1dcf5195a9a4e78153c` plus the test-only 
 | `pnpm exec eslint --max-warnings 0 <files>`; `pnpm exec prettier --check <files>` | `focused-lint-final`, `focused-format-final`, both exit 0. Earlier lint receipts retained: initial false positive on the public GGUF URL and missing fixture JSDoc; first retry required addressing its destructured parameter documentation. |
 
 `<files>` in order: `packages/learn/src/host/materials/index.ts`, `packages/learn/src/host/materials/tools/material-recipient.ts`, `packages/learn/src/host/library/tools/register-course-tools.ts`, `tests/integration/material-chat-workflow.test.ts`, `tests/integration/course-onboarding-skill.test.ts`. No aggregate, stand, provider, search or runtime lifecycle verification in this correction. The remaining `more` policy stays with 03.
+
+- 2026-12-29 — Group 1 Standards and Spec reviewed `77e920ee..9e603b9c`. Both found the stale
+  model-facing text description and late cancellation at release (major). Correction `0f9a6749`
+  addressed both; the same reviewers closed both in the targeted recheck of `af593a92`. The model
+  sees the ordinary addressed text route, and post-await cancellation wins before framing or
+  overflow caching while preserving its native reason. The focused result was 26 passed, exit 0.
+  Original and correction receipts are retained in the Task worktree under
+  `.local/task-runs/dsh-learn-roadmap-47/group-1/{01,corrections}/`.
