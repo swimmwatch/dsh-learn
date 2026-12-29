@@ -4,7 +4,7 @@
 
 **Blocked by:** [01](01-approve-eight-pager-boards.md) resolved **and** explicit owner approval of all eight actual post-edit exports; [03](03-stabilize-pager-and-activity.md) resolved because it owns the existing `CourseItems` split/slot before row changes. No dependency on 04; their write sets are disjoint.
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 ## Inputs
 
