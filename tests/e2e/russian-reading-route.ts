@@ -352,34 +352,50 @@ function zeroOutline(value: unknown, courseId: string, moduleId: string) {
 export async function projectRussianOutline(page: Page, courseId: string, moduleId: string) {
   if (process.env.DSH_LEARN_STEP6_CONTINUE_READING !== RUSSIAN_DESIGN_BATCH)
     throw new RouteEvidenceError('Outline projection requires the exact design capture phase')
-  let started = false
+  let closing = false
+  let delivery: Promise<void> | undefined
   let receipt: { course: number; modules: number[] } | undefined
-  const close = await routeRead(page, 'getProgram', async (route, rpcId, input) => {
-    if (started || !exact(input, { courseId })) return false
-    started = true
-    const { response, body, result, value } = await acknowledgedRead(route, rpcId)
-    try {
-      const { program, metrics, nativeModules, progress } = zeroOutline(value, courseId, moduleId)
-      const modules = nativeModules.map((module, index) =>
-        index === 0 ? { ...module, progressPercent: 50 } : module,
-      )
-      await route.fulfill({
-        status: response.status(),
-        json: {
-          ...body,
-          result: {
-            ...result,
-            value: { ...program, metrics: { ...metrics, progressPercent: 5 }, modules },
+  const remove = await routeRead(page, 'getProgram', async (route, rpcId, input) => {
+    if (closing || delivery || !exact(input, { courseId })) return false
+    delivery = (async () => {
+      const { response, body, result, value } = await acknowledgedRead(route, rpcId)
+      try {
+        const { program, metrics, nativeModules, progress } = zeroOutline(value, courseId, moduleId)
+        const modules = nativeModules.map((module, index) =>
+          index === 0 ? { ...module, progressPercent: 50 } : module,
+        )
+        await route.fulfill({
+          status: response.status(),
+          json: {
+            ...body,
+            result: {
+              ...result,
+              value: { ...program, metrics: { ...metrics, progressPercent: 5 }, modules },
+            },
           },
-        },
-      })
-      receipt = { course: 0, modules: progress }
-    } finally {
-      await response.dispose()
-    }
+        })
+        receipt = { course: 0, modules: progress }
+      } finally {
+        await response.dispose()
+      }
+    })().catch((error: unknown) => {
+      throw routeEvidenceError('Deliver and dispose of the projected outline reply', error)
+    })
+    await delivery
     return true
   })
-  return { close, nativeZero: () => receipt }
+  return {
+    nativeZero: () => receipt,
+    async close() {
+      // Unregistering the last route can release a request before our delivery has settled.
+      closing = true
+      try {
+        await delivery
+      } finally {
+        await remove()
+      }
+    },
+  }
 }
 
 /**
