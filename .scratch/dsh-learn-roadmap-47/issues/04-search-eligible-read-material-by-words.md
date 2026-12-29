@@ -4,7 +4,7 @@
 
 **Blocked by:** 03.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Scope:** D1/D3, US-08–US-12/14–17, T1/T2; KB-04/11–14/18/21; MAT-16/50/93/94/129. This introduces the approved `search` variant and its common eligible snapshot; 10 must add meaning search before release.
 
@@ -122,3 +122,6 @@ pnpm exec vitest run --project node --coverage \
   bound, show whole gap/source entries that fit, report exact omission counts, and point to existing
   material reads for full detail. This avoids an erroneous empty-search failure, silent omission,
   and a new cursor without changing stored data or access. Normal-size answers keep all details.
+- 2026-12-29 — Resolved with G3. [Activation, review and group check](../map.md#group-3-check-receipts)
+  are recorded. The single corrected locked `check` passed on `cf8cdaef`, including full branch
+  coverage and the offline stand tests. No meaning search, external processing or G4 work.

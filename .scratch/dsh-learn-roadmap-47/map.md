@@ -174,3 +174,35 @@ with `.meta`, `.stdout`, `.stderr`, `.exit`. Focused logs are retained in `03/`,
 The status and receipt commit changes documentation only; executable, skill, check configuration
 and test inputs are identical to the passing head. Owned worktrees and receipts are retained for
 the active, unmerged Task.
+
+### Group 3 check receipts
+
+- 2026-12-29 — G3 resolved, **4/14**. [Ticket 04](issues/04-search-eligible-read-material-by-words.md#comments)
+  adds native word search over one confirmed eligible basis, bounded whole hits and named gaps.
+  No new consent gate, model/provider path, meaning search, or G4 changes. The merges of main
+  `7699b12a` and `ef766324` preserved unrelated edits with no overlaps with the G3 implementation.
+- Standards and Spec reviewed `2daf9866..7cd33b92`. The same reviewers closed their findings on
+  `25a5e39c` and the scoped follow-up on `2c9c1518`. Two implementer launches and one activation
+  operator requested `openai-codex/gpt-6.2-sol` / `high`; two reviewers requested the same model
+  with `xhigh`. The correction implementer and the same reviewers were reused for targeted
+  follow-up. No researcher/simple calls, provider switch or pull request.
+- One no-model [Host-entry activation](../../docs/agents/larger-task-texts.md#implement-spec-step-5)
+  on exact `7cd33b92`: `pnpm run stand start --port 43184` exited 0 with HTTP 401 and verified the
+  installed archive bytes and activation. The official `stop` exited 1: the launcher stopped,
+  cleanup ownership could not be verified and the stand state was preserved. Postflight found no
+  listener at 43184. No reset, manual cleanup, browser, model or product scenario. The review
+  corrections did not change the Host mounting, package dependencies or patch. The preserved
+  disposable state must be considered before the next stand operation.
+
+Private receipts are under `.local/task-runs/dsh-learn-roadmap-47/group-3/`. Each test stem has
+separate stdout, stderr and exit; `activation/` holds the sanitized pre-review receipts.
+
+| Head / receipt | Observed result |
+| --- | --- |
+| `0c30f31503fa68c928f79589b9ce13c845152373`, `focused-coverage` | Targeted diagnosis only: 21 tests passed; the new search owners did not meet the branch floor (129/164), exit 1. |
+| `2c9c15189c72a7a572d33af3abde9c76e9aab4fe`, `coverage/` | Both reviewers confirmed the G3-only independent witnesses; 24 tests and 162/162 measured branches, exit 0. No timeout or coverage gate change. |
+| `cf8cdaef02171c10d37c1522b4351bd63e04b707`, `aggregate` | Single corrected full run, exit 0: 3,163 tests passed, 3 skipped, branches 10,125/10,125, and 147 offline stand tests passed. Type coverage, lint, formatting and build passed. |
+
+The aggregate used `VITEST_MAX_WORKERS=2 flock --exclusive --close "$HOME/.local/state/dsh-learn/check.lock" pnpm run check`,
+Node 24.22.3, pnpm 11.9.0, and base `ef766324556b6718b5d2270994fd380f1a80a8a4`. The closing commit
+updates status and receipts only. Owned worktrees and evidence remain for the active unmerged Task.

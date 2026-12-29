@@ -348,3 +348,8 @@ Plugin installation and lifecycle management for material tools are out of scope
   route, expiry and cancellation. The reviewers closed their blocking finding; the locked aggregate
   passed on `91de5e0d`. Ordinary course continuation and diagnostic siblings were left intact.
   No stand, provider call or G3 work.
+- 2026-12-29 — [G3 confirmed](../../dsh-learn-roadmap-47/map.md#group-3-check-receipts), 4/14.
+  Native word search uses confirmed eligible material, stable provenance and named gaps without a
+  consent gate or vendor tools. The same reviewers closed their findings. A single corrected locked
+  aggregate passed on `cf8cdaef`. No-model disposable activation passed; official cleanup remains
+  unverified with 43184 free and state retained. No G4 or product check was started.
