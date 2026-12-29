@@ -1,5 +1,6 @@
 export const programStyles = `
 .dsh-learn-program { display: grid; align-items: start; overflow-wrap: anywhere; }
+.dsh-learn-program-rail-tone { display: none; }
 .dsh-learn-program-summary { display: grid; gap: 12px; min-inline-size: 0; }
 .dsh-learn-program-summary .dsh-learn-program-back { justify-self: end; color: var(--dsw-alias-label-secondary); }
 .dsh-learn-program-book { display: grid; place-items: center; inline-size: 56px; block-size: 32px; color: var(--dsw-alias-link); }
@@ -101,6 +102,25 @@ export const programStyles = `
     background: var(--dsh-learn-rail);
     padding: var(--dsh-learn-frame-inset);
     min-block-size: min(80vh, 52rem);
+  }
+  /* The short frame fills the pane; the separate paint box leaves the summary in place. */
+  .dsh-learn-program:has(> .dsh-learn-program-main > [data-unsettled]) {
+    min-block-size: 100%;
+    box-sizing: border-box;
+    position: relative;
+    isolation: isolate;
+
+    > .dsh-learn-program-summary { background: none; }
+    > .dsh-learn-program-rail-tone {
+      display: block;
+      grid-area: rail;
+      position: absolute;
+      inset: 0;
+      inset-block-end: calc(0px - var(--dsh-learn-frame-block-inset));
+      z-index: -1;
+      pointer-events: none;
+      background: var(--dsh-learn-rail);
+    }
   }
   .dsh-learn-program-summary .dsh-learn-program-back {
     order: 1;

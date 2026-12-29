@@ -18,6 +18,7 @@ export const aboutStyles = `
 }
 .dsh-learn-about-rail { display: contents; }
 .dsh-learn-about-identity, .dsh-learn-about-rail-tone { display: none; }
+.dsh-learn-about .dsh-learn-about-back-arrow { display: none; }
 .dsh-learn-about .dsh-learn-about-back {
   grid-area: back;
   justify-self: start;
@@ -137,6 +138,8 @@ export const aboutStyles = `
     color: var(--dsw-alias-link);
   }
   .dsh-learn-about-back { margin-inline-start: 6px; anchor-name: --dsh-learn-about-back; }
+  .dsh-learn-about .dsh-learn-about-back-chevron { display: none; }
+  .dsh-learn-about .dsh-learn-about-back-arrow { display: block; }
   /* The nav follows the title in DOM order, but aligns to the rail's own Back on wide panes. */
   .dsh-learn-about-nav {
     position: absolute;
@@ -147,7 +150,11 @@ export const aboutStyles = `
     grid-auto-flow: row;
     gap: 8px;
   }
-  /* Paint to the lower of the rail and nav edges; a short pane must not cut off the tint. */
+  /* With no confirmed description, paint through the frame padding to the pane edge. */
+  .dsh-learn-about:not(:has(> .dsh-learn-about-body > [data-dsh-learn-about-details])) > .dsh-learn-about-rail-tone {
+    --dsh-learn-about-rail-end: calc(0px - var(--dsh-learn-frame-block-inset));
+  }
+  /* The nav may outgrow even a short wide pane; keep its backing in the same paint layer. */
   .dsh-learn-about-rail-tone {
     display: block;
     position: absolute;
@@ -155,7 +162,7 @@ export const aboutStyles = `
     grid-area: rail;
     inset: 0;
     inset-block-end: min(
-      anchor(bottom),
+      var(--dsh-learn-about-rail-end, anchor(bottom)),
       calc(anchor(--dsh-learn-about-nav bottom) - var(--dsh-learn-frame-inset))
     );
     z-index: -1;

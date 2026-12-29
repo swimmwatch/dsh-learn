@@ -548,12 +548,56 @@ async function captureProgramRetry(ctx: DesignContext, width: 300 | 480) {
 }
 
 /**
+ * Measure the actual decorative box in the just-captured wide pane, before resizing for another cell.
+ * @param ctx - The same scoped capture and unmodified pane.
+ * @param cell - The exact wide board just captured.
+ * @param family - The still-held or refused read.
+ * @param railFailures - Geometry failures reported separately from the captured or blocked frame.
+ */
+async function observePaneRailTint(
+  ctx: DesignContext,
+  cell: DesignCell,
+  family: Family,
+  railFailures: string[],
+) {
+  if (!ctx.fullHeight || cell.width !== 1440 || family.mode === 'native') return
+  const { panel, info } = ctx
+  const about = family.operation === 'getCourse'
+  const railSelector = about ? '.dsh-learn-about-rail' : '.dsh-learn-program-summary'
+  const toneSelector = about ? '.dsh-learn-about-rail-tone' : '.dsh-learn-program-rail-tone'
+  const tone = panel.locator(toneSelector)
+  try {
+    const pane = await panel.boundingBox(timeout)
+    const rail = await panel.locator(railSelector).boundingBox(timeout)
+    const surface = await tone.boundingBox(timeout)
+    if (!pane || !rail || !surface) throw new Error('Missing wide rail backdrop geometry')
+    const background = await tone.evaluate((node) => getComputedStyle(node).backgroundColor)
+    await info.attach(`${cell.id}-rail-tint`, {
+      body: JSON.stringify({ pane, rail, surface, background }),
+      contentType: 'application/json',
+    })
+    expect(Math.round(pane.width)).toBe(cell.width)
+    expect(surface).toMatchObject({ x: rail.x, y: rail.y, width: rail.width })
+    expect(Math.abs(surface.y + surface.height - (pane.y + pane.height))).toBeLessThanOrEqual(1)
+    expect(background).not.toBe('rgba(0, 0, 0, 0)')
+  } catch (error) {
+    railFailures.push(`${cell.id}: wide ${family.state} backdrop: ${String(error)}`)
+  }
+}
+
+/**
  * @param ctx - The phase capturing its neutral board states.
  * @param family - The one read state held through every requested width.
  * @param cells - Selected exact boards for this family.
+ * @param railFailures - Separate rail observations, never blocked board rows.
  * @returns The last attempted narrow refusal width for the single follow-up, if requested.
  */
-async function captureCells(ctx: DesignContext, family: Family, cells: readonly DesignCell[]) {
+async function captureCells(
+  ctx: DesignContext,
+  family: Family,
+  cells: readonly DesignCell[],
+  railFailures: string[],
+) {
   const ordered = family.mode === 'refuse' ? cells.toSorted((a, b) => b.width - a.width) : cells
   let retryWidth: 300 | 480 | undefined
   for (const cell of ordered) {
@@ -568,7 +612,9 @@ async function captureCells(ctx: DesignContext, family: Family, cells: readonly 
       if (family.state === 'syllabus-load-error' && cell.width === 480) retryWidth = 480
     } catch {
       ctx.block(cell, `Could not capture verified ${family.state} at ${String(cell.width)} px`)
+      continue
     }
+    await observePaneRailTint(ctx, cell, family, railFailures)
   }
   return retryWidth
 }
@@ -1266,7 +1312,7 @@ async function captureFamily(
     }
     stage = `Verify ${family.state} with the genuine contextual summary`
     await family.verify(panel)
-    retryWidth = await captureCells(ctx, family, cells)
+    retryWidth = await captureCells(ctx, family, cells, railFailures)
     observed = true
   } catch {
     for (const cell of cells) ctx.block(cell, `${stage}: could not establish the requested state`)

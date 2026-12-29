@@ -171,7 +171,30 @@ export function AboutPage({
           type="button"
           variant="ghost"
           onClick={onBack}
-          icon={<IconChevronLeftOutlineMedium aria-hidden="true" />}
+          icon={
+            <>
+              <IconChevronLeftOutlineMedium
+                className="dsh-learn-about-back-chevron"
+                aria-hidden="true"
+              />
+              <svg
+                className="dsh-learn-about-back-arrow"
+                width="16"
+                height="16"
+                viewBox="0 0 16 16"
+                fill="none"
+                aria-hidden="true"
+              >
+                <path
+                  d="M13 8H3m0 0 4 4M3 8l4-4"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </>
+          }
         >
           {t('libraryAboutBack')}
         </Button>

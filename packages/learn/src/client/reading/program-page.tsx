@@ -281,6 +281,7 @@ export function ProgramPage({ t, route, bookIcon, loading, onReturn, onLesson, o
           {metricsText}
         </p>
       </header>
+      <div className="dsh-learn-program-rail-tone" aria-hidden="true" />
       <div className="dsh-learn-program-main">
         <h2 tabIndex={-1}>{t('programTitle')}</h2>
         <div
