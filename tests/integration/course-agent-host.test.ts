@@ -410,7 +410,12 @@ async function saveDraftAnswers(ctx: Context, agent: Agent, sibling: Agent) {
   })
   expect(detail).toMatchObject({
     isError: false,
-    value: { answer: { changeNumber: 0, missingForPlan: ['explanation-language', 'materials'] } },
+    value: {
+      answer: {
+        changeNumber: 0,
+        missingForPlan: ['explanation-language', 'materials', 'diagnostic'],
+      },
+    },
   })
 }
 

@@ -240,7 +240,7 @@ test('creates and repeats one draft from the same claimed opener and returns can
           changeNumber: 0,
           preferences: null,
           rules: null,
-          missingForPlan: ['goal', 'explanation-language', 'materials'],
+          missingForPlan: ['goal', 'explanation-language', 'materials', 'diagnostic'],
           needsOwnConversation: true,
           conversations: [{ role: 'additional' }],
         },
