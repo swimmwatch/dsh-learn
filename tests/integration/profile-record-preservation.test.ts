@@ -53,6 +53,7 @@ const pending = {
   installation: 'native',
   previous: {
     slot: 'serving-1',
+    dataIdentity: { device: '42', inode: '8', birthtimeNs: '1760000000000000000' },
     state: 'partially-ready',
     versions: { vectorStore: '1.1.0', searchModel: '2.1.0', weights: '3.1.0' },
   },
@@ -138,6 +139,153 @@ function nativeRows(entries: [string, unknown][] = []) {
     }),
   }
 }
+
+test('reads back the exact acknowledged update and previous slot after clearing pending', async () => {
+  const rows = nativeRows()
+  const repository = bindProcessingEnvironmentRecord(
+    { table: () => rows },
+    current,
+    ignoreDiagnostic,
+  )
+  const ownedPlacement = {
+    slot: 'staged-2',
+    versions: pending.versions,
+    assets: pending.assets,
+    installation: 'native',
+  }
+  const { operationId, confirmationId, basisChecksum } = pending
+  const switchedUpdate = {
+    operationId,
+    confirmationId,
+    basisChecksum,
+    previous: { slot: 'serving-1', dataIdentity: pending.previous.dataIdentity },
+    nextSlot: 'staged-2',
+  }
+  const switched = {
+    ...environment,
+    state: 'partially-ready',
+    choice: 'accepted',
+    ownedPlacement,
+    switchedUpdate,
+  }
+  await expect(repository.write(switched, explicit)).rejects.toThrow(TypeError)
+  expect(rows.put).not.toHaveBeenCalled()
+  const updating = {
+    ...environment,
+    state: 'updating',
+    choice: 'accepted',
+    pendingChange: pending,
+    ownedPlacement: { ...ownedPlacement, slot: 'serving-1', versions: pending.previous.versions },
+  }
+  await expect(repository.write(updating, explicit)).resolves.toStrictEqual({ kind: 'confirmed' })
+  for (const receipt of [
+    undefined,
+    { ...switchedUpdate, operationId: '833179ac-19e6-4151-b6f7-0508111886bd' },
+    { ...switchedUpdate, nextSlot: 'another-slot' },
+    { ...switchedUpdate, previous: { ...switchedUpdate.previous, slot: 'STAGED-2' } },
+    {
+      ...switchedUpdate,
+      previous: {
+        ...switchedUpdate.previous,
+        dataIdentity: { ...pending.previous.dataIdentity, inode: '9' },
+      },
+    },
+    { ...switchedUpdate, path: '/synthetic/foreign' },
+  ]) {
+    const invalid = { ...switched, switchedUpdate: receipt }
+    await expect(repository.write(invalid, explicit)).rejects.toThrow(TypeError)
+  }
+  const rollback = { ...switched, ownedPlacement: updating.ownedPlacement }
+  await expect(
+    repository.write(
+      {
+        ...rollback,
+        switchedUpdate: {
+          ...switchedUpdate,
+          previous: { ...switchedUpdate.previous, slot: 'foreign-slot' },
+          nextSlot: 'serving-1',
+        },
+      },
+      explicit,
+    ),
+  ).rejects.toThrow(TypeError)
+  expect(rows.put).toHaveBeenCalledTimes(1)
+  await expect(repository.write(switched, explicit)).resolves.toStrictEqual({ kind: 'confirmed' })
+  expect(repository.read()).toStrictEqual({ kind: 'readable', data: switched })
+  expect(rows.get('profile')).toStrictEqual({ v: 1, owner: '', data: switched })
+})
+
+test('rejects incompatible lifecycle rows but keeps stopped installation and interrupted repair', async () => {
+  const rows = nativeRows()
+  const repository = bindProcessingEnvironmentRecord(
+    { table: () => rows },
+    current,
+    ignoreDiagnostic,
+  )
+  const { operationId, confirmationId, basisChecksum, installation, versions, assets } = pending
+  const ownedPlacement = { slot: 'serving-1', installation, versions, assets }
+  const operation = { operationId, confirmationId, basisChecksum }
+  const install = { ...operation, ...ownedPlacement, kind: 'install' }
+  const restore = {
+    ...operation,
+    ...ownedPlacement,
+    kind: 'restore',
+    previousState: 'unavailable',
+    previousParts: environment.parts,
+  }
+  const remove = {
+    ...operation,
+    kind: 'remove',
+    retirement: { files: [], processSlots: ['serving-1'], images: [] },
+  }
+  const accepted = { ...environment, choice: 'accepted' }
+  const installing = { ...accepted, state: 'installing', pendingChange: install }
+  const removing = { ...accepted, state: 'removing', pendingChange: remove }
+  const stopped = {
+    ...accepted,
+    state: 'stopped',
+    ownedPlacement,
+    parts: environment.parts.map((part) => ({
+      ...part,
+      state: part.part === 'search-model' ? 'ready' : part.state,
+      downloadedBytes: part.part === 'vector-store' ? 70 : null,
+    })),
+  }
+  const repair = { ...stopped, state: 'unavailable', pendingChange: restore }
+  const interrupted = { ...repair, pendingChange: null }
+  for (const invalid of [
+    { ...installing, pendingChange: null },
+    { ...installing, choice: 'declined' },
+    { ...installing, pendingChange: pending },
+    { ...accepted, state: 'updating' },
+    { ...removing, pendingChange: null },
+    { ...removing, pendingChange: install },
+    {
+      ...removing,
+      pendingChange: { ...remove, retirement: { ...remove.retirement, processSlots: [] } },
+    },
+    { ...stopped, pendingChange: install },
+    { ...repair, state: 'partially-ready' },
+    { ...repair, pendingChange: remove },
+    { ...accepted, ownedPlacement },
+    { ...accepted, parts: stopped.parts },
+  ]) {
+    await expect(repository.write(invalid, explicit)).rejects.toThrow(TypeError)
+  }
+  expect(rows.put).not.toHaveBeenCalled()
+  for (const valid of [installing, stopped, repair, interrupted, removing, accepted]) {
+    await expect(repository.write(valid, explicit)).resolves.toStrictEqual({ kind: 'confirmed' })
+    expect(repository.read()).toStrictEqual({ kind: 'readable', data: valid })
+  }
+  const damagedRemoval = { ...removing, pendingChange: null }
+  await rows.put('profile', { v: 1, owner: '', data: damagedRemoval })
+  expect(repository.read()).toStrictEqual({ kind: 'unreadable', reason: 'record-damaged' })
+  await expect(repository.write(removing, explicit)).resolves.toStrictEqual({
+    kind: 'refused',
+    reason: 'record-damaged',
+  })
+  expect(rows.get('profile')).toStrictEqual({ v: 1, owner: '', data: damagedRemoval })
+})
 
 test('requires a known generation and settled authority for the processing singleton', async () => {
   const rows = nativeRows()

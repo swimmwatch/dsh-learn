@@ -242,6 +242,39 @@ test('writes a profile answer once without claiming a course or deciding an envi
   })
 })
 
+test('preserves unreadable answers and refuses new authority for their exact profile calls', async ({
+  onTestFinished,
+}) => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-learn-processing-answer-'))
+  onTestFinished(() => rm(root, { recursive: true, force: true }))
+  await withNativeStore(join(root, 'fixture.sqlite'), async (facility) => {
+    const store = await openNativeDomain(facility, noReport)
+    const fence = createGenerationFence({ kind: 'current' })
+    const writer = createRecordWriter(store, fence, () => undefined)
+    const bound = bindProcessingConfirmation(writer, noReport)
+    const rows = store.table('confirmations')
+    const { signal } = new AbortController()
+    const { confirmationId } = processingAnswer
+    const proposed = { ...processingAnswer, confirmationId: declined.confirmationId }
+    for (const [raw, problem] of [
+      [{ ...envelope(processingAnswer, ''), damagedEnvelope: true }, 'damaged'],
+      [envelope({ ...processingAnswer, answers: [] }, ''), 'damaged'],
+      [envelope({ ...processingAnswer, future: true }, '', 2), 'newer-version'],
+    ] as const) {
+      await rows.put(confirmationId, raw)
+      expect(bound.read(confirmationId)).toMatchObject({ kind: 'unreadable', problem })
+      await expect(bound.write(proposed, signal)).resolves.toStrictEqual({ kind: 'duplicate-call' })
+      expect([...rows.entries()]).toStrictEqual([[confirmationId, raw]])
+    }
+    // Unproved ownership must not create a new call reservation; course inventory remains fenced.
+    const unknown = envelope({ ...processingAnswer, confirmationId: proposed.confirmationId }, '')
+    await rows.put(confirmationId, unknown)
+    await expect(bound.write(proposed, signal)).resolves.toStrictEqual({ kind: 'confirmed' })
+    expect(rows.get(confirmationId)).toStrictEqual(unknown)
+    await store.close()
+  })
+})
+
 test('withholds visible processing confirmation bytes through unknown acknowledgement', async ({
   onTestFinished,
 }) => {

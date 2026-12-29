@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 
 import { COURSE_CLEANUP_FAILURE } from '../../../shared/course-read-errors.ts'
+import { PROCESSING_CHANGE_SUBJECT } from '../../../shared/processing-change.ts'
 import { courseRecordContract } from '../../library/index.ts'
 import {
   courseCleanupName,
@@ -16,7 +17,6 @@ import {
   courseAtNativeKey,
   isNativeRowKey,
   isProfileRecordTable,
-  processingEnvironmentSubject,
   profileKey,
   profileRecordOwnership,
   profileRecordProblem,
@@ -439,7 +439,7 @@ function isOutsidePriorLayout(
   const subject = ownField(data, 'subject')
   const kind = ownField(subject, 'kind')
   if (kind === 'gap-decision') return versions.gap_decisions === undefined
-  return kind === processingEnvironmentSubject && versions.processing_environment === undefined
+  return kind === PROCESSING_CHANGE_SUBJECT && versions.processing_environment === undefined
 }
 
 /**

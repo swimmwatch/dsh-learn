@@ -263,7 +263,7 @@ export function createRecordWriter(
      * @param value The profile answer to validate and retain.
      * @param contract The native confirmation classifier.
      * @param signal The held profile write scope's cancellation signal.
-     * @param duplicates Match an already retained answer to this call independently of its key.
+     * @param duplicates Prove an occupied slot belongs to this profile call even if unreadable.
      * @returns Whether a new answer was acknowledged, occupied or cancelled.
      */
     async writeProfileConfirmation<T>(
@@ -271,7 +271,7 @@ export function createRecordWriter(
       value: unknown,
       contract: RecordContract<T>,
       signal: AbortSignal,
-      duplicates: (existing: T) => boolean,
+      duplicates: (key: string, raw: unknown) => boolean,
     ) {
       const table = 'confirmations'
       if (signal.aborted) return 'cancelled'
@@ -288,8 +288,7 @@ export function createRecordWriter(
       if (readConfirmed(() => rows.get(key)) !== undefined) return 'occupied'
       const duplicate = readConfirmed(() => {
         for (const [priorKey, raw] of rows.entries()) {
-          const prior = classifyRecord(priorKey, raw, contract)
-          if (prior.kind === 'readable' && prior.owner === '' && duplicates(prior.data)) return true
+          if (duplicates(priorKey, raw)) return true
         }
         return false
       })

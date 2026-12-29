@@ -1,5 +1,6 @@
 import { z } from 'zod'
 
+import { PROCESSING_CHANGE, PROCESSING_CHANGE_SUBJECT } from '../../../shared/processing-change.ts'
 import {
   type DeletionScopeEvidence,
   deletionScopeEvidence,
@@ -206,8 +207,8 @@ const processingConfirmation = z.strictObject({
   ...courseConfirmation.shape,
   courseId: z.null(),
   subject: z.strictObject({
-    kind: z.literal(formats.processingEnvironmentSubject),
-    change: z.strictObject({ kind: formats.processingEnvironmentChangeKind }),
+    kind: z.literal(PROCESSING_CHANGE_SUBJECT),
+    change: z.strictObject({ kind: z.enum(Object.values(PROCESSING_CHANGE)) }),
   }),
   answers: z.tuple([mainDecision]),
 })
@@ -284,6 +285,17 @@ function verifiesProcessingOwner(key: string, owner: string, data: unknown) {
   )
 }
 
+function matchesProcessingCall(key: string, raw: unknown, call: ProfileConfirmation) {
+  if (!validKey(CONFIRMATION_TABLE, key)) return false
+  if (ownValue(raw, 'owner') !== '') return false
+  const data = ownValue(raw, 'data')
+  if (!verifiesProcessingOwner(key, '', data)) return false
+  const subject = ownValue(data, 'subject')
+  if (ownValue(subject, 'kind') !== PROCESSING_CHANGE_SUBJECT) return false
+  // Match only the stable identity and call fields, never an unreadable answer or future payload.
+  return ownValue(data, 'sessionId') === call.sessionId && ownValue(data, 'callId') === call.callId
+}
+
 function verifiesLegacyConfirmationOwner(key: string, owner: string, data: unknown) {
   const identity = confirmationIdentity.safeParse(data).data
   return identity?.confirmationId === key && (identity.courseId ?? '') === owner
@@ -306,8 +318,7 @@ export const confirmationContract = {
     const { owner, v, data } = envelope
     const subject = ownValue(data, 'subject')
     const kind = ownValue(subject, 'kind')
-    if (kind === formats.processingEnvironmentSubject)
-      return verifiesProcessingOwner(key, owner, data)
+    if (kind === PROCESSING_CHANGE_SUBJECT) return verifiesProcessingOwner(key, owner, data)
     if (kind === 'gap-decision') {
       const claimant = formats.recordId.safeParse(ownValue(subject, 'courseId')).data
       // Neither course can exclude this row from deletion if the subject names another owner.
@@ -361,8 +372,7 @@ export function bindProcessingConfirmation(
           record,
           confirmationContract,
           signal,
-          (existing) =>
-            existing.sessionId === record.sessionId && existing.callId === record.callId,
+          (key, raw) => matchesProcessingCall(key, raw, record),
         )
         if (result === 'cancelled') return { kind: 'ABORTED' } as const
         if (result === 'occupied') return { kind: 'duplicate-call' } as const

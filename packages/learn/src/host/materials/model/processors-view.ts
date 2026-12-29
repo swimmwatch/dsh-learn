@@ -1,3 +1,5 @@
+import type { PROCESSING_CHANGE } from '../../../shared/processing-change.ts'
+
 type SupplementalPart = 'documents' | 'speech'
 type SearchPart = 'search-model' | 'vector-store'
 type PartName = SupplementalPart | SearchPart
@@ -12,7 +14,7 @@ type EnvironmentState =
   | 'updating'
   | 'removing'
 type Choice = 'undecided' | 'accepted' | 'declined'
-type PendingChange = { kind: 'install' | 'restore' | 'update' | 'remove' }
+type PendingChange = { kind: keyof typeof PROCESSING_CHANGE }
 type ProcessingSpeed = {
   unit: 'scanned-page' | 'text-page' | 'media-second' | 'search-text'
   seconds: number

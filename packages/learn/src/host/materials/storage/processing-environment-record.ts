@@ -1,8 +1,279 @@
+import { isDeepStrictEqual } from 'node:util'
+
+import { z } from 'zod'
+
+import { PROCESSING_CHANGE } from '../../../shared/processing-change.ts'
 import type { createGenerationFence } from '../../storage/generation-fence.ts'
-import { bindProfileRecord, type ProfileRecordStore } from '../../storage/profile-record-write.ts'
+import {
+  bindProcessingProfileSlot,
+  type ProfileRecordStore,
+} from '../../storage/profile-record-write.ts'
+import {
+  profileKey,
+  recordChecksum,
+  recordCounter,
+  recordId,
+  recordTimestamp,
+} from '../../storage/record-formats.ts'
 import type { RecordDiagnosticSink } from '../../storage/record-reader.ts'
 
-export { parseProcessingEnvironmentRecord } from '../../storage/profile-record-shapes.ts'
+const processingPartNames = ['documents', 'speech', 'search-model', 'vector-store'] as const
+const processingSpeed = z.strictObject({
+  unit: z.enum(['scanned-page', 'text-page', 'media-second', 'search-text']),
+  seconds: z.number().nonnegative(),
+})
+const processingPart = z.strictObject({
+  part: z.enum(processingPartNames),
+  installation: z.enum(['native', 'container']).nullable(),
+  state: z.enum(['not-supplied', 'missing', 'installing', 'ready', 'failed', 'unavailable']),
+  version: z.string().min(1).nullable(),
+  modelName: z.string().min(1).nullable(),
+  sizeBytes: recordCounter.nullable(),
+  downloadedBytes: recordCounter.nullable(),
+  speed: z.array(processingSpeed),
+  missingRequirements: z.array(z.string().min(1)),
+  reason: z.string().min(1).nullable(),
+})
+const processingParts = z.array(processingPart).refine((parts) => {
+  const expected = processingPartNames.length
+  const distinct = new Set(parts.map(({ part }) => part))
+  return parts.length === expected && distinct.size === expected
+})
+const operationAuthority = {
+  operationId: recordId,
+  confirmationId: recordId,
+  basisChecksum: recordChecksum,
+}
+// Names are relative to the already-proved placement, never absolute paths or archive traversal.
+const placementName = z
+  .string()
+  .regex(/^[\w.+-]*[\w+-]$/u)
+  .refine((name) => !/^(?:con|prn|aux|nul|com\d|lpt\d)(?:\.|$)/iu.test(name))
+const unsignedDecimal = z.string().regex(/^(?:0|[1-9]\d*)$/u)
+const fileIdentity = z.strictObject({
+  device: unsignedDecimal,
+  inode: z.string().regex(/^[1-9]\d*$/u),
+  birthtimeNs: unsignedDecimal,
+})
+const ownedAsset = z.strictObject({
+  name: placementName,
+  identity: fileIdentity,
+  // Digest of the bytes or the complete canonical member/identity/content manifest, not just a pin.
+  checksum: recordChecksum,
+})
+const assetProofs = z.strictObject({
+  'vector-store': ownedAsset.optional(),
+  'search-model': ownedAsset.optional(),
+  'search-weights': ownedAsset.optional(),
+})
+const versions = z.strictObject({
+  vectorStore: placementName,
+  searchModel: placementName,
+  weights: placementName,
+})
+const retiredSlot = z.strictObject({ slot: placementName, dataIdentity: fileIdentity })
+const serving = z.strictObject({
+  ...retiredSlot.shape,
+  state: z.enum(['ready', 'partially-ready']),
+  versions,
+})
+const placement = {
+  installation: z.enum(['native', 'container']),
+  versions,
+  assets: assetProofs,
+}
+const pendingUpdate = z
+  .strictObject({
+    ...operationAuthority,
+    ...placement,
+    kind: z.literal(PROCESSING_CHANGE.update),
+    previous: serving,
+    nextSlot: placementName,
+  })
+  .refine(({ previous, nextSlot }) => previous.slot.toLowerCase() !== nextSlot.toLowerCase())
+const retirement = z.strictObject({
+  // The paths are relative to an owned processing root. Reopen must verify every identity again.
+  files: z.array(
+    z.strictObject({
+      segments: z.array(placementName).min(1),
+      kind: z.enum(['file', 'directory', 'parent']),
+      identity: fileIdentity,
+    }),
+  ),
+  // These are exact journal slots, not live process identities/handles or Docker tags.
+  processSlots: z.array(placementName),
+  images: z.array(z.strictObject({ id: recordChecksum, digest: recordChecksum })),
+})
+const pendingProcessingChange = z.union([
+  z.strictObject({
+    ...operationAuthority,
+    ...placement,
+    kind: z.literal(PROCESSING_CHANGE.install),
+    slot: placementName,
+  }),
+  z.strictObject({
+    ...operationAuthority,
+    ...placement,
+    kind: z.literal(PROCESSING_CHANGE.restore),
+    slot: placementName,
+    previousState: z.enum(['ready', 'partially-ready', 'unavailable']),
+    previousParts: processingParts,
+  }),
+  pendingUpdate,
+  z.strictObject({ ...operationAuthority, kind: z.literal(PROCESSING_CHANGE.remove), retirement }),
+])
+const ownedPlacement = z.strictObject({
+  ...placement,
+  slot: placementName,
+})
+const switchedUpdate = z.strictObject({
+  ...operationAuthority,
+  previous: retiredSlot,
+  nextSlot: placementName,
+})
+const environmentShape = z.strictObject({
+  state: z.enum([
+    'not-installed',
+    'installing',
+    'stopped',
+    'ready',
+    'partially-ready',
+    'unavailable',
+    'updating',
+    'removing',
+  ]),
+  choice: z.enum(['undecided', 'accepted', 'declined']),
+  parts: processingParts,
+  pendingChange: pendingProcessingChange.nullable(),
+  checkedAt: recordTimestamp,
+  // A published release retains its exact placement even after the deciding operation clears.
+  ownedPlacement: ownedPlacement.optional(),
+  switchedUpdate: switchedUpdate.optional(),
+})
+
+type Environment = z.infer<typeof environmentShape>
+
+const activeStates = new Set<Environment['state']>(['installing', 'updating', 'removing'])
+
+function matchesSlot(current: Environment['ownedPlacement'], slot: string) {
+  return current === undefined || current.slot === slot
+}
+
+/**
+ * Validate that a pending operation has the matching lifecycle state and enough persisted evidence.
+ * @param state The aggregate state in the same record.
+ * @param pending The recognized pending variant.
+ * @param current The settled or staged placement named by the same record, if present.
+ * @returns Whether this variant can be retained as pending in this record.
+ */
+function validPending(
+  state: Environment['state'],
+  pending: NonNullable<Environment['pendingChange']>,
+  current: Environment['ownedPlacement'],
+) {
+  switch (pending.kind) {
+    case PROCESSING_CHANGE.install:
+      return state === 'installing' && matchesSlot(current, pending.slot)
+    case PROCESSING_CHANGE.update:
+      return state === 'updating' && matchesSlot(current, pending.previous.slot)
+    case PROCESSING_CHANGE.remove: {
+      const { files, processSlots, images } = pending.retirement
+      return state === 'removing' && files.length + processSlots.length + images.length > 0
+    }
+    case PROCESSING_CHANGE.restore:
+      // Part acknowledgements do not change the repair's prior aggregate before settlement.
+      return state === pending.previousState && matchesSlot(current, pending.slot)
+  }
+}
+
+function validLifecycle({ state, choice, pendingChange, ownedPlacement, parts }: Environment) {
+  if (pendingChange)
+    return choice === 'accepted' && validPending(state, pendingChange, ownedPlacement)
+  if (activeStates.has(state)) return false
+  if (state !== 'not-installed') return choice === 'accepted'
+  if (ownedPlacement) return false
+  return parts.every(({ state }) => state === 'missing' || state === 'not-supplied')
+}
+
+const processingEnvironment = environmentShape.refine(validLifecycle).refine((environment) => {
+  const { state, ownedPlacement, pendingChange, switchedUpdate: receipt } = environment
+  if (!receipt) return true
+  if (pendingChange !== null || ownedPlacement?.slot !== receipt.nextSlot) return false
+  if (state !== 'ready' && state !== 'partially-ready' && state !== 'unavailable') return false
+  return receipt.previous.slot.toLowerCase() !== receipt.nextSlot.toLowerCase()
+})
+
+function exactSwitchReceipt(change: z.infer<typeof pendingUpdate>) {
+  const { operationId, confirmationId, basisChecksum, previous, nextSlot } = change
+  return {
+    operationId,
+    confirmationId,
+    basisChecksum,
+    previous: { slot: previous.slot, dataIdentity: previous.dataIdentity },
+    nextSlot,
+  }
+}
+
+function exactSwitch(
+  candidate: z.infer<typeof ownedPlacement>,
+  change: z.infer<typeof pendingUpdate>,
+  receipt: Environment['switchedUpdate'],
+) {
+  if (candidate.installation !== change.installation) return false
+  if (!isDeepStrictEqual(candidate.versions, change.versions)) return false
+  return isDeepStrictEqual(receipt, exactSwitchReceipt(change))
+}
+
+function settlesUpdate(
+  current: Environment['ownedPlacement'],
+  active: z.infer<typeof pendingUpdate>,
+  next: Environment,
+) {
+  const { ownedPlacement: candidate, switchedUpdate: receipt, state } = next
+  // The deciding write publishes the successor and its exact retirement receipt together.
+  if (candidate?.slot === active.nextSlot) {
+    if (state !== 'ready' && state !== 'partially-ready') return false
+    return exactSwitch(candidate, active, receipt)
+  }
+  // Rollback preserves the previous serving aggregate and never claims the switch.
+  return (
+    receipt === undefined &&
+    state === active.previous.state &&
+    isDeepStrictEqual(candidate, current)
+  )
+}
+
+/**
+ * Check durable readback evidence against the current operation before dispatching a switch.
+ * @param previous The last readable record under the held native write scope.
+ * @param next The complete proposed deciding record.
+ * @returns Whether this write may record or retain a switched receipt.
+ */
+function acceptsReplacement(previous: Environment | undefined, next: Environment) {
+  const {
+    pendingChange: active,
+    ownedPlacement: current,
+    switchedUpdate: retained,
+  } = previous ?? {}
+  const { ownedPlacement: candidate, switchedUpdate: receipt } = next
+  if (active?.kind === PROCESSING_CHANGE.update && next.pendingChange === null)
+    return settlesUpdate(current, active, next)
+  // Neither absence of pending work nor a standalone receipt proves a different operation switched.
+  if (!receipt) return true
+  return isDeepStrictEqual(receipt, retained) && isDeepStrictEqual(candidate, current)
+}
+
+/**
+ * @param key The occupied native record address.
+ * @param value Untrusted persisted data.
+ * @returns The exact profile record; projections and runtime handles are not persisted.
+ */
+export function parseProcessingEnvironmentRecord(key: string, value: unknown) {
+  const parsed = processingEnvironment.safeParse(value).data
+  if (key === profileKey) return parsed
+}
+
+parseProcessingEnvironmentRecord.recordSchema = processingEnvironment
 
 /**
  * @param store The admitted native opening under the existing profile lock.
@@ -15,5 +286,8 @@ export function bindProcessingEnvironmentRecord(
   fence: ReturnType<typeof createGenerationFence>,
   report: RecordDiagnosticSink,
 ) {
-  return bindProfileRecord(store, fence, 'processing_environment', report)
+  return bindProcessingProfileSlot(store, fence, report, {
+    parse: parseProcessingEnvironmentRecord,
+    acceptsReplacement,
+  })
 }

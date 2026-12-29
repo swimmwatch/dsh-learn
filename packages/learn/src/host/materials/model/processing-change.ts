@@ -1,10 +1,12 @@
-export const PROCESSING_CHANGE_SUBJECT = 'processing-environment-change'
+import { PROCESSING_CHANGE, PROCESSING_CHANGE_SUBJECT } from '../../../shared/processing-change.ts'
+
+export { PROCESSING_CHANGE_SUBJECT }
 
 const changeByAction = {
-  'install-processing': 'install',
-  'restore-processing': 'restore',
-  'update-processing': 'update',
-  'remove-processing': 'remove',
+  'install-processing': PROCESSING_CHANGE.install,
+  'restore-processing': PROCESSING_CHANGE.restore,
+  'update-processing': PROCESSING_CHANGE.update,
+  'remove-processing': PROCESSING_CHANGE.remove,
 } as const
 
 export type ProcessingChangeKind = keyof typeof changeByAction
