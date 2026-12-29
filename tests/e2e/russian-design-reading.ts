@@ -26,6 +26,8 @@ const firstStep = {
 }
 const firstLesson = '2.1 Введение в асинхронность'
 const secondLesson = '2.2 Основные преимущества asyncio'
+const wrappingLesson = '2.5 Когда асинхронность не помогает'
+const asyncModule = '2. Основы асинхронного программирования'
 const firstMaterial = 'Зачем нужна асинхронность'
 const secondMaterial = 'Основные преимущества asyncio'
 const outlineName = /^(Оглавление курса|Course outline)$/u
@@ -392,7 +394,14 @@ async function selectedOutlineLesson(outline: Locator, lesson: string) {
  * @returns Label, row and scale geometry independent of the panel's scroll offset.
  */
 async function outlineGeometry(outline: Locator) {
-  return outline.evaluate((nav) => {
+  /**
+   * @param nav - Visible Russian outline.
+   * @param names - Expected published labels, not positions in the DOM.
+   * @param names.moduleName - Name of the module whose indentation and wrapping are sampled.
+   * @param names.lessonName - Name of its long wrapping lesson.
+   * @returns Geometry of the named rows and visible scales.
+   */
+  function measure(nav: Element, names: { moduleName: string; lessonName: string }) {
     const origin = nav.getBoundingClientRect()
     function box(row: Element) {
       const { x, y, width, height } = row.getBoundingClientRect()
@@ -440,13 +449,14 @@ async function outlineGeometry(outline: Locator) {
         return { width, height, filled: vertical ? measuredFill.height : measuredFill.width }
       })
     }
-    const module = nav.querySelectorAll('.dsh-learn-outline-module')[1]
+    const title = [...nav.querySelectorAll('.dsh-learn-module-title')].find(
+      (label) => label.textContent.trim() === names.moduleName,
+    )
+    const module = title?.closest('.dsh-learn-outline-module')
     const moduleRow = module?.querySelector('.dsh-learn-module-toggle')
-    const title = module?.querySelector('.dsh-learn-module-title')
-    const lessons = module?.querySelectorAll('button')
+    const lessons = module?.querySelectorAll('.dsh-learn-outline-lesson')
     if (!moduleRow || !title || !lessons) throw new Error('Expected the published module 2 rows')
-    const labels = Array.from(lessons, (row) => text(row))
-    const longLesson = labels[4]
+    const longLesson = [...lessons].find((row) => row.textContent.trim() === names.lessonName)
     if (!longLesson) throw new Error('Expected the long published lesson in module 2')
     return {
       overflow: nav.scrollWidth - nav.clientWidth,
@@ -455,12 +465,13 @@ async function outlineGeometry(outline: Locator) {
         nav.querySelectorAll('.dsh-learn-module-toggle, .dsh-learn-outline-lesson'),
         box,
       ),
-      lessons: labels,
-      longLesson,
+      lessons: Array.from(lessons, (row) => text(row)),
+      longLesson: text(longLesson),
       courseScales: scales('.dsh-learn-outline-progress > span', false),
       moduleScales: scales('.dsh-learn-module-progress', true),
     }
-  })
+  }
+  return outline.evaluate(measure, { moduleName: asyncModule, lessonName: wrappingLesson })
 }
 
 /**
@@ -677,7 +688,7 @@ async function recordOutlineRowInput(
 
 async function checkOutlineInput(ctx: DesignContext) {
   const { outline } = readingLocators(ctx.panel)
-  const module = outline.getByRole('button', { name: '2. Основы асинхронного программирования' })
+  const module = outline.getByRole('button', { name: asyncModule, exact: true })
   const peer = outline.getByRole('button', { name: secondLesson, exact: true })
   const current = outline.getByRole('button', { name: firstLesson, exact: true })
   await recordOutlineRowInput(ctx, outline, module, 'module')
@@ -738,14 +749,70 @@ const pendingQualifier =
 const stepErrorQualifier =
   'Exact 2.1 step 1 getStep typed storage-unavailable refusal; not a missing or removed step. Native lesson facts are unmodified.'
 
+function wideMaterialGeometry(material: Locator) {
+  return material.evaluate((node) => {
+    const panel = node.closest('.dsh-learn-library')
+    if (!panel) throw new Error('Expected the material inside the Learn pane')
+    const pane = panel.getBoundingClientRect()
+    const { x, y, width } = node.getBoundingClientRect()
+    return {
+      paneWidth: pane.width,
+      x: x - pane.x,
+      y: y - pane.y + panel.scrollTop,
+      width,
+      insets: getComputedStyle(node).padding,
+    }
+  })
+}
+
+type MaterialState = 'held' | 'ready' | 'refused'
+type MaterialLayout = 'beside' | 'closed'
+type MaterialSample = {
+  state: MaterialState
+  geometry: Awaited<ReturnType<typeof wideMaterialGeometry>>
+}
+
+/**
+ * Compare only existing 1440 board matches within each outline layout, before capture resizes.
+ * The region may grow with ready content; only its position, width and insets must stay fixed.
+ * @param ctx - Native reading pane and evidence output shared by the three capture phases.
+ * @returns A recorder for the current matching cell without additional navigation or resizing.
+ */
+function compareWideMaterial(ctx: DesignContext) {
+  const first = new Map<MaterialLayout, MaterialSample>()
+  return async (cell: DesignCell, layout: MaterialLayout, state: MaterialState) => {
+    if (cell.width !== wide) return
+    const { material } = readingLocators(ctx.panel)
+    await expect(material).toBeVisible()
+    const geometry = await wideMaterialGeometry(material)
+    expect(geometry.paneWidth).toBe(wide)
+    const former = first.get(layout)
+    if (!former) first.set(layout, { state, geometry })
+    await ctx.info.attach(`russian-material-geometry-${cell.id}`, {
+      contentType: 'application/json',
+      body: JSON.stringify({ state, layout, geometry }),
+    })
+    if (former)
+      expect(geometry, `1440 ${layout}: ${state} vs ${former.state}`).toEqual(former.geometry)
+  }
+}
+
+type CheckWideMaterial = ReturnType<typeof compareWideMaterial>
+
 /**
  * One real acknowledged response supplies all pending states and then the original material.
  * Toggling the wide outline only changes the layout; it does not dispatch a substitute read.
  * @param ctx - Capture scope with the verified pending board originals.
  * @param cells - Actual closed, beside and hidden-outline pending boards.
  * @param select - The first published lesson control on the native Python program page.
+ * @param checkMaterial - The matching ready/held/refused geometry recorder.
  */
-async function capturePending(ctx: DesignContext, cells: readonly DesignCell[], select: Locator) {
+async function capturePending(
+  ctx: DesignContext,
+  cells: readonly DesignCell[],
+  select: Locator,
+  checkMaterial: CheckWideMaterial,
+) {
   const { panel, page } = ctx
   if (cells.length === 0) {
     await select.click()
@@ -763,14 +830,16 @@ async function capturePending(ctx: DesignContext, cells: readonly DesignCell[], 
     const { outline, skeleton, ready, stepFailure } = readingLocators(panel)
     for (const cell of cells) {
       const beside = cell.name === `Loading / text / ${String(wide)} / page1`
-      await setOutline(ctx, cell.width, beside ? 'beside' : 'closed')
+      const layout = beside ? 'beside' : 'closed'
+      await setOutline(ctx, cell.width, layout)
       await firstStepSelected(panel)
       if (beside) await selectedOutlineLesson(outline, firstLesson)
       await expect(skeleton).toBeVisible()
       await expect(ready).toHaveCount(0)
       await expect(stepFailure).toHaveCount(0)
+      await checkMaterial(cell, layout, 'held')
       await ctx.capture(cell, {
-        state: `2.1 step 1 material pending, outline ${beside ? 'beside' : 'closed'}`,
+        state: `2.1 step 1 material pending, outline ${layout}`,
         source: 'native',
         qualifier: pendingQualifier,
       })
@@ -804,8 +873,13 @@ async function captureOverlays(ctx: DesignContext, cells: readonly DesignCell[],
  * Capture the native ready material, with a separate current-marker hover sample at 640 px.
  * @param ctx - Owned reading pane and capture helpers.
  * @param cells - Selected boards of the already visible lesson and step.
+ * @param checkMaterial - The matching ready/held/refused geometry recorder.
  */
-async function captureReadySteps(ctx: DesignContext, cells: readonly DesignCell[]) {
+async function captureReadySteps(
+  ctx: DesignContext,
+  cells: readonly DesignCell[],
+  checkMaterial: CheckWideMaterial,
+) {
   for (const cell of cells) {
     const layout = cell.name === wideBesideReady ? 'beside' : 'closed'
     await setOutline(ctx, cell.width, layout)
@@ -813,6 +887,7 @@ async function captureReadySteps(ctx: DesignContext, cells: readonly DesignCell[
     await readyHeading(ctx.panel, firstMaterial)
     if (layout === 'beside')
       await selectedOutlineLesson(readingLocators(ctx.panel).outline, firstLesson)
+    await checkMaterial(cell, layout, 'ready')
     await ctx.capture(cell, {
       state: `2.1 step 1 material ready, outline ${layout}`,
       source: 'native',
@@ -840,8 +915,14 @@ async function captureReadySteps(ctx: DesignContext, cells: readonly DesignCell[
  * @param ctx - Capture scope with the verified load error originals.
  * @param cells - Narrow cards and both wide outline variants.
  * @param select - The exact lesson 2.1 row in the open overlay of lesson 2.2.
+ * @param checkMaterial - The matching ready/held/refused geometry recorder.
  */
-async function captureStepError(ctx: DesignContext, cells: readonly DesignCell[], select: Locator) {
+async function captureStepError(
+  ctx: DesignContext,
+  cells: readonly DesignCell[],
+  select: Locator,
+  checkMaterial: CheckWideMaterial,
+) {
   const { panel, page } = ctx
   const refusal = await armRussianDesignRead(
     page,
@@ -870,6 +951,7 @@ async function captureStepError(ctx: DesignContext, cells: readonly DesignCell[]
       await expect(ready).toHaveCount(0)
       await expect(skeleton).toHaveCount(0)
       if (beside) await selectedOutlineLesson(outline, firstLesson)
+      await checkMaterial(cell, layout, 'refused')
       await ctx.capture(cell, {
         state: `2.1 step 1 material error, outline ${hidden ? 'hidden' : layout}`,
         source: 'synthetic',
@@ -1081,10 +1163,11 @@ export async function captureReadingDesign(ctx: DesignContext) {
     hasTargets,
   } = readingCells(ctx)
   if (!hasTargets) return
+  const checkMaterial = compareWideMaterial(ctx)
   const selectFirst = await openPythonProgram(panel)
-  await capturePending(ctx, pending, selectFirst)
+  await capturePending(ctx, pending, selectFirst, checkMaterial)
   await readyHeading(panel, firstMaterial)
-  await captureReadySteps(ctx, readySteps)
+  await captureReadySteps(ctx, readySteps, checkMaterial)
   const ordinary = readySteps.some((cell) => cell.width === 640)
     ? await ordinaryImage(ctx)
     : undefined
@@ -1098,7 +1181,7 @@ export async function captureReadingDesign(ctx: DesignContext) {
     await setOutline(ctx, 640, 'overlay')
     const returnFirst = outline.getByRole('button', { name: firstLesson, exact: true })
     if (stepError.length > 0) {
-      await captureStepError(ctx, stepError, returnFirst)
+      await captureStepError(ctx, stepError, returnFirst, checkMaterial)
       if (navigationError) await stepFailure.getByRole('button', { name: retryName }).click()
     } else if (navigationError) await returnFirst.click()
   }

@@ -94,10 +94,7 @@ export const lessonStyles = `
 }
 .dsh-learn-lesson-pane { min-inline-size: 0; background: var(--dsh-learn-material); }
 .dsh-learn-step-material {
-  padding: clamp(16px, 3cqi, 40px) clamp(16px, 5cqi, 80px) 32px;
-}
-.dsh-learn-step-material:not([data-unsettled]) {
-  /* Size the ready column in the material pane, not in the pane plus outline. */
+  /* Keep the same column and insets in the material pane as the read state changes. */
   box-sizing: border-box;
   max-inline-size: calc(64rem + 32px);
   margin-inline: auto;

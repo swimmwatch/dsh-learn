@@ -364,6 +364,32 @@ test('bounds loose list paragraphs without capping their table item', async () =
   expect(getComputedStyle(item).maxInlineSize).toBe('none')
 })
 
+// Failure changes the outer material styles; the installed check measures the actual boxes.
+test('keeps the centered material region while loading, refusing and recovering', async () => {
+  const { container, panel, answer } = await openLesson()
+  const region = container.querySelector('.dsh-learn-step-material')
+  if (!region) throw new Error('Missing material region')
+  const column = () => {
+    expect(container.querySelector('.dsh-learn-step-material')).toBe(region)
+    const { boxSizing, maxInlineSize, marginInline, padding } = getComputedStyle(region)
+    return { boxSizing, maxInlineSize, marginInline, padding }
+  }
+  const pending = column()
+  await answer({ ok: false, error: { code: 'dsh-learn/storage-unavailable' } })
+  expect(panel.getByRole('heading', { name: 'Could not load the step' })).toBeDefined()
+  const refused = column()
+  await act(() => {
+    fireEvent.click(panel.getByRole('button', { name: 'Retry loading' }))
+    return Promise.resolve()
+  })
+  await answer(success(firstView))
+  expect(panel.getByText('Foundations.')).toBeDefined()
+  const ready = column()
+  expect(ready).toMatchObject({ boxSizing: 'border-box', marginInline: 'auto' })
+  expect(pending).toEqual(ready)
+  expect(refused).toEqual(ready)
+})
+
 // Failure changes panel.tsx, the program row or the step area, not the request lifecycle.
 test('material loading preserves lesson controls; retry and Back keep the program origin', async () => {
   const { mounted, Copy, panel, answer, container } = await openProgram()
