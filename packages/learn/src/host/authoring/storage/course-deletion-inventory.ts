@@ -11,7 +11,12 @@ import {
 import { deletionEvidenceChecksum as checksum } from '../../storage/deletion-scope-evidence.ts'
 import { generationHistory, storeGeneration } from '../../storage/generation-history.ts'
 import { nativeDomain } from '../../storage/native-domain.ts'
-import { classifyRecord, envelopeSchema, recordOwnerSchema } from '../../storage/record-envelope.ts'
+import {
+  classifyRecord,
+  envelopeSchema,
+  ownRecordField as ownField,
+  recordOwnerSchema,
+} from '../../storage/record-envelope.ts'
 import {
   courseAtNativeKey,
   isNativeRowKey,
@@ -54,8 +59,6 @@ const tables = Object.keys(nativeDomain.tables) as NativeTable[]
 const courseTables = tables.filter((table) => !isProfileRecordTable(table))
 const inventoryAt = (generation: number) =>
   generationHistory.find((inventory) => inventory.generation === generation)
-const ownField = (raw: unknown, key: string): unknown =>
-  Object.getOwnPropertyDescriptor(Object(raw), key)?.value
 const unavailable = (
   id: string,
   reason: 'record-newer' | 'record-damaged' = 'record-damaged',

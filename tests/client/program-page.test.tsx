@@ -214,7 +214,7 @@ test('keyboard navigation focuses only the initiating copy', async () => {
 })
 
 // Failure changes reading/program-page.tsx: refreshed figures cannot displace the prepared lesson action.
-test('the program updates confirmed figures while a later prepared lesson remains usable', async () => {
+test('same-change-number progress updates confirmed program figures while a later prepared lesson remains usable', async () => {
   let latest = publishedProgram
   const mounted = await openLibrary(() => ({ ok: true, value: latest }))
   await openCourse()
@@ -255,7 +255,6 @@ test('the program updates confirmed figures while a later prepared lesson remain
       { ...laterModule, progressPercent: 100, completed: true, lessons: [refreshed] },
       unprepared,
     ],
-    changeNumber: 2,
   }
   later.focus()
   await act(() => {

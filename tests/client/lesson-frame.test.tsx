@@ -207,7 +207,7 @@ test('the narrow lesson strip offers My Learning before the step markers and ret
 })
 
 // Failure changes reading/outline.tsx (scales) or lesson-frame.tsx (retained summary and selection).
-test('a confirmed reread updates the lesson and outline without replacing the selected reading surface', async () => {
+test('a same-change-number progress reread updates the lesson and outline without replacing the reading surface', async () => {
   panelWidth(1440)
   const sixStepLesson: typeof lesson = {
     ...lesson,
@@ -329,7 +329,6 @@ test('a confirmed reread updates the lesson and outline without replacing the se
           unprepared,
           complete,
         ],
-        changeNumber: 2,
       },
     })
     await refresh.promise

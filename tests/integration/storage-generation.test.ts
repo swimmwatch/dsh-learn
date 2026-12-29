@@ -710,6 +710,35 @@ test('cancellation after acknowledged preservation does not replace the original
   })
 })
 
+test('refuses the mismatched step slot without blocking a mark for another course', async () => {
+  await using root = await mkdtempDisposable(join(tmpdir(), 'dsh-learn-mark-'))
+  await withNativeStore(join(root.path, 'fixture.sqlite'), async (facility) => {
+    const store = await facility.open(nativeDomain)
+    const marks = store.table('studied_marks')
+    const original = { ...studiedRow, data: { ...studiedMark, stepId: confirmationId } }
+    await marks.put(studiedKey, original)
+    const writer = writerForMark(store)
+    await expect(putStudiedMark(writer, studiedMark)).rejects.toMatchObject({
+      outcome: { kind: 'content-unavailable', reason: 'record-damaged' },
+    })
+    const foreign = { ...studiedMark, courseId: confirmationId }
+    expect(await putStudiedMark(writer, foreign)).toBe(true)
+    expect(readStudiedMark(store, knownCourseId, studiedMark.stepId)).toStrictEqual({
+      kind: 'unreadable',
+      owner: knownCourseId,
+      problem: 'damaged',
+    })
+    expect(readStudiedMark(store, confirmationId, studiedMark.stepId)).toStrictEqual({
+      kind: 'readable',
+      owner: confirmationId,
+      data: foreign,
+    })
+    expect(marks.get(studiedKey)).toStrictEqual(original)
+    expect([...store.table('set_aside_records').entries()]).toStrictEqual([])
+    await store.close()
+  })
+})
+
 const unreadablePut = { outcome: { kind: 'storage-unavailable', reason: 'read-failed' } }
 
 test.for([
@@ -774,12 +803,27 @@ test.for([
   { edit: { data: { ...studiedMark, stepVersion: '2' } }, problem: 'damaged', refusal: undefined },
   { edit: { data: { ...studiedMark, extra: true } }, problem: 'damaged', refusal: undefined },
   {
-    edit: { data: { ...studiedMark, stepId: confirmationId } },
+    edit: { data: { ...studiedMark, courseId: confirmationId } },
     problem: 'damaged',
     refusal: 'record-damaged',
   },
   { edit: { owner: confirmationId }, problem: 'damaged', refusal: 'record-damaged' },
   { edit: { v: 2, data: null }, problem: 'newer-version', refusal: 'record-newer' },
+  {
+    edit: { v: 2, data: { stepId: { stableId: 'future-step-address' } } },
+    problem: 'newer-version',
+    refusal: 'record-newer',
+  },
+  {
+    edit: { v: 2, owner: confirmationId, data: { stepId: { stableId: 'future-step-address' } } },
+    problem: 'damaged',
+    refusal: 'record-damaged',
+  },
+  {
+    edit: { v: 2, extra: true, data: { stepId: { stableId: 'future-step-address' } } },
+    problem: 'damaged',
+    refusal: 'record-damaged',
+  },
 ] as const)(
   'strictly classifies a stored mark with problem $problem and refusal $refusal',
   async ({ edit, problem, refusal }) => {
@@ -788,10 +832,8 @@ test.for([
       const store = await facility.open(nativeDomain)
       const row = { ...studiedRow, ...edit }
       await store.table('studied_marks').put(studiedKey, row)
-      expect(readStudiedMark(store, knownCourseId, studiedMark.stepId)).toMatchObject({
-        kind: 'unreadable',
-        problem,
-      })
+      const record = readStudiedMark(store, knownCourseId, studiedMark.stepId)
+      expect(record).toMatchObject({ kind: 'unreadable', problem })
       if (refusal !== undefined) {
         await expect(putStudiedMark(writerForMark(store), studiedMark)).rejects.toMatchObject({
           outcome: { kind: 'content-unavailable', reason: refusal },
@@ -799,6 +841,12 @@ test.for([
         expect([...store.table('set_aside_records').entries()]).toStrictEqual([])
       }
       if (refusal === 'record-newer') {
+        expect(record).toStrictEqual({
+          kind: 'unreadable',
+          owner: knownCourseId,
+          problem: 'newer-version',
+          version: 2,
+        })
         await expect(
           putStudiedMark(writerForMark(store), { ...studiedMark, stepId: confirmationId }),
         ).rejects.toMatchObject({

@@ -1,7 +1,11 @@
 import { z } from 'zod'
 
 import { nativeDomain, type openNativeDomain } from '../../storage/native-domain.ts'
-import { classifyRecord, type RecordContract } from '../../storage/record-envelope.ts'
+import {
+  classifyRecord,
+  ownRecordField,
+  type RecordContract,
+} from '../../storage/record-envelope.ts'
 import {
   courseAtNativeKey,
   isNativeRowKey,
@@ -9,6 +13,7 @@ import {
   recordTimestamp,
   recordVersion,
 } from '../../storage/record-formats.ts'
+import { dependentRecordError } from '../../storage/record-read-errors.ts'
 import { createRecordReader, type RecordDiagnosticSink } from '../../storage/record-reader.ts'
 import { type createRecordWriter, isRecordPutSettled } from '../../storage/record-writer.ts'
 import { storageUnavailable } from '../../storage/store-error.ts'
@@ -24,8 +29,10 @@ const schema = z.strictObject({
 type StudiedMarkRecord = z.infer<typeof schema>
 const markKey = (courseId: string, stepId: string) => `${courseId}/${stepId}`
 const validKey = (key: string) => isNativeRowKey(nativeDomain.tables, table, key)
-const ownField = (raw: unknown, key: string): unknown =>
-  Object.getOwnPropertyDescriptor(Object(raw), key)?.value
+const conflictsWithStep = (data: unknown, stepId: string | undefined) => {
+  const statedStep = ownRecordField(data, 'stepId')
+  return statedStep !== undefined && statedStep !== stepId
+}
 
 /**
  * @param key The exact course/step slot, independent of the version the learner saw.
@@ -43,18 +50,19 @@ const contract: RecordContract<StudiedMarkRecord> = {
   parse: parseStudiedMarkRecord,
   ownerOf: ({ courseId }) => courseId,
   ownerFromKey: (key) => (validKey(key) ? courseAtNativeKey(table, key) : undefined),
-  verifyOwner(key, raw) {
+  verifyOwner(key, raw, envelope) {
     // A canonical address can establish the owner of opaque damage, but not contradict a claim.
     const [courseId, stepId] = key.split('/')
-    const owner = ownField(raw, 'owner')
+    const owner = ownRecordField(raw, 'owner')
     if (owner !== undefined && owner !== courseId) return false
-    const data = ownField(raw, 'data')
-    const statedCourse = ownField(data, 'courseId')
-    const statedStep = ownField(data, 'stepId')
-    return (
-      (statedCourse === undefined || statedCourse === courseId) &&
-      (statedStep === undefined || statedStep === stepId)
-    )
+    // The common classifier checks the canonical key; a newer payload is not v1 evidence.
+    if (envelope && envelope.v > contract.version) return envelope.owner === courseId
+    const data = ownRecordField(raw, 'data')
+    const statedCourse = ownRecordField(data, 'courseId')
+    if (statedCourse !== undefined && statedCourse !== courseId) return false
+    if (!conflictsWithStep(data, stepId)) return true
+    // In a supported envelope, matching course claims prove ownership, not the exact step.
+    return envelope?.owner === courseId && statedCourse === courseId
   },
 }
 
@@ -99,5 +107,25 @@ export function putStudiedMark(
   const { courseId, stepId } = mark
   const key = markKey(courseId, stepId)
   const value = { v: contract.version, owner: courseId, data: mark }
-  return writer.write({ table, key, courseId, value, contract, signal }, () => mark.studiedAt)
+  return writer.write(
+    {
+      table,
+      key,
+      courseId,
+      value,
+      contract,
+      signal,
+      shouldWrite(previous, raw) {
+        // A later shown version never rewrites an acknowledged first mark.
+        if (previous?.kind === 'readable') return false
+        if (previous?.problem === 'damaged' && previous.owner === courseId) {
+          const priorData = ownRecordField(raw, 'data')
+          if (conflictsWithStep(priorData, stepId))
+            throw dependentRecordError('course', courseId, previous)
+        }
+        return true
+      },
+    },
+    () => mark.studiedAt,
+  )
 }

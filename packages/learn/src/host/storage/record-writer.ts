@@ -1,6 +1,6 @@
 import type { CourseRecordScope, createGenerationFence } from './generation-fence.ts'
 import type { nativeDomain, openNativeDomain } from './native-domain.ts'
-import { classifyRecord, type RecordContract } from './record-envelope.ts'
+import { classifyRecord, type OccupiedRecord, type RecordContract } from './record-envelope.ts'
 import { preservation, type PreservationTimeProvider } from './set-aside-record.ts'
 import { storageUnavailable } from './store-error.ts'
 import {
@@ -177,15 +177,20 @@ async function putObserved<T>(
     pending.delete(slot)
   }
 }
-interface Write<T> {
-  table: Exclude<NativeTableName, 'set_aside_records' | 'store_state'>
+type Write<T> = {
   key: string
   courseId: string
   value: { v: number; owner: string; data: unknown }
   contract: RecordContract<T> & { mainReservation?: (data: T) => string | null }
   materialPublication?: true | undefined
   signal?: AbortSignal | undefined
-}
+} & (
+  | { table: Exclude<NativeTableName, 'set_aside_records' | 'store_state' | 'studied_marks'> }
+  | {
+      table: 'studied_marks'
+      shouldWrite: (previous: OccupiedRecord<T> | undefined, raw: unknown) => boolean
+    }
+)
 
 function checkedValue<T>({ key, value, contract, courseId }: Write<T>) {
   const record = classifyRecord(key, value, contract)
@@ -250,10 +255,12 @@ export function createRecordWriter(
     const { table, key, courseId, contract } = intent
     const previous = raw === undefined ? undefined : classifyRecord(key, raw, contract)
     const scope = inspectCourse(courseId)
+    // Let the owning repository decide from the same settled slot without a second read.
+    const shouldWrite = table === 'studied_marks' ? intent.shouldWrite(previous, raw) : true
     const at = preservation.requiredTime({ table, key, courseId }, previous, replace)
     fence.requireMutation(owner, scope)
     if (previous && previous.owner !== owner) throw new TypeError('Cannot change record ownership')
-    return { previous, at }
+    return { previous, at, shouldWrite }
   }
 
   function dispatch<T>(
@@ -326,18 +333,15 @@ export function createRecordWriter(
       const { v, owner, data } = checkedValue(intent)
       const rows = store.table(table)
       const raw = readConfirmed(() => rows.get(key))
-      const { previous, at } = admitPrior(intent, raw, owner, replace)
+      const { previous, at, shouldWrite } = admitPrior(intent, raw, owner, replace)
+      if (!shouldWrite) return false
       const save =
         at === undefined
           ? undefined
           : () =>
               preservation.write(store.table('set_aside_records'), owner, { table, key, raw, at })
       const put = () => rows.put(key, { v, owner, data })
-      if (table === 'studied_marks') {
-        // A later shown version never rewrites an acknowledged first mark.
-        if (previous?.kind === 'readable') return false
-        return writeStudiedMark(intent, put, save)
-      }
+      if (table === 'studied_marks') return writeStudiedMark(intent, put, save)
       if (save && !signal.aborted) await save()
       if (signal.aborted) return false
       const relation = mainReservation(contract.mainReservation, previous, data)

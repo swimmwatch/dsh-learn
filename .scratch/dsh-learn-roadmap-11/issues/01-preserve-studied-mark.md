@@ -128,3 +128,40 @@ At the checked code/test head: `verified-core` exit 0 (45 passed: 30 native, 15 
 `verified-unused-exports`, `verified-format` and `verified-diff` exit 0.
 No ticket aggregate or stand was run. Status remains `ready-for-agent`
 pending coordinator integration and review.
+
+- 2026-12-29 UTC — Review correction self-check. Checked the Group 1 review base
+  `3e72b5047b6a45ae382e9a8efddc0bd0c65aab1e` with the correction commit's code and test changes
+  applied (the TS/TSX diff's Git blob ID is `298b47a1a237d1c9c7392e79bd5c4e0905e9a5c2`).
+  The original generation, legacy ownership, inventory and exclusion rows above still apply.
+
+| Rule / finding | Owner and focused evidence |
+| --- | --- |
+| Architecture 14–15/103/186, D2/T2, STUDY-07/12: Reading decides a first-mark repeat from the settled prior slot under the existing course write scope. | [Reading decision](../../../packages/learn/src/host/reading/storage/studied-mark-record.ts#L102-L130) receives the prior value inside [common admission](../../../packages/learn/src/host/storage/record-writer.ts#L249-L266); it has no native mutation access. The [first mark and reopen](../../../tests/integration/storage-generation.test.ts#L575-L606) still checks exact original time/version, a refused native put, repeat and no versioned alias. |
+| COURSE-103, D2: classify a proved newer envelope without reading its payload as v1; reject the affected course's writes with `record-newer`. | [Reading ownership](../../../packages/learn/src/host/reading/storage/studied-mark-record.ts#L53-L66) leaves key/outer owner validation to the existing envelope path. [Literal table cases](../../../tests/integration/storage-generation.test.ts#L800-L857) include v2 with an object-valued `stepId`, a foreign owner and a malformed envelope; the owned v2 refuses both addressed and other-step writes, and none of these writes replaces the original. |
+| COURSE-101, D2: a supported envelope and matching course claims establish course ownership, not a valid or replaceable mark at a contradictory step address. | [Classification](../../../packages/learn/src/host/reading/storage/studied-mark-record.ts#L53-L66) and [the write decision](../../../packages/learn/src/host/reading/storage/studied-mark-record.ts#L118-L127) preserve the distinction. The [two-course case](../../../tests/integration/storage-generation.test.ts#L713-L740) refuses A/S, saves B/S, sees only an unreadable A/S, and finds the original unchanged with no preservation put. The literal table also keeps contradictory v1 course and envelope owners damaged. |
+| T2 and native write scopes: preserve before replace, keep the known/unknown outcomes and honour cancellation while the slot is observed. | [Acknowledged preservation and mark dispatch](../../../packages/learn/src/host/storage/record-writer.ts#L288-L309) are unchanged. Existing [preservation](../../../tests/integration/storage-generation.test.ts#L608-L684), [late cancellation](../../../tests/integration/storage-generation.test.ts#L686-L711) and [pending/unknown quarantine](../../../tests/integration/storage-generation.test.ts#L743-L799) cases pass at the native opening boundary. The combined run also rechecks predecessor/unknown generations and the append-only inventory. |
+| DRY, no legacy deletion proof change. | [Common own-field reader](../../../packages/learn/src/host/storage/record-envelope.ts#L17-L19) has the old own-data-property behavior; [Authoring](../../../packages/learn/src/host/authoring/storage/course-deletion-inventory.ts#L14-L19) only switches the import. The [existing deletion inventory suite](../../../tests/integration/course-deletion-inventory.test.ts) passes. No layout, version, cleanup order, new public entry or storage registration change. |
+
+Commands below used the same `PATH` as the implementation. Separate stdout, stderr and exit files
+are retained under `.local/task-runs/dsl-11-g1-review-fixes/` in the correction worktree.
+
+```bash
+pnpm exec vitest run --project node tests/integration/storage-generation.test.ts -t 'strictly classifies a stored mark'
+pnpm exec vitest run --project node tests/integration/storage-generation.test.ts -t 'refuses the mismatched step slot'
+pnpm exec vitest run --project node tests/integration/storage-generation.test.ts tests/tooling/storage-generation.test.ts
+pnpm exec vitest run --project node tests/integration/course-deletion-inventory.test.ts
+pnpm exec tsc -p tsconfig.json
+mapfile -d '' storage < <(git diff --name-only -z -- '*.ts')
+pnpm exec eslint --max-warnings 0 "${storage[@]}"
+pnpm exec prettier --check "${storage[@]}"
+pnpm exec knip --workspace packages/learn --include exports,types --no-progress
+```
+
+- `01-future-red` exit 1: the owned future field returned `damaged` (1 failed, 6 passed).
+  `01-future-green` exit 0: 7 passed. `01-owner-red` exit 1: B/S was globally refused (1 failed).
+- `01-core-final` exit 0: 49 passed (34 native, 15 tooling). `01-deletion-final` exit 0: 19 passed.
+- Initial `01-lint` and `01-format` exited 1 (owner-check complexity, a nested lookup and import
+  wrapping). `01-types-final`, `01-lint-final`, `01-format-final` and `01-unused-final` exited 0.
+- `git diff --check` over this ticket's six paths and `pnpm run lint:commit` on the correction
+  message exited 0 (`01-diff`, `commit-message`).
+- No aggregate, stand, browser or real model. Status stays `ready-for-agent`.

@@ -102,3 +102,30 @@ Focused ESLint, Prettier, TypeScript, commit lint and diff check exited `0`. Sep
 are under `.local/task-runs/dsh-learn-roadmap-11/ticket-02-*` in this ticket worktree, including
 the import failure and build-assisted rerun. No aggregate, stand, browser or export was run.
 Status stays `ready-for-agent` for the coordinator's integration and review.
+
+- 2026-12-29 UTC — Review correction self-check. Checked the Group 1 review base
+  `3e72b5047b6a45ae382e9a8efddc0bd0c65aab1e` with just the two mounted Client fixtures below
+  changed. The original C-13 and scope rows above still apply; no Client production changes.
+
+| Rule / finding | Owner and focused evidence |
+| --- | --- |
+| D2/D3/D6, ADR 0001: a progress event has its own cursor; it does not increment the course change number. | `lesson-frame.tsx` / `outline.tsx`: [mounted same-number reread](../../../tests/client/lesson-frame.test.tsx#L294-L355) keeps `changeNumber: 1` from the first fixture. It changes the 2/6 lesson count, marker, and independent track values to the confirmed values, keeps separate 4/6 points and the existing pane, selected outline, scroll and focus, and shows no status or alert. |
+| D3/D6–D7, PRD §§8.1 and 9.5, DESIGN Progress/C-13: independent server-supplied values do not move or replace text-only program controls. | `program-page.tsx`: [mounted same-number program refresh](../../../tests/client/program-page.test.tsx#L242-L285) retains `changeNumber: 1`, the same focused actionable row, its points, plan weight, and preparation; it updates the lesson count and course label. The separate Courses/My Learning and About inputs are unchanged. |
+| Design acceptance and T5: no new controls, geometry, styling or motion in this correction. | Diff is only the two mounted tests. The original C-13 readback remains the design reference. Actual painted geometry, theme contrast and installed behavior remain with the coordinator's product check; this DOM evidence does not substitute for them. |
+
+```bash
+pnpm run build
+client=(tests/client/lesson-frame.test.tsx tests/client/program-page.test.tsx)
+pnpm exec vitest run --project client "${client[@]}"
+pnpm exec tsc -p tsconfig.client.json
+pnpm exec eslint --max-warnings 0 "${client[@]}"
+pnpm exec prettier --check "${client[@]}"
+```
+
+`02-build` supplied the ignored generated Client dependency; `02-build`, `02-client`, `02-types`,
+`02-lint` and `02-format` all exited 0. `02-client`: 23 passed across two files; existing jsdom
+canvas diagnostic, not contrast evidence. No purposeful Client red: the existing implementation
+already accepts a same-number reply. `git diff --check` over both tests and this ticket exited 0
+(`02-diff`). Separate stdout, stderr and exit files are under
+`.local/task-runs/dsl-11-g1-review-fixes/` in this correction worktree. No aggregate, stand,
+browser or export. Status stays `ready-for-agent`.
