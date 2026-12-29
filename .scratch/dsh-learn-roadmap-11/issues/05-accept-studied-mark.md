@@ -55,3 +55,47 @@ with Dot on fresh main before editing, not by opening another Task's branch.
 | --- | --- |
 | STUDY-01/03/04/07/09/10/12/13; COURSE-28/31/83/99: mark-studied service and scope binding | Focused `tests/host/reading/mark-studied.test.ts` with the existing service/native store seam and a typed failure port. Assert literal versions, timestamps, error details and event/put call counts; 01 already proves the physical reopen/fence. |
 | D1/D3/D4: Host registration, `rpc.ts` and post-ack publication | Extend the [native generated-Client round trip](../../../tests/integration/library/native-rpc.test.ts#L223-L307) once: one write, four real consumers and the event with course/step; repeat without a second event. Keep broad failure cases out of the expensive integration. |
+
+## Comments
+
+### Ticket self-check — 2026-12-29 UTC
+
+Checked implementation `c49e223e59f898e7f80fa1e13819e9d38adfec88`, integration base
+`8495f186d625fef7b8307ff186f3d3fd40c6aa41`. The latter was also the integration tip before the
+focused run. Kept `ready-for-agent` for the coordinator. No Client source, storage generation,
+stand state, tool registration, unrelated routes, generated sources or dependencies were changed.
+
+| Rule / owner if it fails | Smallest independent evidence |
+| --- | --- |
+| D1, STUDY-01/09, VIDEO-04: only the explicit owner `markStudied` route; text/video accepted, exercise refused. [RPC](../../../packages/learn/src/host/rpc.ts), [mark service](../../../packages/learn/src/host/reading/service/mark-studied.ts) | [Native round trip](../../../tests/integration/library/native-rpc.test.ts) uses the generated Client on the owner peer; before the action the ordinary reads leave the mark absent. [Mark seam](../../../tests/host/reading/mark-studied.test.ts) tests the video-kind port with no native video format and an actual published exercise pointer. No agent writer/confirmation/unmark was introduced. |
+| D1, input order, COURSE-83, STEP-31, STUDY-12/13: validate input, course, current exact step, repeat, diagnostic, shown version, then kind. Presentation-only correction is not a stale content version. [Host](../../../packages/learn/src/host/index.ts), [subject binder](../../../packages/learn/src/host/reading/storage/step-snapshot.ts), mark service | Native Client tests wrong field type, numeric 0 with exact field issue, missing/draft courses and stale version with exact details. [Mark seam](../../../tests/host/reading/mark-studied.test.ts) tests deletion/newer authority, foreign/removed/unprepared subjects, exercise plus competing diagnosis/version, and a successful shown version 2 with presentation revision 3. [Source adapter](../../../tests/host/library/rpc-errors.test.ts) checks literal RPC error details and validation before opening. The subject binder reuses the established publication and unfinished-preparation proof without running the read's early diagnostic gate or rendering a body. |
+| D1/D2, STUDY-07/10/12/13, COURSE-28/31/79/99: course/step key, existing queue, first version/time, no write on repeat, even after version/move; removed step stays in history but is not current. Mark service and [fenced adapter](../../../packages/learn/src/host/reading/storage/studied-mark-write.ts) | Mark seam races two requests, checks exact first put and reply, moves the lesson and changes the version before a repeat despite diagnostic wait, and retains the removed mark untouched. The native Client repeat returns the same saved result and the exact native slot remains singular. [Program snapshot tests](../../../tests/host/reading/program-snapshot.test.ts) retain the separate read evidence for current composition, not history. |
+| D2, ADR 0001, native write scope: one acknowledged deciding write; preservation first, retain record on refusal/unknown; newer and recovery-refused records never treated as writable. Fenced adapter and inherited `studied_marks` writer | Mark seam checks raw `set_aside_records` data before exactly one replacement, newer/recovery refusal, native `ERR_SQLITE_ERROR` versus `unknown-state`, and no second dispatch into an uncertain slot. [Storage generation tests](../../../tests/integration/storage-generation.test.ts) retain the actual reopen, quarantine and generation witnesses owned by 01. No new change number, confirmation, progress row or cleanup rule. |
+| D3/T3, STUDY-03/04, PROG-01–08/11–17: current lesson/metrics use the canonical program and confirmed facts, with unchanged points, thresholds, preparation and course identity. Mark service and Host binding | Native Client checks exact `StudiedResult`, marker, course metrics, unchanged change number, score and section through `getStep`, `getProgram`, `getCourse` and `listCourses`. Mark seam checks separate 4/6 points and a weighted prepared/unprepared 70% result. Existing calculator/projection tests remain the numerical matrix and practice-fact evidence; no new calculator, store summary or Client arithmetic. |
+| D4, ADR 0001, STEP-22: one scoped post-ack progress event after queue release; no event on repeat/refusal/unknown. A late caller, failed readback or observer cannot undo an acknowledged mark. Mark service and Host binding | Mark seam synchronously reenters the same queue via an async observer and checks one publication, known/unknown failures without publication, late cancellation, both refusal and exception during readback, and failed observer. The native stream receives exactly `progress` with course/step; an opening after retry proves no second cursor advance. Client window/reread behavior is outside 05. |
+
+Focused commands ran in the ticket worktree with bundled DSH rc.4, Node 24.22.3 and pnpm 11.9.0.
+Logs are separate `.stdout`, `.stderr`, `.exit` and `.meta` receipts beneath the ignored
+`.local/task-runs/dsh-learn-roadmap-11/`, prefixed `05-`:
+
+- `pnpm install --frozen-lockfile` and `pnpm run build`: exit 0. Existing build generated the
+  addressed native contribution; no generated source was edited.
+- `pnpm exec vitest run tests/host/reading/{mark-studied,step-snapshot,program-snapshot}.test.ts tests/host/library/{rpc-errors,course-agent-wiring}.test.ts tests/tooling/input-limits.test.ts tests/integration/{library/native-rpc,storage-generation}.test.ts`: 200 passed in 8 files (one real native generated-Client round trip, not skipped), exit 0.
+- `pnpm exec vitest run tests/host/reading/{mark-studied,step-snapshot}.test.ts --coverage --coverage.include='packages/learn/src/host/reading/{service/mark-studied,storage/studied-mark-write,storage/step-snapshot}.ts' --coverage.reporter=text --coverage.reporter=lcov --coverage.reportsDirectory=.local/task-runs/dsh-learn-roadmap-11/05-coverage-checked`: 26 passed and 100% branches in the three Reading files, exit 0. The broader partial Host/source coverage sample passed 150 tests but exited 1 on the unchanged global floor (96.01% with only four suites); its LCOV covers all 53/53 branches on added/changed production lines, including Host and RPC. No aggregate ran here.
+- `pnpm run typecheck`, `pnpm exec eslint --max-warnings 0` and `pnpm exec prettier --check`
+  (latter two scoped to the 11 edited TS files), `git diff --cached --check`, and one
+  `pnpm run lint:commit` on the implementation message: exit 0.
+
+First failures kept separately: service TDD red (`05-service-red`, exit 1, missing service);
+generated Client red (`05-native-red`, build 0, test 1, missing registered method); first
+implementation build (`05-native-first-build`, exit 1, last-place shape and missing typed errors);
+first typecheck (`05-tsc-first`, exit 2, required mock, full native table type and literal code
+union); first scoped lint (`05-lint-first`, exit 1, ownership, complexity, JSDoc and fixture);
+temporary fixture parse/type failures and first unprepared-row mismatch (`05-service-third`,
+`05-tsc-second`, `05-tsc-third`, `05-service-fourth`); later partial coverage and the final nested
+matcher lint failure are preserved separately from the checked reruns. This receipt only changes
+ticket Markdown relative to the checked implementation.
+
+Activation interface changed: mounted Learn Host registration now exposes owner-only native
+`dsh-learn/markStudied` alongside the existing stream. The coordinator owns activation after
+integration; the prior stand reservation's cleanup is unverified and was not touched.
