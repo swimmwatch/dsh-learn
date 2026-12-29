@@ -384,3 +384,12 @@ Attempts belong to [Limit and count attempts](24-attempts-limits.md), passing to
 - 2026-12-29 — Preparation complete: five of five exact new desktop originals at rev 2351 verified
   and opened; the remaining references were reused. The known desktop title omission in the PNG
   does not override the agreed title and neutral body. No spec, tickets or implementation started.
+- 2026-12-29 — [Specification](../../dsh-learn-roadmap-11/spec.md) from verified preparation
+  `c4abadea0ec1c1864376f8453024c269b70a0972`: scenarios 5/14, STUDIED, REQ-STATUS and C-13
+  mapped to product behavior and existing test seams. Kept the neutral check copy, first-mark
+  semantics, DSL-89 calculation, and the adjacent Task boundaries. Complex
+  `openai-codex/gpt-6.2-sol` (`xhigh`) selection confirmed; researcher calls requested: 0.
+  No new approval, tickets, implementation, export or stand run at this step.
+  Documentation checks: Markdown lint and whitespace passed; the link/trace readback checked
+  39 local links, 26 ordered stories, two scenarios, three design groups and five test groups.
+  Product and aggregate checks were not run for this documentation change.
