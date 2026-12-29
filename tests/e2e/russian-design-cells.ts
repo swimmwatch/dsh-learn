@@ -740,4 +740,20 @@ export const russianDesignSupplementCells = [
     '02 Errors / Error / syllabus / load / 480 / Full content',
     '5f63c6033d583388486d6601b2435b183ca5098f5ee431115b29a009642de939',
   ],
+  [
+    '6355b972-e08b-8059-8008-f1051e895cde',
+    'NAV-ERROR',
+    640,
+    900,
+    '02 Errors / Error / syllabus / load / 640 / Full content',
+    'b1030a9f3167fd67e49fc5c7a538c953dd281e5bd4035600c77f573e618cff37',
+  ],
+  [
+    '56dfeee2-bda7-806c-8008-f105dc775049',
+    'NAV-ERROR',
+    1440,
+    900,
+    '02 Errors / Error / syllabus / load / 1440 / Full content',
+    'ae70035854831b395c83afe83736948a4475fc4b28cd1cbd4cb38b6d452d2025',
+  ],
 ] as const

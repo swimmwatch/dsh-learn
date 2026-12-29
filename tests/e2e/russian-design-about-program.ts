@@ -73,7 +73,6 @@ const families = [
     ids: [
       'cce83b1c-a731-8066-8008-f1042ed63d5e',
       '6355b972-e08b-8059-8008-f104ef87969f',
-      // These exact addresses are not selectable until their live originals are verified.
       '6355b972-e08b-8059-8008-f1051e895cde',
       '56dfeee2-bda7-806c-8008-f105dc775049',
     ],
