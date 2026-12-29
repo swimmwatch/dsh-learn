@@ -1,6 +1,11 @@
 import { randomBytes } from 'node:crypto'
 
-import { type AnswerScope, CourseAnswerSnapshots, CURSOR_LENGTH } from './course-answer-cursor.ts'
+import {
+  type AnswerScope,
+  CourseAnswerSnapshots,
+  CURSOR_LENGTH,
+  type MaterialAnswerAnchor,
+} from './course-answer-cursor.ts'
 import { CourseToolError } from './course-tool-error.ts'
 import type { ProfileView } from './course-tool-operations.ts'
 
@@ -295,19 +300,19 @@ export class CourseToolAnswers {
    * Cache only the exact authorized overflow and its data scope, never authority to replay it.
    * @param conversation The live conversation of the authorized first call.
    * @param answer The smallest complete page, still too large for one frame.
-   * @param data The exact scope of the published result that supplied the page.
+   * @param anchor The owning course and exact data scope of the published result.
    * @param next The trusted reading hint after the last stored part.
    * @returns The bounded initial frame with its material continuation cursor.
    */
   materialTextOverflow(
     conversation: string,
     answer: object,
-    data: string,
+    anchor: MaterialAnswerAnchor,
     next = NOTHING_REQUIRED,
   ) {
     return this.#split(conversation, answer, MATERIAL_TEXT, false, undefined, {
       kind: 'material-text',
-      data,
+      anchor,
       next,
     })
   }
@@ -322,11 +327,11 @@ export class CourseToolAnswers {
   materialMore(
     conversation: string,
     cursor: string,
-    refusalFor: (data: string) => CourseToolError | null,
+    refusalFor: (anchor: MaterialAnswerAnchor) => CourseToolError | null,
   ) {
     const part = this.#snapshots.read(conversation, cursor)
     if (part?.scope.kind !== 'material-text') throw missingPage(cursor)
-    const refusal = refusalFor(part.scope.data)
+    const refusal = refusalFor(part.scope.anchor)
     if (refusal !== null) throw refusal
     return this.#fragment(part.fragment, MATERIAL_MORE, part.nextCursor, part.scope.next)
   }

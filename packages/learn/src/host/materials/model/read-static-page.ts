@@ -250,7 +250,7 @@ const noAccess = (gaps: PageGap[] = []) => ({
 function pageTitle(document: Document) {
   const label = normalize(document.querySelector('head > title')?.textContent ?? '')
   // Labels are public metadata. Never use a locator, hidden page title, or excerpt as its stand-in.
-  const location = /(?:\b[a-z][a-z\d+.-]*:\/\/|\bfile:|(?:^|\s)(?:[a-z]:)?[\\/]\S)/iu
+  const location = /\b[a-z][a-z\d+.-]*:\/\/|\bfile:|(?:^|\s)(?:[a-z]:)?[\\/]\S/iu
   if (label && !location.test(label)) return label
 }
 

@@ -37,15 +37,22 @@ function versionFor(entry: MaterialEntry, materialVersion: number, choices: Choi
  * @param store The selected private opening shared by metadata, choice and publication.
  * @param queue The same course queue that can change the latest result during a text read.
  * @param readFragments The existing verified owned-file reader (never the source location).
+ * @param requireTranscriptSettled The transcript transition fence of this opening.
  * @returns Narrow snapshots for the gap workflow and the guarded text tool.
  */
 export function bindMaterialChatSnapshots(
   store: PublishedCourseStore,
   queue: Pick<CourseWriteQueue, 'within'>,
   readFragments: ReturnType<typeof bindSourceSnapshot>['readPinnedFragments'],
+  requireTranscriptSettled: (courseId: string) => void,
 ): { readGaps: GapDecisionPorts['read']; text: MaterialTextReadPorts } {
-  const find = (courseId: string, materialId: string) => {
+  const settledAuthority = (courseId: string) => {
     const capture = captureMaterialAuthority(store, courseId)
+    if (capture) requireTranscriptSettled(courseId)
+    return capture
+  }
+  const find = (courseId: string, materialId: string) => {
+    const capture = settledAuthority(courseId)
     if (!capture) return { kind: 'course-not-found', courseId } as const
     const entry = capture.entries.find(({ material }) => material.materialId === materialId)
     return entry ?? ({ kind: 'entity-not-found', entity: 'material', id: materialId } as const)
@@ -53,7 +60,7 @@ export function bindMaterialChatSnapshots(
   return {
     readGaps(courseId, requested) {
       try {
-        const capture = captureMaterialAuthority(store, courseId)
+        const capture = settledAuthority(courseId)
         if (!capture) return Promise.resolve({ kind: 'unreadable', reason: 'missing' })
         const choices = readConfirmedMaterialGapDecisions(store, courseId)
         const items = capture.entries.map((entry) => projectMaterialEntry(entry, choices))

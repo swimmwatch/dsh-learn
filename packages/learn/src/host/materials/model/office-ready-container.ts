@@ -255,6 +255,7 @@ export function openOfficeReadyContainer(bytes: Uint8Array) {
       if (total > MAX_TOTAL_XML_BYTES) limited()
     }
     return {
+      hasPart: (name: string) => index.has(name),
       readXml(name: string, visitor: XmlVisitor): boolean {
         checkTime()
         const entry = index.get(name)
@@ -276,3 +277,31 @@ export function openOfficeReadyContainer(bytes: Uint8Array) {
 
 const containerError = (error: unknown) =>
   error instanceof OfficeContainerError ? error : new OfficeContainerError('invalid')
+
+type OpenOffice = ReturnType<typeof openOfficeReadyContainer>
+export type OfficeReadyInput = Uint8Array | { office: OpenOffice; identified(): void }
+
+/**
+ * Use the format's existing identity proof before any extraction. A ZIP index can rule out a
+ * candidate but cannot identify it. Generic ZIP dispatch shares one archive-wide budget.
+ * @param input Exact named-format bytes or a candidate in an already opened generic ZIP.
+ * @param mainPart The format's conventional local body.
+ * @param prove The format's content-type and root-relationship proof.
+ * @returns The same bounded archive for ready extraction.
+ */
+export function proveOfficeReadyInput(
+  input: OfficeReadyInput,
+  mainPart: string,
+  prove: (office: OpenOffice) => void,
+) {
+  if (input instanceof Uint8Array) {
+    const office = openOfficeReadyContainer(input)
+    prove(office)
+    return office
+  }
+  const { office } = input
+  if (!office.hasPart(mainPart)) invalid()
+  prove(office)
+  input.identified()
+  return office
+}

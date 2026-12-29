@@ -44,6 +44,7 @@ interface MaterialPorts {
   list: MaterialListReader
   text: MaterialTextReadPorts
   gaps(callId: string): GapDecisionPorts
+  requireTranscriptSettled: (courseId: string) => void
   isLive(agent: Agent): boolean
   lifetime: AbortSignal
 }
@@ -122,7 +123,8 @@ export function bindMaterialOperations(ports: MaterialPorts) {
       return bindMaterialTextRead(ports.text, undefined, answers)(request, live(caller))
     },
     more(cursor: string, caller: MaterialCaller, answers: CourseToolAnswers) {
-      return Promise.resolve(bindMaterialContinuation(answers)(cursor, live(caller)))
+      const more = bindMaterialContinuation(answers, undefined, ports.requireTranscriptSettled)
+      return Promise.resolve(more(cursor, live(caller)))
     },
     async decide(request: LearnMaterialDecideGapsRequest, caller: MaterialCaller) {
       const { agent, callId, signal, conversation: sessionId } = live(caller)

@@ -156,6 +156,7 @@ function confirmAnswer(
  * @param options The invocation and the existing course/metadata gates supplied by composition.
  * @param options.callId The actual tool call ID, distinct from the question ID.
  * @param options.canChangeCourse The existing course mutation eligibility check.
+ * @param options.requireTranscriptSettled The same opening's transcript fence, checked while holding the course queue.
  * @param options.read The metadata projection used by the semantic owner before and after the question.
  * @returns Ticket 07's typed ports; only its selected and rechecked answer reaches publication.
  */
@@ -166,10 +167,11 @@ export function bindMaterialGapPublication(
   options: {
     callId: string
     canChangeCourse: (courseId: string) => boolean
+    requireTranscriptSettled: (courseId: string) => void
     read: GapDecisionPorts['read']
   },
 ): GapDecisionPorts {
-  const { callId, canChangeCourse, read } = options
+  const { callId, canChangeCourse, read, requireTranscriptSettled } = options
 
   /**
    * Confirm the captured answer first, without making it an independent deciding channel.
@@ -248,6 +250,7 @@ export function bindMaterialGapPublication(
               return unavailable
             if (!canChangeCourse(courseId)) return unavailable
             writer.requireCourseMutation(courseId)
+            requireTranscriptSettled(courseId)
             try {
               return await run({
                 read: (versions) => read(courseId, versions),

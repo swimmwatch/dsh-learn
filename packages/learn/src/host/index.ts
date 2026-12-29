@@ -283,7 +283,6 @@ function composeCourseAgent(
     fence,
     (courseId) => inspectPublicationInventory(store).course(courseId).scope,
   )
-  const materialList = bindMaterialListSnapshot(store, readConfirmedMaterialGapDecisions)
   // Before the ready facade exists, this publication owns only technical recovery.
   let materialEligibility: CourseChangeEligibility | undefined
   const canChangeMaterial = (id: string) => materialEligibility?.canChangeCourse(id) === true
@@ -294,6 +293,11 @@ function composeCourseAgent(
     queue,
     canChangeMaterial,
   )
+  const { requireSettled: requireTranscriptSettled } = materialPublication.transcripts
+  const materialList = bindMaterialListSnapshot(store, (opening, id) => {
+    requireTranscriptSettled(id)
+    return readConfirmedMaterialGapDecisions(opening, id)
+  })
   const learnerContext = bindLearnerContext(store, fence, report)
   learnerContext.read()
   const choice = bindPracticeChoice(store, fence, report)
@@ -333,22 +337,29 @@ function composeCourseAgent(
     status,
     recover: finish.recover,
     recoverMaterial: materialPublication.transcripts.recover,
+    /**
+     * @param eligibility The write admission settled for this same opening.
+     * @returns The operations using the opening's shared transcript and decision gates.
+     */
     material: (eligibility: CourseChangeEligibility) => {
       materialEligibility = eligibility
       const { readGaps, text } = bindMaterialChatSnapshots(
         store,
         queue,
         bindSourceSnapshot(store, report, directory).readPinnedFragments,
+        requireTranscriptSettled,
       )
       return bindMaterialOperations({
         publication: materialPublication,
         update: bindMaterialUpdate(writer, queue, canChangeMaterial, materialPublication),
         list: materialList,
         text,
+        requireTranscriptSettled,
         gaps: (callId) =>
           bindMaterialGapPublication(store, writer, queue, {
             callId,
             canChangeCourse: canChangeMaterial,
+            requireTranscriptSettled,
             read: readGaps,
           }),
         isLive,

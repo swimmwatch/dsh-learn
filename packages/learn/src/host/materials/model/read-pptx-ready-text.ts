@@ -1,6 +1,11 @@
 import type { SaxesTagNS } from 'saxes'
 
-import { OfficeContainerError, openOfficeReadyContainer } from './office-ready-container.ts'
+import {
+  OfficeContainerError,
+  type OfficeReadyInput,
+  type openOfficeReadyContainer,
+  proveOfficeReadyInput,
+} from './office-ready-container.ts'
 import { unreadTextFile } from './read-material-text.ts'
 import { fragmentReadyBlocks, type MaterialExtraction, type ReadyBlock } from './ready-fragments.ts'
 
@@ -438,14 +443,13 @@ function readSlides(office: Office, order: readonly (string | undefined)[]): Mat
 
 /**
  * Extract ready text from an authorized PowerPoint copy; do not load layouts, images or links.
- * @param bytes Authorized PPTX bytes; no paths or network handles.
+ * @param input Authorized bytes or an already bounded ZIP; no paths or network handles.
  * @returns Ready text and unread locations with the count proven by the presentation list.
  */
-export function readPptxReadyText(bytes: Uint8Array): PresentationExtraction {
+export function readPptxReadyText(input: OfficeReadyInput): PresentationExtraction {
   let pageCount: number | null = null
   try {
-    const office = openOfficeReadyContainer(bytes)
-    requireIdentity(office)
+    const office = proveOfficeReadyInput(input, MAIN_PART, requireIdentity)
     const order = slideOrder(office)
     pageCount = order.length
     const result =

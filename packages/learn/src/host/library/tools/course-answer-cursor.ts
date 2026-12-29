@@ -3,10 +3,12 @@ import { randomUUID } from 'node:crypto'
 const SNAPSHOT_LIFETIME_MS = 60 * 60 * 1_000
 export const CURSOR_LENGTH = 36 // A server-generated UUID, never a record or conversation address.
 
+export type MaterialAnswerAnchor = Readonly<{ courseId: string; data: string }>
+
 export type AnswerScope =
   | { readonly kind: 'ordinary' }
-  // Only the data scope and read hint are retained, never recipient, consent or a release decision.
-  | { readonly kind: 'material-text'; readonly data: string; readonly next: string }
+  // Only the data anchor and read hint are retained, never recipient, consent or authority.
+  | { readonly kind: 'material-text'; readonly anchor: MaterialAnswerAnchor; readonly next: string }
 
 type AnswerPart = {
   readonly fragment: string

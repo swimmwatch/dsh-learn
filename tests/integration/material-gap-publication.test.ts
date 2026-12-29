@@ -138,6 +138,7 @@ function prepare(
   return bindMaterialGapPublication(store, writer, queue, {
     callId,
     canChangeCourse: () => eligible,
+    requireTranscriptSettled: () => {},
     read: () => Promise.resolve({ kind: 'unreadable', reason: 'missing' }),
   })
 }
@@ -461,6 +462,7 @@ test('shares the scoped metadata port and stops cancelled or failed work before 
     const publisher = bindMaterialGapPublication(store, writerFor(store), queue, {
       callId: 'native-call',
       canChangeCourse: () => true,
+      requireTranscriptSettled: () => {},
       read,
     })
     const controller = new AbortController()

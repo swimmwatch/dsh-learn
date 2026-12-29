@@ -1,6 +1,11 @@
 import type { SaxesTagNS } from 'saxes'
 
-import { OfficeContainerError, openOfficeReadyContainer } from './office-ready-container.ts'
+import {
+  OfficeContainerError,
+  type OfficeReadyInput,
+  type openOfficeReadyContainer,
+  proveOfficeReadyInput,
+} from './office-ready-container.ts'
 import { unreadTextFile } from './read-material-text.ts'
 import {
   fragmentReadyBlocks,
@@ -322,13 +327,12 @@ function readBody(office: OpenOffice, levelOf: (style: Style) => number): Materi
 
 /**
  * Extract ready Word text without page layout, external relationships or recognition.
- * @param bytes Authorized DOCX content, not a local path or URL.
+ * @param input Authorized bytes or an already bounded ZIP, not a local path or URL.
  * @returns Shared ready fragments and the typed unread parts, with no parser diagnostics.
  */
-export function readDocxReadyText(bytes: Uint8Array): MaterialExtraction {
+export function readDocxReadyText(input: OfficeReadyInput): MaterialExtraction {
   try {
-    const office = openOfficeReadyContainer(bytes)
-    requirePackageIdentity(office)
+    const office = proveOfficeReadyInput(input, DOCUMENT_PART, requirePackageIdentity)
     const result = readBody(office, readStyles(office))
     if (result.fragments.length > 0 || result.gaps.length > 0) return result
     return unreadTextFile('file-damaged', 'Передайте документ Word с готовым текстом.')

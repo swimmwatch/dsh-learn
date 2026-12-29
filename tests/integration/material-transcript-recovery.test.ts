@@ -697,6 +697,7 @@ test('a choice on the narrower speech gap cannot approve restored speech, and fr
     const gaps = bindMaterialGapPublication(store, writer, queue, {
       callId: 'narrow-speech-place',
       canChangeCourse: eligible,
+      requireTranscriptSettled: publication.transcripts.requireSettled,
       read: () => Promise.resolve({ kind: 'unreadable', reason: 'missing' }),
     })
     const receipt = await gaps.withWrite(courseId, queue.signal, (scope) =>
@@ -713,7 +714,7 @@ test('a choice on the narrower speech gap cannot approve restored speech, and fr
       }),
     )
     expect(receipt).toMatchObject({ kind: 'acknowledged' })
-    const decided = await list(courseId)
+    const decided = list(courseId)
     assert(decided.kind === 'readable')
     expect(decided.items.find(({ materialId }) => materialId === video)?.gaps).toMatchObject([
       { decision: 'continue' },

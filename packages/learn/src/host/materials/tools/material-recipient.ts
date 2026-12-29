@@ -131,7 +131,12 @@ export function bindMaterialTextRead<C extends MaterialTextCaller>(
     if (denied) throw denied
     if (result.kind !== 'readable') throw new CourseToolError(result)
     return fitPage(materialPageWindow(result.value, request), (answer, next) =>
-      answers.materialTextOverflow(caller.conversation, answer, dataScope(result.value), next),
+      answers.materialTextOverflow(
+        caller.conversation,
+        answer,
+        { courseId: request.courseId, data: dataScope(result.value) },
+        next,
+      ),
     )
   }
 }

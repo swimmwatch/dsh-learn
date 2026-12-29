@@ -3,16 +3,21 @@ import { mkdtemp, realpath, rm } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { ReadableStream } from 'node:stream/web'
 import { pathToFileURL } from 'node:url'
 
 import { expect, test, vi } from 'vitest'
 
 import { apply } from '../../packages/learn/src/host/index.ts'
+import { acquireMaterialLink } from '../../packages/learn/src/host/materials/service/acquire-material-link.ts'
 import type { MaterialOutputEvidence } from '../../packages/learn/src/host/materials/service/authorize-material-output.ts'
 import * as continuation from '../../packages/learn/src/host/materials/tools/material-continuation.ts'
 import type { prepareMaterialGapQuestion } from '../../packages/learn/src/host/materials/tools/material-gap-question.ts'
+import * as links from '../../packages/learn/src/host/materials/tools/material-link-transport.ts'
 import * as recipient from '../../packages/learn/src/host/materials/tools/material-recipient.ts'
+import { nativeDomain } from '../../packages/learn/src/host/storage/native-domain.ts'
 import type { StoreReadiness } from '../../packages/learn/src/host/storage/store-readiness.ts'
+import { archive } from '../fixtures/materials/office-archive.ts'
 import { courseId, initializeProfile } from '../fixtures/storage/course-crash-profile.ts'
 import { type Context, withNativeStore } from './fixtures/native-store.ts'
 
@@ -25,11 +30,14 @@ type Questions = NonNullable<
   Parameters<typeof prepareMaterialGapQuestion<Agent>>[0]['userQuestions']
 >
 type Plugin<T> = { default: new (ctx: Context) => T }
+type Facility = Parameters<Parameters<typeof withNativeStore>[1]>[0]
+type OpenStore = NonNullable<ReturnType<Facility['get']>>
 const resolve = createRequire(new URL('../../packages/learn/package.json', import.meta.url)).resolve
 const load = async <T>(name: string) => (await import(pathToFileURL(resolve(name)).href)) as T
 const secret = 'Synthetic integral identity not present in the registry or material metadata.'
 const addressed = '00000000-0000-4000-8000-000000000001'
 const pdfText = 'Owned synthetic PDF explains integration and its slope.'
+const SUCCESS = 200
 
 function chat(ctx: Context, id: string) {
   const sessionId = id as Agent['session']['id']
@@ -83,13 +91,19 @@ function rendered(result: Awaited<ReturnType<typeof call>>) {
 
 /** @param run Test body through native tool dispatch and the ordinary mounted Host. */
 async function mounted(
-  run: (ctx: Context, owner: Agent, sibling: Agent, home: string) => Promise<void>,
+  run: (
+    ctx: Context,
+    owner: Agent,
+    sibling: Agent,
+    home: string,
+    store: OpenStore,
+  ) => Promise<void>,
 ) {
   const home = await realpath(await mkdtemp(join(tmpdir(), 'learn-material-chat-')))
   const dir = join(home, 'profiles', 'test-profile')
   try {
     await initializeProfile(home)
-    await withNativeStore(join(dir, 'dsh-learn', 'courses.sqlite'), async (_facility, ctx) => {
+    await withNativeStore(join(dir, 'dsh-learn', 'courses.sqlite'), async (facility, ctx) => {
       const tools = await load<Plugin<Context['tools']>>('@deepseek-ai/dsh-tools')
       const skills = await load<Plugin<Context['skills']>>('@deepseek-ai/dsh-skill')
       const { NativeToolRegistry } = await load<{
@@ -123,7 +137,9 @@ async function mounted(
         await mount
         const readiness = ctx.get('dshLearnStoreReadiness') as StoreReadiness
         expect(await readiness.wait()).toBe('ready')
-        await run(ctx, owner, sibling, home)
+        const store = facility.get(nativeDomain.name)
+        assert(store)
+        await run(ctx, owner, sibling, home, store)
       } finally {
         await mount.dispose()
         await infrastructure.dispose()
@@ -197,6 +213,21 @@ test('dispatches the existing format readers without claiming unread media or da
       'full',
       [],
     ],
+    [
+      'unsafe-title.html',
+      `<html><head><title>https://private.invalid/reference</title></head><body><main>${`${plain} `.repeat(5)}</main></body></html>`,
+      'unsafe-title.html',
+      'full',
+      [],
+    ],
+    [
+      'chosen-title.html',
+      `<html><head><title>Ignored document label</title></head><body><main>${`${plain} `.repeat(5)}</main></body></html>`,
+      'Owner-supplied title',
+      'full',
+      [],
+      'Owner-supplied title',
+    ],
     ['notes.srt', `1\n00:00:00,000 --> 00:00:02,000\n${captions}\n`, 'notes.srt', 'full', []],
     ['talk.vtt', `WEBVTT\n\n00:00:00.000 --> 00:00:02.000\n${captions}\n`, 'talk.vtt', 'full', []],
     ['broken.docx', 'Invalid Word package', 'broken.docx', 'none', ['file-damaged']],
@@ -216,13 +247,14 @@ test('dispatches the existing format readers without claiming unread media or da
     expect(await call(ctx, agent, 'learn_course_read', { view: 'course', courseId })).toMatchObject(
       { isError: false },
     )
-    for (const [file, input, title, completeness, reasons] of sources) {
+    for (const [file, input, title, completeness, reasons, explicitTitle] of sources) {
       using fixture = suppliedFile(ctx, agent, home, Buffer.from(input), file)
       const { location } = fixture
       const add = await call(ctx, agent, 'learn_material_write', {
         kind: 'add',
         courseId,
         source: { kind: 'file', location },
+        title: explicitTitle,
         addedBy: 'learner',
         purpose: 'basis',
       })
@@ -232,25 +264,133 @@ test('dispatches the existing format readers without claiming unread media or da
         },
       })
       expect(rendered(add)).not.toContain(input)
+      expect(rendered(add)).not.toContain('private.invalid/reference')
     }
-    const forbiddenLink = await call(ctx, agent, 'learn_material_write', {
-      kind: 'add',
-      courseId,
-      source: { kind: 'link', location: 'http://127.0.0.1:0/owned-denied' },
-      addedBy: 'agent',
-      purpose: 'basis',
-    })
-    expect(forbiddenLink).toMatchObject({
-      isError: true,
-      error: { info: { code: 'dsh-learn/material-unavailable' } },
-    })
-    expect(rendered(forbiddenLink)).toContain('address-not-allowed')
+    for (const [kind, location, reason] of [
+      ['link', 'http://127.0.0.1:0/owned-denied', 'address-not-allowed'],
+      ['source-course', 'http://127.0.0.1:0/owned-denied', 'address-not-allowed'],
+      ['source-course', 'ftp://private.invalid/owned-denied', 'access-denied'],
+    ] as const) {
+      const forbidden = await call(ctx, agent, 'learn_material_write', {
+        kind: 'add',
+        courseId,
+        source: { kind, location },
+        addedBy: 'agent',
+        purpose: 'basis',
+      })
+      expect(forbidden).toMatchObject({
+        isError: true,
+        error: { info: { code: 'dsh-learn/material-unavailable' } },
+      })
+      expect(rendered(forbidden)).toContain(reason)
+      expect(rendered(forbidden)).not.toContain(location)
+    }
+  })
+})
+
+const officeNamespace = 'http://schemas.openxmlformats.org'
+const officeRelationship = `${officeNamespace}/officeDocument/2006/relationships`
+const packageRelationships = (children: string) =>
+  `<Relationships xmlns="${officeNamespace}/package/2006/relationships">${children}</Relationships>`
+
+/**
+ * @param main The intended root package part.
+ * @param format The explicit MIME subtype in the package declaration, independent of HTTP.
+ * @param parts The synthetic ready-text parts.
+ * @returns Owned package bytes for the checked acquisition boundary.
+ */
+function ownedOffice(main: string, format: string, parts: Record<string, string>) {
+  return archive({
+    '[Content_Types].xml': `<Types xmlns="${officeNamespace}/package/2006/content-types"><Override PartName="/${main}" ContentType="application/vnd.openxmlformats-officedocument.${format}.main+xml"/></Types>`,
+    '_rels/.rels': packageRelationships(
+      `<Relationship Id="main" Type="${officeRelationship}/officeDocument" Target="${main}"/>`,
+    ),
+    ...parts,
+  })
+}
+
+// Failure changes the Host's Office dispatch, not the ZIP implementation or HTTP transport.
+test('reads extensionless checked Office links without trusting a ZIP name or MIME claim', async ({
+  onTestFinished,
+}) => {
+  const word = ownedOffice('word/document.xml', 'wordprocessingml.document', {
+    'word/document.xml': `<w:document xmlns:w="${officeNamespace}/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Owned Word explanation.</w:t></w:r></w:p></w:body></w:document>`,
+  })
+  const p = `xmlns:p="${officeNamespace}/presentationml/2006/main"`
+  const deck = ownedOffice('ppt/presentation.xml', 'presentationml.presentation', {
+    'ppt/presentation.xml': `<p:presentation ${p} xmlns:r="${officeRelationship}"><p:sldIdLst><p:sldId r:id="chapter"/></p:sldIdLst></p:presentation>`,
+    'ppt/_rels/presentation.xml.rels': packageRelationships(
+      `<Relationship Id="chapter" Type="${officeRelationship}/slide" Target="slides/chapter.xml"/>`,
+    ),
+    'ppt/slides/chapter.xml': `<p:sld ${p} xmlns:a="${officeNamespace}/drawingml/2006/main"><p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r><a:t>Owned presentation explanation.</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>`,
+  })
+  const unrelated = archive({ 'word/document.xml': 'not an Office document' })
+  const address = '192.0.2.10'
+  const files = new Map([
+    ['/handout', word],
+    ['/slides', deck],
+    ['/misleading.docx', unrelated],
+  ])
+  const fixture = vi
+    .spyOn(links, 'acquireCheckedMaterialLink')
+    .mockImplementation((location, signal) =>
+      acquireMaterialLink(
+        location,
+        {
+          resolve: () => Promise.reject(new Error('Fixture must not resolve DNS')),
+          connect: () =>
+            Promise.resolve({
+              peerAddress: address,
+              close() {},
+              read(url) {
+                const bytes = files.get(url.pathname)
+                assert(bytes)
+                return Promise.resolve({
+                  status: SUCCESS,
+                  location: undefined,
+                  mediaType:
+                    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                  contentEncoding: undefined,
+                  body: ReadableStream.from([bytes]),
+                })
+              },
+            }),
+        },
+        signal,
+      ),
+    )
+  onTestFinished(() => {
+    fixture.mockRestore()
+  })
+  await mounted(async (ctx, agent) => {
+    await call(ctx, agent, 'learn_course_read', { view: 'course', courseId })
+    for (const [path, completeness, pages, gaps] of [
+      ['/handout', 'full', null, []],
+      ['/slides', 'full', 1, []],
+      ['/misleading.docx', 'none', null, [{ reason: 'format-unsupported' }]],
+    ] as const) {
+      const location = `https://${address}${path}`
+      const added = await call(ctx, agent, 'learn_material_write', {
+        kind: 'add',
+        courseId,
+        source: { kind: 'link', location },
+        addedBy: 'agent',
+        purpose: 'basis',
+      })
+      expect(added).toMatchObject({
+        isError: false,
+        value: {
+          answer: { title: 'Ссылка', completeness, gaps, versions: [{ volume: { pages } }] },
+        },
+      })
+      expect(rendered(added)).not.toContain(location)
+    }
   })
 })
 
 // Failure changes the composed acquisition and source role, not the native filesystem adapter.
 test('adds a scoped source-course file with its two mandatory gaps and no private source facts', async () => {
-  await mounted(async (ctx, agent, _sibling, home) => {
+  await mounted(async (ctx, agent, _sibling, home, store) => {
     await call(ctx, agent, 'learn_course_read', { view: 'course', courseId })
     const name = 'owned-course-private.txt'
     using fixture = suppliedFile(ctx, agent, home, Buffer.from(secret), name)
@@ -285,6 +425,10 @@ test('adds a scoped source-course file with its two mandatory gaps and no privat
     })
     for (const privateFact of [home, name, secret])
       expect(JSON.stringify(added)).not.toContain(privateFact)
+    const id = materialIdFrom(added)
+    expect(store.table('materials').get(`${courseId}/${id}`)).toMatchObject({
+      data: { kind: 'source-course', sourceLocation: join(home, name) },
+    })
   })
 })
 
@@ -466,7 +610,7 @@ test('reads an owned partial PDF, records only the native choice and updates the
   onTestFinished(() => {
     proof.mockRestore()
   })
-  await mounted(async (ctx, agent, _sibling, home) => {
+  await mounted(async (ctx, agent, _sibling, home, store) => {
     const readDraft = () => call(ctx, agent, 'learn_course_read', { view: 'course', courseId })
     expect(await readDraft()).toMatchObject({
       isError: false,
@@ -585,8 +729,181 @@ test('reads an owned partial PDF, records only the native choice and updates the
     expect(await readDraft()).toMatchObject({
       value: { answer: { changeNumber: 0, missingForPlan: ['goal', 'explanation-language'] } },
     })
+    // Lose the exact confirmed result file's placement, not the material or its version row.
+    const result = store.table('processing_results').get(`${courseId}/${materialId}/1/1`)
+    assert(result && typeof result === 'object' && 'data' in result)
+    const { data } = result
+    assert(data && typeof data === 'object' && 'contentFileId' in data)
+    assert(typeof data.contentFileId === 'string')
+    await store.table('course_files').delete(`${courseId}/${data.contentFileId}`)
+    const lost = await call(ctx, agent, 'learn_material_read', {
+      view: 'text',
+      courseId,
+      materialId,
+      materialVersion: 1,
+      offset: 0,
+    })
+    expect(lost).toMatchObject({
+      isError: true,
+      error: { info: { code: 'dsh-learn/content-unavailable' } },
+    })
+    expect(lost).not.toHaveProperty('value')
+    expect(rendered(lost)).not.toContain(pdfText)
+    expect(rendered(lost)).not.toContain('Calculus notes')
   })
 })
+
+/**
+ * @param ctx Mounted tool execution context.
+ * @param agent Live course agent who supplied both inputs.
+ * @param home Isolated fixture root for the exact authorized bytes.
+ * @returns A confirmed video and a linked subtitle under the same course and opening.
+ */
+async function addOwnedTranscript(ctx: Context, agent: Agent, home: string) {
+  const add = async (name: string, input: string, transcriptOf?: string) => {
+    using fixture = suppliedFile(ctx, agent, home, Buffer.from(input), name)
+    return materialIdFrom(
+      await call(ctx, agent, 'learn_material_write', {
+        kind: 'add',
+        courseId,
+        source: { kind: 'file', location: fixture.location },
+        addedBy: 'learner',
+        purpose: 'basis',
+        transcriptOf,
+      }),
+    )
+  }
+  const video = await add('fixture.mp4', 'Owned synthetic video placeholder')
+  const subtitle = await add(
+    'fixture.srt',
+    '1\n00:00:01,000 --> 00:00:03,000\nInterrupted fixture caption.\n',
+    video,
+  )
+  return { video, subtitle }
+}
+
+// Failure changes same-opening composition of the transcript fence, not transcript recovery itself.
+test('fences list, draft, text and waiting gap choice after a partially applied subtitle update', async ({
+  onTestFinished,
+}) => {
+  const bindRead = recipient.bindMaterialTextRead
+  const bindMore = continuation.bindMaterialContinuation
+  const evidence = () => ({ recipient: { kind: 'local', label: null }, consent: null }) as const
+  const proof = vi
+    .spyOn(recipient, 'bindMaterialTextRead')
+    .mockImplementation((ports, _nativeEvidence, answers) => bindRead(ports, evidence, answers))
+  const replay = vi
+    .spyOn(continuation, 'bindMaterialContinuation')
+    .mockImplementation((answers, _nativeEvidence, guard) => bindMore(answers, evidence, guard))
+  onTestFinished(() => {
+    proof.mockRestore()
+    replay.mockRestore()
+  })
+  await mounted(async (ctx, agent, _sibling, home, store) => {
+    const draft = () => call(ctx, agent, 'learn_course_read', { view: 'course', courseId })
+    await draft()
+    const { video, subtitle } = await addOwnedTranscript(ctx, agent, home)
+    const text = () =>
+      call(ctx, agent, 'learn_material_read', {
+        view: 'text',
+        courseId,
+        materialId: video,
+        materialVersion: 1,
+      })
+    expect(await text()).toMatchObject({
+      value: { answer: { fragments: [{ resultNumber: 2, text: 'Interrupted fixture caption.' }] } },
+    })
+    expect(await draft()).toMatchObject({
+      value: { answer: { missingForPlan: ['goal', 'explanation-language', 'gap-decision'] } },
+    })
+    const cursor = await openOwnedMaterialCursor(ctx, agent, home)
+
+    const shown = Promise.withResolvers<undefined>()
+    const release = Promise.withResolvers<undefined>()
+    const ask = vi.fn<Questions['ask']>(async ({ questions: [question] }) => {
+      assert(question)
+      shown.resolve(undefined)
+      await release.promise
+      return { answers: [{ id: question.id, selected: ['Продолжить с прочитанным'] }] }
+    })
+    ctx.provide('userQuestions', { ask } satisfies Questions)
+    const decide = () =>
+      call(ctx, agent, 'learn_material_decide', { kind: 'gaps', courseId, materialIds: [video] })
+    const waiting = decide()
+    try {
+      await Promise.race([shown.promise, waiting])
+      expect(ask).toHaveBeenCalledTimes(1)
+      const restore = vi.spyOn(store.table('processing_results'), 'put').mockRejectedValueOnce(
+        Object.assign(new Error('Synthetic restoration cannot write'), {
+          code: 'ERR_SQLITE_ERROR',
+          errcode: 13,
+        }),
+      )
+      try {
+        const interrupted = await call(ctx, agent, 'learn_material_write', {
+          kind: 'update',
+          courseId,
+          materialId: subtitle,
+          excluded: true,
+        })
+        expect(interrupted).toMatchObject({
+          isError: true,
+          error: { info: { code: 'dsh-learn/write-failed' } },
+        })
+        expect(restore).toHaveBeenCalledTimes(1)
+      } finally {
+        restore.mockRestore()
+      }
+    } finally {
+      release.resolve(undefined)
+      await waiting
+    }
+    const list = await call(ctx, agent, 'learn_material_read', { view: 'list', courseId })
+    const replayed = await call(ctx, agent, 'learn_material_read', { view: 'more', cursor })
+    for (const refused of [list, await waiting, await text(), await decide(), replayed]) {
+      expect(refused).toMatchObject({
+        isError: true,
+        error: { info: { code: 'dsh-learn/storage-unavailable' } },
+      })
+      expect(refused).not.toHaveProperty('value')
+      expect(rendered(refused)).not.toContain('Interrupted fixture caption.')
+    }
+    expect(await draft()).toMatchObject({
+      value: {
+        answer: { unreadable: [{ table: 'materials', key: courseId, problem: 'damaged' }] },
+      },
+    })
+    expect(ask).toHaveBeenCalledTimes(1)
+    expect([...store.table('gap_decisions').entries()]).toEqual([])
+  })
+})
+
+/**
+ * @param ctx Mounted native tool pipeline.
+ * @param agent Live course agent who supplied the fixture.
+ * @param home Isolated fixture root for the exact authorized bytes.
+ * @returns A real guarded cursor for a published answer with indivisible metadata over the cap.
+ */
+async function openOwnedMaterialCursor(ctx: Context, agent: Agent, home: string) {
+  using fixture = suppliedFile(ctx, agent, home, ownedPdf(160))
+  const added = await call(ctx, agent, 'learn_material_write', {
+    kind: 'add',
+    courseId,
+    source: { kind: 'file', location: fixture.location },
+    addedBy: 'learner',
+    purpose: 'basis',
+  })
+  const materialId = await oversizedMaterialId(ctx, agent, added)
+  const first = await call(ctx, agent, 'learn_material_read', {
+    view: 'text',
+    courseId,
+    materialId,
+  })
+  const value = valueOf(first)
+  assert('nextCursor' in value && typeof value.nextCursor === 'string')
+  expect(rendered(first)).toContain('learn_material_read:more')
+  return value.nextCursor
+}
 
 // Failure changes native cursor routing or reuse of the existing answer owner; no fabricated cursor.
 test('keeps lost proof and ordinary more from replaying a real material cursor', async ({
@@ -601,7 +918,7 @@ test('keeps lost proof and ordinary more from replaying a real material cursor',
     .mockImplementation((ports, _proof, answers) => bindRead(ports, evidence, answers))
   const more = vi
     .spyOn(continuation, 'bindMaterialContinuation')
-    .mockImplementation((answers) => bindMore(answers, evidence))
+    .mockImplementation((answers, _nativeEvidence, guard) => bindMore(answers, evidence, guard))
   onTestFinished(() => {
     read.mockRestore()
     more.mockRestore()
@@ -613,30 +930,7 @@ test('keeps lost proof and ordinary more from replaying a real material cursor',
     expect(
       await call(ctx, sibling, 'learn_course_read', { view: 'course', courseId }),
     ).toMatchObject({ isError: false })
-    using fixture = suppliedFile(ctx, agent, home, ownedPdf(160))
-    const { location } = fixture
-    const added = await call(ctx, agent, 'learn_material_write', {
-      kind: 'add',
-      courseId,
-      source: { kind: 'file', location },
-      addedBy: 'learner',
-      purpose: 'basis',
-    })
-    const materialId = await oversizedMaterialId(ctx, agent, added)
-    const first = await call(ctx, agent, 'learn_material_read', {
-      view: 'text',
-      courseId,
-      materialId,
-    })
-    assert(
-      !first.isError &&
-        first.value &&
-        typeof first.value === 'object' &&
-        'nextCursor' in first.value,
-    )
-    const cursor = first.value.nextCursor
-    expect(cursor).toEqual(expect.any(String))
-    expect(rendered(first)).toContain('learn_material_read:more')
+    const cursor = await openOwnedMaterialCursor(ctx, agent, home)
     const request = { view: 'more', cursor }
     for (const crossed of [
       await call(ctx, agent, 'learn_course_read', request),

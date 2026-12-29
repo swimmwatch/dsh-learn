@@ -2,7 +2,11 @@ import { extname } from 'node:path'
 
 import type { CourseToolInvocation } from '../../authoring/index.ts'
 import type { LearnMaterialWriteAddRequest } from '../../types.ts'
-import { MAX_ARCHIVE_BYTES } from '../model/office-ready-container.ts'
+import {
+  MAX_ARCHIVE_BYTES,
+  type OfficeReadyInput,
+  openOfficeReadyContainer,
+} from '../model/office-ready-container.ts'
 import { appendOriginalCourseGaps } from '../model/original-course-gaps.ts'
 import { readDocxReadyText } from '../model/read-docx-ready-text.ts'
 import {
@@ -22,6 +26,7 @@ import { acquireConversationFile } from './scoped-material-file.ts'
 export type MaterialCaller = CourseToolInvocation & { host?: unknown }
 type Acquired = Exclude<AuthorizedMaterialSource, { kind: 'chat-text' }>
 const WEB_PAGE = 'text/html'
+const ZIP = 'application/zip'
 const WORD = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 const PRESENTATION = 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
 const extensionTypes = new Map([
@@ -50,9 +55,11 @@ function materialType(source: Acquired) {
   const { mediaType } = source
   if (!mediaType || mediaType === 'application/octet-stream')
     return named ?? 'application/octet-stream'
-  if (mediaType === 'application/zip' || mediaType === 'application/mp4') return named ?? mediaType
+  if (mediaType === 'application/mp4') return named ?? mediaType
   return mediaType
 }
+
+const explicitWebLocation = (location: string) => /^https?:/iu.test(location.trimStart())
 
 async function sourceBytes(
   open: NonNullable<Acquired['open']>,
@@ -94,6 +101,37 @@ const html = (bytes: Uint8Array): Ready => {
   const { documentTitle, ...extraction } = readStaticPage(decodeMaterialText(bytes) ?? null)
   return { extraction, ...(documentTitle && { documentTitle }) }
 }
+
+function verifiedOffice<T>(
+  office: ReturnType<typeof openOfficeReadyContainer>,
+  read: (input: OfficeReadyInput) => T,
+) {
+  const proof = { identified: false }
+  const result = read({
+    office,
+    identified: () => {
+      proof.identified = true
+    },
+  })
+  if (proof.identified) return result
+}
+
+function readOfficeZip(bytes: Uint8Array): Ready & { mediaType: string } {
+  try {
+    const office = openOfficeReadyContainer(bytes)
+    const word = verifiedOffice(office, readDocxReadyText)
+    if (word) return { extraction: word, mediaType: WORD }
+    const slides = verifiedOffice(office, readPptxReadyText)
+    if (slides) {
+      const { pageCount, ...extraction } = slides
+      return { extraction, pages: pageCount, mediaType: PRESENTATION }
+    }
+  } catch {
+    // Archive admission itself failed; there is no proved Office subtype to report.
+  }
+  return { extraction: unreadMedia(ZIP), mediaType: ZIP }
+}
+
 const readyReaders = new Map<string, (bytes: Uint8Array) => Ready | Promise<Ready>>([
   [
     'application/pdf',
@@ -130,6 +168,7 @@ async function extract(
   const mediaType = materialType(source)
   const { open } = source
   if (!open) return { extraction: readStaticPage(null) }
+  if (mediaType === ZIP) return readOfficeZip(await sourceBytes(open, signal, true))
   const read = readyReaders.get(mediaType)
   if (!read) return { extraction: unreadMedia(mediaType), mediaType }
   const office = mediaType === WORD || mediaType === PRESENTATION
@@ -151,6 +190,7 @@ export async function learnerSupplied(
   const { source } = request
   const value = source.kind === 'chat-text' ? source.text : source.location
   if (!value?.trim()) return false
+  const nativeCourse = source.kind === 'source-course' && !explicitWebLocation(value)
   const { session } = caller.agent
   const events = await session.readEvents(session.inheritedEventCount).catch(() => undefined)
   caller.signal.throwIfAborted()
@@ -162,7 +202,7 @@ export async function learnerSupplied(
         if (part.type !== 'text') return false
         if (part.text === value) return true
         // A bare filename may be an ordinary word, not a supplied file reference.
-        if (source.kind === 'file' || source.kind === 'chat-text') return false
+        if (source.kind === 'file' || source.kind === 'chat-text' || nativeCourse) return false
         const words = part.text.split(/\s+/u)
         return words.includes(value)
       })
@@ -200,7 +240,7 @@ export function prepareMaterialSource(
       }
       return stage(prepared)
     }
-    const nativeCourse = kind === 'source-course' && !/^https?:/iu.test(location.trimStart())
+    const nativeCourse = kind === 'source-course' && !explicitWebLocation(location)
     // Transport and material role are separate: only explicit web course sources go to HTTP.
     if (kind === 'file' || nativeCourse)
       return acquireConversationFile(location, { ...caller, signal }, ({ source }, attachment) => {
