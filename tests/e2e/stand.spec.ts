@@ -59,6 +59,7 @@ import {
   LEGACY_IMAGE_WITNESS,
   NATIVE_MATERIAL_ONLY,
   POPULATED_OUTLINE_ONLY,
+  witnessLibraryTrackUpdate,
 } from './russian-design-reading.ts'
 import { captureReadyDesign } from './russian-design-ready.ts'
 import {
@@ -1462,6 +1463,7 @@ const russianCourseId = readingRecordId(russianCourseSlot)
 const russianNext = { courseId: russianCourseId, stepId: readingRecordId(russianLessonSlot + 2) }
 const russianTitle = 'Python: от основ к практике'
 const sqlTitle = 'SQL: выборка и анализ данных'
+const transitionClaude = 'dsl85-transition-claude'
 
 function russianJourney(panel: Locator) {
   return {
@@ -2990,7 +2992,7 @@ async function checkTransitionAppearance(ctx: DesignContext) {
   try {
     setup.stage = 'establish Base'
     await applySkin(false)
-    await inspect('base')
+    if (process.env.DSH_LEARN_DESIGN_READING_WITNESS !== transitionClaude) await inspect('base')
     setup.stage = 'enable Claude'
     await applySkin(true)
     await inspect('claude')
@@ -3018,9 +3020,10 @@ async function checkTransitionAppearance(ctx: DesignContext) {
     await openLibrary(page)
     await page.addScriptTag({ content: axe.source })
     const { all, course, first, home, lesson, program } = russianJourney(panel)
+    // Skin changes do not discard the course route in the original chat.
+    await home.click()
     if (theme === 'base') {
       setup.stage = 'ordinary Base Light/Dark library smoke'
-      await home.click()
       await checkInstalledAppearance(panel, info, 'base', 'default')
     }
     const splitter = page.locator('div[data-side="rightbar"]:visible')
@@ -3052,7 +3055,8 @@ async function prepareDesignBatch(
 ) {
   const port = russianReadingPort(process.env)
   if (run === checkRemainingNativeControls) expect(port).toBe(43186)
-  if (run === checkTransitionAppearance) expect(port).toBe(43188)
+  if (run === checkTransitionAppearance || run === witnessLibraryTrackUpdate)
+    expect(port).toBe(43188)
   if (narrowRecovery) expect(port).toBe(RUSSIAN_READING_PORT)
   assertProduct2Stand(port)
   // Install before page scripts create timers; only the About arrival probe pauses it.
@@ -3063,9 +3067,14 @@ async function prepareDesignBatch(
 if (process.env.DSH_LEARN_STEP6_CONTINUE_READING === RUSSIAN_DESIGN_BATCH) {
   const readingWitness = process.env.DSH_LEARN_DESIGN_READING_WITNESS
   const controlsWitness = readingWitness === 'dsl84-native-controls'
-  const transitionAppearance = readingWitness === 'dsl85-transition-appearance'
+  const transitionAppearance =
+    readingWitness === 'dsl85-transition-appearance' || readingWitness === transitionClaude
+  const libraryTrack = readingWitness === 'dsl85-library-track'
   const legacyWitness =
-    readingWitness === LEGACY_IMAGE_WITNESS || controlsWitness || transitionAppearance
+    readingWitness === LEGACY_IMAGE_WITNESS ||
+    controlsWitness ||
+    transitionAppearance ||
+    libraryTrack
   const readingOnly =
     legacyWitness ||
     readingWitness === POPULATED_OUTLINE_ONLY ||
@@ -3096,6 +3105,7 @@ if (process.env.DSH_LEARN_STEP6_CONTINUE_READING === RUSSIAN_DESIGN_BATCH) {
       let run = phase.run
       if (controlsWitness) run = checkRemainingNativeControls
       if (transitionAppearance) run = checkTransitionAppearance
+      if (libraryTrack) run = witnessLibraryTrackUpdate
       test(phase.name, async ({ page }, info) => {
         test.setTimeout(240_000)
         const panel = page.locator(`${panelSelector}:visible`)

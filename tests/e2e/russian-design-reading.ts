@@ -24,6 +24,7 @@ import { NARROW_OUTLINE_RECOVERY } from './russian-design-cells.ts'
 import {
   armRussianDesignRead,
   exactRussianReadAddress,
+  projectRussianLibraryTrack,
   projectRussianOutline,
   unaryAddress,
 } from './russian-reading-route.ts'
@@ -1118,6 +1119,341 @@ async function witnessLibraryFillBinding(ctx: DesignContext, fromLibrary: boolea
       await page.emulateMedia({ reducedMotion: null })
     }
   }
+}
+
+/**
+ * Retain the actual list, row and fill. Seek only the CSS transitions created by an accepted
+ * response so the runner cannot miss their midpoint; do not alter any styles or DOM targets.
+ * @param list - The single native All Courses result, before installing projected metrics.
+ * @returns Browser-local samples and controls for only the effects this probe paused.
+ */
+function observeLibraryTrack(list: Locator) {
+  return list.evaluateHandle((node) => {
+    function requireNode(parent: Element, selector: string) {
+      const selected = parent.querySelector(selector)
+      if (!selected) throw new Error('Expected the mounted library row and progress nodes')
+      return selected
+    }
+    const pane = node.closest('[data-dsh-learn-panel]')
+    if (!pane) throw new Error('Expected the mounted Learn pane')
+    const row = requireNode(node, '.dsh-learn-course-row--full')
+    const track = requireNode(row, '.dsh-learn-course-progress')
+    const fill = track.firstElementChild
+    if (!(fill instanceof HTMLElement)) throw new Error('Expected the mounted library fill')
+    const facts = requireNode(row, '.dsh-learn-course-facts')
+    const materials = requireNode(facts, '.dsh-learn-course-materials')
+    const stable = [
+      node,
+      row,
+      track,
+      facts,
+      ...row.querySelectorAll('h3, button, .dsh-learn-course-facts > span'),
+    ]
+    const retained = [...stable, fill]
+    let target = fill.style.inlineSize
+    let removed = false
+    let held: CSSTransition | undefined
+    /** @returns The original row's current geometry, text, and fill CSS before any later paint. */
+    const snapshot = () => {
+      const bounds = node.getBoundingClientRect()
+      const paneBox = pane.getBoundingClientRect()
+      const css = getComputedStyle(fill)
+      const active = fill.getAnimations()
+      const trackBox = track.getBoundingClientRect()
+      const fillBox = fill.getBoundingClientRect()
+      return {
+        sameNodes:
+          !removed && pane.isConnected && retained.every((element) => pane.contains(element)),
+        listPosition: [
+          bounds.x - paneBox.x + pane.scrollLeft,
+          bounds.y - paneBox.y + pane.scrollTop,
+        ],
+        geometry: stable.map((element) => {
+          const box = element.getBoundingClientRect()
+          // The text's own intrinsic width may differ between 0% and 16%, not its baseline or row.
+          return [
+            box.x - bounds.x,
+            box.y - bounds.y,
+            element === materials ? null : box.width,
+            box.height,
+          ]
+        }),
+        labels: [...facts.querySelectorAll(':scope > span')].map((element) => element.textContent),
+        labelsVisible: materials.checkVisibility({
+          opacityProperty: true,
+          visibilityProperty: true,
+        }),
+        trackPaint: getComputedStyle(track).backgroundColor,
+        hiddenTrack: track.getAttribute('aria-hidden'),
+        trackWidth: trackBox.width,
+        fillWidth: fillBox.width,
+        ratio: fillBox.width / trackBox.width,
+        target: fill.style.inlineSize,
+        property: css.transitionProperty,
+        duration: css.transitionDuration,
+        themeDuration: css.getPropertyValue('--ds-transition-duration').trim(),
+        otherDurations: [node, row, track, facts, ...facts.children].map(
+          (element) => getComputedStyle(element).transitionDuration,
+        ),
+        reduced: matchMedia('(prefers-reduced-motion: reduce)').matches,
+        active: active.length,
+        heldState: held?.playState,
+      }
+    }
+    const before = snapshot()
+    const updates: {
+      frame: ReturnType<typeof snapshot>
+      animating: string | null
+      midpoint: number | null
+      duration: number | null
+    }[] = []
+    /** Read actual timing on this commit, while the newest accepted CSS target is still fresh. */
+    const captureUpdate = () => {
+      const effect = fill.getAnimations().find((animation): animation is CSSTransition => {
+        if (!(animation instanceof CSSTransition)) return false
+        // Chromium can name the physical longhand of a logical property in this API.
+        return ['inline-size', 'width'].includes(animation.transitionProperty)
+      })
+      const timing = effect?.effect?.getTiming().duration
+      const duration = typeof timing === 'number' ? timing : null
+      const midpoint = duration === null ? null : duration / 2
+      if (effect && midpoint !== null) {
+        held = effect
+        held.pause()
+        held.currentTime = midpoint
+      }
+      updates.push({
+        frame: snapshot(),
+        animating: effect?.transitionProperty ?? null,
+        midpoint,
+        duration,
+      })
+    }
+    const observer = new MutationObserver((records) => {
+      for (const { removedNodes } of records) {
+        for (const gone of removedNodes) {
+          if (retained.some((element) => gone.contains(element))) removed = true
+        }
+      }
+      if (target === fill.style.inlineSize) return
+      target = fill.style.inlineSize
+      captureUpdate()
+    })
+    observer.observe(pane, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ['style'],
+    })
+    const resume = () => {
+      if (held?.playState === 'paused') held.play()
+    }
+    return {
+      before,
+      snapshot,
+      updates,
+      resume,
+      stop() {
+        observer.disconnect()
+        resume()
+      },
+    }
+  })
+}
+
+type LibraryTrackProbe = Awaited<ReturnType<typeof observeLibraryTrack>>
+type LibraryTrackFrame = Awaited<ReturnType<LibraryTrackProbe['jsonValue']>>['before']
+
+function expectLibraryTrackFrame(
+  frame: LibraryTrackFrame,
+  before: LibraryTrackFrame,
+  value: 0 | 16,
+) {
+  expect(frame.sameNodes, 'The same mounted list, row, track, fill and label nodes').toBe(true)
+  expect(frame.listPosition).toEqual(before.listPosition)
+  expect(frame.geometry).toEqual(before.geometry)
+  expect(frame.trackPaint).toBe(before.trackPaint)
+  expect(frame.hiddenTrack).toBe('true')
+  expect(frame.labelsVisible).toBe(true)
+  const [materials, points, section] = frame.labels
+  expect(materials).toMatch(new RegExp(`^(Materials|Материалы): ${String(value)}%$`, 'u'))
+  expect(points).toMatch(/^(Points: 0 of 100|Баллы: 0 из 100)$/u)
+  expect(section).toMatch(/^(In progress|Прохожу)$/u)
+  expect(frame.labels.slice(1)).toEqual(before.labels.slice(1))
+  expect(frame.target).toBe(`${String(value)}%`)
+  expect(frame.otherDurations.every((duration) => duration === '0s')).toBe(true)
+}
+
+/**
+ * Submit same-view searches through the visible UI. Keep the final native reply held while
+ * reduced motion cancels the real decrease; sample its accepted projection on the first commit.
+ * @param ctx - Board-free authenticated phase with no other library reply projection active.
+ */
+export async function witnessLibraryTrackUpdate(ctx: DesignContext) {
+  const { page, panel, info } = ctx
+  if (ctx.cells.length !== 0) throw new Error('Library track motion is separate from design boards')
+  const all = panel.getByRole('button', { name: /^(All Courses|Все курсы)$/u, exact: true })
+  const search = panel.getByRole('textbox', {
+    name: /^(Search by course title|Поиск по названию курса)$/u,
+  })
+  await all.click()
+  await expect(all).toHaveAttribute('aria-current', 'page')
+  await expect(search).toHaveValue('')
+  expect(await resizePane(panel, page.locator('div[data-side="rightbar"]:visible'), 640)).toBe(640)
+  const result = panel.locator('[data-dsh-learn-list]')
+  await expect(result).toHaveAttribute('data-dsh-learn-list', 'ready')
+  const projection = await projectRussianLibraryTrack(page)
+  const submit = async (value: string) => {
+    await search.fill(value)
+    await search.press('Enter')
+  }
+  let probe: LibraryTrackProbe | undefined
+  let samples: Awaited<ReturnType<typeof measureLibraryTrackChanges>>
+  try {
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await submit(projection.searches.baseline)
+    await expect.poll(() => projection.native.map(({ stage }) => stage)).toEqual(['baseline'])
+    await expect(result).toHaveAttribute('data-dsh-learn-list', 'ready')
+    const list = result.locator('.dsh-learn-course-rows:has(> .dsh-learn-course-row--full)')
+    const title = list.getByRole('button', { name: russianImage.course, exact: true })
+    await expect(list.getByRole('listitem')).toHaveCount(1)
+    await expect(title).toHaveAttribute(
+      'data-dsh-learn-return-row',
+      JSON.stringify([courseAddress.courseId, false, true]),
+    )
+    probe = await observeLibraryTrack(list)
+    samples = await measureLibraryTrackChanges(page, probe, projection, submit)
+  } finally {
+    try {
+      await projection.close()
+    } finally {
+      try {
+        await probe?.evaluate((sample) => {
+          sample.stop()
+        })
+      } finally {
+        await probe?.dispose()
+        await page.emulateMedia({ reducedMotion: null })
+      }
+    }
+  }
+  const stages = ['baseline', 'increase', 'decrease', 'competing']
+  expect(projection.native).toEqual(
+    stages.map((stage) => ({
+      stage,
+      courseId: courseAddress.courseId,
+      offset: 0,
+      total: 1,
+      progress: 0,
+    })),
+  )
+  expect(projection.projected).toEqual(
+    ['increase', 'competing'].map((stage) => ({
+      stage,
+      courseId: courseAddress.courseId,
+      progress: 16,
+    })),
+  )
+  await readingReceipt(info, 'russian-library-track-native', {
+    source: 'native',
+    acknowledged: projection.native,
+  })
+  await readingReceipt(info, 'russian-library-track-projected', {
+    source: 'page-local reply projection only',
+    projected: projection.projected,
+    samples,
+  })
+}
+
+/**
+ * Compare the two complementary directions at the same timeline sample. This checks proportions
+ * without assuming the installed theme's easing is linear or symmetric at half the duration.
+ * @param page - Owned page supplying the actual reduced-motion preference.
+ * @param probe - The original list and its real fill transitions.
+ * @param projection - Acknowledged reads and the exact fourth delivery gate.
+ * @param submit - Real title search input and Enter.
+ * @returns Measured frames from the native baseline through the reduced-motion acceptance.
+ */
+async function measureLibraryTrackChanges(
+  page: Page,
+  probe: LibraryTrackProbe,
+  projection: Awaited<ReturnType<typeof projectRussianLibraryTrack>>,
+  submit: (value: string) => Promise<void>,
+) {
+  const sample = () => probe.evaluate((state) => state.snapshot())
+  const updates = () => probe.evaluate((state) => state.updates)
+  const before = await probe.evaluate((state) => state.before)
+  expectLibraryTrackFrame(before, before, 0)
+  expect(before.reduced).toBe(false)
+  expect(before.property).toBe('inline-size')
+  const duration = cssDurationMs(before.duration)
+  expect(duration).toBeGreaterThan(0)
+  expect(duration).toBe(cssDurationMs(before.themeDuration))
+  expect(before.trackWidth).toBeGreaterThan(0)
+  expect(before.active).toBe(0)
+  expect(before.ratio).toBe(0)
+
+  await submit(projection.searches.increase)
+  await expect.poll(updates).toHaveLength(1)
+  const [increase] = await updates()
+  if (!increase) throw new Error('Missing the motion sample of the accepted increase')
+  expectLibraryTrackFrame(increase.frame, before, 16)
+  expect(increase.duration).toBe(duration)
+  expect(increase.midpoint).toBe(duration / 2)
+  expect(increase.frame.property).toBe('inline-size')
+  expect(increase.frame.active).toBe(1)
+  expect(['inline-size', 'width']).toContain(increase.animating)
+  expect(increase.frame.ratio).toBeGreaterThan(0)
+  expect(increase.frame.ratio).toBeLessThan(0.16)
+  await probe.evaluate((state) => {
+    state.resume()
+  })
+  await expect.poll(async () => (await sample()).active).toBe(0)
+  const settled = await sample()
+  expectLibraryTrackFrame(settled, before, 16)
+  expect(settled.fillWidth).toBeCloseTo(settled.trackWidth * 0.16, 1)
+
+  await submit(projection.searches.decrease)
+  await expect.poll(updates).toHaveLength(2)
+  const [, decrease] = await updates()
+  if (!decrease) throw new Error('Missing the motion sample of the accepted decrease')
+  expectLibraryTrackFrame(decrease.frame, before, 0)
+  expect(decrease.duration).toBe(duration)
+  expect(decrease.midpoint).toBe(increase.midpoint)
+  expect(decrease.animating).toBe(increase.animating)
+  expect(decrease.frame.active).toBe(1)
+  expect(decrease.frame.ratio).toBeGreaterThan(0)
+  expect(decrease.frame.ratio).toBeLessThan(0.16)
+  expect(increase.frame.ratio + decrease.frame.ratio).toBeCloseTo(0.16, 3)
+
+  await submit(projection.searches.competing)
+  await expect.poll(() => projection.native.at(-1)?.stage).toBe('competing')
+  expect(projection.projected.map(({ stage }) => stage)).toEqual(['increase'])
+  const pending = await sample()
+  expectLibraryTrackFrame(pending, before, 0)
+  expect(pending.active).toBe(1)
+  expect(pending.ratio).toBe(decrease.frame.ratio)
+  expect(pending.heldState).toBe('paused')
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const cancelled = await sample()
+  expectLibraryTrackFrame(cancelled, before, 0)
+  expect(cancelled.reduced).toBe(true)
+  expect(cancelled.property).toBe('none')
+  expect(cancelled.heldState).toBe('idle')
+  expect(cancelled.active).toBe(0)
+  expect(cancelled.ratio).toBe(0)
+
+  projection.release()
+  await expect.poll(updates).toHaveLength(3)
+  const [, , competing] = await updates()
+  if (!competing) throw new Error('Missing the first sample of the competing accepted reply')
+  expectLibraryTrackFrame(competing.frame, before, 16)
+  expect(competing.frame.reduced).toBe(true)
+  expect(competing.frame.active).toBe(0)
+  expect(competing.animating).toBeNull()
+  expect(competing.midpoint).toBeNull()
+  expect(competing.frame.fillWidth).toBeCloseTo(competing.frame.trackWidth * 0.16, 1)
+  return { before, increase, settled, decrease, pending, cancelled, competing }
 }
 
 /**

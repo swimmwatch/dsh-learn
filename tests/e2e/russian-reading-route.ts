@@ -6,6 +6,12 @@ import {
   russianReadingPort,
 } from '../../scripts/stand/browser-safety.ts'
 import { RUSSIAN_READING_SAMPLE, SOURCE_REREAD_SAMPLE } from '../../scripts/stand/layout.ts'
+import {
+  pythonTitle,
+  readingCourseKeys,
+  readingCourseSlot,
+  readingRecordId,
+} from '../fixtures/sample-course/russian-reading-data.ts'
 import { russianReadingVisualByCourseId } from '../fixtures/sample-course/russian-reading-visual.ts'
 
 export const RUSSIAN_COMPLETED_BADGE = 'russian-completed-badge'
@@ -100,7 +106,12 @@ function routeEvidenceError(stage: string, error: unknown) {
 async function routeRead(
   page: Page,
   operation: DesignRead,
-  handle: (route: Route, rpcId: string, input: unknown) => Promise<boolean>,
+  handle: (
+    route: Route,
+    rpcId: string,
+    input: unknown,
+    ownsPage: () => boolean,
+  ) => Promise<boolean>,
 ) {
   const origin = `http://127.0.0.1:${String(russianReadingPort(process.env))}`
   function ownsPage() {
@@ -124,7 +135,7 @@ async function routeRead(
       const address = ownsPage() ? unaryAddress(request, operation) : undefined
       if (address && request.frame() === page.mainFrame()) {
         stage = 'Handle the selected unary read'
-        if (await handle(route, address.rpcId, address.input)) return
+        if (await handle(route, address.rpcId, address.input, ownsPage)) return
       }
       stage = 'Pass through an unselected read'
       await route.fallback()
@@ -545,4 +556,106 @@ export async function projectRussianLibrary(page: Page, rows: readonly Row[]) {
     return true
   })
   return { close, projected }
+}
+
+/**
+ * Parse the acknowledged search page before changing a metric. An unfiltered page, different
+ * course, unreadable row, or nonzero native result cannot serve as this fixture's source.
+ * @param value - Correlated and acknowledged native listCourses value.
+ * @param courseId - The exact Russian Python fixture identity.
+ * @returns The original page, with the selected row and its confirmed metrics.
+ */
+function nativeLibraryTrackPage(value: unknown, courseId: string) {
+  if (!record(value) || value.offset !== 0 || value.limit !== 5 || value.total !== 1)
+    throw new RouteEvidenceError('Library track projection requires the exact native search page')
+  if (value.hasMore !== false || !Array.isArray(value.unreadable) || value.unreadable.length !== 0)
+    throw new RouteEvidenceError('Library track projection requires a single readable result')
+  return { page: value, ...nativeLibraryTrackRow(nativeRows(value), courseId) }
+}
+
+function nativeLibraryTrackRow(rows: readonly Row[], courseId: string) {
+  const row = rows[0]
+  if (rows.length !== 1 || row?.courseId !== courseId || row.title !== pythonTitle)
+    throw new RouteEvidenceError('Library track projection requires the exact native Python row')
+  const { metrics } = row
+  if (!record(metrics) || metrics.progressPercent !== 0 || row.section !== 'in-progress')
+    throw new RouteEvidenceError('Library track projection requires the native zero progress row')
+  return { row, metrics, nativeProgress: metrics.progressPercent } as const
+}
+
+/**
+ * Use only distinct title searches that return the same native row. The second and fourth
+ * acknowledged envelopes carry the board's existing progress value, not any other board facts.
+ * @param page - The authenticated disposable design page, on All Courses.
+ * @returns The four search inputs, release of the final read, separate receipts and exact cleanup.
+ */
+export async function projectRussianLibraryTrack(page: Page) {
+  if (process.env.DSH_LEARN_STEP6_CONTINUE_READING !== RUSSIAN_DESIGN_BATCH)
+    throw new RouteEvidenceError('Library track projection requires the exact design capture phase')
+  const courseId = readingRecordId(readingCourseSlot(readingCourseKeys.python))
+  const progress = russianReadingVisualByCourseId.get(courseId)?.progressPercent
+  if (progress !== 16)
+    throw new RouteEvidenceError('Library track projection requires the accepted Python metric')
+  const searches = {
+    baseline: 'Python: от основ',
+    increase: 'от основ к практике',
+    decrease: pythonTitle,
+    competing: 'Python: от основ к',
+  }
+  const stages = Object.entries(searches)
+  const native: { stage: string; courseId: string; offset: number; total: number; progress: 0 }[] =
+    []
+  const projected: { stage: string; courseId: string; progress: 16 }[] = []
+  const gate = Promise.withResolvers<undefined>()
+  const deliveries: Promise<void>[] = []
+  let closing = false
+  const isClosing = () => closing
+  const remove = await routeRead(page, 'listCourses', async (route, rpcId, input, ownsPage) => {
+    const next = stages[deliveries.length]
+    if (isClosing() || !next) return false
+    const [stage, search] = next
+    if (!exact(input, { offset: 0, search })) return false
+    const delivery = (async () => {
+      const { response, body, result, value } = await acknowledgedRead(route, rpcId)
+      try {
+        const source = nativeLibraryTrackPage(value, courseId)
+        native.push({ stage, courseId, offset: 0, total: 1, progress: source.nativeProgress })
+        if (stage === 'competing') await gate.promise
+        if (!ownsPage()) throw new RouteEvidenceError('Library track read lost the fixture page')
+        const project = stage === 'increase' || stage === 'competing'
+        if (!isClosing() && project) {
+          const row = { ...source.row, metrics: { ...source.metrics, progressPercent: progress } }
+          await route.fulfill({
+            status: response.status(),
+            json: { ...body, result: { ...result, value: { ...source.page, items: [row] } } },
+          })
+          projected.push({ stage, courseId, progress })
+        } else await route.fulfill({ response })
+      } finally {
+        await response.dispose()
+      }
+    })()
+    deliveries.push(delivery)
+    await delivery
+    return true
+  })
+  return {
+    searches,
+    native,
+    projected,
+    release: () => {
+      gate.resolve(undefined)
+    },
+    async close() {
+      closing = true
+      gate.resolve(undefined)
+      try {
+        const settled = await Promise.allSettled(deliveries)
+        if (settled.some(({ status }) => status === 'rejected'))
+          throw new RouteEvidenceError('The selected library track read did not complete')
+      } finally {
+        await remove()
+      }
+    },
+  }
 }
