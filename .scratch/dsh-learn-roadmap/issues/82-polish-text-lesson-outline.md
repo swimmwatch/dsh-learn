@@ -292,3 +292,16 @@ frames cover the other reading states; the five component PNGs are retained. Thi
   Original split receipt: `.local/task-runs/dsh-learn-roadmap-82/g1-aggregate-9cc76d3/`. Replaced the
   two links with stable section links in this record; the focused roadmap rule passed (exit 0;
   `.local/task-runs/dsh-learn-roadmap-82/g1-roadmap-link-fix/`). No product, test or check configuration change.
+
+- 2026-12-29 — [Group 1 resolved](../../dsh-learn-roadmap-82/map.md#groups-and-blocking-edges), **2/4**.
+  Both review axes closed their critical/major scope. Corrected locked `pnpm run check` on
+  `e99d098aa262fe8f69ee304b638a579f7d960f64` exited 0: 2,586 Node/client passes, three skips and
+  141 offline stand passes (`.local/task-runs/dsh-learn-roadmap-82/g1-aggregate-e99d098/`). The installed
+  Russian Base Light check captured 16/16 exact text cells and passed native local image refusal/Retry
+  with the unknown-size fallback. No native advance-size, combined source/prose, or full-theme pass
+  claimed. `stand stop` exited 1 (home ownership unverified), launcher stopped, listener absent,
+  state preserved; `43182` stays reserved. Twelve current outline structures/rasters still gate final
+  design acceptance. No PR or lasting-stand update. Ordinary Sol `high` confirmed; three implementer
+  calls `openai-codex/gpt-6.2-sol` `high`, two reviewers on the same provider/model `xhigh` with targeted
+  rechecks, and one simple browser executor `openai-codex/gpt-6-luna` `low` reused for scoped reruns.
+  Next: 03 only when Dot directs group 2.

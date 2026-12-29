@@ -3,16 +3,17 @@
 **Plan:** Dot accepted [the complete specification](spec.md) at `74222eb0bbc3144cf1a30fa10fa791d3ff8f3763`
 with automatic specification approval: 30 PRD scenarios and nine screen groups/sheets mapped. Dot
 accepted the existing mounted and disposable browser seams. [DSL-82 / #140](../dsh-learn-roadmap/issues/82-polish-text-lesson-outline.md)
-stays `claimed`, **0/4** tickets resolved. Planning base: `779709de9d49b71c31171606154ed9b720e22c66`.
-Fetch fresh `main` before code; preserve accepted changes. This step publishes the plan only.
+stays `claimed`, **2/4** tickets resolved. Planning base: `779709de9d49b71c31171606154ed9b720e22c66`.
+Group 1 integrated fresh `main` `42d3c50653cdda8dabb4706650019987d09f81bd`. Fetch fresh `main`
+before the next implementation group; do not start group 2 without Dot.
 Complex model: `openai-codex/gpt-6.2-sol`, `xhigh` confirmed; no children used for ticket planning.
 
 ## Groups and blocking edges
 
 | Group | Ticket | Direct blockers | Complete learner outcome | Planned changed files / lines |
 | --- | --- | --- | --- | --- |
-| 1 — parallel | [01 — Restore the lesson strip and current marker](issues/01-restore-lesson-strip.md) | None | A distinct strip, usable current/peer markers, narrow rows and the existing return. | Up to 4 / about 200–260 |
-| 1 — parallel | [02 — Keep reading stable while an image loads or fails](issues/02-stabilize-lesson-image.md) | None | A bounded, independently recoverable figure without losing neighboring material. | Up to 3 / about 220–290 |
+| 1 — parallel | [01 — Restore the lesson strip and current marker](issues/01-restore-lesson-strip.md) | None | **Resolved** — distinct strip, usable current/peer markers, narrow rows and the existing return. | Up to 4 / about 200–260 |
+| 1 — parallel | [02 — Keep reading stable while an image loads or fails](issues/02-stabilize-lesson-image.md) | None | **Resolved** — bounded, independently recoverable figure without losing neighboring material. | Up to 3 / about 220–290 |
 | 2 | [03 — Restore the centered reading column](issues/03-center-reading-column.md) | 01 resolved | Centered headings, readable prose and code with local overflow, untouched sources and Next. | Up to 4 / about 180–250 |
 | 3 | [04 — Restore ready outline hierarchy and response](issues/04-restore-ready-outline.md) | 02 and 03 resolved | A distinct outline surface, recognizable selection, solid tracks, working disclosure and preserved local read/retry. | Up to 4 / about 220–295 |
 
@@ -38,6 +39,14 @@ Complex model: `openai-codex/gpt-6.2-sol`, `xhigh` confirmed; no children used f
   No stand start or reservation in ticketing. Coordinate and record the free port
   [before the first authorized start](../../docs/agents/task-runs.md#disposable-stand). The lasting
   stand stays deferred to the next acceptance.
+
+**Group 1 complete.** The two review axes rechecked the corrections with no open critical/major
+finding. The installed Russian Base Light run captured all 16 text states and passed the scoped image
+witness; see the linked tickets for evidence and limits. The locked aggregate passed on `e99d098`
+after a documentation-link-only correction, with the first failure preserved. Disposable `43182`
+remains reserved: the launcher stopped and the listener disappeared, but the managed stop exited 1
+because home ownership could not be verified. Preserve that state; do not reset it or reuse it against
+the guard. The next group is ticket 03 only after Dot's instruction.
 
 ## Boards and evidence paths
 

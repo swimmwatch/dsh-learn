@@ -5,7 +5,7 @@ one distinct strip with the familiar return action, without changing where those
 
 **Blocked by:** None (can start immediately after plan approval).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 ## Inputs
 
@@ -164,3 +164,10 @@ all selected widths and themes. No product or aggregate result is claimed, and t
   Exact command and selection are in `browser-after-workspace/receipt.txt`; PNG/JSON pairs are
   under `.local/stand/evidence/playwright-DfGi0h/`. Full theme/press/contrast and final design
   acceptance are not implied by Base Light captures. The 12-board debt remains unchanged.
+
+- 2026-12-29 — Resolved with group 1 on reviewed and checked candidate
+  `e99d098aa262fe8f69ee304b638a579f7d960f64` against `42d3c50653cdda8dabb4706650019987d09f81bd`.
+  The required locked `pnpm run check` rerun after the Task-record link fix exited 0:
+  2,586 passed / three skipped in Node/client and 141 offline stand tests passed. Split receipt:
+  `.local/task-runs/dsh-learn-roadmap-82/g1-aggregate-e99d098/`. Installed code matches this candidate;
+  remaining whole-Task theme/current-board evidence is for product and final design acceptance.

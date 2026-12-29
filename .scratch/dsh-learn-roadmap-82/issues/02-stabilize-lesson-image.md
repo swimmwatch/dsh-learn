@@ -5,7 +5,7 @@ when a protected lesson image is delayed or fails. Keep any layout effect local 
 
 **Blocked by:** None (can start immediately after plan approval).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 ## Inputs
 
@@ -158,3 +158,10 @@ as gaps, not passes. No stand, browser or aggregate check was executed in this c
   figure, but not following authored prose or an image source; combined source/prose, omission and
   pre-load known-size are not claimed as live evidence. Source retention and omission are scoped
   mounted witnesses. This is Group 1 implementation evidence, not final theme/design acceptance.
+
+- 2026-12-29 — Resolved with group 1 on reviewed and checked candidate
+  `e99d098aa262fe8f69ee304b638a579f7d960f64` against `42d3c50653cdda8dabb4706650019987d09f81bd`.
+  The required locked `pnpm run check` rerun after the Task-record link fix exited 0:
+  2,586 passed / three skipped in Node/client and 141 offline stand tests passed. Split receipt:
+  `.local/task-runs/dsh-learn-roadmap-82/g1-aggregate-e99d098/`. The scoped runtime image witness passed
+  without claiming advance dimensions, a combined live source/prose case, or final design acceptance.
