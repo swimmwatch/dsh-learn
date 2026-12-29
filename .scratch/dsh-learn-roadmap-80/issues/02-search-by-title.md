@@ -4,7 +4,7 @@
 
 **Blocked by:** [01 — Move only the pager on eight boards](01-approve-eight-pager-boards.md) resolved **and** the owner has explicitly approved all eight actual post-edit exports. No product or test code before both.
 
-**Status:** claimed
+**Status:** resolved
 
 ## Inputs
 
@@ -32,10 +32,18 @@ Planned focused command: `pnpm exec vitest run --project client tests/client/lib
 
 ## Acceptance criteria
 
-- [ ] Typing sends the latest title query after a short pause; Enter and «Искать» submit at once and cancel an equivalent pending timer. Do not reuse the skeleton delay as a search policy or issue a dormant intent into a different view. The field retains focus; My Learning has no search.
-- [ ] A new query starts at offset zero. Same-view pending search/refresh preserves the confirmed rows, and neither an older reply nor a stale refresh wins. A different view never shows old rows under its heading. Existing query carry-over and clearing behavior stay intact.
-- [ ] Opening «О курсе» from a retained row cancels the superseded intent; Back restores the confirmed view, query, returned offset and existing focus fallback, not the unfinished request. No chat switching or new About route.
-- [ ] Mounted witnesses exercise the actual owner through `apply(ctx)` and use independently expected requests/results; record exact current board references and later live Enter/focus/Back evidence separately, with gaps explicit.
+- [x] Typing sends the latest title query after a short pause; form submit and «Искать» submit at once and cancel the pending timer. Mounted witnesses retain the field and focus, do not issue a dormant intent into a different view, and show no search in My Learning. The physical Enter key is part of later live evidence.
+- [x] A new query starts at offset zero. Same-view pending search/refresh preserves the confirmed rows, and neither an older reply nor a stale refresh wins. A different view never shows old rows under its heading. Existing query carry-over and clearing behavior stay intact.
+- [x] Opening «О курсе» from a retained row cancels the superseded intent; Back restores the confirmed view, query, returned offset and existing focus fallback, not the unfinished request. No chat switching or new About route.
+- [x] Mounted witnesses exercise the actual owner through `apply(ctx)` and use independently expected requests/results. Exact current board references and the outstanding live checks are recorded separately below.
+
+## Answer
+
+The three course views submit a new title query after 250 ms of inactivity or immediately on native form submission, starting changed queries at offset zero. The window discards obsolete reads as soon as the draft differs, keeps confirmed rows while waiting, and uses the confirmed view/query/returned offset when navigating back from About. Explicit Retry discards the queued draft and immediately reissues the exact failed request; it never substitutes a new filter or page. The product commits are `e9f40344`, `9d5983b0` and `93cacb64`.
+
+Both reviewers cleared the corrections. The one full local `pnpm run check` (with the shared lock) passed on `07a55bba85502ee01004902e53d46c5cb34ca48d`, integration base `e005069bf82f4c12e8fabde5dedb0e49057b8aea` (PR #174). There were 2,593 passing and 3 skipped Node/client tests, plus 146 passing offline stand tests. The retained check receipt is `.local/task-runs/dsh-learn-roadmap-80/g2-02/aggregate-07a55bba/`; the newer `origin/main` observed at invocation (`f7806074`) was not integrated. This closure changes only tracker text on top of the checked candidate.
+
+The eight approved originals and the 58 recovered originals are indexed in the [map](../map.md#current-evidence-gate-and-paths). The original-only scan covered the 56 list/loading/error images at 300, 480, 640 and 1440 px, and C-05/C-06; its private receipt is `design/02/rev2351/visual-inventory.md` in the Task evidence directory. `LIST-ALL-2` at 300 is geometry-only. The running-panel pairs, physical Enter, focus/Back, geometry and themes were not verified in this group; keep them in the [later real panel review](../map.md#integration-and-verification), not as a visual pass attributed to jsdom or offline stand tests.
 
 ## Comments
 
