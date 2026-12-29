@@ -111,3 +111,14 @@ pnpm exec vitest run --project node --coverage \
 `g3-coverage-followup-final`: 24 passed, 16 out of scope, exit 0. All measured floors pass at 100%: 162/162 branches (service 26/26, snapshot 100/100, tool 36/36), 262/262 statements, 54/54 functions and 214/214 lines. The preliminary `g3-coverage-baseline` search-only coverage passed 17 tests but missed the branch floor (138/164 branches, exit 1); the separate PDF witness passed. The exploratory `g3-coverage-combined-first` selector also matched four ancillary material-chat cases and is superseded, not final evidence (148/164 branches, exit 1). The first follow-up lint caught a missing JSDoc on a fixture helper and was rerun after it was added. No aggregate, stand, product or vendor check was used for this follow-up.
 
 `pnpm exec tsc -p tsconfig.json` (`g3-coverage-followup-final-types`), `pnpm exec eslint --max-warnings 0` and `pnpm exec prettier --check` over the two TypeScript paths in the follow-up commit (`g3-coverage-followup-final-lint`, `g3-coverage-followup-final-format`) all exit 0. `git diff --check` passed.
+
+- 2026-12-29 — Standards and Spec reviewed G3 from `2daf9866` to `7cd33b92`, excluding the unrelated
+  main documentation. The same reviewers checked the corrections on `25a5e39c` and only the follow-up
+  changes on `2c9c1518`. Standards closed the transport and invalid-result majors, and the count,
+  deletion-test and shared-vocabulary minors. Spec closed the races/response-bound majors and the
+  count minor. Both confirmed the focused independent witnesses (24 tests, 162/162 measured branches).
+  No open findings. The checked base was refreshed to `ef766324` without overlapping Task paths.
+- 2026-12-29 — Decision, open to the owner: if all search metadata cannot fit the unchanged native
+  bound, show whole gap/source entries that fit, report exact omission counts, and point to existing
+  material reads for full detail. This avoids an erroneous empty-search failure, silent omission,
+  and a new cursor without changing stored data or access. Normal-size answers keep all details.
