@@ -112,3 +112,12 @@ install (`deps`, exit 0), with `PATH=/home/harness/.local/bin:/opt/dsh-worker/cu
 
 No stand, vendor, actual observation producer or aggregate ran. The coordinator integrates the
 correction, sends the same reviewers the focused evidence, and owns the corrected aggregate.
+
+- 2026-12-29 — Standards and Spec reviewed `8d838f34..85440e38`; the same reviewers rechecked
+  only `85440e38..a7aade14`. Standards closed the mixed ownership, deciding ACK and base-counter
+  majors and the test-only lookup minor. Spec closed the stale-preview, mixed ownership,
+  base-counter and refreshed-readiness findings. No open findings. The matching focused receipts
+  report 182 passes, 199/199 measured knowledge-base branches and 270/270 inventory branches.
+  Activation passed before review; the correction did not change the Host entry, patch or
+  dependencies. No sibling Task branch was fetched or read; the provisional allocation remains
+  generation 11 over main `50196545` (generation 10).
