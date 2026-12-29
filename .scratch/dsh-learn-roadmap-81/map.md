@@ -22,7 +22,7 @@ G1 ran 01 and 02 in parallel in disjoint production and test files; G2 then buil
 
 - 2026-12-29 UTC — Review head `ac65f39e7208abcf42b49541d3224ce22e833cec` from `1356075957875bb7096dc95147b4a8021b25d6a6`, with scoped follow-ups `57e0c7834d87c0bbc6058e8fcca085a1212fee2b` and `93cb8e5a98ae61845c016ce37f3e71daf7aba99a`. Both original reviewers closed their G2 findings in the [ticket's targeted rechecks](issues/03-about-and-program-course-rails.md#comments). Ordinary `openai-codex/gpt-6.2-sol` `high` confirmed; two fresh implementers requested Sol `high`, two reviewers requested Sol `xhigh`, all `openai-codex`. The correction implementer and original reviewers were reused only for the open targeted follow-up. No stand or re-export.
 - The coordinator's [locked aggregate](../../docs/agents/task-runs.md#full-local-check) exited **0** on `dadac46d2d46edfbea9788aca2a485300235fa4c`, official base `42d3c50653cdda8dabb4706650019987d09f81bd`. Type coverage, lint, format and build passed; **2,585 Node/client passed, 3 skipped; 141 offline stand regressions passed**. Inputs, command, separate outputs and exit: `.local/task-runs/dsh-learn-roadmap-81/g2/aggregate-dadac46d/`. This is the one corrected G2 aggregate, not a live check or final hosted CI result. The two owned G2 worktrees were cleaned up after receipt preservation.
-- **Product-check prerequisite for Dot:** the proposed owned port is 43180, while the existing batch requires both [the owned listener check](../../tests/e2e/stand.spec.ts#L302-L320) and [the product-2 sign-in origin](../../tests/e2e/stand.spec.ts#L120-L129) at 43182. Ordinary appearance mode does not produce the addressed batch. Agree the safe, isolated batch route and coordinate a free unreserved port before any authorized start; do not reuse prior homes, bypass ownership, or claim a batch pass from another mode. Both exact PNG debts below remain open. No port reserved and no PR opened.
+- **Product-check prerequisite for Dot:** the original Russian design batch used 43182 for both the owned listener and private sign-in. Ordinary appearance mode does not produce the addressed batch. See [the approved scoped 43180 route](#owned-product-check-on-43180); do not reuse prior homes, bypass ownership, or claim a batch pass from another mode. Both exact PNG debts below remain open.
 
 ## Final whole-Task code review
 
@@ -42,6 +42,28 @@ Board IDs and state names are in the tickets and [accepted preparation](../dsh-l
 | `02 Errors / Error / syllabus / load / 1440 / Full content` | `56dfeee2-bda7-806c-8008-f105dc775049` | `<board ID>.rev2295.png` plus matching live identity, structure and copy; not a fresh PNG. |
 
 Obtain each exact fresh PNG read-only before its final comparison. Only then add its verified digest to the scoped capture inventory if needed. No historical raster, guessed digest, geometry readback, unrelated board, or candidate screenshot settles the original-PNG debt. Neither debt blocks code planning; both block final design acceptance until their verified live PNGs and matching candidate comparisons are recorded. No re-export in this step.
+
+## Owned product check on 43180
+
+For Dot only, from the integrated Task worktree after recording the 43180 reservation in the Task file, confirming the port is free at first start and establishing a fresh isolated Linux `.local/stand/` with no foreign state. Do not copy or reset older homes. Provision the existing `web` profile and Russian sample without a model:
+
+```bash
+export PATH=/home/harness/.local/bin:/opt/dsh-worker/current/app/node_modules/.bin:$PATH
+pnpm run stand start --port 43180 --with-sample-course=russian-reading
+```
+
+After readiness and candidate artifact verification, set `DSL81_DESIGN_IDS` to a nonempty comma-separated list of only the exact DSL-81 board IDs for this run, from the [Task inventory](../dsh-learn-roadmap/issues/81-polish-about-program.md#preparation). Use only registered IDs with verified originals; do not pass either outstanding error ID until its fresh original is verified and registered in the [capture inventory](../../tests/e2e/russian-design-cells.ts). Then run the existing addressed batch:
+
+```bash
+DSH_LEARN_STEP6_CONTINUE_READING=russian-design-batch \
+  DSH_LEARN_RUSSIAN_DESIGN_PORT=43180 \
+  DSH_LEARN_STEP6_CHANGE_SAMPLE=0 \
+  DSH_LEARN_DESIGN_FULL_IDS="${DSL81_DESIGN_IDS:?Set the exact registered DSL-81 board IDs}" \
+  DSH_LEARN_DESIGN_CAPTURED_IDS= \
+  pnpm run stand:browser /home/harness/.cloakbrowser/chromium-146.0.7680.177.5/chrome
+```
+
+An unset override keeps 43182; explicit values other than `43180` are refused in this batch. The 43180 route requires the matching private state, sample launch, exact `web` launcher arguments and a single identified `127.0.0.1:43180` listener with the owned parent and canonical workspace. Only after that proof and private sign-in may the browser register the canonical workspace on a fresh stand. The launch URL stays private; matched reads have an exact clean loopback endpoint. Keep native reads, synthetic presentation and captured/blocked results separate. No capture, stand operation or port reservation was performed by the test-only change.
 
 ## Verification and handoff
 

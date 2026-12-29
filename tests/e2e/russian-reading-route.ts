@@ -1,12 +1,14 @@
 import { expect, type Page, type Request, type Route } from '@playwright/test'
 
-import { browserErrorDetail } from '../../scripts/stand/browser-safety.ts'
+import {
+  browserErrorDetail,
+  RUSSIAN_DESIGN_BATCH,
+  russianReadingPort,
+} from '../../scripts/stand/browser-safety.ts'
 import { RUSSIAN_READING_SAMPLE, SOURCE_REREAD_SAMPLE } from '../../scripts/stand/layout.ts'
 import { russianReadingVisualByCourseId } from '../fixtures/sample-course/russian-reading-visual.ts'
 
-const origin = 'http://127.0.0.1:43182'
 export const RUSSIAN_COMPLETED_BADGE = 'russian-completed-badge'
-export const RUSSIAN_DESIGN_BATCH = 'russian-design-batch'
 type DesignRead = 'listCourses' | 'getCourse' | 'getProgram' | 'getStep'
 const refusal = {
   ok: false,
@@ -46,7 +48,11 @@ export { exact as exactRussianReadAddress }
  * @param operation - An allowlisted Learn unary.
  * @returns The request address and private response correlation field, when valid.
  */
-export function unaryAddress(request: Request, operation: DesignRead | 'getSource') {
+export function unaryAddress(
+  request: Pick<Request, 'method' | 'url' | 'redirectedFrom' | 'postDataJSON'>,
+  operation: DesignRead | 'getSource',
+) {
+  const origin = `http://127.0.0.1:${String(russianReadingPort(process.env))}`
   if (request.method() !== 'POST' || request.url() !== `${origin}/api/dsh-learn/${operation}`)
     return undefined
   if (request.redirectedFrom() !== null) return undefined
@@ -96,8 +102,10 @@ async function routeRead(
   operation: DesignRead,
   handle: (route: Route, rpcId: string, input: unknown) => Promise<boolean>,
 ) {
+  const origin = `http://127.0.0.1:${String(russianReadingPort(process.env))}`
   function ownsPage() {
     const url = new URL(page.url())
+    if (url.username || url.password) return false
     return url.origin === origin && !url.search && !url.hash
   }
   const phase = process.env.DSH_LEARN_STEP6_CONTINUE_READING

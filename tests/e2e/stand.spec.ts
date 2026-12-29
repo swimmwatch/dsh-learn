@@ -18,8 +18,14 @@ import {
   prepareDsl83Observation,
   redactBrowserDetail,
   redactStandEvidence,
+  RUSSIAN_DESIGN_BATCH,
+  RUSSIAN_DESIGN_OVERRIDE_PORT,
+  RUSSIAN_READING_PORT,
+  russianDesignListenerPid,
+  russianReadingPort,
 } from '../../scripts/stand/browser-safety.ts'
 import { RUSSIAN_READING_SAMPLE, SOURCE_REREAD_SAMPLE } from '../../scripts/stand/layout.ts'
+import { sampleCourseArguments, standWebArguments } from '../../scripts/stand/sample-course.ts'
 import { ownsSampleProcess, readSampleState } from '../../scripts/stand/sample-course-command.ts'
 import { selectFixtureOrigin } from '../fixtures/rpc/packages/rpc-fixture/src/client/stand-origin.ts'
 import {
@@ -52,7 +58,6 @@ import {
   projectRussianLibrary,
   responseField,
   RUSSIAN_COMPLETED_BADGE,
-  RUSSIAN_DESIGN_BATCH,
   unaryAddress,
 } from './russian-reading-route.ts'
 import { proveNativeSourceReread } from './russian-source-reread.ts'
@@ -106,6 +111,7 @@ declare global {
 }
 
 const DSL83_OBSERVATION = 'dsl83-tab-boundary'
+type SignInTarget = boolean | 'product-2' | typeof DSL83_OBSERVATION | typeof RUSSIAN_DESIGN_BATCH
 
 function readStandLaunchUrl(observeDsl83: boolean): URL {
   const path = join(stand, 'run', 'launch-url')
@@ -117,14 +123,16 @@ function readStandLaunchUrl(observeDsl83: boolean): URL {
   return new URL(raw)
 }
 
-function standLaunchUrl(taskPort: boolean | 'product-2' | typeof DSL83_OBSERVATION): URL {
+function standLaunchUrl(taskPort: SignInTarget): URL {
   const url = readStandLaunchUrl(taskPort === DSL83_OBSERVATION)
   const allowed =
-    taskPort === 'product-2'
-      ? url.origin === 'http://127.0.0.1:43182'
-      : taskPort === true
-        ? url.origin === fixtureOrigin
-        : /^http:\/\/127\.0\.0\.1:\d+$/.test(url.origin)
+    taskPort === RUSSIAN_DESIGN_BATCH
+      ? url.origin === `http://127.0.0.1:${String(russianReadingPort(process.env))}`
+      : taskPort === 'product-2'
+        ? url.origin === 'http://127.0.0.1:43182'
+        : taskPort === true
+          ? url.origin === fixtureOrigin
+          : /^http:\/\/127\.0\.0\.1:\d+$/.test(url.origin)
   if (!allowed || ['43181', '3080'].includes(url.port) || url.username || url.password)
     throw new Error('Launch file origin is not allowed')
   return url
@@ -137,11 +145,7 @@ function standLaunchUrl(taskPort: boolean | 'product-2' | typeof DSL83_OBSERVATI
  * @param taskPort - Select the stand's saved launch record.
  * @param requiredPort - Additional continuation-port constraint, when supplied.
  */
-async function signIn(
-  page: Page,
-  taskPort: boolean | 'product-2' | typeof DSL83_OBSERVATION,
-  requiredPort?: string,
-): Promise<void> {
+async function signIn(page: Page, taskPort: SignInTarget, requiredPort?: string): Promise<void> {
   const diagnostics = observations.get(page)
   const observeDsl83 = taskPort === DSL83_OBSERVATION
   let stage = 'prove DSL-83 listener'
@@ -298,26 +302,55 @@ async function openLibrary(page: Page) {
   if (!(await panel.isVisible())) await entry.click()
 }
 
-// Failure changes this test's stand binding or the stand launcher, not the Host.
-function assertProduct2Stand() {
+/**
+ * Prove the sample runner and its listener child before allowing private sign-in.
+ * @param port - Fixed product port unless explicitly selected by the Russian design batch.
+ */
+function assertProduct2Stand(port: ReturnType<typeof russianReadingPort> = RUSSIAN_READING_PORT) {
   const run = join(stand, 'run')
-  const state = readSampleState(run, join(run, 'state.json'))
+  const designOverride = port === RUSSIAN_DESIGN_OVERRIDE_PORT
+  const state = readSampleState(run, join(run, 'state.json'), designOverride ? port : undefined)
   if (!state?.sampleRun) throw new Error('The disposable sample runner is not recorded')
   const runner = resolve('scripts/stand/serve.ts')
-  if (!ownsSampleProcess({ pid: state.pid, runner, root: stand, sampleRun: state.sampleRun }))
+  const ownership = { pid: state.pid, runner, root: stand, sampleRun: state.sampleRun }
+  const target = designOverride
+    ? { ...ownership, webArguments: designStandArguments(port) }
+    : ownership
+  if (!ownsSampleProcess(target))
     throw new Error('The sample runner is not the owned disposable process')
-  const listener = execFileSync('ss', ['-ltnp', 'sport = :43182'], { encoding: 'utf8' })
-  const pids = [...listener.matchAll(/pid=(\d+)/g)].map((match) => Number(match[1]))
-  if (pids.length !== 1)
-    throw new Error('Expected exactly one identified listener on the task port')
-  const pid = pids[0]
+  assertProductListenerChild(productListenerPid(port), state.pid, designOverride)
+}
+
+function assertProductListenerChild(pid: number, runner: number, designOverride: boolean) {
   const status = readFileSync(`/proc/${String(pid)}/status`, 'utf8')
   const parent = Number(/^PPid:\s*(\d+)$/m.exec(status)?.[1])
   const workspace = join(stand, 'workspace')
   const listenerWorkspace = realpathSync(`/proc/${String(pid)}/cwd`)
   const expectedWorkspace = realpathSync(workspace)
-  if (parent !== state.pid || listenerWorkspace !== expectedWorkspace)
+  if (designOverride && expectedWorkspace !== workspace)
+    throw new Error('The design workspace is not canonical')
+  if (parent !== runner || listenerWorkspace !== expectedWorkspace)
     throw new Error('The listener is not the owned runner child in the disposable workspace')
+}
+
+function designStandArguments(port: typeof RUSSIAN_DESIGN_OVERRIDE_PORT) {
+  const option = `--with-sample-course=${RUSSIAN_READING_SAMPLE}`
+  const sample = sampleCourseArguments(resolve('.'), 'start', [option], true)
+  if (sample?.variant !== RUSSIAN_READING_SAMPLE) throw new Error('Expected the Russian sample')
+  return standWebArguments(port, sample)
+}
+
+function productListenerPid(port: ReturnType<typeof russianReadingPort>) {
+  const override = port === RUSSIAN_DESIGN_OVERRIDE_PORT
+  const listener = execFileSync('ss', [override ? '-Hltnp' : '-ltnp', `sport = :${String(port)}`], {
+    encoding: 'utf8',
+  })
+  if (override) return russianDesignListenerPid(listener)
+  const pids = [...listener.matchAll(/pid=(\d+)/g)].map((match) => Number(match[1]))
+  const [pid] = pids
+  if (pids.length !== 1 || pid === undefined)
+    throw new Error('Expected exactly one identified listener on the task port')
+  return pid
 }
 
 test('product-2 discovery through the native chat', async ({ page }) => {
@@ -2433,12 +2466,18 @@ if (process.env.DSH_LEARN_STEP6_CONTINUE_READING === RUSSIAN_DESIGN_BATCH) {
         let unfinished = 'The phase did not obtain the exact fixture state'
         try {
           expect(process.env.DSH_LEARN_STEP6_CHANGE_SAMPLE).not.toBe('1')
-          assertProduct2Stand()
-          await signIn(page, 'product-2')
+          const port = russianReadingPort(process.env)
+          assertProduct2Stand(port)
+          await signIn(page, RUSSIAN_DESIGN_BATCH)
           await clickIfVisible(page, /^(Continue|Продолжить)$/u)
           await clickIfVisible(page, /^(Close|Закрыть)$/u)
-          const current = await workspacePicker(page).textContent()
-          if (current?.trim() !== 'workspace') await selectWorkspace(page, 'workspace')
+          if (port === RUSSIAN_DESIGN_OVERRIDE_PORT) {
+            await addWorkspace(page, join(stand, 'workspace'), 'workspace', { reuse: true })
+            await clickIfVisible(page, /^(Close|Закрыть)$/u)
+          } else {
+            const current = await workspacePicker(page).textContent()
+            if (current?.trim() !== 'workspace') await selectWorkspace(page, 'workspace')
+          }
           await openLibrary(page)
           await page.setViewportSize({ width: 2300, height: 900 })
           await setRussianAppearanceScheme(page, 'light')

@@ -126,9 +126,14 @@ export function assertPrivateSampleRun(directory: string): void {
 /**
  * @param directory The expected run directory, checked before reading state.
  * @param path The existing stand state file within that directory.
+ * @param expectedPort Optional exact port required by a bound browser check.
  * @returns The recorded runner and optional sample activation.
  */
-export function readSampleState(directory: string, path: string): ReturnType<StandCommand['find']> {
+export function readSampleState(
+  directory: string,
+  path: string,
+  expectedPort?: number,
+): ReturnType<StandCommand['find']> {
   if (!existsSync(path)) return
   assertPrivateSampleRun(directory)
   const info = lstatSync(path)
@@ -145,16 +150,24 @@ export function readSampleState(directory: string, path: string): ReturnType<Sta
   } catch {
     throw new StandOperatorError('The disposable stand state is not readable.')
   }
-  return parseSampleState(state)
+  return parseSampleState(state, expectedPort)
 }
 
-function parseSampleState(state: unknown): ReturnType<StandCommand['find']> {
+function parseSampleState(state: unknown, expectedPort?: number): ReturnType<StandCommand['find']> {
   if (!state || typeof state !== 'object' || !('pid' in state) || typeof state.pid !== 'number')
     return
+  if (expectedPort !== undefined) assertSampleStateBinding(state, state.pid, expectedPort)
   return {
     pid: state.pid,
     ...('sampleRun' in state && isSampleRun(state.sampleRun) ? { sampleRun: state.sampleRun } : {}),
   }
+}
+
+function assertSampleStateBinding(state: object, pid: number, expectedPort: number): void {
+  if (!('port' in state) || state.port !== expectedPort)
+    throw new StandOperatorError('The disposable sample state is not on the selected port.')
+  if (!Number.isSafeInteger(pid) || pid <= 1)
+    throw new StandOperatorError('The disposable sample state does not identify a runner.')
 }
 
 interface SampleProcessOwnership {
@@ -162,6 +175,7 @@ interface SampleProcessOwnership {
   runner: string
   root: string
   sampleRun: string
+  webArguments?: readonly string[]
 }
 
 /**
@@ -173,11 +187,16 @@ export function ownsSampleProcess(
   ownership: SampleProcessOwnership,
   commandLine = ownedCommandLine,
 ): boolean {
-  const { pid, runner, root, sampleRun } = ownership
+  const { pid, runner, root, sampleRun, webArguments } = ownership
   const args = commandLine(pid)?.split('\0')
   if (args === undefined) return false
   const expected = [runner, root, ...sampleRunArguments(sampleRun), '--']
-  return expected.every((value, index) => args[index + 1] === value)
+  if (!expected.every((value, index) => args[index + 1] === value)) return false
+  if (webArguments === undefined) return true
+  // The trusted launcher forwards this exact tail to its child; no later flag may override it.
+  const command = args[expected.length + 1]
+  const actual = args.slice(expected.length + 2)
+  return Boolean(command) && actual.join('\0') === [...webArguments, ''].join('\0')
 }
 
 function ownedCommandLine(pid: number): string | undefined {
