@@ -76,6 +76,131 @@ const refused = { message: 'stand process ownership could not be verified; refus
 const stop = (record: unknown, effects: StopEffects) =>
   stopRecordedStand(() => record, scope, effects)
 
+const namespaceState = { ...state, namespaceBirth: '544981' }
+const namespaceLauncher = { ...launcher, namespaceInit: true }
+const namespaceRecord = { phase: 'launching', run: state.stopRun, port: 43210 } as const
+
+test('a proved namespace retires the exact init without reading unrelated environments', async () => {
+  let initAlive = true
+  const { receipts, effects } = standFixture({
+    inspect: () => namespaceLauncher,
+    sessionMembers: () => assert.fail('the process group is not the workload boundary'),
+    homeProcesses: () => assert.fail('an unrelated denied environment is outside the workload'),
+    requestStop(run) {
+      receipts.push(`request-stop:${run}`)
+      initAlive = false
+      return Promise.resolve(true)
+    },
+  })
+  await stop(namespaceState, {
+    ...effects,
+    namespace: {
+      record: namespaceRecord,
+      process: () => (initAlive ? namespaceLauncher : undefined),
+      retire: () => receipts.push('retire-namespace'),
+    },
+  })
+  assert.deepEqual(receipts, [
+    'request-stop:d4961b6f-11fd-4f58-bf55-088f7bb8e03b',
+    'port:43210',
+    'verify-cleanup',
+    'delete-sample:f4961b6f-11fd-4f58-bf55-088f7bb8e03b',
+    'delete-launch-url',
+    'retire-namespace',
+    'delete-state',
+    'report-success',
+  ])
+})
+
+test.each([
+  { name: 'missing lifecycle record', proof: undefined },
+  { name: 'unconfirmed preparation', proof: { phase: 'preparing' } as const },
+  { name: 'superseded retirement record', proof: { phase: 'retired' } as const },
+  { name: 'another recorded port', proof: { ...namespaceRecord, port: 43211 } },
+  { name: 'another recorded nonce', proof: { ...namespaceRecord, run: state.sampleRun } },
+])(
+  'a namespace run with $name refuses rather than falling back to legacy stop',
+  async ({ proof }) => {
+    const { receipts, effects } = standFixture({ inspect: () => namespaceLauncher })
+    await assert.rejects(
+      stop(namespaceState, {
+        ...effects,
+        namespace: { record: proof, process: () => undefined, retire: () => assert.fail() },
+      }),
+      refused,
+    )
+    assert.deepEqual(receipts, [])
+  },
+)
+
+test.each([{ namespaceInit: false }, { birth: '544999' }, { pid: 51238 }])(
+  'namespace ownership cannot be inferred from launch arguments or the recorded group: %j',
+  async (mismatch) => {
+    const { receipts, effects } = standFixture({
+      inspect: () => ({ ...namespaceLauncher, ...mismatch }),
+    })
+    await assert.rejects(
+      stop(namespaceState, {
+        ...effects,
+        namespace: {
+          record: namespaceRecord,
+          process: () => undefined,
+          retire: () => assert.fail(),
+        },
+      }),
+      refused,
+    )
+    assert.deepEqual(receipts, [])
+  },
+)
+
+test('an unpublished namespace launch refuses even with no state or launch URL', async () => {
+  const { receipts, effects } = standFixture({ inspect: () => assert.fail() })
+  await assert.rejects(
+    stop(undefined, {
+      ...effects,
+      namespace: { record: namespaceRecord, process: () => undefined, retire: () => assert.fail() },
+    }),
+    refused,
+  )
+  assert.deepEqual(receipts, [])
+})
+
+test('an acknowledged stop with a live namespace init retains the run and the port fence', async () => {
+  const { receipts, effects } = standFixture({ inspect: () => namespaceLauncher })
+  await assert.rejects(
+    stop(namespaceState, {
+      ...effects,
+      namespace: {
+        record: namespaceRecord,
+        process: () => namespaceLauncher,
+        retire: () => assert.fail(),
+      },
+    }),
+    refused,
+  )
+  assert.deepEqual(receipts, ['request-stop:d4961b6f-11fd-4f58-bf55-088f7bb8e03b'])
+})
+
+test('an init that disappears without a stop acknowledgement does not authorize retirement', async () => {
+  const { receipts, effects } = standFixture({
+    inspect: () => namespaceLauncher,
+    requestStop: () => Promise.resolve(false),
+  })
+  await assert.rejects(
+    stop(namespaceState, {
+      ...effects,
+      namespace: {
+        record: namespaceRecord,
+        process: () => assert.fail(),
+        retire: () => assert.fail(),
+      },
+    }),
+    refused,
+  )
+  assert.deepEqual(receipts, [])
+})
+
 test('a live unproved disposable process gets no stop effects', async () => {
   const { receipts, effects } = standFixture({ inspect: () => undefined })
   await assert.rejects(stop(state, effects), refused)

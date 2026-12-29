@@ -14,12 +14,15 @@ import {
   closeSync,
   cpSync,
   existsSync,
+  fstatSync,
+  fsyncSync,
   lstatSync,
   mkdirSync,
   openSync,
   readdirSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmdirSync,
   rmSync,
   writeFileSync,
@@ -31,6 +34,13 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 
 import { packageProblems, readArchive } from './package-check/archive.ts'
+import {
+  bubblewrap,
+  detachedNamespacePid,
+  isNamespaceInit,
+  namespaceArgs,
+  requireNamespace,
+} from './stand/disposable-namespace.ts'
 import {
   archiveFileName,
   assertIsolated,
@@ -93,10 +103,12 @@ const layout = standLayout(instance.root)
 const env = standEnv(layout, process.env)
 const statePath = join(layout.run, 'state.json')
 const launchUrlPath = join(layout.run, 'launch-url')
+const namespacePath = join(layout.run, 'pid-namespace.json')
 // The archive the running build was installed from; it survives stop for rollback and restart.
 const currentArchivePath = join(layout.run, 'current-archive')
 const dsh = process.env.DSH_LEARN_DSH ?? 'dsh'
 const isWindows = process.platform === 'win32'
+const isLinuxDisposable = !lasting && process.platform === 'linux'
 
 interface State {
   pid: number
@@ -104,6 +116,7 @@ interface State {
   log: string
   sampleRun?: string
   stopRun?: string
+  namespaceBirth?: string
 }
 
 interface Archive {
@@ -201,13 +214,17 @@ async function portFree(port: number): Promise<boolean> {
   })
 }
 
-function preflight(): void {
+function assertStandIsolation(): void {
   try {
     assertIsolated(layout, env, forbidden)
   } catch {
     throw new StandOperatorError('the stand layout does not meet isolation requirements')
   }
-  const version = run(dsh, ['--version'], {
+}
+
+function preflight(standCommand = run): void {
+  assertStandIsolation()
+  const version = standCommand(dsh, ['--version'], {
     cwd: layout.workspace,
     stand: true,
     operation: 'checking the DSH version',
@@ -277,9 +294,15 @@ export function assertComposedConfig(dump: string, roots: readonly string[]): vo
  * @param archive - The checked candidate whose packed bytes define a complete install.
  * @param gateway - Optional Gateway spec used only for the opted-in model setup.
  * @param sample - Fixture arguments that must match the eventual launch.
+ * @param standCommand - The command boundary selected by this stand's lifecycle.
  */
-function installArchive(archive: Archive, gateway?: string, sample?: SampleCourseArguments): void {
-  run(
+function installArchive(
+  archive: Archive,
+  gateway?: string,
+  sample?: SampleCourseArguments,
+  standCommand = run,
+): void {
+  standCommand(
     dsh,
     [
       'plugin',
@@ -301,8 +324,8 @@ function installArchive(archive: Archive, gateway?: string, sample?: SampleCours
   const stale = installedMismatches(archive.files, installed)
   if (stale.length > 0)
     throw new StandOperatorError('the profile did not install the complete archive')
-  if (gateway !== undefined) installGateway(gateway)
-  const dump = run(dsh, [...standProfileArguments(sample), '--dump-config'], {
+  if (gateway !== undefined) installGateway(gateway, standCommand)
+  const dump = standCommand(dsh, [...standProfileArguments(sample), '--dump-config'], {
     cwd: layout.workspace,
     stand: true,
     operation: 'reading the composed stand configuration',
@@ -385,38 +408,32 @@ function runningPid(): number | undefined {
  * @param port - The selected disposable port; the lasting unit uses its installed configuration.
  * @param sample - Optional fixture arguments forwarded to the disposable child.
  * @param sampleRun - Identity shared with the fixture change endpoint for this launch.
+ * @returns Completion of launcher publication, whether it is detached or unit-owned.
  */
-function startProcess(port: number, sample?: SampleCourseArguments, sampleRun?: string): void {
+async function startProcess(port: number, sample?: SampleCourseArguments, sampleRun?: string) {
   // serve.ts publishes the new log pointer; readiness must not pick up a previous start's log.
   rmSync(currentLogPath, { force: true })
   if (lasting) {
     systemctlOrThrow('starting the lasting stand', 'start', unitName)
     return
   }
-  // serve.ts rebuilds the child's environment, so this mark belongs only to the launcher.
-  const stopRun = process.platform === 'linux' ? randomUUID() : undefined
+  const args = [
+    servePath,
+    layout.root,
+    ...sampleRunArguments(sampleRun),
+    '--',
+    dsh,
+    ...standWebArguments(port, sample),
+  ]
   const variant = sample?.variant
-  const child = spawn(
-    process.execPath,
-    [
-      servePath,
-      layout.root,
-      ...sampleRunArguments(sampleRun),
-      '--',
-      dsh,
-      ...standWebArguments(port, sample),
-    ],
-    {
-      cwd: layout.workspace,
-      env: {
-        ...env,
-        ...(stopRun === undefined ? {} : { [STOP_RUN_ENV]: stopRun }),
-        ...(variant === undefined ? {} : { [SAMPLE_VARIANT_ENV]: variant }),
-      },
-      detached: true,
-      stdio: 'ignore',
-    },
-  )
+  const launchEnv = { ...env, ...(variant === undefined ? {} : { [SAMPLE_VARIANT_ENV]: variant }) }
+  if (process.platform === 'linux') return startNamespace({ port, sampleRun }, args, launchEnv)
+  const child = spawn(process.execPath, args, {
+    cwd: layout.workspace,
+    env: launchEnv,
+    detached: true,
+    stdio: 'ignore',
+  })
   child.unref()
   if (child.pid === undefined) {
     child.once('error', () => {
@@ -424,18 +441,67 @@ function startProcess(port: number, sample?: SampleCourseArguments, sampleRun?: 
     })
     throw new StandOperatorError('the stand did not start')
   }
+  writeFileSync(statePath, JSON.stringify({ pid: child.pid, port, log: '', sampleRun }), {
+    mode: 0o600,
+  })
+}
+
+/**
+ * Record intent before dispatch; only the positively identified host PID may be published.
+ * @param selection The exact port and optional sample activation for this start.
+ * @param selection.port Reserved loopback port of the child process.
+ * @param selection.sampleRun Optional sample activation nonce recorded with the launcher.
+ * @param args Launcher argv, before entering the PID namespace.
+ * @param launchEnv Allowlisted launcher environment.
+ */
+async function startNamespace(
+  selection: { port: number; sampleRun: string | undefined },
+  args: string[],
+  launchEnv: NodeJS.ProcessEnv,
+) {
+  const { port, sampleRun } = selection
+  const stopRun = randomUUID()
+  if (readNamespacePhase()?.phase !== 'retired') throw refusal()
+  writeNamespacePhase({ phase: 'launching', run: stopRun, port })
   try {
-    writeFileSync(
-      statePath,
-      JSON.stringify({ pid: child.pid, port, log: '', sampleRun, stopRun }),
+    const child = spawn(
+      bubblewrap,
+      namespaceArgs(process.execPath, args, layout.workspace, 'detached'),
       {
-        mode: 0o600,
+        cwd: layout.workspace,
+        env: { ...launchEnv, [STOP_RUN_ENV]: stopRun },
+        detached: true,
+        stdio: ['ignore', 'ignore', 'ignore', 'pipe'],
       },
     )
-  } catch (error) {
-    if (stopRun !== undefined) throw new UnknownLaunchPublication()
-    throw error
+    child.unref()
+    const pid = await detachedNamespacePid(child)
+    const init = await waitNamespaceLauncher(pid, stopRun, args.slice(2))
+    if (hasPrivateStopFile(statePath)) throw refusal()
+    writeRunRecord(statePath, {
+      pid,
+      port,
+      log: '',
+      sampleRun,
+      stopRun,
+      namespaceBirth: init.birth,
+    })
+  } catch {
+    throw new UnknownLaunchPublication()
   }
+}
+
+async function waitNamespaceLauncher(pid: number, stopRun: string, args: string[]) {
+  // The tool can report the namespace PID before exec has installed our exact launcher.
+  for (let attempt = 0; attempt < 50; attempt += 1) {
+    const target = inspectDisposable(pid)
+    if (target?.namespaceInit && target.stopRun === stopRun && target.home === layout.home) {
+      if (target.launchArgs.join('\0') === args.join('\0')) return target
+    }
+    if (!linuxProcess(pid)) break
+    await sleep(100)
+  }
+  throw refusal()
 }
 
 /**
@@ -468,7 +534,7 @@ async function launch(
   sampleRun?: string,
 ): Promise<void> {
   if (!(await portFree(port))) throw new StandOperatorError(`port ${String(port)} is in use`)
-  startProcess(port, sample, sampleRun)
+  await startProcess(port, sample, sampleRun)
   await waitReady()
   await sleep(3000)
   if (!running()) throw new StandOperatorError('dsh exited after startup')
@@ -490,9 +556,9 @@ function warnAboutOwner(): void {
     console.log(`note: the stand belongs to ${unit} and stops when it restarts`)
 }
 
-function prepare(): void {
+function prepare(standCommand = run): void {
   for (const dir of Object.values(layout)) mkdirSync(dir, { recursive: true, mode: 0o700 })
-  preflight()
+  preflight(standCommand)
 }
 
 function ensureStopped(): void {
@@ -536,8 +602,9 @@ export function prepareModel(): string {
 /**
  * Install the selected Gateway archive without exposing installer diagnostics.
  * @param archive - The archive selected by the model setup.
+ * @param standCommand - The command boundary selected by this stand's lifecycle.
  */
-export function installGateway(archive: string): void {
+export function installGateway(archive: string, standCommand = run): void {
   const standProfile = join(layout.home, 'profiles', STAND_PROFILE)
   const workspace = join(standProfile, 'pnpm-workspace.yaml')
   try {
@@ -547,7 +614,7 @@ export function installGateway(archive: string): void {
       'could not prepare Gateway dependency settings in the stand profile',
     )
   }
-  run(dsh, ['plugin', '--profile', STAND_PROFILE, 'add', archive], {
+  standCommand(dsh, ['plugin', '--profile', STAND_PROFILE, 'add', archive], {
     cwd: layout.workspace,
     stand: true,
     operation: 'installing the Gateway plugin',
@@ -565,8 +632,13 @@ export function installGateway(archive: string): void {
   }
 }
 
-// The disposable stand installs the build just made; the lasting one restarts what it has.
-async function start(
+/**
+ * The disposable stand installs the build just made; the lasting one restarts what it has.
+ * @param port Reserved listener port.
+ * @param withModel Whether the disposable start may copy the Gateway key.
+ * @param sample Optional fixture activation for this disposable launch.
+ */
+export async function start(
   port: number,
   withModel: boolean,
   sample?: SampleCourseArguments,
@@ -577,9 +649,10 @@ async function start(
     )
   }
   ensureStopped()
-  prepare()
+  const standCommand = isLinuxDisposable ? await prepareDisposableNamespace(port) : run
+  prepare(standCommand)
   if (instance.resettable) {
-    installArchive(packCandidate(), withModel ? prepareModel() : undefined, sample)
+    installArchive(packCandidate(), withModel ? prepareModel() : undefined, sample, standCommand)
   } else if (!existsSync(currentArchivePath))
     throw new StandOperatorError('nothing installed yet; run update')
   const sampleRun = sample && process.platform === 'linux' ? randomUUID() : undefined
@@ -651,7 +724,11 @@ interface Launcher extends LinuxProcess {
   home: string | undefined
   stopRun: string | undefined
   launchArgs: string[]
+  namespaceInit?: boolean
 }
+
+type NamespacePhase =
+  { phase: 'preparing' | 'retired' } | { phase: 'launching'; run: string; port: number }
 
 interface StopScope {
   runner: string
@@ -668,6 +745,11 @@ export interface StopEffects {
   waitGone(pids: () => number[], seconds: number): Promise<boolean>
   hasLaunchUrl(): boolean
   portFree: (port: number) => Promise<boolean>
+  namespace?: {
+    record: NamespacePhase | undefined
+    process(pid: number): LinuxProcess | undefined
+    retire(): void
+  }
   cleanup: {
     verify(state: State): void
     removeSample(sampleRun: string | undefined): void
@@ -732,6 +814,99 @@ function verifyPrivateState(uid: number, mode: number): void {
   if (uid !== process.getuid?.() || (mode & 0o077) !== 0) throw refusal()
 }
 
+function namespaceHomeIdentity(): string {
+  const info = lstatSync(layout.home, { bigint: true })
+  if (!info.isDirectory() || realpathSync(layout.home) !== layout.home) throw refusal()
+  verifyPrivateState(Number(info.uid), Number(info.mode))
+  return `${String(info.dev)}:${String(info.ino)}:${String(info.birthtimeNs)}`
+}
+
+function readNamespacePhase(): NamespacePhase | undefined {
+  if (!verifyRunDirectory() || !hasPrivateStopFile(namespacePath)) return
+  const data: unknown = JSON.parse(readFileSync(namespacePath, 'utf8'))
+  if (!hasNamespaceHome(data)) throw refusal()
+  const keys = Object.keys(data).length
+  if ((data.phase === 'retired' || data.phase === 'preparing') && keys === 3)
+    return { phase: data.phase }
+  return readNamespaceLaunch(data, keys)
+}
+
+function readNamespaceLaunch(data: Record<string, unknown>, keys: number): NamespacePhase {
+  if (data.phase !== 'launching' || keys !== 5) throw refusal()
+  if (typeof data.port !== 'number' || !isStopRun(data.run)) throw refusal()
+  verifyStopPort(data.port)
+  return { phase: 'launching', run: data.run, port: data.port }
+}
+
+function hasNamespaceHome(data: unknown): data is Record<string, unknown> {
+  if (data === null || typeof data !== 'object' || Array.isArray(data)) return false
+  if (!('version' in data) || data.version !== 1 || !('home' in data)) return false
+  return data.home === namespaceHomeIdentity()
+}
+
+/**
+ * Commit each phase before dispatch or dropping another recovery fence.
+ * @param path Private record target within the shared run directory.
+ * @param data Validated namespace phase or proved launcher record.
+ */
+function writeRunRecord(path: string, data: object): void {
+  if (!verifyRunDirectory()) throw refusal()
+  hasPrivateStopFile(path)
+  const temporary = join(layout.run, `lifecycle-${randomUUID()}.tmp`)
+  writeFileSync(temporary, JSON.stringify(data), { flag: 'wx', mode: 0o600, flush: true })
+  renameSync(temporary, path)
+  const dir = openSync(layout.run, 'r')
+  try {
+    fsyncSync(dir)
+  } finally {
+    closeSync(dir)
+  }
+}
+
+function writeNamespacePhase(phase: NamespacePhase): void {
+  writeRunRecord(namespacePath, { version: 1, home: namespaceHomeIdentity(), ...phase })
+}
+
+async function prepareDisposableNamespace(port: number): Promise<typeof run> {
+  assertStandIsolation()
+  requireNamespace()
+  await requirePortFree(port)
+  const known = readNamespacePhase()
+  verifyNamespaceDirectories()
+  if (known?.phase === 'retired') return runInDisposableNamespace
+  const priorData = [layout.home, layout.osHome, layout.agentsHome, layout.workspace].some(
+    ownPathInfo,
+  )
+  if (known || priorData) {
+    throw new StandOperatorError(
+      'stand home is not a fresh or verified retired PID namespace; refusing to reuse it',
+    )
+  }
+  mkdirSync(layout.home, { mode: 0o700 })
+  mkdirSync(layout.run, { recursive: true, mode: 0o700 })
+  writeNamespacePhase({ phase: 'retired' })
+  return runInDisposableNamespace
+}
+
+function verifyNamespaceDirectories(): void {
+  for (const dir of Object.values(layout)) {
+    const info = ownPathInfo(dir)
+    if (info && (!info.isDirectory() || info.uid !== process.getuid?.())) throw refusal()
+    if (info && realpathSync(dir) !== dir) throw refusal()
+  }
+}
+
+const runInDisposableNamespace: typeof run = (command, args, options) => {
+  // DSH version, config and install can all touch DSH_HOME. A failed attached invocation
+  // leaves evidence rather than assuming that a child was never started.
+  if (readNamespacePhase()?.phase !== 'retired') throw refusal()
+  writeNamespacePhase({ phase: 'preparing' })
+  const output = run(bubblewrap, namespaceArgs(command, args, options.cwd, 'attached'), options)
+  if (readNamespacePhase()?.phase !== 'preparing') throw refusal()
+  writeNamespacePhase({ phase: 'retired' })
+  return output
+}
+
 function sameProcess(current: LinuxProcess | undefined, recorded: LinuxProcess): boolean {
   return (
     current?.pid === recorded.pid &&
@@ -753,11 +928,37 @@ function linuxProcess(pid: number): LinuxProcess | undefined {
 }
 
 function readLauncher(dir: string, processInfo: LinuxProcess): Launcher | undefined {
-  if (lstatSync(dir).uid !== process.getuid?.()) return
+  const fd = openSync(dir, 'r')
+  try {
+    const uid = process.getuid?.()
+    if (fstatSync(fd).uid !== uid) return
+    return readOwnedLauncher(`/proc/self/fd/${String(fd)}`, processInfo, uid)
+  } finally {
+    closeSync(fd)
+  }
+}
+
+/**
+ * Read the nonce only after matching the executable's launcher arguments on the pinned proc entry.
+ * @param dir Path bound to the exact proc entry, not a recycled numeric PID.
+ * @param processInfo Initial live process identity.
+ * @param uid UID of the stand operator.
+ * @returns The verified launcher facts, when the live identity is unchanged.
+ */
+function readOwnedLauncher(
+  dir: string,
+  processInfo: LinuxProcess,
+  uid: number | undefined,
+): Launcher | undefined {
   const commandLine = readFileSync(join(dir, 'cmdline'), 'utf8')
   if (!commandLine.endsWith('\0')) return
   const [, runner, root, ...launchArgs] = commandLine.slice(0, -1).split('\0')
   if (runner !== servePath || root !== layout.root) return
+  const namespaceInit = isNamespaceInit(
+    readFileSync(join(dir, 'status'), 'utf8'),
+    processInfo.pid,
+    uid,
+  )
   const environment = readFileSync(join(dir, 'environ'), 'utf8').split('\0')
   const readValue = (key: string) => {
     const prefix = `${key}=`
@@ -767,6 +968,7 @@ function readLauncher(dir: string, processInfo: LinuxProcess): Launcher | undefi
   if (!sameProcess(linuxProcess(processInfo.pid), processInfo)) return
   return {
     ...processInfo,
+    namespaceInit,
     runner,
     root,
     home: readValue('DSH_HOME'),
@@ -919,6 +1121,7 @@ function confirmLauncher(launcher: Launcher, current: Launcher | undefined): voi
   if (current.stopRun !== launcher.stopRun || current.home !== launcher.home) throw refusal()
   if (current.runner !== launcher.runner || current.root !== launcher.root) throw refusal()
   if (current.launchArgs.join('\0') !== launcher.launchArgs.join('\0')) throw refusal()
+  if (current.namespaceInit !== launcher.namespaceInit) throw refusal()
 }
 
 /**
@@ -989,23 +1192,36 @@ function readStopRecord(read: () => unknown): StopRecord | undefined {
 
 function hasOwnStopFields(state: unknown): state is Record<string, unknown> {
   if (state === null || typeof state !== 'object' || Array.isArray(state)) return false
-  const keys = ['pid', 'port', 'log', 'stopRun', 'sampleRun']
+  const keys = ['pid', 'port', 'log', 'stopRun', 'sampleRun', 'namespaceBirth']
   return Object.keys(state).every((key) => keys.includes(key))
 }
 
 function validateStopRecord(state: unknown): StopRecord {
   if (!hasOwnStopFields(state)) throw refusal()
   const { pid, port, log, stopRun } = state
-  if (typeof pid !== 'number' || typeof port !== 'number') throw refusal()
-  verifyStopAddress(pid, port)
+  if (!isProcessId(pid) || typeof port !== 'number') throw refusal()
+  verifyStopPort(port)
   if (typeof log !== 'string' || !isStopRun(stopRun)) throw refusal()
-  if (!Object.hasOwn(state, 'sampleRun')) return { pid, port, log, stopRun }
-  if (!isSampleRun(state.sampleRun)) throw refusal()
-  return { pid, port, log, stopRun, sampleRun: state.sampleRun }
+  const result: StopRecord = { pid, port, log, stopRun }
+  if (Object.hasOwn(state, 'sampleRun')) {
+    if (!isSampleRun(state.sampleRun)) throw refusal()
+    result.sampleRun = state.sampleRun
+  }
+  if (Object.hasOwn(state, 'namespaceBirth'))
+    result.namespaceBirth = readBirth(state.namespaceBirth)
+  return result
 }
 
-function verifyStopAddress(pid: number, port: number): void {
-  if (!Number.isSafeInteger(pid) || pid <= 0) throw refusal()
+function isProcessId(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0
+}
+
+function readBirth(value: unknown): string {
+  if (typeof value !== 'string' || !/^\d+$/u.test(value)) throw refusal()
+  return value
+}
+
+function verifyStopPort(port: number): void {
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw refusal()
 }
 
@@ -1029,6 +1245,28 @@ function selectLauncher(state: State, scope: StopScope, target: Launcher | undef
   return target
 }
 
+async function terminateNamespace(run: string, init: Launcher, effects: StopEffects) {
+  const namespace = effects.namespace
+  if (!namespace) throw refusal()
+  confirmLauncher(init, effects.inspect(init.pid))
+  if (!(await effects.requestStop(run))) throw refusal()
+  // Linux drains the PID namespace before its init becomes a zombie or disappears.
+  const remaining = () => (namespace.process(init.pid)?.birth === init.birth ? [init.pid] : [])
+  if (!(await effects.waitGone(remaining, 20))) throw refusal()
+}
+
+async function stopSelected(state: StopRecord, target: Launcher, effects: StopEffects) {
+  const record = effects.namespace?.record
+  if (state.namespaceBirth === undefined && record === undefined) {
+    return terminateDisposable(state.stopRun, target, effects)
+  }
+  if (record?.phase !== 'launching' || record.run !== state.stopRun || record.port !== state.port)
+    throw refusal()
+  if (!target.namespaceInit || target.birth !== state.namespaceBirth) throw refusal()
+  await terminateNamespace(state.stopRun, target, effects)
+  return true
+}
+
 /**
  * @param read The selected disposable stand's own state reader.
  * @param scope Exact launcher and disposable layout for this checkout.
@@ -1041,12 +1279,14 @@ export async function stopRecordedStand(
 ): Promise<void> {
   const state = readStopRecord(read)
   if (state === undefined) {
+    const record = effects.namespace?.record
+    if (record !== undefined && record.phase !== 'retired') throw refusal()
     if (effects.hasLaunchUrl()) throw refusal()
     await requirePortFree(scope.defaultPort, effects.portFree)
     return
   }
   const target = selectLauncher(state, scope, effects.inspect(state.pid))
-  const homeVerified = await terminateDisposable(state.stopRun, target, effects)
+  const homeVerified = await stopSelected(state, target, effects)
   await requirePortFree(state.port, effects.portFree)
   if (!homeVerified)
     throw new StandOperatorError(
@@ -1056,6 +1296,7 @@ export async function stopRecordedStand(
     effects.cleanup.verify(state)
     effects.cleanup.removeSample(state.sampleRun)
     effects.cleanup.removeLaunchUrl()
+    if (state.namespaceBirth !== undefined) effects.namespace?.retire()
     effects.cleanup.removeState()
   } catch {
     throw refusal()
@@ -1105,6 +1346,7 @@ async function stop(): Promise<void> {
       home: layout.home,
       defaultPort: instance.port,
     }
+    const record = readNamespacePhase()
     await stopRecordedStand(readDisposableStopState, scope, {
       inspect: inspectDisposable,
       sessionMembers: linuxSession,
@@ -1113,6 +1355,16 @@ async function stop(): Promise<void> {
       waitGone,
       hasLaunchUrl: () => ownPathInfo(launchUrlPath) !== undefined,
       portFree,
+      namespace: {
+        record,
+        process: linuxProcess,
+        retire() {
+          const current = readNamespacePhase()
+          if (current?.phase !== 'launching' || record?.phase !== 'launching') throw refusal()
+          if (current.run !== record.run || current.port !== record.port) throw refusal()
+          writeNamespacePhase({ phase: 'retired' })
+        },
+      },
       cleanup: {
         verify(state) {
           const latest = readStopRecord(readDisposableStopState)
@@ -1123,6 +1375,7 @@ async function stop(): Promise<void> {
           )
             throw refusal()
           if (latest.sampleRun !== state.sampleRun) throw refusal()
+          if (latest.namespaceBirth !== state.namespaceBirth) throw refusal()
           // The lifecycle slot excludes other CLI writers; child close ended launcher publication.
           hasPrivateStopFile(launchUrlPath)
         },
@@ -1234,6 +1487,13 @@ function reset(discardCredentials: boolean): void {
 
 function verifyDisposableReset(): void {
   requireRetiredDisposableRun()
+  const known = readNamespacePhase()
+  if (known?.phase === 'retired') {
+    verifyNamespaceDirectories()
+    return
+  }
+  if (known)
+    throw new StandOperatorError('stand run state is still present; refusing to reuse this home')
   if (!ownPathInfo(layout.home)) return
   const home = observeDisposableHome(layout.home, process.getuid?.())
   if (home.pids.length > 0) throw new StandOperatorError('stop the stand first')
@@ -1241,19 +1501,36 @@ function verifyDisposableReset(): void {
     throw new StandOperatorError('stand home ownership could not be verified; refusing to reset')
 }
 
-function unverifiedDisposableCleanup(pid: number | undefined): boolean {
-  if (lasting || process.platform !== 'linux') return false
-  if (!hasRetainedDisposableRun()) return false
+function unverifiedDisposableCleanup(
+  pid: number | undefined,
+  phase: NamespacePhase | undefined,
+): boolean {
+  if (!isLinuxDisposable) return false
+  if (!hasRetainedDisposableRun()) return phase !== undefined && phase.phase !== 'retired'
   if (pid === undefined) return true
   const launcher = inspectDisposable(pid)
   if (launcher === undefined) return true
-  return launcher.stopRun !== readState()?.stopRun
+  const state = readStopRecord(readDisposableStopState)
+  if (!state || launcher.stopRun !== state.stopRun) return true
+  return unverifiedNamespaceLauncher(phase, launcher, state)
+}
+
+function unverifiedNamespaceLauncher(
+  phase: NamespacePhase | undefined,
+  launcher: Launcher,
+  state: StopRecord,
+): boolean {
+  if (!phase) return state.namespaceBirth !== undefined
+  if (phase.phase !== 'launching' || phase.run !== state.stopRun || phase.port !== state.port)
+    return true
+  return !launcher.namespaceInit || launcher.birth !== state.namespaceBirth
 }
 
 /** A missing launcher is not a clean stop while the run artifacts remain. */
 function status(): void {
   const pid = runningPid()
-  if (unverifiedDisposableCleanup(pid)) {
+  const phase = isLinuxDisposable ? readNamespacePhase() : undefined
+  if (unverifiedDisposableCleanup(pid, phase)) {
     console.log('stand launcher not verified; cleanup not verified; state preserved')
     return
   }
@@ -1265,15 +1542,22 @@ function status(): void {
     const enabled = systemctl('is-enabled', unitName)
     logUnit(`unit ${unitName}: ${enabled.stdout || 'not installed'}`)
   }
-  const logProcesses = console.log.bind(console)
-  const processes = standPids().join(', ')
-  logProcesses(`stand processes: ${processes || 'none'}`)
+  reportProcesses(pid, phase)
   if (existsSync(currentArchivePath)) {
     console.log(`installed archive: ${readFileSync(currentArchivePath, 'utf8').trim()}`)
   }
   if (pid !== undefined && process.platform === 'linux') {
     console.log(`cgroup: ${readFileSync(`/proc/${String(pid)}/cgroup`, 'utf8').trim()}`)
   }
+}
+
+function reportProcesses(pid: number | undefined, phase: NamespacePhase | undefined): void {
+  if (phase) {
+    console.log(`stand namespace init: ${String(pid ?? 'none')}`)
+    return
+  }
+  const processes = standPids().join(', ')
+  console.log(`stand processes: ${processes || 'none'}`)
 }
 
 function runSampleCommand(command: SampleRequest, options: readonly string[]): Promise<string> {

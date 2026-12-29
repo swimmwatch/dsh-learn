@@ -109,7 +109,7 @@ Everything lives under `.local/stand/` (ignored by Git):
 | `os-home/` | `HOME`, `USERPROFILE` and `XDG_*` directories of stand processes |
 | `workspace/` | Working directory and Workspace of the stand |
 | `packages/` | Packed plugin archives, one per distinct build |
-| `run/` | `state.json`, the private `launch-url` with the login token, `current-archive`, `dump-config.yml` |
+| `run/` | `state.json`, Linux `pid-namespace.json`, the private `launch-url` with the login token, `current-archive`, `dump-config.yml` |
 | `logs/`, `evidence/` | One log per start; screenshots and other evidence |
 
 Isolation rules:
@@ -119,7 +119,7 @@ Isolation rules:
 - The port must be free and the stand listens on 127.0.0.1 only. The login URL is written only to `run/launch-url` (mode 600), never printed; the script blanks the token in the stand log that DSH writes.
 - A start is healthy when DSH reports readiness, no entry reports `did not activate`, the process is still alive three seconds later and HTTP answers on the port.
 - Each stand refuses the other stand's root; the lasting stand also refuses any path inside the checkout.
-- On Linux, disposable `stop` asks only the verified launcher to shut down through its private per-run socket. It refuses to send the request if it detects an escaped stand process. A complete stop verifies that the session and home are clear and that the port is free. Then `pnpm run stand start --port N` installs the current build in the same home without a reset.
+- On Linux, disposable `start` requires unprivileged `/usr/bin/bwrap` PID namespaces before installation or model setup. It accepts a fresh home or a home whose previous namespace was verified retired. `stop` asks only the verified launcher through its private per-run socket. A complete stop confirms direct DSH child closure, retirement of the exact namespace init (which also ends detached descendants), and a free port. Then `pnpm run stand start --port N` can reuse the home without a reset.
 - If `stop` reports `stand launcher stopped; home ownership could not be verified; state preserved`, it exited nonzero: the launcher has stopped, but a live process's access to the home is unverified. A port still in use also fails the stop and preserves the run. Leave the old home and run files in place. `start` and `reset` refuse that retained run. For a new instance, use a fresh private worktree and a separately verified free port; do not copy the old home or credentials.
 - `reset` refuses while the stand runs or its home ownership cannot be verified. DSH writes a browser-session signing secret to `dsh-home/.credentials.yaml` at first boot, and `--with-model` puts the Gateway key there. The script never reads the file, so `reset` refuses while it exists unless `--discard-credentials` is given. Logs and evidence are kept.
 
