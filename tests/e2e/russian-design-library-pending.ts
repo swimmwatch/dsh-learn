@@ -1,7 +1,7 @@
 import { expect, type Locator } from '@playwright/test'
 
 import type { DesignCell, DesignContext } from './russian-design-batch.ts'
-import { armRussianDesignRead, responseField } from './russian-reading-route.ts'
+import { armRussianDesignRead, responseField, unaryAddress } from './russian-reading-route.ts'
 
 const views = {
   all: /^All Courses$|^Все курсы$/u,
@@ -227,4 +227,151 @@ export async function captureLibraryPendingDesign(ctx: DesignContext) {
   // A page-2-only My Learning slice is already there, but not on the caller's initial page.
   if (await pageButton(ctx.panel, 2).isDisabled(wait)) await pageButton(ctx.panel, 1).click(wait)
   await readyPage(ctx.panel, 'library', 1)
+}
+
+function errorCellsFor(cells: readonly DesignCell[], view: View, page: ListPage) {
+  return cells.filter((cell) => {
+    if (cell.group !== 'LIB-ERROR') return false
+    const width = String(cell.width)
+    return (
+      cell.name ===
+      (page === 1
+        ? `02 Errors / Error / ${view} / load / ${width} / Full content`
+        : `Error / ${view} / requested page2 / ${width}`)
+    )
+  })
+}
+
+function listRetry(panel: Locator) {
+  return panel.locator(listSelector).getByRole('button', {
+    name: /^(Retry loading|Повторить загрузку)$/u,
+  })
+}
+
+/**
+ * Distinguish the retryable list error from a watch failure and from the other page intent.
+ * @param panel - The pane that made the refused read.
+ * @param view - The view still selected after the refusal.
+ * @param page - Whether navigation or a page-2 click caused the refusal.
+ */
+async function assertRefusedPage(panel: Locator, view: View, page: ListPage) {
+  await assertView(panel, view)
+  const list = panel.locator('[data-dsh-learn-list="failed"]')
+  const alert = list.getByRole('alert')
+  await expect(alert).toBeVisible(wait)
+  await expect(
+    alert.getByRole('heading', {
+      name: /^(Could not load courses\.|Не удалось загрузить курсы\.)$/u,
+    }),
+  ).toBeVisible(wait)
+  const requestedPage = alert.getByText(/^(?:Requested page|Запрошена страница) \d+\./u)
+  if (page === 1) await expect(requestedPage).toHaveCount(0, wait)
+  else
+    await expect(requestedPage).toHaveText(
+      /^(Requested page 2\. Your search and filter have been kept\.|Запрошена страница 2\. Параметры поиска и фильтр сохранены\.)$/u,
+      wait,
+    )
+  if (view === 'library') await expect(panel.locator(countSelector)).toHaveCount(0, wait)
+  else await expect(panel.locator(countSelector)).toBeEmpty(wait)
+  await expect(panel.locator('.dsh-learn-pager')).toHaveCount(0, wait)
+  await expect(listRetry(panel)).toBeVisible(wait)
+  await expect(listRetry(panel)).toBeEnabled(wait)
+}
+
+/**
+ * Observe the exact successful native Retry after the one-shot refusal has closed.
+ * @param ctx - The same disposable page that saw the error.
+ * @param view - The selected view to recover.
+ * @param page - The offset that must be retried, not reset.
+ */
+async function retryRefusedPage(ctx: DesignContext, view: View, page: ListPage) {
+  const [response] = await Promise.all([
+    ctx.page.waitForResponse((response) => {
+      const read = unaryAddress(response.request(), 'listCourses')
+      return read !== undefined && matchesPage(read.input, view, page)
+    }, wait),
+    listRetry(ctx.panel).click(wait),
+  ])
+  expect(response.ok()).toBe(true)
+  const envelope: unknown = await response.json()
+  const read = unaryAddress(response.request(), 'listCourses')
+  expect(responseField(envelope, 'type')).toBe('server-response')
+  expect(responseField(envelope, 'rpcId') === read?.rpcId).toBe(true)
+  const result = responseField(envelope, 'result')
+  expect(responseField(result, 'ok')).toBe(true)
+  expect(responseField(responseField(result, 'value'), 'offset')).toBe(offsetByPage[page])
+  await readyPage(ctx.panel, view, page)
+}
+
+/**
+ * Keep one refused browser read alive as UI evidence for every selected width of an address.
+ * @param ctx - The registered capture context; it alone owns exact width and screenshot.
+ * @param cells - Selected originals for this view and page intent.
+ * @param view - The library view to select or paginate.
+ * @param page - Initial read or requested page 2.
+ */
+async function captureRefusedPage(
+  ctx: DesignContext,
+  cells: readonly DesignCell[],
+  view: View,
+  page: ListPage,
+) {
+  const { panel } = ctx
+  let refusal: Hold | undefined
+  let captured = 0
+  let failed = false
+  let stage = 'prepare a distinct unfiltered starting view'
+  try {
+    if (page === 1) await prepareInitial(panel, view)
+    else {
+      stage = `establish ready ${view} page 1 with an enabled page 2 on the stock fixture`
+      if (!(await currentViewIs(panel, view))) await viewButton(panel, view).click(wait)
+      await readyPage(panel, view, 1)
+      await expect(pageButton(panel, 2)).toBeEnabled(wait)
+    }
+    const offset = offsetByPage[page]
+    stage = `deliver the stock refusal to listCourses (${view}, offset ${String(offset)})`
+    refusal = await armRussianDesignRead(
+      ctx.page,
+      'listCourses',
+      (input) => matchesPage(input, view, page),
+      'refuse',
+    )
+    const target = page === 1 ? viewButton(panel, view) : pageButton(panel, 2)
+    await target.click(wait)
+    await expect.poll(refusal.seen, wait).toBe(true)
+    await expect(panel.locator('[data-dsh-learn-list="failed"]')).toBeVisible(wait)
+    failed = true
+    for (const cell of cells) {
+      stage = 'verify the selected view and exact retryable error presentation'
+      await assertRefusedPage(panel, view, page)
+      stage = 'capture the same refused read at the board width'
+      await ctx.capture(cell, {
+        state: `library-error-${view}-page${String(page)}`,
+        source: 'native',
+        qualifier: `Exact native listCourses offset ${String(offset)} received the stock injected storage refusal; no projected library rows.`,
+      })
+      captured++
+    }
+  } catch {
+    for (const cell of cells.slice(captured)) ctx.block(cell, `Could not ${stage}.`)
+  } finally {
+    await refusal?.close()
+  }
+  if (failed) await retryRefusedPage(ctx, view, page)
+}
+
+/**
+ * Capture all selected ERR addresses through the ordinary view/pager controls and native Retry.
+ * @param ctx - The signed-in disposable page starting in My Learning, in base Light.
+ */
+export async function captureLibraryErrorDesign(ctx: DesignContext) {
+  const order: readonly View[] = ['all', 'library', 'completed', 'inProgress']
+  await expect(ctx.panel.locator('[data-dsh-learn-list="ready"]')).toBeVisible(wait)
+  for (const view of order) {
+    for (const page of [1, 2] as const) {
+      const cells = errorCellsFor(ctx.cells, view, page)
+      if (cells.length > 0) await captureRefusedPage(ctx, cells, view, page)
+    }
+  }
 }

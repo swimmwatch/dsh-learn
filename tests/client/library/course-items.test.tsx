@@ -50,7 +50,7 @@ const course: Item = {
 }
 
 // course-items.tsx, course-items-style.ts and copy own the visible facts and action guard.
-test('formal passing follows the supplied result independently of materials and points', () => {
+test('section and formal passing are visible independently of materials and points', () => {
   const passed: Item = {
     ...course,
     section: 'completed',
@@ -63,6 +63,8 @@ test('formal passing follows the supplied result independently of materials and 
   expect(row().getByText('Синтаксис')).toBeDefined()
   const materials = row().getByText('Материалы: 40%')
   expect(row().getByText('Баллы: 18 из 30')).toBeDefined()
+  expect(row().getByText('Завершён')).toBeDefined()
+  expect(row().queryByText('Прохожу')).toBeNull()
   expect(row().getByText('Формально пройден')).toBeDefined()
   const facts = materials.parentElement
   if (!facts) throw new Error('Missing course facts')
@@ -70,13 +72,19 @@ test('formal passing follows the supplied result independently of materials and 
   expect(screen.getByRole('listitem').querySelector('svg[aria-hidden=true]')).not.toBeNull()
   expect(row().queryByText('Не показывается в библиотеке')).toBeNull()
   expect(row().queryByRole('link')).toBeNull()
-  expect(row().getAllByRole('button')).toEqual([
-    row().getByRole('button', { name: 'Синтаксис' }),
-    row().getByRole('button', { name: 'О курсе: Синтаксис' }),
-  ])
+  const title = within(row().getByRole('heading', { name: 'Синтаксис' })).getByRole('button')
+  const about = row().getByRole('button', { name: 'О курсе: Синтаксис' })
+  expect(row().getAllByRole('button')).toEqual([title, about])
+  fireEvent.click(title)
+  expect(onOpenAbout).toHaveBeenLastCalledWith(passed, title, '["syntax",false,true]')
+  fireEvent.click(about)
+  expect(onOpenAbout).toHaveBeenLastCalledWith(passed, about, '["syntax",false,false]')
 
   rerender(<CourseItems items={[course]} unreadable={[]} t={t('ru')} onOpenAbout={onOpenAbout} />)
   expect(row().getByText('Материалы: 100%')).toBeDefined()
+  expect(row().getByText('Баллы: 18 из 30')).toBeDefined()
+  expect(row().getByText('Прохожу')).toBeDefined()
+  expect(row().queryByText('Завершён')).toBeNull()
   expect(row().getByText('Порог пока не достигнут')).toBeDefined()
   expect(row().getByText('Порог в баллах: 24')).toBeDefined()
   expect(row().queryByText('Формально пройден')).toBeNull()
