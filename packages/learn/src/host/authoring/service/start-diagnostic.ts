@@ -11,7 +11,7 @@ import {
 import type { ValidationIssue } from '../../types.ts'
 import type { CourseScope } from './course-publication-port.ts'
 
-export interface DiagnosticStartRequest {
+interface DiagnosticStartRequest {
   courseId: string
   diagnosticKind: DiagnosticRecord['kind']
   premises: readonly { premiseId: string; statement: string; interpretation?: string | undefined }[]
