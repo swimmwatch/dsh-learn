@@ -1750,6 +1750,129 @@ async function captureStepError(
 }
 
 /**
+ * Record actual CSS starts before the test runner can miss a short frame.
+ * @param panel - The pane containing the current lesson and outline.
+ * @returns A scoped probe that must be released before leaving the lesson.
+ */
+function watchOutlinePaint(panel: Locator) {
+  return panel.locator('.dsh-learn-outline-pane').evaluateHandle((pane) => {
+    const targets: string[] = []
+    const observe = (event: Event) => {
+      const { target } = event
+      if (!(event instanceof AnimationEvent) || !(target instanceof HTMLElement)) return
+      if (event.animationName !== 'dsh-learn-region-arrival') return
+      targets.push(target.className)
+      if (target.matches('.dsh-learn-outline')) {
+        // Hold the real frame until user input or resize interrupts it; local read paint settles.
+        for (const effect of target.getAnimations()) {
+          if (effect instanceof CSSAnimation && effect.animationName === event.animationName) {
+            effect.pause()
+          }
+        }
+      }
+    }
+    pane.addEventListener('animationstart', observe)
+    return {
+      targets,
+      release: () => {
+        pane.removeEventListener('animationstart', observe)
+        for (const effect of pane.getAnimations({ subtree: true })) {
+          if (!(effect instanceof CSSAnimation)) continue
+          if (
+            effect.animationName === 'dsh-learn-region-arrival' &&
+            effect.playState === 'paused'
+          ) {
+            effect.play()
+          }
+        }
+      },
+    }
+  })
+}
+
+/**
+ * Hold only outline arrival frames so real keyboard input and resize can interrupt one.
+ * @param ctx - Owned reading pane already showing the accepted first step.
+ */
+async function observeOutlineToggle(ctx: DesignContext) {
+  const { page, panel, info } = ctx
+  const { bar, lesson, material, menu, outline } = readingLocators(panel)
+  const current = outline.getByRole('button', { name: firstLesson, exact: true })
+  const painted = panel.locator('.dsh-learn-reading [data-dsh-learn-arrival]')
+  const splitter = page.locator('div[data-side="rightbar"]:visible')
+  await setOutline(ctx, wide, 'beside')
+  await expect(outline).not.toHaveAttribute('data-dsh-learn-arrival', '')
+  await setOutline(ctx, 640, 'closed')
+  const before = await wideMaterialGeometry(material)
+  const strip = () =>
+    bar.evaluate((node) => {
+      const { x, y, width } = node.getBoundingClientRect()
+      const controls = [...node.querySelectorAll(':scope > button')].map((control) => {
+        const bounds = control.getBoundingClientRect()
+        return { x: bounds.x - x, y: bounds.y - y, width: bounds.width, height: bounds.height }
+      })
+      return { width, controls }
+    })
+  const beforeStrip = await strip()
+  const held = await watchOutlinePaint(panel)
+  const observed = () => held.evaluate(({ targets }) => targets)
+  const open = async () => {
+    await menu.press('Enter')
+    await expect(current).toBeFocused()
+    await expect(current).toHaveAttribute('aria-current', 'page')
+    await expect(lesson).toBeHidden()
+    expect(await strip()).toEqual(beforeStrip)
+  }
+  const close = async () => {
+    await current.press('Escape')
+    await expect(menu).toBeFocused()
+    await expect(outline).toHaveCount(0)
+    await expect(painted).toHaveCount(0)
+    await firstStepSelected(panel)
+    await readyHeading(panel, firstMaterial)
+    expect(await wideMaterialGeometry(material)).toEqual(before)
+    expect(await strip()).toEqual(beforeStrip)
+  }
+  try {
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await open()
+    const name = 'dsh-learn-region-arrival'
+    await expect(outline).toHaveCSS('animation-name', name)
+    await expect.poll(observed).toEqual(['dsh-learn-outline'])
+    await expect(painted).toHaveCount(1)
+    await close()
+    await open()
+    await expect.poll(observed).toEqual(['dsh-learn-outline', 'dsh-learn-outline'])
+    expect(await resizePane(panel, splitter, wide)).toBe(wide)
+    await expect(panel.locator('.dsh-learn-reading[data-beside]')).toHaveCount(1)
+    await expect(painted).toHaveCount(0)
+    await selectedOutlineLesson(outline, firstLesson)
+    await firstStepSelected(panel)
+
+    await setOutline(ctx, 640, 'closed')
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await open()
+    await expect(outline).toHaveCSS('animation-name', 'none')
+    await expect(painted).toHaveCount(0)
+    await close()
+    expect(await observed()).toEqual(['dsh-learn-outline', 'dsh-learn-outline'])
+    await readingReceipt(info, 'russian-design-outline-toggle-motion', {
+      closedMaterialGeometry: before,
+      stableStripControls: beforeStrip,
+      openPaint: name,
+      resizePaint: false,
+      reducedMotionPaint: false,
+    })
+  } finally {
+    await held.evaluate((probe) => {
+      probe.release()
+    })
+    await held.dispose()
+    await page.emulateMedia({ reducedMotion: null })
+  }
+}
+
+/**
  * Check the outline's own retry, not the failed material's retry or another Next action.
  * Keep the original material and Next while the exact successful outline reply is held.
  * @param ctx - Owned page on the captured wide outline-only error.
@@ -1762,6 +1885,7 @@ async function retryOutline(ctx: DesignContext) {
   const next = material.getByRole('button', { name: /^(Следующий шаг|Next step)$/u, exact: true })
   const completed = panel.getByText(/^Шаги: 0\/6$/u)
   const points = panel.getByText(/^Баллы: 0\/0$/u)
+  const before = await wideMaterialGeometry(material)
   const retained = await next.evaluateHandle((button) => {
     const body = button.closest('.dsh-learn-step-material')?.querySelector('.dsh-learn-step-blocks')
     if (!body) throw new Error('Expected the original material beside the outline failure')
@@ -1773,6 +1897,7 @@ async function retryOutline(ctx: DesignContext) {
     await expect(next).toBeVisible()
     await expect(next).toBeEnabled()
     expect(await next.evaluate((node, retained) => retained(node), retained)).toBe(true)
+    expect(await wideMaterialGeometry(material)).toEqual(before)
   }
   try {
     const hold = await armRussianDesignRead(
@@ -1793,11 +1918,14 @@ async function retryOutline(ctx: DesignContext) {
       await retry.click()
       await expect.poll(hold.seen, { message: 'Native outline Retry response was held' }).toBe(true)
       await expect(retry).toBeDisabled()
+      await expect(outline).toBeFocused()
+      await expect(outline.locator('[data-dsh-learn-arrival], [role="status"]')).toHaveCount(0)
       await firstStepSelected(panel)
       await expectRetained()
       hold.release()
       await expect(failed).toHaveCount(0)
       await selectedOutlineLesson(outline, firstLesson)
+      await expect(outline).toBeFocused()
       await firstStepSelected(panel)
       await readyHeading(panel, firstMaterial)
       await expectRetained()
@@ -1827,13 +1955,18 @@ async function retryOutline(ctx: DesignContext) {
  * accepted step visible and fail only its adjacent outline, as on the navigation-only original.
  * @param ctx - Capture scope with the verified navigation-only original.
  * @param cell - The wide outline error board, not the initial program-load board.
+ * @param observed - The arrival targets observed in this run's outline.
  */
-async function captureNavigationError(ctx: DesignContext, cell: DesignCell) {
+async function captureOutlineRefusal(
+  ctx: DesignContext,
+  cell: DesignCell,
+  observed: () => Promise<string[]>,
+) {
   const { panel, page } = ctx
-  await setOutline(ctx, cell.width, 'beside')
   await readyHeading(panel, firstMaterial)
   const { material, outline, stepFailure } = readingLocators(panel)
   await selectedOutlineLesson(outline, firstLesson)
+  const before = await wideMaterialGeometry(material)
   const refusal = await armRussianDesignRead(
     page,
     'getProgram',
@@ -1855,6 +1988,9 @@ async function captureNavigationError(ctx: DesignContext, cell: DesignCell) {
     await expect(stepFailure).toHaveCount(0)
     await firstStepSelected(panel)
     await readyHeading(panel, firstMaterial)
+    expect(await wideMaterialGeometry(material)).toEqual(before)
+    await expect.poll(observed).toEqual(['dsh-learn-outline-failure'])
+    await expect(failed).not.toHaveAttribute('data-dsh-learn-arrival', '')
     await ctx.capture(cell, {
       state: 'outline-only error beside retained 2.1 step 1 material',
       source: 'synthetic',
@@ -1864,7 +2000,32 @@ async function captureNavigationError(ctx: DesignContext, cell: DesignCell) {
   } finally {
     await refusal.close()
   }
-  await retryOutline(ctx)
+}
+
+/**
+ * Extend the existing wide refusal scenario, without adding another fixture or capture phase.
+ * @param ctx - The active outline and material design batch.
+ * @param cell - The existing wide outline-only error capture.
+ */
+async function captureNavigationError(ctx: DesignContext, cell: DesignCell) {
+  const { panel, page } = ctx
+  await observeOutlineToggle(ctx)
+  await setOutline(ctx, cell.width, 'beside')
+  const paint = await watchOutlinePaint(panel)
+  const observed = () => paint.evaluate(({ targets }) => targets)
+  try {
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await captureOutlineRefusal(ctx, cell, observed)
+    await retryOutline(ctx)
+    await expect.poll(observed).toEqual(['dsh-learn-outline-failure', 'dsh-learn-outline-modules'])
+    await readingReceipt(ctx.info, 'russian-design-outline-read-paint', await observed())
+  } finally {
+    await paint.evaluate((probe) => {
+      probe.release()
+    })
+    await paint.dispose()
+    await page.emulateMedia({ reducedMotion: null })
+  }
 }
 
 function narrowOutlinePairs(ctx: DesignContext, program: 'program21' | 'program22') {
