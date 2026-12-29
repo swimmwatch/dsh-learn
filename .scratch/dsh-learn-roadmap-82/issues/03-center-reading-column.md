@@ -6,7 +6,7 @@ with bounded prose, local code overflow, intact attribution and an accessible Ne
 **Blocked by:** [01 — Restore the lesson strip and current marker](01-restore-lesson-strip.md)
 (shared lesson stylesheet and installed text-step appearance assertions).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 ## Inputs
 
@@ -129,3 +129,10 @@ its ignored `.local/task-runs/dsh-learn-roadmap-82/g2-correction/`.
   `.local/task-runs/dsh-learn-roadmap-82/g2-focused/` in the Task worktree. No Group 1 read, image or
   outline behavior changed. No stand restart, guard experiment, or review of current narrow outline
   variants. The 16 Group 1 observations remain pre-03 evidence only.
+
+- 2026-12-29 — Resolved with group 2. One locked `pnpm run check` on
+  `d5a1a30c7ce54510cf1b5c7eb2f6dae6f9cae9ae`, based on `42d3c50653cdda8dabb4706650019987d09f81bd`,
+  exited 0: 2,590 Node/client tests passed, three skipped; 141 offline stand tests passed. Command and
+  split receipt: `.local/task-runs/dsh-learn-roadmap-82/g2-aggregate-d5a1a30/`. Group 2 did not run
+  the installed browser checks. The exact Russian title/subtitle, column geometry and lower Next
+  still need the authorized final product check. The 12-board evidence gate remains unchanged.

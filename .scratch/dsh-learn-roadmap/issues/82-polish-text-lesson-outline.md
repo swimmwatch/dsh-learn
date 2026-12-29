@@ -305,3 +305,13 @@ frames cover the other reading states; the five component PNGs are retained. Thi
   calls `openai-codex/gpt-6.2-sol` `high`, two reviewers on the same provider/model `xhigh` with targeted
   rechecks, and one simple browser executor `openai-codex/gpt-6-luna` `low` reused for scoped reruns.
   Next: 03 only when Dot directs group 2.
+
+- 2026-12-29 — [Group 2 resolved](../../dsh-learn-roadmap-82/issues/03-center-reading-column.md), **3/4**.
+  Both review axes rechecked the correction; no open critical/major. One locked `pnpm run check` on
+  `d5a1a30c7ce54510cf1b5c7eb2f6dae6f9cae9ae`, base `42d3c50653cdda8dabb4706650019987d09f81bd`, exited 0:
+  2,590 Node/client passes, three skips, 141 offline stand passes (`.local/task-runs/dsh-learn-roadmap-82/g2-aggregate-d5a1a30/`).
+  No stand operation, PR, shared seam or other Task edit. The reserved `43182` home remains preserved;
+  final Russian reading-column witnesses and all 12 current narrow outline structures/rasters remain
+  mandatory as specified. Implementers: `openai-codex/gpt-6.2-sol` `high` ×2; reviewers: same provider
+  and model `xhigh` ×2, reused for targeted rechecks; no researcher or simple-role child. Next: 04
+  only when Dot directs group 3.

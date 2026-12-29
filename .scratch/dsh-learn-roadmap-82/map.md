@@ -3,9 +3,9 @@
 **Plan:** Dot accepted [the complete specification](spec.md) at `74222eb0bbc3144cf1a30fa10fa791d3ff8f3763`
 with automatic specification approval: 30 PRD scenarios and nine screen groups/sheets mapped. Dot
 accepted the existing mounted and disposable browser seams. [DSL-82 / #140](../dsh-learn-roadmap/issues/82-polish-text-lesson-outline.md)
-stays `claimed`, **2/4** tickets resolved. Planning base: `779709de9d49b71c31171606154ed9b720e22c66`.
-Group 1 integrated fresh `main` `42d3c50653cdda8dabb4706650019987d09f81bd`. Fetch fresh `main`
-before the next implementation group; do not start group 2 without Dot.
+stays `claimed`, **3/4** tickets resolved. Planning base: `779709de9d49b71c31171606154ed9b720e22c66`.
+Groups 1 and 2 verified on `main` `42d3c50653cdda8dabb4706650019987d09f81bd`. Fetch fresh `main`
+before the next implementation group; do not start group 3 without Dot.
 Complex model: `openai-codex/gpt-6.2-sol`, `xhigh` confirmed; no children used for ticket planning.
 
 ## Groups and blocking edges
@@ -14,7 +14,7 @@ Complex model: `openai-codex/gpt-6.2-sol`, `xhigh` confirmed; no children used f
 | --- | --- | --- | --- | --- |
 | 1 — parallel | [01 — Restore the lesson strip and current marker](issues/01-restore-lesson-strip.md) | None | **Resolved** — distinct strip, usable current/peer markers, narrow rows and the existing return. | Up to 4 / about 200–260 |
 | 1 — parallel | [02 — Keep reading stable while an image loads or fails](issues/02-stabilize-lesson-image.md) | None | **Resolved** — bounded, independently recoverable figure without losing neighboring material. | Up to 3 / about 220–290 |
-| 2 | [03 — Restore the centered reading column](issues/03-center-reading-column.md) | 01 resolved | Centered headings, readable prose and code with local overflow, untouched sources and Next. | Up to 4 / about 180–250 |
+| 2 | [03 — Restore the centered reading column](issues/03-center-reading-column.md) | 01 resolved | **Resolved** — centered headings, readable prose and code with local overflow, untouched sources and Next. | Up to 4 / about 180–250 |
 | 3 | [04 — Restore ready outline hierarchy and response](issues/04-restore-ready-outline.md) | 02 and 03 resolved | A distinct outline surface, recognizable selection, solid tracks, working disclosure and preserved local read/retry. | Up to 4 / about 220–295 |
 
 - 01 and 02 have disjoint write sets. 01 owns the strip and summary in the lesson stylesheet and
@@ -47,6 +47,12 @@ after a documentation-link-only correction, with the first failure preserved. Di
 remains reserved: the launcher stopped and the listener disappeared, but the managed stop exited 1
 because home ownership could not be verified. Preserve that state; do not reset it or reuse it against
 the guard. The next group is ticket 03 only after Dot's instruction.
+
+**Group 2 complete.** The same reviewers rechecked the correction; no open critical/major finding.
+The single locked aggregate on `d5a1a30` passed: 2,590 Node/client tests, three skipped, and 141
+offline stand tests. No stand action. Group 1's 16 installed states are pre-03 evidence; the final
+installed reading-column checks and the separate 12 current narrow outline structures/rasters
+remain open. Next is ticket 04 only when Dot directs group 3.
 
 ## Boards and evidence paths
 
