@@ -3,7 +3,14 @@ import { execFileSync } from 'node:child_process'
 import { lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
-import { expect, type Locator, type Page, test, type TestInfo } from '@playwright/test'
+import {
+  expect,
+  type Locator,
+  type Page,
+  type Request,
+  test,
+  type TestInfo,
+} from '@playwright/test'
 import axe from 'axe-core'
 
 import {
@@ -11,17 +18,55 @@ import {
   prepareDsl83Observation,
   redactBrowserDetail,
   redactStandEvidence,
+  RUSSIAN_DESIGN_BATCH,
+  RUSSIAN_DESIGN_OVERRIDE_PORT,
+  RUSSIAN_READING_PORT,
+  russianDesignListenerPid,
+  russianReadingPort,
 } from '../../scripts/stand/browser-safety.ts'
+import { RUSSIAN_READING_SAMPLE, SOURCE_REREAD_SAMPLE } from '../../scripts/stand/layout.ts'
+import { sampleCourseArguments, standWebArguments } from '../../scripts/stand/sample-course.ts'
 import { ownsSampleProcess, readSampleState } from '../../scripts/stand/sample-course-command.ts'
 import { selectFixtureOrigin } from '../fixtures/rpc/packages/rpc-fixture/src/client/stand-origin.ts'
+import {
+  readingCourseKeys,
+  readingCourseSlot,
+  readingLessonSlot,
+  readingModuleSlot,
+  readingRecordId,
+} from '../fixtures/sample-course/russian-reading-data.ts'
 import { longText, sampleCourse } from '../fixtures/sample-course/sample.ts'
 import {
   checkAxe,
+  checkContrast,
   checkLibraryAppearance,
+  resizePane,
   sampleCourseTitle,
   sampleReading,
+  tabTo,
+  transitionFrame,
 } from './library-appearance.ts'
 import { confirmSampleChange } from './library-fixture-change.ts'
+import { captureAboutProgramDesign, isAboutProgramDesign } from './russian-design-about-program.ts'
+import { designCapture, type DesignCell } from './russian-design-batch.ts'
+import { NARROW_OUTLINE_RECOVERY } from './russian-design-cells.ts'
+import { captureLibraryPendingDesign } from './russian-design-library-pending.ts'
+import {
+  captureReadingDesign,
+  LEGACY_IMAGE_WITNESS,
+  NATIVE_MATERIAL_ONLY,
+  POPULATED_OUTLINE_ONLY,
+} from './russian-design-reading.ts'
+import { captureReadyDesign } from './russian-design-ready.ts'
+import {
+  controlNextRead,
+  nativeRows,
+  projectRussianLibrary,
+  responseField,
+  RUSSIAN_COMPLETED_BADGE,
+  unaryAddress,
+} from './russian-reading-route.ts'
+import { proveNativeSourceReread } from './russian-source-reread.ts'
 import { checkTextStepAppearance, openReadingSample } from './text-step-appearance.ts'
 
 const stand = resolve('.local', 'stand')
@@ -72,6 +117,7 @@ declare global {
 }
 
 const DSL83_OBSERVATION = 'dsl83-tab-boundary'
+type SignInTarget = boolean | 'product-2' | typeof DSL83_OBSERVATION | typeof RUSSIAN_DESIGN_BATCH
 
 function readStandLaunchUrl(observeDsl83: boolean): URL {
   const path = join(stand, 'run', 'launch-url')
@@ -83,14 +129,16 @@ function readStandLaunchUrl(observeDsl83: boolean): URL {
   return new URL(raw)
 }
 
-function standLaunchUrl(taskPort: boolean | 'product-2' | typeof DSL83_OBSERVATION): URL {
+function standLaunchUrl(taskPort: SignInTarget): URL {
   const url = readStandLaunchUrl(taskPort === DSL83_OBSERVATION)
   const allowed =
-    taskPort === 'product-2'
-      ? url.origin === 'http://127.0.0.1:43182'
-      : taskPort === true
-        ? url.origin === fixtureOrigin
-        : /^http:\/\/127\.0\.0\.1:\d+$/.test(url.origin)
+    taskPort === RUSSIAN_DESIGN_BATCH
+      ? url.origin === `http://127.0.0.1:${String(russianReadingPort(process.env))}`
+      : taskPort === 'product-2'
+        ? url.origin === 'http://127.0.0.1:43182'
+        : taskPort === true
+          ? url.origin === fixtureOrigin
+          : /^http:\/\/127\.0\.0\.1:\d+$/.test(url.origin)
   if (!allowed || ['43181', '3080'].includes(url.port) || url.username || url.password)
     throw new Error('Launch file origin is not allowed')
   return url
@@ -103,11 +151,7 @@ function standLaunchUrl(taskPort: boolean | 'product-2' | typeof DSL83_OBSERVATI
  * @param taskPort - Select the stand's saved launch record.
  * @param requiredPort - Additional continuation-port constraint, when supplied.
  */
-async function signIn(
-  page: Page,
-  taskPort: boolean | 'product-2' | typeof DSL83_OBSERVATION,
-  requiredPort?: string,
-): Promise<void> {
+async function signIn(page: Page, taskPort: SignInTarget, requiredPort?: string): Promise<void> {
   const diagnostics = observations.get(page)
   const observeDsl83 = taskPort === DSL83_OBSERVATION
   let stage = 'prove DSL-83 listener'
@@ -194,7 +238,7 @@ test.afterEach(({ page }, info) => {
   expect(pageErrors, 'Uncaught page errors').toEqual([])
 })
 
-async function clickIfVisible(scope: Page | Locator, name: string): Promise<void> {
+async function clickIfVisible(scope: Page | Locator, name: string | RegExp): Promise<void> {
   const button = scope.getByRole('button', { name, exact: true })
   const shown = await button.waitFor({ timeout: 2500 }).then(
     () => true,
@@ -204,7 +248,9 @@ async function clickIfVisible(scope: Page | Locator, name: string): Promise<void
 }
 
 const workspacePicker = (page: Page) =>
-  page.getByRole('button', { name: 'Choose workspace', exact: true })
+  page.getByRole('button', {
+    name: /^(Choose workspace|Выберите рабочее пространство|Выбрать рабочее пространство)$/u,
+  })
 
 async function selectWorkspace(page: Page, name: string) {
   await workspacePicker(page).click()
@@ -212,11 +258,45 @@ async function selectWorkspace(page: Page, name: string) {
   await expect(workspacePicker(page)).toHaveText(name)
 }
 
-async function addWorkspace(page: Page, folder: string, title: string) {
+/**
+ * Open the exact disposable workspace through the actual native directory picker.
+ * @param page - The authenticated stand page.
+ * @param folder - Canonical task-local workspace directory.
+ * @param title - Expected workspace label.
+ * @param options - Selection policy.
+ * @param options.reuse - Reuse the registered workspace when continuing a read-only case.
+ * @param options.russianLabels - Accept exact Russian native labels as well as English fallback.
+ */
+async function addWorkspace(
+  page: Page,
+  folder: string,
+  title: string,
+  { reuse, russianLabels }: { reuse?: boolean; russianLabels?: boolean } = {},
+) {
   const pick = workspacePicker(page)
-  const add = page.getByRole('menuitem', { name: 'Add workspace…', exact: true })
-  const loading = page.getByText('Loading workspaces…', { exact: true })
-  const dialog = page.getByRole('dialog', { name: 'Select Workspace Directory', exact: true })
+  if (reuse) {
+    const current = await pick.textContent()
+    if (current?.trim() === title) return
+  }
+  const labels = russianLabels
+    ? {
+        add: /^(Add workspace…|Добавить рабочее пространство…)$/u,
+        loading: /^(Loading workspaces…|Загрузка рабочих областей…)$/u,
+        dialog: /^(Select Workspace Directory|Выбрать рабочую папку)$/u,
+        edit: /^(Edit path|Изменить путь)$/u,
+        open: /^(Open|Открыть)$/u,
+      }
+    : {
+        add: 'Add workspace…',
+        loading: 'Loading workspaces…',
+        dialog: 'Select Workspace Directory',
+        edit: 'Edit path',
+        open: 'Open',
+      }
+  const add = page.getByRole('menuitem', { name: labels.add, exact: true })
+  const existing = page.getByRole('menuitem', { name: title, exact: true })
+  const loading = page.getByText(labels.loading, { exact: true })
+  const dialog = page.getByRole('dialog', { name: labels.dialog, exact: true })
   await pick.click()
   // On an empty Workspace list the directory dialog opens without a menu selection.
   await expect
@@ -225,45 +305,79 @@ async function addWorkspace(page: Page, folder: string, title: string) {
         (await dialog.isVisible()) || ((await add.isVisible()) && !(await loading.isVisible())),
     )
     .toBe(true)
+  if (reuse && (await existing.isVisible())) {
+    await existing.click()
+    await expect(pick).toHaveText(title)
+    return
+  }
   if (!(await dialog.isVisible())) await add.click()
   await expect(dialog).toBeVisible()
-  await dialog.getByRole('button', { name: 'Edit path', exact: true }).click()
-  const path = dialog.getByRole('textbox', { name: 'Edit path', exact: true })
+  await dialog.getByRole('button', { name: labels.edit, exact: true }).click()
+  const path = dialog.getByRole('textbox', { name: labels.edit, exact: true })
   await path.fill(folder)
   await path.press('Enter')
-  await dialog.getByRole('button', { name: 'Open', exact: true }).click()
+  await dialog.getByRole('button', { name: labels.open, exact: true }).click()
   await expect(pick).toHaveText(title)
 }
 
 async function openLibrary(page: Page) {
   const panel = page.locator(`${panelSelector}:visible`)
   if (await panel.isVisible()) return
-  await clickIfVisible(page, 'Open right sidebar')
+  await clickIfVisible(page, /^(Open right sidebar|Открыть правую боковую панель)$/u)
   const entry = page.getByRole('button', { name: /^DSH Learn/ })
   await expect.poll(async () => (await panel.isVisible()) || (await entry.isVisible())).toBe(true)
   if (!(await panel.isVisible())) await entry.click()
 }
 
-// Failure changes this test's stand binding or the stand launcher, not the Host.
-function assertProduct2Stand() {
+/**
+ * Prove the sample runner and its listener child before allowing private sign-in.
+ * @param port - Fixed product port unless explicitly selected by the Russian design batch.
+ */
+function assertProduct2Stand(port: ReturnType<typeof russianReadingPort> = RUSSIAN_READING_PORT) {
   const run = join(stand, 'run')
-  const state = readSampleState(run, join(run, 'state.json'))
+  const designOverride = port === RUSSIAN_DESIGN_OVERRIDE_PORT
+  const state = readSampleState(run, join(run, 'state.json'), designOverride ? port : undefined)
   if (!state?.sampleRun) throw new Error('The disposable sample runner is not recorded')
   const runner = resolve('scripts/stand/serve.ts')
-  if (!ownsSampleProcess({ pid: state.pid, runner, root: stand, sampleRun: state.sampleRun }))
+  const ownership = { pid: state.pid, runner, root: stand, sampleRun: state.sampleRun }
+  const target = designOverride
+    ? { ...ownership, webArguments: designStandArguments(port) }
+    : ownership
+  if (!ownsSampleProcess(target))
     throw new Error('The sample runner is not the owned disposable process')
-  const listener = execFileSync('ss', ['-ltnp', 'sport = :43182'], { encoding: 'utf8' })
-  const pids = [...listener.matchAll(/pid=(\d+)/g)].map((match) => Number(match[1]))
-  if (pids.length !== 1)
-    throw new Error('Expected exactly one identified listener on the task port')
-  const pid = pids[0]
+  assertProductListenerChild(productListenerPid(port), state.pid, designOverride)
+}
+
+function assertProductListenerChild(pid: number, runner: number, designOverride: boolean) {
   const status = readFileSync(`/proc/${String(pid)}/status`, 'utf8')
   const parent = Number(/^PPid:\s*(\d+)$/m.exec(status)?.[1])
   const workspace = join(stand, 'workspace')
   const listenerWorkspace = realpathSync(`/proc/${String(pid)}/cwd`)
   const expectedWorkspace = realpathSync(workspace)
-  if (parent !== state.pid || listenerWorkspace !== expectedWorkspace)
+  if (designOverride && expectedWorkspace !== workspace)
+    throw new Error('The design workspace is not canonical')
+  if (parent !== runner || listenerWorkspace !== expectedWorkspace)
     throw new Error('The listener is not the owned runner child in the disposable workspace')
+}
+
+function designStandArguments(port: typeof RUSSIAN_DESIGN_OVERRIDE_PORT) {
+  const option = `--with-sample-course=${RUSSIAN_READING_SAMPLE}`
+  const sample = sampleCourseArguments(resolve('.'), 'start', [option], true)
+  if (sample?.variant !== RUSSIAN_READING_SAMPLE) throw new Error('Expected the Russian sample')
+  return standWebArguments(port, sample)
+}
+
+function productListenerPid(port: ReturnType<typeof russianReadingPort>) {
+  const override = port === RUSSIAN_DESIGN_OVERRIDE_PORT
+  const listener = execFileSync('ss', [override ? '-Hltnp' : '-ltnp', `sport = :${String(port)}`], {
+    encoding: 'utf8',
+  })
+  if (override) return russianDesignListenerPid(listener)
+  const pids = [...listener.matchAll(/pid=(\d+)/g)].map((match) => Number(match[1]))
+  const [pid] = pids
+  if (pids.length !== 1 || pid === undefined)
+    throw new Error('Expected exactly one identified listener on the task port')
+  return pid
 }
 
 test('product-2 discovery through the native chat', async ({ page }) => {
@@ -634,7 +748,7 @@ test('product-3 discovery skill withdrawal without a model', async ({ page }) =>
   await expect(page.locator('[role="status"][data-source="skill"]')).toHaveCount(0)
 })
 
-type LearnRead = 'listCourses' | 'getCourse' | 'getProgram'
+type LearnRead = 'listCourses' | 'getCourse' | 'getProgram' | 'getStep'
 
 function observeLearnActivity(page: Page) {
   const activity = { programReads: 0, unexpectedOperations: 0 }
@@ -656,10 +770,6 @@ function isLearnRead(url: string, method: string, operation: LearnRead) {
   return new URL(url).pathname === `/api/dsh-learn/${operation}`
 }
 
-function responseField(value: unknown, key: string): unknown {
-  return typeof value === 'object' && value !== null ? Reflect.get(value, key) : undefined
-}
-
 function numberField(value: unknown, key: string) {
   const field = responseField(value, key)
   return typeof field === 'number' ? field : null
@@ -671,16 +781,24 @@ function numberField(value: unknown, key: string) {
  * @param page - The native copy whose successful read is required.
  * @param operation - The exact read expected from that copy.
  * @param signal - Ends the observation when the owning scenario unwinds.
+ * @param matchRequest - Optional fixture-address condition for the selected operation.
  * @returns The successful RPC value for the caller's independent assertions.
  */
-async function observeLearnRead(page: Page, operation: LearnRead, signal: AbortSignal) {
+async function observeLearnRead(
+  page: Page,
+  operation: LearnRead,
+  signal: AbortSignal,
+  matchRequest: (request: Request) => boolean = () => true,
+) {
   const origin = new URL(page.url()).origin
   const observed = await page
     .waitForResponse(
       (reply) => {
         const url = reply.url()
-        if (!isLearnRead(url, reply.request().method(), operation)) return false
-        return new URL(url).origin === origin
+        const request = reply.request()
+        if (!isLearnRead(url, request.method(), operation)) return false
+        if (new URL(url).origin !== origin) return false
+        return matchRequest(request)
       },
       { signal },
     )
@@ -699,11 +817,16 @@ async function observeLearnRead(page: Page, operation: LearnRead, signal: AbortS
   return responseField(result, 'value')
 }
 
-async function observeDuring(page: Page, operation: LearnRead, action: () => Promise<void>) {
+async function observeDuring(
+  page: Page,
+  operation: LearnRead,
+  action: () => Promise<void>,
+  matchRequest?: (request: Request) => boolean,
+) {
   const observation = new AbortController()
   try {
     const [value] = await Promise.all([
-      observeLearnRead(page, operation, observation.signal),
+      observeLearnRead(page, operation, observation.signal, matchRequest),
       action(),
     ])
     return value
@@ -1047,9 +1170,7 @@ async function readPublishedSample(panel: Locator) {
     await allCourses.click()
     await panel.getByRole('button', { name: sampleCourseTitle, exact: true }).press('Enter')
     await panel.getByRole('button', { name: 'Content', exact: true }).press('Enter')
-    await panel
-      .getByRole('button', { name: '1.1 Ориентирование карты', exact: true })
-      .press('Enter')
+    await panel.getByRole('button', { name: /^1\.1 Ориентирование карты(?: |$)/u }).press('Enter')
     await expect(panel.getByText(updatedSampleText, { exact: true })).toBeVisible()
     await panel.getByRole('button', { name: 'My Learning', exact: true }).press('Enter')
     await allCourses.click()
@@ -1330,19 +1451,941 @@ async function observeDsl83TabBoundary(page: Page, info: TestInfo) {
   })
 }
 
+const russianCourseSlot = readingCourseSlot(readingCourseKeys.python)
+const russianLessonSlot = readingLessonSlot(readingModuleSlot(russianCourseSlot, 2), 1)
+const russianCourseId = readingRecordId(russianCourseSlot)
+const russianNext = { courseId: russianCourseId, stepId: readingRecordId(russianLessonSlot + 2) }
+const russianTitle = 'Python: от основ к практике'
+const sqlTitle = 'SQL: выборка и анализ данных'
+
+function russianJourney(panel: Locator) {
+  return {
+    all: panel.getByRole('button', { name: 'All Courses', exact: true }),
+    back: panel.getByRole('button', { name: 'Back to Courses', exact: true }),
+    home: panel.getByRole('button', { name: 'My Learning', exact: true }),
+    course: panel.getByRole('button', { name: russianTitle, exact: true }),
+    sql: panel.getByRole('button', { name: sqlTitle, exact: true }),
+    topics: panel.getByRole('heading', { name: 'Course Topics', exact: true }),
+    program: panel.getByRole('button', { name: 'Content', exact: true }),
+    lesson: panel.getByRole('button', { name: /^2\.1 Введение в асинхронность(?: |$)/u }),
+    first: panel.getByRole('heading', { name: 'Зачем нужна асинхронность', exact: true }),
+    second: panel.getByRole('heading', { name: 'Три независимых ожидания', exact: true }),
+  }
+}
+
+/**
+ * Read the three native All Courses pages before any routing; only their exact fixture rows can
+ * later contribute to the separate visual projections.
+ * @param panel - The authenticated Learn pane, starting at My Learning.
+ * @param info - Private destination for the independent native readback.
+ * @param captureLastPage - Keep the existing product receipt unless taking unrelated design frames.
+ * @returns Observed rows in the Host's library order.
+ */
+async function observeRussianLibrary(panel: Locator, info: TestInfo, captureLastPage = true) {
+  const all = panel.getByRole('button', { name: /^(All Courses|Все курсы)$/u })
+  const pager = panel.getByRole('navigation', { name: /^(Course pages|Страницы курсов)$/u })
+  const next = pager.getByRole('button', { name: /^(Next page|Следующая страница)$/u })
+  const pageButton = (number: number) =>
+    pager.getByRole('button', {
+      name: new RegExp(`^(Page|Страница) ${String(number)}$`, 'u'),
+    })
+  const page = panel.page()
+  const rows = []
+  const pages = []
+  for (const offset of [0, 5, 10]) {
+    const advance = offset === 0 ? all : next
+    const value = await observeDuring(
+      page,
+      'listCourses',
+      () => advance.click(),
+      (request) => {
+        const input = unaryAddress(request, 'listCourses')?.input
+        return (
+          responseField(input, 'offset') === offset && responseField(input, 'section') === undefined
+        )
+      },
+    )
+    const items = nativeRows(value)
+    const hasMore = responseField(value, 'hasMore')
+    pages.push({
+      offset: numberField(value, 'offset'),
+      limit: numberField(value, 'limit'),
+      total: numberField(value, 'total'),
+      count: items.length,
+      hasMore: typeof hasMore === 'boolean' ? hasMore : null,
+    })
+    rows.push(...items)
+    await expect(pageButton(offset / 5 + 1)).toHaveAttribute('aria-current', 'page')
+  }
+  expect(pages).toEqual([
+    { offset: 0, limit: 5, total: 13, count: 5, hasMore: true },
+    { offset: 5, limit: 5, total: 13, count: 5, hasMore: true },
+    { offset: 10, limit: 5, total: 13, count: 3, hasMore: false },
+  ])
+  expect(new Set(rows.map(({ courseId }) => courseId)).size).toBe(13)
+  expect(
+    rows.every((row) => {
+      const metrics = row.metrics
+      return (
+        row.section === 'in-progress' &&
+        row.lastActivityAt === null &&
+        responseField(metrics, 'progressPercent') === 0 &&
+        responseField(metrics, 'score') === 0 &&
+        responseField(metrics, 'passed') === false
+      )
+    }),
+    'All 13 distinct native rows have zero progress and score, no activity, and are not passed',
+  ).toBe(true)
+  expect(rows[0]?.courseId === russianCourseId, 'The first row is the known Python course').toBe(
+    true,
+  )
+  expect(rows[0]?.title === russianTitle, 'The fixture title is unchanged').toBe(true)
+  expect(numberField(rows[0]?.metrics, 'maxScore')).toBe(100)
+  await info.attach('russian-native-library-readback', {
+    contentType: 'application/json',
+    body: JSON.stringify({
+      pages,
+      distinctRows: 13,
+      nativeProgress: 0,
+      nativeScore: 0,
+      activity: null,
+      passed: false,
+    }),
+  })
+  await expect(next).toBeDisabled()
+  if (captureLastPage) await transitionFrame(panel, info, 'russian-native-last-page-next-disabled')
+  await pageButton(1).click()
+  await expect(pageButton(1)).toHaveAttribute('aria-current', 'page')
+  await expect(russianJourney(panel).course).toBeVisible()
+  return rows
+}
+
+/**
+ * Measure click-to-ready in the page, excluding Playwright actionability and assertion waits.
+ * Count skeleton insertions independently so even a brief flash is observed.
+ * @param program - The actual Program navigation control, before it is activated.
+ * @param open - Native action, response and destination-ready checks.
+ * @returns Observed UI elapsed time and skeleton insertion count during the ordinary read.
+ */
+async function observeOrdinaryRussianProgram(program: Locator, open: () => Promise<void>) {
+  const watch = await program.evaluateHandle((button, selector) => {
+    const panel = button.closest(selector)
+    if (!panel) throw new Error('Cannot observe the ordinary Program transition without the pane')
+    let start: number | undefined
+    let elapsedMs: number | undefined
+    let skeletonInsertions = 0
+    const enter = () => {
+      start = performance.now()
+    }
+    const collect = (records: MutationRecord[]) => {
+      if (start === undefined) return
+      for (const { addedNodes } of records) {
+        for (const added of addedNodes) {
+          if (!(added instanceof Element)) continue
+          const skeleton = '[data-dsh-learn-skeleton="program"]'
+          skeletonInsertions +=
+            Number(added.matches(skeleton)) + added.querySelectorAll(skeleton).length
+        }
+      }
+      if (elapsedMs === undefined && panel.querySelector('.dsh-learn-program-lesson'))
+        elapsedMs = performance.now() - start
+    }
+    const observer = new MutationObserver(collect)
+    observer.observe(panel, { childList: true, subtree: true })
+    button.addEventListener('click', enter, { capture: true, once: true })
+    return () => {
+      collect(observer.takeRecords())
+      observer.disconnect()
+      button.removeEventListener('click', enter, true)
+      return { elapsedMs: elapsedMs ?? null, skeletonInsertions }
+    }
+  }, panelSelector)
+  let observed: { elapsedMs: number | null; skeletonInsertions: number }
+  try {
+    await open()
+  } finally {
+    // Disconnect before throwing a failed action so no observer survives the scoped check.
+    observed = await watch.evaluate((stop) => stop())
+    await watch.dispose()
+  }
+  return observed
+}
+
+/**
+ * @param button - Native About action opening the selected Russian Program.
+ * @param open - Native action and actual ready-lesson observation.
+ * @param info - Private timing receipt for the focused Program capture.
+ */
+async function recordDesignProgramTiming(
+  button: Locator,
+  open: () => Promise<void>,
+  info: TestInfo,
+) {
+  const timing = await observeOrdinaryRussianProgram(button, async () => {
+    const reply = await observeDuring(button.page(), 'getProgram', open, (request) => {
+      const address = unaryAddress(request, 'getProgram')
+      return responseField(address?.input, 'courseId') === russianCourseId
+    })
+    expect(responseField(reply, 'courseId')).toBe(russianCourseId)
+  })
+  const observedBrief = timing.elapsedMs !== null && timing.elapsedMs < 170
+  writeFileSync(
+    info.outputPath('design-ordinary-program-timing.json'),
+    JSON.stringify(
+      {
+        ...timing,
+        nativeExactCourseReply: true,
+        observedBrief,
+        minimumDelayMs: 180,
+      },
+      null,
+      2,
+    ),
+    { mode: 0o600, flag: 'wx' },
+  )
+  if (observedBrief) expect(timing.skeletonInsertions).toBe(0)
+}
+
+/**
+ * The ordinary native library-to-lesson chain also exercises scrolled Back with keyboard focus.
+ * @param panel - The fixture's visible All Courses page on its first page.
+ * @param info - Private transition frames and geometry.
+ */
+async function openRussianLesson(panel: Locator, info: TestInfo) {
+  const { back, course, first, lesson, program, sql, topics } = russianJourney(panel)
+  await sql.scrollIntoViewIfNeeded()
+  // Deliberately start from a nonzero offset while the SQL row is still usable.
+  await panel.evaluate((node) => {
+    node.scrollTop = 120
+  })
+  const origin = await transitionFrame(panel, info, 'russian-native-scrolled-origin')
+  expect(origin.scroll).toBeGreaterThan(0)
+  await sql.press('Enter')
+  await expect(panel.getByRole('heading', { name: sqlTitle, exact: true })).toBeVisible()
+  await transitionFrame(panel, info, 'russian-native-about-keyboard')
+  await back.press('Enter')
+  await expect(sql).toBeFocused()
+  await expect(sql).toHaveCSS('outline-style', 'solid')
+  const returned = await transitionFrame(panel, info, 'russian-native-scrolled-return')
+  expect(returned.scroll).toBeCloseTo(origin.scroll, 0)
+  expect(returned.content).toEqual(origin.content)
+
+  await course.click()
+  await expect(topics).toBeVisible()
+  const about = await transitionFrame(panel, info, 'russian-native-about-pointer')
+  expect(about.focus.visible).toBe(false)
+  const timing = await observeOrdinaryRussianProgram(program, async () => {
+    const reply = await observeDuring(
+      panel.page(),
+      'getProgram',
+      () => program.press('Enter'),
+      (request) => {
+        const input = unaryAddress(request, 'getProgram')?.input
+        return responseField(input, 'courseId') === russianCourseId
+      },
+    )
+    expect(
+      responseField(reply, 'courseId') === russianCourseId,
+      'Native Program reply for Python',
+    ).toBe(true)
+    await expect(lesson).toBeVisible()
+  })
+  // Keep a small margin below the 180 ms regional delay; a slow ordinary reply proves neither outcome.
+  const clearlyBrief = timing.elapsedMs !== null && timing.elapsedMs < 170
+  await info.attach('russian-native-program-timing', {
+    contentType: 'application/json',
+    body: JSON.stringify({
+      ...timing,
+      briefEvidence: clearlyBrief ? 'measured below 180 ms' : 'inconclusive',
+    }),
+  })
+  expect(timing.elapsedMs, 'Program click-to-ready elapsed time was observed').not.toBeNull()
+  if (clearlyBrief)
+    expect(timing.skeletonInsertions, 'No flash during the measured brief read').toBe(0)
+  await transitionFrame(panel, info, 'russian-native-program')
+  await lesson.press('Enter')
+  await expect(first).toBeVisible()
+  const menu = panel.getByRole('button', { name: 'Course outline', exact: true })
+  const expanded = await menu.getAttribute('aria-expanded')
+  await menu.dblclick()
+  await expect(menu).toHaveAttribute('aria-expanded', expanded ?? 'false')
+  await expect(first).toBeVisible()
+  await checkRussianMarker(panel, info)
+}
+
+/**
+ * Compare the same lesson regions in pane content coordinates. Following Next is allowed to
+ * reset the scrolled origin, but the pending material and error/retry must not move these edges.
+ * @param frame - Actual geometry of one step state.
+ * @returns Non-null header, lesson rail and content edges, independent of scrolling.
+ */
+function russianStepRegions(frame: Awaited<ReturnType<typeof transitionFrame>>) {
+  return [frame.header, frame.rail, frame.content].map((region) => {
+    if (!region) throw new Error('Expected the step header, lesson summary and material region')
+    return { ...region, y: region.y + frame.scroll }
+  })
+}
+
+/**
+ * For the delayed target, switch away before releasing the genuine native reply. Then address
+ * exactly the same Next request with one typed refusal and verify the unmodified retry.
+ * @param panel - Current Russian reading lesson, with the first step confirmed.
+ * @param info - Evidence output for the controlled states, separate from ordinary native reads.
+ */
+async function checkRussianNext(panel: Locator, info: TestInfo) {
+  const page = panel.page()
+  const { all, back, course, first, home, lesson, program, second, sql, topics } =
+    russianJourney(panel)
+  const next = panel.getByRole('button', { name: 'Next step', exact: true })
+  const skeleton = panel.locator('[data-dsh-learn-skeleton="material"]')
+  const previous = panel.getByRole('button', { name: /^Step 1 of 6, /u })
+  const current = panel.getByRole('button', { name: /^Step 2 of 6, /u })
+  const retry = panel.getByRole('button', { name: 'Retry loading', exact: true })
+  const quiet = async () => {
+    await expect(first).toHaveCount(0)
+    await expect(next).toHaveCount(0)
+    await expect(panel.getByRole('button', { name: /^(Mark|Quote)\b/u })).toHaveCount(0)
+  }
+  assertProduct2Stand()
+  const control = await controlNextRead(page, russianNext)
+  try {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await expect(previous).toHaveAttribute('aria-current', 'step')
+    await next.scrollIntoViewIfNeeded()
+    const before = await transitionFrame(panel, info, 'russian-controlled-next-before')
+    const regions = russianStepRegions(before)
+    await next.click()
+    await expect.poll(() => control.state.held).toBe(1)
+    await expect(panel.locator('[data-dsh-learn-skeleton]')).toHaveCount(1)
+    await expect(skeleton).toBeVisible()
+    await expect(skeleton.locator('span').first()).toHaveCSS('animation-name', 'none')
+    await expect(current).toHaveAttribute('aria-current', 'step')
+    await quiet()
+    const pending = await transitionFrame(
+      panel,
+      info,
+      'russian-controlled-next-pending-reduced-motion',
+    )
+    expect(russianStepRegions(pending)).toEqual(regions)
+    expect(pending.scroll).toBe(0)
+    await checkAxe(panel, { reading: true })
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await expect(skeleton.locator('span').first()).not.toHaveCSS('animation-name', 'none')
+    await transitionFrame(panel, info, 'russian-controlled-next-pending-shimmer')
+    await home.press('Enter')
+    await all.click()
+    await sql.press('Enter')
+    const switchedHeading = panel.getByRole('heading', { name: sqlTitle, exact: true })
+    await expect(switchedHeading).toBeVisible()
+    await expect(topics).toBeVisible()
+    await expect(back).toBeFocused()
+    const switched = await transitionFrame(
+      panel,
+      info,
+      'russian-controlled-back-switch-before-release',
+    )
+    if (!switched.header || !switched.rail || !switched.content)
+      throw new Error('Expected the switched About header, rail and content')
+    await control.release()
+    // Measure the rendered destination after browser settlement, not just after route.fulfill.
+    await switchedHeading.evaluate(
+      () =>
+        new Promise<void>((resolve) => {
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+              resolve()
+            })
+          })
+        }),
+    )
+    await expect(switchedHeading).toBeVisible()
+    await expect(topics).toBeVisible()
+    await expect(back).toBeFocused()
+    await expect(second).toHaveCount(0)
+    const settled = await transitionFrame(
+      panel,
+      info,
+      'russian-controlled-back-switch-after-release',
+    )
+    expect(settled).toEqual(switched)
+
+    await back.press('Enter')
+    await course.press('Enter')
+    await program.press('Enter')
+    await lesson.press('Enter')
+    await expect(first).toBeVisible()
+    control.refuseNext()
+    await next.press('Enter')
+    await expect(panel.getByRole('alert')).toContainText('Could not load the step')
+    await expect(current).toHaveAttribute('aria-current', 'step')
+    await quiet()
+    const failed = await transitionFrame(panel, info, 'russian-controlled-next-refused')
+    expect(russianStepRegions(failed)).toEqual(regions)
+    expect(failed.scroll).toBe(pending.scroll)
+    const contrastSupplement = await checkAxe(panel, { reading: true, refusalDetail: true })
+    if (contrastSupplement) {
+      await info.attach('russian-refusal-axe-incomplete-and-supplemental-contrast', {
+        contentType: 'application/json',
+        body: JSON.stringify(contrastSupplement),
+      })
+    }
+    const reply = await observeDuring(
+      page,
+      'getStep',
+      () => retry.press('Enter'),
+      (request) => {
+        const input = unaryAddress(request, 'getStep')?.input
+        return (
+          responseField(input, 'courseId') === russianNext.courseId &&
+          responseField(input, 'stepId') === russianNext.stepId
+        )
+      },
+    )
+    expect(
+      responseField(reply, 'stepId') === russianNext.stepId,
+      'Native Retry reply for Next',
+    ).toBe(true)
+    await expect(second).toBeVisible()
+    await expect(current).toHaveAttribute('aria-current', 'step')
+    const retried = await transitionFrame(panel, info, 'russian-controlled-next-native-retry')
+    expect(russianStepRegions(retried)).toEqual(regions)
+    expect(retried.scroll).toBe(failed.scroll)
+    expect(control.state).toMatchObject({ held: 1, refused: 1, released: 1 })
+    await info.attach('russian-controlled-next-receipt', {
+      body: JSON.stringify(control.state),
+      contentType: 'application/json',
+    })
+  } finally {
+    await control.close()
+  }
+}
+
+/**
+ * Record a real invalidation while the Russian material remains open. The existing change
+ * command edits only the legacy fixture and cannot be used to fake a mutation of this lesson.
+ * @param panel - Russian lesson after the exact native retry.
+ * @param info - Private destination for the existing fixture command's receipt.
+ */
+async function observeRussianChange(panel: Locator, info: TestInfo) {
+  const page = panel.page()
+  const privateValues = observations.get(page)?.privateValues ?? []
+  const before = await transitionFrame(panel, info, 'russian-native-before-fixture-change')
+  await observeDuring(page, 'listCourses', () => confirmSampleChange(info, privateValues))
+  await expect(russianJourney(panel).second).toBeVisible()
+  const after = await transitionFrame(panel, info, 'russian-native-after-fixture-change')
+  expect(after).toEqual(before)
+}
+
+/**
+ * The native track's fill is configured even at zero. Require a visible 16% fill with a real
+ * box as well as readable metrics and measured paint contrast before saving a projection frame.
+ * @param row - The Python row in the synthetic In Progress view, not a recent card.
+ * @param info - Private destination for dimensions and contrast ratios.
+ * @param width - Observed pane width for this frame.
+ */
+async function observeProjectedScale(row: Locator, info: TestInfo, width: number) {
+  await expect(row.getByText('Materials: 16%', { exact: true })).toBeVisible()
+  await expect(row.getByText('Points: 18 of 100', { exact: true })).toBeVisible()
+  const scale = row.locator('.dsh-learn-course-progress')
+  const fill = scale.locator(':scope > span')
+  await scale.scrollIntoViewIfNeeded()
+  await expect(fill).toBeInViewport()
+  expect(
+    await fill.evaluate((node) =>
+      node.checkVisibility({ opacityProperty: true, visibilityProperty: true }),
+    ),
+  ).toBe(true)
+  const trackBox = await scale.boundingBox()
+  const fillBox = await fill.boundingBox()
+  if (!trackBox || !fillBox) throw new Error('Expected rendered track and fill boxes')
+  expect(fillBox.width).toBeGreaterThan(0)
+  expect(fillBox.height).toBeGreaterThan(0)
+  expect(fillBox.width / trackBox.width).toBeCloseTo(0.16, 2)
+  const contrast = await checkContrast(row, 'populated-progress')
+  await info.attach(`russian-synthetic-scale-${String(width)}`, {
+    contentType: 'application/json',
+    body: JSON.stringify({
+      width,
+      materialsPercent: 16,
+      points: 18,
+      maximum: 100,
+      track: { width: trackBox.width, height: trackBox.height },
+      fill: { width: fillBox.width, height: fillBox.height },
+      contrast,
+    }),
+  })
+}
+
+/**
+ * Synthetic visuals use only previously observed fixture rows and leave the native evidence intact.
+ * @param panel - The same page after the unmodified journey and real invalidation.
+ * @param info - Private output for synthetic frames.
+ * @param rows - Real library rows witnessed before interception.
+ */
+async function captureRussianProjection(
+  panel: Locator,
+  info: TestInfo,
+  rows: ReturnType<typeof nativeRows>,
+) {
+  const { home, all } = russianJourney(panel)
+  const page = panel.page()
+  const splitter = page.locator('div[data-side="rightbar"]:visible')
+  const frames = async (label: string, measure?: (width: number) => Promise<void>) => {
+    for (const width of [480, 1440]) {
+      expect(await resizePane(panel, splitter, width)).toBe(width)
+      await measure?.(width)
+      await transitionFrame(panel, info, `russian-synthetic-${label}-${String(width)}`)
+    }
+  }
+  assertProduct2Stand()
+  const { close, projected } = await projectRussianLibrary(page, rows)
+  try {
+    await home.click()
+    const recent = panel.getByRole('list', { name: 'Recent courses' })
+    await expect(recent.getByText('Materials: 16%', { exact: true })).toBeVisible()
+    await expect(recent.getByText('Points: 18 of 100', { exact: true })).toBeVisible()
+    await expect(
+      recent.getByText('Completed 2 of 6 steps in the lesson', { exact: true }),
+    ).toBeVisible()
+    await frames('recent-progress')
+    await panel.getByRole('button', { name: 'In Progress', exact: true }).click()
+    const list = panel.getByRole('list', { name: 'Courses', exact: true })
+    const python = list.getByRole('listitem').filter({
+      has: page.getByRole('button', { name: russianTitle, exact: true }),
+    })
+    await expect(panel.getByText('Courses: 10', { exact: true })).toBeVisible()
+    await frames('in-progress', (width) => observeProjectedScale(python, info, width))
+    const pager = panel.getByRole('navigation', { name: 'Course pages' })
+    const next = pager.getByRole('button', { name: 'Next page', exact: true })
+    await next.click()
+    await expect(pager.getByRole('button', { name: 'Page 2', exact: true })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+    await expect(list.getByRole('listitem')).toHaveCount(5)
+    await expect(python).toHaveCount(0)
+    await expect(next).toBeDisabled()
+    await panel.getByRole('button', { name: 'Completed', exact: true }).click()
+    await expect(
+      panel.getByRole('button', { name: 'Введение в Python: первые программы', exact: true }),
+    ).toBeVisible()
+    await expect(
+      panel.getByRole('button', { name: 'Основы командной строки', exact: true }),
+    ).toBeVisible()
+    await expect(panel.getByText('Courses: 2', { exact: true })).toBeVisible()
+    await expect(list.getByText('Formally passed', { exact: true })).toHaveCount(2)
+    await expect(pager).toHaveCount(0)
+    await frames('completed')
+    expect(projected).toMatchObject({ recent: 1, completed: 1 })
+    expect([...new Set(projected.inProgressOffsets)]).toEqual([0, 5])
+    await info.attach('russian-synthetic-library-receipt', {
+      contentType: 'application/json',
+      body: JSON.stringify(projected),
+    })
+    await all.click()
+  } finally {
+    await close()
+  }
+}
+
+/**
+ * Check the selected marker's paint with real pointer input; pressing the already-current marker
+ * cannot leave the lesson or mutate progress. The keyboard frame is recorded separately.
+ * @param panel - Current Russian reading pane.
+ * @param info - Private destination for the two input-modality frames.
+ */
+async function checkRussianMarker(panel: Locator, info: TestInfo) {
+  const marker = panel.getByRole('button', { name: /^Step 1 of 6, /u })
+  const paint = () => marker.evaluate((node) => getComputedStyle(node).backgroundColor)
+  await expect(marker).toHaveAttribute('aria-current', 'step')
+  const rest = await paint()
+  await marker.hover()
+  await expect.poll(paint).not.toBe(rest)
+  const hovered = await paint()
+  const box = await marker.boundingBox()
+  const mouse = panel.page().mouse
+  await mouse.down()
+  try {
+    await expect.poll(paint).not.toBe(hovered)
+    expect(await marker.boundingBox()).toEqual(box)
+    await transitionFrame(panel, info, 'russian-native-marker-pointer-pressed')
+  } finally {
+    await mouse.up()
+  }
+  expect(await marker.evaluate((node) => node.matches(':focus-visible'))).toBe(false)
+  // Enter on the pointer-focused marker activates it but does not transfer focus modality.
+  // Leave and re-enter with Tab so the contrast check samples the actual keyboard ring.
+  const keyboard = panel.page().keyboard
+  await keyboard.press('Tab')
+  await expect(marker).not.toBeFocused()
+  await keyboard.press('Shift+Tab')
+  await expect(marker).toBeFocused()
+  await expect(panel.page().locator('html')).toHaveAttribute('data-input-modality', 'keyboard')
+  await checkContrast(panel, 'marker')
+  await transitionFrame(panel, info, 'russian-native-marker-keyboard-focus')
+}
+
+/**
+ * Audit the outline's actual selected lesson and keyboard focus, then return to the reading pane.
+ * @param panel - The narrow reading pane with its closed overlay.
+ * @param info - Private destination for the focused-outline crop.
+ * @param suffix - Theme, scheme and width of this appearance cell.
+ */
+async function checkRussianOutline(panel: Locator, info: TestInfo, suffix: string) {
+  const menu = panel.getByRole('button', { name: 'Course outline', exact: true })
+  const outline = panel.getByRole('navigation', { name: 'Course outline', exact: true })
+  await expect(outline).toBeHidden()
+  await menu.press('Enter')
+  const selected = outline.getByRole('button', {
+    name: '2.1 Введение в асинхронность',
+    exact: true,
+  })
+  await expect(selected).toBeFocused()
+  await expect(selected).toHaveAttribute('aria-current', 'page')
+  await checkContrast(panel, 'outline')
+  await transitionFrame(panel, info, `${suffix}-outline-keyboard`)
+  await selected.press('Escape')
+  await expect(menu).toBeFocused()
+  await expect(outline).toBeHidden()
+}
+
+/**
+ * Audit the connected route at one measured width; compare the shared wide content edge only
+ * once. The fresh design comparison is independent of these geometry and accessibility checks.
+ * @param panel - Actual Learn panel, on All Courses.
+ * @param info - Private appearance evidence destination.
+ * @param width - Observed pane width in CSS pixels.
+ * @param suffix - Theme, scheme and width of this appearance cell.
+ */
+async function checkRussianAppearanceWidth(
+  panel: Locator,
+  info: TestInfo,
+  width: number,
+  suffix: string,
+) {
+  const { all, course, first, home, lesson, topics } = russianJourney(panel)
+  const search = panel.getByRole('textbox', { name: 'Search by course title' })
+  await all.press('Tab')
+  await expect(search).toBeFocused()
+  await checkContrast(panel)
+  await checkAxe(panel)
+  await search.blur()
+  const library = await transitionFrame(panel, info, `${suffix}-library`)
+  await course.press('Enter')
+  await expect(topics).toBeVisible()
+  const action = panel.getByRole('button', { name: 'Course Content', exact: true })
+  const about = await transitionFrame(panel, info, `${suffix}-about`)
+  await tabTo(panel, action)
+  await checkContrast(panel, 'about')
+  await checkAxe(panel)
+  await action.press('Enter')
+  await expect(lesson).toBeVisible()
+  const program = await transitionFrame(panel, info, `${suffix}-program`)
+  if (width === 1440) {
+    if (!library.content || !about.content || !program.content)
+      throw new Error('Expected the three wide content edges')
+    expect(about.content.x).toBe(library.content.x)
+    expect(program.content.x).toBe(library.content.x)
+  }
+  await tabTo(panel, lesson)
+  await checkContrast(panel, 'program')
+  await checkAxe(panel)
+  await lesson.press('Enter')
+  await expect(first).toBeVisible()
+  await transitionFrame(panel, info, `${suffix}-lesson`)
+  await tabTo(panel, panel.getByRole('button', { name: 'Next step', exact: true }))
+  await checkContrast(panel, 'reading')
+  await checkAxe(panel, { reading: true })
+  if (width === 640) await checkRussianOutline(panel, info, suffix)
+  await home.press('Enter')
+  await all.click()
+  await expect(course).toBeVisible()
+}
+
+async function setRussianAppearanceScheme(page: Page, scheme: 'light' | 'dark') {
+  await page.emulateMedia({ colorScheme: scheme })
+  // The installed presenter updates the body marker and applies the palette in the same turn.
+  await expect(page.locator('body[data-ds-dark-theme]'), `Installed ${scheme} scheme`).toHaveCount(
+    scheme === 'dark' ? 1 : 0,
+  )
+}
+
+/**
+ * Run the existing appearance driver only after observing effective scheme paint for each skin.
+ * @param panel - Actual Learn panel, on All Courses.
+ * @param info - Private appearance evidence destination.
+ * @param theme - The verified installed skin, not an assumed theme name.
+ */
+async function checkRussianAppearance(panel: Locator, info: TestInfo, theme: 'base' | 'claude') {
+  const page = panel.page()
+  const splitter = page.locator('div[data-side="rightbar"]:visible')
+  const backdrop = () => panel.evaluate((node) => getComputedStyle(node).backgroundColor)
+  let lightBackdrop: string | undefined
+  for (const scheme of ['light', 'dark'] as const) {
+    await setRussianAppearanceScheme(page, scheme)
+    if (lightBackdrop === undefined) lightBackdrop = await backdrop()
+    else
+      await expect
+        .poll(backdrop, `${theme}: the Learn backdrop changes in Dark`)
+        .not.toBe(lightBackdrop)
+    await info.attach(`russian-native-${theme}-${scheme}-backdrop`, {
+      body: await backdrop(),
+      contentType: 'text/plain',
+    })
+    const widths = theme === 'base' && scheme === 'light' ? [300, 480, 640, 1440] : [640]
+    for (const width of widths) {
+      const suffix = `russian-native-${theme}-${scheme}-${String(width)}`
+      expect(await resizePane(panel, splitter, width)).toBe(width)
+      await checkRussianAppearanceWidth(panel, info, width, suffix)
+    }
+  }
+}
+
+/**
+ * Cross the real 832 CSS-pixel reading-frame threshold through the installed splitter. The
+ * active marker remains usable because the narrow overlay keeps its own closed preference.
+ * @param panel - The pane on the retried Russian step.
+ * @param splitter - The native resize control.
+ * @param info - Private destination for geometry and the observed scrollbar mode.
+ */
+async function resizeRussianLesson(panel: Locator, splitter: Locator, info: TestInfo) {
+  const reading = panel.locator('.dsh-learn-reading')
+  const outline = panel.getByRole('navigation', { name: 'Course outline', exact: true })
+  const marker = panel.getByRole('button', { name: /^Step 2 of 6, /u })
+  const frameWidth = () => reading.evaluate((node) => node.clientWidth)
+  expect(await resizePane(panel, splitter, 900)).toBe(900)
+  await expect(reading).toHaveAttribute('data-beside', '')
+  await expect(outline).toBeVisible()
+  const besideWidth = await frameWidth()
+  expect(besideWidth).toBeGreaterThanOrEqual(832)
+  await marker.press('Enter')
+  await expect(marker).toBeFocused()
+  const beside = await transitionFrame(panel, info, 'russian-native-before-resize-beside')
+  expect(await resizePane(panel, splitter, 480)).toBe(480)
+  await expect(reading).not.toHaveAttribute('data-beside', '')
+  await expect(outline).toBeHidden()
+  const overlayWidth = await frameWidth()
+  expect(overlayWidth).toBeLessThan(832)
+  await expect(marker).toBeFocused()
+  await expect(marker).toHaveAttribute('aria-current', 'step')
+  await expect(russianJourney(panel).second).toBeVisible()
+  const overlay = await transitionFrame(panel, info, 'russian-native-after-resize-overlay')
+  expect(overlay.nativeScrollbarGutter).toBe(beside.nativeScrollbarGutter)
+  const mode = beside.nativeScrollbarGutter > 0 ? 'classic' : 'overlay'
+  await info.attach('russian-native-scrollbar-observation', {
+    contentType: 'application/json',
+    body: JSON.stringify({
+      mode,
+      limitation: `${mode === 'classic' ? 'overlay' : 'classic'} scrollbar mode was not observed`,
+      nativeGutter: beside.nativeScrollbarGutter,
+      beside: { readingWidth: besideWidth, paneGutter: beside.paneGutter },
+      overlay: { readingWidth: overlayWidth, paneGutter: overlay.paneGutter },
+    }),
+  })
+}
+
+/**
+ * Bind the explicit variant to the existing owned stand and complete native coverage before
+ * registering the separate projection. Use the existing theme lifecycle, never install a skin.
+ * @param page - The placeholder-selected Playwright page.
+ * @param info - Private per-run evidence.
+ * @param followup - Capture one exact read-only state without replaying the fixture edit.
+ */
+async function checkRussianReading(
+  page: Page,
+  info: TestInfo,
+  followup?: 'badge' | 'all-page-two',
+) {
+  assertProduct2Stand()
+  await signIn(page, 'product-2')
+  await clickIfVisible(page, 'Continue')
+  await clickIfVisible(page, 'Close')
+  await addWorkspace(page, join(stand, 'workspace'), 'workspace', { reuse: followup !== undefined })
+  await clickIfVisible(page, 'Close')
+  await openLibrary(page)
+  const panel = page.locator(`${panelSelector}:visible`)
+  const { selectOriginalChat } = await trackNativeChat(page)
+  const activity = observeLearnActivity(page)
+  const original = await panel.boundingBox()
+  const viewport = page.viewportSize()
+  if (!original || !viewport) throw new Error('Cannot measure the installed Learn pane')
+  const splitter = page.locator('div[data-side="rightbar"]:visible')
+  await page.addScriptTag({ content: axe.source })
+  await expect(page.locator('body[data-dsh-claude-style]')).toHaveCount(0)
+  await setRussianAppearanceScheme(page, 'light')
+  await page.setViewportSize({ width: 2300, height: followup ? 938 : 640 })
+  try {
+    expect(await resizePane(panel, splitter, 640)).toBe(640)
+    if (followup === 'all-page-two') {
+      await captureRussianAllPageTwo(panel, info)
+      expect(activity.unexpectedOperations).toBe(0)
+      return
+    }
+    const rows = await test.step('Observe unmodified Russian library pages', () =>
+      observeRussianLibrary(panel, info))
+    if (followup === 'badge') {
+      await checkRussianCompletedBadge(panel, info, rows)
+      expect(activity.unexpectedOperations).toBe(0)
+      return
+    }
+    await test.step('Read Russian course and restore scrolled Back with keyboard', () =>
+      openRussianLesson(panel, info))
+    await test.step('Hold an acknowledged Next read, switch, then refuse and retry exactly Next', () =>
+      checkRussianNext(panel, info))
+    await test.step('Keep the open Russian lesson after the real fixture change', () =>
+      observeRussianChange(panel, info))
+    await test.step('Retain the selected, focused marker across the outline threshold', () =>
+      resizeRussianLesson(panel, splitter, info))
+    await test.step('Project witnessed Russian rows for recent activity, In Progress and Completed', () =>
+      captureRussianProjection(panel, info, rows))
+    await test.step('Check base appearance of the Russian reading surfaces', () =>
+      checkRussianAppearance(panel, info, 'base'))
+    await withInstalledClaude(
+      page,
+      info,
+      selectOriginalChat,
+      async () => {
+        await openLibrary(page)
+        await expect(russianJourney(panel).course).toBeVisible()
+        await checkRussianAppearance(panel, info, 'claude')
+      },
+      { allowMissingPreinstalledSkin: true },
+    )
+    expect(activity.unexpectedOperations).toBe(0)
+  } finally {
+    await page.emulateMedia({ colorScheme: null, reducedMotion: null })
+    try {
+      await resizePane(panel, splitter, original.width)
+    } finally {
+      await page.setViewportSize(viewport)
+    }
+  }
+}
+
+/**
+ * Capture the native All Courses second page only, at the exact saved reference widths and heights.
+ * @param panel - Isolated Learn library before opening All Courses.
+ * @param info - Private destination for neutral pane crops.
+ */
+async function captureRussianAllPageTwo(panel: Locator, info: TestInfo) {
+  const page = panel.page()
+  const splitter = page.locator('div[data-side="rightbar"]:visible')
+  const pager = panel.getByRole('navigation', { name: 'Course pages' })
+  const selected = pager.getByRole('button', { name: 'Page 2', exact: true })
+  await russianJourney(panel).all.click()
+  await expect(pager.getByRole('button', { name: 'Page 1', exact: true })).toHaveAttribute(
+    'aria-current',
+    'page',
+  )
+  await selected.click()
+  await expect(selected).toHaveAttribute('aria-current', 'page')
+  await expect(
+    panel.getByRole('list', { name: 'Courses', exact: true }).getByRole('listitem'),
+  ).toHaveCount(5)
+  for (const [width, height] of [
+    [300, 2485],
+    [480, 2102],
+    [640, 2102],
+    [1440, 1552],
+  ] as const) {
+    await page.setViewportSize({ width: 2300, height: height + 38 })
+    expect(await resizePane(panel, splitter, width)).toBe(width)
+    await page.mouse.move(0, 0)
+    await panel.evaluate((node) => {
+      const active = node.ownerDocument.activeElement
+      if (active instanceof HTMLElement && node.contains(active)) active.blur()
+    })
+    await expect(selected).toHaveAttribute('aria-current', 'page')
+    await transitionFrame(panel, info, `russian-native-all-page-two-base-light-${String(width)}`)
+  }
+}
+
+const RUSSIAN_ALL_PAGE_TWO = 'russian-all-page-two-captures'
+
+/**
+ * Read-only continuation after the one authorized fixture edit. Reuse acknowledged rows and the
+ * same isolated projection; no GetStep, course edit, or synthetic data is saved to the Host.
+ * @param panel - The visible isolated library pane.
+ * @param info - Private destination for the two exact badge paints and captures.
+ * @param rows - Previously observed, unmodified native course rows.
+ */
+async function checkRussianCompletedBadge(
+  panel: Locator,
+  info: TestInfo,
+  rows: ReturnType<typeof nativeRows>,
+) {
+  const page = panel.page()
+  const splitter = page.locator('div[data-side="rightbar"]:visible')
+  const { close, projected } = await projectRussianLibrary(page, rows)
+  try {
+    await panel.getByRole('button', { name: 'Completed', exact: true }).click()
+    const badges = panel
+      .getByRole('list', { name: 'Courses', exact: true })
+      .getByText('Formally passed', { exact: true })
+    await expect(badges).toHaveCount(2)
+    expect(projected.completed).toBe(1)
+    for (const [scheme, width, viewportHeight] of [
+      ['light', 300, 950],
+      ['light', 480, 938],
+      ['light', 640, 938],
+      ['light', 1440, 938],
+      ['dark', 640, 938],
+    ] as const) {
+      await setRussianAppearanceScheme(page, scheme)
+      // The 300 px original is 912 px high; the other Completed captures use a 900 px pane.
+      await page.setViewportSize({ width: 2300, height: viewportHeight })
+      expect(await resizePane(panel, splitter, width)).toBe(width)
+      const capture = `russian-synthetic-completed-badge-base-${scheme}-${String(width)}`
+      await page.mouse.move(0, 0)
+      await panel.evaluate((node) => {
+        const active = node.ownerDocument.activeElement
+        if (active instanceof HTMLElement && node.contains(active)) active.blur()
+      })
+      await transitionFrame(panel, info, capture)
+      const receipts = []
+      for (const badge of await badges.all()) {
+        await expect(badge).toBeVisible()
+        const paint = await badge.evaluate((node) => {
+          const css = getComputedStyle(node)
+          const backgrounds: string[] = []
+          for (let layer: Element | null = node; layer; layer = layer.parentElement)
+            backgrounds.unshift(getComputedStyle(layer).backgroundColor)
+          return { ink: css.color, backgrounds, fontSize: css.fontSize, fontWeight: css.fontWeight }
+        })
+        const contrast = await checkContrast(badge, 'completed-badge', expect.soft)
+        receipts.push({ ...paint, contrast })
+      }
+      const body = JSON.stringify({ scheme, width, badges: receipts }, null, 2)
+      writeFileSync(info.outputPath(`${capture}.json`), body, { mode: 0o600, flag: 'wx' })
+      await info.attach(capture, { body, contentType: 'application/json' })
+    }
+  } finally {
+    await close()
+  }
+}
+
 function ordinaryMode() {
   const change = process.env.DSH_LEARN_STEP6_CHANGE_SAMPLE === '1'
   const phase = process.env.DSH_LEARN_STEP6_CONTINUE_READING
-  if (phase === DSL83_OBSERVATION) {
-    if (change) throw new Error('Choose DSL-83 observation without sample change')
-    return DSL83_OBSERVATION
-  }
-  const readOnly = phase === '1' || phase === 'appearance'
+  const readOnly = [
+    '1',
+    'appearance',
+    DSL83_OBSERVATION,
+    RUSSIAN_READING_SAMPLE,
+    RUSSIAN_COMPLETED_BADGE,
+    RUSSIAN_ALL_PAGE_TWO,
+  ].includes(phase ?? '')
   if (change && readOnly) throw new Error('Choose either sample change or reading continuation')
   if (change) return 'change'
   if (phase === '1') return 'continue'
   if (phase === 'appearance') return 'appearance'
-  return 'default'
+  const namedPhases = [
+    DSL83_OBSERVATION,
+    RUSSIAN_READING_SAMPLE,
+    RUSSIAN_COMPLETED_BADGE,
+    RUSSIAN_ALL_PAGE_TWO,
+  ] as const
+  return namedPhases.find((name) => name === phase) ?? 'default'
 }
 
 async function checkInstalledAppearance(
@@ -1358,11 +2401,168 @@ async function checkInstalledAppearance(
 }
 
 test('replaces the placeholder with the ready DSH Learn library', ({ page }, info) => {
+  if (process.env.DSH_LEARN_STEP6_CONTINUE_READING === SOURCE_REREAD_SAMPLE) {
+    test.setTimeout(90_000)
+    return checkSourceRecoveryFixture(page, info)
+  }
+  test.skip(
+    process.env.DSH_LEARN_STEP6_CONTINUE_READING === RUSSIAN_DESIGN_BATCH,
+    'Exact design captures only',
+  )
   const mode = ordinaryMode()
+  if (mode === RUSSIAN_ALL_PAGE_TWO) return checkRussianReading(page, info, 'all-page-two')
+  if (mode === RUSSIAN_READING_SAMPLE || mode === RUSSIAN_COMPLETED_BADGE) {
+    test.setTimeout(240_000)
+    return checkRussianReading(page, info, mode === RUSSIAN_COMPLETED_BADGE ? 'badge' : undefined)
+  }
   return mode === DSL83_OBSERVATION
     ? observeDsl83TabBoundary(page, info)
     : checkReadyLibrary(page, info, mode)
 })
+
+/**
+ * @param page - Browser for the explicitly selected one-course fixture.
+ * @param info - Private scoped evidence destination.
+ */
+async function checkSourceRecoveryFixture(page: Page, info: TestInfo) {
+  expect(process.env.DSH_LEARN_STEP6_CHANGE_SAMPLE).not.toBe('1')
+  assertProduct2Stand()
+  await signIn(page, 'product-2')
+  await clickIfVisible(page, /^(Continue|Продолжить)$/u)
+  await clickIfVisible(page, /^(Close|Закрыть)$/u)
+  await addWorkspace(page, join(stand, 'workspace'), 'workspace', { reuse: true })
+  await clickIfVisible(page, /^(Close|Закрыть)$/u)
+  await openLibrary(page)
+  const panel = page.locator(`${panelSelector}:visible`)
+  const activity = observeLearnActivity(page)
+  await proveNativeSourceReread({
+    page,
+    panel,
+    info,
+    privateValues: observations.get(page)?.privateValues ?? [],
+  })
+  expect(activity.unexpectedOperations).toBe(0)
+}
+
+async function selectDesignWorkspace(page: Page, legacyWitness: boolean, register: boolean) {
+  if (legacyWitness || register) {
+    await addWorkspace(page, join(stand, 'workspace'), 'workspace', {
+      reuse: true,
+      russianLabels: !legacyWitness,
+    })
+    await clickIfVisible(page, /^(Close|Закрыть)$/u)
+    return
+  }
+  const current = await workspacePicker(page).textContent()
+  if (current?.trim() !== 'workspace') await selectWorkspace(page, 'workspace')
+}
+
+if (process.env.DSH_LEARN_STEP6_CONTINUE_READING === RUSSIAN_DESIGN_BATCH) {
+  const readingWitness = process.env.DSH_LEARN_DESIGN_READING_WITNESS
+  const legacyWitness = readingWitness === LEGACY_IMAGE_WITNESS
+  const readingOnly =
+    legacyWitness ||
+    readingWitness === POPULATED_OUTLINE_ONLY ||
+    readingWitness === NATIVE_MATERIAL_ONLY
+  const phases = [
+    { name: 'ready library', groups: ['LIB-LIST'], run: captureReadyDesign },
+    { name: 'pending library', groups: ['LIB-LOAD'], run: captureLibraryPendingDesign },
+    {
+      name: 'About and pending program',
+      groups: ['LIB-ABOUT', 'NAV-LOAD', 'NAV-PROGRAM', 'NAV-ERROR'],
+      accepts: (cell: DesignCell) =>
+        cell.group === 'LIB-ABOUT' || cell.group === 'NAV-LOAD' || isAboutProgramDesign(cell.id),
+      run: captureAboutProgramDesign,
+    },
+    {
+      name: 'outline and material',
+      groups: ['NAV-PROGRAM', 'TEXT-STEP', NARROW_OUTLINE_RECOVERY],
+      accepts: (cell: DesignCell) => cell.group !== 'NAV-PROGRAM' || !isAboutProgramDesign(cell.id),
+      run: captureReadingDesign,
+    },
+  ]
+  test.describe('placeholder Russian design capture batch', () => {
+    // The board-free legacy witness registers a fresh workspace through the exact English picker.
+    test.use({ locale: legacyWitness ? 'en-US' : 'ru-RU' })
+    for (const phase of phases) {
+      if (readingOnly && phase.run !== captureReadingDesign) continue
+      test(phase.name, async ({ page }, info) => {
+        test.setTimeout(240_000)
+        const panel = page.locator(`${panelSelector}:visible`)
+        const capture = designCapture(
+          {
+            page,
+            panel,
+            info,
+            readRows: () => observeRussianLibrary(panel, info, false),
+            observeOrdinaryProgram: (button, open) => recordDesignProgramTiming(button, open, info),
+            reopenLibrary: async () => {
+              // The native reload dialog can cover the splitter and navigation without hiding
+              // their DOM. Dismiss its own Close action, not an arbitrary panel control.
+              const dialog = page.getByRole('dialog')
+              await clickIfVisible(dialog, /^(Close|Закрыть)$/u)
+              await expect(dialog).toHaveCount(0)
+              await openLibrary(page)
+            },
+          },
+          readingOnly ? [] : phase.groups,
+          phase.accepts,
+        )
+        test.skip(
+          !readingOnly && capture.ctx.cells.length === 0,
+          'Prior exact frames preserved for this family',
+        )
+        let unfinished = 'The phase did not obtain the exact fixture state'
+        try {
+          expect(process.env.DSH_LEARN_STEP6_CHANGE_SAMPLE).not.toBe('1')
+          const port = russianReadingPort(process.env)
+          const narrowRecovery = capture.ctx.cells.some(
+            (cell) => cell.group === NARROW_OUTLINE_RECOVERY,
+          )
+          if (narrowRecovery) expect(port).toBe(RUSSIAN_READING_PORT)
+          assertProduct2Stand(port)
+          await signIn(page, RUSSIAN_DESIGN_BATCH)
+          await clickIfVisible(page, /^(Continue|Продолжить)$/u)
+          await clickIfVisible(page, /^(Close|Закрыть)$/u)
+          const register = narrowRecovery || port === RUSSIAN_DESIGN_OVERRIDE_PORT
+          await selectDesignWorkspace(page, legacyWitness, register)
+          await openLibrary(page)
+          await page.setViewportSize({ width: 2300, height: 900 })
+          await setRussianAppearanceScheme(page, 'light')
+          const nativeActivity = observeLearnActivity(page)
+          await panel.getByRole('button', { name: /^(My Learning|Моё обучение)$/u }).click()
+          if (capture.ctx.fullHeight && phase.name === 'ready library') {
+            const viewportEvidence = await transitionFrame(
+              panel,
+              info,
+              'design-observed-scrollbar',
+              false,
+            )
+            writeFileSync(
+              info.outputPath('design-observed-scrollbar.json'),
+              JSON.stringify(
+                {
+                  nativeScrollbarGutter: viewportEvidence.nativeScrollbarGutter,
+                  paneGutter: viewportEvidence.paneGutter,
+                },
+                null,
+                2,
+              ),
+              { mode: 0o600, flag: 'wx' },
+            )
+          }
+          await phase.run(capture.ctx)
+          expect(nativeActivity.unexpectedOperations).toBe(0)
+        } catch (error) {
+          unfinished = browserErrorDetail(error, observations.get(page)?.privateValues ?? [])
+          expect(unfinished, 'Design capture phase could not complete').toBe('')
+        } finally {
+          capture.finish(unfinished)
+        }
+      })
+    }
+  })
+}
 
 /**
  * Continuation modes reuse the existing workspace and observe Learn operations from the start;
@@ -1374,7 +2574,13 @@ test('replaces the placeholder with the ready DSH Learn library', ({ page }, inf
 async function checkReadyLibrary(
   page: Page,
   info: TestInfo,
-  mode: Exclude<ReturnType<typeof ordinaryMode>, typeof DSL83_OBSERVATION>,
+  mode: Exclude<
+    ReturnType<typeof ordinaryMode>,
+    | typeof DSL83_OBSERVATION
+    | typeof RUSSIAN_READING_SAMPLE
+    | typeof RUSSIAN_COMPLETED_BADGE
+    | typeof RUSSIAN_ALL_PAGE_TWO
+  >,
 ) {
   const readOnly = ['continue', 'appearance'].includes(mode)
   const continuationActivity = readOnly ? observeLearnActivity(page) : undefined
@@ -1428,56 +2634,88 @@ async function checkReadyLibrary(
   if (mode === 'change' || mode === 'continue') await checkReadingJourney(panel)
   await checkInstalledAppearance(panel, info, 'base', mode)
   if (restoreChat !== undefined) {
-    const selectOriginalChat = restoreChat
-    await test.step('Use the preinstalled theme in the same disposable profile, then restore it', async () => {
-      const shortWait = { timeout: 5000 }
-      const restoreTheme = () =>
-        test.step('Restore the disabled theme and remove the Claude skin', async () => {
-          if (!(await toggle.isVisible())) await plugins.click(shortWait)
-          await expect(toggle).toBeEnabled(shortWait)
-          if (await toggle.isChecked(shortWait)) await toggle.click(shortWait)
-          await expect(toggle).not.toBeChecked(shortWait)
-          await expect(skin).toHaveCount(0, shortWait)
-        })
-
-      await test.step('Open Plugins and find the disabled Claude switch', async () => {
-        await plugins.click(shortWait)
-        await expect(toggle).toBeEnabled(shortWait)
-        await expect(toggle).not.toBeChecked(shortWait)
+    await withInstalledClaude(page, info, restoreChat, async () => {
+      await openLibrary(page)
+      await expect(panel.getByRole('heading', { name: 'All Courses' })).toBeVisible({
+        timeout: 5000,
       })
-      try {
-        await test.step('Enable Claude and confirm the native switch is checked', async () => {
-          await toggle.click(shortWait)
-          await expect(toggle).toBeChecked(shortWait)
-        })
-        await test.step('Confirm the actual Claude skin is applied', async () => {
-          await expect(skin).toBeAttached(shortWait)
-        })
-        await test.step('Return to the original native chat', selectOriginalChat)
-        await test.step('Reopen the original Learn panel and confirm its ready list', async () => {
-          await openLibrary(page)
-          await expect(panel.getByRole('heading', { name: 'All Courses' })).toBeVisible(shortWait)
-          await expect(ready).toBeAttached(shortWait)
-        })
-        await checkInstalledAppearance(panel, info, 'claude', mode)
-      } catch (error) {
-        try {
-          await restoreTheme()
-        } catch (cleanupError) {
-          const privateValues = observations.get(page)?.privateValues ?? []
-          await info
-            .attach('theme-restoration-error', {
-              body: browserErrorDetail(cleanupError, privateValues),
-              contentType: 'text/plain',
-            })
-            .catch(() => undefined)
-        }
-        throw error
-      }
-      await restoreTheme()
+      await expect(ready).toBeAttached({ timeout: 5000 })
+      await checkInstalledAppearance(panel, info, 'claude', mode)
     })
   }
   if (continuationActivity) expect(continuationActivity.unexpectedOperations).toBe(0)
+}
+
+/**
+ * Use only a preinstalled disabled theme and always restore the original state after checking it.
+ * @param page - The authenticated disposable page.
+ * @param info - Private destination for unrun cells or cleanup errors.
+ * @param selectOriginalChat - Existing owned chat selector, with its identifiers kept in the page.
+ * @param check - Appearance checks after the skin is confirmed loaded.
+ * @param options - Policy for a missing approved skin.
+ * @param options.allowMissingPreinstalledSkin - Record the unobserved matrix instead of failing.
+ */
+async function withInstalledClaude(
+  page: Page,
+  info: TestInfo,
+  selectOriginalChat: () => Promise<void>,
+  check: () => Promise<void>,
+  { allowMissingPreinstalledSkin = false } = {},
+) {
+  const plugins = page.getByRole('button', { name: 'Plugins', exact: true })
+  const toggle = page.locator('[data-plugin-package="dsh-claude-style"]').getByRole('switch')
+  const skin = page.locator('body[data-dsh-claude-style]')
+  const shortWait = { timeout: 5000 }
+  await test.step('Use the preinstalled theme in the same disposable profile, then restore it', async () => {
+    const restoreTheme = () =>
+      test.step('Restore the disabled theme and remove the Claude skin', async () => {
+        if (!(await toggle.isVisible())) await plugins.click(shortWait)
+        await expect(toggle).toBeEnabled(shortWait)
+        if (await toggle.isChecked(shortWait)) await toggle.click(shortWait)
+        await expect(toggle).not.toBeChecked(shortWait)
+        await expect(skin).toHaveCount(0, shortWait)
+      })
+
+    await plugins.click(shortWait)
+    const available = allowMissingPreinstalledSkin
+      ? await toggle.waitFor(shortWait).then(
+          () => true,
+          () => false,
+        )
+      : true
+    if (!available) {
+      await info.attach('claude-light-dark-not-run', {
+        body: 'Approved preinstalled skin not observed',
+        contentType: 'text/plain',
+      })
+      await selectOriginalChat()
+      await openLibrary(page)
+      return
+    }
+    await expect(toggle).toBeEnabled(shortWait)
+    await expect(toggle).not.toBeChecked(shortWait)
+    try {
+      await toggle.click(shortWait)
+      await expect(toggle).toBeChecked(shortWait)
+      await expect(skin).toBeAttached(shortWait)
+      await selectOriginalChat()
+      await check()
+    } catch (error) {
+      try {
+        await restoreTheme()
+      } catch (cleanupError) {
+        const privateValues = observations.get(page)?.privateValues ?? []
+        await info
+          .attach('theme-restoration-error', {
+            body: browserErrorDetail(cleanupError, privateValues),
+            contentType: 'text/plain',
+          })
+          .catch(() => undefined)
+      }
+      throw error
+    }
+    await restoreTheme()
+  })
 }
 
 /**

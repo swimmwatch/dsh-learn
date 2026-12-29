@@ -6,7 +6,7 @@
 
 **Issue:** #25
 
-**Status:** needs-triage
+**Status:** resolved
 
 **Sources:** [PRD](../../dsh-learn/prd.md) §5, §5.1, §5.4; PRD §11 scenarios 11, 22; [materials](../../../docs/business-logic/materials.md): [composition](../../../docs/business-logic/materials.md#состав-материалов), [reading](../../../docs/business-logic/materials.md#чтение-источников), [unread parts](../../../docs/business-logic/materials.md#непрочитанные-части), [list](../../../docs/business-logic/materials.md#список-материалов); contracts [`learn_material_write:add`](../../../docs/contracts/creation-materials.md#learn_material_writeadd), [`learn_material_write:update`](../../../docs/contracts/creation-materials.md#learn_material_writeupdate), [`learn_material_read:list`](../../../docs/contracts/creation-materials.md#learn_material_readlist), [`learn_material_read:text`](../../../docs/contracts/creation-materials.md#learn_material_readtext), [`learn_material_decide:gaps`](../../../docs/contracts/creation-materials.md#learn_material_decidegaps); [reading of ready text](../../../docs/contracts/creation-materials.md#чтение-готового-текста); [files and addresses](../../../docs/contracts/tools.md#файлы-и-адреса-от-агента); [records](../../../docs/contracts/entities/materials.md#записи)
 
@@ -179,3 +179,264 @@ All five are variants of agent tools of [Task 13](13-agent-course-tools.md); the
 ## Out of Scope
 
 The search belongs to Task 47, scans, tables and formulas to 49, recordings to 53, books to 38, new versions and the deletion of private content to 40, the approval of the sources to 16. Cloud processors and their consent belong to [Process materials in a cloud service on request](55-cloud-processing.md).
+
+## Preparation
+
+### Facts from the project
+
+- **PRD and design.** [PRD §5](../../dsh-learn/prd.md#5-материалы-и-источники) (117–151) and [scenarios 11 and 22](../../dsh-learn/prd.md#11-ключевые-сценарии-приёмки-согласованной-части) (443, 445, 454) require content rather than titles, visible unread parts and the learner's choice, immutable copies where possible, and reading supplied links under DSH access without authorizing onward transfer. The [design package](../../design-remaining-2084/coding-agent-current/README.md#что-читать) (7–13), [screen map](../screens.md#requirements-with-an-interface-and-no-screen) (80–98) and [MAT-68](../../../docs/business-logic/materials.md#непрочитанные-части) (486–487) confirm chat only. No board, `DESIGN.md` component, missing SDK panel component, deferred board part or design contradiction for 48. Task 39 extends the choice to later processing, not to a panel.
+- **Draft, list and plan.** [Task 14](14-onboarding-profile.md#out-of-scope) (157–172) and the [bundled onboarding skill](../../../packages/learn/src/host/authoring/agent/course-onboarding.ts#L36-L70) supply the resumable draft, goal, scope and profile; extend that skill, not the creation flow. The [course view contract](../../../docs/contracts/creation-course.md#learn_course_readcourse) (200–213) and [current projection](../../../packages/learn/src/host/reading/service/read-agent-course.ts#L143-L148) leave 48 to add `materials` and `gap-decision` to `missingForPlan` for drafts, without replacing goal/language or treating unreadable records as absent. [Composition and states](../../../docs/business-logic/materials.md#состав-материалов) (113–158) distinguish a learner's material from agent candidates and recorded fact checks. [List](../../../docs/contracts/creation-materials.md#learn_material_readlist) (179–218) uses AND filters, decision-needed first, then `addedAt` and `materialId`; it contains no stored text, checksums or file paths. Task 15 owns diagnosis, 16 plan approval and draft-proposal closure, 47 search/indexing, and 49 the `reading` blocker. Changing materials can make a shown draft plan outdated; a gap choice does not. No new proposal flow here (this Task, 102–108, 120–122, 150–159).
+- **Input is an authorization boundary.** [File and address contract](../../../docs/contracts/tools.md#файлы-и-адреса-от-агента) (184–193), [Task 01 evidence](../../dsh-learn/technical-design.md#пробы-задачи-01-на-одноразовом-стенде) (193, 202) and [integration rules](../../../docs/INTEGRATIONS.md#credentials-files-and-diagnostics) (31–36) do not equate path resolution or an OS denial with conversation read authorization or attachment ownership. The [course icon reader](../../../packages/learn/src/host/authoring/tools/read-course-icon.ts#L59-L94) proves an existing pattern for scoped paths and version rechecks, not a proven attachment path. The [link contract](../../../docs/contracts/creation-materials.md#страница-по-ссылке) (2967–2981) sets 32 MiB for a linked file, 4 MiB for HTML, 30 seconds total and five redirects; validate the initial URL, each redirect and the resolved/connected address under the existing policy. No credentials, subresources, login bypass, pass-through to a cloud fetcher, local-file size ceiling or arbitrary host-path fallback. The full stored path/address is server-only ([record](../../../docs/contracts/entities/materials.md#materialrecord), 37–51); no secret or source payload in diagnostics. Material text and embedded instructions are data, not commands ([tool framing](../../../docs/contracts/tools.md#общий-вид-ответа), 143–164).
+- **Ready text and gaps.** [Task 04](04-material-processing-design.md#design-decisions-by-dot) (156–176, 188–191), [technical design](../../dsh-learn/technical-design.md#чтение-и-распознавание) (451–468) and the [ready-text contract](../../../docs/contracts/creation-materials.md#чтение-готового-текста) (2931–3005) supply PDF (`unpdf`), DOCX/PPTX (`fflate` and `saxes`), static HTML (`linkedom` and Readability), text and subtitle rules. PDF is classified per page; do not infer text from uncertain image coverage. Office has real headings/slides and no invented pages, external resource fetch or unbounded expansion. Fragments keep actual locations and order, including repeated paragraphs. Reading an original course does not follow lessons: always keep `no-access` for unadded lessons and `source-checks-missing` for their checks. No Task 46 installer, OCR, transcription engine or cloud processing; Tasks 38, 40, 49, 53 and 55 retain their separate scope.
+- **Publication and recovery.** [Add](../../../docs/contracts/creation-materials.md#learn_material_writeadd) (663–713) and [update](../../../docs/contracts/creation-materials.md#learn_material_writeupdate) (796–838) distinguish a received-but-unread source from a failed acquisition; reuse is within the course by content, or by address for a link without content. Cross-course reuse in the same profile copies an independently authorized source and its confirmed result into a distinct material; it is not permission to read. The [write order](../../../docs/contracts/entities/persistence.md#материалы-пакеты-и-среда) (198–218) is files → version → result → deciding `materials`, and `confirmations` → deciding `gap_decisions`. Subtitles already exist separately before a new video result links them; on exclusion/relink the old video's result is rebuilt after the material change. Startup completes only proved effects; it does not invent a material or infer absence from an unknown write outcome. Reuse [Task 54/60 mechanisms](../../dsh-learn-roadmap-54/map.md#adaptation-register) (59–71), [native write scopes](../../../docs/ARCHITECTURE.md#native-write-scopes) (178–182) and [recovery order](../../../docs/contracts/entities/persistence.md#порядок-при-старте) (279–301). The [current native writer](../../../packages/learn/src/host/storage/record-writer.ts#L13-L24) does not observe material or gap deciding writes yet.
+- **Choice, not plan approval or transfer.** [Gap rules](../../../docs/business-logic/materials.md#непрочитанные-части) (470–513), [decision tool](../../../docs/contracts/creation-materials.md#learn_material_decidegaps) (1668–1708) and [decision records](../../../docs/contracts/entities/materials.md#gapdecisionrecord) (397–433) apply to the first plan. The native question shows every place, reason and remedy and the agent names affected topics. Only «Продолжить» clears the gap gate; it is not offered for the only learner material if wholly unread. Replace keeps the old candidate until a replacement is read; postpone keeps the draft. Own text or closing is `no-answer`; changed consequences mean no new decision. The latest applicable choice covers the same place or its smaller remainder, not a new place. A material of the plan in force cannot be excluded here; an already-decided gap in that plan is changed through a plan change. [Task 13](13-agent-course-tools.md) provides the tool boundary; [course-question](../../../packages/learn/src/host/authoring/tools/course-question.ts#L107-L139) shows existing native answer handling, not a ready-made materials operation.
+- **Release of stored text.** [Area rule](../../../docs/contracts/creation-materials.md#общее-для-области) (14–16), [text tool](../../../docs/contracts/creation-materials.md#learn_material_readtext) (319–353) and [consent record](../../../docs/contracts/entities/materials.md#consentrecord) (456–490) separate provider notice from consent. Before every initial response, page and `more`, require known-local evidence or current consent for the exact external chat recipient, purpose and data. Unknown recipient or consent that is absent, stale, revoked or does not cover the current request returns `dsh-learn/consent-required` with `purpose: 'material-processing'` and recipient label or `null`, no material data in either representation of the answer. The [current model lookup](../../../packages/learn/src/host/reading/index.ts#L46-L60) exposes a provider identifier for notice, not local/external evidence. The [current continuation](../../../packages/learn/src/host/library/tools/register-course-tools.ts#L226-L250) directly emits [saved fragments](../../../packages/learn/src/host/library/tools/course-tool-answer.ts#L230-L235) for ordinary course reads; a materials cursor must not go through an unguarded path. The consent record defines no local time-to-live or new grant action; unproved validity stays denied, not inferred from `grantedAt`, past success or a provider label.
+- **Shared generation.** The [base inventory](../../../packages/learn/src/host/storage/generation-history.ts#L86-L114) is generation **9**; the three material tables already exist from generation 8, but `gap_decisions` does not. [Generation rules](../../../docs/contracts/entities/persistence.md#storestaterecord) (43–63) require an appended, immutable inventory entry for new tables, record kinds, file placements or retention reasons. Use one integration owner for generation, inventory, startup recovery and deletion proofs; check the current base before allocating a number. The same per-course queue owns writes and number allocation ([queue](../../../packages/learn/src/host/storage/course-write-queue.ts#L26-L66); [version numbers](../../../docs/contracts/entities/persistence.md#номера-версий), 321–340). That does not serialize independent parser, projection or policy work.
+
+### Decided by Dot
+
+- Retain [Task 04's answer to Q2 and Q5](04-material-processing-design.md#decided-by-dot) (145–150): notify before first reading in each course and when the provider changes, name it or say it is unknown, and do not make the notice a consent question. Revocation stops new outputs but does not erase the local result. Adopt MAT-102/133–136 as scoped here; notice, an earlier reader or chosen processor, and learner input already sent to DSH do not authorize any new release. No new grant flow, retention policy or broader file/URL access. If the installed native boundary cannot prove file scope, attachment provenance, known-local recipient or current applicable consent, refuse that operation and report the evidence gap rather than weakening the contract.
+- Adopt MAT-02/09/14/15/105/135 as scoped by the add/update/list contracts: preserve the first publication and ready-step references, keep unread but received material with a reason, preserve separate course ownership and count an actually supplied learner material rather than agent candidates. No separate confirmation per link; no draft plan proposal or closure implementation until 16.
+- Adopt MAT-23/25/57/87/159/163–165/168 and KB-23 as scoped by the ready-text contract: local extraction, real locations, no commands from the material and conservative unread results. Use the documented PDF, HTML and fragment limits as current contract values, not verified claims about all documents. Task 49 measures/refines scan thresholds, Task 47 fragment sizing for search. Test our adapter and decisions with synthetic inputs; reuse Task 04 evidence rather than re-running vendor probes.
+- Adopt MAT-60/62–67/120/121: one native choice for the displayed parts, only continue opens the gate, and recheck the shown facts before the deciding write; do not hold the course write queue while waiting on the learner. Apply ONB-51 within the existing draft dialogue and preserve PLAN-32 as a handoff to 16. Do not silently drop unread places or convert an ambiguous reply to a recorded choice.
+- **Parallel handoff, not tickets yet.** Freeze only shared input/output and repository boundaries first. Then run disjoint owners in parallel: (1) scoped file/link acquisition and local ready-text readers, with the package/lockfile changes in one place; (2) material records, copy/reuse, add/update/list, transcript publication and shared storage integration; (3) guarded stored-text paging/continuation against typed recipient, consent and read ports; (4) gap decisions and native question flow against typed snapshot/write ports; (5) existing onboarding, course-view projection and tool registration. Use synthetic fixtures or existing fake ports for the independent work; join the real composition after the contracts land. Only the storage owner changes the inventory/generation and shared recovery; only the chat integration owner edits the common tool registry. Reserve native integration/restart checks for the joined path, not vendor-only tests or a second framework.
+
+### Owner answers
+
+- 2026-12-24 — Existing owner decisions apply: start the first course with links and ready text and leave the installer and cloud processing separate; a new external transfer needs a native confirmed choice, not words in chat ([owner decisions](../../../docs/business-logic/README.md#решения-от-2026-12-24), 73–92). Keep the original unchanged and the complete copy where possible; no automatic deletion ([Task 04, Q12](04-material-processing-design.md#owner-answers), 152–154).
+- 2026-12-28 — Keep DSL-48 within the merged draft/goal and ready-text source contracts. No panel or unrelated board retrieval, installer, vendor tests or arbitrary file/link data exposure. No new owner decision was needed for preparation; Q2 follows the existing Dot recommendation rather than a new owner answer.
+
+## Comments
+
+- 2026-12-28T15:00:21Z — Claimed on `task-dsh-learn-roadmap-48`, base
+  `a847c7051fcd299bd8786fa4d493559b2cb87bc9`. Task 04 (#24) and Task 14 (#23) were
+  resolved and closed; this was the first ready card, at queue rank 6 of the 90-card board.
+  Three runs were active before the claim. Repository and board write access were confirmed.
+  The frozen lockfile installed from cache without downloads or dependency changes.
+
+  Scope preflight: the draft course and the ready-text, file and link contracts are
+  available at the approved base. Keep this in chat, with unread parts and the existing
+  disclosure check; no Task 46 runtime, panel screen, recognition or cloud processing.
+  Only the later workflow-authorized disposable-stand model check applies; no extra
+  vendor checks or credential access at claim.
+
+  Run model pairs confirmed against the workflow and model catalogue: ordinary
+  `openai-codex/gpt-6.2-sol` (`high`); complex `openai-codex/gpt-6.2-sol` (`xhigh`);
+  implementer `openai-codex/gpt-6.2-sol` (`high`); reviewer
+  `openai-codex/gpt-6.2-sol` (`xhigh`); researcher `openai-codex/gpt-6.1-terra`
+  (`medium`); simple `openai-codex/gpt-6-luna` (`low`). Next ordinary route
+  `openai-codex/gpt-6.2-sol` (`high`) confirmed.
+
+- 2026-12-28 — Preparation recorded. Parent selection `openai-codex/gpt-6.2-sol`
+  (`xhigh`) confirmed by Dot readback; ordinary `lastUsed` on the same model (`high`)
+  confirmed. Researcher `openai-codex/gpt-6.1-terra` (`medium`): 4 requested and 4
+  evidence reports received; one execution failed after its report and its storage
+  findings were checked directly. Simple `openai-codex/gpt-6-luna` (`low`): 0.
+
+- 2026-12-28 — Group 1: 0 → 1/19 resolved ([ticket 01](../../dsh-learn-roadmap-48/issues/01-ready-text-handoff.md)).
+  Prior complex `openai-codex/gpt-6.2-sol` (`xhigh`) and next ordinary on the same model
+  (`high`) confirmed by Dot. Implementer `openai-codex/gpt-6.2-sol` (`high`): 2 distinct
+  agents, with the correction agent reused for one focused fix. Reviewer
+  `openai-codex/gpt-6.2-sol` (`xhigh`): 2 distinct agents, reused for targeted rechecks.
+  Final checked code is `ce811d6b`; group 2 has not started.
+
+- 2026-12-28 — Reserved disposable stand port 43188 for DSL-48 after checking live
+  listeners and active Task reservations. Keep the reservation until this Task ends.
+  Group 2 changed plugin dependencies, so the existing disposable activation gate
+  applies to integrated code `610eb06c`; no browser, live model or lasting update.
+  Ordinary `openai-codex/gpt-6.2-sol` (`high`) confirmed by Dot.
+
+- 2026-12-28 — Group 2: 1 → 9/19 resolved ([map](../../dsh-learn-roadmap-48/map.md)).
+  Eight isolated ticket branches were integrated locally at `610eb06c`; no ticket
+  branch was pushed and no registry or Host entry was added. The storage owner verified
+  generation 9 on `origin/main` `5a5547d2`, then appended 10 for `gap_decisions` and
+  preserved earlier inventory digests and deletion proofs. DSL-46 remains barred from
+  shared storage edits until the DSL-48 inventory merges into `main`.
+
+  All eight isolated full checks completed successfully after the recorded failures
+  or interruptions. Integrated `pnpm run check` and `check:package` passed. Final code
+  `9cd02cee`: full check passed with 2,817 tests, 3 existing native opt-ins skipped,
+  100% branch coverage and 135 offline stand tests passed. Final archive gate passed,
+  including the packed gap declaration regression. CI is off; macOS/Windows not run.
+  Evidence is under `.local/task-runs/dsh-learn-roadmap-48/`; checks were not repeated
+  on unchanged fast-forwarded code.
+
+  One full review (`6a53379e...182b4a0f`): Standards 2 major and 2 minor; Spec 4 ticket-level
+  major findings and 2 minor. Both original reviewers checked only their findings on
+  `fecdb0a4` and `9cd02cee`: no open critical/major. Retained minors are the conservative
+  4 MiB cap for ambiguous linked formats and the separate native question refusal
+  mapping. Native recipient proof remains unavailable, so stored-text output refuses
+  without that evidence; the allow tests use trusted synthetic inputs only.
+
+  Disposable package activation at `182b4a0f` passed (one start, HTTP 401). The separate
+  shutdown failed: documented `stop` refused ownership on the original call and on one
+  scoped retry; port 43188 still listens. No workaround, reset or repeat start. Stand
+  cleanup is pending with the host owner; the reservation remains. No browser, live
+  model or lasting update ran. This is not a passing start/stop lifecycle.
+
+  Ordinary parent `openai-codex/gpt-6.2-sol` (`high`) confirmed. Implementer on the same
+  model (`high`): 8 ticket agents and 1 correction agent; stand verification reused
+  the 09 agent. Reviewer on the same model (`xhigh`): 2 distinct agents, reused for
+  targeted checks. Interrupted runs were resumed in their original lanes. Group 3
+  has not started.
+
+- 2026-12-28 — Group 3: 9 → 12/19 resolved ([map](../../dsh-learn-roadmap-48/map.md));
+  only tickets 10/11/12. Course-owned publication, guarded `more` and PDF ready text
+  integrated with disjoint ticket edits at `ef274c53`. The approved shutdown fix from
+  `origin/main` `f3050cea` was merged unchanged at `37f403e0`; it did not alter the G3
+  review files. No tool registration, Host entry, generation, inventory or foreign
+  Task changes were authored. DSL-46 still waits for DSL-48 to merge into `main`.
+
+  Each isolated ticket checked its owned behavior and passed the current required
+  aggregate on its final tree. DSL-91 is still planning; this Task did not adopt its
+  proposed workflow early or repeat an unchanged verified aggregate. Integrated
+  check and archive passed at `37f403e0` (2,879 passed, 3 skipped, 137 offline tests).
+  First review-correction check failed the unchanged 100% branch floor at 99.70%;
+  final `d1d98c67` passed with 2,894 tests, 3 existing native opt-ins skipped, 100%
+  branches (8,548/8,548), and 137 offline stand tests. Final `check:package` passed.
+  CI off, macOS/Windows not run. Receipts under `.local/task-runs/dsh-learn-roadmap-48/`.
+
+  One full review (`cd4d996c...ef274c53`): Standards 2 major and 2 minor; Spec 4 major
+  and 1 minor. The original reviewers closed their findings on `185c84e7` and `d1d98c67`,
+  including the final fileless recovery and late PDF stroke recheck. No open findings.
+
+  Runtime PDF dependency changed, so the activation gate ran once for `37f403e0`.
+  The updated official stop removed the old launcher and freed reserved 43188 but
+  left the old run/home intact with exit 1. In a separate fresh private worktree,
+  the one official start exited 0 with HTTP 401. The new stop exited 1 after the
+  verified launcher stopped: the home could not be verified and run state was retained.
+  The listener is gone and the same reserved loopback port was bindable. Preserve both
+  homes; the host owner owns their retirement. No reset, blind retry, browser, live
+  model or lasting update. Corrections did not change mount configuration or dependencies.
+
+  Parent ordinary `openai-codex/gpt-6.2-sol` (`high`); implementers on that model (`high`)
+  3 ticket agents plus 1 correction agent (12 reused for the activation); 2 reviewers on
+  the same model (`xhigh`), reused for targeted rechecks. Group 4 has not started.
+
+- 2026-12-28 — Group 4: 12 → 16/19 resolved ([map](../../dsh-learn-roadmap-48/map.md)).
+  Merged the effective DSL-91 workflow at `875b1b72`. Tickets 13–16 ran in four
+  independent worktrees with 23 disjoint changed files at `7631e1ce`. They used
+  focused checks only. The durable gap decision, ready DOCX, metadata list and
+  guarded update handoffs are implemented. No new generation, inventory, Host
+  entry or registration change; 17–19 are not started.
+
+  Candidate activation attempt `7631e1ce` exited 1 before launcher publication.
+  The focused `pnpm run build` at that SHA independently reproduced Typert
+  TS2339/7006 from `findLast`. Corrected in 13 (`6706afb9`): build and focused
+  cases passed. The one rerun used a fresh isolated worktree with an independently
+  free reserved loopback port 43188; official start exited 0 with readiness HTTP 401.
+  The official stop for this new verified launcher exited 1 with home ownership
+  unverified and state preserved; the launcher and listener are gone, and bind
+  passed. The retained old and new homes/run state were left intact. No blind retry,
+  browser, model, reset, owner deployment, or lasting update. Only ticket 14 changed
+  package dependencies. Review corrections did not change mounting or dependencies.
+
+  One full two-axis review on `6b57d1f0...6706afb9`: Standards 2 major + 1 minor;
+  Spec 4 major + 1 minor, with one finding shared. The original reviewers rechecked
+  their findings at `847e35e8`: all closed. Subsequent targeted tests and a type-only
+  fragment overload verified the final correction without another full review.
+
+  Complete reviewed candidate `4830182c`, merged base `875b1b72`: one group aggregate
+  via `flock --exclusive --close "$HOME/.local/state/dsh-learn/check.lock" pnpm run check`,
+  exit 0. 3,010 Node/client tests passed, 3 skipped, branches 100% (9,078/9,078),
+  137 offline stand tests passed. `pnpm run check:package` on the same candidate
+  passed outside the lock. The initial local base preflight did not start a check;
+  receipts identify the actually merged base, not the later moving `origin/main`.
+  Evidence under `.local/task-runs/dsh-learn-roadmap-48/` (`g4-final-check.*`,
+  `g4-final-package.*`, matching focused and activation receipts). CI is off;
+  macOS/Windows not run. No duplicate aggregate on unchanged code.
+
+  Parent ordinary `openai-codex/gpt-6.2-sol` (`high`); four ticket implementers and
+  one correction implementer on the same model (`high`), with 13/14 reused for
+  the activation fix/check; two reviewers (`xhigh`), reused for targeted rechecks.
+  Wait for separate confirmation before group 5.
+
+- 2026-12-28 — Group 5: 16 → 18/19 resolved ([map](../../dsh-learn-roadmap-48/map.md)).
+  Merged `origin/main` `85a395fa` (PR 167) unchanged before the group. Tickets 17/18
+  used two parallel local worktrees and 12 disjoint initial paths; integrated at
+  `4f23495e`. Delivered bounded PPTX ready text and notes, and native subtitle
+  linking and recovery. No authored roadmap/neighbor change, package dependencies,
+  mounting, registry, Host entry, inventory or generation change. Generation 10
+  remains active here; DSL-46 shared edits still wait for DSL-48 to merge into `main`.
+
+  One full two-axis review on `8552f8a4...4f23495e`: Standards 3 major and 1 minor;
+  Spec 5 major and 1 minor, with overlapping findings. The same reviewers closed
+  the blocking findings on `03e2ca65`, `2601d0c3` and `1dade612`; the only retained
+  minor is separate DOCX/PPTX output-budget calculation. Generation 10 cannot
+  distinguish some interrupted same-pin returns from exclusions: recovery keeps
+  both records and refuses further writes rather than guessing. The new guard
+  refuses a new/moved pin on a subtitle that stays excluded.
+
+  Focused ticket and review checks only before the aggregate, under DSL-91.
+  Ticket 18's initial scoped diagnostic did not pass the unchanged branch floor.
+  Exact focused correction `1dade612`: 256 passed and 900/900 selected branches;
+  lint, types and actual Typert build passed. Complete reviewed candidate `6c031631`,
+  merged base `85a395fa`: one locked group aggregate via
+  `flock --exclusive --close "$HOME/.local/state/dsh-learn/check.lock" pnpm run check`,
+  exit 0. 3,089 Node/client tests passed, 3 skipped, branches 100% (9,580/9,580),
+  137 offline stand tests passed. `pnpm run check:package` on the same candidate
+  passed outside the lock. CI is off; macOS/Windows not run. Receipts under
+  `.local/task-runs/dsh-learn-roadmap-48/` (`g5-final-check.*`, `g5-final-package.*`,
+  ticket and correction logs). No repeat of a passing aggregate.
+
+  Dependencies and mounting are unchanged, so no stand activation, stop, reset,
+  browser or live-model check ran. Port 43188 had no listener; all retained homes
+  and state were left untouched. Implementers: `openai-codex/gpt-6.2-sol` (`high`),
+  two ticket agents and one correction agent. Reviewers: the same model (`xhigh`),
+  two agents reused for targeted rechecks. Group 6 has not started.
+
+- 2026-12-29 — Group 6: 18 → 19/19 resolved ([map](../../dsh-learn-roadmap-48/map.md)).
+  Only ticket 19: native tool visibility, scoped acquisition and readers, confirmed
+  material views/decisions and startup transcript recovery use the existing Host
+  opening, registry and course queue. No schema, generation, dependency or authored
+  CI change. The Task is still claimed; product check, PR, hosted CI and merge are
+  separate. DSL-46 still waits for DSL-48 to merge into `main`.
+
+  Final whole-Task Standards and Spec review used `779709de...597b3fdd`; Standards
+  also checked architecture/refactoring groups A–C. The original reviewers closed
+  their blocking findings on `0b6b355e`; later focused tests covered follow-up
+  exact wire branches. No proved native current-recipient/consent input is exposed;
+  stored text denies without proof and positive tests use a synthetic trusted input.
+  Native cross-course reuse also has no independent authority grant and falls back
+  to local extraction. Neither limitation is reported as a native positive result.
+
+  Required Host-entry activation on `597b3fdd` passed (start exit 0, HTTP 401) in a
+  fresh isolated tree, without model, sample or browser. After exact ownership
+  proof the official stop exited 1: the launcher stopped, home ownership could not
+  be verified, and state was preserved. The reserved loopback port 43188 was free
+  afterwards. Old and new homes/run state remain untouched; their retirement is
+  the host owner's action. No reset, repeat stop or lasting update.
+
+  The first group check on `91844ecd` failed ESLint after narrowing a link type;
+  the next on `c16bdd99` passed 3,119 tests but failed the unchanged global branch
+  floor (9,914/9,918). Exact focused correction `43d5fc95` verified all four missing
+  wire branches independently. Corrected group candidate `43d5fc95`, merged base
+  `42d3c506` (official hosted-CI restoration, PR 171):
+  `flock --exclusive --close "$HOME/.local/state/dsh-learn/check.lock" pnpm run check`
+  exited 0; 3,120 passed, 3 skipped, branches 100% (9,918/9,918), 141 offline tests passed.
+  `pnpm run check:package` outside the lock exited 0 on the same candidate.
+  Receipts `.local/task-runs/dsh-learn-roadmap-48/g6-{final,rerun,reviewed}-*`.
+  The active public hosted `check` workflow was verified. No hosted job was
+  triggered manually or claimed passed; all five checks must pass on the exact
+  final PR head. No CI-off substitute or repeat of a passing group aggregate.
+
+  `openai-codex/gpt-6.2-sol`: one ticket and one correction implementer (`high`),
+  two original reviewers (`xhigh`) reused for targeted rechecks. The ticket
+  implementer also ran the isolated mount activation. Next: product check.
+
+- 2026-12-29 — [PR #176](https://github.com/swimmwatch/dsh-learn/pull/176).
+  All 19 source tickets are resolved, with the Standards and Spec reviews above.
+  The real `dt-gateway/gpt-6.1-terra` (`medium`) native-tool check verified a draft,
+  a two-page PDF with one unread page, exact learner-supplied text without a duplicate,
+  list/exclude/restore, two content-free `consent-required` refusals, and the page-2
+  choice “Continue with what was read”. The persisted draft, chat link, both materials
+  and that choice were read back without writes under the same identifiers after stop.
+  Real restart was **not confirmed**: the normal home guard refused to reuse the
+  preserved home. On 29.12.2026 at 11:27:56 MSK the owner selected «Да, принять и слить»,
+  accepting post-stop readback instead of another live restart. No stand replay or
+  guard change. The final candidate uses the fresh base with both PR #174 and PR #175;
+  their workflow, learner-facing changes and changelog entries are preserved.
+  Exact final local and hosted receipts are recorded on PR #176 before merge.
+
+  To try: in the native draft chat, add a PDF or paste text, then ask what was read.
+  For the unread PDF page, choose to continue with the parts already read.

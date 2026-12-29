@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 
 import type { Translate } from '../host-types.ts'
 import { listStateStyles as styles } from './list-state-styles.ts'
+import { ReadSkeleton } from './read-skeleton.tsx'
 import type { LibraryWindow } from './window.ts'
 
 type Snapshot = ReturnType<LibraryWindow['getSnapshot']>
@@ -123,28 +124,6 @@ function UnavailableListState({ t, result, readIntent, onRetry }: ListStateProps
 }
 
 /**
- * @param props - Copy for the pending read.
- * @param props.message - Localized loading message.
- * @returns The single status and shared visual skeleton.
- */
-export function LibrarySkeleton({ message }: { message: string }) {
-  return (
-    <div role="status">
-      <p style={styles.detail}>{message}</p>
-      <div aria-hidden="true" style={styles.skeleton}>
-        {[1, 2, 3].map((row) => (
-          <div key={row} style={styles.skeletonRow}>
-            {['100%', '84%', '60%'].map((inlineSize) => (
-              <span key={inlineSize} style={{ ...styles.skeletonBar, inlineSize }} />
-            ))}
-          </div>
-        ))}
-      </div>
-    </div>
-  )
-}
-
-/**
  * Replace only the list area; the panel keeps its view controls and count outside it.
  * @param props - The window's typed result and existing action intents.
  * @returns The list contents or their current read state.
@@ -152,6 +131,9 @@ export function LibrarySkeleton({ message }: { message: string }) {
 export function LibraryListState(props: ListStateProps) {
   const { t, result, readIntent, showLoading } = props
   if (result.kind === 'ready') return <ReadyListState {...props} page={result.page} />
+  if (result.kind === 'loading' && result.previous) {
+    return <ReadyListState {...props} {...result.previous} />
+  }
   if (result.kind === 'failed' || result.kind === 'watch-failed') {
     return <UnavailableListState {...props} />
   }
@@ -166,9 +148,17 @@ export function LibraryListState(props: ListStateProps) {
     )
   }
   if (!showLoading) return null
-  const message =
-    readIntent.kind === 'initial'
-      ? t('libraryLoading')
-      : t('libraryLoadingPage').replace('{page}', String(readIntent.page))
-  return <LibrarySkeleton message={message} />
+  return <ReadSkeleton message={listWaitMessage(t, readIntent)} shape="list" />
+}
+
+/**
+ * Keep the visual label and the live announcement in the same locale and request scope.
+ * @param t - Translator for the current locale.
+ * @param readIntent - Distinguishes initial loading from an exact page request.
+ * @returns The wait label for the requested list.
+ */
+export function listWaitMessage(t: Translate, readIntent: Snapshot['readIntent']): string {
+  return readIntent.kind === 'initial'
+    ? t('libraryLoading')
+    : t('libraryLoadingPage').replace('{page}', String(readIntent.page))
 }

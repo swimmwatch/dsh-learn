@@ -43,19 +43,30 @@ async function ready(mounted: Awaited<ReturnType<typeof mountPlugin>>) {
   })
 }
 
-// Failure changes about-page.tsx, panel.tsx or the copy visibility owner in library/window.ts.
-test('shares one initial skeleton while retaining the course header in every visible copy', async () => {
+// Failure changes the About presenter or presentation lifetime in library/window.ts.
+test('announces a delayed About read once and transfers only its visual wait', async () => {
   const read = Promise.withResolvers<CourseReply>()
+  const retry = Promise.withResolvers<CourseReply>()
+  const readCourse = vi.fn<LibraryRemote['getCourse']>()
+  readCourse.mockReturnValueOnce(read.promise).mockReturnValueOnce(retry.promise)
+  const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
+  const listed = {
+    ...row,
+    counts: { modules: 4, preparedModules: 2, preparedLessons: 7, preparedSteps: 23 },
+    metrics: { ...row.metrics, progressPercent: 16, score: 18, maxScore: 100, passThreshold: 60 },
+  }
   const mounted = await mountPlugin(apply, {
     language: 'en',
-    list: listReply,
-    readCourse: () => read.promise,
+    list: (request) =>
+      request.hasActivity ? noRecentItems : { ok: true, value: { ...normalPage, items: [listed] } },
+    readCourse,
   })
   const Copy = mounted.tab.component
   const first = render(<Copy visible />)
   const peer = render(<Copy visible />)
   try {
     await ready(mounted)
+    vi.useFakeTimers()
     fireEvent.click(within(first.container).getByRole('button', { name: row.title }))
     const pages = screen.getAllByRole('region', { name: 'About the Course' })
     expect(pages).toHaveLength(2)
@@ -64,17 +75,129 @@ test('shares one initial skeleton while retaining the course header in every vis
       expect(about.getByRole('heading', { name: 'Concurrency in Python' })).toBeDefined()
       expect(about.getByText('Threads and tasks')).toBeDefined()
       expect(about.getByText('Description')).toBeDefined()
-      expect(about.queryByText('The course includes')).toBeNull()
+      expect(about.getByRole('heading', { name: 'The course includes' })).toBeDefined()
+      expect(about.getByText('Prepared 2 of 4 modules')).toBeDefined()
+      expect(about.getByText('7 prepared lessons')).toBeDefined()
+      expect(about.getByText('23 prepared steps')).toBeDefined()
+      expect(about.getByText('Passing threshold: 60 / 100 points')).toBeDefined()
+      expect(about.getByText('Points: 18 of 100')).toBeDefined()
+      expect(about.getByText('Materials: 16%')).toBeDefined()
+      expect(about.queryByText('No description has been added yet')).toBeNull()
     }
-    expect(within(first.container).getByRole('status').textContent).toContain('Loading description')
-    expect(within(peer.container).queryByRole('status')).toBeNull()
+    const firstStatus = within(first.container).getByRole('status')
+    const peerStatus = within(peer.container).getByRole('status')
+    expect(firstStatus.textContent).toBe('')
+    expect(peerStatus.textContent).toBe('')
+    await act(() => vi.advanceTimersByTimeAsync(179))
+    expect(firstStatus.textContent).toBe('')
+    hidden.mockReturnValue(true)
+    fireEvent(document, new Event('visibilitychange'))
+    await act(() => vi.advanceTimersByTimeAsync(1))
+    expect(firstStatus.textContent).toBe('')
+    expect(peerStatus.textContent).toBe('')
+    hidden.mockReturnValue(false)
+    fireEvent(document, new Event('visibilitychange'))
+    const firstAbout = within(first.container).getByRole('region', { name: 'About the Course' })
+    expect(within(first.container).getByRole('status')).toBe(firstStatus)
+    expect(firstStatus.textContent).toBe('Loading description')
+    expect(peerStatus.textContent).toBe('')
+    expect(
+      within(firstAbout).getByText('Loading description').closest('[aria-hidden=true]'),
+    ).not.toBeNull()
     first.rerender(<Copy visible={false} />)
-    expect(within(first.container).queryByRole('status')).toBeNull()
-    expect(within(peer.container).getByRole('status')).toBeDefined()
+    const peerAbout = within(peer.container).getByRole('region', { name: 'About the Course' })
+    expect(within(peer.container).getByRole('status')).toBe(peerStatus)
+    expect(firstStatus.textContent).toBe('')
+    expect(peerStatus.textContent).toBe('')
+    expect(within(firstAbout).queryByText('Loading description')).toBeNull()
+    expect(
+      within(peerAbout).getByText('Loading description').closest('[aria-hidden=true]'),
+    ).not.toBeNull()
+
+    await act(async () => {
+      read.resolve({ ok: false, error: { code: 'dsh-learn/storage-unavailable' } })
+      await read.promise
+    })
+    expect(screen.queryByRole('status')).toBeNull()
     expect(mounted.courseRequests).toEqual([{ courseId: 'course-a' }])
+    fireEvent.click(within(peerAbout).getByRole('button', { name: 'Retry loading' }))
+    const retryStatus = within(peer.container).getByRole('status')
+    expect(retryStatus.textContent).toBe('')
+    await act(() => vi.advanceTimersByTimeAsync(180))
+    expect(within(peer.container).getByRole('status')).toBe(retryStatus)
+    expect(retryStatus.textContent).toBe('Loading description')
+    expect(within(peerAbout).queryByRole('alert')).toBeNull()
+    await act(async () => {
+      retry.resolve({ ok: true, value: confirmed })
+      await retry.promise
+    })
+    expect(within(peerAbout).getByRole('heading', { name: 'Confirmed view' })).toBeDefined()
+    expect(screen.queryByRole('status')).toBeNull()
+    expect(mounted.courseRequests).toEqual([{ courseId: 'course-a' }, { courseId: 'course-a' }])
     expect(mounted.rawRequests).toEqual([{ after: null }])
   } finally {
+    hidden.mockRestore()
+    vi.useRealTimers()
     await mounted.dispose()
+  }
+})
+
+// Failure changes library/window.ts: Back and disposal end the abandoned presentation lifetime.
+test('Back and a different About target cannot inherit an old deadline or a late reply', async () => {
+  const first = Promise.withResolvers<CourseReply>()
+  const next = Promise.withResolvers<CourseReply>()
+  const second = {
+    ...row,
+    courseId: 'course-b',
+    title: 'Numerical methods',
+    shortDescription: null,
+  }
+  const mounted = await mountPlugin(apply, {
+    language: 'en',
+    list: (request) =>
+      request.hasActivity
+        ? noRecentItems
+        : { ok: true, value: { ...normalPage, total: 2, items: [row, second] } },
+    readCourse: ({ courseId }) => (courseId === 'course-a' ? first.promise : next.promise),
+  })
+  const Copy = mounted.tab.component
+  render(<Copy visible />)
+  let disposed = false
+  try {
+    await ready(mounted)
+    vi.useFakeTimers()
+    fireEvent.click(screen.getByRole('button', { name: 'Concurrency in Python' }))
+    await act(() => vi.advanceTimersByTimeAsync(100))
+    fireEvent.click(screen.getByRole('button', { name: 'Back to Courses' }))
+    expect(screen.queryByRole('region', { name: 'About the Course' })).toBeNull()
+    expect(screen.queryByRole('status')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Numerical methods' }))
+    await act(async () => {
+      first.resolve({ ok: true, value: confirmed })
+      await vi.advanceTimersByTimeAsync(179)
+    })
+    const about = within(screen.getByRole('region', { name: 'About the Course' }))
+    expect(about.getByRole('heading', { name: 'Numerical methods' })).toBeDefined()
+    expect(about.queryByRole('heading', { name: 'Confirmed view' })).toBeNull()
+    expect(about.queryByText('Threads and tasks')).toBeNull()
+    expect(screen.getByRole('status').textContent).toBe('')
+    expect(mounted.courseRequests).toEqual([{ courseId: 'course-a' }, { courseId: 'course-b' }])
+
+    await act(() => mounted.dispose())
+    disposed = true
+    await act(async () => {
+      next.resolve({
+        ok: true,
+        value: { ...confirmed, courseId: 'course-b', title: 'Late course' },
+      })
+      await vi.advanceTimersByTimeAsync(1)
+    })
+    expect(screen.getByRole('status').textContent).toBe('')
+    expect(screen.queryByRole('heading', { name: 'Late course' })).toBeNull()
+  } finally {
+    vi.useRealTimers()
+    if (!disposed) await mounted.dispose()
   }
 })
 
@@ -101,11 +224,8 @@ test.each([
     const calls = [...mounted.calls]
     fireEvent.click(screen.getByRole('button', { name: row.title }))
     const about = within(screen.getByRole('region', { name: 'О курсе' }))
-    expect(about.queryByText('В курс входят')).toBeNull()
-    expect(await about.findByRole('alert')).toHaveProperty(
-      'textContent',
-      expect.stringContaining('Описание не загрузилось'),
-    )
+    const alert = await about.findByRole('alert')
+    const failed = within(alert).getByRole('heading', { name: 'Описание не загрузилось' })
     expect(about.getByText('1 модуль')).toBeDefined()
     expect(about.getByRole('heading', { name: 'В курс входят' })).toBeDefined()
     expect(about.queryByText('Описание пока не добавлено')).toBeNull()
@@ -113,6 +233,7 @@ test.each([
     expect(mounted.courseRequests).toEqual([{ courseId: 'course-a' }])
     const retry = about.getByRole('button', { name: 'Повторить загрузку' })
     expect(retry.getAttribute('aria-disabled')).toBe('false')
+    vi.useFakeTimers()
     retry.focus()
     fireEvent.click(retry)
     expect(about.getByRole('button', { name: 'Повторить загрузку' })).toBe(retry)
@@ -120,6 +241,8 @@ test.each([
     expect(document.activeElement).toBe(retry)
     expect(about.getByRole('alert').textContent).toContain('Описание не загрузилось')
     expect(about.getByText('1 модуль')).toBeDefined()
+    const status = screen.getByRole('status')
+    expect(status.textContent).toBe('')
     expect(mounted.courseRequests).toEqual([{ courseId: 'course-a' }, { courseId: 'course-a' }])
     await act(async () => {
       fireEvent.click(retry)
@@ -127,16 +250,30 @@ test.each([
     })
     expect(mounted.courseRequests).toEqual([{ courseId: 'course-a' }, { courseId: 'course-a' }])
     expect(document.activeElement).toBe(retry)
+    await act(() => vi.advanceTimersByTimeAsync(180))
+    expect(screen.getByRole('status')).toBe(status)
+    expect(status.textContent).toBe('Загрузка описания')
+    expect(about.queryByRole('alert')).toBeNull()
+    // Keep the previous message available to size the retry slot, but no longer announce it.
+    expect(about.getByText('Описание не загрузилось')).toBe(failed)
+    expect(about.queryByRole('heading', { name: 'Описание не загрузилось' })).toBeNull()
+    expect(about.getAllByText('Загрузка описания')).toHaveLength(1)
+    expect(about.getByRole('button', { name: 'Повторить загрузку' })).toBe(retry)
+    expect(retry.getAttribute('aria-disabled')).toBe('true')
+    expect(document.activeElement).toBe(retry)
+    expect(about.getByText('1 модуль')).toBeDefined()
     await act(async () => {
       retried.resolve({ ok: true, value: confirmed })
       await retried.promise
     })
-    expect(await about.findByRole('heading', { name: 'Confirmed view' })).toBeDefined()
+    expect(about.getByRole('heading', { name: 'Confirmed view' })).toBeDefined()
     expect(about.getByText('3 модуля')).toBeDefined()
     expect(about.queryByRole('alert')).toBeNull()
+    expect(screen.queryByRole('status')).toBeNull()
     expect(mounted.courseRequests).toEqual([{ courseId: 'course-a' }, { courseId: 'course-a' }])
     expect(mounted.calls).toEqual(calls)
   } finally {
+    vi.useRealTimers()
     await mounted.dispose()
   }
 })

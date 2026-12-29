@@ -1,7 +1,8 @@
 /**
  * Isolated DSH stands, two instances of one implementation (README "Test stand"):
- * `node scripts/stand.ts start [--port N] [--with-model] [--with-sample-course] | stop |
- * reset [--discard-credentials] | status | change-sample` for the disposable stand, and
+ * `node scripts/stand.ts start [--port N] [--with-model] [--with-sample-course[=russian-reading|=source-reread]] |
+ * stop | reset [--discard-credentials] | status | change-sample | retire-reread-source |
+ * publish-reread-edition` for the disposable stand, and
  * `node scripts/stand.ts --lasting start | stop | status | update [archive.tgz]` for the
  * owner's lasting stand under ~/.local/share/dsh-learn-preview. The owner's Harness home is
  * never used, except that `--with-model` reads the Gateway plugin archive and its one key record
@@ -40,6 +41,7 @@ import {
   installedMismatches,
   lastingUnit,
   parseLaunchUrl,
+  SAMPLE_VARIANT_ENV,
   STAND_PROFILE,
   standEnv,
   standInstances,
@@ -68,8 +70,10 @@ import {
   ownsSampleProcess,
   readSampleState,
   removeSampleSocket,
+  rereadSampleCourse,
   sampleRunArguments,
 } from './stand/sample-course-command.ts'
+import { type SampleRequest, sampleRequest } from './stand/sample-course-ipc.ts'
 import {
   isStopRun,
   readLinuxStat,
@@ -391,6 +395,7 @@ function startProcess(port: number, sample?: SampleCourseArguments, sampleRun?: 
   }
   // serve.ts rebuilds the child's environment, so this mark belongs only to the launcher.
   const stopRun = process.platform === 'linux' ? randomUUID() : undefined
+  const variant = sample?.variant
   const child = spawn(
     process.execPath,
     [
@@ -403,7 +408,11 @@ function startProcess(port: number, sample?: SampleCourseArguments, sampleRun?: 
     ],
     {
       cwd: layout.workspace,
-      env: stopRun === undefined ? env : { ...env, [STOP_RUN_ENV]: stopRun },
+      env: {
+        ...env,
+        ...(stopRun === undefined ? {} : { [STOP_RUN_ENV]: stopRun }),
+        ...(variant === undefined ? {} : { [SAMPLE_VARIANT_ENV]: variant }),
+      },
       detached: true,
       stdio: 'ignore',
     },
@@ -489,6 +498,7 @@ function prepare(): void {
 function ensureStopped(): void {
   if (running())
     throw new StandOperatorError(`stand already running on port ${String(instance.port)}`)
+  if (!lasting && process.platform === 'linux') requireRetiredDisposableRun()
 }
 
 const ownerProfile = join(homedir(), '.dsh', 'profiles', 'web')
@@ -653,7 +663,7 @@ interface StopScope {
 export interface StopEffects {
   inspect(pid: number): Launcher | undefined
   sessionMembers(session: number): LinuxProcess[]
-  homeProcesses(): number[]
+  homeProcesses(): DisposableHomeProcesses
   requestStop(run: string): Promise<boolean>
   waitGone(pids: () => number[], seconds: number): Promise<boolean>
   hasLaunchUrl(): boolean
@@ -682,6 +692,19 @@ function ownPathInfo(path: string) {
     if (errorCode(error) === 'ENOENT') return
     throw refusal()
   }
+}
+
+function hasRetainedDisposableRun(paths = [statePath, launchUrlPath]): boolean {
+  return paths.some((path) => ownPathInfo(path) !== undefined)
+}
+
+/**
+ * A retained run fences both install and reset, even after the recorded PID exits.
+ * @param paths Run artifacts whose absence is required to reuse this home.
+ */
+export function requireRetiredDisposableRun(paths?: string[]): void {
+  if (hasRetainedDisposableRun(paths))
+    throw new StandOperatorError('stand run state is still present; refusing to reuse this home')
 }
 
 function verifyRunDirectory(): boolean {
@@ -823,12 +846,22 @@ function isLiveDisposableCandidate(pid: number, entry: DisposableProcEntry): boo
   }
 }
 
+function readHomeMarker(entry: DisposableProcEntry, marker: string): boolean | 'unreadable' {
+  try {
+    return `\0${entry.read('environ')}\0`.includes(marker)
+  } catch (error) {
+    const code = errorCode(error)
+    if (code === 'EACCES' || code === 'EPERM') return 'unreadable'
+    throw error
+  }
+}
+
 function carriesHome(
   pid: number,
   entry: DisposableProcEntry,
   uid: string,
   marker: string,
-): boolean {
+): boolean | 'unreadable' {
   if (!isLiveDisposableCandidate(pid, entry)) return false
   try {
     const ids = /^Uid:[\t ]+(\d+)[\t ]+(\d+)[\t ]+(\d+)[\t ]+(\d+)[\t ]*$/mu.exec(
@@ -837,33 +870,44 @@ function carriesHome(
     if (!ids) throw refusal()
     // proc directory ownership can differ from process UID for non-dumpable processes.
     if (!ids.slice(1).includes(uid)) return false
-    return `\0${entry.read('environ')}\0`.includes(marker)
+    const match = readHomeMarker(entry, marker)
+    if (match === 'unreadable' && !isLiveDisposableCandidate(pid, entry)) return false
+    return match
   } catch {
     if (!isLiveDisposableCandidate(pid, entry)) return false
     throw refusal()
   }
 }
 
+interface DisposableHomeProcesses {
+  pids: number[]
+  unreadable: boolean
+}
+
 /**
  * @param home Canonical disposable home recorded by the launcher.
  * @param uid UID of the disposable stand's owner.
  * @param proc The visible Linux process entries and their bound readers.
- * @returns Observed stand-home PIDs; unavailable plausible ownership refuses the stop.
+ * @returns Exact home matches and whether a live candidate's environment was denied.
  */
-export function disposableHomePids(
+export function observeDisposableHome(
   home: string,
   uid: number | undefined,
   proc = disposableProc,
-): number[] {
+): DisposableHomeProcesses {
   try {
     if (uid === undefined) throw refusal()
     const owner = String(uid)
     const marker = `\0DSH_HOME=${home}\0`
-    return proc.pids().filter((pid) => {
+    const observed: DisposableHomeProcesses = { pids: [], unreadable: false }
+    for (const pid of proc.pids()) {
       using entry = proc.open(pid)
-      if (!entry) return false
-      return carriesHome(pid, entry, owner, marker)
-    })
+      if (!entry) continue
+      const match = carriesHome(pid, entry, owner, marker)
+      if (match === 'unreadable') observed.unreadable = true
+      else if (match) observed.pids.push(pid)
+    }
+    return observed
   } catch {
     throw refusal()
   }
@@ -877,24 +921,37 @@ function confirmLauncher(launcher: Launcher, current: Launcher | undefined): voi
   if (current.launchArgs.join('\0') !== launcher.launchArgs.join('\0')) throw refusal()
 }
 
+/**
+ * Bind stop delivery to the same launcher, then separate its exit from proof of home retirement.
+ * @param run Run identity required by the launcher's private stop endpoint.
+ * @param launcher Exact detached launcher selected from the private state.
+ * @param effects Local observations and the bound request.
+ * @returns Whether the home was verified after the acknowledged launcher stop.
+ */
 async function terminateDisposable(
   run: string,
   launcher: Launcher,
   effects: StopEffects,
-): Promise<void> {
+): Promise<boolean> {
   const { pid, group, session } = launcher
   const members = effects.sessionMembers(session)
   if (members.some((member) => member.group !== group)) throw refusal()
-  const homeProcesses = effects.homeProcesses()
-  if (homeProcesses.some((candidate) => !members.some((member) => member.pid === candidate)))
+  const home = effects.homeProcesses()
+  if (home.pids.some((candidate) => !members.some((member) => member.pid === candidate)))
     throw refusal()
+  // The exact launcher stops only its own group. Unknown home users outside it get no request.
   confirmLauncher(launcher, effects.inspect(pid))
   if (!(await effects.requestStop(run))) throw refusal()
-  const remaining = () => [
-    ...effects.sessionMembers(session).map((member) => member.pid),
-    ...effects.homeProcesses(),
-  ]
+  let homeVerified = false
+  const remaining = () => {
+    // Scan the home last so a session member cannot leave an unobserved, detached child between scans.
+    const sessionPids = effects.sessionMembers(session).map((member) => member.pid)
+    const observed = effects.homeProcesses()
+    homeVerified = !observed.unreadable
+    return [...sessionPids, ...observed.pids]
+  }
   if (!(await effects.waitGone(remaining, 20))) throw refusal()
+  return homeVerified
 }
 
 async function stopLastingRecorded(state: State): Promise<void> {
@@ -989,8 +1046,12 @@ export async function stopRecordedStand(
     return
   }
   const target = selectLauncher(state, scope, effects.inspect(state.pid))
-  await terminateDisposable(state.stopRun, target, effects)
+  const homeVerified = await terminateDisposable(state.stopRun, target, effects)
   await requirePortFree(state.port, effects.portFree)
+  if (!homeVerified)
+    throw new StandOperatorError(
+      'stand launcher stopped; home ownership could not be verified; state preserved',
+    )
   try {
     effects.cleanup.verify(state)
     effects.cleanup.removeSample(state.sampleRun)
@@ -1047,7 +1108,7 @@ async function stop(): Promise<void> {
     await stopRecordedStand(readDisposableStopState, scope, {
       inspect: inspectDisposable,
       sessionMembers: linuxSession,
-      homeProcesses: () => disposableHomePids(scope.home, process.getuid?.()),
+      homeProcesses: () => observeDisposableHome(scope.home, process.getuid?.()),
       requestStop: requestLauncherStop,
       waitGone,
       hasLaunchUrl: () => ownPathInfo(launchUrlPath) !== undefined,
@@ -1154,12 +1215,8 @@ async function disposableLifecycle(operation: () => Promise<void>): Promise<void
 function reset(discardCredentials: boolean): void {
   if (!instance.resettable)
     throw new StandOperatorError("the lasting stand holds the owner's data; it is never reset")
-  let hasProcesses = running()
-  if (!hasProcesses) {
-    const processes = standPids()
-    hasProcesses = processes.length > 0
-  }
-  if (hasProcesses) throw new StandOperatorError('stop the stand first')
+  if (running()) throw new StandOperatorError('stop the stand first')
+  if (process.platform === 'linux') verifyDisposableReset()
   const credentialsPath = join(layout.home, '.credentials.yaml')
   if (existsSync(credentialsPath) && !discardCredentials) {
     throw new StandOperatorError(
@@ -1175,8 +1232,31 @@ function reset(discardCredentials: boolean): void {
   console.log('stand reset; logs and evidence kept')
 }
 
+function verifyDisposableReset(): void {
+  requireRetiredDisposableRun()
+  if (!ownPathInfo(layout.home)) return
+  const home = observeDisposableHome(layout.home, process.getuid?.())
+  if (home.pids.length > 0) throw new StandOperatorError('stop the stand first')
+  if (home.unreadable)
+    throw new StandOperatorError('stand home ownership could not be verified; refusing to reset')
+}
+
+function unverifiedDisposableCleanup(pid: number | undefined): boolean {
+  if (lasting || process.platform !== 'linux') return false
+  if (!hasRetainedDisposableRun()) return false
+  if (pid === undefined) return true
+  const launcher = inspectDisposable(pid)
+  if (launcher === undefined) return true
+  return launcher.stopRun !== readState()?.stopRun
+}
+
+/** A missing launcher is not a clean stop while the run artifacts remain. */
 function status(): void {
   const pid = runningPid()
+  if (unverifiedDisposableCleanup(pid)) {
+    console.log('stand launcher not verified; cleanup not verified; state preserved')
+    return
+  }
   console.log(
     pid === undefined ? 'stopped' : `running on port ${String(instance.port)} (pid ${String(pid)})`,
   )
@@ -1196,6 +1276,19 @@ function status(): void {
   }
 }
 
+function runSampleCommand(command: SampleRequest, options: readonly string[]): Promise<string> {
+  const stand = {
+    find: () => readSampleState(layout.run, statePath),
+    alive,
+    owns: (pid: number, sampleRun: string) =>
+      ownsSampleProcess({ pid, runner: servePath, root: layout.root, sampleRun }),
+    send: (run: string) => deliverSampleRequest(layout.run, run, command),
+  }
+  return command === sampleRequest.change
+    ? changeSampleCourse(instance.resettable, options, stand)
+    : rereadSampleCourse(command, instance.resettable, options, stand)
+}
+
 if (isMain) {
   const options = lasting ? cli.slice(2) : cli.slice(1)
   const portIndex = options.indexOf('--port')
@@ -1210,6 +1303,10 @@ if (isMain) {
     if (!Number.isInteger(port) || port <= 0)
       throw new StandOperatorError('--port needs a port number')
     const sample = sampleCourseArguments(repo, command, options, instance.resettable)
+    if (sample?.variant !== undefined && process.platform !== 'linux')
+      throw new StandOperatorError(
+        'The selected sample variant requires the Linux disposable stand',
+      )
     if (command === 'start') {
       const withModel = options.includes('--with-model')
       await disposableLifecycle(() => start(port, withModel, sample))
@@ -1221,19 +1318,15 @@ if (isMain) {
         return Promise.resolve()
       })
     else if (command === 'status') status()
-    else if (command === 'change-sample') {
-      console.log(
-        await changeSampleCourse(instance.resettable, options, {
-          find: () => readSampleState(layout.run, statePath),
-          alive,
-          owns: (pid, sampleRun) =>
-            ownsSampleProcess({ pid, runner: servePath, root: layout.root, sampleRun }),
-          send: (run) => deliverSampleRequest(layout.run, run),
-        }),
-      )
+    else if (
+      command === sampleRequest.change ||
+      command === sampleRequest.retireSource ||
+      command === sampleRequest.publishEdition
+    ) {
+      console.log(await runSampleCommand(command, options))
     } else
       throw new StandOperatorError(
-        'usage: node scripts/stand.ts start [--port N] [--with-model] [--with-sample-course] | stop | reset [--discard-credentials] | status | change-sample\n' +
+        'usage: node scripts/stand.ts start [--port N] [--with-model] [--with-sample-course[=russian-reading|=source-reread]] | stop | reset [--discard-credentials] | status | change-sample | retire-reread-source | publish-reread-edition\n' +
           '       node scripts/stand.ts --lasting start | stop | status | update [archive.tgz]',
       )
   } catch (error) {

@@ -27,7 +27,9 @@ export function loadBuiltClient(primitives: object) {
   runInNewContext(readFileSync(productBundle, 'utf8'), {
     AbortController,
     TextEncoder,
+    clearTimeout,
     document,
+    setTimeout,
     window: {
       __ModuleLoader__: {
         load: (entry: Registration) => {

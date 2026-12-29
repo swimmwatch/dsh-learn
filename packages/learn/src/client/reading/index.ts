@@ -1,16 +1,21 @@
 import type { ModuleView, ProgramView } from 'dsh-learn/types'
 
-import type { ProgramLoadResult } from './api.ts'
+import type { ProgramLoadResult, ProgramRefreshFailure } from './api.ts'
 
 export { loadProgram } from './api.ts'
 export { SafeMarkdown } from './safe-markdown.tsx'
-export { retainedStep, settleStep, StepRead, type StepReadState } from './step-read.ts'
+export {
+  canRetryStep,
+  retainedStep,
+  settleStep,
+  StepRead,
+  type StepReadState,
+} from './step-read.ts'
 
 export type CourseSummary = Pick<ProgramView, 'courseId' | 'title'> & {
   metrics?: ProgramView['metrics'] | undefined
 }
 
-export type OutlineRead = 'retryable' | 'unreadable' | 'failed'
 export type ProgramNotice = 'missing' | 'deleting' | 'target-unavailable'
 
 export interface ProgramRoute {
@@ -18,7 +23,7 @@ export interface ProgramRoute {
   readonly result: ProgramLoadResult | { readonly kind: 'loading' }
   readonly pending: boolean
   readonly acceptedChangeNumber?: number
-  readonly outlineRead?: OutlineRead
+  readonly refreshFailure?: ProgramRefreshFailure
   readonly target: {
     readonly moduleId: string
     readonly lesson: ModuleView['lessons'][number]

@@ -17,6 +17,8 @@ type Skill = NonNullable<Awaited<ReturnType<Context['skills']['get']>>>
 type SessionEvent = NonNullable<ReturnType<Agent['session']['eventAt']>>
 type Invocation = Extract<SessionEvent, { type: 'user/message' }>
 type Operations = Parameters<typeof registerCourseTools>[1]
+type ToolDefinition = NonNullable<ReturnType<Context['tools']['get']>>
+type ExecutionHost = NonNullable<Parameters<ToolDefinition['execute']>[1]['host']>
 
 const resolve = createRequire(
   new URL('../../../packages/learn/package.json', import.meta.url),
@@ -254,6 +256,41 @@ test('a successful course read offers only the approved course tools to that cha
     await unmount()
     expect(toolNames(ctx, caller)).toEqual([])
   })
+})
+
+// Failure changes the registered adapter's handoff of admitted native dispatch facts.
+test('passes the registry-selected host to the course operation, not a request field', async () => {
+  const caller = agent('fixture-execution-caller')
+  const course = vi.fn<Operations['course']>(() => view('Hosted fixture'))
+  const host: ExecutionHost = { id: 'owned-host-fixture' as ExecutionHost['id'] }
+  await exercise(
+    async (ctx) => {
+      const origin = ctx.tools.get(read, caller)
+      assert(origin)
+      // The fixture only supplies a bound registry entry; the production body still runs locally.
+      const bound: ToolDefinition = { ...origin, origin, host: 'bound', resolveHost: () => host }
+      const release = ctx.tools.setHosts({
+        register: () => () => {},
+        include: () => () => {},
+        get: (name) => (name === read ? bound : undefined),
+        getAll: () => [bound],
+      })
+      try {
+        const request = { view: 'course', courseId }
+        const result = await call(ctx, caller, read, { request })
+        expect(result).toMatchObject({ isError: false })
+        expect(text(result)).toContain('Hosted fixture')
+        expect(course).toHaveBeenCalledExactlyOnceWith(
+          request,
+          expect.objectContaining({ agent: caller, host: { id: 'owned-host-fixture' } }),
+        )
+      } finally {
+        release()
+      }
+    },
+    [caller],
+    { course },
+  )
 })
 
 test.each([

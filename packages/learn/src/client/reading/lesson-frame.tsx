@@ -1,7 +1,6 @@
 import {
   Button,
   IconCheckOutlineMedium,
-  IconChevronLeftOutlineMedium,
   IconPlayOutlineMedium,
   IconQuestionOutlineMedium,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
@@ -9,7 +8,7 @@ import type { ProgramView, StepKind } from 'dsh-learn/types'
 import { type ReactNode, useCallback, useId, useLayoutEffect, useRef, useState } from 'react'
 
 import type { Translate } from '../host-types.ts'
-import type { OutlineRead, ProgramRoute } from './index.ts'
+import type { ProgramRoute } from './index.ts'
 import { lessonStyles } from './lesson-styles.ts'
 import { Outline } from './outline.tsx'
 
@@ -19,11 +18,11 @@ interface LessonFrameProps {
   program: ProgramView
   target: NonNullable<ProgramRoute['target']>
   outline: Readonly<Record<OutlineLayout, boolean>>
-  outlineRead: OutlineRead | undefined
-  loading: ReactNode
+  outlineRead: NonNullable<ProgramRoute['refreshFailure']>['kind'] | undefined
   pending: boolean
   notice: ReactNode
-  material: ReactNode
+  material: (materialVisible: boolean) => ReactNode
+  onMaterialVisibility: (materialVisible: boolean) => void
   onOutline: (layout: OutlineLayout, open: boolean) => void
   onLesson: (moduleId: string, lessonId: string) => void
   onStep: (stepId: string) => void
@@ -118,10 +117,10 @@ export function LessonFrame(props: LessonFrameProps) {
     target,
     outline,
     outlineRead,
-    loading,
     pending,
     notice,
     material,
+    onMaterialVisibility,
     onOutline,
     onLesson,
     onStep,
@@ -136,6 +135,12 @@ export function LessonFrame(props: LessonFrameProps) {
   const outlineId = useId()
   const open = outline[layout]
   const overlay = open && layout === 'overlay'
+  useLayoutEffect(() => {
+    onMaterialVisibility(!overlay)
+    return () => {
+      onMaterialVisibility(false)
+    }
+  }, [onMaterialVisibility, overlay])
   const observeWidth = useCallback((frame: HTMLDivElement | null) => {
     if (!frame) return
     let measured: OutlineLayout | undefined
@@ -159,7 +164,9 @@ export function LessonFrame(props: LessonFrameProps) {
     const previous = resizeFocus.current
     resizeFocus.current = null
     // Keep live controls in place; only a control hidden by the new layout needs a fallback.
-    if (previous && (!previous.isConnected || previous.closest('[hidden]'))) menu.current?.focus()
+    if (previous && (!previous.isConnected || previous.closest('[hidden]'))) {
+      menu.current?.focus({ preventScroll: true })
+    }
     if (open && focusOnOpen.current) {
       focusOnOpen.current = false
       const nav = outlineRef.current
@@ -214,19 +221,30 @@ export function LessonFrame(props: LessonFrameProps) {
         >
           <MenuIcon />
         </Button>
-        <div hidden={overlay}>
-          <LessonMarkers t={t} target={target} onStep={onStep} />
-        </div>
         <Button
+          type="button"
           className="dsh-learn-reading-return"
           onClick={onReturn}
-          icon={<IconChevronLeftOutlineMedium aria-hidden="true" />}
+          icon={
+            // Match ProgramPage's return arrow without changing the standalone program.
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path
+                d="M13 8H3m0 0 4 4M3 8l4-4"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          }
         >
           {t('libraryMyLearning')}
         </Button>
+        <div hidden={overlay} className="dsh-learn-marker-row">
+          <LessonMarkers t={t} target={target} onStep={onStep} />
+        </div>
       </div>
       {notice}
-      {loading}
       <div className="dsh-learn-reading-layout">
         <div hidden={overlay} className="dsh-learn-lesson-pane">
           <header className="dsh-learn-lesson-summary">
@@ -237,7 +255,7 @@ export function LessonFrame(props: LessonFrameProps) {
             <span>{completed}</span>
             <span>{points}</span>
           </header>
-          {material}
+          {material(!overlay)}
         </div>
         <div id={outlineId} hidden={!open} className="dsh-learn-outline-pane">
           {open && (

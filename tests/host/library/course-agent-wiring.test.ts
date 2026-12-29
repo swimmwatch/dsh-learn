@@ -14,6 +14,7 @@ import * as openings from '../../../packages/learn/src/host/authoring/tools/cour
 import type { prepareCourseDeletionQuestion } from '../../../packages/learn/src/host/authoring/tools/course-question.ts'
 import { apply } from '../../../packages/learn/src/host/index.ts'
 import { LibraryChanges } from '../../../packages/learn/src/host/library/events/index.ts'
+import * as agentList from '../../../packages/learn/src/host/library/service/list-agent-courses.ts'
 import { courseRequests } from '../../../packages/learn/src/host/library/tools/course-requests.ts'
 import * as registration from '../../../packages/learn/src/host/library/tools/register-course-tools.ts'
 import type { createReading } from '../../../packages/learn/src/host/reading/index.ts'
@@ -580,7 +581,7 @@ test('a lost practice acknowledgement blocks read and replay but leaves acknowle
     const reading = { view: 'course', courseId } as const
     await expect(operations.course(reading, caller)).resolves.toMatchObject({
       texts: { title: 'Geometry' },
-      missingForPlan: ['goal'],
+      missingForPlan: ['goal', 'materials'],
     })
     const nativeFailure = Object.assign(new Error('synthetic write acknowledgement loss'), {
       code: 'unknown-state',
@@ -611,7 +612,7 @@ test('a lost practice acknowledgement blocks read and replay but leaves acknowle
     expect(writePractice).toHaveBeenCalledOnce()
     await expect(operations.course(reading, caller)).resolves.toMatchObject({
       texts: { title: 'Geometry' },
-      missingForPlan: ['goal'],
+      missingForPlan: ['goal', 'materials'],
     })
     writeDraft.mockImplementation((table, key, value) => {
       records(table).set(key, value)
@@ -623,7 +624,7 @@ test('a lost practice acknowledgement blocks read and replay but leaves acknowle
       state: 'draft',
       texts: { title: 'Topology' },
       conversations: [{ sessionId: 'fixture-caller', role: 'main' }],
-      missingForPlan: ['goal'],
+      missingForPlan: ['goal', 'materials'],
     })
     expect(writeDraft.mock.calls.map(([table]) => table)).toEqual([
       'learner_profiles',
@@ -1305,7 +1306,7 @@ test('acknowledges independent draft answers without representing damaged shared
     })
     const request = { view: 'course', courseId } as const
     await expect(operations.course(request, caller)).resolves.toMatchObject({
-      missingForPlan: ['goal', 'explanation-language'],
+      missingForPlan: ['goal', 'explanation-language', 'materials'],
     })
 
     const saved = Promise.resolve(
@@ -1323,7 +1324,7 @@ test('acknowledges independent draft answers without representing damaged shared
     expect(records('learner_context').get('profile')).toEqual(damagedContext)
     await expect(operations.course(request, caller)).resolves.toMatchObject({
       changeNumber: 0,
-      missingForPlan: ['explanation-language'],
+      missingForPlan: ['explanation-language', 'materials'],
     })
     const readback = read(courseId)
     await expect(readback).rejects.toMatchObject(damagedContextError)
@@ -2704,6 +2705,36 @@ test('names an unreadable shared singleton without exposing keys or learner data
       ],
     })
   }))
+
+// Failure changes course-tool-operations.ts: use the native preference or explicitly fall back to English.
+test.for([
+  { preference: 'sv', locale: 'sv', titles: ['Zoology', 'Ålgebra'] },
+  { preference: 'qaa', locale: 'en', titles: ['Ålgebra', 'Zoology'] },
+  { preference: 'sv_SE', locale: 'en', titles: ['Ålgebra', 'Zoology'] },
+])('uses $locale for title sorting with native locale preference $preference', (entry) =>
+  fixture(async ({ ctx, operations, caller, records }) => {
+    const { createVolatile } = (await import(
+      pathToFileURL(learnRequire.resolve('@deepseek-ai/cosmokit')).href
+    )) as { createVolatile: (value: string) => { get(): string } }
+    const effectiveConfig = { preference: createVolatile(entry.preference) }
+    const locale = { fiber: { uid: 1, effectiveConfig } }
+    ctx.provide('loader', { store: { include: { subtree: { store: { locale } } } } })
+
+    const courses = records('courses')
+    for (const [id, title] of [
+      [courseId, 'Ålgebra'],
+      [otherId, 'Zoology'],
+    ] as const) {
+      const row = course(id)
+      courses.set(id, { ...row, data: { ...row.data, title } })
+    }
+    using list = vi.spyOn(agentList, 'listAgentCourses')
+    const request = { view: 'list', sort: 'title' } as const
+    const page = await operations.list(request, caller)
+    expect(list).toHaveBeenCalledExactlyOnceWith(expect.any(Function), request, entry.locale)
+    expect(page.items.map(({ title }) => title)).toStrictEqual(entry.titles)
+  }),
+)
 
 // Failure changes host/index.ts: no operation without ready storage, exact current caller or allowed authority.
 test('composed display and write adapters preserve readiness, typed failures and scoped files', () =>

@@ -67,7 +67,7 @@ const legacyStamp = {
   data: { generation: 7, pluginVersion: '1.0.0', updatedAt: at },
 }
 const materialStamp = { ...legacyStamp, data: { ...legacyStamp.data, generation: 8 } }
-const stamp = { ...legacyStamp, data: { ...legacyStamp.data, generation: 9 } }
+const stamp = { ...legacyStamp, data: { ...legacyStamp.data, generation: 10 } }
 const draft = (id: string) => ({
   v: 1,
   owner: id,
@@ -198,7 +198,7 @@ async function seedPlacements(folder: string) {
 test('startup finishes a native acknowledged deletion and leaves original and foreign records intact', async ({
   onTestFinished,
 }) => {
-  const root = await mkdtemp(join(tmpdir(), 'dsh-learn-cleanup-'))
+  const root = await mkdtemp(join(await realpath(tmpdir()), 'dsh-learn-cleanup-'))
   onTestFinished(() => rm(root, { force: true, recursive: true }))
   const original = join(root, 'original.txt')
   const exported = join(root, 'export.zip')
@@ -467,7 +467,7 @@ test('the locked Host continues an ordinary generation 7 decision before promoti
       expect(after.table('confirmations').get(questionId)).toBeUndefined()
       expect(after.table('conversation_links').get(linkKey)).toBeUndefined()
       expect(after.table('courses').get(otherId)).toStrictEqual(draft(otherId))
-      expect(after.table('store_state').get('profile')).toMatchObject({ data: { generation: 9 } })
+      expect(after.table('store_state').get('profile')).toMatchObject({ data: { generation: 10 } })
     } finally {
       await mount.dispose()
     }
@@ -639,6 +639,26 @@ test('promotion uses the generation 8 decision and retains another course’s ma
   expect(store.table('store_state').get('profile')).toMatchObject({ data: { generation: 9 } })
   expect(effects.archiveConversation).not.toHaveBeenCalled()
 })
+
+test.for([false, true])(
+  'promotion to generation 10 retires the exact generation 9 proof (damaged: %s)',
+  async (damaged) => {
+    const { store, affected } = controlledStore()
+    const prior = { ...stamp, data: { ...stamp.data, generation: 9 } }
+    await seedPriorDecision(store, damaged, { stamp: prior })
+    const { promote, effects } = promoteWithRecovery(store)
+    affected.length = 0
+
+    await expect(promote()).resolves.toStrictEqual({ kind: 'current' })
+    expect(store.table('courses').get(courseId)).toBeUndefined()
+    expect(store.table('confirmations').get(questionId)).toBeUndefined()
+    expect(store.table('courses').get(otherId)).toStrictEqual(draft(otherId))
+    expect(store.table('store_state').get('profile')).toStrictEqual(stamp)
+    expect(affected.filter(({ table }) => table === 'store_state')).toHaveLength(1)
+    expect(affected.at(-1)).toStrictEqual({ action: 'put', table: 'store_state', key: 'profile' })
+    expect(effects.archiveConversation).not.toHaveBeenCalled()
+  },
+)
 
 test('locked generation 8 cleanup rechecks the full prior inventory before effects', async () => {
   const { store, affected } = controlledStore()
@@ -1247,7 +1267,7 @@ test.for([
     'new-generation': () =>
       store
         .table('store_state')
-        .put('profile', { ...stamp, data: { ...stamp.data, generation: 10 } }),
+        .put('profile', { ...stamp, data: { ...stamp.data, generation: 11 } }),
     'unknown-generation': () => store.table('store_state').delete('profile'),
   }
   await mutations[scenario]()

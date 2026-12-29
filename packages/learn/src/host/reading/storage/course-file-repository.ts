@@ -41,18 +41,29 @@ export function matchesCourseFileMetadata(
 /**
  * @param directory Proof from the held profile lock.
  * @param writer Guarded access to the matching native store.
+ * @param publication The feature scope when file placement belongs to a material publication.
  * @returns File metadata operations for this profile opening.
  */
 export function createCourseFileRepository(
   directory: OwnedDirectory,
   writer: ReturnType<typeof createRecordWriter>,
+  publication?: 'material',
 ) {
   return {
     confirm(data: CourseFileRecord, signal?: AbortSignal) {
       const { courseId, fileId } = data
       const key = courseFileKey(courseId, fileId)
       const value = { v: courseFileContract.version, owner: courseId, data }
-      return writer.write({ table, key, courseId, value, contract: courseFileContract, signal })
+      const materialPublication = publication === 'material' ? true : undefined
+      return writer.write({
+        table,
+        key,
+        courseId,
+        value,
+        contract: courseFileContract,
+        signal,
+        materialPublication,
+      })
     },
     read(courseId: string, fileId: string) {
       const key = courseFileKey(courseId, fileId)

@@ -17,6 +17,7 @@ const disposals: (() => Promise<void>)[] = []
 
 afterEach(async () => {
   cleanup()
+  vi.useRealTimers()
   for (const dispose of disposals.splice(0)) await dispose()
 })
 
@@ -140,29 +141,44 @@ async function openCourse() {
 test('About Content opens one pending program with the known summary and returns to My Learning', async () => {
   const pending = Promise.withResolvers<ProgramReply>()
   const mounted = await openLibrary(() => pending.promise)
+  const pane = screen.getByRole('region', { name: 'Курсы' })
+  pane.scrollTop = 123
+  fireEvent.scroll(pane)
   fireEvent.click(screen.getByRole('button', { name: 'Concurrency in Python' }))
   expect(screen.getByRole('region', { name: 'О курсе' })).toBeDefined()
   expect(mounted.courseRequests).toEqual([{ courseId: 'course-a' }])
   expect(mounted.programRequests).toEqual([])
+  pane.scrollTop = 241
+  fireEvent.scroll(pane)
+  vi.useFakeTimers()
   fireEvent.click(screen.getByRole('button', { name: 'Содержание' }))
 
+  const programEntryScroll = pane.scrollTop
   expect(mounted.programRequests).toEqual([{ courseId: 'course-a' }])
-  expect(screen.getByRole('status').textContent).toBe('Загрузка программы…')
   expect(screen.getByText('Concurrency in Python')).toBeDefined()
   expect(screen.getByText('Материал 0% · Баллы 0 / 0')).toBeDefined()
   expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Программа курса' }))
+  await act(() => vi.advanceTimersByTimeAsync(179))
+  expect(screen.queryByText('Загрузка программы…')).toBeNull()
+  expect(pane.querySelector('[data-dsh-learn-skeleton="program"]')).toBeNull()
 
   await act(() => {
     pending.resolve({ ok: true, value: emptyProgram })
     return Promise.resolve()
   })
+  await act(() => vi.advanceTimersByTimeAsync(1))
+  expect(screen.getByRole('heading', { name: 'Пока нет уроков' })).toBeDefined()
   expect(screen.queryByRole('status')).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Моё обучение' }))
   expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Моё обучение' }))
+  expect({ programEntryScroll, learningReturnScroll: pane.scrollTop }).toEqual({
+    programEntryScroll: 0,
+    learningReturnScroll: 123,
+  })
 })
 
 // Failure changes panel.tsx: the initiating copy receives focus without taking over loading.
-test('keyboard navigation focuses the initiating copy, not the loading copy', async () => {
+test('keyboard navigation focuses only the initiating copy', async () => {
   const pending = Promise.withResolvers<ProgramReply>()
   const mounted = await openLibrary(() => pending.promise)
   const Copy = mounted.tab.component
@@ -173,18 +189,21 @@ test('keyboard navigation focuses the initiating copy, not the loading copy', as
     fireEvent.click(button, { detail: 0 })
   }
 
+  await act(() => {
+    activate(second.getByRole('button', { name: 'Все курсы' }))
+    return Promise.resolve()
+  })
+  expect(second.getByRole('heading', { name: 'Все курсы' })).toBeDefined()
   activate(second.getByRole('button', { name: 'Concurrency in Python' }))
   expect(document.activeElement).toBe(second.getByRole('button', { name: 'К курсам' }))
   activate(second.getByRole('button', { name: 'Содержание' }))
-  expect(first.getByRole('status').textContent).toBe('Загрузка программы…')
-  expect(second.queryByRole('status')).toBeNull()
   expect(document.activeElement).toBe(second.getByRole('heading', { name: 'Программа курса' }))
   await act(() => {
     pending.resolve({ ok: true, value: publishedProgram })
     return Promise.resolve()
   })
 
-  activate(second.getByRole('button', { name: '2.1 Несколько задач' }))
+  activate(second.getByRole('button', { name: /^2\.1 Несколько задач(?: |$)/u }))
   expect(first.getByRole('heading', { name: 'Несколько задач' })).toBeDefined()
   expect(document.activeElement).toBe(second.getByRole('heading', { name: 'Несколько задач' }))
 
@@ -210,11 +229,17 @@ test('ordered modules and metrics give access to a later prepared lesson even wi
   )
   expect(screen.queryByRole('button', { name: /Проект/u })).toBeNull()
   expect(screen.getByText('Материал 25% · Баллы 3 / 100')).toBeDefined()
-  expect(screen.getByText('0 / 1 шагов · 0 / 0 баллов')).toBeDefined()
-  expect(screen.getByText('1 / 2 шагов · 3 / 6 баллов')).toBeDefined()
+  const later = screen.getByRole('button', {
+    name: '2.1 Несколько задач 1 / 2 шагов · 3 / 6 баллов',
+    description: '',
+  })
+  expect(later.textContent).toBe('2.1 Несколько задач 1 / 2 шагов · 3 / 6 баллов')
+  const earlier = screen.getByRole('button', { name: /^1\.1 Основы(?: |$)/u })
+  expect(within(earlier).getByText('0 / 1 шагов · 0 / 0 баллов')).toBeDefined()
+  const laterMetrics = within(later).getByText('1 / 2 шагов · 3 / 6 баллов')
   expect(await accessibilityViolations(mounted.view.container)).toEqual([])
 
-  fireEvent.click(screen.getByRole('button', { name: '2.1 Несколько задач' }))
+  fireEvent.click(laterMetrics)
   const lesson = screen.getByRole('heading', { name: 'Несколько задач' })
   expect(document.activeElement).toBe(lesson)
   expect(screen.queryByRole('alert')).toBeNull()
@@ -245,7 +270,7 @@ test('a waiting course keeps lesson names and supplies guidance only when a less
   const Copy = mounted.tab.component
   const other = within(render(<Copy visible />).container)
   const panel = within(mounted.view.container)
-  const lesson = other.getByRole('button', { name: '2.1 Несколько задач' })
+  const lesson = other.getByRole('button', { name: /^2\.1 Несколько задач(?: |$)/u })
   expect(other.queryByText(/Чтобы открыть уроки/u)).toBeNull()
   lesson.focus()
   fireEvent.click(lesson, { detail: 0 })
@@ -275,8 +300,9 @@ test('transient failure retains the known summary and retries the same course', 
   expect(screen.getByRole('alert').textContent).toContain('Это не означает, что программа пуста.')
   expect(screen.getByText('Материал 0% · Баллы 0 / 0')).toBeDefined()
   expect(screen.queryByText('Пока нет уроков')).toBeNull()
+  vi.useFakeTimers()
   fireEvent.click(screen.getByRole('button', { name: 'Повторить загрузку' }))
-  expect(screen.getByRole('status')).toBeDefined()
+  expect(screen.queryByText('Загрузка программы…')).toBeNull()
   expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Программа курса' }))
   expect(mounted.programRequests).toEqual([{ courseId: 'course-a' }, { courseId: 'course-a' }])
 
@@ -285,7 +311,7 @@ test('transient failure retains the known summary and retries the same course', 
     return Promise.resolve()
   })
   expect(screen.queryByRole('alert')).toBeNull()
-  expect(screen.getByRole('button', { name: '2.1 Несколько задач' })).toBeDefined()
+  expect(screen.getByRole('button', { name: /^2\.1 Несколько задач(?: |$)/u })).toBeDefined()
 })
 
 // Failure changes reading/api.ts, program-page.tsx or program-copy.ts: only known reasons guide recovery.
@@ -334,21 +360,35 @@ test('one visible copy presents the pending structure and returning abandons tha
   const pending = Promise.withResolvers<ProgramReply>()
   const read = vi.fn<ProgramRead>(() => pending.promise)
   const mounted = await openLibrary(read)
+  vi.useFakeTimers()
   await openCourse()
   const Copy = mounted.tab.component
   const other = render(<Copy visible />)
-  expect(within(mounted.view.container).getByRole('status')).toBeDefined()
-  expect(within(other.container).queryByRole('status')).toBeNull()
+  const firstStatus = within(mounted.view.container).getByRole('status')
+  const otherStatus = within(other.container).getByRole('status')
+  const skeleton = '[data-dsh-learn-skeleton="program"]'
+  expect(firstStatus.textContent).toBe('')
+  expect(mounted.view.container.querySelector(skeleton)).toBeNull()
+  await act(() => vi.advanceTimersByTimeAsync(180))
+  expect(within(mounted.view.container).getByRole('status')).toBe(firstStatus)
+  expect(firstStatus.textContent).toBe('Загрузка программы…')
+  expect(mounted.view.container.querySelector(skeleton)).not.toBeNull()
+  expect(otherStatus.textContent).toBe('')
+  expect(other.container.querySelector(skeleton)).toBeNull()
   mounted.view.unmount()
-  expect(within(other.container).getByRole('status')).toBeDefined()
+  expect(otherStatus.textContent).toBe('')
+  expect(other.container.querySelector(skeleton)).not.toBeNull()
   fireEvent.click(within(other.container).getByRole('button', { name: 'Моё обучение' }))
   expect(read.mock.calls[0]?.[1].aborted).toBe(true)
+  const libraryMenuItem = screen.getByRole('button', { name: 'Моё обучение', current: 'page' })
+  libraryMenuItem.focus()
   await act(() => {
     pending.resolve({ ok: true, value: publishedProgram })
     return Promise.resolve()
   })
   expect(screen.queryByRole('heading', { name: 'Программа курса' })).toBeNull()
   expect(screen.getByRole('heading', { name: 'Моё обучение' })).toBeDefined()
+  expect(document.activeElement).toBe(libraryMenuItem)
   expect(mounted.programRequests).toEqual([{ courseId: 'course-a' }])
 })
 

@@ -298,10 +298,23 @@ test('a Task outside the milestones, an early acceptance and an early start are 
   )
 })
 
-test('every milestone waits for the acceptance and the refactoring of the one before', () => {
+test('only final documentation omits refactoring and all milestone gates still hold', () => {
   const milestones = parseMilestones(read('.scratch/dsh-learn-roadmap/map.md'))
-  assert.equal(milestones.length, 6)
+  assert.equal(milestones.length, 7)
+  assert.deepEqual(
+    milestones.map(({ refactoring }) => refactoring),
+    ['71', '72', '73', '74', '75', '76', null],
+  )
+  assert.deepEqual(milestones.at(-1), { tasks: ['92'], refactoring: null, acceptance: '93' })
   assert.deepEqual(milestoneProblems(roadmap, milestones), [])
+  const earlyDocumentation = roadmap.map((task) =>
+    task.id === '92' ? { ...task, blockedBy: ['69'] } : task,
+  )
+  assert.deepEqual(milestoneProblems(earlyDocumentation, milestones), ['92 does not wait for 76'])
+  const earlyAcceptance = roadmap.map((task) =>
+    task.id === '93' ? { ...task, blockedBy: [] } : task,
+  )
+  assert.deepEqual(milestoneProblems(earlyAcceptance, milestones), ['93 does not wait for 92'])
 })
 
 test('documents that still change are cited by section, not by line', () => {

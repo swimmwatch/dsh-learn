@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { createConnection } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -11,8 +12,10 @@ import {
   deliverSampleRequest,
   ownsSampleProcess,
   readSampleState,
+  rereadSampleCourse,
   sampleRunArguments,
 } from '../../scripts/stand/sample-course-command.ts'
+import { listenSampleCommand, sampleEndpoint } from '../../scripts/stand/sample-course-ipc.ts'
 import { apply } from '../fixtures/sample-course/index.ts'
 import { notesCourse, pythonCourses, sampleCourse } from '../fixtures/sample-course/sample.ts'
 
@@ -49,6 +52,44 @@ test('change-sample refuses an unowned fixture before delivery', async () => {
   expect(stand.send).not.toHaveBeenCalled()
 })
 
+test.each([
+  ['retire-reread-source', 'source-retired', 'edition-published', 'Reread source retired.'],
+  ['publish-reread-edition', 'edition-published', 'source-retired', 'Reread edition published.'],
+] as const)(
+  '%s requires its own confirmation from the owned fixture',
+  async (command, reply, other, message) => {
+    const stand = substituteStand()
+    await expectSampleRefusal(
+      rereadSampleCourse(command, false, [], stand),
+      `${command} is only for the disposable stand`,
+    )
+    await expectSampleRefusal(
+      rereadSampleCourse(command, true, ['--port', '43181'], stand),
+      `${command} takes no arguments`,
+    )
+    expect(stand.find).not.toHaveBeenCalled()
+    stand.owns.mockReturnValueOnce(false)
+    await expectSampleRefusal(
+      rereadSampleCourse(command, true, [], stand),
+      'The sample fixture is not owned.',
+    )
+    expect(stand.send).not.toHaveBeenCalled()
+
+    stand.send
+      .mockResolvedValueOnce(reply)
+      .mockResolvedValueOnce(other)
+      .mockResolvedValueOnce('refused')
+    await expect(rereadSampleCourse(command, true, [], stand)).resolves.toBe(message)
+    expect(stand.send).toHaveBeenCalledExactlyOnceWith(run)
+    await expectSampleRefusal(rereadSampleCourse(command, true, [], stand), unconfirmed)
+    await expectSampleRefusal(
+      rereadSampleCourse(command, true, [], stand),
+      'The sample fixture refused the reread command.',
+    )
+    expect(stand.send.mock.calls).toEqual([[run], [run], [run]])
+  },
+)
+
 test('ownership requires the recorded run and the exact disposable runner arguments', () => {
   const commandLine = [
     'node',
@@ -80,6 +121,57 @@ test('ownership requires the recorded run and the exact disposable runner argume
     expect(owns()).toBe(false)
   }
   expect(owns()).toBe(false)
+})
+
+// Failure changes sample ownership, not filesystem or process behavior.
+test.skipIf(process.platform !== 'linux')(
+  'a port-bound sample requires the recorded port',
+  async () => {
+    const directory = await mkdtemp(join(tmpdir(), 's-'))
+    const statePath = join(directory, 'state.json')
+    try {
+      await writeFile(statePath, JSON.stringify({ ...target, port: 43180 }), { mode: 0o600 })
+      assert.deepEqual(readSampleState(directory, statePath, 43180), target)
+      assert.throws(() => readSampleState(directory, statePath, 43182), {
+        message: 'The disposable sample state is not on the selected port.',
+      })
+    } finally {
+      await rm(directory, { recursive: true, force: true })
+    }
+  },
+)
+
+test('port-bound sample ownership refuses a different profile or trailing arguments', () => {
+  const webArguments = ['--profile', 'web', '--no-open', '--host', '127.0.0.1', '--port', '43180']
+  const command = [
+    'node',
+    '/checkout/scripts/stand/serve.ts',
+    '/disposable',
+    '--sample-run',
+    run,
+    '--',
+    'dsh',
+  ]
+  const ownership = {
+    pid: 123,
+    runner: '/checkout/scripts/stand/serve.ts',
+    root: '/disposable',
+    sampleRun: run,
+    webArguments,
+  }
+  assert.equal(
+    ownsSampleProcess(ownership, () => [...command, ...webArguments, ''].join('\0')),
+    true,
+  )
+  for (const args of [
+    ['--profile', 'other', '--no-open', '--host', '127.0.0.1', '--port', '43180'],
+    [...webArguments, '--port', '43182'],
+  ]) {
+    assert.equal(
+      ownsSampleProcess(ownership, () => [...command, ...args, ''].join('\0')),
+      false,
+    )
+  }
 })
 
 test('change-sample refuses lasting and alternate targets before looking for a fixture', async () => {
@@ -206,6 +298,9 @@ test.skipIf(process.platform !== 'linux')(
         send: (id: string) => deliverSampleRequest(directory, id),
       }
       await expect(changeSampleCourse(true, [], stand)).resolves.toBe('Sample course changed.')
+      const retire = deliverSampleRequest(directory, run, 'retire-reread-source')
+      const publish = deliverSampleRequest(directory, run, 'publish-reread-edition')
+      await expect(Promise.all([retire, publish])).resolves.toEqual(['refused', 'refused'])
       await expectSampleRefusal(
         changeSampleCourse(true, [], stand),
         'A sample change was already requested on this start.',
@@ -224,3 +319,58 @@ test.skipIf(process.platform !== 'linux')(
     }
   },
 )
+
+test.skipIf(process.platform !== 'linux')(
+  'the private reread handoff selects only the two declared writer callbacks',
+  async () => {
+    const directory = await mkdtemp(join(tmpdir(), 's-'))
+    const lifetime = new AbortController()
+    const retire = vi.fn<(signal: AbortSignal) => Promise<'source-retired'>>()
+    const publish = vi.fn<(signal: AbortSignal) => Promise<'edition-published'>>()
+    retire.mockResolvedValue('source-retired')
+    publish.mockResolvedValue('edition-published')
+    const endpoint = sampleEndpoint(directory, run)
+    try {
+      await listenSampleCommand(
+        endpoint,
+        {
+          'retire-reread-source': retire,
+          'publish-reread-edition': publish,
+        },
+        lifetime,
+      )
+      await expect(deliverSampleRequest(directory, run)).resolves.toBe('refused')
+      await expect(sendRawFrame(endpoint, 'retire-reread-source\nkey=value')).resolves.toBe('')
+      expect(retire).not.toHaveBeenCalled()
+      expect(publish).not.toHaveBeenCalled()
+
+      await expect(deliverSampleRequest(directory, run, 'retire-reread-source')).resolves.toBe(
+        'source-retired',
+      )
+      expect(publish).not.toHaveBeenCalled()
+      await expect(deliverSampleRequest(directory, run, 'publish-reread-edition')).resolves.toBe(
+        'edition-published',
+      )
+      expect(retire).toHaveBeenCalledExactlyOnceWith(lifetime.signal)
+      expect(publish).toHaveBeenCalledExactlyOnceWith(lifetime.signal)
+    } finally {
+      lifetime.abort()
+      await rm(directory, { recursive: true, force: true })
+    }
+  },
+)
+
+function sendRawFrame(endpoint: string, frame: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const socket = createConnection(endpoint)
+    let reply = ''
+    socket.setEncoding('utf8').on('data', (part: string) => {
+      reply += part
+    })
+    socket.once('connect', () => socket.end(frame))
+    socket.once('error', reject)
+    socket.once('end', () => {
+      resolve(reply)
+    })
+  })
+}

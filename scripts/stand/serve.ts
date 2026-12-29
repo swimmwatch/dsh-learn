@@ -15,6 +15,7 @@ import {
   redactLaunchToken,
   SAMPLE_RUN_ENV,
   SAMPLE_RUN_FLAG,
+  SAMPLE_VARIANT_ENV,
   standEnv,
   standLayout,
 } from './layout.ts'
@@ -188,6 +189,7 @@ function startChild(
   closeStop: (() => void) | undefined,
 ): void {
   const { command, args, sampleRun } = launch
+  const sampleVariant = sampleRun === undefined ? undefined : process.env[SAMPLE_VARIANT_ENV]
   const log = join(layout.logs, `stand-${new Date().toISOString().replaceAll(':', '-')}.log`)
   // 'wx' refuses an existing file, including a planted symlink.
   const fd = openSync(log, 'wx', 0o600)
@@ -198,6 +200,7 @@ function startChild(
     env: {
       ...standEnv(layout, process.env),
       ...(sampleRun ? { [SAMPLE_RUN_ENV]: sampleRun } : {}),
+      ...(sampleVariant === undefined ? {} : { [SAMPLE_VARIANT_ENV]: sampleVariant }),
     },
     stdio: ['ignore', 'pipe', 'pipe'],
     // eslint-disable-next-line no-restricted-syntax -- Windows starts the dsh .cmd shim only through a shell; the arguments are fixed.

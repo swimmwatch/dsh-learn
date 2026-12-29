@@ -132,7 +132,7 @@ async function openLesson() {
     fireEvent.click(screen.getByRole('button', { name: 'Content' }))
     return Promise.resolve()
   })
-  fireEvent.click(screen.getByRole('button', { name: '1.1 Concurrency basics' }))
+  fireEvent.click(screen.getByRole('button', { name: /^1\.1 Concurrency basics(?: |$)/u }))
   const windowOwner = windows.at(-1)
   if (!windowOwner) throw new Error('Expected the mounted panel to have a window owner')
   return { ...mounted, view, windowOwner }
@@ -162,14 +162,14 @@ function panelWidth(initialWidth: number) {
 
 // A failure changes reading/lesson-frame.tsx or reading/lesson-copy.ts: the markers expose the actual lesson and selection.
 test('lesson results and SVG markers show kind, completion and the current step without a read or write', async () => {
-  const { calls } = await openLesson()
+  const { calls, switchTo } = await openLesson()
   const bar = within(screen.getByRole('group', { name: 'Lesson steps' }))
   const text = bar.getByRole('button', { name: 'Step 1 of 3, text, current, not completed' })
   const video = bar.getByRole('button', { name: 'Step 2 of 3, video, completed' })
   const exercise = bar.getByRole('button', { name: 'Step 3 of 3, exercise, not completed' })
   expect(screen.getByRole('heading', { name: 'Concurrency basics' })).toBeDefined()
-  expect(screen.getByText('1 of 3 steps completed')).toBeDefined()
-  expect(screen.getByText('2 of 6 points earned')).toBeDefined()
+  expect(screen.getByText('1 of 3 steps completed', { exact: true })).toBeDefined()
+  expect(screen.getByText('2 of 6 points earned', { exact: true })).toBeDefined()
   expect(bar.getAllByRole('button')).toEqual([text, video, exercise])
   expect([text, video, exercise].every((marker) => marker.firstElementChild?.matches('svg'))).toBe(
     true,
@@ -185,24 +185,55 @@ test('lesson results and SVG markers show kind, completion and the current step 
   expect(text.getAttribute('aria-current')).toBeNull()
   expect(video.getAttribute('aria-current')).toBeNull()
   expect(calls).toEqual(['accept', 'list', 'list', 'program'])
+  act(() => {
+    switchTo('ru')
+  })
+  expect(screen.getByText('Шаги: 1/3', { exact: true })).toBeDefined()
+  expect(screen.getByText('Баллы: 2/6', { exact: true })).toBeDefined()
+})
+
+// A failure changes reading/lesson-frame.tsx: the narrow strip presents Return before the markers.
+test('the narrow lesson strip offers My Learning before the step markers and returns to the library', async () => {
+  panelWidth(300)
+  await openLesson()
+  const menu = screen.getByRole('button', { name: 'Course outline' })
+  const back = screen.getByRole('button', { name: 'My Learning' })
+  const markers = screen.getByRole('group', { name: 'Lesson steps' })
+  expect(menu.compareDocumentPosition(back)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  expect(back.compareDocumentPosition(markers)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+
+  fireEvent.click(back, { detail: 0 })
+  expect(screen.getByRole('heading', { name: 'My Learning' })).toBeDefined()
+  expect(screen.queryByRole('group', { name: 'Lesson steps' })).toBeNull()
+})
+
+// Test-only percentages enter through the mounted program read, not the native zero fixture.
+test('outline progress displays the supplied filled and empty course segments and module scales', async () => {
+  panelWidth(1440)
+  await openLesson()
+  const outline = within(screen.getByRole('navigation', { name: 'Course outline' }))
+  expect(outline.getByText('Course progress: 23%')).toBeDefined()
+  const courseScale = outline.getByRole('meter', { name: 'Course progress' })
+  expect(courseScale.getAttribute('aria-valuenow')).toBe('23')
+  const segments = courseScale.querySelectorAll<HTMLElement>(':scope > span > span')
+  expect([...segments].map((segment) => segment.style.inlineSize)).toEqual(['33%', '0%'])
+  const firstModule = outline.getByRole('meter', {
+    name: 'Module progress: 1. Asynchronous programming fundamentals',
+  })
+  const secondModule = outline.getByRole('meter', { name: 'Module progress: 2. Projects' })
+  expect(firstModule.getAttribute('aria-valuenow')).toBe('33')
+  expect(secondModule.getAttribute('aria-valuenow')).toBe('0')
+  expect(firstModule.querySelector('span')?.style.blockSize).toBe('33%')
+  expect(secondModule.querySelector('span')?.style.blockSize).toBe('0%')
 })
 
 // A failure changes reading/outline.tsx or lesson-frame.tsx: the pinned outline exposes only modules and lessons.
-test('the beside-step outline shows real progress, preserves the current module when collapsed, and reopens expanded', async () => {
+test('the beside-step outline exposes its heading, preserves the current module when collapsed, and reopens expanded', async () => {
   panelWidth(1440)
-  const { view } = await openLesson()
+  const { view, calls } = await openLesson()
   const menu = screen.getByRole('button', { name: 'Course outline' })
   const outline = within(screen.getByRole('navigation', { name: 'Course outline' }))
-  expect(outline.getByText('Concurrency in Python')).toBeDefined()
-  expect(outline.getByText('Course progress: 23%')).toBeDefined()
-  expect(
-    outline.getByRole('meter', { name: 'Course progress' }).getAttribute('aria-valuenow'),
-  ).toBe('23')
-  expect(
-    outline
-      .getByRole('meter', { name: 'Module progress: 1. Asynchronous programming fundamentals' })
-      .getAttribute('aria-valuenow'),
-  ).toBe('33')
+  expect(outline.getByRole('heading', { name: 'Concurrency in Python' })).toBeDefined()
   expect(outline.getByText('Module not prepared')).toBeDefined()
   expect(outline.queryByRole('button', { name: /Projects/u })).toBeNull()
   expect(outline.queryByRole('button', { name: /^Step /u })).toBeNull()
@@ -213,12 +244,14 @@ test('the beside-step outline shows real progress, preserves the current module 
   const disclosure = outline.getByRole('button', {
     name: '1. Asynchronous programming fundamentals',
   })
+  const beforeDisclosure = [...calls]
   disclosure.focus()
   fireEvent.keyDown(disclosure, { key: 'Enter' })
   expect(disclosure.getAttribute('aria-expanded')).toBe('false')
   expect(outline.getByText('Contains the current lesson')).toBeDefined()
   expect(outline.queryByRole('button', { name: '1.1 Concurrency basics' })).toBeNull()
   expect(document.activeElement).toBe(disclosure)
+  expect(calls).toEqual(beforeDisclosure)
   expect(await accessibilityViolations(view.container)).toEqual([])
 
   fireEvent.click(outline.getByRole('button', { name: 'Unpin course outline' }))
@@ -290,7 +323,7 @@ test('opening the overlay, resizing and selecting another lesson preserve the re
 })
 
 // A failure changes reading/outline.tsx or panel.tsx: the existing window's read state affects only the outline.
-test('outline retry and recovery keep the selected marker and render only one pending indicator', async () => {
+test('outline retry and recovery keep the selected marker without a separate pending indicator', async () => {
   panelWidth(1440)
   const { tab, view, windowOwner } = await openLesson()
   const Copy = tab.component
@@ -300,10 +333,13 @@ test('outline retry and recovery keep the selected marker and render only one pe
   const route = ready.program
   if (!route) throw new Error('Expected an open lesson')
   const retry = vi.spyOn(windowOwner, 'retryProgram')
-  const show = (outlineRead?: NonNullable<Snapshot['program']>['outlineRead'], pending = false) => {
+  const show = (
+    refreshFailure?: NonNullable<Snapshot['program']>['refreshFailure'],
+    pending = false,
+  ) => {
     projectedSnapshot = {
       ...ready,
-      program: outlineRead ? { ...route, outlineRead, pending } : route,
+      program: refreshFailure ? { ...route, refreshFailure, pending } : route,
     }
     view.rerender(<Copy visible />)
   }
@@ -312,19 +348,19 @@ test('outline retry and recovery keep the selected marker and render only one pe
   const outline = within(navigation)
   outline.getByRole('button', { name: '1.2 Running tasks' }).focus()
   outline.getByRole('button', { name: '1.1 Concurrency basics' }).focus()
-  show('retryable')
+  show({ kind: 'retryable' })
   expect(outline.getByRole('alert').textContent).toContain('Could not load lessons')
   expect(outline.queryByRole('button', { name: '1.1 Concurrency basics' })).toBeNull()
   expect(document.activeElement).toBe(navigation)
   expect(marker.getAttribute('aria-current')).toBe('step')
-  expect(screen.getByText('2 of 6 points earned')).toBeDefined()
+  expect(screen.getByText('2 of 6 points earned', { exact: true })).toBeDefined()
   fireEvent.click(outline.getByRole('button', { name: 'Retry loading' }))
   expect(retry).toHaveBeenCalledOnce()
 
   const copy = render(<Copy visible />)
-  show('retryable', true)
+  show({ kind: 'retryable' }, true)
   copy.rerender(<Copy visible />)
-  expect(screen.getAllByRole('status')).toHaveLength(1)
+  expect(screen.queryByRole('status')).toBeNull()
   expect(outline.getByRole('button', { name: 'Retry loading' }).hasAttribute('disabled')).toBe(true)
   copy.unmount()
   show()
@@ -333,7 +369,7 @@ test('outline retry and recovery keep the selected marker and render only one pe
     outline.getByRole('button', { name: '1.1 Concurrency basics' }).getAttribute('aria-current'),
   ).toBe('page')
   expect(document.activeElement).toBe(navigation)
-  for (const failure of ['unreadable', 'failed'] as const) {
+  for (const failure of [{ kind: 'unreadable', reason: null }, { kind: 'failed' }] as const) {
     show(failure)
     expect(outline.getByRole('alert')).toBeDefined()
     expect(outline.queryByRole('button', { name: 'Retry loading' })).toBeNull()
@@ -343,8 +379,8 @@ test('outline retry and recovery keep the selected marker and render only one pe
 
 // Failure changes reading/lesson-frame.tsx or outline.tsx: focus must not be stolen from the reading pane.
 test('outline failure keeps focus on a surviving marker and reopening the failed tree focuses its region', async () => {
-  panelWidth(1440)
-  const { tab, view, windowOwner } = await openLesson()
+  const resize = panelWidth(1440)
+  const { tab, view, switchTo, windowOwner } = await openLesson()
   const Copy = tab.component
   const menu = screen.getByRole('button', { name: 'Course outline' })
   const marker = screen.getByRole('button', { name: /^Step 1 of 3/u })
@@ -353,7 +389,7 @@ test('outline failure keeps focus on a surviving marker and reopening the failed
   if (!errorRoute) throw new Error('Expected an open lesson')
   const nav = screen.getByRole('navigation', { name: 'Course outline' })
   const oldRow = within(nav).getByRole('button', { name: '1.1 Concurrency basics' })
-  const failed = { ...errorRoute, outlineRead: 'retryable' as const }
+  const failed = { ...errorRoute, refreshFailure: { kind: 'retryable' as const } }
 
   // A stale focus event must not steal the active control from outside the outline.
   marker.focus()
@@ -372,6 +408,48 @@ test('outline failure keeps focus on a surviving marker and reopening the failed
   view.rerender(<Copy visible />)
   expect(screen.getByRole('alert').textContent).toContain('Could not load lessons')
   expect(document.activeElement).toBe(screen.getByRole('navigation', { name: 'Course outline' }))
+
+  expect(screen.getByRole('alert').textContent).not.toContain('You can close the menu')
+
+  resize(300)
+  projectedSnapshot = { ...ready, program: failed, outline: { beside: true, overlay: true } }
+  view.rerender(<Copy visible />)
+  const overlay = within(screen.getByRole('navigation', { name: 'Course outline' }))
+  const title = overlay.getByText('Concurrency in Python', { exact: true })
+  expect(title.tagName).toBe('STRONG')
+  expect(title.nextElementSibling?.tagName).toBe('svg')
+  expect(title.nextElementSibling?.getAttribute('aria-hidden')).toBe('true')
+  const alert = within(overlay.getByRole('alert'))
+  expect(
+    alert.getByText(
+      'The course outline is unavailable. Your current lesson and results have not changed. You can close the menu and return to the step.',
+      { exact: true },
+    ),
+  ).toBeDefined()
+  const heading = alert.getByRole('heading', { name: /^Could not load lessons$/u })
+  expect(heading.querySelector('svg[aria-hidden="true"]')).not.toBeNull()
+
+  act(() => {
+    switchTo('ru')
+  })
+  expect(
+    alert.getByText(
+      'Оглавление курса пока недоступно. Текущий урок и прежние результаты не изменились. Меню можно закрыть и вернуться к шагу.',
+      { exact: true },
+    ),
+  ).toBeDefined()
+  const retry = overlay.getByRole('button', { name: /^Повторить загрузку$/u })
+  expect(overlay.getAllByRole('button')).toEqual([retry])
+  expect(retry.hasAttribute('disabled')).toBe(false)
+  retry.focus()
+  const setOutlineOpen = vi.spyOn(windowOwner, 'setOutlineOpen')
+  fireEvent.keyDown(retry, { key: 'Escape' })
+  expect(setOutlineOpen).toHaveBeenCalledWith('overlay', false)
+  projectedSnapshot = { ...ready, program: failed, outline: { beside: true, overlay: false } }
+  view.rerender(<Copy visible />)
+  expect(document.activeElement).toBe(menu)
+  expect(screen.queryByRole('navigation')).toBeNull()
+  expect(marker.getAttribute('aria-current')).toBe('step')
 })
 
 // A failure changes panel.tsx or reading/lesson-copy.ts: safe refusal guidance belongs to the current pane.

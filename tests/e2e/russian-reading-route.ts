@@ -1,0 +1,548 @@
+import { expect, type Page, type Request, type Route } from '@playwright/test'
+
+import {
+  browserErrorDetail,
+  RUSSIAN_DESIGN_BATCH,
+  russianReadingPort,
+} from '../../scripts/stand/browser-safety.ts'
+import { RUSSIAN_READING_SAMPLE, SOURCE_REREAD_SAMPLE } from '../../scripts/stand/layout.ts'
+import { russianReadingVisualByCourseId } from '../fixtures/sample-course/russian-reading-visual.ts'
+
+export const RUSSIAN_COMPLETED_BADGE = 'russian-completed-badge'
+type DesignRead = 'listCourses' | 'getCourse' | 'getProgram' | 'getStep'
+const refusal = {
+  ok: false,
+  error: {
+    code: 'dsh-learn/storage-unavailable',
+    message: 'Stored data cannot be read',
+    details: { reason: 'read-failed' },
+  },
+}
+
+/**
+ * @param value - Untrusted value from a native Learn unary.
+ * @param key - The contract field being observed.
+ * @returns The field without assigning a shape to the rest of the response.
+ */
+export function responseField(value: unknown, key: string): unknown {
+  return typeof value === 'object' && value !== null ? Reflect.get(value, key) : undefined
+}
+
+/**
+ * @param value - Untrusted unary address.
+ * @param fields - Exact fields required for the selected design read.
+ * @returns Whether there are no missing, different, or additional fields.
+ */
+function exact(value: unknown, fields: Record<string, unknown>) {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
+  const keys = Object.keys(fields)
+  if (Object.keys(value).length !== keys.length) return false
+  return keys.every((key) => responseField(value, key) === fields[key])
+}
+
+export { exact as exactRussianReadAddress }
+
+/**
+ * Read only the documented unary address. Never return credentials, other headers or the URL.
+ * @param request - A request observed by the current Playwright page.
+ * @param operation - An allowlisted Learn unary.
+ * @returns The request address and private response correlation field, when valid.
+ */
+export function unaryAddress(
+  request: Pick<Request, 'method' | 'url' | 'redirectedFrom' | 'postDataJSON'>,
+  operation: DesignRead | 'getSource',
+) {
+  const origin = `http://127.0.0.1:${String(russianReadingPort(process.env))}`
+  if (request.method() !== 'POST' || request.url() !== `${origin}/api/dsh-learn/${operation}`)
+    return undefined
+  if (request.redirectedFrom() !== null) return undefined
+  let body: unknown
+  try {
+    body = request.postDataJSON()
+  } catch {
+    return undefined
+  }
+  if (responseField(body, 'type') !== 'client-request') return undefined
+  if (responseField(body, 'method') !== `dsh-learn/${operation}`) return undefined
+  const rpcId = responseField(body, 'rpcId')
+  if (typeof rpcId !== 'string' || rpcId.length === 0) return undefined
+  const payload = responseField(body, 'payload')
+  const args = responseField(payload, 'args')
+  return { rpcId, input: responseField(args, 'request') }
+}
+
+class RouteEvidenceError extends Error {}
+
+/**
+ * Expose fixed read-boundary reasons; never forward a library error's text, which may contain
+ * the request headers, IDs or payload even after ordinary stand redaction.
+ * @param stage - Fixed stage of the selected read, never a request parameter.
+ * @param error - Error kept inside the handler.
+ * @returns A diagnostic safe to publish in the browser report.
+ */
+function routeEvidenceError(stage: string, error: unknown) {
+  if (error instanceof RouteEvidenceError) return error
+  const detail = browserErrorDetail(error, []).split('\n')[0] ?? ''
+  const knownReason = /TimeoutError|SyntaxError|ERR_ABORTED|ECONNREFUSED|Target closed/u.exec(
+    detail,
+  )
+  return new RouteEvidenceError(`${stage}: ${knownReason?.[0] ?? 'unexpected browser failure'}`)
+}
+
+/**
+ * The callers have already proved ownership of the listener and obtained a genuine fixture read.
+ * Revalidate the authenticated page at install and before forwarding or changing a matched reply.
+ * @param page - The single signed-in disposable page.
+ * @param operation - The only pathname registered for this handler.
+ * @param handle - Return false to leave an unselected address to normal routing.
+ * @returns Cleanup for this exact registration, never another handler or page.
+ */
+async function routeRead(
+  page: Page,
+  operation: DesignRead,
+  handle: (route: Route, rpcId: string, input: unknown) => Promise<boolean>,
+) {
+  const origin = `http://127.0.0.1:${String(russianReadingPort(process.env))}`
+  function ownsPage() {
+    const url = new URL(page.url())
+    if (url.username || url.password) return false
+    return url.origin === origin && !url.search && !url.hash
+  }
+  const phase = process.env.DSH_LEARN_STEP6_CONTINUE_READING
+  const badgeProjection = phase === RUSSIAN_COMPLETED_BADGE && operation === 'listCourses'
+  const designCapture = phase === RUSSIAN_DESIGN_BATCH
+  const nativeReread = phase === SOURCE_REREAD_SAMPLE && operation === 'getStep'
+  const fixtureRead =
+    badgeProjection || designCapture || nativeReread || phase === RUSSIAN_READING_SAMPLE
+  if (!fixtureRead || !ownsPage())
+    throw new Error('Russian reading routing requires the authenticated disposable fixture page')
+  const endpoint = `${origin}/api/dsh-learn/${operation}`
+  const handler = async (route: Route) => {
+    let stage = 'Match the owned unary read'
+    try {
+      const request = route.request()
+      const address = ownsPage() ? unaryAddress(request, operation) : undefined
+      if (address && request.frame() === page.mainFrame()) {
+        stage = 'Handle the selected unary read'
+        if (await handle(route, address.rpcId, address.input)) return
+      }
+      stage = 'Pass through an unselected read'
+      await route.fallback()
+    } catch (error) {
+      throw routeEvidenceError(stage, error)
+    }
+  }
+  await page.route(endpoint, handler).catch((error: unknown) => {
+    throw routeEvidenceError('Register the exact page-local unary route', error)
+  })
+  return () =>
+    page.unroute(endpoint, handler).catch((error: unknown) => {
+      throw routeEvidenceError('Remove the exact page-local unary route', error)
+    })
+}
+
+/**
+ * Fail closed on a redirect, a transport error or a reply without native request correlation.
+ * @param route - The original matched read, never a new endpoint or custom request.
+ * @param rpcId - Correlation field from that request.
+ * @returns Genuine acknowledged response and its value, kept in memory only.
+ */
+async function acknowledgedRead(route: Route, rpcId: string) {
+  const response = await route.fetch({ maxRedirects: 0, timeout: 5000 }).catch((error: unknown) => {
+    throw routeEvidenceError('Forward the exact native read', error)
+  })
+  try {
+    if (!response.ok()) throw new RouteEvidenceError('Native read: expected HTTP success')
+    const body: unknown = await response.json()
+    if (!record(body) || body.type !== 'server-response' || body.rpcId !== rpcId)
+      throw new RouteEvidenceError('Native read: expected a correlated response')
+    const result = body.result
+    if (!record(result) || result.ok !== true)
+      throw new RouteEvidenceError('Native read: expected an acknowledged result')
+    return { response, body, result, value: result.value }
+  } catch (error) {
+    await response.dispose().catch(() => undefined)
+    throw routeEvidenceError('Decode the acknowledged native read', error)
+  }
+}
+
+/**
+ * Own one read on the exact authenticated design page. All unselected operations pass through.
+ * @param page - The authenticated disposable page.
+ * @param operation - A listed Learn read, never a write or a stream.
+ * @param matches - Exact request address for the design state.
+ * @param mode - Hold a genuine native reply or deliver one documented storage refusal.
+ * @returns The observed gate and cleanup for this read only.
+ */
+export async function armRussianDesignRead(
+  page: Page,
+  operation: DesignRead,
+  matches: (input: unknown) => boolean,
+  mode: 'hold' | 'refuse',
+) {
+  const phase = process.env.DSH_LEARN_STEP6_CONTINUE_READING
+  const sourceRecoveryRead =
+    phase === SOURCE_REREAD_SAMPLE && operation === 'getStep' && mode === 'hold'
+  if (phase !== RUSSIAN_DESIGN_BATCH && !sourceRecoveryRead)
+    throw new RouteEvidenceError('Design reads require the explicit capture-only mode')
+  const gate = Promise.withResolvers<undefined>()
+  let observed = false
+  let delivery: Promise<void> | undefined
+  const remove = await routeRead(page, operation, async (route, rpcId, input) => {
+    if (delivery || !matches(input)) return false
+    delivery = (async () => {
+      if (mode === 'refuse') {
+        await route.fulfill({ json: { type: 'server-response', rpcId, result: refusal } })
+        observed = true
+        return
+      }
+      const { response } = await acknowledgedRead(route, rpcId)
+      try {
+        observed = true
+        await gate.promise
+        await route.fulfill({ response })
+      } finally {
+        await response.dispose()
+      }
+    })()
+    await delivery
+    return true
+  })
+  const release = () => {
+    gate.resolve(undefined)
+  }
+  return {
+    seen: () => observed,
+    release,
+    async close() {
+      release()
+      try {
+        await delivery
+      } finally {
+        // Removing the last handler while its response is in flight can release the route
+        // before the selected native response has been delivered.
+        await remove()
+      }
+    },
+  }
+}
+
+type Settlement = 'delivered' | 'cancelled' | 'failed'
+
+/**
+ * Hold one exact Next reply. A later action can arm a single native-shaped refusal of the same
+ * address; every other request, including Retry, is untouched.
+ * @param page - Owned authenticated page, after the ordinary Russian course read.
+ * @param address - Fixture course and step selected by Next.
+ * @param address.courseId - The seeded Russian course.
+ * @param address.stepId - The exact next step in that course.
+ * @returns State gates and exact cleanup for this one experiment.
+ */
+export async function controlNextRead(page: Page, address: { courseId: string; stepId: string }) {
+  const gate = Promise.withResolvers<undefined>()
+  const state = { held: 0, refused: 0, released: 0, settlement: null as Settlement | null }
+  let heldRequest: Request | undefined
+  let deliveryFailure: Error | undefined
+  let armRefusal = false
+  let delivery: Promise<void> | undefined
+  const finished = (request: Request) => {
+    if (request === heldRequest) state.settlement = state.released > 0 ? 'delivered' : 'failed'
+  }
+  const failed = (request: Request) => {
+    if (request === heldRequest)
+      state.settlement =
+        request.failure()?.errorText === 'net::ERR_ABORTED' ? 'cancelled' : 'failed'
+  }
+  const unroute = await routeRead(page, 'getStep', async (route, rpcId, input) => {
+    if (!exact(input, address)) return false
+    if (armRefusal && state.refused === 0) {
+      state.refused++
+      await route.fulfill({ json: { type: 'server-response', rpcId, result: refusal } })
+      return true
+    }
+    if (delivery !== undefined) return false
+    heldRequest = route.request()
+    delivery = (async () => {
+      const { response, value } = await acknowledgedRead(route, rpcId)
+      try {
+        if (responseField(value, 'stepId') !== address.stepId)
+          throw new RouteEvidenceError('Hold Next reply: expected the selected step')
+        state.held++
+        await gate.promise
+        state.released++
+        if (state.settlement !== 'cancelled') {
+          await route.fulfill({ response }).catch((error: unknown) => {
+            deliveryFailure = routeEvidenceError('Release the held Next reply', error)
+          })
+        }
+      } finally {
+        await response.dispose()
+      }
+    })().catch((error: unknown) => {
+      throw routeEvidenceError('Hold and dispose of the native Next reply', error)
+    })
+    await delivery
+    return true
+  })
+  page.on('requestfinished', finished)
+  page.on('requestfailed', failed)
+  return {
+    state,
+    async release() {
+      gate.resolve(undefined)
+      await delivery
+      await expect
+        .poll(() => state.settlement, 'Browser settlement of the held request')
+        .not.toBeNull()
+        .catch((error: unknown) => {
+          throw (
+            deliveryFailure ??
+            routeEvidenceError('Wait for the held browser request to settle', error)
+          )
+        })
+      if (state.settlement === 'cancelled') return
+      if (deliveryFailure) throw deliveryFailure
+      if (state.settlement !== 'delivered') throw new RouteEvidenceError('Held Next carrier failed')
+    },
+    refuseNext: () => {
+      armRefusal = true
+    },
+    async close() {
+      gate.resolve(undefined)
+      try {
+        await unroute()
+      } finally {
+        try {
+          await delivery
+        } finally {
+          page.off('requestfinished', finished)
+          page.off('requestfailed', failed)
+        }
+      }
+    },
+  }
+}
+
+type Row = Record<string, unknown> & { courseId: string }
+
+function record(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function zeroOutline(value: unknown, courseId: string, moduleId: string) {
+  if (!record(value) || value.courseId !== courseId || !record(value.metrics))
+    throw new RouteEvidenceError('Outline projection requires the acknowledged fixture course')
+  const { metrics, modules } = value
+  if (metrics.progressPercent !== 0 || !Array.isArray(modules) || modules.length !== 6)
+    throw new RouteEvidenceError('Outline projection requires the six-module native zero state')
+  const nativeModules = modules.map(
+    (module: unknown): Record<string, unknown> & { progressPercent: 0 } => {
+      if (!record(module) || module.progressPercent !== 0)
+        throw new RouteEvidenceError('Outline projection requires unchanged native module metrics')
+      return { ...module, progressPercent: module.progressPercent }
+    },
+  )
+  const first = nativeModules[0]
+  if (first?.moduleId !== moduleId || first.weightPercent !== 10)
+    throw new RouteEvidenceError('Outline projection requires the exact first module')
+  const progress = nativeModules.map((module) => module.progressPercent)
+  return { program: value, metrics, nativeModules, progress }
+}
+
+/**
+ * Replace only two presentation values in one acknowledged native fixture reply. This does not
+ * write progress, change the target, or construct a module or lesson that the Host did not return.
+ * @param page - The authenticated page that already captured its ordinary zero outline.
+ * @param courseId - The exact course revisited through the ordinary Content action.
+ * @param moduleId - Its first published module, paired with the first scale contrast sample.
+ * @returns Exact route cleanup and a distinct native/synthetic receipt after successful delivery.
+ */
+export async function projectRussianOutline(page: Page, courseId: string, moduleId: string) {
+  if (process.env.DSH_LEARN_STEP6_CONTINUE_READING !== RUSSIAN_DESIGN_BATCH)
+    throw new RouteEvidenceError('Outline projection requires the exact design capture phase')
+  let closing = false
+  let delivery: Promise<void> | undefined
+  let receipt: { course: number; modules: number[] } | undefined
+  const remove = await routeRead(page, 'getProgram', async (route, rpcId, input) => {
+    if (closing || delivery || !exact(input, { courseId })) return false
+    delivery = (async () => {
+      const { response, body, result, value } = await acknowledgedRead(route, rpcId)
+      try {
+        const { program, metrics, nativeModules, progress } = zeroOutline(value, courseId, moduleId)
+        const modules = nativeModules.map((module, index) =>
+          index === 0 ? { ...module, progressPercent: 50 } : module,
+        )
+        await route.fulfill({
+          status: response.status(),
+          json: {
+            ...body,
+            result: {
+              ...result,
+              value: { ...program, metrics: { ...metrics, progressPercent: 5 }, modules },
+            },
+          },
+        })
+        receipt = { course: 0, modules: progress }
+      } finally {
+        await response.dispose()
+      }
+    })().catch((error: unknown) => {
+      throw routeEvidenceError('Deliver and dispose of the projected outline reply', error)
+    })
+    await delivery
+    return true
+  })
+  return {
+    nativeZero: () => receipt,
+    async close() {
+      // Unregistering the last route can release a request before our delivery has settled.
+      closing = true
+      try {
+        await delivery
+      } finally {
+        await remove()
+      }
+    },
+  }
+}
+
+/**
+ * @param value - Unchanged native list value, from the ordinary browser reads.
+ * @returns The genuine rows with their course identity checked.
+ */
+export function nativeRows(value: unknown) {
+  const items = responseField(value, 'items')
+  if (!Array.isArray(items))
+    throw new RouteEvidenceError('Native library read: expected course rows')
+  const rows = items.filter(
+    (row: unknown): row is Row => typeof responseField(row, 'courseId') === 'string',
+  )
+  if (rows.length !== items.length)
+    throw new RouteEvidenceError('Native library row lacked a course identity')
+  return rows
+}
+
+/**
+ * Preserve real content and identities, adding only facts owned by the shared visual map.
+ * @param rows - Previously acknowledged fixture library rows.
+ * @param scope - Select the recent cards or the exact section of the library list.
+ * @returns Scoped presentation rows, never stored results.
+ */
+function visualRows(rows: readonly Row[], scope: 'recent' | 'in-progress' | 'completed') {
+  return rows.flatMap((row) => {
+    const facts = russianReadingVisualByCourseId.get(row.courseId)
+    if (!facts) return []
+    if (scope === 'recent' ? facts.lastActivityAt === null : facts.section !== scope) return []
+    const metrics = row.metrics
+    if (!record(metrics) || typeof metrics.passThreshold !== 'number')
+      throw new RouteEvidenceError('Project library row: expected the native metrics and threshold')
+    const passed = facts.score >= metrics.passThreshold
+    if ((facts.section === 'completed') !== passed)
+      throw new RouteEvidenceError(
+        'Project library row: the synthetic section and passing threshold disagree',
+      )
+    return [
+      {
+        ...row,
+        section: facts.section,
+        lastActivityAt: facts.lastActivityAt,
+        currentLesson: facts.currentLesson,
+        canContinue: facts.section === 'completed' ? false : row.canContinue,
+        metrics: {
+          ...metrics,
+          progressPercent: facts.progressPercent,
+          score: facts.score,
+          maxScore: facts.maxScore,
+          passed,
+        },
+      },
+    ]
+  })
+}
+
+function visualScope(input: unknown) {
+  if (
+    exact(input, { section: 'in-progress', hasActivity: true, sort: '-lastActivityAt', limit: 2 })
+  )
+    return { scope: 'recent', offset: 0, limit: 2 } as const
+  if (exact(input, { section: 'completed', offset: 0 }))
+    return { scope: 'completed', offset: 0, limit: 5 } as const
+  for (const offset of [0, 5]) {
+    if (exact(input, { section: 'in-progress', offset }))
+      return { scope: 'in-progress', offset, limit: 5 } as const
+  }
+}
+
+function nativeProjectionPage(
+  value: unknown,
+  target: NonNullable<ReturnType<typeof visualScope>>,
+  rows: readonly Row[],
+) {
+  const { scope, offset, limit } = target
+  if (!record(value) || value.limit !== limit || value.offset !== offset)
+    throw new RouteEvidenceError('Projection source: unexpected native page address')
+  const source = nativeRows(value)
+  const expected = scope === 'in-progress' ? rows.slice(offset, offset + limit) : []
+  const total = scope === 'in-progress' ? 13 : 0
+  const hasMore = offset + expected.length < total
+  if (
+    value.total !== total ||
+    value.hasMore !== hasMore ||
+    source.length !== expected.length ||
+    !source.every(({ courseId }, index) => courseId === expected[index]?.courseId)
+  )
+    throw new RouteEvidenceError(
+      'Projection source: native page did not match the observed fixture',
+    )
+  return value
+}
+
+/**
+ * The request has no course IDs. Only exact recent and section-only reads can receive projected
+ * rows. Keep the acknowledged envelope of each view's own read and never derive new identities.
+ * @param page - The same authenticated page that observed the unmodified rows.
+ * @param rows - Real rows from the normal All Courses pages, in native order.
+ * @returns Cleanup and separate projection receipts, with no native progress claim.
+ */
+export async function projectRussianLibrary(page: Page, rows: readonly Row[]) {
+  const projected = { recent: 0, completed: 0, inProgressOffsets: [] as number[] }
+  const witnessed = new Set(rows.map(({ courseId }) => courseId))
+  if (witnessed.size !== 13 || rows.length !== 13)
+    throw new RouteEvidenceError('Projection requires 13 distinct observed native rows')
+  const close = await routeRead(page, 'listCourses', async (route, rpcId, input) => {
+    const target = visualScope(input)
+    if (!target) return false
+    const { scope, offset, limit } = target
+    const { response, body, result, value } = await acknowledgedRead(route, rpcId)
+    try {
+      const nativePage = nativeProjectionPage(value, target, rows)
+      const selection = visualRows(rows, scope)
+      const total = selection.length
+      if (total !== (scope === 'in-progress' ? 10 : 2))
+        throw new RouteEvidenceError('Projection selection did not match the shared visual scope')
+      const items = selection.slice(offset, offset + limit)
+      await route.fulfill({
+        // The replacement body has a different length; do not copy the original body's headers.
+        status: response.status(),
+        json: {
+          ...body,
+          result: {
+            ...result,
+            value: {
+              ...nativePage,
+              items,
+              total,
+              hasMore: offset + items.length < total,
+            },
+          },
+        },
+      })
+      if (scope === 'in-progress') projected.inProgressOffsets.push(offset)
+      else projected[scope]++
+    } finally {
+      await response.dispose()
+    }
+    return true
+  })
+  return { close, projected }
+}

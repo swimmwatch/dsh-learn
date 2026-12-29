@@ -1,7 +1,14 @@
 import { createConnection, createServer, type Socket } from 'node:net'
 import { join, relative } from 'node:path'
 
-const request = 'change-sample'
+export const sampleRequest = {
+  change: 'change-sample',
+  retireSource: 'retire-reread-source',
+  publishEdition: 'publish-reread-edition',
+} as const
+
+export type SampleRequest = (typeof sampleRequest)[keyof typeof sampleRequest]
+const requests = Object.values(sampleRequest)
 const maxFrameLength = 32
 const timeoutMs = 30_000
 
@@ -9,10 +16,13 @@ export const sampleReply = {
   changed: 'changed',
   alreadyChanged: 'already-changed',
   alreadyRequested: 'already-requested',
+  sourceRetired: 'source-retired',
+  editionPublished: 'edition-published',
   refused: 'refused',
 } as const
 
 type Reply = (typeof sampleReply)[keyof typeof sampleReply]
+type Commands = Partial<Record<SampleRequest, (signal: AbortSignal) => Promise<Reply>>>
 
 /**
  * @param runDirectory The private disposable stand run directory.
@@ -43,9 +53,10 @@ function readFrame(socket: Socket): Promise<string> {
 
 /**
  * @param path The verified socket for this stand start.
+ * @param request A fixed command frame, with no payload or target.
  * @returns One complete fixture reply.
  */
-export async function sendSampleRequest(path: string): Promise<string> {
+export async function sendSampleRequest(path: string, request: SampleRequest): Promise<string> {
   const socket = createConnection(path)
   socket.once('connect', () => socket.end(request))
   try {
@@ -57,13 +68,13 @@ export async function sendSampleRequest(path: string): Promise<string> {
 
 /**
  * @param path The private endpoint for this disposable fixture activation.
- * @param change The in-process sample change, cancelled when the fixture is disposed.
+ * @param commands Only the writers enabled for this fixture activation.
  * @param lifetime The owning fixture's lifetime, also aborted if the listener fails.
  * @returns The readiness of the scoped listener.
  */
 export function listenSampleCommand(
   path: string,
-  change: (signal: AbortSignal) => Promise<Reply>,
+  commands: Commands,
   lifetime: AbortController,
 ): Promise<void> {
   const { signal } = lifetime
@@ -72,8 +83,11 @@ export function listenSampleCommand(
     sockets.add(socket)
     socket.once('close', () => sockets.delete(socket))
     async function respond() {
-      if ((await readFrame(socket)) !== request || signal.aborted) return socket.destroy()
-      return socket.end(await change(signal))
+      const frame = await readFrame(socket)
+      const request = requests.find((candidate) => candidate === frame)
+      if (request === undefined || signal.aborted) return socket.destroy()
+      const write = commands[request]
+      return socket.end(write === undefined ? sampleReply.refused : await write(signal))
     }
     void respond().catch(() => socket.destroy())
   })

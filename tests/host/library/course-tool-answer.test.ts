@@ -441,6 +441,11 @@ test('gives task-specific next steps with only allowlisted details', () => {
   const deleting = new CourseToolError({ kind: 'course-deleting', courseId, lastFailure: unsafe })
   const check = { code: 'main-conversation-taken', detail: unsafe } as const
   const conflict = new CourseToolError({ kind: 'precondition-failed', failedChecks: [check] })
+  const planCheck = { code: 'material-in-plan', detail: unsafe } as const
+  const inForce = new CourseToolError({
+    kind: 'precondition-failed',
+    failedChecks: [planCheck],
+  })
   const blockedQuestion = new CourseToolError({
     kind: 'confirmation-unavailable',
     reason: 'subagent',
@@ -460,8 +465,24 @@ test('gives task-specific next steps with only allowlisted details', () => {
     details: { courseId, lastFailure: 'Cleanup could not complete' },
   })
   expect(conflict.message).toContain('offer a new chat or use the additional role')
+  expect(inForce).toMatchObject({
+    code: 'dsh-learn/precondition-failed',
+    details: {
+      failedChecks: [
+        {
+          code: 'material-in-plan',
+          detail: 'Change the in-force plan to revise this material.',
+          moduleIds: [],
+          stepIds: [],
+        },
+      ],
+    },
+  })
+  expect(inForce.message).toContain(
+    'This material is part of the in-force plan. Next: propose a plan change instead.',
+  )
   expect(blockedQuestion.message).toContain('return the decision to the parent agent')
-  for (const { message, details } of [newer, icon, deleting, conflict, blockedQuestion]) {
+  for (const { message, details } of [newer, icon, deleting, conflict, inForce, blockedQuestion]) {
     expect(`${message}${JSON.stringify(details)}`).not.toMatch(
       /Bearer|synthetic|\/srv|grading|[\r\n]/u,
     )

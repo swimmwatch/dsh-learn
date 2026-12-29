@@ -1,27 +1,28 @@
 # DSH Learn roadmap
 
-The roadmap delivers everything the [PRD](../dsh-learn/prd.md) and the [technical design](../dsh-learn/technical-design.md) describe, as small Tasks grouped in seven stages. Each Task is one capability the learner can see, about 3–6 tickets and one pull request, taken by the larger-Task route of [WORKFLOW.md](../../WORKFLOW.md); stage 0 and Tasks 44 and 61 are document Tasks, and Tasks 45, 54 and 60 lay the foundation that all others build on, in the code structure that Task 61 decides. A Task is ready when every Task in its `Blocked by:` line is resolved, so independent Tasks of different stages may run side by side.
+The roadmap delivers the [PRD](../dsh-learn/prd.md) and [technical design](../dsh-learn/technical-design.md) in stages 0–6, followed by final documentation in stage 7. Tasks normally take about 3–6 tickets and one pull request, by the larger-Task route of [WORKFLOW.md](../../WORKFLOW.md); stage 0 and Tasks 44 and 61 are document Tasks, and Tasks 45, 54 and 60 lay the foundation that all others build on, in the code structure that Task 61 decides. A Task is ready when every Task in its `Blocked by:` line is resolved.
 
 Each Task has one file under `issues/`, written with the [task description template](../../docs/agents/task-description-template.md). How the product behaves is set by the [business logic](../../docs/business-logic/README.md), and how the panel and the agent call it by the [contracts](../../docs/contracts/README.md); a Task names its rules and operations and does not contradict them. The tracker header names exact sources, [screen groups](screens.md) and coverage ownership.
 
 [The roadmap test](../../tests/tooling/roadmap.test.ts) checks that every PRD section, technical design section, PRD §11 scenario, design component, design state, group of business rules and operation has exactly one owning Task, that blockers exist and form no cycle, that no Task has more than five criteria, that every Task belongs to one milestone, and that a milestone waits for both the acceptance and the refactoring of the one before. For every rewritten Task it also checks the required sections, the description of its own operations, and that every rule and name it cites exists. The owner of a rule group implements the group's main part and names the Task that implements any other rule of it.
 
-Stages: 0 design decisions; 1 reading a course with saved progress; 2 course creation by the agent; 3 exercises, scores and attempts; 4 practice with code execution; 5 books and large materials; 6 export, import, quoting and the rest.
+Stages: 0 design decisions; 1 reading a course with saved progress; 2 course creation by the agent; 3 exercises, scores and attempts; 4 practice with code execution; 5 books and large materials; 6 export, import, quoting and the rest; 7 final documentation.
 
 ## Order of work
 
 Numbers are names, not an order: added Tasks take the next free number, and existing numbers stay. Blockers decide what may start. This list is the approved order. The [board](https://github.com/users/swimmwatch/projects/13/views/2) started with it; the owner may move cards there, and then the board counts.
 
-The roadmap has six milestones. After each one Dot stops, and the owner tries the product and decides ([how](../../docs/agents/acceptance.md)). While he does, the code is refactored against a checklist ([how](../../docs/agents/refactoring.md)); the acceptance closes after it. No Task of a later milestone starts before both the acceptance and the refactoring of the preceding milestone.
+The six product milestones each end with [owner acceptance](../../docs/agents/acceptance.md) and [refactoring](../../docs/agents/refactoring.md). No later milestone starts before both gates of the preceding product milestone. Milestone 7 comes last and changes only documentation; it has [its own owner acceptance](../../docs/agents/acceptance.md#final-documentation-acceptance), not another product refactoring or release.
 
 | Milestone | What the owner can do then | Tasks in order | Refactoring | Acceptance |
 | --- | --- | --- | --- | --- |
 | 1 | Open a sample course and read it in the panel; find, rename and delete a course from the chat | 01, 02, 03, 04, 45, 61, 54, 60, 56, 63, 05, 77, 07, 13, 08, 06, 78 | 71 | 64 |
-| 2 | First try the corrected library and reading panel; mark theory as studied, answer choice exercises and return to the same place; start an own course in the chat up to the diagnostic, with materials that can be searched | 79, 80, 81, 82, 83, 87, 88, 89, 90, 11, 14, 12, 48, 46, 21, 47, 15, 84, 85, 86 | 72 | 65 |
+| 2 | First try the corrected library and reading panel; mark theory as studied, answer choice exercises and return to the same place; start an own course in the chat up to the diagnostic, with materials that can be searched | 79, 80, 81, 82, 83, 87, 88, 89, 90, 91, 11, 14, 12, 48, 46, 21, 47, 15, 84, 85, 86 | 72 | 65 |
 | 3 | Get an own course from own materials: plan, prepared module, study with video, formulas and diagrams, help of the teacher | 16, 49, 17, 18, 10, 20, 09 | 73 | 66 |
 | 4 | Practise with every exercise type, attempts, points and open work; pass a course; change the plan | 24, 22, 19, 27, 25, 23, 26, 28, 30, 29, 58, 36 | 74 | 67 |
 | 5 | Install the environment, write and run code; use books, recordings, slides and new source versions | 31, 38, 53, 32, 57, 33, 40, 55, 39, 50 | 75 | 68 |
 | 6 | Use the remaining languages, pass a course on and install one; read the final account and decide about the release | 35, 34, 42, 52, 41, 51, 62, 43, 59, 70, 37, 44 | 76 | 69 |
+| 7 | Find and follow current user and developer instructions on the final documentation site | 92 | — | 93 |
 
 - The sample course of milestones 1 and 2 is written by a small plugin of the disposable stand from Task 60, inside the running DSH. It is not shipped, so the library of the owner's lasting stand stays empty until milestone 3. For an acceptance Dot starts the [acceptance stand](../../docs/agents/acceptance.md#acceptance-stand). At any other time the owner starts a disposable stand himself in the main copy with `pnpm run stand start --port 43183` and opens the address in `.local/stand/run/launch-url`. The stand listens on 127.0.0.1 only; from another computer he opens an SSH tunnel for this port, the way the [README](../../README.md#lasting-stand) describes for the lasting stand. Task 60 writes this into the README, and the report of every Task of milestones 1 and 2 repeats it.
 - [The confirmed milestone 1 corrections](issues/64-accept-reading.md#owner-answers) start milestone 2. Tasks 11, 14, 79 and 83 explicitly wait for both acceptance 64 and refactoring 71. Tasks 80–82 use the frame and common fixture of Task 79 before Task 11 extends those surfaces. Tasks 12 and 21 inherit that order. The icon in Task 83 and the chat/materials Tasks 14, 48, 46, 47 and 15 do not wait for the other panel corrections.
@@ -87,6 +88,7 @@ What the panel is built on, in one place; panel Tasks link here and name only wh
 | 88 | 2 | [Explain complex code and enforce useful documentation](issues/88-explain-complex-code.md) | 64, 71 | — | 4 |
 | 89 | 2 | [Reuse confirmed progress calculations in the reading model](issues/89-confirmed-progress-core.md) | 08, 64, 71 | — | 3 |
 | 90 | 2 | [Pin local processing parts and decide eligible installation routes](issues/90-local-processing-plan.md) | 04, 64, 71 | — | 3 |
+| 91 | 2 | [Run focused ticket tests and verify each integrated group once](issues/91-group-test-policy.md) | 64, 71, 87 | — | 3 |
 | 11 | 1 | Mark theory as studied and see progress | 08, 64, 71, 80, 81, 82, 89 | STUDIED, REQ-STATUS, C-13 | 4 |
 | 10 | 1 | Watch a video step and read formulas | 11, 17 | VIDEO-STEP, C-15 | 3–4 |
 | 50 | 1 | See slides and interactive illustrations | 10, 17, 67, 74 | C-15 | 6 |
@@ -150,6 +152,8 @@ What the panel is built on, in one place; panel Tasks link here and name only wh
 | 74 | — | [Refactor the project after milestone 4](issues/74-refactor-milestone-4.md) | milestone 4 | — | — |
 | 75 | — | [Refactor the project after milestone 5](issues/75-refactor-milestone-5.md) | milestone 5 | — | — |
 | 76 | — | [Refactor the project after milestone 6](issues/76-refactor-milestone-6.md) | milestone 6 | — | — |
+| 92 | 7 | [Build the final DSH Learn documentation site](issues/92-final-documentation-site.md) | 69, 76 | — | 4 |
+| 93 | — | [Accept the final DSH Learn documentation site](issues/93-accept-final-documentation.md) | 92 | — | — |
 
 ## Boundaries between Tasks
 

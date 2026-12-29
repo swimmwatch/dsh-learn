@@ -1,5 +1,6 @@
 import { Button, Tag } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { CourseView } from 'dsh-learn/types'
+import { useId } from 'react'
 
 import type { Translate } from '../host-types.ts'
 import { SafeMarkdown } from '../reading/index.ts'
@@ -14,7 +15,6 @@ type KnownSummary = Pick<CourseView, 'counts' | 'metrics'>
 export type CourseSummary = (KnownSummary & { description?: never }) | CourseView
 
 const summaryStyles = {
-  panel: { background: 'var(--dsw-alias-bg-layer-1)', padding: 16, fontSize: 16, lineHeight: 1.6 },
   heading: { margin: '0 0 16px', fontSize: 18, fontWeight: 600 },
   prepared: { marginBlock: '16px', color: 'var(--dsw-alias-label-secondary)', fontSize: 14 },
   threshold: { margin: 0 },
@@ -77,18 +77,19 @@ export function AboutDetails({ item, t, onProgram }: { item: CourseView } & Prog
       <section>
         <h3>{t('libraryAboutTopics')}</h3>
         <ol>
-          {item.topics.map(({ moduleId, title, caption }) => (
-            <li key={moduleId}>
+          {item.topics.map(({ moduleId, title, readiness, caption }) => (
+            <li
+              key={moduleId}
+              className={readiness === 'prepared' ? undefined : 'dsh-learn-about-unprepared'}
+            >
               {title}
-              {caption !== 'none' && (
-                <span className="dsh-learn-about-caption"> — {t(aboutTopicCaptions[caption])}</span>
-              )}
+              {caption !== 'none' && ` — ${t(aboutTopicCaptions[caption])}`}
             </li>
           ))}
         </ol>
         {onProgram && (
           <Button
-            className="dsh-learn-about-detailed"
+            className="dsh-learn-about-outline dsh-learn-about-detailed"
             type="button"
             variant="outline"
             onClick={onProgram}
@@ -109,6 +110,7 @@ export function AboutDetails({ item, t, onProgram }: { item: CourseView } & Prog
  * @returns The course summary without inventing detail from a library row.
  */
 export function AboutSummary({ item, t, onProgram }: { item: CourseSummary } & ProgramAction) {
+  const headingId = useId()
   const { modules, preparedModules, preparedLessons, preparedSteps } = item.counts
   const { passThreshold, maxScore, score, progressPercent } = item.metrics
   const confirmed = item.description === undefined ? undefined : item
@@ -120,8 +122,10 @@ export function AboutSummary({ item, t, onProgram }: { item: CourseSummary } & P
     return t(message).replace('{count}', String(value))
   }
   return (
-    <div data-dsh-learn-about-summary="" style={summaryStyles.panel}>
-      <h3 style={summaryStyles.heading}>{t('libraryAboutIncludes')}</h3>
+    <section data-dsh-learn-about-summary="" aria-labelledby={headingId}>
+      <h3 id={headingId} style={summaryStyles.heading}>
+        {t('libraryAboutIncludes')}
+      </h3>
       <div>{formatCount('modules', modules)}</div>
       <div>{formatCount('preparedLessons', preparedLessons)}</div>
       <div>{formatCount('preparedSteps', preparedSteps)}</div>
@@ -147,7 +151,7 @@ export function AboutSummary({ item, t, onProgram }: { item: CourseSummary } & P
       {confirmed?.awaitingDiagnostic && <AboutDiagnostic title={confirmed.title} t={t} />}
       {onProgram && (
         <Button
-          className="dsh-learn-about-summary-action"
+          className="dsh-learn-about-outline dsh-learn-about-summary-action"
           type="button"
           variant="outline"
           onClick={onProgram}
@@ -155,6 +159,6 @@ export function AboutSummary({ item, t, onProgram }: { item: CourseSummary } & P
           {t('libraryAboutCourseContent')}
         </Button>
       )}
-    </div>
+    </section>
   )
 }

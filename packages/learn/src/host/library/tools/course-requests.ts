@@ -125,6 +125,19 @@ const fields = (branches: readonly { shape: object }[]) =>
   new Set(branches.flatMap(({ shape }) => Object.keys(shape)))
 const readFields = fields(readBranches)
 const writeFields = fields(writeBranches)
+const materialFields = [
+  'source',
+  'purpose',
+  'addedBy',
+  'transcriptOf',
+  'materialId',
+  'excluded',
+  'packageTransfer',
+  'completeness',
+  'materialVersion',
+  'gaps',
+  'materialIds',
+]
 const containerFields = new Map<string, ReadonlySet<string>>([
   ['', new Set(['request'])],
   [
@@ -133,12 +146,15 @@ const containerFields = new Map<string, ReadonlySet<string>>([
       ...readFields,
       ...writeFields,
       ...fields([discard, ...profileReadBranches, ...learnerWriteBranches]),
+      ...materialFields,
     ]),
   ],
   ['request.description', fields([description])],
   ['request.facts.#', new Set(factFields)],
   ['request.profile', new Set(profileFields)],
   ['request.baseline.#', new Set(baselineFields)],
+  ['request.source', new Set(['kind', 'location', 'text'])],
+  ['request.gaps.#', new Set(['materialId', 'materialVersion', 'resultNumber', 'gapId'])],
 ])
 const childPath = (container: string, field: string) =>
   container ? `${container}.${field}` : field
@@ -147,10 +163,10 @@ const knownPaths = new Set(
     [...keys].map((key) => childPath(container, key)),
   ),
 )
-const nestedRowPath = /^(request\.(?:facts|baseline))\.\d{1,6}(?=\.|$)/u
+const nestedRowPath = /^(request\.(?:facts|baseline|gaps))\.\d{1,6}(?=\.|$)/u
 const factValuePath = new RegExp(`^(?:${factValueFields.join('|')})\\.\\d{1,6}$`, 'u')
 const profileItemPath =
-  /^request\.(?:clearProfile|profile\.(?:readingLanguages|impossibleFormats|inconvenientFormats))\.\d{1,6}$/u
+  /^request\.(?:materialIds|clearProfile|profile\.(?:readingLanguages|impossibleFormats|inconvenientFormats))\.\d{1,6}$/u
 
 /**
  * @param path The path in a supplied tool validation issue.
@@ -168,8 +184,8 @@ export function safeCourseFieldPath(path: string): string {
     return known ? path : `${row}.*`
   }
   if (profileItemPath.test(path)) return path
-  const container = ['request.profile', 'request.description', 'request'].find((name) =>
-    path.startsWith(`${name}.`),
+  const container = ['request.profile', 'request.description', 'request.source', 'request'].find(
+    (name) => path.startsWith(`${name}.`),
   )
   return container ? `${container}.*` : '*'
 }
@@ -271,7 +287,10 @@ function validationIssues(
  * @param possible All fields known to the tool when no selector matches.
  * @returns Model parameters and a dispatch boundary that reports field-level failures.
  */
-function requestBoundary<T>(schema: z.ZodType<{ request: T }>, possible: ReadonlySet<string>) {
+export function requestBoundary<T>(
+  schema: z.ZodType<{ request: T }>,
+  possible: ReadonlySet<string>,
+) {
   const modelSchema = z.toJSONSchema(schema, {
     target: 'draft-07',
     override({ jsonSchema }) {

@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
+import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { test } from 'vitest'
+import { test, vi } from 'vitest'
 
 import {
   assertLocalBrowserEnvironment,
@@ -10,11 +11,78 @@ import {
   prepareDsl83Observation,
   redactBrowserDetail,
   redactStandEvidence,
+  russianDesignListenerPid,
+  russianReadingPort,
 } from '../../scripts/stand/browser-safety.ts'
+import { unaryAddress } from '../e2e/russian-reading-route.ts'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
-const observationRoot = '/example/checkout/.local/stand'
+const observationCheckout = resolve('/example', 'checkout')
+const observationRoot = join(observationCheckout, '.local', 'stand')
 const observationOrigin = 'http://127.0.0.1:43184'
+
+// Failure changes the browser preflight, not the environment or the listener tool.
+test('only the Russian design batch can opt into the reserved port', () => {
+  const batch = { DSH_LEARN_STEP6_CONTINUE_READING: 'russian-design-batch' }
+  const override = { DSH_LEARN_RUSSIAN_DESIGN_PORT: '43180' }
+  assert.equal(russianReadingPort(batch), 43182)
+  assert.equal(russianReadingPort(override), 43182)
+  assert.equal(russianReadingPort({ ...batch, ...override }), 43180)
+  for (const invalid of ['43181', '43182', '3080', '043180', '43180\n']) {
+    assert.throws(() => russianReadingPort({ ...batch, DSH_LEARN_RUSSIAN_DESIGN_PORT: invalid }), {
+      message: 'The Russian design batch port override must be exactly 43180',
+    })
+  }
+})
+
+test('the reserved design port requires one exact loopback listener with one PID', () => {
+  const owned = 'LISTEN 0 511 127.0.0.1:43180 0.0.0.0:* users:(("node",pid=121,fd=29))'
+  assert.equal(russianDesignListenerPid(owned), 121)
+  for (const foreign of [
+    owned.replace('43180', '43182'),
+    owned.replace('127.0.0.1', '0.0.0.0'),
+    `${owned}\nLISTEN 0 511 [::]:43180 [::]:*`,
+  ]) {
+    assert.throws(() => russianDesignListenerPid(foreign), {
+      message: 'Expected exactly one identified loopback design listener',
+    })
+  }
+})
+
+// Failure changes the owned Russian unary route, not the browser request implementation.
+test('the batch override moves the exact unary match without admitting another endpoint', () => {
+  const address = (url: string) =>
+    unaryAddress(
+      {
+        method: () => 'POST',
+        url: () => url,
+        redirectedFrom: () => null,
+        postDataJSON: () => ({
+          type: 'client-request',
+          method: 'dsh-learn/getProgram',
+          rpcId: 'fixture-rpc',
+          payload: { args: { request: { courseId: 'fixture-course' } } },
+        }),
+      },
+      'getProgram',
+    )
+  const exact = 'http://127.0.0.1:43180/api/dsh-learn/getProgram'
+  const legacy = 'http://127.0.0.1:43182/api/dsh-learn/getProgram'
+  const expected = { rpcId: 'fixture-rpc', input: { courseId: 'fixture-course' } }
+  vi.stubEnv('DSH_LEARN_RUSSIAN_DESIGN_PORT', '43180')
+  try {
+    vi.stubEnv('DSH_LEARN_STEP6_CONTINUE_READING', 'russian-design-batch')
+    assert.deepEqual(address(exact), expected)
+    assert.equal(address(legacy), undefined)
+    assert.equal(address(`${exact}?fixture=other`), undefined)
+    assert.equal(address(exact.replace('127.0.0.1', 'user@127.0.0.1')), undefined)
+    vi.stubEnv('DSH_LEARN_STEP6_CONTINUE_READING', 'russian-reading')
+    assert.deepEqual(address(legacy), expected)
+    assert.equal(address(exact), undefined)
+  } finally {
+    vi.unstubAllEnvs()
+  }
+})
 
 function procStat(pid: number, parent: number, birth: number) {
   // Use starttime at its Linux stat field position, including a tricky comm field.
@@ -25,21 +93,22 @@ function procStat(pid: number, parent: number, birth: number) {
 /**
  * Model one matched launcher and child listener so each refusal case can replace only the fact
  * it challenges, without consulting the test host or letting it choose a test outcome.
+ * @param launcher - The synthetic launcher path, overridden by the mismatched-launcher case.
  * @returns Synthetic evidence for the owned-stand navigation decision.
  */
-function observationFixture() {
+function observationFixture(launcher = join(observationCheckout, 'scripts', 'stand', 'serve.ts')) {
   return {
     uid: 1000,
     readState: () => '{"pid":120,"port":43184,"other":"fixture-only"}',
     readProcess: (pid: number) => ({
       stat: pid === 120 ? procStat(120, 1, 200) : procStat(121, 120, 211),
       status: `Uid:\t1000\t1000\t1000\t1000\nPPid:\t${pid === 120 ? '1' : '120'}\n`,
-      cwd: `${observationRoot}/workspace`,
+      cwd: join(observationRoot, 'workspace'),
     }),
     readLauncherArgs: () =>
       [
-        '/example/node',
-        '/example/checkout/scripts/stand/serve.ts',
+        resolve('/example', 'node'),
+        launcher,
         observationRoot,
         '--',
         'dsh',
@@ -110,16 +179,17 @@ test.each<[string, Partial<ReturnType<typeof observationFixture>>]>([
   [
     'an unrelated launcher script',
     {
-      readLauncherArgs: () =>
-        observationFixture()
-          .readLauncherArgs()
-          .replace('/example/checkout/scripts', '/other/scripts'),
+      readLauncherArgs: observationFixture(resolve('/other', 'scripts', 'stand', 'serve.ts'))
+        .readLauncherArgs,
     },
   ],
   [
     'an unrelated workspace',
     {
-      readProcess: (pid) => ({ ...observationFixture().readProcess(pid), cwd: '/other/workspace' }),
+      readProcess: (pid) => ({
+        ...observationFixture().readProcess(pid),
+        cwd: resolve('/other', 'workspace'),
+      }),
     },
   ],
   [

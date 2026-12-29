@@ -25,11 +25,11 @@ export const lessonDictionaries = {
     outlineModuleProgress: 'Module progress: {module}',
     outlineCurrentModule: 'Contains the current lesson',
     outlineNotPrepared: 'Module not prepared',
-    outlineLoading: 'Loading lessons…',
     outlineLoadFailed: 'Could not load lessons',
     outlineUnreadable: 'Course outline unavailable',
     outlineFailureHint:
       'The course outline is unavailable. Your current lesson and results have not changed.',
+    outlineCloseMenuHint: 'You can close the menu and return to the step.',
     outlineUnreadableHint:
       'Open the course again after the data is recovered or after updating DSH Learn.',
     lessonTargetUnavailable: 'That lesson or step is no longer available.',
@@ -74,8 +74,8 @@ export const lessonDictionaries = {
   },
   ru: {
     lessonSteps: 'Шаги урока',
-    lessonStepsCompleted: 'Пройдено шагов: {done} из {total}',
-    lessonPointsEarned: 'Получено баллов: {score} из {max}',
+    lessonStepsCompleted: 'Шаги: {done}/{total}',
+    lessonPointsEarned: 'Баллы: {score}/{max}',
     lessonMarker: 'Шаг {position} из {total}',
     lessonMarkerText: 'текст',
     lessonMarkerVideo: 'видео',
@@ -90,11 +90,11 @@ export const lessonDictionaries = {
     outlineModuleProgress: 'Прогресс по модулю: {module}',
     outlineCurrentModule: 'Содержит текущий урок',
     outlineNotPrepared: 'Модуль не подготовлен',
-    outlineLoading: 'Загрузка уроков…',
     outlineLoadFailed: 'Не удалось загрузить уроки',
     outlineUnreadable: 'Оглавление курса недоступно',
     outlineFailureHint:
       'Оглавление курса пока недоступно. Текущий урок и прежние результаты не изменились.',
+    outlineCloseMenuHint: 'Меню можно закрыть и вернуться к шагу.',
     outlineUnreadableHint:
       'Откройте курс снова после восстановления данных или обновления DSH Learn.',
     lessonTargetUnavailable: 'Этот урок или шаг больше недоступен.',

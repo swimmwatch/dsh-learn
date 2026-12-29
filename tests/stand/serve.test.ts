@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 
 import { afterAll, test } from 'vitest'
 
-import { standLayout } from '../../scripts/stand/layout.ts'
+import { SAMPLE_RUN_FLAG, SAMPLE_VARIANT_ENV, standLayout } from '../../scripts/stand/layout.ts'
 import { launcherStopOwner, readStopFrame } from '../../scripts/stand/serve.ts'
 
 const temp = mkdtempSync(join(tmpdir(), 'dsh-learn-serve-test-'))
@@ -19,7 +19,7 @@ afterAll(() => {
 const unix = { skip: process.platform === 'win32' }
 
 const serve = fileURLToPath(new URL('../../scripts/stand/serve.ts', import.meta.url))
-// A stand-in for dsh: prints its startup line and the environment it was given.
+// Print the startup line and only the environment fields used by these assertions.
 const fakeDsh = join(temp, 'fake-dsh.mjs')
 writeFileSync(
   fakeDsh,
@@ -27,16 +27,22 @@ writeFileSync(
     `console.log('booting')`,
     `console.log('dsh web: http://127.0.0.1:43181/?token=fake-login-token')`,
     `console.log('home ' + process.env.DSH_HOME + ' key ' + (process.env.OPENAI_API_KEY ?? 'absent'))`,
+    `const { DSH_LEARN_SAMPLE_RUN: sampleRun, DSH_LEARN_SAMPLE_VARIANT: variant } = process.env`,
+    `console.log('sample ' + (sampleRun ?? 'absent') + ' variant ' + (variant ?? 'absent'))`,
     `process.exit(Number(process.argv[2] ?? 0))`,
   ].join('\n'),
 )
 
-function runServe(root: string, code: number) {
+function runServe(root: string, code: number, fixture?: { run?: string; variant: string }) {
   const layout = standLayout(root)
+  const sampleArgs = fixture?.run === undefined ? [] : [SAMPLE_RUN_FLAG, fixture.run]
   const result = spawnSync(
     process.execPath,
-    [serve, root, '--', process.execPath, fakeDsh, String(code)],
-    { encoding: 'utf8', env: { ...process.env, OPENAI_API_KEY: 'fake-owner-key' } },
+    [serve, root, ...sampleArgs, '--', process.execPath, fakeDsh, String(code)],
+    {
+      encoding: 'utf8',
+      env: { OPENAI_API_KEY: 'fake-owner-key', [SAMPLE_VARIANT_ENV]: fixture?.variant },
+    },
   )
   const log = readFileSync(readFileSync(join(layout.run, 'current-log'), 'utf8').trim(), 'utf8')
   return { layout, result, log }
@@ -58,8 +64,18 @@ test('serve keeps the login URL in run/launch-url and blanks it in the log', uni
 })
 
 test('serve gives dsh the stand environment, not the inherited one', unix, () => {
-  const { layout, log } = runServe(join(temp, 'stand-env'), 0)
+  const variant = 'russian-reading'
+  const { layout, log, result } = runServe(join(temp, 'stand-env'), 0, {
+    run: 'owned-fixture-run',
+    variant,
+  })
+  assert.equal(result.status, 0, result.stderr)
   assert.ok(log.includes(`home ${layout.home} key absent`), log)
+  assert.match(log, /^sample owned-fixture-run variant russian-reading$/m)
+
+  const inactive = runServe(join(temp, 'stand-env-inactive'), 0, { variant })
+  assert.equal(inactive.result.status, 0, inactive.result.stderr)
+  assert.match(inactive.log, /^sample absent variant absent$/m)
 })
 
 test('serve exits with the exit code of dsh', unix, () => {

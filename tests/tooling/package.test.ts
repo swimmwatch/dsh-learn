@@ -16,7 +16,7 @@ import {
 } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
-import { join, sep } from 'node:path'
+import { dirname, join, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { satisfies, subset } from 'semver'
@@ -189,8 +189,13 @@ test('the Learn bundle uses unique IDs in the shared Loader entry tree', () => {
  * Resolve the public runtime and type entries from the extracted archive, not from workspace source.
  * @param archive - Entries in the packed library, before adding test dependencies.
  * @param directory - Disposable parent for extraction and the consumer probe.
+ * @param dependencyNames - Dependencies and peers declared by the packed library.
  */
-function verifyPackedLibrary(archive: Map<string, Buffer>, directory: string) {
+function verifyPackedLibrary(
+  archive: Map<string, Buffer>,
+  directory: string,
+  dependencyNames: string[],
+) {
   const mapPath = 'lib/typert.remote-client.d.ts.map'
   const map = archive.get(mapPath)
   assert.ok(map)
@@ -210,7 +215,13 @@ function verifyPackedLibrary(archive: Map<string, Buffer>, directory: string) {
     mkdirSync(new URL('.', dest), { recursive: true })
     writeFileSync(dest, bytes)
   }
-  symlinkSync(new URL('node_modules/', plugin), join(extracted, 'node_modules'), 'junction')
+  // Link straight to installed packages so Windows does not traverse pnpm links through a junction.
+  for (const name of dependencyNames) {
+    const installed = realpathSync(new URL(`node_modules/${name}`, plugin))
+    const destination = join(extracted, 'node_modules', name)
+    mkdirSync(dirname(destination), { recursive: true })
+    symlinkSync(installed, destination, 'junction')
+  }
   execFileSync(
     process.execPath,
     [
@@ -244,8 +255,18 @@ function verifyPackedLibrary(archive: Map<string, Buffer>, directory: string) {
     `
     import 'dsh-learn/remote'
     import type { TypertClientRemote } from '@deepseek-ai/dsh-typert-protocol'
-    import type { ChangeEvent, CourseListPage, CourseView, GetSourceRequest, GetStepRequest, SourceView, StepView } from 'dsh-learn/types'
+    import type { ChangeEvent, CourseListPage, CourseView, GapChoice, GapRef, GetSourceRequest, GetStepRequest, LearnMaterialReadTextRequest, MaterialGapView, SourceView, StepView } from 'dsh-learn/types'
     declare const remote: TypertClientRemote
+    const materialRead: LearnMaterialReadTextRequest = { view: 'text', courseId: 'course-a', materialId: 'material-a' }
+    const reason: MaterialGapView['reason'] = 'source-checks-missing'
+    // @ts-expect-error The public reason must remain a closed union in the packed declarations.
+    const unknownReason: MaterialGapView['reason'] = 'not-a-gap-reason'
+    const choice: GapChoice = 'continue'
+    const ref: GapRef = { materialId: 'material-a', materialVersion: 1, resultNumber: 2, gapId: 'gap-1' }
+    // @ts-expect-error Missing packed declarations must not weaken these public types to any.
+    const unknownChoice: GapChoice = 'accept'
+    // @ts-expect-error A reference must identify the exact result, even outside the source checkout.
+    const incompleteRef: GapRef = { materialId: 'material-a', materialVersion: 1, gapId: 'gap-1' }
     async function read(stepRequest: GetStepRequest, sourceRequest: GetSourceRequest) {
       const library = remote['dsh-learn']
       const page = await library.listCourses({ section: 'completed', limit: 1 })
@@ -300,7 +321,7 @@ function verifyPackedLibrary(archive: Map<string, Buffer>, directory: string) {
       'NodeNext',
       probe,
     ],
-    { cwd: extracted },
+    { cwd: extracted, stdio: 'inherit' },
   )
 }
 
@@ -348,9 +369,13 @@ test('the archive has usable library exports, keeps SQLite private and excludes 
     )
     const metadata = archive.get('package.json')?.toString('utf8')
     assert.ok(metadata)
-    const { dependencies } = JSON.parse(metadata) as { dependencies: Record<string, string> }
+    const { dependencies, peerDependencies } = JSON.parse(metadata) as {
+      dependencies: Record<string, string>
+      peerDependencies: Record<string, string>
+    }
     assert.equal(dependencies['@deepseek-ai/dsh-storage-sqlite'], '0.3.0-rc.4')
-    verifyPackedLibrary(archive, directory)
+    const dependencyNames = Object.keys({ ...dependencies, ...peerDependencies })
+    verifyPackedLibrary(archive, directory, dependencyNames)
 
     const sampleMarkers = [
       'dsh-learn-sample-course-fixture',
@@ -558,6 +583,9 @@ test('the product declares its Host, public types, Web client and bundle metadat
     'lib/host-types.js',
     'lib/types/host/index.d.ts',
     'lib/types/host/types.d.ts',
+    'lib/types/host/types/material-contracts.d.ts',
+    'lib/types/host/types/references.d.ts',
+    'lib/types/shared/material-gap-reasons.d.ts',
     'lib/typert.host.js',
     'lib/typert.host.d.ts',
     'lib/typert.remote-client.js',
