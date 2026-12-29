@@ -365,3 +365,13 @@ Plugin installation and lifecycle management for material tools are out of scope
   unchanged. Both reviewers closed their findings; the locked check passed on `06c4d696`. Fresh
   no-model activation passed; the official stop could not verify cleanup, port 43184 is free, and
   both disposable states remain intact. No G5 or product check was started.
+- 2026-12-29 21:08 UTC — At the completed G4 boundary, applied the owner's correction to
+  [agent-owned local construction](../../../docs/contracts/entities/materials.md#как-строится-база)
+  and [the setup and build contract](../../../docs/contracts/creation-materials.md#learn_environment_changeinstall-processing).
+  Approved PR 187 (`50196545`) was already merged at `36165f7b`. The agent prepares and calls the
+  local tools; the plugin admits the operation and validates and records confirmed results. This
+  changes no ticket plan, readiness, stop/resume or configured-provider consent rule, G4 outcome,
+  or T4/Astra requirement. Milestone 2 has no unclaimed description that assigns construction to
+  the server. Running Task [15](15-start-diagnostic.md#scope) is a related consumer for Dot to
+  notify at its own boundary; its description and branch are unchanged. Later milestones wait
+  for acceptance reconciliation.
