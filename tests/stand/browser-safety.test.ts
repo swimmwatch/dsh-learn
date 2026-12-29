@@ -14,6 +14,7 @@ import {
   russianDesignListenerPid,
   russianReadingPort,
 } from '../../scripts/stand/browser-safety.ts'
+import { fixtureFile } from '../e2e/russian-design-reading.ts'
 import { unaryAddress } from '../e2e/russian-reading-route.ts'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
@@ -22,28 +23,36 @@ const observationRoot = join(observationCheckout, '.local', 'stand')
 const observationOrigin = 'http://127.0.0.1:43184'
 
 // Failure changes the browser preflight, not the environment or the listener tool.
-test('only the Russian design batch can opt into the reserved port', () => {
+test('only the Russian design batch can opt into its exact reserved ports', () => {
   const batch = { DSH_LEARN_STEP6_CONTINUE_READING: 'russian-design-batch' }
   const override = { DSH_LEARN_RUSSIAN_DESIGN_PORT: '43180' }
+  const nativeControls = { DSH_LEARN_RUSSIAN_DESIGN_PORT: '43186' }
   assert.equal(russianReadingPort(batch), 43182)
   assert.equal(russianReadingPort(override), 43182)
+  assert.equal(russianReadingPort(nativeControls), 43182)
   assert.equal(russianReadingPort({ ...batch, ...override }), 43180)
-  for (const invalid of ['43181', '43182', '3080', '043180', '43180\n']) {
+  assert.equal(russianReadingPort({ ...batch, ...nativeControls }), 43186)
+  for (const invalid of ['43181', '43182', '43184', '43188', '3080', '043186', '43186\n']) {
     assert.throws(() => russianReadingPort({ ...batch, DSH_LEARN_RUSSIAN_DESIGN_PORT: invalid }), {
-      message: 'The Russian design batch port override must be exactly 43180',
+      message: 'The Russian design batch port override must be exactly 43180 or 43186',
     })
   }
 })
 
 test('the reserved design port requires one exact loopback listener with one PID', () => {
-  const owned = 'LISTEN 0 511 127.0.0.1:43180 0.0.0.0:* users:(("node",pid=121,fd=29))'
-  assert.equal(russianDesignListenerPid(owned), 121)
+  const other = 'LISTEN 0 511 127.0.0.1:43180 0.0.0.0:* users:(("node",pid=121,fd=29))'
+  const owned = 'LISTEN 0 511 127.0.0.1:43186 0.0.0.0:* users:(("node",pid=121,fd=29))'
+  assert.equal(russianDesignListenerPid(other, 43180), 121)
+  assert.equal(russianDesignListenerPid(owned, 43186), 121)
   for (const foreign of [
-    owned.replace('43180', '43182'),
+    other,
+    owned.replace('43186', '43182'),
     owned.replace('127.0.0.1', '0.0.0.0'),
-    `${owned}\nLISTEN 0 511 [::]:43180 [::]:*`,
+    owned.replace(' users:(("node",pid=121,fd=29))', ''),
+    owned.replace('fd=29', 'fd=29),("node",pid=122,fd=30'),
+    `${owned}\nLISTEN 0 511 [::]:43186 [::]:*`,
   ]) {
-    assert.throws(() => russianDesignListenerPid(foreign), {
+    assert.throws(() => russianDesignListenerPid(foreign, 43186), {
       message: 'Expected exactly one identified loopback design listener',
     })
   }
@@ -66,19 +75,49 @@ test('the batch override moves the exact unary match without admitting another e
       },
       'getProgram',
     )
-  const exact = 'http://127.0.0.1:43180/api/dsh-learn/getProgram'
+  const exact = 'http://127.0.0.1:43186/api/dsh-learn/getProgram'
+  const other = 'http://127.0.0.1:43180/api/dsh-learn/getProgram'
   const legacy = 'http://127.0.0.1:43182/api/dsh-learn/getProgram'
   const expected = { rpcId: 'fixture-rpc', input: { courseId: 'fixture-course' } }
-  vi.stubEnv('DSH_LEARN_RUSSIAN_DESIGN_PORT', '43180')
+  vi.stubEnv('DSH_LEARN_RUSSIAN_DESIGN_PORT', '43186')
   try {
     vi.stubEnv('DSH_LEARN_STEP6_CONTINUE_READING', 'russian-design-batch')
     assert.deepEqual(address(exact), expected)
+    assert.equal(address(other), undefined)
     assert.equal(address(legacy), undefined)
     assert.equal(address(`${exact}?fixture=other`), undefined)
     assert.equal(address(exact.replace('127.0.0.1', 'user@127.0.0.1')), undefined)
     vi.stubEnv('DSH_LEARN_STEP6_CONTINUE_READING', 'russian-reading')
     assert.deepEqual(address(legacy), expected)
     assert.equal(address(exact), undefined)
+  } finally {
+    vi.unstubAllEnvs()
+  }
+})
+
+// Failure changes the fixture's image binding, not image delivery or the browser.
+test('the image witness only accepts the selected port and exact course file', () => {
+  vi.stubEnv('DSH_LEARN_STEP6_CONTINUE_READING', 'russian-design-batch')
+  vi.stubEnv('DSH_LEARN_RUSSIAN_DESIGN_PORT', '43186')
+  const fixture = { courseId: '01234567-abcd-4567-8123-0123456789ab' }
+  const path =
+    '/dsh-learn/files/01234567-abcd-4567-8123-0123456789ab/12345678-abcd-4567-8123-0123456789ab'
+  const exact = `http://127.0.0.1:43186${path}`
+  try {
+    assert.equal(fixtureFile(path, fixture)?.href, exact)
+    assert.equal(fixtureFile(exact, fixture)?.href, exact)
+    for (const foreign of [
+      exact.replace('43186', '43182'),
+      exact.replace('43186', '43180'),
+      exact.replace('127.0.0.1', 'localhost'),
+      exact.replace('127.0.0.1', 'user@127.0.0.1'),
+      exact.replace('01234567-abcd', '11234567-abcd'),
+      `${exact}/extra`,
+      `${exact}?other=1`,
+      `${exact}#other`,
+    ]) {
+      assert.equal(fixtureFile(foreign, fixture), undefined)
+    }
   } finally {
     vi.unstubAllEnvs()
   }
