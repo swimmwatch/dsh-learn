@@ -76,6 +76,97 @@ Use the [Task 79 fixture](79-stabilize-panel-loading.md), component tests for Le
 
 No SDK patch, vendor workaround, new animation library, surface redesign, new menu or state, or early implementation of other stage-2 Tasks. Task 85 adds route/content effects; Task 86 checks and refactors shared theme roles. No Penpot change.
 
+## Preparation
+
+Status: source and SDK review recorded; current-original visual handoff is not complete. No specification or product change.
+
+### Facts from the project
+
+- **Rules.** [PRD §8.1](../../dsh-learn/prd.md#81-библиотека-и-беседа) (lines 244–271) separates the chat and panel, keeps the
+  header/rail/scroll stable, and requires short motion off with reduced motion. [LIB-24 and LIB-28](../../../docs/business-logic/library-and-navigation.md#L94-L98)
+  keep confirmed results and reject obsolete replies; [LIB-30, LIB-36–38](../../../docs/business-logic/library-and-navigation.md#L124-L133)
+  govern search and paging. [ABOUT-02–03](../../../docs/business-logic/library-and-navigation.md#L182-L183) make «Содержание»
+  another entry to the Program page, with Back restoring the previous library context. [NAV-25–46](../../../docs/business-logic/library-and-navigation.md#L286-L296)
+  distinguish local disclosure, responsive outline, step markers and request indicators. The [design package](../../design-remaining-2084/coding-agent-current/README.md#L5-L13),
+  [colour delta](../../design-remaining-2084/coding-agent-checkpoint-2246/DESIGN.md#L20-L32) and [DESIGN](../../../DESIGN.md#L375-L390)
+  do not set runtime animation or breakpoints from pixel samples. Preserve the four board widths, not four fixed breakpoints.
+- **Installed Client.** DSH `0.3.0-rc.4`, `@deepseek-ai/dsh-client-ui-primitives` `0.3.0-rc.4`, Better Sidebar target
+  `0.36.0` ([Learn manifest](../../../packages/learn/package.json#L8-L10), [stand pins](../../../scripts/stand/layout.ts#L4-L6),
+  [Technical Design §4.2](../../dsh-learn/technical-design.md#42-проверенные-интерфейсы-harness-и-безопасность), lines 144–150).
+  `import.meta.resolve` selected `lib/client.js` for `/client`; `cmp` matched the worktree install and worker release's
+  `package.json`, `lib/client.js` and `lib/types/client/index.d.ts` byte for byte. The installed README at 36–38 and
+  manifest at 13–35 distinguish the empty Host entry from the Browser module. Learn already externalizes that exact
+  `/client` path in [the build](../../../scripts/build.ts#L14) and registers one localized tab from
+  [the Client context](../../../packages/learn/src/client/index.ts#L43-L74). This is source/artifact evidence, not an installed-panel motion pass.
+
+| Installed public contract (`0.3.0-rc.4`) | Existing Learn consumer and fit |
+| --- | --- |
+| `AnimatedRows` (README:65; public declarations:13–14; `src/client/AnimatedRows.tsx`:8–19, 53–91, 180–192). Unique DOM-order keys on actual `data-row-key` rows; both commits ready, unchanged reset key, changed membership/order, prior input **inside** the mounted list. It renders a `div` and inert exit layer and gates snapshots on reduced motion. | [Course items](../../../packages/learn/src/client/library/course-items.tsx#L211-L274) use stable `courseId`, with distinct recent, confirmed and unreadable lists. [List read states](../../../packages/learn/src/client/library/list-state.tsx#L130-L155) retain confirmed rows during replacement reads. Search, filters and pager replace query/page results, row actions open About, and background invalidation is [not a local list action](../../../packages/learn/src/client/library/window.ts#L878-L905). Even deletion reported through the watch is not a panel row action. There is no eligible change to animate at the current call sites. Do not wrap the lists or arm the primitive artificially. |
+| `SegmentedTabs` and `SegmentedControl` (README:49,57,96–98; declarations:25–34; `src/client/SegmentedTabs.tsx`:41–95 and `SegmentedControl.tsx`:56–137). Both use controlled selection and real tab/panel IDs; only `SegmentedControl` offers optional disabled segments and whole-control disabling. Their CSS disables the sliding/colour transitions at `prefers-reduced-motion` (`SegmentedTabs.module.css`:66–71, `SegmentedControl.module.css`:76–81). | The [library rail](../../../packages/learn/src/client/library/views.tsx#L20-L65) is page navigation (`aria-current`), not a tablist. [About](../../../packages/learn/src/client/library/about-page.tsx#L202-L221) has a current-page label and a button that leaves the page for Program. No pair of existing local tabpanels to swap. Keep native buttons and current markers; C-10's Theory/Practice/Results samples do not add destinations. |
+| `Menu` and `MenuItemButton` (README:54,145,158–160; declarations:38–42); motion phase in installed `src/client/Menu.tsx`:625–640 is for a **contextual** popup, and `MenuSurface.module.css`:53–69 turns that animation off in reduced motion. | The [outline menu trigger](../../../packages/learn/src/client/reading/lesson-frame.tsx#L164-L223) is a native Button controlling a persistent layout region, with existing Escape and focus return. It is not a contextual popup or a menu of commands. Keep `aria-expanded`/`aria-controls` and the existing narrow/adjacent behavior; do not install a popup or use contextual enter/exit to simulate it. |
+| `DisclosureRow` (README:63,67; declarations:9–10; `src/client/DisclosureRow.tsx`:65–122; `DisclosureRow.module.css`:30–49,79–116). The SDK supplies accessible activation, chevrons, header colour and optional hover-preview fade. Its body appears immediately; shimmer is an explicit running-operation effect, not a local toggle. | [OutlineModule](../../../packages/learn/src/client/reading/outline.tsx#L79-L139) already uses it for prepared modules, with a persistent chevron, no hover-preview swap, and an independent selected lesson. Keep that contract and [its existing wrap, chevron and focus geometry](../../../packages/learn/src/client/reading/lesson-styles.ts#L258-L299); no height animation, shimmer, delayed focus or state callback. |
+| `Button`, `Modal`, `HoverCard`, `StateDot`, `MarqueeText`, `Tooltip` (README:47,60–61,68–71; declarations:7–8,18–19,30–31,45–46,52,68). | Keep native buttons and the [existing source Modal](../../../packages/learn/src/client/reading/step-source.tsx#L274-L295), already using the SDK entry effect. Library [failure already uses a static `StateDot`](../../../packages/learn/src/client/library/list-state.tsx#L141-L155). No existing hover preview or scrolling label needs a new control; no new dialogue, loader, toast, tooltip or marquee just to show motion. |
+
+- **What has no ready SDK component.** The installed public index and [DESIGN Components](../../../DESIGN.md#L296-L350)
+  show no course tree/breadcrumb composition (`JsonTree` is a data inspector), generic Popover, course card, Learn pager,
+  progress meter or matching full-panel read skeleton. [Panel platform](../map.md#L39-L57) assigns panel composition to Learn.
+  Keep the existing semantic surfaces and controls; do not remove a board part for lack of a primitive, and do not create a replacement design system.
+
+#### Board evidence and ownership
+
+The [addressed index and capture paths](../screens.md#L5-L12) identify 66 product boards and four component sheets for this Task. The
+2295 images below were opened and visually inspected at their actual addresses, not counted as current originals, runtime motion or contrast evidence.
+
+| Group | 2295 PNGs inspected | What they show and who owns the remaining parts |
+| --- | ---: | --- |
+| LIB-LIST | 28/28 | Seven per width: My Learning p1/p2, All p1/p2, In Progress p1/p2 and Completed. Search, rail, card actions and numbered pager; the older lower pager is superseded on the [eight approved originals](../../dsh-learn-roadmap-80/issues/01-approve-eight-pager-boards.md#answer). Confirmed completion/values: **11**; Continue, real recent activity/order/place: **12**; formal pass/threshold outcomes: **25**; any view/confirmation transition: **85**. Counts and 100% in the samples are not rules. |
+| LIB-ABOUT | 11/12; one blank | Course header and current Description / Program entries; loading/error hold the frame; «В курс входят» and the separate wide summary. The 480 Ready PNG `6355b972-e08b-8059-8008-f104ef885052` has no usable text. Resume: **12**; live progress: **11**; actual module preparation and formal outcome: **18/25**; the Program route and skeleton-to-result effect: **85**. |
+| NAV-PROGRAM | 10/10 | Four Program pages plus Program 2.1 / 2.2 outline samples at 300, 480 and 640. Program is a distinct page; outline shows current lesson, pin, module rows and progress. Progress/mark: **11**; persisted visibility/place: **12**; preparation: **18**; whole outline/route effect and progress paint: **85**. Only the local module disclosure is a DSL-84 control. |
+| TEXT-STEP | 14/16 | Narrow common header, step markers, lesson counts, material and Next; wide open/hidden outline, material-load error and outline-only error with material retained. Mark and pending/saved/error: **11**; place/drafts: **12**; selection-to-chat quote: **41**; outcome/lesson/outline and visual progress motion: **85**. Prototype links are not controls. |
+| C-02/C-05/C-10/C-11 | 4/4 | C-02 paints Button Default/Hover/PressedPointer/FocusKeyboard/Disabled, not the SDK version contract. C-05 contains dialog/hints and generic loading/retry/empty examples, not a mandate for a new popup; unknown mark outcome belongs to **11**, practice feedback to its exercise Tasks, including **21**. C-10 displays both segmented contracts and a practice form example (**23** for the shown fill-in-the-gaps); do not create Theory/Practice/Results destinations. C-11 shows wrap, focus, collapsed and selected examples; the product outline keeps modules and lessons and does not add a generic tree or breadcrumbs. |
+
+- **Resolved differences, not questions.** The [conflict register](../../../docs/business-logic/library-and-navigation.md#L462-L478)
+  settles «готовится» → «Не подготовлен», modules/lessons only in the outline (steps in the top strip), and the example title/percentage.
+  [DSL-80's preparation](80-polish-course-library.md#preparation) and [the approved pager](../../dsh-learn-roadmap-80/issues/01-approve-eight-pager-boards.md#answer)
+  settle the outdated pager and the formally-passed incomplete case for the existing library. The missing full board for the latter is known
+  and belongs to the threshold owner, not to DSL-84. No new in-scope design/PRD contradiction is proved by the available images.
+- **Current-original gap.** The read-only connector initially returned `connected: DSH Learn`; the page IDs matched the index.
+  `export_shape` for About loading 1440 (`bb65c48f-7d07-8089-8008-f30e7f45a928`) returned `REQUEST_TIMEOUT`; the board metadata
+  call then reported no browser heartbeat. One documented reconnect exited `1`: `The browser profile is not signed in to Penpot`.
+  Released the editor with `penpot-connect stop` (exit `0`). No new PNG or board-level live readback obtained in this turn.
+  The two additional exact loading IDs without 2295 PNGs are text 1440 with outline `bb65c48f-7d07-8089-8008-f30e14cb564a`
+  and outline hidden `bb65c48f-7d07-8089-8008-f30e1f6038e7`. These are **missing evidence, not missing designs**:
+  [DSL-79 retained original evidence](../../dsh-learn-roadmap-79/issues/06-browser-transition-regression.md#completed-the-addressed-capture-and-original-inventory)
+  and [DSL-80's receipt](../../dsh-learn-roadmap-80/issues/01-approve-eight-pager-boards.md#answer) are available as provenance,
+  but their PNG payloads were not delivered to this worktree. Dot should supply those exact retained originals to DSL-84 (or approved read-only
+  access) for the visual gap, the blank 480 About, and the eight revised pager boards; reuse exact originals for other states where available.
+  Do not repeat the large export, treat a failed export as a missing design, or waive the handoff requirement.
+
+### Decided by Dot
+
+- Retain the current native controls where the export's role fits. Do not turn navigation into fake tabs or menus, animate query/page replacement,
+  use a vendor workaround, or introduce a second effect. Verify the learner-facing behavior through existing mounted Learn tests and the DSL-79
+  fixture on the reserved stand when authorized: normal/rapid pointer and keyboard input, state and focus at once, stable shared
+  positions and scroll, reduced motion and four widths × base/Claude Style Light/Dark. Use the existing
+  [library state seam](../../../tests/client/library/list-states.test.tsx#L293) and [outline seam](../../../tests/client/lesson-frame.test.tsx#L231);
+  test the Learn integration, not the vendors in isolation. Static inspection is not the product or design-acceptance gate.
+- Disjoint file plan to confirm with Dot before tickets: DSL-84 may verify native control call sites and own focused control coverage. No product file
+  is assigned for change on present evidence. If a control-side change proves necessary, reserve only its local props/trigger and test with Dot;
+  do not take shared `panel.tsx`, frame/transition CSS or progress presentation from **85**, or progress values, mark, storage, calculation or
+  contracts from **11**. Coordinate before touching a shared file such as `outline.tsx`; merge sequentially without replaying another Task's behavior.
+- Task **15** is chat only ([no screen groups](15-start-diagnostic.md#L11-L15)), without scores; no design work or provider-consent change belongs
+  here. Do not add a consent step for the configured provider to DSL-15 or duplicate DSL-47's correction. No new domain vocabulary or
+  hard-to-reverse tradeoff was identified: [Glossary](../../../GLOSSARY.md#language) and ADRs remain unchanged.
+
+### Owner answers
+
+- 2026-12-27 16:44 UTC — [Owner decision](64-accept-reading.md#owner-answers), line 97: use supported native DSH motion in Task 84;
+  shared page/content motion is separately Task 85, and neither blocks Task 11. The 2026-12-29 16:28:30 UTC start decision is in the claim below.
+- 2026-12-29 UTC — Temporary provider override retained. Ordinary `openai-codex/gpt-6.2-sol` high: claim readback confirmed.
+  Complex `openai-codex/gpt-6.2-sol` xhigh: selected in the preparation handoff; separate runtime readback not reported here.
+  Researcher `openai-codex/gpt-6.1-terra` medium explicitly requested for independent image inventory; reviewer and simple roles not launched.
+  No new product decision requested in this turn.
+
 ## Comments
 
 - 2026-12-29 — Claim on `task-dsh-learn-roadmap-84` from `2c30c40121aba3d483f36b43e3cb2fb568db666f`.
@@ -88,3 +179,8 @@ No SDK patch, vendor workaround, new animation library, surface redesign, new me
   Complex and reviewer: `openai-codex/gpt-6.2-sol`, `xhigh`.
   Researcher: `openai-codex/gpt-6.1-terra`, `medium`.
   Simple: `openai-codex/gpt-6-luna`, `low`.
+- 2026-12-29 — Preparation record only on claim `20d763fa`, base `2c30c401`. Local link/range verification found 37 valid targets.
+  `pnpm exec vitest run --project node tests/tooling/roadmap.test.ts` initially exited `1` because the tracker treated an SDK
+  property as an operation name; plain prose fixed the citation without changing the rule. Focused rerun: 112 passed, exit `0`.
+  `git diff --check` passed; split receipts are under `.local/task-runs/dsh-learn-roadmap-84/preparation/`.
+  No stand, aggregate, code or design edits; Dot owns the transfer of the exact retained originals before preparation closes.
