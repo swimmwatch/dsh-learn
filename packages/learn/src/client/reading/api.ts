@@ -2,6 +2,7 @@ import type {
   GetProgramRequest,
   GetSourceRequest,
   GetStepRequest,
+  MarkStudiedRequest,
   ProgramView,
   SourceView,
   StepView,
@@ -19,6 +20,7 @@ import {
   type ProgramRemote,
   type SourceRemote,
   type StepRemote,
+  type StudyRemote,
 } from '../host-types.ts'
 
 export type ProgramRefreshFailure =
@@ -116,7 +118,7 @@ export type StepResult =
 
 const stepUnavailable = { kind: 'failed', reason: 'unavailable' } as const
 
-function stepRefusal(code: string): StepResult {
+function stepRefusal(code: string): Exclude<StepResult, { kind: 'ready' }> {
   switch (code) {
     case COURSE_READ_ERROR.missing:
       return { kind: 'gone', reason: 'not-found' }
@@ -156,4 +158,37 @@ export async function loadStep(
     // Rejected calls do not expose Remote diagnostics to the panel.
   }
   return stepUnavailable
+}
+
+/**
+ * Separate a definite refusal from a lost acknowledgement. An unfamiliar error does not prove
+ * that the durable write failed.
+ * @param remote - Scoped native mark call.
+ * @param request - Exact explicit intent; the same step remains the repeat identity.
+ * @param signal - Window lifetime, not a tab or route lifetime.
+ * @returns A confirmed mark, a known refusal, or an outcome that needs readback.
+ */
+export async function saveStudied(
+  remote: StudyRemote['markStudied'],
+  request: MarkStudiedRequest,
+  signal: AbortSignal,
+) {
+  try {
+    const reply = await remote(request, signal)
+    if (reply.ok) {
+      return reply.value.lesson.steps.some(({ stepId }) => stepId === request.stepId)
+        ? ({ kind: 'saved', value: reply.value } as const)
+        : ({ kind: 'unknown' } as const)
+    }
+    const { code } = reply.error
+    if (code === 'dsh-learn/write-failed') return { kind: 'write-failed' } as const
+    if (code === 'dsh-learn/step-version-outdated') return { kind: 'version' } as const
+    if (code === 'dsh-learn/wrong-step-kind')
+      return { kind: 'failed', reason: 'content-unavailable' } as const
+    const refusal = stepRefusal(code)
+    if (refusal !== stepUnavailable) return refusal
+  } catch {
+    // Transport rejection does not undo a write already accepted by the Host.
+  }
+  return { kind: 'unknown' } as const
 }

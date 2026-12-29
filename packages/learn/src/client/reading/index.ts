@@ -2,7 +2,7 @@ import type { ModuleView, ProgramView } from 'dsh-learn/types'
 
 import type { ProgramLoadResult, ProgramRefreshFailure } from './api.ts'
 
-export { loadProgram } from './api.ts'
+export { loadProgram, loadStep, saveStudied, type StepAddress, type StepResult } from './api.ts'
 export { SafeMarkdown } from './safe-markdown.tsx'
 export {
   canRetryStep,

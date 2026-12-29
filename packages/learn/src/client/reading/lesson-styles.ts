@@ -210,13 +210,78 @@ export const lessonStyles = `
   color: var(--dsw-alias-label-secondary);
   font-size: 14px;
 }
-.dsh-learn-step-next { margin-block-start: 32px; }
+.dsh-learn-step-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 16px;
+  margin-block-start: 32px;
+}
+.dsh-learn-step-actions:has(.dsh-learn-mark-studied) .dsh-learn-step-next {
+  inline-size: min(196px, 100%);
+}
+.dsh-learn-step-actions:has(.dsh-learn-mark-studied) .dsh-learn-step-next button {
+  inline-size: 100%;
+  min-block-size: 42px;
+}
+.dsh-learn-step-actions .dsh-learn-mark-studied {
+  inline-size: min(232px, 100%);
+  min-block-size: 42px;
+}
+@container (inline-size < 476px) {
+  .dsh-learn-step-actions .dsh-learn-mark-studied { inline-size: 100%; }
+  .dsh-learn-step-actions:has(.dsh-learn-mark-studied) { row-gap: 32px; }
+}
+.dsh-learn-step-actions .dsh-learn-mark-studied:disabled {
+  opacity: 1;
+  background: color-mix(in srgb, var(--dsh-learn-selection) 28%, var(--dsh-learn-material));
+  color: var(--dsw-alias-label-primary);
+}
 .dsh-learn-step-skip { margin-block-start: 8px; }
-.dsh-learn-step-next button {
+.dsh-learn-step-next button, .dsh-learn-step-actions .dsh-learn-mark-studied[data-saving] {
   --dsw-alias-button-primary-fill: var(--dsw-alias-label-primary);
   --dsw-alias-button-primary-hover: color-mix(in srgb, var(--dsw-alias-label-primary) 88%, var(--dsw-alias-bg-base));
   --dsw-alias-label-primary-foreground: var(--dsw-alias-bg-base);
 }
+.dsh-learn-step-actions .dsh-learn-studied-spinner { --dsw-alias-label-tertiary: currentColor; }
+.dsh-learn-studied-saved { margin: 0; color: var(--dsw-alias-label-secondary); font-size: 14px; }
+.dsh-learn-studied-saved:not(:empty) { margin-block-start: 16px; }
+.dsh-learn-studied-failure { margin-block-start: 16px; }
+.dsh-learn-studied-failure h3, .dsh-learn-study-status h2 {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.55;
+}
+.dsh-learn-studied-failure h3 svg, .dsh-learn-study-status h2 svg {
+  flex: none;
+  margin-block-start: 3px;
+  color: var(--dsw-alias-state-error-primary);
+}
+.dsh-learn-studied-failure p, .dsh-learn-study-status p {
+  margin: 16px 0;
+  font-size: 16px;
+  line-height: 1.6;
+}
+.dsh-learn-studied-failure button { inline-size: min(188px, 100%); min-block-size: 42px; }
+.dsh-learn-study-status[role="dialog"] {
+  flex: none;
+  inline-size: fit-content;
+  max-inline-size: calc(100vi - 32px);
+  max-block-size: 100%;
+  padding: 0;
+  overflow: auto;
+}
+.dsh-learn-study-status-content {
+  box-sizing: border-box;
+  inline-size: min(440px, calc(100vi - 32px));
+  max-inline-size: calc(100vi - 32px);
+  padding: 16px;
+}
+.dsh-learn-study-status button { inline-size: min(220px, 100%); min-block-size: 44px; }
 .dsh-learn-outline-pane { flex: 1; background: var(--dsh-learn-rail); }
 /* Continue the strip into the ready outline and the verified beside failure, not the narrow error. */
 .dsh-learn-reading[data-beside] .dsh-learn-outline-pane,

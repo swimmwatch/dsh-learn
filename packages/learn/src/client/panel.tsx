@@ -243,6 +243,7 @@ export function createPanel(
       programNotice,
       outline,
       step,
+      study,
       stepRetrying,
       primaryCopy,
       primaryMaterialCopy,
@@ -375,6 +376,26 @@ export function createPanel(
               <StepMaterial
                 t={t}
                 step={step}
+                study={
+                  study === undefined
+                    ? undefined
+                    : {
+                        state: study,
+                        primary: primaryMaterialCopy,
+                        mark: () => {
+                          void library.markStep(step)
+                        },
+                        dismissFailure: () => {
+                          library.dismissStudyFailure()
+                        },
+                        dismissStatus: () => {
+                          library.dismissStudyStatus()
+                        },
+                        recheck: () => {
+                          library.recheckStudy()
+                        },
+                      }
+                }
                 getSource={visible ? getSource : undefined}
                 sourceRecovery={{
                   returnToLibrary: returnToLearning,

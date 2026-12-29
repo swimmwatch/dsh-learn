@@ -11,9 +11,11 @@ import type {
   GetSourceRequest,
   GetStepRequest,
   ListCoursesRequest,
+  MarkStudiedRequest,
   ProgramView,
   SourceView,
   StepView,
+  StudiedResult,
   WatchChangesRequest,
 } from 'dsh-learn/types'
 import type { ReactNode } from 'react'
@@ -68,6 +70,13 @@ export interface StepRemote {
   getStep: (request: GetStepRequest, signal: AbortSignal) => Promise<StepReply>
 }
 
+export interface StudyRemote {
+  markStudied: (
+    request: MarkStudiedRequest,
+    signal: AbortSignal,
+  ) => Promise<ReadReply<StudiedResult>>
+}
+
 export interface SourceRemote {
   getSource: (request: GetSourceRequest, signal: AbortSignal) => Promise<ReadReply<SourceView>>
 }
@@ -106,7 +115,9 @@ interface RemoteService {
 
 interface ScopedPanelContext extends PanelContext {
   remote: RemoteService
-  get(key: 'remote.dsh-learn'): LibraryRemote & Partial<ProgramRemote & StepRemote & SourceRemote>
+  get(
+    key: 'remote.dsh-learn',
+  ): LibraryRemote & Partial<ProgramRemote & StepRemote & SourceRemote & StudyRemote>
 }
 
 export interface ClientContext extends PanelContext {
