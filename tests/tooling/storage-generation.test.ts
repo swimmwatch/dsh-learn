@@ -8,6 +8,7 @@ import { isDeepStrictEqual } from 'node:util'
 
 import { expect, test, vi } from 'vitest'
 
+import { parseProcessingEnvironmentRecord } from '../../packages/learn/src/host/materials/storage/processing-environment-record.ts'
 import { cleanupReasons } from '../../packages/learn/src/host/storage/generation-fence.ts'
 import {
   generationHistory,
@@ -217,7 +218,13 @@ test('requires a new generation for a change to the live storage inventory', () 
 })
 
 test('requires a new generation when a strict persisted record shape changes', async () => {
-  expect(runtimeInputProblem(await readFeatureStorageModules())).toBeUndefined()
+  const modules = await readFeatureStorageModules()
+  expect(
+    modules.some(
+      (module) => module.parseProcessingEnvironmentRecord === parseProcessingEnvironmentRecord,
+    ),
+  ).toBe(true)
+  expect(runtimeInputProblem(modules)).toBeUndefined()
 })
 
 test('keeps published generation entries append-only', () => {

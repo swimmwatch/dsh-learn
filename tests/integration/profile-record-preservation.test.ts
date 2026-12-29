@@ -245,12 +245,34 @@ test('reads back the exact acknowledged update and previous slot after clearing 
       TypeError,
     )
   }
+  await expect(
+    reopened.write({ ...serving, ownedPlacement: { ...servingPlacement, assets: {} } }, explicit),
+  ).rejects.toThrow(TypeError)
   await expect(reopened.write(serving, explicit)).resolves.toStrictEqual({ kind: 'confirmed' })
   expect(reopened.read()).toStrictEqual({ kind: 'readable', data: serving })
   await expect(repository.write(updating, explicit)).resolves.toStrictEqual({ kind: 'confirmed' })
   await expect(repository.write({ ...switched, installAuthorization }, explicit)).rejects.toThrow(
     TypeError,
   )
+  for (const invalid of [
+    { ...switched, state: 'unavailable' },
+    { ...switched, ownedPlacement: { ...ownedPlacement, installation: 'container' } },
+    {
+      ...switched,
+      ownedPlacement: { ...ownedPlacement, versions: { ...pending.versions, weights: 'other' } },
+    },
+    {
+      ...switched,
+      switchedUpdate: undefined,
+      installAuthorization: {
+        ...installAuthorization,
+        slot: 'staged-2',
+        versions: pending.versions,
+      },
+    },
+  ]) {
+    await expect(repository.write(invalid, explicit)).rejects.toThrow(TypeError)
+  }
   for (const unchecked of ['search-model', 'vector-store']) {
     const parts = switched.parts.map((part) =>
       part.part === unchecked ? { ...part, state: 'missing' } : part,
@@ -292,6 +314,9 @@ test('reads back the exact acknowledged update and previous slot after clearing 
   await expect(repository.write(switched, explicit)).resolves.toStrictEqual({ kind: 'confirmed' })
   expect(repository.read()).toStrictEqual({ kind: 'readable', data: switched })
   expect(rows.get('profile')).toStrictEqual({ v: 1, owner: '', data: switched })
+  await expect(
+    reopened.write({ ...switched, ownedPlacement: { ...ownedPlacement, assets: {} } }, explicit),
+  ).rejects.toThrow(TypeError)
   const damagedSwitch = {
     ...switched,
     parts: switched.parts.map((part) =>
