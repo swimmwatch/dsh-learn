@@ -29,7 +29,7 @@ The code after milestone 3 is simpler than before it, every item of the checklis
 ## Scope
 
 - **New here:** operations that run for minutes, survive a restart and are written by an agent.
-- **Look first at** the states and stops of an operation, which preparation, processing and the knowledge base share (items 6, 8); the checks of prepared content, one for all exercise types (item 6); the instructions for the agent, which repeat rules of the code (item 7); the views of a step, one frame for all kinds (item 33).
+- **Look first at** the existing product operation states and stops shared by preparation, processing and the knowledge base (items 6, 8). Do not extend these to a lifecycle for external tools. Check prepared content across exercise types (item 6), agent instructions that repeat code rules (item 7) and the shared step frame (item 33).
 - Everything else as the [steps](../../../docs/agents/refactoring.md#steps) say: survey, choice of findings and division here, corrections in parallel Tasks, then second pass and product check here.
 
 ## Business logic

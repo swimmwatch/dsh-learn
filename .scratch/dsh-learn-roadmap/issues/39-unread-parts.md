@@ -66,10 +66,10 @@ Proposals in this section, not confirmed by the owner: PLAN-32, MAT-60, MAT-62, 
 | --- | --- |
 | `no-recognition` | Without the part `documents`: install or restore it and process. After processing: a better copy of these pages, as a new material |
 | `image-not-analysed` in a document or on a frame that MinerU read | The learner describes the scheme in own words or gives another source. No model is called without an explicit choice (MAT-43) |
-| `image-not-analysed` on frames that MinerU never read | Install the part `documents`, then a new start: the stored frames are read, the speech stays |
+| `image-not-analysed` on frames that MinerU never read | The agent checks MinerU and prepares it if needed under [Task 49](49-local-documents.md), then reads only the stored frames. The speech stays |
 | `speech-not-analysed` | There was a voice, but no text or only a doubtful one: a transcript as a material, or a better recording |
 | `blank-or-damaged` | The learner looks at the page in his own file: nothing to do if it is empty, else a better copy of these pages (MAT-172) |
-| `processor-failed` | A new start on these places; if it fails again, restore the environment |
+| `processor-failed` | Retry those places on request. If the tool still fails, the agent checks the failed prerequisite or command and reports what remains unread |
 | `processing-stopped` | A new start on the rest |
 | `file-damaged`, `format-unsupported`, `no-access` | As in Task 48: a working file, another format, another source |
 
@@ -115,7 +115,7 @@ This Task owns no operation: it uses those of Tasks 38, 47, 48 and 49 together a
 - `learn_material_decide:gaps` (Task 48): exactly one of `gaps`, 1–200 places from `MaterialView.gaps`, and `materialIds`, 1–100 materials with undecided gaps. `applied` with the choice, `no-answer` without one, `consequences-changed` when the list changed. After `dsh-learn/invalid-input` (`unknown-value`, `not-allowed-together`, `required`) the agent reads the list again. After `dsh-learn/precondition-failed` with `material-in-plan` the way is a change of the plan.
 - `learn_material_read:text` (Task 48) and `learn_material_read:search` (Task 47): `checkOriginal` and `gaps` of what they return.
 - `learn_stop:processing-rest` (Task 38): the way out for a stopped operation. [Task 55](55-cloud-processing.md) adds `learn_material_write:check-unknown` and `learn_work_start:unknown-parts` for an unknown outcome, which only a cloud service can leave. After an end without the rest the agent asks about the new gaps.
-- `learn_preview:processing` and `learn_work_start:processing` (Task 49): `materialIds` takes unread parts and failed places. Inner gaps with `no-recognition` or `image-not-analysed` do not enter, because the same engine gives the same; the answer is then `nothing-to-process`. `places` reads exactly the named pages or seconds again, on a direct request. Each new start is shown first and begins after the learner's answer in the chat (MAT-108, MAT-171), as the skill says.
+- `learn_preview:processing` and `learn_work_start:processing` (Task 49): `materialIds` takes unread parts and failed places. Inner gaps with `no-recognition` or `image-not-analysed` do not enter, because running the same engine again would not help; the answer is then `nothing-to-process`. On a direct request, `places` selects the exact pages or seconds to read again. After the preview and the learner's answer, the Session agent follows the skill's commands (MAT-108, MAT-171).
 - `learn_course_read:operations` (Task 47): the places that still wait.
 - `learn_plan_propose:first` (Task 16): saves a proposal whose material has an undecided gap, but names `gaps-undecided` in `failedChecks`, and it cannot be approved. A chapter with some unread pages is accepted as a source if at least one place in it was read; the unread ones stand among the gaps.
 

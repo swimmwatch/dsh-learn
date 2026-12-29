@@ -27,6 +27,7 @@ Every code rule of [AGENTS.md](../../AGENTS.md) as an item to check, with what a
 | 8 | + [Shared mechanisms](../ARCHITECTURE.md#shared-mechanisms) are used by all, and new ones are in that table | A write past the course queue; an own lock, retry, temporary file, error mapping or change event |
 | 9 | + A small helper exists once | The same guard, decoder, promisified call or fixed result in two files |
 | 10 | Existing code, the standard library, the DSH SDK and installed dependencies come before own code. Ours does only what they do not | Own lifecycle, dispatch, settings, transport or parsing that the SDK or a library offers |
+| 43 | [Course material tools](task-description-template.md#course-material-tools) are prepared and called by the Session agent; review product records separately | Plugin installers, supervisors, runtime schemas or wrappers just to run material tools |
 | 11 | An abstraction exists for demonstrated variation, lifecycle or responsibility | An interface, factory, option, generic or base class without a demonstrated need; inheritance for later |
 | 12 | A dependency is used, maintained, licensed and worth its size; versions come from manifest and lockfile, contracts from public packages | Two libraries for one purpose; an import from an installed Harness or an internal path; a second lockfile |
 | 13 | Nothing is dead | Branches, options, fields, fixtures and texts of behaviour that was removed or never used |
