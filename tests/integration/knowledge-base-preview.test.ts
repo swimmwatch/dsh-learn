@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 
 import {
   KnowledgeBasePreviews,
@@ -228,11 +228,172 @@ test('previews only admitted read material on the native route without asserting
   })
 })
 
+// Failure changes the mounted preview's consumption of independently verified local facts.
+test('consumes an exact scoped two-tool observation through native preview', async () => {
+  await mounted(async (ctx, agent, sibling, home, store) => {
+    const workspace = home
+    let cwd: string | undefined = workspace
+    let routed: string | undefined
+    let workspaceUnavailable = false
+    const directory = {
+      get() {
+        if (workspaceUnavailable) throw new Error('No current directory')
+        return cwd
+      },
+      host: () => routed,
+    }
+    await call(ctx, agent, 'learn_course_read', { view: 'course', courseId })
+    const added = valueOf(
+      await call(ctx, agent, 'learn_material_write', {
+        kind: 'add',
+        courseId,
+        source: { kind: 'chat-text', text: 'Readable sample.' },
+        title: 'Source',
+        addedBy: 'agent',
+        purpose: 'basis',
+      }),
+    ).answer
+    assert(added && typeof added === 'object' && 'materialId' in added)
+    const basis = {
+      courseId,
+      model: {
+        processorId: 'qwen-embedding',
+        location: 'local',
+        modelName: 'Qwen3-Embedding-4B-Q4_K_M/1',
+      },
+      sources: [
+        {
+          version: { materialId: added.materialId, materialVersion: 1 },
+          resultNumber: 1,
+          fragmentCount: 1,
+        },
+      ],
+    }
+    const evidence = {
+      session: agent.session,
+      workspace,
+      basis,
+      modelVerified: true,
+      storeVerified: true,
+      measurement: { fragments: 2, seconds: 5 },
+    }
+    let response: object | undefined = evidence
+    let whileReading: (() => void | Promise<void>) | undefined
+    const observed: unknown[] = []
+    ctx.provide('dshLearnLocalSearchObservation', {
+      async read(scope: { opening: AbortSignal }) {
+        observed.push(scope)
+        await whileReading?.()
+        return response && { observedAt: performance.now(), opening: scope.opening, ...response }
+      },
+    })
+    const native = async (caller = agent) =>
+      valueOf(await call(ctx, caller, 'learn_preview', request)).answer
+    const rows = [...store.table('processing_results').entries()]
+    const notReady = { failedChecks: [{ code: 'processor-not-ready' }], expectedSeconds: null }
+    expect(await native()).toMatchObject(notReady)
+    expect(observed).toEqual([])
+    ctx.provide('workingDirectory', directory)
+    expect(
+      await call(ctx, agent, 'learn_preview', { ...request, courseId: version.materialId }),
+    ).toMatchObject({
+      error: { info: { code: 'dsh-learn/course-not-found' } },
+    })
+    expect(observed).toEqual([])
+    expect(await native()).toMatchObject({
+      failedChecks: [],
+      expectedSeconds: 2.5,
+      confirmationRequired: false,
+    })
+    const [scope] = observed
+    assert(scope && typeof scope === 'object' && 'opening' in scope && 'session' in scope)
+    expect(scope).toMatchObject({ workspace, basis })
+    expect(scope.session).toBe(agent.session)
+    expect(scope.opening).toBeInstanceOf(AbortSignal)
+    expect([...store.table('processing_results').entries()]).toEqual(rows)
+    expect([...store.table('confirmations').entries()]).toEqual([])
+
+    await call(ctx, sibling, 'learn_course_read', { view: 'course', courseId })
+    expect(await native(sibling)).toMatchObject(notReady)
+    const attempts = observed.length
+    routed = 'different-host'
+    expect(await native()).toMatchObject(notReady)
+    routed = undefined
+    cwd = undefined
+    expect(await native()).toMatchObject(notReady)
+    cwd = workspace
+    expect(observed).toHaveLength(attempts)
+
+    using clock = vi.spyOn(performance, 'now')
+    clock.mockReturnValue(400_000)
+    for (const invalid of [
+      undefined,
+      { ...evidence, storeVerified: false },
+      { ...evidence, modelVerified: 'true' },
+      { ...evidence, workspace: '/different' },
+      { ...evidence, opening: new AbortController().signal },
+      { ...evidence, observedAt: -1 },
+      { ...evidence, observedAt: Infinity },
+      { ...evidence, observedAt: 400_001 },
+      { ...evidence, observedAt: 99_999 },
+      { ...evidence, basis: { ...basis, courseId: version.materialId } },
+      { ...evidence, basis: { ...basis, model: { ...basis.model, modelName: 'Other model/1' } } },
+      { ...evidence, basis: { ...basis, sources: [{ ...basis.sources[0], version }] } },
+      { ...evidence, basis: { ...basis, sources: [{ ...basis.sources[0], resultNumber: 2 }] } },
+    ]) {
+      response = invalid
+      expect(await native()).toMatchObject(notReady)
+    }
+    response = { ...evidence, measurement: { fragments: 1, seconds: Infinity } }
+    expect(await native()).toMatchObject({ failedChecks: [], expectedSeconds: null })
+    response = evidence
+    whileReading = () => {
+      throw new Error('Local observation unavailable')
+    }
+    expect(await native()).toMatchObject(notReady)
+    whileReading = () => {
+      cwd = '/other-workspace'
+    }
+    expect(await native()).toMatchObject(notReady)
+    cwd = workspace
+    whileReading = () => {
+      workspaceUnavailable = true
+    }
+    expect(await native()).toMatchObject(notReady)
+    workspaceUnavailable = false
+    const admitted = agent.session
+    try {
+      whileReading = () => {
+        Object.assign(agent, { session: sibling.session })
+      }
+      expect(await call(ctx, agent, 'learn_preview', request)).toMatchObject({
+        error: { info: { code: 'dsh-learn/confirmation-unavailable' } },
+      })
+    } finally {
+      Object.assign(agent, { session: admitted })
+    }
+    whileReading = async () => {
+      expect(
+        await call(ctx, agent, 'learn_material_write', {
+          kind: 'update',
+          courseId,
+          materialId: added.materialId,
+          excluded: true,
+        }),
+      ).toMatchObject({ isError: false })
+    }
+    expect(await call(ctx, agent, 'learn_preview', request)).toMatchObject({
+      error: { info: { code: 'dsh-learn/storage-unavailable' } },
+    })
+  })
+})
+
 // Failure changes response release in the preview adapter, not the snapshot repository.
 test('withholds stale or oversized scope rather than issuing a partial preview', async () => {
   const preview = readKnowledgeBasePreview
   const previews = new KnowledgeBasePreviews()
-  const authority = () => ({ session: {}, chatModelProvider: null })
+  const scope = { session: {}, chatModelProvider: null }
+  const authority = () => scope
   const signal = new AbortController().signal
   const value = { sources: [], gaps: [] }
   await expect(
@@ -249,7 +410,7 @@ test('withholds stale or oversized scope rather than issuing a partial preview',
       authority,
     ),
   ).rejects.toMatchObject({ code: 'dsh-learn/storage-unavailable' })
-  const scope = {
+  const oversized = {
     sources: Array.from({ length: 1_000 }, () => ({
       version,
       resultNumber: 3,
@@ -261,7 +422,7 @@ test('withholds stale or oversized scope rather than issuing a partial preview',
   }
   await expect(
     preview(
-      () => Promise.resolve({ kind: 'readable', value: scope, checkCurrent: () => undefined }),
+      () => Promise.resolve({ kind: 'readable', value: oversized, checkCurrent: () => undefined }),
       request,
       signal,
       previews,

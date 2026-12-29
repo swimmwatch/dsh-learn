@@ -77,6 +77,8 @@ import {
   bindMaterialUpdate,
   bindSourceSnapshot,
   createSourceService,
+  LOCAL_SEARCH_OBSERVATION,
+  type LocalSearchObservationSource,
   type MaterialOperations,
   readConfirmedMaterialGapDecisions,
 } from './materials/index.ts'
@@ -363,6 +365,8 @@ function composeCourseAgent(
           requireTranscriptSettled,
           status.readPending,
         ),
+        localSearchObservation: () =>
+          ctx.get(LOCAL_SEARCH_OBSERVATION) as LocalSearchObservationSource | undefined,
         requireTranscriptSettled,
         gaps: (callId) =>
           bindMaterialGapPublication(store, writer, queue, {

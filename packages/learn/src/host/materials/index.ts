@@ -15,6 +15,7 @@ import { type MaterialUpdate, updateMaterial } from './service/update-material.t
 import type { MaterialChatTextPorts } from './storage/material-chat-snapshot.ts'
 import {
   type KnowledgeBasePreviewRequest,
+  type LocalSearchObservationSource,
   readKnowledgeBasePreview,
 } from './tools/knowledge-base-requests.ts'
 import { bindMaterialContinuation } from './tools/material-continuation.ts'
@@ -43,6 +44,8 @@ export {
   type KnowledgeBasePreviewRequest,
   knowledgeBaseRequests,
   LEARN_PREVIEW,
+  LOCAL_SEARCH_OBSERVATION,
+  type LocalSearchObservationSource,
 } from './tools/knowledge-base-requests.ts'
 export {
   MATERIAL_DECIDE,
@@ -52,16 +55,28 @@ export {
 } from './tools/material-tool-requests.ts'
 
 type Agent = MaterialCaller['agent']
+type Session = Agent['session']
+type WorkingDirectory = { get(session: Session): string; host(session: Session): unknown }
 interface MaterialPorts {
   publication: MaterialPublication
   update: MaterialUpdate
   list: MaterialListReader
   text: MaterialChatTextPorts
   search: ReadEligibleMaterials
+  localSearchObservation?: () => LocalSearchObservationSource | undefined
   gaps(callId: string): GapDecisionPorts
   requireTranscriptSettled: (courseId: string) => void
   isLive(agent: Agent): boolean
   lifetime: AbortSignal
+}
+
+function localWorkspace(agent: Agent): string | undefined {
+  // The native registry already rejects remote dispatch for this non-host-bound tool.
+  // A local preview must also refuse observations for a remote session workspace.
+  const { ctx, session } = agent
+  const directory = ctx.get('workingDirectory') as WorkingDirectory | undefined
+  if (!directory || directory.host(session) !== undefined) return
+  return directory.get(session)
 }
 
 function confirmation(outcome: Awaited<ReturnType<typeof decideMaterialGaps>>) {
@@ -91,6 +106,7 @@ function confirmation(outcome: Awaited<ReturnType<typeof decideMaterialGaps>>) {
  */
 export function bindMaterialOperations(ports: MaterialPorts) {
   const previews = new KnowledgeBasePreviews()
+  const { localSearchObservation = () => undefined } = ports
   function live(caller: MaterialCaller) {
     if (!ports.isLive(caller.agent))
       throw new CourseToolError({ kind: 'confirmation-unavailable', reason: 'no-live-agent' })
@@ -141,13 +157,25 @@ export function bindMaterialOperations(ports: MaterialPorts) {
       return readMaterialSearch(ports.search, request, live(caller).signal, () => live(caller))
     },
     preview(request: KnowledgeBasePreviewRequest, caller: MaterialCaller) {
-      return readKnowledgeBasePreview(ports.search, request, live(caller).signal, previews, () => {
+      const requireLive = () => {
         const { agent } = live(caller)
         return {
           session: agent.session,
           chatModelProvider: agent.model.current()?.provider ?? null,
         }
-      })
+      }
+      return readKnowledgeBasePreview(
+        ports.search,
+        request,
+        live(caller).signal,
+        previews,
+        requireLive,
+        {
+          source: localSearchObservation(),
+          workspace: () => localWorkspace(caller.agent),
+          opening: ports.lifetime,
+        },
+      )
     },
     more(cursor: string, caller: MaterialCaller, answers: CourseToolAnswers) {
       const more = bindMaterialContinuation(answers, (address) => {

@@ -13,7 +13,7 @@ const PREVIEW_LIFETIME_MS = 60 * 60 * 1_000
 const MAX_SAMPLE_FRAGMENTS = 64
 const MAX_SAMPLE_SECONDS = 30
 type Source = EligibleMaterialSnapshot['sources'][number]
-type Basis = {
+export type KnowledgeBaseBasis = {
   courseId: string
   model: { processorId: string; location: 'local'; modelName: string } | null
   sources: readonly Pick<Source, 'version' | 'resultNumber' | 'fragmentCount'>[]
@@ -21,7 +21,7 @@ type Basis = {
 type FailedCode = 'nothing-to-process' | 'processor-not-ready' | 'processor-not-selected'
 type Saved = {
   id: string
-  basis: Basis
+  basis: KnowledgeBaseBasis
   failedChecks: readonly FailedCode[]
   expiresAt: number
 }
@@ -64,7 +64,7 @@ export class KnowledgeBasePreviews {
    * @param basis The newly verified, settled material and model basis.
    * @returns Retained conditions for the same display; this does not admit any work.
    */
-  read(conversation: object, id: string, basis: Basis) {
+  read(conversation: object, id: string, basis: KnowledgeBaseBasis) {
     const saved = this.#latest.get(conversation)
     if (saved?.id !== id) return
     if (saved.basis.courseId !== basis.courseId) return
@@ -89,7 +89,7 @@ function estimateSeconds(count: number, measurement: LocalFacts['measurement']) 
 
 function learnerSummary(
   scope: string,
-  model: Basis['model'],
+  model: KnowledgeBaseBasis['model'],
   ready: boolean,
   seconds: number | null,
 ) {
@@ -99,6 +99,28 @@ function learnerSummary(
     seconds === null ? 'Оценка времени недоступна.' : `Оценка времени: ${String(seconds)} с.`,
   )
   return lines.join(' ')
+}
+
+/**
+ * @param courseId The addressed course admitted by the material snapshot.
+ * @param snapshot The verified eligible read-material snapshot, not historical text.
+ * @param selected Whether local semantic search is selected.
+ * @returns Compact pins for observation matching and retention, excluding material contents.
+ */
+export function knowledgeBaseBasis(
+  courseId: string,
+  snapshot: EligibleMaterialSnapshot,
+  selected = true,
+) {
+  return {
+    courseId,
+    model: selected ? LOCAL_SEARCH : null,
+    sources: snapshot.sources.map(({ version, resultNumber, fragmentCount }) => ({
+      version,
+      resultNumber,
+      fragmentCount,
+    })),
+  }
 }
 
 /**
@@ -133,16 +155,8 @@ export function projectKnowledgeBasePreview(
   if (!selected)
     failedChecks.push(failed('processor-not-selected', 'Semantic search is turned off.'))
   const expectedSeconds = failedChecks.length ? null : estimateSeconds(count, measurement)
-  const model = selected ? LOCAL_SEARCH : null
-  const basis: Basis = {
-    courseId,
-    model,
-    sources: sources.map(({ version, resultNumber, fragmentCount }) => ({
-      version,
-      resultNumber,
-      fragmentCount,
-    })),
-  }
+  const basis = knowledgeBaseBasis(courseId, snapshot, selected)
+  const { model } = basis
   const answer = {
     previewId: randomUUID(),
     courseId,
