@@ -7,6 +7,7 @@ import {
   realpath,
   rename,
   rm,
+  rmdir,
   unlink,
   writeFile,
 } from 'node:fs/promises'
@@ -17,6 +18,12 @@ import { expect, test, vi } from 'vitest'
 
 import * as host from '../../packages/learn/src/host/index.ts'
 import type { bindProcessingEnvironment } from '../../packages/learn/src/host/materials/service/processing-environment.ts'
+import type { UpdateStagingPorts } from '../../packages/learn/src/host/materials/service/processing-update-staging.ts'
+import {
+  bindProcessingEnvironmentRecord,
+  parseProcessingEnvironmentRecord,
+} from '../../packages/learn/src/host/materials/storage/processing-environment-record.ts'
+import { createGenerationFence } from '../../packages/learn/src/host/storage/generation-fence.ts'
 import { storeGeneration } from '../../packages/learn/src/host/storage/generation-history.ts'
 import { nativeDomain } from '../../packages/learn/src/host/storage/native-domain.ts'
 import { STORE_OPEN } from '../../packages/learn/src/host/storage/profile-store-lock.ts'
@@ -110,12 +117,14 @@ type PutEffect = (put: () => Promise<void>, ready: () => unknown) => Promise<voi
  * @param fixture.db The native database path.
  * @param putEffect Optional controlled interruption of one deciding native write.
  * @param onReady Inspect the internal ready processing contract without registering a tool.
+ * @param updateStaging The existing retirement capabilities supplied by a controlled owner.
  * @returns The raw deciding row observed from the actual native reopen.
  */
 async function reopen(
   { home, dir, db }: Fixture,
   putEffect?: PutEffect,
   onReady?: (processing: ReturnType<typeof bindProcessingEnvironment>) => Promise<void>,
+  updateStaging?: UpdateStagingPorts,
 ) {
   let processing: unknown
   await withNativeStore(db, async (facility, ctx) => {
@@ -133,7 +142,7 @@ async function reopen(
         return store
       })
     }
-    const mount = ctx.plugin(host)
+    const mount = updateStaging ? ctx.plugin(host, { updateStaging }) : ctx.plugin(host)
     try {
       await mount
       const readiness = ctx.get(STORE_READINESS) as StoreReadiness
@@ -381,6 +390,162 @@ test('native reopen keeps the old update pair visible without claiming staging r
     expect(await readFile(join(staged, 'points'), 'utf8')).toBe('unverified staging data')
   })
 })
+
+test.each(['pending', 'switched', 'foreign old placement'])(
+  'native reopen retires only the proved obsolete update placement (%s)',
+  async (mode) => {
+    await temporaryProfile(async (fixture) => {
+      const root = join(fixture.root, 'processing-environment')
+      for (const [slot, value] of [
+        ['old', 'serving'],
+        ['next', 'staging'],
+      ] as const) {
+        await mkdir(join(root, slot), { recursive: true })
+        await writeFile(join(root, slot, 'points'), value)
+      }
+      const { identity } = await inventory(root, ['old'], 'parent')
+      const serving = {
+        ...installing,
+        state: 'ready',
+        parts: parts.map((part) =>
+          part.part === 'vector-store' ? { ...part, state: 'ready' } : part,
+        ),
+        ownedPlacement: { slot: 'old', installation: 'native', versions, assets: checkedAssets },
+        pendingChange: null,
+      }
+      const pending = {
+        kind: 'update',
+        operationId,
+        confirmationId,
+        basisChecksum,
+        installation: 'native',
+        versions: { vectorStore: '2.0.0', searchModel: 'b4567', weights: 'new-weights' },
+        assets: {},
+        previous: { slot: 'old', dataIdentity: identity, state: 'ready', versions },
+        nextSlot: 'next',
+      }
+      const answer = { ...receipt, subject: { ...receipt.subject, change: { kind: 'update' } } }
+      const updating = { ...serving, state: 'updating', pendingChange: pending }
+      await seed(fixture, updating, answer)
+      const switched = mode === 'switched'
+      const currentSlot = switched ? 'next' : 'old'
+      const retiredSlot = switched ? 'old' : 'next'
+      const successor = {
+        ...serving,
+        parts: serving.parts.map((part) => {
+          if (part.part === 'vector-store') return { ...part, version: '2.0.0' }
+          if (part.part === 'search-model') return { ...part, version: 'b4567' }
+          return part
+        }),
+        ownedPlacement: { ...serving.ownedPlacement, slot: 'next', versions: pending.versions },
+      }
+      if (switched) {
+        await acknowledgeSwitch(fixture, {
+          ...successor,
+          switchedUpdate: {
+            operationId,
+            confirmationId,
+            basisChecksum,
+            previous: { slot: 'old', dataIdentity: identity },
+            nextSlot: 'next',
+          },
+        })
+      }
+      if (mode === 'foreign old placement') {
+        await rename(join(root, 'old'), join(root, 'foreign-sibling'))
+        await mkdir(join(root, 'old'))
+        await writeFile(join(root, 'old', 'points'), 'foreign replacement')
+      }
+      const old = await updatePlacement(root, 'old')
+      const next = await updatePlacement(root, 'next')
+      const events: string[] = []
+      const staging = {
+        createStage: unexpectedUpdateEffect,
+        stageArtifact: unexpectedUpdateEffect,
+        checkModel: unexpectedUpdateEffect,
+        vectorStore: unexpectedUpdateEffect,
+        source: unexpectedUpdateEffect,
+        destination: unexpectedUpdateEffect,
+        locate(slot) {
+          if (slot === 'old') return Promise.resolve({ kind: 'owned', placement: old })
+          if (slot === 'next') return Promise.resolve({ kind: 'owned', placement: next })
+          return Promise.resolve({ kind: 'unproved' })
+        },
+        stop(placement) {
+          events.push(`stopped:${placement.slot}`)
+          return Promise.resolve(true)
+        },
+        async remove(placement, current) {
+          assert.equal(current.slot, currentSlot)
+          assert.equal(placement.slot, retiredSlot)
+          await unlink(join(root, retiredSlot, 'points'))
+          await rmdir(join(root, retiredSlot))
+          events.push(`removed:${retiredSlot}`)
+          return true
+        },
+      } satisfies UpdateStagingPorts
+      const settled = await reopen(
+        fixture,
+        async (put, ready) => {
+          expect(ready()).toBeUndefined()
+          events.push('native-ack')
+          await put()
+        },
+        undefined,
+        staging,
+      )
+      if (mode === 'foreign old placement') {
+        expect(settled).toEqual(row(updating))
+        expect(events).toEqual([])
+        expect(await readFile(join(root, 'old', 'points'), 'utf8')).toBe('foreign replacement')
+        expect(await readFile(join(root, 'next', 'points'), 'utf8')).toBe('staging')
+        return
+      }
+      const expected = row(switched ? successor : serving)
+      const expectedEffects = [`stopped:${retiredSlot}`, `removed:${retiredSlot}`, 'native-ack']
+      expect(settled).toEqual(expected)
+      expect(events).toEqual(expectedEffects)
+      expect(await readFile(join(root, currentSlot, 'points'), 'utf8')).toBe(
+        switched ? 'staging' : 'serving',
+      )
+      expect(await reopen(fixture, undefined, undefined, staging)).toEqual(expected)
+      expect(events).toEqual(expectedEffects)
+    })
+  },
+)
+
+async function acknowledgeSwitch({ db }: Fixture, value: unknown) {
+  await withNativeStore(db, async (facility) => {
+    const store = await facility.open(nativeDomain)
+    try {
+      const repository = bindProcessingEnvironmentRecord(
+        store,
+        createGenerationFence({ kind: 'current' }),
+        () => {},
+      )
+      const record = parseProcessingEnvironmentRecord('profile', value)
+      assert.ok(record)
+      await expect(
+        repository.write(record, { signal: new AbortController().signal }),
+      ).resolves.toEqual({ kind: 'confirmed' })
+    } finally {
+      await store.close()
+    }
+  })
+}
+
+const unexpectedUpdateEffect = () => {
+  throw new Error('Reopen cannot start or stage an update')
+}
+
+async function updatePlacement(root: string, slot: string) {
+  const { identity } = await inventory(root, [slot], 'parent')
+  return {
+    slot,
+    dataIdentity: `${identity.device}:${identity.inode}:${identity.birthtimeNs}`,
+    verify() {},
+  }
+}
 
 async function inventory(root: string, segments: string[], kind: 'file' | 'parent') {
   const { dev, ino, birthtimeNs } = await lstat(join(root, ...segments), { bigint: true })

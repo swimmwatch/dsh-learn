@@ -4,9 +4,12 @@ import { PROCESSING_CHANGE } from '../../../shared/processing-change.ts'
 import type { CourseWriteQueue } from '../../storage/course-write-queue.ts'
 import { StoreError } from '../../storage/store-error.ts'
 import type { ProcessingConfirmation } from '../model/processing-change.ts'
-import type { bindProcessingFileRetirement } from '../service/processing-environment.ts'
 import type {
-  bindProcessingEnvironmentRecord,
+  bindProcessingFileRetirement,
+  bindProcessingUpdateRetirement,
+} from '../service/processing-environment.ts'
+import {
+  type bindProcessingEnvironmentRecord,
   parseProcessingEnvironmentRecord,
 } from './processing-environment-record.ts'
 
@@ -15,6 +18,8 @@ type ProcessingDecidingChange = NonNullable<ProcessingRecord['pendingChange']>
 type Install = Extract<ProcessingDecidingChange, { kind: 'install' }>
 type Restore = Extract<ProcessingDecidingChange, { kind: 'restore' }>
 type Removal = Extract<ProcessingDecidingChange, { kind: 'remove' }>
+type Update = Extract<ProcessingDecidingChange, { kind: 'update' }>
+type SwitchReceipt = NonNullable<ProcessingRecord['switchedUpdate']>
 
 function stopInstall(record: ProcessingRecord, change: Install): ProcessingRecord {
   const { basisChecksum, confirmationId, operationId, installation, slot, versions } = change
@@ -133,6 +138,7 @@ interface RecoveryPorts {
   readApproval: (confirmationId: string) => ProcessingConfirmation | undefined
   queue: Pick<CourseWriteQueue, 'withinProfile'>
   retireFiles: ReturnType<typeof bindProcessingFileRetirement>
+  retireUpdate?: ReturnType<typeof bindProcessingUpdateRetirement> | undefined
   fence: { requireProfileMutation(): void }
 }
 
@@ -143,6 +149,7 @@ interface RecoveryPorts {
  * @param ports.readApproval Strictly decoded immutable profile confirmation lookup.
  * @param ports.queue The existing shared profile write order.
  * @param ports.retireFiles Conditional removal of the exact approved inventory.
+ * @param ports.retireUpdate Conditional cleanup of the exact obsolete placement.
  * @param ports.fence The common generation guard for profile effects.
  * @returns Pre-ready recovery for the existing generation-controlled startup sequence.
  */
@@ -151,6 +158,7 @@ export function bindProcessingRecovery({
   readApproval,
   queue,
   retireFiles,
+  retireUpdate,
   fence,
 }: RecoveryPorts) {
   function reconcileRemoval(record: ProcessingRecord, change: Removal, verify: () => void) {
@@ -159,10 +167,40 @@ export function bindProcessingRecovery({
     if (retireFiles(removalInventory(change), verify)) return completeRemoval(record)
   }
 
-  function hasConsent(change: ProcessingDecidingChange) {
-    const consent = readApproval(change.confirmationId)
-    if (consent?.subject.change.kind !== change.kind) return false
+  function hasConsent(confirmationId: string, kind: ProcessingDecidingChange['kind']) {
+    const consent = readApproval(confirmationId)
+    if (consent?.subject.change.kind !== kind) return false
     return consent.answers[0].approved
+  }
+
+  async function recoverUpdate(
+    record: ProcessingRecord,
+    update: Update | SwitchReceipt,
+    verify: () => void,
+  ): Promise<ProcessingRecord | undefined> {
+    if (!retireUpdate) return
+    const { previous, nextSlot } = update
+    if ('kind' in update) {
+      // Do not retire a stage if the old aggregate and its checks cannot be written back.
+      const restored = parseProcessingEnvironmentRecord.recordSchema.safeParse({
+        ...record,
+        state: update.previous.state,
+        pendingChange: null,
+      }).data
+      if (!restored) return
+      if (await retireUpdate(previous, nextSlot, previous.slot, verify)) return restored
+      return
+    }
+    if (await retireUpdate(previous, previous.slot, nextSlot, verify))
+      return { ...record, switchedUpdate: undefined }
+  }
+
+  function settleConfirmed(record: ProcessingRecord, verify: () => void) {
+    const { pendingChange, switchedUpdate } = record
+    if (pendingChange && hasConsent(pendingChange.confirmationId, pendingChange.kind))
+      return settle(record, pendingChange, verify)
+    if (switchedUpdate && hasConsent(switchedUpdate.confirmationId, PROCESSING_CHANGE.update))
+      return recoverUpdate(record, switchedUpdate, verify)
   }
 
   function settle(record: ProcessingRecord, change: ProcessingDecidingChange, verify: () => void) {
@@ -176,9 +214,7 @@ export function bindProcessingRecovery({
       case PROCESSING_CHANGE.remove:
         return reconcileRemoval(record, change, verify)
       case PROCESSING_CHANGE.update:
-        // The checks still describe the serving pair. No production staging port can prove the
-        // successor absent or retire it here; keep the deciding row and both placements intact.
-        return undefined
+        return recoverUpdate(record, change, verify)
     }
   }
 
@@ -188,10 +224,8 @@ export function bindProcessingRecovery({
         fence.requireProfileMutation()
         const current = repository.read()
         if (current.kind !== 'readable') return
-        const change = current.data.pendingChange
-        if (!change) return
-        if (only !== undefined && change.kind !== only) return
-        if (!hasConsent(change) || active.aborted) return
+        if (active.aborted) return
+        if (only !== undefined && current.data.pendingChange?.kind !== only) return
         function verify() {
           active.throwIfAborted()
           fence.requireProfileMutation()
@@ -201,7 +235,7 @@ export function bindProcessingRecovery({
               'Processing decision changed',
             )
         }
-        const next = settle(current.data, change, verify)
+        const next = await settleConfirmed(current.data, verify)
         if (!next) return
         verify()
         await repository.write(next, { signal: active })

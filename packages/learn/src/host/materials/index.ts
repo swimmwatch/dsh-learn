@@ -24,6 +24,7 @@ export type { MaterialSnapshot } from './service/material-ports.ts'
 export {
   bindProcessingEnvironment,
   bindProcessingFileRetirement,
+  bindProcessingUpdateRetirement,
 } from './service/processing-environment.ts'
 export { createSourceService } from './service/source.ts'
 export { bindMaterialChatSnapshots } from './storage/material-chat-snapshot.ts'

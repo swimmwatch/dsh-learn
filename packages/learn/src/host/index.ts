@@ -81,6 +81,7 @@ import {
   bindProcessingEnvironmentRecord,
   bindProcessingFileRetirement,
   bindProcessingRecovery,
+  bindProcessingUpdateRetirement,
   bindSourceSnapshot,
   createSourceService,
   type MaterialOperations,
@@ -255,6 +256,8 @@ const courseDeletionEffects = (archiveConversation: ArchiveCourseConversation) =
   archiveConversation,
 })
 
+type HostPorts = { updateStaging?: Parameters<typeof bindProcessingUpdateRetirement>[0] }
+
 /**
  * Share deletion status and the opening's queue between agent reads, writes and recovery.
  * Expose pending decisions to readers before they can treat a still-present row as available.
@@ -268,6 +271,7 @@ const courseDeletionEffects = (archiveConversation: ArchiveCourseConversation) =
  * @param scope - Managed placement and lifetime of the private opening.
  * @param scope.directory - Course-file placement used by deletion proof and removal.
  * @param scope.queue - Course ordering and cancellation shared by the composed operations.
+ * @param ports - Optional owned processing adapters available to this Host.
  * @returns Deletion status, recovery and an agent facade bound after admission is known.
  */
 function composeCourseAgent(
@@ -279,6 +283,7 @@ function composeCourseAgent(
   generation: StoreAssembly['generation'],
   report: Parameters<typeof bindCourseSnapshots>[1],
   { directory, queue }: StoreAssembly['scope'],
+  ports: HostPorts,
 ) {
   const native = bindNativeCourseConversations(ctx)
   const capture = bindCourseDeletionFiles(directory)
@@ -293,6 +298,7 @@ function composeCourseAgent(
   )
   const processingRecord = bindProcessingEnvironmentRecord(store, fence, report)
   const confirmations = bindProcessingConfirmation(writer, report)
+  const { updateStaging } = ports
   const recoverProcessing = bindProcessingRecovery({
     repository: processingRecord,
     readApproval(id) {
@@ -301,6 +307,7 @@ function composeCourseAgent(
     },
     queue,
     retireFiles: bindProcessingFileRetirement(directory),
+    retireUpdate: updateStaging ? bindProcessingUpdateRetirement(updateStaging) : undefined,
     fence,
   })
   // Before the ready facade exists, this publication owns only technical recovery.
@@ -501,6 +508,7 @@ function composeCourseAgent(
  * @param changes - Publisher for confirmed library changes.
  * @param afterReply - Deferred deletion handoff shared with the tools.
  * @param readOpening - Read-only native opening-message correlation.
+ * @param ports - Processing adapters to bind to the locked profile opening.
  * @returns An assembler whose recovery and ready service describe one private opening.
  */
 const assembleStore =
@@ -509,6 +517,7 @@ const assembleStore =
     changes: LibraryChanges,
     afterReply: CourseDeletionReplies,
     readOpening: ReadCourseOpeningMessage,
+    ports: HostPorts,
   ): Assemble =>
   (store, generation, logger, scope) => {
     const { directory, queue } = scope
@@ -528,7 +537,17 @@ const assembleStore =
       operations,
       material,
       processing,
-    } = composeCourseAgent(ctx, changes, afterReply, readOpening, store, generation, report, scope)
+    } = composeCourseAgent(
+      ctx,
+      changes,
+      afterReply,
+      readOpening,
+      store,
+      generation,
+      report,
+      scope,
+      ports,
+    )
     const { readPending, allowChanges } = status
     const publication = authored.steps.recoverNumberedPublications
     const captureLeftovers = bindCourseLeftovers({ ...readingStorage, scope })
@@ -598,8 +617,11 @@ const assembleStore =
     }
   }
 
-/** @param ctx - owning Host context; private storage is optional. */
-export async function apply(ctx: Context): Promise<void> {
+/**
+ * @param ctx The owning Host context; private storage is optional.
+ * @param ports In-process owned effect adapters, if available for the profile.
+ */
+export async function apply(ctx: Context, ports: HostPorts = {}): Promise<void> {
   const readiness = new StoreReadiness()
   const changes = new LibraryChanges()
   const sidebarAvailability = () =>
@@ -677,7 +699,7 @@ export async function apply(ctx: Context): Promise<void> {
   activatePrivateStore(
     ctx,
     readiness,
-    assembleStore(ctx, changes, replies.reserve, opening.read),
+    assembleStore(ctx, changes, replies.reserve, opening.read, ports),
     (store, { directory, queue }, prior) =>
       finishPreMaterialDeletions(
         bindPriorDeletions(

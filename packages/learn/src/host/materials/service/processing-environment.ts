@@ -4,6 +4,7 @@ import type { ProcessingEligibility } from '../model/processing-eligibility.ts'
 import { projectProcessorsView } from '../model/processors-view.ts'
 import type { ProcessingProfileDirectory } from './processing-asset-layout.ts'
 import { planPinnedProcessing, readProcessingMachineFacts } from './processing-machine-facts.ts'
+import { retireUpdatePlacement, type UpdateStagingPorts } from './processing-update-staging.ts'
 import { inspectRemovalFiles, type RemovalEntry } from './remove-processing-assets.ts'
 
 const aborted = { kind: 'ABORTED' } as const
@@ -105,6 +106,51 @@ export function bindProcessingFileRetirement(profile: ProcessingProfileDirectory
       // Stopping after a partial effect leaves the original deciding row for exact reinspection.
       return false
     }
+  }
+}
+
+type PreviousPlacement = {
+  slot: string
+  dataIdentity: { device: string; inode: string; birthtimeNs: string }
+}
+
+/**
+ * @param staging The current opening's exact slot owner; native data identities use device:inode:birthtimeNs.
+ * @returns Retirement using the acknowledged physical identity and held profile authority.
+ */
+export function bindProcessingUpdateRetirement(staging: UpdateStagingPorts) {
+  return (
+    previous: PreviousPlacement,
+    retiredSlot: string,
+    currentSlot: string,
+    verify: () => void,
+  ) => {
+    const { device, inode, birthtimeNs } = previous.dataIdentity
+    const previousIdentity = `${device}:${inode}:${birthtimeNs}`
+    return retireUpdatePlacement(
+      {
+        ...staging,
+        async locate(slot) {
+          verify()
+          const observed = await staging.locate(slot)
+          verify()
+          if (slot !== previous.slot || observed.kind !== 'owned') return observed
+          return observed.placement.dataIdentity === previousIdentity
+            ? observed
+            : { kind: 'unproved' }
+        },
+        stop(placement) {
+          verify()
+          return staging.stop(placement)
+        },
+        remove(placement, current) {
+          verify()
+          return staging.remove(placement, current)
+        },
+      },
+      retiredSlot,
+      currentSlot,
+    )
   }
 }
 
