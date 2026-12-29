@@ -16,6 +16,7 @@ import {
 } from '../../packages/learn/src/host/materials/storage/gap-decision-record.ts'
 import { parseLastPlaceRecord } from '../../packages/learn/src/host/reading/storage/last-place-record.ts'
 import {
+  parseStudiedMarkRecord,
   putStudiedMark,
   readStudiedMark,
 } from '../../packages/learn/src/host/reading/storage/studied-mark-record.ts'
@@ -166,7 +167,24 @@ test.for([8, 10])(
     const directory = join(dir, 'dsh-learn')
     await mkdir(directory, { recursive: true })
     await withNativeStore(join(directory, 'courses.sqlite'), async (facility, ctx) => {
-      const seed = await facility.open(nativeDomain)
+      const prior = generationHistory.find((row) => row.generation === generation)
+      assert(prior)
+      const entries = Object.entries(nativeDomain.tables)
+      const priorEntries = entries.filter(([table]) => Object.hasOwn(prior.tables, table))
+      const preservationVersion = generation === 8 ? 2 : 3
+      const tables = Object.fromEntries(
+        priorEntries.map(
+          ([table, spec]) =>
+            [
+              table,
+              table === 'set_aside_records'
+                ? { ...spec, recordVersion: preservationVersion }
+                : spec,
+            ] as const,
+        ),
+      )
+      expect(tables).not.toHaveProperty('studied_marks')
+      const seed = await facility.open({ ...nativeDomain, tables })
       const data = {
         setAsideId: preservedId,
         table: 'last_places',
@@ -576,6 +594,7 @@ test('preserves the first studied mark at its stable address after native reopen
 
     const reopened = await facility.open(nativeDomain)
     expect(reopened.table('studied_marks').get(studiedKey)).toStrictEqual(studiedRow)
+    expect(parseStudiedMarkRecord(`${studiedKey}/2`, studiedMark)).toBeUndefined()
     expect(readStudiedMark(reopened, knownCourseId, studiedMark.stepId)).toStrictEqual({
       kind: 'readable',
       owner: knownCourseId,
