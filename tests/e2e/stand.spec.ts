@@ -2795,40 +2795,46 @@ async function checkRemainingNativeControls(panel: Locator, info: TestInfo) {
     await test.step(`Base ${scheme}: source and reading controls`, () => appearance('base', scheme))
   }
   await test.step('Keep newer input and focus when a reduced-motion step reply arrives late', async () => {
-    await page.emulateMedia({ reducedMotion: 'reduce' })
-    const hold = await armRussianDesignRead(
-      page,
-      'getStep',
-      (input) =>
-        exactRussianReadAddress(input, {
-          courseId: 'f5b0d12e-bc67-4a81-b800-000000000100',
-          stepId: 'f5b0d12e-bc67-4a81-b800-000000000108',
-        }),
-      'hold',
-    )
+    const control = await controlNextRead(page, {
+      courseId: 'f5b0d12e-bc67-4a81-b800-000000000100',
+      stepId: 'f5b0d12e-bc67-4a81-b800-000000000108',
+    })
     const skeleton = panel.locator('[data-dsh-learn-skeleton="material"]')
     try {
-      const before = await (async () => {
-        try {
-          await next.click()
-          await expect.poll(hold.seen).toBe(true)
-          await expect(skeleton).toBeVisible()
-          await expect(skeleton.locator('span').first()).toHaveCSS('animation-name', 'none')
-          await home.press('Enter')
-          await all.click()
-          await openReadingSample(panel)
-          return await transitionFrame(panel, info, 'controls-newer-before-release', false)
-        } finally {
-          await hold.close()
-        }
-      })()
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await next.click()
+      await expect.poll(() => control.state.held).toBe(1)
+      await expect(skeleton).toBeVisible()
+      await expect(skeleton.locator('span').first()).toHaveCSS('animation-name', 'none')
+      await home.press('Enter')
+      await all.click()
+      await openReadingSample(panel)
+      await marker.focus()
+      await expect(marker).toBeFocused()
+      const before = await transitionFrame(panel, info, 'controls-newer-before-release', false)
+      await control.release()
+      await marker.evaluate(
+        () =>
+          new Promise<void>((done) =>
+            requestAnimationFrame(() => requestAnimationFrame(() => done())),
+          ),
+      )
       await expect(marker).toBeVisible()
+      await expect(marker).toBeFocused()
       await expect(skeleton).toHaveCount(0)
       expect(await transitionFrame(panel, info, 'controls-newer-after-release', false)).toEqual(
         before,
       )
+      await info.attach('controls-held-step-settlement', {
+        contentType: 'application/json',
+        body: JSON.stringify(control.state),
+      })
     } finally {
-      await page.emulateMedia({ reducedMotion: null })
+      try {
+        await control.close()
+      } finally {
+        await page.emulateMedia({ reducedMotion: null })
+      }
     }
   })
   await withInstalledClaude(page, info, selectOriginalChat, async () => {
