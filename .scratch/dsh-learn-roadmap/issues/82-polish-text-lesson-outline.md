@@ -372,3 +372,45 @@ frames cover the other reading states; the five component PNGs are retained. Thi
   check or repeated full offline gate in this step. Researcher `openai-codex/gpt-6.1-terra` `medium` ×1,
   simple executor `openai-codex/gpt-6-luna` `low` ×1 reused, independent design reviewer
   `openai-codex/gpt-6.2-sol` `xhigh` ×1, no implementation child.
+
+### Product correction — 2026-12-29 UTC
+
+- Code `182040798f74341a009b88ec857a643259307880`, base of correction `1fa3f379` on
+  `main` `42d3c50653cdda8dabb4706650019987d09f81bd`. A aligns the wide hidden-outline lesson title
+  and metrics to the same local column/gutter as the material in ready, held and refused states.
+  B opens the material error on its own surface, uses the native circled exclamation icon, restores
+  heading and action spacing, and leaves exact-target Retry and return unchanged. See [01](../../dsh-learn-roadmap-82/issues/01-restore-lesson-strip.md)
+  and [03](../../dsh-learn-roadmap-82/issues/03-center-reading-column.md) for rule-specific evidence.
+  No shared frame, palette, route, fixture or narrow outline error/recovery change.
+- The same independent reviewer rechecked only A/B and the changed lines at `bc1fc8ca`. No new
+  critical/major code or scoped-check finding. The mounted red/green for the icon and the 76-test
+  focused pass are recorded; type coverage 99.79%/100%, scoped lint/format and diff/commit checks
+  passed. Browser collection is not execution. Full separate stdout/stderr/exit receipts are in
+  `.local/task-runs/dsh-learn-roadmap-82/product-correction-focused-18204079/`. A/B remain open for
+  installed visual confirmation on the corrected build. No stand action or repeated capture.
+
+#### Existing-seam plan for remaining witnesses
+
+- **Painted nonzero progress:** retain the genuine zero Russian fixture read as its own receipt.
+  [The guarded browser projection](../../../tests/e2e/russian-reading-route.ts#L422-L462) handles
+  `listCourses` only, not the outline's `getProgram`. The existing [exact read guard](../../../tests/e2e/russian-reading-route.ts#L169-L219)
+  holds or refuses an addressed reply, but cannot provide a filled outline projection. The reviewed
+  mounted 23%/33%/0% projection proves display inputs, not painted widths. A later authorized route
+  would need either an existing native disposable fixture with nonzero outline values or a separately
+  approved test-only extension at the same guarded `getProgram` boundary: keep the exact course and
+  correlated native envelope, separately measure nonzero horizontal and vertical fill and contrast,
+  and label it synthetic. No usable mode was found that supplies that input today; no extension made.
+- **Combined T12:** the [Russian step](../../../tests/fixtures/sample-course/reading-fixture.ts#L627-L661)
+  ends with `waiting.svg` and has no image source or following prose. The existing scoped [image test](../../../tests/e2e/russian-design-reading.ts#L228-L281)
+  and its Retry use that exact course and visible content. The [existing rich legacy lesson](../../../tests/fixtures/sample-course/reading-fixture.ts#L413-L445)
+  already contains a genuine image with a source and following text, but no current approved run
+  selects it with the native exact-GET failure/Retry witness. Prefer a separately authorized narrow
+  selection of that existing lesson through the same mounted/browser path: first observe its unmodified
+  issued GET, then hold/refuse only that URL and measure the visible source, following paragraph and
+  Next across Retry. Do not copy fixture data, invent a source, relax the owned-page/request guard or
+  change the shared registry. No combined live result, native known-size proof or new seam claimed.
+- **Final gates still open:** all [12 current narrow outline structures, PNGs and pairs](../../dsh-learn-roadmap-82/spec.md#current-design-evidence-debt),
+  A/B corrected pairs and targeted same-reviewer visual recheck, actual local code scroll and focus,
+  supported theme/axe/contrast and the unfinished product witnesses above. Port `43182` remains reserved;
+  both homes remain untouched. No PR or hosted final gate run. Dot authorizes any subsequent installed
+  route and the missing evidence input before a separate live recheck.
