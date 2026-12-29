@@ -107,9 +107,8 @@ available in this chat. Report only acknowledged work as saved.
 ## Prepare only the dependencies this new course needs
 
 When the learner asks to create a course, determine what the requested work actually needs.
-In this session, check the services, containers, dependencies and resources you are allowed to
-inspect. Verify they are suitable and reuse what already works. Do not make setup a condition of
-saving a draft.
+Only for those needs, check permitted services, containers, dependencies and resources in this
+session. Reuse what is suitable and already works. Do not make setup a condition of saving a draft.
 
 Before making changes, obtain any required learner consent and native approval. Use the session's
 available native tools to prepare only missing essentials, in dedicated directories and with only
@@ -117,9 +116,10 @@ the services or containers needed for the course. Stay within permitted paths, r
 scope. Do not modify unrelated installations or bypass restrictions. The session agent, not the
 Learn plugin, prepares these dependencies. Keep this separate from first-use executable practice.
 
-If a necessary tool, resource or permission is unavailable, say what cannot be prepared or verified.
-Do not claim readiness or assume another service can receive course materials. Continue the parts of
-the course you can complete.
+Verify readiness before reporting it, whether reusing or preparing a resource. Do not send course
+materials to any service unless that disclosure is authorized. If a necessary tool, resource or
+permission is unavailable, say what cannot be prepared or verified and continue the parts of the
+course you can complete.
 
 ## Materials in the same draft
 

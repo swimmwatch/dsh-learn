@@ -18,7 +18,7 @@ The [shipped skill text](../../packages/learn/src/host/authoring/agent/course-on
 
 1. When the learner asks to create a course, determine which dependencies the requested work actually needs. In the current session, use permitted inspection to check available services, containers, dependencies and resources. Verify suitability and reuse what already works.
 2. Before making changes, obtain any required user consent and native approval. With the session's available native tools, install only missing essentials in dedicated directories and create only the services or containers needed there. Stay within authorized paths, resources and tool scope; do not modify unrelated installations or bypass restrictions. The plugin does not manage provisioning.
-3. If an essential tool, resource or permission is missing, say what cannot be prepared or verified. Do not report it ready or assume another service may receive course materials. Continue with the course work the available resources permit.
+3. Verify readiness before reporting it, whether reusing or preparing a resource. Do not send course materials to any service unless that disclosure is authorized. If an essential tool, resource or permission is missing, say what cannot be prepared or verified and continue with the work the available resources permit.
 
 No profile-wide first-use offer, pinned-pair installer, tool registration, lifecycle automation, custom manager, registry, persisted state, migration, test harness, package dependency or actual Worker installation is part of DSL-46. Do not alter material reading, gap decisions, or existing permissions.
 
