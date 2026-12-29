@@ -39,11 +39,9 @@ export const programStyles = `
 }
 .dsh-learn-program-error-mark { color: var(--dsw-alias-state-error-primary); }
 .dsh-learn-program-failure p { margin: 20px 0; line-height: 1.6; }
-@container (width < 65rem) {
-  .dsh-learn-program-structure[data-unsettled] > .dsh-learn-program-failure p {
-    margin-block-start: 22px;
-    font-size: 16px;
-  }
+.dsh-learn-program-structure[data-unsettled] > .dsh-learn-program-failure p {
+  margin-block-start: 22px;
+  font-size: 16px;
 }
 .dsh-learn-program-modules, .dsh-learn-program-lessons { margin: 0; padding: 0; list-style: none; }
 .dsh-learn-program-modules { padding: 8px 16px 0; }

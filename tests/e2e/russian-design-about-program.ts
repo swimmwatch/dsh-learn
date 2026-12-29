@@ -224,6 +224,7 @@ async function verifyProgramError(panel: Locator) {
     /Это не означает, что программа пуста\.|This does not mean the program is empty\./u,
     timeout,
   )
+  await expect(alert.locator('p')).toHaveCSS('font-size', '16px', timeout)
   await expect(structure.getByRole('button', { name: readRetry })).toBeEnabled(timeout)
   await expect(program.getByRole('button', { name: learning })).toBeVisible(timeout)
   await expect(structure.locator('[data-dsh-learn-skeleton="program"]')).toHaveCount(0, timeout)
