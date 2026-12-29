@@ -331,7 +331,8 @@ test('preserves confirmed facts across failures, ignores older responses, and fo
   try {
     await ready(mounted)
     fireEvent.click(screen.getByRole('button', { name: row.title }))
-    const about = within(screen.getByRole('region', { name: 'About the Course' }))
+    const region = screen.getByRole('region', { name: 'About the Course' })
+    const about = within(region)
     const retained = await about.findByRole('heading', { name: 'Confirmed view' })
     const summary = about.getByText('The course includes')
     await send({ topic: 'course', cursor: cursor(1), courseId: 'other', changeNumber: 14 })
@@ -360,6 +361,8 @@ test('preserves confirmed facts across failures, ignores older responses, and fo
     })
     expect(about.getByRole('heading', { name: 'Confirmed view' })).toBe(retained)
     expect(about.queryByRole('heading', { name: 'Older result' })).toBeNull()
+    expect(about.getByRole('alert').textContent).toContain('The description did not load')
+    expect(region.querySelector('[data-dsh-learn-arrival]')).toBeNull()
 
     await send({ topic: 'progress', cursor: cursor(4), courseId: 'course-a', stepId: 'step' })
     await send({ topic: 'lessons-opened', cursor: cursor(5), courseId: 'course-a' })
@@ -382,6 +385,9 @@ test('preserves confirmed facts across failures, ignores older responses, and fo
     })
     expect(about.getByRole('heading', { name: 'Current equal-number result' })).toBeDefined()
     expect(about.queryByRole('alert')).toBeNull()
+    expect(region.querySelector('[data-dsh-learn-arrival]')?.matches('.dsh-learn-about-body')).toBe(
+      true,
+    )
     expect(mounted.rawRequests).toEqual([{ after: null }])
   } finally {
     await mounted.dispose()

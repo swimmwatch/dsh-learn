@@ -27,14 +27,17 @@ test('only the Russian design batch can opt into its exact reserved ports', () =
   const batch = { DSH_LEARN_STEP6_CONTINUE_READING: 'russian-design-batch' }
   const override = { DSH_LEARN_RUSSIAN_DESIGN_PORT: '43180' }
   const nativeControls = { DSH_LEARN_RUSSIAN_DESIGN_PORT: '43186' }
+  const transitions = { DSH_LEARN_RUSSIAN_DESIGN_PORT: '43188' }
   assert.equal(russianReadingPort(batch), 43182)
   assert.equal(russianReadingPort(override), 43182)
   assert.equal(russianReadingPort(nativeControls), 43182)
+  assert.equal(russianReadingPort(transitions), 43182)
   assert.equal(russianReadingPort({ ...batch, ...override }), 43180)
   assert.equal(russianReadingPort({ ...batch, ...nativeControls }), 43186)
-  for (const invalid of ['43181', '43182', '43184', '43188', '3080', '043186', '43186\n']) {
+  assert.equal(russianReadingPort({ ...batch, ...transitions }), 43188)
+  for (const invalid of ['43181', '43182', '43184', '43187', '3080', '043188', '43188\n']) {
     assert.throws(() => russianReadingPort({ ...batch, DSH_LEARN_RUSSIAN_DESIGN_PORT: invalid }), {
-      message: 'The Russian design batch port override must be exactly 43180 or 43186',
+      message: 'The Russian design batch port override must be exactly 43180 or 43186 or 43188',
     })
   }
 })
@@ -44,6 +47,10 @@ test('the reserved design port requires one exact loopback listener with one PID
   const owned = 'LISTEN 0 511 127.0.0.1:43186 0.0.0.0:* users:(("node",pid=121,fd=29))'
   assert.equal(russianDesignListenerPid(other, 43180), 121)
   assert.equal(russianDesignListenerPid(owned, 43186), 121)
+  assert.equal(russianDesignListenerPid(owned.replace('43186', '43188'), 43188), 121)
+  assert.throws(() => russianDesignListenerPid(owned, 43188), {
+    message: 'Expected exactly one identified loopback design listener',
+  })
   for (const foreign of [
     other,
     owned.replace('43186', '43182'),

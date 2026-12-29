@@ -256,7 +256,30 @@ test('only an opted-in disposable start installs the fixture and sets a launcher
   }
 })
 
-test.each(['russian-reading', 'source-reread'])(
+test('the combined reread sample is restricted to the exact no-model DSL-85 slot', () => {
+  const option = '--with-sample-course=russian-reading-with-reread'
+  const exact = ['--port', '43188', option]
+  expect(sampleCourseArguments(process.cwd(), 'start', exact, true)?.variant).toBe(
+    'russian-reading-with-reread',
+  )
+  for (const ambiguous of [
+    [option],
+    ['--port', '43182', option],
+    ['--port', '043188', option],
+    [...exact, '--port', '43188'],
+    [...exact, '--port=43188'],
+    [...exact, '--with-model'],
+  ]) {
+    expect(() => sampleCourseArguments(process.cwd(), 'start', ambiguous, true)).toThrow(
+      'requires exactly --port 43188 without a model',
+    )
+  }
+  expect(() => sampleCourseArguments(process.cwd(), 'start', exact, false)).toThrow(
+    'disposable start',
+  )
+})
+
+test.each(['russian-reading', 'source-reread', 'russian-reading-with-reread'])(
   'a similarly shaped home cannot opt into the %s disposable sample',
   async (variant) => {
     const root = await realpath(await mkdtemp(join(tmpdir(), 'dsh-other-sample-')))
