@@ -411,3 +411,19 @@ The summary, its confirmation and the support for unverified prerequisites in th
   Group roles: two implementer calls and one activation call on `openai-codex/gpt-6.2-sol` (`high`),
   two reviewers on the same provider/model (`xhigh`, reused for targeted recheck). No product check
   or pull request in this group.
+- 2026-12-29 — The group 4 aggregate on the published `1a844b2f09accbc301b74fe58d44eff9783709c3`
+  passed: 3,210 node/client tests (3 skipped), 146 offline helpers, 100% branches, exit 0. Whole-Task
+  Standards (including checklist A–C) and Spec reviewed that head against fetched `origin/main`
+  `50196545de7e403dd5360505c9137aab79cf42d7`. Both axes closed their findings on the targeted rechecks:
+  the created-course writers refuse recipient mutations, and complete learner replies compare verbatim
+  across long/short chunks without losing distinct evidence, changing previous evidence or duplicating
+  rechunked replays. A withdrawn question remains missing on replay. The named source types replace
+  positional lookups. The existing diagnostic API, v1 envelope, material/KB and panel owners remain.
+- 2026-12-29 — Final affected-line recheck at `6297bb194f139018d7bda6aa2dbeb749cbaa0bc1`: 104 scoped
+  tests, 185/185 changed model branches and declaration build passed (exit 0). Earlier focused
+  red/green receipts remain separate. The corrected final aggregate is recorded at
+  `.local/task-runs/dsh-learn-roadmap-15/final-review-check.*` and must pass before publishing.
+  Final-review roles: one `openai-codex/gpt-6.2-sol` implementer (`high`, reused for corrections)
+  and two fresh reviewers on that route (`xhigh`, reused for their findings). All seven tickets are
+  resolved; this is not the product-check or PR step. The two preserved stand states still require
+  verified ownership before reuse or cleanup.
