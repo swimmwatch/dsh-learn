@@ -155,3 +155,9 @@ No changes to native controls owned by Task 84, score or progress rules, learnin
   100% branches). Both targeted review rechecks are clean. The installed product check and actual
   library same-track interpolation evidence remain separate. No stand start or PR; Task remains
   `claimed`.
+- 2026-12-29 UTC — [Whole-Task review and corrected validation](../../dsh-learn-roadmap-85/map.md#whole-task-review)
+  completed on 4/4 resolved tickets. Both reviewer rechecks are clean. The final implementation
+  check at `809881b3538b6295fa01cc407c6d5db2045c4cc0` passed (3,144 passed, 3 skipped, 146 offline,
+  100% branches). Next: the authorized scoped product check, not PR or deployment. No installed
+  result claimed. The Task is still `claimed`; owned worktrees are retained until the documented
+  final cleanup after a verified merge or a confirmed final result without a merge.

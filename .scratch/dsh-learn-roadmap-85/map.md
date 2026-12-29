@@ -128,3 +128,10 @@ in the ticket-planning step.
   under `.local/task-runs/dsh-learn-roadmap-85/final-review/correction/`. The prior G2 aggregate is
   valid for its recorded candidate; the new production correction requires validation on the
   corrected whole-Task candidate. No installed product-check result or application to the owner's DSH.
+- After those code changes and both rechecks, the locked whole-Task validation used
+  `VITEST_MAX_WORKERS=2` and `flock --exclusive --close "$HOME/.local/state/dsh-learn/check.lock" pnpm run check`
+  at `809881b3538b6295fa01cc407c6d5db2045c4cc0`, exit 0. Typecheck, lint, formatting and build
+  passed; 3,144 Node/Client tests passed, 3 skipped, branch coverage 100% (10,102/10,102),
+  and 146 offline tests passed. Exact command, base, head, output and exit are retained in
+  `.local/task-runs/dsh-learn-roadmap-85/final-review/aggregate-809881b3/`. No change to gates;
+  this run validates changed production code, not a second run on the G2 candidate.
