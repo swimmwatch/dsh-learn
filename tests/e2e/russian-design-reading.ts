@@ -755,15 +755,19 @@ const stepErrorQualifier =
 function wideMaterialGeometry(material: Locator) {
   return material.evaluate((node) => {
     const panel = node.closest('.dsh-learn-library')
-    if (!panel) throw new Error('Expected the material inside the Learn pane')
+    const title = node.parentElement?.querySelector('.dsh-learn-lesson-summary h2')
+    if (!panel || !title) throw new Error('Expected the lesson title and material inside Learn')
     const pane = panel.getBoundingClientRect()
     const { x, y, width } = node.getBoundingClientRect()
+    const css = getComputedStyle(node)
     return {
       paneWidth: pane.width,
       x: x - pane.x,
       y: y - pane.y + panel.scrollTop,
       width,
-      insets: getComputedStyle(node).padding,
+      insets: css.padding,
+      materialStart: x + parseFloat(css.paddingInlineStart) - pane.x,
+      lessonTitleStart: title.getBoundingClientRect().left - pane.x,
     }
   })
 }
@@ -789,6 +793,11 @@ function compareWideMaterial(ctx: DesignContext) {
     await expect(material).toBeVisible()
     const geometry = await wideMaterialGeometry(material)
     expect(geometry.paneWidth).toBe(wide)
+    if (layout === 'closed')
+      expect(geometry.lessonTitleStart, `1440 hidden: ${state}`).toBeCloseTo(
+        geometry.materialStart,
+        0,
+      )
     const former = first.get(layout)
     if (!former) first.set(layout, { state, geometry })
     await ctx.info.attach(`russian-material-geometry-${cell.id}`, {
@@ -913,10 +922,56 @@ async function captureReadySteps(
 }
 
 /**
+ * Check composition on the material surface, not the SDK's own control paint.
+ * @param failure - The local material failure, independent of the outline.
+ * @param width - Actual board width, including the 300 px multiline heading.
+ */
+async function checkStepError(failure: Locator, width: number) {
+  const alert = failure.getByRole('alert')
+  const heading = alert.getByRole('heading', { name: 'Не удалось загрузить шаг', exact: true })
+  const hint = alert.getByText(
+    'Материал пока недоступен. Повторите загрузку или вернитесь к программе. Подтверждённые результаты курса не изменились.',
+    { exact: true },
+  )
+  const retry = failure.getByRole('button', { name: 'Повторить загрузку', exact: true })
+  await expect(heading).toBeVisible()
+  await expect(retry).toBeEnabled()
+  await expect(
+    failure.getByRole('button', { name: 'Вернуться к программе', exact: true }),
+  ).toBeVisible()
+  await expect(failure).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  const [headingBox, hintBox, retryBox] = await Promise.all([
+    heading.boundingBox(),
+    hint.boundingBox(),
+    retry.boundingBox(),
+  ])
+  if (!headingBox || !hintBox || !retryBox) throw new Error('Missing material error geometry')
+  expect(hintBox.x).toBeCloseTo(headingBox.x, 0)
+  expect(retryBox.x).toBeCloseTo(hintBox.x, 0)
+  expect(hintBox.y - headingBox.y - headingBox.height).toBeGreaterThanOrEqual(16)
+  expect(retryBox.y - hintBox.y - hintBox.height).toBeGreaterThanOrEqual(16)
+  const firstLineInset = await heading.locator('svg').evaluate((icon) => {
+    const title = icon.nextElementSibling
+    if (!title) throw new Error('Missing material error title text')
+    const range = document.createRange()
+    range.selectNodeContents(title)
+    const { right } = icon.getBoundingClientRect()
+    return [...range.getClientRects()]
+      .filter(({ width }) => width > 0)
+      .map(({ left }) => left - right)
+  })
+  const [first, ...wrapped] = firstLineInset
+  if (first === undefined) throw new Error('Missing material error title line')
+  expect(first).toBeGreaterThanOrEqual(8)
+  if (width === 300) expect(wrapped.length).toBeGreaterThan(0)
+  for (const inset of wrapped) expect(inset).toBeCloseTo(first, 0)
+}
+
+/**
  * Refuse the first step from a different selected lesson: a background reread of ready material
  * would retain that material and could not establish the foreground load-error board.
  * @param ctx - Capture scope with the verified load error originals.
- * @param cells - Narrow cards and both wide outline variants.
+ * @param cells - Narrow material errors and both wide outline variants.
  * @param select - The exact lesson 2.1 row in the open overlay of lesson 2.2.
  * @param checkMaterial - The matching ready/held/refused geometry recorder.
  */
@@ -945,12 +1000,7 @@ async function captureStepError(
       const layout = beside ? 'beside' : 'closed'
       await setOutline(ctx, cell.width, layout)
       await firstStepSelected(panel)
-      await expect(
-        stepFailure.getByRole('heading', {
-          name: /^(Не удалось загрузить шаг|Could not load the step)$/u,
-        }),
-      ).toBeVisible()
-      await expect(stepFailure.getByRole('button', { name: retryName })).toBeEnabled()
+      await checkStepError(stepFailure, cell.width)
       await expect(ready).toHaveCount(0)
       await expect(skeleton).toHaveCount(0)
       if (beside) await selectedOutlineLesson(outline, firstLesson)

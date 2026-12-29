@@ -421,7 +421,16 @@ test('material loading preserves lesson controls; retry and Back keep the progra
   expect(await accessibilityViolations(container)).toEqual([])
 
   await answer({ ok: false, error: { code: 'dsh-learn/content-unavailable' } })
-  expect(panel.getByRole('heading', { name: 'Could not load the step' })).toBeDefined()
+  const alert = within(panel.getByRole('alert'))
+  const heading = alert.getByRole('heading', { name: 'Could not load the step' })
+  expect(heading.querySelector('svg[aria-hidden="true"] use')?.getAttribute('href')).toBe(
+    '#dsw-icon-warning-outline-medium',
+  )
+  expect(
+    alert.getByText(
+      'The material is unavailable. Retry loading or go back to the program. Confirmed course results have not changed.',
+    ),
+  ).toBeDefined()
   expect(panel.queryByRole('button', { name: 'Next step' })).toBeNull()
   expect(panel.getByText('2 of 3 points earned')).toBeDefined()
   expect(await accessibilityViolations(container)).toEqual([])
