@@ -130,7 +130,7 @@ The [map](.scratch/dsh-learn-roadmap/map.md#order-of-work) starts with six produ
 What is built, decided and corrected changes what later Tasks rely on, so their descriptions follow it (owner, 2026-12-29).
 
 - **During a milestone** a pull request that changes a business rule, a contract, the PRD or the technical design, that records an owner's decision or renames code that a Task names, also corrects the unclaimed Tasks of the same milestone that rely on the old text. A Task that already runs gets the change from Dot and corrects its own file on its branch. Later milestones wait for the next point: none of their Tasks can start before.
-- **At the end of a milestone** the Session of the acceptance Task brings every open Task in line with [`/reconcile-tasks`](.agents/skills/reconcile-tasks/SKILL.md): `read` beside the refactoring, `correct` after the owner confirmed his list, `close` after both are merged. [Acceptance](docs/agents/acceptance.md#steps) says when Dot sends each, with the text of [Roles](docs/agents/larger-task-texts.md#roles).
+- **At the end of a milestone** the Session of the acceptance Task brings every open Task in line with [`/reconcile-tasks`](.agents/skills/reconcile-tasks/SKILL.md): `read` beside the refactoring, `correct` after the owner confirmed his list, `close` after both are merged. Each step runs as one DSH `workflow` in phases, at the default reasoning effort of the model, because a workflow cannot set another. [Acceptance](docs/agents/acceptance.md#steps) says when Dot sends each, with the text of [Roles](docs/agents/larger-task-texts.md#roles).
 
 ## Size, evidence and designs
 
