@@ -49,9 +49,18 @@ export function CourseIcon({ icon }: { icon: Item['icon'] }) {
  * @param props - Facts and translations supplied by the library surface.
  * @param props.item - Course metrics and diagnostic status from the same projection.
  * @param props.t - Course status labels in the current locale.
+ * @param props.showSection - Show the supplied section on list rows, not recent cards.
  * @returns Textual facts shared by list and recent-course presentations.
  */
-function CourseFacts({ item, t }: { item: Item; t: Translate }) {
+function CourseFacts({
+  item,
+  t,
+  showSection = false,
+}: {
+  item: Item
+  t: Translate
+  showSection?: boolean
+}) {
   const { progressPercent, score, maxScore, passed, passThreshold } = item.metrics
   const belowThreshold = () => (
     <>
@@ -65,12 +74,23 @@ function CourseFacts({ item, t }: { item: Item; t: Translate }) {
   return (
     <>
       <div className="dsh-learn-course-facts">
-        <span>{t('libraryCourseMaterials').replace('{progress}', String(progressPercent))}</span>
+        <span className={showSection ? 'dsh-learn-course-materials' : undefined}>
+          {t('libraryCourseMaterials').replace('{progress}', String(progressPercent))}
+        </span>
         <span>
           {t('libraryCoursePoints')
             .replace('{score}', String(score))
             .replace('{maximum}', String(maxScore))}
         </span>
+        {showSection && (
+          <span>
+            {t(
+              item.section === 'completed'
+                ? 'libraryCourseSectionCompleted'
+                : 'libraryCourseSectionInProgress',
+            )}
+          </span>
+        )}
         {passed ? (
           <Tag tone="success" className="dsh-learn-course-passed">
             {t('libraryCoursePassed')}
@@ -105,11 +125,12 @@ function AboutButton({
   recent = false,
 }: EntryProps & { title?: boolean; recent?: boolean }) {
   const rowId = JSON.stringify([item.courseId, recent, title])
+  const isRowAboutAction = !title && !recent
   return (
     <Button
       type="button"
-      variant="ghost"
-      size="sm"
+      variant={isRowAboutAction ? 'outline' : 'ghost'}
+      size={isRowAboutAction ? 'md' : 'sm'}
       className={title ? 'dsh-learn-course-title-action' : 'dsh-learn-course-about-action'}
       aria-label={title ? undefined : t('libraryAboutNamed').replace('{title}', () => item.title)}
       data-dsh-learn-return-row={rowId}
@@ -122,27 +143,22 @@ function AboutButton({
   )
 }
 
-// eslint-disable-next-line jsdoc-length/require-jsdoc -- Only the layout, heading and decoration vary; the supplied About action is unchanged.
 function CourseRow({ item, compact, t, onOpenAbout }: EntryProps & { compact: boolean }) {
   const Title = compact ? 'h4' : 'h3'
   return (
-    <li
-      className={
-        compact ? 'dsh-learn-course-row dsh-learn-course-row--compact' : 'dsh-learn-course-row'
-      }
-    >
-      <div className="dsh-learn-course-item-heading">
-        <CourseIcon icon={item.icon} />
-        <Title className="dsh-learn-course-title">
-          <AboutButton item={item} t={t} onOpenAbout={onOpenAbout} title />
-        </Title>
+    <li className={`dsh-learn-course-row dsh-learn-course-row--${compact ? 'compact' : 'full'}`}>
+      <CourseIcon icon={item.icon} />
+      <Title className="dsh-learn-course-title">
+        <AboutButton item={item} t={t} onOpenAbout={onOpenAbout} title />
+      </Title>
+      <div className="dsh-learn-course-row-details">
+        <CourseFacts item={item} t={t} showSection />
+        {!compact && (
+          <div className="dsh-learn-course-progress" aria-hidden="true">
+            <span style={{ inlineSize: `${String(item.metrics.progressPercent)}%` }} />
+          </div>
+        )}
       </div>
-      <CourseFacts item={item} t={t} />
-      {!compact && (
-        <div className="dsh-learn-course-progress" aria-hidden="true">
-          <span style={{ inlineSize: `${String(item.metrics.progressPercent)}%` }} />
-        </div>
-      )}
       <AboutButton item={item} t={t} onOpenAbout={onOpenAbout} />
     </li>
   )
