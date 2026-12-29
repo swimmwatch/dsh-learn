@@ -4,7 +4,7 @@
 
 **Blocked by:** 03 (admitted course, diagnostic write/reopen boundary and start state).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Screens and states:** No screen, component, board or asset. `required`/`in-progress` → `required`/`finished`; `optional`/`in-progress` → `optional`/`finished`; late replies leave `finished` unchanged except permitted clarifications/interpretations. Premise outcomes `observed` or `unverified`.
 
@@ -34,6 +34,8 @@
 The update service/transform and the diagnostic write adapter own failures. Check state transitions and error literals through a typed service/repository seam, and prove one real reopen with exactly preserved Unicode text and dates. Use the existing diagnostic read port to prove a provisional final answer is not returned as current or prior evidence. Use substitutes for uncertainty and timing that require a controlled race; do not duplicate 03's initial write cases, 04's continuation test, or the later real-model product check.
 
 ## Comments
+
+- 2026-12-29 — Group 3 reviewed candidate `510c853b774cf376ea6d81d94894a6f2a137b90f` at fixed point `93bc9dab5b2600c6034a4a0c2eacd3c8d98f5409`. Both reviewers confirmed the affected changes at `0e67f11c2417312d1d225db0649d0e9fad2334b2`: exact late clarification replay is a no-op, and the post-put lost-acknowledgement native reopen proves read-before-retry with the original answer and finish time preserved. The two minor consolidation suggestions below remain outside this update boundary. Publish the resolution only after the integrated aggregate; receipt `.local/task-runs/dsh-learn-roadmap-15/group-3-check.*`.
 
 - 2026-12-29 — The approved update stays in Authoring. It uses 03's admitted course queue and classified read, the existing generation-fenced acknowledgement, and 01's canonical view. The DTO discriminator, enum decoding and tool errors on the native wire stay with 07. The patch exceeds the initial size estimate: the named failure and lifecycle witnesses remain at the two agreed seams; no second update algorithm or restart harness was added.
 

@@ -383,3 +383,14 @@ The summary, its confirmation and the support for unverified prerequisites in th
   Ordinary `openai-codex/gpt-6.2-sol` (`high`, confirmed); three implementer calls (`high`), two
   reviewer calls (`xhigh`) and one simple executor (`openai-codex/gpt-6-luna`, `low`), reused for
   follow-ups on the same routes. No later ticket group started.
+- 2026-12-29 — Group 3 integrates [05](../../dsh-learn-roadmap-15/issues/05-finish-and-preserve-diagnostic.md)
+  and [06](../../dsh-learn-roadmap-15/issues/06-project-draft-diagnostic-readiness.md). The same
+  reviewers rechecked the changes at `0e67f11c2417312d1d225db0649d0e9fad2334b2`; two major and
+  two distinct minor findings closed (both axes raised the native reopen evidence gap). Three minor
+  consolidation suggestions stay deferred under the ticket ownership boundaries. Focused corrected
+  check: 60 passed, 105/105 snapshot and 164/164 update branches, build passed, exits 0. Existing
+  material/KB projection, progress and mounting were not changed; no new stand or product check.
+  Publish only after the locked two-worker aggregate, with exact inputs and outcome in
+  `.local/task-runs/dsh-learn-roadmap-15/group-3-check.*`. Three `openai-codex/gpt-6.2-sol` implementer
+  calls (`high`) and two reviews on the same model (`xhigh`, same reviewers for recheck). No other
+  subagent roles used. Ticket 07 was not started.

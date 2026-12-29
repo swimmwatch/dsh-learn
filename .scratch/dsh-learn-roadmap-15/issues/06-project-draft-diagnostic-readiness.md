@@ -4,7 +4,7 @@
 
 **Blocked by:** 03 (confirmed diagnostic authority and unsettled-record classification).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Screens and states:** No screen, component, board or asset. `draft` + absent or `required`/`in-progress` → `missingForPlan` ends with `diagnostic`; `required`/`finished` removes it. Unreadable remains classified; `optional` and `active` do not add the marker.
 
@@ -33,6 +33,8 @@
 The snapshot and course projection are failure owners. Use the existing node course snapshot and draft-detail consumer tests to assert exact lists and classification on missing/open/finished/unreadable states with ordinary and unreadable material, plus optional non-blocking. Use the pure read seam only for gaps not observed in the composed snapshot. Do not remove independent literal assertions; run only affected consumer cases when settling expectations.
 
 ## Comments
+
+- 2026-12-29 — Group 3 reviewed candidate `510c853b774cf376ea6d81d94894a6f2a137b90f` at fixed point `93bc9dab5b2600c6034a4a0c2eacd3c8d98f5409`. Spec closed both major readiness findings on the targeted recheck at `0e67f11c2417312d1d225db0649d0e9fad2334b2`: an unsettled required record retains independent reasons with diagnostic unreadability, and an unsettled optional does not undo confirmed required completion. Standards confirmed the deferred minor about sharing the foreign-owner predicate with the history slice; no prior-group reader or common writer changed. Publish the resolution only after the integrated aggregate; receipt `.local/task-runs/dsh-learn-roadmap-15/group-3-check.*`.
 
 - 2026-12-29 — Implemented on `ticket-dsh-learn-roadmap-15-06` at `02c75a94cf693892d8704f4814f8cd50e050d679`, from `93bc9dab5b2600c6034a4a0c2eacd3c8d98f5409`. The snapshot captures a single classified fact for an admitted draft after its learner and material reads. Only the diagnostic suffix is added after the existing readiness result. Review and group checks remain with the coordinator.
 
