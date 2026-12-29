@@ -111,11 +111,17 @@ findings from Learn-owned defects. The sanitized historical receipt is `dsl82-na
 (`sdk/upstream-syntax-contrast-draft.md` and `sdk/upstream-codeblock-accessibility-draft.md`, both
 unpublished). No SDK fix, override, pass, or permission to post upstream is implied.
 
+## Task 84 saved-source link handoff
+
+The owner chose «Да, принять и перенести» on 29 December 2026 at 22:00:37 MSK. The [tracker handoff](https://github.com/swimmwatch/dsh-learn/issues/144#issuecomment-8196627895) links the [exact Task 84 receipt](https://github.com/swimmwatch/dsh-learn/commit/4a48bcc7597461d54aace973de02be59f6bf1b8c). That run retained 22/22 reviewed captures; the separate 640 px control witness passed focus return, competing navigation and reduced motion. In Claude Style `0.24.0` Light the saved-source dialog's «Скачать» link measured **4.09:1** (`#bf6446` on white), below **4.5:1**. The ink matches the public link alias; the winning declaration and ownership are not established.
+
+**Tickets 4 and 5 — scoped check:** On the actual milestone build, start with this dialog at 640 CSS px in Claude Style Light. Record loaded versions, the winning declaration and effective foreground/background, and measure that same link against **4.5:1** without rounding. Fix a demonstrated Learn-owned cause at its semantic role and preserve focus return; if a shared role changes, recheck only its affected consumers. Record any external or unresolved failure separately, not as a pass. No vendor override or repeat of the 22 captures.
+
 ## Acceptance Criteria
 
 - [ ] Record the latest applicable compatible Claude Style version and the version that actually loads, with the exact base/Claude matrix and fixture. The historical version reports and one archived light capture are not substituted for runtime evidence.
 - [ ] Learn uses common semantic roles for colors, surfaces, accents, visible borders and radii, with deliberate decisions about fixed 2/4/8/12 px radii. Its accent/state, text and boundaries remain readable and conform to the theme without targeted selectors or workarounds.
-- [ ] The affected milestone 2 surfaces pass in Base and Claude Style Light/Dark at the applicable widths and handoff conditions, including normal, loading, empty/error/retry, focus, pressed and rapid transition states where applicable. Only prior consumers of changed shared styles get regression checks.
+- [ ] The affected milestone 2 surfaces pass in Base and Claude Style Light/Dark at the applicable widths and handoff conditions, including the saved-source link's 4.5:1 check. Check normal, loading, empty/error/retry, focus, pressed and rapid transition states where applicable. Only prior consumers of changed shared styles get regression checks.
 - [ ] The exact approved additional versions and sources were recorded and exercised as specified by the shared theme review. Vendor defects and any not-run cases are recorded separately and are not a pass.
 
 ## Testing
