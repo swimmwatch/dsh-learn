@@ -6,6 +6,7 @@ import {
   type Page,
   type Request,
   type Route,
+  test,
   type TestInfo,
 } from '@playwright/test'
 import axe from 'axe-core'
@@ -18,11 +19,18 @@ import {
   readingModuleSlot,
   readingRecordId,
 } from '../fixtures/sample-course/russian-reading-data.ts'
-import { checkAxe, checkContrast, cssDurationMs, resizePane } from './library-appearance.ts'
+import {
+  checkAxe,
+  checkContrast,
+  cssDurationMs,
+  resizePane,
+  transitionFrame,
+} from './library-appearance.ts'
 import type { DesignCell, DesignContext } from './russian-design-batch.ts'
 import { NARROW_OUTLINE_RECOVERY } from './russian-design-cells.ts'
 import {
   armRussianDesignRead,
+  controlNextRead,
   exactRussianReadAddress,
   projectRussianLibraryTrack,
   projectRussianOutline,
@@ -2866,6 +2874,137 @@ async function captureNarrowOutlineRecovery(ctx: DesignContext) {
   const { outline } = readingLocators(ctx.panel)
   await outline.getByRole('button', { name: secondLesson, exact: true }).click()
   for (const pair of second) await captureNarrowOutlinePair(ctx, pair, secondLesson, secondMaterial)
+}
+
+type InterruptionContext = Pick<DesignContext, 'page' | 'panel' | 'info'>
+
+function competingMarker(panel: Locator, ordinal: number) {
+  const { bar } = readingLocators(panel)
+  return bar.getByRole('button', { name: new RegExp(`^Step ${String(ordinal)} of 6, `, 'u') })
+}
+
+function addressedPythonStep(ordinal: number) {
+  return { ...courseAddress, stepId: readingRecordId(readingLessonSlot(pythonModule, 1) + ordinal) }
+}
+
+async function observeReleasedStep(
+  panel: Locator,
+  control: Awaited<ReturnType<typeof controlNextRead>>,
+) {
+  await control.release()
+  await panel.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            resolve()
+          })
+        })
+      }),
+  )
+  expect(control.state).toMatchObject({ held: 1, refused: 0, released: 1 })
+}
+
+/**
+ * A marker must be accepted while the preceding Next is still waiting, with no outgoing material
+ * under the pending target and no replay after native browser settlement of the older carrier.
+ * @param ctx - The installed English Learn pane with the native Python step 1 open.
+ */
+async function observeCompetingStep(ctx: InterruptionContext) {
+  const { page, panel, info } = ctx
+  const next = panel.getByRole('button', { name: 'Next step', exact: true })
+  const { ready, skeleton, stepFailure } = readingLocators(panel)
+  const second = competingMarker(panel, 2)
+  const third = competingMarker(panel, 3)
+  const control = await controlNextRead(page, addressedPythonStep(2))
+  const label = 'dsl85-competing-step'
+  try {
+    await transitionFrame(panel, info, `${label}-initial`)
+    await next.click()
+    await expect.poll(() => control.state.held).toBe(1)
+    await expect(second).toHaveAttribute('aria-current', 'step')
+    await expect(skeleton).toBeVisible()
+    await expect(ready).toHaveCount(0)
+    await transitionFrame(panel, info, `${label}-next-held`)
+    await third.press('Enter')
+    await readyHeading(panel, 'Порядок результатов')
+    await expect(third).toBeFocused()
+    await expect(third).toHaveAttribute('aria-current', 'step')
+    const accepted = await transitionFrame(panel, info, `${label}-new-target`)
+    await observeReleasedStep(panel, control)
+    await readyHeading(panel, 'Порядок результатов')
+    await expect(third).toBeFocused()
+    await expect(third).toHaveAttribute('aria-current', 'step')
+    await expect(skeleton).toHaveCount(0)
+    await expect(stepFailure).toHaveCount(0)
+    expect(await transitionFrame(panel, info, `${label}-late-settled`)).toEqual(accepted)
+    await readingReceipt(info, `${label}-settlement`, control.state)
+  } finally {
+    await control.close()
+  }
+}
+
+/**
+ * Resize a still-pending material target rather than repeating the earlier outline-only resize.
+ * Then leave through the actual lesson return and verify that the late reply never leaves My Learning.
+ * @param ctx - The installed pane on the accepted step 3 at 480 CSS px.
+ */
+async function observePendingStepReturn(ctx: InterruptionContext) {
+  const { page, panel, info } = ctx
+  const { bar, outline, ready, skeleton } = readingLocators(panel)
+  const back = bar.getByRole('button', { name: 'My Learning', exact: true })
+  const home = panel.getByRole('heading', { name: 'My Learning', exact: true })
+  const fourth = competingMarker(panel, 4)
+  const splitter = page.locator('div[data-side="rightbar"]:visible')
+  const control = await controlNextRead(page, addressedPythonStep(4))
+  const label = 'dsl85-pending-step-return'
+  try {
+    await fourth.press('Enter')
+    await expect.poll(() => control.state.held).toBe(1)
+    await expect(fourth).toBeFocused()
+    await expect(fourth).toHaveAttribute('aria-current', 'step')
+    await expect(skeleton).toBeVisible()
+    await expect(outline).toBeHidden()
+    const pending = await transitionFrame(panel, info, `${label}-pending-480`)
+    expect(pending.width).toBe(480)
+    expect(await resizePane(panel, splitter, wide)).toBe(wide)
+    await expect(panel.locator('.dsh-learn-reading[data-beside]')).toBeVisible()
+    await expect(outline.getByRole('button', { name: firstLesson, exact: true })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+    await expect(fourth).toBeFocused()
+    await expect(fourth).toHaveAttribute('aria-current', 'step')
+    await expect(skeleton).toBeVisible()
+    await expect(ready).toHaveCount(0)
+    await transitionFrame(panel, info, `${label}-pending-1440`)
+    await back.press('Enter')
+    await expect(home).toBeVisible()
+    await expect(home).toBeFocused()
+    await expect(panel.locator('[data-dsh-learn-list="ready"]')).toBeVisible()
+    await expect(panel.locator('.dsh-learn-reading')).toHaveCount(0)
+    const returned = await transitionFrame(panel, info, `${label}-back-before-release`)
+    await observeReleasedStep(panel, control)
+    await expect(home).toBeVisible()
+    await expect(home).toBeFocused()
+    await expect(panel.locator('.dsh-learn-reading')).toHaveCount(0)
+    expect(await transitionFrame(panel, info, `${label}-back-after-release`)).toEqual(returned)
+    await readingReceipt(info, `${label}-settlement`, control.state)
+  } finally {
+    await control.close()
+  }
+}
+
+/** @param ctx - The authenticated DSL-85 completion pane on My Learning. */
+export async function witnessMissingReadingInterruptions(ctx: InterruptionContext) {
+  const { page, panel } = ctx
+  const splitter = page.locator('div[data-side="rightbar"]:visible')
+  expect(await resizePane(panel, splitter, 480)).toBe(480)
+  await selectNativePythonStep(panel)
+  await test.step('Accept a competing marker before the held Next settles', () =>
+    observeCompetingStep(ctx))
+  await test.step('Resize during a held material read and return before the late reply', () =>
+    observePendingStepReturn(ctx))
 }
 
 /**

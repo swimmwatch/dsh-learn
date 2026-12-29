@@ -140,7 +140,7 @@ Isolation rules:
 
 For the Russian reading designs, use `pnpm run stand start --with-sample-course=russian-reading` on a fresh Linux disposable profile. This selects 12 Russian design courses plus **Чтение карты**, which remains the only target of `change-sample`. The named variant does not remove previously seeded courses and cannot be combined with the unqualified option. Native reads have no recorded progress, points or activity for these courses.
 
-For the DSL-85 completion batch only, `pnpm run stand start --port 43188 --with-sample-course=russian-reading-with-reread` adds the existing source-reread course to the same disposable Russian fixture. This reserved variant refuses model access and exposes only the fixture's source-retirement command, not edition publication or a progress write.
+For the DSL-85 completion batch only, `pnpm run stand start --port 43188 --with-sample-course=russian-reading-with-reread` adds the existing source-reread course to the same disposable Russian fixture. This reserved variant requires a fresh profile with no credential record or installed Gateway bundle, refuses `--with-model`, and exposes only the fixture's source-retirement command, not edition publication or a progress write.
 
 ### Lasting stand
 
