@@ -92,3 +92,19 @@ No aggregate, stand, model, or vendor gate was run in this correction. The coord
   the optional rename is deferred to avoid churn. No open critical or major findings. The focused
   correction suite passed 123 tests across seven files. Receipts for implementation and correction
   are preserved in the Task worktree under `.local/task-runs/dsh-learn-roadmap-47/group-2/{03,corrections}/`.
+
+- 2026-12-29 — G2 branch-coverage follow-up at Task tip `793452f12a035fd15285dbb40e763d65fea3652e`. The coordinator's locked run passed all 3134 tests but stopped at the branch gate, 9958/9961. This test-only correction keeps the existing behavior and gates. Checked fixture blob: `c492833b424bca4032a5da96530e31772b4d5fd4`.
+
+| Rule | Owned boundary | Focused evidence |
+| --- | --- | --- |
+| D1/T1: a stored result cannot replace missing material placement. | [Exact metadata check](../../../packages/learn/src/host/materials/storage/source-snapshot.ts#L188). | Existing [native material replay](../../../tests/integration/material-chat-workflow.test.ts) keeps both result rows, removes only material placement, and gets `dsh-learn/storage-unavailable` / `read-failed` without a frame. |
+| D1/T1: erasure of the exact version ends replay even if its numbered results remain. | [Exact metadata check](../../../packages/learn/src/host/materials/storage/source-snapshot.ts#L191). | The same live cursor, with placement restored and only the addressed version marked erased, gets the same typed refusal without a frame. The test restores the version before the existing missing-result check. |
+| D1 and material text answer contract: confirmed unread places remain readable as gap metadata; no content file is required if there are no included parts. | [Exact metadata check](../../../packages/learn/src/host/materials/storage/source-snapshot.ts#L196) and [text framing](../../../packages/learn/src/host/materials/tools/material-recipient.ts). | Mounted `replays oversized gaps from a material result with no text fragments`: a native add of a synthetic blank PDF publishes a metadata-only result. Native `text` and `more` reconstruct zero fragments, all 160 ordered gaps, the exact version/result and terminal hint. |
+
+Receipts use the same runtime and native temporary-store fixture as above. Separate `.stdout`, `.stderr`, and `.exit` files are under the ignored `.local/task-runs/dsh-learn-roadmap-47/`. No aggregate, stand, vendor, or model check was run here; the coordinator owns the unchanged branch gate rerun.
+
+| Exact command | Scope/result | Receipt stem |
+| --- | --- | --- |
+| `pnpm exec vitest run --project node tests/integration/material-chat-workflow.test.ts -t 'replays a real material snapshot\|replays oversized gaps from a material result'` | Both witnesses passed: 2 passed, 14 unselected, exit 0. First run and rerun after isolating the fixture assertions. | `ticket-03-coverage-replay-focused`, `ticket-03-coverage-replay-final` |
+| `pnpm exec eslint --max-warnings 0 tests/integration/material-chat-workflow.test.ts` | First lint exit 1 for the expanded fixture's complexity; isolated the authority-loss setup from the replay loop. Rerun exit 0. | `ticket-03-coverage-eslint`, `ticket-03-coverage-eslint-final` |
+| `pnpm exec prettier --check tests/integration/material-chat-workflow.test.ts`; `pnpm exec tsc --noEmit -p tsconfig.json`; `git diff --check` | Changed fixture format, Host types, and whitespace all passed, exit 0. | `ticket-03-coverage-format-final`, `ticket-03-coverage-tsc-final`; whitespace had no output. |

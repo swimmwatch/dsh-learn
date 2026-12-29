@@ -615,17 +615,18 @@ test('rejects nonowned variants and preserves only safe material validation path
 })
 
 /**
- * @param blankPages Number of unread pages appended to the one readable synthetic page.
+ * @param blankPages Number of unread pages appended after the first page.
+ * @param withText Whether the first page has a ready text layer.
  * @returns Owned PDF bytes with independent readable and unread places.
  */
-function ownedPdf(blankPages: number) {
+function ownedPdf(blankPages: number, withText = true) {
   const page = '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 400]'
   const body = `BT /F1 8 Tf 20 100 Td (${pdfText}) Tj ET`
   const pages = Array.from({ length: blankPages }, (_, index) => `${String(index + 6)} 0 R`)
   const objects = [
     '<< /Type /Catalog /Pages 2 0 R >>',
     `<< /Type /Pages /Kids [3 0 R ${pages.join(' ')}] /Count ${String(blankPages + 1)} >>`,
-    `${page} /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>`,
+    withText ? `${page} /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>` : `${page} >>`,
     `<< /Length ${String(body.length)} >>\nstream\n${body}\nendstream`,
     '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
     ...pages.map(() => `${page} >>`),
@@ -1013,10 +1014,16 @@ test('fences list, draft, text and waiting gap choice after a partially applied 
  * @param ctx Mounted native tool pipeline.
  * @param agent Live course agent who supplied the fixture.
  * @param home Isolated fixture root for the exact authorized bytes.
+ * @param bytes The owned document with enough gap metadata to require continuation.
  * @returns A real guarded cursor for a published answer with indivisible metadata over the cap.
  */
-async function openOwnedMaterialCursor(ctx: Context, agent: Agent, home: string) {
-  using fixture = suppliedFile(ctx, agent, home, ownedPdf(160))
+async function openOwnedMaterialCursor(
+  ctx: Context,
+  agent: Agent,
+  home: string,
+  bytes = ownedPdf(160),
+) {
+  using fixture = suppliedFile(ctx, agent, home, bytes)
   const added = await call(ctx, agent, 'learn_material_write', {
     kind: 'add',
     courseId,
@@ -1044,6 +1051,45 @@ function renderedMaterialFragment(frame: string) {
   assert(piece && typeof piece === 'object' && 'fragment' in piece)
   assert(typeof piece.fragment === 'string')
   return piece.fragment
+}
+
+function expectReplayUnavailable(result: Awaited<ReturnType<typeof call>>) {
+  expect(result.isError).toBe(true)
+  expect(result).toMatchObject({ error: { info: { code: 'dsh-learn/storage-unavailable' } } })
+  expect(result).not.toHaveProperty('value')
+  const modelText = rendered(result)
+  expect(modelText).toContain('"reason":"read-failed"')
+  expect(modelText).not.toContain('"fragment"')
+  expect(modelText).not.toContain('blank-or-damaged')
+}
+
+/**
+ * Lose placement and erase the version independently, without changing either result slot.
+ * @param store Isolated opening used to stage each controlled authority loss.
+ * @param materialId The material already issued a cursor at version 1.
+ * @param replay The original admitted chat's native continuation request.
+ */
+async function expectReplayNeedsOwnedVersion(
+  store: OpenStore,
+  materialId: string,
+  replay: () => ReturnType<typeof call>,
+) {
+  const materialKey = `${courseId}/${materialId}`
+  const materials = store.table('materials')
+  const placed = materials.get(materialKey)
+  assert(placed !== undefined)
+  await materials.delete(materialKey)
+  expectReplayUnavailable(await replay())
+  await materials.put(materialKey, placed)
+
+  const versionKey = `${materialKey}/1`
+  const versions = store.table('material_versions')
+  const version = versions.get(versionKey)
+  assert(version && typeof version === 'object' && 'data' in version)
+  assert(version.data && typeof version.data === 'object')
+  await versions.put(versionKey, { ...version, data: { ...version.data, storedState: 'erased' } })
+  expectReplayUnavailable(await replay())
+  await versions.put(versionKey, version)
 }
 
 // Failure changes native cursor routing or reuse of the existing answer owner; no fabricated cursor.
@@ -1117,14 +1163,13 @@ test('replays a real material snapshot only in its originating admitted chat', a
       nextOffset: null,
     })
 
+    await expectReplayNeedsOwnedVersion(store, materialId, () =>
+      call(ctx, agent, 'learn_material_read', request),
+    )
+
     // A readable newer result cannot stand in for the missing exact slot.
     await results.delete(firstKey)
-    const missing = await call(ctx, agent, 'learn_material_read', request)
-    expect(missing.isError).toBe(true)
-    expect(missing).toMatchObject({ error: { info: { code: 'dsh-learn/storage-unavailable' } } })
-    expect(missing).not.toHaveProperty('value')
-    expect(rendered(missing)).toContain('"reason":"read-failed"')
-    expect(rendered(missing)).not.toContain('blank-or-damaged')
+    expectReplayUnavailable(await call(ctx, agent, 'learn_material_read', request))
 
     withdrawOwner()
     const denied = await call(ctx, agent, 'learn_material_read', request)
@@ -1135,6 +1180,34 @@ test('replays a real material snapshot only in its originating admitted chat', a
     expect(denied).not.toHaveProperty('value')
     expect(rendered(denied)).toContain('"reason":"no-live-agent"')
     expect(rendered(denied)).not.toContain('blank-or-damaged')
+  })
+})
+
+// Failure changes replay of a published metadata-only result, not how the PDF parser flags a page.
+test('replays oversized gaps from a material result with no text fragments', async () => {
+  await mounted(async (ctx, agent, _sibling, home) => {
+    expect(await call(ctx, agent, 'learn_course_read', { view: 'course', courseId })).toMatchObject(
+      { isError: false },
+    )
+    const { cursor, first } = await openOwnedMaterialCursor(ctx, agent, home, ownedPdf(159, false))
+    const last = await call(ctx, agent, 'learn_material_read', { view: 'more', cursor })
+    expect(last).toMatchObject({ isError: false, value: { nextCursor: null } })
+    const frame = rendered(last)
+    expect(frame).toContain(
+      'compare materialVersion 1, resultNumber 1; restart at offset 0 if either changed',
+    )
+    const restored: unknown = JSON.parse(
+      renderedMaterialFragment(rendered(first)) + renderedMaterialFragment(frame),
+    )
+    expect(restored).toMatchObject({
+      fragments: [],
+      gaps: Array.from({ length: 160 }, (_, index) => ({
+        reason: 'blank-or-damaged',
+        ref: { materialVersion: 1, resultNumber: 1 },
+        locator: { start: index + 1, end: index + 1 },
+      })),
+      nextOffset: null,
+    })
   })
 })
 
