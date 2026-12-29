@@ -28,7 +28,7 @@ export function assertLocalBrowserEnvironment(env: NodeJS.ProcessEnv): void {
 
 export const RUSSIAN_DESIGN_BATCH = 'russian-design-batch'
 export const RUSSIAN_READING_PORT = 43182
-const RUSSIAN_DESIGN_OVERRIDE_PORTS = [43180, 43186] as const
+const RUSSIAN_DESIGN_OVERRIDE_PORTS = [43180, 43186, 43188] as const
 export type RussianDesignOverridePort = (typeof RUSSIAN_DESIGN_OVERRIDE_PORTS)[number]
 
 /**
