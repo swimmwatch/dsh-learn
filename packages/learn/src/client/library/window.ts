@@ -378,8 +378,7 @@ export class LibraryWindow {
    * @param offset - Requested page offset.
    */
   setOffset(offset: number): void {
-    const snapshot = this.#snapshot
-    const confirmed = snapshot.result.kind === 'watch-failed' ? undefined : confirmedList(snapshot)
+    const confirmed = confirmedList(this.#snapshot)
     if (!confirmed) {
       this.#select({ offset }, 'page')
       return
