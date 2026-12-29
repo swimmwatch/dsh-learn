@@ -2743,6 +2743,10 @@ async function selectDesignWorkspace(
   },
 ) {
   if (legacyWitness || narrowRecovery || port === RUSSIAN_DESIGN_OVERRIDE_PORT || libraryCapture) {
+    // On a fresh profile this prompt can cover the directory picker. Dismiss it without setup.
+    const welcome = page.getByRole('dialog', { name: /^(Get started|Начать)$/u, exact: true })
+    await clickIfVisible(welcome, /^(Close|Закрыть)$/u)
+    await expect(welcome).toBeHidden()
     await addWorkspace(page, join(stand, 'workspace'), 'workspace', {
       reuse: true,
       russianLabels: !legacyWitness,
