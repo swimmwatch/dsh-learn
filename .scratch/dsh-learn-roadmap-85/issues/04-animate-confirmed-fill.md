@@ -140,4 +140,12 @@ in the correction worktree over the merged Task `3e331f6333a0c2898e05f945a64da2c
 the latter listed the existing `outline and material` case as one of two collected. The unchanged
 mounted value suites passed within `mounted-coverage-handoff` (271/271 overall, exit 0), not a
 runtime CSS test. The coordinator owns authorized installed evidence; the same-track library
-interpolation gap is not a pass and needs a separately authorized accepted update on that track.
+  interpolation gap is not a pass and needs a separately authorized accepted update on that track.
+
+- 2026-12-29 UTC — The [authorized product correction](../map.md#product-check-correction-continuation)
+  supplied that accepted update through the existing guarded reply path, not through a progress
+  write. On installed `27d6cd61` with runner `0a271e30`, `library-02` exited 0: six independent
+  native zero reads and three explicitly projected 16% responses, actual changing extents and
+  accepted rapid reversal on one mounted library track, then mid-flight reduction and stable
+  final readback. Native and projected evidence are separate. The established outline fill result
+  was retained; no broader acceptance or change to progress semantics is implied.

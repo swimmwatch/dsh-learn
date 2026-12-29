@@ -187,3 +187,49 @@ authorized fresh stand and settles the second accepted library progress witness.
 PR or merge on the partial result. To try the visible change on the disposable build only: open
 About from Courses, return, then open a lesson's outline and toggle reduced motion while it is
 changing. This is not a request to install anything on the owner's working DSH.
+
+## Product check correction continuation
+
+The requested correction scope passed; it is not a complete Step 6 or permission to open a pull
+request. The installed product remained `27d6cd61b4d55eede1a9418d7c54ac69278190c6` on base
+`ef766324556b6718b5d2270994fd380f1a80a8a4`. The standard no-model start reused an existing DSL-85
+worktree slot and the same exclusive 43188; retained homes stayed untouched. Learn SHA-256
+`e4d545e36848c24344a9e9a090e69b28d44eeb01ef6cc15c60f0a69b86d2b99f` and 22/22 installed files
+matched the earlier corrected stand. Claude Style 0.24.0 matched its pinned archive and all 130
+files. No production, progress logic, storage, vendor, fixture data or DSL-11 changes here. All
+25 earlier original/candidate pairs were rehashed and retained, as were the already proved
+outline fill, timing and geometry receipts; none was recaptured.
+
+| Actual run | Result and verified scope |
+| --- | --- |
+| `theme-01`, runner `b35862ea2ee9920fa540cb166349ce716510ca7a` | Exit **1** overall. The ordinary Base Light/Dark library accessibility check used by `stand:browser` and the two Base 640 px outline cells completed successfully. The follow-on Claude route failed looking for `All Courses` because switching the skin preserved the reading destination. A separate lifecycle receipt retained the primary error and recorded clean restoration; this does not retroactively diagnose the earlier masked exception. |
+| `claude-02`, runner `73324e6d5da0fa6497ac05077ea57489896d536c` | Exit **0**, 1 passed. The runner explicitly left reading through My Learning after switching skin. Only the two remaining Claude 640 px cells ran; the prior Base smoke and Base cells were preserved. The native switch and effective skin matched the recorded initial state on restoration. |
+| `library-01`, runner `73324e6d5da0fa6497ac05077ea57489896d536c` | Exit **0**, 1 passed. Same-track interpolation and mid-flight interruption were observed; this run did not establish a rapid accepted reversal before switching motion off. |
+| `library-02`, runner `0a271e30fc3fc8d74d4a37525679caa659e582ba` | Exit **0**, 1 passed. Six exact searches for one Python course returned native acknowledged progress 0. Only three responses carried the test-only mapped 16%, accepted by the real client. On the same mounted 550 px track: increase `0 → 68.23 → 88 px`; decrease `19.75 px` mid-flight; rapid accepted reversal `72.67 → 88 px` settled before reduce. A separate decrease stopped at `0 px` when reduce became true. The next accepted 16% immediately rendered `88 px` without an effect and was confirmed on a fresh DOM sample. Boxes, scroll, track color, points and status stayed stable. The midpoint seeks a real CSS transition for deterministic sampling; it is neither a timing benchmark nor stored progress. |
+| Locked corrected aggregate, `0a271e30fc3fc8d74d4a37525679caa659e582ba` | Exit **0**: `VITEST_MAX_WORKERS=2 NO_COLOR=1`, `flock --exclusive --close "$HOME/.local/state/dsh-learn/check.lock" pnpm run check`, 3,148 passed, 3 skipped, 147 offline passed, 100% branches (10,102/10,102). Exact `aggregate-0a271e30/` inputs, stdout, stderr and exit retained. |
+
+The design reviewer opened eight new outline PNGs: the brief upper edge was visible at opening
+and absent when settled. For both tracks the opening and settled contrast against the surface
+was identical: Base Light `3.17934:1`, Base Dark `3.21136:1`, Claude Light `3.07737:1`, Claude Dark
+`3.29485:1`. Scoped axe checks completed without violations or undecided results. The browser
+diagnostics report no page or console errors. The same design reviewer closed the earlier 640 px
+opening contrast Major and confirmed the final library receipts. The Standards and Spec reviewers
+closed their findings on targeted recheck (exact nav, separate scroll check, preserved failure
+samples, accepted rapid retarget and settled readback). Roles used: one Sol/high implementer, one
+Terra/medium researcher, one Luna/low browser executor, and three Sol/xhigh reviewers (including
+the returning design reviewer); all `openai-codex`.
+
+The first failed exit, exact commands, validated capture hashes and `library-02`'s separate native
+and projected JSON are under `.local/task-runs/dsh-learn-roadmap-85/step6-continuation/`. The prior
+shell `stand:browser` failure is not rewritten as a shell pass: the ordinary Base smoke functions
+ran inside the authorized batch. No wider DSL-86 matrix, separate narrow outline pairs, same-step
+reread or other previously unrun scenarios were added. Native stop exited 1 after the launcher
+stopped; status exited 0 with cleanup unverified, and 43188 is free on TCP and UDP. The isolated
+home, earlier homes and evidence remain without reset. The Task is still `claimed`. No pull
+request, merge to main or deployment in this step.
+
+At a later authorized pull-request boundary retain the checked head/base and all required hosted,
+commit and package checks. Refresh the base before any merge. If the merged tree differs, the
+[post-merge rule](../../docs/agents/task-runs.md#merge) still requires the locked check on the fetched
+merge and the separate package check when package contents changed; the pre-merge receipt is not a
+substitute.

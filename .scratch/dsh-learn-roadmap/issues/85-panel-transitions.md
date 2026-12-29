@@ -168,3 +168,10 @@ No changes to native controls owned by Task 84, score or progress rules, learnin
   complete comparison. Mandatory Base smoke and actual same-row library interpolation are not
   passed. The native launchers stopped and 43188 is free; all owned homes are retained, no reset.
   Task remains `claimed` with 4/4 implementation tickets; no PR, merge to main or deployment.
+- 2026-12-29 UTC — [Targeted product check corrections](../../dsh-learn-roadmap-85/map.md#product-check-correction-continuation)
+  passed on the unchanged installed `27d6cd61` product with final runner `0a271e30`. Verified real
+  mounted library fill interpolation, accepted rapid retarget and immediate reduced motion, and
+  closed the live 640 px outline contrast finding in all four addressed schemes. Ordinary Base
+  accessibility checks ran inside the batch; no page/console errors. The single corrected locked
+  aggregate passed. Previously unrun cases remain distinct from the corrected scope; Task remains
+  `claimed`. No PR, merge or deployment. Port 43188 is free; profiles and evidence remain without reset.
