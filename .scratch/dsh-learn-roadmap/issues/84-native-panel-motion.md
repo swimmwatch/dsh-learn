@@ -235,3 +235,14 @@ The [addressed index and capture paths](../screens.md#L5-L12) identify 66 produc
   Standards checked 209 local links/ranges; Spec reconciled the exact mounted and aggregate receipts and the pending installed evidence.
   Only five tracker/specification Markdown files changed. No second aggregate, stand, browser or PR. Task stays claimed; next is the
   [single targeted installed-control witness](../../dsh-learn-roadmap-84/map.md#execution-and-evidence-after-approval), not another design export.
+- 2026-12-29 — Step 6 **blocked before launch** on clean published `d313583779339eafccc7f355e86c8ec1034582eb`. Dot authorized one
+  no-model installed witness on `43186` despite the documentation-only diff. That exact port had no listener and the canonical disposable
+  stand did not exist. The [exact `LIST-MY-2` browser case](../../../tests/e2e/russian-design-ready.ts#L279-L357) requires the
+  [Russian design batch port guard](../../../scripts/stand/browser-safety.ts#L29-L45). A standalone call to its selector with batch mode and
+  `DSH_LEARN_RUSSIAN_DESIGN_PORT=43186` failed with `The Russian design batch port override must be exactly 43180`, exit 1.
+  The batch otherwise defaults to `43182`. Retained preflight input, stdout, stderr and exit under
+  `.local/task-runs/dsh-learn-roadmap-84/product-d3135837/`. No built/installed archive or runtime candidate in this step; no actual browser
+  invocation, interaction, theme/contrast/axe result, new design comparison, reviewer, stand cleanup, PR or merge. Existing data untouched.
+  No Learn control defect established. Next: Dot coordinates a supported exact binding on `43186` with the original ownership/loopback
+  checks intact and a scoped theme path, then one joint installed witness and independent design review. No guard change, other port,
+  substitute smoke test or new export was used.
