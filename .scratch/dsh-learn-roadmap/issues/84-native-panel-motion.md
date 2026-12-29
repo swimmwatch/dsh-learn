@@ -300,3 +300,28 @@ The [addressed index and capture paths](../screens.md#L5-L12) identify 66 produc
   Total exact addressed pairs: 22/22 across two attempts, linked by the two capture inventories; no full design gate. Native source-dialog
   focus return, rapid competing actions/resize during loading, reduced motion, and the complete theme/accessibility matrix remain unrun
   by the scoped existing batch. Next: Dot targets only those remaining interactive witnesses, not another round of board captures.
+- 2026-12-29 — The [existing guarded Playwright batch](../../../tests/e2e/stand.spec.ts#L2761-L2879) ran one board-free control witness on
+  `219ba47a647d1a301027fc016b427722b5fceaa3`. Fresh detached disposable worktree on exact `43186`, no model or previous home reuse.
+  The ordinary unqualified sample supplies the real pinned source. Native theme-only provisioning used the approved pinned public Claude Style
+  `0.24.0` archive, no install scripts, only the new profile. Byte checks: Learn 22/22, same archive SHA-256
+  `01499ece4466f586f3ab38ba59d205d24844a37e2a3cca10a1d178c3cbfc9d39`; Claude Style 130/130, SHA-256
+  `e98ec4a9baf98aba7a8682a30cbc477a5b90551c799bf71db82678baa576f16e`. Isolated start exit 0, loopback HTTP 401 before sign-in.
+  Focused formatter/lint/TypeScript checks and read-only scenario review completed. No product change, new test framework or aggregate.
+- 2026-12-29 — All four 640 px source-dialog/control steps completed, native theme restored after checks. Named trigger and modal close
+  received focus as expected; Escape in Light and Close in Dark restored focus to the exact opener. The selected Next request was held at the
+  authenticated read boundary: with `prefers-reduced-motion` the pending skeleton did not animate, the newer return/reopen won, and the
+  first-step marker, focus and measured shared geometry stayed unchanged after browser settlement. Do not claim that a cancelled old reply
+  was delivered. Focused reading-control contrast checks passed, and Base Light/Dark and Claude Dark source-modal axe had no findings.
+  In Claude Light axe found one `color-contrast` violation for the **saved file download** link: foreground `#bf6446` on white, **4.09:1**
+  against **4.5:1**, no undecided findings. Browser exit 1, one failed and one skipped, zero recorded page and console errors, zero board
+  captures. The 22 earlier reviewed pairs, pager, outline and Retry evidence were not repeated. The product gate is **not clean**.
+- 2026-12-29 — The link is [ordinary Learn source markup](../../../packages/learn/src/client/reading/step-source.tsx#L80-L101) styled with
+  the [primary label role](../../../packages/learn/src/client/reading/lesson-styles.ts#L200-L206). The effective failing ink matches Claude
+  Light's public `--dsw-alias-link` value in the verified archive; this establishes a scoped theme/cascade finding, not the complete winning
+  cascade or a focus/motion defect. Dot hands the exact source-dialog link case to [DSL-86's existing theme-role work](86-panel-theme-acceptance.md#scope)
+  for ownership diagnosis. Fresh evidence review independently confirmed the exact failed node, the successful focus/geometry assertions,
+  zero new captures, and the attribution limit. No product patch, vendor override, exemption, repeat, new design export or PR here.
+- 2026-12-29 — Native stop exited 1 after the launcher stopped; native status reported cleanup unverified with state preserved. Port `43186`
+  is free. This third disposable home remains retained alongside the other two; no reset, deletion, reuse or other stand operation. The exact
+  candidate, command outputs, exit statuses, contrast failure and receipt digests are retained under
+  `.local/task-runs/dsh-learn-roadmap-84/product-controls-43186/` and its own Playwright evidence directory.
