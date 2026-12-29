@@ -1,3 +1,5 @@
+export const NARROW_OUTLINE_RECOVERY = 'NAV-OUTLINE-RECOVERY'
+
 /** The still-unpaired board states with verified originals, keyed by unmodified PNG digest. */
 export const russianDesignCells = [
   [
@@ -562,7 +564,7 @@ export const russianDesignCells = [
   ],
 ] as const
 
-/** Earlier addressed captures whose product viewport clipped the full panel. */
+/** Additional addressed boards selectable only by explicit ID for full-height captures. */
 export const russianDesignSupplementCells = [
   [
     'cce83b1c-a731-8066-8008-f1042ed81b2c',
@@ -723,5 +725,133 @@ export const russianDesignSupplementCells = [
     1969,
     '01 Normal / S3 — Текстовый шаг / Full content',
     'cf2c86127847a26289b9a294cc89e598bf7093e3522d73dff4db4a558d27ba38',
+  ],
+  [
+    'cce83b1c-a731-8066-8008-f1042ed63d5e',
+    'NAV-ERROR',
+    300,
+    900,
+    '02 Errors / Error / syllabus / load / 300 / Full content',
+    '6e879692e4cddc29234bf386d2b7c661d26a6e70e2baf3599ba55860ebd0c75c',
+  ],
+  [
+    '6355b972-e08b-8059-8008-f104ef87969f',
+    'NAV-ERROR',
+    480,
+    900,
+    '02 Errors / Error / syllabus / load / 480 / Full content',
+    '5f63c6033d583388486d6601b2435b183ca5098f5ee431115b29a009642de939',
+  ],
+  [
+    '6355b972-e08b-8059-8008-f1051e895cde',
+    'NAV-ERROR',
+    640,
+    900,
+    '02 Errors / Error / syllabus / load / 640 / Full content',
+    'b1030a9f3167fd67e49fc5c7a538c953dd281e5bd4035600c77f573e618cff37',
+  ],
+  [
+    '56dfeee2-bda7-806c-8008-f105dc775049',
+    'NAV-ERROR',
+    1440,
+    900,
+    '02 Errors / Error / syllabus / load / 1440 / Full content',
+    'ae70035854831b395c83afe83736948a4475fc4b28cd1cbd4cb38b6d452d2025',
+  ],
+  [
+    'cce83b1c-a731-8066-8008-f1042ed7ffa1',
+    NARROW_OUTLINE_RECOVERY,
+    300,
+    955,
+    '02 Errors / Error / program21 / navigation / 300 / Full content',
+    '8f2d684a1c28fe5aa28221c529ea35ba91785009186053f9750be906b82b3985',
+  ],
+  [
+    'cce83b1c-a731-8066-8008-f1042ed7c141',
+    NARROW_OUTLINE_RECOVERY,
+    300,
+    955,
+    '02 Errors / Error / program22 / navigation / 300 / Full content',
+    '8257959ba9209549208a0548261f38f67acc1a3a7a4d28233c8b166167c2cfab',
+  ],
+  [
+    'cce83b1c-a731-8066-8008-f1042ed7fef0',
+    NARROW_OUTLINE_RECOVERY,
+    300,
+    1256,
+    '03 Recovery / Recovery / program21 / navigation-restored / 300 / Full content',
+    '3a6e4de3eb48f42555d8813b06cd75077cf2e877554b2b22c5fc6ffff7ae39d4',
+  ],
+  [
+    'cce83b1c-a731-8066-8008-f1042ed7c090',
+    NARROW_OUTLINE_RECOVERY,
+    300,
+    1256,
+    '03 Recovery / Recovery / program22 / navigation-restored / 300 / Full content',
+    '4fde3d63d64d37507ede67e04ff3654b0135efd3649b9a3cbd5c2ff5f9f3449d',
+  ],
+  [
+    '6355b972-e08b-8059-8008-f104ef884d6b',
+    NARROW_OUTLINE_RECOVERY,
+    480,
+    932,
+    '02 Errors / Error / program21 / navigation / 480 / Full content',
+    '35016bade4dd0eb920de9c2f580797c500f1483cd583125b61c0349c661a6689',
+  ],
+  [
+    '6355b972-e08b-8059-8008-f104ef884f0b',
+    NARROW_OUTLINE_RECOVERY,
+    480,
+    932,
+    '02 Errors / Error / program22 / navigation / 480 / Full content',
+    'd161c8dbabb99ed353c36c3768432ed173e49b4c16cd757c57a85bcda9641917',
+  ],
+  [
+    '6355b972-e08b-8059-8008-f104ef880091',
+    NARROW_OUTLINE_RECOVERY,
+    480,
+    1249,
+    '03 Recovery / Recovery / program21 / navigation-restored / 480 / Full content',
+    'c0ec90eb184cb3ad1cd20f25e7a1d0496789713faac038b968401f79f7ac8a57',
+  ],
+  [
+    '6355b972-e08b-8059-8008-f104ef884e5a',
+    NARROW_OUTLINE_RECOVERY,
+    480,
+    1249,
+    '03 Recovery / Recovery / program22 / navigation-restored / 480 / Full content',
+    'b2570f1418b0dce55b8bd6bbefd2b7ef6f5f7139fe040d5949e425ff88c252e5',
+  ],
+  [
+    '6355b972-e08b-8059-8008-f1051e8c0808',
+    NARROW_OUTLINE_RECOVERY,
+    640,
+    932,
+    '02 Errors / Error / program21 / navigation / 640 / Full content',
+    'dbe6cddf6f91223849eed91cf9e834b45a22ef232118d94f28a3ebb21166b750',
+  ],
+  [
+    '6355b972-e08b-8059-8008-f1051e8c660e',
+    NARROW_OUTLINE_RECOVERY,
+    640,
+    932,
+    '02 Errors / Error / program22 / navigation / 640 / Full content',
+    '978a67cc15a0f1088dded5a7b875ddc3fc99ff0f78f7f7e3505b88186902a9c0',
+  ],
+  [
+    '6355b972-e08b-8059-8008-f1051e8c0757',
+    NARROW_OUTLINE_RECOVERY,
+    640,
+    1249,
+    '03 Recovery / Recovery / program21 / navigation-restored / 640 / Full content',
+    '0b2d1c2f6dec18105f2de54c829a5a625497f097e0e8d493d7742d4a3bd2e74b',
+  ],
+  [
+    '6355b972-e08b-8059-8008-f1051e8c655d',
+    NARROW_OUTLINE_RECOVERY,
+    640,
+    1249,
+    '03 Recovery / Recovery / program22 / navigation-restored / 640 / Full content',
+    'f551e3ea34d2af4b019ca31ce46bbcfba25e6273e4dec505eee0967e8ec58095',
   ],
 ] as const

@@ -10,8 +10,15 @@ approvals:
   merge: automatic
   deployment: owner
 max_active_tasks: 5
-# models and reasoning share their keys: steps of the Task Session (ordinary, complex) and its subagents by role.
+# models, fallback_models and reasoning share the same six role keys.
 models:
+  ordinary: dt-gateway/gpt-6.2-sol
+  complex: dt-gateway/gpt-6.2-sol
+  implementer: dt-gateway/gpt-6.2-sol
+  researcher: dt-gateway/gpt-6.1-terra
+  reviewer: dt-gateway/gpt-6.2-sol
+  simple: dt-gateway/gpt-6-luna
+fallback_models:
   ordinary: openai-codex/gpt-6.2-sol
   complex: openai-codex/gpt-6.2-sol
   implementer: openai-codex/gpt-6.2-sol
@@ -45,7 +52,7 @@ prohibited:
 
 # DSH Learn Project workflow
 
-The owner approved this workflow on 2026-12-23, the 60-task roadmap and its board on 2026-12-24; Task 61 was added at his request on 2026-12-25. Settings follow the DotBridge skill `conduct-task-run`. `models` are written `<modelProvider>/<model>`; `reasoning` holds the effort for the same key, one that the model catalogue of homelab-worker offers. Model calls have no budget (`paid_checks: automatic`); `stuck` stops a run that loops. The goal is a working plugin with which the owner creates courses and learns, practice included, as the [product requirements](.scratch/dsh-learn/prd.md) and the [technical design](.scratch/dsh-learn/technical-design.md) describe. Rules: [AGENTS.md](AGENTS.md), [Linting](docs/LINTING.md), [Test stand](docs/TEST-STAND.md), as items to check in the [refactoring checklist](docs/agents/refactoring-checklist.md); commands of every step: [Task run commands](docs/agents/task-runs.md).
+The owner approved this workflow on 2026-12-23, the 60-task roadmap and its board on 2026-12-24; Task 61 was added at his request on 2026-12-25. Settings follow the DotBridge skill `conduct-task-run`. `models` and `fallback_models` are written `<modelProvider>/<model>`; `reasoning` holds the effort for both routes of the same role. Model calls have no budget (`paid_checks: automatic`); `stuck` stops a run that loops. The goal is a working plugin with which the owner creates courses and learns, practice included, as the [product requirements](.scratch/dsh-learn/prd.md) and the [technical design](.scratch/dsh-learn/technical-design.md) describe. Rules: [AGENTS.md](AGENTS.md), [Linting](docs/LINTING.md), [Test stand](docs/TEST-STAND.md), as items to check in the [refactoring checklist](docs/agents/refactoring-checklist.md); commands of every step: [Task run commands](docs/agents/task-runs.md).
 
 ## Tasks and the tracker
 
@@ -64,7 +71,9 @@ The owner approved this workflow on 2026-12-23, the 60-task roadmap and its boar
 
 ## Sessions and models
 
-Task Sessions and subagents use `openai-codex`. Dot selects the provider and model for each Session; Sessions pass the provider, model and effort of the role to subagents. If that route is unavailable, report it and stop the step instead of switching providers.
+Task Session steps and new subagent calls start with `models` (DT Gateway). If the selected route is actually missing, rejected by the provider for a technical reason, out of capacity or at a usage limit after its normal retries, immediately use `fallback_models` (OpenAI Codex) for the same role. If Gateway itself is unavailable, use the fallback without waiting for retries. Do not use fallback to bypass a safety or approval decision. Keep the model ID and reasoning effort unchanged. Dot switches the same Task Session while idle and resumes from the last confirmed result without replaying completed actions. Start the next step on the primary again; a fallback does not change any profile or another run's route. Record each switch and its reason in the Task record, including the return to primary and any failure of both routes.
+
+A targeted follow-up continues the existing subagent where required by [Review](#review); a new fallback reviewer does not replace a required recheck by the same reviewer. If that recheck cannot run, it stays pending for the normal scheduled check.
 
 Model and reasoning effort of every kind of work stand in the settings block and only there. Neither is left to a default of the Host or of a model.
 
@@ -77,7 +86,7 @@ Model and reasoning effort of every kind of work stand in the settings block and
 | `reviewer` | Subagents that review | The Session |
 | `simple` | Subagents for browser scenarios, screenshots and simple test runs | The Session |
 
-A `subagent` call names `provider`, `model` and `reasoning_effort` together: with a model and no effort the inherited one is lost ([text](docs/agents/larger-task-texts.md#roles)). The Task file records per kind of work the effort that Dot read back (`confirmed`), did not find (`not reported`) or that the Session requested for subagents (`requested`).
+Dot explicitly selects provider, model and reasoning effort for every Task Session step. Every `subagent` launch, including a fallback, passes `provider`, `model` and `reasoning_effort` together: with a model and no effort the inherited one is lost ([text](docs/agents/larger-task-texts.md#roles)). The Task file records per kind of work the effort that Dot read back (`confirmed`), did not find (`not reported`) or that the Session requested for subagents (`requested`).
 
 Each step is one message. A step with a skill starts with exactly that skill command and names other skills without a slash. One Task has one Session, named `<id>`, for all its steps and ticket groups (owner, 2026-12-25); DSH compacts a long history itself. Dot opens another one, `<id> 2`, only when the Session cannot go on: it is lost, or stuck as `stuck` defines ([context rules](docs/agents/task-size.md#context-of-coordinating-sessions)).
 
@@ -102,7 +111,7 @@ Decided by the owner on 2026-12-25. For technical causes this replaces waiting f
 1. A technical failure (check script, stand, browser, environment, CI, unknown cause) never waits for the owner. After `stuck.attempts` failures at the same goal, also with different errors, Dot changes the method instead of repeating it: a subagent without the history finds the cause from the full error text, or a simpler established tool replaces the failing one. Dot records it under `Decided by Dot` and tells the owner in one message.
 2. A Task moves to `Ждёт владельца` only for a decision that [Decisions](#decisions) leaves to the owner. Its criteria are never weakened to get past a failure.
 3. If no other card is ready, Dot does not stop: it goes on with every part of the waiting Task that the answer does not touch. It stops only when nothing is left to do without the owner, and says so in one message. An acceptance is the exception: there Dot stops at once.
-4. When the usage limit of the model is exhausted, the scheduled check tries again.
+4. For a model-route failure, use the same-role fallback in [Sessions and models](#sessions-and-models), not a different model or a lower effort. If neither route can run the call, the normal scheduled check resumes the affected work starting on primary; do not loop or wait for the owner on this technical failure.
 
 ## Milestones and acceptance
 
@@ -135,8 +144,8 @@ At every scheduled check Dot sends the owner one message in Russian for all acti
 5. **`/implement-spec`**, once per ticket group, in the worktree `task-<id>`, with the spec path followed verbatim by the [implementation text](docs/agents/larger-task-texts.md#implement-spec-step-5). Done for a group when its tickets are `resolved`, its review fixes are pushed and the corrected group passes [Required checks](#required-checks); done for the step when no ticket remains and the final review is clean.
 6. **Product check** (no skill), through subagents: the [product check](#product-check). Findings become a fix step (no skill: fix, check, commit, push, report), then the check runs again. After `stuck.attempts` rounds: [Stuck runs](#stuck-runs).
 7. **`/pr`**, then [pull request and merge](#pull-request-and-merge).
-8. **Lasting stand** (no skill): [update it](docs/agents/task-runs.md#lasting-stand). Exit code 1 means the previous build was restored: report it to the owner with the log path.
-9. **Report** (Dot): unsubscribe the Events and report to the owner in Russian.
+8. **Lasting stand** (no skill): [update it](docs/agents/task-runs.md#lasting-stand) when applicable and not deferred by the owner. Exit code 1 means the previous build was restored: report it to the owner with the log path.
+9. **Final cleanup and report** (Dot and the Session): after a verified merge or a confirmed final result with no merge required, preserve evidence and run [final cleanup](docs/agents/task-runs.md#final-cleanup-and-receipt). This also applies to the routes below and to completed standalone work. Dot unsubscribes the run's Events and reports in Russian with the cleanup receipt. A residual is reported, not called clean.
 
 **Document Tasks** (stage 0, Tasks 44 and 61) keep steps 1, 2, 7 and 9: after the claim and `/grill-with-docs`, the Session edits the technical design or writes the review (no skill) and commits it; then it runs the code-review skill command, whose reviewers are fresh subagents, with the fixed point `origin/main` and the Task file as the specification, and fixes as [Review](#review) says. The product check does not apply; the lasting stand is not updated.
 
@@ -181,7 +190,7 @@ The Session tests the running product; Dot compares the evidence with the Task a
 2. **Panel and accessibility**: `stand:browser`. Expected: `lightAccessibility: []`, `darkAccessibility: []`, `pageErrors: []`, exit code 0.
 3. **Scenarios**: every PRD §11 scenario the Task covers, and those of Tasks already merged, on the stand in its chat and panel; each with steps, expected and actual result and evidence under `.local/stand/evidence/`. Focus, disabled and error states included.
 4. **[Design acceptance](docs/agents/design-acceptance.md)**, for Tasks with screens: a fresh reviewer compares every state the tickets name with its board in Penpot, clicks through controls, transitions and animations, and writes findings; they are corrected and checked again until no critical or major one is open.
-5. **Real model**, for Tasks whose Testing asks for a real model: the stand starts with `--with-model`, which installs the Gateway plugin and copies its key; nobody types a key. This checks the plugin inside the stand, separately from the Task Session provider. The check uses `dt-gateway/gpt-6.1-terra`, with the reasoning effort chosen on the stand and written into the record, on a course on multithreading and multiprocessing in Python; Dot asks the owner his level and goal before the first such check and records them in the Task. No budget or deadline applies; `stuck` limits a loop. Afterwards stop, `reset --discard-credentials` and confirm no key is left on the stand.
+5. **Real model**, for Tasks whose Testing asks for a real model: the stand starts with `--with-model`, which installs the Gateway plugin and copies its key; nobody types a key. This checks the plugin inside the stand, separately from the Task Session provider. The check uses `dt-gateway/gpt-6.1-terra`, with the reasoning effort chosen on the stand and written into the record, on a course on multithreading and multiprocessing in Python; Dot asks the owner his level and goal before the first such check and records them in the Task. No budget or deadline applies; `stuck` limits a loop. Afterwards preserve the required evidence, then stop, `reset --discard-credentials` and confirm no key is left on the stand.
 6. **Browser checks** are ordinary Playwright tests in the repository, with assertions and the normal report. No own browser driver, protocol client or report parser is written; `agent-browser` serves only to look at a page. Until Task 45 has added Playwright, `stand:browser` stays as it is.
 7. **Full error text**: the output of every check, error output included, goes to a file under `.local/task-runs/<id>/` and is never discarded, for example with `2>/dev/null`. Only keys and login URLs are removed.
 8. **Not applicable** when only tests, documents or tracker files change: the reason goes into the outcome entry and the pull request.
@@ -196,11 +205,10 @@ A pull request that changes the package contents adds an entry under `## [Unrele
 
 1. `git fetch origin`, merge `origin/main` into the Task branch. A conflict resolved by keeping both sides unchanged is allowed and named in the outcome entry; one that changes behaviour stops the run for the owner. Verify the affected behaviour, including product check steps 1–3 when applicable, then push under [Required checks](#required-checks). Note `base`, the `origin/main` commit merged. A fix that would change what another Task merged goes to the owner.
 2. `gh pr create --base main`; its evidence is the actual check output, and its body says `Closes #<issue>` for a Task with an issue. Move the card to `Проверка`; the merge closes the issue and so moves the card to `Готово`.
-3. Record `Status: resolved` with the pull request, prior check evidence, product check, review results and decisions; commit `docs: resolve <id>` and push. Verify the clean worktree and exact resolved, pushed head against the freshly fetched `base`. `gh pr checks <number> --watch --fail-fast` must show Linux, macOS, Windows, `package` and `commits` passing on that candidate. Save the exact final receipts as [Required checks](#required-checks) directs. Reference them in a PR comment with the checked head and base, results and receipt paths; leave the checked title, body, labels and Git tree unchanged.
+3. Record `Status: resolved` with the pull request, prior check evidence, product check, review results and decisions; commit `docs: resolve <id>` and push. Verify the clean worktree and exact resolved, pushed head against the freshly fetched `base`. `gh pr checks <number> --watch --fail-fast` must show Linux, macOS, Windows, `package` and `commits` passing on that candidate. Save the exact final receipts as [Required checks](#required-checks) directs. Reference them in a PR comment with the checked head and base, results and [durable receipt paths](docs/agents/task-runs.md#final-cleanup-and-receipt); leave the checked title, body, labels and Git tree unchanged.
 4. Merge only when checks pass, reviews are clean and the applicable product check passed. Immediately before merging, follow the [merge commands](docs/agents/task-runs.md#merge) to recheck the base and head. If `origin/main` changed, repeat 1–4. If only PR metadata changed, stop, recheck only the affected metadata stages and repeat the freshness checks before merging. After the merge, check that `origin/main` has the tree of the Task branch and follow the post-merge check rule if it differs; then delete `task-<id>` on `origin`.
 5. If the merge fails: `Status: claimed` with the reason, push, stop.
-6. Leave the worktree with DSH `exit_worktree`, remove it and the ticket worktrees, delete the local branches, and fast-forward the [main copy](docs/agents/task-runs.md#main-copy) when it is clean and on `main`; otherwise report it.
-7. Report the pull request, `git log -1 origin/main` and the status line from `git show origin/main:<Task file>`.
+6. Fast-forward the [main copy](docs/agents/task-runs.md#main-copy) when it is clean and on `main`; otherwise report it. Keep the Task worktree until required follow-up and evidence preservation are complete. In the step 9 report include the pull request, `git log -1 origin/main` and the status line from `git show origin/main:<Task file>` when this run has a Task file.
 
 ## Deployment
 

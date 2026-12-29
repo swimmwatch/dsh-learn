@@ -1,12 +1,14 @@
 import { expect, type Page, type Request, type Route } from '@playwright/test'
 
-import { browserErrorDetail } from '../../scripts/stand/browser-safety.ts'
+import {
+  browserErrorDetail,
+  RUSSIAN_DESIGN_BATCH,
+  russianReadingPort,
+} from '../../scripts/stand/browser-safety.ts'
 import { RUSSIAN_READING_SAMPLE, SOURCE_REREAD_SAMPLE } from '../../scripts/stand/layout.ts'
 import { russianReadingVisualByCourseId } from '../fixtures/sample-course/russian-reading-visual.ts'
 
-const origin = 'http://127.0.0.1:43182'
 export const RUSSIAN_COMPLETED_BADGE = 'russian-completed-badge'
-export const RUSSIAN_DESIGN_BATCH = 'russian-design-batch'
 type DesignRead = 'listCourses' | 'getCourse' | 'getProgram' | 'getStep'
 const refusal = {
   ok: false,
@@ -46,7 +48,11 @@ export { exact as exactRussianReadAddress }
  * @param operation - An allowlisted Learn unary.
  * @returns The request address and private response correlation field, when valid.
  */
-export function unaryAddress(request: Request, operation: DesignRead | 'getSource') {
+export function unaryAddress(
+  request: Pick<Request, 'method' | 'url' | 'redirectedFrom' | 'postDataJSON'>,
+  operation: DesignRead | 'getSource',
+) {
+  const origin = `http://127.0.0.1:${String(russianReadingPort(process.env))}`
   if (request.method() !== 'POST' || request.url() !== `${origin}/api/dsh-learn/${operation}`)
     return undefined
   if (request.redirectedFrom() !== null) return undefined
@@ -96,8 +102,10 @@ async function routeRead(
   operation: DesignRead,
   handle: (route: Route, rpcId: string, input: unknown) => Promise<boolean>,
 ) {
+  const origin = `http://127.0.0.1:${String(russianReadingPort(process.env))}`
   function ownsPage() {
     const url = new URL(page.url())
+    if (url.username || url.password) return false
     return url.origin === origin && !url.search && !url.hash
   }
   const phase = process.env.DSH_LEARN_STEP6_CONTINUE_READING
@@ -319,6 +327,83 @@ type Row = Record<string, unknown> & { courseId: string }
 
 function record(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function zeroOutline(value: unknown, courseId: string, moduleId: string) {
+  if (!record(value) || value.courseId !== courseId || !record(value.metrics))
+    throw new RouteEvidenceError('Outline projection requires the acknowledged fixture course')
+  const { metrics, modules } = value
+  if (metrics.progressPercent !== 0 || !Array.isArray(modules) || modules.length !== 6)
+    throw new RouteEvidenceError('Outline projection requires the six-module native zero state')
+  const nativeModules = modules.map(
+    (module: unknown): Record<string, unknown> & { progressPercent: 0 } => {
+      if (!record(module) || module.progressPercent !== 0)
+        throw new RouteEvidenceError('Outline projection requires unchanged native module metrics')
+      return { ...module, progressPercent: module.progressPercent }
+    },
+  )
+  const first = nativeModules[0]
+  if (first?.moduleId !== moduleId || first.weightPercent !== 10)
+    throw new RouteEvidenceError('Outline projection requires the exact first module')
+  const progress = nativeModules.map((module) => module.progressPercent)
+  return { program: value, metrics, nativeModules, progress }
+}
+
+/**
+ * Replace only two presentation values in one acknowledged native fixture reply. This does not
+ * write progress, change the target, or construct a module or lesson that the Host did not return.
+ * @param page - The authenticated page that already captured its ordinary zero outline.
+ * @param courseId - The exact course revisited through the ordinary Content action.
+ * @param moduleId - Its first published module, paired with the first scale contrast sample.
+ * @returns Exact route cleanup and a distinct native/synthetic receipt after successful delivery.
+ */
+export async function projectRussianOutline(page: Page, courseId: string, moduleId: string) {
+  if (process.env.DSH_LEARN_STEP6_CONTINUE_READING !== RUSSIAN_DESIGN_BATCH)
+    throw new RouteEvidenceError('Outline projection requires the exact design capture phase')
+  let closing = false
+  let delivery: Promise<void> | undefined
+  let receipt: { course: number; modules: number[] } | undefined
+  const remove = await routeRead(page, 'getProgram', async (route, rpcId, input) => {
+    if (closing || delivery || !exact(input, { courseId })) return false
+    delivery = (async () => {
+      const { response, body, result, value } = await acknowledgedRead(route, rpcId)
+      try {
+        const { program, metrics, nativeModules, progress } = zeroOutline(value, courseId, moduleId)
+        const modules = nativeModules.map((module, index) =>
+          index === 0 ? { ...module, progressPercent: 50 } : module,
+        )
+        await route.fulfill({
+          status: response.status(),
+          json: {
+            ...body,
+            result: {
+              ...result,
+              value: { ...program, metrics: { ...metrics, progressPercent: 5 }, modules },
+            },
+          },
+        })
+        receipt = { course: 0, modules: progress }
+      } finally {
+        await response.dispose()
+      }
+    })().catch((error: unknown) => {
+      throw routeEvidenceError('Deliver and dispose of the projected outline reply', error)
+    })
+    await delivery
+    return true
+  })
+  return {
+    nativeZero: () => receipt,
+    async close() {
+      // Unregistering the last route can release a request before our delivery has settled.
+      closing = true
+      try {
+        await delivery
+      } finally {
+        await remove()
+      }
+    },
+  }
 }
 
 /**

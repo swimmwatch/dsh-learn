@@ -69,6 +69,7 @@ const view: ProgramView = {
 }
 const ready = (program = view) => ({ ok: true, value: program }) as const
 const refusal = (code: string) => ({ ok: false, error: { code } }) as const
+const programLessonName = /^3\.1 Later lesson(?: |$)/u
 
 const windows: LibraryWindow[] = []
 const disposals: (() => Promise<void>)[] = []
@@ -517,7 +518,7 @@ test('one mounted stream delivers selected-course preparation and diagnostic cha
     })
     return Promise.resolve()
   })
-  const lesson = first.getByRole('button', { name: '3.1 Later lesson' })
+  const lesson = first.getByRole('button', { name: programLessonName })
   lesson.focus()
   fireEvent.click(lesson, { detail: 0 })
   expect(first.getByRole('heading', { name: 'Course program' })).toBeDefined()
@@ -545,7 +546,7 @@ test('one mounted stream delivers selected-course preparation and diagnostic cha
     })
     return Promise.resolve()
   })
-  fireEvent.click(second.getByRole('button', { name: '3.1 Later lesson' }))
+  fireEvent.click(second.getByRole('button', { name: programLessonName }))
   expect(first.getByRole('heading', { name: /Later lesson/ })).toBeDefined()
   expect(second.getByRole('heading', { name: /Later lesson/ })).toBeDefined()
   expect(mounted.rawRequests).toEqual([{ after: null }])
@@ -589,8 +590,8 @@ test('open steps are shared by copies of one window but independent between wind
     fireEvent.click(other.getByRole('button', { name: 'Content' }))
     return Promise.resolve()
   })
-  fireEvent.click(first.getByRole('button', { name: '3.1 Later lesson' }))
-  fireEvent.click(other.getByRole('button', { name: '3.1 Later lesson' }))
+  fireEvent.click(first.getByRole('button', { name: programLessonName }))
+  fireEvent.click(other.getByRole('button', { name: programLessonName }))
   const firstPane = first.getByRole('region', { name: 'Courses' })
   const copyPane = copy.getByRole('region', { name: 'Courses' })
   firstPane.scrollTop = 137
@@ -633,7 +634,7 @@ test('a streamed outline failure retries the same course and recovers the curren
     fireEvent.click(pane.getByRole('button', { name: 'Content' }))
     return Promise.resolve()
   })
-  fireEvent.click(pane.getByRole('button', { name: '3.1 Later lesson' }))
+  fireEvent.click(pane.getByRole('button', { name: programLessonName }))
   fireEvent.click(pane.getByRole('button', { name: 'Step 2 of 2, text, not completed' }))
   const markerName = 'Step 2 of 2, text, current, not completed'
   const marker = pane.getByRole('button', { name: markerName })
@@ -743,14 +744,13 @@ test('refresh and retry retain confirmed structure without a loading status', as
       return Promise.resolve()
     })
   }
-  const lessonName = '3.1 Later lesson'
-  const row = narrow.getByRole('button', { name: lessonName })
+  const row = narrow.getByRole('button', { name: programLessonName })
   vi.useFakeTimers()
   await invalidate(1)
   await act(() => vi.advanceTimersByTimeAsync(180))
   expect(narrow.queryByRole('status')).toBeNull()
   expect(wide.queryByRole('status')).toBeNull()
-  expect(narrow.getByRole('button', { name: lessonName })).toBe(row)
+  expect(narrow.getByRole('button', { name: programLessonName })).toBe(row)
   await act(() => {
     programReply.resolve(refusal('dsh-learn/storage-unavailable'))
     return programReply.promise
@@ -771,12 +771,12 @@ test('refresh and retry retain confirmed structure without a loading status', as
   act(() => {
     mounted.switchTo('en')
   })
-  expect(narrow.getByRole('button', { name: lessonName })).toBe(row)
+  expect(narrow.getByRole('button', { name: programLessonName })).toBe(row)
   fireEvent.click(narrow.getByRole('button', { name: 'Retry loading' }))
   await act(() => vi.advanceTimersByTimeAsync(180))
   expect(narrow.getByRole('button', { name: 'Retry loading' })).toHaveProperty('disabled', true)
   expect(narrow.queryByRole('status')).toBeNull()
-  fireEvent.click(wide.getByRole('button', { name: lessonName }))
+  fireEvent.click(wide.getByRole('button', { name: programLessonName }))
   expect(wide.getByRole('heading', { name: 'Course program' })).toBeDefined()
   await act(() => {
     retryReply.resolve(ready())
@@ -795,7 +795,9 @@ test('refresh and retry retain confirmed structure without a loading status', as
   await act(() => vi.advanceTimersByTimeAsync(180))
   expect(narrow.queryByRole('status')).toBeNull()
   expect(wide.queryByRole('status')).toBeNull()
-  expect(wide.getByRole('button', { name: lessonName }).getAttribute('aria-current')).toBe('page')
+  expect(wide.getByRole('button', { name: '3.1 Later lesson' }).getAttribute('aria-current')).toBe(
+    'page',
+  )
   primary.unmount()
   expect(wide.queryByRole('status')).toBeNull()
   await act(() => {

@@ -326,15 +326,16 @@ async function checkScrollAndFocus(panel: Locator) {
  * @param options.reading - Whether to report fixed reading-pane regions and contrast details.
  * @param options.assert - The matchers for the current appearance phase.
  * @param options.refusalDetail - Capture bounded geometry for an inconclusive step-error audit.
- * @returns The original incomplete summary and passing supplemental measurement, if needed.
+ * @param options.readingContrastDetail - Return bounded node styles for a separate manual review.
+ * @returns Opt-in contrast evidence, without changing the audit assertions.
  */
 export async function checkAxe(
   scope: Locator,
-  { reading = false, assert = expect, refusalDetail = false } = {},
+  { reading = false, assert = expect, refusalDetail = false, readingContrastDetail = false } = {},
 ) {
   const accessibility = await scope.evaluate(
     async function auditPane(element, options) {
-      const { reading: readingPane, refusalDetail } = options
+      const { reading: readingPane, refusalDetail, readingContrastDetail } = options
       // Transparent, click-through shell overlays obscure axe's contrast sample.
       const shellNodes = document.querySelectorAll<HTMLElement>('body *')
       const layers = [...shellNodes].filter(function obscuresContrast(node) {
@@ -569,6 +570,36 @@ export async function checkAxe(
               : {}),
           }
         }
+        function readingNodeRole(node: Element | null) {
+          const roles = [
+            ['h1,h2,h3,h4,h5,h6,[role="heading"]', 'heading'],
+            ['pre,code', 'code'],
+            ['pre code *', 'code-token'],
+            ['button,button *,[role="button"],[role="button"] *', 'button'],
+            ['a[href],a[href] *', 'link'],
+          ] as const
+          if (!node) return 'unresolved'
+          return roles.find(([selector]) => node.matches(selector))?.[1] ?? 'text'
+        }
+        // Unlike the compact error summary, keep each contrast finding for the manual WCAG check.
+        function readingNodeStyles(findings: readonly Result[]) {
+          const contrast = findings.find(({ id }) => id === 'color-contrast')
+          return (contrast?.nodes ?? []).map((finding) => {
+            const node = auditedElement(finding)
+            const css = node ? getComputedStyle(node) : undefined
+            const check = [...finding.any, ...finding.all, ...finding.none].find(
+              ({ id }) => id === 'color-contrast',
+            )
+            const { axeForeground, axeBackground } = contrastData(check?.data)
+            return {
+              role: readingNodeRole(node),
+              fontSizePx: css ? Number.parseFloat(css.fontSize) : null,
+              fontWeight: css ? Number.parseFloat(css.fontWeight) : null,
+              foreground: axeForeground ?? paint(css?.color),
+              background: axeBackground,
+            }
+          })
+        }
         function compactReadingContrast(nodes: readonly NodeResult[]) {
           const counts = new Map<string, number>()
           for (const node of nodes) {
@@ -641,17 +672,25 @@ export async function checkAxe(
           violations: summarize(result.violations),
           incomplete: summarize(result.incomplete),
           matchesObservedRefusal: matchesObservedRefusal(),
+          ...(readingContrastDetail
+            ? {
+                nodeStyles: {
+                  violations: readingNodeStyles(result.violations),
+                  incomplete: readingNodeStyles(result.incomplete),
+                },
+              }
+            : {}),
         }
       } finally {
         for (const restore of prior) restore()
       }
     },
-    { reading, refusalDetail },
+    { reading, refusalDetail, readingContrastDetail },
   )
   const { violations, incomplete, matchesObservedRefusal } = accessibility
   if (!matchesObservedRefusal) {
     assert({ violations, incomplete }).toEqual({ violations: [], incomplete: [] })
-    return
+    return accessibility.nodeStyles ? { nodeStyles: accessibility.nodeStyles } : undefined
   }
   assert(violations).toEqual([])
   const ratios = await checkContrast(scope, 'refusal-heading', assert)
@@ -814,7 +853,10 @@ export function sampleReading(panel: Locator) {
   return {
     outline,
     menu: panel.getByRole('button', { name: 'Course outline', exact: true }),
-    lesson: panel.getByRole('button', { name: laterLesson, exact: true }),
+    lesson: panel.getByRole('button', {
+      name: `${laterLesson} 0 / 1 steps · 0 / 0 points`,
+      exact: true,
+    }),
     currentLesson: outline.getByRole('button', { name: laterLesson, exact: true }),
     marker: panel.getByRole('button', { name: /^Step 1 of 1, /u }),
   }
