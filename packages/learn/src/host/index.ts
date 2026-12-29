@@ -86,6 +86,7 @@ import {
   bindAgentCourseSnapshot,
   bindCourseFileAccess,
   bindProgramSnapshot,
+  bindPublishedProgress,
   bindStepSnapshot,
   COURSE_FILE_PREFIX,
   createCourseFileHandler,
@@ -387,6 +388,7 @@ function composeCourseAgent(
       }
       const list = bindAgentCourseListSnapshot(store, report, {
         ...listReaders,
+        readProgress: bindPublishedProgress(store),
         learnerContextDiagnostic: () => learnerContext.diagnostic(),
       })
       const context = createLearnerContext(
@@ -514,7 +516,11 @@ const assembleStore =
        */
       service(eligibility) {
         const reading = createReading({ ...readingStorage, generation, logger })
-        const readers = { plan: readPlanVersion, composition: readModuleComposition }
+        const readers = {
+          plan: readPlanVersion,
+          composition: readModuleComposition,
+          readProgress: bindPublishedProgress(store),
+        }
         const courses = bindCourseSnapshots(store, report, readers, {
           listPendingCourseIds: status.capturePendingIds,
           readPendingCourseDeletion: readPending,

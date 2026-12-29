@@ -12,6 +12,7 @@ import { classifyRecord, type OccupiedRecord } from '../../storage/record-envelo
 import { conversationLinkKey } from '../../storage/record-formats.ts'
 import type { RecordDiagnostic } from '../../storage/record-reader.ts'
 import { isRecordPutSettled, observedMainReservation } from '../../storage/record-writer.ts'
+import { calculateProgramProgress } from '../model/program-progress.ts'
 import type {
   AgentCourseReadFailure,
   AgentCourseRequest,
@@ -19,12 +20,16 @@ import type {
 } from '../service/read-agent-course.ts'
 import { readModuleComposition } from './course-inventory.ts'
 import { lastPlaceContract } from './last-place-repository.ts'
+import { readPublishedStudy } from './program-snapshot.ts'
 
 type ActiveCourse = Extract<NonNullable<ReturnType<typeof parseCourseRecord>>, { state: 'active' }>
 type ActiveSummary = Extract<CourseListFacts, { state: 'active' }>
 type TableName = 'courses' | 'plan_versions' | 'compositions' | 'last_places' | 'course_changes'
 type Store = {
-  table(name: TableName): { get(key: string): unknown; entries(): Iterable<[string, unknown]> }
+  table(name: TableName | 'studied_marks'): {
+    get(key: string): unknown
+    entries(): Iterable<[string, unknown]>
+  }
 }
 type Link = { courseId: string; sessionId: string; linkedAt: string }
 type ReadLinks = () => Iterable<readonly [string, OccupiedRecord<Link>]>
@@ -60,17 +65,19 @@ const unavailableCourse = (
 /**
  * Validate shared program authority before reporting a missing requested module; the unexpanded
  * modules still need their confirmed readiness and planned points.
- * @param read Synchronous reads in the opening that supplied the course.
+ * @param store Synchronous reads in the opening that supplied the course.
  * @param course Active authority naming the current plan and composition versions.
  * @param moduleId Optional expansion address, not a filter on the program totals.
+ * @param unreadable Receives metadata about unreadable marks, never their payloads.
  * @returns Program metadata and optional lesson expansion, or a classified failure.
  */
 function program(
-  read: Read,
+  store: Store,
   course: ActiveCourse,
   moduleId: string | undefined,
+  unreadable: RecordDiagnostic[],
 ): Pick<AgentCourseSnapshot, 'modules' | 'selectedLessons' | 'metrics'> | AgentCourseReadFailure {
-  const current = readCurrentCourseProgram(read, course, {
+  const current = readCurrentCourseProgram((table, key) => store.table(table).get(key), course, {
     plan: readPlanVersion,
     composition: readModuleComposition,
   })
@@ -80,19 +87,28 @@ function program(
   if (moduleId !== undefined && !plan.modules.some((module) => module.moduleId === moduleId))
     return { kind: 'entity-not-found', entity: 'module', id: moduleId } as const
 
-  const modules = plan.modules.map(({ moduleId, title, weightPercent, maxPoints }) => ({
-    moduleId,
-    title,
-    weightPercent,
-    maxPoints,
-    prepared: compositions.has(moduleId),
-  }))
   const selectedLessons = moduleId === undefined ? [] : (compositions.get(moduleId)?.lessons ?? [])
   // The current native writer publishes text steps only. Do not invent exercise type or maximum
   // for a reference with a check; later practice storage must supply marker metadata explicitly.
   if (selectedLessons.some(({ steps }) => steps.some(({ checkVersion }) => checkVersion !== null)))
     return unavailableCourse(course.courseId, 'unreadable')
-  return { modules, selectedLessons, metrics: courseMetrics(course, modules, compositions) }
+  const published = plan.modules.map(({ moduleId, title, weightPercent, maxPoints }) => ({
+    moduleId,
+    title,
+    weightPercent,
+    maxPoints,
+    lessons: compositions.get(moduleId)?.lessons ?? null,
+  }))
+  const facts = readPublishedStudy(store, course.courseId, published, (issue) => {
+    unreadable.push(issue)
+  })
+  const modules = facts.map(({ lessons, ...module }) => ({ ...module, prepared: lessons !== null }))
+  const { progressPercent } = calculateProgramProgress(facts)
+  return {
+    modules,
+    selectedLessons: facts.find((module) => module.moduleId === moduleId)?.lessons ?? [],
+    metrics: courseMetrics(course, modules, compositions, progressPercent),
+  }
 }
 
 /**
@@ -100,12 +116,14 @@ function program(
  * @param course Active authority supplying the pass threshold.
  * @param modules The full plan, including modules still unprepared.
  * @param compositions Confirmed preparation used to distinguish prepared and planned maxima.
+ * @param progressPercent Weighted progress calculated from the same authoritative publication.
  * @returns Course metrics for the current text-only publication.
  */
 function courseMetrics(
   course: ActiveCourse,
   modules: AgentCourseSnapshot['modules'],
   compositions: ReadonlyMap<string, Composition>,
+  progressPercent: number,
 ) {
   const facts: ActiveSummary = {
     ...course,
@@ -122,7 +140,7 @@ function courseMetrics(
     }),
     passThreshold: course.rules.passThreshold,
     score: 0,
-    progressPercent: 0,
+    progressPercent,
     lastActivityAt: null,
     awaitingDiagnostic: false, // Not used by the shared metrics projection.
   }
@@ -291,18 +309,16 @@ function capture(
     return { kind: 'course-deleting', courseId, lastFailure: course.deletion.lastFailure }
 
   const read: Read = (table, key) => store.table(table).get(key)
+  const unreadable: RecordDiagnostic[] = []
   const detail =
     course.state === 'active'
-      ? program(read, course, moduleId)
+      ? program(store, course, moduleId, unreadable)
       : { modules: [], selectedLessons: [], metrics: null }
   if ('kind' in detail) return detail
   if (course.state === 'draft' && moduleId !== undefined)
     return { kind: 'entity-not-found', entity: 'module', id: moduleId }
 
-  const unreadable = [
-    ...lastPlaceDiagnostics(read, courseId),
-    ...changeDiagnostics(store, courseId),
-  ]
+  unreadable.push(...lastPlaceDiagnostics(read, courseId), ...changeDiagnostics(store, courseId))
   const draftFields = captureDraftFacts(course, draftReaders, unreadable)
   const conversations = captureConversations(
     courses,

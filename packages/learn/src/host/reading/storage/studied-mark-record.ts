@@ -28,6 +28,7 @@ const schema = z.strictObject({
 })
 type StudiedMarkRecord = z.infer<typeof schema>
 const markKey = (courseId: string, stepId: string) => `${courseId}/${stepId}`
+export { markKey as studiedMarkKey }
 const validKey = (key: string) => isNativeRowKey(nativeDomain.tables, table, key)
 const conflictsWithStep = (data: unknown, stepId: string | undefined) => {
   const statedStep = ownRecordField(data, 'stepId')
@@ -67,6 +68,7 @@ const contract: RecordContract<StudiedMarkRecord> = {
 }
 
 type Store = Pick<Awaited<ReturnType<typeof openNativeDomain>>, 'table'>
+type MarkReadStore = { table(name: typeof table): Pick<ReturnType<Store['table']>, 'get'> }
 
 /**
  * @param store The selected native opening.
@@ -83,7 +85,7 @@ export function bindStudiedMarkRecords(store: Store, report: RecordDiagnosticSin
  * @param stepId The stable step address.
  * @returns The classified mark, or known absence only when no write is unsettled.
  */
-export function readStudiedMark(store: Store, courseId: string, stepId: string) {
+export function readStudiedMark(store: MarkReadStore, courseId: string, stepId: string) {
   const key = markKey(courseId, stepId)
   if (!isRecordPutSettled(store, table, key))
     throw storageUnavailable('read-failed', 'Хранилище недоступно.')
