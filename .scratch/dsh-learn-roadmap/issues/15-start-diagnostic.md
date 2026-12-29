@@ -16,7 +16,7 @@
 
 **Shares:** rules ONB
 
-**Tickets:** about 3.
+**Tickets:** 7.
 
 ## Context
 
@@ -168,9 +168,11 @@ The summary, its confirmation and the support for unverified prerequisites in th
   Self-description, what was observed, the agent's interpretation and what is still unverified are
   distinct. No score, grade, attempt, progress, mark, level, credit or admission decision is produced.
   DSL-16 shows the plan, sources and summary together and gets the one confirmation.
-  [PRD:83–112](../../dsh-learn/prd.md#L83-L112), [scenario 2](../../dsh-learn/prd.md#L429-L435),
+  [PRD §4.2](../../dsh-learn/prd.md#42-профиль-конкретного-курса),
+  [§4.3](../../dsh-learn/prd.md#43-обязательная-стартовая-диагностика),
+  [§4.4](../../dsh-learn/prd.md#44-онбординг-нового-курса), [§11 scenario 2](../../dsh-learn/prd.md#11-ключевые-сценарии-приёмки-согласованной-части),
   [DIAG-01–DIAG-23 and ONB-45](../../../docs/business-logic/onboarding-and-diagnostic.md#L123-L177),
-  [technical design:298–304](../../dsh-learn/technical-design.md#L298-L304),
+  [technical design: onboarding](../../dsh-learn/technical-design.md#связь-с-онбордингом-нового-курса),
   [DSL-16:135–144](16-plan-from-sources.md#L135-L144).
 - **No design or SDK component for this Task.** The [design package:3–13](../../design-remaining-2084/coding-agent-current/README.md#L3-L13)
   puts behavior in the PRD; [the screen registry:20–68](../screens.md#L20-L68) assigns DSL-15 no screen
@@ -179,10 +181,10 @@ The summary, its confirmation and the support for unverified prerequisites in th
   DSL-11 owns studied/progress, including its part of C-13; C-13 preparation belongs to DSL-18 and
   attempts/results/threshold to the practice owners in DSL-21–29. DSL-43 owns the installed-course
   waiting state and opening lessons; DSL-59 owns the recipient's questions and reminder.
-  [PRD:251–257](../../dsh-learn/prd.md#L251-L257), [screen exceptions:80–96](../screens.md#L80-L96),
+  [PRD §8.1](../../dsh-learn/prd.md#81-библиотека-и-беседа), [screen exceptions:80–96](../screens.md#L80-L96),
   [DIAG panel and source precedence](../../../docs/business-logic/onboarding-and-diagnostic.md#L369-L406),
   [DSL-11:35–37](11-mark-studied-progress.md#L35-L37), [DSL-43:123–129](43-import-course.md#L123-L129),
-  [DSL-59:51–65](59-recipient-onboarding.md#L51-L65).
+  [DSL-59 recipient rules](59-recipient-onboarding.md#business-logic).
 - **Conversation and start.** First use asks about the execution engine only (DIAG-36). Extend the
   DSL-14 course-onboarding skill, not first use. Reuse its addressed draft and saved profile; use only
   actual readable material from DSL-48 or the learner's words in this chat. The ordinary agent route
@@ -192,8 +194,8 @@ The summary, its confirmation and the support for unverified prerequisites in th
   optional needs the learner's agreement and, on a draft, a finished required block.
   [DIAG-35–DIAG-45 and states](../../../docs/business-logic/onboarding-and-diagnostic.md#L220-L269),
   [start contract:945–984](../../../docs/contracts/creation-course.md#L945-L984),
-  [existing skill:7–23](../../../packages/learn/src/host/authoring/agent/course-onboarding.md#L7-L23),
-  [existing skill:48–66](../../../packages/learn/src/host/authoring/agent/course-onboarding.md#L48-L66),
+  [existing skill: first use](../../../packages/learn/src/host/authoring/agent/course-onboarding.md#first-use-executable-practice-only),
+  [existing skill: answer blocks](../../../packages/learn/src/host/authoring/agent/course-onboarding.md#read-and-save-one-block-at-a-time),
   [DSL-48 reading handoff](48-add-materials.md#L193-L198), [DSL-47 owns search](47-course-knowledge-base.md#L13-L15).
 - **Update and recovery.** Save each answer verbatim with its date; a repeat does not write again,
   and a different answer is a dated clarification, not a replacement. Ask which to consider if two
@@ -295,7 +297,7 @@ The summary, its confirmation and the support for unverified prerequisites in th
   the text was read or routing around the refusal.
   [DSL-11:29–37](11-mark-studied-progress.md#L29-L37),
   [DSL-84:29–35](84-native-panel-motion.md#L29-L35), [DSL-85:29–35](85-panel-transitions.md#L29-L35),
-  [legacy material handoff](../../../packages/learn/src/host/authoring/agent/course-onboarding.md#L124-L139),
+  [legacy material handoff](../../../packages/learn/src/host/authoring/agent/course-onboarding.md#materials-in-the-same-draft),
   [existing refusal](../../../packages/learn/src/host/materials/tools/material-recipient.ts#L107-L122),
   [integration boundary](../../../docs/INTEGRATIONS.md#L5-L10).
 
@@ -332,3 +334,11 @@ The summary, its confirmation and the support for unverified prerequisites in th
   specification). Reviewer `openai-codex/gpt-6.2-sol` (`xhigh`, requested for one completed
   traceability check); incorporated its clarifications. No other subagent role used. Automatic
   approval follows Dot reading the exact spec. No tickets, implementation or stand/Penpot operation.
+- 2026-12-29 — Dot read and automatically approved the exact specification at
+  `2310cdad3a21ed4aa0000aeab968029c86a804ba`. The [ticket map](../../dsh-learn-roadmap-15/map.md)
+  records seven tickets in four groups and the shared-file handoff for Dot. Only the Task's
+  Markdown changed; no implementation or stand/Penpot operation. Replaced moving document line
+  anchors in this Task with section anchors after the focused roadmap citation check identified them.
+  Ticket planning: complex `openai-codex/gpt-6.2-sol` (`xhigh`, reported); one researcher
+  `openai-codex/gpt-6.1-terra` (`medium`) and one reviewer `openai-codex/gpt-6.2-sol` (`xhigh`), both
+  explicitly requested and completed. Incorporated the coverage and acknowledgement clarifications.
