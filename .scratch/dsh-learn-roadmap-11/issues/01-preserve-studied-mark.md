@@ -165,3 +165,17 @@ pnpm exec knip --workspace packages/learn --include exports,types --no-progress
 - `git diff --check` over this ticket's six paths and `pnpm run lint:commit` on the correction
   message exited 0 (`01-diff`, `commit-message`).
 - No aggregate, stand, browser or real model. Status stays `ready-for-agent`.
+
+- 2026-12-29 UTC — The first corrected group aggregate on `65544b0d7c12cc9fa171fe565179a607c8f36a96`
+  reached tests, exit 1. Its nineteen Host startup variants all had one stale independent
+  [table inventory expectation](../../../tests/integration/host-service.test.ts#L909-L941).
+  Appended `studied_marks` in the expected native order; product schema and generation stayed
+  unchanged. The roadmap test's stable-section citations were fixed in the parent Task only.
+  With `VITEST_MAX_WORKERS=2`, the targeted command below passed (23 tests, 144 filtered, exit 0).
+  The first full result and targeted stdout/stderr/exit are retained separately in the Task
+  worktree under `.local/task-runs/dsh-learn-roadmap-11/group-1/`.
+
+```bash
+pnpm exec vitest run --project node tests/integration/host-service.test.ts tests/tooling/roadmap.test.ts \
+  -t 'Host activates private tables or unwinds startup|documents that still change are cited by section'
+```

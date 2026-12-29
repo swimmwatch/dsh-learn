@@ -34,7 +34,7 @@ The learner marks a theory step as studied, the mark survives a restart, and the
 - The mark is made for the step kinds `text` and `video` alike. This Task delivers it on the text step and builds the control so that [Task 10](10-media-step.md) places it on the video step. No board shows it there: it follows the text step, and the missing drawing blocks nothing.
 - Reuse [Task 89's server calculation](89-confirmed-progress-core.md) for all operations here. This Task supplies confirmed marks and connects the current reads to it. The panel, the agent and the library never calculate progress on their own.
 - The shared overlay «Не удалось получить ответ» of `REQ-STATUS` for an action whose outcome is unknown: keep the title, layout, «Проверить статус», Escape and focus. For an unverified mark the localized body is «Пока не удалось подтвердить, сохранена ли отметка. Проверьте статус этой же операции без повторной отправки.» ([Decided by Dot](#decided-by-dot)). The boards are 268 and 440 px wide; anchor at 640 px `bb65c48f-7d07-8089-8008-f32f9f2711b8`. Its user passes the check to run; [Task 21](21-choice-exercises.md) and [Task 32](32-run-submit-code.md) reuse it. A failed read never opens it: it shows its own error with a retry.
-- From sheet C-13 the scale of progress and the lines of progress and points, integrated into the corrected library, About/program and lesson/outline surfaces. Reuse their track, action placement and reserved loading geometry; a progress refresh does not move the learner or change the separately shown points. The percentage always comes from the server: the card «изучено 8 из 20 шагов · 40%» divides steps by steps, which is right for a module only, because the progress of a course is weighted (PROG-05). The cards of attempts, results, the threshold and preparation belong to Tasks 18 and 21–29. The card «Диагностика завершена · 0 баллов» and the form that changes the limit are built by nobody: both belong to the chat ([PRD §8.1](../../dsh-learn/prd.md#L251-L259), [scenario 13](../../dsh-learn/prd.md#L445)).
+- From sheet C-13 the scale of progress and the lines of progress and points, integrated into the corrected library, About/program and lesson/outline surfaces. Reuse their track, action placement and reserved loading geometry; a progress refresh does not move the learner or change the separately shown points. The percentage always comes from the server: the card «изучено 8 из 20 шагов · 40%» divides steps by steps, which is right for a module only, because the progress of a course is weighted (PROG-05). The cards of attempts, results, the threshold and preparation belong to Tasks 18 and 21–29. The card «Диагностика завершена · 0 баллов» and the form that changes the limit are built by nobody: both belong to the chat ([PRD §8.1](../../dsh-learn/prd.md#81-библиотека-и-беседа), [scenario 13](../../dsh-learn/prd.md#11-ключевые-сценарии-приёмки-согласованной-части)).
 - Numbers on the boards are samples. The saved board still says «Шаги: 2/6»; the product shows 3/6 after the mark ([contradictions](../../../docs/business-logic/attempts-scores-progress.md#противоречия-источников)).
 - Composition, hierarchy, details, states and density follow the indexed board at the panel width. Use the DSH theme's font family, colours, radii, borders and shadows; localized wording, real data and parts expressly left for a later Task may differ as set out in [design acceptance](../../../docs/agents/design-acceptance.md#what-has-to-match). Resizing keeps the step, the focus and a running save.
 - No open question blocks this Task.
@@ -168,8 +168,8 @@ Attempts belong to [Limit and count attempts](24-attempts-limits.md), passing to
 
 ### Facts from the project
 
-- [PRD §9.2, §9.5 and scenarios 5/14](../../dsh-learn/prd.md#L360-L371)
-  ([formula](../../dsh-learn/prd.md#L397-L410), [scenarios](../../dsh-learn/prd.md#L433-L449)):
+- [PRD §9.2](../../dsh-learn/prd.md#92-теория-и-практика-по-ориентиру-stepik), [§9.5](../../dsh-learn/prd.md#95-формула-прогресса) and
+  [scenarios 5/14](../../dsh-learn/prd.md#11-ключевые-сценарии-приёмки-согласованной-части):
   a learner explicitly completes text or video, without points; a successful exercise can count even
   at zero points, but partial points alone cannot. A lesson displays counts; all module steps weigh
   equally, a course sums the exact weighted module shares, and an unprepared module contributes zero
@@ -199,7 +199,7 @@ Attempts belong to [Limit and count attempts](24-attempts-limits.md), passing to
   mark to be set again: the raw record stays until the learner acts, is preserved in `set_aside_records`
   before replacement, and the agent can see the unreadable entry. A record from a newer plugin
   version makes the course read-only, not repairable through this path. See the
-  [storage design](../../dsh-learn/technical-design.md#L383-L410)
+  [storage design §8.1](../../dsh-learn/technical-design.md#81-принято-sqlite-для-состояния-файлы-курса-на-диске) and [§8.2](../../dsh-learn/technical-design.md#82-источники-истины-и-восстановление)
   and [ADR 0001](../../../docs/adr/0001-course-storage-and-recovery.md#L7-L19).
 - [Window contract](../../../docs/contracts/conventions.md#L553-L588),
   [operation repeats](../../../docs/contracts/conventions.md#L378-L393) and
@@ -310,7 +310,7 @@ Attempts belong to [Limit and count attempts](24-attempts-limits.md), passing to
   exercise criterion, answer/results and zero-point feedback DSL-21–23, DSL-27–29 and DSL-58;
   attempt history/cap DSL-24; threshold/formal pass DSL-25; best/last result and retained history
   DSL-26. DSL-21/32 reuse the status overlay. The diagnostic card and the change-limit controls
-  and form are **not** panel work, per [PRD §8.1/scenario 13](../../dsh-learn/prd.md#L242-L259)
+  and form are **not** panel work, per [PRD §8.1](../../dsh-learn/prd.md#81-библиотека-и-беседа) and [scenario 13](../../dsh-learn/prd.md#11-ключевые-сценарии-приёмки-согласованной-части),
   and [recorded precedence](../../../docs/business-logic/attempts-scores-progress.md#L447-L458).
   [DSL-15](15-start-diagnostic.md#L11-L34) is chat-only with `Designs: none`; no Penpot work, points,
   extra consent for the configured provider, or duplication of DSL-47's correction here.
@@ -408,3 +408,9 @@ Attempts belong to [Limit and count attempts](24-attempts-limits.md), passing to
   `ef766324556b6718b5d2270994fd380f1a80a8a4` (PR #186, DSL-84 merged). Rechecked production
   owners, generation and workflow unchanged; pinned the new reading-harness stand binding and
   native-control witness as read-only for DSL-11. No blocker or group change, no sibling edits.
+- 2026-12-29 UTC — Group 1 aggregate attempt on `65544b0d7c12cc9fa171fe565179a607c8f36a96`
+  exited 1: 19 Host cases shared a stale table-list expectation, and one roadmap check rejected
+  line-only citations to the PRD/technical design. Type/coverage, lint, formatting and build
+  passed; offline stand tests did not start. Updated only the independent Host fixture, this
+  Task's links and records. The targeted two-file rerun passed (23 tests, exit 0). The first
+  full receipt remains intact in `.local/task-runs/dsh-learn-roadmap-11/group-1/`.
