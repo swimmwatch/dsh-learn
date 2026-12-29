@@ -61,6 +61,7 @@ import { captureReadyDesign } from './russian-design-ready.ts'
 import {
   armRussianDesignRead,
   controlNextRead,
+  exactRussianReadAddress,
   nativeRows,
   projectRussianLibrary,
   responseField,
@@ -1561,11 +1562,7 @@ async function witnessLibraryPageTransitions(panel: Locator, info: TestInfo) {
   await view.click()
   await expect(pageOne).toHaveAttribute('aria-current', 'page')
   const before = await libraryGeometry(panel)
-  const matches = (input: unknown) => {
-    if (typeof input !== 'object' || input === null) return false
-    const hasExactFields = Object.keys(input).length === 1
-    return hasExactFields && responseField(input, 'offset') === 5
-  }
+  const matches = (input: unknown) => exactRussianReadAddress(input, { offset: 5 })
   const hold = await armRussianDesignRead(page, 'listCourses', matches, 'hold')
   let pending: LibraryGeometry
   try {
