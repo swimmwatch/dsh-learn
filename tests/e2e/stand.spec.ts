@@ -48,7 +48,7 @@ import {
 } from './library-appearance.ts'
 import { confirmSampleChange } from './library-fixture-change.ts'
 import { captureAboutProgramDesign, isAboutProgramDesign } from './russian-design-about-program.ts'
-import { designCapture, type DesignCell } from './russian-design-batch.ts'
+import { designCapture, type DesignCell, type DesignContext } from './russian-design-batch.ts'
 import { NARROW_OUTLINE_RECOVERY } from './russian-design-cells.ts'
 import { captureLibraryPendingDesign } from './russian-design-library-pending.ts'
 import {
@@ -59,6 +59,7 @@ import {
 } from './russian-design-reading.ts'
 import { captureReadyDesign } from './russian-design-ready.ts'
 import {
+  armRussianDesignRead,
   controlNextRead,
   nativeRows,
   projectRussianLibrary,
@@ -1474,6 +1475,184 @@ function russianJourney(panel: Locator) {
 }
 
 /**
+ * Record geometry in pane coordinates, independently of shared frame snapshots.
+ * @param panel - The actual Learn scrollport in a library view.
+ * @returns Control and row boxes, focus and scroll at one transition checkpoint.
+ */
+async function libraryGeometry(panel: Locator) {
+  return panel.evaluate((pane) => {
+    const origin = pane.getBoundingClientRect()
+    const relativeBox = (node: Element | null) => {
+      const bounds = node?.getBoundingClientRect()
+      if (!bounds) return null
+      return {
+        x: bounds.x - origin.x,
+        y: bounds.y - origin.y,
+        width: bounds.width,
+        height: bounds.height,
+      }
+    }
+    const box = (selector: string) => relativeBox(pane.querySelector(selector))
+    const active = document.activeElement
+    return {
+      width: origin.width,
+      height: origin.height,
+      scrollTop: pane.scrollTop,
+      scrollLeft: pane.scrollLeft,
+      focus: pane.contains(active) ? (active?.getAttribute('aria-label') ?? active?.tagName) : null,
+      menu: box('.dsh-learn-view-nav'),
+      views: Array.from(pane.querySelectorAll('.dsh-learn-view-nav button'), (button) => ({
+        label: button.textContent.trim(),
+        current: button.getAttribute('aria-current'),
+        box: relativeBox(button),
+      })),
+      heading: box('.dsh-learn-view-header h2'),
+      count: box('.dsh-learn-result-count'),
+      field: box('.dsh-learn-search input'),
+      submit: box('.dsh-learn-search button'),
+      activity: box('.dsh-learn-recent-area'),
+      learning: box('.dsh-learn-course-list-heading'),
+      list: box('[data-dsh-learn-list]'),
+      pager: box('.dsh-learn-pager'),
+      firstRow: box('.dsh-learn-course-rows:not(.dsh-learn-course-unreadable) > li'),
+    }
+  })
+}
+
+type LibraryGeometry = Awaited<ReturnType<typeof libraryGeometry>>
+
+/**
+ * Compare surviving controls and the list start, not the result or rail extent.
+ * @param before - Geometry of the confirmed page before the action.
+ * @param after - Geometry of the same view at a later checkpoint.
+ */
+function expectStableLibraryControls(before: LibraryGeometry, after: LibraryGeometry) {
+  for (const name of ['heading', 'count', 'field', 'submit'] as const) {
+    expect(after[name], `${name} remains in place`).toEqual(before[name])
+  }
+  expect(after.menu).toMatchObject({
+    x: before.menu?.x,
+    y: before.menu?.y,
+    width: before.menu?.width,
+  })
+  expect(after.list).toMatchObject({
+    x: before.list?.x,
+    y: before.list?.y,
+    width: before.list?.width,
+  })
+  expect(after.scrollTop).toBe(before.scrollTop)
+  expect(after.scrollLeft).toBe(before.scrollLeft)
+}
+
+/**
+ * Use the existing capture-only route to compare one held and one refused native page.
+ * @param panel - Ready My Learning after the existing pending capture cells.
+ * @param info - Private destination for the independent transition measurements.
+ */
+async function witnessLibraryPageTransitions(panel: Locator, info: TestInfo) {
+  const page = panel.page()
+  const splitter = page.locator('div[data-side="rightbar"]:visible')
+  expect(await resizePane(panel, splitter, 640)).toBe(640)
+  const view = panel.getByRole('button', { name: /^(All Courses|Все курсы)$/u })
+  const pager = panel.locator('.dsh-learn-pager')
+  const pageOne = pager.getByRole('button', { name: /^(Page|Страница) 1$/u })
+  const pageTwo = pager.getByRole('button', { name: /^(Page|Страница) 2$/u })
+  await view.click()
+  await expect(pageOne).toHaveAttribute('aria-current', 'page')
+  const before = await libraryGeometry(panel)
+  const matches = (input: unknown) => {
+    if (typeof input !== 'object' || input === null) return false
+    const hasExactFields = Object.keys(input).length === 1
+    return hasExactFields && responseField(input, 'offset') === 5
+  }
+  const hold = await armRussianDesignRead(page, 'listCourses', matches, 'hold')
+  let pending: LibraryGeometry
+  try {
+    await pageTwo.click()
+    await expect.poll(hold.seen).toBe(true)
+    await expect(pageOne).toHaveAttribute('aria-current', 'page')
+    pending = await libraryGeometry(panel)
+    expectStableLibraryControls(before, pending)
+    expect(pending.pager).toEqual(before.pager)
+    expect(pending.firstRow).toEqual(before.firstRow)
+    await expect(pageTwo).toBeFocused()
+  } finally {
+    await hold.close()
+  }
+  await expect(pageTwo).toHaveAttribute('aria-current', 'page')
+  const ready = await libraryGeometry(panel)
+  expectStableLibraryControls(before, ready)
+  expect(ready.pager).toEqual(before.pager)
+
+  await pageOne.click()
+  await expect(pageOne).toHaveAttribute('aria-current', 'page')
+  const refusal = await armRussianDesignRead(page, 'listCourses', matches, 'refuse')
+  try {
+    await pageTwo.click()
+    await expect.poll(refusal.seen).toBe(true)
+    await expect(panel.getByRole('alert')).toContainText(
+      /(?:Requested page 2|Запрошена страница 2)/u,
+    )
+  } finally {
+    await refusal.close()
+  }
+  const failed = await libraryGeometry(panel)
+  expectStableLibraryControls(before, failed)
+  expect(failed.pager).toBeNull()
+  await expect(panel.locator('.dsh-learn-result-count')).toBeEmpty()
+  const retry = panel.getByRole('button', { name: /^(Retry loading|Повторить загрузку)$/u })
+  await observeDuring(
+    page,
+    'listCourses',
+    () => retry.click(),
+    (request) => matches(unaryAddress(request, 'listCourses')?.input),
+  )
+  await expect(pageTwo).toHaveAttribute('aria-current', 'page')
+  const retried = await libraryGeometry(panel)
+  expectStableLibraryControls(ready, retried)
+  expect(retried.pager).toEqual(ready.pager)
+  expect(retried.firstRow).toEqual(ready.firstRow)
+  await info.attach('library-held-refused-retried-geometry', {
+    contentType: 'application/json',
+    body: JSON.stringify({ before, pending, ready, failed, retried }),
+  })
+}
+
+/**
+ * Record transition evidence alongside the existing pending-board capture, never in the batch driver.
+ * @param ctx - The library pending phase's existing capture context.
+ */
+async function capturePendingLibraryWithGeometry(ctx: DesignContext) {
+  await captureLibraryPendingDesign(ctx)
+  await witnessLibraryPageTransitions(ctx.panel, ctx.info)
+}
+
+/**
+ * Compare the pager and first row across native pages, including the short last one.
+ * @param panel - The pane after page authority changed to the returned offset.
+ * @param frames - Samples for the native product witness; omit geometry on board-only readback.
+ * @param measure - Whether the caller is collecting product evidence.
+ */
+async function recordNativeLibraryPage(
+  panel: Locator,
+  frames: LibraryGeometry[],
+  measure: boolean,
+) {
+  if (!measure) return
+  const frame = await libraryGeometry(panel)
+  const { pager, firstRow } = frame
+  if (!pager || !firstRow) throw new Error('Missing native pager or rows')
+  expect(pager.y + pager.height).toBeLessThanOrEqual(firstRow.y)
+  const first = frames[0]
+  if (first) {
+    expectStableLibraryControls(first, frame)
+    expect(pager).toEqual(first.pager)
+    expect(firstRow.y).toBe(first.firstRow?.y)
+  }
+  frames.push(frame)
+}
+
+/**
  * Read the three native All Courses pages before any routing; only their exact fixture rows can
  * later contribute to the separate visual projections.
  * @param panel - The authenticated Learn pane, starting at My Learning.
@@ -1492,6 +1671,7 @@ async function observeRussianLibrary(panel: Locator, info: TestInfo, captureLast
   const page = panel.page()
   const rows = []
   const pages = []
+  const geometry: LibraryGeometry[] = []
   for (const offset of [0, 5, 10]) {
     const advance = offset === 0 ? all : next
     const value = await observeDuring(
@@ -1516,6 +1696,7 @@ async function observeRussianLibrary(panel: Locator, info: TestInfo, captureLast
     })
     rows.push(...items)
     await expect(pageButton(offset / 5 + 1)).toHaveAttribute('aria-current', 'page')
+    await recordNativeLibraryPage(panel, geometry, captureLastPage)
   }
   expect(pages).toEqual([
     { offset: 0, limit: 5, total: 13, count: 5, hasMore: true },
@@ -1550,6 +1731,7 @@ async function observeRussianLibrary(panel: Locator, info: TestInfo, captureLast
       nativeScore: 0,
       activity: null,
       passed: false,
+      geometry,
     }),
   })
   await expect(next).toBeDisabled()
@@ -1947,7 +2129,19 @@ async function captureRussianProjection(
     await expect(
       recent.getByText('Completed 2 of 6 steps in the lesson', { exact: true }),
     ).toBeVisible()
-    await frames('recent-progress')
+    await frames('recent-progress', async (width) => {
+      const state = await libraryGeometry(panel)
+      const { activity, learning, pager, firstRow } = state
+      if (!activity || !learning || !pager || !firstRow) throw new Error('Missing learning regions')
+      expect(activity.y + activity.height).toBeLessThanOrEqual(learning.y)
+      expect(learning.y + learning.height).toBeLessThanOrEqual(pager.y)
+      expect(pager.y + pager.height).toBeLessThanOrEqual(firstRow.y)
+      expect(state.field).toBeNull()
+      await info.attach(`russian-synthetic-learning-geometry-${String(width)}`, {
+        contentType: 'application/json',
+        body: JSON.stringify(state),
+      })
+    })
     await panel.getByRole('button', { name: 'In Progress', exact: true }).click()
     const list = panel.getByRole('list', { name: 'Courses', exact: true })
     const python = list.getByRole('listitem').filter({
@@ -2111,6 +2305,35 @@ async function setRussianAppearanceScheme(page: Page, scheme: 'light' | 'dark') 
 }
 
 /**
+ * Record the same controls on either side of selection, then restore All Courses for the journey.
+ * @param panel - The pane on the first page of All Courses.
+ * @param info - Private destination for library-only measurements.
+ * @param suffix - Theme, scheme and measured width.
+ */
+async function recordLibraryAppearance(panel: Locator, info: TestInfo, suffix: string) {
+  const { all, course } = russianJourney(panel)
+  const inProgress = panel.getByRole('button', { name: 'In Progress', exact: true })
+  const pageOne = panel.locator('.dsh-learn-pager').getByRole('button', { name: 'Page 1' })
+  await expect(pageOne).toHaveAttribute('aria-current', 'page')
+  const before = await libraryGeometry(panel)
+  await inProgress.click()
+  await expect(inProgress).toHaveAttribute('aria-current', 'page')
+  await expect(panel.locator('[data-dsh-learn-list]')).toHaveAttribute(
+    'data-dsh-learn-list',
+    'ready',
+  )
+  const selected = await libraryGeometry(panel)
+  await all.click()
+  await expect(all).toHaveAttribute('aria-current', 'page')
+  await expect(course).toBeVisible()
+  const restored = await libraryGeometry(panel)
+  await info.attach(`${suffix}-library-controls`, {
+    body: JSON.stringify({ before, selected, restored }),
+    contentType: 'application/json',
+  })
+}
+
+/**
  * Run the existing appearance driver only after observing effective scheme paint for each skin.
  * @param panel - Actual Learn panel, on All Courses.
  * @param info - Private appearance evidence destination.
@@ -2132,11 +2355,14 @@ async function checkRussianAppearance(panel: Locator, info: TestInfo, theme: 'ba
       body: await backdrop(),
       contentType: 'text/plain',
     })
-    const widths = theme === 'base' && scheme === 'light' ? [300, 480, 640, 1440] : [640]
-    for (const width of widths) {
+    for (const width of [300, 480, 640, 1440]) {
       const suffix = `russian-native-${theme}-${scheme}-${String(width)}`
       expect(await resizePane(panel, splitter, width)).toBe(width)
-      await checkRussianAppearanceWidth(panel, info, width, suffix)
+      await recordLibraryAppearance(panel, info, suffix)
+      // Other routes keep their original appearance matrix.
+      if (width === 640 || (theme === 'base' && scheme === 'light')) {
+        await checkRussianAppearanceWidth(panel, info, width, suffix)
+      }
     }
   }
 }
@@ -2466,7 +2692,7 @@ if (process.env.DSH_LEARN_STEP6_CONTINUE_READING === RUSSIAN_DESIGN_BATCH) {
     readingWitness === NATIVE_MATERIAL_ONLY
   const phases = [
     { name: 'ready library', groups: ['LIB-LIST'], run: captureReadyDesign },
-    { name: 'pending library', groups: ['LIB-LOAD'], run: captureLibraryPendingDesign },
+    { name: 'pending library', groups: ['LIB-LOAD'], run: capturePendingLibraryWithGeometry },
     {
       name: 'About and pending program',
       groups: ['LIB-ABOUT', 'NAV-LOAD', 'NAV-PROGRAM', 'NAV-ERROR'],

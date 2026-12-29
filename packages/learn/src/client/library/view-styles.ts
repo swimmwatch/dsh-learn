@@ -73,12 +73,16 @@ ${panelPaletteStyles}
   font-size: 24px;
   line-height: 1.3;
 }
-.dsh-learn-view-header p, .dsh-learn-pager p {
+.dsh-learn-view-header p {
   margin: 12px 0 0;
   color: var(--dsw-alias-label-secondary);
   font-size: 14px;
 }
-.dsh-learn-result-count { min-block-size: 1.25em; line-height: 1.25; }
+.dsh-learn-result-count {
+  /* The empty count still occupies one line on first load and after refusal. */
+  min-block-size: 1.25em;
+  line-height: 1.25;
+}
 [data-dsh-learn-list-unsettled='true'] { min-block-size: 22rem; }
 .dsh-learn-view-content [role='alert'] { background: var(--dsh-learn-status); }
 .dsh-learn-search {
@@ -99,13 +103,23 @@ ${panelPaletteStyles}
   opacity: 1;
 }
 .dsh-learn-pager {
-  margin-block-start: 24px;
+  padding-block-start: 8px;
+  margin-block-end: 24px;
+}
+.dsh-learn-pager p {
+  margin: 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 14px;
 }
 .dsh-learn-page-buttons {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
   margin-block-start: 8px;
+}
+.dsh-learn-page-buttons button {
+  min-inline-size: 44px;
+  block-size: 36px;
 }
 .dsh-learn-page-buttons button[aria-current] {
   opacity: 1;

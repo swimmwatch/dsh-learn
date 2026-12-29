@@ -531,31 +531,31 @@ export function createPanel(
                   }}
                 >
                   {listPage && (
-                    <>
-                      <CourseItems
-                        t={t}
-                        items={rowItems}
-                        unreadable={listPage.unreadable}
-                        onOpenAbout={(item, button, rowId) => {
-                          const element = pane.current
-                          rememberScroll(element)
-                          const entry = element && {
-                            row: { id: rowId, offset: rowOffset(element, button) },
-                            about: item,
-                            focusOnOpen: true,
-                          }
-                          if (entry && library.openAbout(item)) source.current = entry
-                        }}
-                        {...(view === learningView ? { recentItems: recentItems ?? [] } : {})}
-                      />
-                      <LibraryPager
-                        t={t}
-                        page={listPage}
-                        onPage={(offset) => {
-                          library.setOffset(offset)
-                        }}
-                      />
-                    </>
+                    <CourseItems
+                      t={t}
+                      items={rowItems}
+                      unreadable={listPage.unreadable}
+                      onOpenAbout={(item, button, rowId) => {
+                        const element = pane.current
+                        rememberScroll(element)
+                        const entry = element && {
+                          row: { id: rowId, offset: rowOffset(element, button) },
+                          about: item,
+                          focusOnOpen: true,
+                        }
+                        if (entry && library.openAbout(item)) source.current = entry
+                      }}
+                      {...(view === learningView ? { recentItems: recentItems ?? [] } : {})}
+                      beforeRows={
+                        <LibraryPager
+                          t={t}
+                          page={listPage}
+                          onPage={(offset) => {
+                            library.setOffset(offset)
+                          }}
+                        />
+                      }
+                    />
                   )}
                 </LibraryListState>
               </div>

@@ -207,6 +207,19 @@ test('unreadable courses stay visible and are never called a wholly empty librar
 })
 
 const opened = { topic: 'opened', cursor: { epoch: 'one', sequence: 0 }, resumed: false } as const
+const fullPage = {
+  ...normalPage,
+  total: 6,
+  hasMore: true,
+  items: normalPage.items.flatMap((item) => [
+    item,
+    ...['Syntax', 'Functions', 'Objects', 'Types'].map((title) => ({
+      ...item,
+      courseId: title,
+      title,
+    })),
+  ]),
+} satisfies CourseListPage
 
 // Failure changes the list presentation in panel.tsx, library/list-state.tsx or library/window.ts.
 test('a late first list failure is not empty and a quick exact retry never shows a status', async () => {
@@ -276,15 +289,14 @@ test('a late first list failure is not empty and a quick exact retry never shows
   }
 })
 
-// Failure changes library/window.ts or panel.tsx: the confirmed page and controls survive reread.
+// panel.tsx and course-items.tsx own the above-row slot across full and short pages.
 test('keeps the confirmed list with its original controls for a slow read of another page', async () => {
   const pending = Promise.withResolvers<ListReply>()
-  const first = { ...normalPage, total: 6, hasMore: true }
   const mounted = await mountPlugin(apply, {
     language: 'en',
     list: (request) => {
       if (request.hasActivity) return noRecentItems
-      return request.offset === 5 ? pending.promise : { ok: true, value: first }
+      return request.offset === 5 ? pending.promise : { ok: true, value: fullPage }
     },
   })
   const Copy = mounted.tab.component
@@ -303,6 +315,12 @@ test('keeps the confirmed list with its original controls for a slow read of ano
     const search = screen.getByRole('textbox', { name: 'Search by course title' })
     const pager = screen.getByRole('navigation', { name: 'Course pages' })
     const row = screen.getByRole('button', { name: 'Concurrency in Python' })
+    const rows = screen.getByRole('list', { name: 'Courses' })
+    expect(screen.getByRole('search').compareDocumentPosition(pager)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    )
+    expect(pager.nextElementSibling).toBe(rows)
+    expect(within(pager).getByText('1–5 of 6 · Page 1 of 2')).toBeDefined()
     const target = within(pager).getByRole('button', { name: 'Page 2' })
     vi.useFakeTimers()
     target.focus()
@@ -315,21 +333,156 @@ test('keeps the confirmed list with its original controls for a slow read of ano
     expect(screen.getByRole('heading', { name: 'All Courses' })).toBe(heading)
     expect(screen.getByRole('textbox', { name: 'Search by course title' })).toBe(search)
     expect(screen.getByRole('navigation', { name: 'Course pages' })).toBe(pager)
+    expect(within(rows).getAllByRole('listitem')).toHaveLength(5)
     expect(within(pager).getByRole('button', { name: 'Page 1', current: 'page' })).toBeDefined()
     expect(document.activeElement).toBe(target)
     expect(screen.queryByRole('status')).toBeNull()
 
     const items = normalPage.items.map((item) => ({ ...item, title: 'Numerical methods' }))
     await act(async () => {
-      pending.resolve({ ok: true, value: { ...first, offset: 5, hasMore: false, items } })
+      pending.resolve({ ok: true, value: { ...fullPage, offset: 5, hasMore: false, items } })
       await pending.promise
     })
     expect(screen.queryByRole('button', { name: 'Concurrency in Python' })).toBeNull()
     expect(screen.getByRole('button', { name: 'Numerical methods' })).toBeDefined()
     expect(within(pager).getByRole('button', { name: 'Page 2', current: 'page' })).toBeDefined()
+    expect(within(pager).getByText('6–6 of 6 · Page 2 of 2')).toBeDefined()
+    expect(pager.nextElementSibling).toBe(rows)
+    expect(within(rows).getAllByRole('listitem')).toHaveLength(1)
     expect(mounted.requests.filter((request) => request.offset === 5)).toEqual([{ offset: 5 }])
   } finally {
     vi.useRealTimers()
+    await mounted.dispose()
+  }
+})
+
+// panel.tsx owns the count and pager projection; exact Retry goes through the mounted read seam.
+test('a refused filtered page hides the count and exact Retry can return a single page', async () => {
+  const refusal = Promise.withResolvers<ListReply>()
+  const retry = Promise.withResolvers<ListReply>()
+  const loadPageTwo = vi.fn<() => Promise<ListReply>>()
+  loadPageTwo.mockReturnValueOnce(refusal.promise).mockReturnValueOnce(retry.promise)
+  const mounted = await mountPlugin(apply, {
+    language: 'en',
+    list: (request) => {
+      if (request.hasActivity) return noRecentItems
+      if (request.offset === 5) return loadPageTwo()
+      return { ok: true, value: request.search === 'missing' ? emptyPage : fullPage }
+    },
+  })
+  const Copy = mounted.tab.component
+  render(<Copy visible />)
+  try {
+    await act(async () => {
+      mounted.open(opened)
+      await Promise.resolve()
+    })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'In Progress' }))
+      await Promise.resolve()
+    })
+    const menu = screen.getByRole('navigation', { name: 'Library views' })
+    const form = screen.getByRole('search')
+    const search = within(form).getByRole('textbox')
+    await act(async () => {
+      fireEvent.change(search, { target: { value: 'Python' } })
+      fireEvent.submit(form)
+      await Promise.resolve()
+    })
+    const count = screen.getByText('Courses: 6')
+    fireEvent.click(screen.getByRole('button', { name: 'Page 2' }))
+    await act(async () => {
+      refusal.resolve({ ok: false, error: { code: 'dsh-learn/storage-unavailable' } })
+      await refusal.promise
+    })
+    expect(screen.getByRole('alert').textContent).toContain(
+      'Requested page 2. Your search and filter have been kept.',
+    )
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getByRole('search')).toBe(form)
+    expect(within(form).getByRole('textbox')).toBe(search)
+    expect(search).toHaveProperty('value', 'Python')
+    expect(count.isConnected).toBe(true)
+    expect(count.textContent).toBe('')
+    expect(screen.queryByRole('navigation', { name: 'Course pages' })).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry loading' }))
+    expect(mounted.requests.filter((request) => request.offset === 5)).toEqual([
+      { section: 'in-progress', search: 'Python', offset: 5 },
+      { section: 'in-progress', search: 'Python', offset: 5 },
+    ])
+    await act(async () => {
+      retry.resolve({ ok: true, value: normalPage })
+      await retry.promise
+    })
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByText('Courses: 1')).toBe(count)
+    expect(screen.queryByRole('navigation', { name: 'Course pages' })).toBeNull()
+
+    await act(async () => {
+      fireEvent.change(search, { target: { value: 'missing' } })
+      fireEvent.submit(form)
+      await Promise.resolve()
+    })
+    expect(screen.getByText('Courses: 0')).toBe(count)
+    expect(screen.getByRole('heading', { name: 'No results found' })).toBeDefined()
+    expect(screen.queryByRole('navigation', { name: 'Course pages' })).toBeNull()
+    expect(screen.getByRole('navigation', { name: 'Library views' })).toBe(menu)
+    expect(within(screen.getByRole('search')).getByRole('textbox')).toBe(search)
+  } finally {
+    await mounted.dispose()
+  }
+})
+
+// course-items.tsx and course-items-style.ts own the reserved region, not the recent read.
+test('two delayed activity cards fill the reserved area above the same learning controls', async () => {
+  const recent = Promise.withResolvers<ListReply>()
+  const mounted = await mountPlugin(apply, {
+    language: 'en',
+    list: (request) => (request.hasActivity ? recent.promise : { ok: true, value: fullPage }),
+  })
+  const Copy = mounted.tab.component
+  render(<Copy visible />)
+  try {
+    await act(async () => {
+      mounted.open(opened)
+      await Promise.resolve()
+    })
+    const menu = screen.getByRole('navigation', { name: 'Library views' })
+    const heading = screen.getByRole('heading', { name: 'Learning now' })
+    const pager = screen.getByRole('navigation', { name: 'Course pages' })
+    const rows = screen.getByRole('list', { name: 'Learning now' })
+    const next = within(pager).getByRole('button', { name: 'Next page' })
+    expect(screen.queryByRole('list', { name: 'Recent courses' })).toBeNull()
+    expect(screen.queryByRole('search')).toBeNull()
+    expect(heading.nextElementSibling).toBe(pager)
+    expect(pager.nextElementSibling).toBe(rows)
+    const region = heading.previousElementSibling
+    expect(region?.textContent).toBe('')
+    next.focus()
+
+    const items = normalPage.items.flatMap((item) => [
+      { ...item, lastActivityAt: '2026-03-02T10:00:00Z' },
+      { ...item, courseId: 'Syntax', title: 'Syntax', lastActivityAt: '2026-03-01T10:00:00Z' },
+    ])
+    await act(async () => {
+      recent.resolve({ ok: true, value: { ...emptyPage, total: 2, limit: 2, items } })
+      await recent.promise
+    })
+    const cards = screen.getByRole('list', { name: 'Recent courses' })
+    expect(cards.parentElement).toBe(region)
+    expect(
+      within(cards)
+        .getAllByRole('heading')
+        .map((item) => item.textContent),
+    ).toEqual(['Concurrency in Python', 'Syntax'])
+    expect(screen.getByRole('heading', { name: 'Learning now' })).toBe(heading)
+    expect(heading.nextElementSibling).toBe(pager)
+    expect(pager.nextElementSibling).toBe(rows)
+    expect(screen.getByRole('navigation', { name: 'Library views' })).toBe(menu)
+    expect(document.activeElement).toBe(next)
+    expect(within(rows).getAllByRole('listitem')).toHaveLength(5)
+  } finally {
     await mounted.dispose()
   }
 })

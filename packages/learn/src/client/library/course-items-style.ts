@@ -10,14 +10,33 @@ export const courseItemStyles = `
 .dsh-learn-course-rows {
   display: grid;
 }
-.dsh-learn-course-cards {
-  display: flex;
-  flex-wrap: wrap;
+.dsh-learn-recent-area {
+  /* The separate activity reply must not expand the space above Learning now. */
+  --dsh-learn-recent-card-size: 17.5rem;
+  --dsh-learn-recent-gap: 16px;
+  block-size: calc(2 * var(--dsh-learn-recent-card-size) + var(--dsh-learn-recent-gap));
   margin-block-end: 24px;
 }
+.dsh-learn-course-cards {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: var(--dsh-learn-recent-card-size);
+  gap: var(--dsh-learn-recent-gap);
+}
+@container (min-width: 22rem) {
+  .dsh-learn-recent-area { --dsh-learn-recent-card-size: 14.75rem; }
+}
+@container (min-width: 65rem) {
+  .dsh-learn-recent-area {
+    --dsh-learn-recent-card-size: 15.375rem;
+    --dsh-learn-recent-gap: 24px;
+    block-size: var(--dsh-learn-recent-card-size);
+  }
+  .dsh-learn-course-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .dsh-learn-course-card {
-  flex: 1 1 22rem;
   align-content: start;
+  overflow: auto;
   background: var(--dsw-alias-card-fill);
   border-radius: 4px;
 }
@@ -86,6 +105,9 @@ export const courseItemStyles = `
 .dsh-learn-course-list-heading {
   margin: 0 0 12px;
   font-weight: 600;
+}
+.dsh-learn-course-list-heading:has(+ .dsh-learn-pager) {
+  margin-block-end: 24px;
 }
 .dsh-learn-course-card .dsh-learn-course-icon {
   background: var(--dsw-alias-bg-layer-1);

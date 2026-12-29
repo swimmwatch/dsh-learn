@@ -1,5 +1,6 @@
 import { Button, Tag } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { CourseListPage } from 'dsh-learn/types'
+import type { ReactNode } from 'react'
 
 import type { Translate } from '../host-types.ts'
 import { courseDiagnosticInstruction } from './course-items-copy.ts'
@@ -12,6 +13,7 @@ interface CourseItemsProps {
   unreadable: readonly CourseListPage['unreadable'][number][]
   /** Omit outside My Learning; otherwise pass its up to two canonical recent items. */
   recentItems?: readonly Item[]
+  beforeRows?: ReactNode
   t: Translate
   onOpenAbout: (item: Item, source: HTMLButtonElement, rowId: string) => void
 }
@@ -185,26 +187,43 @@ function RecentCard({ item, t, onOpenAbout }: EntryProps) {
  * @param props.items - Healthy items from the current successful page, in order.
  * @param props.unreadable - Unreadable course summaries, separate from the page items.
  * @param props.recentItems - My Learning cards, up to two, omitted for other views.
+ * @param props.beforeRows - Page controls after the heading and before the entries.
  * @param props.t - Translator bound to the shared Client locale namespace.
  * @param props.onOpenAbout - Open the selected item from this copy's control.
  * @returns The read-only course entries.
  */
-export function CourseItems({ items, unreadable, recentItems, t, onOpenAbout }: CourseItemsProps) {
+export function CourseItems({
+  items,
+  unreadable,
+  recentItems,
+  beforeRows,
+  t,
+  onOpenAbout,
+}: CourseItemsProps) {
   const learning = recentItems !== undefined
   const rowsLabel = t(learning ? 'libraryCourseLearningNow' : 'libraryCourseRows')
   return (
     <>
       <style>{courseItemStyles}</style>
-      {recentItems && recentItems.length > 0 && (
-        <ul className="dsh-learn-course-cards" role="list" aria-label={t('libraryCourseRecent')}>
-          {recentItems.map((item) => (
-            <RecentCard key={item.courseId} item={item} t={t} onOpenAbout={onOpenAbout} />
-          ))}
-        </ul>
+      {recentItems && (
+        <div className="dsh-learn-recent-area">
+          {recentItems.length > 0 && (
+            <ul
+              className="dsh-learn-course-cards"
+              role="list"
+              aria-label={t('libraryCourseRecent')}
+            >
+              {recentItems.map((item) => (
+                <RecentCard key={item.courseId} item={item} t={t} onOpenAbout={onOpenAbout} />
+              ))}
+            </ul>
+          )}
+        </div>
       )}
       {items.length > 0 && (
         <>
           {learning && <h3 className="dsh-learn-course-list-heading">{rowsLabel}</h3>}
+          {beforeRows}
           <ul className="dsh-learn-course-rows" role="list" aria-label={rowsLabel}>
             {items.map((item) => (
               <CourseRow
