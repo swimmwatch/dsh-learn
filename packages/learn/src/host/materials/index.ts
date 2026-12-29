@@ -70,9 +70,9 @@ function confirmation(outcome: Awaited<ReturnType<typeof decideMaterialGaps>>) {
 }
 
 /**
- * Join the opening's already guarded workflows without creating another storage or consent path.
+ * Join material workflows under native caller liveness without creating another storage path.
  * @param ports Confirmed storage operations and native caller liveness for this opening.
- * @returns Ready material tool operations. Stored text is gated even for a visible tool.
+ * @returns Material operations with course-scoped text reads and guarded material continuations.
  */
 export function bindMaterialOperations(ports: MaterialPorts) {
   function live(caller: MaterialCaller) {

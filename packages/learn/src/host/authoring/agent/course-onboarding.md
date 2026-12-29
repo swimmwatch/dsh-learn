@@ -128,21 +128,41 @@ Check permitted existing tools and resources first; reuse a verified pair withou
 Reuse checked artifacts and owned services that still pass the checks below. An executable or a
 published target alone is not readiness.
 
-- **Select the pair.** Use the official CPU `llama-server` b13683 from the [llama.cpp release](https://github.com/ggml-org/llama.cpp/releases/tag/b13683),
-  the official [Qwen3-Embedding-4B-Q4_K_M.gguf](https://huggingface.co/Qwen/Qwen3-Embedding-4B-GGUF/blob/f4602530db1d980e16da9d7d3a70294cf5c190be/Qwen3-Embedding-4B-Q4_K_M.gguf)
-  at revision `f4602530db1d980e16da9d7d3a70294cf5c190be`, and [Qdrant v1.21.0](https://github.com/qdrant/qdrant/releases/tag/v1.21.0).
-  Verify the exact native artifacts and each part's and the pair's requirements: OS and version,
-  architecture, ABI and runtime libraries, CPU instructions, total RAM and free disk. Do not equate
-  download bytes with installed disk space or memory needs. A release entry or a historical trial
-  does not confirm compatibility. If no exact artifact exists (Qdrant on Windows ARM64 or llama.cpp
-  on macOS Intel), a route is explicitly unsupported, a requirement fails or a required fact or
-  pairing is unconfirmed, name the actual reason and do not offer that pair.
+- **Select the pair.** Use the official CPU `llama-server` b13683, Qdrant v1.21.0 and the official
+  [Qwen3-Embedding-4B-Q4_K_M.gguf](https://huggingface.co/Qwen/Qwen3-Embedding-4B-GGUF/resolve/f4602530db1d980e16da9d7d3a70294cf5c190be/Qwen3-Embedding-4B-Q4_K_M.gguf).
+  Append the exact archive filename below to its publisher's download prefix:
+  `https://github.com/ggml-org/llama.cpp/releases/download/b13683/` for llama.cpp or
+  `https://github.com/qdrant/qdrant/releases/download/v1.21.0/` for Qdrant.
+
+  | Pinned native archive filename | Expected SHA-256 |
+  | --- | --- |
+  | `llama-b13683-bin-ubuntu-x64.tar.gz` | `1281913e3e54566a8bb2f2bea9303f9554cabe8139c88d84626abd00757f29c3` |
+  | `llama-b13683-bin-ubuntu-arm64.tar.gz` | `b9768e6ac16a0f17f7b621adf5b72efed982f418899bc028c54b32876487b24a` |
+  | `llama-b13683-bin-win-cpu-x64.zip` | `ccda6033fdd95d62093ff3239e4ffc5edaf4eb08691e7457c2bc840f85c8e545` |
+  | `llama-b13683-bin-win-cpu-arm64.zip` | `f52109f7e04fd0962d268ccb76f38db30ddef78eb04a88431d1bdb761b329b98` |
+  | `llama-b13683-bin-macos-arm64.tar.gz` | `6883f442716abeedd0aedb4cf896a27d2ac20d01a5c0b2acd3bfa02104e240c7` |
+  | `qdrant-x86_64-unknown-linux-gnu.tar.gz` | `77c84ab3fea38257456df2da6a3d5e0579d4d710310df3fbd2137ff671ec7438` |
+  | `qdrant-x86_64-unknown-linux-musl.tar.gz` | `3d31e85e54cf6e461680dafdbe7d45ac6e16635ba6e7fa721e1b65c707d03e69` |
+  | `qdrant-aarch64-unknown-linux-musl.tar.gz` | `dbd156b5242d99c132e29bf51d23fa54e2aa6dc6cb8efdb3d203703a201a1556` |
+  | `qdrant-x86_64-apple-darwin.tar.gz` | `d76176e76870bcaac26305c618dcd5fa8949e88f0961c518127f75337be8dd46` |
+  | `qdrant-aarch64-apple-darwin.tar.gz` | `42fa18e85665494fa2df53581f7ef109a3a80b09ff3442e635ca7968cf1ee7b7` |
+  | `qdrant-x86_64-pc-windows-msvc.zip` | `204f52da70a6dc6b2efb8e28566a622c5cc5dad8b869578543d6c03c3677446a` |
+
+  The pinned weights are 2,496,703,776 bytes, SHA-256
+  `2b0cf8f17b4c723c27303015383c27ec4bf2d8314bb677d05e920dd70bb0f16b`.
+  These are candidates, not a supported-platform matrix. Verify the exact native artifacts and
+  each part's and the pair's requirements: OS and version, architecture, ABI and runtime libraries,
+  CPU instructions, total RAM and free disk. Do not equate download bytes with installed disk space
+  or memory needs. A release entry or a historical trial does not confirm compatibility. If no exact
+  artifact exists (Qdrant on Windows ARM64 or llama.cpp on macOS Intel), a route is explicitly
+  unsupported, a requirement fails or a required fact or pairing is unconfirmed, name the actual
+  reason and do not offer that pair. If the exact pair cannot be confirmed, do not report readiness.
 - **Prepare only what is missing.** Before asking for setup consent, explain the confirmed route,
   each needed change and its requirements, native access to files the running account can read, and
   what works without it. After consent and any required native approval, download only missing files
-  from their exact publisher addresses and verify their SHA-256 before extraction or use. The
-  pinned weights are 2,496,703,776 bytes, SHA-256
-  `2b0cf8f17b4c723c27303015383c27ec4bf2d8314bb677d05e920dd70bb0f16b`.
+  from their exact publisher addresses; compare their exact filenames and SHA-256 values with the
+  pinned inventory before extraction or use. Reject a mismatch; do not extract, run or replace the
+  artifact with another build.
   Use the permitted dedicated directories and native tools; leave unrelated installs alone.
   Report known remaining download volume, mark unknown sizes as unknown and do not guess a time.
   If the plan is waiting for the base while you prepare it, say what it waits for once and that
@@ -176,6 +196,9 @@ Run Qdrant from its dedicated working directory. In its config set `service.host
 Set `service.api_key` in the owner-only file, `cluster.enabled: false` and `telemetry_disabled: true`.
 Use dedicated `storage.storage_path` and `storage.snapshots_path` and an enabled disk quota
 (`storage.quotas.enabled` and `storage.quotas.max_disk_usage_percent` with the checked disk limit).
+For reuse, verify that the effective disk quota is enabled and matches the checked limit. In v1.21.0,
+`storage.quotas` only seeds `quota.json` on first start; the initial YAML does not prove the persisted
+settings. If the effective quota cannot be confirmed, do not qualify that Qdrant instance.
 Ensure exclusive use of the data directory before starting; do not rely on the server to reject a
 second process. For new owned instances, use separate local keys in owner-only files. Use a permitted
 local HTTP client that can read authentication headers from private files; keep keys out of command
@@ -183,8 +206,13 @@ arguments, printed logs and chat. If you cannot do this with permitted tools, th
 
 1. **Verify ownership first.** Confirm the live processes are the expected owned listeners before
    sending keys. On the embedding port, `GET /v1/models` must give `401` without the key and `200` with
-   the key (via `Authorization: Bearer`), with the expected model alias in `data[0].id`. On the Qdrant port,
-   `GET /collections` must give `401` without the key and `200` with the key (via `api-key`).
+   the key (via `Authorization: Bearer`), with the expected model alias in `data[0].id`. While the
+   pinned `llama-server` starts, treat only anonymous HTTP `503` with JSON
+   `{"error":{"message":"Loading model","type":"unavailable_error","code":503}}` as loading. Then
+   wait briefly and retry only the anonymous request on the same still-owned listener, within a
+   bounded startup deadline. Do not send credentials before the anonymous `401`; do not retry other
+   HTTP or proxy errors, authentication failures or inference. On the Qdrant port, `GET /collections`
+   must give `401` without the key and `200` with the key (via `api-key`).
    `/health` and `/readyz` do not establish ownership or readiness. Send HTTP directly to the
    confirmed loopback addresses, without proxies or redirects.
 2. **Embed a control passage.** POST `/v1/embeddings` with one synthetic passage (no course data),
@@ -206,9 +234,10 @@ arguments, printed logs and chat. If you cannot do this with permitted tools, th
    collections.
 
 Report ready only when the embedding and the scoped write, read and cleanup succeed. Bound the
-calls; if Qdrant isn't ready within 30 seconds or any check fails, explain why the pair cannot be
-used and continue with word search. Do not write to or clean up an endpoint whose ownership is
-uncertain. Keep keys, ports, paths, raw vectors and service responses out of course results.
+calls; if the model startup deadline expires, Qdrant isn't ready within 30 seconds or any check
+fails, explain why the pair cannot be used and continue with word search. Do not write to or clean
+up an endpoint whose ownership is uncertain. Keep keys, ports, paths, raw vectors and service
+responses out of course results.
 
 ## Materials in the same draft
 

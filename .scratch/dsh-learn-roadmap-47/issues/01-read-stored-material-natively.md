@@ -57,3 +57,21 @@ Focused receipts are in `.local/task-runs/dsh-learn-roadmap-47/`, with separate 
 | `01-lint-rerun`, `01-format-check` | `pnpm exec eslint --max-warnings 0 <files>`; `pnpm exec prettier --check <files>` | Exits 0; `<files>` in order: `packages/learn/src/host/materials/index.ts`, `packages/learn/src/host/materials/tools/material-recipient.ts`, `tests/host/materials/read-material-page.test.ts`, `tests/host/materials/material-continuation.test.ts`, `tests/integration/material-chat-workflow.test.ts`. |
 
 No aggregate, stand, model call, search or continuation-policy change in this ticket. Continuation policy removal is ticket 03.
+
+- 2026-12-29 — Group 1 review corrections; status remains `ready-for-agent`. Unchanged rules and witnesses are above.
+
+| Finding / rule | Owner | Focused evidence |
+| --- | --- | --- |
+| Standards and Spec, D1/T1, MAT-96/102/133/138: describe ordinary addressed text without a recipient gate; do not describe `more` as unrestricted before 03. | [Native registration](../../../packages/learn/src/host/library/tools/register-course-tools.ts#L308) and [binding documentation](../../../packages/learn/src/host/materials/index.ts#L72). | Native `reads stored text natively without a provider notice and refuses unrelated addresses` checks the literal registered description, an ordinary successful read and existing address/liveness refusals. |
+| Standards and Spec, D1/T1: a late read must neither release a frame nor cache overflow. A thrown abort must retain the native caller reason; a real read failure stays masked. | [Post-await release boundary](../../../packages/learn/src/host/materials/tools/material-recipient.ts#L120), outside the repository sanitizer. | Native `does not release or cache cancelled text when the pending read …` uses the real material binder with a controlled repository. The returned oversized and thrown-abort outcomes both reject with the same reason object and zero overflow calls. The existing page test still masks a real repository exception. |
+
+Checked HEAD/base `9e603b9c02c33b5563d7a1dcf5195a9a4e78153c` plus the test-only or corrected patch as indicated. Receipts in this worktree under `.local/task-runs/dsh-learn-roadmap-47/g1-corrections/` retain separate stdout, stderr and exit; `checked-blobs` identifies the final checked source and test inputs. Commands use `PATH=/home/harness/.local/bin:/opt/dsh-worker/current/app/node_modules/.bin:$PATH`.
+
+| Exact command | Receipt and result |
+| --- | --- |
+| `pnpm exec vitest run --project node tests/integration/material-chat-workflow.test.ts -t 'does not release or cache cancelled text\|reads stored text natively'` | `01-red` exit 1 (fixture imported a type-only export; stale description independently observed). `01-red-rerun` exit 1, all three findings reproduced: a returned frame with one overflow call, an abort masked as `read-failed`, and stale native description. |
+| `pnpm exec vitest run --project node tests/integration/material-chat-workflow.test.ts tests/host/materials/read-material-page.test.ts tests/host/materials/material-continuation.test.ts` | `01-focused-final` exit 0, 26 passed. The repository masking and guarded continuation witnesses still pass. |
+| `pnpm exec tsc --noEmit -p tsconfig.json` | `focused-tsc-final` exit 0. |
+| `pnpm exec eslint --max-warnings 0 <files>`; `pnpm exec prettier --check <files>` | `focused-lint-final`, `focused-format-final`, both exit 0. Earlier lint receipts retained: initial false positive on the public GGUF URL and missing fixture JSDoc; first retry required addressing its destructured parameter documentation. |
+
+`<files>` in order: `packages/learn/src/host/materials/index.ts`, `packages/learn/src/host/materials/tools/material-recipient.ts`, `packages/learn/src/host/library/tools/register-course-tools.ts`, `tests/integration/material-chat-workflow.test.ts`, `tests/integration/course-onboarding-skill.test.ts`. No aggregate, stand, provider, search or runtime lifecycle verification in this correction. The remaining `more` policy stays with 03.
