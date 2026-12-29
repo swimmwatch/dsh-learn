@@ -12,6 +12,7 @@ import type {
 import type { createPracticeChoice } from '../../practice/index.ts'
 import type { bindAgentCourseReader } from '../../reading/index.ts'
 import { listAgentCourses } from '../service/list-agent-courses.ts'
+import type { readDiagnosticHistory } from '../service/read-diagnostic-history.ts'
 import { CourseToolError } from './course-tool-error.ts'
 import type { CourseOperations, CourseToolCaller } from './register-course-tools.ts'
 
@@ -49,6 +50,7 @@ function listLocale(ctx: Scope) {
 interface ReadyCoursePorts {
   list: Parameters<typeof listAgentCourses>[0]
   detail: ReturnType<typeof bindAgentCourseReader>
+  diagnostic(courseId: string): ReturnType<typeof readDiagnosticHistory>
   create: ReturnType<typeof createCourseDraft>
   readOpening: ReadCourseOpeningMessage
   readConversations: CourseConversationFacts
@@ -121,6 +123,14 @@ export function bindCourseToolOperations(ports: ReadyCoursePorts): CourseOperati
       return outcome.page
     },
     course: (request, caller) => detail(request, live(caller)),
+    async diagnostic({ courseId }, caller) {
+      await inProfile(caller)
+      // Check again after admission settles, immediately before the synchronous snapshot.
+      live(caller)
+      const outcome = ports.diagnostic(courseId)
+      if (outcome.kind !== 'history') throw new CourseToolError(outcome)
+      return outcome.history
+    },
     async create(request, caller) {
       const checked = await inProfile(caller)
       const { id: sessionId } = checked.agent.session

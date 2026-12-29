@@ -178,6 +178,7 @@ async function exercise(
         unreadableProfileRecords: [],
       }),
       course: () => view('x'.repeat(50_000)),
+      diagnostic: () => ({ diagnostics: [], pastObservations: [], totalPastObservations: 0 }),
       create: ({ title }) => view(title),
       update: ({ title }) => view(title ?? 'Concurrency'),
       link: ({ role }, { agent }) => conversation(agent.session.id, role),

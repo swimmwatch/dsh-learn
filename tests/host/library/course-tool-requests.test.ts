@@ -55,6 +55,19 @@ test('discards neither a course nor a conversation when the request includes for
   expect(dispatch).not.toHaveBeenCalled()
 })
 
+test.each([
+  [{ view: 'diagnostic' }, [['request.courseId', 'required']]],
+  [{ view: 'diagnostic', courseId: 'other-chat' }, [['request.courseId', 'format']]],
+  [{ view: 'diagnostic', courseId, moduleId }, [['request.moduleId', 'unknown-value']]],
+] satisfies [object, Issue[]][])(
+  'requires only the canonical diagnostic course address: %j',
+  (request, issues) => {
+    const { dispatch, run } = invocation('read', { request })
+    expect(run).toThrow(invalidInput(issues))
+    expect(dispatch).not.toHaveBeenCalled()
+  },
+)
+
 test('aggregates wrong list filters without normalizing or dispatching invalid input', () => {
   const { dispatch, run } = invocation('read', {
     request: {
@@ -353,8 +366,15 @@ test('advertises only the closed course read and write branches', () => {
   expect(readKeys).toEqual([
     ['view', 'state', 'search', 'sort', 'offset', 'limit'],
     ['view', 'courseId', 'moduleId', 'conversationsOffset'],
+    ['view', 'courseId'],
     ['view', 'cursor'],
   ])
+  expect(typeof reads === 'object' && reads.oneOf?.[2]).toMatchObject({
+    type: 'object',
+    additionalProperties: false,
+    required: ['view', 'courseId'],
+    properties: { view: { const: 'diagnostic', type: 'string' }, courseId: { type: 'string' } },
+  })
   expect(writeKeys).toEqual([
     [
       'kind',
