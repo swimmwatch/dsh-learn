@@ -62,14 +62,14 @@ painted nonzero progress and the combined T12 source/prose case, not just anothe
 All 12 exact current structures and PNG comparisons remain mandatory. Dot directs the final product
 step only after a safe owned stand route is established; do not reset or bypass the preserved home.
 
-**Product check incomplete on `a6234d08`.** See the [outcome](../dsh-learn-roadmap/issues/82-polish-text-lesson-outline.md#product-check--2026-12-29-utc-incomplete).
-The verified no-model candidate supplied 22 full exact Base Light pairs. Wide hidden-outline alignment
-and material-error presentation were [corrected in code](../dsh-learn-roadmap/issues/82-polish-text-lesson-outline.md#product-correction--2026-12-29-utc)
-and rechecked by the same reviewer; one locked aggregate on `74d65de` passed. The old pairs do not
-confirm the corrected appearance. No additional stand operation or capture. A/B installed visual
-confirmation, actual local code scroll, theme/axe, painted nonzero, combined image-source and prose,
-and the 12 current narrow outline states remain open. The new managed stop exited 1 with unverified
-home ownership and no listener; preserve both homes. No PR.
+**Installed product check incomplete.** See the [latest outcome](../dsh-learn-roadmap/issues/82-polish-text-lesson-outline.md#installed-recheck--ab-closed-acceptance-incomplete).
+The same reviewer closed both corrections against the seven exact installed Base Light pairs. The
+zero native outline, separately projected and raster-measured nonzero progress, and local 300 px
+code scroll were witnessed. Base Light axe failed on syntax contrast; scoped Dark passed but the
+theme/interaction matrix is incomplete. Legacy T12 exited before Workspace registration, so
+combined source/prose and exact image Retry remain open. The 12 current narrow outline structures
+and PNG comparisons remain mandatory. One locked aggregate on `20be38b6` passed. Both new managed
+stops exited 1, with no listener and unverified home ownership; preserve all homes. No PR.
 
 ## Boards and evidence paths
 

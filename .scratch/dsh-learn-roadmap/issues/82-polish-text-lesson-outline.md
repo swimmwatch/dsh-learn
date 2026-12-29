@@ -420,3 +420,52 @@ frames cover the other reading states; the five component PNGs are retained. Thi
   supported theme/axe/contrast and the unfinished product witnesses above. Port `43182` remains reserved;
   both homes remain untouched. No PR or hosted final gate run. Dot authorizes any subsequent installed
   route and the missing evidence input before a separate live recheck.
+
+### Installed recheck — A/B closed, acceptance incomplete
+
+- Tested the production source of `166a2bd454f7e5cf76bfaa6c7773a79ca4bdafbe`, unchanged by test-only
+  commits through `20be38b6a2151ecac494870d34ebc1131dfc5572`, on two fresh detached disposable homes,
+  sequentially on reserved `43182`, no model/key. Both starts returned HTTP 401; all 18 installed
+  files matched their respective archives. Both managed stops exited 1: the launcher stopped and the
+  listener disappeared, but the guard could not verify home ownership. Both previous homes and both
+  new homes were preserved. No reset, force, credential operation or reuse of old homes.
+- **A/B closed on the installed build.** The same independent reviewer visually confirmed all seven
+  selected full Base Light pairs on `cf857de1`: 1440 hidden outline in ready, held and refused
+  states, and material error at 300/480/640 plus 1440 in both layouts. The title/metrics align with
+  the material. The error stays on the material surface with a readable icon and spaced actions.
+  The earlier 22 pairs were not rerun. `ab-visual-recheck.md` lists exact board IDs and both PNGs;
+  SHA-256 `93e93a33e554f7ce4ccd6bec29ab930985db945d7ab5040cc7d6209ab81622c1`.
+- **Native zero and synthetic paint witnessed separately.** The first Russian phase exited 1 after
+  the seven captures because the vertical midpoint hit the native splitter rather than the scale.
+  On the same installed package, witness-only runner `1c673ade` proved actual RGB fill/track pixels
+  and retained separate zero course/six-module metrics. At 640 px, a guarded same-course acknowledged
+  `getProgram` projected course 5% and first module 50% without changing native progress: horizontal
+  9.59375 × 4 px fill on 19.203125 × 4 px track; vertical 4 × 42 px fill on 4 × 84 px track. Both
+  fill/track ratios were 4.36:1. The splitter received pointer hits over the noninteractive vertical
+  scale but did not obscure the sampled paint. That run later exited 1 on an ambiguous code selector;
+  no board pairs were recaptured and the two earlier errors remain in the full logs.
+- **Local scroll confirmed; accessibility gate failed.** Scoped native-material runner `20be38b6`
+  moved the real code fence horizontally by 209 px at panel width 300; the surrounding panel, pane,
+  and prose did not move or overflow. This confirms the local scroll region, not keyboard discovery
+  or scrollbar affordance. At 640, Base Light and Dark both passed the separate Next boundary,
+  keyboard focus and current-step border contrast checks. Dark had no axe findings on that pane.
+  Light failed (exit 1): one `color-contrast` rule with 12 affected syntax-highlighted nodes
+  (3.17–4.41:1) and two unresolved short-text nodes. No uncaught page/console errors in that run.
+  Claude Style Light/Dark were not run: no approved scoped route was established; no installation.
+- **Combined T12 attempted, not witnessed.** The separate unqualified sample contains the genuine
+  rich legacy lesson. Its existing `addWorkspace` path timed out at the English-only directory
+  dialog check under `ru-RU`; the snapshot shows «Выбрать рабочую папку». Exit 1 before opening the
+  lesson or observing an image GET. No retry, fabricated data or fixture change. The earlier native
+  unknown-size refusal/Retry remains a separate pass and does not prove source/prose/caption/Next
+  together. The next scoped attempt needs a locale-matched Workspace registration path.
+- Exact heads, commands, stdout/stderr/exit, raster review, PNG and measurement receipts are in
+  `.local/task-runs/dsh-learn-roadmap-82/product-ab-recheck/`. Focused typecheck, lint, formatting,
+  guard/cleanup checks and collection passed. One locked aggregate at `20be38b6` exited 0:
+  2,592 passed, three skipped; 141 offline stand tests passed. No repeated aggregate or hosted run.
+- **Before PR:** address the Base Light code contrast and incomplete decisions; prove combined T12,
+  code-scroll keyboard discoverability and remaining theme states without a wider or unsafe route.
+  All [12 current narrow outline structures, original PNGs and pairs](../../dsh-learn-roadmap-82/spec.md#current-design-evidence-debt)
+  remain mandatory; no current parity asserted, no editor/auth retry or Penpot change. Dot coordinates
+  scope and access. No PR. Implementer `openai-codex/gpt-6.2-sol` `high` ×1; researcher
+  `openai-codex/gpt-6.1-terra` `medium` ×1; same independent reviewer `openai-codex/gpt-6.2-sol`
+  `xhigh` ×1 and browser executor `openai-codex/gpt-6-luna` `low` ×1 reused.
