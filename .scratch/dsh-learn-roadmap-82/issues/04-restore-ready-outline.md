@@ -173,3 +173,25 @@ the Russian design batch's `outline and material` case collected exactly once wi
 --list`; scoped ESLint and Prettier, root TypeScript and diff checks all exited 0. Separate command,
 head, stdout, stderr and exit receipts are in `.local/task-runs/dsh-learn-roadmap-82/final-locator-followup/`.
 Collection is not execution; installed input and paint remain for the coordinator's authorized check.
+
+### Integrated group and whole-Task reviews — 2026-12-29 UTC
+
+- Group axes reviewed `ce4b380c...b1c0328b` and rechecked `dd2bbd2f`. Standards: all three minor
+  findings closed (narrow failure markup, clipped-fragment detection, read deltas). Spec: the major
+  contrast-assertion and minor retained-Next gaps were corrected in the test as written, not claimed
+  as executed on the installed build. No open critical/major group finding.
+- Whole-Task axes used fresh `origin/main` `42d3c50653cdda8dabb4706650019987d09f81bd` and reviewed
+  through `dd2bbd2f`, then affected findings through `e2841ebe`. Standards A–C: A1/A4 clean (reading
+  ownership and native boundary), A2 n/a, A3/A5 documented cohesion tradeoff; B6/B8/B10/B11/B13 and
+  B42 clean (unchanged workflow owners, narrow native reuse, no new abstraction, used helpers,
+  documented exact-arrow choice), B7/B9 documented GET/RPC guard tradeoff, B12 n/a; C14/C15 and
+  C17–C19 clean (local state, scoped I/O, guard/geometry readability and invariants), C16 fixed by
+  addressing the exact outline rows. Both tradeoffs were accepted without shared-owner edits.
+- Whole-Task Spec: the major material-region jump is corrected in [03](03-center-reading-column.md#final-review-correction--2026-12-29-utc);
+  the later stateful collapse locator regression was corrected and the same reviewer closed it.
+  The compact list item that shares its prose with a wide block still has no separate measurable
+  text box; retain the documented D4 limitation without changing the native renderer. No open
+  critical/major implementation finding. Actual installed product evidence is still required:
+  12 exact current outline structures/PNG pairs, four theme modes and geometry/input/axe, painted
+  nonzero and the combined source/prose T12 case. Native zero and mounted filled evidence are not
+  merged into a live claim. The scoped final receipt tree is `.local/task-runs/dsh-learn-roadmap-82/g3-focused/`.
