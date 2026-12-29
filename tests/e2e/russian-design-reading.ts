@@ -7,7 +7,7 @@ import {
   readingModuleSlot,
   readingRecordId,
 } from '../fixtures/sample-course/russian-reading-data.ts'
-import { resizePane } from './library-appearance.ts'
+import { checkContrast, resizePane } from './library-appearance.ts'
 import type { DesignCell, DesignContext } from './russian-design-batch.ts'
 import {
   armRussianDesignRead,
@@ -388,6 +388,176 @@ async function selectedOutlineLesson(outline: Locator, lesson: string) {
 }
 
 /**
+ * @param outline - The open, unmodified Russian outline at the exact sampled width.
+ * @returns Label, row and scale geometry independent of the panel's scroll offset.
+ */
+async function outlineGeometry(outline: Locator) {
+  return outline.evaluate((nav) => {
+    const origin = nav.getBoundingClientRect()
+    function box(row: Element) {
+      const { x, y, width, height } = row.getBoundingClientRect()
+      return { x: x - origin.x, y: y - origin.y, width, height }
+    }
+    function text(row: Element) {
+      const range = document.createRange()
+      range.selectNodeContents(row)
+      const rects = Array.from(range.getClientRects())
+      const left = rects[0]?.left
+      if (left === undefined) throw new Error('Expected rendered outline label')
+      return { left, lines: new Set(rects.map(({ top }) => Math.round(top))).size }
+    }
+    function scales(selector: string, vertical: boolean) {
+      return Array.from(nav.querySelectorAll(selector), (track) => {
+        const fill = track.firstElementChild
+        if (!fill) throw new Error('Missing outline scale fill')
+        const { width, height } = track.getBoundingClientRect()
+        const measuredFill = fill.getBoundingClientRect()
+        return { width, height, filled: vertical ? measuredFill.height : measuredFill.width }
+      })
+    }
+    const module = nav.querySelectorAll('.dsh-learn-outline-module')[1]
+    const title = module?.querySelector('.dsh-learn-module-title')
+    const lessons = module?.querySelectorAll('button')
+    const longLesson = lessons?.[4]
+    if (!title || !lessons || !longLesson) throw new Error('Expected the published module 2 rows')
+    return {
+      fits: nav.scrollWidth <= nav.clientWidth,
+      module: text(title),
+      rows: Array.from(
+        nav.querySelectorAll('.dsh-learn-module-toggle, .dsh-learn-outline-lesson'),
+        box,
+      ),
+      lessons: Array.from(lessons, text),
+      longLesson: text(longLesson),
+      courseScales: scales('.dsh-learn-outline-progress > span', false),
+      moduleScales: scales('.dsh-learn-module-progress', true),
+    }
+  })
+}
+
+/**
+ * Record real zero geometry and track paint separately from the board's filled illustration.
+ * @param ctx - Installed reading pane with the ordinary program projection.
+ * @param cell - The matching ready board and width.
+ * @param lesson - The only lesson that should be current in the outline.
+ */
+async function recordReadyOutline(ctx: DesignContext, cell: DesignCell, lesson: string) {
+  const { outline, bar, lesson: material } = readingLocators(ctx.panel)
+  const pane = ctx.panel.locator('.dsh-learn-outline-pane')
+  const paint = (node: Locator) =>
+    node.evaluate((element) => getComputedStyle(element).backgroundColor)
+  const tones = {
+    outline: await paint(pane),
+    strip: await paint(bar),
+    material: await paint(material),
+  }
+  expect(tones.outline).not.toBe(tones.material)
+  const pin = outline.getByRole('button', { name: 'Открепить оглавление курса' })
+  if (cell.width === wide) await expect(pin).toBeEnabled()
+  else {
+    await expect(pin).toHaveCount(0)
+    await expect(outline.locator('.dsh-learn-outline-heading > svg[aria-hidden]')).toBeVisible()
+  }
+  await expect(outline.getByText('Прогресс по курсу: 0%', { exact: true })).toBeVisible()
+  const meters = outline.getByRole('meter')
+  await expect(meters).toHaveCount(7)
+  await expect(
+    outline.getByRole('meter', { name: 'Прогресс по курсу', exact: true }),
+  ).toHaveAttribute('aria-valuenow', '0')
+  const geometry = await outlineGeometry(outline)
+  expect(geometry.fits).toBe(true)
+  expect(geometry.lessons).toHaveLength(6)
+  for (const { left } of geometry.lessons) expect(left).toBeGreaterThan(geometry.module.left)
+  if (cell.width === 300 || cell.width === wide) {
+    expect(geometry.module.lines).toBeGreaterThan(1)
+    expect(geometry.longLesson.lines).toBeGreaterThan(1)
+  }
+  expect(geometry.courseScales).toHaveLength(6)
+  for (const { width, height, filled } of geometry.courseScales) {
+    expect(height).toBeGreaterThan(0)
+    expect(width).toBeGreaterThan(height)
+    expect(filled).toBe(0)
+  }
+  expect(geometry.moduleScales).toHaveLength(6)
+  for (const { width, height, filled } of geometry.moduleScales) {
+    expect(width).toBeGreaterThan(0)
+    expect(height).toBeGreaterThan(width)
+    expect(filled).toBe(0)
+  }
+  const selected = outline.getByRole('button', { name: lesson, exact: true })
+  await selected.press('Tab')
+  await ctx.page.keyboard.press('Shift+Tab')
+  await expect(selected).toBeFocused()
+  expect(await outlineGeometry(outline)).toEqual(geometry)
+  const contrast = await checkContrast(ctx.panel, 'outline')
+  await ctx.info.attach(`russian-outline-zero-${cell.id}`, {
+    contentType: 'application/json',
+    body: JSON.stringify({ geometry, tones, contrast }),
+  })
+}
+
+/**
+ * Real pointer paint changes must leave the disclosure and its neighbouring lessons in place.
+ * @param ctx - Installed Russian outline, with the first lesson current at 640 px.
+ */
+async function checkOutlineInput(ctx: DesignContext) {
+  const { outline } = readingLocators(ctx.panel)
+  const module = outline.getByRole('button', { name: '2. Основы асинхронного программирования' })
+  const peer = outline.getByRole('button', { name: secondLesson, exact: true })
+  const current = outline.getByRole('button', { name: firstLesson, exact: true })
+  const neutral = await outlineGeometry(outline)
+  const controls = [
+    ['module', module],
+    ['lesson', peer],
+    ['selected-lesson', current],
+  ] as const
+  for (const [name, control] of controls) {
+    const paint = () => control.evaluate((node) => getComputedStyle(node).backgroundColor)
+    const rest = await paint()
+    await control.hover()
+    const hovered = await paint()
+    expect(hovered).not.toBe(rest)
+    expect(await outlineGeometry(outline)).toEqual(neutral)
+    await control.screenshot({
+      path: ctx.info.outputPath(`outline-${name}-hover.png`),
+      scale: 'css',
+    })
+    await ctx.page.mouse.down()
+    try {
+      const pressed = await paint()
+      expect(pressed).not.toBe(hovered)
+      expect(pressed).not.toBe(rest)
+      expect(await outlineGeometry(outline)).toEqual(neutral)
+      await control.screenshot({
+        path: ctx.info.outputPath(`outline-${name}-pressed.png`),
+        scale: 'css',
+      })
+    } finally {
+      // Do not select another lesson or fold the module while measuring paint.
+      await ctx.page.mouse.move(0, 0)
+      await ctx.page.mouse.up()
+    }
+  }
+  await module.click()
+  await expect(module).toHaveAttribute('aria-expanded', 'false')
+  await expect(peer).toHaveCount(0)
+  expect(await module.evaluate((node) => node.matches(':focus-visible'))).toBe(false)
+  await module.press('Space')
+  await expect(module).toHaveAttribute('aria-expanded', 'true')
+  await selectedOutlineLesson(outline, firstLesson)
+  await module.press('Tab')
+  await ctx.page.keyboard.press('Shift+Tab')
+  await expect(module).toBeFocused()
+  expect(await module.evaluate((node) => node.matches(':focus-visible'))).toBe(true)
+  await expect(module).toHaveCSS('outline-style', 'solid')
+  expect(await outlineGeometry(outline)).toEqual(neutral)
+  await outline.screenshot({
+    path: ctx.info.outputPath('outline-module-keyboard.png'),
+    scale: 'css',
+  })
+}
+
+/**
  * Report the six-marker layout for each real narrow fixture state without replacing its board pair.
  * @param ctx - Owned Russian layout capture phase.
  * @param cell - The already laid-out native reading cell.
@@ -488,6 +658,8 @@ async function captureOverlays(ctx: DesignContext, cells: readonly DesignCell[],
       qualifier:
         'Exact published lesson selected; native zero progress and score, not the board’s completed activity.',
     })
+    await recordReadyOutline(ctx, cell, lesson)
+    if (cell.width === 640 && lesson === firstLesson) await checkOutlineInput(ctx)
   }
 }
 
@@ -509,6 +681,7 @@ async function captureReadySteps(ctx: DesignContext, cells: readonly DesignCell[
       source: 'native',
       qualifier: 'Exact published first step. Native step completions and score are unmodified.',
     })
+    if (layout === 'beside') await recordReadyOutline(ctx, cell, firstLesson)
     await recordNarrowStrip(ctx, cell, 'ready')
     await captureNarrowMarkerFocus(ctx, cell)
     if (ctx.fullHeight && cell.width === 640) {
@@ -582,6 +755,8 @@ async function retryOutline(ctx: DesignContext) {
   const { outline, ready } = readingLocators(panel)
   const failed = outline.locator('.dsh-learn-outline-failure')
   const retry = failed.getByRole('button', { name: retryName })
+  const completed = panel.getByText(/^Шаги: 0\/6$/u)
+  const points = panel.getByText(/^Баллы: 0\/0$/u)
   const retained = await ready.evaluateHandle(
     (node) => () => node.isConnected && node.checkVisibility(),
   )
@@ -592,34 +767,44 @@ async function retryOutline(ctx: DesignContext) {
       (input) => exactRussianReadAddress(input, courseAddress),
       'hold',
     )
+    let programRequests = 0
     let stepRequests = 0
-    const observeStep = (request: Request) => {
+    const observeRead = (request: Request) => {
+      if (unaryAddress(request, 'getProgram')) programRequests++
       if (unaryAddress(request, 'getStep')) stepRequests++
     }
-    page.on('request', observeStep)
+    page.on('request', observeRead)
     try {
+      await expect(completed).toBeVisible()
+      await expect(points).toBeVisible()
       await retry.click()
       await expect.poll(hold.seen, { message: 'Native outline Retry response was held' }).toBe(true)
       await expect(retry).toBeDisabled()
       await firstStepSelected(panel)
+      await expect(completed).toBeVisible()
+      await expect(points).toBeVisible()
       expect(await retained.evaluate((visible) => visible())).toBe(true)
       hold.release()
       await expect(failed).toHaveCount(0)
       await selectedOutlineLesson(outline, firstLesson)
       await firstStepSelected(panel)
       await readyHeading(panel, firstMaterial)
+      await expect(completed).toBeVisible()
+      await expect(points).toBeVisible()
       expect(await retained.evaluate((visible) => visible())).toBe(true)
+      expect(programRequests).toBe(1)
       expect(stepRequests).toBe(0)
       await info.attach('russian-design-outline-retry', {
         contentType: 'application/json',
         body: JSON.stringify({
           nativeProgramReply: true,
+          programRequests,
           stepRequests,
           retainedMaterialVisible: true,
         }),
       })
     } finally {
-      page.off('request', observeStep)
+      page.off('request', observeRead)
       await hold.close()
     }
   } finally {

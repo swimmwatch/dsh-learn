@@ -207,22 +207,33 @@ test('the narrow lesson strip offers My Learning before the step markers and ret
   expect(screen.queryByRole('group', { name: 'Lesson steps' })).toBeNull()
 })
 
-// A failure changes reading/outline.tsx or lesson-frame.tsx: the pinned outline exposes only modules and lessons.
-test('the beside-step outline shows real progress, preserves the current module when collapsed, and reopens expanded', async () => {
+// Test-only percentages enter through the mounted program read, not the native zero fixture.
+test('outline progress displays the supplied filled and empty course segments and module scales', async () => {
   panelWidth(1440)
-  const { view } = await openLesson()
+  await openLesson()
+  const outline = within(screen.getByRole('navigation', { name: 'Course outline' }))
+  expect(outline.getByText('Course progress: 23%')).toBeDefined()
+  const courseScale = outline.getByRole('meter', { name: 'Course progress' })
+  expect(courseScale.getAttribute('aria-valuenow')).toBe('23')
+  const segments = courseScale.querySelectorAll<HTMLElement>(':scope > span > span')
+  expect([...segments].map((segment) => segment.style.inlineSize)).toEqual(['33%', '0%'])
+  const firstModule = outline.getByRole('meter', {
+    name: 'Module progress: 1. Asynchronous programming fundamentals',
+  })
+  const secondModule = outline.getByRole('meter', { name: 'Module progress: 2. Projects' })
+  expect(firstModule.getAttribute('aria-valuenow')).toBe('33')
+  expect(secondModule.getAttribute('aria-valuenow')).toBe('0')
+  expect(firstModule.querySelector('span')?.style.blockSize).toBe('33%')
+  expect(secondModule.querySelector('span')?.style.blockSize).toBe('0%')
+})
+
+// A failure changes reading/outline.tsx or lesson-frame.tsx: the pinned outline exposes only modules and lessons.
+test('the beside-step outline exposes its heading, preserves the current module when collapsed, and reopens expanded', async () => {
+  panelWidth(1440)
+  const { view, calls } = await openLesson()
   const menu = screen.getByRole('button', { name: 'Course outline' })
   const outline = within(screen.getByRole('navigation', { name: 'Course outline' }))
-  expect(outline.getByText('Concurrency in Python')).toBeDefined()
-  expect(outline.getByText('Course progress: 23%')).toBeDefined()
-  expect(
-    outline.getByRole('meter', { name: 'Course progress' }).getAttribute('aria-valuenow'),
-  ).toBe('23')
-  expect(
-    outline
-      .getByRole('meter', { name: 'Module progress: 1. Asynchronous programming fundamentals' })
-      .getAttribute('aria-valuenow'),
-  ).toBe('33')
+  expect(outline.getByRole('heading', { name: 'Concurrency in Python' })).toBeDefined()
   expect(outline.getByText('Module not prepared')).toBeDefined()
   expect(outline.queryByRole('button', { name: /Projects/u })).toBeNull()
   expect(outline.queryByRole('button', { name: /^Step /u })).toBeNull()
@@ -239,6 +250,7 @@ test('the beside-step outline shows real progress, preserves the current module 
   expect(outline.getByText('Contains the current lesson')).toBeDefined()
   expect(outline.queryByRole('button', { name: '1.1 Concurrency basics' })).toBeNull()
   expect(document.activeElement).toBe(disclosure)
+  expect(calls).toEqual(['accept', 'list', 'list', 'program'])
   expect(await accessibilityViolations(view.container)).toEqual([])
 
   fireEvent.click(outline.getByRole('button', { name: 'Unpin course outline' }))

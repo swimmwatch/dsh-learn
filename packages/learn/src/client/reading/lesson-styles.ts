@@ -200,15 +200,25 @@ export const lessonStyles = `
   --dsw-alias-label-primary-foreground: var(--dsw-alias-bg-base);
 }
 .dsh-learn-outline-pane { flex: 1; background: var(--dsh-learn-rail); }
+/* Continue the strip into the ready outline and the verified beside failure, not the narrow error. */
+.dsh-learn-reading[data-beside] .dsh-learn-outline-pane,
+.dsh-learn-outline-pane:not(:has(.dsh-learn-outline-failure)) {
+  /* Keep the strip hue, with enough range between pane, solid track and solid fill in dark themes. */
+  --dsh-learn-outline-surface: color-mix(in srgb, var(--dsh-learn-strip) 76%, var(--dsh-learn-material));
+  --dsh-learn-outline-track: color-mix(in oklab, var(--dsw-alias-label-primary) 44%, var(--dsh-learn-outline-surface));
+  --dsh-learn-outline-fill: color-mix(in oklab, var(--dsw-alias-label-primary) 93%, var(--dsw-alias-state-business-primary));
+  background: var(--dsh-learn-outline-surface);
+}
 .dsh-learn-outline { padding: 16px 12px 16px 14px; font-size: 14px; }
 .dsh-learn-outline-heading { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-.dsh-learn-outline-heading strong { font-size: 16px; }
+.dsh-learn-outline-heading h2 { margin: 0; font-size: 16px; font-weight: 700; }
+.dsh-learn-outline-heading > :last-child { flex: none; }
 .dsh-learn-outline-progress-copy { margin: 8px 0 4px; }
 .dsh-learn-outline-progress { display: flex; gap: 4px; max-inline-size: 212px; }
 .dsh-learn-outline-progress > span, .dsh-learn-module-progress {
   display: block;
   box-sizing: border-box;
-  background: var(--dsh-learn-progress-track);
+  background: var(--dsh-learn-outline-track, var(--dsh-learn-progress-track));
 }
 .dsh-learn-outline-progress > span {
   flex-basis: 0;
@@ -220,7 +230,7 @@ export const lessonStyles = `
 .dsh-learn-outline-progress > span > span, .dsh-learn-module-progress > span {
   display: block;
   block-size: 100%;
-  background: var(--dsh-learn-progress-fill);
+  background: var(--dsh-learn-outline-fill, var(--dsh-learn-progress-fill));
 }
 .dsh-learn-outline-modules, .dsh-learn-outline-lessons { margin: 0; padding: 0; list-style: none; }
 .dsh-learn-outline-modules { margin-block-start: 16px; }
@@ -232,19 +242,32 @@ export const lessonStyles = `
   padding-block: 4px;
   color: var(--dsw-alias-label-primary);
 }
-.dsh-learn-outline .dsh-learn-module-toggle:focus-visible, .dsh-learn-outline:focus-visible {
+/* Put the chevron after the text so even a wrapped module starts outside its nested lessons. */
+.dsh-learn-outline .dsh-learn-module-chevron {
+  order: 1;
+  margin-inline: auto 0;
+  padding-inline-start: 4px;
+  box-sizing: content-box;
+}
+.dsh-learn-outline .dsh-learn-module-chevron:empty { display: none; }
+.dsh-learn-outline :is(.dsh-learn-module-toggle, .dsh-learn-outline-lesson):focus-visible {
+  z-index: 1;
+  outline: var(--dsw-focus-ring-width) solid var(--dsh-learn-keyboard-ring);
+  outline-offset: 0;
+}
+.dsh-learn-outline:focus-visible {
   outline: var(--dsw-focus-ring-width) solid var(--dsh-learn-keyboard-ring);
   outline-offset: -2px;
 }
 @media (hover: hover) {
-  .dsh-learn-outline .dsh-learn-module-toggle[data-expandable]:hover {
-    background: var(--dsw-alias-interactive-bg-hover);
+  .dsh-learn-outline :is(.dsh-learn-module-toggle[data-expandable], .dsh-learn-outline-lesson:not([aria-current]):not(:disabled)):hover {
+    background: color-mix(in srgb, var(--dsw-alias-label-primary) 10%, var(--dsh-learn-outline-surface));
   }
 }
-.dsh-learn-outline .dsh-learn-module-toggle[data-expandable]:active {
-  background: var(--dsw-alias-interactive-bg-active);
+.dsh-learn-outline :is(.dsh-learn-module-toggle[data-expandable], .dsh-learn-outline-lesson:not([aria-current]):not(:disabled)):active {
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 20%, var(--dsh-learn-outline-surface));
 }
-.dsh-learn-outline .dsh-learn-module-title { flex: 0 1 auto; font-size: 14px; font-weight: 600; line-height: 1.5; }
+.dsh-learn-outline .dsh-learn-module-title { flex: 0 1 auto; min-inline-size: 0; font-size: 14px; font-weight: 600; line-height: 1.5; }
 .dsh-learn-outline .dsh-learn-module-layout { flex-wrap: wrap; }
 .dsh-learn-outline .dsh-learn-outline-lesson {
   position: relative;
@@ -260,14 +283,22 @@ export const lessonStyles = `
 .dsh-learn-outline-lesson[aria-current]::after {
   content: '';
   position: absolute;
-  inset-inline-end: 2px;
+  inset-inline-end: 0;
   inset-block-start: 50%;
   transform: translateY(-50%);
-  border-block: 6px solid transparent;
-  border-inline-end: 6px solid currentColor;
+  border-block: 9px solid transparent;
+  border-inline-end: 9px solid currentColor;
 }
 .dsh-learn-outline-caption { margin: 16px 0; }
 .dsh-learn-outline-failure { margin-block-start: 28px; background: var(--dsh-learn-status); }
 .dsh-learn-outline-failure h3 { margin: 0; font-size: 20px; font-weight: 600; }
 .dsh-learn-outline-failure p { margin: 16px 0; line-height: 1.6; }
+.dsh-learn-reading[data-beside] .dsh-learn-outline-failure { background: transparent; }
+.dsh-learn-reading[data-beside] .dsh-learn-outline-failure h3 {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  line-height: 1.55;
+}
+.dsh-learn-reading[data-beside] .dsh-learn-outline-failure button { inline-size: 100%; }
 `
