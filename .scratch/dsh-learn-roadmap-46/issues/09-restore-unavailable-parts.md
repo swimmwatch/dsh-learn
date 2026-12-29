@@ -4,11 +4,11 @@
 
 **Blocked by:** 02 (staging for a missing asset), 03 (owned restart and inspection), 04 and 05 (normal checks), 07 (admission of a repair).
 
-**Status:** resolved
+**Status:** superseded
 
 **Seam:** Does not require 08's initial-install coordinator; use these same narrower ports.
 
-**Inputs:** [Spec D3](../spec.md#L59-L67) and [D5](../spec.md#L81-L84); [restore contract](../../../docs/contracts/creation-materials.md#L2476-L2488); [damaged Qdrant and disk outcomes](../../../docs/contracts/creation-materials.md#L3465-L3474); [Task rollback and edge cases](../../dsh-learn-roadmap/issues/46-processing-environment.md#L78-L100).
+**Inputs:** [Spec D3](https://github.com/swimmwatch/dsh-learn/blob/fbd8560bcce3d3606d624384a4e02f2f92060267/.scratch/dsh-learn-roadmap-46/spec.md#L59-L67) and [D5](https://github.com/swimmwatch/dsh-learn/blob/fbd8560bcce3d3606d624384a4e02f2f92060267/.scratch/dsh-learn-roadmap-46/spec.md#L81-L84); [restore contract](../../../docs/contracts/creation-materials.md#L2476-L2488); [damaged Qdrant and disk outcomes](../../../docs/contracts/creation-materials.md#L3465-L3474); [Task rollback and edge cases](https://github.com/swimmwatch/dsh-learn/blob/fbd8560bcce3d3606d624384a4e02f2f92060267/.scratch/dsh-learn-roadmap/issues/46-processing-environment.md#L78-L100).
 
 **Screen and states:** No screen or board. `unavailable`/`partially-ready` → `ready`/`partially-ready` by recheck or confirmed repair; stop, failure or reopen leaves prior state and completed repairs intact.
 

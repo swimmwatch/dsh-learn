@@ -4,9 +4,9 @@
 
 **Blocked by:** None (can start immediately). Use controlled process, credential and HTTP collaborators at the existing adapter seam.
 
-**Status:** resolved
+**Status:** superseded
 
-**Inputs:** [Spec D4/testing](../spec.md#L69-L74), [testing decisions](../spec.md#L94-L99); [Qdrant access and trial](../../../docs/contracts/creation-materials.md#L3401-L3415), [readiness/failures](../../../docs/contracts/creation-materials.md#L3465-L3474); [integration credentials](../../../docs/INTEGRATIONS.md#L31-L42).
+**Inputs:** [Spec D4/testing](https://github.com/swimmwatch/dsh-learn/blob/fbd8560bcce3d3606d624384a4e02f2f92060267/.scratch/dsh-learn-roadmap-46/spec.md#L69-L74), [testing decisions](https://github.com/swimmwatch/dsh-learn/blob/fbd8560bcce3d3606d624384a4e02f2f92060267/.scratch/dsh-learn-roadmap-46/spec.md#L94-L99); [Qdrant access and trial](../../../docs/contracts/creation-materials.md#L3401-L3415), [readiness/failures](../../../docs/contracts/creation-materials.md#L3465-L3474); [integration credentials](../../../docs/INTEGRATIONS.md#L31-L42).
 
 **Screen and states:** No screen or board. `vector-store` `ready` only after live ownership/authentication and the isolated trial; failures carry a safe reason.
 

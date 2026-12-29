@@ -4,9 +4,9 @@
 
 **Blocked by:** 02 (owned asset evidence), 03 (owned process retirement), 07 (confirmed removal and durable admission). No dependency on install, repair or update orchestration.
 
-**Status:** resolved
+**Status:** superseded
 
-**Inputs:** [Spec D3/D5](../spec.md#L59-L67), [removal states](../spec.md#L85-L87); [remove contract](../../../docs/contracts/creation-materials.md#L2717-L2729), [stop](../../../docs/contracts/creation-materials.md#L2833-L2859); [generation/ownership](../../../docs/contracts/entities/persistence.md#L55-L69).
+**Inputs:** [Spec D3/D5](https://github.com/swimmwatch/dsh-learn/blob/fbd8560bcce3d3606d624384a4e02f2f92060267/.scratch/dsh-learn-roadmap-46/spec.md#L59-L67), [removal states](https://github.com/swimmwatch/dsh-learn/blob/fbd8560bcce3d3606d624384a4e02f2f92060267/.scratch/dsh-learn-roadmap-46/spec.md#L85-L87); [remove contract](../../../docs/contracts/creation-materials.md#L2717-L2729), [stop](../../../docs/contracts/creation-materials.md#L2833-L2859); [generation/ownership](../../../docs/contracts/entities/persistence.md#L55-L69).
 
 **Screen and states:** No screen or board. Installed → `removing` → `not-installed`; interruption or stop leaves `removing`.
 

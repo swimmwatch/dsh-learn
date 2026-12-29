@@ -4,11 +4,11 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** resolved
+**Status:** superseded
 
 **Seam:** Exercise the runner with controlled launch descriptions and readiness callbacks; 04 and 05 own the vendor-specific calls.
 
-**Inputs:** [Spec D4](../spec.md#L69-L74), [start failures](../spec.md#L81-L84); [closed process](../../../docs/contracts/creation-materials.md#L3011-L3017), [network and process environment](../../../docs/contracts/creation-materials.md#L3028-L3048), [orphan and idle](../../../docs/contracts/creation-materials.md#L3224-L3235), [Task tests](../../dsh-learn-roadmap/issues/46-processing-environment.md#L161-L167).
+**Inputs:** [Spec D4](https://github.com/swimmwatch/dsh-learn/blob/fbd8560bcce3d3606d624384a4e02f2f92060267/.scratch/dsh-learn-roadmap-46/spec.md#L69-L74), [start failures](https://github.com/swimmwatch/dsh-learn/blob/fbd8560bcce3d3606d624384a4e02f2f92060267/.scratch/dsh-learn-roadmap-46/spec.md#L81-L84); [closed process](../../../docs/contracts/creation-materials.md#L3011-L3017), [network and process environment](../../../docs/contracts/creation-materials.md#L3028-L3048), [orphan and idle](../../../docs/contracts/creation-materials.md#L3224-L3235), [Task tests](https://github.com/swimmwatch/dsh-learn/blob/fbd8560bcce3d3606d624384a4e02f2f92060267/.scratch/dsh-learn-roadmap/issues/46-processing-environment.md#L161-L167).
 
 **Screen and states:** No screen or board. Checked part remains installed when idle; start failure becomes `unavailable` or a missing-requirement reason, not a new unconsented installation.
 

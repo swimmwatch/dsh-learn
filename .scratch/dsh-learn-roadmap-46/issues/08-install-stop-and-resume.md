@@ -4,9 +4,9 @@
 
 **Blocked by:** 01 (paired plan), 02 (verified staging), 03 (owned start/stop), 04 and 05 (real readiness adapters), 07 (authorized change handoff). The lifecycle is tested at the feature boundary; no native store registration or tool mount.
 
-**Status:** resolved
+**Status:** superseded
 
-**Inputs:** [Spec D3/D5](../spec.md#L55-L67), [lifecycle states](../spec.md#L76-L87); [install](../../../docs/contracts/creation-materials.md#L2335-L2370), [stop](../../../docs/contracts/creation-materials.md#L2833-L2859); [Task state table](../../dsh-learn-roadmap/issues/46-processing-environment.md#L68-L87).
+**Inputs:** [Spec D3/D5](https://github.com/swimmwatch/dsh-learn/blob/fbd8560bcce3d3606d624384a4e02f2f92060267/.scratch/dsh-learn-roadmap-46/spec.md#L55-L67), [lifecycle states](https://github.com/swimmwatch/dsh-learn/blob/fbd8560bcce3d3606d624384a4e02f2f92060267/.scratch/dsh-learn-roadmap-46/spec.md#L76-L87); [install](../../../docs/contracts/creation-materials.md#L2335-L2370), [stop](../../../docs/contracts/creation-materials.md#L2833-L2859); [Task state table](https://github.com/swimmwatch/dsh-learn/blob/fbd8560bcce3d3606d624384a4e02f2f92060267/.scratch/dsh-learn-roadmap/issues/46-processing-environment.md#L68-L87).
 
 **Screen and states:** No screen or board. `not-installed` → `installing` → `ready` or `partially-ready`; explicit stop → `stopped`; `removing` is unaffected by stop.
 

@@ -1,6 +1,19 @@
 # DSL-46 — Ticket map
 
-**Approved input:** Dot directly read and auto-approved the complete [specification](spec.md) at `46b7ce7222debc7ae8fee0b0fb4518089452cd18` on 2026-12-28: stories 1–22, D1–D6, PRD scenario mapping, no screens or boards. Cut route confirmed: `openai-codex/gpt-6.2-sol` xhigh; no subagents. Integrate on `task-dsh-learn-roadmap-46`. This cut does not authorize implementation before the plan readback in the workflow.
+## Current scope
+
+The [owner's Markdown-only decision](spec.md#owner-decision) supersedes implementation tickets **01–15**. There is no active implementation frontier. Previously resolved 01–13 and partial local 14–15 are all `superseded`, not accepted work for the new scope. Do not resume their runtime implementation or checks.
+
+| Remaining work | Evidence or gate |
+| --- | --- |
+| Remove the abandoned implementation from the Task delta | The exact `main` comparison must have no runtime, build, storage or test changes. |
+| Put the [course dependency rule](spec.md#rule-for-the-course-creation-skill) in the already shipped Markdown skill | Blocked: `main` only embeds the onboarding skill in TypeScript. No loader, package change, or substitute skill is in scope. |
+
+## Historical implementation record
+
+All former frontiers, approvals and results below are retained as history, not instructions. Read the [old specification](https://github.com/swimmwatch/dsh-learn/blob/fbd8560bcce3d3606d624384a4e02f2f92060267/.scratch/dsh-learn-roadmap-46/spec.md) against the [pre-supersession tree](https://github.com/swimmwatch/dsh-learn/tree/fbd8560bcce3d3606d624384a4e02f2f92060267) for the retired implementation and its source references.
+
+**Approved input:** Dot directly read and auto-approved the complete [specification](https://github.com/swimmwatch/dsh-learn/blob/fbd8560bcce3d3606d624384a4e02f2f92060267/.scratch/dsh-learn-roadmap-46/spec.md) at `46b7ce7222debc7ae8fee0b0fb4518089452cd18` on 2026-12-28: stories 1–22, D1–D6, PRD scenario mapping, no screens or boards. Cut route confirmed: `openai-codex/gpt-6.2-sol` xhigh; no subagents. Integrate on `task-dsh-learn-roadmap-46`. This cut does not authorize implementation before the plan readback in the workflow.
 
 ## Frontiers
 
@@ -36,7 +49,7 @@ Group 1 can proceed in parallel. In Group 2, 08–12 proceed without waiting for
 
 - Reuse [What to test](../../AGENTS.md#what-to-test): name the owned file and obligation, independently assert outputs and literals, and substitute external edges for failures. Cover native composition through `apply(ctx)`, existing temporary-store reopen, and owned adapter/skill checks. The ordinary real adapter paths belong to 04 and 05 and the existing disposable chat product check to 15. Record blocked if the required eligible pair or authorized compatible off-Worker environment is still unavailable. No installation on the Worker, live model calls during ticket work, repeated live verification beyond the existing product gate, or separate vendor/ISA/matrix checks. Controlled positive cases prove Learn's behavior, never current platform eligibility or real readiness.
 - The current DSL-90 inventory establishes neither a complete eligible pair nor an approved fallback. Production therefore returns no offer when the required facts are not established; ready text and word search remain. No downloaded, emulated, smaller or cloud substitute. Do not treat Docker availability as approval. No installed owner profile is touched; the permanent stand on 43181 is deferred to acceptance.
-- Coverage: 01/06/07/12/15 cover stories 1–8 and 22; 02–05/08/09 cover 9–15; 10/14 cover 16–17; 11/14 cover 18–19; 02–05/11/13/14 cover 20–21. 13/14 carry D6; the remaining tickets trace D1–D5 in their rule tables. [PRD and screen mapping](spec.md#prd-scenario-and-screen-mapping) is unchanged: contributions to 1, 11 and 13, privacy boundary of 22, no board or SDK component.
+- Coverage: 01/06/07/12/15 cover stories 1–8 and 22; 02–05/08/09 cover 9–15; 10/14 cover 16–17; 11/14 cover 18–19; 02–05/11/13/14 cover 20–21. 13/14 carry D6; the remaining tickets trace D1–D5 in their rule tables. [PRD and screen mapping](https://github.com/swimmwatch/dsh-learn/blob/fbd8560bcce3d3606d624384a4e02f2f92060267/.scratch/dsh-learn-roadmap-46/spec.md#prd-scenario-and-screen-mapping) is unchanged: contributions to 1, 11 and 13, privacy boundary of 22, no board or SDK component.
 
 ## Group 1 result
 

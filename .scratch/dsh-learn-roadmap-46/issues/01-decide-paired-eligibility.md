@@ -4,9 +4,9 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** resolved
+**Status:** superseded
 
-**Inputs:** [Spec D2](../spec.md#L48-L53); [DSL-90 pins and route decisions](../../../docs/contracts/local-search-installation-plan.md#L3-L110), especially T2–T5; [install preflight](../../../docs/contracts/creation-materials.md#L2337-L2360); [Host build](../../../scripts/build.ts#L17-L49).
+**Inputs:** [Spec D2](https://github.com/swimmwatch/dsh-learn/blob/fbd8560bcce3d3606d624384a4e02f2f92060267/.scratch/dsh-learn-roadmap-46/spec.md#L48-L53); [DSL-90 pins and route decisions](../../../docs/contracts/local-search-installation-plan.md#L3-L110), especially T2–T5; [install preflight](../../../docs/contracts/creation-materials.md#L2337-L2360); [Host build](../../../scripts/build.ts#L17-L49).
 
 **Screen and states:** No screen, board or `DESIGN.md` component. `not-installed`, `installation: null`, `missingRequirements`; an eligible plan is never `ready`.
 

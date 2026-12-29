@@ -4,11 +4,11 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** resolved
+**Status:** superseded
 
 **Seam:** Use a controlled launcher and HTTP transport, not 03's concrete runner.
 
-**Inputs:** [Spec D4/testing](../spec.md#L69-L74), [testing decisions](../spec.md#L94-L99); [model process](../../../docs/contracts/creation-materials.md#L3237-L3260); [weight pin](../../../docs/contracts/local-search-installation-plan.md#L42-L50); [Task testing](../../dsh-learn-roadmap/issues/46-processing-environment.md#L163-L166).
+**Inputs:** [Spec D4/testing](https://github.com/swimmwatch/dsh-learn/blob/fbd8560bcce3d3606d624384a4e02f2f92060267/.scratch/dsh-learn-roadmap-46/spec.md#L69-L74), [testing decisions](https://github.com/swimmwatch/dsh-learn/blob/fbd8560bcce3d3606d624384a4e02f2f92060267/.scratch/dsh-learn-roadmap-46/spec.md#L94-L99); [model process](../../../docs/contracts/creation-materials.md#L3237-L3260); [weight pin](../../../docs/contracts/local-search-installation-plan.md#L42-L50); [Task testing](https://github.com/swimmwatch/dsh-learn/blob/fbd8560bcce3d3606d624384a4e02f2f92060267/.scratch/dsh-learn-roadmap/issues/46-processing-environment.md#L163-L166).
 
 **Screen and states:** No screen or board. `search-model` `ready` only after a real check; malformed, failed or mismatched responses remain not ready; measured `search-text` is separate from eligibility.
 

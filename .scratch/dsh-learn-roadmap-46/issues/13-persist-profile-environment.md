@@ -4,11 +4,11 @@
 
 **Blocked by:** 07 (deciding and confirmation port/ordering), and **DSL-48 merged on fresh `main`**.
 
-**Status:** resolved
+**Status:** superseded
 
 **Integration gate:** Fetch, verify its exact merge and inventory/recovery generation, integrate that baseline without rewriting, and only then choose the next generation. This does not block tickets 08–12.
 
-**Inputs:** [Spec D6](../spec.md#L89-L92); [profile data](../../../docs/contracts/entities/materials.md#L960-L1056); [confirmation shape](../../../docs/contracts/entities/changes.md#L123-L178); [generation fence](../../../docs/contracts/entities/persistence.md#L43-L67) and [write order](../../../docs/contracts/entities/persistence.md#L198-L209); [current native domain](../../../packages/learn/src/host/storage/native-domain.ts#L22-L46), [profile table ownership](../../../packages/learn/src/host/storage/record-formats.ts#L18-L45), [confirmation classifier](../../../packages/learn/src/host/authoring/storage/course-agent-records.ts#L158-L195), [binding](../../../packages/learn/src/host/authoring/storage/course-agent-records.ts#L211-L267), [generation checks](../../../tests/tooling/storage-generation.test.ts#L211-L225). Re-read those code owners on the merged baseline before selecting exact hunks.
+**Inputs:** [Spec D6](https://github.com/swimmwatch/dsh-learn/blob/fbd8560bcce3d3606d624384a4e02f2f92060267/.scratch/dsh-learn-roadmap-46/spec.md#L89-L92); [profile data](../../../docs/contracts/entities/materials.md#L960-L1056); [confirmation shape](../../../docs/contracts/entities/changes.md#L123-L178); [generation fence](../../../docs/contracts/entities/persistence.md#L43-L67) and [write order](../../../docs/contracts/entities/persistence.md#L198-L209); [current native domain](../../../packages/learn/src/host/storage/native-domain.ts#L22-L46), [profile table ownership](../../../packages/learn/src/host/storage/record-formats.ts#L18-L45), [confirmation classifier](../../../packages/learn/src/host/authoring/storage/course-agent-records.ts#L158-L195), [binding](../../../packages/learn/src/host/authoring/storage/course-agent-records.ts#L211-L267), [generation checks](../../../tests/tooling/storage-generation.test.ts#L211-L225). Re-read those code owners on the merged baseline before selecting exact hunks.
 
 **Screen and states:** No screen or board. Stored `choice`, distinct part/environment state and `pendingChange`; unknown generations/owners do not produce a ready writable profile or permission to clean.
 

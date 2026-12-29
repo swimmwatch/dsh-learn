@@ -4,11 +4,11 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** resolved
+**Status:** superseded
 
 **Seam:** The projection accepts classified profile and eligibility observations using D1/D2; use controlled values independent of 01 and 13. Only 15 joins the instructions into the shipped onboarding after DSL-48.
 
-**Inputs:** [Spec D1](../spec.md#L42-L46), [scenario mapping](../spec.md#L108-L121); [creation order](../../../docs/contracts/creation-course.md#L25-L39); [processors contract](../../../docs/contracts/creation-materials.md#L20-L49); [environment and view shapes](../../../docs/contracts/entities/materials.md#L960-L1071), [processor view](../../../docs/contracts/entities/materials.md#L1263-L1319); [onboarding](../../../packages/learn/src/host/authoring/agent/course-onboarding.ts#L5-L52).
+**Inputs:** [Spec D1](https://github.com/swimmwatch/dsh-learn/blob/fbd8560bcce3d3606d624384a4e02f2f92060267/.scratch/dsh-learn-roadmap-46/spec.md#L42-L46), [scenario mapping](https://github.com/swimmwatch/dsh-learn/blob/fbd8560bcce3d3606d624384a4e02f2f92060267/.scratch/dsh-learn-roadmap-46/spec.md#L108-L121); [creation order](../../../docs/contracts/creation-course.md#L25-L39); [processors contract](../../../docs/contracts/creation-materials.md#L20-L49); [environment and view shapes](../../../docs/contracts/entities/materials.md#L960-L1071), [processor view](../../../docs/contracts/entities/materials.md#L1263-L1319); [onboarding](../../../packages/learn/src/host/authoring/agent/course-onboarding.ts#L5-L52).
 
 **Screen and states:** No screen, board or component. `undecided`, `accepted`, `declined` are independent of `not-installed`, `ready`, `partially-ready`, `unavailable`; `documents`/`speech` are `not-supplied`.
 

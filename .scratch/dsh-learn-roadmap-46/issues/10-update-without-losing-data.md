@@ -4,9 +4,9 @@
 
 **Blocked by:** 01 (eligible pinned successor), 02 (verified staging), 03 (separate owned process/data directory), 04 and 05 (successor checks), 07 (approved change). Initial-install coordination is not required for this update slice.
 
-**Status:** resolved
+**Status:** superseded
 
-**Inputs:** [Spec D3](../spec.md#L59-L67), [update lifecycle](../spec.md#L82-L87), [D6](../spec.md#L89-L92); [update contract](../../../docs/contracts/creation-materials.md#L2592-L2604); [stop](../../../docs/contracts/creation-materials.md#L2843-L2855); [ADR 0002](../../../docs/adr/0002-local-material-processing-and-rebuildable-search.md#L7-L11).
+**Inputs:** [Spec D3](https://github.com/swimmwatch/dsh-learn/blob/fbd8560bcce3d3606d624384a4e02f2f92060267/.scratch/dsh-learn-roadmap-46/spec.md#L59-L67), [update lifecycle](https://github.com/swimmwatch/dsh-learn/blob/fbd8560bcce3d3606d624384a4e02f2f92060267/.scratch/dsh-learn-roadmap-46/spec.md#L82-L87), [D6](https://github.com/swimmwatch/dsh-learn/blob/fbd8560bcce3d3606d624384a4e02f2f92060267/.scratch/dsh-learn-roadmap-46/spec.md#L89-L92); [update contract](../../../docs/contracts/creation-materials.md#L2592-L2604); [stop](../../../docs/contracts/creation-materials.md#L2843-L2855); [ADR 0002](../../../docs/adr/0002-local-material-processing-and-rebuildable-search.md#L7-L11).
 
 **Screen and states:** No screen or board. `ready`/`partially-ready` → `updating` → checked state; stop/error/restart returns to the previous version/state without deleting its data.
 

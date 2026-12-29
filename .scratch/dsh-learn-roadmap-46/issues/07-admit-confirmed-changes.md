@@ -4,9 +4,9 @@
 
 **Blocked by:** None (can start immediately). Typed preview, read, write and effect ports cite D3/D6 and can be controlled independently; no shared storage or tool registry edit.
 
-**Status:** resolved
+**Status:** superseded
 
-**Inputs:** [Spec D3/D6](../spec.md#L55-L67), [deciding record](../spec.md#L89-L92); [common changes](../../../docs/contracts/creation-materials.md#L2300-L2333); [DSH question](../../../docs/contracts/conventions.md#L519-L549); [confirmation shape](../../../docs/contracts/entities/changes.md#L123-L178); [profile write scopes](../../../docs/ARCHITECTURE.md#L178-L182).
+**Inputs:** [Spec D3/D6](https://github.com/swimmwatch/dsh-learn/blob/fbd8560bcce3d3606d624384a4e02f2f92060267/.scratch/dsh-learn-roadmap-46/spec.md#L55-L67), [deciding record](https://github.com/swimmwatch/dsh-learn/blob/fbd8560bcce3d3606d624384a4e02f2f92060267/.scratch/dsh-learn-roadmap-46/spec.md#L89-L92); [common changes](../../../docs/contracts/creation-materials.md#L2300-L2333); [DSH question](../../../docs/contracts/conventions.md#L519-L549); [confirmation shape](../../../docs/contracts/entities/changes.md#L123-L178); [profile write scopes](../../../docs/ARCHITECTURE.md#L178-L182).
 
 **Screen and states:** No screen or board; native `processing-environment-change` question. `undecided`, `declined`, `accepted`, and `pendingChange` are not component readiness. `applied` means started.
 

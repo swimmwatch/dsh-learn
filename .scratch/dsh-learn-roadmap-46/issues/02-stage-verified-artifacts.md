@@ -4,11 +4,11 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** resolved
+**Status:** superseded
 
 **Seam:** Drive owned transfer and staging with exact pin-shaped fixtures; production pin selection belongs to 01.
 
-**Inputs:** [Spec D2/D4](../spec.md#L48-L53) and [managed assets](../spec.md#L69-L74); [Task edge cases/test scope](../../dsh-learn-roadmap/issues/46-processing-environment.md#L89-L100), [testing](../../dsh-learn-roadmap/issues/46-processing-environment.md#L161-L167); [install checksum/resume](../../../docs/contracts/creation-materials.md#L2352-L2366) and [stop](../../../docs/contracts/creation-materials.md#L2851-L2855).
+**Inputs:** [Spec D2/D4](https://github.com/swimmwatch/dsh-learn/blob/fbd8560bcce3d3606d624384a4e02f2f92060267/.scratch/dsh-learn-roadmap-46/spec.md#L48-L53) and [managed assets](https://github.com/swimmwatch/dsh-learn/blob/fbd8560bcce3d3606d624384a4e02f2f92060267/.scratch/dsh-learn-roadmap-46/spec.md#L69-L74); [Task edge cases/test scope](https://github.com/swimmwatch/dsh-learn/blob/fbd8560bcce3d3606d624384a4e02f2f92060267/.scratch/dsh-learn-roadmap/issues/46-processing-environment.md#L89-L100), [testing](https://github.com/swimmwatch/dsh-learn/blob/fbd8560bcce3d3606d624384a4e02f2f92060267/.scratch/dsh-learn-roadmap/issues/46-processing-environment.md#L161-L167); [install checksum/resume](../../../docs/contracts/creation-materials.md#L2352-L2366) and [stop](../../../docs/contracts/creation-materials.md#L2851-L2855).
 
 **Screen and states:** No screen or board. Part `installing`/`failed`; `downloadedBytes` changes. Staged bytes are not `ready`.
 

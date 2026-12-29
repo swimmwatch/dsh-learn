@@ -4,11 +4,11 @@
 
 **Blocked by:** 14 (the assembled ready facade, typed native bridge and verified fresh baseline).
 
-**Status:** ready-for-agent
+**Status:** superseded
 
 **Seam:** Join the offer section from 06 on the post-48 baseline; do not edit DSL-48's material-onboarding behavior.
 
-**Inputs:** [Spec D1/D3](../spec.md#L42-L46), [tools](../spec.md#L55-L67), [existing product evidence and scope](../spec.md#L94-L121); [creation order](../../../docs/contracts/creation-course.md#L25-L39); [Task acceptance/testing](../../dsh-learn-roadmap/issues/46-processing-environment.md#L153-L167); [existing onboarding](../../../packages/learn/src/host/authoring/agent/course-onboarding.ts#L11-L52), [native profile registration](../../../packages/learn/src/host/library/tools/register-course-tools.ts#L297-L328), [profile dispatch](../../../packages/learn/src/host/library/tools/course-tool-operations.ts#L149-L165).
+**Inputs:** [Spec D1/D3](https://github.com/swimmwatch/dsh-learn/blob/fbd8560bcce3d3606d624384a4e02f2f92060267/.scratch/dsh-learn-roadmap-46/spec.md#L42-L46), [tools](https://github.com/swimmwatch/dsh-learn/blob/fbd8560bcce3d3606d624384a4e02f2f92060267/.scratch/dsh-learn-roadmap-46/spec.md#L55-L67), [existing product evidence and scope](https://github.com/swimmwatch/dsh-learn/blob/fbd8560bcce3d3606d624384a4e02f2f92060267/.scratch/dsh-learn-roadmap-46/spec.md#L94-L121); [creation order](../../../docs/contracts/creation-course.md#L25-L39); [Task acceptance/testing](https://github.com/swimmwatch/dsh-learn/blob/fbd8560bcce3d3606d624384a4e02f2f92060267/.scratch/dsh-learn-roadmap/issues/46-processing-environment.md#L153-L167); [existing onboarding](../../../packages/learn/src/host/authoring/agent/course-onboarding.ts#L11-L52), [native profile registration](../../../packages/learn/src/host/library/tools/register-course-tools.ts#L297-L328), [profile dispatch](../../../packages/learn/src/host/library/tools/course-tool-operations.ts#L149-L165).
 
 **Screen and states:** No screen group, board, component or SDK gap. Native chat choice `undecided`/`accepted`/`declined`; environment `not-installed`, `installing`, `stopped`, `ready`, `partially-ready`, `unavailable`, `updating`, `removing`.
 

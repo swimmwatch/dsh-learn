@@ -4,11 +4,11 @@
 
 **Blocked by:** 06 (the processors read/result), 07 (authorized change service/outcome).
 
-**Status:** resolved
+**Status:** superseded
 
 **Seam:** Bind concrete lifecycle and public registry only in 14–15. Use the existing tool conventions and controlled feature operations, not a new tool runner.
 
-**Inputs:** [Spec D1/D3](../spec.md#L42-L46), [six variants and outcomes](../spec.md#L55-L67); [read](../../../docs/contracts/creation-materials.md#L20-L49), [common changes](../../../docs/contracts/creation-materials.md#L2300-L2333), [stop](../../../docs/contracts/creation-materials.md#L2833-L2859); [existing native request boundary](../../../packages/learn/src/host/library/tools/register-course-tools.ts#L132-L189).
+**Inputs:** [Spec D1/D3](https://github.com/swimmwatch/dsh-learn/blob/fbd8560bcce3d3606d624384a4e02f2f92060267/.scratch/dsh-learn-roadmap-46/spec.md#L42-L46), [six variants and outcomes](https://github.com/swimmwatch/dsh-learn/blob/fbd8560bcce3d3606d624384a4e02f2f92060267/.scratch/dsh-learn-roadmap-46/spec.md#L55-L67); [read](../../../docs/contracts/creation-materials.md#L20-L49), [common changes](../../../docs/contracts/creation-materials.md#L2300-L2333), [stop](../../../docs/contracts/creation-materials.md#L2833-L2859); [existing native request boundary](../../../packages/learn/src/host/library/tools/register-course-tools.ts#L132-L189).
 
 **Screen and states:** No screen or board. `ProcessorsView` for read/stop; native outcomes `applied`, `already-applied`, `declined`, `no-answer`, `consequences-changed`; errors carry no private details.
 
