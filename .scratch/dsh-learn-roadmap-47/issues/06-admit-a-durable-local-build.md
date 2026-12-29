@@ -121,3 +121,28 @@ correction, sends the same reviewers the focused evidence, and owns the correcte
   Activation passed before review; the correction did not change the Host entry, patch or
   dependencies. No sibling Task branch was fetched or read; the provisional allocation remains
   generation 11 over main `50196545` (generation 10).
+
+### G5 aggregate repair: precondition diagnostics
+
+- 2026-12-29 — The coordinator's locked `pnpm run check` at
+  `a536a4a92c2c233dbb5c10c7f6f6b5bd0c95a782` passed types, lint and build, then stopped at
+  3187 tests passed, 1 failed, 3 skipped, exit 1. The failing case was `gives task-specific next
+  steps with only allowlisted details`; no coverage report was produced. Original receipts:
+  coordinator's `group-5/aggregate.{stdout,stderr,exit,meta}`. This exact Task tip was merged
+  before repair (`g5-aggregate-stable-merge`, exit 0). Checked correction code and fixtures:
+  `49231d1891e384298c8bd3e27c0867eb14d2f8c4`. Status and generation unchanged.
+
+| Rule and owner | Smallest observable evidence |
+| --- | --- |
+| AC 3 / D5 / [tool error contract](../../../docs/contracts/tools.md#ошибка-инструмента): the [shared error adapter](../../../packages/learn/src/host/library/tools/course-tool-error.ts) classifies by canonical check code, not a supplied `detail`, and keeps existing main-conversation and in-force-plan guidance. | The original [error test](../../../tests/host/library/course-tool-answer.test.ts) injects hostile details into both legacy outcomes and asserts exact legacy guidance and safe details. No course diagnostic or deletion code changed. |
+| AC 3 / [knowledge-base start refusal](../../../docs/contracts/creation-materials.md#learn_work_startknowledge-base): [canonical checks](../../../packages/learn/src/shared/knowledge-base-checks.ts) rebuild a fixed-order, bounded list with known text and empty references, shared with the existing preview projection. | `maps knowledge-base prerequisite failures to fixed allowlisted details` supplies hostile text, references and an extra field, with a duplicate and an unrelated legacy code. It asserts exact safe output and no echoed payload. The [native start](../../../tests/integration/knowledge-base-start.test.ts) still returns the exact precondition code and both failed check codes. |
+
+Commands below use the same pinned tools and receipt directory as above. Coverage ran without
+changing thresholds or configuration. The coordinator owns the next locked aggregate.
+
+| Exact command and scope | Observed outcome and receipt stem |
+| --- | --- |
+| `pnpm exec vitest run --project node tests/host/library/course-tool-answer.test.ts -t 'gives task-specific next steps with only allowlisted details\|maps knowledge-base prerequisite failures'` | `g5-error-red`, both failed before repair, exit 1. |
+| `pnpm exec vitest run --project node tests/host/library/course-tool-answer.test.ts tests/integration/knowledge-base-start.test.ts tests/integration/knowledge-base-preview.test.ts -t 'gives task-specific next steps with only allowlisted details\|maps knowledge-base prerequisite failures\|refuses a preview with unmet local conditions\|keeps failed checks independent'` | `g5-error-green`, 4 passed, 36 out of scope, exit 0. |
+| `pnpm exec vitest run --project node --coverage --coverage.include 'packages/learn/src/{shared/knowledge-base-checks,host/library/tools/course-tool-error,host/materials/service/preview-knowledge-base}.ts' --coverage.reportsDirectory .local/task-runs/dsh-learn-roadmap-47/g5-error-coverage-report tests/host/library/course-tool-answer.test.ts tests/integration/knowledge-base-{start,preview}.test.ts` | `g5-error-coverage`: all 40 tests passed; the broader shared file failed the unchanged branch floor (125/139, exit 1). LCOV hits all eight branches of `unmetPrecondition`; misses are in unchanged error variants. The same command without `host/library/tools/course-tool-error` in the include glob writes `g5-error-projection-coverage-report`: `g5-error-projection-coverage`, 40 passed, 60/60 branches and 65/65 lines, exit 0. |
+| `pnpm exec tsc -p tsconfig.json`; `pnpm exec eslint --max-warnings 0 paths`; `pnpm exec prettier --check paths`, with the four changed TS files; worktree and staged `git diff --check` | `g5-error-types`, `g5-error-lint`, `g5-error-format`, `g5-error-source-diff`, `g5-error-staged`: exit 0. No new aggregate, stand, vendor check or storage changes in this repair. |
