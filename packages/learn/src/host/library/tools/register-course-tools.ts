@@ -17,6 +17,8 @@ import {
   type PrepareCourseReplyStep,
 } from '../../authoring/index.ts'
 import {
+  knowledgeBaseRequests,
+  LEARN_PREVIEW,
   MATERIAL_DECIDE,
   MATERIAL_READ,
   MATERIAL_SEARCH_HELP,
@@ -80,7 +82,7 @@ const DISCARD = 'learn_discard'
 const PROFILE_READ = 'learn_profile_read'
 const LEARNER_WRITE = 'learn_learner_write'
 const courseAware = [WRITE, DISCARD, PROFILE_READ, LEARNER_WRITE] as const
-const materialTools = [MATERIAL_WRITE, MATERIAL_READ, MATERIAL_DECIDE] as const
+const materialTools = [MATERIAL_WRITE, MATERIAL_READ, MATERIAL_DECIDE, LEARN_PREVIEW] as const
 type ToolName = typeof READ | (typeof courseAware)[number] | (typeof materialTools)[number]
 
 type RequestBoundary<T> = {
@@ -339,6 +341,16 @@ export async function registerCourseTools(
             `${MATERIAL_DECIDE}:${request.kind}`,
             await material.decide(request, caller),
           ),
+      ),
+    )
+    additional.register(
+      tool(
+        logger,
+        LEARN_PREVIEW,
+        'Preview a local course knowledge-base build: eligible materials, model and unmet conditions. Changes nothing.',
+        knowledgeBaseRequests.preview,
+        signal,
+        (request, caller) => material.preview(request, caller),
       ),
     )
   }

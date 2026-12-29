@@ -690,6 +690,7 @@ export async function apply(ctx: Context): Promise<void> {
         list: (...args) => agentCall(({ material }) => material.list(...args)),
         text: (...args) => agentCall(({ material }) => material.text(...args)),
         search: (...args) => agentCall(({ material }) => material.search(...args)),
+        preview: (...args) => agentCall(({ material }) => material.preview(...args)),
         more: (...args) => agentCall(({ material }) => material.more(...args)),
         decide: (...args) => agentCall(({ material }) => material.decide(...args)),
       },

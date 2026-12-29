@@ -1,0 +1,170 @@
+import { randomUUID } from 'node:crypto'
+import { isDeepStrictEqual } from 'node:util'
+
+import type { EligibleMaterialSnapshot } from './search-materials.ts'
+
+const LOCAL_SEARCH = {
+  processorId: 'qwen-embedding',
+  location: 'local',
+  modelName: 'Qwen3-Embedding-4B-Q4_K_M/1',
+} as const
+
+const PREVIEW_LIFETIME_MS = 60 * 60 * 1_000
+const MAX_SAMPLE_FRAGMENTS = 64
+const MAX_SAMPLE_SECONDS = 30
+type Source = EligibleMaterialSnapshot['sources'][number]
+type Basis = {
+  courseId: string
+  model: { processorId: string; location: 'local'; modelName: string } | null
+  sources: readonly Pick<Source, 'version' | 'resultNumber' | 'fragmentCount'>[]
+}
+type FailedCode = 'nothing-to-process' | 'processor-not-ready' | 'processor-not-selected'
+type Saved = {
+  id: string
+  basis: Basis
+  failedChecks: readonly FailedCode[]
+  expiresAt: number
+}
+// Facts must already be qualified for this execution scope and exact local model. None of this
+// is native request data; an unverified/default selection alone supplies no observations.
+type LocalFacts = {
+  selected: boolean
+  modelVerified: boolean
+  storeVerified: boolean
+  measurement?: { fragments: number; seconds: number } | undefined
+}
+const UNOBSERVED: LocalFacts = { selected: true, modelVerified: false, storeVerified: false }
+
+const failed = (code: FailedCode, detail: string) => ({ code, detail, moduleIds: [], stepIds: [] })
+
+export class KnowledgeBasePreviews {
+  // One latest display per live Session in this store opening; no text or runtime handles retained.
+  readonly #latest = new WeakMap<object, Saved>()
+  readonly #now: () => number
+
+  constructor(now: () => number = () => performance.now()) {
+    this.#now = now
+  }
+
+  remember(
+    conversation: object,
+    { answer, basis }: ReturnType<typeof projectKnowledgeBasePreview>,
+  ) {
+    this.#latest.set(conversation, {
+      id: answer.previewId,
+      basis: structuredClone(basis),
+      failedChecks: answer.failedChecks.map(({ code }) => code),
+      expiresAt: this.#now() + PREVIEW_LIFETIME_MS,
+    })
+  }
+
+  /**
+   * @param conversation The live native Session, never an address supplied by the caller.
+   * @param id The preview identifier to compare in this opening.
+   * @param basis The newly verified, settled material and model basis.
+   * @returns Retained conditions for the same display; this does not admit any work.
+   */
+  read(conversation: object, id: string, basis: Basis) {
+    const saved = this.#latest.get(conversation)
+    if (saved?.id !== id) return
+    if (saved.basis.courseId !== basis.courseId) return
+    if (saved.expiresAt <= this.#now()) {
+      this.#latest.delete(conversation)
+      return
+    }
+    if (isDeepStrictEqual(saved.basis, basis)) return saved.failedChecks
+    // An observed change cannot be undone by restoring an earlier selection or version.
+    this.#latest.delete(conversation)
+  }
+}
+
+function estimateSeconds(count: number, measurement: LocalFacts['measurement']) {
+  if (!measurement) return null
+  const { fragments, seconds } = measurement
+  if (!Number.isSafeInteger(fragments) || fragments < 1 || fragments > MAX_SAMPLE_FRAGMENTS)
+    return null
+  if (!Number.isFinite(seconds) || seconds <= 0 || seconds > MAX_SAMPLE_SECONDS) return null
+  return (count * seconds) / fragments
+}
+
+function learnerSummary(
+  scope: string,
+  model: Basis['model'],
+  ready: boolean,
+  seconds: number | null,
+) {
+  const lines = [scope, model ? `Модель: ${model.modelName}.` : 'Поиск по смыслу отключён.']
+  if (!ready) lines.push('Локальная пара не подтверждена.')
+  lines.push(
+    seconds === null ? 'Оценка времени недоступна.' : `Оценка времени: ${String(seconds)} с.`,
+  )
+  return lines.join(' ')
+}
+
+/**
+ * Project only confirmed eligible work. There are no published build portions in this opening yet.
+ * @param courseId The addressed course admitted by the material snapshot.
+ * @param snapshot The settled eligible read-material snapshot, not historical text.
+ * @param chatModelProvider Informational native provider label, never a gate.
+ * @param local Verified local facts; absence leaves the default route unqualified.
+ * @returns A new local preview, with timing only when measured for the verified pair.
+ */
+export function projectKnowledgeBasePreview(
+  courseId: string,
+  snapshot: EligibleMaterialSnapshot,
+  chatModelProvider: string | null,
+  local = UNOBSERVED,
+) {
+  const { sources } = snapshot
+  const count = sources.reduce((sum, source) => sum + source.fragmentCount, 0)
+  const scope = `Первое построение. Фрагментов для построения: ${String(count)}.`
+  const { modelVerified, storeVerified, selected, measurement } = local
+  const ready = modelVerified && storeVerified
+  const failedChecks = []
+  if (count === 0)
+    failedChecks.push(failed('nothing-to-process', 'There are no read fragments to build.'))
+  if (!ready)
+    failedChecks.push(
+      failed(
+        'processor-not-ready',
+        'The local embedding model and vector store have not both been verified.',
+      ),
+    )
+  if (!selected)
+    failedChecks.push(failed('processor-not-selected', 'Semantic search is turned off.'))
+  const expectedSeconds = failedChecks.length ? null : estimateSeconds(count, measurement)
+  const model = selected ? LOCAL_SEARCH : null
+  const basis: Basis = {
+    courseId,
+    model,
+    sources: sources.map(({ version, resultNumber, fragmentCount }) => ({
+      version,
+      resultNumber,
+      fragmentCount,
+    })),
+  }
+  const answer = {
+    previewId: randomUUID(),
+    courseId,
+    materials: sources.map((source) => source.version),
+    recipients: model
+      ? [
+          {
+            processingKind: 'search-data',
+            processorId: model.processorId,
+            location: model.location,
+          },
+        ]
+      : [],
+    chatModelProvider,
+    scope,
+    estimate: { known: true, amount: '0', currency: null, note: 'Локальная обработка бесплатна' },
+    expectedSeconds,
+    activeParts: [],
+    unknownParts: [],
+    confirmationRequired: false,
+    shown: learnerSummary(scope, model, ready, expectedSeconds),
+    failedChecks,
+  }
+  return { answer, basis }
+}

@@ -9,9 +9,14 @@ import type {
 import { addMaterial, type MaterialPublication } from './service/add-material.ts'
 import { decideMaterialGaps, type GapDecisionPorts } from './service/decide-material-gaps.ts'
 import { listMaterials, type MaterialListReader } from './service/list-materials.ts'
+import { KnowledgeBasePreviews } from './service/preview-knowledge-base.ts'
 import type { MaterialSearchRequest, ReadEligibleMaterials } from './service/search-materials.ts'
 import { type MaterialUpdate, updateMaterial } from './service/update-material.ts'
 import type { MaterialChatTextPorts } from './storage/material-chat-snapshot.ts'
+import {
+  type KnowledgeBasePreviewRequest,
+  readKnowledgeBasePreview,
+} from './tools/knowledge-base-requests.ts'
 import { bindMaterialContinuation } from './tools/material-continuation.ts'
 import { prepareMaterialGapQuestion } from './tools/material-gap-question.ts'
 import { bindMaterialTextRead } from './tools/material-recipient.ts'
@@ -34,6 +39,11 @@ export { bindMaterialSearchSnapshot } from './storage/material-search-snapshot.t
 export { bindMaterialUpdate } from './storage/material-update.ts'
 export { bindSourceSnapshot, inspectSourceInventory } from './storage/source-snapshot.ts'
 export { captureUnpublishedMaterials } from './storage/unpublished-material.ts'
+export {
+  type KnowledgeBasePreviewRequest,
+  knowledgeBaseRequests,
+  LEARN_PREVIEW,
+} from './tools/knowledge-base-requests.ts'
 export {
   MATERIAL_DECIDE,
   MATERIAL_READ,
@@ -80,6 +90,7 @@ function confirmation(outcome: Awaited<ReturnType<typeof decideMaterialGaps>>) {
  * @returns Material operations with course-scoped text reads and guarded material continuations.
  */
 export function bindMaterialOperations(ports: MaterialPorts) {
+  const previews = new KnowledgeBasePreviews()
   function live(caller: MaterialCaller) {
     if (!ports.isLive(caller.agent))
       throw new CourseToolError({ kind: 'confirmation-unavailable', reason: 'no-live-agent' })
@@ -128,6 +139,15 @@ export function bindMaterialOperations(ports: MaterialPorts) {
     },
     search(request: MaterialSearchRequest, caller: MaterialCaller) {
       return readMaterialSearch(ports.search, request, live(caller).signal, () => live(caller))
+    },
+    preview(request: KnowledgeBasePreviewRequest, caller: MaterialCaller) {
+      return readKnowledgeBasePreview(ports.search, request, live(caller).signal, previews, () => {
+        const { agent } = live(caller)
+        return {
+          session: agent.session,
+          chatModelProvider: agent.model.current()?.provider ?? null,
+        }
+      })
     },
     more(cursor: string, caller: MaterialCaller, answers: CourseToolAnswers) {
       const more = bindMaterialContinuation(answers, (address) => {

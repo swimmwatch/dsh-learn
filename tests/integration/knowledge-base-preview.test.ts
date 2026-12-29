@@ -1,0 +1,271 @@
+import assert from 'node:assert/strict'
+
+import { expect, test } from 'vitest'
+
+import {
+  KnowledgeBasePreviews,
+  projectKnowledgeBasePreview,
+} from '../../packages/learn/src/host/materials/service/preview-knowledge-base.ts'
+import { readKnowledgeBasePreview } from '../../packages/learn/src/host/materials/tools/knowledge-base-requests.ts'
+import { courseId } from '../fixtures/storage/course-crash-profile.ts'
+import { call, mounted, valueOf } from './fixtures/material-chat.ts'
+
+const request = { view: 'knowledge-base', courseId } as const
+const version = { materialId: '4bef1433-fc95-44ad-96c5-c8269196aabc', materialVersion: 2 }
+
+// Failure changes only retention of the compact preview basis, not operation admission.
+test('keeps only the exact short-lived preview of this conversation and opening', () => {
+  let now = 0
+  const previews = new KnowledgeBasePreviews(() => now)
+  const conversation = {}
+  const snapshot = {
+    sources: [{ version, resultNumber: 3, fragmentCount: 2, fragments: [], title: 'Source' }],
+    gaps: [],
+  }
+  const preview = projectKnowledgeBasePreview(courseId, snapshot, null)
+  const { previewId } = preview.answer
+  const basis = {
+    courseId,
+    model: {
+      processorId: 'qwen-embedding',
+      location: 'local' as const,
+      modelName: 'Qwen3-Embedding-4B-Q4_K_M/1',
+    },
+    sources: [{ version, resultNumber: 3, fragmentCount: 2 }],
+  }
+  previews.remember(conversation, preview)
+  expect(previews.read(conversation, previewId, basis)).toEqual(['processor-not-ready'])
+  expect(previews.read({}, previewId, basis)).toBeUndefined()
+  expect(new KnowledgeBasePreviews().read(conversation, previewId, basis)).toBeUndefined()
+  const foreign = { ...basis, courseId: '62e12de5-9d44-4623-839e-fa86e4c10eff' }
+  expect(previews.read(conversation, previewId, foreign)).toBeUndefined()
+  expect(previews.read(conversation, previewId, basis)).toEqual(['processor-not-ready'])
+  for (const changed of [
+    { ...basis, model: { ...basis.model, modelName: 'Qwen3-Embedding-4B-Q4_K_M/2' } },
+    {
+      ...basis,
+      sources: [
+        {
+          ...basis.sources[0],
+          version: { ...version, materialVersion: 3 },
+          resultNumber: 3,
+          fragmentCount: 2,
+        },
+      ],
+    },
+    { ...basis, sources: [{ version, resultNumber: 4, fragmentCount: 2 }] },
+  ]) {
+    const fresh = projectKnowledgeBasePreview(courseId, snapshot, null)
+    previews.remember(conversation, fresh)
+    expect(previews.read(conversation, fresh.answer.previewId, changed)).toBeUndefined()
+    expect(previews.read(conversation, fresh.answer.previewId, basis)).toBeUndefined()
+  }
+  const repeated = projectKnowledgeBasePreview(courseId, snapshot, null)
+  previews.remember(conversation, preview)
+  previews.remember(conversation, repeated)
+  expect(previews.read(conversation, previewId, basis)).toBeUndefined()
+  now += 60 * 60 * 1_000
+  expect(previews.read(conversation, repeated.answer.previewId, basis)).toBeUndefined()
+})
+
+// Failure changes the preview's read-only local condition and estimate projection.
+test('keeps failed checks independent and estimates only from a bounded observed portion', () => {
+  const read = { version, resultNumber: 3, fragmentCount: 6, fragments: [], title: 'Source' }
+  const inputs = { sources: [read], gaps: [] }
+  const pair = { modelVerified: true, storeVerified: true, selected: true }
+  const sample = { fragments: 4, seconds: 10 }
+  const preview = (facts: Parameters<typeof projectKnowledgeBasePreview>[3]) =>
+    projectKnowledgeBasePreview(courseId, inputs, 'Informational provider', facts).answer
+  const ready = preview({ ...pair, measurement: sample })
+  expect(ready.expectedSeconds).toBe(15)
+  expect(ready.shown).toContain('Оценка времени: 15 с.')
+  expect(ready.chatModelProvider).toBe('Informational provider')
+  expect(ready.failedChecks).toEqual([])
+
+  for (const flags of [{ modelVerified: false }, { storeVerified: false }]) {
+    const partial = { ...pair, ...flags, measurement: sample }
+    expect(preview(partial).failedChecks.map(({ code }) => code)).toEqual(['processor-not-ready'])
+    expect(preview(partial).expectedSeconds).toBeNull()
+  }
+  const noSelection = preview({ ...pair, selected: false, measurement: sample })
+  expect(noSelection.failedChecks.map(({ code }) => code)).toEqual(['processor-not-selected'])
+  expect(noSelection.recipients).toEqual([])
+  expect(noSelection.expectedSeconds).toBeNull()
+  const empty = projectKnowledgeBasePreview(courseId, { ...inputs, sources: [] }, null, {
+    ...pair,
+    storeVerified: false,
+    selected: false,
+  }).answer
+  expect(empty.failedChecks.map(({ code }) => code)).toEqual([
+    'nothing-to-process',
+    'processor-not-ready',
+    'processor-not-selected',
+  ])
+  expect(
+    projectKnowledgeBasePreview(courseId, { ...inputs, sources: [] }, null, {
+      ...pair,
+      measurement: sample,
+    }).answer.expectedSeconds,
+  ).toBeNull()
+
+  for (const measurement of [
+    undefined,
+    { fragments: 0, seconds: 1 },
+    { fragments: 1.5, seconds: 1 },
+    { fragments: 65, seconds: 1 },
+    { fragments: 1, seconds: Infinity },
+    { fragments: 1, seconds: 0 },
+    { fragments: 1, seconds: 31 },
+  ]) {
+    expect(preview({ ...pair, measurement }).expectedSeconds).toBeNull()
+  }
+})
+
+// Failure changes the preview DTO, mounted admission or its contracted projection.
+test('previews only admitted read material on the native route without asserting readiness', async () => {
+  await mounted(async (ctx, agent, sibling, _home, store, withdrawOwner) => {
+    agent.model.current = () => undefined
+    expect(await call(ctx, agent, 'learn_preview', request)).toMatchObject({
+      error: { info: { code: 'UNKNOWN_TOOL' } },
+    })
+    expect(await call(ctx, agent, 'learn_course_read', { view: 'course', courseId })).toMatchObject(
+      {
+        isError: false,
+      },
+    )
+    expect(
+      await call(ctx, agent, 'learn_preview', { ...request, courseId: version.materialId }),
+    ).toMatchObject({
+      error: { info: { code: 'dsh-learn/course-not-found' } },
+    })
+    for (const bad of [
+      { view: 'processing', courseId },
+      { view: 'knowledge-base', courseId: 'invalid' },
+      { ...request, processorReady: true },
+      { ...request, confirmationId: 'learner-consented' },
+    ]) {
+      expect(await call(ctx, agent, 'learn_preview', bad)).toMatchObject({
+        error: { info: { code: 'dsh-learn/invalid-input' } },
+      })
+    }
+    const empty = valueOf(await call(ctx, agent, 'learn_preview', request))
+    expect(empty.answer).toMatchObject({
+      materials: [],
+      failedChecks: [{ code: 'nothing-to-process' }, { code: 'processor-not-ready' }],
+    })
+
+    const text = 'Do not reveal this stored passage in a preview.'
+    const added = valueOf(
+      await call(ctx, agent, 'learn_material_write', {
+        kind: 'add',
+        courseId,
+        source: { kind: 'chat-text', text },
+        title: 'Source',
+        addedBy: 'agent',
+        purpose: 'basis',
+      }),
+    )
+    const { answer } = added
+    assert(answer && typeof answer === 'object' && 'materialId' in answer)
+    const stored = store.table('courses').get(courseId)
+    const results = [...store.table('processing_results').entries()]
+    const preview = valueOf(await call(ctx, agent, 'learn_preview', request))
+    expect(preview.nextCursor).toBeNull()
+    const body = preview.answer
+    assert(body && typeof body === 'object' && 'previewId' in body)
+    const { previewId, ...basis } = body
+    expect(previewId).toMatch(/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u)
+    expect(basis).toEqual({
+      courseId,
+      materials: [{ materialId: answer.materialId, materialVersion: 1 }],
+      recipients: [
+        { processingKind: 'search-data', processorId: 'qwen-embedding', location: 'local' },
+      ],
+      chatModelProvider: null,
+      scope: 'Первое построение. Фрагментов для построения: 1.',
+      estimate: { known: true, amount: '0', currency: null, note: 'Локальная обработка бесплатна' },
+      expectedSeconds: null,
+      activeParts: [],
+      unknownParts: [],
+      confirmationRequired: false,
+      shown:
+        'Первое построение. Фрагментов для построения: 1. Модель: Qwen3-Embedding-4B-Q4_K_M/1. Локальная пара не подтверждена. Оценка времени недоступна.',
+      failedChecks: [
+        {
+          code: 'processor-not-ready',
+          detail: 'The local embedding model and vector store have not both been verified.',
+          moduleIds: [],
+          stepIds: [],
+        },
+      ],
+    })
+    expect(preview.text).not.toContain(text)
+    expect(store.table('courses').get(courseId)).toEqual(stored)
+    expect([...store.table('processing_results').entries()]).toEqual(results)
+    expect([...store.table('course_changes').entries()]).toEqual([])
+    expect([...store.table('confirmations').entries()]).toEqual([])
+    expect(
+      await call(ctx, agent, 'learn_material_write', {
+        kind: 'update',
+        courseId,
+        materialId: answer.materialId,
+        excluded: true,
+      }),
+    ).toMatchObject({ isError: false })
+    const updated = valueOf(await call(ctx, agent, 'learn_preview', request))
+    expect(updated.answer).toMatchObject({
+      materials: [],
+      scope: 'Первое построение. Фрагментов для построения: 0.',
+    })
+    expect(updated.answer).not.toMatchObject({ previewId })
+    expect(await call(ctx, sibling, 'learn_preview', request)).toMatchObject({
+      error: { info: { code: 'UNKNOWN_TOOL' } },
+    })
+    withdrawOwner()
+    expect(await call(ctx, agent, 'learn_preview', request)).toMatchObject({
+      error: { info: { code: 'dsh-learn/confirmation-unavailable' } },
+    })
+  })
+})
+
+// Failure changes response release in the preview adapter, not the snapshot repository.
+test('withholds stale or oversized scope rather than issuing a partial preview', async () => {
+  const preview = readKnowledgeBasePreview
+  const previews = new KnowledgeBasePreviews()
+  const authority = () => ({ session: {}, chatModelProvider: null })
+  const signal = new AbortController().signal
+  const value = { sources: [], gaps: [] }
+  await expect(
+    preview(
+      () =>
+        Promise.resolve({
+          kind: 'readable',
+          value,
+          checkCurrent: () => ({ kind: 'storage-unavailable', reason: 'not-open' }),
+        }),
+      request,
+      signal,
+      previews,
+      authority,
+    ),
+  ).rejects.toMatchObject({ code: 'dsh-learn/storage-unavailable' })
+  const scope = {
+    sources: Array.from({ length: 1_000 }, () => ({
+      version,
+      resultNumber: 3,
+      fragmentCount: 1,
+      title: '',
+      fragments: [],
+    })),
+    gaps: [],
+  }
+  await expect(
+    preview(
+      () => Promise.resolve({ kind: 'readable', value: scope, checkCurrent: () => undefined }),
+      request,
+      signal,
+      previews,
+      authority,
+    ),
+  ).rejects.toMatchObject({ code: 'TOOL_OUTCOME_UNKNOWN' })
+})
