@@ -16,7 +16,7 @@
 
 **Shares:** PRD §8.1; screens LIB-LIST, LIB-ABOUT, NAV-PROGRAM, TEXT-STEP, C-02, C-05, C-10, C-11; rules LIB, ABOUT, NAV
 
-**Tickets:** about 4.
+**Tickets:** 2 in G1 ([map](../../dsh-learn-roadmap-84/map.md)).
 
 ## Context
 
@@ -213,3 +213,7 @@ The [addressed index and capture paths](../screens.md#L5-L12) identify 66 produc
   maps all 30 PRD §11 scenarios and all eight design groups/sheets. It reuses the mounted Client and DSL-79 disposable seams and assigns no
   production change absent an evidenced control gap. Complex `openai-codex/gpt-6.2-sol` xhigh confirmed; no subagents in this step.
   Next: Dot reads the exact committed specification for automatic approval, then plans tickets. No implementation started.
+- 2026-12-29 — Dot read and automatically approved the exact specification at `d2787dce`. [G1 ticket plan](../../dsh-learn-roadmap-84/map.md):
+  0/2, no blocking edges. Split only asynchronous library/return and local reading/outline control obligations; neither has a planned product
+  diff. One later targeted installed check, not two copies of the same suite. Complex `openai-codex/gpt-6.2-sol` xhigh confirmed;
+  no subagents, stand, browser or implementation started. Next: Dot approves the published ticket plan before G1 starts.
