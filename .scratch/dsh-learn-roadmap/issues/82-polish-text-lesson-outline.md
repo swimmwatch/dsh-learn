@@ -89,7 +89,7 @@ frames cover the other reading states; the five component PNGs are retained. Thi
 
 ### Facts from the project
 
-- [PRD §8.1](../../dsh-learn/prd.md#L267-L271), [NAV-14–NAV-51](../../../docs/business-logic/library-and-navigation.md#L275-L299)
+- [PRD §8.1](../../dsh-learn/prd.md#81-библиотека-и-беседа), [NAV-14–NAV-51](../../../docs/business-logic/library-and-navigation.md#L275-L299)
   and [STEP rules](../../../docs/business-logic/lesson-steps.md#L24-L46) agree on a distinct strip with
   named step markers, course/module scales and one current lesson in the outline. The outline shows
   modules and lessons, not steps. It overlays on narrow widths and sits beside the material on wide
@@ -101,7 +101,7 @@ frames cover the other reading states; the five component PNGs are retained. Thi
   region and exact-target Retry. [getStep](../../../docs/contracts/reading.md#L599-L633) keeps shown text
   on same-step reread and does not replace it without the edition action. [getSource](../../../docs/contracts/reading.md#L714-L741)
   stays versioned. [File reads](../../../docs/contracts/reading.md#L1195-L1227) use the issued protected URL.
-  No new writes, payloads, endpoints or preference behavior. The [glossary](../../../GLOSSARY.md#L19-L25)
+  No new writes, payloads, endpoints or preference behavior. The [glossary](../../../GLOSSARY.md#language)
   and [ADR 0001](../../../docs/adr/0001-course-storage-and-recovery.md#L11-L15) already cover the model;
   no glossary or ADR amendment is warranted.
 - **Base and fixture.** `779709de9d49b71c31171606154ed9b720e22c66` merged [PR #169](https://github.com/swimmwatch/dsh-learn/pull/169).
@@ -285,3 +285,10 @@ frames cover the other reading states; the five component PNGs are retained. Thi
   witnesses. Keep the reservation until the end of the Task, including while stopped. Integrated
   current `main` `42d3c50653cdda8dabb4706650019987d09f81bd` (restored hosted CI); no overlap with the
   reviewed Group 1 code or test files. The lasting stand remains deferred.
+
+- 2026-12-29 — First locked Group 1 aggregate on `9cc76d33e871a2c34e13a44842bd33af4dc776d4`
+  exited 1 in the roadmap test: the Task record used line links to PRD and Glossary. The Node/client
+  subtotal was 2,585 passed, one failed and three skipped; the offline stand stage did not run.
+  Original split receipt: `.local/task-runs/dsh-learn-roadmap-82/g1-aggregate-9cc76d3/`. Replaced the
+  two links with stable section links in this record; the focused roadmap rule passed (exit 0;
+  `.local/task-runs/dsh-learn-roadmap-82/g1-roadmap-link-fix/`). No product, test or check configuration change.
