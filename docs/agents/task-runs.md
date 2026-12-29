@@ -56,6 +56,8 @@ gh project item-edit 13 --owner swimmwatch --url https://github.com/swimmwatch/d
 
 From the Task worktree. Every active Task run uses its own `.local/stand/` and a port from this ordered pool: 43180 (default), 43182, 43184, 43186, 43188. Before the first `start`, take the first port with no listener and no reservation in another active run's Task file. Dot coordinates allocations one at a time; record the reservation in the Task file before starting and keep it for the whole run, even while the stand is stopped. If none is free, wait rather than using another run's port. Ports 43181 (lasting) and 43183 (acceptance) are outside the Task-run pool.
 
+The owner confirmed on 2026-12-29 that ordinary `pnpm run stand start --with-model` may copy exactly one Gateway key record from the main Worker profile into this Task's disposable stand through the [existing exception](../../WORKFLOW.md), without asking again for that copy; the script's safety checks and the scope of the Task's live check still apply.
+
 ```sh
 pnpm run stand stop
 pnpm run stand reset --discard-credentials
@@ -122,6 +124,8 @@ Run once the merge is verified or a final result without a merge is confirmed. D
      test ! -e .local/stand/dsh-home/.credentials.yaml &&
      echo 'no key file on the disposable stand'
    ```
+
+   Record the native cleanup and credential-absence result in the receipt. The copied record is local to the stand; do not revoke its shared source key.
 
 3. **Remove only this run's temporary material.** Check each exact path against the run's inventory. Remove only known temporary files, folders or private caches whose evidence is already retained. Never prune, sweep shared caches, remove owner data or touch the lasting stand or the current checkout. Leave unknown contents and unrelated worktrees untouched.
 4. **Leave and remove clean merged worktrees.** For a DSH worktree use `exit_worktree` first; for another checkout, leave it first. From outside the candidate, verify `git worktree list --porcelain` identifies the recorded owned `owned_tree` and its `owned_branch` (if any). Verify the absolute canonical path and ensure no session still uses it. In the following commands, `repo` is the project root and `verified_main` is the confirmed merged `origin/main` commit. Apply to each known owned worktree separately. Inspect untracked and ignored contents before deletion; a clean tracked tree alone is not proof that its ignored data is disposable.
