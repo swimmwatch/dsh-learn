@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
-import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, mkdtempDisposable, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 
 import { parseConfirmationRecord } from '../../packages/learn/src/host/authoring/storage/course-agent-records.ts'
 import { bindCourseDeletionInventory } from '../../packages/learn/src/host/authoring/storage/course-deletion-inventory.ts'
@@ -15,6 +15,10 @@ import {
   parseGapDecisionRecord,
 } from '../../packages/learn/src/host/materials/storage/gap-decision-record.ts'
 import { parseLastPlaceRecord } from '../../packages/learn/src/host/reading/storage/last-place-record.ts'
+import {
+  putStudiedMark,
+  readStudiedMark,
+} from '../../packages/learn/src/host/reading/storage/studied-mark-record.ts'
 import { createGenerationFence } from '../../packages/learn/src/host/storage/generation-fence.ts'
 import { generationHistory } from '../../packages/learn/src/host/storage/generation-history.ts'
 import { nativeDomain } from '../../packages/learn/src/host/storage/native-domain.ts'
@@ -34,7 +38,7 @@ const stampMetadata = {
   updatedAt: '2026-01-02T03:04:05.000Z',
 }
 // Pin the persisted generation independently of the writer's default.
-const current = { ...stampMetadata, generation: 10 }
+const current = { ...stampMetadata, generation: 11 }
 const currentRow = { v: 1, owner: '', data: current }
 
 test('classifies persisted generation stamps without initialization', () => {
@@ -47,8 +51,9 @@ test('classifies persisted generation stamps without initialization', () => {
   expect(readStoreGeneration(stamp(7))).toStrictEqual({ kind: 'unreadable' })
   expect(readStoreGeneration(stamp(8))).toStrictEqual({ kind: 'unreadable' })
   expect(readStoreGeneration(stamp(9))).toStrictEqual({ kind: 'unreadable' })
-  expect(readStoreGeneration(stamp(10))).toStrictEqual({ kind: 'current' })
-  expect(readStoreGeneration(stamp(11, '2.0.0'))).toStrictEqual({
+  expect(readStoreGeneration(stamp(10))).toStrictEqual({ kind: 'unreadable' })
+  expect(readStoreGeneration(stamp(11))).toStrictEqual({ kind: 'current' })
+  expect(readStoreGeneration(stamp(12, '2.0.0'))).toStrictEqual({
     kind: 'newer',
     pluginVersion: '2.0.0',
   })
@@ -78,7 +83,7 @@ test('stamps confirmed locked creation before any product write', async ({ onTes
 })
 
 const newer = { v: 1, owner: '', data: { ...current, generation: 2, pluginVersion: '2.0.0' } }
-const future = { ...newer, data: { ...newer.data, generation: 11 } }
+const future = { ...newer, data: { ...newer.data, generation: 12 } }
 const damaged = { ...newer, data: { ...newer.data, generation: '2' } }
 const knownCourseId = '93e371c6-5518-4d58-bf62-3b3667e2a41f'
 const compatible = { v: 1, owner: knownCourseId, data: 'compatible fixture' }
@@ -151,57 +156,84 @@ test('reads exactly one gap choice only for the owning course and gap subject', 
   ).toBeUndefined()
 })
 
-test('admits a generation 8 profile and reads its preserved original without rewriting it', async ({
-  onTestFinished,
-}) => {
-  const home = await realpath(await mkdtemp(join(tmpdir(), 'dsh-learn-generation-')))
-  onTestFinished(() => rm(home, { recursive: true, force: true }))
-  const name = 'fixture'
-  const dir = join(home, 'profiles', name)
-  const directory = join(dir, 'dsh-learn')
-  await mkdir(directory, { recursive: true })
-  await withNativeStore(join(directory, 'courses.sqlite'), async (facility, ctx) => {
-    const seed = await facility.open(nativeDomain)
-    const data = {
-      setAsideId: preservedId,
-      table: 'last_places',
-      key: knownCourseId,
-      raw: { v: 1, owner: knownCourseId, data: { position: 'damaged fixture' } },
-      problem: 'damaged',
-      at: stampMetadata.updatedAt,
-    }
-    const original = { v: 1, owner: knownCourseId, data }
-    await seed.table('store_state').put('profile', {
-      v: 1,
-      owner: '',
-      data: { ...stampMetadata, generation: 8 },
-    })
-    await seed.table('set_aside_records').put(preservedId, original)
-    await seed.close()
-
-    ctx.provide('profileContext', { home, name, dir })
-    const mount = ctx.plugin({ apply })
-    try {
-      await mount
-      const readiness = ctx.get('dshLearnStoreReadiness') as StoreReadiness
-      expect(await readiness.wait()).toBe('ready')
-      const upgraded = facility.get('dsh_learn')
-      assert(upgraded)
-      expect(upgraded.table('store_state').get('profile')).toMatchObject({
-        data: { generation: 10 },
-      })
-      const preserved = upgraded.table('set_aside_records')
-      expect(preservation.inspect(preserved, () => {}).read(preservedId)).toStrictEqual({
-        kind: 'readable',
+test.for([8, 10])(
+  'admits a generation %s profile without rewriting its course or preserved original',
+  async (generation, { onTestFinished }) => {
+    const home = await realpath(await mkdtemp(join(tmpdir(), 'dsh-learn-generation-')))
+    onTestFinished(() => rm(home, { recursive: true, force: true }))
+    const name = 'fixture'
+    const dir = join(home, 'profiles', name)
+    const directory = join(dir, 'dsh-learn')
+    await mkdir(directory, { recursive: true })
+    await withNativeStore(join(directory, 'courses.sqlite'), async (facility, ctx) => {
+      const seed = await facility.open(nativeDomain)
+      const data = {
+        setAsideId: preservedId,
+        table: 'last_places',
+        key: knownCourseId,
+        raw: { v: 1, owner: knownCourseId, data: { position: 'damaged fixture' } },
+        problem: 'damaged',
+        at: stampMetadata.updatedAt,
+      }
+      const original = { v: 1, owner: knownCourseId, data }
+      const course = {
+        v: 1,
         owner: knownCourseId,
-        data,
+        data: {
+          courseId: knownCourseId,
+          title: 'Geometry',
+          state: 'draft',
+          origin: { kind: 'created' },
+          shortDescription: null,
+          description: null,
+          iconFileId: null,
+          preferences: null,
+          rules: null,
+          currentPlanVersion: null,
+          currentCompositions: [],
+          mainSessionId: null,
+          lastPackageVersion: 0,
+          changeNumber: 0,
+          createdAt: stampMetadata.updatedAt,
+          creationKey: 'fixture-course',
+          deletion: null,
+        },
+      }
+      await seed.table('store_state').put('profile', {
+        v: 1,
+        owner: '',
+        data: { ...stampMetadata, generation },
       })
-      expect(preserved.get(preservedId)).toStrictEqual(original)
-    } finally {
-      await mount.dispose()
-    }
-  })
-})
+      await seed.table('courses').put(knownCourseId, course)
+      await seed.table('set_aside_records').put(preservedId, original)
+      await seed.close()
+
+      ctx.provide('profileContext', { home, name, dir })
+      const mount = ctx.plugin({ apply })
+      try {
+        await mount
+        const readiness = ctx.get('dshLearnStoreReadiness') as StoreReadiness
+        expect(await readiness.wait()).toBe('ready')
+        const upgraded = facility.get('dsh_learn')
+        assert(upgraded)
+        expect(upgraded.table('store_state').get('profile')).toMatchObject({
+          data: { generation: 11 },
+        })
+        expect(upgraded.table('courses').get(knownCourseId)).toStrictEqual(course)
+        expect([...upgraded.table('studied_marks').entries()]).toStrictEqual([])
+        const preserved = upgraded.table('set_aside_records')
+        expect(preservation.inspect(preserved, () => {}).read(preservedId)).toStrictEqual({
+          kind: 'readable',
+          owner: knownCourseId,
+          data,
+        })
+        expect(preserved.get(preservedId)).toStrictEqual(original)
+      } finally {
+        await mount.dispose()
+      }
+    })
+  },
+)
 const futureDomain = {
   ...nativeDomain,
   tables: { ...nativeDomain.tables, future_data: nativeDomain.tables.courses },
@@ -218,6 +250,7 @@ test.each([
     if (raw !== undefined) await seed.table('store_state').put('profile', raw)
     await seed.table('courses').put(knownCourseId, compatible)
     await seed.table('future_data').put('future', { preserved: true })
+    await seed.table('studied_marks').put(studiedKey, studiedRow)
     await seed.close()
 
     const older = await facility.open(nativeDomain)
@@ -227,6 +260,12 @@ test.each([
     const fence = createGenerationFence(state)
     expect(fence.canMutate(true, knownCourseId, [])).toBe(false)
     expect(fence.cleanupBlock([])).toBe('unknown-generation')
+    await expect(
+      putStudiedMark(
+        createRecordWriter(older, fence, () => []),
+        studiedMark,
+      ),
+    ).rejects.toMatchObject({ outcome: { kind: 'storage-unavailable', reason: 'not-open' } })
     const reader = createRecordReader(
       'courses',
       older.table('courses'),
@@ -244,6 +283,7 @@ test.each([
     expect(reopened.table('store_state').get('profile')).toStrictEqual(raw)
     expect(reopened.table('courses').get(knownCourseId)).toStrictEqual(compatible)
     expect(reopened.table('future_data').get('future')).toStrictEqual({ preserved: true })
+    expect(reopened.table('studied_marks').get(studiedKey)).toStrictEqual(studiedRow)
     await reopened.close()
   }).finally(() => rm(root, { recursive: true, force: true }))
 })
@@ -286,7 +326,7 @@ test('recognizes the gap decision in the common course inventory after reopen', 
     expect(decisionScope?.records).toMatchObject([[gapDecisionId, { kind: 'readable' }]])
     const deletion = bindCourseDeletionInventory(reopened, () => [])
     expect(deletion.capture(knownCourseId)).toMatchObject({
-      generation: 10,
+      generation: 11,
       inventory: {
         rows: [
           { table: 'confirmations', key: confirmationId },
@@ -296,7 +336,7 @@ test('recognizes the gap decision in the common course inventory after reopen', 
     })
 
     const disputedCourseId = 'c17416dd-2dad-41ed-a16d-da3bed82b5df'
-    expect(deletion.capture(disputedCourseId)).toMatchObject({ generation: 10 })
+    expect(deletion.capture(disputedCourseId)).toMatchObject({ generation: 11 })
     const disputed = {
       ...gapConfirmationRow,
       data: {
@@ -497,3 +537,257 @@ test('refuses writes over a damaged SQLite course row, not over a damaged last p
     })
   })
 })
+
+const studiedMark = {
+  courseId: knownCourseId,
+  stepId: '63990023-707f-4e8d-a5a2-fc6e4aa80811',
+  stepVersion: 2,
+  studiedAt: '2026-03-01T10:20:30.000Z',
+}
+const studiedKey = '93e371c6-5518-4d58-bf62-3b3667e2a41f/63990023-707f-4e8d-a5a2-fc6e4aa80811'
+const studiedRow = { v: 1, owner: knownCourseId, data: studiedMark }
+const damagedMark: unknown = JSON.parse('{"shape":[1,null,{"__proto__":{"kept":true}}]}')
+const writerForMark = (store: Parameters<typeof createRecordWriter>[0]) =>
+  createRecordWriter(
+    store,
+    createGenerationFence({ kind: 'current' }),
+    (id) => inspectPublicationInventory(store).course(id).scope,
+  )
+
+test('preserves the first studied mark at its stable address after native reopen', async () => {
+  await using root = await mkdtempDisposable(join(tmpdir(), 'dsh-learn-mark-'))
+  await withNativeStore(join(root.path, 'fixture.sqlite'), async (facility) => {
+    const seed = await facility.open(nativeDomain)
+    const writer = writerForMark(seed)
+    const put = vi
+      .spyOn(seed.table('studied_marks'), 'put')
+      .mockRejectedValueOnce(new Error('Fixture refusal'))
+    await expect(putStudiedMark(writer, studiedMark)).rejects.toMatchObject({
+      outcome: { kind: 'write-failed', reason: 'backend-error' },
+    })
+    expect(readStudiedMark(seed, knownCourseId, studiedMark.stepId)).toStrictEqual({
+      kind: 'missing',
+    })
+    put.mockRestore()
+    expect(await putStudiedMark(writer, studiedMark)).toBe(true)
+    const different = { ...studiedMark, stepVersion: 3, studiedAt: stampMetadata.updatedAt }
+    const repeat = await putStudiedMark(writer, different)
+    await seed.close()
+
+    const reopened = await facility.open(nativeDomain)
+    expect(reopened.table('studied_marks').get(studiedKey)).toStrictEqual(studiedRow)
+    expect(readStudiedMark(reopened, knownCourseId, studiedMark.stepId)).toStrictEqual({
+      kind: 'readable',
+      owner: knownCourseId,
+      data: studiedMark,
+    })
+    expect(repeat).toBe(false)
+    await reopened.close()
+  })
+})
+
+test('replaces a damaged studied mark only after acknowledged preservation of the opaque original', async () => {
+  await using root = await mkdtempDisposable(join(tmpdir(), 'dsh-learn-mark-'))
+  await withNativeStore(join(root.path, 'fixture.sqlite'), async (facility) => {
+    const seed = await facility.open(nativeDomain)
+    await seed.table('store_state').put('profile', currentRow)
+    const marks = seed.table('studied_marks')
+    await marks.put(studiedKey, damagedMark)
+    const writer = writerForMark(seed)
+    expect(readStudiedMark(seed, knownCourseId, studiedMark.stepId)).toMatchObject({
+      kind: 'unreadable',
+      problem: 'damaged',
+    })
+    const preserved = seed.table('set_aside_records')
+    const originalPut = preserved.put.bind(preserved)
+    const preserve = vi.spyOn(preserved, 'put').mockRejectedValueOnce(new Error('Fixture refusal'))
+    await expect(putStudiedMark(writer, studiedMark)).rejects.toMatchObject({
+      outcome: { kind: 'write-failed', reason: 'backend-error' },
+    })
+    expect(JSON.stringify(marks.get(studiedKey))).toBe(JSON.stringify(damagedMark))
+    expect([...preserved.entries()]).toStrictEqual([])
+
+    preserve.mockImplementationOnce(async (key, value) => {
+      await originalPut(key, value)
+      expect(JSON.stringify(marks.get(studiedKey))).toBe(JSON.stringify(damagedMark))
+    })
+    expect(await putStudiedMark(writer, studiedMark)).toBe(true)
+    preserve.mockRestore()
+    await seed.close()
+
+    const reopened = await facility.open(nativeDomain)
+    expect(reopened.table('studied_marks').get(studiedKey)).toStrictEqual(studiedRow)
+    const entries = [...reopened.table('set_aside_records').entries()]
+    expect(entries).toHaveLength(1)
+    const entry = entries[0]
+    assert(entry)
+    const [setAsideId, original] = entry
+    expect(original).toMatchObject({
+      v: 4,
+      owner: knownCourseId,
+      data: {
+        setAsideId,
+        table: 'studied_marks',
+        key: studiedKey,
+        problem: 'damaged',
+        at: studiedMark.studiedAt,
+      },
+    })
+    assert(typeof original === 'object' && original && 'data' in original)
+    assert(typeof original.data === 'object' && original.data && 'raw' in original.data)
+    expect(JSON.stringify(original.data.raw)).toBe(JSON.stringify(damagedMark))
+
+    const foreign = { ...studiedMark, courseId: confirmationId }
+    expect(await putStudiedMark(writerForMark(reopened), foreign)).toBe(true)
+    const deletion = bindCourseDeletionInventory(reopened, () => [])
+    expect(deletion.capture(knownCourseId)).toMatchObject({
+      generation: 11,
+      inventory: {
+        rows: [
+          { table: 'set_aside_records', key: setAsideId },
+          { table: 'studied_marks', key: studiedKey },
+        ],
+      },
+    })
+    const setAside = reopened.table('set_aside_records')
+    for (const disputed of [
+      { ...original, owner: confirmationId },
+      { ...original, data: { ...original.data, key: `${studiedKey}/3` } },
+    ]) {
+      await setAside.put(setAsideId, disputed)
+      expect(deletion.capture(knownCourseId)).toMatchObject({
+        kind: 'content-unavailable',
+        reason: 'record-damaged',
+      })
+    }
+    await reopened.close()
+  })
+})
+
+test('cancellation after acknowledged preservation does not replace the original studied mark', async () => {
+  await using root = await mkdtempDisposable(join(tmpdir(), 'dsh-learn-mark-'))
+  await withNativeStore(join(root.path, 'fixture.sqlite'), async (facility) => {
+    const store = await facility.open(nativeDomain)
+    const marks = store.table('studied_marks')
+    await marks.put(studiedKey, damagedMark)
+    const preserved = store.table('set_aside_records')
+    const writer = writerForMark(store)
+    const cancel = new AbortController()
+    const originalPut = preserved.put.bind(preserved)
+    const put = vi.spyOn(preserved, 'put').mockImplementationOnce(async (key, value) => {
+      await originalPut(key, value)
+      cancel.abort()
+    })
+    expect(await putStudiedMark(writer, studiedMark, cancel.signal)).toBe(false)
+    put.mockRestore()
+    await store.close()
+
+    const reopened = await facility.open(nativeDomain)
+    expect(JSON.stringify(reopened.table('studied_marks').get(studiedKey))).toBe(
+      JSON.stringify(damagedMark),
+    )
+    expect([...reopened.table('set_aside_records').entries()]).toHaveLength(1)
+    await reopened.close()
+  })
+})
+
+const unreadablePut = { outcome: { kind: 'storage-unavailable', reason: 'read-failed' } }
+
+test.for([
+  { table: 'studied_marks', persisted: false },
+  { table: 'studied_marks', persisted: true },
+  { table: 'set_aside_records', persisted: true },
+] as const)(
+  'quarantines the exact mark after unknown $table acknowledgement (applied: $persisted)',
+  async ({ table, persisted }) => {
+    await using root = await mkdtempDisposable(join(tmpdir(), 'dsh-learn-mark-'))
+    await withNativeStore(join(root.path, 'fixture.sqlite'), async (facility) => {
+      const seed = await facility.open(nativeDomain)
+      await seed.table('store_state').put('profile', currentRow)
+      const preserving = table === 'set_aside_records'
+      if (preserving) await seed.table('studied_marks').put(studiedKey, damagedMark)
+      const rows = seed.table(table)
+      const originalPut = rows.put.bind(rows)
+      const entered = Promise.withResolvers<undefined>()
+      const release = Promise.withResolvers<undefined>()
+      const put = vi.spyOn(rows, 'put').mockImplementationOnce(async (key, value) => {
+        if (persisted) await originalPut(key, value)
+        entered.resolve(undefined)
+        await release.promise
+        throw Object.assign(new Error('Fixture acknowledgement loss'), { code: 'unknown-state' })
+      })
+      const writer = writerForMark(seed)
+      const read = () => readStudiedMark(seed, knownCourseId, studiedMark.stepId)
+      const writing = putStudiedMark(writer, studiedMark)
+      try {
+        await entered.promise
+        expect(read).toThrow(expect.objectContaining(unreadablePut))
+      } finally {
+        release.resolve(undefined)
+        await expect(writing).rejects.toMatchObject(unreadablePut)
+      }
+      expect(read).toThrow(expect.objectContaining(unreadablePut))
+      expect(readStudiedMark(seed, knownCourseId, confirmationId)).toStrictEqual({
+        kind: 'missing',
+      })
+      expect(bindCourseDeletionInventory(seed, () => []).capture(knownCourseId)).toStrictEqual(
+        unreadablePut.outcome,
+      )
+      await expect(putStudiedMark(writerForMark(seed), studiedMark)).rejects.toMatchObject(
+        unreadablePut,
+      )
+      expect(put).toHaveBeenCalledTimes(1)
+      const expected = preserving ? damagedMark : persisted ? studiedRow : undefined
+      expect(seed.table('studied_marks').get(studiedKey)).toStrictEqual(expected)
+      put.mockRestore()
+      await seed.close()
+
+      const reopened = await facility.open(nativeDomain)
+      const record = readStudiedMark(reopened, knownCourseId, studiedMark.stepId)
+      expect(record.kind).toBe(preserving ? 'unreadable' : persisted ? 'readable' : 'missing')
+      expect(reopened.table('studied_marks').get(studiedKey)).toStrictEqual(expected)
+      await reopened.close()
+    })
+  },
+)
+
+test.for([
+  { edit: { data: { ...studiedMark, stepVersion: '2' } }, problem: 'damaged', refusal: undefined },
+  { edit: { data: { ...studiedMark, extra: true } }, problem: 'damaged', refusal: undefined },
+  {
+    edit: { data: { ...studiedMark, stepId: confirmationId } },
+    problem: 'damaged',
+    refusal: 'record-damaged',
+  },
+  { edit: { owner: confirmationId }, problem: 'damaged', refusal: 'record-damaged' },
+  { edit: { v: 2, data: null }, problem: 'newer-version', refusal: 'record-newer' },
+] as const)(
+  'strictly classifies a stored mark with problem $problem and refusal $refusal',
+  async ({ edit, problem, refusal }) => {
+    await using root = await mkdtempDisposable(join(tmpdir(), 'dsh-learn-mark-'))
+    await withNativeStore(join(root.path, 'fixture.sqlite'), async (facility) => {
+      const store = await facility.open(nativeDomain)
+      const row = { ...studiedRow, ...edit }
+      await store.table('studied_marks').put(studiedKey, row)
+      expect(readStudiedMark(store, knownCourseId, studiedMark.stepId)).toMatchObject({
+        kind: 'unreadable',
+        problem,
+      })
+      if (refusal !== undefined) {
+        await expect(putStudiedMark(writerForMark(store), studiedMark)).rejects.toMatchObject({
+          outcome: { kind: 'content-unavailable', reason: refusal },
+        })
+        expect([...store.table('set_aside_records').entries()]).toStrictEqual([])
+      }
+      if (refusal === 'record-newer') {
+        await expect(
+          putStudiedMark(writerForMark(store), { ...studiedMark, stepId: confirmationId }),
+        ).rejects.toMatchObject({
+          outcome: { kind: 'content-unavailable', reason: 'record-newer' },
+        })
+      }
+      expect(store.table('studied_marks').get(studiedKey)).toStrictEqual(row)
+      await store.close()
+    })
+  },
+)

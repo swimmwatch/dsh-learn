@@ -9,6 +9,7 @@ import {
   type UnreadableRecord,
 } from './record-envelope.ts'
 import {
+  courseAtNativeKey,
   isNativeRowKey,
   isProfileRecordTable,
   profileKey,
@@ -40,8 +41,12 @@ const setAsideV3 = z.union([
     key: z.literal(profileKey),
   }),
 ])
+const setAsideV4 = z.strictObject({ ...setAsideV2.shape, table: z.literal('studied_marks') })
+const setAside = z.union([setAsideV3, setAsideV4])
+const PROFILE_PRESERVATION_VERSION = 3
+const MARK_PRESERVATION_VERSION = 4
 
-type Preserved = z.infer<typeof setAsideV3>
+type Preserved = z.infer<typeof setAside>
 
 /**
  * @param id The preserved record's native key.
@@ -49,18 +54,27 @@ type Preserved = z.infer<typeof setAsideV3>
  * @returns The preservation metadata and unchanged opaque original.
  */
 export function parseSetAsideRecord(id: string, data: unknown) {
-  const source = setAsideV3.safeParse(data).data
+  const source = setAside.safeParse(data).data
   if (source?.setAsideId !== id) return
   const { table, key } = source
   if (table === 'last_places' || isNativeRowKey(nativeDomain.tables, table, key)) return source
 }
 
-parseSetAsideRecord.recordSchema = setAsideV3
+parseSetAsideRecord.recordSchema = setAside
 
 function profileOwner(id: string, envelope: z.infer<typeof envelopeSchema>) {
-  if (envelope.v !== 3 || envelope.owner !== '') return
+  if (envelope.v !== PROFILE_PRESERVATION_VERSION || envelope.owner !== '') return
   const source = parseSetAsideRecord(id, envelope.data)
   if (source && isProfileRecordTable(source.table)) return envelope.owner
+}
+
+function studiedMarkOwner(id: string, envelope: z.infer<typeof envelopeSchema>) {
+  if (envelope.v !== MARK_PRESERVATION_VERSION) return
+  const source = parseSetAsideRecord(id, envelope.data)
+  if (source?.table !== 'studied_marks') return
+  // The raw original may be opaque; the exact validated source slot corroborates its owner.
+  const owner = courseAtNativeKey(source.table, source.key)
+  return owner === envelope.owner ? owner : undefined
 }
 
 const contract: RecordContract<Preserved> = {
@@ -68,6 +82,10 @@ const contract: RecordContract<Preserved> = {
   translations: new Map([
     [1, fromV1],
     [2, fromV2],
+    [
+      PROFILE_PRESERVATION_VERSION,
+      (data) => (setAsideV3.safeParse(data).success ? data : undefined),
+    ],
   ]),
   parse: parseSetAsideRecord,
   ownerOf({ key, table }) {
@@ -77,7 +95,9 @@ const contract: RecordContract<Preserved> = {
   allowsProfileOwner: 'supported-only',
   verifyOwner(id, _raw, envelope) {
     if (!envelope || envelope.v > contract.version) return true
-    if (envelope.v !== 3 && envelope.owner !== '') return true
+    if (envelope.v === MARK_PRESERVATION_VERSION)
+      return studiedMarkOwner(id, envelope) !== undefined
+    if (envelope.v !== PROFILE_PRESERVATION_VERSION && envelope.owner !== '') return true
     return profileOwner(id, envelope) !== undefined
   },
 }
@@ -121,6 +141,10 @@ export const preservation = {
     const envelope = envelopeSchema.safeParse(raw).data
     if (envelope) return profileOwner(key, envelope)
   },
+  studiedMarkOwner(key: string, raw: unknown) {
+    const envelope = envelopeSchema.safeParse(raw).data
+    if (envelope) return studiedMarkOwner(key, envelope)
+  },
   inspect: (rows: { entries(): Iterable<[string, unknown]> }, report: (metadata: object) => void) =>
     createRecordReader(
       'set_aside_records',
@@ -138,11 +162,17 @@ export const preservation = {
   ) {
     if (previous?.kind !== 'unreadable') return
     const newer = previous.problem === 'newer-version'
-    const at = table === 'last_places' && key === courseId ? replacement?.(previous) : undefined
+    const replaceable =
+      table === 'last_places'
+        ? key === courseId
+        : table === 'studied_marks' && previous.owner === courseId
+    const at = replaceable ? replacement?.(previous) : undefined
     if (newer || at === undefined) throw dependentRecordError('course', courseId, previous)
     return at
   },
   async write(rows: PreservationRows, owner: string, source: PreservationSource) {
+    if (source.table === 'studied_marks')
+      return putOriginal(rows, owner, source, MARK_PRESERVATION_VERSION)
     const v = source.table === 'last_places' ? 1 : 2
     await putOriginal(rows, owner, source, v)
   },
@@ -160,6 +190,12 @@ export const preservation = {
     source: { table: (typeof profileRecordTables)[number]; raw: unknown; at: string },
     signal: AbortSignal,
   ) {
-    await putOriginal(rows, '', { ...source, key: profileKey }, contract.version, signal)
+    await putOriginal(
+      rows,
+      '',
+      { ...source, key: profileKey },
+      PROFILE_PRESERVATION_VERSION,
+      signal,
+    )
   },
 }
