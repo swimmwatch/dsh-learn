@@ -328,3 +328,47 @@ frames cover the other reading states; the five component PNGs are retained. Thi
   `openai-codex/gpt-6.2-sol` `high` ×3; reviewers: same provider/model `xhigh` ×4, reused for finding
   rechecks; no researcher or simple-role child. Next: Dot directs the final product check after
   confirming a safe owned stand route and the remaining evidence path.
+
+### Product check — 2026-12-29 UTC, incomplete
+
+- Tested published candidate `a6234d0836ed357fe06533f82c1eaa58a1df1e55`, base
+  `42d3c50653cdda8dabb4706650019987d09f81bd`. The documented fresh detached-worktree route on the
+  exclusive `43182` reservation used the native Russian fixture with no model or key. Frozen install
+  and start exited 0, owned listener returned HTTP 401; all 18 installed files matched the archive
+  (`bce69846a34fdea10efa2e2fbbdddcba7ebf3bb5c5550396229df904e081c6d5`). The managed stop exited 1:
+  launcher stopped, listener absent, home ownership unverified. Both homes and all evidence were
+  preserved. No reset, retry, credential read or lasting-stand operation; reservation stays with DSL-82.
+- Run receipts: `.local/task-runs/dsh-learn-roadmap-82/product-a6234d08/`. The pre-existing Workspace
+  bootstrap exited 0, not counted as coverage. The first browser invocation omitted the explicit ID
+  filter and exited 0; it selected unrelated groups and emitted 17 scoped frames, four clipped. Only
+  13 complete scoped rows are retained as comparison evidence. Exact initial stdout/stderr were not
+  retained; `browser-receipts/recovered-run-receipt.txt` records the available execution summary.
+  One targeted continuation with nine explicit missing/clipped IDs exited 0 (one reading phase passed,
+  four skipped). Its command, stdout, stderr and exit are retained separately. The two runs together
+  supply 22 exact full-height Base Light pairs: 16 text/step-read states and six ready outline overlays.
+- The targeted test exercised width and ready/pending/error region geometry, native-zero outline
+  tracks, module/lesson hover, press, keyboard focus and the selected-row contrast assertions, and
+  wide local outline Retry with the same material and Next. The exact native file GET was refused
+  and retried locally in T12; this is the unknown-size case with native theory and Next, not a
+  combined source/prose case or proof of pre-load dimensions. No uncaught page errors; diagnostic
+  includes one resource `ERR_FAILED` in the run with controlled image refusal. Do not equate this
+  scoped successful test with fully checked themes, accessibility, or final design acceptance.
+- Independent raster review covered all 22 actual pairs (exact IDs and original/candidate PNGs in
+  `independent-visual-first.md`, SHA-256 `320a08257c637c104c88e92948c57431d7dc62d8140649e5d47dd9b8da8e8b26`).
+  No critical raster finding; two open major findings: (A) at 1440 with the outline hidden, the lesson
+  title/metrics sit noticeably left of the material column in ready, pending and error; (B) the
+  material-error treatment differs at all four widths (a filled card and dot instead of the open
+  error section and stronger icon; compressed message/action spacing). Retry remains visible. These
+  are presentation corrections in existing owned reading surfaces, not permission to change shared
+  routing or the 12 unverified variants. Intentional prose width and title wrapping are not findings.
+- Open before PR: correct and recheck the two findings; verify local code scroll and the full theme,
+  interaction and axe/contrast matrix on the actual changed candidate. The existing scoped batch
+  does not measure that full matrix; the broad Russian scenario changes the fixture. The safe
+  current read seam has no filled outline projection and the native image has no source or following
+  authored prose; mounted synthetic evidence does not prove painted nonzero or combined T12. Dot
+  must coordinate an approved existing-seam route for those witnesses before another product pass.
+  All [12 current narrow outline structures, original PNGs and pairs](../../dsh-learn-roadmap-82/spec.md#current-design-evidence-debt)
+  remain mandatory; no current parity claimed, laptop offline, no Penpot/auth retry. No PR, hosted
+  check or repeated full offline gate in this step. Researcher `openai-codex/gpt-6.1-terra` `medium` ×1,
+  simple executor `openai-codex/gpt-6-luna` `low` ×1 reused, independent design reviewer
+  `openai-codex/gpt-6.2-sol` `xhigh` ×1, no implementation child.

@@ -62,6 +62,12 @@ painted nonzero progress and the combined T12 source/prose case, not just anothe
 All 12 exact current structures and PNG comparisons remain mandatory. Dot directs the final product
 step only after a safe owned stand route is established; do not reset or bypass the preserved home.
 
+**Product check incomplete on `a6234d08`.** See the [outcome](../dsh-learn-roadmap/issues/82-polish-text-lesson-outline.md#product-check--2026-12-29-utc-incomplete).
+The verified no-model candidate supplied 22 full exact Base Light pairs. Two major raster findings
+remain: wide hidden-outline alignment and material-error presentation. Theme/axe, painted nonzero,
+combined image-source and prose, and the 12 current narrow outline states remain open. The new
+managed stop also exited 1 with unverified home ownership, no listener; preserve both homes. No PR.
+
 ## Boards and evidence paths
 
 In the coordinator's DSL-82 worktree, `design/` below means `.local/task-runs/dsh-learn-roadmap-82/design/`.
