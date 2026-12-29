@@ -2,7 +2,7 @@
 
 **Stage:** Milestone 3: acceptance by the owner
 
-**Blocked by:** 09, 10, 16, 17, 18, 20, 49
+**Blocked by:** 09, 10, 16, 17, 18, 20, 49, 94
 
 **Issue:** #102
 
@@ -16,7 +16,7 @@
 
 **Owns:**
 
-**Tickets:** none planned; one per confirmed correction.
+**Tickets:** none planned; confirmed corrections are later Tasks.
 
 ## Context
 
@@ -64,6 +64,8 @@ This Task owns no operation.
 
 ## Dependencies
 
+- [94: Accept milestone 3 UI across DSH themes](94-milestone-3-theme-acceptance.md) finishes the milestone's scoped theme review before owner acceptance.
+
 - Blocking: every Task of milestone 3; the stand shows them only together.
 - Consumers: the first Tasks of milestone 4 start after the owner has accepted.
 
@@ -72,7 +74,7 @@ This Task owns no operation.
 - [ ] Before the invitation a Session passed every step of the script on the acceptance stand.
 - [ ] The owner got one message in the form of the [invitation](../../../docs/agents/acceptance.md#invitation), with what works, where to go and what to check.
 - [ ] Between the invitation and his confirmed list no Task except the refactoring, no correction and no change of the plan was carried out, and the stand kept its build.
-- [ ] Every remark has a decision that he confirmed. Corrections stand in later or new Tasks, first in the next milestone; the changed plan is merged with its sources, and the roadmap test passes.
+- [ ] Every remark has a decision that he confirmed. Corrections stand in later or new Tasks, first in the next milestone; every open Task has its line in the [reconciliation](../../../.agents/skills/reconcile-tasks/SKILL.md#record); the changed plan is merged with its sources, and the roadmap test passes.
 - [ ] The owner wrote «принято» or confirmed the list of his remarks, and the entry quotes him with the time. The refactoring is merged, and the script passed again on that build.
 
 ## Testing

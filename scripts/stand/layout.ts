@@ -9,6 +9,7 @@ export const SAMPLE_RUN_FLAG = '--sample-run'
 export const SAMPLE_VARIANT_ENV = 'DSH_LEARN_SAMPLE_VARIANT'
 export const RUSSIAN_READING_SAMPLE = 'russian-reading'
 export const SOURCE_REREAD_SAMPLE = 'source-reread'
+export const DSL85_READING_SAMPLE = 'russian-reading-with-reread'
 
 interface StandInstance {
   name: 'disposable' | 'lasting'

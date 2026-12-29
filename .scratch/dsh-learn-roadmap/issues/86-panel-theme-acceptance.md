@@ -10,11 +10,11 @@
 
 **Sources:** [Task 64: owner answers](64-accept-reading.md#owner-answers), [PRD §8.1](../../dsh-learn/prd.md#81-библиотека-и-беседа), [DESIGN.md](../../../DESIGN.md#responsive-behavior), [screen map](../screens.md), [design acceptance: what has to match](../../../docs/agents/design-acceptance.md#what-has-to-match) and [transitions and response](../../../docs/agents/design-acceptance.md#transitions-and-response), [historical Claude Style licenses, assets and theme roles](../../../docs/design/penpot/research/theme-compatibility.md#L7-L21), [historical target matrix](../../../docs/design/penpot/design-decisions.md#L11)
 
-**Designs:** LIB-LIST, LIB-LOAD, LIB-ERROR, LIB-ABOUT, NAV-PROGRAM, NAV-LOAD, NAV-ERROR, NAV-RESTORE, TEXT-STEP, STUDIED, REQ-STATUS, CHOICE; related component sheets and the approved Task 83 icon examples. Compare the actual end-of-stage-2 panel, not future exercise or media screens.
+**Designs:** LIB-LIST, LIB-LOAD, LIB-ERROR, LIB-ABOUT, NAV-PROGRAM, NAV-LOAD, NAV-ERROR, NAV-RESTORE, TEXT-STEP, STUDIED, REQ-STATUS, CHOICE; affected parts of C-01–C-07, C-10–C-14 and C-16; approved Task 83 icon examples. Check only the states introduced or changed in milestone 2.
 
 **Owns:**
 
-**Shares:** PRD §8.1; screens LIB-LIST, LIB-LOAD, LIB-ERROR, LIB-ABOUT, NAV-PROGRAM, NAV-LOAD, NAV-ERROR, NAV-RESTORE, TEXT-STEP, STUDIED, REQ-STATUS, CHOICE; rules LIB, ABOUT, NAV, STEP, STUDY, POS, EX
+**Shares:** PRD §8.1; screens LIB-LIST, LIB-LOAD, LIB-ERROR, LIB-ABOUT, NAV-PROGRAM, NAV-LOAD, NAV-ERROR, NAV-RESTORE, TEXT-STEP, STUDIED, REQ-STATUS, CHOICE, C-01, C-02, C-03, C-04, C-05, C-06, C-07, C-10, C-11, C-12, C-13, C-14, C-16; rules LIB, ABOUT, NAV, STEP, STUDY, POS, EX
 
 **Tickets:** about 5.
 
@@ -24,16 +24,24 @@ At 19:46 MSK on 27 December 2026 the owner asked: «Ещё добавь отде
 
 ## Goal
 
-The learner can use every panel screen available at the end of stage 2 in base DSH, DSH Claude Style, and representative different DSH themes without losing readability, state, meaningful accent or stable layout.
+The learner can use the screens and UI states that milestone 2 added or changed in Base, Claude Style and representative approved DSH themes without losing readability, state, meaningful accent or stable layout.
 
 ## Scope
 
 - **Panel.** React components inside the DSH Learn tab of Better Sidebar `0.36.0`; [platform rules](../map.md#panel-platform).
-- **Ticket 1 — actual baselines and coverage.** With the packed Learn candidate on an isolated disposable stand, record the effective Host/SDK and Claude Style versions actually loaded. Find the latest applicable Claude Style release compatible with DSH `0.3.0-rc.4`, explain any gap against the owner's reported `0.23.6` and the old `0.19.9` research, and record versions and configuration for repeatability. Plan the full end-of-stage-2 panel screen/state matrix at 300, 480, 640 and 1440 px in both base and Claude Style, Light and Dark. Reuse Task 79's board-matching Russian fixture, extended by the finished stage-2 Tasks for their real states.
+- **Ticket 1 — actual baselines and coverage.** Follow the [milestone theme review](../../../docs/agents/design-acceptance.md#milestone-theme-review) and the scope below, as corrected by the owner on 29 December 2026 at 21:22:36 MSK. Find the latest applicable Claude Style release compatible with DSH `0.3.0-rc.4`, explain the gap to historical versions and record what actually loads. Plan the affected panel states at 300, 480, 640 and 1440 px in Base and Claude Style Light/Dark, plus the specific handoff widths below. Extend Task 79's board-matching Russian fixture only for the affected states.
 - **Ticket 2 — shared Learn theme roles.** Refactor shared `--dsw-*` colors, surfaces, accents, visible borders and radii at their smallest common Learn owner. Use one semantic role for the same meaning, not one role per screen or a fixed color/radius. Ensure selected/current lesson, marker and related navigation controls are coherent in role and legible, the outline remains a distinct surface, and typography inherits the actual DSH/theme roles without a Learn-only split. A theme may intentionally use a different family per role; do not make all text one font to conceal mismatch. Examine fixed 2/4/8/12 px radii individually; replace one with a verified native token when the native role fits. Never match against a theme identifier or add theme-specific selectors, asset copies, CSS hacks or fallbacks that override another plugin.
-- **Ticket 3 — additional theme selection and approval.** Research three distinct additional theme types: a different palette, hard angles with bold borders, and glass/translucency with wallpaper. Initial candidates `dsh-theme-gruvbox`, `dsh-theme-brutal-garden` and `dsh-skin-liquid-pistachio` are unverified, not recommendations or an install list. Verify DSH `0.3.0-rc.4` compatibility, exact version, upstream source and license (including any relevant assets), and that the release represents the intended type. Present the exact proposed list with that evidence to the owner and wait for explicit approval **before any of those installs**. If incompatible, absent, restricted or declined, record why and obtain approval of any verified replacement; do not install a substitute on assumption.
-- **Ticket 4 — theme and interaction review.** Install only approved additional themes in an isolated disposable DSH with no keys, never in the owner's DSH. Exercise the same Learn states in representative conditions for all three types, including contrast against the actual background for glass. Run full base and Claude Style design acceptance across all four widths, including start/open-tab icon, library and About/program, text lesson/outline, studied and continuation states, and single/multiple choice. Observe hover, keyboard focus, pressed/disabled, selected, loading, empty, error/retry and rapid transitions; retain the route, focus and known content rules under theme/width changes. Check the packed build running in the host, not just generated CSS or static boards.
+- **Ticket 3 — additional theme selection and approval.** Apply the shared approval and reuse rule. Initial candidates `dsh-theme-gruvbox`, `dsh-theme-brutal-garden` and `dsh-skin-liquid-pistachio` are unverified, not recommendations or an install list.
+- **Ticket 4 — theme and interaction review.** Use the exact scope below and the shared role, interaction and contrast checks. In representative conditions across the approved extra themes include contrast against the actual background for glass. Retain the route, focus and known content under theme/width changes.
 - **Ticket 5 — resolve, recheck and record.** Correct common Learn role, composition and interaction defects and repeat the affected cases. If behavior is attributable to a third-party theme, record the precise version, reproduction, observed result and effect on acceptance, and report it as a vendor defect; do not bypass it with special Learn CSS or silently pass that case. Use the existing [review and severity rules](../../../docs/agents/design-acceptance.md#steps).
+
+| Source Tasks | Affected screens and states |
+| --- | --- |
+| 79, 80 | LIB-LIST, LIB-LOAD, LIB-ERROR, LIB-ABOUT, NAV-PROGRAM, NAV-LOAD and TEXT-STEP: revised frame and loading; library search, tabs, pager, cards and their empty, failure and retry states. |
+| 81, 82 | LIB-ABOUT, NAV-PROGRAM, NAV-LOAD, NAV-ERROR, NAV-RESTORE and TEXT-STEP: changed composition, outline, Markdown, code/focus and affected recovery; slow/failed images, reserved space for known size and bounded layout for unknown size. NAV-RESTORE is recovery from a program load failure. |
+| 83–85 | The approved Better Sidebar launcher and tab glyph (no Penpot group); changed control motion and route/region transitions in the library, About, program and lesson. |
+| 11, 12 | STUDIED, REQ-STATUS and C-13: marking, request outcome, progress, and the changed progress displays; the new Continue/restored-place states on library, About, program and step surfaces, including the draft-error fragment of C-12 where used. No new board for the restored place. |
+| 21 | CHOICE and C-03/C-13: single and multiple choice, scoring and feedback, save/submit, pending, failure and recovery. C-16 is a reference for the scoring/success row only, not a new exercise in scope. |
 
 ## Business logic
 
@@ -103,12 +111,41 @@ findings from Learn-owned defects. The sanitized historical receipt is `dsl82-na
 (`sdk/upstream-syntax-contrast-draft.md` and `sdk/upstream-codeblock-accessibility-draft.md`, both
 unpublished). No SDK fix, override, pass, or permission to post upstream is implied.
 
+## Task 84 saved-source link handoff
+
+The owner chose «Да, принять и перенести» on 29 December 2026 at 22:00:37 MSK. The [tracker handoff](https://github.com/swimmwatch/dsh-learn/issues/144#issuecomment-8196627895) links the [exact Task 84 receipt](https://github.com/swimmwatch/dsh-learn/commit/4a48bcc7597461d54aace973de02be59f6bf1b8c). That run retained 22/22 reviewed captures; the separate 640 px control witness passed focus return, competing navigation and reduced motion. In Claude Style `0.24.0` Light the saved-source dialog's «Скачать» link measured **4.09:1** (`#bf6446` on white), below **4.5:1**. The ink matches the public link alias; the winning declaration and ownership are not established.
+
+**Tickets 4 and 5 — scoped check:** On the actual milestone build, start with this dialog at 640 CSS px in Claude Style Light. Record loaded versions, the winning declaration and effective foreground/background, and measure that same link against **4.5:1** without rounding. Fix a demonstrated Learn-owned cause at its semantic role and preserve focus return; if a shared role changes, recheck only its affected consumers. Record any external or unresolved failure separately, not as a pass. No vendor override or repeat of the 22 captures.
+
+## Task 85 transition acceptance handoff
+
+At **01:47:56 MSK on 30 December 2026** the owner chose **«Да, принять и перенести в DSL-86»** for
+the [verified DSL-85 transitions](../../dsh-learn-roadmap-85/map.md#remaining-step-6-witnesses) on
+[receipt `334457ce`](https://github.com/swimmwatch/dsh-learn/blob/334457ce8f980f6d745c7d791031deff186e97bf/.scratch/dsh-learn-roadmap-85/map.md#remaining-step-6-witnesses).
+The [owner's limitation](../../dsh-learn-roadmap-85/map.md#owner-acceptance-of-the-verified-transition-scope)
+does not pass the strict audit or change this Task's stage-2 screen-only scope. The
+[passed mounted stale-reply test](../../../tests/client/step-material.test.tsx#L628-L658) offered
+a late result after newer input and Back; the corresponding installed browser proved only
+cancellation. Keep this distinct from the theme findings:
+
+| State and existing evidence | Tickets 4 and 5: required diagnosis |
+| --- | --- |
+| NAV-PROGRAM, Claude Style `0.24.0` Light, **300/480/1440 CSS px**: 14 px / 400 lesson metrics `#70696b` on `#ebebeb`, **4.49156242:1** vs **4.5:1**. `browser-04` reproduced it at all three widths; `browser-05` at 300 showed the same result with `arrival:false`. The [existing metrics style](../../../packages/learn/src/client/reading/program-style.ts#L17-L20) was unchanged from the checked base. | Find the winning ink/background and state on the actual milestone build; measure without rounding. The settled observation excludes arrival paint at 300, not all other causes or Learn ownership. |
+| TEXT-STEP, Base Light **1440 CSS px**, outline beside material: `browser-03` found the [DSL-82 native syntax signature](#task-82-sdk-accessibility-handoff), **12** contrast violations and **2** `shortTextContent` incomplete results on `#f9fafb`. | Match the loaded SDK and actual code-token roles to the existing DSL-82 evidence; retain the strict outcome and resolve the two incomplete nodes separately. Do not treat the passing outline audit as a passing whole-pane audit. |
+| TEXT-STEP, material at **300/480 CSS px**, **Base Dark and Claude Light/Dark**: `browser-03` reported `scrollable-region-focusable`. Exact node, baseline and ownership are not established. | Identify the real scrollport and its keyboard path; test focus, scrolling and continuity in the actual state. Do not assume it is the previously observed Claude 300 `<pre>` or a vendor defect. |
+
+Fix only demonstrated Learn-owned causes at their shared semantic or surface owner, then
+recheck the affected consumers. Document native, vendor and unresolved outcomes separately,
+including their effect on strict acceptance; no vendor patch, theme-specific workaround, waived
+result, broader screen matrix, or replay of the retained DSL-85 pairs. The DSL-84 saved-source
+link remains a separate handoff above.
+
 ## Acceptance Criteria
 
 - [ ] Record the latest applicable compatible Claude Style version and the version that actually loads, with the exact base/Claude matrix and fixture. The historical version reports and one archived light capture are not substituted for runtime evidence.
 - [ ] Learn uses common semantic roles for colors, surfaces, accents, visible borders and radii, with deliberate decisions about fixed 2/4/8/12 px radii. Its accent/state, text and boundaries remain readable and conform to the theme without targeted selectors or workarounds.
-- [ ] The actual complete end-of-stage-2 Learn panel passes design acceptance in base and Claude Style Light/Dark at 300/480/640/1440 px, including normal, loading, empty/error/retry, focus and pressed states and rapid real transitions; the shared frame and scroll do not jump.
-- [ ] The owner approved the exact list of additional theme versions after compatibility, source and license checks and before installation on the no-keys stand. The three distinct types were exercised for readability, surfaces, accent/state and stable layout; vendor defects and any not-run cases are recorded separately and are not a pass.
+- [ ] The affected milestone 2 surfaces pass in Base and Claude Style Light/Dark at the applicable widths and handoff conditions, including the saved-source link's 4.5:1 check and the [three Task 85 findings](#task-85-transition-acceptance-handoff). Check normal, loading, empty/error/retry, focus, pressed and rapid transition states where applicable. Only prior consumers of changed shared styles get regression checks.
+- [ ] The exact approved additional versions and sources were recorded and exercised as specified by the shared theme review. Vendor defects and any not-run cases are recorded separately and are not a pass.
 
 ## Testing
 
@@ -116,4 +153,4 @@ Use the [disposable stand](../../../docs/TEST-STAND.md) and the [Task 79 fixture
 
 ## Out of Scope
 
-No Penpot edits, new themes, patches or workarounds for theme plugins, changes to the learner's profile, use of model keys, or feature expansion beyond the end of stage 2. This does not replace the owner's milestone acceptance or the separate milestone refactoring Task.
+No unchanged milestone 1 surfaces except affected shared-style consumers, later exercise/media screens, Penpot edits, new themes, vendor patches or workarounds, learner profile changes, or model keys. This does not replace the owner's milestone acceptance or the separate milestone refactoring Task.

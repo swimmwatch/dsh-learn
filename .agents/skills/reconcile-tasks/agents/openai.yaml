@@ -1,0 +1,5 @@
+interface:
+  display_name: "Reconcile Tasks"
+  short_description: "Bring the open Tasks in line with what a milestone changed"
+policy:
+  allow_implicit_invocation: false

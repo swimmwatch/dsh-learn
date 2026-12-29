@@ -122,8 +122,8 @@ async function openProgram(readProgram: ProgramRead = () => success(program)) {
       return Promise.resolve()
     })
   }
-  async function answer(reply: StepReply) {
-    const read = pending.at(-1)
+  async function answer(reply: StepReply, index = pending.length - 1) {
+    const read = pending[index]
     if (!read) throw new Error('No step read to answer')
     await act(async () => {
       read.resolve(reply)
@@ -458,6 +458,204 @@ test('material loading preserves lesson controls; retry and Back keep the progra
     { courseId: 'course-a', stepId: 'first' },
   ])
   expect(mounted.rawRequests).toEqual([{ after: null }])
+})
+
+// Failure changes panel.tsx: paint acknowledges a new destination, not a read or same-lesson Next.
+test('paints Program and lesson arrivals, retires accepted reads and paints only cross-lesson Next', async () => {
+  const read = Promise.withResolvers<ProgramReply>()
+  const third = { ...first, stepId: 'third' }
+  const nextLesson = {
+    ...lesson,
+    lessonId: 'next-lesson',
+    title: 'Advanced concurrency',
+    number: '1.2',
+    steps: [third],
+    totalSteps: 1,
+  }
+  const { panel, container, answer } = await openProgram(() => read.promise)
+  const arriving = () => container.querySelector('[data-dsh-learn-arrival]')
+  const structure = container.querySelector('.dsh-learn-program-structure')
+  expect(structure).not.toBeNull()
+  expect(arriving()).toBe(structure)
+  await act(async () => {
+    read.resolve(
+      success({
+        ...program,
+        modules: program.modules.map((module) => ({ ...module, lessons: [lesson, nextLesson] })),
+      }),
+    )
+    await read.promise
+  })
+  expect(arriving()).toBeNull()
+
+  fireEvent.click(panel.getByRole('button', { name: programLessonName }))
+  const material = container.querySelector('.dsh-learn-step-material')
+  if (!material) throw new Error('Missing material region')
+  expect(arriving()).toBe(material)
+  await answer(success(firstView))
+  expect(panel.getByText('Foundations.')).toBeDefined()
+  expect(arriving()).toBeNull()
+
+  await act(async () => {
+    fireEvent.click(panel.getByRole('button', { name: 'Next step' }))
+    await Promise.resolve()
+  })
+  expect(panel.getByRole('button', { name: /^Step 2 of 2/u, current: 'step' })).toBeDefined()
+  expect(arriving()).toBeNull()
+  await answer(
+    success({
+      ...firstView,
+      stepId: 'second',
+      position: 2,
+      next: { kind: 'step', stepId: 'third', skippedModuleTitles: [] },
+    }),
+  )
+  const pane = panel.getByRole('region', { name: 'Courses' })
+  let paneWidth = 1440
+  Object.defineProperty(pane, 'clientWidth', { get: () => paneWidth })
+  Object.defineProperty(material, 'clientWidth', { value: 760 })
+  // Deliver only the changed scrollport's notification; capped material has no width change.
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      readonly callback: () => void
+
+      constructor(callback: () => void) {
+        this.callback = callback
+      }
+      observe(target: Element) {
+        if (target === pane) pane.addEventListener('resize', this.callback)
+      }
+      disconnect() {
+        pane.removeEventListener('resize', this.callback)
+      }
+    },
+  )
+  try {
+    const next = panel.getByRole('button', { name: 'Next step' })
+    next.focus()
+    await act(async () => {
+      fireEvent.click(next, { detail: 0 })
+      await Promise.resolve()
+    })
+    const heading = panel.getByRole('heading', { name: 'Advanced concurrency' })
+    expect(document.activeElement).toBe(heading)
+    expect(arriving()).toBe(material)
+    expect(panel.queryByText('Foundations.')).toBeNull()
+
+    pane.scrollTop = 137
+    fireEvent(pane, new Event('resize'))
+    expect(arriving()).toBe(material)
+    paneWidth = 1280
+    fireEvent(pane, new Event('resize'))
+    expect(arriving()).toBeNull()
+    expect(document.activeElement).toBe(heading)
+    expect(pane.scrollTop).toBe(137)
+    await answer(
+      success({
+        ...firstView,
+        stepId: 'third',
+        lesson: { ...nextLesson, moduleId: 'module' },
+        blocks: [
+          {
+            kind: 'text',
+            blockId: 'intro',
+            markdown: 'Concurrent queues.',
+            modelSupplement: false,
+            sources: [],
+          },
+        ],
+        next: { kind: 'program' },
+      }),
+    )
+    expect(panel.getByText('Concurrent queues.')).toBeDefined()
+    expect(container.querySelector('.dsh-learn-step-material')).toBe(material)
+    expect(arriving()).toBeNull()
+    expect(document.activeElement).toBe(heading)
+    expect(pane.scrollTop).toBe(137)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+// Failure changes panel.tsx: only the current addressed material can settle with paint.
+test('paints the current material after a held read and keeps Next immediate when replies compete', async () => {
+  const { mounted, panel, container, notify, answer } = await openProgram()
+  const click = (button: HTMLElement) =>
+    act(async () => {
+      fireEvent.click(button, { detail: 0 })
+      await Promise.resolve()
+    })
+  const painting = () => [...container.querySelectorAll('[data-dsh-learn-arrival]')]
+  const skeleton = '[data-dsh-learn-skeleton="material"]'
+  const secondReply = success<StepView>({
+    ...firstView,
+    stepId: 'second',
+    position: 2,
+    blocks: [
+      {
+        kind: 'text',
+        blockId: 'second',
+        markdown: 'Second step material.',
+        modelSupplement: false,
+        sources: [],
+      },
+    ],
+    next: { kind: 'program' },
+  })
+  const lessonOpener = await panel.findByRole('button', { name: programLessonName })
+  vi.useFakeTimers()
+  await click(lessonOpener)
+  const material = container.querySelector('.dsh-learn-step-material')
+  if (!material) throw new Error('Missing material region')
+  expect(material.querySelector(skeleton)).toBeNull()
+  await act(() => vi.advanceTimersByTimeAsync(180))
+  expect(material.querySelectorAll(skeleton)).toHaveLength(1)
+  expect(painting()).toEqual([])
+  await answer(success(firstView))
+  expect(material.querySelector(skeleton)).toBeNull()
+  expect(painting()).toEqual([material])
+  await notify('preparation', 1)
+  expect(mounted.programRequests).toEqual([{ courseId: 'course-a' }, { courseId: 'course-a' }])
+  expect(painting()).toEqual([material])
+
+  await click(panel.getByRole('button', { name: 'Next step' }))
+  expect(panel.queryByText('Foundations.')).toBeNull()
+  expect(panel.queryByRole('button', { name: 'Next step' })).toBeNull()
+  await act(() => vi.advanceTimersByTimeAsync(180))
+  expect(material.querySelectorAll(skeleton)).toHaveLength(1)
+
+  const firstMarker = panel.getByRole('button', { name: /^Step 1 of 2/u })
+  firstMarker.focus()
+  await click(firstMarker)
+  expect(material.querySelector(skeleton)).toBeNull()
+  expect(painting()).toEqual([])
+  await answer(success(firstView))
+  expect(panel.getByText('Foundations.')).toBeDefined()
+  expect(painting()).toEqual([material])
+  await answer(secondReply, 1)
+  expect(panel.getByText('Foundations.')).toBeDefined()
+  expect(panel.queryByText('Second step material.')).toBeNull()
+  expect(painting()).toEqual([material])
+  expect(document.activeElement).toBe(firstMarker)
+
+  await click(panel.getByRole('button', { name: 'Next step' }))
+  expect(mounted.stepRequests.map(({ stepId }) => stepId)).toEqual([
+    'first',
+    'second',
+    'first',
+    'second',
+  ])
+  expect(painting()).toEqual([])
+  const back = panel.getByRole('button', { name: 'My Learning' })
+  back.focus()
+  fireEvent.click(back, { detail: 0 })
+  const afterBack = painting()
+  expect(afterBack).not.toContain(material)
+  await answer(secondReply)
+  expect(painting()).toEqual(afterBack)
+  expect(panel.queryByText('Foundations.')).toBeNull()
+  expect(panel.queryByText('Second step material.')).toBeNull()
 })
 
 // Failure changes the step area's action and description, or the mounted panel's forwarded intent.
