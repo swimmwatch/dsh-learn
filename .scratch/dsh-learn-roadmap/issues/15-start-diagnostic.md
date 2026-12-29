@@ -471,3 +471,28 @@ The summary, its confirmation and the support for unverified prerequisites in th
   DSL-15 implementation finding to correct. Next: Dot routes the reproducible stop/ownership
   refusal to the stand lifecycle owner; resume only with supported verified stop/restart and
   cleanup. No PR or merge started.
+- 2026-12-30 01:47:40 MSK (2026-12-29 22:47:40 UTC) — Owner: «Да, исправь скрипт и заверши тест».
+  The read-only stop diagnosis found two live matching-UID candidates whose environment open was
+  denied (`EACCES`), outside the recorded process group and session. Their home use was not proved.
+  Correct only the shared lifecycle for new disposable runs, preserve the unverified homes, and
+  finish the one previously unrun live diagnostic after focused checks, independent review and the
+  locked group check. Do not copy a model key before the new ownership mechanism is verified.
+- 2026-12-30 MSK — Lifecycle safety review closed on `2b5589cce715f8a7a78c52f74ce421cbe613832c`.
+  New Linux disposable runs use unprivileged Bubblewrap PID isolation: the proved launcher is
+  namespace PID 1; a private child-close reply, init retirement and free reserved port are needed
+  before clearing the run. The same boundary covers stand-home DSH setup. Kernel subtree retirement
+  replaces the global same-UID environment scan as proof only for these new runs. Failure before
+  model setup, unknown launch, old homes, and missing ownership records remain fenced. The retiring
+  record retains the exact port, which reset rechecks. Lasting and working DSH are unchanged.
+  Focused receipts: 123 initial and 98 corrected stand tests passed, with separate expected reds and
+  one trusted-child primitive showing that an inherited-pipe `setsid` descendant retires. One
+  `openai-codex/gpt-6.1-terra` (`medium`) researcher, two `gpt-6.2-sol` (`high`) implementers (lifecycle
+  and private scenario preparation), and one `gpt-6.2-sol` (`xhigh`) safety reviewer, reused for the
+  targeted recheck. The locked candidate receipt is `.local/task-runs/dsh-learn-roadmap-15/lifecycle-check.*`.
+- **Compatibility for Dot.** Existing active runs stay on their own script and ownership rules;
+  do not apply the new script to a live or retained older home. New Linux slots require system
+  `setpriv`/`bwrap` without elevation. Fetched `origin/main` `a0bac0add708ed3106aa4cafbf004b387be5bb4b`
+  overlapped with the already-merged DSL-85 disposable sample in `scripts/stand.ts` and
+  `tests/stand/operator-diagnostics.test.ts`. Read-only merge preview conflicts at those two paths;
+  preserve both DSL-85 fresh-profile restrictions and scoped ownership before any PR or merge.
+  This product run stays on the exact DSL-15 candidate; no foreign branch or stand was changed.
