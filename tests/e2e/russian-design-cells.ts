@@ -562,7 +562,7 @@ export const russianDesignCells = [
   ],
 ] as const
 
-/** Earlier addressed captures whose product viewport clipped the full panel. */
+/** Additional addressed boards selectable only by explicit ID for full-height captures. */
 export const russianDesignSupplementCells = [
   [
     'cce83b1c-a731-8066-8008-f1042ed81b2c',
@@ -723,5 +723,37 @@ export const russianDesignSupplementCells = [
     1969,
     '01 Normal / S3 — Текстовый шаг / Full content',
     'cf2c86127847a26289b9a294cc89e598bf7093e3522d73dff4db4a558d27ba38',
+  ],
+  [
+    'cce83b1c-a731-8066-8008-f1042ed63d5e',
+    'NAV-ERROR',
+    300,
+    900,
+    '02 Errors / Error / syllabus / load / 300 / Full content',
+    '6e879692e4cddc29234bf386d2b7c661d26a6e70e2baf3599ba55860ebd0c75c',
+  ],
+  [
+    '6355b972-e08b-8059-8008-f104ef87969f',
+    'NAV-ERROR',
+    480,
+    900,
+    '02 Errors / Error / syllabus / load / 480 / Full content',
+    '5f63c6033d583388486d6601b2435b183ca5098f5ee431115b29a009642de939',
+  ],
+  [
+    '6355b972-e08b-8059-8008-f1051e895cde',
+    'NAV-ERROR',
+    640,
+    900,
+    '02 Errors / Error / syllabus / load / 640 / Full content',
+    'b1030a9f3167fd67e49fc5c7a538c953dd281e5bd4035600c77f573e618cff37',
+  ],
+  [
+    '56dfeee2-bda7-806c-8008-f105dc775049',
+    'NAV-ERROR',
+    1440,
+    900,
+    '02 Errors / Error / syllabus / load / 1440 / Full content',
+    'ae70035854831b395c83afe83736948a4475fc4b28cd1cbd4cb38b6d452d2025',
   ],
 ] as const

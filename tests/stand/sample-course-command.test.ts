@@ -123,6 +123,57 @@ test('ownership requires the recorded run and the exact disposable runner argume
   expect(owns()).toBe(false)
 })
 
+// Failure changes sample ownership, not filesystem or process behavior.
+test.skipIf(process.platform !== 'linux')(
+  'a port-bound sample requires the recorded port',
+  async () => {
+    const directory = await mkdtemp(join(tmpdir(), 's-'))
+    const statePath = join(directory, 'state.json')
+    try {
+      await writeFile(statePath, JSON.stringify({ ...target, port: 43180 }), { mode: 0o600 })
+      assert.deepEqual(readSampleState(directory, statePath, 43180), target)
+      assert.throws(() => readSampleState(directory, statePath, 43182), {
+        message: 'The disposable sample state is not on the selected port.',
+      })
+    } finally {
+      await rm(directory, { recursive: true, force: true })
+    }
+  },
+)
+
+test('port-bound sample ownership refuses a different profile or trailing arguments', () => {
+  const webArguments = ['--profile', 'web', '--no-open', '--host', '127.0.0.1', '--port', '43180']
+  const command = [
+    'node',
+    '/checkout/scripts/stand/serve.ts',
+    '/disposable',
+    '--sample-run',
+    run,
+    '--',
+    'dsh',
+  ]
+  const ownership = {
+    pid: 123,
+    runner: '/checkout/scripts/stand/serve.ts',
+    root: '/disposable',
+    sampleRun: run,
+    webArguments,
+  }
+  assert.equal(
+    ownsSampleProcess(ownership, () => [...command, ...webArguments, ''].join('\0')),
+    true,
+  )
+  for (const args of [
+    ['--profile', 'other', '--no-open', '--host', '127.0.0.1', '--port', '43180'],
+    [...webArguments, '--port', '43182'],
+  ]) {
+    assert.equal(
+      ownsSampleProcess(ownership, () => [...command, ...args, ''].join('\0')),
+      false,
+    )
+  }
+})
+
 test('change-sample refuses lasting and alternate targets before looking for a fixture', async () => {
   const stand = substituteStand()
   await expectSampleRefusal(

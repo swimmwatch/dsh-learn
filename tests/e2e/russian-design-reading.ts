@@ -103,7 +103,7 @@ async function openPythonProgram(panel: Locator) {
     .click()
   return panel
     .locator('.dsh-learn-program-lessons')
-    .getByRole('button', { name: firstLesson, exact: true })
+    .getByRole('button', { name: /^2\.1 Введение в асинхронность(?: |$)/u })
 }
 
 /**
