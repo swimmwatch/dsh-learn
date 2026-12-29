@@ -15,7 +15,6 @@ export const listStateStyles = {
     fontWeight: 600,
     color: 'var(--dsw-alias-label-primary)',
   },
-  paragraph: { margin: 0 },
   detail: { margin: 0, color: 'var(--dsw-alias-label-secondary)' },
   query: { margin: 0, color: 'var(--dsw-alias-label-secondary)', overflowWrap: 'anywhere' },
 } as const

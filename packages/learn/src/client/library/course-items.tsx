@@ -1,5 +1,6 @@
 import { Button, Tag } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { CourseListPage } from 'dsh-learn/types'
+import type { ReactElement } from 'react'
 
 import type { Translate } from '../host-types.ts'
 import { courseDiagnosticInstruction } from './course-items-copy.ts'
@@ -12,6 +13,7 @@ interface CourseItemsProps {
   unreadable: readonly CourseListPage['unreadable'][number][]
   /** Omit outside My Learning; otherwise pass its up to two canonical recent items. */
   recentItems?: readonly Item[]
+  beforeRows?: ReactElement | null
   t: Translate
   onOpenAbout: (item: Item, source: HTMLButtonElement, rowId: string) => void
 }
@@ -47,9 +49,18 @@ export function CourseIcon({ icon }: { icon: Item['icon'] }) {
  * @param props - Facts and translations supplied by the library surface.
  * @param props.item - Course metrics and diagnostic status from the same projection.
  * @param props.t - Course status labels in the current locale.
+ * @param props.showSection - Show the supplied section on list rows, not recent cards.
  * @returns Textual facts shared by list and recent-course presentations.
  */
-function CourseFacts({ item, t }: { item: Item; t: Translate }) {
+function CourseFacts({
+  item,
+  t,
+  showSection = false,
+}: {
+  item: Item
+  t: Translate
+  showSection?: boolean
+}) {
   const { progressPercent, score, maxScore, passed, passThreshold } = item.metrics
   const belowThreshold = () => (
     <>
@@ -63,12 +74,23 @@ function CourseFacts({ item, t }: { item: Item; t: Translate }) {
   return (
     <>
       <div className="dsh-learn-course-facts">
-        <span>{t('libraryCourseMaterials').replace('{progress}', String(progressPercent))}</span>
+        <span className={showSection ? 'dsh-learn-course-materials' : undefined}>
+          {t('libraryCourseMaterials').replace('{progress}', String(progressPercent))}
+        </span>
         <span>
           {t('libraryCoursePoints')
             .replace('{score}', String(score))
             .replace('{maximum}', String(maxScore))}
         </span>
+        {showSection && (
+          <span>
+            {t(
+              item.section === 'completed'
+                ? 'libraryCourseSectionCompleted'
+                : 'libraryCourseSectionInProgress',
+            )}
+          </span>
+        )}
         {passed ? (
           <Tag tone="success" className="dsh-learn-course-passed">
             {t('libraryCoursePassed')}
@@ -103,11 +125,12 @@ function AboutButton({
   recent = false,
 }: EntryProps & { title?: boolean; recent?: boolean }) {
   const rowId = JSON.stringify([item.courseId, recent, title])
+  const isRowAboutAction = !title && !recent
   return (
     <Button
       type="button"
-      variant="ghost"
-      size="sm"
+      variant={isRowAboutAction ? 'outline' : 'ghost'}
+      size={isRowAboutAction ? 'md' : 'sm'}
       className={title ? 'dsh-learn-course-title-action' : 'dsh-learn-course-about-action'}
       aria-label={title ? undefined : t('libraryAboutNamed').replace('{title}', () => item.title)}
       data-dsh-learn-return-row={rowId}
@@ -120,27 +143,22 @@ function AboutButton({
   )
 }
 
-// eslint-disable-next-line jsdoc-length/require-jsdoc -- Only the layout, heading and decoration vary; the supplied About action is unchanged.
 function CourseRow({ item, compact, t, onOpenAbout }: EntryProps & { compact: boolean }) {
   const Title = compact ? 'h4' : 'h3'
   return (
-    <li
-      className={
-        compact ? 'dsh-learn-course-row dsh-learn-course-row--compact' : 'dsh-learn-course-row'
-      }
-    >
-      <div className="dsh-learn-course-item-heading">
-        <CourseIcon icon={item.icon} />
-        <Title className="dsh-learn-course-title">
-          <AboutButton item={item} t={t} onOpenAbout={onOpenAbout} title />
-        </Title>
+    <li className={`dsh-learn-course-row dsh-learn-course-row--${compact ? 'compact' : 'full'}`}>
+      <CourseIcon icon={item.icon} />
+      <Title className="dsh-learn-course-title">
+        <AboutButton item={item} t={t} onOpenAbout={onOpenAbout} title />
+      </Title>
+      <div className="dsh-learn-course-row-details">
+        <CourseFacts item={item} t={t} showSection />
+        {!compact && (
+          <div className="dsh-learn-course-progress" aria-hidden="true">
+            <span style={{ inlineSize: `${String(item.metrics.progressPercent)}%` }} />
+          </div>
+        )}
       </div>
-      <CourseFacts item={item} t={t} />
-      {!compact && (
-        <div className="dsh-learn-course-progress" aria-hidden="true">
-          <span style={{ inlineSize: `${String(item.metrics.progressPercent)}%` }} />
-        </div>
-      )}
       <AboutButton item={item} t={t} onOpenAbout={onOpenAbout} />
     </li>
   )
@@ -185,38 +203,55 @@ function RecentCard({ item, t, onOpenAbout }: EntryProps) {
  * @param props.items - Healthy items from the current successful page, in order.
  * @param props.unreadable - Unreadable course summaries, separate from the page items.
  * @param props.recentItems - My Learning cards, up to two, omitted for other views.
+ * @param props.beforeRows - Page controls after the heading and before the entries.
  * @param props.t - Translator bound to the shared Client locale namespace.
  * @param props.onOpenAbout - Open the selected item from this copy's control.
  * @returns The read-only course entries.
  */
-export function CourseItems({ items, unreadable, recentItems, t, onOpenAbout }: CourseItemsProps) {
+export function CourseItems({
+  items,
+  unreadable,
+  recentItems,
+  beforeRows = null,
+  t,
+  onOpenAbout,
+}: CourseItemsProps) {
   const learning = recentItems !== undefined
+  const hasRows = items.length > 0
+  const showHeading = learning && (hasRows || beforeRows !== null)
   const rowsLabel = t(learning ? 'libraryCourseLearningNow' : 'libraryCourseRows')
   return (
     <>
       <style>{courseItemStyles}</style>
-      {recentItems && recentItems.length > 0 && (
-        <ul className="dsh-learn-course-cards" role="list" aria-label={t('libraryCourseRecent')}>
-          {recentItems.map((item) => (
-            <RecentCard key={item.courseId} item={item} t={t} onOpenAbout={onOpenAbout} />
+      {recentItems && (
+        <div className="dsh-learn-recent-area">
+          {recentItems.length > 0 && (
+            <ul
+              className="dsh-learn-course-cards"
+              role="list"
+              aria-label={t('libraryCourseRecent')}
+            >
+              {recentItems.map((item) => (
+                <RecentCard key={item.courseId} item={item} t={t} onOpenAbout={onOpenAbout} />
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+      {showHeading && <h3 className="dsh-learn-course-list-heading">{rowsLabel}</h3>}
+      {beforeRows}
+      {hasRows && (
+        <ul className="dsh-learn-course-rows" role="list" aria-label={rowsLabel}>
+          {items.map((item) => (
+            <CourseRow
+              key={item.courseId}
+              item={item}
+              compact={learning}
+              t={t}
+              onOpenAbout={onOpenAbout}
+            />
           ))}
         </ul>
-      )}
-      {items.length > 0 && (
-        <>
-          {learning && <h3 className="dsh-learn-course-list-heading">{rowsLabel}</h3>}
-          <ul className="dsh-learn-course-rows" role="list" aria-label={rowsLabel}>
-            {items.map((item) => (
-              <CourseRow
-                key={item.courseId}
-                item={item}
-                compact={learning}
-                t={t}
-                onOpenAbout={onOpenAbout}
-              />
-            ))}
-          </ul>
-        </>
       )}
       {unreadable.length > 0 && (
         <ul

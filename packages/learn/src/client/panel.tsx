@@ -1,9 +1,11 @@
+import type { CourseListPage } from 'dsh-learn/types'
 import { useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 
 import { courseSearch } from '../shared/course-search.ts'
 import type { LocaleService, SourceRemote, Translate } from './host-types.ts'
 import { AboutPage } from './library/about-page.tsx'
 import { CourseItems, LibraryBookIcon } from './library/course-items.tsx'
+import { coursePaging } from './library/course-paging.ts'
 import { LibraryListState, listWaitMessage } from './library/list-state.tsx'
 import { LibraryPager } from './library/pager.tsx'
 import { ReadSkeleton, ReadStatus } from './library/read-skeleton.tsx'
@@ -208,6 +210,19 @@ export function createPanel(
 ) {
   const subscribe = (listener: () => void): (() => void) => locale.subscribe(listener)
   const snapshot = (): unknown => locale.getSnapshot()
+  function pagerFor(page: CourseListPage, hasRows: boolean) {
+    // With no rows, the slot alone determines whether to keep the My Learning heading.
+    if (!hasRows && !coursePaging(page)) return null
+    return (
+      <LibraryPager
+        t={t}
+        page={page}
+        onPage={(offset) => {
+          library.setOffset(offset)
+        }}
+      />
+    )
+  }
   return function Panel({ visible }: { visible: boolean }) {
     // Re-render when the active language changes.
     useSyncExternalStore(subscribe, snapshot)
@@ -235,7 +250,7 @@ export function createPanel(
       stepAnnouncement,
       setMaterialVisible,
     } = panel
-    const { view, search, about } = selection
+    const { view, search, searchDraft, about } = selection
     const aboutRow = about?.row
     const { route, programKey, surface, libraryKey } = panelLocation(panel)
     const { pane, rememberScroll } = usePanelScroll(route, surface, libraryKey, programKey)
@@ -502,7 +517,10 @@ export function createPanel(
                 t={t}
                 view={view}
                 total={listPage?.total}
-                search={search}
+                search={searchDraft ?? search}
+                onSearchChange={(query) => {
+                  library.queueSearch(query)
+                }}
                 onSearch={(query) => {
                   library.setSearch(query)
                 }}
@@ -528,31 +546,23 @@ export function createPanel(
                   }}
                 >
                   {listPage && (
-                    <>
-                      <CourseItems
-                        t={t}
-                        items={rowItems}
-                        unreadable={listPage.unreadable}
-                        onOpenAbout={(item, button, rowId) => {
-                          const element = pane.current
-                          rememberScroll(element)
-                          const entry = element && {
-                            row: { id: rowId, offset: rowOffset(element, button) },
-                            about: item,
-                            focusOnOpen: true,
-                          }
-                          if (entry && library.openAbout(item)) source.current = entry
-                        }}
-                        {...(view === learningView ? { recentItems: recentItems ?? [] } : {})}
-                      />
-                      <LibraryPager
-                        t={t}
-                        page={listPage}
-                        onPage={(offset) => {
-                          library.setOffset(offset)
-                        }}
-                      />
-                    </>
+                    <CourseItems
+                      t={t}
+                      items={rowItems}
+                      unreadable={listPage.unreadable}
+                      onOpenAbout={(item, button, rowId) => {
+                        const element = pane.current
+                        rememberScroll(element)
+                        const entry = element && {
+                          row: { id: rowId, offset: rowOffset(element, button) },
+                          about: item,
+                          focusOnOpen: true,
+                        }
+                        if (entry && library.openAbout(item)) source.current = entry
+                      }}
+                      {...(view === learningView ? { recentItems: recentItems ?? [] } : {})}
+                      beforeRows={pagerFor(listPage, rowItems.length > 0)}
+                    />
                   )}
                 </LibraryListState>
               </div>

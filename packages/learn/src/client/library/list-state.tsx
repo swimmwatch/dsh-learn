@@ -1,4 +1,8 @@
-import { Button, StateDot } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import {
+  Button,
+  IconWarningOutlineMedium,
+  StateDot,
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ReactNode } from 'react'
 
 import type { Translate } from '../host-types.ts'
@@ -100,12 +104,12 @@ function UnavailableListState({ t, result, readIntent, onRetry }: ListStateProps
     </p>
   )
   return (
-    <div style={styles.stack}>
-      <div role="alert" style={styles.stack}>
-        <h3 style={styles.heading}>
-          <StateDot state="error" /> {t('libraryUnavailable')}
+    <div className="dsh-learn-list-failure">
+      <div role="alert">
+        <h3>
+          <IconWarningOutlineMedium size={20} aria-hidden="true" /> {t('libraryUnavailable')}
         </h3>
-        <p style={styles.paragraph}>{t('libraryUnavailableHint')}</p>
+        <p>{t('libraryUnavailableHint')}</p>
         {canRetry && readIntent.kind === 'page' && requestedPageDetail(readIntent)}
       </div>
       {canRetry && (

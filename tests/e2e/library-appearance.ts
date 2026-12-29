@@ -257,7 +257,7 @@ export async function checkContrast(
       const placeholder = getComputedStyle(input, '::placeholder')
       if (placeholder.opacity !== '1') throw new Error('Expected an opaque search placeholder')
       const inputInside = backgrounds(input)
-      const selected = sample('.dsh-learn-view-nav [aria-current="page"]')
+      const selected = sample('.dsh-learn-view-nav [aria-current="page"] .dsh-learn-nav-label')
       const selectedInside = backgrounds(selected)
       const selectedCss = getComputedStyle(selected)
       if (!selectedCss.textDecorationLine.split(' ').includes('underline'))

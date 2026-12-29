@@ -29,6 +29,7 @@ import { learningView, type LibraryView, viewDefinitions } from './view-definiti
 
 export type { AboutError } from './api.ts'
 
+const TITLE_SEARCH_PAUSE_MS = 250
 const RECENT_REQUEST = {
   section: viewDefinitions[learningView].section,
   hasActivity: true,
@@ -46,6 +47,7 @@ interface AboutEntry {
 interface Selection {
   readonly view: LibraryView
   readonly search: string
+  readonly searchDraft: string | null
   readonly offset: number
   readonly about: AboutEntry | null
   readonly courseId: string | null
@@ -124,6 +126,14 @@ function equalRequests(left: ListCoursesRequest, right: ListCoursesRequest): boo
     !exceedsRequestByteLimit(left) &&
     !exceedsRequestByteLimit(right)
   )
+}
+
+function hasDifferentSearchDraft(selection: Selection): boolean {
+  const { searchDraft } = selection
+  if (searchDraft === null) return false
+  const submitted = listRequest(selection)
+  const draft = listRequest({ ...selection, search: searchDraft })
+  return !equalRequests(submitted, draft)
 }
 
 interface CarrierRead {
@@ -208,7 +218,14 @@ export class LibraryWindow {
   readonly #programDelay = new ReadDelay()
   readonly #stepDelay = new ReadDelay()
   #snapshot: Snapshot = {
-    selection: { view: learningView, search: '', offset: 0, about: null, courseId: null },
+    selection: {
+      view: learningView,
+      search: '',
+      searchDraft: null,
+      offset: 0,
+      about: null,
+      courseId: null,
+    },
     program: null,
     step: null,
     programAnnouncement: undefined,
@@ -238,6 +255,7 @@ export class LibraryWindow {
   #contentsDirty = false
   #revision = 0
   #pending: PendingRead | undefined
+  #searchTimer: ReturnType<typeof setTimeout> | undefined
   #possibleCarrierFailure = false
   #recentDirty = true
   #recentRead: AbortController | undefined
@@ -314,17 +332,59 @@ export class LibraryWindow {
 
   /** @param view - Library view intent. */
   setView(view: LibraryView): void {
-    if (view !== this.#snapshot.selection.view) this.#select({ view, offset: 0 }, 'view')
+    if (view === this.#snapshot.selection.view) return
+    this.#cancelQueuedSearch()
+    this.#select({ view, offset: 0, searchDraft: null }, 'view')
+  }
+
+  /**
+   * Fence a superseded read now, but wait to submit the new query.
+   * @param search - Literal title text being edited.
+   */
+  queueSearch(search: string): void {
+    const selection = { ...this.#snapshot.selection, searchDraft: search }
+    const differentQuery = hasDifferentSearchDraft(selection)
+    if (differentQuery && this.#pending) {
+      this.#cancelRead()
+      // Reverting the draft still needs the submitted read if it had not settled.
+      this.#dirty = true
+    }
+    this.#cancelQueuedSearch()
+    this.#searchTimer = setTimeout(() => {
+      this.setSearch(search)
+    }, TITLE_SEARCH_PAUSE_MS)
+    this.#publish({ selection })
+    if (!differentQuery) this.#readIfVisible()
   }
 
   /** @param search - Submitted title query. */
   setSearch(search: string): void {
-    if (search !== this.#snapshot.selection.search) this.#select({ search }, 'search')
+    this.#cancelQueuedSearch()
+    const { selection } = this.#snapshot
+    if (search !== selection.search) this.#select({ search, searchDraft: null }, 'search')
+    else if (selection.searchDraft !== null) {
+      this.#publish({ selection: { ...selection, searchDraft: null } })
+      this.#readIfVisible()
+    }
   }
 
-  /** @param offset - Requested page offset. */
+  #cancelQueuedSearch(): void {
+    clearTimeout(this.#searchTimer)
+    this.#searchTimer = undefined
+  }
+
+  /**
+   * The visible pager belongs to the confirmed list, not to an edit or an unsettled search.
+   * @param offset - Requested page offset.
+   */
   setOffset(offset: number): void {
-    this.#select({ offset }, 'page')
+    const confirmed = confirmedList(this.#snapshot)
+    if (!confirmed) {
+      this.#select({ offset }, 'page')
+      return
+    }
+    this.#cancelQueuedSearch()
+    this.#select({ offset, search: confirmed.search, searchDraft: null }, 'page')
   }
 
   /**
@@ -354,12 +414,13 @@ export class LibraryWindow {
       this.#publish({ selection: { ...selection, about }, returnedAbout: null })
       return
     }
+    this.#cancelQueuedSearch()
     this.#cancelAbout()
     this.#cancelProgramRead()
     const origin = about.row === null ? undefined : this.#restoreRetainedList()
     this.#publish({
       ...origin,
-      selection: { ...(origin?.selection ?? selection), about, courseId: null },
+      selection: { ...(origin?.selection ?? selection), searchDraft: null, about, courseId: null },
       program: null,
       step: null,
       programNotice: undefined,
@@ -371,7 +432,7 @@ export class LibraryWindow {
       goneNotice: null,
     })
     this.#invalidateAbout()
-    if (origin && this.#dirty) this.#readIfVisible()
+    if (this.#dirty && (origin || hasDifferentSearchDraft(selection))) this.#readIfVisible()
   }
 
   #restoreRetainedList():
@@ -804,7 +865,14 @@ export class LibraryWindow {
   }
 
   retry(): void {
-    if (this.#snapshot.result.kind === 'failed') this.#invalidate()
+    const { result, selection } = this.#snapshot
+    if (result.kind !== 'failed') return
+    if (selection.searchDraft !== null) {
+      // Explicit Retry keeps the failed request, not the unsubmitted edit.
+      this.#cancelQueuedSearch()
+      this.#publish({ selection: { ...selection, searchDraft: null } })
+    }
+    this.#invalidate()
   }
 
   #refreshSelectedCourse(courseId: string): void {
@@ -869,6 +937,7 @@ export class LibraryWindow {
 
   dispose(): void {
     this.#watchState = 'closed'
+    this.#cancelQueuedSearch()
     this.#cancelRead()
     this.#cancelRecent()
     this.#cancelAbout()
@@ -1201,6 +1270,7 @@ export class LibraryWindow {
   /**
    * Resume an empty section's unfinished classification before starting another list read.
    * Its unfiltered probe belongs to the original attempt and is discarded on revision change.
+   * During a different draft, keep invalidations queued for the selection that survives the edit.
    */
   #readIfVisible(): void {
     this.#readAboutIfVisible()
@@ -1208,7 +1278,8 @@ export class LibraryWindow {
     if (
       this.#watchState !== 'opened' ||
       this.#snapshot.loadingCopy === undefined ||
-      this.#snapshot.result.kind === 'fatal'
+      this.#snapshot.result.kind === 'fatal' ||
+      hasDifferentSearchDraft(this.#snapshot.selection)
     )
       return
     const pending = this.#pending
