@@ -142,3 +142,25 @@ Receipts: ignored `.local/task-runs/dsh-learn-roadmap-82/g1-correction/` in
 Context7 returned a quota error; new assertions use existing APIs and the pinned local Playwright
 1.66.1 declarations. Coordinator: recheck the finding, then execute the existing product capture for
 all selected widths and themes. No product or aggregate result is claimed, and the 12-board debt remains.
+
+### Integrated review and installed strip witness
+
+- 2026-12-29 — Two independent axes reviewed `96432bb...6721fe8` and the same reviewers rechecked
+  `01d61dc`. Spec: major English literal regression closed by restoring the original English copy;
+  Russian compact labels stay. The narrow six-marker geometry checks were added and run below.
+  Standards: missing peer ring paint witness corrected. Kept the exact return SVG as a documented
+  minor tradeoff, not a blocking finding, rather than edit the standalone DSL-81 page. No open
+  critical/major. Fresh `main` `42d3c50653cdda8dabb4706650019987d09f81bd` did not alter reviewed product.
+- Installed source `d7777fcd3d066303a6908a651f1925ec1e800ff0`: exact Russian reading batch on owned
+  `43182`, Base Light only, passed (one scoped phase, four skipped, exit 0). All 16 `TEXT-STEP`
+  cells captured at exact widths with no panel overflow. Six-marker row and title/metric bounds
+  passed at 300/480/640 in ready, held and refused cells. Separate peer keyboard focus PNGs and
+  current hover at 640 are retained. The candidate uses native tones, six native fixture text-step
+  markers and a triangle inside the lower marker edge; original sample marker kinds and progress
+  are not copied as data. Reading hierarchy and ready-outline composition still belong to 03/04.
+- Receipts: `.local/task-runs/dsh-learn-roadmap-82/g1-stand-43182/` holds `browser-first` (exit 1,
+  unindexed selection), `browser-comma-rerun` (exit 1, fresh Workspace not registered),
+  `browser-workspace-setup` (exit 0; prerequisite only), and `browser-after-workspace` (exit 0).
+  Exact command and selection are in `browser-after-workspace/receipt.txt`; PNG/JSON pairs are
+  under `.local/stand/evidence/playwright-DfGi0h/`. Full theme/press/contrast and final design
+  acceptance are not implied by Base Light captures. The 12-board debt remains unchanged.

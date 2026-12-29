@@ -137,3 +137,24 @@ Context7 returned a quota error; checked the pinned Playwright 1.66.1 local decl
 recheck the correction and run the existing Russian phase on the exact 640 ready cell to collect
 native T12 geometry. Record the missing combined live source/prose, known-size and omission witnesses
 as gaps, not passes. No stand, browser or aggregate check was executed in this correction.
+
+### Integrated review and installed image witness
+
+- 2026-12-29 — Standards major for the duplicate unary interceptor closed on the same reviewer's
+  recheck of `01d61dc`: exact authorized image GET only, in-flight handlers drained before removal,
+  fixed diagnostics. Spec recheck confirms the scope and native/controlled distinction. No open
+  critical/major. The approved mounted source/prose witness passed on corrected code.
+- Installed source `d7777fcd3d066303a6908a651f1925ec1e800ff0`, base `42d3c50653cdda8dabb4706650019987d09f81bd`:
+  existing Playwright reading batch passed on the owned Russian fixture (exit 0), including the exact
+  ready 640 cell `6355b972-e08b-8059-8008-f1051e88fbad` and its [T12 runtime assertions](../../../tests/e2e/russian-design-reading.ts#L293-L381).
+  Observed ordinary native decoding, one matched refusal and an exact successful GET on local Retry.
+  The pending reserve met the tested 48–160 CSS px bound; shared edges stayed fixed and theory/Next
+  displacement followed the figure's size change within 1 px. The diagnostic has no page errors and
+  one resource `ERR_FAILED` in the scoped intentional image failure. The list reporter did not save
+  the in-memory T12 attachment as a separate JSON, so no exact displacement number is claimed.
+- Full command and result: `.local/task-runs/dsh-learn-roadmap-82/g1-stand-43182/browser-after-workspace/`;
+  prior failed attempts/bootstrap are preserved beside it, and the ready pair is under
+  `.local/stand/evidence/playwright-DfGi0h/`. The native Russian step has theory and Next below the
+  figure, but not following authored prose or an image source; combined source/prose, omission and
+  pre-load known-size are not claimed as live evidence. Source retention and omission are scoped
+  mounted witnesses. This is Group 1 implementation evidence, not final theme/design acceptance.
