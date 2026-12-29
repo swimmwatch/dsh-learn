@@ -380,7 +380,7 @@ test('outline retry and recovery keep the selected marker without a separate pen
 // Failure changes reading/lesson-frame.tsx or outline.tsx: focus must not be stolen from the reading pane.
 test('outline failure keeps focus on a surviving marker and reopening the failed tree focuses its region', async () => {
   const resize = panelWidth(1440)
-  const { tab, view, windowOwner } = await openLesson()
+  const { tab, view, switchTo, windowOwner } = await openLesson()
   const Copy = tab.component
   const menu = screen.getByRole('button', { name: 'Course outline' })
   const marker = screen.getByRole('button', { name: /^Step 1 of 3/u })
@@ -409,7 +409,8 @@ test('outline failure keeps focus on a surviving marker and reopening the failed
   expect(screen.getByRole('alert').textContent).toContain('Could not load lessons')
   expect(document.activeElement).toBe(screen.getByRole('navigation', { name: 'Course outline' }))
 
-  // The unverified overlay failure keeps the original title and decorative pin, not the ready layout.
+  expect(screen.getByRole('alert').textContent).not.toContain('You can close the menu')
+
   resize(300)
   projectedSnapshot = { ...ready, program: failed, outline: { beside: true, overlay: true } }
   view.rerender(<Copy visible />)
@@ -418,11 +419,37 @@ test('outline failure keeps focus on a surviving marker and reopening the failed
   expect(title.tagName).toBe('STRONG')
   expect(title.nextElementSibling?.tagName).toBe('svg')
   expect(title.nextElementSibling?.getAttribute('aria-hidden')).toBe('true')
-  expect(overlay.queryByRole('button', { name: 'Unpin course outline' })).toBeNull()
-  expect(overlay.getByRole('alert').textContent).toContain('Could not load lessons')
-  expect(overlay.getByRole('button', { name: 'Retry loading' }).hasAttribute('disabled')).toBe(
-    false,
-  )
+  const alert = within(overlay.getByRole('alert'))
+  expect(
+    alert.getByText(
+      'The course outline is unavailable. Your current lesson and results have not changed. You can close the menu and return to the step.',
+      { exact: true },
+    ),
+  ).toBeDefined()
+  const heading = alert.getByRole('heading', { name: /^Could not load lessons$/u })
+  expect(heading.querySelector('svg[aria-hidden="true"]')).not.toBeNull()
+
+  act(() => {
+    switchTo('ru')
+  })
+  expect(
+    alert.getByText(
+      'Оглавление курса пока недоступно. Текущий урок и прежние результаты не изменились. Меню можно закрыть и вернуться к шагу.',
+      { exact: true },
+    ),
+  ).toBeDefined()
+  const retry = overlay.getByRole('button', { name: /^Повторить загрузку$/u })
+  expect(overlay.getAllByRole('button')).toEqual([retry])
+  expect(retry.hasAttribute('disabled')).toBe(false)
+  retry.focus()
+  const setOutlineOpen = vi.spyOn(windowOwner, 'setOutlineOpen')
+  fireEvent.keyDown(retry, { key: 'Escape' })
+  expect(setOutlineOpen).toHaveBeenCalledWith('overlay', false)
+  projectedSnapshot = { ...ready, program: failed, outline: { beside: true, overlay: false } }
+  view.rerender(<Copy visible />)
+  expect(document.activeElement).toBe(menu)
+  expect(screen.queryByRole('navigation')).toBeNull()
+  expect(marker.getAttribute('aria-current')).toBe('step')
 })
 
 // A failure changes panel.tsx or reading/lesson-copy.ts: safe refusal guidance belongs to the current pane.

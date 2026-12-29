@@ -1903,6 +1903,53 @@ async function refuseNarrowOutline(ctx: DesignContext, next: Locator) {
 }
 
 /**
+ * Check the open message on the outline surface and the hanging title from the exact error boards.
+ * @param outline - The open narrow outline with the retained course header.
+ * @param width - The current board width; the heading wraps at 300.
+ */
+async function checkNarrowOutlineError(outline: Locator, width: number) {
+  const failure = outline.locator('.dsh-learn-outline-failure')
+  const alert = failure.getByRole('alert')
+  const heading = alert.getByRole('heading', { name: 'Не удалось загрузить уроки', exact: true })
+  const icon = heading.locator('svg[aria-hidden="true"]')
+  const hint = alert.getByText(
+    'Оглавление курса пока недоступно. Текущий урок и прежние результаты не изменились. Меню можно закрыть и вернуться к шагу.',
+    { exact: true },
+  )
+  const retry = failure.getByRole('button', { name: 'Повторить загрузку', exact: true })
+  await expect(icon).toBeVisible()
+  await expect(hint).toBeVisible()
+  await expect(retry).toBeEnabled()
+  await expect(failure).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  const [headingBox, hintBox, retryBox] = await Promise.all([
+    heading.boundingBox(),
+    hint.boundingBox(),
+    retry.boundingBox(),
+  ])
+  if (!headingBox || !hintBox || !retryBox) throw new Error('Missing narrow outline error geometry')
+  expect(hintBox.x).toBeCloseTo(headingBox.x, 0)
+  expect(retryBox.x).toBeCloseTo(hintBox.x, 0)
+  expect(hintBox.y).toBeGreaterThan(headingBox.y + headingBox.height)
+  expect(retryBox.y).toBeGreaterThan(hintBox.y + hintBox.height)
+
+  const lines = await icon.evaluate((mark) => {
+    const text = mark.nextElementSibling
+    if (!text) throw new Error('Missing outline error title text')
+    const range = document.createRange()
+    range.selectNodeContents(text)
+    const { right } = mark.getBoundingClientRect()
+    return [...range.getClientRects()]
+      .filter(({ width }) => width > 0)
+      .map(({ left }) => left - right)
+  })
+  const [first, ...wrapped] = lines
+  if (first === undefined) throw new Error('Missing outline error title line')
+  expect(first).toBeGreaterThan(0)
+  if (width === 300) expect(wrapped.length).toBeGreaterThan(0)
+  for (const inset of wrapped) expect(inset).toBeCloseTo(first, 0)
+}
+
+/**
  * Retry only the failed outline. A held successful reply must not read or replace the step.
  * @param ctx - Owned page showing the narrow error overlay.
  * @param lesson - Exact lesson still selected behind the overlay.
@@ -1981,16 +2028,7 @@ async function captureNarrowOutlinePair(
     await checkRetained()
     await refuseNarrowOutline(ctx, next)
     await setOutline(ctx, width, 'overlay')
-    const failed = outline.locator('.dsh-learn-outline-failure')
-    await expect(failed.getByRole('heading', { name: 'Не удалось загрузить уроки' })).toBeVisible()
-    await expect(
-      failed.getByText(
-        'Оглавление курса пока недоступно. Текущий урок и прежние результаты не изменились.',
-        {
-          exact: true,
-        },
-      ),
-    ).toBeVisible()
+    await checkNarrowOutlineError(outline, width)
     await checkNarrowOutlineProgress(outline)
     await setOutline(ctx, width, 'closed')
     await readyHeading(panel, heading)
@@ -1998,7 +2036,7 @@ async function captureNarrowOutlinePair(
     await checkRetained()
     await setOutline(ctx, width, 'overlay')
     await expect(
-      failed.getByRole('button', { name: 'Повторить загрузку', exact: true }),
+      outline.getByRole('button', { name: 'Повторить загрузку', exact: true }),
     ).toBeEnabled()
     expect(reads).toEqual({ program: 1, step: 0 })
     await ctx.capture(error, {

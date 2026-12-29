@@ -202,3 +202,40 @@ Collection is not execution; installed input and paint remain for the coordinato
   split receipt: `.local/task-runs/dsh-learn-roadmap-82/g3-aggregate-61a3eba/`. No stand operation
   or current design recheck in this group. Closing the implementation ticket does not close
   the installed-witness and current-design requirements above.
+
+### Current narrow outline refusal correction — 2026-12-29 UTC
+
+The coordinator supplied the revision 2346 originals and twelve exact installed comparison pairs
+(`design/current-2346/receipt.tsv` and `current-narrow-comparison/browser/verified-pairs.tsv` in
+the Task run). For this correction, inspected the actual source and candidate PNGs for 300 px
+`cce83b1c-a731-8066-8008-f1042ed7ffa1` and 640 px `6355b972-e08b-8059-8008-f1051e8c0808`.
+Both showed the same finding: a separate filled patch and dot instead of open copy and a circled
+warning, condensed spacing, and missing return-to-step guidance. At 300 the heading wrapped under
+the dot. These are pre-correction pairs; the six restored boards did not require a change.
+
+| Rule / finding | Owner and witness |
+| --- | --- |
+| D6/D7: open overlay error on the outline surface, recognizable warning, hanging title and spaced Retry | [Failure markup](../../../packages/learn/src/client/reading/outline.tsx#L30-L66) reuses the native material warning icon, decorative inside the alert; [outline-local styles](../../../packages/learn/src/client/reading/lesson-styles.ts#L312-L339) remove the filled patch and keep the heading's line starts beside the icon. [The exact narrow error capture](../../../tests/e2e/russian-design-reading.ts#L1905-L1949) checks open paint, icon, text fragments and relative gaps before the pre-existing restore; browser assertions collected, not executed. |
+| D2 / NAV-19/25/44/45/51: existing course heading, progress and static pin; existing menu closes to the same step, no prototype action | [The mounted lesson](../../../tests/client/lesson-frame.test.tsx#L381-L450) checks exact EN/RU return-to-step guidance, its absence beside the step, decorative pin/icon, Retry as the sole outline button, and Escape from Retry returning focus to the existing menu and preserving the selected marker. Existing narrow browser read counts and step/progress checks are retained. |
+| D3 / NAV-31/46 / T11 / `getProgram`: refusal remains local; typed unreadable and Retry behavior, accepted material and focused recovery unchanged | [Mounted Retry and recovery](../../../tests/client/lesson-frame.test.tsx#L326-L377) and [independent material and controls](../../../tests/client/step-material.test.tsx#L765-L790) pass unchanged; the overlay message adds one localized sentence only. The existing exact browser hold and Retry still checks one program read, no step read and the same lesson. No ready, restored, beside, material, frame, palette, route or registry changes. |
+
+Focused receipts: isolated branch `review-dsl82-narrow-correction`, parent
+`67802a6c743a0c498e9839dca15b710074a1a5ce`, main `0bfa5cd81b8bea6dcf7239ea14776e7016e6dd90`.
+Receipt stems below name split `.command`, `.head`, `.stdout`, `.stderr`, `.exit` and, for changed
+inputs, `.diff` files in `.local/task-runs/dsh-learn-roadmap-82/current-narrow-correction/`.
+The focused checks record that parent and the checked working diff.
+
+| Check | Command and actual result |
+| --- | --- |
+| `install`, `build-prerequisite` | `pnpm install --frozen-lockfile`; `pnpm run build`: both 0, build generated the mounted test prerequisites only. |
+| `mounted-red`, `mounted-green` | `pnpm exec vitest run --project client tests/client/lesson-frame.test.tsx -t 'outline failure keeps focus'`: 1 (missing expected EN guidance), then 0 (one pass, seven outside filter). |
+| `format-first`, `format-write`, `format-final`, `format-rerun` | Scoped `pnpm exec prettier --check`: 1 (three changed files needed formatting); formatted only those three; both later scoped checks 0. |
+| `typecheck-final`, `typecheck-rerun` | `pnpm run typecheck`: 2 on two mounted role-locator options, then 0 after using anchored role names; type coverage 99.79% / 100%. |
+| `eslint-rerun`, `mounted-rerun` | `pnpm exec eslint --max-warnings 0` on five code files: 0; `pnpm exec vitest run --project client tests/client/lesson-frame.test.tsx tests/client/step-material.test.tsx`: 0, 30 passes. |
+| `collection` | `DSH_LEARN_STEP6_CONTINUE_READING=russian-design-batch pnpm exec playwright test --list --grep 'placeholder Russian design capture batch.*outline and material'`: 0, one case listed. No browser execution. |
+| `commitlint` | `pnpm run lint:commit` on the correction message: 0. |
+
+The correction is scoped to the six refusal overlays at 300/480/640 for 2.1/2.2. The authorized
+native stand had already stopped. No corrected package was installed and no browser or stand was
+run for this correction; the same reviewer rechecks the affected lines and the existing design
+finding. The coordinator owns the aggregate and the acceptance decision.

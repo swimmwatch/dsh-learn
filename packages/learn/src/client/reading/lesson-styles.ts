@@ -309,10 +309,28 @@ export const lessonStyles = `
   border-inline-end: 9px solid currentColor;
 }
 .dsh-learn-outline-caption { margin: 16px 0; }
-.dsh-learn-outline-failure { margin-block-start: 28px; background: var(--dsh-learn-status); }
+.dsh-learn-outline-failure { margin-block-start: 28px; }
 .dsh-learn-outline-failure h3 { margin: 0; font-size: 20px; font-weight: 600; }
 .dsh-learn-outline-failure p { margin: 16px 0; line-height: 1.6; }
-.dsh-learn-reading[data-beside] .dsh-learn-outline-failure { background: transparent; }
+.dsh-learn-reading:not([data-beside]) .dsh-learn-outline-failure h3 {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  line-height: 1.55;
+}
+.dsh-learn-reading:not([data-beside]) .dsh-learn-outline-failure h3 svg {
+  flex: none;
+  margin-block-start: 4px;
+  color: var(--dsw-alias-state-error-primary);
+}
+.dsh-learn-reading:not([data-beside]) .dsh-learn-outline-failure p {
+  margin: 20px 0 24px;
+  font-size: 16px;
+}
+.dsh-learn-reading:not([data-beside]) .dsh-learn-outline-failure button {
+  min-inline-size: min(100%, 13.75rem);
+  min-block-size: 40px;
+}
 .dsh-learn-reading[data-beside] .dsh-learn-outline-failure h3 {
   display: flex;
   align-items: baseline;
