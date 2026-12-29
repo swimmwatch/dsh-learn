@@ -103,3 +103,26 @@ The focused checks are not an aggregate or a live design acceptance. The Task co
 corrected-group aggregate and authorization of the later product check. That check still needs real
 fill/picture evidence, including same-track library motion and any uncovered interruption/full cases;
 extending a library feed/witness requires separate scope confirmation.
+
+### G2 review correction self-check — 2026-12-29 UTC
+
+| Finding and rule | Owner and discriminating witness |
+| --- | --- |
+| D1/D5/D6 and US18–20: the separate native-value/16% receipt is unchanged and cannot tell whether the library fill selector was deleted. | The [existing populated-scale phase](../../../tests/e2e/russian-design-reading.ts#L1037) now reads computed styles on the specific native course card that the existing navigation opens. It requires the mounted fill to have `inline-size` with the inherited nonzero duration, the track and labels to have zero duration, and no active effect on mounting. Deleting the library selector leaves no such computed binding; the observer reads live nodes, not stylesheet text, and does not change DOM, feed, replies or navigation. [Fill CSS](../../../packages/learn/src/client/library/panel-motion.ts#L16-L25) is unchanged. |
+
+The installed witness was not run. Even if its native binding measurement passes, it does not prove
+actual interpolation, ordinary or mid-flight reduced motion, or stable neighbouring geometry for a
+changing same-mounted **library** fill. The unchanged fixture does not deliver a second confirmed
+value to that track on this path. The earlier outline increase/decrease witness remains separate;
+its runtime, raster and theme acceptance also remain unrun here. No CSS-string check, synthetic
+DOM, fixture variation, extra phase, DSL-84 change or DSL-11 operation was added.
+
+**Correction receipts.** [Exact shared inputs and commands](02-settle-read-region.md#g2-review-correction-self-check--2026-12-29-utc).
+Split `.command`, `.stdout`, `.stderr`, `.exit` under `.local/task-runs/dsh-learn-roadmap-85/g2-correction/`
+in the correction worktree over the merged Task `3e331f6333a0c2898e05f945a64da2cadec00b69`.
+`lint-first` was 1 (the binding probe's redundant chain and void shorthand), `lint-handoff` 0.
+`format-first` and `format-handoff` passed. `typecheck-handoff` and `browser-list-handoff` passed;
+the latter listed the existing `outline and material` case as one of two collected. The unchanged
+mounted value suites passed within `mounted-coverage-handoff` (271/271 overall, exit 0), not a
+runtime CSS test. The coordinator owns authorized installed evidence; the same-track library
+interpolation gap is not a pass and needs a separately authorized accepted update on that track.

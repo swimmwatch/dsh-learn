@@ -138,3 +138,36 @@ three-code-file binary diff hash (excludes this comment) is `0e894d3770ac13c3949
   browser witness as source only. No actual browser, stand, Penpot/re-export, package install into a
   running host, or aggregate. The coordinator owns corrected G2 aggregate and the authorized installed
   check, including frames, theme contrast, axe, and keyboard/pointer behavior at the affected widths.
+
+### G2 review correction self-check — 2026-12-29 UTC
+
+| Finding and applicable rule | Owner and witness |
+| --- | --- |
+| Major, D1/D3/D4 and US13–14/17: a retained About error is not a missing description during Retry. A v7 reply rejected against v8 must not repaint the same description/error; the current recovery can paint once. | [Private read-frame projection](../../../packages/learn/src/client/panel.tsx#L159-L291) separates a missing read from a retained refusal. [Mounted About](../../../tests/client/library/about-read-states.test.tsx#L310) sees the unchanged v8 heading and alert without paint after Retry, then the accepted equal-number result with only the description body painted. |
+| Minor, D1/D3/D4 and US14/17: a standalone Program refresh can refuse or recover locally without replacing confirmed lessons, treating Retry as a wait, or repainting on an obsolete or unchanged result. | The same frame compares the visible retained failure, including the unreadable reason that determines its guidance, independently of pending. [Mounted Program](../../../tests/client/program-refresh.test.tsx#L703) covers changed refusals, rejected v7 and successful standalone Retry while keeping the original lesson row. The [existing held read plus lesson intent](../../../tests/client/program-refresh.test.tsx#L759) keeps its pending control and focus checks; settlement leaves no paint behind on the old structure. |
+| D2/D4 and US06/17/19: switching motion back on does not replay the same About arrival. A delayed accepted read is a different event. | The [original G1 witness](../../../tests/e2e/russian-design-about-program.ts#L1040) checks the strict two-effect history on the same held About. It switches back to reduced motion **before** releasing that read, so its original reduced Back, focus, scroll and no-replay checks are independent of legitimate G2 settlement timing. No new browser phase. Static collection is not execution. |
+
+This changes only private paint eligibility in the existing frame and leaves the D3 skeleton timer,
+announcer, pending controls, accepted replies, route, geometry and focus owners alone. The unchanged
+read-surface and board rows above still apply; no new installed comparison was made.
+
+**Correction receipts.** Checked over exact local Task `3e331f6333a0c2898e05f945a64da2cadec00b69`
+(`task-merge`, 0) in the correction worktree. `handoff.inputs` records checked code diff
+`4386f6952fb8526246083f65ef9e65adee96fea1` and the unchanged frozen lockfile. Split `.command`,
+`.stdout`, `.stderr`, `.exit` under `.local/task-runs/dsh-learn-roadmap-85/g2-correction/`.
+Worker PATH as above; Node `24.22.3`, pnpm `11.9.0`.
+
+- `02-about-first`, `02-about-green`: `pnpm exec vitest run --project client tests/client/library/about-read-states.test.tsx -t 'preserves confirmed facts across failures'`, 1 (stale body painted), then 0.
+- `02-program-first`, `02-program-green`: `pnpm exec vitest run --project client tests/client/program-refresh.test.tsx -t 'refresh and retry retain confirmed structure'`, 1 (no local refusal paint), then 0.
+- `mounted-coverage-first`: 271 passed, exit 1 (panel 99.64% branches; unreachable empty settled About projection). `mounted-coverage-final`: 271 passed, exit 1 (coverage fallthrough after an outline helper extraction; see 03). The final focused command below measured 16 files, 271 passing tests, and unchanged gates with 282/282 panel and 68/68 outline branches, exit 0. Existing jsdom canvas diagnostics are not paint evidence.
+
+```bash
+env VITEST_MAX_WORKERS=2 pnpm exec vitest run --project client --coverage \
+  --coverage.include=packages/learn/src/client/panel.tsx \
+  --coverage.include=packages/learn/src/client/reading/lesson-frame.tsx \
+  --coverage.reporter=text --coverage.reporter=json \
+  --coverage.reportsDirectory=.local/task-runs/dsh-learn-roadmap-85/g2-correction/mounted-coverage-handoff-report
+```
+
+- `lint-first`, `typecheck-first`: 1 and 2, respectively (typing, complexity and witness lint); corrected. `build-handoff`: `pnpm run build`, 0. `typecheck-handoff`: `pnpm run typecheck`, 0 (99.81% and 100%). `lint-handoff`, `format-handoff`: `pnpm exec eslint --max-warnings 0` and `pnpm exec prettier --check`, 0 on all seven changed code files only; format also passed first. `commit-message` and `git diff --check` passed.
+- `browser-list-first`, `browser-list-handoff`: `DSH_LEARN_STEP6_CONTINUE_READING=russian-design-batch pnpm exec playwright test --list --grep 'placeholder Russian design capture batch.*(About|outline and material)'`, 0, two cases collected. Browser execution, stand, Penpot/re-export and the aggregate were not run here. The coordinator owns the installed and corrected-group checks.

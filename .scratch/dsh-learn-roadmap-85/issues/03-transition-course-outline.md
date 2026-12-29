@@ -133,3 +133,22 @@ pnpm exec vitest run --project client tests/client/{lesson-frame,step-material}.
 
 Next: the coordinator reviews and integrates the ticket, runs the corrected group checks, and
 executes the existing installed Russian outline witness and comparisons on the authorized fixture.
+
+### G2 review correction self-check — 2026-12-29 UTC
+
+| Finding and rule | Owner and witness |
+| --- | --- |
+| Major, D1/D4 and US08–10/15/17/19: only the visible copy may start outline paint; hiding retires active paint, and a response observed while hidden is not replayed on show. | [Panel's existing visible-copy boundary](../../../packages/learn/src/client/panel.tsx#L523) withholds the callback; [LessonFrame](../../../packages/learn/src/client/reading/lesson-frame.tsx#L138-L198) still commits its outline observation and cleans up the outgoing effect. [Mounted Retry and recovery](../../../tests/client/lesson-frame.test.tsx#L421) hides an actively painted frame, verifies no effect on a hidden recovery with the restored tree mounted, then shows the same selected lesson without paint. |
+
+No pin, disclosure, focus, route, material or read owner changed. The existing overlay/resize,
+retained-material and outline Retry witnesses still apply as listed above. No new installed pairs.
+
+**Correction receipts.** [Exact inputs, commands and complete shared check results](02-settle-read-region.md#g2-review-correction-self-check--2026-12-29-utc).
+Split `.command`, `.stdout`, `.stderr`, `.exit` under `.local/task-runs/dsh-learn-roadmap-85/g2-correction/`
+in the correction worktree over the merged Task `3e331f6333a0c2898e05f945a64da2cadec00b69`.
+`03-outline-first`, `03-outline-green`: `pnpm exec vitest run --project client tests/client/lesson-frame.test.tsx -t 'outline retry and recovery'`, 1 (hidden refusal kept active paint), then 0.
+`mounted-coverage-first`, 1 for the panel floor, outline 100%. `mounted-coverage-final`, 1: the
+extracted outline helper measured 69/70 branches. Keeping region selection in the frame and tracking
+the visible paint surface closes that seam without adding a non-panel harness or changing gates.
+`mounted-coverage-handoff`, 0: 271/271 tests, 68/68 outline and 282/282 panel branches. Scoped
+lint, format, typecheck and static browser collection passed on the handoff; no browser execution.

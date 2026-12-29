@@ -1035,6 +1035,69 @@ async function witnessOutlineFillUpdate(ctx: DesignContext, reduced: boolean) {
 }
 
 /**
+ * Read the native library fill's computed transition on the existing path to the populated outline.
+ * @param ctx - The same authenticated phase, with no outline projection installed yet.
+ * @param fromLibrary - Start directly on the native library in the board-free retry.
+ */
+async function witnessLibraryFillBinding(ctx: DesignContext, fromLibrary: boolean) {
+  const { page, panel, info } = ctx
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  const probe = await panel.evaluateHandle((pane, courseTitle) => {
+    function measure() {
+      const row = Array.from(pane.querySelectorAll('.dsh-learn-course-row--full')).find((card) => {
+        const title = card.querySelector('.dsh-learn-course-title-action')
+        return title?.textContent.trim() === courseTitle
+      })
+      const track = row?.querySelector('.dsh-learn-course-progress')
+      const fill = track?.firstElementChild
+      const labels = row?.querySelectorAll('.dsh-learn-course-facts > span')
+      if (!track || !fill || !labels?.length) return
+      const style = getComputedStyle(fill)
+      return {
+        property: style.transitionProperty,
+        duration: style.transitionDuration,
+        themeDuration: style.getPropertyValue('--ds-transition-duration').trim(),
+        otherDurations: [track, ...labels].map((node) => getComputedStyle(node).transitionDuration),
+        active: fill.getAnimations().length,
+      }
+    }
+    let sample = measure()
+    const observer = new MutationObserver(() => {
+      sample ??= measure()
+      if (sample) observer.disconnect()
+    })
+    if (!sample) observer.observe(pane, { childList: true, subtree: true })
+    return {
+      sample: () => sample,
+      stop() {
+        observer.disconnect()
+      },
+    }
+  }, russianImage.course)
+  try {
+    if (fromLibrary) await selectNativePythonStep(panel)
+    else await reopenNativePythonStep(ctx)
+    const sample = await probe.evaluate((frame) => frame.sample())
+    if (!sample) throw new Error('Expected to measure the native library fill before opening About')
+    expect(sample.property).toBe('inline-size')
+    expect(sample.duration).toBe(sample.themeDuration)
+    expect(Number.parseFloat(sample.duration)).toBeGreaterThan(0)
+    expect(sample.otherDurations.every((duration) => duration === '0s')).toBe(true)
+    expect(sample.active).toBe(0)
+    await readingReceipt(info, 'russian-library-fill-binding-native', sample)
+  } finally {
+    try {
+      await probe.evaluate((frame) => {
+        frame.stop()
+      })
+    } finally {
+      await probe.dispose()
+      await page.emulateMedia({ reducedMotion: null })
+    }
+  }
+}
+
+/**
  * Use a guarded projection on Next's same-course verification after the native zero capture.
  * Keep the existing 640 px raster and separate native/synthetic receipts.
  * @param ctx - Same authenticated reading phase that captured the normal 640 px outline.
@@ -1043,8 +1106,7 @@ async function witnessOutlineFillUpdate(ctx: DesignContext, reduced: boolean) {
 async function witnessPopulatedOutline(ctx: DesignContext, fromLibrary: boolean) {
   const { page, panel, info } = ctx
   const { outline } = readingLocators(panel)
-  if (fromLibrary) await selectNativePythonStep(panel)
-  else await reopenNativePythonStep(ctx)
+  await witnessLibraryFillBinding(ctx, fromLibrary)
   await setOutline(ctx, 640, 'overlay')
   await selectedOutlineLesson(outline, firstLesson)
   await recordReadyOutline(ctx, { width: 640, id: 'witness-640' }, firstLesson)

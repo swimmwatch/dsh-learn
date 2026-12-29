@@ -371,12 +371,13 @@ test('outline retry and recovery keep the selected marker without a separate pen
   const show = (
     refreshFailure?: NonNullable<Snapshot['program']>['refreshFailure'],
     pending = false,
+    visible = true,
   ) => {
     projectedSnapshot = {
       ...ready,
       program: refreshFailure ? { ...route, refreshFailure, pending } : route,
     }
-    view.rerender(<Copy visible />)
+    view.rerender(<Copy visible={visible} />)
   }
 
   const navigation = screen.getByRole('navigation', { name: 'Course outline' })
@@ -420,6 +421,17 @@ test('outline retry and recovery keep the selected marker without a separate pen
     expect(outline.queryByRole('button', { name: 'Retry loading' })).toBeNull()
     expect(marker.getAttribute('aria-current')).toBe('step')
   }
+  expect(navigation.querySelector('[data-dsh-learn-arrival]')).not.toBeNull()
+  show({ kind: 'failed' }, false, false)
+  expect(navigation.querySelector('[data-dsh-learn-arrival]')).toBeNull()
+  show(undefined, false, false)
+  expect(navigation.querySelector('.dsh-learn-outline-modules')).not.toBeNull()
+  expect(navigation.querySelector('[data-dsh-learn-arrival]')).toBeNull()
+  show()
+  expect(
+    outline.getByRole('button', { name: '1.1 Concurrency basics' }).getAttribute('aria-current'),
+  ).toBe('page')
+  expect(navigation.querySelector('[data-dsh-learn-arrival]')).toBeNull()
 })
 
 // Failure changes reading/lesson-frame.tsx or outline.tsx: focus must not be stolen from the reading pane.

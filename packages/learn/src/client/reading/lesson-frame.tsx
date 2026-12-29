@@ -24,7 +24,7 @@ interface LessonFrameProps {
   material: (materialVisible: boolean) => ReactNode
   onMaterialVisibility: (materialVisible: boolean) => void
   onOutline: (layout: OutlineLayout, open: boolean) => void
-  onOutlinePaint: (region: HTMLElement, pane: HTMLElement) => (() => void) | undefined
+  onOutlinePaint: ((region: HTMLElement, pane: HTMLElement) => (() => void) | undefined) | undefined
   onLesson: (moduleId: string, lessonId: string) => void
   onStep: (stepId: string) => void
   onReturn: () => void
@@ -138,7 +138,8 @@ export function LessonFrame(props: LessonFrameProps) {
   const open = outline[layout]
   const overlay = open && layout === 'overlay'
   const { stepId } = target
-  const previousOutline = useRef({ layout, open, outlineRead, stepId })
+  const paintSurface = onOutlinePaint ? `${layout}:${stepId}` : undefined
+  const previousOutline = useRef({ paintSurface, open, outlineRead })
   useLayoutEffect(() => {
     onMaterialVisibility(!overlay)
     return () => {
@@ -182,10 +183,10 @@ export function LessonFrame(props: LessonFrameProps) {
   // A new read or destination can retire paint without changing the open outline's shape.
   useLayoutEffect(() => {
     const previous = previousOutline.current
-    previousOutline.current = { layout, open, outlineRead, stepId }
-    // Resizing and closing commit immediately, without painting an outgoing pane.
+    previousOutline.current = { paintSurface, open, outlineRead }
+    // Keep observing while hidden, but acknowledge only changes on the same visible surface.
     const nav = outlineRef.current
-    if (!nav || previous.layout !== layout || previous.stepId !== stepId) return
+    if (!nav || !onOutlinePaint || previous.paintSurface !== paintSurface) return
     if (previous.open && previous.outlineRead === outlineRead) return
     // An open acknowledges the whole outline once; a settled read changes only its body.
     const region = previous.open
@@ -193,7 +194,7 @@ export function LessonFrame(props: LessonFrameProps) {
       : nav
     const scrollport = nav.closest<HTMLElement>('[data-dsh-learn-panel]')
     if (region && scrollport) return onOutlinePaint(region, scrollport)
-  }, [layout, onOutlinePaint, open, outlineRead, pending, program, stepId])
+  }, [onOutlinePaint, open, outlineRead, paintSurface, pending, program])
   function closeOutline(): void {
     menu.current?.focus()
     onOutline(layout, false)

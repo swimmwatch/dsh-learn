@@ -156,19 +156,48 @@ function panelLocation(panel: PanelState) {
   }
 }
 
-function programPaintPhase(program: NonNullable<PanelState['program']>) {
-  // Refreshes with a confirmed structure do not replace the region with a pending read.
-  const { kind } = program.result
-  if (kind === 'ready') return kind
-  return program.pending || kind === 'loading' ? 'loading' : 'failed'
+interface ReadPaintState {
+  phase:
+    PanelState['result']['kind'] | NonNullable<PanelState['step']>['kind'] | 'failed' | undefined
+  delayed: boolean
+  retainedFailure?: string | undefined
+  retainedPending?: boolean
 }
 
-function readPaintState(panel: PanelState) {
-  const { selection, program, step, result } = panel
-  if (selection.about) {
-    const phase = panel.aboutPending ? 'loading' : panel.aboutError ? 'failed' : 'ready'
-    return { phase, delayed: panel.showAboutLoading }
+function programPaintState(
+  program: NonNullable<PanelState['program']>,
+  delayed: boolean,
+): ReadPaintState {
+  const { kind } = program.result
+  if (kind !== 'ready') {
+    const phase = program.pending || kind === 'loading' ? 'loading' : 'failed'
+    return { phase, delayed }
   }
+  // The structure stays ready; compare the local error copy, not the read attempt or object identity.
+  const failure = program.refreshFailure
+  const retainedFailure =
+    failure?.kind === 'unreadable' ? `unreadable:${String(failure.reason)}` : failure?.kind
+  return { phase: kind, delayed, retainedFailure, retainedPending: program.pending }
+}
+
+function aboutPaintState(panel: PanelState): ReadPaintState {
+  const { courseView, aboutError, aboutPending, showAboutLoading } = panel
+  if (!courseView) {
+    // The selected description is either still missing or has a local refusal.
+    return { phase: aboutPending ? 'loading' : 'failed', delayed: showAboutLoading }
+  }
+  // Retained content never waits; dropping pending alone does not settle a new region.
+  return {
+    phase: 'ready',
+    delayed: false,
+    retainedFailure: aboutError ?? undefined,
+    retainedPending: aboutPending,
+  }
+}
+
+function readPaintState(panel: PanelState): ReadPaintState {
+  const { selection, program, step, result } = panel
+  if (selection.about) return aboutPaintState(panel)
   if (program?.target) {
     return {
       phase: step?.kind,
@@ -176,10 +205,7 @@ function readPaintState(panel: PanelState) {
     }
   }
   if (program) {
-    return {
-      phase: programPaintPhase(program),
-      delayed: panel.primaryCopy && panel.programAnnouncement !== undefined,
-    }
+    return programPaintState(program, panel.primaryCopy && panel.programAnnouncement !== undefined)
   }
   return { phase: result.kind, delayed: panel.showLoading }
 }
@@ -188,8 +214,9 @@ interface ReadPaintFrame {
   route: string
   surface: string
   listView: PanelState['selection']['view'] | undefined
-  phase: ReturnType<typeof readPaintState>['phase']
+  phase: ReadPaintState['phase']
   delayed: boolean
+  retainedFailure: string | undefined
 }
 
 type CommittedReadPaint = ReadPaintFrame & { localRead: boolean }
@@ -204,6 +231,7 @@ function pendingLocalRead(previous: CommittedReadPaint | null, current: ReadPain
 function shouldAcknowledge(previous: CommittedReadPaint, current: ReadPaintFrame) {
   if (previous.route !== current.route) return true
   if (previous.surface !== current.surface || previous.listView !== current.listView) return false
+  if (previous.retainedFailure !== current.retainedFailure) return true
   // A fast first arrival already had route paint; only a delayed or explicitly local read adds it.
   if (previous.phase !== 'loading' || !(previous.delayed || previous.localRead)) return false
   return current.phase === 'ready' || current.phase === 'failed'
@@ -231,7 +259,7 @@ function usePanelArrival(
   const listView = listVisible ? view : undefined
   const shownRows = listVisible ? rowItems : undefined
   const shownRecent = listVisible && view === learningView ? recentItems : undefined
-  const { phase, delayed } = readPaintState(panel)
+  const { phase, delayed, retainedFailure, retainedPending } = readPaintState(panel)
   useLayoutEffect(() => {
     const previous = shown.current
     shown.current = null
@@ -245,6 +273,7 @@ function usePanelArrival(
       listView,
       phase: exposed ? phase : undefined,
       delayed: exposed && delayed,
+      retainedFailure,
     }
     shown.current = { ...current, localRead: pendingLocalRead(previous, current) }
     if (exposed && previous && shouldAcknowledge(previous, current)) {
@@ -255,6 +284,8 @@ function usePanelArrival(
     listView,
     pane,
     phase,
+    retainedFailure,
+    retainedPending,
     route,
     selection,
     shownRead,
@@ -489,7 +520,7 @@ export function createPanel(
             target={target}
             outline={outline}
             outlineRead={refreshFailure?.kind}
-            onOutlinePaint={acknowledgeRegion}
+            onOutlinePaint={visible ? acknowledgeRegion : undefined}
             pending={pending}
             notice={notice}
             onMaterialVisibility={setMaterialVisible}

@@ -1063,12 +1063,13 @@ async function observeArrivalReturn(
       await expect(back).toBeFocused(timeout)
       expect(await scroll()).toBe(arrivalTop)
       expect(await states()).toEqual(['idle', 'idle'])
+      // The held description may now qualify for settlement. Keep it reduced for the Back witness.
+      await page.emulateMedia({ reducedMotion: 'reduce' })
     } finally {
       await read.close()
     }
 
     await verifyAboutReady(panel)
-    await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.keyboard.press('Enter')
     await expect(opener).toBeFocused(timeout)
     expect(await opener.evaluate((node) => node.matches(':focus-visible'))).toBe(true)
