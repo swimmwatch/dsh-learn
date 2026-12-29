@@ -231,6 +231,38 @@ are replaced, not rerun as requirements. Keep unrelated checks and existing gate
 | **T3 — Agent decisions and contract (D2, D4–D6)** | Check the existing skill/native tool flow with controlled command outputs: reusable pair, missing tools and refusal, order both ways (readiness and read input), time estimate unavailable, build/plan choice, `withoutFullBase`, another active course, partial results and timeout down to one fragment. Check local arguments, query-only instruction, `last`, exact prefilter/grouping and bounded portion order; prove no unsupported external route. Do not retest the vendor's lifecycle or resource internals. |
 | **T4 — Ordinary integration and quality (D1–D6)** | One ordinary real connection per owned adapter on one path: embed a known passage, index it and find it through Learn on the pinned local pair. In the native product witness use a configured real chat model and two synthetic course sources, before local setup is ready; read and search in the normal route, observe the wait, stop from another authorized chat, read surviving progress and explicitly resume only the remainder. Decline setup in the second profile and show the word fallback. Keep the fixed public RU and EN XQuAD sets against the specified corpus and require hit@5 ≥90% **in each language**, with expected passage identity/place. Report cross-language and tables/formulas samples separately, not as gates. Record actual rate, duration, memory and disk on one ordinary material; label the 300-page time an extrapolation. Report a required live check not run as blocked, not replaced by a stub or the historical trial. |
 
+### T4 independent benchmark review
+
+At the existing product check, once the candidate and real T4 artifacts are available and before
+accepting the evidence, request one fresh independent reviewer with all three fields:
+`provider=openai-codex`, `model=gpt-6.3-astra`, `reasoning_effort=xhigh`. The reviewer must not
+have built the benchmark or produced its run. This is the owner's 2026-12-29 19:33:59 UTC
+addition, not a replacement for the ordinary Sol Standards/Spec reviews or the product test model.
+
+- Review the exact Learn candidate, benchmark and scoring code, pinned corpus and question
+  manifests, distractors, fixed answer mappings, actual ordered Learn retrieval outputs, and the
+  report together. Verify independent ground truth with stable passage identities and places fixed
+  before retrieval; no gold text/IDs in the query, expected-answer or result-driven corpus
+  selection, weakened distractors, answer substitution, hidden retries, duplicates, dropped
+  questions, or excluded misses. Report provenance and identifiers sufficient to reproduce the
+  same inputs, command and result without private data or credentials.
+- Check the hit@5 calculation from emitted Learn results, never from raw vector-store points or
+  historic vectors alone. The fixed RU→RU and EN→EN sets are independently **1,190 questions
+  each**, and each must have **at least 1,071 hits**. A hit matches the independently expected
+  passage and place within the first five returned results of the admitted course and version.
+  Empty, invalid and wrong-source outputs are misses; a foreign course or version appearing in
+  results is also an isolation finding even if the answer scores. Check actual recorded edge
+  cases, including near-cutoff results, misses and cross-course/version isolation as evidenced;
+  cite the concrete samples and check that the report exposes limitations and measurements.
+- Use the exact retained, sanitized evidence and benchmark code. Inspect and, if needed,
+  recalculate from the saved outputs; do not rerun the full benchmark without a documented
+  evidence gap or affected correction that cannot be checked narrowly. Correct substantive and
+  minor in-scope findings in their existing tickets and have the same Astra reviewer recheck
+  only the findings and affected artifacts. Record the reviewed artifact revisions, actual
+  requested route, findings, fixes and outcome in the [product-check receipt](map.md#independent-t4-quality-review).
+  Missing real outputs or review evidence is not a pass. No answer-generation grading, external
+  processing service, additional paid benchmark calls, or separate test project.
+
 ## Out of Scope
 
 - Panel screens, progress widgets, Penpot work, a new SDK component or new events. Task 18 owns

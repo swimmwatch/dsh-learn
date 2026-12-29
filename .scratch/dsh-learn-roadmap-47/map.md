@@ -65,7 +65,7 @@ its two lanes must stay disjoint. The normal integrated check/review rule still 
 | D4 — US-01/03–06/14/18/20/28 | 02, 05–09, 14 | T2/T3: readiness both orders, initial/repeat and authorized wait/optional continuation; actual derived status, honest timing and known counts. |
 | D5 — US-18–21 | 05–09 | T2: scoped preview, one durable start, repeat on reopen, read from another authorized chat, deciding stop before late result, explicit resume only. |
 | D6 — US-13/19/20/22–26 | 06, 08–13 | T2/T3: exact portion and publication order, unchanged passages retained, unknown/stale results not published, model replacement and proved course-only cleanup. |
-| T4 — US-27/28, native product | 09–10 and 14; run at product check | One real owned path across both adapters and actual Learn retrieval, ordinary configured native chat read/search, wait and cross-chat stop/resume; separate RU/EN gates and observed rate. No parallel run that repeats the same vendor witness. |
+| T4 — US-27/28, native product | 09–10 and 14; run at product check | One real owned path across both adapters and actual Learn retrieval, ordinary configured native chat read/search, wait and cross-chat stop/resume; separate RU/EN gates and observed rate. Ticket 10 supplies evidence for the [independent quality review](#independent-t4-quality-review). No parallel run that repeats the same vendor witness. |
 
 [PRD §11 traceability](spec.md#prd-11-traceability) is unchanged. For scenarios 11–13 see D1/D3–D6;
 for 1, 2 and 22 see the search/source contribution only. No story creates a panel screen.
@@ -93,6 +93,22 @@ for 1, 2 and 22 see the search/source contribution only. No story creates a pane
   estimate, not a second run. Keep candidate identity, command scope, expected/actual results,
   exits and sanitized evidence per the workflow. A missing live route is not covered by an offline
   case, a document, readiness metadata or a historical vendor benchmark.
+
+### Independent T4 quality review
+
+At the existing product check, before accepting T4, assign one independent reviewer who did not
+write the benchmark or produce its run. Launch with exactly `provider=openai-codex`,
+`model=gpt-6.3-astra`, `reasoning_effort=xhigh`. Run the [T4 review in the spec](spec.md#t4-independent-benchmark-review)
+on ticket 10's exact candidate, benchmark/scorer code, pinned corpus and distractors, 1,190 fixed
+questions and independently expected passages per language, raw ordered Learn results and report.
+Check both 1,071-hit gates, no omitted misses, no golden-input or course/version leakage, and
+cite concrete observed edge cases and reproducibility gaps.
+
+Record exact artifact identities, model/effort requested, observed examples, findings and their
+disposition with the existing T4 evidence. Correct in-scope substantive and minor findings and
+use the same reviewer for a targeted recheck; do not repeat the full benchmark unless a concrete
+reason is recorded. No extra task, owner acceptance step, external retrieval, or extra model calls
+for the benchmark. The ordinary Sol implementation and review route remains unchanged.
 
 ## Not in this Task
 
@@ -206,3 +222,8 @@ separate stdout, stderr and exit; `activation/` holds the sanitized pre-review r
 The aggregate used `VITEST_MAX_WORKERS=2 flock --exclusive --close "$HOME/.local/state/dsh-learn/check.lock" pnpm run check`,
 Node 24.22.3, pnpm 11.9.0, and base `ef766324556b6718b5d2270994fd380f1a80a8a4`. The closing commit
 updates status and receipts only. Owned worktrees and evidence remain for the active unmerged Task.
+
+- 2026-12-29 — At the completed G3 boundary (`9b416455`), recorded the owner's 19:33:59 UTC
+  [quality-review addition](#independent-t4-quality-review). The 14 tickets, 12 groups and
+  existing G3 results are unchanged. Review is pending the existing T4 product evidence; no extra
+  reviewer or benchmark run was started here.
