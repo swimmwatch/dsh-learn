@@ -121,14 +121,106 @@ materials to any service unless that disclosure is authorized. If a necessary to
 permission is unavailable, say what cannot be prepared or verified and continue the parts of the
 course you can complete.
 
+### Qualify local semantic search
+
+Check this pair only when the requested work needs semantic search or a knowledge-base build.
+Check permitted existing tools and resources first; reuse a verified pair without reinstalling it.
+Reuse checked artifacts and owned services that still pass the checks below. An executable or a
+published target alone is not readiness.
+
+- **Select the pair.** Use the official CPU `llama-server` b13683 from the [llama.cpp release](https://github.com/ggml-org/llama.cpp/releases/tag/b13683),
+  the official [Qwen3-Embedding-4B-Q4_K_M.gguf](https://huggingface.co/Qwen/Qwen3-Embedding-4B-GGUF/blob/f4602530db1d980e16da9d7d3a70294cf5c190be/Qwen3-Embedding-4B-Q4_K_M.gguf)
+  at revision `f4602530db1d980e16da9d7d3a70294cf5c190be`, and [Qdrant v1.21.0](https://github.com/qdrant/qdrant/releases/tag/v1.21.0).
+  Verify the exact native artifacts and each part's and the pair's requirements: OS and version,
+  architecture, ABI and runtime libraries, CPU instructions, total RAM and free disk. Do not equate
+  download bytes with installed disk space or memory needs. A release entry or a historical trial
+  does not confirm compatibility. If no exact artifact exists (Qdrant on Windows ARM64 or llama.cpp
+  on macOS Intel), a route is explicitly unsupported, a requirement fails or a required fact or
+  pairing is unconfirmed, name the actual reason and do not offer that pair.
+- **Prepare only what is missing.** Before asking for setup consent, explain the confirmed route,
+  each needed change and its requirements, native access to files the running account can read, and
+  what works without it. After consent and any required native approval, download only missing files
+  from their exact publisher addresses and verify their SHA-256 before extraction or use. The
+  pinned weights are 2,496,703,776 bytes, SHA-256
+  `2b0cf8f17b4c723c27303015383c27ec4bf2d8314bb677d05e920dd70bb0f16b`.
+  Use the permitted dedicated directories and native tools; leave unrelated installs alone.
+  Report known remaining download volume, mark unknown sizes as unknown and do not guess a time.
+  If the plan is waiting for the base while you prepare it, say what it waits for once and that
+  waiting is optional.
+- **Continue without the pair when needed.** If setup is declined, a prerequisite is missing or the
+  machine is unsuitable, say which part is unavailable and why. Keep the saved draft and word
+  search over readable text. Do not hold the plan for unavailable tools; unread places still follow
+  the gap rules below. Do not substitute a smaller model or a cloud endpoint, another release,
+  a GPU build, emulation, a custom build, or a container or mixed pair. Docker does not approve a
+  fallback.
+
+#### Verify the owned pair
+
+On demand, start only the required services through the existing native command tools, not a Learn
+plugin runner or supervisor. Use a clean runtime environment without inherited model, key, proxy
+or Qdrant overrides, including `LLAMA_ARG_*`, `LLAMA_API_KEY` and `QDRANT_*`. Use separate free
+ports on `127.0.0.1`; never use an unrelated listener or data directory. On collision choose another
+free port for your own service. Use paths and keys from the permitted local execution scope.
+
+Pass these arguments directly to the pinned executables, substituting the owned paths and ports:
+
+```text
+"<owned llama-server executable>" --model "<pinned GGUF path>" --alias "<expected model alias>"
+  --device none --embedding --pooling last --host 127.0.0.1 --port <free embedding port>
+  --api-key-file "<owner-only key file>" --no-webui --offline --cors-origins localhost
+"<owned qdrant executable>" --config-path "<owner-only config file>"
+```
+
+Run Qdrant from its dedicated working directory. In its config set `service.host: 127.0.0.1`,
+`service.http_port` to the free Qdrant port, `service.grpc_port: null` and `service.enable_cors: false`.
+Set `service.api_key` in the owner-only file, `cluster.enabled: false` and `telemetry_disabled: true`.
+Use dedicated `storage.storage_path` and `storage.snapshots_path` and an enabled disk quota
+(`storage.quotas.enabled` and `storage.quotas.max_disk_usage_percent` with the checked disk limit).
+Ensure exclusive use of the data directory before starting; do not rely on the server to reject a
+second process. For new owned instances, use separate local keys in owner-only files. Use a permitted
+local HTTP client that can read authentication headers from private files; keep keys out of command
+arguments, printed logs and chat. If you cannot do this with permitted tools, the pair is unavailable.
+
+1. **Verify ownership first.** Confirm the live processes are the expected owned listeners before
+   sending keys. On the embedding port, `GET /v1/models` must give `401` without the key and `200` with
+   the key (via `Authorization: Bearer`), with the expected model alias in `data[0].id`. On the Qdrant port,
+   `GET /collections` must give `401` without the key and `200` with the key (via `api-key`).
+   `/health` and `/readyz` do not establish ownership or readiness. Send HTTP directly to the
+   confirmed loopback addresses, without proxies or redirects.
+2. **Embed a control passage.** POST `/v1/embeddings` with one synthetic passage (no course data),
+   the expected `model` alias, `input` as a one-item text array and `encoding_format: "float"`.
+   Require `200`, the expected model and exactly one vector at `data[0]` with index `0` and 2,560
+   finite numbers. Pass the vector to Qdrant unchanged. Keep one model identity and preparation rule
+   for a base; only queries get the instruction (`Instruct:` followed by `Query:`), not passages.
+   A changed model or preparation rule means a separate base.
+3. **Write, find and remove the control point.** Choose a name not in the owned collection list.
+   Use `PUT /collections/{probe}` with `{"vectors":{"size":2560,"distance":"Cosine"}}` to create a
+   fresh, separate probe collection. Require `200` and `result: true`. Use
+   `PUT /collections/{probe}/points?wait=true` with one point
+   in `points`: `id: 1`, `vector` set to the control vector and `payload` set to `{"probe":"learn"}`.
+   Require `200` and `result.status: "completed"`. Use `POST /collections/{probe}/points/query` with
+   the same vector in `query`, `limit: 1` and `with_payload: true`. Require `200` and verify the
+   returned point ID and probe marker in `result.points`. Recheck ownership before writing or
+   cleaning up. Use `DELETE /collections/{probe}` to delete only the collection you just created,
+   including the probe point; require `200` and `result: true`. Never write probes to course
+   collections.
+
+Report ready only when the embedding and the scoped write, read and cleanup succeed. Bound the
+calls; if Qdrant isn't ready within 30 seconds or any check fails, explain why the pair cannot be
+used and continue with word search. Do not write to or clean up an endpoint whose ownership is
+uncertain. Keep keys, ports, paths, raw vectors and service responses out of course results.
+
 ## Materials in the same draft
 
-Before the first material reading in each course and whenever the chat model provider changes,
-tell the learner that the model of this chat may see the ready text returned to it. Name
-chatModelProvider from the addressed course, or say the provider is unknown if it is null.
-Check the current course view before reading; a notice for another course or provider does not
-count. The notice is not consent to disclose stored text. Respect every server disclosure check;
-do not infer local processing or consent from the provider name or the learner supplying a source.
+Text, material more, semantic search, word search and normal continuations use the normal DSH chat
+route for material already authorized for the addressed course. The provider the learner connected
+or selected in DSH is the normal recipient. A missing chatModelProvider label does not block
+material access. If you show a notice, say the chat model may see returned text; do not ask a
+question or wait for an answer. Do not require separate transfer consent, recipient or locality
+proof, a grant, a fingerprint or a protected command handoff; do not switch to a different or
+unconfigured endpoint. Keep native tool admission and course, profile, conversation, result and
+version checks, including material cursor binding. Setup permissions and paid-operation approvals
+are separate and unchanged.
 
 Keep the saved goal, scope and explanation language in the same draft. Use its missingForPlan and
 unreadable fields: unreadable material facts mean readiness is unknown, not that the learner supplied

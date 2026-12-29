@@ -28,3 +28,43 @@
 - [ ] The same onboarding text no longer says the learner or provider must furnish a separate proof/consent for ordinary native text or search. Existing setup permissions stay independent; no new question for returning text.
 
 **Smallest check:** native onboarding skill exposure already used by DSL-46; assert the relevant shipped text/behavior against the rule on the existing fixture, not installation or vendor behavior. The one live adapter witness belongs to the combined product path in 10/the product check.
+
+## Comments
+
+- 2026-12-29 — Ticket self-check at approved base `77e920ee9fef4a8855f973e4b1808001f8b90eb6`.
+  The owned behavior is the shipped [onboarding instruction](../../../packages/learn/src/host/authoring/agent/course-onboarding.md),
+  observed through the existing [skill exposure fixture](../../../tests/integration/course-onboarding-skill.test.ts).
+  Its literal controls and inspection of the changed sections suffice for T3's instruction boundary, not for vendor behavior.
+
+| Rule | Instruction region | Existing exposure cases and inspection |
+| --- | --- | --- |
+| D1, US-15, owner 16:16, criterion 4: already-authorized text, material `more`, search and continuation use the configured chat, including an absent provider label | [Materials in the same draft](../../../packages/learn/src/host/authoring/agent/course-onboarding.md#materials-in-the-same-draft) | `ordinary material reads and searches even without a chat provider label`: informational notice, no question, separate transfer consent or proof, no endpoint switch. Diff removes the contradictory notice gate; native checks and setup/paid approvals remain separate. |
+| D2, US-02/03, owner 13:41–13:43, agent-owned rule, criterion 1: check only as needed and reuse first; save drafts without bootstrapping | [Qualify local semantic search](../../../packages/learn/src/host/authoring/agent/course-onboarding.md#qualify-local-semantic-search) | `reusing the local search pair or preparing only missing essentials`: direct native scope, reuse without reinstallation, no setup gate for drafts. Existing draft/unread controls are unchanged. |
+| Pinned candidates, MAT-142/151, criterion 1: exact official CPU pair, not mere binary or release availability | Qualify → Select the pair | Same case asserts versions, weight pin and target facts. Inspection distinguishes no artifact (Windows ARM64 Qdrant or macOS Intel llama.cpp), unsupported, unmet and unknown. Published metadata and the historical trial do not qualify a target; no other release, smaller/cloud model or unapproved route. |
+| Agent-owned rule, pinned plan, D2, criterion 1: explain before consent; download only checked missing essentials under native approval | Qualify → Prepare only what is missing | Same case covers consent and SHA-256; inspection verifies native file access disclosure, exact source, dedicated permitted directories and no unrelated installs. |
+| Spec 142–150, MENV-09, MAT-37, criterion 3: known pending bytes, no guessed time, optional wait and fallback | Qualify → Prepare / Continue | Same case covers known/unknown size and refusal, missing and unsuitable branches; inspection confirms no plan hold for unavailable tools, readable word search and unread gaps preserved. |
+| Model command and D2, criterion 2: direct pinned local command, same model and preparation rule, full vector and query-only instruction | [Verify the owned pair](../../../packages/learn/src/host/authoring/agent/course-onboarding.md#verify-the-owned-pair) → launch and embed | `qualifying owned loopback services with one synthetic embedding and a scoped point`: command and `last`, environment and auth boundary by inspection, synthetic float control and exact index/dimension; no alternate runner or course-text invocation. |
+| Qdrant access and readiness, MENV-07, criterion 2: prove live ownership and scoped write/find/remove before ready | Verify → ownership and point probe | Same case checks the two authenticated controls, health-only rejection, unique probe scope and readiness after cleanup. Inspection covers clean environment, exclusive storage, private keys, free loopback ports, safe auth/collision/timeout handling and result redaction. |
+| T3/T4 and ticket scope: no standalone adapter or live vendor check | Changed regions and fixture only | Diff contains no runtime bootstrap, vendor wrapper, lifecycle, tool infrastructure or 09/10 operation/query flow. Combined live path remains out of ticket scope. |
+
+- 2026-12-29 — Checked CLI and HTTP semantics against the cited project contracts and primary sources
+  ([llama.cpp b13683](https://github.com/ggml-org/llama.cpp/blob/b13683/tools/server/README.md),
+  [Qwen pinned card](https://huggingface.co/Qwen/Qwen3-Embedding-4B-GGUF/blob/f4602530db1d980e16da9d7d3a70294cf5c190be/README.md),
+  [Qdrant v1.21.0 command](https://github.com/qdrant/qdrant/blob/v1.21.0/src/main.rs),
+  [config](https://github.com/qdrant/qdrant/blob/v1.21.0/config/config.yaml),
+  and [point query](https://api.qdrant.tech/api-reference/search/query-points)). Context7 reported a quota error.
+  No vendor binary, model, credential, service or stand was used. Aggregate and live checks were not run in this ticket.
+- 2026-12-29 — Focused receipts below are under `.local/task-runs/dsh-learn-roadmap-47/` in the ticket
+  worktree (`.stdout`, `.stderr`, `.exit` separately). Commands use
+  `PATH=/home/harness/.local/bin:/opt/dsh-worker/current/app/node_modules/.bin:$PATH`.
+  `pnpm install --frozen-lockfile` at approved HEAD: exit 0 (`02-install`). Each red/green pair checked
+  the same approved HEAD with that test-only change, then its corresponding instruction change plus
+  any previous passing slices. The full fixture checked skill blob `98707a9f08f547a5de9ae914b8d37e09e02f15b6`
+  and test blob `5547a8562051a7c6a3fc6fcedea3e9c06a0d9e9d`.
+
+| Command | Result | Receipt stems |
+| --- | --- | --- |
+| `pnpm exec vitest run --project node tests/integration/course-onboarding-skill.test.ts -t 'ordinary material reads and searches'` | Red: missing corrected route (1); green: 1 passed (0). | `02-red-notice`, `02-green-notice` |
+| `pnpm exec vitest run --project node tests/integration/course-onboarding-skill.test.ts -t 'reusing the local search pair'` | Red: missing reuse-first instruction (1); green: 1 passed (0). | `02-red-eligibility`, `02-green-eligibility` |
+| `pnpm exec vitest run --project node tests/integration/course-onboarding-skill.test.ts -t 'qualifying owned loopback services'` | Red: missing direct native recipe (1); green: 1 passed (0). | `02-red-readiness`, `02-green-readiness` |
+| `pnpm exec vitest run --project node tests/integration/course-onboarding-skill.test.ts` | 13 passed (0); rerun at committed handoff, independently recorded. | `02-focused`, `02-handoff` |
