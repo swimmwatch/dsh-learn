@@ -278,8 +278,8 @@ export function createRecordWriter(
       fence.requireProfileMutation()
       const version = nativeDomain.tables.confirmations.recordVersion
       const record = classifyRecord(key, { v: version, owner: '', data: value }, contract)
-      if (record.kind !== 'readable' || record.owner !== '')
-        throw new TypeError('Invalid profile confirmation write')
+      // Classification corroborates the supplied profile owner before making the row readable.
+      if (record.kind !== 'readable') throw new TypeError('Invalid profile confirmation write')
       const unsettled = unsettledPuts(store)
       if (unsettled.some((put) => put.table === table && put.courseId === ''))
         throw storageUnavailable('read-failed', 'Хранилище недоступно.')

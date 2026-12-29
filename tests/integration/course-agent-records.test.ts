@@ -296,6 +296,9 @@ test('only an exact profile address and subject reserve a processing call', asyn
     )
     expect(answer.read(confirmation.confirmationId)).toStrictEqual({ kind: 'missing' })
     const record = { ...processingAnswer, confirmationId: damagedDecision.confirmationId }
+    await expect(
+      answer.write({ ...record, confirmationId: invalidKey }, new AbortController().signal),
+    ).rejects.toThrow(TypeError)
     await expect(answer.write(record, AbortSignal.abort())).resolves.toStrictEqual({
       kind: 'ABORTED',
     })
