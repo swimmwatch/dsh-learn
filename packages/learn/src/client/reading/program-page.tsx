@@ -110,7 +110,7 @@ function ProgramLesson({
       <span className="dsh-learn-program-lesson-label" id={label}>
         <span className="dsh-learn-program-number">{lesson.number}</span>{' '}
         <span>{lesson.title}</span>
-      </span>
+      </span>{' '}
       <span className="dsh-learn-program-metrics" id={metrics}>
         {t('programLessonMetrics')
           .replace('{done}', String(lesson.completedSteps))

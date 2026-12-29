@@ -233,6 +233,7 @@ test('ordered modules and metrics give access to a later prepared lesson even wi
     name: '2.1 Несколько задач 1 / 2 шагов · 3 / 6 баллов',
     description: '',
   })
+  expect(later.textContent).toBe('2.1 Несколько задач 1 / 2 шагов · 3 / 6 баллов')
   const earlier = screen.getByRole('button', { name: /^1\.1 Основы(?: |$)/u })
   expect(within(earlier).getByText('0 / 1 шагов · 0 / 0 баллов')).toBeDefined()
   const laterMetrics = within(later).getByText('1 / 2 шагов · 3 / 6 баллов')

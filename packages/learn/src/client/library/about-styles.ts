@@ -115,6 +115,8 @@ export const aboutStyles = `
   .dsh-learn-about-rail {
     grid-area: rail;
     anchor-name: --dsh-learn-about-rail;
+    /* Keep the title and Back in one foreground layer above the separate rail tone. */
+    z-index: 0;
     display: grid;
     grid-template-areas: 'identity' 'back';
     align-content: start;
