@@ -14,6 +14,7 @@ import { learningView } from './library/view-definitions.ts'
 import { libraryViewStyles } from './library/view-styles.ts'
 import { LibraryNavigation, LibraryViewHeader } from './library/views.tsx'
 import type { LibraryWindow } from './library/window.ts'
+import { acknowledgeRegion, panelMotionStyles } from './panel-motion.ts'
 import { programNoticeCopy } from './reading/lesson-copy.ts'
 import { LessonFrame } from './reading/lesson-frame.tsx'
 import { ProgramPage } from './reading/program-page.tsx'
@@ -26,6 +27,14 @@ const panelStyle = {
   overflow: 'auto',
   boxSizing: 'border-box',
 } as const
+
+// Select only mounted Learn content. The retained library loses its layout class under About.
+const arrivalRegions = [
+  '.dsh-learn-layout [data-dsh-learn-list]',
+  '.dsh-learn-about-body',
+  '.dsh-learn-program-structure',
+  '.dsh-learn-step-material',
+].join(', ')
 
 function headingRoute({
   program,
@@ -294,6 +303,15 @@ export function createPanel(
         focusArrival(pane.current, requested.rowId, requested.requireVisibleHeading)
       }
     }, [pane, route, surface, visible])
+    const shownRoute = useRef<string | null>(null)
+    useLayoutEffect(() => {
+      const previous = shownRoute.current
+      shownRoute.current = visible ? route : null
+      // Same-route input or a new step can retire this paint, but cannot replay an arrival.
+      if (!visible || previous === null || previous === route) return
+      const region = pane.current?.querySelector<HTMLElement>(arrivalRegions)
+      if (region && !region.closest('[hidden]')) return acknowledgeRegion(region)
+    }, [pane, route, selection, surface, visible])
     function focusHeading() {
       focusArrival(pane.current)
     }
@@ -502,6 +520,7 @@ export function createPanel(
         data-dsh-learn-panel=""
       >
         <style>{libraryViewStyles}</style>
+        <style>{panelMotionStyles}</style>
         {readStatus(t, panel)}
         {coursePane() ?? (
           <div className={about ? undefined : 'dsh-learn-layout'} hidden={about !== null}>

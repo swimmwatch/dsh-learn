@@ -476,6 +476,8 @@ test('preserves the filtered page and copy-local scroll, restoring focus only in
     const source = panel.getByRole('button', { name: 'About the Course: Параллельные вычисления' })
     const scrollPane = panel.getByRole('region', { name: 'Courses' })
     const peerScrollPane = peerPanel.getByRole('region', { name: 'Courses' })
+    const arriving = '[data-dsh-learn-arrival]'
+    expect(scrollPane.querySelector(arriving)).toBeNull()
     scrollPane.scrollTop = 137
     peerScrollPane.scrollTop = 68
     fireEvent.scroll(peerScrollPane)
@@ -484,6 +486,10 @@ test('preserves the filtered page and copy-local scroll, restoring focus only in
     fireEvent.click(source)
     expect(scrollPane.scrollTop).toBe(0)
     expect(peerScrollPane.scrollTop).toBe(0)
+    const about = panel.getByRole('region', { name: 'About the Course' })
+    const description = about.querySelector('.dsh-learn-about-body')
+    expect(description).not.toBeNull()
+    expect([...scrollPane.querySelectorAll(arriving)]).toEqual([description])
     scrollPane.scrollTop = 245
     fireEvent.scroll(scrollPane)
     const otherList = within(otherPanel.getByRole('list', { name: 'Learning now' }))
@@ -505,8 +511,13 @@ test('preserves the filtered page and copy-local scroll, restoring focus only in
       </>,
     )
     expect(document.activeElement).toBe(chat)
+    expect(scrollPane.querySelector(arriving)).toBeNull()
     fireEvent.click(peerPanel.getByRole('button', { name: 'Back to Courses' }), { detail: 1 })
     expect(document.activeElement).toBe(chat)
+    expect([...scrollPane.querySelectorAll(arriving)]).toEqual([
+      source.closest('[data-dsh-learn-list]'),
+    ])
+    expect(about.querySelector(arriving)).toBeNull()
     expect(scrollPane.scrollTop).toBe(137)
     expect(peerScrollPane.scrollTop).toBe(68)
     expect(panel.getByRole('heading', { name: 'All Courses' })).toBeDefined()
@@ -546,6 +557,10 @@ test('preserves the filtered page and copy-local scroll, restoring focus only in
     expect(source.isConnected).toBe(false)
     expect(document.activeElement).toBe(panel.getByRole('heading', { name: 'All Courses' }))
     expect(scrollPane.scrollTop).toBe(0)
+    search.focus()
+    fireEvent.change(search, { target: { value: 'another course' } })
+    expect(scrollPane.querySelector(arriving)).toBeNull()
+    expect(document.activeElement).toBe(search)
   } finally {
     main.unmount()
     peer.unmount()

@@ -959,6 +959,109 @@ async function observeBaseAppearance(ctx: DesignContext, view: 'about' | 'progra
 }
 
 /**
+ * Hold only the Learn arrival frames so a slow runner cannot miss an in-flight transition.
+ * @param panel - The pane whose real route paints should be sampled.
+ * @returns A scoped probe that must be released after the input sequence.
+ */
+async function holdRegionPaint(panel: Locator) {
+  return panel.evaluateHandle((pane) => {
+    const effects: Animation[] = []
+    const hold = (event: Event) => {
+      if (!(event instanceof AnimationEvent)) return
+      const { target, animationName } = event
+      if (animationName !== 'dsh-learn-region-arrival' || !(target instanceof HTMLElement)) return
+      const effect = target
+        .getAnimations()
+        .find(
+          (candidate) =>
+            candidate instanceof CSSAnimation && candidate.animationName === animationName,
+        )
+      if (!effect) return
+      // Sample a real painted frame and keep it in flight until the next trusted input.
+      effect.pause()
+      effect.currentTime = 0
+      effects.push(effect)
+    }
+    pane.addEventListener('animationstart', hold)
+    return {
+      effects,
+      release: () => {
+        pane.removeEventListener('animationstart', hold)
+        for (const effect of effects) if (effect.playState === 'paused') effect.play()
+      },
+    }
+  })
+}
+
+/**
+ * Use the original pointer Back, then a real Enter without finishing its arrival paint.
+ * @param ctx - The installed wide Learn tab and its existing frame receipt.
+ * @param opener - The library's addressed About opener before and after Back.
+ * @param returnByPointer - The existing pointer return and control-state witness.
+ * @returns Geometry of the restored library during and after its paint.
+ */
+async function observeArrivalReturn(
+  ctx: DesignContext,
+  opener: Locator,
+  returnByPointer: () => Promise<void>,
+) {
+  const { panel, page, info } = ctx
+  const held = await holdRegionPaint(panel)
+  const states = () => held.evaluate(({ effects }) => effects.map((effect) => effect.playState))
+  const region = panel.locator('[data-dsh-learn-list]')
+  const back = panel
+    .getByRole('region', { name: aboutName })
+    .getByRole('button', { name: aboutBack })
+  try {
+    await returnByPointer()
+    await expect(opener).toBeFocused(timeout)
+    await expect(opener).toBeInViewport(timeout)
+    expect(await opener.evaluate((node) => node.matches(':focus-visible'))).toBe(false)
+    await expect.poll(states).toEqual(['paused'])
+    const paint = await region.evaluate((node) => {
+      const style = getComputedStyle(node)
+      return {
+        color: style.backgroundColor,
+        duration: style.animationDuration,
+        easing: style.animationTimingFunction,
+        themeDuration: style.getPropertyValue('--ds-transition-duration'),
+        themeEasing: style.getPropertyValue('--ds-ease-in-out'),
+      }
+    })
+    expect(paint.duration).not.toBe('0s')
+    expect(paint.duration).toBe(paint.themeDuration.trim())
+    expect(paint.easing.replaceAll(' ', '')).toBe(paint.themeEasing.replaceAll(' ', ''))
+    expect(paint.color).not.toBe('rgba(0, 0, 0, 0)')
+    await info.attach('about-return-arrival-paint', {
+      body: JSON.stringify(paint),
+      contentType: 'application/json',
+    })
+    const during = await transitionFrame(panel, info, 'about-rail-returning', true)
+    await page.keyboard.press('Enter')
+    await expect(back).toBeFocused(timeout)
+    await expect.poll(states).toEqual(['idle', 'paused'])
+
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await expect.poll(states).toEqual(['idle', 'idle'])
+    await expect(back).toBeFocused(timeout)
+    await page.keyboard.press('Enter')
+    await expect(opener).toBeFocused(timeout)
+    expect(await opener.evaluate((node) => node.matches(':focus-visible'))).toBe(true)
+    const settled = await transitionFrame(panel, info, 'about-rail-returned', false)
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await expect(region).toHaveCSS('animation-name', 'none', timeout)
+    expect(await states()).toEqual(['idle', 'idle'])
+    return { during, settled }
+  } finally {
+    await held.evaluate((probe) => {
+      probe.release()
+    })
+    await held.dispose()
+    await page.emulateMedia({ reducedMotion: null })
+  }
+}
+
+/**
  * Preserve About's actual return and keyboard context while its rail reflows.
  * @param ctx - The confirmed About page reset to the original wide pane.
  * @param opener - The exact Python course button in the original library view.
@@ -969,7 +1072,7 @@ async function observeAboutBack(
   opener: Locator,
   origin: Awaited<ReturnType<typeof transitionFrame>>,
 ) {
-  const { page, panel, info } = ctx
+  const { page, panel } = ctx
   const about = panel.getByRole('region', { name: aboutName })
   const action = about.getByRole('button', { name: programAction })
   const splitter = page.locator('div[data-side="rightbar"]:visible')
@@ -1010,27 +1113,27 @@ async function observeAboutBack(
   expect(narrow.anchor.contentY).toBeGreaterThan(wide.anchor.contentY)
   expect(Math.abs(restored.frame.scroll - wide.frame.scroll)).toBeLessThanOrEqual(1)
   expect(Math.abs(restored.anchor.y - wide.anchor.y)).toBeLessThanOrEqual(1)
-  await observeReturn(
-    ctx,
-    about.getByRole('button', { name: aboutBack }),
-    [
-      about.locator('.dsh-learn-about-identity'),
-      action,
-      about.locator('[data-dsh-learn-about-summary]'),
-    ],
-    'about-return-input',
+  const returned = await observeArrivalReturn(ctx, opener, () =>
+    observeReturn(
+      ctx,
+      about.getByRole('button', { name: aboutBack }),
+      [
+        about.locator('.dsh-learn-about-identity'),
+        action,
+        about.locator('[data-dsh-learn-about-summary]'),
+      ],
+      'about-return-input',
+    ),
   )
-  await expect(opener).toBeFocused(timeout)
-  await expect(opener).toBeInViewport(timeout)
-  expect(await opener.evaluate((node) => node.matches(':focus-visible'))).toBe(false)
-  const returned = await transitionFrame(panel, info, 'about-rail-returned', false)
-  expect(returned).toMatchObject({
-    width: origin.width,
-    header: origin.header,
-    content: origin.content,
-    rail: origin.rail,
-    scroll: origin.scroll,
-  })
+  for (const frame of [returned.during, returned.settled]) {
+    expect(frame).toMatchObject({
+      width: origin.width,
+      header: origin.header,
+      content: origin.content,
+      rail: origin.rail,
+      scroll: origin.scroll,
+    })
+  }
 }
 
 async function settledLearningFrame(ctx: DesignContext, label: string) {
