@@ -327,3 +327,8 @@ The summary, its confirmation and the support for unverified prerequisites in th
   Complex `openai-codex/gpt-6.2-sol` (`xhigh`, requested; effort readback not reported).
   Researcher `openai-codex/gpt-6.1-terra` (`medium`, explicitly requested for two completed fact checks).
   No other subagent role used. No spec, implementation or stand/Penpot operation in this step.
+- 2026-12-29 — [Specification](../../dsh-learn-roadmap-15/spec.md) maps PRD scenario 2 to chat states
+  and records no screen groups. Complex `openai-codex/gpt-6.2-sol` (`xhigh`, readback confirmed for
+  specification). Reviewer `openai-codex/gpt-6.2-sol` (`xhigh`, requested for one completed
+  traceability check); incorporated its clarifications. No other subagent role used. Automatic
+  approval follows Dot reading the exact spec. No tickets, implementation or stand/Penpot operation.
