@@ -16,6 +16,7 @@ type Hold = Awaited<ReturnType<typeof armRussianDesignRead>>
 const listSelector = '[data-dsh-learn-list]'
 const skeletonSelector = '[data-dsh-learn-skeleton]'
 const countSelector = '.dsh-learn-result-count'
+const paintAttribute = 'data-dsh-learn-arrival'
 const rowsSelector = '.dsh-learn-course-rows:not(.dsh-learn-course-unreadable) > li'
 const offsetByPage = { 1: 0, 2: 5 } as const
 const wait = { timeout: 5000 }
@@ -94,6 +95,7 @@ async function assertPending(panel: Locator, view: View, retained?: RetainedPage
   const list = panel.locator(listSelector)
   await expect(list).toHaveAttribute('data-dsh-learn-list', 'loading', wait)
   await expect(list).toHaveAttribute('data-dsh-learn-list-unsettled', String(!retained), wait)
+  await expect(list).not.toHaveAttribute(paintAttribute, '', wait)
   const skeleton = list.locator(skeletonSelector)
   if (retained) {
     await expect(skeleton).toHaveCount(0, wait)
@@ -141,6 +143,71 @@ async function prepareInitial(panel: Locator, view: View) {
   const distinct = sharedSection ? 'all' : 'library'
   await viewButton(panel, distinct).click(wait)
   await readyPage(panel, distinct, 1)
+}
+
+/**
+ * Measure the shared heading at one width after the existing pending captures, including the
+ * first settlement frame even if the brief paint finishes before the next browser round trip.
+ * @param ctx - The same panel and evidence sink used for the pending capture.
+ * @param hold - The one acknowledged response still held at its exact request address.
+ * @param view - The selected library view.
+ * @param page - The expected ready page.
+ */
+async function assertHeldSettlement(ctx: DesignContext, hold: Hold, view: View, page: ListPage) {
+  const { panel, info } = ctx
+  const probe = await panel.evaluateHandle((pane, selector) => {
+    const list = pane.querySelector(selector)
+    const heading = pane.querySelector('.dsh-learn-view-header h2')
+    if (!list || !heading) throw new Error('Missing library list or shared heading')
+    const measure = () => {
+      const { x, y, width, height } = heading.getBoundingClientRect()
+      return { x, y, width, height, scrollTop: pane.scrollTop }
+    }
+    const pending = measure()
+    const during: ReturnType<typeof measure>[] = []
+    const observe = (event: Event) => {
+      if (!(event instanceof AnimationEvent)) return
+      if (event.target === list && event.animationName === 'dsh-learn-region-arrival') {
+        during.push(measure())
+      }
+    }
+    list.addEventListener('animationstart', observe)
+    return {
+      pending,
+      during,
+      measure,
+      reduced: matchMedia('(prefers-reduced-motion: reduce)').matches,
+      stop: () => {
+        list.removeEventListener('animationstart', observe)
+      },
+    }
+  }, listSelector)
+  try {
+    hold.release()
+    await readyPage(panel, view, page)
+    const list = panel.locator(listSelector)
+    await expect(list.locator(skeletonSelector)).toHaveCount(0, wait)
+    const { pending, reduced } = await probe.evaluate(({ pending, reduced }) => ({
+      pending,
+      reduced,
+    }))
+    const expected = reduced ? [] : [pending]
+    if (!reduced) {
+      await expect.poll(() => probe.evaluate(({ during }) => during), wait).toEqual(expected)
+    }
+    await expect(list).not.toHaveAttribute(paintAttribute, '', wait)
+    const settled = await probe.evaluate(({ during, measure }) => ({ during, after: measure() }))
+    expect(settled).toEqual({ during: expected, after: pending })
+    await info.attach(`library-${view}-page${String(page)}-settlement`, {
+      body: JSON.stringify({ pending, ...settled, reduced }),
+      contentType: 'application/json',
+    })
+  } finally {
+    await probe.evaluate(({ stop }) => {
+      stop()
+    })
+    await probe.dispose()
+  }
 }
 
 /**
@@ -194,10 +261,13 @@ async function captureHeldPage(
   } catch {
     for (const cell of cells.slice(captured)) ctx.block(cell, `Could not ${stage}.`)
   } finally {
-    // Close releases the gate and lets no route survive a failed action, check or screenshot.
-    await hold?.close()
+    try {
+      if (hold && captured > 0) await assertHeldSettlement(ctx, hold, view, page)
+    } finally {
+      // Close releases the gate and lets no route survive a failed action, check or screenshot.
+      await hold?.close()
+    }
   }
-  if (captured > 0) await readyPage(panel, view, page)
 }
 
 /**

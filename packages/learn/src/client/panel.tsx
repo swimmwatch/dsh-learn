@@ -156,12 +156,65 @@ function panelLocation(panel: PanelState) {
   }
 }
 
+function programPaintPhase(program: NonNullable<PanelState['program']>) {
+  // Refreshes with a confirmed structure do not replace the region with a pending read.
+  const { kind } = program.result
+  if (kind === 'ready') return kind
+  return program.pending || kind === 'loading' ? 'loading' : 'failed'
+}
+
+function readPaintState(panel: PanelState) {
+  const { selection, program, step, result } = panel
+  if (selection.about) {
+    const phase = panel.aboutPending ? 'loading' : panel.aboutError ? 'failed' : 'ready'
+    return { phase, delayed: panel.showAboutLoading }
+  }
+  if (program?.target) {
+    return {
+      phase: step?.kind,
+      delayed: panel.primaryMaterialCopy && panel.stepAnnouncement !== undefined,
+    }
+  }
+  if (program) {
+    return {
+      phase: programPaintPhase(program),
+      delayed: panel.primaryCopy && panel.programAnnouncement !== undefined,
+    }
+  }
+  return { phase: result.kind, delayed: panel.showLoading }
+}
+
+interface ReadPaintFrame {
+  route: string
+  surface: string
+  listView: PanelState['selection']['view'] | undefined
+  phase: ReturnType<typeof readPaintState>['phase']
+  delayed: boolean
+}
+
+type CommittedReadPaint = ReadPaintFrame & { localRead: boolean }
+
+function pendingLocalRead(previous: CommittedReadPaint | null, current: ReadPaintFrame) {
+  if (current.phase !== 'loading' || previous?.route !== current.route) return false
+  if (previous.listView !== current.listView) return false
+  // Keep a same-lesson selection or Retry eligible even through a quiet pending commit.
+  return previous.surface !== current.surface || previous.localRead || previous.phase === 'failed'
+}
+
+function shouldAcknowledge(previous: CommittedReadPaint, current: ReadPaintFrame) {
+  if (previous.route !== current.route) return true
+  if (previous.surface !== current.surface || previous.listView !== current.listView) return false
+  // A fast first arrival already had route paint; only a delayed or explicitly local read adds it.
+  if (previous.phase !== 'loading' || !(previous.delayed || previous.localRead)) return false
+  return current.phase === 'ready' || current.phase === 'failed'
+}
+
 /**
- * Retire this copy's transient paint from the rendered projection, never from a read callback.
+ * One effect per copy acknowledges either route arrival or the current read region's settlement.
  * @param pane - Learn's scrollport, which positions the painted region.
  * @param location - Existing route for arrivals and surface for same-lesson step changes.
  * @param panel - The read owner's snapshot used by this render.
- * @param visible - Whether this copy may acknowledge an arrival.
+ * @param visible - Whether this copy may acknowledge a change.
  */
 function usePanelArrival(
   pane: RefObject<HTMLElement | null>,
@@ -170,22 +223,47 @@ function usePanelArrival(
   visible: boolean,
 ) {
   const { route, surface } = location
-  const shownRoute = useRef<string | null>(null)
+  const shown = useRef<CommittedReadPaint | null>(null)
   const { selection, courseView, aboutError, program, result, rowItems, recentItems, step } = panel
   const { about, view } = selection
   const shownRead = about ? (courseView ?? aboutError) : program ? program.result : result
   const listVisible = !about && !program
+  const listView = listVisible ? view : undefined
   const shownRows = listVisible ? rowItems : undefined
   const shownRecent = listVisible && view === learningView ? recentItems : undefined
+  const { phase, delayed } = readPaintState(panel)
   useLayoutEffect(() => {
-    const previous = shownRoute.current
-    shownRoute.current = visible ? route : null
+    const previous = shown.current
+    shown.current = null
     const scrollport = pane.current
-    // Input and accepted projections retire obsolete paint; only a new, mounted route starts it.
-    if (!visible || previous === null || previous === route || !scrollport) return
+    if (!visible || !scrollport) return
     const region = scrollport.querySelector<HTMLElement>(arrivalRegions)
-    if (region && !region.closest('[hidden]')) return acknowledgeRegion(region, scrollport)
-  }, [pane, route, selection, shownRead, shownRecent, shownRows, step, surface, visible])
+    const exposed = region !== null && !region.closest('[hidden]')
+    const current: ReadPaintFrame = {
+      route,
+      surface,
+      listView,
+      phase: exposed ? phase : undefined,
+      delayed: exposed && delayed,
+    }
+    shown.current = { ...current, localRead: pendingLocalRead(previous, current) }
+    if (exposed && previous && shouldAcknowledge(previous, current)) {
+      return acknowledgeRegion(region, scrollport)
+    }
+  }, [
+    delayed,
+    listView,
+    pane,
+    phase,
+    route,
+    selection,
+    shownRead,
+    shownRecent,
+    shownRows,
+    step,
+    surface,
+    visible,
+  ])
 }
 
 function aboutReadDisplay(about: NonNullable<PanelState['selection']['about']>, state: PanelState) {

@@ -122,8 +122,8 @@ async function openProgram(readProgram: ProgramRead = () => success(program)) {
       return Promise.resolve()
     })
   }
-  async function answer(reply: StepReply) {
-    const read = pending.at(-1)
+  async function answer(reply: StepReply, index = pending.length - 1) {
+    const read = pending[index]
     if (!read) throw new Error('No step read to answer')
     await act(async () => {
       read.resolve(reply)
@@ -576,6 +576,83 @@ test('paints Program and lesson arrivals, retires accepted reads and paints only
   } finally {
     vi.unstubAllGlobals()
   }
+})
+
+// Failure changes panel.tsx: only the current addressed material can settle with paint.
+test('paints the current material after a held read and keeps Next immediate when replies compete', async () => {
+  const { mounted, panel, container, answer } = await openProgram()
+  const click = (button: HTMLElement) =>
+    act(async () => {
+      fireEvent.click(button, { detail: 0 })
+      await Promise.resolve()
+    })
+  const painting = () => [...container.querySelectorAll('[data-dsh-learn-arrival]')]
+  const skeleton = '[data-dsh-learn-skeleton="material"]'
+  const secondReply = success<StepView>({
+    ...firstView,
+    stepId: 'second',
+    position: 2,
+    blocks: [
+      {
+        kind: 'text',
+        blockId: 'second',
+        markdown: 'Second step material.',
+        modelSupplement: false,
+        sources: [],
+      },
+    ],
+    next: { kind: 'program' },
+  })
+  const lessonOpener = await panel.findByRole('button', { name: programLessonName })
+  vi.useFakeTimers()
+  await click(lessonOpener)
+  const material = container.querySelector('.dsh-learn-step-material')
+  if (!material) throw new Error('Missing material region')
+  expect(material.querySelector(skeleton)).toBeNull()
+  await act(() => vi.advanceTimersByTimeAsync(180))
+  expect(material.querySelectorAll(skeleton)).toHaveLength(1)
+  expect(painting()).toEqual([])
+  await answer(success(firstView))
+  expect(material.querySelector(skeleton)).toBeNull()
+  expect(painting()).toEqual([material])
+
+  await click(panel.getByRole('button', { name: 'Next step' }))
+  expect(panel.queryByText('Foundations.')).toBeNull()
+  expect(panel.queryByRole('button', { name: 'Next step' })).toBeNull()
+  await act(() => vi.advanceTimersByTimeAsync(180))
+  expect(material.querySelectorAll(skeleton)).toHaveLength(1)
+
+  const firstMarker = panel.getByRole('button', { name: /^Step 1 of 2/u })
+  firstMarker.focus()
+  await click(firstMarker)
+  expect(material.querySelector(skeleton)).toBeNull()
+  expect(painting()).toEqual([])
+  await answer(success(firstView))
+  expect(panel.getByText('Foundations.')).toBeDefined()
+  expect(painting()).toEqual([material])
+  await answer(secondReply, 1)
+  expect(panel.getByText('Foundations.')).toBeDefined()
+  expect(panel.queryByText('Second step material.')).toBeNull()
+  expect(painting()).toEqual([material])
+  expect(document.activeElement).toBe(firstMarker)
+
+  await click(panel.getByRole('button', { name: 'Next step' }))
+  expect(mounted.stepRequests.map(({ stepId }) => stepId)).toEqual([
+    'first',
+    'second',
+    'first',
+    'second',
+  ])
+  expect(painting()).toEqual([])
+  const back = panel.getByRole('button', { name: 'My Learning' })
+  back.focus()
+  fireEvent.click(back, { detail: 0 })
+  const afterBack = painting()
+  expect(afterBack).not.toContain(material)
+  await answer(secondReply)
+  expect(painting()).toEqual(afterBack)
+  expect(panel.queryByText('Foundations.')).toBeNull()
+  expect(panel.queryByText('Second step material.')).toBeNull()
 })
 
 // Failure changes the step area's action and description, or the mounted panel's forwarded intent.

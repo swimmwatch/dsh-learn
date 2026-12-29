@@ -73,3 +73,68 @@ shared view/region paint policy and reduced-motion behavior.
 - [ ] Confirmed same-view list rows, known About/Program facts and a reread's same shown edition remain available where already retained. Unaffected material stays readable on an isolated block failure.
 - [ ] A new step never shows old material under its heading. Existing retryable errors stay local, Retry addresses the same target, and actions that need missing material stay unavailable until the read permits them.
 - [ ] Rapid Next, competing reads and Back while pending cannot paint or focus an obsolete result. One current effect may acknowledge the accepted region; reduced motion uses the same content and eligibility without that effect. Shared geometry does not move because of motion.
+
+## Comments
+
+### Ticket self-check — 2026-12-29 UTC
+
+The approved substitution is one private hunk at [`usePanelArrival`](../../../packages/learn/src/client/panel.tsx#L159-L267)
+instead of four per-region effects: the frame already knows the rendered destination and visible copy.
+The same layout effect selects arrival **or** settlement on the existing region. It observes a committed
+wait or same-region Retry/step selection, not a read callback. No component is re-keyed. Read, focus,
+scroll, announcement, actions, progress, outline, and `client/library/panel-motion.ts` are unchanged.
+
+| Rule and boundary | Owner on failure | Smallest witness and independent outcome |
+| --- | --- | --- |
+| US11–12, D3, NAV-46: fast reads do not flash; one real delayed wait, then the current content or local failure, with no new timer or announce owner | [`panel.tsx`](../../../packages/learn/src/client/panel.tsx#L166-L212) | [Fast arrival/accepted projection](../../../tests/client/step-material.test.tsx#L463-L497) still clears the original paint without adding another. [New mounted witness](../../../tests/client/step-material.test.tsx#L581) sees no initial skeleton, exactly one after the existing delay, then only current material painted. [About single announcement](../../../tests/client/library/about-read-states.test.tsx#L47-L136) and [Program copy ownership](../../../tests/client/program-page.test.tsx#L358-L383) cover the existing single wait/live channel. |
+| US13, LIB-24/28: confirmed list rows, count, pager, view and search stay available during a retained read; failed page Retry keeps its address; obsolete result cannot replace the current page | [`panel.tsx`](../../../packages/learn/src/client/panel.tsx#L197-L212), unchanged [list region](../../../packages/learn/src/client/library/list-state.tsx#L130-L156) | Mounted [retained list and exact refused-page Retry](../../../tests/client/library/list-states.test.tsx#L293) and [late page reply](../../../tests/client/library/window.test.tsx#L692). The [existing browser hold](../../../tests/e2e/russian-design-library-pending.ts#L93-L116) still distinguishes missing from retained rows; its [settlement extension](../../../tests/e2e/russian-design-library-pending.ts#L156-L209) observes one local paint and records stable heading/scroll across held, painting and final states. Installed execution deferred. |
+| US14, D3, NAV-30: About description and standalone Program failures and Retry are local. Known summary/rail and actions remain; no lesson can open against missing structure | [`panel.tsx`](../../../packages/learn/src/client/panel.tsx#L159-L186), unchanged [About summary/body](../../../packages/learn/src/client/library/about-page.tsx#L202-L222) and [Program structure](../../../packages/learn/src/client/reading/program-page.tsx#L246-L304) | Mounted [About](../../../tests/client/library/about-read-states.test.tsx#L69-L136) keeps the independent facts and sends the same read on Retry. Mounted [Program refusal and recovery](../../../tests/client/program-page.test.tsx#L290-L315) keeps the known metrics, focuses the existing heading and enables the returned lesson. Existing [About/Program geometry and Retry receipts](../../../tests/e2e/russian-design-about-program.ts#L366-L548) are separate installed witnesses, not rerun here. |
+| US05/14/16, NAV-30/31, STEP-19–21: a new target never shows old text or an action requiring it; failure Retry addresses the same step; an open edition and readable blocks survive an unrelated reread/block failure | [`panel.tsx`](../../../packages/learn/src/client/panel.tsx#L219-L266), unchanged [material slots](../../../packages/learn/src/client/reading/step-material.tsx#L273-L317) and [edition acceptance](../../../packages/learn/src/client/reading/step-read.ts#L39-L101) | [Material retry and Back](../../../tests/client/step-material.test.tsx#L395-L459) proves exact addresses, familiar heading/actions and local refusal. [Retained edition](../../../tests/client/step-material.test.tsx#L787), [unavailable image](../../../tests/client/step-source-image.test.tsx#L469) and [outline-only recovery](../../../tests/client/lesson-frame.test.tsx#L326) keep unaffected material and the marker. No new outline witness. |
+| US17/19, D1/D4, DESIGN: one effect on the current accepted region, rapid competing input and Back retire it, next eligible action never waits, same states with reduced motion | [`panel.tsx`](../../../packages/learn/src/client/panel.tsx#L197-L266), unchanged [shared policy](../../../packages/learn/src/client/library/panel-motion.ts#L1-L75) | [Mounted first and second step](../../../tests/client/step-material.test.tsx#L581) proves reordered replies do not move focus, repaint or supply stale text; another Next dispatches during the current paint and Back ignores its later reply. [Preference cancellation](../../../tests/client/library/about-navigation.test.tsx#L147) exercises the shared policy used by settlement. [Held Next with geometry/reduced motion](../../../tests/e2e/stand.spec.ts#L1931-L1968) and the static list witness remain for installed execution. |
+
+**Design comparison.** Opened 22 exact approved originals before code, spanning all widths and the
+in-scope families: the byte-identical wide All pair, representative My Learning/In Progress/Completed
+holds, the approved wide All ready pager, About ready/pending/refusal, standalone Program ready/pending/
+local Retry, wide text with and without outline in ready/pending/refusal, the 640 text hold, and C-05.
+The [prepared full registry readback](../../dsh-learn-roadmap/issues/85-panel-transitions.md#visual-evidence-and-source-receipts)
+covers the remaining exact inventory; it is not a new inspection or installed test. The previous
+[accepted Program error comparisons](../../dsh-learn-roadmap-81/map.md#final-two-program-error-pairs)
+use the same 640/1440 originals and establish the settled rail, description/recovery order and the
+accepted wide text wrap difference only. No matching installed DSL-85 pair was inspected or produced.
+
+| Board detail/control/transition | Comparison with this ticket |
+| --- | --- |
+| `LIB-LOAD` / `LIB-LIST`: tabs, heading, search, pager and rows; pending bars then accepted list or refusal | Same view frame and order. The approved ready pager precedes rows. Retained pages do not replay the pictured prototype bars or change page ownership; shared heading/scroll and one painted settlement are the browser witness. |
+| `LIB-ABOUT`: title, Back, Description/Content, summary, placeholders and Retry | Description body alone receives paint. Known summary remains separate even though the older pending board omits it; available actions use their existing owner. |
+| `NAV-LOAD` → standalone `NAV-PROGRAM` / `NAV-ERROR`: course rail, heading, structure and local Retry | No changed structure, rail, metrics or buttons. Ready modules replace only the same structure region, and recovery still addresses the same course. Narrow outline boards are not used as Program references. |
+| `TEXT-STEP` / C-05: markers/current state, lesson facts, beside/hidden outline, local material wait/Retry, text/code and Next/Back | Paint is in existing material only. In the hidden-outline failure the material itself is missing, unlike `navigation-only` (03). No C-05 dialog, popover or status-check view. Content, controls, focus/scroll and geometry have no animation dependency. |
+
+**Focused receipts.** Commands ran in the ticket root after `PATH=/home/harness/.local/bin:/opt/dsh-worker/current/app/node_modules/.bin:$PATH`.
+Split sanitized output and exit status: `.local/task-runs/dsh-learn-roadmap-85/<receipt>.stdout`,
+`.stderr`, `.exit`. The local Task head/base `a8bc869eee370792ada9e4e4b4d9c668a37b7959` was already
+integrated (`02-task-merge`, `git merge --no-edit task-dsh-learn-roadmap-85`, 0). The final tested
+three-code-file binary diff hash (excludes this comment) is `0e894d3770ac13c3949a6e0cf29869c2a00cb990`.
+
+- `02-install`: `pnpm install --frozen-lockfile`, 0. `02-red`: the mounted command below failed to
+  collect (`dsh-learn/remote` not built, 1); `02-build-fixture`: `pnpm run build`, 0, unblocked the
+  public mounted seam. `02-red-built`: 1, needed the existing asynchronous navigation admission.
+- `02-red-committed`, `02-green`: `pnpm exec vitest run --project client tests/client/step-material.test.tsx -t 'paints the current material'`.
+  Meaningful red 1: the addressed content was visible with no settlement paint after a competing read;
+  green 0. The final mounted case also proves a genuinely held first read and Back during the next read.
+- `02-coverage-first`: `pnpm exec vitest run --project client tests/client/library/list-states.test.tsx tests/client/library/about-navigation.test.tsx tests/client/program-page.test.tsx tests/client/step-material.test.tsx tests/client/lesson-frame.test.tsx --coverage --coverage.include=packages/learn/src/client/panel.tsx --coverage.reportsDirectory=.local/task-runs/dsh-learn-roadmap-85/02-coverage-first-report`,
+  75 passed, but the panel branch floor failed (258/265, 97.35%, exit 1). `02-coverage-mounted`: same
+  command as the final coverage below, with the `02-coverage-mounted-report` directory, exit 1 because
+  the amended fixture had not awaited the ready Program row. `02-coverage-current`: same final command
+  with `02-coverage-current-report`, 270 passed, branches 272/272, exit 0; superseded by the typed final
+  projection, which also normalizes the existing Program failure kinds. `02-coverage-final`:
+  `VITEST_MAX_WORKERS=2 pnpm exec vitest run --project client --coverage --coverage.include=packages/learn/src/client/panel.tsx --coverage.reportsDirectory=.local/task-runs/dsh-learn-roadmap-85/02-coverage-final-report`,
+  16 files and 270 tests passed, panel branches **274/274**, exit 0. Broader mounted-client scope was
+  needed for inherited frame branches; floors and exclusions unchanged. The ordinary jsdom canvas
+  diagnostic was retained and was not a failure of the final gate.
+- `02-lint-first`: exit 1 (complexity and void shorthand), corrected. `02-typecheck-current`: exit 2
+  (projection literal widening), corrected. `02-lint-final`: `pnpm exec eslint --max-warnings 0` and
+  `pnpm exec prettier --check` on the three changed code files, plus `git diff --check`, 0.
+- `02-build-final`: `pnpm run build`, 0. `02-typecheck-final`: `pnpm run typecheck`, 0, includes the
+  browser witness as source only. No actual browser, stand, Penpot/re-export, package install into a
+  running host, or aggregate. The coordinator owns corrected G2 aggregate and the authorized installed
+  check, including frames, theme contrast, axe, and keyboard/pointer behavior at the affected widths.
