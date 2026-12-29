@@ -22,7 +22,7 @@
 
 The owner decided on 2026-11-15 and 2026-12-24 that the knowledge base is built from the supplied materials while the first course is created. Building it is the first long operation of the product, so the shared record of an operation, its reading and its stop are needed here.
 
-[Task 48](48-add-materials.md) supplies read fragments. [Task 46](46-processing-environment.md) ships the rule for the Session agent to prepare and verify needed tools; it does not install Qdrant or Qwen3-Embedding 4B. Task 48's native stored-text route refuses output without trusted recipient evidence.
+[Task 48](48-add-materials.md) supplies read fragments. [Task 46](46-processing-environment.md) ships the rule for the Session agent to prepare and verify needed tools; it does not install Qdrant or Qwen3-Embedding 4B. Task 48's native stored-text route still contains the separate disclosure gate that the owner removed from the contract on 2026-12-29.
 
 ## Goal
 
@@ -32,12 +32,12 @@ While a course is being created, its read materials become a knowledge base that
 
 - **The build.** As part of the course request, the Session agent follows [Task 46](46-processing-environment.md) and the [course material tools rule](../../../docs/agents/task-description-template.md#course-material-tools). Once read fragments and both tools are ready, it embeds the fragments with local Qwen3-Embedding 4B and stores them in Qdrant without asking again to build the draft. It uses direct commands and preserves progress in the course operation; the plugin neither provisions tools nor starts a detached build when the Session is absent.
 - **What the learner hears while the plan waits.** The onboarding skill of [Task 14](14-onboarding-profile.md) gets this step: the agent says once what the plan waits for, about how long it takes on this computer, and that the plan can be made without waiting. While the environment is installed it names the loaded volume and promises no time.
-- **Search boundary.** Keep the product search interface, course/version filtering and consent checks. The agent starts Qdrant and `llama-server` as needed and follows the skill's commands for embeddings, indexing and querying. Do not expose service details or vectors in course results or add a plugin process manager.
+- **Search boundary.** Keep the product search interface and filter by the authorized course and eligible versions before searching. The agent starts Qdrant and `llama-server` as needed and follows the skill's direct commands for embeddings, indexing and querying. Do not expose service details or vectors in course results or add a plugin process manager.
 - **Search by words** in the saved text, as the fallback. It is not a first delivery instead of the base (MAT-129); on a computer below the minimum it stays (MAT-151).
-- **Search and disclosure are separate.** Apply the existing [chat disclosure rule](../../../docs/contracts/creation-materials.md#общее-для-области) before issuing the search, even in words mode, and before returning any result or continuation. A known local chat model needs no external consent. An external recipient needs matching, current consent for that recipient and data; an unknown recipient is refused. Naming the provider, installing the environment and choosing a search processor do not grant chat disclosure consent. Expiry, revocation or a switch to an uncovered recipient stop delivery. Do not retry until the cause is resolved or switch handlers to bypass the refusal.
+- **Native material reads.** With the provider the learner connected or selected in DSH, return authorized course text, search results and material continuations through the normal tool route, local or external, without a separate consent dialog, record, fingerprint, recipient proof or special transport. Remove the obsolete Task 48 gate. Retain the existing course, conversation, version and ownership checks, result validation, native permissions and cursor isolation. An absent provider route does not authorize another endpoint.
 - **The shared long operation:** its record, its four states, its reading in any chat and its stop. This Task fills it for the kind `knowledge-base`; Tasks [17](17-prepare-module.md), [18](18-long-preparation.md), [42](42-export-course.md), [43](43-import-course.md) and [49](49-local-documents.md) use it for theirs.
 - **What this Task checks and records:** the proposed numbers of a passage and a portion, the measured build rate for an ordinary material and the corresponding estimate for a 300-page book (the earlier calculation was 40–80 minutes on a fast laptop), and the quality on the fixed questions. An estimate is not a second vendor benchmark.
-- **A cloud search model is not in this Task.** Choosing one, its consent, price and unknown outcomes come with [Task 55](55-cloud-processing.md) (MAT-143).
+- **A cloud search model is not in this Task.** Choosing a configured processor, its costs and unknown outcomes belong to [Task 55](55-cloud-processing.md) (MAT-143).
 
 ## Business logic
 
@@ -127,7 +127,7 @@ All five are variants of agent tools; the panel has none.
 
 | Operation | Called by | Input: limits and defaults | Output | Errors | Side effects and repeat |
 | --- | --- | --- | --- | --- | --- |
-| `learn_material_read:search` | Agent; the server checks chat disclosure before search and before issuing results | Required: `courseId`: one course; `query`: 1–200 characters after trimming. Optional: `materialId`: a material of the searched set, default all; `fragmentKind`: `verbatim` or `derived`, default both; `limit`: 1–50, default 20 | [MaterialTextPage](../../../docs/contracts/entities/materials.md#materialtextpage): `fragments` with `foundBy`, `searchMode` `meaning` or `words`, `knowledgeBase` with the reason and what is not stored, `gaps`; `nextOffset` is always `null` | `dsh-learn/entity-not-found`: the material is excluded or foreign, read the list. `dsh-learn/content-unavailable`: the saved text cannot be read, search the others. `dsh-learn/consent-required` with `purpose: 'material-processing'` and `recipient` (known label or `null`): no material data, text, excerpts or fragments | None. A repeat rechecks consent. Without Qdrant or the model the search goes by words and says why, but this never bypasses the disclosure check |
+| `learn_material_read:search` | Agent in the authorized course chat, through its normal DSH provider route | Required: `courseId`: one course; `query`: 1–200 characters after trimming. Optional: `materialId`: a material of the searched set, default all; `fragmentKind`: `verbatim` or `derived`, default both; `limit`: 1–50, default 20 | [MaterialTextPage](../../../docs/contracts/entities/materials.md#materialtextpage): `fragments` with `foundBy`, `searchMode` `meaning` or `words`, `knowledgeBase` with the reason and what is not stored, `gaps`; `nextOffset` is always `null` | `dsh-learn/entity-not-found`: the material is excluded or foreign, read the list. `dsh-learn/content-unavailable`: the saved text cannot be read, search the others | None. A repeat uses the same addressed access and current eligible scope. Without Qdrant or the embedding model the search goes by words and says why; it never switches to a cloud search processor |
 | `learn_preview:knowledge-base` | Agent, before it continues, repeats or rebuilds; not needed for the ordinary build | `courseId`, required. The server decides what is built and with which model | [ProcessingPreview](../../../docs/contracts/entities/materials.md#processingpreview): `materials` that are not stored completely, one entry in `recipients`, `scope`, `expectedSeconds` from the measured speed, `failedChecks`: `nothing-to-process`, `processor-not-ready`, `processor-not-selected`. For the local model `confirmationRequired` is `false` | None of its own: a condition that is not met is in `failedChecks` | None. Each call gives a new preview for this conversation; it dies with a restart or a changed basis |
 | `learn_work_start:knowledge-base` | Agent, on request | `courseId`, `previewId`, both required | [ConfirmationOutcome](../../../docs/contracts/entities/changes.md#confirmationoutcome): `applied` with the running operation and `confirmationId: null`; `already-applied` with the running or finished one. The other results come with the question of Task 55 | `dsh-learn/preview-outdated`: new preview. `dsh-learn/precondition-failed` with `failedChecks`. `dsh-learn/processor-unavailable`: `reason` names the model or Qdrant. `dsh-learn/confirmation-unavailable`: only with a question | Writes `processing_parts`, for another model a new `knowledge_bases`, then `operations`. The agent runs the local commands. A repeat with the same `previewId` starts nothing, also after a restart |
 | `learn_course_read:operations` | Agent, in any chat | All optional: `courseId`: without it only installations that have no course yet; `moduleId`: only with `courseId`; `operationId`: fills `details`; `offset`: from 0, default 0; `limit`: 1–50, default 10 | [OperationPage](../../../docs/contracts/entities/changes.md#operationpage): `items` without parts, `total`, `details` with the unfinished parts; `allowedActions`: `stop` for a running one, `resume` for a stopped or failed build, none for a finished one | `dsh-learn/entity-not-found`: read without `operationId` | None. Safe to repeat; shows the outcome of a lost start |
@@ -144,6 +144,7 @@ All five are variants of agent tools; the panel has none.
 **Used and extended operations.**
 
 - `learn_material_write:add` and `learn_material_write:update` (Task 48): after reading, the agent adds eligible fragments to the base. Excluded materials leave the search immediately. `learn_material_read:list` gets the real `knowledgeBase`.
+- `learn_material_read:text` and its `more` continuation (Task 48): remove only the extra disclosure gate. Keep addressed placement, version and integrity checks, answer limits, and material-only, same-conversation continuation.
 - `learn_course_read:course` (Task 13): `missingForPlan` and `operations`. `learn_discard:course` (Task 13): `removeCourse`.
 
 ## Dependencies
@@ -154,10 +155,10 @@ All five are variants of agent tools; the panel has none.
 
 ## Acceptance Criteria
 
-- [ ] In a course creation Session the agent builds the draft's base without a separate build request when read fragments and tools are ready, whichever came last. `missingForPlan` shows `knowledge-base` while the plan waits, not when ready, stopped, failed or unavailable. Nothing is sent out (KB-01, KB-02, KB-16, MENV-09, PLAN-49, PLAN-50).
-- [ ] The right passage is among the first five for at least 90% of the questions of the fixed Russian set and of the fixed English set, and comes with material, version and place (MAT-94, MAT-137).
-- [ ] A search never returns a passage of another course, an excluded material or a version that was not accepted, and names the unread and the not yet stored parts. Without the environment and after a failure it goes by words and the agent says so once with the reason; nothing goes to a cloud service (KB-09, KB-12, KB-14, KB-17, KB-18, KB-21, MAT-93, MAT-129).
-- [ ] While the plan waits, the agent says once for what, the estimated time and that waiting is not needed. The learner stops the build from another chat; after that, a killed process or a restart the stored passages stay, nothing continues by itself, and a continuation calculates only the rest and leaves no double (KB-10, PLAN-50, OP-08–OP-13, `learn_stop:operation`). The [search contract](../../../docs/contracts/creation-materials.md#learn_material_readsearch) refuses an unknown or uncovered external recipient with `dsh-learn/consent-required` and no material data, text or fragments, even in words mode or after expiry, revocation or recipient change between search and output. A known-local or matching consented recipient can read; no handler change bypasses refusal.
+- [ ] In a course creation Session the agent builds the draft's base without a separate build request when read fragments and tools are ready, whichever came last. `missingForPlan` shows `knowledge-base` while the plan waits, not when ready, stopped, failed or unavailable. Embeddings and indexing remain local (KB-01, KB-02, KB-16, MENV-09, PLAN-49, PLAN-50).
+- [ ] The right passage is among the first five for at least 90% of the questions of each fixed set, Russian and English, with material, version and place (MAT-94, MAT-137). A normal DSH chat using a learner-configured provider reads authorized text, including `more`, and receives search results without a separate consent gate or new transport.
+- [ ] A search never returns other-course passages, excluded materials or proposed versions, and names the unread and not yet indexed parts. If the pair is unavailable, words search still returns eligible read text with one explanation and no cloud search processor (KB-09, KB-12, KB-14, KB-17, KB-18, KB-21, MAT-93, MAT-129). A foreign material or version, unauthorized course/conversation, stale or foreign cursor, and missing or altered stored content do not release text. No attempt is routed to an unconfigured endpoint.
+- [ ] While the plan waits, the agent says once what it waits for, the estimated time and that waiting is not needed. The learner stops the build from another chat; after that, a killed process or a restart, confirmed passages stay, nothing continues by itself, and continuation calculates only the rest without duplication (KB-10, PLAN-50, OP-08–OP-13, `learn_stop:operation`).
 - [ ] A new material adds only its own passages; another model builds a second base while the first one answers; a lost collection is rebuilt from saved fragments. Deleting a course removes its collection when the store is accessible. Explain affected courses before any tool action that would remove their bases (KB-06, KB-07, MENV-12, MENV-13, MENV-15).
 
 ## Testing
@@ -168,12 +169,12 @@ All five are variants of agent tools; the panel has none.
 - Use controlled command results for partial completion, timeouts, failure, and a search during a build. Verify the agent's order and the course records, not the vendors' runtimes.
 - In a Session continuing a course whose plan has `withoutFullBase`, verify that the agent builds the base after setup without a separate build request; for another active course without a base it asks.
 - Keep the fixed-question quality check as a Learn outcome. Record the observed rate, time, memory and disk from the ordinary owned integration; distinguish any estimate for a 300-page book from a measurement. Use controlled failures to prove Learn's behavior if Qdrant or DSH stops during a build. Report an unrun required check as blocked, not as evidence.
-- With synthetic fragments and recipient/consent substitutes, verify refusal before the search port is called, even in words mode, and before output or continuation on expiry, revocation or an uncovered recipient change. Verify the exact code, no material data/text/fragments, known-local and matching-consent cases, and no bypass through handler changes.
-- On the disposable stand with a real model: create a draft with two materials before the environment is ready, ask what the course still waits for, stop and continue the build, refuse the environment in a second profile. Use a known-local chat or matching current consent for disclosure; environment-install consent never covers it. Run `pnpm run check`.
+- Replace tests of synthetic recipient/consent evidence with tests of the existing native admission, data placement and continuation boundaries. Exercise plain text, isolated material `more`, meaning/words search and the normal success path without injecting recipient evidence. Keep independent wrong-course/version, stale/foreign cursor, cancellation, transcript integrity and unavailable-content cases. Use controlled adapter results to check no automatic external routing.
+- On the disposable stand with an ordinary configured real model and synthetic course sources: read authorized text and get a search result through native tools, without a separate consent prompt. Create a draft with two materials before the environment is ready, ask what the course waits for, stop and continue the build, and refuse local setup in a second profile. Run `pnpm run check`.
 
 ## Out of Scope
 
-Plugin installation and lifecycle management for material tools are out of scope. The Session agent follows Task 46's rule for needed local tools. Reading scans and recordings belongs to Tasks 49 and 53, a cloud search model and its consent to [Task 55](55-cloud-processing.md), new versions to Task 40, and the base of an installed course to Task 43.
+Plugin installation and lifecycle management for material tools are out of scope. The Session agent follows Task 46's rule for needed local tools. Reading scans and recordings belongs to Tasks 49 and 53, cloud processors to [Task 55](55-cloud-processing.md), new versions to Task 40, and the base of an installed course to Task 43.
 
 ## Preparation
 
@@ -201,21 +202,18 @@ Plugin installation and lifecycle management for material tools are out of scope
   current nonexcluded versions, including candidates; an active course uses current approved and
   recorded materials. Suppress the subtitle source if its video already represents it. Keep the
   old base for the same eligible versions during a model change; never mix vectors from models.
-- **Current native boundary.** DSL-48 stores and reads confirmed fragments but passes `undefined`
-  as recipient evidence for [text and continuation](../../../packages/learn/src/host/materials/index.ts#L117-L127).
-  The [authorization rule](../../../packages/learn/src/host/materials/service/authorize-material-output.ts#L35-L54)
-  permits trusted local proof or matching, current external consent; provider notice is not proof.
-  DSL-48's [record](48-add-materials.md#comments) (395–401, 427–436) confirms native refusal and
-  synthetic positive tests, not a successful native release. Source: [area rule](../../../docs/contracts/creation-materials.md#общее-для-области)
-  (12–18) and [ConsentRecord](../../../docs/contracts/entities/materials.md#consentrecord)
-  (456–490). No new consent grant action was approved there. Search must check before dispatch and
-  again before output or continuation; no stored text or fallback route may bypass refusal.
-- **Pinned DSH seam checked.** DSH 0.3.0-rc.4 bundled `docs/subsystems/tools.md` (394–424,
-  507–525) describes the execution target, not a proved model result recipient. Its
-  `docs/tool-execution-pipeline.md` (11–27, 31–58) records tool arguments before admission and
-  returns a model-facing result. `docs/subsystems/shell.md` (13–46) documents bounded output and
-  stdin for trusted in-process callers, not the model-facing shell. These inspected seams prove
-  neither current disclosure consent nor a protected direct-command handoff for private material.
+- **Existing gate to remove in implementation.** [Material composition](../../../packages/learn/src/host/materials/index.ts#L117-L127)
+  passes no evidence to the text/continuation handlers, so native reading is refused. Remove
+  [the output policy and data fingerprint](../../../packages/learn/src/host/materials/service/authorize-material-output.ts#L9-L54),
+  the two evidence types and the now-unused material-only error mapping. Keep the text handler's
+  framing and typed failures, [placement and stored-result validation](../../../packages/learn/src/host/materials/service/read-material-page.ts#L70-L95),
+  and cancellation. Remove only fingerprint/evidence parts of the material continuation anchor;
+  retain its course for transcript settlement, material-only routing and the
+  [same-conversation expiry](../../../packages/learn/src/host/library/tools/course-answer-cursor.ts#L62-L65).
+  Update the [onboarding text](../../../packages/learn/src/host/authoring/agent/course-onboarding.md#materials-in-the-same-draft)
+  that still instructs the agent to wait for the obsolete gate. No course record migration: the
+  DSL-48 evidence is supplied in memory, not persisted as a material grant. Keep decoding existing
+  gap reasons. Open-work consent and unrelated confirmation flows are not part of this removal.
 - **Existing seams.** [Readiness](../../../packages/learn/src/host/reading/service/read-agent-course.ts#L156-L178)
   has four draft reasons, not `knowledge-base`; the [material list](../../../packages/learn/src/host/materials/service/list-materials.ts#L59-L74)
   returns a `none` placeholder. Reuse the course-aware tool registry, guarded response owner,
@@ -244,7 +242,7 @@ Plugin installation and lifecycle management for material tools are out of scope
 - Adopt the recommendations KB-03–KB-10, KB-12–KB-14, KB-16/17/21/23, MAT-93/129,
   MENV-09/13/15/17, OP-09–OP-11/22/25/31 and PLAN-50 in this Task, subject to the later
   ownership decision below. Do not copy their cloud branches, environment lifecycle or other
-  Task kinds. A consented install still does not grant chat disclosure or change the search model.
+  Task kinds. Setting up tools still does not select a different chat or search model.
 - Read “no need to keep the chat open” as no requirement to keep that UI visible while the agent
   still works. No executor, no running build: show `stopped` on interruption, preserve confirmed
   portions and resume only on request, even if a new material arrives. “Do not wait” is neither
@@ -256,13 +254,13 @@ Plugin installation and lifecycle management for material tools are out of scope
   bounds as measurement inputs, not a speed promise. No invented hardware threshold or automatic
   0.6B/cloud substitution. If the pair is unavailable, words search covers eligible read text;
   if a build failed but its confirmed index and model still work, keep meaning search on the
-  valid subset and words on the rest as the search table specifies. No disclosure means no search
-  output in either mode, not a fallback from consent refusal.
+  valid subset and words on the rest as the search table specifies. Words fallback changes only
+  local retrieval, not DSH's selected model or course access.
 - Keep the Learn result at hit@5 ≥90% separately on the fixed RU and EN sets. Verify one ordinary
   owned end-to-end search path and the actual rate on one material; label the 300-page number an
   estimate. Prove our arguments, isolation, races, decisions and readback with controlled failures
-  and temporary stores, not vendor lifecycle matrices. A synthetic positive guard or native denial
-  is not evidence that native consented disclosure works.
+  and temporary stores, not vendor lifecycle matrices. Prove ordinary successful native reading
+  and search with the configured provider, not a synthetic recipient port or historical denial.
 
 ### Owner answers
 
@@ -273,26 +271,20 @@ Plugin installation and lifecycle management for material tools are out of scope
   (395, 407, 468), [technical design](../../dsh-learn/technical-design.md#поиск-по-материалам) (472),
   [preview/start](../../../docs/contracts/creation-materials.md#learn_work_startknowledge-base)
   (2094–2096, 2183, 2208), [base construction](../../../docs/contracts/entities/materials.md#как-строится-база)
-  (582–594) and the lifecycle wording of the old search port. Search, consent, version/ownership,
-  records, stop/resume and fallback still apply. The clarified boundary is recorded in
+  (582–594) and the lifecycle wording of the old search port. Search, version/ownership, records,
+  stop/resume and fallback still apply. The clarified boundary is recorded in
   [ADR 0002](../../../docs/adr/0002-local-material-processing-and-rebuildable-search.md).
+- 2026-12-29 16:16 UTC — Owner correction, verbatim:
 
-### Questions for the owner
+  > Нет, стоп, если пользователь подключает какой-то провайдер, значит он осознает, что его документы куда-то отошлются. Не нужно никакое согласие от него брать. Ты зачем лишнюю какую-то работу сделал? Убери это, пожалуйста, это лишнее
 
-1. **Protected handoff to direct commands.** Indexing needs local fragment bytes, and search needs
-   the eligible scope before execution and a fresh disclosure check before returning text. The
-   older single-call server port does not describe that handoff. May DSL-47 design and prove a
-   narrow private handoff using existing native execution permissions (opaque, bound to the course
-   and operation or search; no material, vectors or secrets in tool arguments/results or chat
-   history)? Recommended: yes, retain the public search contract and fail closed if the native
-   handoff cannot be proved. Without it, keep that part pending a supported native seam. Do not
-   use ordinary shell output as the transport or add a plugin runner or vendor wrapper.
-2. **Owner of the native disclosure prerequisite.** DSL-48 denies on the pinned native route;
-   a configured provider label or test substitute cannot unlock real search output. Should the
-   trusted current-recipient/consent evidence be a separate DSH prerequisite, rather than a new
-   grant or recipient mechanism in DSL-47? Recommended: yes. Keep the positive installed-product
-   check required and report it blocked until the proof exists. Expanding this Task to add that
-   authority needs explicit scope and a supported native route; in neither case relax denial.
+  Both preparation questions are closed. Connecting/selecting a provider authorizes normal
+  processing of already-authorized course material on that route. No special protected command
+  handoff, recipient proof prerequisite, consent dialog/record/fingerprint, extra approval or
+  new Task. If a standalone configured processor is later used, do not add a separate transfer
+  consent; retain actual paid-operation approvals, limits and unknown-outcome safeguards. This
+  does not add a cloud processor to DSL-47 or change installation, export, deletion or open-work
+  rules. No bypass of native permissions or cross-course, version or ownership checks.
 
 ## Comments
 
@@ -331,3 +323,6 @@ Plugin installation and lifecycle management for material tools are out of scope
   No implementation, installation, stand or product model check.
 - 2026-12-29 — Waiting for the owner: decide the allowed private direct-command handoff and
   the owner of trusted native disclosure evidence. No specification started.
+- 2026-12-29 — Resumed at 16:16 UTC. The owner superseded both questions; the agreed boundary
+  and the scope of the next specification are recorded above. Complex route confirmed:
+  `openai-codex/gpt-6.2-sol` / `xhigh`; no new delegation. Preparation documentation only.

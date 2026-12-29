@@ -375,7 +375,6 @@ type PreconditionCode =
   | 'secret-found' // Экспорт: найден секрет, EXP-32
   | 'exercise-file-not-allowed' // Экспорт: набор данных, тесты или закрытые данные задания из источника, который не разрешено передать, EXP-51
   | 'processor-not-selected' // Обработчик не выбран
-  | 'consent-missing' // Нет согласия на получателя
   | 'main-conversation-taken' // Эта беседа основная у другого курса, TEACH-68
   | 'processor-not-ready' // Обработчик не установлен или не отвечает
   | 'nothing-to-process' // Обрабатывать или строить нечего
@@ -660,7 +659,7 @@ type UnreadReason =
   | 'image-not-analysed' // Не разобрано изображение
   | 'speech-not-analysed' // Не разобрана речь
   | 'scope-exceeded' // Превышен согласованный объём. Только у облачной и платной обработки, MAT-109
-  | 'no-transfer-consent' // Нет согласия на передачу
+  | 'no-transfer-consent' // Прежняя причина; сохранённое значение читается, новые операции его не ставят
   | 'processor-failed' // Сбой обработчика
   | 'processing-stopped' // Обработка остановлена
   | 'outcome-unknown' // Исход запроса неизвестен
