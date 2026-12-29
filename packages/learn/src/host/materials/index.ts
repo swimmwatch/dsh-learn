@@ -41,7 +41,6 @@ export { bindMaterialUpdate } from './storage/material-update.ts'
 export { bindSourceSnapshot, inspectSourceInventory } from './storage/source-snapshot.ts'
 export { captureUnpublishedMaterials } from './storage/unpublished-material.ts'
 export {
-  type KnowledgeBasePreviewRequest,
   knowledgeBaseRequests,
   LEARN_PREVIEW,
   LOCAL_SEARCH_OBSERVATION,

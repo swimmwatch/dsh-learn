@@ -114,3 +114,7 @@ Coordinator: route this correction to the original reviewers and run the correct
   witness and bounded-answer minors. No open findings. The same reviewers matched the focused
   six-test receipt and unchanged separate scope/coverage evidence. Main `50196545` was merged with
   no overlap with the reviewed Task paths.
+- 2026-12-29 — The locked check on `2ef62cf7` passed types and stopped in lint (exit 1): the
+  materials facade exported `KnowledgeBasePreviewRequest` without an external consumer. Removed
+  that re-export only; the native adapter still owns the type and the facade uses it internally.
+  The first full run never reached build or tests. Its receipts are retained; rerun the same gate.
