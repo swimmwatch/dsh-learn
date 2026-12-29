@@ -87,3 +87,27 @@ Focused receipts are in this worktree under `.local/task-runs/dsh-learn-roadmap-
 | `pnpm exec markdownlint-cli2 docs/ARCHITECTURE.md docs/contracts/creation-materials.md` | 0 issues; existing configuration includes 63 files; exit 0 | `g3-contract-markdown` |
 
 The first correction run revealed fixture typing, source ordering expectations, error assertion shape and focused lint diagnostics (`g3-first-tests`, exit 1; `g3-first-types`, exit 2; `g3-first-lint`, exit 123 from `xargs`). They were corrected before the committed run. `git diff --check` passed. Aggregate, stand, product, model and vendor checks were not run in this correction.
+
+### G3 focused coverage follow-up — 2026-12-29
+
+Checked code `78a397492584b0c96b86a83b061074662831ba73` on merged Task tip `0c30f31503fa68c928f79589b9ce13c845152373`. No config, floor, fixture timing or search contract changed. The frame owner now asserts that the final exact hint fits the already-measured reserved frame, rather than treating an impossible overflow of that same page as an ordinary tool outcome. The temporary-store tests exercise the real queue and record fences without an unused mounted Host.
+
+| Rule | Owner and additional evidence |
+| --- | --- |
+| AC1/D3: count characters, not UTF-16 units; punctuation has no matching words | [Word service](../../../packages/learn/src/host/materials/service/search-materials.ts) and native search validation: a 201-character request within the initial code-unit bound fails, and punctuation alone returns an empty `words` success. |
+| AC1–2/D1/D3/T1/KB-18/21: absent or deleting course, retired opening, no current source fallback, exact missing contents, and recheck facts at release | [Search snapshot](../../../packages/learn/src/host/materials/storage/material-search-snapshot.ts) and [search tests](../../../tests/integration/material-search.test.ts): missing, deleting and retired scopes admit no read; unprocessed, unselected, declined and erased versions do not release text or gaps; the held read exercises a newly confirmed gap choice, loss of a pinned file placement and disappearance of the exact result. The altered-byte case also proves unreadable video cannot stand in for a valid independently addressed subtitle. |
+| AC3/D3/T2/KB-12/13: bounded whole matches, limit distinct from size omissions, exact counts without a cursor | [Frame handler](../../../packages/learn/src/host/materials/tools/material-search.ts): the native limit-one case verifies both a nonfitting leader and a lower result beyond the requested limit. The bounded metadata case keeps a usable hit and reports one omitted whole source and one omitted indivisible gap; the native wholly unread PDF case keeps named gaps. |
+
+The focused command below selects all 23 [search cases](../../../tests/integration/material-search.test.ts) and only the single oversized-PDF search case in the [native material chat workflow](../../../tests/integration/material-chat-workflow.test.ts). Separate stdout, stderr, exit, and LCOV reports are stored in the worktree's `.local/task-runs/dsh-learn-roadmap-47/`.
+
+```bash
+pnpm exec vitest run --project node --coverage \
+  --coverage.include 'packages/learn/src/host/materials/{service/search-materials,storage/material-search-snapshot,tools/material-search}.ts' \
+  --coverage.reportsDirectory .local/task-runs/dsh-learn-roadmap-47/g3-coverage-followup-final-report \
+  tests/integration/material-search.test.ts tests/integration/material-chat-workflow.test.ts \
+  -t '^(searches stored|uses current|suppresses only|accepts Unicode|returns ranked|skips an oversized|omits unprocessed|keeps whole hits|refuses missing, deleting|releases no search|withholds old hits|distinguishes a verified|returns typed content|reports bounded named gaps)'
+```
+
+`g3-coverage-followup-final`: 24 passed, 16 out of scope, exit 0. All measured floors pass at 100%: 162/162 branches (service 26/26, snapshot 100/100, tool 36/36), 262/262 statements, 54/54 functions and 214/214 lines. The preliminary `g3-coverage-baseline` search-only coverage passed 17 tests but missed the branch floor (138/164 branches, exit 1); the separate PDF witness passed. The exploratory `g3-coverage-combined-first` selector also matched four ancillary material-chat cases and is superseded, not final evidence (148/164 branches, exit 1). The first follow-up lint caught a missing JSDoc on a fixture helper and was rerun after it was added. No aggregate, stand, product or vendor check was used for this follow-up.
+
+`pnpm exec tsc -p tsconfig.json` (`g3-coverage-followup-final-types`), `pnpm exec eslint --max-warnings 0` and `pnpm exec prettier --check` over the two TypeScript paths in the follow-up commit (`g3-coverage-followup-final-lint`, `g3-coverage-followup-final-format`) all exit 0. `git diff --check` passed.
