@@ -565,6 +565,139 @@ test('a superseding search keeps the prior no-match query until the newest reply
   }
 })
 
+// Failure changes library/window.ts: a newer edit fences the old read before it is sent.
+test('a rejected search cannot block a newer query during the typing pause', async () => {
+  const obsolete = Promise.withResolvers<ListReply>()
+  const mounted = await mountPlugin(apply, {
+    language: 'en',
+    list: ({ search, hasActivity }) => {
+      if (hasActivity) return noRecentItems
+      if (search === 'old search') return obsolete.promise
+      return {
+        ok: true,
+        value: search === 'plants' ? { ...normalPage, items: [third] } : normalPage,
+      }
+    },
+  })
+  const Copy = mounted.tab.component
+  const { unmount } = render(<Copy visible />)
+  try {
+    await ready(mounted)
+    await click('All Courses')
+    vi.useFakeTimers()
+    const field = screen.getByRole('textbox', { name: 'Search by course title' })
+    fireEvent.change(field, { target: { value: 'old search' } })
+    const reads = mounted.requests.length
+    await click('Search')
+    fireEvent.change(field, { target: { value: 'plants' } })
+    await act(async () => {
+      obsolete.reject(new Error('Superseded list invocation rejected'))
+      await vi.advanceTimersByTimeAsync(249)
+    })
+    expect(mounted.requests.slice(reads)).toEqual([{ search: 'old search', offset: 0 }])
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Concurrency in Python' })).toBeDefined()
+
+    await act(() => vi.advanceTimersByTimeAsync(1))
+    expect(mounted.requests.slice(reads)).toEqual([
+      { search: 'old search', offset: 0 },
+      { search: 'plants', offset: 0 },
+    ])
+    expect(screen.getByRole('button', { name: 'Растения' })).toBeDefined()
+    expect(screen.queryByRole('button', { name: 'Concurrency in Python' })).toBeNull()
+  } finally {
+    unmount()
+    vi.useRealTimers()
+    await mounted.dispose()
+  }
+})
+
+// Failure changes library/window.ts: a superseded refresh cannot replace rows or correct the offset.
+test('a refresh cannot replace the confirmed page during a newer typing pause', async () => {
+  const refresh = Promise.withResolvers<ListReply>()
+  let refreshing = false
+  const mounted = await mountPlugin(apply, {
+    language: 'en',
+    list: ({ search, offset, hasActivity }) => {
+      if (hasActivity) return noRecentItems
+      if (search === 'plants') return { ok: true, value: { ...normalPage, items: [third] } }
+      if (refreshing) return refresh.promise
+      return { ok: true, value: { ...normalPage, total: 7, offset: offset ?? 0 } }
+    },
+  })
+  const Copy = mounted.tab.component
+  const { unmount } = render(<Copy visible />)
+  try {
+    await ready(mounted)
+    await click('All Courses')
+    await click('Page 2')
+    const reads = mounted.requests.length
+    refreshing = true
+    await act(async () => {
+      mounted.open({ topic: 'library', cursor: { epoch: 'one', sequence: 1 } })
+      await Promise.resolve()
+    })
+    vi.useFakeTimers()
+    const field = screen.getByRole('textbox', { name: 'Search by course title' })
+    fireEvent.change(field, { target: { value: 'plants' } })
+    await act(async () => {
+      refresh.resolve({ ok: true, value: { ...normalPage, items: [other], total: 2, offset: 0 } })
+      await vi.advanceTimersByTimeAsync(249)
+    })
+    expect(mounted.requests.slice(reads)).toEqual([{ offset: 5 }])
+    expect(screen.getByRole('button', { name: 'Page 2' }).getAttribute('aria-current')).toBe('page')
+    expect(screen.getByRole('button', { name: 'Concurrency in Python' })).toBeDefined()
+    expect(screen.queryByRole('button', { name: 'Карты' })).toBeNull()
+
+    await act(() => vi.advanceTimersByTimeAsync(1))
+    expect(mounted.requests.slice(reads)).toEqual([{ offset: 5 }, { search: 'plants', offset: 0 }])
+    expect(screen.getByRole('button', { name: 'Растения' })).toBeDefined()
+  } finally {
+    unmount()
+    vi.useRealTimers()
+    await mounted.dispose()
+  }
+})
+
+// Failure changes library/window.ts: an equivalent draft resumes queued watch work only once.
+test('reverting to an equivalent query releases a refresh queued during the typing pause', async () => {
+  const mounted = await mountPlugin(apply, {
+    language: 'en',
+    list: ({ offset, hasActivity }) => {
+      if (hasActivity) return noRecentItems
+      return { ok: true, value: { ...normalPage, total: 7, offset: offset ?? 0 } }
+    },
+  })
+  const Copy = mounted.tab.component
+  const { unmount } = render(<Copy visible />)
+  try {
+    await ready(mounted)
+    await click('All Courses')
+    const field = screen.getByRole('textbox', { name: 'Search by course title' })
+    fireEvent.change(field, { target: { value: 'Computing' } })
+    await click('Search')
+    await click('Page 2')
+    const reads = mounted.requests.length
+    vi.useFakeTimers()
+    fireEvent.change(field, { target: { value: 'unsent' } })
+    await act(async () => {
+      mounted.open({ topic: 'library', cursor: { epoch: 'one', sequence: 1 } })
+      await vi.advanceTimersByTimeAsync(100)
+    })
+    expect(mounted.requests.slice(reads)).toEqual([])
+
+    fireEvent.change(field, { target: { value: ' computing ' } })
+    await act(() => vi.advanceTimersByTimeAsync(500))
+    expect(mounted.requests.slice(reads)).toEqual([{ search: 'Computing', offset: 5 }])
+    expect(screen.getByRole('button', { name: 'Page 2' }).getAttribute('aria-current')).toBe('page')
+    expect(field).toHaveProperty('value', ' computing ')
+  } finally {
+    unmount()
+    vi.useRealTimers()
+    await mounted.dispose()
+  }
+})
+
 // Failure changes library/window.ts: clearing the filter must also retire an unsent edit.
 test('clearing a no-match search does not dispatch the pending edit', async () => {
   const mounted = await mountPlugin(apply, {
@@ -591,6 +724,49 @@ test('clearing a no-match search does not dispatch the pending edit', async () =
     expect(mounted.requests.slice(reads)).toEqual([{ offset: 0 }])
     expect(field).toHaveProperty('value', '')
     expect(screen.getByRole('button', { name: 'Concurrency in Python' })).toBeDefined()
+  } finally {
+    unmount()
+    vi.useRealTimers()
+    await mounted.dispose()
+  }
+})
+
+// Failure changes library/window.ts: clearing to the submitted query must resume its canceled read.
+test('clearing a newer draft resumes the unfinished clearing of the confirmed filter', async () => {
+  const clearing = Promise.withResolvers<ListReply>()
+  let holdClear = false
+  const mounted = await mountPlugin(apply, {
+    language: 'en',
+    list: ({ search, hasActivity }) => {
+      if (hasActivity) return noRecentItems
+      if (search) return { ok: true, value: { ...normalPage, items: [], total: 0 } }
+      if (holdClear) {
+        holdClear = false
+        return clearing.promise
+      }
+      return { ok: true, value: normalPage }
+    },
+  })
+  const Copy = mounted.tab.component
+  const { unmount } = render(<Copy visible />)
+  try {
+    await ready(mounted)
+    await click('All Courses')
+    const field = screen.getByRole('textbox', { name: 'Search by course title' })
+    fireEvent.change(field, { target: { value: 'no matches' } })
+    await click('Search')
+    vi.useFakeTimers()
+    const reads = mounted.requests.length
+    holdClear = true
+    await click('Clear search')
+    fireEvent.change(field, { target: { value: 'unsent' } })
+    await click('Clear search')
+
+    expect(mounted.requests.slice(reads)).toEqual([{ offset: 0 }, { offset: 0 }])
+    expect(field).toHaveProperty('value', '')
+    expect(screen.getByRole('button', { name: 'Concurrency in Python' })).toBeDefined()
+    await act(() => vi.advanceTimersByTimeAsync(500))
+    expect(mounted.requests.slice(reads)).toEqual([{ offset: 0 }, { offset: 0 }])
   } finally {
     unmount()
     vi.useRealTimers()

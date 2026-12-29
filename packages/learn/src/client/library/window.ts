@@ -128,6 +128,14 @@ function equalRequests(left: ListCoursesRequest, right: ListCoursesRequest): boo
   )
 }
 
+function hasDifferentSearchDraft(selection: Selection): boolean {
+  const { searchDraft } = selection
+  if (searchDraft === null) return false
+  const submitted = listRequest(selection)
+  const draft = listRequest({ ...selection, search: searchDraft })
+  return !equalRequests(submitted, draft)
+}
+
 interface CarrierRead {
   abort: AbortController
   interrupted: boolean
@@ -330,16 +338,23 @@ export class LibraryWindow {
   }
 
   /**
-   * Keep one pending edit across copies; paging and refresh still use the submitted query.
+   * Fence a superseded read now, but wait to submit the new query.
    * @param search - Literal title text being edited.
    */
   queueSearch(search: string): void {
-    const { selection } = this.#snapshot
+    const selection = { ...this.#snapshot.selection, searchDraft: search }
+    const differentQuery = hasDifferentSearchDraft(selection)
+    if (differentQuery && this.#pending) {
+      this.#cancelRead()
+      // Reverting the draft still needs the submitted read if it had not settled.
+      this.#dirty = true
+    }
     this.#cancelQueuedSearch()
     this.#searchTimer = setTimeout(() => {
       this.setSearch(search)
     }, TITLE_SEARCH_PAUSE_MS)
-    this.#publish({ selection: { ...selection, searchDraft: search } })
+    this.#publish({ selection })
+    if (!differentQuery) this.#readIfVisible()
   }
 
   /** @param search - Submitted title query. */
@@ -349,6 +364,7 @@ export class LibraryWindow {
     if (search !== selection.search) this.#select({ search, searchDraft: null }, 'search')
     else if (selection.searchDraft !== null) {
       this.#publish({ selection: { ...selection, searchDraft: null } })
+      this.#readIfVisible()
     }
   }
 
@@ -407,7 +423,7 @@ export class LibraryWindow {
       goneNotice: null,
     })
     this.#invalidateAbout()
-    if (origin && this.#dirty) this.#readIfVisible()
+    if (this.#dirty && (origin || hasDifferentSearchDraft(selection))) this.#readIfVisible()
   }
 
   #restoreRetainedList():
@@ -1238,6 +1254,7 @@ export class LibraryWindow {
   /**
    * Resume an empty section's unfinished classification before starting another list read.
    * Its unfiltered probe belongs to the original attempt and is discarded on revision change.
+   * During a different draft, keep invalidations queued for the selection that survives the edit.
    */
   #readIfVisible(): void {
     this.#readAboutIfVisible()
@@ -1245,7 +1262,8 @@ export class LibraryWindow {
     if (
       this.#watchState !== 'opened' ||
       this.#snapshot.loadingCopy === undefined ||
-      this.#snapshot.result.kind === 'fatal'
+      this.#snapshot.result.kind === 'fatal' ||
+      hasDifferentSearchDraft(this.#snapshot.selection)
     )
       return
     const pending = this.#pending
