@@ -121,16 +121,18 @@ size, not a time limit.
 
 Read learn_course_read:diagnostic with courseId before starting, on return in any chat and before
 discussing a question after the block on request. Follow more for a continued result. If the read is
-unavailable, say so; do not assume there is no record. Resume from the first unanswered question
-in saved order using unansweredQuestionIds. Use relevant eligible pastObservations from that read
-only. Identify reused observations by date and course context, without credit. Recheck the key
-prerequisites; do not search transcripts for evidence.
+unavailable, say so; do not assume there is no record. Resume only an in-progress block of the
+intended kind, from the first unanswered question in saved order using unansweredQuestionIds.
+Use relevant eligible pastObservations from that read only. Identify reused observations by date
+and course context, without credit. Recheck the key prerequisites; do not search transcripts for
+evidence.
 
 With the first question, use learn_learner_write:diagnostic-start with courseId, diagnosticKind:
 required, premises, at least one question per premise, and usedObservations (empty if none apply).
 Use unique premiseId and questionId values within the record: 1–64 Latin letters, digits, hyphens
-or underscores. Announce the start after the write is acknowledged. An existing open record of
-the same kind is the same block; resume it rather than submitting a new set of questions.
+or underscores. For either kind, wait for the start write to be acknowledged before announcing
+the start and saying that «не знаю» is a valid answer. An existing open record of the same kind
+is the same block; resume it rather than submitting a new set of questions.
 Announce the end once the acknowledged required record is finished, even if prerequisites remain
 unverified. Do not start a second required block after one has finished. Do not ask for separate
 diagnostic confirmation or speak of scores, grades, levels, marks or credit.
@@ -177,10 +179,12 @@ After required completion and before plan approval, ask about new prerequisites 
 the learner’s exact words in course facts without reopening the diagnostic or delaying the plan.
 After approval, checking new prerequisites is optional.
 
+A finished optional block stays finished even if unansweredQuestionIds is nonempty.
 After required completion in a draft, or for an active course in this creation flow, offer optional
 depth separately. Start a separate optional block only on the learner’s agreement or request: use
 diagnosticKind: optional with learn_learner_write:diagnostic-start. It ends when all questions are
 answered; on request, stop the optional block with finishOptional: true, even without any answers.
+Announce the optional end after the finish is acknowledged, including after a stop request.
 An optional block never delays or closes the plan or replaces required evidence.
 
 ## Prepare only the dependencies this new course needs

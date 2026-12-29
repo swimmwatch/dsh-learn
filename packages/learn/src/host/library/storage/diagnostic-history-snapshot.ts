@@ -4,8 +4,8 @@ import { isRecordPutSettled, requireSettledCourseAuthority } from '../../storage
 import { StoreError } from '../../storage/store-error.ts'
 import { readConfirmed } from '../../storage/store-write-errors.ts'
 import type { DiagnosticHistorySnapshot } from '../service/read-diagnostic-history.ts'
-import type { PublishedCourseStore } from './course-list.ts'
-import { bindCourseRecords } from './course-record.ts'
+import { type PublishedCourseStore, safeProfileKey } from './course-list.ts'
+import { bindCourseRecords, isCourseId } from './course-record.ts'
 import { bindDiagnosticRecords } from './diagnostic-record.ts'
 
 type ReadPendingDeletion = (courseId: string) => { lastFailure: string | null } | undefined
@@ -17,7 +17,7 @@ const unavailable = (entity: 'course' | 'diagnostic', id: string, reason: Record
   ({ kind: 'content-unavailable', entity, id, reason }) as const
 
 /**
- * Keep the scan within courses that have proved live authority in this opening.
+ * Past rows need live course authority; an unassignable row might belong to the addressed course.
  * @param records One classified diagnostics snapshot.
  * @param courseId The already admitted addressed course.
  * @param liveTitle Gets the current title only for a proved live past course.
@@ -33,14 +33,18 @@ function diagnosticFacts(
   const titles = new Map<string, string | undefined>()
   for (const [id, record] of records.entries()) {
     const { owner } = record
-    if (!owner) continue
-    if (owner !== courseId) {
+    const isOtherCourse = owner !== null && owner !== courseId && isCourseId(owner)
+    if (isOtherCourse) {
       if (!titles.has(owner)) titles.set(owner, liveTitle(owner))
       if (titles.get(owner) === undefined) continue
     }
     if (record.kind === 'unreadable')
-      return unavailable('diagnostic', id, recordReadReason(record.problem))
-    const title = titles.get(owner)
+      return unavailable(
+        'diagnostic',
+        safeProfileKey('diagnostics', id),
+        recordReadReason(record.problem),
+      )
+    const title = titles.get(record.owner)
     if (title === undefined) diagnostics.push(record.data)
     else prior.push({ title, record: record.data })
   }
@@ -53,10 +57,12 @@ function readLiveTitle(
   readPendingDeletion: ReadPendingDeletion,
   id: string,
 ) {
+  // An unknown deletion must fail the history read, not hide an unsettled course as absent.
+  if (readPendingDeletion(id)) return
   if (!isRecordPutSettled(store, 'courses', id)) return
   const record = courses.read(id)
   if (record.kind !== 'readable' || record.data.state === 'deleting') return
-  if (!readPendingDeletion(id)) return record.data.title
+  return record.data.title
 }
 
 /**

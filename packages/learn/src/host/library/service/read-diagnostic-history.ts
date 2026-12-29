@@ -1,5 +1,10 @@
 import type { RecordReadReason } from '../../../shared/course-read-errors.ts'
-import type { diagnosticKinds, diagnosticStates } from '../model.ts'
+import type {
+  diagnosticAnswerOutcomes,
+  diagnosticKinds,
+  diagnosticPremiseOutcomes,
+  diagnosticStates,
+} from '../model.ts'
 
 interface PastObservation {
   source: string
@@ -18,7 +23,7 @@ interface DiagnosticRecord {
   premises: {
     premiseId: string
     statement: string
-    outcome: 'observed' | 'unverified' | null
+    outcome: (typeof diagnosticPremiseOutcomes)[number] | null
     doubtful: boolean
     interpretation: string | null
   }[]
@@ -28,7 +33,7 @@ interface DiagnosticRecord {
     text: string
     answer: {
       text: string
-      outcome: 'correct' | 'with-error' | 'do-not-know'
+      outcome: (typeof diagnosticAnswerOutcomes)[number]
       answeredAt: string
     } | null
     clarifications: { text: string; addedAt: string }[]

@@ -150,7 +150,7 @@ test.each([
       'Give no hints during the block',
       '5–10 minutes is a guide to size, not a time limit',
       'With the first question, use learn_learner_write:diagnostic-start',
-      'Announce the start after the write is acknowledged',
+      'For either kind, wait for the start write to be acknowledged before announcing the start and saying that «не знаю» is a valid answer',
       'once the acknowledged required record is finished, even if prerequisites remain unverified',
       'Do not start a second required block after one has finished',
       'Do not ask for separate diagnostic confirmation or speak of scores, grades, levels, marks or credit',
@@ -188,7 +188,7 @@ test.each([
     scenario: 'returning from an interrupted diagnostic write and discussing questions afterwards',
     controls: [
       'Read learn_course_read:diagnostic with courseId before starting, on return in any chat and before discussing a question after the block on request',
-      'Resume from the first unanswered question in saved order using unansweredQuestionIds',
+      'Resume only an in-progress block of the intended kind, from the first unanswered question in saved order using unansweredQuestionIds',
       'read the authoritative diagnostic again before retrying, waiting for reopen if needed',
       'Reapply only a missing reply still available in this chat',
       'Ask again only if the reply is absent both from the record and from this chat',
@@ -220,8 +220,10 @@ test.each([
     scenario: 'learner intent to start or stop optional depth',
     controls: [
       'After required completion in a draft, or for an active course in this creation flow, offer optional depth separately',
+      'A finished optional block stays finished even if unansweredQuestionIds is nonempty',
       'Start a separate optional block only on the learner’s agreement or request',
       'stop the optional block with finishOptional: true, even without any answers',
+      'Announce the optional end after the finish is acknowledged, including after a stop request',
       'An optional block never delays or closes the plan or replaces required evidence',
     ],
   },

@@ -5,7 +5,12 @@ import { nativeDomain } from '../../storage/native-domain.ts'
 import type { RecordContract } from '../../storage/record-envelope.ts'
 import { isNativeRowKey, recordId, recordTimestamp } from '../../storage/record-formats.ts'
 import { createRecordReader, type RecordDiagnosticSink } from '../../storage/record-reader.ts'
-import { diagnosticKinds, diagnosticStates } from '../model.ts'
+import {
+  diagnosticAnswerOutcomes,
+  diagnosticKinds,
+  diagnosticPremiseOutcomes,
+  diagnosticStates,
+} from '../model.ts'
 
 const localId = z.string().min(1).max(64)
 const observation = z.strictObject({
@@ -16,13 +21,13 @@ const observation = z.strictObject({
 const premise = z.strictObject({
   premiseId: localId,
   statement: z.string(),
-  outcome: z.enum(['observed', 'unverified']).nullable(),
+  outcome: z.enum(diagnosticPremiseOutcomes).nullable(),
   doubtful: z.boolean(),
   interpretation: z.string().nullable(),
 })
 const answer = z.strictObject({
   text: z.string(),
-  outcome: z.enum(['correct', 'with-error', 'do-not-know']),
+  outcome: z.enum(diagnosticAnswerOutcomes),
   answeredAt: recordTimestamp,
 })
 const question = z.strictObject({

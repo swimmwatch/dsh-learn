@@ -5,10 +5,13 @@ import { join } from 'node:path'
 import { expect, test } from 'vitest'
 
 import { readPlanVersion } from '../../../packages/learn/src/host/authoring/index.ts'
+import { bindCourseDeletionCleanup } from '../../../packages/learn/src/host/authoring/storage/cleanup-course-deletion.ts'
+import { bindCourseDeletionStatus } from '../../../packages/learn/src/host/authoring/storage/course-deletion-status.ts'
 import { inspectPublicationInventory } from '../../../packages/learn/src/host/authoring/storage/publication-inventory.ts'
 import {
   bindCourseSnapshots,
   bindDiagnosticHistorySnapshot,
+  courseRecordContract,
   createLibraryService,
   projectCourseListItem,
   projectDiagnosticView,
@@ -16,8 +19,11 @@ import {
 } from '../../../packages/learn/src/host/library/index.ts'
 import { parseDiagnosticRecord } from '../../../packages/learn/src/host/library/storage/diagnostic-record.ts'
 import { readModuleComposition } from '../../../packages/learn/src/host/reading/index.ts'
+import { CourseWriteQueue } from '../../../packages/learn/src/host/storage/course-write-queue.ts'
 import { createGenerationFence } from '../../../packages/learn/src/host/storage/generation-fence.ts'
 import { nativeDomain } from '../../../packages/learn/src/host/storage/native-domain.ts'
+import { createRecordWriter } from '../../../packages/learn/src/host/storage/record-writer.ts'
+import { isUnknownWriteFailure } from '../../../packages/learn/src/host/storage/store-write-errors.ts'
 import { publication } from '../../fixtures/storage/course-crash-profile.ts'
 import { withNativeStore } from '../fixtures/native-store.ts'
 
@@ -88,12 +94,17 @@ const finishedWithAnswer = (text: string) => ({
 
 /**
  * Vary raw diagnostic rows without changing the course or plan shape. Trace which tables
- * were queried and refuse all writes so a projection cannot silently repair its inputs.
+ * were queried and prohibit mutation so a projection cannot silently repair its inputs.
  * @param diagnostics - Raw diagnostic rows, including unreadable cases.
  * @param courseIds - Courses for which the fixture exposes plan authority.
+ * @param putCourse - Optional controlled response to a deciding course put.
  * @returns The read seam, its trace and the mutable diagnostic input rows.
  */
-function substitute(diagnostics: Iterable<[string, unknown]> = [], courseIds = [courseId]) {
+function substitute(
+  diagnostics: Iterable<[string, unknown]> = [],
+  courseIds = [courseId],
+  putCourse?: () => Promise<void>,
+) {
   const rows = new Map(diagnostics)
   const courses = new Map(courseIds.map((id) => [id, row({ ...course, courseId: id }, id)]))
   const tables = new Map<string, Map<string, unknown>>([
@@ -117,7 +128,7 @@ function substitute(diagnostics: Iterable<[string, unknown]> = [], courseIds = [
         entries: () => entries.entries(),
         keys: () => entries.keys(),
         size: entries.size,
-        put: unexpectedMutation,
+        put: name === 'courses' && putCourse ? putCourse : unexpectedMutation,
         delete: unexpectedMutation,
         deleteMany: unexpectedMutation,
         update: unexpectedMutation,
@@ -469,6 +480,82 @@ test('distinguishes known absence, deletion and unreadable diagnostics', () => {
   })
   expect([...rows]).toStrictEqual([[diagnosticId, { v: 1, owner: otherId, data: null }]])
 })
+
+// Failure changes library/storage/diagnostic-history-snapshot.ts: uncertainty is not exclusion.
+test('does not silently drop observations after an unknown ordinary deletion', async () => {
+  const fixture = substitute(
+    [[diagnosticId, row({ ...finished, courseId: otherId }, otherId)]],
+    [courseId, otherId],
+    () =>
+      Promise.reject(
+        Object.assign(new Error('Fixture lost acknowledgement'), { code: 'unknown-state' }),
+      ),
+  )
+  // The native registry binds every table to an unknown-valued schema.
+  const store = fixture.store as Parameters<typeof createRecordWriter>[0]
+  const writer = createRecordWriter(store, createGenerationFence({ kind: 'current' }), () => [])
+  const cleanup = bindCourseDeletionCleanup(
+    store,
+    new CourseWriteQueue(),
+    () => [],
+    () => true,
+  )
+  const status = bindCourseDeletionStatus(cleanup)
+  const snapshot = bindDiagnosticHistorySnapshot(store, () => {}, status.readPending)
+  expect(readDiagnosticHistory(snapshot, courseId)).toMatchObject({
+    kind: 'history',
+    history: { totalPastObservations: 1 },
+  })
+
+  try {
+    await writer.write({
+      table: 'courses',
+      key: otherId,
+      courseId: otherId,
+      value: row(
+        {
+          ...course,
+          courseId: otherId,
+          state: 'deleting',
+          deletion: { confirmedAt: createdAt, sessionIds: [], lastFailure: null },
+        },
+        otherId,
+        courseRecordContract.version,
+      ),
+      contract: courseRecordContract,
+    })
+  } catch (error) {
+    if (!isUnknownWriteFailure(error)) throw error
+    status.noteUnknownDecision(otherId)
+  }
+  expect(readDiagnosticHistory(snapshot, courseId)).toStrictEqual({
+    kind: 'storage-unavailable',
+    reason: 'read-failed',
+  })
+})
+
+// Failure changes library/storage/diagnostic-history-snapshot.ts: unassignable is not absent.
+test.each([
+  ['not-a-diagnostic-id', row(finished), '[invalid-key]', 'record-damaged'],
+  [diagnosticId, row(null, `${courseId}/${otherId}`, 2), diagnosticId, 'record-newer'],
+])(
+  'preserves unreadable history that cannot be assigned to a course (%s)',
+  (key, raw, id, reason) => {
+    const { store, rows } = substitute([[key, raw]])
+    const snapshot = bindDiagnosticHistorySnapshot(
+      store,
+      () => {},
+      () => undefined,
+    )
+    expect(readDiagnosticHistory(snapshot, courseId)).toStrictEqual({
+      kind: 'content-unavailable',
+      entity: 'diagnostic',
+      id,
+      reason,
+    })
+    expect([...rows]).toStrictEqual([[key, raw]])
+  },
+)
 
 // Failure changes library/storage/diagnostic-history-snapshot.ts, not storage's error classifier.
 test('classifies a failed snapshot instead of reporting empty observations', () => {

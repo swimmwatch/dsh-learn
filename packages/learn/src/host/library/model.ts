@@ -43,6 +43,8 @@ export interface UnreadableCourse {
 
 export const diagnosticKinds = ['required', 'optional'] as const
 export const diagnosticStates = ['not-started', 'in-progress', 'finished'] as const
+export const diagnosticPremiseOutcomes = ['observed', 'unverified'] as const
+export const diagnosticAnswerOutcomes = ['correct', 'with-error', 'do-not-know'] as const
 
 export type RecipientDiagnosticFact =
   | { kind: (typeof diagnosticKinds)[number]; state: (typeof diagnosticStates)[number] }
