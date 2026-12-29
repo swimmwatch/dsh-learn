@@ -1,4 +1,8 @@
-import { Button, StateDot } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import {
+  Button,
+  IconWarningOutlineMedium,
+  StateDot,
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ModuleView, ProgramView } from 'dsh-learn/types'
 import { type ReactNode, useId, useState } from 'react'
 
@@ -56,7 +60,12 @@ function ProgramFailure({
     <div className="dsh-learn-program-failure">
       <div role="alert">
         <h3>
-          <StateDot state="error" size={retained ? undefined : 20} /> {t(heading)}
+          {retained ? (
+            <StateDot state="error" />
+          ) : (
+            <IconWarningOutlineMedium size={20} className="dsh-learn-program-error-mark" />
+          )}
+          {t(heading)}
         </h3>
         {retained && <p>{t('programRefreshHint')}</p>}
         {hint && (!retained || failure.kind === 'unreadable') && <p>{t(hint)}</p>}
