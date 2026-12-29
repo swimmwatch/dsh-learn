@@ -65,3 +65,34 @@ pnpm exec vitest run --project node --maxWorkers=2 --coverage \
   tests/host/library/{course-agent-wiring,course-tool-answer,course-tool-visibility,course-tool-requests}.test.ts \
   tests/host/materials/{material-continuation,read-material-page}.test.ts
 ```
+
+### Group 4 review corrections
+
+- 2026-12-29 — Three regressions corrected; the mounted storage classification finding was not reproduced. Status remains `ready-for-agent` for the coordinator and reviewer rechecks. The review work is confined to the existing native diagnostic contract; neither the Host mount nor shared queue, registration, material, consent, scoring, progress or panels changed.
+
+| Rule or review finding | Owner | Focused witness |
+| --- | --- | --- |
+| D5/D8 and AC1: the original live Agent must still own the conversation at queue admission, not merely before waiting. | [Learner write dispatch](../../../packages/learn/src/host/library/tools/course-tool-operations.ts#L198), [start](../../../packages/learn/src/host/authoring/service/start-diagnostic.ts#L188) and [update](../../../packages/learn/src/host/authoring/service/update-diagnostic.ts#L52) | [Queued start and update](../../../tests/integration/course-practice-choice.test.ts#L129) wait behind a deferred write, replace the registered Agent object under the same conversation ID, and independently assert `dsh-learn/confirmation-unavailable`, an un-aborted caller signal and no repository reads or writes. The existing preflight and cancelled-call cases still cover those distinct refusals. |
+| D5 and AC2: failed or unavailable storage must remain distinct from an unknown ACK through real native framing. | Existing [diagnostic writer](../../../packages/learn/src/host/authoring/storage/diagnostic-writes.ts#L78) and [mounted `agentCall`](../../../packages/learn/src/host/index.ts#L676) | [Mounted native guarded read and rejected puts](../../../tests/integration/course-agent-host.test.ts#L478) prove `dsh-learn/storage-unavailable`/`read-failed` and `dsh-learn/write-failed`/`disk-full` or `backend-error` with no row. [Actual put followed by a lost ACK](../../../tests/integration/course-agent-host.test.ts#L645) proves `TOOL_OUTCOME_UNKNOWN`. The mounted test passed before any production change to storage or framing: `agentCall` already translates `StoreError.outcome` before registration. No parallel mapper added. This replaces the earlier manufactured unknown dispatch witness; durable recovery remains with ticket 05. |
+| D4 and AC3: errors preserve the entity and guidance but never echo diagnostic-local IDs. Canonical IDs are unchanged. | [Error address framing](../../../packages/learn/src/host/library/tools/course-tool-error.ts#L87) | [Mounted not-found responses](../../../tests/integration/course-agent-host.test.ts#L590) use the same UUID-shaped value: `question` and `premise` are redacted; `diagnostic` retains the canonical address. The existing material consumers continue to prove their independent addresses. |
+| D2–D3 and AC1: validate a question's `premiseId` before looking for a submitted premise. | [Start question validation](../../../packages/learn/src/host/authoring/service/start-diagnostic.ts#L94) | [Two start service cases](../../../tests/integration/diagnostic-start.test.ts#L356) assert literal `request.questions.0.premiseId` with `format` for malformed input and `unknown-value` for a valid absent reference, without reading or writing. |
+
+#### Correction receipts
+
+- Checked parent and applicable local integration tip: `c1eb19b413c1f2319328408c66710e7c92305052`; checked code/test tree: `e46ab4f6d62a04f548ce5aa0c1452e88ffffbacb`. This Comments entry is the only change after that checked tree. Working receipts are under `.local/task-runs/dsh-learn-roadmap-15/g4-review-fixes/` (commands, separate stdout/stderr/exit, refs, test diffs for red/green, and V8 JSON).
+- First focused runs used `pnpm exec vitest run --project node --maxWorkers=2` with one file and filter: `course-practice-choice.test.ts -t 'refuses a queued'` (`admission-red` exited 1, two wrong outcomes; `admission-green` exited 0); `course-agent-host.test.ts -t 'mounted tools publish'` (`durability-red` exited 0, disproving the proposed mounted failure; `redaction-red` exited 1 on the echoed UUID, `redaction-green` exited 0); `diagnostic-start.test.ts -t 'rejects a question premise reference'` (`premise-format-red` exited 1 for the malformed input while the valid absent ID passed; `premise-format-green` exited 0 for both).
+- `build-rerun`, `pnpm run build`: exit 0, Host, declarations and Web client. `coverage-rerun`: exit 0, 343 tests in 14 Node files, 257/257 V8 branches (100%) across four changed owners and the diagnostic storage adapter. No coverage configuration or floor changed.
+- `typecheck-rerun`, `pnpm run typecheck`: exit 0 (99.81% Host, 100% Client). `lint-rerun` (`pnpm exec eslint --max-warnings 0`) and `format-rerun` (`pnpm exec prettier --check`) on the seven TypeScript inputs in `source.files` exited 0. First lint exited 1 on the test fixture's void sentinels and unbound mock types; corrected and reran. Conventional message, correction links and Git whitespace checks passed. No aggregate, stand, browser or paid check run at the correction gate.
+
+```bash
+export VITEST_MAX_WORKERS=2
+o=.local/task-runs/dsh-learn-roadmap-15/g4-review-fixes
+pnpm exec vitest run --project node --maxWorkers=2 --coverage \
+  --coverage.include 'packages/learn/src/host/authoring/service/{start-diagnostic,update-diagnostic}.ts' \
+  --coverage.include 'packages/learn/src/host/authoring/storage/diagnostic-writes.ts' \
+  --coverage.include 'packages/learn/src/host/library/tools/{course-tool-error,course-tool-operations}.ts' \
+  --coverage.reporter json --coverage.reporter text --coverage.reportsDirectory "$o/v8-rerun" \
+  tests/integration/{diagnostic-start,diagnostic-update,course-agent-host,course-agent-create,course-practice-choice,learner-context,course-draft-publication,material-chat-workflow}.test.ts \
+  tests/host/library/{course-agent-wiring,course-tool-answer,course-tool-visibility,course-tool-requests}.test.ts \
+  tests/host/materials/{material-continuation,read-material-page}.test.ts
+```

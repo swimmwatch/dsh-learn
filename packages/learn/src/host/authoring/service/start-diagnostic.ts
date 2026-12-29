@@ -36,6 +36,8 @@ export interface DiagnosticStartRepository extends CourseScope {
   ): Promise<false | { kind: 'saved'; record: DiagnosticRecord } | { kind: 'TOOL_OUTCOME_UNKNOWN' }>
 }
 
+export type DiagnosticAdmission = { checkAdmission(): void }
+
 // Keep declaration emission tied to the Library projection, not its private field types.
 type AcknowledgedStart = {
   readonly kind: 'acknowledged'
@@ -97,6 +99,7 @@ function questionIssue(questions: DiagnosticStartRequest['questions'], known: Se
     const path = `questions.${String(index)}`
     const id = addId(knownQuestions, questionId, `${path}.questionId`)
     if (id) return id
+    if (!localId.test(premiseId)) return invalid(`${path}.premiseId`, 'format')
     if (!known.has(premiseId)) return invalid(`${path}.premiseId`, 'unknown-value')
     const issue = textIssue(text, `${path}.text`)
     if (issue) return issue
@@ -171,7 +174,11 @@ export function startDiagnostic(
   now = () => new Date().toISOString(),
   nextId: () => string = randomUUID,
 ) {
-  return async (request: DiagnosticStartRequest, signal?: AbortSignal) => {
+  return async (
+    request: DiagnosticStartRequest,
+    signal?: AbortSignal,
+    admission?: DiagnosticAdmission,
+  ) => {
     if (!isCourseId(request.courseId)) return invalid('courseId', 'format')
     const premises = new Set<string>()
     const invalidShape =
@@ -180,6 +187,7 @@ export function startDiagnostic(
     const result = await repository.within(
       request.courseId,
       async (active) => {
+        admission?.checkAdmission()
         const current = repository.read(request.courseId)
         if (current.kind !== 'snapshot') return current
         const diagnostics = projectCurrentDiagnostics(current.diagnostics)

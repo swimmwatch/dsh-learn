@@ -195,11 +195,12 @@ export function bindCourseToolOperations(ports: ReadyCoursePorts): CourseOperati
           }),
           'learner-context',
         )
-      // The workflow owns course admission and durable acknowledgement under its write queue.
+      // The queue checks cancellation, but the live registry can replace the Agent without it.
       const active = live(caller).signal
+      const admission = { checkAdmission: () => live(caller) }
       const outcome = await (request.kind === 'diagnostic-start'
-        ? ports.startDiagnostic(request, active)
-        : ports.updateDiagnostic(request, active))
+        ? ports.startDiagnostic(request, active, admission)
+        : ports.updateDiagnostic(request, active, admission))
       if (outcome.kind !== 'acknowledged') throw new CourseToolError(outcome)
       return outcome.value
     },

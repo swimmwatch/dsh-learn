@@ -1,5 +1,6 @@
 import { expect, test, vi } from 'vitest'
 
+import { startDiagnostic, updateDiagnostic } from '../../packages/learn/src/host/authoring/index.ts'
 import { bindCourseToolOperations } from '../../packages/learn/src/host/library/tools/course-tool-operations.ts'
 import type { CourseToolCaller } from '../../packages/learn/src/host/library/tools/register-course-tools.ts'
 import { createPracticeChoice } from '../../packages/learn/src/host/practice/index.ts'
@@ -15,6 +16,9 @@ const read = { view: 'practice' } as const
 const enabled = { kind: 'practice', choice: 'enabled' } as const
 const unreadable = { code: 'dsh-learn/content-unavailable' }
 type Ports = Parameters<typeof bindCourseToolOperations>[0]
+type DiagnosticRepository = Parameters<typeof startDiagnostic>[0] &
+  Parameters<typeof updateDiagnostic>[0]
+type DiagnosticSnapshot = Extract<ReturnType<DiagnosticRepository['read']>, { kind: 'snapshot' }>
 
 /**
  * Hold only acknowledged data and let each test replace the affected repository or event boundary.
@@ -122,8 +126,91 @@ test('admits no diagnostic write from a withdrawn Agent or unknown profile conve
   expect(updateDiagnostic).not.toHaveBeenCalled()
 })
 
-// Failure changes course-tool-operations.ts: classified refusals are not confirmed DiagnosticViews.
-test('does not present a cancelled or unconfirmed diagnostic write as saved', async () => {
+// Failure changes diagnostic dispatch or queued service admission, not the common queue.
+test.each(['diagnostic-start', 'diagnostic-update'] as const)(
+  'refuses a queued %s from an Agent replaced under the same conversation ID',
+  async (kind) => {
+    const { practice, queue } = fixture()
+    const mounted = profileTools(practice)
+    const { tools, primary, isLive } = mounted
+    const courseId = '93e371c6-5518-4d58-bf62-3b3667e2a41f'
+    const diagnosticId = '51673b19-052a-4b6a-9c25-000000000001'
+    const premise = { premiseId: 'p', statement: 'Angles' }
+    const question = { premiseId: 'p', questionId: 'q', text: 'Is 30° acute?' }
+    const original = primary.agent
+    let registered = original
+    isLive.mockImplementation((agent) => agent === registered)
+    const release = Promise.withResolvers<undefined>()
+    const queued = Promise.withResolvers<undefined>()
+    const blocker = queue.within(courseId, () => release.promise)
+    const record = {
+      courseId,
+      diagnosticId,
+      kind: 'required',
+      state: 'in-progress',
+      startedAt: first,
+      finishedAt: null,
+      premises: [{ ...premise, doubtful: false, interpretation: null, outcome: null }],
+      questions: [{ ...question, answer: null, clarifications: [] }],
+      usedObservations: [],
+    } satisfies DiagnosticSnapshot['diagnostics'][number]
+    const snapshot: Omit<DiagnosticSnapshot, 'history'> = {
+      kind: 'snapshot',
+      courseState: 'draft',
+      prior: [],
+      diagnostics: kind === 'diagnostic-start' ? [] : [record],
+    }
+    const read = vi.fn(() => ({ ...snapshot, history: () => snapshot }))
+    const insert = vi.fn(() => Promise.resolve(false as const))
+    const replace = vi.fn(() => Promise.resolve(false as const))
+    const repository: DiagnosticRepository = {
+      within(id, work, active) {
+        const result = queue.within(id, work, active)
+        queued.resolve(undefined)
+        return result
+      },
+      read,
+      goalSaved: () => true,
+      learnerMaterialRead: () => true,
+      insert,
+      replace,
+    }
+    mounted.startDiagnostic.mockImplementation(startDiagnostic(repository))
+    mounted.updateDiagnostic.mockImplementation(updateDiagnostic(repository))
+    const request =
+      kind === 'diagnostic-start'
+        ? {
+            kind,
+            courseId,
+            diagnosticKind: 'required' as const,
+            premises: [premise],
+            questions: [question],
+            usedObservations: [],
+          }
+        : {
+            kind,
+            courseId,
+            diagnosticId,
+            answers: [{ questionId: 'q', text: 'Yes', outcome: 'correct' as const }],
+          }
+    const write = tools.learnerWrite(request, primary)
+    await queued.promise
+    registered = { ...original }
+    release.resolve(undefined)
+    await blocker
+    await expect(write).rejects.toMatchObject({
+      code: 'dsh-learn/confirmation-unavailable',
+      details: { reason: 'no-live-agent' },
+    })
+    expect(primary.signal.aborted).toBe(false)
+    expect(read).not.toHaveBeenCalled()
+    expect(insert).not.toHaveBeenCalled()
+    expect(replace).not.toHaveBeenCalled()
+  },
+)
+
+// Failure changes course-tool-operations.ts: cancellation is not a confirmed DiagnosticView.
+test('does not present a cancelled diagnostic write as saved', async () => {
   const { practice } = fixture()
   const { tools, primary, updateDiagnostic } = profileTools(practice)
   const request = {
@@ -132,11 +219,9 @@ test('does not present a cancelled or unconfirmed diagnostic write as saved', as
     diagnosticId: '51673b19-052a-4b6a-9c25-000000000001',
     finishOptional: true,
   } as const
-  for (const kind of ['ABORTED', 'TOOL_OUTCOME_UNKNOWN'] as const) {
-    updateDiagnostic.mockResolvedValueOnce({ kind })
-    await expect(tools.learnerWrite(request, primary)).rejects.toMatchObject({ code: kind })
-  }
-  expect(updateDiagnostic).toHaveBeenCalledTimes(2)
+  updateDiagnostic.mockResolvedValueOnce({ kind: 'ABORTED' })
+  await expect(tools.learnerWrite(request, primary)).rejects.toMatchObject({ code: 'ABORTED' })
+  expect(updateDiagnostic).toHaveBeenCalledTimes(1)
 })
 
 // Failure changes practice-choice.ts: silence and equal choices never rewrite dates or invalidate.

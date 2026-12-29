@@ -6,7 +6,7 @@ import {
   missing,
   updateIssue,
 } from '../model/diagnostic-update.ts'
-import type { DiagnosticStartRepository } from './start-diagnostic.ts'
+import type { DiagnosticAdmission, DiagnosticStartRepository } from './start-diagnostic.ts'
 
 export interface DiagnosticUpdateRepository extends Pick<
   DiagnosticStartRepository,
@@ -38,7 +38,11 @@ export function updateDiagnostic(
   repository: DiagnosticUpdateRepository,
   now = () => new Date().toISOString(),
 ) {
-  return async (request: DiagnosticUpdateRequest, signal?: AbortSignal) => {
+  return async (
+    request: DiagnosticUpdateRequest,
+    signal?: AbortSignal,
+    admission?: DiagnosticAdmission,
+  ) => {
     const { courseId, diagnosticId } = request
     if (!isCourseId(courseId)) return invalid('request.courseId', 'format')
     if (!isCourseId(diagnosticId)) return invalid('request.diagnosticId', 'format')
@@ -47,6 +51,7 @@ export function updateDiagnostic(
     const result = await repository.within(
       courseId,
       async (active) => {
+        admission?.checkAdmission()
         const current = repository.read(courseId)
         if (current.kind !== 'snapshot') return current
         const record = current.diagnostics.find(

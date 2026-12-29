@@ -85,6 +85,8 @@ type Failure =
 const safeId = (id: string) => (UUID.test(id) ? id : REDACTED)
 
 function safeEntityId(entity: EntityKind, id: string): string {
+  // Local diagnostic IDs can contain arbitrary input even when shaped like canonical IDs.
+  if (entity === 'question' || entity === 'premise') return REDACTED
   if (entity !== 'material-version') return safeId(id)
   const separator = id.indexOf('/')
   if (separator < 0) return REDACTED

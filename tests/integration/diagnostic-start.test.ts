@@ -336,11 +336,6 @@ test('rejects invalid addresses, text and premise/question relations before read
     [{ premises: [premise, premise] }, 'premises.1.premiseId', 'duplicate'],
     [{ questions: [] }, 'questions', 'empty'],
     [{ questions: [{ ...question, questionId: '❌' }] }, 'questions.0.questionId', 'format'],
-    [
-      { questions: [{ ...question, premiseId: 'unknown' }] },
-      'questions.0.premiseId',
-      'unknown-value',
-    ],
     [{ questions: [{ ...question, text: '' }] }, 'questions.0.text', 'empty'],
     [{ questions: [question, question] }, 'questions.1.questionId', 'duplicate'],
     [
@@ -357,6 +352,27 @@ test('rejects invalid addresses, text and premise/question relations before read
   expect(read).not.toHaveBeenCalled()
   expect([...store.table('diagnostics').keys()]).toStrictEqual([])
 })
+
+// Failure changes start-diagnostic.ts: ID format precedes membership in the submitted premises.
+test.each([
+  { premiseId: 'angles/other', reason: 'format' },
+  { premiseId: 'unknown', reason: 'unknown-value' },
+])(
+  'rejects a question premise reference as $reason before repository access',
+  async ({ premiseId, reason }) => {
+    const store = substitute()
+    const { start, ports } = bind(store)
+    const read = vi.spyOn(ports, 'read')
+    await expect(
+      start({ ...request, questions: [{ ...question, premiseId }] }),
+    ).resolves.toStrictEqual({
+      kind: 'invalid-input',
+      issues: [{ path: 'request.questions.0.premiseId', reason, limit: null }],
+    })
+    expect(read).not.toHaveBeenCalled()
+    expect([...store.table('diagnostics').keys()]).toEqual([])
+  },
+)
 
 test('only canonical eligible history is copied and its exact snapshot is retained on replay', async () => {
   const store = substitute()

@@ -469,6 +469,33 @@ function diagnosticFailure(
   return result.error.message
 }
 
+/**
+ * Failure here changes diagnostic-writes.ts: classify real rejected puts and guarded reads before
+ * native framing. Seed no extra lifecycle and do not substitute a dispatch result.
+ * @param store The mounted store's native read and put boundary.
+ * @param start The existing eligible draft's native start call.
+ */
+async function refuseDiagnosticStorage(store: NativeStore, start: () => ReturnType<typeof call>) {
+  const profile = vi.spyOn(store.table('learner_profiles'), 'get').mockImplementationOnce(() => {
+    throw new Error('Synthetic guarded read failure')
+  })
+  const table = store.table('diagnostics')
+  const put = vi.spyOn(table, 'put')
+  try {
+    diagnosticFailure(await start(), 'dsh-learn/storage-unavailable', { reason: 'read-failed' })
+    expect(put).not.toHaveBeenCalled()
+    put.mockRejectedValueOnce({ code: 'ERR_SQLITE_ERROR', errcode: 13 })
+    diagnosticFailure(await start(), 'dsh-learn/write-failed', { reason: 'disk-full' })
+    put.mockRejectedValueOnce({ code: 'ERR_SQLITE_ERROR', errcode: 19 })
+    diagnosticFailure(await start(), 'dsh-learn/write-failed', { reason: 'backend-error' })
+    expect(put).toHaveBeenCalledTimes(2)
+    expect([...table.keys()]).toEqual([])
+  } finally {
+    profile.mockRestore()
+    put.mockRestore()
+  }
+}
+
 const nonDiagnosticRows = (store: NativeStore) =>
   Object.keys(nativeDomain.tables)
     .filter((name) => name !== 'diagnostics')
@@ -539,6 +566,7 @@ async function saveDiagnostic(ctx: Context, agent: Agent, sibling: Agent, store:
     changeNumber: 0,
     missingForPlan: ['explanation-language', 'diagnostic'],
   })
+  await refuseDiagnosticStorage(store, () => write(start))
   const started = framedAnswer(await write(start), 'learn_learner_write:diagnostic-start')
   assert('diagnosticId' in started && typeof started.diagnosticId === 'string')
   const { diagnosticId } = started
@@ -559,17 +587,29 @@ async function saveDiagnostic(ctx: Context, agent: Agent, sibling: Agent, store:
   expect(started).toEqual(expectedStart)
   const update = { kind: 'diagnostic-update', courseId, diagnosticId }
   const outcome = 'do-not-know'
+  const missingId = 'c0ffee00-cafe-4ace-affe-0123456789ab'
   const missing = await write({
     ...update,
-    answers: [{ questionId: 'private-local-name', text, outcome }],
+    answers: [{ questionId: missingId, text, outcome }],
   })
   const error = diagnosticFailure(missing, 'dsh-learn/entity-not-found', {
     entity: 'question',
     id: '[redacted]',
   })
   expect(error).toContain('Next: read learn_course_read:diagnostic.')
-  expect(error).not.toContain('private-local-name')
+  expect(error).not.toContain(missingId)
   expect(error).not.toContain('Не знаю')
+  const premiseError = diagnosticFailure(
+    await write({ ...update, doubtfulPremiseIds: [missingId] }),
+    'dsh-learn/entity-not-found',
+    { entity: 'premise', id: '[redacted]' },
+  )
+  expect(premiseError).not.toContain(missingId)
+  diagnosticFailure(
+    await write({ ...update, diagnosticId: missingId, doubtfulPremiseIds: [premise.premiseId] }),
+    'dsh-learn/entity-not-found',
+    { entity: 'diagnostic', id: missingId },
+  )
   const finished = framedAnswer(
     await write({ ...update, answers: [{ questionId: 'angle-1', text, outcome }] }),
     'learn_learner_write:diagnostic-update',
@@ -600,6 +640,24 @@ async function saveDiagnostic(ctx: Context, agent: Agent, sibling: Agent, store:
   })
   expect(nonDiagnosticRows(store)).toEqual(unchanged)
   expect([...store.table('diagnostics').keys()]).toEqual([diagnosticId])
+
+  // The native put may be durable even though the caller did not get acknowledgement.
+  const table = store.table('diagnostics')
+  const put = table.put.bind(table)
+  const lost = vi.spyOn(table, 'put').mockImplementationOnce(async (key, value) => {
+    await put(key, value)
+    throw Object.assign(new Error('Synthetic acknowledgement lost'), { code: 'unknown-state' })
+  })
+  try {
+    diagnosticFailure(
+      await write({ ...update, clarifications: [{ questionId: 'angle-1', text: 'Уточнение.' }] }),
+      'TOOL_OUTCOME_UNKNOWN',
+      {},
+    )
+    expect(lost).toHaveBeenCalledTimes(1)
+  } finally {
+    lost.mockRestore()
+  }
 }
 
 test('the mounted tools publish one decision, archive only the chosen chat, and preserve other data on withdrawal', async () => {
