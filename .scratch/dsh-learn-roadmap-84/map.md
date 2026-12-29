@@ -1,6 +1,6 @@
 # DSL-84: Ticket and evidence map
 
-**Progress: 2/2 ticket dispositions recorded; group confirmation requires the aggregate.** [DSL-84 / #142](../dsh-learn-roadmap/issues/84-native-panel-motion.md) remains `claimed`. Dot directly read [the specification](spec.md) at `d2787dcebf01fd9492bd4553f5157d9928fb1cd2` and approved G1 at `9c808a5c707a96ad6933526bb74377850bf65a08`. Both tickets kept the existing product and tests unchanged; the installed-control witness is separate.
+**Progress: 2/2 tickets resolved; G1 aggregate passed on `40c98b55`.** [DSL-84 / #142](../dsh-learn-roadmap/issues/84-native-panel-motion.md) remains `claimed`. Dot directly read [the specification](spec.md) at `d2787dcebf01fd9492bd4553f5157d9928fb1cd2` and approved G1 at `9c808a5c707a96ad6933526bb74377850bf65a08`. Both tickets kept the existing product and tests unchanged. The separate installed-control witness is not run.
 
 ## Group and blocking edges
 

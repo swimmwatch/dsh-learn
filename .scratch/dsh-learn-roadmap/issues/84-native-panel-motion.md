@@ -223,3 +223,10 @@ The [addressed index and capture paths](../screens.md#L5-L12) identify 66 produc
   reproduced at that seam; zero product/test changes. Group Standards and Spec raised only the overlapping ticket-01 evidence-precision
   findings on `18a71718`, both cleared on `c4bf4a45`. Ordinary `openai-codex/gpt-6.2-sol` high selection confirmed. No stand or product pass
   claimed; the group is confirmed only by its one corrected integration aggregate.
+- 2026-12-29 — G1 confirmed, 2/2 verification tickets resolved. One corrected integration check on
+  `40c98b553cf025305c48b68b77c40a9d9cdc87d6`, base `2c30c40121aba3d483f36b43e3cb2fb568db666f`:
+  `VITEST_MAX_WORKERS=2 NO_COLOR=1` with the [shared check lock](../../../docs/agents/task-runs.md#full-local-check) and `pnpm run check`,
+  exit 0. Typecheck/type floors, lint, formatting and build passed; 148 Node/Client files, 3,140 passed and 3 skipped,
+  branch coverage 100% (9,981/9,981); 9 offline stand-helper files, 146 passed. No running stand or browser check.
+  Raw split output and exit: `.local/task-runs/dsh-learn-roadmap-84/g1/aggregate-40c98b55/`. This receipt records the tested head
+  without claiming that the follow-up documentation commit ran the aggregate. Whole-Task review follows; the installed witness is separate.
