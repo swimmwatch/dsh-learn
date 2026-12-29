@@ -81,13 +81,26 @@ const confirmed: CourseView = {
   changeNumber: 8,
 }
 
-// Failure changes library/window.ts (read identity) or about-page.tsx (summary binding).
+// Failure changes library/window.ts (read identity), about-page.tsx or about-content.tsx (summary binding).
 test('one addressed read replaces the row facts in every copy without changing return focus', async () => {
   const held = Promise.withResolvers<{ ok: true; value: CourseView }>()
+  const listed = { ...row, metrics: { ...row.metrics, progressPercent: 36, score: 4 } }
+  const details = {
+    ...confirmed,
+    counts: { modules: 3, preparedModules: 2, preparedLessons: 3, preparedSteps: 12 },
+    metrics: {
+      ...confirmed.metrics,
+      progressPercent: 45,
+      score: 4,
+      maxScore: 125,
+      preparedMaxScore: 30,
+    },
+    awaitingDiagnostic: false,
+  }
   const mounted = await mountPlugin(apply, {
     language: 'ru',
     list: (request) =>
-      request.hasActivity ? noRecentItems : { ok: true, value: { ...normalPage, items: [row] } },
+      request.hasActivity ? noRecentItems : { ok: true, value: { ...normalPage, items: [listed] } },
     readCourse: () => held.promise,
   })
   const Copy = mounted.tab.component
@@ -99,24 +112,41 @@ test('one addressed read replaces the row facts in every copy without changing r
     const priorCalls = [...mounted.calls]
     fireEvent.click(source)
     expect(first.getByRole('heading', { name: row.title })).toBeDefined()
+    const about = within(first.getByRole('region', { name: 'О курсе' }))
+    const summaryHeading = about.getByRole('heading', { name: 'В курс входят' })
+    expect(about.getByText('Материалы: 36%')).toBeDefined()
+    const points = about.getByText('Баллы: 4 из 125')
+    const back = about.getByRole('button', { name: 'К курсам' })
+    back.focus()
     const oldCopy = render(<Copy visible />)
     oldCopy.unmount()
     const peer = render(<Copy visible />)
     const second = within(peer.container)
     expect(mounted.courseRequests).toStrictEqual([{ courseId: row.courseId }])
     await act(async () => {
-      held.resolve({ ok: true, value: confirmed })
+      held.resolve({ ok: true, value: details })
       await held.promise
     })
     for (const panel of [first, second]) {
       expect(panel.getByRole('heading', { name: 'Подтверждённое название' })).toBeDefined()
       expect(panel.queryByText('Задачи и данные')).toBeNull()
       expect(panel.getByText('3 модуля')).toBeDefined()
-      expect(panel.getByText('0 подготовленных уроков')).toBeDefined()
-      expect(panel.getByText('0 подготовленных шагов')).toBeDefined()
-      expect(panel.getByText('Подготовлено 0 из 3 модулей')).toBeDefined()
-      expect(panel.getByText('Порог зачёта: 40 / 90 баллов')).toBeDefined()
+      expect(panel.getByText('3 подготовленных урока')).toBeDefined()
+      expect(panel.getByText('12 подготовленных шагов')).toBeDefined()
+      expect(panel.getByText('Подготовлено 2 из 3 модулей')).toBeDefined()
+      expect(panel.getByText('Порог зачёта: 40 / 125 баллов')).toBeDefined()
+      expect(panel.getByText('Материалы: 45%')).toBeDefined()
+      expect(
+        panel.getByText(
+          'Прохождение пока недостижимо: в подготовленных модулях 30 баллов, порог 40',
+        ),
+      ).toBeDefined()
+      expect(panel.queryByRole('meter')).toBeNull()
+      expect(panel.queryByRole('progressbar')).toBeNull()
     }
+    expect(about.getByRole('heading', { name: 'В курс входят' })).toBe(summaryHeading)
+    expect(about.getByText('Баллы: 4 из 125')).toBe(points)
+    expect(document.activeElement).toBe(back)
     const peerPane = second.getByRole('region', { name: 'Курсы' })
     const peerHeading = second.getByText('Моё обучение', { selector: 'h2' })
     vi.spyOn(peerPane, 'getBoundingClientRect').mockReturnValue(
