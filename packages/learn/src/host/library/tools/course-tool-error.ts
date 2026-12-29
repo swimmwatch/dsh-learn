@@ -4,6 +4,11 @@ import {
   type RecordReadReason,
 } from '../../../shared/course-read-errors.ts'
 import { LEARN_INVALID_INPUT_CODE } from '../../../shared/input-limits.ts'
+import {
+  isKnowledgeBaseCheck,
+  type KnowledgeBaseCheckCode,
+  knowledgeBaseChecks,
+} from '../../../shared/knowledge-base-checks.ts'
 import type {
   EntityKind,
   MaterialUnavailableReason,
@@ -59,15 +64,9 @@ type CourseFailure =
     }
   | {
       kind: 'precondition-failed'
-      failedChecks: readonly (
-        | { code: 'main-conversation-taken' | 'material-in-plan' }
-        | {
-            code: 'nothing-to-process' | 'processor-not-ready' | 'processor-not-selected'
-            detail: string
-            moduleIds: readonly never[]
-            stepIds: readonly never[]
-          }
-      )[]
+      failedChecks: readonly {
+        code: 'main-conversation-taken' | 'material-in-plan' | KnowledgeBaseCheckCode
+      }[]
     }
   | { kind: 'confirmation-unavailable'; reason: 'subagent' | 'no-live-agent' | 'no-answerer' }
 
@@ -224,17 +223,19 @@ function unmetPrecondition(
   code: string,
   failure: Extract<CourseFailure, { kind: 'precondition-failed' }>,
 ) {
-  const first = failure.failedChecks[0]
-  if (first && 'detail' in first)
+  const first = failure.failedChecks[0]?.code
+  if (isKnowledgeBaseCheck(first)) {
+    const codes = new Set(failure.failedChecks.map(({ code }) => code))
     return {
       prefix: errorLine(
         code,
         'The knowledge base cannot be built yet',
         'resolve the failed preview checks',
       ),
-      details: { failedChecks: failure.failedChecks },
+      details: { failedChecks: knowledgeBaseChecks(codes) },
     }
-  const inPlan = first?.code === 'material-in-plan'
+  }
+  const inPlan = first === 'material-in-plan'
   const check = inPlan ? 'material-in-plan' : 'main-conversation-taken'
   const detail = inPlan
     ? 'Change the in-force plan to revise this material.'

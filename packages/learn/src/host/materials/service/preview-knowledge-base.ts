@@ -1,6 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 
+import {
+  type KnowledgeBaseCheckCode,
+  knowledgeBaseChecks,
+} from '../../../shared/knowledge-base-checks.ts'
 import { MAX_PORTION_FRAGMENTS, SEARCH_DATA, type SearchModel } from '../model/knowledge-base.ts'
 import type { EligibleMaterialSnapshot } from './search-materials.ts'
 
@@ -21,12 +25,10 @@ export type KnowledgeBaseBasis = BasisScope & {
   model: SearchModel | null
   sources: readonly Pick<Source, 'version' | 'resultNumber' | 'fragmentCount'>[]
 }
-type FailedCode = 'nothing-to-process' | 'processor-not-ready' | 'processor-not-selected'
-type FailedCheck = ReturnType<typeof failed>
 type Saved = {
   id: string
   basis: KnowledgeBaseBasis
-  failedChecks: readonly FailedCheck[]
+  failedChecks: Readonly<ReturnType<typeof knowledgeBaseChecks>>
   scope: string
   shown: string
   remainderKey: string | undefined
@@ -42,8 +44,6 @@ type LocalFacts = {
   measurement?: { fragments: number; seconds: number } | undefined
 }
 const UNOBSERVED: LocalFacts = { selected: true, modelVerified: false, storeVerified: false }
-
-const failed = (code: FailedCode, detail: string) => ({ code, detail, moduleIds: [], stepIds: [] })
 
 export class KnowledgeBasePreviews {
   // One latest display per live Session in this store opening; no text or runtime handles retained.
@@ -212,18 +212,11 @@ export function projectKnowledgeBasePreview(
   const scope = `${prefix} Фрагментов для построения: ${String(count)}.`
   const { modelVerified, storeVerified, selected, measurement } = local
   const ready = modelVerified && storeVerified
-  const failedChecks = []
-  if (count === 0)
-    failedChecks.push(failed('nothing-to-process', 'There are no read fragments to build.'))
-  if (!ready)
-    failedChecks.push(
-      failed(
-        'processor-not-ready',
-        'The local embedding model and vector store have not both been verified.',
-      ),
-    )
-  if (!selected)
-    failedChecks.push(failed('processor-not-selected', 'Semantic search is turned off.'))
+  const checkCodes = new Set<KnowledgeBaseCheckCode>()
+  if (count === 0) checkCodes.add('nothing-to-process')
+  if (!ready) checkCodes.add('processor-not-ready')
+  if (!selected) checkCodes.add('processor-not-selected')
+  const failedChecks = knowledgeBaseChecks(checkCodes)
   const expectedSeconds = failedChecks.length ? null : estimateSeconds(count, measurement)
   const basis = knowledgeBaseBasis(basisScope, snapshot, selected)
   const { model } = basis

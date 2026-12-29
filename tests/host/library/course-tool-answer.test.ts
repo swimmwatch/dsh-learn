@@ -489,6 +489,56 @@ test('gives task-specific next steps with only allowlisted details', () => {
   }
 })
 
+// Failure changes the shared tool error's knowledge-base allowlist, not the preview producer.
+test('maps knowledge-base prerequisite failures to fixed allowlisted details', () => {
+  const unsafe = 'Bearer synthetic /srv/internal.sqlite\nprivate grading notes'
+  const unavailable = {
+    code: 'processor-not-ready',
+    detail: unsafe,
+    moduleIds: [unsafe],
+    stepIds: [unsafe],
+    extra: unsafe,
+  } as const
+  const unrelated = { code: 'material-in-plan', detail: unsafe } as const
+  const blocked = new CourseToolError({
+    kind: 'precondition-failed',
+    failedChecks: [
+      unavailable,
+      { ...unavailable, code: 'nothing-to-process' },
+      { ...unavailable, code: 'processor-not-selected' },
+      unavailable,
+      unrelated,
+    ],
+  })
+  expect(blocked.code).toBe('dsh-learn/precondition-failed')
+  expect(blocked.message).toContain(
+    'The knowledge base cannot be built yet. Next: resolve the failed preview checks.',
+  )
+  expect(blocked.details).toStrictEqual({
+    failedChecks: [
+      {
+        code: 'nothing-to-process',
+        detail: 'There are no read fragments to build.',
+        moduleIds: [],
+        stepIds: [],
+      },
+      {
+        code: 'processor-not-ready',
+        detail: 'The local embedding model and vector store have not both been verified.',
+        moduleIds: [],
+        stepIds: [],
+      },
+      {
+        code: 'processor-not-selected',
+        detail: 'Semantic search is turned off.',
+        moduleIds: [],
+        stepIds: [],
+      },
+    ],
+  })
+  expect(blocked.message).not.toMatch(/Bearer|synthetic|\/srv|grading|[\r\n]/u)
+})
+
 test('reports sanitized, distinct reasons for pending deletion cleanup', () => {
   const courseId = '3f0e5c1a-7b52-4d0e-9a41-2c8f6d1b7e90'
   const pending = new CourseToolError({
