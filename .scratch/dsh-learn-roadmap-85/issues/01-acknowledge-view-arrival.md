@@ -66,3 +66,70 @@ or the next eligible action. Back and cross-lesson Next use the same presentatio
 - [ ] Library ↔ About ↔ program ↔ lesson and the existing Back and cross-lesson Next logic commit immediately. Common rails, heading areas and scrollport do not move because of motion; the existing return restores its view, query, page and usable row.
 - [ ] Keyboard and pointer keep the existing modality, focused destination/opener and immediate action eligibility. Leaving or rapidly replacing a view cannot restore it, steal focus or continue its effect.
 - [ ] Reduced motion shows the same destination, input and scroll/focus outcome immediately, including when reduced motion takes effect during a transition. The existing chat remains untouched.
+
+## Comments
+
+### Implementer self-check — 2026-12-29 UTC
+
+Scope: G1 ticket 01 only. Checked source and witness commit `e3684bcbb3e1be658fe79e262c4a22eac9fb9540`
+on integration base `04170b0c598bba7dcbbdd9281829c9b734cf6466`, with frozen dependencies. The status
+and acceptance boxes are unchanged; the coordinator owns review, the corrected group pass and the
+installed check. No stand, browser execution, Penpot, or aggregate ran here.
+
+| Rule | Owner if it fails | Smallest witness and what it proves |
+| --- | --- | --- |
+| D1, US19–20, DESIGN motion, verified theme roles: one brief Learn-owned paint; no copied duration, row/menu effect, or second platform owner | [`panel-motion.ts`](../../../packages/learn/src/client/panel-motion.ts#L1-L42) | Source and type/lint pass: one CSS background keyframe reads inherited DSH timing and targets the existing region. The [installed arrival witness](../../../tests/e2e/russian-design-about-program.ts#L961-L1062) samples non-neutral paint and computed timing on the restored list; runtime **deferred**. |
+| D2, US01–02, ABOUT-03: enter About, then return to the exact library view, query, canonical page, scroll and usable row without remounting it for motion | [`panel.tsx`](../../../packages/learn/src/client/panel.tsx#L76-L125), [arrival placement](../../../packages/learn/src/client/panel.tsx#L306-L314) | Mounted [copy-local back](../../../tests/client/library/about-navigation.test.tsx#L430-L570) checks immediate paint placement, retained search DOM, exact page and restored offsets. Mounted [superseded-query return](../../../tests/client/library/about-navigation.test.tsx#L336-L428) keeps the actual retained row and request; no additional list-read case. |
+| US03–04, D2: eligible About actions go to standalone Program, eligible lesson opens immediately under existing reads, and returning restores Program scroll and opener (or its existing fallback) | [`panel.tsx`](../../../packages/learn/src/client/panel.tsx#L290-L355) | Mounted [`About Content opens one pending program`](../../../tests/client/program-page.test.tsx#L141-L179), [prepared lesson](../../../tests/client/program-page.test.tsx#L217-L249), and [material retry and Back](../../../tests/client/step-material.test.tsx#L395-L459) check the existing address, immediately eligible controls, and restored origin. Shared rail and scroll geometry in the [installed Program witness](../../../tests/e2e/russian-design-about-program.ts#L1150-L1180) is **deferred**. |
+| US05, NAV-06 and NAV-21–22: marker/intra-lesson Next remain navigation only; cross-lesson Next uses the committed lesson arrival, no stale pending destination and no progress write | [`panel.tsx`](../../../packages/learn/src/client/panel.tsx#L135-L156), [existing Next and marker wiring](../../../packages/learn/src/client/panel.tsx#L420-L452) | Mounted [Next crosses the lesson](../../../tests/client/step-window.test.tsx#L383-L435), [skips and Program return](../../../tests/client/step-material.test.tsx#L464-L486), and the unchanged material interface. Reuse the [installed held-Next control](../../../tests/e2e/russian-reading-route.ts#L242-L312) for runtime; no new native control, write, progress markup or derived metrics. |
+| LIB-24/28, D2/D4, US17: leave retained results/read delays with the read owner and retire obsolete paint on a new view, step, competing list input, layout width change or hidden copy | [`panel.tsx`](../../../packages/learn/src/client/panel.tsx#L306-L314), [`panel-motion.ts`](../../../packages/learn/src/client/panel-motion.ts#L17-L70) | Mounted [superseded-query return](../../../tests/client/library/about-navigation.test.tsx#L336-L428) and [copy-local Back with competing search](../../../tests/client/library/about-navigation.test.tsx#L430-L570); new search cancels the just-returned list paint and keeps focus. Same-node replacement and resize cleanup are inspected in source; installed animation/layout evidence is **deferred**. |
+| US06–07, D2/D4: pointer and keyboard keep the current focus rules, with no keyboard ring after a pointer return, no delayed refocus, and an eligible next action during paint | [`panel.tsx`](../../../packages/learn/src/client/panel.tsx#L263-L314) | Mounted [copy-local back](../../../tests/client/library/about-navigation.test.tsx#L430-L570) and [keyboard Program](../../../tests/client/program-page.test.tsx#L181-L216) cover the existing focus ownership and no theft. The [existing return witness plus real Enter during paint](../../../tests/e2e/russian-design-about-program.ts#L1040-L1138) tests real modality and input without awaiting animation; **deferred**. |
+| D4, US19: prefer no motion before entry or while one is already active; keep the same destination, focus, scroll and input, with no replay on enabling motion | [`panel-motion.ts`](../../../packages/learn/src/client/panel-motion.ts#L6-L15), [preference and cleanup](../../../packages/learn/src/client/panel-motion.ts#L28-L70) | [Installed return witness](../../../tests/e2e/russian-design-about-program.ts#L1040-L1065) switches the live preference during About arrival, takes keyboard Back with motion off, and checks geometry and no reactivation. Static validation **passed**; installed execution **deferred**. No vendor-only animation test. |
+| US21, ABOUT-04, SDK boundary: keep chat untouched; no host DOM, mount, routing or SDK changes | [`panel.tsx`](../../../packages/learn/src/client/panel.tsx#L483-L533) | Scoped diff leaves plugin registration and chat untouched; mounted [copy-local Back](../../../tests/client/library/about-navigation.test.tsx#L450-L527) keeps the external Chat button's focus across hide/return. The fixture does not establish a running chat/draft result. |
+
+#### Board/change boundary
+
+Opened all 41 exact ready originals in the task inventory before edits: `LIB-LIST` (28, rows 15–42),
+`LIB-ABOUT` (4, rows 3/6/9/12), standalone `NAV-PROGRAM` (4, rows 85/88/91/94) and `TEXT-STEP` (5,
+rows 101/104/107/110/111). Source comparison preserves these observable boundaries:
+
+| Board detail or controls | Comparison with this patch |
+| --- | --- |
+| Library rail/tabs, title/search; approved pager before rows; existing cards, rows, scales and About opener | Library heading/search and navigation stay outside the painted list; the pager and rows keep order and the controls keep their own paint and geometry. Historical page-2 footer positions are not copied. The mounted exact-origin cases exercise Back and the competing search. |
+| About course rail/Back and course heading, selected Description/Content action, known summary and description/topics | Only the body backdrop paints; rail, action, summary and heading are unchanged. The existing wide Base appearance and rail witness plus its arrival extension are the installed comparison points. |
+| Standalone Program identity, Back and heading; module/lesson rows and counts | Only the structure backdrop paints. Module order, row eligibility and metrics stay with the unchanged Program owner. Existing Program return checks compare common positions with About. |
+| Lesson strip and markers, progress and optional adjacent outline, text/code and Next/Back | Only material background can acknowledge a cross-lesson change; strip, outline, headings, Next/Back controls and confirmed progress keep their owners. No intra-lesson arrival was added. |
+
+Historical DSL-81 [About/Program comparison and rail receipts](../../dsh-learn-roadmap-81/map.md#first-product-recheck--accessibility-still-open)
+are useful context for the settled composition, not the G1 candidate; no matching installed G1 pair
+was available in the approved evidence. Board stills cannot establish timing, true hit testing,
+motion preference, contrast or focus. The coordinator must capture the installed frames and neutral
+pairs, and compare the affected widths and themes before claiming an installed pass.
+
+#### Focused receipts
+
+All retained stdout, stderr and numeric exits are under this ticket worktree's ignored
+`.local/task-runs/dsh-learn-roadmap-85/` as `<receipt>.stdout`, `<receipt>.stderr`, and `<receipt>.status`.
+Commands below ran in the ticket root; file paths are relative to that root.
+
+- `install`: `pnpm install --frozen-lockfile`, 0 on the integration base. `arrival-red` and
+  `arrival-red-after-prepare`: `pnpm exec vitest run --project client tests/client/library/about-navigation.test.tsx -t 'preserves the filtered page'`,
+  both 1 before test collection (missing `dsh-learn/remote`); `prepare-rpc` (`pnpm run prepare:rpc-protocol`, 0)
+  alone was insufficient. `build-baseline` (`pnpm run build`, 0) supplied the generated test dependency.
+- `arrival-red-built`: the same mounted command on the built base plus test assertion, 1 because the
+  committed About body had no arrival paint marker. `competing-search-red`: the same command after
+  the initial paint implementation plus competing-input assertion, 1 because list paint survived the
+  new search. Both now pass in `mounted-navigation-final`.
+- `mounted-navigation-final`:
+  `pnpm exec vitest run --project client tests/client/library/about-navigation.test.tsx tests/client/step-material.test.tsx tests/client/step-window.test.tsx tests/client/program-page.test.tsx`,
+  0, 77/77. These are mounted Learn witnesses, not installed-browser checks.
+- `typecheck` (`pnpm run typecheck`) and `lint-focused` (`pnpm exec eslint --max-warnings 0` on the four
+  code/test files) first exited 2 and 1 for browser witness types and local lint respectively. The
+  checked patch passed both `*-rerun` receipts: static browser module validation and type coverage
+  99.81% / 100%; scoped ESLint 0 warnings. `format-focused-rerun` (`pnpm exec prettier --check` on the
+  same four files) and `build-candidate` (`pnpm run build`) exited 0.
+- `git diff --check` and the staged whitespace check passed. `commit-check-product` (`pnpm run lint:commit`
+  with `feat: acknowledge Learn panel route arrivals` on stdin) exited 0.
+
+Next: the coordinator reviews and integrates the ticket, runs the corrected G1 aggregate, and schedules
+the installed arrival/return, current-lesson Next, reduced-motion and design checks on the authorized fixture.
