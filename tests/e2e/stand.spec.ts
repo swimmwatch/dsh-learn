@@ -1470,6 +1470,7 @@ const completionWidths = [300, 480, 1440] as const
 const requestedCompletionCells = process.env.DSH_LEARN_DSL85_THEME_CELLS?.split(',')
 const reducedCompletion = process.env.DSH_LEARN_DSL85_REDUCED_INTERRUPTION === '1'
 const outlineGeometryRecheck = process.env.DSH_LEARN_DSL85_OUTLINE_GEOMETRY === '1'
+const settledProgramRecheck = process.env.DSH_LEARN_DSL85_SETTLED_PROGRAM === '1'
 const recheckCompletion = requestedCompletionCells !== undefined || reducedCompletion
 
 function russianJourney(panel: Locator) {
@@ -3174,7 +3175,7 @@ async function checkTransitionAppearance(ctx: TransitionContext, completion = fa
           await auditCompletionAppearanceRoutes(ctx, width, key, base && width === 1440)
         }
         stage(`${key}: opening and settled outline`)
-        if (!(outlineGeometryRecheck && width === 1440))
+        if (!settledProgramRecheck && !(outlineGeometryRecheck && width === 1440))
           await checkTransitionOutlineWidth(ctx, width, key)
       })
     } catch (error) {
@@ -3222,6 +3223,17 @@ async function auditCompletionAppearanceRoutes(
   await program.press('Enter')
   await expect(lesson).toBeVisible()
   const programSurface = await programEvidence()
+  if (settledProgramRecheck) {
+    writeFileSync(
+      info.outputPath(`dsl85-${key}-settled-program.json`),
+      JSON.stringify(programSurface),
+      {
+        flag: 'wx',
+        mode: 0o600,
+      },
+    )
+    return
+  }
   await lesson.press('Enter')
   await expect(first).toBeVisible()
   if ((await menu.getAttribute('aria-expanded')) === 'true') await menu.press('Enter')
@@ -3244,12 +3256,15 @@ async function auditCompletionAppearanceRoutes(
       return reuseWideBase ? 'reused wide Base' : audit('program', lesson)
     if (!key.startsWith('claude-light-')) return 'preserved'
     await tabTo(panel, lesson)
+    const body = panel.locator('.dsh-learn-program-structure')
+    if (settledProgramRecheck) await expect(body).not.toHaveAttribute('data-dsh-learn-arrival', '')
+    const arrival = (await body.getAttribute('data-dsh-learn-arrival')) !== null
     const result = await checkAxe(panel, {
       reading: true,
       readingContrastDetail: true,
       assert: expect.soft,
     })
-    return { diagnosis: result?.nodeStyles ?? [] }
+    return { arrival, diagnosis: result?.nodeStyles ?? [] }
   }
 
   /**
@@ -3333,6 +3348,10 @@ function assertCompletionSelection() {
       expect(cell).toMatch(/^(base|claude)-(light|dark)-(300|480|1440)$/u)
   }
   if (outlineGeometryRecheck) expect(requestedCompletionCells).toBeDefined()
+  if (settledProgramRecheck) {
+    expect(outlineGeometryRecheck).toBe(true)
+    expect(requestedCompletionCells).toEqual(['claude-light-300'])
+  }
 }
 
 /** @param ctx - The verified Russian pane already bound to the exact 12 board originals. */
