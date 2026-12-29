@@ -16,7 +16,7 @@
 
 **Shares:** PRD §5.4, §7.4; rules MAT, MENV, PLAN, MOD, TEACH, OP, AGENT
 
-**Tickets:** about 5–6.
+**Tickets:** 14; [groups and blocking edges](../../dsh-learn-roadmap-47/map.md#groups-and-blocking-edges).
 
 ## Context
 
@@ -332,3 +332,8 @@ Plugin installation and lifecycle management for material tools are out of scope
   `2c30c40121aba3d483f36b43e3cb2fb568db666f` in `1c2c440071809f39c5854237ced803c071201104`,
   with no conflicts or local code changes. Complex `openai-codex/gpt-6.2-sol` / `xhigh` confirmed;
   no subagents. Dot reads the exact spec before tickets. No implementation or stand run.
+- 2026-12-29 — Dot directly read and approved `bed6d08bf96467ce7f3a973bf70d724e3a2a014a`.
+  [Ticket map](../../dsh-learn-roadmap-47/map.md) records 14 vertical cuts on the approved seams,
+  no screen groups, the gate removal and both fixed-set quality gates. The actual direct-command
+  result binding belongs to the confirmed-portion slice, not a new authorization or runner. Dot
+  reviews the exact ticket cut before implementation. No code change or stand run.

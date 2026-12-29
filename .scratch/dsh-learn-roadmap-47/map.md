@@ -1,0 +1,116 @@
+# DSL-47 ticket map
+
+**Approved input:** [specification](spec.md) at `bed6d08bf96467ce7f3a973bf70d724e3a2a014a`, directly read and accepted by Dot. The [parent Task and owner's correction](../dsh-learn-roadmap/issues/47-course-knowledge-base.md#owner-answers) govern the cut. This is the implementation proposal for Dot to approve; no implementation begins here.
+
+**Surface:** native course chat only. No applicable screen group, state IDs, Penpot boards or missing SDK components. In-ticket state names are observable tool/record states. Keep the approved tool, temporary course store, scoped command-result and disposable stand seams; no new public runner, transport, permission or consent seam.
+
+## Groups and blocking edges
+
+Numbers in the blockers column are direct, not transitive. Run only a group whose blockers have
+been confirmed. Within a group the listed tickets can run in parallel; the tests and edit sets in
+its two lanes must stay disjoint. The normal integrated check/review rule still applies.
+
+| Group | Ticket and completed behavior | Direct blockers | Narrow write owner |
+| --- | --- | --- | --- |
+| G1 | [01 — Read stored material natively](issues/01-read-stored-material-natively.md) | None | Native `text` page, checked material authority and native page fixture |
+| G1 | [02 — Qualify the local search pair](issues/02-qualify-local-search-pair.md) | None | Existing onboarding Markdown and its exposure tests only |
+| G2 | [03 — Continue material answers natively](issues/03-continue-material-answers-natively.md) | 01 | Material `more`/anchor, last disclosure-policy removal and native cursor tests |
+| G3 | [04 — Search eligible read material by words](issues/04-search-eligible-read-material-by-words.md) | 03 | Native material search dispatch, one eligible snapshot and word fallback |
+| G4 | [05 — Preview a local build](issues/05-preview-a-local-build.md) | 02, 04 | Read-only scoped native preview, no operation or local process management |
+| G5 | [06 — Admit one durable local build](issues/06-admit-a-durable-local-build.md) | 05 | Actual start/resume/replay admission, strict records and common inventory/write fencing |
+| G6 | [07 — Read course build operations](issues/07-read-course-build-operations.md) | 06 | Addressed native operation page and detail with exact actions |
+| G7 | [08 — Stop and recover an interrupted build](issues/08-stop-and-recover-an-interrupted-build.md) | 07 | Existing operation binding, deciding stop, executor fence and startup stop slot |
+| G8 | [09 — Publish a confirmed local portion](issues/09-publish-a-confirmed-local-portion.md) | 08 | Markdown embedding/write commands, ordinary scoped result binding and portion acknowledgement |
+| G9 | [10 — Search meaning in the published base](issues/10-search-meaning-in-the-published-base.md) | 09 | Query skill, material search and answering-base result projection, fixed-set witness |
+| G9 | [13 — Clean only the deleted course's index](issues/13-clean-only-the-deleted-courses-index.md) | 09 | Existing authoring deletion/proof and its Host wiring; consume 09's binding without editing it |
+| G10 | [11 — Reconcile current index coverage](issues/11-reconcile-current-index-coverage.md) | 10 | Same-base input/coverage changes and interrupted portion reconciliation |
+| G11 | [12 — Switch bases after confirmed model replacement](issues/12-switch-bases-after-confirmed-model-replacement.md) | 11 | Answering-base transition through the same deciding publisher |
+| G12 | [14 — Show when the plan waits for the base](issues/14-show-when-the-plan-waits-for-the-base.md) | 12 | List/course readiness and existing skill's first-build sequencing |
+
+- **G1 ownership:** 01 edits handlers and material page fixtures; 02 edits the packaged agent text
+  and its exposure fixture. 03 consumes 01's native page and closes the temporary interval in which
+  the old gate affects only overflow continuation. No release or product acceptance in that interval.
+- **Shared wiring:** 03 finishes the existing native material route before 04 changes its branches.
+  05 consumes 02/04, and 06 consumes the exact preview basis. 07 exposes admitted records and the
+  shared native operation binding before 08 adds stop and observes its effects. 09 uses that fence,
+  not an independent executor or write owner. 06 alone integrates the common inventory delta:
+  validate current `origin/main` generation/history when implementing it; preserve any concurrent
+  Task's established records and review the exact generation and cleanup proof at integration.
+- **G9 ownership:** 10 edits result projection through the material branch and onboarding recipe;
+  13 edits authoring deletion and only its Host composition. 13 does not change 09's result reader,
+  storage table registration or onboarding. 11 and 12 deliberately sequence edits of the same
+  publication/answering-basis owner. 14 consumes the final base projection and agent command order
+  instead of maintaining a second readiness tracker.
+- **Ordinary command data path:** the existing native route, scoped file and command facilities are
+  real; the approved task-specific binding of a scoped local result is not yet implemented. 09 must
+  prove this in the real portion path and document its exact producer/consumer before 10 reuses it.
+  A fixed candidate pin, a model assertion or a fixture does not establish that runtime path. A
+  transport that needs a new public tool, wrapper, silent provider switch, protected handoff for
+  consent or broader filesystem access does not meet the approved cut. Use existing scoped data
+  admission and validated local results, not a bypass; if a live check remains unavailable, record
+  its precise limitation rather than passing it on substitutes.
+- **Size:** each ticket names its bounded section/range and expected files. Behavioral cuts target
+  approximately 300 lines and six files; 03's extra paths delete mechanical remnants of one gate,
+  and 06's extra paths are the coupled native table/key/generation wiring of a single acknowledged
+  start. Neither has a useful independent cleanup- or schema-only ticket. If those changes require
+  a second independently observable behavior, return that slice to Dot rather than add scope.
+
+## Spec coverage and owned evidence
+
+| Decision / stories | Tickets | Evidence at the approved seam |
+| --- | --- | --- |
+| D1 — US-07–09 | 01–04, 10 | T1: normal `text`, material-only `more`, words and meaning without a disclosure stub; still reject foreign course/version/cursor/route, corruption, unsettled transcript and cancellation. |
+| D2 — US-02/03/15/28 | 02, 05, 09, 10, 14 | T3: native skill controls and bounded local results; pair/scope/timeout decisions and no foreign endpoint. T4: ordinary local inputs and observations, not a vendor matrix. |
+| D3 — US-08–17/27 | 04, 10–12 | T1/T2: admitted scope before scoring, exact version/result/place, independent word/meaning ranks and gaps, equal paragraphs and candidate/approved constraints. |
+| D4 — US-01/03–06/14/18/20/28 | 02, 05–09, 14 | T2/T3: readiness both orders, initial/repeat and authorized wait/optional continuation; actual derived status, honest timing and known counts. |
+| D5 — US-18–21 | 05–09 | T2: scoped preview, one durable start, repeat on reopen, read from another authorized chat, deciding stop before late result, explicit resume only. |
+| D6 — US-13/19/20/22–26 | 06, 08–13 | T2/T3: exact portion and publication order, unchanged passages retained, unknown/stale results not published, model replacement and proved course-only cleanup. |
+| T4 — US-27/28, native product | 09–10 and 14; run at product check | One real owned path across both adapters and actual Learn retrieval, ordinary configured native chat read/search, wait and cross-chat stop/resume; separate RU/EN gates and observed rate. No parallel run that repeats the same vendor witness. |
+
+[PRD §11 traceability](spec.md#prd-11-traceability) is unchanged. For scenarios 11–13 see D1/D3–D6;
+for 1, 2 and 22 see the search/source contribution only. No story creates a panel screen.
+
+## Product-check witness, not a separate ticket
+
+- Run only when the integrated feature reaches the [product-check step](../../WORKFLOW.md#product-check),
+  with ownership of the disposable stand, model and exact test scope checked per the
+  [stand guide](../../docs/TEST-STAND.md#live-acceptance). Nothing here starts a stand, populates a
+  provider or grants a new permission. Use synthetic material and the normal configured model for
+  native text, material `more` and search; prove local ingestion and search without a second consent
+  dialog or alternate service. Observe word fallback, honest progress, stop from a second authorized
+  chat and explicit resume of the remaining work, preserving confirmed content through interruption.
+- For hit@5 use the pinned public [corpus, XQuAD inputs and licenses](../experiments/README.md#vectors)
+  and [trial's target mapping](../experiments/vectors/quality.py#L1-L16). Test Learn's ordered whole
+  fragment results, with stable expected identity/place for each question. RU→RU and EN→EN each use
+  all 1,190 questions against their fixed passages mixed with the specified distractor corpus. An
+  empty, invalid or wrong-source result is a miss. Report raw counts and percentage separately; the
+  gate is at least 1,071 hits among the first five in **each** set. Do not silently drop questions,
+  use cross-language averages, compare only historic saved vectors, or replace Learn results with
+  Qdrant's raw points. Cross-language and table/formula samples are reported separately, not gates.
+- Use one ordinary real embedding → index → Learn retrieval path on the pinned local pair.
+  Distinct failures, races and wire decisions use the existing controlled substitutes. Report
+  observed duration, rate, memory and disk for one ordinary material; the 300-page time is an
+  estimate, not a second run. Keep candidate identity, command scope, expected/actual results,
+  exits and sanitized evidence per the workflow. A missing live route is not covered by an offline
+  case, a document, readiness metadata or a historical vendor benchmark.
+
+## Not in this Task
+
+- No UI, Penpot export, product components or new events. The C-13 indicators and actual module
+  progress are Task 18. Plan choice persistence and plan proposal are Task 16; module execution,
+  teacher dialogue and sharing are their own tasks (17/18/20/42/43).
+- OCR, recordings and large material processing (49/53/38), version acceptance/erasure (40),
+  standalone external processors and cost/unknown-payment handling (55); no cloud/smaller embedding
+  fallback or change to open-work consent, execution practice, paid approvals or provider settings.
+- No extra installer, vendor runner, lifecycle service, restart watcher, detached worker, security
+  grant, protected transport or provider-proof work. Do not run vendor internals matrices or create
+  separate tickets for status reporting, screenshots, release, quality evidence or aggregate tests.
+- No other Task branch/worktree, issue, lasting stand or owner deployment changes in this cut. When
+  `origin/main` advances, preserve its edits and the corrected provider contract at the prescribed
+  safe merge boundary, never by rewriting the published Task history.
+
+## Comments
+
+- 2026-12-29 — Cut from the approved specification. Complex `openai-codex/gpt-6.2-sol` / `xhigh`
+  confirmed. Requested two researcher calls `openai-codex/gpt-6.1-terra` / `medium` for actual
+  command-result and durable-store seams; no other roles or provider selection. Planning only.
