@@ -1326,7 +1326,7 @@ if (isMain) {
       console.log(await runSampleCommand(command, options))
     } else
       throw new StandOperatorError(
-        'usage: node scripts/stand.ts start [--port N] [--with-model] [--with-sample-course[=russian-reading|=source-reread]] | stop | reset [--discard-credentials] | status | change-sample | retire-reread-source | publish-reread-edition\n' +
+        'usage: node scripts/stand.ts start [--port N] [--with-model] [--with-sample-course[=russian-reading|=source-reread|=russian-reading-with-reread]] | stop | reset [--discard-credentials] | status | change-sample | retire-reread-source | publish-reread-edition\n' +
           '       node scripts/stand.ts --lasting start | stop | status | update [archive.tgz]',
       )
   } catch (error) {
