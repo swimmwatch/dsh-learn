@@ -128,3 +128,13 @@ also exercises an unexpected eligibility error **before** the deciding write. It
 exception rather than a definite refusal, with no put, projection or event. No Host production
 change in this follow-up. Checked code `26243e0c7cbe4aa6a185e9865df92f61e6b6a081`; see the
 [pinned-main evidence in 06](06-mark-and-recheck-in-panel.md#pinned-main-merge-and-final-precise-recheck--2026-12-29-utc).
+
+- 2026-12-29 UTC — The first reviewed group check on `7794fc5ff03f5ead6e575b5f6de695443354843b`
+  exited 1: the archive had the correct new descriptor, but the independent packed export
+  expectation omitted `markStudied`. The remaining 3238 application tests passed (3 skipped).
+  The only fix adds the method to both exact archive assertions (Client endpoint and unary
+  Host invocation). The first isolated invocation via `pnpm exec vitest` lacked `npm_execpath`
+  and exited 1; `pnpm run test --coverage.enabled=false tests/tooling/package.test.ts -t 'the archive has usable library exports'`
+  passed the one selected case using the package script's normal environment. Both receipts
+  and the full failure are under `.local/task-runs/dsh-learn-roadmap-11/group-3/`. No change
+  to the packed product, test gates or mounted entry.
