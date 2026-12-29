@@ -180,7 +180,7 @@ describe('supplied material link acquisition', () => {
           kind: 'acquired',
           source: { kind: 'link', address, mediaType: 'text/html' },
         })
-        if (result.kind !== 'acquired' || result.source.kind !== 'link' || !result.source.open) {
+        if (result.kind !== 'acquired' || !result.source.open) {
           throw new Error('Expected readable link fixture')
         }
         const firstCopy = await collectCopy(result.source.open())
@@ -276,8 +276,11 @@ describe('supplied material link acquisition', () => {
       },
       async (origin, transport) => {
         const result = await acquireMaterialLink(`${origin}/file.html`, transport)
-        expect(result).toMatchObject({ kind: 'acquired', source: { mediaType: 'application/pdf' } })
-        if (result.kind !== 'acquired' || result.source.kind !== 'link' || !result.source.open) {
+        expect(result).toMatchObject({
+          kind: 'acquired',
+          source: { kind: 'link', mediaType: 'application/pdf' },
+        })
+        if (result.kind !== 'acquired' || !result.source.open) {
           throw new Error('Expected the complete linked file')
         }
         expect((await collectCopy(result.source.open())).equals(bytes)).toBe(true)
@@ -309,8 +312,8 @@ describe('supplied material link acquisition', () => {
         },
         async (origin, transport) => {
           const result = await acquireMaterialLink(`${origin}/file.html`, transport)
-          expect(result).toMatchObject({ kind: 'acquired', source: { mediaType } })
-          if (result.kind !== 'acquired' || result.source.kind !== 'link' || !result.source.open) {
+          expect(result).toMatchObject({ kind: 'acquired', source: { kind: 'link', mediaType } })
+          if (result.kind !== 'acquired' || !result.source.open) {
             throw new Error('Expected the complete linked file')
           }
           expect(await collectCopy(result.source.open())).toEqual(bytes)
