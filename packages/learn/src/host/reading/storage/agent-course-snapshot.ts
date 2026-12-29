@@ -2,7 +2,9 @@ import { recordReadReason } from '../../../shared/course-read-errors.ts'
 import { bindCourseChanges, readPlanVersion } from '../../authoring/index.ts'
 import {
   bindCourseRecords,
+  bindDiagnosticRecords,
   type CourseListFacts,
+  isCourseId,
   type parseCourseRecord,
   projectCourseListItem,
   readCurrentCourseProgram,
@@ -11,7 +13,11 @@ import {
 import { classifyRecord, type OccupiedRecord } from '../../storage/record-envelope.ts'
 import { conversationLinkKey } from '../../storage/record-formats.ts'
 import type { RecordDiagnostic } from '../../storage/record-reader.ts'
-import { isRecordPutSettled, observedMainReservation } from '../../storage/record-writer.ts'
+import {
+  isRecordPutSettled,
+  observedMainReservation,
+  requireSettledCourseDiagnostics,
+} from '../../storage/record-writer.ts'
 import type {
   AgentCourseReadFailure,
   AgentCourseRequest,
@@ -22,7 +28,8 @@ import { lastPlaceContract } from './last-place-repository.ts'
 
 type ActiveCourse = Extract<NonNullable<ReturnType<typeof parseCourseRecord>>, { state: 'active' }>
 type ActiveSummary = Extract<CourseListFacts, { state: 'active' }>
-type TableName = 'courses' | 'plan_versions' | 'compositions' | 'last_places' | 'course_changes'
+type TableName =
+  'courses' | 'plan_versions' | 'compositions' | 'last_places' | 'course_changes' | 'diagnostics'
 type Store = {
   table(name: TableName): { get(key: string): unknown; entries(): Iterable<[string, unknown]> }
 }
@@ -241,20 +248,56 @@ function captureConversations(
 }
 
 function captureDraftFacts(
+  store: Store,
   course: AgentCourseSnapshot['course'],
   { readDraftFacts, readDraftMaterials }: DraftReaders,
   unreadable: RecordDiagnostic[],
-): Pick<AgentCourseSnapshot, 'draftFacts' | 'draftMaterials'> {
-  if (course.state !== 'draft') return { draftFacts: null }
+): Pick<AgentCourseSnapshot, 'draftFacts' | 'draftMaterials' | 'draftDiagnostic'> {
+  if (course.state !== 'draft') return { draftFacts: null, draftDiagnostic: null }
   const { courseId } = course
   const result = readDraftFacts(courseId)
   const draftMaterials = readDraftMaterials?.(courseId)
+  const draftDiagnostic = captureDraftDiagnostic(store, courseId)
   if (result.kind === 'unreadable') {
     unreadable.push({ table: 'learner_profiles', key: courseId, problem: result.problem })
-    return { draftFacts: null, draftMaterials }
+    return { draftFacts: null, draftMaterials, draftDiagnostic }
   }
   const { hasGoalAndScope, hasExplanationLanguage } = result
-  return { draftFacts: { hasGoalAndScope, hasExplanationLanguage }, draftMaterials }
+  return {
+    draftFacts: { hasGoalAndScope, hasExplanationLanguage },
+    draftMaterials,
+    draftDiagnostic,
+  }
+}
+
+/**
+ * @param store The opening that admitted the draft, with no lookup of prior courses.
+ * @param courseId The owner of the required diagnostic.
+ * @returns One readiness fact; an unreadable row without a proved owner cannot prove absence.
+ */
+function captureDraftDiagnostic(
+  store: Store,
+  courseId: string,
+): NonNullable<AgentCourseSnapshot['draftDiagnostic']> {
+  // Visible bytes and empty slots are both provisional until the opening settles its writes.
+  requireSettledCourseDiagnostics(store, courseId)
+  let required = false
+  let finished = false
+  for (const [key, record] of bindDiagnosticRecords(store, ignoreDiagnostic).entries()) {
+    const { owner } = record
+    if (owner !== null && owner !== courseId && isCourseId(owner)) continue
+    if (record.kind === 'unreadable') {
+      const { problem } = record
+      return {
+        kind: 'unreadable',
+        record: { table: 'diagnostics', key: safeProfileKey('diagnostics', key), problem },
+      }
+    }
+    if (record.data.kind !== 'required') continue
+    required = true
+    if (record.data.state === 'finished') finished = true
+  }
+  return { kind: finished ? 'finished' : required ? 'open' : 'missing' }
 }
 
 /**
@@ -303,7 +346,7 @@ function capture(
     ...lastPlaceDiagnostics(read, courseId),
     ...changeDiagnostics(store, courseId),
   ]
-  const draftFields = captureDraftFacts(course, draftReaders, unreadable)
+  const draftFields = captureDraftFacts(store, course, draftReaders, unreadable)
   const conversations = captureConversations(
     courses,
     course,
