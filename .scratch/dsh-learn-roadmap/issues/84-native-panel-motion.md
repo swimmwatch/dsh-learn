@@ -345,3 +345,9 @@ The [addressed index and capture paths](../screens.md#L5-L12) identify 66 produc
   The later exact browser-binding corrections received focused passing checks and clean reviews. The subsequent board-free evidence used the
   existing runner; it did not alter packaged code. Local integration and hosted receipts for the resolved head are tracked separately;
   the owner acceptance above is limited to the recorded contrast disposition. No merge or deployment was performed.
+- The first exact resolved candidate `970e7bedaa03aba555354d1ad1e2066664a0dd19` failed its mandatory local aggregate at ESLint (exit 1):
+  Promise callback naming, a void callback shorthand, missing appearance JSDoc, and phase callback complexity. GitHub Linux failed
+  on the same candidate; package and commits passed, macOS and Windows were still pending when the fail-fast watch stopped.
+  The correction is confined to the existing test runner: callback form, documentation and choosing the same phase handler outside the
+  callback. The first focused lint correction also failed; the targeted correction recheck and TypeScript passed. Rerun the mandatory
+  aggregate and hosted checks on the corrected head; do not relabel the first run or recapture the installed projection and design pairs.

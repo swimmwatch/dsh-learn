@@ -2760,10 +2760,11 @@ async function selectDesignWorkspace(
 
 /**
  * Use the existing source-bearing lesson for the remaining control checks, without board captures.
- * @param panel - The pane on the authenticated, owned disposable stand.
- * @param info - Private destination for the focused contrast and interaction evidence.
+ * @param ctx - The authenticated pane and private evidence context; board capture stays disabled.
  */
-async function checkRemainingNativeControls(panel: Locator, info: TestInfo) {
+async function checkRemainingNativeControls(ctx: DesignContext) {
+  const { panel, info, fullHeight } = ctx
+  expect(fullHeight).toBe(false)
   const page = panel.page()
   const { selectOriginalChat } = await trackNativeChat(page)
   const activity = observeLearnActivity(page)
@@ -2815,9 +2816,13 @@ async function checkRemainingNativeControls(panel: Locator, info: TestInfo) {
       await control.release()
       await marker.evaluate(
         () =>
-          new Promise<void>((done) =>
-            requestAnimationFrame(() => requestAnimationFrame(() => done())),
-          ),
+          new Promise<void>((resolve) => {
+            requestAnimationFrame(() => {
+              requestAnimationFrame(() => {
+                resolve()
+              })
+            })
+          }),
       )
       await expect(marker).toBeVisible()
       await expect(marker).toBeFocused()
@@ -2851,6 +2856,11 @@ async function checkRemainingNativeControls(panel: Locator, info: TestInfo) {
   })
   expect(activity.unexpectedOperations).toBe(0)
 
+  /**
+   * Capture contrast and verify source focus return for one effective appearance.
+   * @param theme - The active native skin.
+   * @param scheme - Light or Dark, confirmed before checking the controls.
+   */
   async function appearance(theme: 'base' | 'claude', scheme: 'light' | 'dark') {
     await setRussianAppearanceScheme(page, scheme)
     await next.press('Shift+Tab')
@@ -2908,6 +2918,7 @@ if (process.env.DSH_LEARN_STEP6_CONTINUE_READING === RUSSIAN_DESIGN_BATCH) {
     test.use({ locale: legacyWitness ? 'en-US' : 'ru-RU' })
     for (const phase of phases) {
       if (readingOnly && phase.run !== captureReadingDesign) continue
+      const run = controlsWitness ? checkRemainingNativeControls : phase.run
       test(phase.name, async ({ page }, info) => {
         test.setTimeout(240_000)
         const panel = page.locator(`${panelSelector}:visible`)
@@ -2976,10 +2987,7 @@ if (process.env.DSH_LEARN_STEP6_CONTINUE_READING === RUSSIAN_DESIGN_BATCH) {
               { mode: 0o600, flag: 'wx' },
             )
           }
-          if (controlsWitness) {
-            expect(capture.ctx.fullHeight).toBe(false)
-            await checkRemainingNativeControls(panel, info)
-          } else await phase.run(capture.ctx)
+          await run(capture.ctx)
           expect(nativeActivity.unexpectedOperations).toBe(0)
         } catch (error) {
           unfinished = browserErrorDetail(error, observations.get(page)?.privateValues ?? [])
