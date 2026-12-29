@@ -260,6 +260,110 @@ test('leads with centered material headings and preserves native reading and att
   expect(mounted.stepRequests).toEqual([{ courseId: 'course-a', stepId: 'first' }])
 })
 
+// Failure changes material heading styles, not native Markdown heading levels.
+test('centers a leading level-two title and its adjacent level-three subtitle', async () => {
+  const { panel, answer } = await openLesson()
+  await answer(
+    success({
+      ...firstView,
+      blocks: [
+        {
+          kind: 'text',
+          blockId: 'introduction',
+          markdown: '## A map of the area\n\n### Reading the scale\n\nFind north first.',
+          modelSupplement: false,
+          sources: [],
+        },
+      ],
+    }),
+  )
+  const title = panel.getByRole('heading', { name: 'A map of the area', level: 2 })
+  const subtitle = panel.getByRole('heading', { name: 'Reading the scale', level: 3 })
+  expect(getComputedStyle(title).textAlign).toBe('center')
+  expect(getComputedStyle(subtitle).textAlign).toBe('center')
+})
+
+// Failure changes material heading styles: neither a body section nor a separate block opens it.
+test('centers a title without a subtitle and leaves later heading pairs in the body flow', async () => {
+  const { panel, answer } = await openLesson()
+  await answer(
+    success({
+      ...firstView,
+      blocks: [
+        {
+          kind: 'text',
+          blockId: 'explanation',
+          markdown: '## Orientation\n\nWalk to the river.\n\n## Landmarks\n\n### The bridge',
+          modelSupplement: false,
+          sources: [],
+        },
+        {
+          kind: 'text',
+          blockId: 'practice',
+          markdown: '## Practice\n\n### A second route',
+          modelSupplement: false,
+          sources: [],
+        },
+      ],
+    }),
+  )
+  const heading = (name: string, level: number) => panel.getByRole('heading', { name, level })
+  expect(getComputedStyle(heading('Orientation', 2)).textAlign).toBe('center')
+  expect(getComputedStyle(heading('Landmarks', 2)).textAlign).not.toBe('center')
+  expect(getComputedStyle(heading('The bridge', 3)).textAlign).not.toBe('center')
+  expect(getComputedStyle(heading('Practice', 2)).textAlign).not.toBe('center')
+  expect(getComputedStyle(heading('A second route', 3)).textAlign).not.toBe('center')
+})
+
+// Failure changes the material's text measure, not the native code scrollport.
+test('bounds compact list prose beside a wider fenced code item', async () => {
+  const { panel, answer } = await openLesson()
+  const markdown = '- Follow the river.\n- Record the route:\n  ```text\n  waypoint\n  ```'
+  await answer(
+    success({
+      ...firstView,
+      blocks: [{ kind: 'text', blockId: 'route', markdown, modelSupplement: false, sources: [] }],
+    }),
+  )
+  const list = panel.getByRole('list')
+  const proseItem = within(list).getByText('Follow the river.')
+  const codeItem = within(list).getByText('Record the route:')
+  const code = within(codeItem).getByText('waypoint')
+  expect(proseItem.tagName).toBe('LI')
+  expect(Number.parseFloat(getComputedStyle(proseItem).maxInlineSize)).toBeLessThan(800)
+  expect(getComputedStyle(list).maxInlineSize).toBe('none')
+  expect(getComputedStyle(codeItem).maxInlineSize).toBe('none')
+  const viewport = code.closest('pre')
+  if (!viewport) throw new Error('Missing native scrollport inside the list item')
+  expect(getComputedStyle(viewport).whiteSpace).toBe('pre')
+})
+
+// Failure changes the material's text measure; a table must not be squeezed to that measure.
+test('bounds loose list paragraphs without capping their table item', async () => {
+  const { panel, answer } = await openLesson()
+  const markdown = [
+    '1. Follow the marked path.',
+    '2. Check the distances in this table.',
+    '   | Destination | Distance |\n   | --- | --- |\n   | Bridge | 2 km |',
+  ].join('\n\n')
+  await answer(
+    success({
+      ...firstView,
+      blocks: [{ kind: 'text', blockId: 'stops', markdown, modelSupplement: false, sources: [] }],
+    }),
+  )
+  const list = panel.getByRole('list')
+  const prose = within(list).getByText('Check the distances in this table.')
+  const item = prose.closest('li')
+  if (!item) throw new Error('Missing list item for the distances table')
+  const table = within(item).getByRole('table')
+  expect(within(table).getByRole('cell', { name: '2 km' })).toBeDefined()
+  expect(prose.tagName).toBe('P')
+  expect(Number.parseFloat(getComputedStyle(prose).maxInlineSize)).toBeLessThan(800)
+  expect(getComputedStyle(list).maxInlineSize).toBe('none')
+  expect(getComputedStyle(item).maxInlineSize).toBe('none')
+})
+
 // Failure changes panel.tsx, the program row or the step area, not the request lifecycle.
 test('material loading preserves lesson controls; retry and Back keep the program origin', async () => {
   const { mounted, Copy, panel, answer, container } = await openProgram()

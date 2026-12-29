@@ -120,10 +120,16 @@ export const lessonStyles = `
   font-size: calc(16px + var(--dsh-content-font-delta, 0px));
   line-height: 1.6;
 }
-.dsh-learn-step-blocks .dsh-learn-safe-markdown :where(p, h1, h2, h3, h4, h5, h6, :is(ul, ol, blockquote):not(:has(pre, table))) {
+/* Leave wide list children room. Loose prose has paragraphs; compact prose shares its item when
+   it sits alongside a fence, so only the prose-only items can have their own measure. */
+.dsh-learn-step-blocks .dsh-learn-safe-markdown :where(
+  p, h1, h2, h3, h4, h5, h6, :is(ul, ol, blockquote):not(:has(pre, table)),
+  :is(ul, ol):has(pre, table) > li:not(:has(pre, table))
+) {
   max-inline-size: 88ch;
 }
-/* Style only the first block's opening heading and its immediate subtitle, not section headings. */
+/* No subtitle role is stored: the first block's opening heading and adjacent next-level heading
+   follow the title/subtitle layout by position alone. Other headings keep their native styling. */
 .dsh-learn-step-blocks > :first-child > .dsh-learn-safe-markdown > div > :is(h1, h2):first-child {
   max-inline-size: none;
   text-align: center;
@@ -131,7 +137,7 @@ export const lessonStyles = `
   font-weight: 700;
   line-height: 1.3;
 }
-.dsh-learn-step-blocks > :first-child > .dsh-learn-safe-markdown > div > h1:first-child + h2 {
+.dsh-learn-step-blocks > :first-child > .dsh-learn-safe-markdown > div > :is(h1:first-child + h2, h2:first-child + h3) {
   max-inline-size: none;
   margin-block-start: 24px;
   text-align: center;
