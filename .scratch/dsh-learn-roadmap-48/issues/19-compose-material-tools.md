@@ -4,7 +4,7 @@
 
 **Blocked by:** [03](03-conversation-files.md), [04](04-checked-links.md), [08](08-draft-readiness.md), [11](11-guarded-continuation.md), [13](13-publish-gap-choice.md), [15](15-list-materials.md), [17](17-presentation-ready-text.md), [18](18-link-video-transcript.md).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **States/boards:** Existing `draft`/`missingForPlan`, material `partial`/`candidate`, guarded `text`/`more`, native `applied`/`no-answer`; scenario 22 denial. No screen/state ID or board.
 
@@ -22,6 +22,16 @@
 **Verification:** Existing native `apply(ctx)` wiring fixtures and owned synthetic sources; reuse the durable restart proof from 10/13/18 rather than duplicating their writes. The later workflow product check is not a ticket-group run.
 
 ## Comments
+
+- 2026-12-29 — Resolved in G6. Native chat composition now connects the five
+  operations, the current-course metadata and the pre-ready transcript recovery.
+  The original reviewers closed their blocking findings. Production refuses
+  stored-text release without trusted current recipient/consent evidence; eligible
+  output is proved only with a synthetic trusted input at the composed seam. The
+  Host does not grant cross-course reuse without independently proved authority;
+  it reads the authorized input locally instead. Activation passed on `597b3fdd`.
+  The corrected integrated group check and archive passed at `43d5fc95`; this
+  is not the separate product check or hosted CI on the final PR head.
 
 Implementer self-check, 2026-12-28. The approved seam is the normal `apply(ctx)` Host, native tool pipeline and temporary private store. The controlled outside services and trusted synthetic disclosure evidence live in the fixture; there is no production evidence override. No new UI or screen state, storage family, Remote method, installation, event, plan workflow or generation.
 

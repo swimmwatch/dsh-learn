@@ -384,3 +384,42 @@ The search belongs to Task 47, scans, tables and formulas to 49, recordings to 5
   and state were left untouched. Implementers: `openai-codex/gpt-6.2-sol` (`high`),
   two ticket agents and one correction agent. Reviewers: the same model (`xhigh`),
   two agents reused for targeted rechecks. Group 6 has not started.
+
+- 2026-12-29 — Group 6: 18 → 19/19 resolved ([map](../../dsh-learn-roadmap-48/map.md)).
+  Only ticket 19: native tool visibility, scoped acquisition and readers, confirmed
+  material views/decisions and startup transcript recovery use the existing Host
+  opening, registry and course queue. No schema, generation, dependency or authored
+  CI change. The Task is still claimed; product check, PR, hosted CI and merge are
+  separate. DSL-46 still waits for DSL-48 to merge into `main`.
+
+  Final whole-Task Standards and Spec review used `779709de...597b3fdd`; Standards
+  also checked architecture/refactoring groups A–C. The original reviewers closed
+  their blocking findings on `0b6b355e`; later focused tests covered follow-up
+  exact wire branches. No proved native current-recipient/consent input is exposed;
+  stored text denies without proof and positive tests use a synthetic trusted input.
+  Native cross-course reuse also has no independent authority grant and falls back
+  to local extraction. Neither limitation is reported as a native positive result.
+
+  Required Host-entry activation on `597b3fdd` passed (start exit 0, HTTP 401) in a
+  fresh isolated tree, without model, sample or browser. After exact ownership
+  proof the official stop exited 1: the launcher stopped, home ownership could not
+  be verified, and state was preserved. The reserved loopback port 43188 was free
+  afterwards. Old and new homes/run state remain untouched; their retirement is
+  the host owner's action. No reset, repeat stop or lasting update.
+
+  The first group check on `91844ecd` failed ESLint after narrowing a link type;
+  the next on `c16bdd99` passed 3,119 tests but failed the unchanged global branch
+  floor (9,914/9,918). Exact focused correction `43d5fc95` verified all four missing
+  wire branches independently. Corrected group candidate `43d5fc95`, merged base
+  `42d3c506` (official hosted-CI restoration, PR 171):
+  `flock --exclusive --close "$HOME/.local/state/dsh-learn/check.lock" pnpm run check`
+  exited 0; 3,120 passed, 3 skipped, branches 100% (9,918/9,918), 141 offline tests passed.
+  `pnpm run check:package` outside the lock exited 0 on the same candidate.
+  Receipts `.local/task-runs/dsh-learn-roadmap-48/g6-{final,rerun,reviewed}-*`.
+  The active public hosted `check` workflow was verified. No hosted job was
+  triggered manually or claimed passed; all five checks must pass on the exact
+  final PR head. No CI-off substitute or repeat of a passing group aggregate.
+
+  `openai-codex/gpt-6.2-sol`: one ticket and one correction implementer (`high`),
+  two original reviewers (`xhigh`) reused for targeted rechecks. The ticket
+  implementer also ran the isolated mount activation. Next: product check.
