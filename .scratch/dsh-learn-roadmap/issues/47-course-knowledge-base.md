@@ -359,3 +359,9 @@ Plugin installation and lifecycle management for material tools are out of scope
   reviewer was launched at this boundary. The [T4 review](../../dsh-learn-roadmap-47/spec.md#t4-independent-benchmark-review)
   is additional to the ordinary Sol roles and uses the existing benchmark, not another full run.
   This documentation update leaves G3, the ticket graph and `WORKFLOW.md` unchanged.
+- 2026-12-29 — [G4 confirmed](../../dsh-learn-roadmap-47/map.md#group-4-check-receipts), 5/14.
+  Native read-only preview consumes only current scoped observations and reports missing readiness
+  honestly. The real producer stays in ticket 09, and the live T4 witness and Astra review remain
+  unchanged. Both reviewers closed their findings; the locked check passed on `06c4d696`. Fresh
+  no-model activation passed; the official stop could not verify cleanup, port 43184 is free, and
+  both disposable states remain intact. No G5 or product check was started.

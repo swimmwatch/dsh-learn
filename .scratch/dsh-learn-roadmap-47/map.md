@@ -231,3 +231,36 @@ updates status and receipts only. Owned worktrees and evidence remain for the ac
   [quality-review addition](#independent-t4-quality-review). The 14 tickets, 12 groups and
   existing G3 results are unchanged. Review is pending the existing T4 product evidence; no extra
   reviewer or benchmark run was started here.
+
+### Group 4 check receipts
+
+- 2026-12-29 — G4 resolved, **5/14**. [Ticket 05](issues/05-preview-a-local-build.md#comments) adds a
+  native read-only preview: confirmed course scope, exact version/result and model basis, and
+  timing only from a valid, scoped observation. A missing, foreign, stale or invalid observation
+  does not establish readiness. No consent, installer, charge, tool execution, point or record
+  writes. The actual producer stays in 09, live T4 in 10; the Astra amendment remains in force.
+- Standards and Spec reviewed `529838f0..b43689a2` and closed their findings on `7bbc97ac`. The
+  focused recheck passed six cases and 72/72 new measured branches. Two implementer launches and
+  one activation operator requested `openai-codex/gpt-6.2-sol` / `high`. The two independent
+  reviewers requested the same model / `xhigh` and were reused for targeted recheck. No provider
+  switch, product/benchmark call or pull request. G5 was not started.
+- The G3 stand reported that the retired launcher's ownership and cleanup were unverified. It was
+  not reused. A fresh detached worktree at the exact `b43689a2` candidate ran
+  `pnpm run stand start --port 43184` once, with no model: exit 0, HTTP 401, installed archive bytes
+  and entries verified. The official `stop` stopped the launcher but returned 1 because home
+  ownership could not be verified. Postflight found no listener on 43184; both states are preserved.
+  No reset or manual cleanup. The corrected group did not change the Host entry/package/patch.
+
+Private receipts are under `.local/task-runs/dsh-learn-roadmap-47/group-4/`; aggregate stems have
+separate `.meta`, `.stdout`, `.stderr`, `.exit`. The exact command on all candidates was
+`VITEST_MAX_WORKERS=2 flock --exclusive --close "$HOME/.local/state/dsh-learn/check.lock" pnpm run check`,
+Node 24.22.3, pnpm 11.9.0, base `50196545de7e403dd5360505c9137aab79cf42d7`.
+
+| Head / receipt | Observed result |
+| --- | --- |
+| `2ef62cf7e296a08b2766c752af951f1514064f0f`, `aggregate` | Exit 1: types passed; unused type re-export stopped lint before build or tests. |
+| `bfddab03e144111613db74e3a556561c0598a6a3`, `aggregate-rerun` | Exit 1: lint/build and all 3,168 selected tests passed, 3 skipped; 10,216/10,217 branches. One redundant collaborator fallback removed without changing mounted behavior. |
+| `06c4d696cb8f5602c21932590a745f2ad58a3a2b`, `aggregate-final` | Exit 0: types, lint, formatting, build, 3,168 passed, 3 skipped, 10,216/10,216 branches, and 147 offline stand tests passed. |
+
+No floor or timeout changed. The closing commit changes documentation only; checked behavior and
+test inputs are unchanged. Keep owned worktrees and evidence for the active unmerged Task.

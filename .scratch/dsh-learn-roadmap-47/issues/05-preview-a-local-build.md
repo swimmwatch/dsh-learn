@@ -4,7 +4,7 @@
 
 **Blocked by:** 02, 04.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Scope:** D2/D4/D5, US-03/04/06, T2/T3. Own `learn_preview:knowledge-base`; 06 consumes it for durable start/resume. No separate confirmation for local builds.
 
@@ -124,3 +124,7 @@ Coordinator: route this correction to the original reviewers and run the correct
   preview fixture independently verifies this outcome. The facade now requires that getter rather
   than representing absence twice. The direct text fixture supplies its existing unused-operation
   guard; no assertion, mounted behavior, coverage floor or timeout changes.
+- 2026-12-29 — Resolved with G4. [Both reviews, activation and the locked check](../map.md#group-4-check-receipts)
+  are recorded. The final candidate `06c4d696` passed with unchanged floors. Controlled observations
+  prove the native consumer, not a live vendor path. The actual producer and product evidence
+  remain with 09 and 10/T4 respectively.
