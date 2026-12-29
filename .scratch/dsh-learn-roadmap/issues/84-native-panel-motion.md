@@ -246,3 +246,10 @@ The [addressed index and capture paths](../screens.md#L5-L12) identify 66 produc
   No Learn control defect established. Next: Dot coordinates a supported exact binding on `43186` with the original ownership/loopback
   checks intact and a scoped theme path, then one joint installed witness and independent design review. No guard change, other port,
   substitute smoke test or new export was used.
+- 2026-12-29 — Dot authorized the exact test-tool binding. Existing batch now admits `43186` only as a designated override
+  ([guard](../../../scripts/stand/browser-safety.ts#L29-L69), [runner](../../../tests/e2e/stand.spec.ts#L337-L385)), at `248e0b56`.
+  The selected port drives exact loopback listener/PID, state and launch argument checks; ownership/canonical cwd and private URL origin
+  checks remain in place. The former override and default are unchanged. Existing [focused regression](../../../tests/stand/browser-safety.test.ts#L24-L95):
+  RED 3 failed / exit 1, GREEN 3 passed / exit 0. Typecheck passed; initial formatting check failed, and scoped format/lint recheck passed.
+  Correction-only Standards and Spec reviews: zero findings. No product, dependency, runner framework or legacy guard changes.
+  Split receipts: `.local/task-runs/dsh-learn-roadmap-84/product-43186/`. Installed evidence follows separately; no full check repeated.
