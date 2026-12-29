@@ -7,6 +7,7 @@ ${panelPaletteStyles}
   --dsh-learn-frame-inset: 16px;
   --dsh-learn-frame-gap: 24px;
   --dsh-learn-course-icon-height: 48px;
+  container-name: dsh-learn-pane;
   container-type: inline-size;
 }
 .dsh-learn-library:has(> .dsh-learn-layout) {
@@ -93,8 +94,7 @@ ${panelPaletteStyles}
 }
 .dsh-learn-view-section {
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
+  align-items: flex-start;
   column-gap: 6px;
   margin-block-start: 16px;
   color: var(--dsw-alias-label-secondary);
@@ -106,7 +106,9 @@ ${panelPaletteStyles}
   line-height: 1.25;
 }
 .dsh-learn-result-count {
-  /* The empty count still occupies one line on first load and after refusal. */
+  /* Reserve the same box even without text; an empty flex item has no text baseline. */
+  flex: 1;
+  min-inline-size: 0;
   min-block-size: 1.25em;
 }
 .dsh-learn-result-count:not(:empty)::before {
@@ -167,7 +169,8 @@ ${panelPaletteStyles}
 @container (max-width: 22rem) {
   .dsh-learn-search { flex-direction: column; }
 }
-@container (min-width: 65rem) {
+/* The rail and the wide heading follow the whole pane, not the narrower search container. */
+@container dsh-learn-pane (min-width: 65rem) {
   /* First tracks are the menu rail and its gutter, independent of the content's own columns. */
   .dsh-learn-layout, .dsh-learn-about, .dsh-learn-program {
     --dsh-learn-frame-lead-tracks: minmax(12rem, 22cqi) clamp(48px, 6.25cqi, 96px);

@@ -50,7 +50,10 @@ import { confirmSampleChange } from './library-fixture-change.ts'
 import { captureAboutProgramDesign, isAboutProgramDesign } from './russian-design-about-program.ts'
 import { designCapture, type DesignCell, type DesignContext } from './russian-design-batch.ts'
 import { NARROW_OUTLINE_RECOVERY } from './russian-design-cells.ts'
-import { captureLibraryPendingDesign } from './russian-design-library-pending.ts'
+import {
+  captureLibraryErrorDesign,
+  captureLibraryPendingDesign,
+} from './russian-design-library-pending.ts'
 import {
   captureReadingDesign,
   LEGACY_IMAGE_WITNESS,
@@ -1507,6 +1510,7 @@ async function libraryGeometry(panel: Locator) {
         current: button.getAttribute('aria-current'),
         box: relativeBox(button),
       })),
+      family: box('.dsh-learn-view-family'),
       heading: box('.dsh-learn-view-header h2'),
       count: box('.dsh-learn-result-count'),
       field: box('.dsh-learn-search input'),
@@ -1529,7 +1533,7 @@ type LibraryGeometry = Awaited<ReturnType<typeof libraryGeometry>>
  * @param after - Geometry of the same view at a later checkpoint.
  */
 function expectStableLibraryControls(before: LibraryGeometry, after: LibraryGeometry) {
-  for (const name of ['heading', 'count', 'field', 'submit'] as const) {
+  for (const name of ['family', 'heading', 'count', 'field', 'submit'] as const) {
     expect(after[name], `${name} remains in place`).toEqual(before[name])
   }
   expect(after.menu).toMatchObject({
@@ -1554,13 +1558,17 @@ function expectStableLibraryControls(before: LibraryGeometry, after: LibraryGeom
 async function witnessLibraryPageTransitions(panel: Locator, info: TestInfo) {
   const page = panel.page()
   const splitter = page.locator('div[data-side="rightbar"]:visible')
-  expect(await resizePane(panel, splitter, 640)).toBe(640)
   const view = panel.getByRole('button', { name: /^(All Courses|Все курсы)$/u })
   const pager = panel.locator('.dsh-learn-pager')
   const pageOne = pager.getByRole('button', { name: /^(Page|Страница) 1$/u })
   const pageTwo = pager.getByRole('button', { name: /^(Page|Страница) 2$/u })
   await view.click()
   await expect(pageOne).toHaveAttribute('aria-current', 'page')
+  const family = panel.locator('.dsh-learn-view-family')
+  expect(await resizePane(panel, splitter, 1440)).toBe(1440)
+  await expect(family).toHaveCSS('font-size', '32px')
+  expect(await resizePane(panel, splitter, 640)).toBe(640)
+  await expect(family).toHaveCSS('font-size', '24px')
   const before = await libraryGeometry(panel)
   const matches = (input: unknown) => exactRussianReadAddress(input, { offset: 5 })
   const hold = await armRussianDesignRead(page, 'listCourses', matches, 'hold')
@@ -1595,6 +1603,11 @@ async function witnessLibraryPageTransitions(panel: Locator, info: TestInfo) {
     await refusal.close()
   }
   const failed = await libraryGeometry(panel)
+  const refusalGeometry = info.outputPath('library-refusal-geometry.json')
+  writeFileSync(refusalGeometry, JSON.stringify({ before, pending, ready, failed }), {
+    mode: 0o600,
+  })
+  await info.attach('library-refusal-geometry', { path: refusalGeometry })
   expectStableLibraryControls(before, failed)
   expect(failed.pager).toBeNull()
   await expect(panel.locator('.dsh-learn-result-count')).toBeEmpty()
@@ -1610,9 +1623,12 @@ async function witnessLibraryPageTransitions(panel: Locator, info: TestInfo) {
   expectStableLibraryControls(ready, retried)
   expect(retried.pager).toEqual(ready.pager)
   expect(retried.firstRow).toEqual(ready.firstRow)
+  const transitionGeometry = info.outputPath('library-held-refused-retried-geometry.json')
+  writeFileSync(transitionGeometry, JSON.stringify({ before, pending, ready, failed, retried }), {
+    mode: 0o600,
+  })
   await info.attach('library-held-refused-retried-geometry', {
-    contentType: 'application/json',
-    body: JSON.stringify({ before, pending, ready, failed, retried }),
+    path: transitionGeometry,
   })
 }
 
@@ -2726,6 +2742,7 @@ if (process.env.DSH_LEARN_STEP6_CONTINUE_READING === RUSSIAN_DESIGN_BATCH) {
   const phases = [
     { name: 'ready library', groups: ['LIB-LIST'], run: captureReadyDesign },
     { name: 'pending library', groups: ['LIB-LOAD'], run: capturePendingLibraryWithGeometry },
+    { name: 'library refusal and Retry', groups: ['LIB-ERROR'], run: captureLibraryErrorDesign },
     {
       name: 'About and pending program',
       groups: ['LIB-ABOUT', 'NAV-LOAD', 'NAV-PROGRAM', 'NAV-ERROR'],
@@ -2783,7 +2800,10 @@ if (process.env.DSH_LEARN_STEP6_CONTINUE_READING === RUSSIAN_DESIGN_BATCH) {
           await signIn(page, RUSSIAN_DESIGN_BATCH)
           await clickIfVisible(page, /^(Continue|Продолжить)$/u)
           await clickIfVisible(page, /^(Close|Закрыть)$/u)
-          const register = narrowRecovery || port === RUSSIAN_DESIGN_OVERRIDE_PORT
+          const libraryCapture = phase.groups.some((group) =>
+            ['LIB-LIST', 'LIB-LOAD', 'LIB-ERROR'].includes(group),
+          )
+          const register = narrowRecovery || port === RUSSIAN_DESIGN_OVERRIDE_PORT || libraryCapture
           await selectDesignWorkspace(page, legacyWitness, register)
           await openLibrary(page)
           await page.setViewportSize({ width: 2300, height: 900 })
