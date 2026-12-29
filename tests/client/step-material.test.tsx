@@ -245,15 +245,16 @@ test('leads with centered material headings and preserves native reading and att
   const copy = copyButtons[1]
   if (!copy) throw new Error('Missing copy for the plain fence')
   const writeText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined)
-  const clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard')
-  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+  const browser = window.navigator
+  const clipboard = Object.getOwnPropertyDescriptor(browser, 'clipboard')
+  Object.defineProperty(browser, 'clipboard', { configurable: true, value: { writeText } })
   try {
     fireEvent.click(copy)
     expect(await panel.findByRole('button', { name: 'Скопировано' })).toBe(copy)
     expect(writeText).toHaveBeenCalledExactlyOnceWith('  A plain line')
   } finally {
-    if (clipboard) Object.defineProperty(navigator, 'clipboard', clipboard)
-    else Reflect.deleteProperty(navigator, 'clipboard')
+    if (clipboard) Object.defineProperty(browser, 'clipboard', clipboard)
+    else Reflect.deleteProperty(browser, 'clipboard')
   }
   expect(await accessibilityViolations(container)).toEqual([])
   expect(mounted.stepRequests).toEqual([{ courseId: 'course-a', stepId: 'first' }])
