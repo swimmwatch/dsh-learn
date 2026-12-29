@@ -2,7 +2,7 @@
 
 **Stage:** Milestone 3: refactoring beside the acceptance
 
-**Blocked by:** 09, 10, 16, 17, 18, 20, 49
+**Blocked by:** 09, 10, 16, 17, 18, 20, 49, 94
 
 **Issue:** #117
 
@@ -45,6 +45,8 @@ No record, file or format changes. The record of this Task is `.scratch/dsh-lear
 This Task owns no operation.
 
 ## Dependencies
+
+- [94: Accept milestone 3 UI across DSH themes](94-milestone-3-theme-acceptance.md) finishes the milestone's scoped theme review before refactoring.
 
 - Blocking: every Task of milestone 3; the checklist compares them.
 - Beside it: the [acceptance](66-accept-own-course.md). It closes after this Task, and code that a remark of the owner will change leaves the refactoring.
