@@ -364,15 +364,20 @@ export function bindKnowledgeBaseRecords(
   writer: ReturnType<typeof createRecordWriter>,
   check: CourseCheck,
 ) {
+  function readTitle(courseId: string) {
+    const pending = check.pending(courseId)
+    if (pending)
+      return { kind: 'course-deleting', courseId, lastFailure: pending.lastFailure } as const
+    const course = readMaterialCourse(store, courseId)
+    if (!course) return { kind: 'course-not-found', courseId } as const
+    return { kind: 'admitted', title: course.title } as const
+  }
   return {
+    readTitle,
     title(courseId: string) {
-      const pending = check.pending(courseId)
-      if (pending)
-        return { kind: 'course-deleting', courseId, lastFailure: pending.lastFailure } as const
-      const course = readMaterialCourse(store, courseId)
-      if (!course) return { kind: 'course-not-found', courseId } as const
-      if (!check.canChange(courseId)) throw unavailable()
-      return { kind: 'admitted', title: course.title } as const
+      const course = readTitle(courseId)
+      if (course.kind === 'admitted' && !check.canChange(courseId)) throw unavailable()
+      return course
     },
     /**
      * Refuse unsettled slots even if the native table already exposes provisional bytes.

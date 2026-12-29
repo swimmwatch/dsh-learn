@@ -178,6 +178,12 @@ async function exercise(
         unreadableProfileRecords: [],
       }),
       course: () => view('x'.repeat(50_000)),
+      readOperations: () => {
+        throw new Error('Unexpected operation read in visibility fixture')
+      },
+      checkOperations: () => {
+        throw new Error('Unexpected operation continuation in visibility fixture')
+      },
       create: ({ title }) => view(title),
       update: ({ title }) => view(title ?? 'Concurrency'),
       link: ({ role }, { agent }) => conversation(agent.session.id, role),

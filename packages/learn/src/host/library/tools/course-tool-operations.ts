@@ -9,6 +9,7 @@ import type {
   createCourseLearnerProfile,
   ReadCourseOpeningMessage,
 } from '../../authoring/index.ts'
+import type { bindReadBuildOperations } from '../../materials/index.ts'
 import type { createPracticeChoice } from '../../practice/index.ts'
 import type { bindAgentCourseReader } from '../../reading/index.ts'
 import { listAgentCourses } from '../service/list-agent-courses.ts'
@@ -49,6 +50,8 @@ function listLocale(ctx: Scope) {
 interface ReadyCoursePorts {
   list: Parameters<typeof listAgentCourses>[0]
   detail: ReturnType<typeof bindAgentCourseReader>
+  readOperations: ReturnType<typeof bindReadBuildOperations>
+  checkOperations: Parameters<typeof bindReadBuildOperations>[0]['readTitle']
   create: ReturnType<typeof createCourseDraft>
   readOpening: ReadCourseOpeningMessage
   readConversations: CourseConversationFacts
@@ -121,6 +124,24 @@ export function bindCourseToolOperations(ports: ReadyCoursePorts): CourseOperati
       return outcome.page
     },
     course: (request, caller) => detail(request, live(caller)),
+    async readOperations(request, caller) {
+      const checked = await inProfile(caller)
+      // Capture after the async dispatch handoff, in the same turn that frames the result.
+      return () => {
+        const { agent } = live(checked)
+        const outcome = ports.readOperations(request, agent.session.id)
+        if (outcome.kind !== 'page') throw new CourseToolError(outcome)
+        return outcome.page
+      }
+    },
+    async checkOperations(courseId, caller) {
+      const checked = await inProfile(caller)
+      return () => {
+        live(checked)
+        const authority = ports.checkOperations(courseId)
+        if (authority.kind !== 'admitted') throw new CourseToolError(authority)
+      }
+    },
     async create(request, caller) {
       const checked = await inProfile(caller)
       const { id: sessionId } = checked.agent.session

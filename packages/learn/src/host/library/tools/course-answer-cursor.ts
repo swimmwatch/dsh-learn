@@ -11,7 +11,7 @@ export type MaterialAnswerAddress = Readonly<{
 }>
 
 export type AnswerScope =
-  | { readonly kind: 'ordinary' }
+  | { readonly kind: 'ordinary'; readonly operationCourseId?: string | undefined }
   | {
       readonly kind: 'material-text'
       readonly address: MaterialAnswerAddress

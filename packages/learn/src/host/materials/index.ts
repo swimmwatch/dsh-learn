@@ -32,6 +32,7 @@ import {
 } from './tools/prepare-material-source.ts'
 
 export type { MaterialSnapshot } from './service/material-ports.ts'
+export { bindReadBuildOperations } from './service/read-build-operations.ts'
 export { MATERIAL_SEARCH_HELP } from './service/search-materials.ts'
 export { createSourceService } from './service/source.ts'
 export {

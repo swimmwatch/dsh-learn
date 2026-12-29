@@ -4,7 +4,7 @@ import { z } from 'zod'
 
 import { recordId } from '../../../shared/record-id.ts'
 import { boundedToolPage, CourseToolError, requestBoundary } from '../../library/index.ts'
-import { countBuildParts, KNOWLEDGE_BASE } from '../model/knowledge-base.ts'
+import { buildActivity, countBuildParts, KNOWLEDGE_BASE } from '../model/knowledge-base.ts'
 import {
   type KnowledgeBaseBasis,
   knowledgeBaseBasis,
@@ -204,7 +204,6 @@ function startAnswer(started: Started, sessionId: string) {
   const { operation, kind, title, parts } = started
   const {
     state,
-    starts,
     operationId,
     courseId,
     subject,
@@ -214,9 +213,7 @@ function startAnswer(started: Started, sessionId: string) {
     createdAt,
     updatedAt,
   } = operation
-  const executor =
-    starts.at(-1)?.sessionId === sessionId ? 'this-conversation' : 'other-conversation'
-  const allowedActions = { running: ['stop'], stopped: ['resume'], failed: ['resume'], done: [] }
+  const { executor, allowedActions } = buildActivity(operation, sessionId)
   return {
     result: kind,
     confirmationId: null,
@@ -235,11 +232,11 @@ function startAnswer(started: Started, sessionId: string) {
       closeReason: null,
       parts: [],
       partCounts: countBuildParts(parts),
-      executor: state === 'running' ? executor : 'none',
+      executor,
       actualCost: null,
       outcome,
       exportedPackage: null,
-      allowedActions: allowedActions[state],
+      allowedActions,
       createdAt,
       updatedAt,
     },

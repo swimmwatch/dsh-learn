@@ -191,6 +191,17 @@ export class CourseToolAnswers {
     return this.#canonical(conversation, COURSE, answer)
   }
 
+  operations(conversation: string, answer: object, courseId: string | undefined) {
+    return this.#canonical(
+      conversation,
+      'learn_course_read:operations',
+      answer,
+      NOTHING_REQUIRED,
+      undefined,
+      { kind: 'ordinary', operationCourseId: courseId },
+    )
+  }
+
   materialMetadata(conversation: string, variant: string, answer: object, leadContext?: string) {
     return this.#canonical(conversation, variant, answer, NOTHING_REQUIRED, leadContext)
   }
@@ -296,6 +307,19 @@ export class CourseToolAnswers {
     return this.#fragment(part.fragment, MORE, part.nextCursor, next)
   }
 
+  async resume(
+    conversation: string,
+    cursor: string,
+    authorize: (courseId: string) => Promise<() => void>,
+  ) {
+    const part = this.#snapshots.read(conversation, cursor)
+    if (part?.scope.kind !== 'ordinary') throw missingPage(cursor)
+    const { operationCourseId } = part.scope
+    // Recheck authority, not the current operation page. The cursor still returns its original bytes.
+    if (operationCourseId !== undefined) (await authorize(operationCourseId))()
+    return this.more(conversation, cursor)
+  }
+
   /**
    * Cache the verified overflow and the exact addressed result for the release fence.
    * @param conversation The live conversation of the authorized first call.
@@ -345,12 +369,13 @@ export class CourseToolAnswers {
     answer: T,
     next = NOTHING_REQUIRED,
     leadContext?: string,
+    scope?: AnswerScope,
   ) {
     const lead = outcome(variant, next, undefined, leadContext)
     const json = jsonLine(answer)
     if (frame(lead, sampleMarker, json, null).length <= MAX_ANSWER)
       return this.#result(answer, json, lead, null)
-    return this.#split(conversation, answer, variant, false, leadContext)
+    return this.#split(conversation, answer, variant, false, leadContext, scope)
   }
 
   #split(

@@ -198,6 +198,7 @@ const ENTITY_NEXT: Partial<Record<EntityKind, string>> = {
   conversation: 'use an available chat in the current DSH profile',
   material: 'find the material with learn_material_read:list',
   'material-version': 'find the material version with learn_material_read:list',
+  operation: 'read with learn_course_read:operations without operationId',
 }
 
 function acquisitionFailure(code: string, reason: MaterialUnavailableReason, material: boolean) {

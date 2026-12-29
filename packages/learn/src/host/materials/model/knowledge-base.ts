@@ -84,6 +84,28 @@ export type KnowledgeBaseBuild = {
 export type BuildHistory = { builds: KnowledgeBaseBuild[]; lastBaseNumber: number }
 export type BuildAdmission = KnowledgeBaseBuild & { kind: 'new' | 'resume' }
 
+const BUILD_ACTIONS = {
+  running: ['stop'],
+  stopped: ['resume'],
+  failed: ['resume'],
+  done: [],
+} as const
+
+/**
+ * @param operation The acknowledged local state and start history.
+ * @param sessionId The calling conversation, never projected as data.
+ * @returns The relative executor and actions permitted by that state.
+ */
+export function buildActivity(operation: BuildOperation, sessionId: string) {
+  const { state, starts } = operation
+  const ownStart = starts.at(-1)?.sessionId === sessionId
+  const conversation = ownStart ? 'this-conversation' : 'other-conversation'
+  return {
+    executor: state === 'running' ? conversation : 'none',
+    allowedActions: [...BUILD_ACTIONS[state]],
+  } as const
+}
+
 /**
  * @param parts The exact joined plan, including its acknowledged completed portions.
  * @returns Counts from those parts, not the last stored progress projection.

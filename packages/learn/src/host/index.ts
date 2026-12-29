@@ -76,6 +76,7 @@ import {
   bindMaterialPublication,
   bindMaterialSearchSnapshot,
   bindMaterialUpdate,
+  bindReadBuildOperations,
   bindSourceSnapshot,
   createSourceService,
   LOCAL_SEARCH_OBSERVATION,
@@ -116,7 +117,11 @@ import { createGenerationFence } from './storage/generation-fence.ts'
 import { activatePrivateStore, type Assemble, type StoreAssembly } from './storage/private-store.ts'
 import { STORE_OPEN } from './storage/profile-store-lock.ts'
 import { attemptProfileStore } from './storage/profile-store-startup.ts'
-import { createRecordWriter, isRecordPutSettled } from './storage/record-writer.ts'
+import {
+  createRecordWriter,
+  isRecordPutSettled,
+  requireSettledKnowledgeBase,
+} from './storage/record-writer.ts'
 import type { CourseChangeEligibility } from './storage/startup-recovery.ts'
 import { storageUnavailable, StoreError } from './storage/store-error.ts'
 import { STORE_READINESS, StoreReadiness } from './storage/store-readiness.ts'
@@ -298,6 +303,10 @@ function composeCourseAgent(
     canChangeMaterial,
   )
   const { requireSettled: requireTranscriptSettled } = materialPublication.transcripts
+  const buildRecords = bindKnowledgeBaseRecords(store, writer, {
+    pending: status.readPending,
+    canChange: canChangeMaterial,
+  })
   const materialList = bindMaterialListSnapshot(store, (opening, id) => {
     requireTranscriptSettled(id)
     return readConfirmedMaterialGapDecisions(opening, id)
@@ -368,10 +377,7 @@ function composeCourseAgent(
         text,
         search,
         build: {
-          ...bindKnowledgeBaseRecords(store, writer, {
-            pending: status.readPending,
-            canChange: canChangeMaterial,
-          }),
+          ...buildRecords,
           within: queue.within.bind(queue),
           eligible: search.inScope,
         },
@@ -464,6 +470,21 @@ function composeCourseAgent(
       return bindCourseToolOperations({
         list,
         detail,
+        readOperations: bindReadBuildOperations({
+          readTitle: buildRecords.readTitle,
+          read: (id) => {
+            requireTranscriptSettled(id)
+            return buildRecords.read(id)
+          },
+        }),
+        checkOperations(id) {
+          const authority = buildRecords.readTitle(id)
+          if (authority.kind === 'admitted') {
+            requireTranscriptSettled(id)
+            requireSettledKnowledgeBase(store, id)
+          }
+          return authority
+        },
         create: createCourseDraft(bindCourseDraftWrites(store, writer, links, status)),
         readOpening,
         readConversations: native.read,
@@ -675,22 +696,37 @@ export async function apply(ctx: Context): Promise<void> {
         courseDeletionEffects(bindNativeCourseConversations(ctx).archive),
       ),
   )
+  function agentFailure(error: unknown): never {
+    if (isUnknownWriteFailure(error)) throw new CourseToolError({ kind: 'TOOL_OUTCOME_UNKNOWN' })
+    if (error instanceof StoreError || error instanceof CourseOperationFailure)
+      throw new CourseToolError(error.outcome)
+    throw error
+  }
   async function agentCall<T>(use: (store: ReadyStore) => T | Promise<T>): Promise<T> {
     try {
       const result = await useStore(async (store) => use(store))
       if (result.kind === 'ready') return result.value
       throw new CourseToolError(result)
     } catch (error) {
-      if (isUnknownWriteFailure(error)) throw new CourseToolError({ kind: 'TOOL_OUTCOME_UNKNOWN' })
-      if (error instanceof StoreError || error instanceof CourseOperationFailure)
-        throw new CourseToolError(error.outcome)
-      throw error
+      agentFailure(error)
+    }
+  }
+  async function agentRelease<T>(use: (store: ReadyStore) => (() => T) | Promise<() => T>) {
+    const release = await agentCall(use)
+    return () => {
+      try {
+        return release()
+      } catch (error) {
+        agentFailure(error)
+      }
     }
   }
   ctx.inject(['tools', 'skills', 'systemPrompt', 'agents'], (scope) =>
     registerCourseTools(scope, {
       list: (...args) => agentCall(({ agent }) => agent.list(...args)),
       course: (...args) => agentCall(({ agent }) => agent.course(...args)),
+      readOperations: (...args) => agentRelease(({ agent }) => agent.readOperations(...args)),
+      checkOperations: (...args) => agentRelease(({ agent }) => agent.checkOperations(...args)),
       create: (...args) => agentCall(({ agent }) => agent.create(...args)),
       update: (...args) => agentCall(({ agent }) => agent.update(...args)),
       link: (...args) => agentCall(({ agent }) => agent.link(...args)),

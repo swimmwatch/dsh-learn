@@ -60,6 +60,19 @@ const course = z.strictObject({
   moduleId: id.optional(),
   conversationsOffset: offset,
 })
+const operations = z
+  .strictObject({
+    view: z.literal('operations'),
+    courseId: id.optional(),
+    moduleId: id.optional(),
+    operationId: id.optional(),
+    offset,
+    limit: integer(1, 50).optional(),
+  })
+  .refine(({ moduleId, courseId }) => moduleId === undefined || courseId !== undefined, {
+    path: ['courseId'],
+    params: { required: true },
+  })
 const more = z.strictObject({ view: z.literal('more'), cursor: nonblank })
 
 function exactText(maximum: number) {
@@ -92,7 +105,7 @@ const patch = {
 const update = z
   .strictObject({ kind: z.literal('update'), courseId: id, ...patch })
   .refine((request) => Object.keys(patch).some((field) => Object.hasOwn(request, field)), {
-    params: { missingPatch: true },
+    params: { required: true },
     // The change is required even if another field in this branch has the wrong type.
     when: ({ value }) => typeof value === 'object' && value !== null,
   })
@@ -107,7 +120,7 @@ const link = z.strictObject({
   role: z.enum(['main', 'additional']),
 })
 const discard = z.strictObject({ kind: z.literal('course'), courseId: id })
-const readBranches = [list, course, more] as const
+const readBranches = [list, course, more, operations] as const
 const writeBranches = [update, link, create] as const
 const variants = {
   read: z.discriminatedUnion('view', readBranches),
@@ -243,7 +256,7 @@ function fieldIssue(path: string, issue: z.core.$ZodIssue): ValidationIssue {
     case 'custom':
       return {
         path,
-        reason: issue.params?.missingPatch === true ? 'required' : 'not-integer',
+        reason: issue.params?.required === true ? 'required' : 'not-integer',
         limit: null,
       }
     default:

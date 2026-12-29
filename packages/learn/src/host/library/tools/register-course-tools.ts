@@ -17,6 +17,7 @@ import {
   type PrepareCourseReplyStep,
 } from '../../authoring/index.ts'
 import {
+  type bindReadBuildOperations,
   knowledgeBaseRequests,
   LEARN_PREVIEW,
   LEARN_WORK_START,
@@ -50,10 +51,16 @@ type Read<View> = Extract<CourseRequest<'read'>, { view: View }>
 type Write<Kind> = Extract<CourseRequest<'write'>, { kind: Kind }>
 type CourseView = Extract<Awaited<ReturnType<typeof readAgentCourse>>, { kind: 'course' }>['view']
 type ListPage = Extract<Awaited<ReturnType<typeof listAgentCourses>>, { kind: 'page' }>['page']
+type OperationsPage = Extract<
+  ReturnType<ReturnType<typeof bindReadBuildOperations>>,
+  { kind: 'page' }
+>['page']
 
 export interface CourseOperations {
   list: Operation<Read<'list'>, ListPage>
   course: Operation<Read<'course'>, CourseView>
+  readOperations: Operation<Read<'operations'>, () => OperationsPage>
+  checkOperations: Operation<string, () => void>
   create: Operation<Write<'create'>, CourseView>
   update: Operation<Write<'update'>, CourseView>
   link: Operation<
@@ -260,7 +267,7 @@ export async function registerCourseTools(
   const read = tool(
     logger,
     READ,
-    'Find saved courses, read their program and points, or continue an answer. Call this first; it changes nothing.',
+    'Find saved courses, read their program, points or knowledge-base operations, or continue an answer. Call this first; it changes nothing.',
     courseRequests.read,
     signal,
     async (request, caller) => {
@@ -279,8 +286,15 @@ export async function registerCourseTools(
           caller.signal.throwIfAborted()
           return answers.course(id, course)
         }
+        case 'operations': {
+          const release = await operations.readOperations(request, caller)
+          caller.signal.throwIfAborted()
+          return answers.operations(id, release(), request.courseId)
+        }
         case 'more':
-          return answers.more(id, request.cursor)
+          return answers.resume(id, request.cursor, async (courseId) =>
+            operations.checkOperations(courseId, caller),
+          )
       }
     },
   )

@@ -354,6 +354,7 @@ test('advertises only the closed course read and write branches', () => {
     ['view', 'state', 'search', 'sort', 'offset', 'limit'],
     ['view', 'courseId', 'moduleId', 'conversationsOffset'],
     ['view', 'cursor'],
+    ['view', 'courseId', 'moduleId', 'operationId', 'offset', 'limit'],
   ])
   expect(writeKeys).toEqual([
     [
