@@ -23,6 +23,14 @@ export const panelMotionStyles = `
     transition: block-size var(--ds-transition-duration) var(--ds-ease-in-out);
   }
 }
+@media (prefers-reduced-motion: reduce) {
+  .dsh-learn-library .dsh-learn-course-progress > span,
+  .dsh-learn-library .dsh-learn-outline-progress > span > span,
+  .dsh-learn-library .dsh-learn-module-progress > span {
+    /* A zero default duration still matches an in-flight transition through transition-property: all. */
+    transition-property: none;
+  }
+}
 `
 
 function beginPaint(region: HTMLElement) {

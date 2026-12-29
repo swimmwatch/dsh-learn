@@ -957,6 +957,7 @@ async function observeOutlineFills(outline: Locator) {
         ],
         values: [course.getAttribute('aria-valuenow'), vertical.getAttribute('aria-valuenow')],
         label: copy.textContent,
+        reduced: matchMedia('(prefers-reduced-motion: reduce)').matches,
         active: activeFills().length,
       }
     }
@@ -1029,6 +1030,14 @@ async function witnessOutlineFillUpdate(ctx: DesignContext, reduced: boolean) {
       await expect.poll(active).toBe(0)
     }
     const after = await observation.evaluate((sample) => sample.snapshot())
+    if (reduced) {
+      await readingReceipt(ctx.info, 'russian-outline-reduced-motion-samples', {
+        before,
+        midway,
+        after,
+      })
+      expect(after.reduced).toBe(true)
+    }
     expect(after.sameNodes).toBe(true)
     expect(after.stable).toEqual(before.stable)
     expect(after.trackPaint).toEqual(before.trackPaint)

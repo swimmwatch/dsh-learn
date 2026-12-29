@@ -2273,8 +2273,14 @@ async function checkRussianMarker(panel: Locator, info: TestInfo) {
  * @param panel - The narrow reading pane with its closed overlay.
  * @param info - Private destination for the focused-outline crop.
  * @param suffix - Theme, scheme and width of this appearance cell.
+ * @param assert - Record contrast failures without blocking the next appearance cell when requested.
  */
-async function checkRussianOutline(panel: Locator, info: TestInfo, suffix: string) {
+async function checkRussianOutline(
+  panel: Locator,
+  info: TestInfo,
+  suffix: string,
+  assert = expect,
+) {
   const menu = panel.getByRole('button', { name: 'Course outline', exact: true })
   const outline = panel.getByRole('navigation', { name: 'Course outline', exact: true })
   await expect(outline).toBeHidden()
@@ -2285,7 +2291,7 @@ async function checkRussianOutline(panel: Locator, info: TestInfo, suffix: strin
   })
   await expect(selected).toBeFocused()
   await expect(selected).toHaveAttribute('aria-current', 'page')
-  await checkContrast(panel, 'outline')
+  await checkContrast(panel, 'outline', assert)
   await transitionFrame(panel, info, `${suffix}-outline-keyboard`)
   await selected.press('Escape')
   await expect(menu).toBeFocused()
@@ -2298,20 +2304,23 @@ async function checkRussianOutline(panel: Locator, info: TestInfo, suffix: strin
  * @param panel - Actual Learn panel, on All Courses.
  * @param info - Private appearance evidence destination.
  * @param width - Observed pane width in CSS pixels.
- * @param suffix - Theme, scheme and width of this appearance cell.
+ * @param evidence - The appearance label and independent audit matcher.
+ * @param evidence.suffix - Theme, scheme and width of this appearance cell.
+ * @param evidence.assert - Keep strict audit findings while allowing other affected surfaces to run.
  */
 async function checkRussianAppearanceWidth(
   panel: Locator,
   info: TestInfo,
   width: number,
-  suffix: string,
+  evidence: { suffix: string; assert?: typeof expect },
 ) {
+  const { suffix, assert = expect } = evidence
   const { all, course, first, home, lesson, topics } = russianJourney(panel)
   const search = panel.getByRole('textbox', { name: 'Search by course title' })
   await all.press('Tab')
   await expect(search).toBeFocused()
-  await checkContrast(panel)
-  await checkAxe(panel)
+  await checkContrast(panel, 'library', assert)
+  await checkAxe(panel, { assert })
   await search.blur()
   const library = await transitionFrame(panel, info, `${suffix}-library`)
   await course.press('Enter')
@@ -2319,8 +2328,8 @@ async function checkRussianAppearanceWidth(
   const action = panel.getByRole('button', { name: 'Course Content', exact: true })
   const about = await transitionFrame(panel, info, `${suffix}-about`)
   await tabTo(panel, action)
-  await checkContrast(panel, 'about')
-  await checkAxe(panel)
+  await checkContrast(panel, 'about', assert)
+  await checkAxe(panel, { assert })
   await action.press('Enter')
   await expect(lesson).toBeVisible()
   const program = await transitionFrame(panel, info, `${suffix}-program`)
@@ -2331,15 +2340,15 @@ async function checkRussianAppearanceWidth(
     expect(program.content.x).toBe(library.content.x)
   }
   await tabTo(panel, lesson)
-  await checkContrast(panel, 'program')
-  await checkAxe(panel)
+  await checkContrast(panel, 'program', assert)
+  await checkAxe(panel, { assert })
   await lesson.press('Enter')
   await expect(first).toBeVisible()
   await transitionFrame(panel, info, `${suffix}-lesson`)
   await tabTo(panel, panel.getByRole('button', { name: 'Next step', exact: true }))
-  await checkContrast(panel, 'reading')
-  await checkAxe(panel, { reading: true })
-  if (width === 640) await checkRussianOutline(panel, info, suffix)
+  await checkContrast(panel, 'reading', assert)
+  await checkAxe(panel, { reading: true, assert })
+  if (width === 640) await checkRussianOutline(panel, info, suffix, assert)
   await home.press('Enter')
   await all.click()
   await expect(course).toBeVisible()
@@ -2410,7 +2419,7 @@ async function checkRussianAppearance(panel: Locator, info: TestInfo, theme: 'ba
       await recordLibraryAppearance(panel, info, suffix)
       // Other routes keep their original appearance matrix.
       if (width === 640 || (theme === 'base' && scheme === 'light')) {
-        await checkRussianAppearanceWidth(panel, info, width, suffix)
+        await checkRussianAppearanceWidth(panel, info, width, { suffix })
       }
     }
   }
@@ -2887,10 +2896,82 @@ async function checkRemainingNativeControls(ctx: DesignContext) {
   }
 }
 
+/**
+ * Reuse the installed route audit at one affected width, not the milestone or native-control matrix.
+ * @param ctx - The authenticated Russian fixture pane, rendered with the existing English selectors.
+ */
+async function checkTransitionAppearance(ctx: DesignContext) {
+  const { page, panel, info } = ctx
+  const { selectOriginalChat } = await trackNativeChat(page)
+  const splitter = page.locator('div[data-side="rightbar"]:visible')
+  const skin = page.locator('body[data-dsh-claude-style]')
+  const initiallyActive = (await skin.count()) === 1
+  try {
+    if (initiallyActive) await restoreSkin(false)
+    await inspect('base')
+    await withInstalledClaude(page, info, selectOriginalChat, () => inspect('claude'))
+  } finally {
+    if (initiallyActive && (await skin.count()) === 0) await restoreSkin(true)
+  }
+
+  /** @param enabled - The original or temporary state of the exact preinstalled skin. */
+  async function restoreSkin(enabled: boolean) {
+    const toggle = page.locator('[data-plugin-package="dsh-claude-style"]').getByRole('switch')
+    if (!(await toggle.isVisible()))
+      await page.getByRole('button', { name: 'Plugins', exact: true }).click()
+    if ((await toggle.isChecked()) !== enabled) await toggle.click()
+    await expect(skin).toHaveCount(enabled ? 1 : 0)
+    await selectOriginalChat()
+    await openLibrary(page)
+  }
+
+  /** @param theme - The expected effective skin for the selected appearance. */
+  async function inspect(theme: 'base' | 'claude') {
+    await openLibrary(page)
+    await expect(skin).toHaveCount(theme === 'claude' ? 1 : 0)
+    await page.addScriptTag({ content: axe.source })
+    await panel.getByRole('button', { name: 'All Courses', exact: true }).click()
+    expect(await resizePane(panel, splitter, 640)).toBe(640)
+    for (const scheme of ['light', 'dark'] as const) {
+      await test.step(`DSL-85 ${theme} ${scheme}: affected route`, async () => {
+        await setRussianAppearanceScheme(page, scheme)
+        await checkRussianAppearanceWidth(panel, info, 640, {
+          suffix: `dsl85-${theme}-${scheme}-640`,
+          assert: expect.soft,
+        })
+      })
+    }
+  }
+}
+
+/**
+ * Prove the selected owned listener before reading any launch data or injecting clocks.
+ * @param page - The unopened browser page for this phase.
+ * @param run - The selected existing capture or interaction witness.
+ * @param narrowRecovery - Whether the batch resolves exact narrow recovery pairs.
+ * @returns The verified port for the native workspace selection.
+ */
+async function prepareDesignBatch(
+  page: Page,
+  run: (ctx: DesignContext) => Promise<void>,
+  narrowRecovery: boolean,
+) {
+  const port = russianReadingPort(process.env)
+  if (run === checkRemainingNativeControls) expect(port).toBe(43186)
+  if (run === checkTransitionAppearance) expect(port).toBe(43188)
+  if (narrowRecovery) expect(port).toBe(RUSSIAN_READING_PORT)
+  assertProduct2Stand(port)
+  // Install before page scripts create timers; only the About arrival probe pauses it.
+  if (run === captureAboutProgramDesign) await page.clock.install()
+  return port
+}
+
 if (process.env.DSH_LEARN_STEP6_CONTINUE_READING === RUSSIAN_DESIGN_BATCH) {
   const readingWitness = process.env.DSH_LEARN_DESIGN_READING_WITNESS
   const controlsWitness = readingWitness === 'dsl84-native-controls'
-  const legacyWitness = readingWitness === LEGACY_IMAGE_WITNESS || controlsWitness
+  const transitionAppearance = readingWitness === 'dsl85-transition-appearance'
+  const legacyWitness =
+    readingWitness === LEGACY_IMAGE_WITNESS || controlsWitness || transitionAppearance
   const readingOnly =
     legacyWitness ||
     readingWitness === POPULATED_OUTLINE_ONLY ||
@@ -2918,7 +2999,9 @@ if (process.env.DSH_LEARN_STEP6_CONTINUE_READING === RUSSIAN_DESIGN_BATCH) {
     test.use({ locale: legacyWitness ? 'en-US' : 'ru-RU' })
     for (const phase of phases) {
       if (readingOnly && phase.run !== captureReadingDesign) continue
-      const run = controlsWitness ? checkRemainingNativeControls : phase.run
+      let run = phase.run
+      if (controlsWitness) run = checkRemainingNativeControls
+      if (transitionAppearance) run = checkTransitionAppearance
       test(phase.name, async ({ page }, info) => {
         test.setTimeout(240_000)
         const panel = page.locator(`${panelSelector}:visible`)
@@ -2948,15 +3031,10 @@ if (process.env.DSH_LEARN_STEP6_CONTINUE_READING === RUSSIAN_DESIGN_BATCH) {
         let unfinished = 'The phase did not obtain the exact fixture state'
         try {
           expect(process.env.DSH_LEARN_STEP6_CHANGE_SAMPLE).not.toBe('1')
-          const port = russianReadingPort(process.env)
-          if (controlsWitness) expect(port).toBe(43186)
           const narrowRecovery = capture.ctx.cells.some(
             (cell) => cell.group === NARROW_OUTLINE_RECOVERY,
           )
-          if (narrowRecovery) expect(port).toBe(RUSSIAN_READING_PORT)
-          assertProduct2Stand(port)
-          // Install before page scripts create timers; only the About arrival probe pauses it.
-          if (phase.run === captureAboutProgramDesign) await page.clock.install()
+          const port = await prepareDesignBatch(page, run, narrowRecovery)
           await signIn(page, RUSSIAN_DESIGN_BATCH)
           await clickIfVisible(page, /^(Continue|Продолжить)$/u)
           await clickIfVisible(page, /^(Close|Закрыть)$/u)
