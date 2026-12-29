@@ -337,3 +337,8 @@ Plugin installation and lifecycle management for material tools are out of scope
   no screen groups, the gate removal and both fixed-set quality gates. The actual direct-command
   result binding belongs to the confirmed-portion slice, not a new authorization or runner. Dot
   reviews the exact ticket cut before implementation. No code change or stand run.
+- 2026-12-29 — [G1 confirmed](../../dsh-learn-roadmap-47/map.md#group-1-check-receipts), 2/14.
+  Native stored-text pages no longer need recipient proof and still fence late cancellation.
+  The existing Markdown skill qualifies only an owned, verified local pair. Standards and Spec
+  closed their findings, and the locked aggregate passed on `18b77e47`. No stand or provider was
+  run. The next group is 03, the remaining material continuation gate; it was not started.

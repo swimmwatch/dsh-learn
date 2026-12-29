@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Scope:** D1, US-07/09, T1; MAT-96/102/133/138. This slice restores pages; 03 restores `more` and removes the last consumers of the retired policy. Intermediate groups are not a product release.
 
@@ -98,3 +98,8 @@ Checked HEAD/base `9e603b9c02c33b5563d7a1dcf5195a9a4e78153c` plus the test-only 
   passed: 1 file, 3 tests, exit 0. Separate stdout, stderr and exit are under
   `.local/task-runs/dsh-learn-roadmap-47/g1-corrections/01-retained-refusal/` in the correction
   worktree. No coverage rerun, aggregate or stand was run in that worktree.
+
+- 2026-12-29 — Resolved with G1. The same reviewers closed the test-only follow-up on `18b77e47`;
+  it changes neither the native text route nor the remaining `more` policy. The
+  [group check receipts](../map.md#group-1-check-receipts) include both failed attempts and the
+  passing locked run with full branch coverage. Ticket 03 still owns material `more`.

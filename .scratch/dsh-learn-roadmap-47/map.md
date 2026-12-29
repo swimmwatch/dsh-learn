@@ -114,3 +114,34 @@ for 1, 2 and 22 see the search/source contribution only. No story creates a pane
 - 2026-12-29 — Cut from the approved specification. Complex `openai-codex/gpt-6.2-sol` / `xhigh`
   confirmed. Requested two researcher calls `openai-codex/gpt-6.1-terra` / `medium` for actual
   command-result and durable-store seams; no other roles or provider selection. Planning only.
+- 2026-12-29 — G1 resolved, **2/14**. Two implementation calls and one correction implementer
+  requested `openai-codex/gpt-6.2-sol` / `high`; two independent reviewers requested the same model
+  with `xhigh`. The correction implementer and reviewers were reused only for targeted follow-up.
+  No new researcher or simple calls, provider switch, draft pull request, or stand launch. The
+  activation check was not applicable: package dependencies, `cordis.patch.yml` and the Host entry
+  did not change. The shared onboarding edit stays in the material/setup regions; later diagnostic
+  changes remain separate. G2 is not started.
+
+### Group 1 check receipts
+
+Standards and Spec independently reviewed `77e920ee..9e603b9c`, then closed their findings on
+`af593a92`. Both checked only the additional retained-`more` test row on `18b77e47` after the first
+aggregate identified its missing witness. The same reviewers found no open critical, major or minor
+issue in their respective follow-ups. See [01](issues/01-read-stored-material-natively.md#comments)
+and [02](issues/02-qualify-local-search-pair.md#comments) for the rule-to-test records.
+
+All three aggregate attempts used `origin/main` `2c30c40121aba3d483f36b43e3cb2fb568db666f`, Node
+24.22.3 and pnpm 11.9.0. The receipt stems below resolve under the ignored Task worktree
+`.local/task-runs/dsh-learn-roadmap-47/group-1/`; each has `.meta`, `.stdout`, `.stderr`, `.exit`.
+The first LCOV excerpt is `aggregate-uncovered.lcov`. The original focused and correction
+receipts are preserved in `01/`, `02/` and `corrections/` in that same directory.
+
+| Head / receipt | Exact command | Observed result |
+| --- | --- | --- |
+| `c32899109c840ee986b882384e8dad9b4aa12aae`, `aggregate` | `flock --exclusive --close "$HOME/.local/state/dsh-learn/check.lock" pnpm run check` | Exit 1: 3,132 tests passed, 3 skipped, but branch coverage was 9,974/9,975, below 100%. The missed case was a whitespace-only label in the existing `more` refusal. Offline stand tests did not start. |
+| `18b77e47e463a3991be458e1a98ed7bd856d1092`, `aggregate-rerun` | Same locked command after adding the retained refusal witness. | Exit 1: 3,131 passed, 3 skipped, the existing archive test exceeded its 5 s timeout. No coverage output or offline stand results on that attempt. |
+| `18b77e47e463a3991be458e1a98ed7bd856d1092`, `aggregate-workers2` | `VITEST_MAX_WORKERS=2 flock --exclusive --close "$HOME/.local/state/dsh-learn/check.lock" pnpm run check` | Exit 0: type coverage, lint, formatting and build passed; 3,132 tests passed, 3 skipped, branches 9,975/9,975; 146 offline stand tests passed. Worker count was reduced after the timeout, without changing its limit, test cases or gates. |
+
+The closing status and receipt edit is documentation only; the passing head's executable, skill,
+check configuration and test inputs are unchanged. Keep owned worktrees and evidence for the active
+unmerged Task; eventual cleanup follows the workflow's final receipt.

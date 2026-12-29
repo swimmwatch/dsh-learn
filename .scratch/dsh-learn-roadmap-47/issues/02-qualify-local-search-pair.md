@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Scope:** D1 notice, D2 setup, US-02/03/15, T3; MENV-07/09, MAT-37/142/151. Invocation for actual portions and queries is added in 09/10, not executed or wrapped here.
 
@@ -96,3 +96,8 @@ Shared focused TypeScript, ESLint and formatting checks and earlier lint failure
   the targeted recheck of `af593a92`. The focused skill test was 13 passed, exit 0. No claim of live
   readiness. Original and correction receipts are retained in the Task worktree under
   `.local/task-runs/dsh-learn-roadmap-47/group-1/{02,corrections}/`.
+
+- 2026-12-29 — Resolved with G1 after the targeted recheck and passing
+  [group check](../map.md#group-1-check-receipts). The shipped recipe and controlled skill witness
+  are complete; the actual local pair and configured real-model path still require the combined
+  product check. No change to a diagnostic section, stand, runtime installer or vendor wrapper.
