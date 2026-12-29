@@ -8,6 +8,7 @@ import { redactStandEvidence } from '../../scripts/stand/browser-safety.ts'
 import {
   checkAxe,
   checkContrast,
+  cssDurationMs,
   resizePane,
   tabTo,
   transitionFrame,
@@ -1029,14 +1030,17 @@ async function observeArrivalReturn(
         themeEasing: style.getPropertyValue('--ds-ease-in-out'),
       }
     })
-    expect(paint.duration).not.toBe('0s')
-    expect(paint.duration).toBe(paint.themeDuration.trim())
-    expect(paint.easing.replaceAll(' ', '')).toBe(paint.themeEasing.replaceAll(' ', ''))
-    expect(paint.color).not.toBe('rgba(0, 0, 0, 0)')
     await info.attach('about-return-arrival-paint', {
       body: JSON.stringify(paint),
       contentType: 'application/json',
     })
+    const duration = cssDurationMs(paint.duration)
+    expect(duration).toBeGreaterThan(0)
+    expect(duration).toBe(cssDurationMs(paint.themeDuration))
+    const normalizeCurve = (value: string) =>
+      value.replaceAll(/\s+/gu, '').replaceAll(/(?<!\d)\.(?=\d)/gu, '0.')
+    expect(normalizeCurve(paint.easing)).toBe(normalizeCurve(paint.themeEasing))
+    expect(paint.color).not.toBe('rgba(0, 0, 0, 0)')
     const during = await transitionFrame(panel, info, 'about-rail-returning', true)
     // Neither the reply nor the delayed skeleton may retire the arrival before the preference.
     const read = await armRussianDesignRead(page, 'getCourse', exactPythonAddress, 'hold')

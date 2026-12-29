@@ -18,7 +18,7 @@ import {
   readingModuleSlot,
   readingRecordId,
 } from '../fixtures/sample-course/russian-reading-data.ts'
-import { checkAxe, checkContrast, resizePane } from './library-appearance.ts'
+import { checkAxe, checkContrast, cssDurationMs, resizePane } from './library-appearance.ts'
 import type { DesignCell, DesignContext } from './russian-design-batch.ts'
 import { NARROW_OUTLINE_RECOVERY } from './russian-design-cells.ts'
 import {
@@ -1094,8 +1094,9 @@ async function witnessLibraryFillBinding(ctx: DesignContext, fromLibrary: boolea
     if (!sample) throw new Error('Expected to measure the native library fill before opening About')
     await readingReceipt(info, 'russian-library-fill-binding-native', sample)
     expect(sample.property).toBe('inline-size')
-    expect(sample.duration).toBe(sample.themeDuration)
-    expect(Number.parseFloat(sample.duration)).toBeGreaterThan(0)
+    const duration = cssDurationMs(sample.duration)
+    expect(duration).toBeGreaterThan(0)
+    expect(duration).toBe(cssDurationMs(sample.themeDuration))
     expect(sample.otherDurations.every((duration) => duration === '0s')).toBe(true)
     expect(sample.active).toBe(0)
   } finally {

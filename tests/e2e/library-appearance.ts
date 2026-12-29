@@ -3,6 +3,15 @@ import { expect, type Locator, test, type TestInfo } from '@playwright/test'
 import type { NodeResult, Result } from 'axe-core'
 
 /**
+ * @param time - A single CSS duration from the current pane, in seconds or milliseconds.
+ * @returns A unit-normalized duration for comparing computed CSS with its inherited token.
+ */
+export function cssDurationMs(time: string): number {
+  const [, amount, unit] = /^(\d*\.\d+|\d+)(ms|s)$/u.exec(time.trim()) ?? []
+  return Number(amount) * (unit === 's' ? 1000 : 1)
+}
+
+/**
  * @param panel - The installed pane containing the measured controls.
  * @param view - The surface whose paint is being checked.
  * @param assert - The matchers for the current appearance phase.
