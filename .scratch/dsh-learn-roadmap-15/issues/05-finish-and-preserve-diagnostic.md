@@ -103,3 +103,14 @@ pnpm exec vitest run --project node --maxWorkers=2 --coverage \
   tests/integration/{diagnostic-start,diagnostic-update,course-onboarding-skill}.test.ts \
   tests/integration/library/diagnostic-projection.test.ts
 ```
+
+### Final Task review targeted recheck: reply text identity
+
+- 2026-12-29 — Every `answers` entry, including a one-fragment reply, is compared by verbatim text against each complete dated group separately. Chunk boundaries do not determine identity. For a different reply, persist the submitted fragments without rewriting old ones. An independent explicit clarification retains its original deduplication rule and takes a separate date on collision, including in the same call as a short answer; the short reply must remain separately replayable.
+
+| Rule | Owner on failure | Focused evidence |
+| --- | --- | --- |
+| D3 and D5: save a short reply even if it equals a fragment of a saved long reply; changing the fragmentation of an otherwise identical full reply is a no-op. | [Whole-reply comparison](../../../packages/learn/src/host/authoring/model/diagnostic-update.ts#L292). | [Tied-clock replies](../../../tests/integration/diagnostic-update.test.ts#L807) preserves both one-fragment replies with distinct dates, all earlier evidence and exactly seven writes after replays. [Ordered long answer](../../../tests/integration/diagnostic-update.test.ts#L745) retries the same Unicode and whitespace text with different legal chunk boundaries and observes the original fragments and one put. |
+| D5: a standalone clarification and ordinary answer keep independent replay behavior. | [Evidence date](../../../packages/learn/src/host/authoring/model/diagnostic-update.ts#L275) and the existing explicit-clarification admission. | [Late optional evidence](../../../tests/integration/diagnostic-update.test.ts#L231) submits an answer and standalone clarification in one call, then replays each independently without an additional write. |
+
+- Checked against integrated Task head `b6436a32d59b1b016931532319a8ee2b137ee560`; checked source/test commit `957d3cc06809119fc6a66edb20dee020d6d474b5`, tree `d9fd0f4f8e2cf967ff119cc5d64869c9a981c487`. `red`: both named defects reproduced (`1`); `whole-comparison`: those cases passed but exposed the same-call ordinary replay regression (`1`); `green`: all three focused cases passed (`0`). `coverage`: same four suites and two workers as the prior command, measuring only `authoring/model/diagnostic-update.ts`; 104 passed, 185/185 branches and 100% in every scoped metric (`0`). `pnpm run build` emitted Host, declarations and Web client. `pnpm run typecheck` (99.81% Host, 100% client), scoped ESLint, Prettier and commit lint passed (`0` each). Exact argv, checked refs/diff, stdout, stderr and exits are under `.local/task-runs/dsh-learn-roadmap-15/final-review-fixes/short-and-rechunked/`. No aggregate, stand, browser or restart check was run.
