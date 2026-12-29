@@ -172,3 +172,33 @@ pnpm exec vitest run --project node --project client "${common[@]}" --coverage \
 No aggregate, activation, visual comparison, browser, stand or model check ran in this correction.
 The coordinator retains the integrated checks and T5. No registration, generation, unrelated
 ticket, hook or remote change was made.
+
+### Group 3 reviewer recheck follow-up — 2026-12-29 UTC
+
+Checked code `bc8940d55e8eac58e0ac271f8d4b83bf1625d0d0` on review checkpoint `c8cb3a50`.
+Status remains `ready-for-agent`; the G3 branch coverage comparison starts at `8495f186`, not at
+the previous correction commit. Ticket 05's production and wire seam are unchanged.
+
+| Recheck obligation / owner if it fails | Independent evidence |
+| --- | --- |
+| D4/D5, STUDY-07/13: a pre-acknowledgement load may retain a fact learned in flight; a later load can prove absence (e.g. a damaged mark) and must permit explicit repair. [Window](../../../packages/learn/src/client/library/window.ts#L1173-L1249). | [Later absence](../../../tests/client/mark-studied.test.tsx#L835) clears the former receipt and allows exactly one further explicit mark. The existing pre-acknowledgement A→B→A survival test still confirms one write with no progress event. |
+| D4, STEP-22: only compatible ordered marker identities can be patched into an accepted lesson/program. Incompatible topology waits for canonical `getProgram`. [Window](../../../packages/learn/src/client/library/window.ts#L1028-L1042). | [Membership and order changes with unchanged lesson ID](../../../tests/client/mark-studied.test.tsx#L1172) keep the selected heading, projections and markers until a deferred program read resolves. A separate compatible acknowledgement replaces its own lesson, not the actively viewed different lesson or module. |
+| D4/D5, LIB-29: ordinary confirmation resolving a pending check invalidates scoped surfaces when the carrier and event did not. Already-invalidated reads do not request the same program twice. [Window](../../../packages/learn/src/client/library/window.ts#L1210-L1250). | [Ordinary confirmation on return](../../../tests/client/mark-studied.test.tsx#L965) refreshes stale totals once with no stream event. The existing manual/progress races still count one refresh; the new earlier ordinary read cases exercise both a known mark and a late unmarked response. |
+| D5/D6, NAV-46: after Escape a detached invoker returns to the surviving same-step Mark even when another marker had focus at dialog opening. Native modal remains in charge of Escape. [Panel ownership](../../../packages/learn/src/client/panel.tsx#L257) supplies the mounted panel, and [feedback](../../../packages/learn/src/client/reading/step-material.tsx#L247-L303) gets the actual mounted Mark. | [Detached invoker and intervening marker focus](../../../tests/client/mark-studied.test.tsx#L327) and existing two-copy focus/resize witnesses use the owned mounted seam. [Actual Window port](../../../tests/client/step-window.test.tsx#L156) proves stale dismissal, recheck and Next callbacks do not send a request after Escape, after leaving, or while saving, as applicable. |
+| COURSE-103: retained readable material and Next stay available on background or write refusal with `record-newer`, with RU/EN read-only explanation, no Mark or generic Retry. Without readable material the foreground refusal is terminal. [Step readiness](../../../packages/learn/src/client/reading/step-read.ts#L97-L122). | [Foreground and known refusal](../../../tests/client/mark-studied.test.tsx#L1243) and [background refusal](../../../tests/client/mark-studied.test.tsx#L1272) compare literal copy and the pre-existing heading and Next controls while withholding the unsafe action. |
+
+Before fixes, `followup-red` failed all three repair and topology cases (exit 1), and
+`followup-red-more` failed all five no-event, detached-focus and read-only cases (exit 1).
+`followup-lint-first` and `followup-lint-second` preserve the early complexity/JSDoc failures.
+Receipts remain in `.local/task-runs/dsh-learn-roadmap-11/g3-corrections/` with distinct command,
+revision, stdout, stderr and exit files.
+
+- `followup-exact-focused`: 199/199 tests in 8 selected suites (the four Client suites above,
+  Host mark, step snapshot and RPC adapter, plus one actual native RPC round trip), exit 0.
+- `followup-exact-lcov`: 198/198 tests in the same scope without the native round trip, exit 1
+  on the unchanged branch floor (91.03% over selected files). The G3 diff has **325/325 Client**
+  and **54/55 instrumented Host** branches. The sole Host miss is the original pre-acknowledgement
+  non-`StoreError` rethrow in `studied-mark-write.ts`; the actual Host mounting is outside this
+  source LCOV. The exact include and reports path appear in `followup-exact-lcov.meta`.
+- `followup-exact-build`, `followup-exact-typecheck`, `followup-exact-lint`,
+  `followup-exact-format`, `followup-exact-whitespace`: exit 0. No aggregate, browser or stand run.
