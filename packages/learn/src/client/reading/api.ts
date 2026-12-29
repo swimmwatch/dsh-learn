@@ -20,6 +20,7 @@ import {
   type ProgramRemote,
   type SourceRemote,
   type StepRemote,
+  type StepReply,
   type StudyRemote,
 } from '../host-types.ts'
 
@@ -110,7 +111,12 @@ export async function loadSource(
 
 export type StepAddress = Readonly<Pick<GetStepRequest, 'courseId' | 'stepId'>>
 export type StepFailure =
-  'unavailable' | 'content-unavailable' | 'diagnostic-required' | 'not-prepared' | 'removed'
+  | 'unavailable'
+  | 'content-unavailable'
+  | 'diagnostic-required'
+  | 'not-prepared'
+  | 'record-newer'
+  | 'removed'
 export type StepResult =
   | { readonly kind: 'ready'; readonly view: StepView }
   | { readonly kind: 'failed'; readonly reason: StepFailure }
@@ -118,14 +124,25 @@ export type StepResult =
 
 const stepUnavailable = { kind: 'failed', reason: 'unavailable' } as const
 
-function stepRefusal(code: string): Exclude<StepResult, { kind: 'ready' }> {
+/**
+ * @param error - Scoped reply error; only its public code and record reason affect recovery.
+ * @returns Addressed read or mark refusal, without raw diagnostics.
+ */
+function stepRefusal(
+  error: Extract<StepReply, { ok: false }>['error'],
+): Exclude<StepResult, { kind: 'ready' }> {
+  const { code, details } = error
   switch (code) {
     case COURSE_READ_ERROR.missing:
       return { kind: 'gone', reason: 'not-found' }
     case COURSE_READ_ERROR.deleting:
       return { kind: 'gone', reason: 'deleting' }
     case COURSE_READ_ERROR.unreadable:
-      return { kind: 'failed', reason: 'content-unavailable' }
+      return {
+        kind: 'failed',
+        reason:
+          readRecordReason(details) === 'record-newer' ? 'record-newer' : 'content-unavailable',
+      }
     case COURSE_READ_ERROR.diagnosticRequired:
       return { kind: 'failed', reason: 'diagnostic-required' }
     case 'dsh-learn/module-not-prepared':
@@ -150,7 +167,7 @@ export async function loadStep(
 ): Promise<StepResult> {
   try {
     const reply = await remote(address, signal)
-    if (!reply.ok) return stepRefusal(reply.error.code)
+    if (!reply.ok) return stepRefusal(reply.error)
     const view = reply.value
     if (view.courseId === address.courseId && view.stepId === address.stepId)
       return { kind: 'ready', view }
@@ -185,7 +202,7 @@ export async function saveStudied(
     if (code === 'dsh-learn/step-version-outdated') return { kind: 'version' } as const
     if (code === 'dsh-learn/wrong-step-kind')
       return { kind: 'failed', reason: 'content-unavailable' } as const
-    const refusal = stepRefusal(code)
+    const refusal = stepRefusal(reply.error)
     if (refusal !== stepUnavailable) return refusal
   } catch {
     // Transport rejection does not undo a write already accepted by the Host.

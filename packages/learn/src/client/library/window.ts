@@ -88,14 +88,16 @@ type ProgramIntent = {
 
 type ReadyStep = Extract<StepReadState, { kind: 'ready' }>
 type StudyPhase = 'saving' | 'checking' | 'unknown' | 'saved' | 'write-failed'
-type StudyDisplay =
+export type StudyDisplay =
   'idle' | 'studied' | 'saving' | 'saved' | 'write-failed' | 'status' | 'status-checking'
 type StudyAttempt = {
   readonly shown: ReadyStep
   readonly abort: AbortController
   readonly read: StepRemote['getStep']
+  readonly origin: HTMLButtonElement
   phase: StudyPhase
   dialog: boolean
+  confirmed?: NonNullable<ReadyStep['view']['studied']>
 }
 
 function studyKey({ courseId, stepId }: StepAddress): string {
@@ -120,6 +122,17 @@ function studyDisplay(
 function isTextTarget(target: ProgramRoute['target'] | undefined, address: StepAddress): boolean {
   if (target?.stepId !== address.stepId || target.removed) return false
   return target.lesson.steps.find(({ stepId }) => stepId === address.stepId)?.kind === 'text'
+}
+
+function isUnmarkedEdition(step: ReadyStep, original: ReadyStep): boolean {
+  const { view } = step
+  return (
+    step.notice === undefined &&
+    !view.studied &&
+    view.isCurrentVersion &&
+    view.stepVersion === original.view.stepVersion &&
+    view.presentationRevision === original.view.presentationRevision
+  )
 }
 
 function withStudied(
@@ -772,8 +785,11 @@ export class LibraryWindow {
     return studyDisplay(this.#studyAttempts.get(studyKey(step.address)), step.view.studied)
   }
 
-  /** @param shown - The still-current material whose explicit control was pressed. */
-  async markStep(shown: StepReadState | null): Promise<void> {
+  /**
+   * @param shown - The still-current material whose explicit control was pressed.
+   * @param origin - Its invoking control, captured before the asynchronous status dialog.
+   */
+  async markStep(shown: StepReadState | null, origin: HTMLButtonElement): Promise<void> {
     const send = this.#markStudied
     const read = this.#getStep
     const { step, program } = this.#snapshot
@@ -786,6 +802,7 @@ export class LibraryWindow {
     const attempt: StudyAttempt = {
       shown,
       read,
+      origin,
       abort: new AbortController(),
       phase: 'saving',
       dialog: false,
@@ -820,10 +837,10 @@ export class LibraryWindow {
     reply: Exclude<Awaited<ReturnType<typeof saveStudied>>, { kind: 'saved' | 'unknown' }>,
   ): void {
     const { address } = attempt.shown
-    const { step } = this.#snapshot
     const key = studyKey(address)
-    // Unlike the durable mark, a refusal describes only the snapshot that sent the request.
-    if (step !== attempt.shown) {
+    const step = this.#selectedStudyStep(key)
+    // Rereading the same unmarked edition does not supersede a refusal of that edition.
+    if (!step || !isUnmarkedEdition(step, attempt.shown)) {
       this.#studyAttempts.delete(key)
       this.#publish({})
       return
@@ -853,13 +870,14 @@ export class LibraryWindow {
     this.#publish({})
   }
 
-  dismissStudyStatus(): void {
+  dismissStudyStatus(): HTMLButtonElement | undefined {
     const { step } = this.#snapshot
     if (!step) return
     const attempt = this.#studyAttempts.get(studyKey(step.address))
     if (!attempt?.dialog) return
     attempt.dialog = false
     this.#publish({})
+    return attempt.origin
   }
 
   recheckStudy(): void {
@@ -882,7 +900,7 @@ export class LibraryWindow {
     attempt.phase = 'checking'
     this.#publish({})
     const result = await loadStep(attempt.read, address, attempt.abort.signal)
-    if (this.#studyAttempts.get(key) !== attempt) return
+    if (this.#studyAttempts.get(key) !== attempt || attempt.abort.signal.aborted) return
     const current = this.#selectedStudyStep(key)
     if (result.kind !== 'ready' && !current?.view.studied) {
       attempt.phase = 'unknown'
@@ -913,7 +931,7 @@ export class LibraryWindow {
   ): void {
     const view = result.kind === 'ready' ? result.view : undefined
     const studied = current?.view.studied ?? view?.studied ?? null
-    this.#finishStudyFeedback(attempt, studied ? current : undefined)
+    this.#finishStudyFeedback(attempt, studied, current)
     this.#applyStudyReadback(current, before, view, studied)
     if (studied) this.#refreshStudySurfaces(attempt.shown.address.courseId)
   }
@@ -925,18 +943,23 @@ export class LibraryWindow {
     studied: ReadyStep['view']['studied'],
   ): void {
     if (view && current && current === before) {
-      this.#publish({
-        step: settleStep(current, {
-          kind: 'ready',
-          view: studied ? withStudied(view, studied) : view,
-        }),
+      const step = settleStep(current, {
+        kind: 'ready',
+        view: studied ? withStudied(view, studied) : view,
       })
+      // Reconciliation can retain the displayed edition but must also keep its new notice.
+      this.#publishStudyMark(retainedStep(step), studied, { step })
     } else this.#publishStudyMark(current, studied)
   }
 
-  #finishStudyFeedback(attempt: StudyAttempt, current: ReadyStep | undefined): void {
+  #finishStudyFeedback(
+    attempt: StudyAttempt,
+    studied: ReadyStep['view']['studied'],
+    current: ReadyStep | undefined,
+  ): void {
     const { address } = attempt.shown
-    if (current?.address === address) {
+    if (studied) attempt.confirmed = studied
+    if (studied && current?.address === address) {
       attempt.phase = 'saved'
       attempt.dialog = false
     } else this.#studyAttempts.delete(studyKey(address))
@@ -962,11 +985,14 @@ export class LibraryWindow {
     const { address } = attempt.shown
     const current = this.#selectedStudyStep(studyKey(address))
     const { program } = this.#snapshot
-    this.#finishStudyFeedback(attempt, current)
-    const updated =
-      isReadyProgram(program) && program.result.program === before
-        ? studyProgram(program, value)
-        : program
+    this.#finishStudyFeedback(attempt, value.studied, current)
+    let updated = program
+    // The returned lesson can have moved; only a whole program read may update that placement.
+    if (isReadyProgram(program) && program.result.program === before) {
+      const previous = locateStep(before, address.stepId)
+      if (previous?.lesson.lessonId === value.lesson.lessonId)
+        updated = studyProgram(program, value)
+    }
     this.#publishStudyMark(current, value.studied, { program: updated })
     this.#refreshStudySurfaces(address.courseId)
   }
@@ -1109,14 +1135,22 @@ export class LibraryWindow {
     const attempt = this.#studyAttempts.get(studyKey(address))
     const checksUnknown = attempt?.phase === 'checking' || attempt?.phase === 'unknown'
     void this.#stepRead?.load(address, (result) => {
-      this.#acceptLoadedStep(shown, result, checksUnknown ? attempt : undefined)
+      this.#acceptLoadedStep(shown, result, attempt, checksUnknown)
     })
   }
 
+  /**
+   * Accept only the ordinary read's own address and correlate it with the original study attempt.
+   * @param shown - Material or pending route whose read was started.
+   * @param result - The current ordinary read outcome, already gated by the read owner.
+   * @param atDispatch - Attempt active when this read started, if any.
+   * @param checksUnknown - Whether its absence can prove the outcome of that same write.
+   */
   #acceptLoadedStep(
     shown: StepReadState,
     result: StepResult,
-    checking: StudyAttempt | undefined,
+    atDispatch: StudyAttempt | undefined,
+    checksUnknown: boolean,
   ): void {
     this.#stepDelay.cancel()
     if (result.kind === 'gone') {
@@ -1125,43 +1159,54 @@ export class LibraryWindow {
       return
     }
     const accepted =
-      result.kind === 'ready' ? this.#settleStudyRead(shown, result, checking) : result
+      result.kind === 'ready'
+        ? this.#settleStudyRead(shown, result, atDispatch, checksUnknown)
+        : result
     const step = settleStep(shown, accepted)
     if (result.kind === 'failed' && result.reason === 'removed')
       this.#acceptMissingStep(shown, step)
     else {
       if (step.kind === 'ready' || step.previous === undefined) this.#previousStepTarget = null
-      this.#publish({ step })
+      if (accepted.kind === 'ready')
+        this.#publishStudyMark(retainedStep(step), accepted.view.studied, { step })
+      else this.#publish({ step })
     }
   }
 
   #settleStudyRead(
     shown: StepReadState,
     result: Extract<StepResult, { kind: 'ready' }>,
-    checking: StudyAttempt | undefined,
+    atDispatch: StudyAttempt | undefined,
+    checksUnknown: boolean,
   ): Extract<StepResult, { kind: 'ready' }> {
-    this.#resolveUncertainRead(shown.address, result.view, checking)
-    const current = this.#snapshot.step
-    if (result.view.studied || current?.kind !== 'ready' || current.address !== shown.address)
-      return result
-    const confirmed = current.view.studied
-    const previous = retainedStep(shown)?.view.studied
-    // A read already in flight at acknowledgement may refresh material, not undo the mark.
-    return confirmed && previous !== confirmed
-      ? { ...result, view: withStudied(result.view, confirmed) }
-      : result
+    const selected = this.#selectedStudyStep(studyKey(shown.address))
+    // Capture the attempt with the read: an acknowledgement while A is loading on return from B
+    // retires its feedback, but a pre-acknowledgement load must still keep the durable fact.
+    const liveMark = selected?.view.studied
+    const newerMark = liveMark !== retainedStep(shown)?.view.studied ? liveMark : null
+    const studied = result.view.studied ?? newerMark ?? atDispatch?.confirmed ?? null
+    this.#resolveUncertainRead(
+      shown.address,
+      studied,
+      selected,
+      checksUnknown ? atDispatch : undefined,
+    )
+    return studied ? { ...result, view: withStudied(result.view, studied) } : result
   }
 
   #resolveUncertainRead(
     address: StepAddress,
-    view: ReadyStep['view'],
+    studied: ReadyStep['view']['studied'],
+    current: ReadyStep | undefined,
     checking: StudyAttempt | undefined,
   ): void {
     const key = studyKey(address)
     const attempt = this.#studyAttempts.get(key)
     // An older read can prove a durable mark, but its absence says nothing about this write.
-    if (attempt?.phase === 'unknown' && (view.studied || attempt === checking)) {
-      this.#studyAttempts.delete(key)
+    const uncertain = attempt?.phase === 'checking' || attempt?.phase === 'unknown'
+    if (uncertain && (studied || attempt === checking)) {
+      this.#finishStudyFeedback(attempt, studied, current)
+      attempt.abort.abort()
     }
   }
 

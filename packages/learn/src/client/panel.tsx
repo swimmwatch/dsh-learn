@@ -382,15 +382,13 @@ export function createPanel(
                     : {
                         state: study,
                         primary: primaryMaterialCopy,
-                        mark: () => {
-                          void library.markStep(step)
+                        mark: (origin) => {
+                          void library.markStep(step, origin)
                         },
                         dismissFailure: () => {
                           library.dismissStudyFailure()
                         },
-                        dismissStatus: () => {
-                          library.dismissStudyStatus()
-                        },
+                        dismissStatus: () => library.dismissStudyStatus(),
                         recheck: () => {
                           library.recheckStudy()
                         },

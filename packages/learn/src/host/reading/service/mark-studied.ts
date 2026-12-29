@@ -85,9 +85,13 @@ export function createMarkStudied(queue: Queue, ports: Ports) {
           }
           // Finish the confirmed read in this scope without reacquiring its queue or undoing the put.
           const projected = await ports.program({ courseId })
-          if (projected.kind === 'content-unavailable')
-            return unreadable(courseId, projected.reason)
-          if (projected.kind !== 'program') return projected
+          if (projected.kind !== 'program') {
+            // A failed projection cannot report a refusal of the already acknowledged write.
+            if (dispatch.acknowledged) return unavailable
+            if (projected.kind === 'content-unavailable')
+              return unreadable(courseId, projected.reason)
+            return projected
+          }
           const { modules, metrics } = projected.program
           const module = modules.find(({ moduleId }) => moduleId === subject.moduleId)
           const lesson = module?.lessons.find(({ lessonId }) => lessonId === subject.lessonId)
@@ -100,6 +104,10 @@ export function createMarkStudied(queue: Queue, ports: Ports) {
       if (outcome) return outcome
       signal?.throwIfAborted()
       return { kind: 'storage-unavailable', reason: 'not-open' } as const
+    } catch (error) {
+      // Do not let the adapter classify a post-ack exception as a known refusal of the write.
+      if (dispatch.acknowledged) return unavailable
+      throw error
     } finally {
       if (dispatch.acknowledged) {
         try {

@@ -37,6 +37,9 @@ export const lessonDictionaries = {
     lessonStepLoadFailed: 'Could not load the step',
     lessonStepLoadFailedHint:
       'The material is unavailable. Retry loading or go back to the program. Confirmed course results have not changed.',
+    lessonCourseReadOnly: 'Course is read-only',
+    lessonCourseRecordNewer:
+      'This course was changed by a newer version of DSH Learn. Update the plugin.',
     lessonBackToProgram: 'Back to program',
     lessonTheoryPoints: 'Theory · 0 points',
     lessonModelSupplement: 'From model knowledge',
@@ -114,6 +117,8 @@ export const lessonDictionaries = {
     lessonStepLoadFailed: 'Не удалось загрузить шаг',
     lessonStepLoadFailedHint:
       'Материал пока недоступен. Повторите загрузку или вернитесь к программе. Подтверждённые результаты курса не изменились.',
+    lessonCourseReadOnly: 'Курс открыт только для чтения',
+    lessonCourseRecordNewer: 'Курс изменён более новой версией DSH Learn. Обновите плагин.',
     lessonBackToProgram: 'Вернуться к программе',
     lessonTheoryPoints: 'Теория · 0 баллов',
     lessonModelSupplement: 'Из знаний модели',

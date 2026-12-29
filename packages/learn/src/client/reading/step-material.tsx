@@ -19,7 +19,7 @@ import {
 } from 'react'
 
 import type { SourceRemote, Translate } from '../host-types.ts'
-import { courseDiagnosticInstruction } from '../library/index.ts'
+import { courseDiagnosticInstruction, type StudyDisplay } from '../library/index.ts'
 import { SafeMarkdown } from './safe-markdown.tsx'
 import { StepImage } from './step-image.tsx'
 import { canRetryStep, type StepReadState } from './step-read.ts'
@@ -43,12 +43,11 @@ type Props = {
   onFocusHeading: (() => void) | undefined
   study?:
     | {
-        state:
-          'idle' | 'saving' | 'studied' | 'saved' | 'write-failed' | 'status' | 'status-checking'
+        state: StudyDisplay
         primary: boolean
-        mark: () => void
+        mark: (origin: HTMLButtonElement) => void
         dismissFailure: () => void
-        dismissStatus: () => void
+        dismissStatus: () => HTMLButtonElement | undefined
         recheck: () => void
       }
     | undefined
@@ -74,6 +73,9 @@ function FailedStep({
   } else if (reason === 'not-prepared') {
     title = t('outlineNotPrepared')
     hint = t('programPreparationHint')
+  } else if (reason === 'record-newer') {
+    title = t('lessonCourseReadOnly')
+    hint = t('lessonCourseRecordNewer')
   }
   return (
     <div className="dsh-learn-step-failure">
@@ -165,7 +167,9 @@ function StudyButton({
       disabled={studied}
       data-saving={saving || undefined}
       aria-disabled={saving || state === 'status-checking' || undefined}
-      onClick={study.mark}
+      onClick={(event) => {
+        study.mark(event.currentTarget)
+      }}
     >
       {saving && primary && (
         <StateDot className="dsh-learn-studied-spinner" state="ongoing" size={22} />
@@ -249,11 +253,17 @@ function StudyFeedback({
   const { primary, state } = study
   const checking = state === 'status-checking'
   const status = primary && (state === 'status' || checking)
-  const closing = useRef(false)
+  const closing = useRef<{ origin: HTMLButtonElement | undefined }>(undefined)
   useLayoutEffect(() => {
-    if (status || !closing.current) return
-    closing.current = false
-    // Native Modal restores the invoking copy first; fall back only if that copy disappeared.
+    const dismissal = closing.current
+    if (status || !dismissal) return
+    closing.current = undefined
+    // Modal restores focus from opening time. A study operation starts earlier, in either copy.
+    const { origin } = dismissal
+    if (origin?.isConnected && !origin.closest('[hidden], [inert]')) {
+      focusWithoutRing(origin, { preventScroll: true })
+      return
+    }
     const action = mark.current
     if (action && action.ownerDocument.activeElement === action.ownerDocument.body) {
       focusWithoutRing(action, { preventScroll: true })
@@ -292,8 +302,7 @@ function StudyFeedback({
           checking={checking}
           onCheck={study.recheck}
           onClose={() => {
-            closing.current = true
-            study.dismissStatus()
+            closing.current = { origin: study.dismissStatus() }
           }}
         />
       )}

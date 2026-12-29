@@ -21,12 +21,12 @@ export type StepReadState =
       ({ readonly kind: 'loading' } | { readonly kind: 'failed'; readonly reason: StepFailure }))
 
 /**
- * Diagnostic and preparation refusals need a course change, not another step request.
+ * Diagnostic, preparation and compatibility refusals cannot be retried as a step request.
  * @param reason - Failure of the addressed material read.
  * @returns Whether to offer manual retry and accept the corresponding intent.
  */
 export function canRetryStep(reason: StepFailure): boolean {
-  return reason !== 'diagnostic-required' && reason !== 'not-prepared'
+  return reason !== 'diagnostic-required' && reason !== 'not-prepared' && reason !== 'record-newer'
 }
 
 /**
@@ -92,11 +92,13 @@ export function settleStep(
       ? { kind: 'ready', view: previous.view, address, notice: 'removed' }
       : previous
   }
-  if (shown.kind === 'ready' && result.reason !== 'diagnostic-required') return shown
+  const suppressMaterial =
+    result.reason === 'diagnostic-required' || result.reason === 'record-newer'
+  if (shown.kind === 'ready' && !suppressMaterial) return shown
   return {
     address,
     ...result,
-    previous: result.reason === 'diagnostic-required' ? undefined : previous,
+    previous: suppressMaterial ? undefined : previous,
   }
 }
 

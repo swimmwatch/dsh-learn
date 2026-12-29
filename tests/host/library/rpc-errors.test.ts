@@ -135,6 +135,7 @@ test('mark-studied maps its typed refusals and unwraps a confirmed result', asyn
       currentVersion: 2,
     })
     .mockResolvedValueOnce({ kind: 'diagnostic-required', courseId })
+    .mockResolvedValueOnce({ kind: 'storage-unavailable', reason: 'read-failed' })
     .mockResolvedValueOnce({ kind: 'studied', value: result })
   await withAdapter(
     vi.fn(),
@@ -156,6 +157,10 @@ test('mark-studied maps its typed refusals and unwraps a confirmed result', asyn
       await expect(rpc.markStudied(request)).rejects.toMatchObject({
         code: 'dsh-learn/diagnostic-required',
         details: { courseId },
+      })
+      await expect(rpc.markStudied(request)).rejects.toMatchObject({
+        code: 'dsh-learn/storage-unavailable',
+        details: { reason: 'read-failed' },
       })
       await expect(rpc.markStudied(request)).resolves.toStrictEqual(result)
     },

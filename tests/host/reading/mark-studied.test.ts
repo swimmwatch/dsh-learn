@@ -14,6 +14,7 @@ import { bindStepSnapshot } from '../../../packages/learn/src/host/reading/stora
 import { bindStudiedMarkRecords } from '../../../packages/learn/src/host/reading/storage/studied-mark-record.ts'
 import { CourseWriteQueue } from '../../../packages/learn/src/host/storage/course-write-queue.ts'
 import { nativeDomain } from '../../../packages/learn/src/host/storage/native-domain.ts'
+import { StoreError } from '../../../packages/learn/src/host/storage/store-error.ts'
 import type { StepKind, StudiedView } from '../../../packages/learn/src/host/types.ts'
 import { publication } from '../../fixtures/storage/course-crash-profile.ts'
 import { withNativeStore } from '../../integration/fixtures/native-store.ts'
@@ -198,21 +199,30 @@ test('subject refusal precedes repeat; diagnostic and version precede the exerci
 test('late caller cancellation and broken readback do not suppress acknowledged invalidation', async () => {
   const { mark, ports } = fixture()
   const caller = new AbortController()
-  ports.put.mockImplementationOnce(() => {
+  ports.program.mockImplementationOnce(() => {
     caller.abort()
-    return Promise.resolve(true)
+    return Promise.resolve({ kind: 'content-unavailable', courseId, reason: 'record-newer' })
+  })
+  await expect(mark(request, caller.signal)).resolves.toEqual({
+    kind: 'storage-unavailable',
+    reason: 'read-failed',
+  })
+  await expect(mark(request)).resolves.toMatchObject({
+    kind: 'studied',
+    value: { studied: { stepVersion: 2, studiedAt: at } },
   })
   ports.program.mockResolvedValueOnce({
     kind: 'content-unavailable',
     courseId,
     reason: 'record-newer',
   })
-  await expect(mark(request, caller.signal)).resolves.toEqual({
+  await expect(mark(request)).resolves.toStrictEqual({
     kind: 'content-unavailable',
     entity: 'course',
     id: courseId,
     reason: 'record-newer',
   })
+  expect(ports.put).toHaveBeenCalledTimes(1)
   expect(ports.publish).toHaveBeenCalledExactlyOnceWith(courseId, stepId)
 })
 
@@ -540,13 +550,19 @@ test('recovery cannot admit a first mark or hide a newer slot that the fence rec
     expect(publish).not.toHaveBeenCalled()
   }))
 
-test('a late readback exception remains an exception while the acknowledged record invalidates readers', () =>
+test('a late readback exception cannot become a determinate refusal of the acknowledged record', () =>
   withMarkStore(async (store) => {
     const { ports, queue } = fixture()
-    const broken = new Error('Late readback failure')
+    const broken = new StoreError(
+      { kind: 'content-unavailable', entity: 'course', id: courseId, reason: 'record-newer' },
+      'Late readback failure',
+    )
     ports.program.mockRejectedValueOnce(broken)
     const mark = readingFor(store).bindMarkStudied(queue, { canChangeCourse: () => true }, ports)
-    await expect(mark(request)).rejects.toBe(broken)
+    await expect(mark(request)).resolves.toEqual({
+      kind: 'storage-unavailable',
+      reason: 'read-failed',
+    })
     expect(store.table('studied_marks').get(`${courseId}/${stepId}`)).toStrictEqual({
       v: 1,
       owner: courseId,
