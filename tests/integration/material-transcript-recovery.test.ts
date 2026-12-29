@@ -13,6 +13,7 @@ import {
   type PrepareMaterial,
 } from '../../packages/learn/src/host/materials/service/add-material.ts'
 import { updateMaterial } from '../../packages/learn/src/host/materials/service/update-material.ts'
+import { bindMaterialChatSnapshots } from '../../packages/learn/src/host/materials/storage/material-chat-snapshot.ts'
 import { bindMaterialGapPublication } from '../../packages/learn/src/host/materials/storage/material-gap-publication.ts'
 import { readConfirmedMaterialGapDecisions } from '../../packages/learn/src/host/materials/storage/material-gap-snapshot.ts'
 import { bindMaterialListSnapshot } from '../../packages/learn/src/host/materials/storage/material-list-snapshot.ts'
@@ -198,6 +199,121 @@ function view(publication: ReturnType<typeof bindMaterialPublication>, id: strin
   assert(item)
   return item
 }
+
+// Failure changes the typed snapshot adapter, not confirmation policy or text release authority.
+test('resolves absent courses and only the versions the confirmed material inventory can prove', async ({
+  onTestFinished,
+}) => {
+  const root = await profile(onTestFinished)
+  await withOpening(root, async ({ publication, facts, queue, store }) => {
+    const snapshot = bindMaterialChatSnapshots(
+      store,
+      queue,
+      facts.readPinnedFragments,
+      publication.transcripts.requireSettled,
+    )
+    const signal = queue.signal
+    const missing = '00000000-0000-4000-8000-000000000042'
+    expect(await snapshot.readGaps(missing, [])).toEqual({ kind: 'unreadable', reason: 'missing' })
+    expect(
+      await snapshot.text.readPlacement({ courseId: missing, materialId: missing }, signal),
+    ).toEqual({ kind: 'course-not-found', courseId: missing })
+
+    const { materialId } = await add(publication, videoPreparation('unread-snapshot.mp4'))
+    const address = { courseId, materialId }
+    const pin = { ...address, materialVersion: 1 }
+    expect(await snapshot.text.readPlacement(address, signal)).toEqual({
+      kind: 'placed',
+      currentVersion: null,
+      versions: [1],
+    })
+    expect(
+      await snapshot.readGaps(courseId, [{ materialId: missing, materialVersion: 1 }]),
+    ).toMatchObject({ kind: 'readable', versions: [{ materialId, materialVersion: 1 }] })
+    expect(await snapshot.text.readSnapshot(pin, signal)).toMatchObject({
+      kind: 'readable',
+      value: { materialVersion: 1, resultNumber: 1, fragments: [] },
+    })
+
+    // A placed, wholly unread material can lose its version; the old address cannot read another version.
+    await store.table('material_versions').delete(`${courseId}/${materialId}/1`)
+    const gaps = await snapshot.readGaps(courseId, [])
+    expect(gaps).toMatchObject({ kind: 'readable', versions: [] })
+    expect(await snapshot.text.readSnapshot(pin, signal)).toEqual({
+      kind: 'unavailable',
+      reason: 'record-damaged',
+    })
+
+    await store.table('materials').delete(`${courseId}/${materialId}`)
+    expect(await snapshot.text.readPlacement(address, signal)).toEqual({
+      kind: 'entity-not-found',
+      entity: 'material',
+      id: materialId,
+    })
+    expect(await snapshot.text.readSnapshot(pin, signal)).toEqual({
+      kind: 'unavailable',
+      reason: 'missing',
+    })
+  })
+})
+
+test('rejects an erased, missing or inconsistent result at the exact confirmed text anchor', async ({
+  onTestFinished,
+}) => {
+  const root = await profile(onTestFinished)
+  await withOpening(root, async ({ publication, facts, queue, store }) => {
+    const snapshot = bindMaterialChatSnapshots(
+      store,
+      queue,
+      facts.readPinnedFragments,
+      publication.transcripts.requireSettled,
+    )
+    const unread = await add(publication, videoPreparation('missing-result.mp4'))
+    const { materialId } = await add(publication, subtitle)
+    const anchor = { courseId, materialId, materialVersion: 1 }
+    const pinnedResult = store.table('processing_results')
+    const key = `${courseId}/${materialId}/1/1`
+    expect(await snapshot.text.readSnapshot(anchor, queue.signal)).toMatchObject({
+      kind: 'readable',
+      value: { resultNumber: 1, fragments: [{ text: 'Synthetic caption.' }] },
+    })
+
+    // The classified join uses entries; the verified file reader opens only this exact result by key.
+    const read = vi.spyOn(pinnedResult, 'get').mockReturnValueOnce(undefined)
+    try {
+      expect(await snapshot.text.readSnapshot(anchor, queue.signal)).toEqual({
+        kind: 'unavailable',
+        reason: 'missing',
+      })
+      expect(read).toHaveBeenCalledExactlyOnceWith(key)
+    } finally {
+      read.mockRestore()
+    }
+    await patchFixture(pinnedResult, key, { contentFileId: null })
+    expect(await snapshot.text.readSnapshot(anchor, queue.signal)).toEqual({
+      kind: 'unavailable',
+      reason: 'record-damaged',
+    })
+
+    const versionKey = `${courseId}/${materialId}/1`
+    await patchFixture(store.table('material_versions'), versionKey, { storedState: 'erased' })
+    expect(await snapshot.text.readSnapshot(anchor, queue.signal)).toEqual({
+      kind: 'unavailable',
+      reason: 'erased',
+    })
+
+    await pinnedResult.delete(`${courseId}/${unread.materialId}/1/1`)
+    const unreadAnchor = { ...anchor, materialId: unread.materialId }
+    expect(await snapshot.text.readSnapshot(unreadAnchor, queue.signal)).toEqual({
+      kind: 'unavailable',
+      reason: 'record-damaged',
+    })
+    expect(await snapshot.text.readSnapshot(anchor, AbortSignal.abort())).toEqual({
+      kind: 'unavailable',
+      reason: 'record-damaged',
+    })
+  })
+})
 
 test('a lost relink result acknowledgement settles on reopen before restoring the old video', async ({
   onTestFinished,
@@ -416,7 +532,7 @@ test('a foreign target or non-video target cannot publish add or update metadata
       transcriptOf: null,
     })
     const sameCourse = await add(publication, videoPreparation('one.mp4'))
-    const malformed: PrepareMaterial = (stage, signal) =>
+    const malformed: PrepareMaterial = (stage, signal, location) =>
       subtitle(
         (prepared) =>
           stage({
@@ -435,6 +551,7 @@ test('a foreign target or non-video target cannot publish add or update metadata
             },
           }),
         signal,
+        location,
       )
     expect(
       await addMaterial(

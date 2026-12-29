@@ -98,6 +98,7 @@ async function mounted(
     sibling: Agent,
     home: string,
     store: OpenStore,
+    withdrawOwner: () => void,
   ) => Promise<void>,
 ) {
   const home = await realpath(await mkdtemp(join(tmpdir(), 'learn-material-chat-')))
@@ -140,7 +141,9 @@ async function mounted(
         expect(await readiness.wait()).toBe('ready')
         const store = facility.get(nativeDomain.name)
         assert(store)
-        await run(ctx, owner, sibling, home, store)
+        await run(ctx, owner, sibling, home, store, () => {
+          agents.shift()
+        })
       } finally {
         await mount.dispose()
         await infrastructure.dispose()
@@ -333,6 +336,8 @@ test('reads extensionless checked Office links without trusting a ZIP name or MI
     ['/misleading.docx', unrelated],
     ['/truncated', Buffer.from('PK\x03\x04truncated fixture')],
     ['/closed', Buffer.from('<html><head><title>Private fixture title</title></head></html>')],
+    ['/binary-video.mp4', Buffer.from('\x00\x00\x00\x18ftypisomOwned video')],
+    ['/untyped-isom', Buffer.from('\x00\x00\x00\x18ftypisomOwned media')],
   ])
   const fixture = vi
     .spyOn(links, 'acquireCheckedMaterialLink')
@@ -372,6 +377,13 @@ test('reads extensionless checked Office links without trusting a ZIP name or MI
       ['/slides', 'full', 1, []],
       ['/misleading.docx', 'none', null, [{ reason: 'format-unsupported' }]],
       ['/truncated', 'none', null, [{ reason: 'format-unsupported' }]],
+      [
+        '/binary-video.mp4',
+        'none',
+        null,
+        [{ reason: 'speech-not-analysed' }, { reason: 'image-not-analysed' }],
+      ],
+      ['/untyped-isom', 'none', null, [{ reason: 'format-unsupported' }]],
     ] as const) {
       const location = `https://${address}${path}`
       const added = await call(ctx, agent, 'learn_material_write', {
@@ -456,6 +468,109 @@ test('adds a scoped source-course file with its two mandatory gaps and no privat
     expect(store.table('materials').get(`${courseId}/${id}`)).toMatchObject({
       data: { kind: 'source-course', sourceLocation: join(home, name) },
     })
+  })
+})
+
+// Failure changes the composed attachment handoff or the learner role in material publication.
+test('preserves the proved learner attachment role without an exact text claim', async () => {
+  await mounted(async (ctx, agent, _sibling, home) => {
+    await call(ctx, agent, 'learn_course_read', { view: 'course', courseId })
+    const body = Buffer.from('Owned attachment bytes establish provenance independently.')
+    const ref = {
+      attachmentId: 'native-material-fixture' as never,
+      name: 'lesson.txt',
+      bytes: body.length,
+    }
+    const event: Message = {
+      type: 'user/message',
+      surfaceOp: 'append',
+      seq: 0 as Message['seq'],
+      time: 0,
+      data: {
+        id: 'human-attachment' as Message['data']['id'],
+        role: 'user',
+        source: { kind: 'user' },
+        content: [{ type: 'file', attachment: ref }],
+      },
+    }
+    vi.spyOn(agent.session, 'readEvents').mockResolvedValue([event])
+    const location = join(home, 'attachment-owned-by-chat.bin')
+    ctx.provide('workingDirectory', {
+      ensure: () => Promise.resolve(home),
+      get: () => home,
+      host: () => undefined,
+    })
+    const resolveWorkspace = vi.fn()
+    ctx.provide('fs', {
+      resolve: resolveWorkspace,
+      processPathFromHostPath: (path: string) => path,
+    })
+    const open = vi.fn(() => ReadableStream.from([body]))
+    ctx.provide('attachments', { fileHostPath: () => location, readFileStream: open })
+    const added = await call(ctx, agent, 'learn_material_write', {
+      kind: 'add',
+      courseId,
+      source: { kind: 'source-course', location },
+      addedBy: 'agent',
+      purpose: 'basis',
+    })
+    expect(added).toMatchObject({
+      isError: false,
+      value: {
+        answer: {
+          kind: 'source-course',
+          addedBy: 'learner',
+          completeness: 'partial',
+        },
+      },
+    })
+    expect(open).toHaveBeenCalledExactlyOnceWith(ref, expect.any(AbortSignal))
+    expect(resolveWorkspace).not.toHaveBeenCalled()
+    expect(rendered(added)).not.toContain(location)
+  })
+})
+
+// Failure changes native material admission and error projection, not the general registry.
+test('refuses a missing write owner, subagent gap choice and caller lost while reading provenance', async () => {
+  await mounted(async (ctx, agent, _sibling, _home, store, withdrawOwner) => {
+    await call(ctx, agent, 'learn_course_read', { view: 'course', courseId })
+    const write = {
+      kind: 'add',
+      courseId,
+      source: { kind: 'chat-text', text: secret },
+      addedBy: 'learner',
+      purpose: 'basis',
+    }
+    const missing = await call(ctx, agent, 'learn_material_write', {
+      ...write,
+      courseId: addressed,
+    })
+    expect(missing).toMatchObject({
+      isError: true,
+      error: { info: { code: 'dsh-learn/entity-not-found' } },
+    })
+    Object.assign(agent.session.header, { origin: 'subagent' })
+    const choice = await call(ctx, agent, 'learn_material_decide', {
+      kind: 'gaps',
+      courseId,
+      materialIds: [addressed],
+    })
+    expect(choice).toMatchObject({
+      isError: true,
+      error: { info: { code: 'dsh-learn/confirmation-unavailable' } },
+    })
+    expect(rendered(choice)).toContain('"reason":"subagent"')
+    vi.spyOn(agent.session, 'readEvents').mockImplementationOnce(() => {
+      withdrawOwner()
+      return Promise.resolve([])
+    })
+    const lost = await call(ctx, agent, 'learn_material_write', write)
+    expect(lost).toMatchObject({
+      isError: true,
+      error: { info: { code: 'dsh-learn/confirmation-unavailable' } },
+    })
+    expect(rendered(lost)).toContain('"reason":"no-live-agent"')
+    expect([...store.table('materials').entries()]).toEqual([])
   })
 })
 

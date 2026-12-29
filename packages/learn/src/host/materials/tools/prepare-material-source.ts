@@ -24,6 +24,8 @@ import { acquireCheckedMaterialLink } from './material-link-transport.ts'
 import { acquireConversationFile } from './scoped-material-file.ts'
 
 export type MaterialCaller = CourseToolInvocation & { host?: unknown }
+type NativeFileCaller = Parameters<typeof acquireConversationFile>[1]
+type SourceCaller = NativeFileCaller & { agent: NonNullable<NativeFileCaller['agent']> }
 type Acquired = Exclude<AuthorizedMaterialSource, { kind: 'chat-text' }>
 const WEB_PAGE = 'text/html'
 const ZIP = 'application/zip'
@@ -182,10 +184,7 @@ async function extract(
  * @param caller The same native Agent that owns the tool invocation.
  * @returns Whether this conversation proves that the learner supplied the input.
  */
-export async function learnerSupplied(
-  request: LearnMaterialWriteAddRequest,
-  caller: MaterialCaller,
-) {
+export async function learnerSupplied(request: LearnMaterialWriteAddRequest, caller: SourceCaller) {
   if (request.addedBy !== 'learner') return false
   const { source } = request
   const value = source.kind === 'chat-text' ? source.text : source.location
@@ -219,16 +218,11 @@ export async function learnerSupplied(
  */
 export function prepareMaterialSource(
   request: LearnMaterialWriteAddRequest,
-  caller: MaterialCaller,
+  caller: SourceCaller,
   warn: (warning: string) => void,
 ): PrepareMaterial {
-  return async (stage, signal) => {
-    const { kind, location } = request.source
-    if (location === undefined)
-      return {
-        kind: 'invalid-input',
-        issues: [{ path: 'request.source.location', reason: 'required', limit: null }],
-      }
+  return async (stage, signal, location) => {
+    const { kind } = request.source
     const consume = async (source: Acquired, attachment = false) => {
       const { extraction, warning, ...metadata } = await extract(source, signal)
       if (warning) warn(warning)
@@ -249,8 +243,6 @@ export function prepareMaterialSource(
       })
     const result = await acquireCheckedMaterialLink(location, signal)
     if (result.kind !== 'acquired') return result
-    if (result.source.kind === 'chat-text')
-      return { kind: 'material-unavailable', reason: 'unreachable' }
     return consume({ ...result.source, kind: kind === 'source-course' ? 'source-course' : 'link' })
   }
 }

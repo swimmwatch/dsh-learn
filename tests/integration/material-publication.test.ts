@@ -630,8 +630,8 @@ test('cancellation after staging, during file acknowledgement, and on repeat adm
     assert.equal(first.kind, 'acknowledged')
     for (const addedBy of ['agent', 'learner'] as const) {
       const requestAbort = new AbortController()
-      const prepare: PrepareMaterial = async (stage, signal) => {
-        const prepared = await synthetic()(stage, signal)
+      const prepare: PrepareMaterial = async (stage, signal, location) => {
+        const prepared = await synthetic()(stage, signal, location)
         requestAbort.abort()
         return prepared
       }
@@ -789,7 +789,7 @@ test('list and update refuse the same gap decision without a confirmed receipt',
     await store.table('gap_decisions').put(decisionId, continuedGap(gap.ref))
 
     const read = bindMaterialListSnapshot(store, readConfirmedMaterialGapDecisions)
-    expect(await read(courseId)).toEqual({ kind: 'storage-unavailable', reason: 'read-failed' })
+    expect(read(courseId)).toEqual({ kind: 'storage-unavailable', reason: 'read-failed' })
     const update = bindMaterialUpdate(writer, queue, eligible, publication)
     const run = vi.fn<Parameters<typeof update.within>[2]>()
     expect(await update.within(courseId, added.value.materialId, run)).toEqual({
@@ -1827,8 +1827,8 @@ test('only independently authorized reuse copies the settled result into another
         addMaterial(
           publication,
           { ...request, courseId: reopenCourse },
-          async (stage, signal) => {
-            const staged = await synthetic('Not published.')(stage, signal)
+          async (stage, signal, location) => {
+            const staged = await synthetic('Not published.')(stage, signal, location)
             cancelled.abort()
             return staged
           },
@@ -1973,8 +1973,8 @@ test('a received closed link keeps the gap and reuses the address without exposi
       })
       expect(open).not.toHaveBeenCalled()
       const abort = new AbortController()
-      const afterStage: PrepareMaterial = async (stage, signal) => {
-        const staged = await readSubtitle(stage, signal)
+      const afterStage: PrepareMaterial = async (stage, signal, location) => {
+        const staged = await readSubtitle(stage, signal, location)
         abort.abort()
         return staged
       }

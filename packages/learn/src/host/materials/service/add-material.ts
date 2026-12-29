@@ -47,6 +47,7 @@ type Stage = (prepared: PreparedMaterial) => Promise<typeof staged | NotFound | 
 export type PrepareMaterial = (
   stage: Stage,
   signal: AbortSignal,
+  location: string,
 ) => Promise<typeof staged | Failure>
 
 type MaterialWriteScope = {
@@ -79,7 +80,7 @@ function validateLocation({ source, title }: LearnMaterialWriteAddRequest) {
   if (source.location.trim() === '') return invalid('source.location', 'empty')
   if (exceedsCharacterLimit(source.location, MAX_LOCATION))
     return invalid('source.location', 'too-long', MAX_LOCATION)
-  return materialTitleIssue(title) ?? undefined
+  return materialTitleIssue(title) ?? ({ kind: 'located', location: source.location } as const)
 }
 
 function validateAdd(request: LearnMaterialWriteAddRequest) {
@@ -145,7 +146,7 @@ export async function addMaterial(
   signal?: AbortSignal,
 ) {
   const validated = validateAdd(request)
-  if (validated?.kind === 'invalid-input') return validated
+  if (validated.kind === 'invalid-input') return validated
   return publication.within(
     request.courseId,
     async (scope, active) => {
@@ -171,7 +172,10 @@ export async function addMaterial(
         publish = () => readied.publish(metadata)
         return staged
       }
-      const outcome = validated ? await stage(validated) : await prepare?.(stage, active)
+      const outcome =
+        validated.kind === 'prepared'
+          ? await stage(validated)
+          : await prepare?.(stage, active, validated.location)
       if (!outcome) return invalid('source', 'required')
       if (outcome.kind !== 'staged') return outcome
       return publish ? publish() : invalid('source', 'required')

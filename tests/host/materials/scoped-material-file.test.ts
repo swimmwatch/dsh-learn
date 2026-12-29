@@ -15,6 +15,10 @@ import { pathToFileURL } from 'node:url'
 
 import { expect, test, vi } from 'vitest'
 
+import {
+  learnerSupplied,
+  prepareMaterialSource,
+} from '../../../packages/learn/src/host/materials/tools/prepare-material-source.ts'
 import { acquireConversationFile as withConversationFile } from '../../../packages/learn/src/host/materials/tools/scoped-material-file.ts'
 import type { Context } from '../../integration/fixtures/native-store.ts'
 
@@ -395,7 +399,7 @@ test('reads only a file reference proved by the calling conversation', async () 
   expect(fs.readByteRange).not.toHaveBeenCalled()
 })
 
-test.each([
+const untrustedHistory = [
   { kind: 'no reference', events: [] },
   {
     kind: 'another event kind',
@@ -412,18 +416,108 @@ test.each([
     kind: 'nonhuman message',
     events: [{ ...message, data: { ...message.data, source: { kind: 'system-prompt' as const } } }],
   },
-] satisfies { kind: string; events: Events }[])(
-  'never uses $kind as attachment proof',
-  async ({ events }) => {
-    const { caller, attachments, session, services, fs } = fixture()
-    services.attachments = attachments
-    fs.contains.mockReturnValue(false)
-    session.readEvents.mockResolvedValue(events)
-    await expect(acquireConversationFile(attachmentPath, caller)).resolves.toEqual(denied)
-    expect(attachments.readFileStream).not.toHaveBeenCalled()
-    expect(fs.readByteRange).not.toHaveBeenCalled()
-  },
-)
+] satisfies { kind: string; events: Events }[]
+
+test.each(untrustedHistory)('never uses $kind as attachment proof', async ({ events }) => {
+  const { caller, attachments, session, services, fs } = fixture()
+  services.attachments = attachments
+  fs.contains.mockReturnValue(false)
+  session.readEvents.mockResolvedValue(events)
+  await expect(acquireConversationFile(attachmentPath, caller)).resolves.toEqual(denied)
+  expect(attachments.readFileStream).not.toHaveBeenCalled()
+  expect(fs.readByteRange).not.toHaveBeenCalled()
+})
+
+const addRequest = {
+  kind: 'add',
+  courseId: '00000000-0000-4000-8000-000000000001',
+  addedBy: 'learner',
+  purpose: 'basis',
+} as const
+
+// Failure changes prepared-source provenance, not native session history or the adapter's file proof.
+test('uses only committed human text, and does not infer a local file from a mention', async () => {
+  const { caller, session } = fixture()
+  const chat = { ...addRequest, source: { kind: 'chat-text', text: 'My lesson' } } as const
+  session.readEvents.mockResolvedValue(
+    untrustedHistory.flatMap<Events[number]>(({ events }) => events),
+  )
+  expect(await learnerSupplied(chat, caller)).toBe(false)
+  session.readEvents.mockRejectedValueOnce(new Error('Synthetic history unavailable'))
+  expect(await learnerSupplied(chat, caller)).toBe(false)
+  expect(await learnerSupplied({ ...addRequest, source: { kind: 'file' } }, caller)).toBe(false)
+  expect(await learnerSupplied({ ...chat, source: { kind: 'chat-text', text: ' ' } }, caller)).toBe(
+    false,
+  )
+
+  const link = 'https://owned.invalid/lesson'
+  const mentioned: Message = {
+    ...message,
+    data: {
+      ...message.data,
+      content: [
+        { type: 'file', attachment: ref },
+        { type: 'text', text: `Read lesson.txt or ${link}` },
+      ],
+    },
+  }
+  session.readEvents.mockResolvedValue([mentioned])
+  for (const kind of ['file', 'source-course'] as const) {
+    expect(await learnerSupplied({ ...addRequest, source: { kind, location } }, caller)).toBe(false)
+  }
+  expect(
+    await learnerSupplied(
+      { ...chat, source: { kind: 'chat-text', text: 'Read lesson.txt' } },
+      caller,
+    ),
+  ).toBe(false)
+  expect(
+    await learnerSupplied({ ...addRequest, source: { kind: 'link', location: link } }, caller),
+  ).toBe(true)
+  expect(
+    await learnerSupplied(
+      { ...addRequest, source: { kind: 'link', location: `${link}/other` } },
+      caller,
+    ),
+  ).toBe(false)
+})
+
+// Failure changes the prepared format dispatch, not the existing Office parser bounds.
+test('reports the Office input limit and unknown HTML encoding at the scoped preparation handoff', async () => {
+  for (const [location, size, content, gap] of [
+    [
+      'oversized.docx',
+      64 * 1_024 * 1_024 + 128,
+      null,
+      {
+        reason: 'file-damaged',
+        remedy: 'Документ превышает пределы чтения. Разделите его или передайте текст.',
+      },
+    ],
+    ['unknown.html', 3, Uint8Array.of(0xff, 0xfe, 0x41), { reason: 'no-access' }],
+  ] as const) {
+    const { caller, fs } = fixture()
+    fs.stat.mockResolvedValue({ ...file, size })
+    fs.readByteRange.mockImplementation((_target, { offset, length }) =>
+      Promise.resolve(content ? content.slice(offset, offset + length) : new Uint8Array(length)),
+    )
+    const prepare = prepareMaterialSource(
+      { ...addRequest, source: { kind: 'file', location } },
+      caller,
+      vi.fn(),
+    )
+    const stage = vi.fn<Parameters<typeof prepare>[0]>().mockResolvedValue({ kind: 'staged' })
+    expect(await prepare(stage, signal, location)).toEqual({ kind: 'staged' })
+    expect(stage).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        extraction: {
+          fragments: [],
+          gaps: [expect.objectContaining(gap)],
+        },
+      }),
+    )
+  }
+})
 
 test('does not read an attachment that lacks a native execution-world mapping', async () => {
   const { caller, attachments, session, services, fs } = fixture()

@@ -8,7 +8,7 @@ import {
   MaterialLinkFailure,
   type MaterialLinkLimit,
 } from './material-link-policy.ts'
-import type { MaterialAcquisition } from './material-ports.ts'
+import type { AuthorizedMaterialSource, MaterialAcquisition } from './material-ports.ts'
 
 const LINK_TIMEOUT_MS = 30_000
 const MAX_REDIRECTS = 5
@@ -64,7 +64,12 @@ const COMPRESSION_FORMATS = new Map<string, CompressionFormat>([
 ])
 
 export type MaterialLinkAcquisition =
-  | Extract<MaterialAcquisition, { kind: 'acquired' }>
+  | Readonly<{
+      kind: 'acquired'
+      source: Extract<AuthorizedMaterialSource, { kind: 'link' | 'source-course' }> & {
+        kind: 'link'
+      }
+    }>
   | (Extract<MaterialAcquisition, { kind: 'material-unavailable' }> & {
       readonly limit?: MaterialLinkLimit
     })
@@ -195,7 +200,7 @@ async function acquiredBody(
   address: string,
   response: MaterialLinkResponse,
   signal: AbortSignal,
-): Promise<MaterialAcquisition> {
+): Promise<MaterialLinkAcquisition> {
   const { status } = response
   if ([UNAUTHORIZED, PAYMENT_REQUIRED, FORBIDDEN].includes(status)) {
     return { kind: 'acquired', source: { kind: 'link', address, mediaType: HTML, open: null } }
