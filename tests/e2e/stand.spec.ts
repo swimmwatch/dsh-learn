@@ -49,8 +49,14 @@ import {
 import { confirmSampleChange } from './library-fixture-change.ts'
 import { captureAboutProgramDesign, isAboutProgramDesign } from './russian-design-about-program.ts'
 import { designCapture, type DesignCell } from './russian-design-batch.ts'
+import { NARROW_OUTLINE_RECOVERY } from './russian-design-cells.ts'
 import { captureLibraryPendingDesign } from './russian-design-library-pending.ts'
-import { captureReadingDesign } from './russian-design-reading.ts'
+import {
+  captureReadingDesign,
+  LEGACY_IMAGE_WITNESS,
+  NATIVE_MATERIAL_ONLY,
+  POPULATED_OUTLINE_ONLY,
+} from './russian-design-reading.ts'
 import { captureReadyDesign } from './russian-design-ready.ts'
 import {
   controlNextRead,
@@ -2438,7 +2444,26 @@ async function checkSourceRecoveryFixture(page: Page, info: TestInfo) {
   expect(activity.unexpectedOperations).toBe(0)
 }
 
+async function selectDesignWorkspace(page: Page, legacyWitness: boolean, register: boolean) {
+  if (legacyWitness || register) {
+    await addWorkspace(page, join(stand, 'workspace'), 'workspace', {
+      reuse: true,
+      russianLabels: !legacyWitness,
+    })
+    await clickIfVisible(page, /^(Close|Закрыть)$/u)
+    return
+  }
+  const current = await workspacePicker(page).textContent()
+  if (current?.trim() !== 'workspace') await selectWorkspace(page, 'workspace')
+}
+
 if (process.env.DSH_LEARN_STEP6_CONTINUE_READING === RUSSIAN_DESIGN_BATCH) {
+  const readingWitness = process.env.DSH_LEARN_DESIGN_READING_WITNESS
+  const legacyWitness = readingWitness === LEGACY_IMAGE_WITNESS
+  const readingOnly =
+    legacyWitness ||
+    readingWitness === POPULATED_OUTLINE_ONLY ||
+    readingWitness === NATIVE_MATERIAL_ONLY
   const phases = [
     { name: 'ready library', groups: ['LIB-LIST'], run: captureReadyDesign },
     { name: 'pending library', groups: ['LIB-LOAD'], run: captureLibraryPendingDesign },
@@ -2451,14 +2476,16 @@ if (process.env.DSH_LEARN_STEP6_CONTINUE_READING === RUSSIAN_DESIGN_BATCH) {
     },
     {
       name: 'outline and material',
-      groups: ['NAV-PROGRAM', 'TEXT-STEP'],
+      groups: ['NAV-PROGRAM', 'TEXT-STEP', NARROW_OUTLINE_RECOVERY],
       accepts: (cell: DesignCell) => cell.group !== 'NAV-PROGRAM' || !isAboutProgramDesign(cell.id),
       run: captureReadingDesign,
     },
   ]
   test.describe('placeholder Russian design capture batch', () => {
-    test.use({ locale: 'ru-RU' })
+    // The board-free legacy witness registers a fresh workspace through the exact English picker.
+    test.use({ locale: legacyWitness ? 'en-US' : 'ru-RU' })
     for (const phase of phases) {
+      if (readingOnly && phase.run !== captureReadingDesign) continue
       test(phase.name, async ({ page }, info) => {
         test.setTimeout(240_000)
         const panel = page.locator(`${panelSelector}:visible`)
@@ -2478,28 +2505,27 @@ if (process.env.DSH_LEARN_STEP6_CONTINUE_READING === RUSSIAN_DESIGN_BATCH) {
               await openLibrary(page)
             },
           },
-          phase.groups,
+          readingOnly ? [] : phase.groups,
           phase.accepts,
         )
-        test.skip(capture.ctx.cells.length === 0, 'Prior exact frames preserved for this family')
+        test.skip(
+          !readingOnly && capture.ctx.cells.length === 0,
+          'Prior exact frames preserved for this family',
+        )
         let unfinished = 'The phase did not obtain the exact fixture state'
         try {
           expect(process.env.DSH_LEARN_STEP6_CHANGE_SAMPLE).not.toBe('1')
           const port = russianReadingPort(process.env)
+          const narrowRecovery = capture.ctx.cells.some(
+            (cell) => cell.group === NARROW_OUTLINE_RECOVERY,
+          )
+          if (narrowRecovery) expect(port).toBe(RUSSIAN_READING_PORT)
           assertProduct2Stand(port)
           await signIn(page, RUSSIAN_DESIGN_BATCH)
           await clickIfVisible(page, /^(Continue|Продолжить)$/u)
           await clickIfVisible(page, /^(Close|Закрыть)$/u)
-          if (port === RUSSIAN_DESIGN_OVERRIDE_PORT) {
-            await addWorkspace(page, join(stand, 'workspace'), 'workspace', {
-              reuse: true,
-              russianLabels: true,
-            })
-            await clickIfVisible(page, /^(Close|Закрыть)$/u)
-          } else {
-            const current = await workspacePicker(page).textContent()
-            if (current?.trim() !== 'workspace') await selectWorkspace(page, 'workspace')
-          }
+          const register = narrowRecovery || port === RUSSIAN_DESIGN_OVERRIDE_PORT
+          await selectDesignWorkspace(page, legacyWitness, register)
           await openLibrary(page)
           await page.setViewportSize({ width: 2300, height: 900 })
           await setRussianAppearanceScheme(page, 'light')

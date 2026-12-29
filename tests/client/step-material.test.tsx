@@ -142,11 +142,12 @@ async function openLesson(readProgram?: ProgramRead) {
   return opened
 }
 
-// Failure changes the step area's use of our shared safe Markdown and its block attribution.
-test('shows native lesson Markdown and code with block-level attribution and safe links', async () => {
+// Failure changes the reading styles or the step area's composition of safe Markdown and attribution.
+test('leads with centered material headings and preserves native reading and attribution', async () => {
   const { mounted, container, panel, answer } = await openLesson()
   const markdown = [
-    '## Reading material',
+    '# Reading material',
+    '## A short introduction',
     'A **primary idea** with an *example* and `sleep(1)`.',
     '- First item\n- Second item',
     '1. Read\n2. Compare',
@@ -159,6 +160,8 @@ test('shows native lesson Markdown and code with block-level attribution and saf
     'A [local note](./intro.md) and literal <kbd>Enter</kbd>.',
     '![Illustration](https://example.invalid/illustration.png) and ![Diagram][image].',
     '[image]: https://example.invalid/diagram.png',
+    '## Check your understanding',
+    'Recall what the example demonstrates.',
   ].join('\n\n')
   await answer(
     success({
@@ -184,7 +187,14 @@ test('shows native lesson Markdown and code with block-level attribution and saf
       ],
     }),
   )
-  expect(panel.getByRole('heading', { name: 'Reading material' })).toBeDefined()
+  const title = panel.getByRole('heading', { name: 'Reading material', level: 1 })
+  const subtitle = panel.getByRole('heading', { name: 'A short introduction', level: 2 })
+  const section = panel.getByRole('heading', { name: 'Check your understanding', level: 2 })
+  expect(getComputedStyle(title).textAlign).toBe('center')
+  expect(getComputedStyle(subtitle).textAlign).toBe('center')
+  expect(getComputedStyle(section).textAlign).not.toBe('center')
+  expect(title.compareDocumentPosition(subtitle)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  expect(subtitle.compareDocumentPosition(section)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
   expect(panel.getByText('primary idea').tagName).toBe('STRONG')
   expect(panel.getByText('example', { exact: true }).tagName).toBe('EM')
   expect(panel.getByText('sleep(1)').tagName).toBe('CODE')
@@ -227,10 +237,158 @@ test('shows native lesson Markdown and code with block-level attribution and saf
   })
   const credit = panel.getByText('Из знаний модели')
   expect(credit.previousElementSibling?.textContent).toContain('A separate model explanation.')
-  expect(panel.getByText('Теория · 0 баллов')).toBeDefined()
-  expect(panel.getAllByRole('button', { name: 'Копировать' })).toHaveLength(3)
+  const theory = panel.getByText('Теория · 0 баллов')
+  const next = panel.getByRole('button', { name: 'Следующий шаг' })
+  expect(credit.compareDocumentPosition(theory)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  expect(theory.compareDocumentPosition(next)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  const copyButtons = panel.getAllByRole('button', { name: 'Копировать' })
+  expect(copyButtons).toHaveLength(3)
+  const copy = copyButtons[1]
+  if (!copy) throw new Error('Missing copy for the plain fence')
+  const writeText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined)
+  const browser = window.navigator
+  const clipboard = Object.getOwnPropertyDescriptor(browser, 'clipboard')
+  Object.defineProperty(browser, 'clipboard', { configurable: true, value: { writeText } })
+  try {
+    fireEvent.click(copy)
+    expect(await panel.findByRole('button', { name: 'Скопировано' })).toBe(copy)
+    expect(writeText).toHaveBeenCalledExactlyOnceWith('  A plain line')
+  } finally {
+    if (clipboard) Object.defineProperty(browser, 'clipboard', clipboard)
+    else Reflect.deleteProperty(browser, 'clipboard')
+  }
   expect(await accessibilityViolations(container)).toEqual([])
   expect(mounted.stepRequests).toEqual([{ courseId: 'course-a', stepId: 'first' }])
+})
+
+// Failure changes material heading styles, not native Markdown heading levels.
+test('centers a leading level-two title and its adjacent level-three subtitle', async () => {
+  const { panel, answer } = await openLesson()
+  await answer(
+    success({
+      ...firstView,
+      blocks: [
+        {
+          kind: 'text',
+          blockId: 'introduction',
+          markdown: '## A map of the area\n\n### Reading the scale\n\nFind north first.',
+          modelSupplement: false,
+          sources: [],
+        },
+      ],
+    }),
+  )
+  const title = panel.getByRole('heading', { name: 'A map of the area', level: 2 })
+  const subtitle = panel.getByRole('heading', { name: 'Reading the scale', level: 3 })
+  expect(getComputedStyle(title).textAlign).toBe('center')
+  expect(getComputedStyle(subtitle).textAlign).toBe('center')
+})
+
+// Failure changes material heading styles: neither a body section nor a separate block opens it.
+test('centers a title without a subtitle and leaves later heading pairs in the body flow', async () => {
+  const { panel, answer } = await openLesson()
+  await answer(
+    success({
+      ...firstView,
+      blocks: [
+        {
+          kind: 'text',
+          blockId: 'explanation',
+          markdown: '## Orientation\n\nWalk to the river.\n\n## Landmarks\n\n### The bridge',
+          modelSupplement: false,
+          sources: [],
+        },
+        {
+          kind: 'text',
+          blockId: 'practice',
+          markdown: '## Practice\n\n### A second route',
+          modelSupplement: false,
+          sources: [],
+        },
+      ],
+    }),
+  )
+  const heading = (name: string, level: number) => panel.getByRole('heading', { name, level })
+  expect(getComputedStyle(heading('Orientation', 2)).textAlign).toBe('center')
+  expect(getComputedStyle(heading('Landmarks', 2)).textAlign).not.toBe('center')
+  expect(getComputedStyle(heading('The bridge', 3)).textAlign).not.toBe('center')
+  expect(getComputedStyle(heading('Practice', 2)).textAlign).not.toBe('center')
+  expect(getComputedStyle(heading('A second route', 3)).textAlign).not.toBe('center')
+})
+
+// Failure changes the material's text measure, not the native code scrollport.
+test('bounds compact list prose beside a wider fenced code item', async () => {
+  const { panel, answer } = await openLesson()
+  const markdown = '- Follow the river.\n- Record the route:\n  ```text\n  waypoint\n  ```'
+  await answer(
+    success({
+      ...firstView,
+      blocks: [{ kind: 'text', blockId: 'route', markdown, modelSupplement: false, sources: [] }],
+    }),
+  )
+  const list = panel.getByRole('list')
+  const proseItem = within(list).getByText('Follow the river.')
+  const codeItem = within(list).getByText('Record the route:')
+  const code = within(codeItem).getByText('waypoint')
+  expect(proseItem.tagName).toBe('LI')
+  expect(Number.parseFloat(getComputedStyle(proseItem).maxInlineSize)).toBeLessThan(800)
+  expect(getComputedStyle(list).maxInlineSize).toBe('none')
+  expect(getComputedStyle(codeItem).maxInlineSize).toBe('none')
+  const viewport = code.closest('pre')
+  if (!viewport) throw new Error('Missing native scrollport inside the list item')
+  expect(getComputedStyle(viewport).whiteSpace).toBe('pre')
+})
+
+// Failure changes the material's text measure; a table must not be squeezed to that measure.
+test('bounds loose list paragraphs without capping their table item', async () => {
+  const { panel, answer } = await openLesson()
+  const markdown = [
+    '1. Follow the marked path.',
+    '2. Check the distances in this table.',
+    '   | Destination | Distance |\n   | --- | --- |\n   | Bridge | 2 km |',
+  ].join('\n\n')
+  await answer(
+    success({
+      ...firstView,
+      blocks: [{ kind: 'text', blockId: 'stops', markdown, modelSupplement: false, sources: [] }],
+    }),
+  )
+  const list = panel.getByRole('list')
+  const prose = within(list).getByText('Check the distances in this table.')
+  const item = prose.closest('li')
+  if (!item) throw new Error('Missing list item for the distances table')
+  const table = within(item).getByRole('table')
+  expect(within(table).getByRole('cell', { name: '2 km' })).toBeDefined()
+  expect(prose.tagName).toBe('P')
+  expect(Number.parseFloat(getComputedStyle(prose).maxInlineSize)).toBeLessThan(800)
+  expect(getComputedStyle(list).maxInlineSize).toBe('none')
+  expect(getComputedStyle(item).maxInlineSize).toBe('none')
+})
+
+// Failure changes the outer material styles; the installed check measures the actual boxes.
+test('keeps the centered material region while loading, refusing and recovering', async () => {
+  const { container, panel, answer } = await openLesson()
+  const region = container.querySelector('.dsh-learn-step-material')
+  if (!region) throw new Error('Missing material region')
+  const column = () => {
+    expect(container.querySelector('.dsh-learn-step-material')).toBe(region)
+    const { boxSizing, maxInlineSize, marginInline, padding } = getComputedStyle(region)
+    return { boxSizing, maxInlineSize, marginInline, padding }
+  }
+  const pending = column()
+  await answer({ ok: false, error: { code: 'dsh-learn/storage-unavailable' } })
+  expect(panel.getByRole('heading', { name: 'Could not load the step' })).toBeDefined()
+  const refused = column()
+  await act(() => {
+    fireEvent.click(panel.getByRole('button', { name: 'Retry loading' }))
+    return Promise.resolve()
+  })
+  await answer(success(firstView))
+  expect(panel.getByText('Foundations.')).toBeDefined()
+  const ready = column()
+  expect(ready).toMatchObject({ boxSizing: 'border-box', marginInline: 'auto' })
+  expect(pending).toEqual(ready)
+  expect(refused).toEqual(ready)
 })
 
 // Failure changes panel.tsx, the program row or the step area, not the request lifecycle.
@@ -264,7 +422,16 @@ test('material loading preserves lesson controls; retry and Back keep the progra
   expect(await accessibilityViolations(container)).toEqual([])
 
   await answer({ ok: false, error: { code: 'dsh-learn/content-unavailable' } })
-  expect(panel.getByRole('heading', { name: 'Could not load the step' })).toBeDefined()
+  const alert = within(panel.getByRole('alert'))
+  const heading = alert.getByRole('heading', { name: 'Could not load the step' })
+  expect(heading.querySelector('svg[aria-hidden="true"] use')?.getAttribute('href')).toBe(
+    '#dsw-icon-warning-outline-medium',
+  )
+  expect(
+    alert.getByText(
+      'The material is unavailable. Retry loading or go back to the program. Confirmed course results have not changed.',
+    ),
+  ).toBeDefined()
   expect(panel.queryByRole('button', { name: 'Next step' })).toBeNull()
   expect(panel.getByText('2 of 3 points earned')).toBeDefined()
   expect(await accessibilityViolations(container)).toEqual([])

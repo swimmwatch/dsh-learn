@@ -1,7 +1,6 @@
 import {
   Button,
   IconCheckOutlineMedium,
-  IconChevronLeftOutlineMedium,
   IconPlayOutlineMedium,
   IconQuestionOutlineMedium,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
@@ -222,16 +221,28 @@ export function LessonFrame(props: LessonFrameProps) {
         >
           <MenuIcon />
         </Button>
-        <div hidden={overlay}>
-          <LessonMarkers t={t} target={target} onStep={onStep} />
-        </div>
         <Button
+          type="button"
           className="dsh-learn-reading-return"
           onClick={onReturn}
-          icon={<IconChevronLeftOutlineMedium aria-hidden="true" />}
+          icon={
+            // Match ProgramPage's return arrow without changing the standalone program.
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path
+                d="M13 8H3m0 0 4 4M3 8l4-4"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          }
         >
           {t('libraryMyLearning')}
         </Button>
+        <div hidden={overlay} className="dsh-learn-marker-row">
+          <LessonMarkers t={t} target={target} onStep={onStep} />
+        </div>
       </div>
       {notice}
       <div className="dsh-learn-reading-layout">

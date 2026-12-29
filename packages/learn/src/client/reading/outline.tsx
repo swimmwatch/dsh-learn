@@ -3,6 +3,7 @@ import {
   DisclosureRow,
   IconChevronDownOutlineRegular,
   IconPinFillMedium,
+  IconWarningOutlineMedium,
   StateDot,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ModuleView, ProgramView } from 'dsh-learn/types'
@@ -29,17 +30,31 @@ interface OutlineProps {
 function FailedOutline({
   t,
   failure,
+  overlay,
   pending,
   onRetry,
-}: Pick<OutlineProps, 't' | 'pending' | 'onRetry'> & { failure: OutlineRead }) {
+}: Pick<OutlineProps, 't' | 'pending' | 'onRetry'> & { failure: OutlineRead; overlay: boolean }) {
   const unreadable = failure === 'unreadable'
+  const title = t(unreadable ? 'outlineUnreadable' : 'outlineLoadFailed')
   return (
     <div className="dsh-learn-outline-failure">
       <div role="alert">
         <h3>
-          <StateDot state="error" /> {t(unreadable ? 'outlineUnreadable' : 'outlineLoadFailed')}
+          {overlay ? (
+            <>
+              <IconWarningOutlineMedium size={20} aria-hidden="true" />
+              <span>{title}</span>
+            </>
+          ) : (
+            <>
+              <StateDot state="error" /> {title}
+            </>
+          )}
         </h3>
-        <p>{t('outlineFailureHint')}</p>
+        <p>
+          {t('outlineFailureHint')}
+          {overlay && ` ${t('outlineCloseMenuHint')}`}
+        </p>
         {unreadable && <p>{t('outlineUnreadableHint')}</p>}
       </div>
       {failure === 'retryable' && (
@@ -90,6 +105,7 @@ function OutlineModule({
         expandOnRowClick
         previewChevron={false}
         rowClassName="dsh-learn-module-toggle"
+        leadingClassName="dsh-learn-module-chevron"
         contentLayoutClassName="dsh-learn-module-layout"
         titleClassName="dsh-learn-module-title"
         collapsedContent={foldedCurrent ? <span>{t('outlineCurrentModule')}</span> : undefined}
@@ -132,6 +148,9 @@ export function Outline(props: OutlineProps) {
   const { t, program, target, outlineRef, onUnpin, onLesson, failure, pending, onRetry } = props
   const { title, modules, metrics } = program
   const progress = metrics.progressPercent
+  const overlay = !onUnpin
+  // In the failed overlay the alert, not the retained course label, leads the hierarchy.
+  const CourseTitle = failure && overlay ? 'strong' : 'h2'
   const lastFocus = useRef<EventTarget | null>(null)
   useLayoutEffect(() => {
     const former = lastFocus.current
@@ -159,7 +178,7 @@ export function Outline(props: OutlineProps) {
       }}
     >
       <div className="dsh-learn-outline-heading">
-        <strong>{title}</strong>
+        <CourseTitle>{title}</CourseTitle>
         {onUnpin ? (
           <Button size="sm" aria-label={t('outlineUnpin')} onClick={onUnpin}>
             <IconPinFillMedium aria-hidden="true" />
@@ -184,7 +203,13 @@ export function Outline(props: OutlineProps) {
         ))}
       </div>
       {failure ? (
-        <FailedOutline t={t} failure={failure} pending={pending} onRetry={retry} />
+        <FailedOutline
+          t={t}
+          failure={failure}
+          overlay={overlay}
+          pending={pending}
+          onRetry={retry}
+        />
       ) : (
         <ol role="list" className="dsh-learn-outline-modules">
           {modules.map((module) => (
