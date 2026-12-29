@@ -33,7 +33,7 @@
 
 ### Ticket self-check
 
-[`search-model.ts`](../../../packages/learn/src/host/materials/service/search-model.ts) owns the launch description and the authenticated HTTP exchange. [`search-model-readiness.ts`](../../../packages/learn/src/host/materials/model/search-model-readiness.ts) owns the control input, proof validation and timing conversion. The installer supplies the verified artifact paths; authorized composition supplies an owner-only key file and direct loopback transport. Ticket 03 owns process isolation, free-port selection, ownership evidence and lifetime. This adapter does not read ambient settings or launch a process. Only the exact artifact check below can qualify the real pair.
+[`search-model.ts`](https://github.com/swimmwatch/dsh-learn/blob/fbd8560bcce3d3606d624384a4e02f2f92060267/packages/learn/src/host/materials/service/search-model.ts) owns the launch description and the authenticated HTTP exchange. [`search-model-readiness.ts`](https://github.com/swimmwatch/dsh-learn/blob/fbd8560bcce3d3606d624384a4e02f2f92060267/packages/learn/src/host/materials/model/search-model-readiness.ts) owns the control input, proof validation and timing conversion. The installer supplies the verified artifact paths; authorized composition supplies an owner-only key file and direct loopback transport. Ticket 03 owns process isolation, free-port selection, ownership evidence and lifetime. This adapter does not read ambient settings or launch a process. Only the exact artifact check below can qualify the real pair.
 
 | Rule | Code | Test |
 | --- | --- | --- |
