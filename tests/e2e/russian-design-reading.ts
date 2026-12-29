@@ -10,6 +10,7 @@ import {
 } from '@playwright/test'
 import axe from 'axe-core'
 
+import { RUSSIAN_DESIGN_BATCH } from '../../scripts/stand/browser-safety.ts'
 import {
   readingCourseKeys,
   readingCourseSlot,
@@ -19,11 +20,11 @@ import {
 } from '../fixtures/sample-course/russian-reading-data.ts'
 import { checkAxe, checkContrast, resizePane } from './library-appearance.ts'
 import type { DesignCell, DesignContext } from './russian-design-batch.ts'
+import { NARROW_OUTLINE_RECOVERY } from './russian-design-cells.ts'
 import {
   armRussianDesignRead,
   exactRussianReadAddress,
   projectRussianOutline,
-  RUSSIAN_DESIGN_BATCH,
   unaryAddress,
 } from './russian-reading-route.ts'
 import { checkLessonStrip, checkMarkerKeyboardFocus } from './text-step-appearance.ts'
@@ -151,9 +152,10 @@ async function openFixtureProgram(panel: Locator, fixture: FixtureImage = russia
     .locator('.dsh-learn-about-nav')
     .getByRole('button', { name: /^(Содержание|Content)$/u })
     .click()
+  const lessonName = fixture.lesson.replaceAll(/[.*+?^${}()|[\]\\]/gu, '\\$&')
   return panel
     .locator('.dsh-learn-program-lessons')
-    .getByRole('button', { name: new RegExp(`^${RegExp.escape(fixture.lesson)}(?: |$)`, 'u') })
+    .getByRole('button', { name: new RegExp(`^${lessonName}(?: |$)`, 'u') })
 }
 
 /**
@@ -1865,6 +1867,176 @@ async function captureNavigationError(ctx: DesignContext, cell: DesignCell) {
   await retryOutline(ctx)
 }
 
+function narrowOutlinePairs(ctx: DesignContext, program: 'program21' | 'program22') {
+  return [300, 480, 640].map((width) => {
+    const tail = ` / ${String(width)} / Full content`
+    const errorName = `02 Errors / Error / ${program} / navigation${tail}`
+    const restoredName = `03 Recovery / Recovery / ${program} / navigation-restored${tail}`
+    const error = ctx.cells.find((cell) => cell.width === width && cell.name === errorName)
+    const restored = ctx.cells.find((cell) => cell.width === width && cell.name === restoredName)
+    if (!error || !restored) throw new Error('Missing an exact narrow outline board pair')
+    return { error, restored }
+  })
+}
+
+async function checkNarrowOutlineProgress(outline: Locator) {
+  await expect(outline.getByText('Python: от основ к практике', { exact: true })).toBeVisible()
+  await expect(outline.getByText('Прогресс по курсу: 0%', { exact: true })).toBeVisible()
+  await expect(
+    outline.getByRole('meter', { name: 'Прогресс по курсу', exact: true }),
+  ).toHaveAttribute('aria-valuenow', '0')
+}
+
+async function refuseNarrowOutline(ctx: DesignContext, next: Locator) {
+  const refusal = await armRussianDesignRead(
+    ctx.page,
+    'getProgram',
+    (input) => exactRussianReadAddress(input, courseAddress),
+    'refuse',
+  )
+  try {
+    await next.click()
+    await expect.poll(refusal.seen, { message: 'Typed refusal delivered for Next' }).toBe(true)
+  } finally {
+    await refusal.close()
+  }
+}
+
+/**
+ * Retry only the failed outline. A held successful reply must not read or replace the step.
+ * @param ctx - Owned page showing the narrow error overlay.
+ * @param lesson - Exact lesson still selected behind the overlay.
+ * @param checkRetained - Assertion against the original native material and first marker.
+ */
+async function restoreNarrowOutline(
+  ctx: DesignContext,
+  lesson: string,
+  checkRetained: () => Promise<void>,
+) {
+  const { outline } = readingLocators(ctx.panel)
+  const failed = outline.locator('.dsh-learn-outline-failure')
+  const retry = failed.getByRole('button', { name: 'Повторить загрузку', exact: true })
+  const hold = await armRussianDesignRead(
+    ctx.page,
+    'getProgram',
+    (input) => exactRussianReadAddress(input, courseAddress),
+    'hold',
+  )
+  try {
+    await expect(retry).toBeEnabled()
+    await retry.click()
+    await expect.poll(hold.seen, { message: 'Native outline Retry reply was held' }).toBe(true)
+    await expect(retry).toBeDisabled()
+    await checkRetained()
+    hold.release()
+    await expect(failed).toHaveCount(0)
+    await selectedOutlineLesson(outline, lesson)
+    await checkNarrowOutlineProgress(outline)
+    await checkRetained()
+  } finally {
+    await hold.close()
+  }
+}
+
+/**
+ * Next refreshes the outline before advancing, so a typed refusal must keep the original step.
+ * Open the overlay only after that refusal; the two PNGs are the error and the native restore.
+ * @param ctx - Owned reading pane on the native lesson for this pair.
+ * @param pair - The exact verified error and restored originals at the same width.
+ * @param pair.error - The typed navigation refusal original.
+ * @param pair.restored - The same lesson's native recovery original.
+ * @param lesson - Exact selected lesson title, including its ordinal.
+ * @param heading - Exact first-step material heading for this lesson.
+ */
+async function captureNarrowOutlinePair(
+  ctx: DesignContext,
+  { error, restored }: ReturnType<typeof narrowOutlinePairs>[number],
+  lesson: string,
+  heading: string,
+) {
+  const { page, panel } = ctx
+  const { bar, lesson: lessonPane, material, outline, ready, stepFailure } = readingLocators(panel)
+  const summary = lessonPane.locator('.dsh-learn-lesson-summary h2')
+  const width = error.width
+  await setOutline(ctx, width, 'closed')
+  await readyHeading(panel, heading)
+  const next = material.getByRole('button', { name: 'Следующий шаг', exact: true })
+  const shown = await ready.evaluateHandle((body) => body)
+  const checkRetained = async () => {
+    await expect(summary).toHaveText(lesson)
+    await expect(bar.locator('button[aria-current="step"]')).toHaveAttribute(
+      'aria-label',
+      'Шаг 1 из 6, текст, текущий, не пройден',
+    )
+    await expect(stepFailure).toHaveCount(0)
+    expect(await ready.evaluate((body, original) => body === original, shown)).toBe(true)
+  }
+  const reads = { program: 0, step: 0 }
+  const count = (request: Request) => {
+    if (unaryAddress(request, 'getProgram')) reads.program++
+    if (unaryAddress(request, 'getStep')) reads.step++
+  }
+  page.on('request', count)
+  try {
+    await checkRetained()
+    await refuseNarrowOutline(ctx, next)
+    await setOutline(ctx, width, 'overlay')
+    const failed = outline.locator('.dsh-learn-outline-failure')
+    await expect(failed.getByRole('heading', { name: 'Не удалось загрузить уроки' })).toBeVisible()
+    await expect(
+      failed.getByText(
+        'Оглавление курса пока недоступно. Текущий урок и прежние результаты не изменились.',
+        {
+          exact: true,
+        },
+      ),
+    ).toBeVisible()
+    await checkNarrowOutlineProgress(outline)
+    await setOutline(ctx, width, 'closed')
+    await readyHeading(panel, heading)
+    await expect(next).toBeEnabled()
+    await checkRetained()
+    await setOutline(ctx, width, 'overlay')
+    await expect(
+      failed.getByRole('button', { name: 'Повторить загрузку', exact: true }),
+    ).toBeEnabled()
+    expect(reads).toEqual({ program: 1, step: 0 })
+    await ctx.capture(error, {
+      state: `Outline overlay error, exact lesson ${lesson}, step 1 retained`,
+      source: 'synthetic',
+      qualifier:
+        'Only Next’s exact getProgram was refused (dsh-learn/storage-unavailable). The native step remains intact behind the overlay, with native progress 0%.',
+    })
+    await restoreNarrowOutline(ctx, lesson, checkRetained)
+    expect(reads).toEqual({ program: 2, step: 0 })
+    await ctx.capture(restored, {
+      state: `Restored outline overlay, exact current lesson ${lesson}, step 1 retained`,
+      source: 'native',
+      qualifier:
+        'One exact same-course getProgram Retry delivered the held native success; no step reread and no projected progress.',
+    })
+    await setOutline(ctx, width, 'closed')
+    await readyHeading(panel, heading)
+    await expect(next).toBeEnabled()
+    await checkRetained()
+    expect(reads).toEqual({ program: 2, step: 0 })
+  } finally {
+    page.off('request', count)
+    await shown.dispose()
+  }
+}
+
+async function captureNarrowOutlineRecovery(ctx: DesignContext) {
+  const first = narrowOutlinePairs(ctx, 'program21')
+  const second = narrowOutlinePairs(ctx, 'program22')
+  await selectNativePythonStep(ctx.panel)
+  for (const pair of first) await captureNarrowOutlinePair(ctx, pair, firstLesson, firstMaterial)
+  await setOutline(ctx, 640, 'overlay')
+  const { outline } = readingLocators(ctx.panel)
+  await outline.getByRole('button', { name: secondLesson, exact: true }).click()
+  for (const pair of second) await captureNarrowOutlinePair(ctx, pair, secondLesson, secondMaterial)
+}
+
 /**
  * Match exact board names, not merely a width or the number of runtime controls.
  * @param ctx - Batch cells whose independent originals have already been verified.
@@ -1978,6 +2150,10 @@ async function captureReadingBoards(ctx: DesignContext) {
  * @param ctx - Owned page and verified selection for the reading phase.
  */
 export async function captureReadingDesign(ctx: DesignContext) {
+  if (ctx.cells.some((cell) => cell.group === NARROW_OUTLINE_RECOVERY)) {
+    await captureNarrowOutlineRecovery(ctx)
+    return
+  }
   const witness = process.env.DSH_LEARN_DESIGN_READING_WITNESS
   if (witness === LEGACY_IMAGE_WITNESS) {
     await witnessLegacyImage(ctx)

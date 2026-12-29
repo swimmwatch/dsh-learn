@@ -49,6 +49,7 @@ import {
 import { confirmSampleChange } from './library-fixture-change.ts'
 import { captureAboutProgramDesign, isAboutProgramDesign } from './russian-design-about-program.ts'
 import { designCapture, type DesignCell } from './russian-design-batch.ts'
+import { NARROW_OUTLINE_RECOVERY } from './russian-design-cells.ts'
 import { captureLibraryPendingDesign } from './russian-design-library-pending.ts'
 import {
   captureReadingDesign,
@@ -2443,8 +2444,8 @@ async function checkSourceRecoveryFixture(page: Page, info: TestInfo) {
   expect(activity.unexpectedOperations).toBe(0)
 }
 
-async function selectDesignWorkspace(page: Page, legacyWitness: boolean, designOverride: boolean) {
-  if (legacyWitness || designOverride) {
+async function selectDesignWorkspace(page: Page, legacyWitness: boolean, register: boolean) {
+  if (legacyWitness || register) {
     await addWorkspace(page, join(stand, 'workspace'), 'workspace', {
       reuse: true,
       russianLabels: !legacyWitness,
@@ -2475,7 +2476,7 @@ if (process.env.DSH_LEARN_STEP6_CONTINUE_READING === RUSSIAN_DESIGN_BATCH) {
     },
     {
       name: 'outline and material',
-      groups: ['NAV-PROGRAM', 'TEXT-STEP'],
+      groups: ['NAV-PROGRAM', 'TEXT-STEP', NARROW_OUTLINE_RECOVERY],
       accepts: (cell: DesignCell) => cell.group !== 'NAV-PROGRAM' || !isAboutProgramDesign(cell.id),
       run: captureReadingDesign,
     },
@@ -2515,11 +2516,16 @@ if (process.env.DSH_LEARN_STEP6_CONTINUE_READING === RUSSIAN_DESIGN_BATCH) {
         try {
           expect(process.env.DSH_LEARN_STEP6_CHANGE_SAMPLE).not.toBe('1')
           const port = russianReadingPort(process.env)
+          const narrowRecovery = capture.ctx.cells.some(
+            (cell) => cell.group === NARROW_OUTLINE_RECOVERY,
+          )
+          if (narrowRecovery) expect(port).toBe(RUSSIAN_READING_PORT)
           assertProduct2Stand(port)
           await signIn(page, RUSSIAN_DESIGN_BATCH)
           await clickIfVisible(page, /^(Continue|Продолжить)$/u)
           await clickIfVisible(page, /^(Close|Закрыть)$/u)
-          await selectDesignWorkspace(page, legacyWitness, port === RUSSIAN_DESIGN_OVERRIDE_PORT)
+          const register = narrowRecovery || port === RUSSIAN_DESIGN_OVERRIDE_PORT
+          await selectDesignWorkspace(page, legacyWitness, register)
           await openLibrary(page)
           await page.setViewportSize({ width: 2300, height: 900 })
           await setRussianAppearanceScheme(page, 'light')

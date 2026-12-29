@@ -5,7 +5,11 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { expect, type Locator, type Page, type TestInfo } from '@playwright/test'
 
 import { resizePane } from './library-appearance.ts'
-import { russianDesignCells, russianDesignSupplementCells } from './russian-design-cells.ts'
+import {
+  NARROW_OUTLINE_RECOVERY,
+  russianDesignCells,
+  russianDesignSupplementCells,
+} from './russian-design-cells.ts'
 import type { nativeRows } from './russian-reading-route.ts'
 
 export type DesignCell = Readonly<{
@@ -47,9 +51,33 @@ const originals = [...russianDesignCells, ...russianDesignSupplementCells].map(
   }),
 )
 const normalIds = new Set<string>(russianDesignCells.map(([id]) => id))
+const narrowOutlineIds = originals
+  .filter(({ group }) => group === NARROW_OUTLINE_RECOVERY)
+  .map(({ id }) => id)
+
+function assertNarrowSelection(requested: ReadonlySet<string>, preserved: ReadonlySet<string>) {
+  if (!narrowOutlineIds.some((id) => requested.has(id))) return
+  const allAndOnlyNarrow =
+    requested.size === narrowOutlineIds.length &&
+    narrowOutlineIds.every((id) => requested.has(id) && !preserved.has(id))
+  if (!allAndOnlyNarrow || process.env.DSH_LEARN_DESIGN_READING_WITNESS)
+    throw new Error('Select exactly the twelve narrow outline boards without other witnesses')
+}
 
 function saveReceipt(info: TestInfo, file: string, value: unknown) {
   writeFileSync(info.outputPath(file), JSON.stringify(value, null, 2), { mode: 0o600, flag: 'wx' })
+}
+
+function assertCaptureSize(
+  original: DesignCell,
+  actual: Pick<DesignCell, 'width' | 'height'>,
+  overflow: readonly object[],
+) {
+  expect(actual.width).toBe(original.width)
+  if (original.group === NARROW_OUTLINE_RECOVERY) {
+    expect(overflow).toEqual([])
+    expect(actual.height).toBe(original.height)
+  }
 }
 
 /**
@@ -101,6 +129,7 @@ export function designCapture(
   const fullHeight = requested.size > 0
   if ([...preserved, ...requested].some((id) => !originals.some((cell) => cell.id === id)))
     throw new Error('The design capture selection contains an unindexed board')
+  assertNarrowSelection(requested, preserved)
   const selection = fullHeight ? requested : normalIds
   const cells = originals.filter(
     (cell) =>
@@ -176,7 +205,7 @@ export function designCapture(
     await panel.screenshot({ path, scale: 'css', animations: 'disabled' })
     const png = readFileSync(path)
     const actual = { width: png.readUInt32BE(16), height: png.readUInt32BE(20) }
-    expect(actual.width).toBe(original.width)
+    assertCaptureSize(original, actual, geometry.overflowY)
     const candidate = {
       file: name,
       ...actual,
