@@ -59,7 +59,9 @@ function requireReceipt(store: PublishedCourseStore, decision: Decision) {
   const raw = readConfirmed(() => store.table('confirmations').get(confirmationId))
   const row = classifyRecord(confirmationId, raw, confirmationContract)
   if (row.kind !== 'readable' || row.owner !== courseId) throw gapStorageUnavailable()
-  const { subject, answers } = row.data
+  const { data } = row
+  if (data.courseId === null) throw gapStorageUnavailable()
+  const { subject, answers } = data
   const [answer] = answers
   if (subject.kind !== 'gap-decision' || answer?.kind !== 'gap-choice' || answer.choice !== choice)
     throw gapStorageUnavailable()
