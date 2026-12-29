@@ -44,7 +44,7 @@ import { confirmSampleChange } from './library-fixture-change.ts'
 import { captureAboutProgramDesign, isAboutProgramDesign } from './russian-design-about-program.ts'
 import { designCapture, type DesignCell } from './russian-design-batch.ts'
 import { captureLibraryPendingDesign } from './russian-design-library-pending.ts'
-import { captureReadingDesign } from './russian-design-reading.ts'
+import { captureReadingDesign, LEGACY_IMAGE_WITNESS } from './russian-design-reading.ts'
 import { captureReadyDesign } from './russian-design-ready.ts'
 import {
   controlNextRead,
@@ -2386,7 +2386,18 @@ async function checkSourceRecoveryFixture(page: Page, info: TestInfo) {
   expect(activity.unexpectedOperations).toBe(0)
 }
 
+async function selectDesignWorkspace(page: Page, legacyWitness: boolean) {
+  if (legacyWitness) {
+    await addWorkspace(page, join(stand, 'workspace'), 'workspace', { reuse: true })
+    await clickIfVisible(page, /^(Close|Закрыть)$/u)
+    return
+  }
+  const current = await workspacePicker(page).textContent()
+  if (current?.trim() !== 'workspace') await selectWorkspace(page, 'workspace')
+}
+
 if (process.env.DSH_LEARN_STEP6_CONTINUE_READING === RUSSIAN_DESIGN_BATCH) {
+  const legacyWitness = process.env.DSH_LEARN_DESIGN_READING_WITNESS === LEGACY_IMAGE_WITNESS
   const phases = [
     { name: 'ready library', groups: ['LIB-LIST'], run: captureReadyDesign },
     { name: 'pending library', groups: ['LIB-LOAD'], run: captureLibraryPendingDesign },
@@ -2406,6 +2417,7 @@ if (process.env.DSH_LEARN_STEP6_CONTINUE_READING === RUSSIAN_DESIGN_BATCH) {
   test.describe('placeholder Russian design capture batch', () => {
     test.use({ locale: 'ru-RU' })
     for (const phase of phases) {
+      if (legacyWitness && phase.run !== captureReadingDesign) continue
       test(phase.name, async ({ page }, info) => {
         test.setTimeout(240_000)
         const panel = page.locator(`${panelSelector}:visible`)
@@ -2425,10 +2437,13 @@ if (process.env.DSH_LEARN_STEP6_CONTINUE_READING === RUSSIAN_DESIGN_BATCH) {
               await openLibrary(page)
             },
           },
-          phase.groups,
+          legacyWitness ? [] : phase.groups,
           phase.accepts,
         )
-        test.skip(capture.ctx.cells.length === 0, 'Prior exact frames preserved for this family')
+        test.skip(
+          !legacyWitness && capture.ctx.cells.length === 0,
+          'Prior exact frames preserved for this family',
+        )
         let unfinished = 'The phase did not obtain the exact fixture state'
         try {
           expect(process.env.DSH_LEARN_STEP6_CHANGE_SAMPLE).not.toBe('1')
@@ -2436,8 +2451,7 @@ if (process.env.DSH_LEARN_STEP6_CONTINUE_READING === RUSSIAN_DESIGN_BATCH) {
           await signIn(page, 'product-2')
           await clickIfVisible(page, /^(Continue|Продолжить)$/u)
           await clickIfVisible(page, /^(Close|Закрыть)$/u)
-          const current = await workspacePicker(page).textContent()
-          if (current?.trim() !== 'workspace') await selectWorkspace(page, 'workspace')
+          await selectDesignWorkspace(page, legacyWitness)
           await openLibrary(page)
           await page.setViewportSize({ width: 2300, height: 900 })
           await setRussianAppearanceScheme(page, 'light')
