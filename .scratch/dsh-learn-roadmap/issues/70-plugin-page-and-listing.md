@@ -49,7 +49,7 @@ A person who finds DSH Learn in DSH or in DSH Market sees what it does, what it 
 **Actors.** The person who looks for a plugin and decides. The owner, who publishes. Dot and its Sessions publish nothing.
 
 - Every statement of a text is true for the packed build. It names the button, tab or sentence to the agent that leads to the feature.
-- The description names plainly: Better Sidebar is required; courses are stored on this computer and where; the agent uses the model chosen in DSH; which parts load something from the network and only after a consent; Docker is needed for code exercises only; what remains after switching off and after removing.
+- The description names plainly: Better Sidebar is required; where courses are stored; which DSH model the agent uses; which downloads require consent; what remains after switching off or removing. Describe Docker separately for code exercises and for supported agent-run material tools; distinguish required and optional paths verified for the release.
 - The capability labels of the catalogue are explained by the README, not disputed.
 - Supported systems are those that Task 37 proved. While it is not merged, the texts name Linux x64 only.
 - No superlatives, no comparison with Stepik, no use of its name or logo as an endorsement.

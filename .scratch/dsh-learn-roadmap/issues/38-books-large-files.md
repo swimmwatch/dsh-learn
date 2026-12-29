@@ -28,7 +28,7 @@ A learner builds a personal course from a book or another large file together wi
 
 ## Scope
 
-- **Large files on this computer.** MinerU in the `standard` tier stays the engine, without a replacement (owner, 2026-12-24); recordings follow the same path after [Task 53](53-local-recordings.md). This Task proves the path of Task 49 on a whole book: many parts, a stop, a return, a restart, a failed part, the disk space, and the knowledge base that grows with it.
+- **Large files on this computer.** The Session agent follows [Task 49](49-local-documents.md) and runs MinerU `standard` directly for outstanding parts, without a replacement (owner, 2026-12-24); recordings follow [Task 53](53-local-recordings.md). Check the course's stop, continuation, restart, publication and growing knowledge base without adding a worker or launcher.
 - **End without the rest** (MAT-114): `learn_stop:processing-rest`.
 - **Begin with what is read** (MAT-155): the order of existing operations below, the instruction for the agent's skill, and the plan that does not wait for the rest.
 - **Personal plan from several sources** (scenario 1): a book, a link and a ready course feed one plan for a narrow goal. The plan itself belongs to [Task 16](16-plan-from-sources.md); this Task checks it with large sources.
@@ -54,7 +54,7 @@ A learner builds a personal course from a book or another large file together wi
 | MAT-04, MAT-05, MAT-22 | The plan follows the content that was read and the learner's goal, not titles and not the order of the book |
 | MAT-86, MAT-87, MAT-61 | A lesson refers to the version and to the page, section or time. An unread place is no source |
 | OP-01–OP-05, OP-18 | The conversation may be closed; the learner studies ready content meanwhile. States are shown, and an attached file starts nothing |
-| KB-04, KB-06, KB-10 | Every published result feeds the same base of [Task 47](47-course-knowledge-base.md); only what changed is indexed again. In a draft, in a course that has a base and in one whose plan was approved without waiting for it this needs no request. After a stop, an error or a restart of the building, and in any other running course, the agent offers it |
+| KB-04, KB-06, KB-10 | The agent adds each published part to the same base of [Task 47](47-course-knowledge-base.md), only indexing what changed. In a draft, a course with a base or one approved without waiting for it, this needs no separate request during the course flow. After a stop, error or interruption, or for another active course without a base, the agent offers it |
 | PLAN-32, PLAN-50 | The plan does not wait for the rest of a book, nor for the additions to the base that come from it, once the learner chose to continue without them |
 
 Proposals in this section, not confirmed by the owner: MAT-62, MAT-63, MAT-87, MAT-108, MAT-113, MAT-114, MAT-154, MAT-155, MAT-158, MAT-173, OP-20, KB-04, KB-06, KB-10, PLAN-32, PLAN-50. The other rules are approved.
@@ -64,7 +64,7 @@ Proposals in this section, not confirmed by the owner: MAT-62, MAT-63, MAT-87, M
 1. The learner asks to begin. The agent stops the operation, `learn_stop:operation`.
 2. It ends the operation without the rest, `learn_stop:processing-rest`. The result is published and enters the knowledge base.
 3. It asks about the gaps, `learn_material_decide:gaps`, for a book by `materialIds`. Only «Продолжить с прочитанным» leaves the plan free; after «Заменить материал» or «Отложить» no plan follows.
-4. It shows the remaining places, asks whether to process them and ends its turn; it starts after the answer, `learn_preview:processing` and `learn_work_start:processing`. The ready pages of the interrupted part are already a source; only the page in work is read again.
+4. It shows the remaining places, asks whether to process them and ends its turn. After the answer it uses `learn_preview:processing` and `learn_work_start:processing` for the course operation and runs the tool commands for the outstanding pages. Ready pages of the interrupted part are already a source.
 5. The plan is built from what was read, and can be approved, while the rest is processed. When that ends, the agent names what was read and offers a change of the plan, `learn_plan_propose:change`.
 
 **States.** This Task adds to the tables of Task 49:
@@ -133,8 +133,8 @@ Full description, the source of truth: [`learn_stop:processing-rest`](../../../d
 
 ## Testing
 
-- Service tests with a fake worker on a temporary store: an end after no, some and all parts, and in the middle of a part; an end while running; a crash between every two writes; two chats; a full disk; a second operation that ends before and after the plan is shown and approved; each of the three answers in step 3; step 4 without a message of the learner after the preview, which is refused.
-- With real MinerU on homelab-worker (Linux x64, 8 cores, 16 GB, AVX2 since 2026-12-24), otherwise on the owner's laptop after asking him: a scanned book of at least 100 pages without private content, made by the scripts of Task 49, with a stop, a restart and a begin with the read parts. Plan several hours. Record the time, the memory and the disk space with the processor used.
+- Product checks with saved outputs on a temporary store: an end after no, some or all parts or in the middle of one; an end while running; a crash between writes; two chats; a full disk; a second operation that ends before or after a plan is shown and approved; each gap decision; no start without the learner's answer.
+- Use a representative nonprivate book through the skill for the owned large-file path. Check stop, restart and starting with read parts; record observed resource use separately from estimates. No vendor-only run or new fixture-generation script is required.
 - On the disposable stand, with a real model: scenario 1, and a begin with the read parts of a book. Check that the agent asks about the gaps before it starts the rest. Run `pnpm run check`.
 
 ## Out of Scope
