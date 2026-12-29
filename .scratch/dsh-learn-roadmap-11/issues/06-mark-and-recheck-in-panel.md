@@ -76,3 +76,52 @@ placement and other status-dialog callers are not implemented here.
 | STUDY-02/04/05/06/08/11/12, LIB-29, NAV-34/46: reading API, mark state, material and dialog | Focused mounted `tests/client/mark-studied.test.tsx` through `apply(ctx)` and the existing [fake/native service seam](../../../tests/client/mounted-panel.ts#L204-L257); drive named controls, check literal Russian copy, tested focus target, request counts and no inferred successful mark. |
 | STEP-22 and D4: window lifecycle and scoped refresh | Same mounted file, using the existing [two copies and hidden-read prior art](../../../tests/client/step-window.test.tsx#L823-L874); independent counted read/write assertions for the current/late target, one recheck and an unrelated event. Do not test DSH's stream implementation. |
 | D6 and T5: action/overlay geometry, actual visible contrast and readback after restart | Installed confirmation later through [the existing Russian reading seam](../../../tests/e2e/russian-design-reading.ts#L2194) under product check. Use approved retained references and program values; test actual geometry and state distinctions, not new design export, vendor components or another broad snapshot campaign. |
+
+## Comments
+
+Implementation receipt. Role: one ticket implementer (`gpt-6.2-sol`), no delegated work. This
+ticket remains `ready-for-agent`; independent Standards/Spec reviews, the aggregate and T5 belong
+to the coordinator. The source-only checkpoint was `c51d661bddab544afee611b18068a23d97672067`
+on the `8495f186d625fef7b8307ff186f3d3fd40c6aa41` base. Merged the coordinator-approved 05 tip
+`4a496596b77c2697a1597cba3fc8c60f34763458` in this ticket branch; the ordinary build generated the
+real descriptor and the existing mounted fixture now checks `markStudied` in its exact ordered list.
+
+| Rule / owned change | Smallest evidence and limit |
+| --- | --- |
+| STUDY-02/12, 03 effective presentation, D4: only user intent on current text; exact `courseId`, `stepId` and shown `stepVersion` | [Window](../../../packages/learn/src/client/library/window.ts), [mounted mark suite](../../../tests/client/mark-studied.test.tsx): `only an explicit text action…` and `ordinary Next and retained historical formatting…` check literal request, no write on scroll/Next, current-version older presentation and an exercise marker. Existing native 05 test is the actual read/write proof, not this substitute. |
+| STUDY-04/05/08/11, NAV-46: stable Next and mark, one indicator, authoritative mark and no point change | [Material](../../../packages/learn/src/client/reading/step-material.tsx) and [Window](../../../packages/learn/src/client/library/window.ts): the explicit case holds the follow-up program read pending and proves `3/6`, `4/6`, disabled completion, action order/identity and disabled Next. The late-copy case observes exactly one owned ring and one write; reopening has no receipt. Module facts come from an ordinary program read. No scoring calculation, confirmation or reset action. |
+| STUDY-06, exact failed copy, no-request return and explicit repeat | [Material](../../../packages/learn/src/client/reading/step-material.tsx): `known failure preserves the material…` checks both full Russian strings, reads unchanged, heading focus and explicit retry. |
+| STUDY-12, NAV-34 and D5 determinate refusals | [Reading API](../../../packages/learn/src/client/reading/api.ts) and [Window](../../../packages/learn/src/client/library/window.ts): `recovers the exact selected material…`, `uses ordinary recovery after definite refusal…` and `a late refusal cannot replace newer accepted material…` cover current reread without retrying the write, a removed step with retained body and notice, ordinary library/diagnostic/preparation recovery, and retiring obsolete refusal. Ordinary step read/retry remains covered by the [existing window suite](../../../tests/client/step-window.test.tsx). |
+| Conventions on repeat and unknown outcomes, LIB-29, D5 and neutral status copy | [Reading API](../../../packages/learn/src/client/reading/api.ts), [Window](../../../packages/learn/src/client/library/window.ts), [status card](../../../packages/learn/src/client/reading/studied-status.tsx): `uncertain save rechecks once…` confirms exact unpinned address for observed presence and absence; `a failed check opens the neutral status dialog…` observes exact title/body/action, single-flight repeat by read, Escape focus back, no write on close and one explicit subsequent write. A generic step read failure is not a request-status overlay. |
+| STEP-22, window visibility, late acknowledgement and confirmed-read ordering | [Window](../../../packages/learn/src/client/library/window.ts): `a late acknowledgement survives copy replacement…`, `an addressed progress event catches up once on show…`, `ordinary invalidation can confirm a save…`, `a concurrent progress read takes precedence…`, `a late ordinary absence does not dismiss…`, `late unmarked read refreshes…` and `disposing the window aborts…`. Each tests a distinct stale read/write, lifecycle or scope obligation through the exact mounted service, not the SDK's stream; visible marker/heading nodes and focus are retained. |
+| D6 boards: STUDIED 300 saving/saved | [Action styles](../../../packages/learn/src/client/reading/lesson-styles.ts): full-width mark before Next, width-specific container rule, quiet status below both. Mounted case checks DOM order and stable actions, not painted widths. |
+| D6 boards: STUDIED 480 and 640 saving/saved; 640 failure | Same style owner: one 232 + 16 + 196 row when it fits, then status or icon/title, explanatory body and outlined return. Mounted cases check order, busy/disabled states and real return focus. No prototype strip or extra saved captions. |
+| D6 boards: STUDIED 1440 shown/hidden, saving and saved | Same style owner inside the existing [lesson material](../../../packages/learn/src/client/reading/lesson-frame.tsx); no change to outline layout or routing. Retained visual review covers all four references, while the actual 1440 browser comparison remains T5. |
+| D6 boards: REQ-STATUS 268 in panel 300 and width 440 in panels 480/640/1440 | [Native status card](../../../packages/learn/src/client/reading/studied-status.tsx): the mounted status case supplies panel widths, observes the same dialog's content width after each resize and tests Escape with native focus. The title missing from the desktop raster is not omitted; the three smaller renditions and D5 give the exact title. |
+| Design acceptance and T5 | Opened all 15 exact PNGs before edits. Per-board action order, sizes and exceptions recorded in local `boards.md`. Mounted tests prove supplied geometry, node identity and native focus handoff only. The real browser pairs, 3:1 contrast, keyboard/pointer/responsive painting and restart are not proved here and were not run. No stand, screenshot, export, animation work or changes to Host/RPC policy in this ticket. |
+
+Focused verification: Node 24.22.3, pnpm 11.9.0, frozen install; exact product/test candidate
+`cb6d303341b1d733196120182786607bba39f0b7` on integrated 05 baseline above. Logs are under ignored
+`.local/task-runs/dsh-learn-roadmap-11/ticket-06/` with distinct stdout, stderr and exit receipts.
+Baseline `pnpm run build`: exit 0. TDD first reds on the owned mounted module: missing Mark
+(`red-mark`), missing known-failure feedback (`red-known`), absent scoped recheck (`red-unknown`),
+missing current/removed recovery (`red-refusal`), and a superseded refusal erasing the material
+(`red-late-refusal`): each exited 1. First known and unknown greens are separate (`green-*`);
+the initial neighbor rerun found two regressions from unconditional empty status markup and failed,
+then passed with that markup scoped to a mark-capable material. The first type/lint failures,
+including exact optional properties, test fixture types and complexity, are kept separately.
+
+- `pnpm run build`, `pnpm run typecheck`, scoped `pnpm exec eslint --max-warnings 0` and scoped
+  `pnpm exec prettier --check`: exit 0; type coverage 99.81% Host/tools and 100% Client.
+- `pnpm exec vitest run --project client tests/client/mark-studied.test.tsx tests/client/step-window.test.tsx tests/client/step-material.test.tsx tests/client/library/window.test.tsx`:
+  103 tests passed, exit 0. `pnpm exec vitest run --project node tests/integration/library/native-rpc.test.ts`:
+  one test passed, exit 0; the combined build's real Host operation and generated descriptor both checked.
+- `VITEST_MAX_WORKERS=2 pnpm exec vitest run --project client --coverage`: 287/287 tests passed,
+  command exit 1. This Client-only run does not meet the unchanged global floors and reports the
+  unexecuted Host RPC decorator remap error; it is not an aggregate pass. LCOV on changed Client
+  lines is **243/260** branches. Notably unhit are a mismatched success DTO, acknowledgement while
+  a different lesson/module is shown with no intervening program read, leaving before a known
+  refusal settles, and disposing during a recheck. The receipt also lists defensive control,
+  detached focus and modal anchor branches. No threshold was lowered and no test of an SDK
+  component in isolation was added. The coordinator needs this gap list before the corrected
+  integrated aggregate; T5 and real theme/geometry acceptance remain separate.
