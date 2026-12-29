@@ -332,10 +332,11 @@ The [addressed index and capture paths](../screens.md#L5-L12) identify 66 produc
   recorded at `4a48bcc7597461d54aace973de02be59f6bf1b8c`: 22/22 addressed design pairs, installed pager and outline/Retry, and the scoped
   focus, reduced-motion and competing-input checks. No change to learner-facing code. To see the existing response, open a prepared lesson,
   fold and reopen a module, then open a source and close the dialog to return focus to its source chip.
-- The separate pre-existing **Claude Style 0.24.0 Light** saved-source download link finding, **4.09:1 against 4.5:1**, is accepted for
-  transfer to [DSL-86 / #144](https://github.com/swimmwatch/dsh-learn/issues/144). Transfer entry pending confirmation from the maintenance
-  run. The recorded browser exit remains 1 for that finding; the owner accepted this specific disposition, not a clean theme result or a
+- The separate pre-existing **Claude Style 0.24.0 Light** saved-source download link finding, **4.09:1 against 4.5:1**, was transferred
+  by the maintenance run to [DSL-86 / #144](https://github.com/swimmwatch/dsh-learn/issues/144#issuecomment-8196627895); verified that
+  the comment names the exact finding and receipt. The recorded browser exit remains 1 for that finding; the owner accepted this specific disposition, not a clean theme result or a
   wider acceptance waiver. No theme workaround, repeated capture, or modification to DSL-86 by DSL-84.
-- Final preparation waits for [PR #184](https://github.com/swimmwatch/dsh-learn/pull/184) to be merged and present on fresh `origin/main`.
-  Then integrate that base without rewriting the Task branch, check the exact candidate and open DSL-84's own PR. Do not merge without
-  Dot's approval and fresh CI. The three disposable homes and their evidence remain retained; the stop refusal and unverified cleanup are unchanged.
+- [PR #184](https://github.com/swimmwatch/dsh-learn/pull/184) merged 2026-12-29 19:02:19 UTC. Fetched and merged `origin/main`
+  `062eef7b59015df4dcbaf0259d1b55f12d3729b4` without conflict or history rewrite. The base update affected documents only; plugin,
+  tooling/test inputs and installed evidence were unchanged. Do not merge DSL-84 without Dot's approval and fresh CI. The three disposable
+  homes and their evidence remain retained; the stop refusal and unverified cleanup are unchanged.
