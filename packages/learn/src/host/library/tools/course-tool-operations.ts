@@ -8,6 +8,8 @@ import type {
   createCourseDraft,
   createCourseLearnerProfile,
   ReadCourseOpeningMessage,
+  startDiagnostic,
+  updateDiagnostic,
 } from '../../authoring/index.ts'
 import type { createPracticeChoice } from '../../practice/index.ts'
 import type { bindAgentCourseReader } from '../../reading/index.ts'
@@ -59,6 +61,8 @@ interface ReadyCoursePorts {
   discard: ReturnType<typeof bindCourseDiscard>
   practice: ReturnType<typeof createPracticeChoice>
   learnerContext: Pick<ReturnType<typeof createCourseLearnerProfile>, 'read' | 'write'>
+  startDiagnostic: ReturnType<typeof startDiagnostic>
+  updateDiagnostic: ReturnType<typeof updateDiagnostic>
   hasCourseLink(id: string): boolean
   isLive(agent: Agent): boolean
   lifetime: AbortSignal
@@ -169,21 +173,35 @@ export function bindCourseToolOperations(ports: ReadyCoursePorts): CourseOperati
         ? profileResult(ports.learnerContext.read(request.courseId), 'learner-context')
         : profileResult(ports.practice.read(), 'practice-choice')
     },
+    /**
+     * Bind all learner writes to the admitting profile, before touching course-owned evidence.
+     * @param request The decoded native learner write variant.
+     * @param caller The live tool invocation, not supplied by the request.
+     * @returns Only an acknowledged view or a classified refusal.
+     */
     async learnerWrite(request, caller) {
       const { signal, agent } = await inProfile(caller)
-      return request.kind === 'facts'
-        ? profileResult(
-            await ports.learnerContext.write(request.actions, live(caller).signal, {
-              checkAdmission: () => {
-                live(caller)
-              },
-              sessionId: agent.session.id,
-              edit: request.course,
-              baseline: request.baseline,
-            }),
-            'learner-context',
-          )
-        : profileResult(await ports.practice.write(request.choice, signal), 'practice-choice')
+      if (request.kind === 'practice')
+        return profileResult(await ports.practice.write(request.choice, signal), 'practice-choice')
+      if (request.kind === 'facts')
+        return profileResult(
+          await ports.learnerContext.write(request.actions, live(caller).signal, {
+            checkAdmission: () => {
+              live(caller)
+            },
+            sessionId: agent.session.id,
+            edit: request.course,
+            baseline: request.baseline,
+          }),
+          'learner-context',
+        )
+      // The workflow owns course admission and durable acknowledgement under its write queue.
+      const active = live(caller).signal
+      const outcome = await (request.kind === 'diagnostic-start'
+        ? ports.startDiagnostic(request, active)
+        : ports.updateDiagnostic(request, active))
+      if (outcome.kind !== 'acknowledged') throw new CourseToolError(outcome)
+      return outcome.value
     },
     hasCourseLink(id, signal) {
       signal.throwIfAborted()

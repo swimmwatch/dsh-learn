@@ -9,14 +9,18 @@ type Answer = NonNullable<Question['answer']>
 export interface DiagnosticUpdateRequest {
   courseId: string
   diagnosticId: string
-  answers?: readonly (Pick<Answer, 'text' | 'outcome'> & { questionId: string })[]
-  clarifications?: readonly { questionId: string; text: string }[]
-  addPremises?: readonly (Pick<Premise, 'premiseId' | 'statement'> & { interpretation?: string })[]
-  addQuestions?: readonly Pick<Question, 'questionId' | 'premiseId' | 'text'>[]
-  withdrawQuestionIds?: readonly string[]
-  doubtfulPremiseIds?: readonly string[]
-  interpretations?: readonly Pick<Premise, 'premiseId' | 'interpretation'>[]
-  finishOptional?: boolean
+  answers?: readonly (Pick<Answer, 'text' | 'outcome'> & { questionId: string })[] | undefined
+  clarifications?: readonly { questionId: string; text: string }[] | undefined
+  addPremises?:
+    | readonly (Pick<Premise, 'premiseId' | 'statement'> & {
+        interpretation?: string | undefined
+      })[]
+    | undefined
+  addQuestions?: readonly Pick<Question, 'questionId' | 'premiseId' | 'text'>[] | undefined
+  withdrawQuestionIds?: readonly string[] | undefined
+  doubtfulPremiseIds?: readonly string[] | undefined
+  interpretations?: readonly Pick<Premise, 'premiseId' | 'interpretation'>[] | undefined
+  finishOptional?: boolean | undefined
 }
 
 export const invalid = (

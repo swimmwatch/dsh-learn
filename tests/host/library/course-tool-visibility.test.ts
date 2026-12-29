@@ -510,6 +510,45 @@ test('practice validation frames name the choice without echoing values or unkno
   expect(loadPractice).not.toHaveBeenCalled()
 })
 
+// Failure changes diagnostic DTO/path handling; no malformed request can reach the write port.
+test('reports diagnostic fields by exact nested path without disclosing raw data', async () => {
+  const caller = agent('linked')
+  const save = vi.fn(() => noPractice)
+  await exercise(
+    async (ctx) => {
+      const privateText = 'synthetic hidden reply'
+      const result = await call(ctx, caller, learnerWrite, {
+        request: {
+          kind: 'diagnostic-update',
+          courseId,
+          diagnosticId: '51673b19-052a-4b6a-9c25-000000000001',
+          answers: [
+            { questionId: 'q-1', text: privateText, outcome: privateText, privateKey: true },
+          ],
+          doubtfulPremiseIds: [null],
+          interpretations: [{ premiseId: 'p-1' }],
+        },
+      })
+      expect(result).toMatchObject(failure('dsh-learn/invalid-input'))
+      expect(text(result)).toContain(
+        JSON.stringify({
+          issues: [
+            { path: 'request.answers.0.outcome', reason: 'unknown-value', limit: null },
+            { path: 'request.answers.0.*', reason: 'unknown-value', limit: null },
+            { path: 'request.doubtfulPremiseIds.0', reason: 'format', limit: null },
+            { path: 'request.interpretations.0.interpretation', reason: 'required', limit: null },
+          ],
+        }),
+      )
+      expect(text(result)).not.toContain(privateText)
+      expect(text(result)).not.toContain('privateKey')
+    },
+    [caller],
+    { learnerWrite: save },
+  )
+  expect(save).not.toHaveBeenCalled()
+})
+
 // Failure changes the fact issue allowlist: indexed paths survive the native error frame.
 test('reports closed facts paths without dispatching a malformed mixed request', async () => {
   const caller = agent('linked')

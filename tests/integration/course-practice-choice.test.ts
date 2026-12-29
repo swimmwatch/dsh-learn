@@ -14,6 +14,7 @@ const signal = new AbortController().signal
 const read = { view: 'practice' } as const
 const enabled = { kind: 'practice', choice: 'enabled' } as const
 const unreadable = { code: 'dsh-learn/content-unavailable' }
+type Ports = Parameters<typeof bindCourseToolOperations>[0]
 
 /**
  * Hold only acknowledged data and let each test replace the affected repository or event boundary.
@@ -61,13 +62,17 @@ function profileTools(practice: ReturnType<typeof createPracticeChoice>, lifetim
   const primary = caller('synthetic-primary')
   const other = caller('synthetic-other')
   const isLive = vi.fn<(agent: Agent) => boolean>().mockReturnValue(true)
-  const readConversations = vi.fn<
-    Parameters<typeof bindCourseToolOperations>[0]['readConversations']
-  >((ids) => Promise.resolve(new Map(ids.map((id) => [id, { available: true, title: null }]))))
+  const readConversations = vi.fn<Ports['readConversations']>((ids) =>
+    Promise.resolve(new Map(ids.map((id) => [id, { available: true, title: null }]))),
+  )
   const unused = () => {
-    throw new Error('Practice must not access the course workflow')
+    throw new Error('Unexpected course workflow call')
   }
+  const startDiagnostic = vi.fn<Ports['startDiagnostic']>(unused)
+  const updateDiagnostic = vi.fn<Ports['updateDiagnostic']>(unused)
   const tools = bindCourseToolOperations({
+    startDiagnostic,
+    updateDiagnostic,
     list: unused,
     detail: unused,
     diagnostic: unused,
@@ -83,8 +88,56 @@ function profileTools(practice: ReturnType<typeof createPracticeChoice>, lifetim
     readConversations,
     lifetime,
   })
-  return { tools, primary, other, isLive, readConversations }
+  return { tools, primary, other, isLive, readConversations, startDiagnostic, updateDiagnostic }
 }
+
+// Failure changes course-tool-operations.ts: the diagnostic write must use live profile admission.
+test('admits no diagnostic write from a withdrawn Agent or unknown profile conversation', async () => {
+  const { practice } = fixture()
+  const { tools, primary, isLive, readConversations, startDiagnostic, updateDiagnostic } =
+    profileTools(practice)
+  const courseId = '93e371c6-5518-4d58-bf62-3b3667e2a41f'
+  const diagnosticId = '51673b19-052a-4b6a-9c25-000000000001'
+  isLive.mockReturnValueOnce(false)
+  await expect(
+    tools.learnerWrite({ kind: 'diagnostic-update', courseId, diagnosticId }, primary),
+  ).rejects.toMatchObject({
+    code: 'dsh-learn/confirmation-unavailable',
+    details: { reason: 'no-live-agent' },
+  })
+  readConversations.mockResolvedValueOnce(new Map())
+  const request = {
+    kind: 'diagnostic-start',
+    courseId,
+    diagnosticKind: 'required',
+    premises: [{ premiseId: 'p', statement: 'Angles' }],
+    questions: [{ premiseId: 'p', questionId: 'q', text: 'Is 30° acute?' }],
+    usedObservations: [],
+  } satisfies Parameters<typeof tools.learnerWrite>[0]
+  await expect(tools.learnerWrite(request, primary)).rejects.toMatchObject({
+    code: 'dsh-learn/entity-not-found',
+    details: { entity: 'conversation', id: '[redacted]' },
+  })
+  expect(startDiagnostic).not.toHaveBeenCalled()
+  expect(updateDiagnostic).not.toHaveBeenCalled()
+})
+
+// Failure changes course-tool-operations.ts: classified refusals are not confirmed DiagnosticViews.
+test('does not present a cancelled or unconfirmed diagnostic write as saved', async () => {
+  const { practice } = fixture()
+  const { tools, primary, updateDiagnostic } = profileTools(practice)
+  const request = {
+    kind: 'diagnostic-update',
+    courseId: '93e371c6-5518-4d58-bf62-3b3667e2a41f',
+    diagnosticId: '51673b19-052a-4b6a-9c25-000000000001',
+    finishOptional: true,
+  } as const
+  for (const kind of ['ABORTED', 'TOOL_OUTCOME_UNKNOWN'] as const) {
+    updateDiagnostic.mockResolvedValueOnce({ kind })
+    await expect(tools.learnerWrite(request, primary)).rejects.toMatchObject({ code: kind })
+  }
+  expect(updateDiagnostic).toHaveBeenCalledTimes(2)
+})
 
 // Failure changes practice-choice.ts: silence and equal choices never rewrite dates or invalidate.
 test('marks a question as asked across chats without erasing a yes or no or changing its date', async () => {

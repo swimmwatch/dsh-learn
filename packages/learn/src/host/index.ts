@@ -5,8 +5,11 @@ import type { PeerScope } from '@deepseek-ai/dsh-typert-protocol'
 
 import {
   type AuthoredCoursePort,
+  bindDiagnosticWrites,
   CourseOperationFailure,
   readPlanVersion,
+  startDiagnostic,
+  updateDiagnostic,
 } from './authoring/index.ts'
 import { createCourseLearnerProfile } from './authoring/service/course-learner-profile.ts'
 import { createCourseDraft } from './authoring/service/create-course-draft.ts'
@@ -445,7 +448,17 @@ function composeCourseAgent(
         report,
         status.readPending,
       )
+      const diagnosticWrites = bindDiagnosticWrites({
+        store,
+        writer,
+        queue,
+        readPending: status.readPending,
+        readMaterials: materialList,
+        report,
+      })
       return bindCourseToolOperations({
+        startDiagnostic: startDiagnostic(diagnosticWrites),
+        updateDiagnostic: updateDiagnostic(diagnosticWrites),
         list,
         detail,
         diagnostic: (courseId) => readDiagnosticHistory(readDiagnosticSnapshot, courseId),

@@ -11,8 +11,10 @@ import * as finishing from '../../packages/learn/src/host/authoring/service/fini
 import type { prepareCourseDeletionQuestion } from '../../packages/learn/src/host/authoring/tools/course-question.ts'
 import { apply } from '../../packages/learn/src/host/index.ts'
 import type { DshLearnService } from '../../packages/learn/src/host/rpc.ts'
+import { nativeDomain } from '../../packages/learn/src/host/storage/native-domain.ts'
 import type { StoreReadiness } from '../../packages/learn/src/host/storage/store-readiness.ts'
 import type { ChangeEvent } from '../../packages/learn/src/host/types.ts'
+import { rereadMaterial, rereadMaterialVersion } from '../fixtures/sample-course/reread-data.ts'
 import { pythonCourses } from '../fixtures/sample-course/sample.ts'
 import {
   courseId,
@@ -419,6 +421,187 @@ async function saveDraftAnswers(ctx: Context, agent: Agent, sibling: Agent) {
   })
 }
 
+type NativeFacility = Parameters<Parameters<typeof withNativeStore>[1]>[0]
+type NativeStore = NonNullable<ReturnType<NativeFacility['get']>>
+
+/**
+ * Seed only material evidence here, avoiding a second material tool scenario.
+ * @param store Ready isolated opening.
+ * @param courseId Draft that owns the read source.
+ */
+async function seedReadMaterial(store: NativeStore, courseId: string) {
+  const row = (data: object) => ({ v: 1, owner: courseId, data })
+  const { materialId } = rereadMaterial
+  const key = `${courseId}/${materialId}`
+  await store
+    .table('materials')
+    .put(key, row({ ...rereadMaterial, courseId, addedBy: 'learner', storedState: 'candidate' }))
+  await store
+    .table('material_versions')
+    .put(`${key}/1`, row({ ...rereadMaterialVersion, courseId }))
+  await store.table('processing_results').put(
+    `${key}/1/1`,
+    row({
+      courseId,
+      materialId,
+      materialVersion: 1,
+      resultNumber: 1,
+      operationId: null,
+      contentFileId: null,
+      text: null,
+      imageFileIds: [],
+      manifest: { processors: [], settings: '', coveredParts: [], transcriptFrom: null },
+      gaps: [],
+      includedPartCount: 1,
+      createdAt: '2026-12-24T09:40:00.000Z',
+    }),
+  )
+}
+
+function diagnosticFailure(
+  result: Awaited<ReturnType<typeof call>>,
+  code: string,
+  details: object,
+) {
+  assert(result.isError)
+  expect(result.error.info?.code).toBe(code)
+  expect(result.error.message).toContain(`Details: ${JSON.stringify(details)}`)
+  return result.error.message
+}
+
+const nonDiagnosticRows = (store: NativeStore) =>
+  Object.keys(nativeDomain.tables)
+    .filter((name) => name !== 'diagnostics')
+    .map((name) => [name, [...store.table(name).entries()]])
+
+function framedAnswer(result: Awaited<ReturnType<typeof call>>, variant: string) {
+  assert(!result.isError)
+  const [block] = result.content
+  assert(block?.type === 'text')
+  const marker = /^Data ([\da-f]{8})\./mu.exec(block.text)?.[1]
+  assert(marker)
+  const [heading, notice, body, end] = block.text.split('\n')
+  assert(body)
+  const answer: unknown = JSON.parse(body)
+  expect(heading).toBe(`${variant} done. Next: nothing is required.`)
+  expect(notice).toBe(`Data ${marker}. ${diagnosticNotice}`)
+  expect(end).toBe(`End of data ${marker}.`)
+  expect(result.value).toEqual({ answer, text: block.text, nextCursor: null })
+  expect(result.content).toEqual([{ type: 'text', text: block.text }])
+  assert(answer !== null && typeof answer === 'object')
+  return answer
+}
+
+/**
+ * Exercise only the native diagnostic write loop; the existing cursor assertions around it
+ * also prove the diagnostic neither changes panel state nor publishes an invalidation.
+ * @param ctx Mounted Learn tools of this opening.
+ * @param agent Live chat writing to the eligible draft.
+ * @param sibling Second admitted chat reading the saved record and readiness.
+ * @param store Fixture store used to provide only an already-read source.
+ */
+async function saveDiagnostic(ctx: Context, agent: Agent, sibling: Agent, store: NativeStore) {
+  const courseId = retainedCourseId
+  const premise = { premiseId: 'angles_1', statement: 'Виды углов' }
+  const question = { questionId: 'angle-1', premiseId: 'angles_1', text: 'Что такое острый угол?' }
+  const text = '  Не знаю.\nЭто мой ответ.  '
+  const start = {
+    kind: 'diagnostic-start',
+    courseId,
+    diagnosticKind: 'required',
+    premises: [premise],
+    questions: [question],
+    usedObservations: [],
+  }
+  const write = (request: object) => call(ctx, agent, 'learn_learner_write', request)
+  diagnosticFailure(await write(start), 'dsh-learn/precondition-failed', {
+    failedChecks: [
+      {
+        code: 'learner-material-missing',
+        detail: 'Read at least part of a learner-provided material.',
+        moduleIds: [],
+        stepIds: [],
+      },
+    ],
+  })
+  await seedReadMaterial(store, courseId)
+  const unchanged = nonDiagnosticRows(store)
+  diagnosticFailure(
+    await write({ ...start, diagnosticKind: 'optional' }),
+    'dsh-learn/invalid-input',
+    {
+      issues: [{ path: 'request.diagnosticKind', reason: 'unknown-value', limit: null }],
+    },
+  )
+  const read = (view: string) => call(ctx, sibling, 'learn_course_read', { view, courseId })
+  const before = framedAnswer(await read('course'), 'learn_course_read:course')
+  expect(before).toMatchObject({
+    changeNumber: 0,
+    missingForPlan: ['explanation-language', 'diagnostic'],
+  })
+  const started = framedAnswer(await write(start), 'learn_learner_write:diagnostic-start')
+  assert('diagnosticId' in started && typeof started.diagnosticId === 'string')
+  const { diagnosticId } = started
+  expect(diagnosticId).toMatch(/^[\da-f-]{36}$/u)
+  const timestamp: unknown = expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/u)
+  const expectedStart = {
+    diagnosticId,
+    kind: 'required',
+    state: 'in-progress',
+    startedAt: timestamp,
+    finishedAt: null,
+    usedObservations: [],
+    premises: [{ ...premise, outcome: null, doubtful: false, interpretation: null }],
+    questions: [{ ...question, answer: null, clarifications: [] }],
+    unansweredQuestionIds: ['angle-1'],
+    blocksPlan: true,
+  }
+  expect(started).toEqual(expectedStart)
+  const update = { kind: 'diagnostic-update', courseId, diagnosticId }
+  const outcome = 'do-not-know'
+  const missing = await write({
+    ...update,
+    answers: [{ questionId: 'private-local-name', text, outcome }],
+  })
+  const error = diagnosticFailure(missing, 'dsh-learn/entity-not-found', {
+    entity: 'question',
+    id: '[redacted]',
+  })
+  expect(error).toContain('Next: read learn_course_read:diagnostic.')
+  expect(error).not.toContain('private-local-name')
+  expect(error).not.toContain('Не знаю')
+  const finished = framedAnswer(
+    await write({ ...update, answers: [{ questionId: 'angle-1', text, outcome }] }),
+    'learn_learner_write:diagnostic-update',
+  )
+  expect(finished).toEqual({
+    ...expectedStart,
+    state: 'finished',
+    finishedAt: timestamp,
+    premises: [{ ...premise, outcome: 'unverified', doubtful: false, interpretation: null }],
+    questions: [
+      {
+        ...question,
+        answer: { text, outcome: 'do-not-know', answeredAt: timestamp },
+        clarifications: [],
+      },
+    ],
+    unansweredQuestionIds: [],
+    blocksPlan: false,
+  })
+  expect(framedAnswer(await read('diagnostic'), 'learn_course_read:diagnostic')).toEqual({
+    diagnostics: [finished],
+    pastObservations: [],
+    totalPastObservations: 0,
+  })
+  expect(framedAnswer(await read('course'), 'learn_course_read:course')).toEqual({
+    ...before,
+    missingForPlan: ['explanation-language'],
+  })
+  expect(nonDiagnosticRows(store)).toEqual(unchanged)
+  expect([...store.table('diagnostics').keys()]).toEqual([diagnosticId])
+}
+
 test('the mounted tools publish one decision, archive only the chosen chat, and preserve other data on withdrawal', async () => {
   const home = await realpath(await mkdtemp(join(tmpdir(), 'Learn agent Host ')))
   const dir = join(home, 'profiles', 'test-profile')
@@ -572,6 +755,9 @@ test('the mounted tools publish one decision, archive only the chosen chat, and 
           })
           // One native mixed save/readback proves both ports are wired to the same opening.
           await saveDraftAnswers(ctx, agent, sibling)
+          const readyStore = facility.get('dsh_learn')
+          assert(readyStore)
+          await saveDiagnostic(ctx, agent, sibling, readyStore)
           const answer = {
             context: [{ key: 'interests', text: 'Synthetic geometry' }],
             profile: null,

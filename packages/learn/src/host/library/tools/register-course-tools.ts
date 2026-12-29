@@ -69,7 +69,10 @@ export interface CourseOperations {
   >
   discard: Operation<CourseRequest<'discard'>, CourseDiscardAnswer>
   profileRead: Operation<CourseRequest<'profileRead'>, ProfileView>
-  learnerWrite: Operation<CourseRequest<'learnerWrite'>, ProfileView>
+  learnerWrite: Operation<
+    CourseRequest<'learnerWrite'>,
+    ProfileView | History['diagnostics'][number]
+  >
   hasCourseLink: (id: Agent['session']['id'], signal: AbortSignal) => boolean | Promise<boolean>
   readSidebarAvailability?: () => Promise<SidebarAvailability>
   onStoreReady?: (restore: () => void) => () => void
@@ -406,14 +409,18 @@ export async function registerCourseTools(
     tool(
       logger,
       LEARNER_WRITE,
-      'Save facts the learner stated for the profile or for a named course. Erase a shared fact only on a direct request. For executable practice, save the explicit choice or unanswered only if asked. Installs nothing.',
+      'Save facts the learner stated for the profile or for a named course. Erase a shared fact only on a direct request. For executable practice, save the explicit choice or unanswered only if asked. Start a diagnostic with the first question or save the learner’s exact reply. Installs nothing.',
       courseRequests.learnerWrite,
       signal,
       async (request, caller) => {
-        const profile = await operations.learnerWrite(request, caller)
+        const answer = await operations.learnerWrite(request, caller)
         // A late native acknowledgement survives, but a withdrawn mount owns no frames or cursors.
-        if (request.kind === 'facts') signal.throwIfAborted()
-        return answers.profile(caller.agent.session.id, `${LEARNER_WRITE}:${request.kind}`, profile)
+        if (request.kind !== 'practice') signal.throwIfAborted()
+        const id = caller.agent.session.id
+        const variant = `${LEARNER_WRITE}:${request.kind}`
+        return 'diagnosticId' in answer
+          ? answers.diagnostic(id, variant, answer)
+          : answers.profile(id, variant, answer)
       },
     ),
   )
