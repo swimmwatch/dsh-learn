@@ -33,6 +33,8 @@ Task 93 is the last milestone gate. Claim it alone after Task 92 is resolved; 92
 
 The owner follows the installation and first-course instructions against the final product, checks the user and developer navigation, links and search, narrow and wide layouts, both themes and the supported locales. Record remarks as usual; make no changes while the owner is trying the site. Once the owner confirms the documentation corrections, return the card to `В работе` and handle them as scoped tickets of Task 93 with normal review and checks. Any correction PR says `Refs #166`, not `Closes`; keep the Task branch, rebuild and verify the site, then return to `Приёмка` and show the corrected pages. Only the PR recording explicit «принято» or equivalent for the reviewed site revision, with the owner's words and time, says `Closes #166`. This does not release the product or authorize publication; public hosting and publication need a separate decision after acceptance.
 
+After the closing merge is verified, use [final cleanup and receipt](task-runs.md#final-cleanup-and-receipt) for the private preview and its temporary access. A correction merge is not a closing merge and does not trigger this cleanup.
+
 ## Acceptance stand
 
 Its own worktree and port 43183, so that no Task run and no lasting stand touches it. The model answers through the key that `--with-model` copies; the sample course is there as the [README](../../README.md#test-stand) describes.
