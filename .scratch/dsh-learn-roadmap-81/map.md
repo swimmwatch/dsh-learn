@@ -145,6 +145,76 @@ An unset override keeps 43182; explicit values other than `43180` are refused in
 - **Evidence and cleanup:** the same reviewer independently checked the exact targets, measured stages, threshold, and verified all four receipt digests. Separate command/output/exit receipts, run identity, archive digest, local patch and hashed JSONs are in `.local/task-runs/dsh-learn-roadmap-81/about-paint-recheck/`. One native guarded stop exited 1 **after** the original launcher and child went away; status did not verify home cleanup and there was no listener on 43180. Preserved the fifth fresh home as well as the four prior homes, archived slot and all evidence. No reset, forced stop or retry.
 - **Still open:** Claude Style Light/Dark was not run. The fresh isolated no-model `web` profile had no installed manifest. The documented test stand provisions only Better Sidebar, Learn and the sample here; the existing theme check requires a preinstalled package. No available approved pinned artifact could be verified against DSH `0.3.0-rc.4` and that exact profile. The historical laptop `0.19.9` note is not proof of available compatible bytes. No install or external download, alternate harness, or owner profile use. Dot coordinates a provisioned, verified native profile and both fresh exact Program error originals (640 and 1440); no auth retry, PR, lasting change, or merge.
 
+## Claude Style 0.24.0 ready check
+
+- 2026-12-29 UTC, published candidate `6edc4d3e1fcc0eae0a47286987b9649388781546`, official `main` `42d3c50653cdda8dabb4706650019987d09f81bd`. The authoritative [npm version record](https://registry.npmjs.org/dsh-claude-style/0.24.0) names `dsh-claude-style@0.24.0`, author Nwflower and a GitHub OIDC trusted publisher. The [npm provenance record](https://registry.npmjs.org/-/npm/v1/attestations/dsh-claude-style@0.24.0) binds this artifact digest to source `c904b4bd5053e1f748b4a2df04bb91fc95cedbf2`, independently corroborated by the author's [original release workflow](https://github.com/Nwflower/dsh-claude-style/actions/runs/51961609204). We verified the public registry archive bytes against the SHA-512 pin and checked the attestation contents, not its signature chain independently. The [current Git tag](https://api.github.com/repos/Nwflower/dsh-claude-style/git/ref/tags/v0.24.0) points elsewhere; no Git-tag install or fallback was used.
+- **Install and activation.** The packed manifest declares a web bundle and DSH `>=0.2.2-rc.3`; installed app-boot `0.3.0-rc.4` accepted the manifest without exemption, and the declared DSH range also includes that runtime. In the exact fresh disposable `web` profile the four peers resolved to primitives `0.3.0-rc.4`, Schemastery `3.20.1`, React and React DOM `19.3.1`, all within their declared bounds. Native `dsh plugin --profile web add --ignore-scripts` from the exact stand environment/workspace installed the pinned local npm archive once (**exit 0**), before any launch or key file. Verified all 130 packed files byte-for-byte, the selected native bundle, and manifest SHA-256 `93656707cf69b03de1a1444839a09f74d84dc21055c36a29ed1b7ac06d1f5b24` after the ordinary no-model start (**exit 0**, HTTP 401 and verified child on reserved 43180). Learn stayed on byte-identical `dsh-learn-9ff8a1b3a933.tgz`. No owner profile, version exemption, alternate harness, install script or lasting change.
+- **Scoped browser result: exit 0** (1 phase passed, 4 skipped). The existing guarded Playwright route measured only native ready About and Program at 1440 px in Claude Style Light and Dark. The four receipts show the effective skin marker and actual scheme (Light body background/foreground `255,255,255` / `22,22,22`; Dark `25,25,25` / `253,253,253`) and link to that verified manifest. All four strict axe results have no violations or undecided checks; no page/console errors. The wide About selected label and underline, actual rail title and Back, and Program text and keyboard focus cleared their numerical thresholds. Focus rings were visible in both schemes on the addressed Back and lesson controls; Enter on the wide About Back in Dark returned focus to the actual course opener. Native Program had 18 lesson rows. No Base replay, extra aggregate, other widths, board pairs or missing error states. The first executor's shell backend failed before any browser execution or output; there was only one actual Playwright invocation.
+
+| Claude scheme | About label/underline | About title | About Back | Program metrics | Lesson number | Program focus |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Light | 5.82:1 | 16.02:1 | 4.74:1 | 4.74:1 | 8.43:1 | 6.69:1 |
+| Dark | 5.75:1 | 13.35:1 | 6.84:1 | 6.84:1 | 10.78:1 | 10.63:1 |
+
+- **Evidence and cleanup.** The same reviewer independently checked the four scoped receipts, roles and actual paint, and verified the Dark keyboard return. This does not claim a separate About outline contrast ratio, keyboard return in Light or a Claude pointer-state matrix. Exact package/provenance and file checks, native install/start/stop receipts, unmerged E2E-only diff `aea725a50de870f07adcd2a840b2426d6b18d5c2`, browser outputs, and hashed actual JSONs: `.local/task-runs/dsh-learn-roadmap-81/claude-style-check/`. The one guarded stop exited 1 **after** both owned processes disappeared; no listener remained on 43180, and the unverified home and all prior homes, archived slot and evidence were preserved. No retry, reset or direct signal. No PR or merge: Dot still needs both exact current Program load-error originals at 640 and 1440 px and the comparisons; the laptop is offline, so no Penpot edit, auth retry or export was attempted.
+
+### Proven native Claude provisioning recipe for DSL-82 only
+
+This provisions the theme, not DSL-82 product evidence or authorization to reuse any DSL-81 stand. In the separately approved, clean DSL-82 candidate worktree, reverify the fresh canonical `.local/stand` is absent, its **own** reserved port is free, the running Harness is `0.3.0-rc.4`, and the URL and pin below still describe the approved artifact. Use only its own stand layout and the native package-manager environment, not the current user's global Plugin Manager or `~/.dsh`. Fetch the [exact npm tarball](https://registry.npmjs.org/dsh-claude-style/-/dsh-claude-style-0.24.0.tgz) to a private artifact directory and set `DSL82_CLAUDE_TGZ` to its canonical absolute path. Set `DSL82_WORKTREE` to the canonical approved worktree and `DSL82_PORT` to the port already recorded by Dot for that run.
+
+```bash
+set -euo pipefail
+umask 077
+export PATH=/home/harness/.local/bin:/opt/dsh-worker/current/app/node_modules/.bin:$PATH
+export DSL82_CLAUDE_TGZ
+test "$(pwd -P)" = "${DSL82_WORKTREE:?approved canonical DSL-82 worktree}"
+test -z "$(git status --porcelain)"
+port=${DSL82_PORT:?recorded DSL-82 reservation}
+[[ "$port" =~ ^[0-9]{1,5}$ ]]
+listener=$(ss -H -ltn "sport = :$port")
+test -z "$listener"
+test ! -L .local && test ! -e .local/stand && test ! -L .local/stand
+node --input-type=module - <<'JS'
+import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { constants, copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { assertIsolated, standEnv, standLayout } from './scripts/stand/layout.ts'
+
+const layout = standLayout(resolve('.local/stand'))
+const env = standEnv(layout, process.env)
+const home = homedir()
+const forbidden = [join(home, '.dsh'), process.env.DSH_HOME, join(home, '.local/share/dsh-learn-preview')]
+assertIsolated(layout, env, forbidden.filter(Boolean).map((path) => resolve(path)))
+const source = process.env.DSL82_CLAUDE_TGZ
+const sha = (path) => createHash('sha512').update(readFileSync(path)).digest('hex')
+const pin = '6bbf81451e43145f03193a7e4150311f9919b644beefeb0061fdfed7b22f2d0565e2982f74d2fdee9d02faeaee7d8541b1bee8b60581d6399368785b96bf8d20'
+if (!source || realpathSync(source) !== source || !lstatSync(source).isFile() || sha(source) !== pin)
+  throw new Error('Unverified Claude Style tarball')
+mkdirSync(join(layout.root, '..'), { recursive: true, mode: 0o700 })
+mkdirSync(layout.root, { mode: 0o700 })
+for (const path of Object.values(layout)) mkdirSync(path, { recursive: true, mode: 0o700 })
+if (Object.values(layout).some((path) => realpathSync(path) !== path) ||
+    lstatSync(layout.root).uid !== process.getuid() || (lstatSync(layout.root).mode & 0o077) !== 0)
+  throw new Error('Stand is not private and canonical')
+env.TMPDIR = join(layout.osHome, 'tmp')
+mkdirSync(env.TMPDIR, { mode: 0o700 })
+const archive = join(layout.packages, 'dsh-claude-style-0.24.0.tgz')
+copyFileSync(source, archive, constants.COPYFILE_EXCL)
+if (sha(archive) !== pin || existsSync(join(layout.home, '.credentials.yaml')))
+  throw new Error('Wrong archive or a non-fresh home')
+const result = spawnSync('dsh', ['plugin', '--profile', 'web', 'add', '--ignore-scripts',
+  '--registry=https://registry.npmjs.org', archive], { cwd: layout.workspace, env, stdio: 'inherit' })
+if (result.error) throw result.error
+if (existsSync(join(layout.home, '.credentials.yaml')) || existsSync(join(layout.run, 'state.json')))
+  throw new Error('Unexpected credentials or launch state after package-only install')
+process.exitCode = result.status ?? 1
+JS
+```
+
+Require exit 0. Verify the pinned manifest/version and unmodified package files under that exact home and the native selected `web` bundle. Recheck the port, then run ordinary `pnpm run stand start --port "$DSL82_PORT" --with-sample-course=russian-reading` on the intended DSL-82 source (no `--with-model`). After start, confirm the verified process, archive and skin marker in DSL-82's **own** existing scoped Playwright route, and record its actual themes and results. Finish with its one native guarded `pnpm run stand stop`: on refusal preserve the private home and evidence, and do not reset or bypass the guard. Do not copy the installed profile, state, keys or links from DSL-81.
+
 ## Verification and handoff
 
 - Use only the tickets' owned mounted cases and the existing scoped browser route; do not extend the fixture, read-fault control, shared frame or layout source. 01 owns About content/actions evidence, 02 owns Program rows and local retry evidence, 03 owns shared-edge and return/resize evidence for the two changed views. Reuse an existing named witness where it proves a preserved rule. Each implementer records the rule-to-test link, exact command/results and calls `ticket-self-check`; this plan runs no product tests.
