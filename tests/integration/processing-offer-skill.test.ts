@@ -1,8 +1,17 @@
 import { expect, test } from 'vitest'
 
+import { courseOnboarding } from '../../packages/learn/src/host/authoring/agent/course-onboarding.ts'
 import { processingOfferInstructions } from '../../packages/learn/src/host/authoring/agent/processing-offer.ts'
 
-// Test the authored step, not a simulator of the dialogue. Ticket 15 joins the shipped skill.
+// Test the authored step, not a simulator of the dialogue.
+test('joins the guarded offer before materials without making it part of first use', () => {
+  const content = courseOnboarding.content.replaceAll(/\s+/gu, ' ')
+  const firstUse = content.split('## Manage, resume, or start')[0]
+  expect(firstUse).not.toContain('learn_profile_read:processors')
+  expect(content).toMatch(
+    /## Read and save one block at a time .*## Material processing before adding materials .*Skip this step unless the current chat offers the `processors` view and `install-processing` change\. .*learn_profile_read:processors .*## Materials in the same draft/u,
+  )
+})
 const instructions = processingOfferInstructions.replaceAll(/\s+/gu, ' ')
 
 test.each([

@@ -1,5 +1,8 @@
 export const processingOfferInstructions = `## Material processing before adding materials
 
+Skip this step unless the current chat offers the \`processors\` view and \`install-processing\` change.
+If either is not advertised, continue to materials without calling it or asking about installation.
+
 For a new course that needs materials, in the current chat, after clarifying the goal and scope
 and before learn_material_write:add, read learn_profile_read:processors with only
 { view: 'processors' }. Do not do this during first-use setup, executable practice, or ordinary
