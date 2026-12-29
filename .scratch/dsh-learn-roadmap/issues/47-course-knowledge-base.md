@@ -375,3 +375,10 @@ Plugin installation and lifecycle management for material tools are out of scope
   the server. Running Task [15](15-start-diagnostic.md#scope) is a related consumer for Dot to
   notify at its own boundary; its description and branch are unchanged. Later milestones wait
   for acceptance reconciliation.
+- 2026-12-29 — [G5 confirmed](../../dsh-learn-roadmap-47/map.md#group-5-check-receipts), 6/14.
+  The native local-build start admits one acknowledged operation, preserves confirmed work and
+  replays durable history. Both reviewers closed their findings and the corrected locked check
+  passed at `7380fdaf`. Generation 11 is provisional against published generation 10; the eventual
+  serialized merge must preserve the cumulative history with DSL-11. No-model activation passed;
+  cleanup remains unverified with 43184 free and all disposable states preserved. No G6, product
+  check or Astra review was started.

@@ -264,3 +264,42 @@ Node 24.22.3, pnpm 11.9.0, base `50196545de7e403dd5360505c9137aab79cf42d7`.
 
 No floor or timeout changed. The closing commit changes documentation only; checked behavior and
 test inputs are unchanged. Keep owned worktrees and evidence for the active unmerged Task.
+
+### Group 5 check receipts
+
+- 2026-12-29 — G5 resolved, **6/14**. [Ticket 06](issues/06-admit-a-durable-local-build.md#comments)
+  validates the scoped preview and current readiness, admits one build through the existing course
+  queue, and records the confirmed operation last. Replays use that history. A stopped attempt
+  needs a fresh preview to resume; confirmed parts are retained. The plugin does not run local
+  tools, install anything, or ask for another consent. The real producer stays in 09, T4 and the
+  Astra review remain unchanged, and G6 was not started.
+- **Parallel inventory:** published main `50196545de7e403dd5360505c9137aab79cf42d7` has generation
+  10. Generation 11 is provisional on this Task branch for `operations`, `processing_parts` and
+  `knowledge_bases`. The owner reported DSL-11's separate, unmerged local generation 11 for
+  `studied_marks` at `576ac03f`; that branch was not fetched, read or changed. Before eventual main
+  merges, re-fetch and serialize them. The second Task must preserve the first published generation
+  and history digest, then append its own records cumulatively under the next generation (12 if main
+  is otherwise unchanged), in a non-rewriting merge. This remains a main-merge preflight, not a G5
+  runtime dependency or a request to stop DSL-11.
+- Standards and Spec reviewed `8d838f34..85440e38`; the original reviewers closed corrections on
+  `a7aade14` and the error-projection follow-up on `7380fdaf`. Two implementer launches and one
+  activation operator requested `openai-codex/gpt-6.2-sol` / `high`. Two reviewers requested that
+  model / `xhigh`, reused for targeted rechecks; the correction implementer was reused for the
+  aggregate repair. No provider switch, product/benchmark call or PR.
+- One fresh no-model activation at exact `85440e38` used `pnpm run stand start --port 43184`: exit 0,
+  HTTP 401, installed archive bytes and entries verified. The official `stop` stopped the launcher
+  but returned 1 because home ownership could not be verified. Postflight found no listener on
+  43184; G3, G4 and G5 stand state remains intact. No reset or manual cleanup. Later corrections did
+  not change Host entry, patch or dependencies.
+
+Private receipts are under `.local/task-runs/dsh-learn-roadmap-47/group-5/`; each aggregate stem has
+separate `.meta`, `.stdout`, `.stderr`, `.exit`. The same command ran under Node 24.22.3 and pnpm 11.9.0:
+`VITEST_MAX_WORKERS=2 flock --exclusive --close "$HOME/.local/state/dsh-learn/check.lock" pnpm run check`.
+
+| Head / receipt | Observed result |
+| --- | --- |
+| `a536a4a92c2c233dbb5c10c7f6f6b5bd0c95a782`, `aggregate` | Exit 1: types, lint, formatting and build passed; 3,187 passed, one existing shared tool-error test failed, 3 skipped. No coverage report. |
+| `7380fdaf82ac1cfe7382f6c289f9508f52b190a1`, `aggregate-rerun` | Exit 0: types, lint, formatting, build, 3,189 passed, 3 skipped, branches 10,426/10,426, and 147 offline stand tests passed. |
+
+No floor or timeout changed. The closing commit changes only status and receipts, with the checked
+behavior and test inputs unchanged. Owned worktrees and evidence remain for the active unmerged Task.

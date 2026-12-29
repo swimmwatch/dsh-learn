@@ -4,7 +4,7 @@
 
 **Blocked by:** 05.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Scope:** D4–D6, US-01/05/06/21, T2; `learn_work_start:knowledge-base`. The accepted start binds actual eligible fragments and records; no worker executes them in this ticket. 14 consumes the same admission for the initial draft flow without a second learner request.
 
@@ -146,3 +146,8 @@ changing thresholds or configuration. The coordinator owns the next locked aggre
 | `pnpm exec vitest run --project node tests/host/library/course-tool-answer.test.ts tests/integration/knowledge-base-start.test.ts tests/integration/knowledge-base-preview.test.ts -t 'gives task-specific next steps with only allowlisted details\|maps knowledge-base prerequisite failures\|refuses a preview with unmet local conditions\|keeps failed checks independent'` | `g5-error-green`, 4 passed, 36 out of scope, exit 0. |
 | `pnpm exec vitest run --project node --coverage --coverage.include 'packages/learn/src/{shared/knowledge-base-checks,host/library/tools/course-tool-error,host/materials/service/preview-knowledge-base}.ts' --coverage.reportsDirectory .local/task-runs/dsh-learn-roadmap-47/g5-error-coverage-report tests/host/library/course-tool-answer.test.ts tests/integration/knowledge-base-{start,preview}.test.ts` | `g5-error-coverage`: all 40 tests passed; the broader shared file failed the unchanged branch floor (125/139, exit 1). LCOV hits all eight branches of `unmetPrecondition`; misses are in unchanged error variants. The same command without `host/library/tools/course-tool-error` in the include glob writes `g5-error-projection-coverage-report`: `g5-error-projection-coverage`, 40 passed, 60/60 branches and 65/65 lines, exit 0. |
 | `pnpm exec tsc -p tsconfig.json`; `pnpm exec eslint --max-warnings 0 paths`; `pnpm exec prettier --check paths`, with the four changed TS files; worktree and staged `git diff --check` | `g5-error-types`, `g5-error-lint`, `g5-error-format`, `g5-error-source-diff`, `g5-error-staged`: exit 0. No new aggregate, stand, vendor check or storage changes in this repair. |
+
+- 2026-12-29 — Resolved with G5. Both original reviewers closed the error-projection repair on
+  `7380fdaf`. The [corrected locked check](../map.md#group-5-check-receipts) passed, including full
+  branch coverage and offline stand tests. Generation 11 is provisional against published 10;
+  neither DSL-11 history nor the 07–09 deferred behavior was introduced here.
