@@ -44,6 +44,12 @@ export interface GetStepRequest {
   presentationRevision?: number
 }
 
+export interface MarkStudiedRequest {
+  courseId: CourseId
+  stepId: string
+  stepVersion: number
+}
+
 export interface GetSourceRequest {
   courseId: CourseId
   stepId: string
@@ -102,6 +108,11 @@ interface ImageBlockView {
 
 export type ContentBlock = TextBlockView | ImageBlockView
 
+export interface StudiedView {
+  stepVersion: number
+  studiedAt: string
+}
+
 export interface StepView {
   courseId: CourseId
   courseTitle: string
@@ -115,7 +126,7 @@ export interface StepView {
   blocks: ContentBlock[]
   completed: boolean
   video: null
-  studied: null
+  studied: StudiedView | null
   exercise: null
   next: NextTarget
 }
@@ -166,6 +177,12 @@ interface LessonView {
   maxPoints: number
   completed: boolean
   steps: StepMarker[]
+}
+
+export interface StudiedResult {
+  studied: StudiedView
+  lesson: LessonView
+  metrics: CourseMetrics
 }
 
 export interface ModuleView {

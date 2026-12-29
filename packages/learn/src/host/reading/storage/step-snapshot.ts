@@ -24,6 +24,7 @@ import {
 } from './course-read-facts.ts'
 import { stepContentKey } from './step-content-record.ts'
 import type { createStoredText } from './stored-text.ts'
+import { readStudiedMark } from './studied-mark-record.ts'
 
 const contents = courseContract('step_contents')
 type Store = Parameters<typeof readPublishedChanges>[0]
@@ -47,6 +48,22 @@ function unavailable(entity: 'course' | 'step-version', id: string, reason: Reco
 
 const stepMissing = (id: string) => ({ kind: 'entity-not-found', entity: 'step', id }) as const
 const revisionId = (stepId: string, version: number) => `${stepId}/${String(version)}`
+
+function readStepMark(store: Store, courseId: string, pair: Pair, report: RecordDiagnosticSink) {
+  const { stepId, stepVersion } = pair
+  const mark = readStudiedMark(store, courseId, stepId)
+  if (mark.kind === 'missing') return null
+  if (mark.kind === 'readable') {
+    const { stepVersion, studiedAt } = mark.data
+    return { stepVersion, studiedAt }
+  }
+  const { problem } = mark
+  report({ table: 'studied_marks', key: `${courseId}/${stepId}`, problem })
+  // Damage can be repaired by an explicit new mark; a newer record cannot be interpreted here.
+  if (problem === 'newer-version')
+    throw unavailable('step-version', revisionId(stepId, stepVersion), recordReadReason(problem))
+  return null
+}
 
 function courseGate(
   opening: PublishedCourseStore,
@@ -400,6 +417,8 @@ export function bindStepSnapshot(
         }
         const content = snapshot.content(courseId, pair)
         if (content instanceof StepUnavailable) return content.outcome
+        // Only the exact effective presentation shows a mark; history does not depend on its slot.
+        const studied = pair === current?.step ? readStepMark(store, courseId, pair, report) : null
         const blocks = await readBlocks(content, text, signal)
         return {
           kind: 'snapshot',
@@ -409,6 +428,7 @@ export function bindStepSnapshot(
           stepVersion: pair.stepVersion,
           presentationRevision: pair.presentationRevision,
           blocks,
+          studied,
         } as const
       })
     },

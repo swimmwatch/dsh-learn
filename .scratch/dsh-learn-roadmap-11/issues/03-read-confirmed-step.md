@@ -48,3 +48,43 @@ stream. The mounted/transport write path is not a prerequisite for observing sto
 | Rule / owner if it fails | Smallest evidence |
 | --- | --- |
 | STUDY-04/10/12/13; COURSE-28/31/79; STEP-31: step-snapshot, public types and step projection | [Snapshot seam](../../../tests/host/reading/step-snapshot.test.ts) tests classification of an existing stored mark; [service seam](../../../tests/host/reading/step.test.ts#L172-L221) asserts literal version, time and flags plus history/refusal, without another store, viewer or duplicate writer test. The generated Client path is checked once in 05. |
+
+## Comments
+
+- 2026-12-29 UTC — Implementer self-check. Tested code tree
+  `bd9b8f6bc48379ca0a2e5afe9628059fc33adae8`, on Task base and current integration tip
+  `576ac03f6a1b637b6e1da0d2e833004d747408f2`. Status left ready for coordinator review.
+
+| Rule | Owner if it fails | Smallest observable evidence |
+| --- | --- | --- |
+| D1/D3, STUDY-04/10/12/13, COURSE-28/79, STEP-31: ordinary recheck takes course/step only, reads the effective presentation, and shows the original version/time after a move, new meaning or formatting edit; a confirmed absence does not complete the step. | [Snapshot capture](../../../packages/learn/src/host/reading/storage/step-snapshot.ts#L417-L432), [step projection](../../../packages/learn/src/host/reading/service/step.ts#L145-L170). | [Acting and committed revisions](../../../tests/host/reading/step-snapshot.test.ts#L313) observes unmarked then marked on the same address, checks the literal saved version/time and current lesson and confirms the formatting-only case separately. |
+| D3, getStep selection and COURSE-31: only published editions; old content and older formatting have no current mark or continuation; a removed step without a version is not found, and only its published history has a body, with no placement or current navigation. | [Step snapshot](../../../packages/learn/src/host/reading/storage/step-snapshot.ts#L401-L432), [step projection](../../../packages/learn/src/host/reading/service/step.ts#L145-L170). | [Acting and committed revisions](../../../tests/host/reading/step-snapshot.test.ts#L313) includes staged and foreign versions, historical formatting, removed history and unchanged mark rows. [Older formatting](../../../tests/host/reading/step.test.ts#L174) retains the existing meaning of `isCurrentVersion`. |
+| G1, persistence, STUDY-04: damaged data is noncounting with native metadata-only diagnostics; a newer needed row is `content-unavailable` / `record-newer`; neither changes storage, and history does not depend on the current mark. | [Classified mark read](../../../packages/learn/src/host/reading/storage/step-snapshot.ts#L52-L67). | [Damaged and newer rows](../../../tests/host/reading/step-snapshot.test.ts#L443) checks a wrong-step payload, exact diagnostics and refusal, unchanged raw values and successful historical reading with a newer mark present. |
+| G1 and read refusals: pending or unknown acknowledgement is not evidence of either success or absence. Preserve validation, diagnostic-before-step, scope/version, preparation, body/source refusals and cancellation. | [Snapshot admission](../../../packages/learn/src/host/reading/storage/step-snapshot.ts#L401-L432), [step service admission](../../../packages/learn/src/host/reading/service/step.ts#L173-L193). | [Unsettled recheck](../../../tests/host/reading/step-snapshot.test.ts#L487) uses the same native opening as the writer and checks the typed refusal while pending and after unknown acknowledgement. Existing [course admission](../../../tests/host/reading/step-snapshot.test.ts#L527), [preparation](../../../tests/host/reading/step-snapshot.test.ts#L595), [body refusals](../../../tests/host/reading/step-snapshot.test.ts#L658), [source proof](../../../tests/host/reading/step-snapshot.test.ts#L756) and [abort](../../../tests/host/reading/step.test.ts#L220) cases retain separate coverage. |
+| D1 and Step/Studied views: one browser-safe declaration for required course/step/displayed content version and the mark, lesson and metrics result. Do not widen native non-text content or introduce a write RPC. | [Public types](../../../packages/learn/src/host/types.ts#L47-L51), [step and mark](../../../packages/learn/src/host/types.ts#L111-L138), [studied result](../../../packages/learn/src/host/types.ts#L182-L186). | Host and Client TypeScript checks plus declaration/diff inspection; the existing body test preserves the unsupported non-text read path. Generated Client and native write route belong to 05. |
+| Read side effects and scope: no writes, course number or last-place changes, events, or new screen. Do not alter source selection. | [Snapshot and source binder](../../../packages/learn/src/host/reading/storage/step-snapshot.ts#L400-L447), [unchanged RPC](../../../packages/learn/src/host/rpc.ts#L212-L218). | [Acting and committed revisions](../../../tests/host/reading/step-snapshot.test.ts#L313) checks unchanged mark/course/last-place data and distinct historical source versions. Diff readback confirms a read-only binder and no event or UI changes. |
+
+Commands use `PATH=$HOME/.local/bin:/opt/dsh-worker/current/app/node_modules/.bin:$PATH`.
+Separate stdout, stderr and exit receipts use prefix `03-` under the ticket checkout's ignored
+`.local/task-runs/dsh-learn-roadmap-11/`.
+
+- `pnpm install --frozen-lockfile` — exit 0 (`install`). `codegraph init . </dev/null` — exit 0,
+  743 files; only an unrelated archived invalid-Python fixture warning.
+- On the Task base with the respective test-first slice, ran
+  `pnpm exec vitest run --project node tests/host/reading/step-snapshot.test.ts -t <filter>`.
+  Filter `'reads only acting and committed revisions'`: first attempt `red-current` failed one test
+  (`completed: false`, `studied: null`), exit 1; `green-current` passed one, exit 0.
+  Filter `'reports damaged and newer marks'`: `red-unreadable` failed one test (no diagnostic),
+  exit 1; `green-unreadable` passed one, exit 0. Both filters skipped the unrelated cases.
+- `pnpm exec vitest run --project node tests/host/reading/step-snapshot.test.ts tests/host/reading/step.test.ts tests/host/reading/course-file-http.test.ts`
+  — `handoff-tests`: 3 files, 130 passed (11 + 11 + 108), exit 0, on the checked code tree.
+- `pnpm exec tsc -p tsconfig.json` and `pnpm exec tsc -p tsconfig.client.json` — exit 0 each
+  (`handoff-tsc-host` / `handoff-tsc-client`); no further fixture fallout. Course-file HTTP's
+  sole fixture change is the required `studied: null` on a synthetic step snapshot.
+- `pnpm exec eslint --max-warnings 0` and `pnpm exec prettier --check`, each scoped to the six
+  changed TypeScript files — exit 0 each (`handoff-eslint` / `handoff-prettier`). First lint
+  `first-eslint` failed with four errors (import order, two void generics and an unawaited assertion),
+  exit 1; all fixed before the handoff run.
+- `pnpm run lint:commit` on the complete local commit message and `git diff --cached --check` —
+  exit 0. No independent new RPC witness, aggregate, stand, browser capture or model run: outside
+  this read-only ticket; the coordinator owns the aggregate and 05 owns the native route witness.

@@ -676,6 +676,7 @@ test('preserves readable step material when an image has no verifiable link', as
         stepVersion: 1,
         presentationRevision: 0,
         current: undefined,
+        studied: null,
         blocks: [
           {
             kind: 'text',

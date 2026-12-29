@@ -66,6 +66,7 @@ test('projects full material and keeps a recorded image distinct from an absent 
     stepVersion: 2,
     presentationRevision: 0,
     current: undefined,
+    studied: null,
     blocks: [
       {
         kind: 'text',
@@ -136,6 +137,7 @@ test('no source projection outlives a failed step read', async () => {
     stepVersion: 2,
     presentationRevision: 0,
     current: undefined,
+    studied: null,
     blocks: [
       {
         kind: 'text',
@@ -169,7 +171,7 @@ test('no source projection outlives a failed step read', async () => {
 })
 
 // Failure changes reading/service/step.ts: a formatting revision is not a semantic version.
-test('withholds current navigation from older formatting of the same version', async () => {
+test('withholds current navigation and mark from older formatting of the same version', async () => {
   const ports = fixture()
   ports.read.mockResolvedValue({
     kind: 'snapshot',
@@ -177,6 +179,7 @@ test('withholds current navigation from older formatting of the same version', a
     courseTitle: 'Geometry',
     stepVersion: 2,
     presentationRevision: 0,
+    studied: null,
     current: {
       step: {
         stepId,
@@ -203,7 +206,13 @@ test('withholds current navigation from older formatting of the same version', a
     createStepService(ports).getStep({ ...request, stepVersion: 2, presentationRevision: 0 }),
   ).resolves.toMatchObject({
     kind: 'step',
-    step: { isCurrentVersion: true, position: 2, next: { kind: 'program' } },
+    step: {
+      isCurrentVersion: true,
+      position: 2,
+      next: { kind: 'program' },
+      completed: false,
+      studied: null,
+    },
   })
 })
 
