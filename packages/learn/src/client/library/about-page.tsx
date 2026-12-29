@@ -1,4 +1,8 @@
-import { Button, StateDot } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import {
+  Button,
+  IconChevronLeftOutlineMedium,
+  IconWarningOutlineMedium,
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { Ref } from 'react'
 
 import type { CourseHeader, Translate } from '../host-types.ts'
@@ -23,29 +27,37 @@ interface AboutPageProps {
 }
 
 /**
- * Choose guidance from the typed failure, never from Remote error text.
+ * Choose guidance from the typed failure, never from Remote error text. During the wait it still
+ * sizes the recovery slot but is no longer visible or announced.
  * @param props - Failure and actions relevant to the current course.
  * @param props.error - Typed failure of the course read.
  * @param props.t - About translator.
  * @param props.hasProgram - Whether another way to read the course is available.
+ * @param props.concealed - Whether the skeleton has replaced the alert visually.
  * @returns The local About failure alert.
  */
 function AboutReadAlert({
   error,
   t,
   hasProgram,
+  concealed,
 }: {
   error: AboutError
   t: Translate
   hasProgram: boolean
+  concealed: boolean
 }) {
   const retryable = error === 'retryable'
   const heading =
     retryable || error === 'unavailable' ? 'libraryAboutLoadFailed' : 'libraryAboutUnavailable'
   return (
-    <div role="alert">
+    <div
+      className="dsh-learn-about-alert"
+      role={concealed ? undefined : 'alert'}
+      aria-hidden={concealed}
+    >
       <h3>
-        <StateDot state="error" /> {t(heading)}
+        <IconWarningOutlineMedium size={16} aria-hidden="true" /> {t(heading)}
       </h3>
       {retryable && (
         <p>
@@ -83,13 +95,35 @@ function AboutDescriptionRead({
   AboutPageProps,
   'error' | 'waiting' | 'showLoading' | 't' | 'onProgram' | 'retrying' | 'onRetry'
 >) {
-  const alert = waiting ? null : error
+  const canRetry = error === 'retryable'
+  const alert = waiting && !canRetry ? null : error
   return (
     <div className="dsh-learn-about-read">
-      {showLoading && <ReadSkeleton message={t('libraryAboutLoading')} shape="about" />}
-      {alert && <AboutReadAlert error={alert} t={t} hasProgram={onProgram !== undefined} />}
-      {error === 'retryable' && (
-        <Button type="button" variant="outline" aria-disabled={retrying} onClick={onRetry}>
+      {(alert || showLoading) && (
+        <div className="dsh-learn-about-read-slot">
+          {alert && (
+            <AboutReadAlert
+              error={alert}
+              t={t}
+              hasProgram={onProgram !== undefined}
+              concealed={waiting === true}
+            />
+          )}
+          {showLoading && (
+            <div className={canRetry ? 'dsh-learn-about-retry-wait' : undefined}>
+              <ReadSkeleton message={t('libraryAboutLoading')} shape="about" />
+            </div>
+          )}
+        </div>
+      )}
+      {canRetry && (
+        <Button
+          className="dsh-learn-about-outline"
+          type="button"
+          variant="outline"
+          aria-disabled={retrying}
+          onClick={onRetry}
+        >
           {t('libraryAboutRetry')}
         </Button>
       )}
@@ -125,20 +159,48 @@ export function AboutPage({
   return (
     <section className="dsh-learn-about" aria-label={t('libraryAbout')}>
       <style>{aboutStyles}</style>
-      <Button
-        className="dsh-learn-about-back"
-        ref={back}
-        type="button"
-        variant="ghost"
-        onClick={onBack}
-      >
-        {t('libraryAboutBack')}
-      </Button>
-      <header className="dsh-learn-about-header">
-        <div className="dsh-learn-about-title">
+      <div className="dsh-learn-about-rail">
+        {/* The course heading in the reading column already names the course for assistive tech. */}
+        <div className="dsh-learn-about-identity" aria-hidden="true">
           <CourseIcon icon={header.icon} />
-          <h2>{header.title}</h2>
+          <span>{header.title}</span>
         </div>
+        <Button
+          className="dsh-learn-about-back"
+          ref={back}
+          type="button"
+          variant="ghost"
+          onClick={onBack}
+          icon={
+            <>
+              <IconChevronLeftOutlineMedium
+                className="dsh-learn-about-back-chevron"
+                aria-hidden="true"
+              />
+              <svg
+                className="dsh-learn-about-back-arrow"
+                width="16"
+                height="16"
+                viewBox="0 0 16 16"
+                fill="none"
+                aria-hidden="true"
+              >
+                <path
+                  d="M13 8H3m0 0 4 4M3 8l4-4"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </>
+          }
+        >
+          {t('libraryAboutBack')}
+        </Button>
+      </div>
+      <header className="dsh-learn-about-header">
+        <h2>{header.title}</h2>
         {header.shortDescription !== null && <p>{header.shortDescription}</p>}
       </header>
       {/* Content navigates out of this page, not to another local tabpanel. */}
@@ -150,6 +212,7 @@ export function AboutPage({
           </Button>
         )}
       </nav>
+      <div className="dsh-learn-about-rail-tone" aria-hidden="true" />
       <div className="dsh-learn-about-summary-slot">
         {summary && <AboutSummary item={summary} t={t} onProgram={onProgram} />}
       </div>

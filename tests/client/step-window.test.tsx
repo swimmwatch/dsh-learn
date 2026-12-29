@@ -555,7 +555,7 @@ async function openMountedLesson(container: HTMLElement) {
     fireEvent.click(pane.getByRole('button', { name: 'Content' }))
     return Promise.resolve()
   })
-  fireEvent.click(pane.getByRole('button', { name: '1.1 The lesson' }))
+  fireEvent.click(pane.getByRole('button', { name: /^1\.1 The lesson(?: |$)/u }))
 }
 
 // Failure changes client/library/window.ts and client/reading/step-read.ts.

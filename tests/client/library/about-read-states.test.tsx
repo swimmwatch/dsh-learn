@@ -224,10 +224,8 @@ test.each([
     const calls = [...mounted.calls]
     fireEvent.click(screen.getByRole('button', { name: row.title }))
     const about = within(screen.getByRole('region', { name: 'О курсе' }))
-    expect(await about.findByRole('alert')).toHaveProperty(
-      'textContent',
-      expect.stringContaining('Описание не загрузилось'),
-    )
+    const alert = await about.findByRole('alert')
+    const failed = within(alert).getByRole('heading', { name: 'Описание не загрузилось' })
     expect(about.getByText('1 модуль')).toBeDefined()
     expect(about.getByRole('heading', { name: 'В курс входят' })).toBeDefined()
     expect(about.queryByText('Описание пока не добавлено')).toBeNull()
@@ -256,6 +254,10 @@ test.each([
     expect(screen.getByRole('status')).toBe(status)
     expect(status.textContent).toBe('Загрузка описания')
     expect(about.queryByRole('alert')).toBeNull()
+    // Keep the previous message available to size the retry slot, but no longer announce it.
+    expect(about.getByText('Описание не загрузилось')).toBe(failed)
+    expect(about.queryByRole('heading', { name: 'Описание не загрузилось' })).toBeNull()
+    expect(about.getAllByText('Загрузка описания')).toHaveLength(1)
     expect(about.getByRole('button', { name: 'Повторить загрузку' })).toBe(retry)
     expect(retry.getAttribute('aria-disabled')).toBe('true')
     expect(document.activeElement).toBe(retry)
