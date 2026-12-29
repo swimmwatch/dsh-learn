@@ -264,6 +264,7 @@ export async function mountPlugin(
           'getSource',
           'getStep',
           'listCourses',
+          'markStudied',
           'watchChanges',
         ])
         tabs.push(tab)
