@@ -2719,6 +2719,15 @@ async function checkSourceRecoveryFixture(page: Page, info: TestInfo) {
   expect(activity.unexpectedOperations).toBe(0)
 }
 
+/**
+ * Register through the native picker when the selected witness can start on a fresh stand.
+ * @param page - Authenticated disposable stand page.
+ * @param options - Capture and stand conditions that permit workspace registration.
+ * @param options.legacyWitness - The legacy English workspace witness is selected.
+ * @param options.narrowRecovery - The exact narrow recovery boards are selected.
+ * @param options.port - The verified disposable stand port.
+ * @param options.libraryCapture - The phase captures library states on a fresh stand.
+ */
 async function selectDesignWorkspace(
   page: Page,
   {
