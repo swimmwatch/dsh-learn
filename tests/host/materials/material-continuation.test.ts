@@ -4,7 +4,6 @@ import {
   CourseToolAnswers,
   renderCourseToolAnswer,
 } from '../../../packages/learn/src/host/library/tools/course-tool-answer.ts'
-import type { MaterialOutputEvidence } from '../../../packages/learn/src/host/materials/service/authorize-material-output.ts'
 import type { MaterialTextSnapshot } from '../../../packages/learn/src/host/materials/service/material-ports.ts'
 import { bindMaterialContinuation } from '../../../packages/learn/src/host/materials/tools/material-continuation.ts'
 import { bindMaterialTextRead } from '../../../packages/learn/src/host/materials/tools/material-recipient.ts'
@@ -36,20 +35,6 @@ const ports = {
   readPlacement: () => ({ kind: 'placed', currentVersion: 1, versions: [1] }) as const,
   readSnapshot: () => ({ kind: 'readable', value: snapshot }) as const,
 }
-const knownLocal = () => ({ recipient: { kind: 'local', label: null }, consent: null }) as const
-const external = {
-  kind: 'external',
-  modelProvider: 'external-id',
-  label: 'External example',
-} as const
-const consent = {
-  // Fingerprint of the fixed synthetic version result, not a cursor or a consent ID.
-  data: '11676d1dab7fc7edce750d2a906ec817dc9cceca01ed317697dfc2cab1dfef5b',
-  state: 'current',
-  modelProvider: 'external-id',
-  purpose: 'material-processing',
-} as const
-
 const continuationCursor = ({ nextCursor }: { nextCursor: string | null }) => {
   if (!nextCursor) throw new Error('Expected another frame')
   return nextCursor
@@ -62,12 +47,6 @@ const expectMissingPage = (release: () => unknown, id: string) => {
     }),
   )
 }
-const refusal = (recipient: string | null) => ({
-  code: 'dsh-learn/consent-required',
-  details: { purpose: 'material-processing', recipient },
-  message: `dsh-learn/consent-required: Material disclosure is not authorized. Next: explain the refusal without excerpts and do not retry or switch handlers until it is resolved. Details: {"purpose":"material-processing","recipient":${JSON.stringify(recipient)}}`,
-})
-
 type ToolFrame = { text: string; nextCursor: string | null }
 
 /**
@@ -80,7 +59,6 @@ function readFrame(reply: ToolFrame, variant: string) {
   const text = renderCourseToolAnswer(reply)
   expect(text.length).toBeLessThanOrEqual(40_000)
   expect(text).not.toContain('\u2028')
-  expect(text).not.toContain(consent.data)
   const [lead, header, line, end, instruction] = text.split('\n')
   expect(lead).toBe(
     `${variant} done. Next: ${reply.nextCursor === null ? 'nothing is required' : 'read the next part of this snapshot with learn_material_read:more'}.`,
@@ -115,7 +93,7 @@ function renderFragment(reply: ToolFrame, variant: string) {
   return decoded.fragment
 }
 
-test('replays a bounded material snapshot in order under fresh local and external proof', async () => {
+test('replays each bounded material frame in order after checking its stored course', async () => {
   const answers = new CourseToolAnswers()
   try {
     const read = bindMaterialTextRead(ports, answers)
@@ -124,13 +102,19 @@ test('replays a bounded material snapshot in order under fresh local and externa
     expect(first).toHaveProperty('answer.fragment', expect.any(String))
     const pieces = [renderFragment(first, 'learn_material_read:text')]
     let cursor = first.nextCursor
-    const more = bindMaterialContinuation(answers, () => ({ recipient: external, consent }))
+    const settledCourses: string[] = []
+    const more = bindMaterialContinuation(answers, (courseId) => {
+      settledCourses.push(courseId)
+    })
     for (let count = 0; cursor !== null && count < 8; count++) {
       const next = more(cursor, caller)
       pieces.push(renderFragment(next, 'learn_material_read:more'))
       cursor = next.nextCursor
     }
     expect(cursor).toBeNull()
+    expect(settledCourses).toEqual(
+      pieces.slice(1).map(() => '5912e4ad-b52a-4a46-801f-cb8efb599b7a'),
+    )
     const restored: unknown = JSON.parse(pieces.join(''))
     expect(restored).toStrictEqual({
       fragments: [
@@ -169,11 +153,12 @@ test('rejects crossed kinds and conversations and does not extend the snapshot l
     const courseCursor = continuationCursor(course)
     const more = bindMaterialContinuation(answers, () => {
       expect(now).toBe(3_599_999)
-      return knownLocal()
     })
 
     expectMissingPage(() => answers.more(caller.conversation, materialCursor), materialCursor)
     expectMissingPage(() => more(courseCursor, caller), courseCursor)
+    const unknownCursor = '00000000-0000-4000-8000-000000000001'
+    expectMissingPage(() => more(unknownCursor, caller), unknownCursor)
     expectMissingPage(
       () => more(materialCursor, { ...caller, conversation: 'chat-two' }),
       materialCursor,
@@ -191,39 +176,30 @@ test('rejects crossed kinds and conversations and does not extend the snapshot l
   }
 })
 
-test('rechecks exact current proof on every cached frame without returning any refusal data', async () => {
-  const answers = new CourseToolAnswers()
-  let current: MaterialOutputEvidence = { recipient: external, consent }
-  const observe = () => current
-  try {
-    const read = bindMaterialTextRead(ports, answers)
-    const cursor = continuationCursor(await read(request, caller))
-    const more = bindMaterialContinuation(answers, observe)
-    const second = continuationCursor(more(cursor, caller))
-    const refused: [MaterialOutputEvidence, string | null][] = [
-      [{ recipient: external, consent: { ...consent, state: 'revoked' } }, 'External example'],
-      [{ recipient: external, consent: { ...consent, state: 'expired' } }, 'External example'],
-      [{ recipient: external, consent: null }, 'External example'],
-      [{ recipient: { ...external, label: '   ' }, consent: null }, null],
-      [{ recipient: { ...external, modelProvider: 'different-id' }, consent }, 'External example'],
-      [
-        { recipient: external, consent: { ...consent, data: 'different result' } },
-        'External example',
-      ],
-      [{ recipient: { kind: 'unknown', label: null }, consent }, null],
-    ]
-    for (const [evidence, recipient] of refused) {
-      current = evidence
-      expect(() => more(cursor, caller)).toThrow(expect.objectContaining(refusal(recipient)))
-      expect(() => more(second, caller)).toThrow(expect.objectContaining(refusal(recipient)))
+// Failure changes the continuation release boundary, not the native abort API or transcript storage.
+test.each(['returns', 'throws'])(
+  'does not release a cancelled frame when the transcript fence %s',
+  async (completion) => {
+    const answers = new CourseToolAnswers()
+    try {
+      const read = bindMaterialTextRead(ports, answers)
+      const cursor = continuationCursor(await read(request, caller))
+      const abort = new AbortController()
+      const reason = new Error('Synthetic replay cancellation')
+      let checked = 0
+      const more = bindMaterialContinuation(answers, () => {
+        checked++
+        if (checked > 1) return
+        abort.abort(reason)
+        if (completion === 'throws') throw new Error('Synthetic transcript fence failure')
+      })
+      const cancelled = { conversation: caller.conversation, signal: abort.signal }
+      expect(() => more(cursor, cancelled)).toThrow(reason)
+      expect(() => more(cursor, cancelled)).toThrow(reason)
+      expect(checked).toBe(1)
+      expect(more(cursor, caller).text).toContain('learn_material_read:more done.')
+    } finally {
+      answers.dispose()
     }
-    const unproved = bindMaterialContinuation(answers)
-    expect(() => unproved(second, caller)).toThrow(expect.objectContaining(refusal(null)))
-    const unavailable = bindMaterialContinuation(answers, () => {
-      throw new Error('Synthetic title and raw lookup diagnostics must not be forwarded')
-    })
-    expect(() => unavailable(second, caller)).toThrow(expect.objectContaining(refusal(null)))
-  } finally {
-    answers.dispose()
-  }
-})
+  },
+)

@@ -17,7 +17,6 @@ const NATIVE_ERROR_PREFIX = 'Error: '
 const REDACTED = '[redacted]'
 const UUID = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/u
 const MATERIAL_VERSION_NUMBER = /^[1-9]\d{0,15}$/u
-const MAX_RECIPIENT_LABEL = 200
 const READ_FIRST = 'read authoritative state before retrying'
 const SAFE_VERSION = /^\d{1,8}\.\d{1,8}\.\d{1,8}(?:-(?:alpha|beta|rc)\.\d{1,8})?$/u
 const CLEANUP_FAILURES = new Map(
@@ -69,10 +68,7 @@ type DurabilityFailure =
   | { kind: 'write-failed'; reason: 'disk-full' | 'backend-error' }
   | { kind: 'ABORTED' | 'TOOL_OUTCOME_UNKNOWN' }
 type Failure =
-  | DurabilityFailure
-  | CourseFailure
-  | { kind: 'invalid-input'; issues: readonly ValidationIssue[] }
-  | { kind: 'consent-required'; recipient: string | null }
+  DurabilityFailure | CourseFailure | { kind: 'invalid-input'; issues: readonly ValidationIssue[] }
 
 const safeId = (id: string) => (UUID.test(id) ? id : REDACTED)
 
@@ -85,12 +81,6 @@ function safeEntityId(entity: EntityKind, id: string): string {
   const version = id.slice(separator + 1)
   if (!MATERIAL_VERSION_NUMBER.test(version)) return REDACTED
   return Number.isSafeInteger(Number(version)) ? id : REDACTED
-}
-
-function safeRecipient(label: string | null) {
-  if (label === null || label.length > MAX_RECIPIENT_LABEL) return null
-  if (label.trim() === '' || /[\p{Cc}\p{Zl}\p{Zp}]/u.test(label)) return null
-  return label
 }
 
 function safeIssues(issues: readonly ValidationIssue[]) {
@@ -285,15 +275,6 @@ function courseError(code: string, failure: CourseFailure) {
  */
 function describe(code: string, failure: Failure) {
   switch (failure.kind) {
-    case 'consent-required':
-      return {
-        prefix: errorLine(
-          code,
-          'Material disclosure is not authorized',
-          'explain the refusal without excerpts and do not retry or switch handlers until it is resolved',
-        ),
-        details: { purpose: 'material-processing', recipient: safeRecipient(failure.recipient) },
-      }
     case 'invalid-input': {
       const issues = safeIssues(failure.issues)
       const count = issues.length

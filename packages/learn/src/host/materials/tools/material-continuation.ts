@@ -1,31 +1,27 @@
 import { type CourseToolAnswers, CourseToolError } from '../../library/index.ts'
-import {
-  materialReleaseRefusal,
-  type MaterialTextCaller,
-  type ObserveMaterialEvidence,
-} from './material-recipient.ts'
+import type { MaterialTextCaller } from './material-recipient.ts'
 
 /**
- * Bind the unregistered material `more` adapter. Missing native evidence always refuses replay.
+ * Replay an admitted chat's material snapshot only while its owning course is settled.
  * @param answers The existing answer owner shared with the initial page and course handlers.
- * @param evidence The trusted native proof lookup for the current tool invocation, if available.
  * @param requireTranscriptSettled The native opening fence for the stored course, not a cursor argument.
  * @returns The handler for a material cursor, never a fallback to course continuation.
  */
-export function bindMaterialContinuation<C extends MaterialTextCaller>(
+export function bindMaterialContinuation(
   answers: Pick<CourseToolAnswers, 'materialMore'>,
-  evidence?: ObserveMaterialEvidence<C>,
-  requireTranscriptSettled?: (courseId: string) => void,
+  requireTranscriptSettled: (courseId: string) => void,
 ) {
-  return (cursor: string, caller: C) =>
-    answers.materialMore(caller.conversation, cursor, ({ courseId, data }) => {
-      const refusal = materialReleaseRefusal(caller, evidence, () => data)
-      if (refusal) return refusal
+  return (cursor: string, caller: MaterialTextCaller) => {
+    caller.signal.throwIfAborted()
+    return answers.materialMore(caller.conversation, cursor, (courseId) => {
       try {
-        requireTranscriptSettled?.(courseId)
-        return null
+        requireTranscriptSettled(courseId)
       } catch {
-        return new CourseToolError({ kind: 'storage-unavailable', reason: 'read-failed' })
+        throw new CourseToolError({ kind: 'storage-unavailable', reason: 'read-failed' })
+      } finally {
+        // Cancellation at settlement wins over both a late frame and a sanitized failure.
+        caller.signal.throwIfAborted()
       }
     })
+  }
 }

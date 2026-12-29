@@ -122,7 +122,7 @@ export function bindMaterialOperations(ports: MaterialPorts) {
       return bindMaterialTextRead(ports.text, answers)(request, live(caller))
     },
     more(cursor: string, caller: MaterialCaller, answers: CourseToolAnswers) {
-      const more = bindMaterialContinuation(answers, undefined, ports.requireTranscriptSettled)
+      const more = bindMaterialContinuation(answers, ports.requireTranscriptSettled)
       return Promise.resolve(more(cursor, live(caller)))
     },
     async decide(request: LearnMaterialDecideGapsRequest, caller: MaterialCaller) {

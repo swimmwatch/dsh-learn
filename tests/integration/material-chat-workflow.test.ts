@@ -12,8 +12,6 @@ import { apply } from '../../packages/learn/src/host/index.ts'
 import { CourseToolAnswers } from '../../packages/learn/src/host/library/tools/course-tool-answer.ts'
 import { bindMaterialOperations } from '../../packages/learn/src/host/materials/index.ts'
 import { acquireMaterialLink } from '../../packages/learn/src/host/materials/service/acquire-material-link.ts'
-import type { MaterialOutputEvidence } from '../../packages/learn/src/host/materials/service/authorize-material-output.ts'
-import * as continuation from '../../packages/learn/src/host/materials/tools/material-continuation.ts'
 import type { prepareMaterialGapQuestion } from '../../packages/learn/src/host/materials/tools/material-gap-question.ts'
 import * as links from '../../packages/learn/src/host/materials/tools/material-link-transport.ts'
 import { nativeDomain } from '../../packages/learn/src/host/storage/native-domain.ts'
@@ -929,17 +927,7 @@ async function addOwnedTranscript(ctx: Context, agent: Agent, home: string) {
 }
 
 // Failure changes same-opening composition of the transcript fence, not transcript recovery itself.
-test('fences list, draft, text and waiting gap choice after a partially applied subtitle update', async ({
-  onTestFinished,
-}) => {
-  const bindMore = continuation.bindMaterialContinuation
-  const evidence = () => ({ recipient: { kind: 'local', label: null }, consent: null }) as const
-  const replay = vi
-    .spyOn(continuation, 'bindMaterialContinuation')
-    .mockImplementation((answers, _nativeEvidence, guard) => bindMore(answers, evidence, guard))
-  onTestFinished(() => {
-    replay.mockRestore()
-  })
+test('fences list, draft, text and waiting gap choice after a partially applied subtitle update', async () => {
   await mounted(async (ctx, agent, _sibling, home, store) => {
     const draft = () => call(ctx, agent, 'learn_course_read', { view: 'course', courseId })
     await draft()
@@ -957,7 +945,7 @@ test('fences list, draft, text and waiting gap choice after a partially applied 
     expect(await draft()).toMatchObject({
       value: { answer: { missingForPlan: ['goal', 'explanation-language', 'gap-decision'] } },
     })
-    const cursor = await openOwnedMaterialCursor(ctx, agent, home)
+    const { cursor } = await openOwnedMaterialCursor(ctx, agent, home)
 
     const shown = Promise.withResolvers<undefined>()
     const release = Promise.withResolvers<undefined>()
@@ -1001,6 +989,7 @@ test('fences list, draft, text and waiting gap choice after a partially applied 
     }
     const list = await call(ctx, agent, 'learn_material_read', { view: 'list', courseId })
     const replayed = await call(ctx, agent, 'learn_material_read', { view: 'more', cursor })
+    expect(rendered(replayed)).not.toContain('blank-or-damaged')
     for (const refused of [list, await waiting, await text(), await decide(), replayed]) {
       expect(refused).toMatchObject({
         isError: true,
@@ -1043,53 +1032,82 @@ async function openOwnedMaterialCursor(ctx: Context, agent: Agent, home: string)
   const value = valueOf(first)
   assert('nextCursor' in value && typeof value.nextCursor === 'string')
   expect(rendered(first)).toContain('learn_material_read:more')
-  return value.nextCursor
+  return { cursor: value.nextCursor, first }
+}
+
+function renderedMaterialFragment(frame: string) {
+  expect(frame.length).toBeLessThanOrEqual(40_000)
+  const line = frame.split('\n')[2]
+  assert(line)
+  const piece: unknown = JSON.parse(line)
+  assert(piece && typeof piece === 'object' && 'fragment' in piece)
+  assert(typeof piece.fragment === 'string')
+  return piece.fragment
 }
 
 // Failure changes native cursor routing or reuse of the existing answer owner; no fabricated cursor.
-test('keeps lost proof and ordinary more from replaying a real material cursor', async ({
-  onTestFinished,
-}) => {
-  const bindMore = continuation.bindMaterialContinuation
-  let current: MaterialOutputEvidence = { recipient: { kind: 'local', label: null }, consent: null }
-  const evidence = () => current
-  const more = vi
-    .spyOn(continuation, 'bindMaterialContinuation')
-    .mockImplementation((answers, _nativeEvidence, guard) => bindMore(answers, evidence, guard))
-  onTestFinished(() => {
-    more.mockRestore()
-  })
-  await mounted(async (ctx, agent, sibling, home) => {
+test('replays a real material snapshot only in its originating admitted chat', async () => {
+  await mounted(async (ctx, agent, sibling, home, _store, withdrawOwner) => {
     expect(await call(ctx, agent, 'learn_course_read', { view: 'course', courseId })).toMatchObject(
       { isError: false },
     )
     expect(
       await call(ctx, sibling, 'learn_course_read', { view: 'course', courseId }),
     ).toMatchObject({ isError: false })
-    const cursor = await openOwnedMaterialCursor(ctx, agent, home)
+    const { cursor, first } = await openOwnedMaterialCursor(ctx, agent, home)
     const request = { view: 'more', cursor }
     for (const crossed of [
       await call(ctx, agent, 'learn_course_read', request),
       await call(ctx, sibling, 'learn_material_read', request),
+      await call(ctx, agent, 'learn_material_read', { ...request, cursor: 'not-a-cursor' }),
     ]) {
       expect(crossed).toMatchObject({
         isError: true,
         error: { info: { code: 'dsh-learn/entity-not-found' } },
       })
-      expect(JSON.stringify(crossed)).not.toContain(pdfText)
+      expect(crossed).not.toHaveProperty('value')
+      expect(rendered(crossed)).not.toContain('blank-or-damaged')
     }
-    const released = await call(ctx, agent, 'learn_material_read', request)
-    expect(released).toMatchObject({ isError: false })
-    expect(rendered(released)).toContain('learn_material_read:more done.')
-    current = { recipient: { kind: 'unknown', label: null }, consent: null }
+    let remaining: string | null = cursor
+    const pieces = [renderedMaterialFragment(rendered(first))]
+    for (let count = 0; remaining !== null && count < 8; count++) {
+      const released = await call(ctx, agent, 'learn_material_read', {
+        view: 'more',
+        cursor: remaining,
+      })
+      expect(released.isError && rendered(released)).toBe(false)
+      const value = valueOf(released)
+      assert('nextCursor' in value)
+      assert(value.nextCursor === null || typeof value.nextCursor === 'string')
+      remaining = value.nextCursor
+      const frame = rendered(released)
+      expect(frame).toContain(
+        remaining === null
+          ? 'learn_material_read:more done. Next: nothing is required.'
+          : 'learn_material_read:more done. Next: read the next part of this snapshot with learn_material_read:more.',
+      )
+      pieces.push(renderedMaterialFragment(frame))
+    }
+    expect(remaining).toBeNull()
+    const restored: unknown = JSON.parse(pieces.join(''))
+    expect(restored).toMatchObject({
+      fragments: [{ title: 'fixture.pdf', resultNumber: 1, locator: { start: 1 }, text: pdfText }],
+      gaps: Array.from({ length: 160 }, (_, index) => ({
+        reason: 'blank-or-damaged',
+        locator: { start: index + 2, end: index + 2 },
+      })),
+      nextOffset: null,
+    })
+
+    withdrawOwner()
     const denied = await call(ctx, agent, 'learn_material_read', request)
     expect(denied).toMatchObject({
       isError: true,
-      error: { info: { code: 'dsh-learn/consent-required' } },
+      error: { info: { code: 'dsh-learn/confirmation-unavailable' } },
     })
     expect(denied).not.toHaveProperty('value')
-    expect(JSON.stringify(denied)).not.toContain('blank-or-damaged')
-    expect(JSON.stringify(denied)).not.toContain('fixture.pdf')
+    expect(rendered(denied)).toContain('"reason":"no-live-agent"')
+    expect(rendered(denied)).not.toContain('blank-or-damaged')
   })
 })
 
@@ -1238,7 +1256,7 @@ test('reads stored text natively without a provider notice and refuses unrelated
     const materialId = materialIdFrom(added)
     const request = { view: 'text', courseId, materialId }
     expect(ctx.tools.get('learn_material_read', agent)?.description).toBe(
-      'List material metadata, read stored text in the addressed course, or continue a guarded text answer.',
+      'List material metadata, read stored text in the addressed course, or continue a text answer in this conversation.',
     )
     const read = await call(ctx, agent, 'learn_material_read', request)
     expect(read).toMatchObject({

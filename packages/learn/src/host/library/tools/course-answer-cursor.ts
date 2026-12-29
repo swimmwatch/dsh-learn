@@ -3,12 +3,10 @@ import { randomUUID } from 'node:crypto'
 const SNAPSHOT_LIFETIME_MS = 60 * 60 * 1_000
 export const CURSOR_LENGTH = 36 // A server-generated UUID, never a record or conversation address.
 
-export type MaterialAnswerAnchor = Readonly<{ courseId: string; data: string }>
-
 export type AnswerScope =
   | { readonly kind: 'ordinary' }
-  // Only the data anchor and read hint are retained, never recipient, consent or authority.
-  | { readonly kind: 'material-text'; readonly anchor: MaterialAnswerAnchor; readonly next: string }
+  // Replay needs the owning course for its transcript fence, not authority to disclose content.
+  | { readonly kind: 'material-text'; readonly courseId: string; readonly next: string }
 
 type AnswerPart = {
   readonly fragment: string
@@ -32,7 +30,7 @@ export class CourseAnswerSnapshots {
    * @param conversation The only conversation allowed to address the parts.
    * @param fragments The original answer's serialized fragments, in reading order.
    * @param list Whether the terminal ordinary part should advise using list offsets.
-   * @param scope The route and data scope, not the proof needed to read the parts.
+   * @param scope The route and, for material text, the owning course and terminal read hint.
    * @returns The first cursor or null for an empty sequence.
    */
   save(

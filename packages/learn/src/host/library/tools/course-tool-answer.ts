@@ -1,11 +1,6 @@
 import { randomBytes } from 'node:crypto'
 
-import {
-  type AnswerScope,
-  CourseAnswerSnapshots,
-  CURSOR_LENGTH,
-  type MaterialAnswerAnchor,
-} from './course-answer-cursor.ts'
+import { type AnswerScope, CourseAnswerSnapshots, CURSOR_LENGTH } from './course-answer-cursor.ts'
 import { CourseToolError } from './course-tool-error.ts'
 import type { ProfileView } from './course-tool-operations.ts'
 
@@ -297,42 +292,37 @@ export class CourseToolAnswers {
   }
 
   /**
-   * Cache only the exact authorized overflow and its data scope, never authority to replay it.
+   * Cache the exact authorized overflow, anchored to its owning course for transcript settlement.
    * @param conversation The live conversation of the authorized first call.
    * @param answer The smallest complete page, still too large for one frame.
-   * @param anchor The owning course and exact data scope of the published result.
+   * @param courseId The owning course of the published result.
    * @param next The trusted reading hint after the last stored part.
    * @returns The bounded initial frame with its material continuation cursor.
    */
   materialTextOverflow(
     conversation: string,
     answer: object,
-    anchor: MaterialAnswerAnchor,
+    courseId: string,
     next = NOTHING_REQUIRED,
   ) {
     return this.#split(conversation, answer, MATERIAL_TEXT, false, undefined, {
       kind: 'material-text',
-      anchor,
+      courseId,
       next,
     })
   }
 
   /**
-   * Only the material adapter provides a fresh synchronous guard for a scoped replay.
+   * Check the stored course at release; a caller cannot substitute another course for the fence.
    * @param conversation The current trusted conversation, not part of the tool input.
    * @param cursor The opaque cursor supplied by the tool caller.
-   * @param refusalFor The fresh check for the exact cached data scope.
-   * @returns A material frame only when currently authorized.
+   * @param requireRelease The material adapter's synchronous fence before emitting a frame.
+   * @returns A material frame only when the fence passes.
    */
-  materialMore(
-    conversation: string,
-    cursor: string,
-    refusalFor: (anchor: MaterialAnswerAnchor) => CourseToolError | null,
-  ) {
+  materialMore(conversation: string, cursor: string, requireRelease: (courseId: string) => void) {
     const part = this.#snapshots.read(conversation, cursor)
     if (part?.scope.kind !== 'material-text') throw missingPage(cursor)
-    const refusal = refusalFor(part.scope.anchor)
-    if (refusal !== null) throw refusal
+    requireRelease(part.scope.courseId)
     return this.#fragment(part.fragment, MATERIAL_MORE, part.nextCursor, part.scope.next)
   }
 

@@ -3,10 +3,8 @@ import { expect, expectTypeOf, test } from 'vitest'
 import { fragmentReadyBlocks } from '../../../packages/learn/src/host/materials/model/ready-fragments.ts'
 import {
   type AuthorizedMaterialSource,
-  type CurrentMaterialRecipient,
   type GapQuestionOutcome,
   type MaterialAcquisition,
-  type MaterialConsentEvidence,
   type MaterialExtraction,
   type MaterialSnapshot,
   type MaterialTextSnapshot,
@@ -40,7 +38,6 @@ type UnknownWrite = Extract<
   MaterialWriteOutcome<object>,
   { kind: 'ABORTED' | 'TOOL_OUTCOME_UNKNOWN' }
 >
-type UnknownRecipient = Extract<CurrentMaterialRecipient, { kind: 'local' | 'unknown' }>
 type NoAnswer = Extract<GapQuestionOutcome, { kind: 'no-answer' }>
 type DerivedCheckedFragment = {
   text: 'Derived caption'
@@ -67,8 +64,6 @@ expectTypeOf<
   Pick<MaterialExtraction['fragments'][number], 'fragmentKind' | 'recognised' | 'checkOriginal'>
 >().toEqualTypeOf<Readonly<{ fragmentKind: 'verbatim'; recognised: false; checkOriginal: false }>>()
 expectTypeOf<Extract<'value', keyof UnknownWrite>>().toEqualTypeOf<never>()
-expectTypeOf<Extract<'modelProvider', keyof UnknownRecipient>>().toEqualTypeOf<never>()
-expectTypeOf<MaterialConsentEvidence['purpose']>().toEqualTypeOf<'material-processing'>()
 expectTypeOf<
   Extract<'fragments' | 'text', keyof ShownGapSet['gaps'][number]>
 >().toEqualTypeOf<never>()

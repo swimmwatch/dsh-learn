@@ -6,11 +6,6 @@ import {
 } from '../../library/index.ts'
 import type { LearnMaterialReadTextRequest } from '../../types.ts'
 import {
-  authorizeMaterialOutput,
-  materialDataScope,
-  type MaterialOutputEvidence,
-} from '../service/authorize-material-output.ts'
-import {
   materialPageIssues,
   materialPageWindow,
   type MaterialTextReadPorts,
@@ -18,14 +13,6 @@ import {
 } from '../service/read-material-page.ts'
 
 export type MaterialTextCaller = { conversation: string; signal: AbortSignal }
-export type ObserveMaterialEvidence<C> = (caller: C) => MaterialOutputEvidence
-
-const unproved: MaterialOutputEvidence = {
-  recipient: { kind: 'unknown', label: null },
-  consent: null,
-}
-const refusal = ({ recipient }: MaterialOutputEvidence) =>
-  new CourseToolError({ kind: 'consent-required', recipient: recipient.label })
 
 /**
  * Prefer whole fragments and offset pagination; only an indivisible oversized page needs a cursor.
@@ -67,30 +54,6 @@ function fitPage(
   }
 }
 
-function observe<C>(caller: C, evidence?: ObserveMaterialEvidence<C>) {
-  try {
-    return evidence?.(caller) ?? unproved
-  } catch {
-    return unproved
-  }
-}
-
-/**
- * Use only current proof; return a safe refusal without evidence, data scope or lookup errors.
- * @param caller The current trusted caller for this release.
- * @param evidence The proof lookup, if supplied by the Host.
- * @param dataScope The exact scope of the data being released, if available.
- * @returns A content-free error or null for authorization of this reply only.
- */
-export function materialReleaseRefusal<C>(
-  caller: C,
-  evidence: ObserveMaterialEvidence<C> | undefined,
-  dataScope: () => string | null,
-) {
-  const current = observe(caller, evidence)
-  return authorizeMaterialOutput(current, dataScope) ? null : refusal(current)
-}
-
 async function load(
   ports: MaterialTextReadPorts,
   request: LearnMaterialReadTextRequest,
@@ -121,14 +84,8 @@ export function bindMaterialTextRead(
     // Cancellation wins over both a late snapshot and a sanitized repository failure.
     caller.signal.throwIfAborted()
     if (result.kind !== 'readable') throw new CourseToolError(result)
-    // Only the existing continuation still uses an overflow snapshot's data fingerprint.
     return fitPage(materialPageWindow(result.value, request), (answer, next) =>
-      answers.materialTextOverflow(
-        caller.conversation,
-        answer,
-        { courseId: request.courseId, data: materialDataScope(request.courseId, result.value) },
-        next,
-      ),
+      answers.materialTextOverflow(caller.conversation, answer, request.courseId, next),
     )
   }
 }

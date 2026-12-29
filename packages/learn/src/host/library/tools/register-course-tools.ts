@@ -309,7 +309,7 @@ export async function registerCourseTools(
       tool(
         logger,
         MATERIAL_READ,
-        'List material metadata, read stored text in the addressed course, or continue a guarded text answer.',
+        'List material metadata, read stored text in the addressed course, or continue a text answer in this conversation.',
         materialRequests.read,
         signal,
         async (request, caller) => {
