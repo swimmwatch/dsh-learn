@@ -239,13 +239,7 @@ test('stops an optional block without answers, retaining late evidence without a
       premises: [{ outcome: 'unverified' }],
     },
   })
-  await expect(
-    update({
-      ...address,
-      answers: [reply],
-      clarifications: [{ questionId: 'first', text: 'Действительно.' }],
-    }),
-  ).resolves.toMatchObject({
+  const lateEvidence = {
     kind: 'acknowledged',
     value: {
       finishedAt: at,
@@ -261,7 +255,17 @@ test('stops an optional block without answers, retaining late evidence without a
         },
       ],
     },
-  })
+  }
+  const clarification = { questionId: 'first', text: 'Действительно.' }
+  await expect(
+    update({ ...address, answers: [reply], clarifications: [clarification] }),
+  ).resolves.toMatchObject(lateEvidence)
+  await expect(update({ ...address, clarifications: [clarification] })).resolves.toMatchObject(
+    lateEvidence,
+  )
+  await expect(
+    update({ ...address, clarifications: [{ questionId: 'first', text: 'Новое уточнение.' }] }),
+  ).resolves.toStrictEqual(invalid('request.clarifications.0.questionId', 'not-allowed-together'))
   expect(replace).toHaveBeenCalledTimes(2)
 })
 
@@ -534,13 +538,17 @@ function bind(store: Opening) {
   return { ports, read: (id: string) => readDiagnosticHistory(snapshot, id) }
 }
 
-test('resumes the first unanswered question after native reopen and keeps exact evidence and dates', async ({
+test('resumes after native reopen and recovers exact finished evidence after a lost acknowledgement', async ({
   onTestFinished,
 }) => {
   const root = await mkdtemp(join(tmpdir(), 'dsh-learn-diagnostic-update-'))
   onTestFinished(() => rm(root, { recursive: true, force: true }))
   await withNativeStore(join(root, 'fixture.sqlite'), async (facility) => {
     const second = { questionId: 'second', premiseId: 'angles', text: 'Почему именно 30°?' }
+    const finish = {
+      ...address,
+      answers: [{ questionId: 'second', text: '  Это меньше прямого угла.\n', outcome: 'correct' }],
+    } as const
     const initial = await openNativeDomain(facility, noReport)
     try {
       await initial.table('courses').put(courseId, row(draft))
@@ -580,42 +588,79 @@ test('resumes the first unanswered question after native reopen and keeps exact 
           ],
         },
       })
+      const table = reopened.table('diagnostics')
+      const put = table.put.bind(table)
+      const controlled = vi.spyOn(table, 'put').mockImplementationOnce(async (key, value) => {
+        await put(key, value)
+        throw Object.assign(new Error('Fixture acknowledgement lost'), { code: 'unknown-state' })
+      })
+      try {
+        await expect(updateDiagnostic(ports, () => later)(finish)).resolves.toStrictEqual({
+          kind: 'TOOL_OUTCOME_UNKNOWN',
+        })
+        expect(read(courseId)).toStrictEqual({ kind: 'storage-unavailable', reason: 'read-failed' })
+      } finally {
+        controlled.mockRestore()
+      }
+    } finally {
+      await reopened.close()
+    }
+    const recovered = await openNativeDomain(facility, noReport)
+    try {
+      const { ports, read } = bind(recovered)
+      const firstSaved = { ...question, answer: savedAnswer, clarifications: [] }
+      const secondSaved = {
+        ...second,
+        answer: { text: '  Это меньше прямого угла.\n', outcome: 'correct', answeredAt: later },
+        clarifications: [],
+      }
+      const finished = {
+        state: 'finished',
+        finishedAt: later,
+        unansweredQuestionIds: [],
+        premises: [{ outcome: 'observed' }],
+        questions: [firstSaved, secondSaved],
+      }
+      expect(read(courseId)).toMatchObject({
+        kind: 'history',
+        history: { diagnostics: [finished] },
+      })
+      const writes = vi.spyOn(recovered.table('diagnostics'), 'put')
+      onTestFinished(() => {
+        writes.mockRestore()
+      })
+      const clarifiedAt = '2026-01-02T03:30:00.000Z'
+      const update = updateDiagnostic(ports, () => clarifiedAt)
+      await expect(update(finish)).resolves.toMatchObject({ kind: 'acknowledged', value: finished })
+      expect(writes).not.toHaveBeenCalled()
       await expect(
-        updateDiagnostic(
-          ports,
-          () => later,
-        )({
+        update({
           ...address,
-          answers: [{ questionId: 'second', text: 'Это меньше прямого угла.', outcome: 'correct' }],
+          answers: [{ questionId: 'second', text: 'Угол в 30° — острый.', outcome: 'correct' }],
         }),
       ).resolves.toMatchObject({ kind: 'acknowledged' })
+      expect(writes).toHaveBeenCalledTimes(1)
       expect(read(courseId)).toMatchObject({
         kind: 'history',
         history: {
           diagnostics: [
             {
-              state: 'finished',
-              finishedAt: later,
-              unansweredQuestionIds: [],
+              ...finished,
               questions: [
-                { ...question, answer: savedAnswer },
+                firstSaved,
                 {
-                  ...second,
-                  answer: {
-                    text: 'Это меньше прямого угла.',
-                    outcome: 'correct',
-                    answeredAt: later,
-                  },
+                  ...secondSaved,
+                  clarifications: [{ text: 'Угол в 30° — острый.', addedAt: clarifiedAt }],
                 },
               ],
             },
           ],
         },
       })
-      expect(reopened.table('courses').get(courseId)).toStrictEqual(row(draft))
-      expect([...reopened.table('course_changes').keys()]).toStrictEqual([])
+      expect(recovered.table('courses').get(courseId)).toStrictEqual(row(draft))
+      expect([...recovered.table('course_changes').keys()]).toStrictEqual([])
     } finally {
-      await reopened.close()
+      await recovered.close()
     }
   })
 })

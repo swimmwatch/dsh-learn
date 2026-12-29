@@ -258,9 +258,12 @@ function saveClarifications({ questions }: Edits, request: DiagnosticUpdateReque
   for (const [index, { questionId, text }] of (request.clarifications ?? []).entries()) {
     const question = questions.get(questionId)
     if (!question) return missing('question', questionId)
+    const next = clarify(question, text, at)
+    // An optional block stopped without an answer may already hold this late evidence.
+    if (next === question) continue
     if (!question.answer && !answeredHere.has(questionId))
       return forbidden(`request.clarifications.${String(index)}.questionId`)
-    questions.set(questionId, clarify(question, text, at))
+    questions.set(questionId, next)
   }
 }
 

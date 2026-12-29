@@ -644,8 +644,11 @@ test.each([
     [{ table: 'diagnostics', key: diagnosticId, problem: 'newer-version' }],
   ],
   [
-    'a diagnostic without a proved owner',
-    new Map([['Private invalid slot', row(null)]]),
+    'a diagnostic without a proved owner alongside finished required evidence',
+    new Map([
+      [diagnosticId, row(finishedDiagnostic)],
+      ['Private invalid slot', row(null)],
+    ]),
     [],
     [{ table: 'diagnostics', key: '[invalid-key]', problem: 'damaged' }],
   ],
@@ -673,52 +676,101 @@ test.each([
   },
 )
 
-test('refuses provisional diagnostic completion before acknowledgement and after an unknown result', async ({
-  onTestFinished,
-}) => {
-  const root = await mkdtemp(join(tmpdir(), 'dsh-learn-diagnostic-readiness-'))
-  onTestFinished(() => rm(root, { recursive: true, force: true }))
-  await withNativeStore(join(root, 'fixture.sqlite'), async (facility) => {
-    const store = await facility.open(nativeDomain)
-    try {
-      await store.table('courses').put(courseId, row(draft))
-      const read = bindAgentCourseSnapshot(store, withEmptyDraft)
-      const writer = createRecordWriter(store, current, () => [])
-      const table = store.table('diagnostics')
-      const put = table.put.bind(table)
-      const acknowledgement = Promise.withResolvers<undefined>()
-      const visible = Promise.withResolvers<undefined>()
-      const controlled = vi.spyOn(table, 'put').mockImplementationOnce(async (key, value) => {
-        await put(key, value)
-        visible.resolve(undefined)
-        await acknowledgement.promise
-      })
-      onTestFinished(() => {
-        controlled.mockRestore()
-      })
-      const writing = writer.write({
-        table: 'diagnostics',
-        key: diagnosticId,
-        courseId,
-        contract: diagnosticRecordContract,
-        value: row(finishedDiagnostic),
-      })
-      const unavailable = { kind: 'storage-unavailable', reason: 'read-failed' }
-      await Promise.race([visible.promise, writing])
+test.for(['required', 'optional'] as const)(
+  'projects %s writes before acknowledgement and after an unknown result',
+  async (kind, { onTestFinished }) => {
+    const key = kind === 'required' ? diagnosticId : id(8)
+    const root = await mkdtemp(join(tmpdir(), 'dsh-learn-diagnostic-readiness-'))
+    onTestFinished(() => rm(root, { recursive: true, force: true }))
+    await withNativeStore(join(root, 'fixture.sqlite'), async (facility) => {
+      const store = await facility.open(nativeDomain)
       try {
-        expect(read({ courseId }, 'fixture-chat')).toStrictEqual(unavailable)
+        await store.table('courses').put(courseId, row(draft))
+        if (kind === 'optional')
+          await store.table('diagnostics').put(diagnosticId, row(finishedDiagnostic))
+        let materialUnavailable = false
+        const readSnapshot = bindAgentCourseSnapshot(store, {
+          ...withEmptyDraft,
+          readDraftMaterials: () =>
+            materialUnavailable
+              ? { kind: 'unreadable', reason: 'record-newer' }
+              : { kind: 'readable', items: [] },
+        })
+        const read = () =>
+          readAgentCourse(
+            { courseId },
+            { sessionId: 'fixture-chat', chatModelProvider: null },
+            {
+              readSnapshot,
+              readConversations: () => Promise.reject(new Error('Unexpected metadata')),
+            },
+          )
+        const writer = createRecordWriter(store, current, () => [])
+        const table = store.table('diagnostics')
+        const put = table.put.bind(table)
+        const acknowledgement = Promise.withResolvers<undefined>()
+        const dispatched = Promise.withResolvers<undefined>()
+        const publish = Promise.withResolvers<undefined>()
+        const visible = Promise.withResolvers<undefined>()
+        const controlled = vi.spyOn(table, 'put').mockImplementationOnce(async (address, value) => {
+          dispatched.resolve(undefined)
+          await publish.promise
+          await put(address, value)
+          visible.resolve(undefined)
+          await acknowledgement.promise
+        })
+        onTestFinished(() => {
+          controlled.mockRestore()
+        })
+        const writing = writer.write({
+          table: 'diagnostics',
+          key,
+          courseId,
+          contract: diagnosticRecordContract,
+          value: row({ ...finishedDiagnostic, diagnosticId: key, kind }),
+        })
+        const unreadable =
+          kind === 'required'
+            ? [{ table: 'diagnostics', key: '[diagnostic-inventory]', problem: 'damaged' }]
+            : []
+        const expected = {
+          kind: 'course',
+          view: { missingForPlan: ['goal', 'explanation-language', 'materials'], unreadable },
+        }
+        await Promise.race([dispatched.promise, writing])
+        try {
+          await expect(read()).resolves.toMatchObject(expected)
+          publish.resolve(undefined)
+          await Promise.race([visible.promise, writing])
+          await expect(read()).resolves.toMatchObject(expected)
+        } finally {
+          publish.resolve(undefined)
+          await Promise.race([visible.promise, writing])
+          acknowledgement.reject(
+            Object.assign(new Error('Fixture acknowledgement lost'), { code: 'unknown-state' }),
+          )
+          await expect(writing).rejects.toHaveProperty('outcome', {
+            kind: 'storage-unavailable',
+            reason: 'read-failed',
+          })
+        }
+        materialUnavailable = true
+        await expect(read()).resolves.toMatchObject({
+          kind: 'course',
+          view: {
+            missingForPlan: ['goal', 'explanation-language'],
+            unreadable: [
+              { table: 'materials', key: courseId, problem: 'newer-version' },
+              ...unreadable,
+            ],
+          },
+        })
       } finally {
-        acknowledgement.reject(
-          Object.assign(new Error('Fixture acknowledgement lost'), { code: 'unknown-state' }),
-        )
-        await expect(writing).rejects.toHaveProperty('outcome', unavailable)
+        await store.close()
       }
-      expect(read({ courseId }, 'fixture-chat')).toStrictEqual(unavailable)
-    } finally {
-      await store.close()
-    }
-  })
-})
+    })
+  },
+)
 
 test.each([
   {

@@ -279,11 +279,10 @@ function captureDraftDiagnostic(
   store: Store,
   courseId: string,
 ): NonNullable<AgentCourseSnapshot['draftDiagnostic']> {
-  // Visible bytes and empty slots are both provisional until the opening settles its writes.
-  requireSettledCourseDiagnostics(store, courseId)
   let required = false
   let finished = false
   for (const [key, record] of bindDiagnosticRecords(store, ignoreDiagnostic).entries()) {
+    if (!isRecordPutSettled(store, 'diagnostics', key)) continue
     const { owner } = record
     if (owner !== null && owner !== courseId && isCourseId(owner)) continue
     if (record.kind === 'unreadable') {
@@ -297,7 +296,33 @@ function captureDraftDiagnostic(
     required = true
     if (record.data.state === 'finished') finished = true
   }
-  return { kind: finished ? 'finished' : required ? 'open' : 'missing' }
+  // A distinct unsettled slot cannot undo confirmed completion of the required block.
+  return finished ? { kind: 'finished' } : captureUnfinishedDiagnostic(store, courseId, required)
+}
+
+/**
+ * Unpublished slots cannot be ruled out by the inventory; neither open nor absent is proved.
+ * @param store The same opening that supplied the visible record inventory.
+ * @param courseId The owner whose unseen puts could still decide readiness.
+ * @param required Whether a settled required record was seen without confirmed completion.
+ * @returns An open or absent diagnostic only when the entire course inventory is settled.
+ */
+function captureUnfinishedDiagnostic(
+  store: Store,
+  courseId: string,
+  required: boolean,
+): NonNullable<AgentCourseSnapshot['draftDiagnostic']> {
+  try {
+    requireSettledCourseDiagnostics(store, courseId)
+  } catch {
+    // Like a missing material inventory, an unproved inventory uses the existing unreadable
+    // shape. This synthetic entry does not classify any individual native row as damaged.
+    return {
+      kind: 'unreadable',
+      record: { table: 'diagnostics', key: '[diagnostic-inventory]', problem: 'damaged' },
+    }
+  }
+  return { kind: required ? 'open' : 'missing' }
 }
 
 /**
