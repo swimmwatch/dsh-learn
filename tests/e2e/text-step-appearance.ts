@@ -13,13 +13,46 @@ export async function openReadingSample(panel: Locator) {
 }
 
 /**
+ * Measure the installed content relative to its actual pane in both outline layouts.
+ * @param panel - The installed reading view.
+ * @param width - The current matrix width, not a responsive breakpoint.
+ * @returns The occupied reading width for comparison with the adjacent outline.
+ */
+async function checkReadingColumn(panel: Locator, width: number) {
+  const pane = panel.locator('.dsh-learn-lesson-pane')
+  const title = pane.getByRole('heading', { name: 'Start here: Север и масштаб', exact: true })
+  const lesson = panel.getByRole('heading', { name: 'Чтение схемы', exact: true })
+  const prose = pane.getByText(/^Найдите стрелку севера\./u)
+  const code = pane.locator('pre').filter({ hasText: 'const distance = 3 * scale' })
+  const [paneBox, titleBox, proseBox, codeBox] = await Promise.all(
+    [pane, title, prose, code].map((element) => element.boundingBox()),
+  )
+  if (!paneBox || !titleBox || !proseBox || !codeBox)
+    throw new Error('Missing installed reading column bounds')
+  const paneCenter = paneBox.x + paneBox.width / 2
+  expect(titleBox.x + titleBox.width / 2).toBeCloseTo(paneCenter, 0)
+  expect(codeBox.x + codeBox.width / 2).toBeCloseTo(paneCenter, 0)
+  expect(proseBox.x).toBeCloseTo(codeBox.x, 0)
+  if (width === 1440) {
+    expect(proseBox.width).toBeLessThan(codeBox.width)
+    expect(proseBox.width).toBeGreaterThan(codeBox.width / 2)
+  }
+  await expect(title).toHaveCSS('text-align', 'center')
+  const textSize = (node: Locator) =>
+    node.evaluate((element) => parseFloat(getComputedStyle(element).fontSize))
+  expect(await textSize(title)).toBeGreaterThan(await textSize(lesson))
+  expect(await textSize(prose)).toBeGreaterThanOrEqual(16)
+  expect(await textSize(code)).toBeGreaterThanOrEqual(14)
+  return codeBox.width
+}
+
+/**
  * At the narrow size the sample fence fits by default; enlarge only the code text to prove
  * horizontal overflow stays inside the fence without changing the enclosing reading layout.
  * @param panel - Reading surface containing the code and image examples.
  * @param width - Observed pane width selecting the layout edge case.
  */
 async function checkReadingLayout(panel: Locator, width: number) {
-  const prose = panel.getByText(/^Найдите стрелку севера\./u)
   const code = panel.locator('pre').filter({ hasText: 'const distance = 3 * scale' })
   await expect(panel.getByRole('button', { name: 'Copy', exact: true })).toHaveCount(2)
   await expect(code).toHaveText('const scale = 100\nconst distance = 3 * scale')
@@ -45,24 +78,27 @@ async function checkReadingLayout(panel: Locator, width: number) {
     expect(await figure.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true)
   }
 
-  const staysWithinPanel = () => panel.evaluate((node) => node.scrollWidth <= node.clientWidth)
-  expect(await staysWithinPanel()).toBe(true)
-  if (width === 1440) {
-    expect(
-      await prose.evaluate((node) => node.clientWidth < (node.parentElement?.clientWidth ?? 0)),
-    ).toBe(true)
-  }
+  expect(await panel.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true)
   if (width === 300) {
-    const { scrollLeft, fits } = await code.evaluate((pre) => {
+    const { scrollLeft, fits, stationary } = await code.evaluate((pre) => {
       const example = pre.querySelector('code')
       const pane = pre.closest('[data-dsh-learn-panel]')
-      if (!example || !pane) throw new Error('Missing the reading code or pane')
+      const prose = pane?.querySelector('.dsh-learn-step-blocks .dsh-learn-safe-markdown p')
+      if (!example || !pane || !prose) throw new Error('Missing the reading code, prose or pane')
       const prior = example.getAttribute('style')
       const offset = pre.scrollLeft
+      const before = prose.getBoundingClientRect()
+      const paneOffset = pane.scrollLeft
       try {
         example.style.setProperty('font-size', '32px', 'important')
         pre.scrollLeft = pre.scrollWidth
-        return { scrollLeft: pre.scrollLeft, fits: pane.scrollWidth <= pane.clientWidth }
+        const after = prose.getBoundingClientRect()
+        return {
+          scrollLeft: pre.scrollLeft,
+          fits: pane.scrollWidth <= pane.clientWidth,
+          stationary:
+            after.x === before.x && after.width === before.width && pane.scrollLeft === paneOffset,
+        }
       } finally {
         if (prior === null) example.removeAttribute('style')
         else example.setAttribute('style', prior)
@@ -71,6 +107,7 @@ async function checkReadingLayout(panel: Locator, width: number) {
     })
     expect(scrollLeft).toBeGreaterThan(0)
     expect(fits).toBe(true)
+    expect(stationary).toBe(true)
   }
 }
 
@@ -235,6 +272,7 @@ export async function checkTextStepAppearance(
           await setPaneWidth(width)
           if ((await menu.getAttribute('aria-expanded')) === 'true') await menu.press('Enter')
           await checkReadingLayout(panel, width)
+          const readingWidth = await checkReadingColumn(panel, width)
           await panel.evaluate((node) => {
             node.scrollTop = 0
           })
@@ -248,6 +286,7 @@ export async function checkTextStepAppearance(
               panel.getByRole('heading', { name: 'Чтение схемы', exact: true }),
             ).toBeVisible()
             await checkLessonStrip(panel, width)
+            expect(await checkReadingColumn(panel, width)).toBeCloseTo(readingWidth, 0)
             await panel.screenshot({ path: info.outputPath(`text-step-outline-${suffix}.png`) })
           }
           const lastSource = panel

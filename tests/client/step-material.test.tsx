@@ -141,11 +141,12 @@ async function openLesson(readProgram?: ProgramRead) {
   return opened
 }
 
-// Failure changes the step area's use of our shared safe Markdown and its block attribution.
-test('shows native lesson Markdown and code with block-level attribution and safe links', async () => {
+// Failure changes the reading styles or the step area's composition of safe Markdown and attribution.
+test('leads with centered material headings and preserves native reading and attribution', async () => {
   const { mounted, container, panel, answer } = await openLesson()
   const markdown = [
-    '## Reading material',
+    '# Reading material',
+    '## A short introduction',
     'A **primary idea** with an *example* and `sleep(1)`.',
     '- First item\n- Second item',
     '1. Read\n2. Compare',
@@ -158,6 +159,8 @@ test('shows native lesson Markdown and code with block-level attribution and saf
     'A [local note](./intro.md) and literal <kbd>Enter</kbd>.',
     '![Illustration](https://example.invalid/illustration.png) and ![Diagram][image].',
     '[image]: https://example.invalid/diagram.png',
+    '## Check your understanding',
+    'Recall what the example demonstrates.',
   ].join('\n\n')
   await answer(
     success({
@@ -183,7 +186,14 @@ test('shows native lesson Markdown and code with block-level attribution and saf
       ],
     }),
   )
-  expect(panel.getByRole('heading', { name: 'Reading material' })).toBeDefined()
+  const title = panel.getByRole('heading', { name: 'Reading material', level: 1 })
+  const subtitle = panel.getByRole('heading', { name: 'A short introduction', level: 2 })
+  const section = panel.getByRole('heading', { name: 'Check your understanding', level: 2 })
+  expect(getComputedStyle(title).textAlign).toBe('center')
+  expect(getComputedStyle(subtitle).textAlign).toBe('center')
+  expect(getComputedStyle(section).textAlign).not.toBe('center')
+  expect(title.compareDocumentPosition(subtitle)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  expect(subtitle.compareDocumentPosition(section)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
   expect(panel.getByText('primary idea').tagName).toBe('STRONG')
   expect(panel.getByText('example', { exact: true }).tagName).toBe('EM')
   expect(panel.getByText('sleep(1)').tagName).toBe('CODE')
@@ -226,8 +236,26 @@ test('shows native lesson Markdown and code with block-level attribution and saf
   })
   const credit = panel.getByText('Из знаний модели')
   expect(credit.previousElementSibling?.textContent).toContain('A separate model explanation.')
-  expect(panel.getByText('Теория · 0 баллов')).toBeDefined()
-  expect(panel.getAllByRole('button', { name: 'Копировать' })).toHaveLength(3)
+  const theory = panel.getByText('Теория · 0 баллов')
+  const next = panel.getByRole('button', { name: 'Следующий шаг' })
+  expect(credit.compareDocumentPosition(theory)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  expect(theory.compareDocumentPosition(next)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  const copyButtons = panel.getAllByRole('button', { name: 'Копировать' })
+  expect(copyButtons).toHaveLength(3)
+  const copy = copyButtons[1]
+  if (!copy) throw new Error('Missing copy for the plain fence')
+  const writeText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined)
+  const browser = window.navigator
+  const clipboard = Object.getOwnPropertyDescriptor(browser, 'clipboard')
+  Object.defineProperty(browser, 'clipboard', { configurable: true, value: { writeText } })
+  try {
+    fireEvent.click(copy)
+    expect(await panel.findByRole('button', { name: 'Скопировано' })).toBe(copy)
+    expect(writeText).toHaveBeenCalledExactlyOnceWith('  A plain line')
+  } finally {
+    if (clipboard) Object.defineProperty(browser, 'clipboard', clipboard)
+    else Reflect.deleteProperty(browser, 'clipboard')
+  }
   expect(await accessibilityViolations(container)).toEqual([])
   expect(mounted.stepRequests).toEqual([{ courseId: 'course-a', stepId: 'first' }])
 })
