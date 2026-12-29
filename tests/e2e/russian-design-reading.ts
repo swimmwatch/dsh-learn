@@ -688,7 +688,10 @@ async function recordOutlineRowInput(
 
 async function checkOutlineInput(ctx: DesignContext) {
   const { outline } = readingLocators(ctx.panel)
-  const module = outline.getByRole('button', { name: asyncModule, exact: true })
+  // The collapsed current module adds status text to the button, not to its title.
+  const module = outline.locator('.dsh-learn-module-toggle[role="button"]').filter({
+    has: ctx.page.getByText(asyncModule, { exact: true }),
+  })
   const peer = outline.getByRole('button', { name: secondLesson, exact: true })
   const current = outline.getByRole('button', { name: firstLesson, exact: true })
   await recordOutlineRowInput(ctx, outline, module, 'module')
