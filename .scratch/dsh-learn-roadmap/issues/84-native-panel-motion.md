@@ -6,7 +6,7 @@
 
 **Issue:** #142
 
-**Status:** claimed
+**Status:** resolved
 
 **Sources:** [Task 64: owner answers](64-accept-reading.md#owner-answers), [PRD §8.1](../../dsh-learn/prd.md#81-библиотека-и-беседа), [DESIGN.md](../../../DESIGN.md#responsive-behavior), [screen map](../screens.md), [design acceptance: transitions and response](../../../docs/agents/design-acceptance.md#transitions-and-response), [library and navigation](../../../docs/business-logic/library-and-navigation.md)
 
@@ -340,3 +340,8 @@ The [addressed index and capture paths](../screens.md#L5-L12) identify 66 produc
   `062eef7b59015df4dcbaf0259d1b55f12d3729b4` without conflict or history rewrite. The base update affected documents only; plugin,
   tooling/test inputs and installed evidence were unchanged. Do not merge DSL-84 without Dot's approval and fresh CI. The three disposable
   homes and their evidence remain retained; the stop refusal and unverified cleanup are unchanged.
+- [PR #186](https://github.com/swimmwatch/dsh-learn/pull/186) is in review on that base. The updated roadmap check passed; the earlier
+  mounted 8+4 cases and G1 aggregate passed at their recorded heads, and the final G1 whole-Task Standards and Spec reviews were clean.
+  The later exact browser-binding corrections received focused passing checks and clean reviews. The subsequent board-free evidence used the
+  existing runner; it did not alter packaged code. Local integration and hosted receipts for the resolved head are tracked separately;
+  the owner acceptance above is limited to the recorded contrast disposition. No merge or deployment was performed.
