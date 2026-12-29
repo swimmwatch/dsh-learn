@@ -178,29 +178,47 @@ test('only an explicit text action saves and applies the supplied lesson, not op
 })
 
 // Failure changes reading/step-material.tsx and window.ts: failure remains dismissible without a request.
-test('known failure preserves the material and allows a focused return and explicit retry', async () => {
-  const mark = vi
-    .fn()
-    .mockResolvedValueOnce(refusal('dsh-learn/write-failed'))
-    .mockResolvedValueOnce(ready(result))
-  const { pane, stepRequests } = await openMaterial({ mark })
-  fireEvent.click(pane.getByRole('button', { name: 'Отметить изученным' }))
-  expect(await pane.findByRole('heading', { name: 'Не удалось сохранить отметку' })).toBeTruthy()
-  expect(
-    pane.getByText(
-      'Шаг пока не отмечен изученным. Материал остаётся доступен; подтверждённые результаты курса не изменились. Можно вернуться к чтению и повторить отметку.',
-    ),
-  ).toBeTruthy()
-  expect(pane.getByText('Шаги: 2/6')).toBeTruthy()
-  const readCount = stepRequests.length
-  fireEvent.click(pane.getByRole('button', { name: 'К материалу' }))
-  expect(pane.queryByText('Не удалось сохранить отметку')).toBeNull()
-  expect(document.activeElement).toBe(pane.getByRole('heading', { name: 'Материал' }))
-  expect(mark).toHaveBeenCalledTimes(1)
-  expect(stepRequests).toHaveLength(readCount)
-  fireEvent.click(pane.getByRole('button', { name: 'Отметить изученным' }))
-  expect(await pane.findByRole('button', { name: 'Изучено' })).toBeTruthy()
-})
+test.each([true, false])(
+  'known failure lets the learner focus the material (body heading: %s)',
+  async (withHeading) => {
+    const mark = vi
+      .fn()
+      .mockResolvedValueOnce(refusal('dsh-learn/write-failed'))
+      .mockResolvedValueOnce(ready(result))
+    const { pane, stepRequests } = await openMaterial({
+      mark,
+      step: () =>
+        Promise.resolve(
+          ready(
+            withHeading
+              ? view
+              : {
+                  ...view,
+                  blocks: [{ ...body, markdown: 'Теория.' }],
+                },
+          ),
+        ),
+    })
+    fireEvent.click(pane.getByRole('button', { name: 'Отметить изученным' }))
+    expect(await pane.findByRole('heading', { name: 'Не удалось сохранить отметку' })).toBeTruthy()
+    expect(
+      pane.getByText(
+        'Шаг пока не отмечен изученным. Материал остаётся доступен; подтверждённые результаты курса не изменились. Можно вернуться к чтению и повторить отметку.',
+      ),
+    ).toBeTruthy()
+    expect(pane.getByText('Шаги: 2/6')).toBeTruthy()
+    const readCount = stepRequests.length
+    fireEvent.click(pane.getByRole('button', { name: 'К материалу' }))
+    expect(pane.queryByText('Не удалось сохранить отметку')).toBeNull()
+    expect(document.activeElement).toBe(
+      pane.getByRole('heading', { name: withHeading ? 'Материал' : 'Введение' }),
+    )
+    expect(mark).toHaveBeenCalledTimes(1)
+    expect(stepRequests).toHaveLength(readCount)
+    fireEvent.click(pane.getByRole('button', { name: 'Отметить изученным' }))
+    expect(await pane.findByRole('button', { name: 'Изучено' })).toBeTruthy()
+  },
+)
 
 const confirmedView = { ...view, studied: result.studied, completed: true }
 
@@ -319,6 +337,7 @@ test('Escape restores the surviving mark action when the invoking copy has unmou
   original.focus()
   fireEvent.click(original)
   other.unmount()
+  pane.getByRole('button', { name: 'Шаг 1 из 6, текст, текущий, не пройден' }).focus()
   await act(() => {
     pending.resolve(refusal('gateway/internal'))
     return pending.promise
@@ -707,6 +726,82 @@ test('a late ordinary absence does not dismiss an unresolved status dialog', asy
   expect(mark).toHaveBeenCalledTimes(1)
 })
 
+// Failure changes window.ts: a check reconciles older material reads without dropping a durable fact.
+test.each([true, false])(
+  'an ordinary read dispatched before the unknown reply can finish first (found: %s)',
+  async (found) => {
+    const saving = Promise.withResolvers<ReturnType<typeof refusal>>()
+    const older = Promise.withResolvers<ReturnType<typeof ready<StepView>>>()
+    const check = Promise.withResolvers<
+      ReturnType<typeof ready<StepView>> | ReturnType<typeof refusal>
+    >()
+    const mark = vi.fn(() => saving.promise)
+    const step = vi
+      .fn()
+      .mockResolvedValueOnce(ready(view))
+      .mockReturnValueOnce(older.promise)
+      .mockReturnValueOnce(check.promise)
+    const { pane, open } = await openMaterial({ mark, step })
+    const heading = pane.getByRole('heading', { name: 'Материал' })
+    fireEvent.click(pane.getByRole('button', { name: 'Отметить изученным' }))
+    await act(() => {
+      open({
+        topic: 'progress',
+        courseId: 'course-a',
+        stepId: 'text-a',
+        cursor: { epoch: 'one', sequence: 1 },
+      })
+      return Promise.resolve()
+    })
+    if (found)
+      await act(() => {
+        older.resolve(ready(confirmedView))
+        return older.promise
+      })
+    await act(() => {
+      saving.resolve(refusal('gateway/internal'))
+      return saving.promise
+    })
+    if (!found)
+      await act(() => {
+        older.resolve(ready(view))
+        return older.promise
+      })
+    await act(() => {
+      check.resolve(found ? refusal('gateway/internal') : ready(confirmedView))
+      return check.promise
+    })
+    expect(pane.getByRole('heading', { name: 'Материал' })).toBe(heading)
+    expect(pane.getByRole('button', { name: 'Изучено' })).toHaveProperty('disabled', true)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(mark).toHaveBeenCalledTimes(1)
+  },
+)
+
+// Failure changes window.ts: updated authority supersedes displayed refusal without a repeat write.
+test('confirmed progress after a write refusal removes the failure for that step', async () => {
+  const mark = vi.fn().mockResolvedValue(refusal('dsh-learn/write-failed'))
+  const step = vi
+    .fn()
+    .mockResolvedValueOnce(ready(view))
+    .mockResolvedValueOnce(ready(confirmedView))
+  const { pane, open } = await openMaterial({ mark, step })
+  fireEvent.click(pane.getByRole('button', { name: 'Отметить изученным' }))
+  expect(await pane.findByText('Не удалось сохранить отметку')).toBeTruthy()
+  await act(() => {
+    open({
+      topic: 'progress',
+      courseId: 'course-a',
+      stepId: 'text-a',
+      cursor: { epoch: 'one', sequence: 1 },
+    })
+    return Promise.resolve()
+  })
+  expect(pane.getByRole('button', { name: 'Изучено' })).toHaveProperty('disabled', true)
+  expect(pane.queryByText('Не удалось сохранить отметку')).toBeNull()
+  expect(mark).toHaveBeenCalledTimes(1)
+})
+
 // Failure changes window.ts: a read sent before acknowledgement cannot undo its stable mark fact.
 test('late unmarked read refreshes the same edition without undoing a confirmed mark', async () => {
   const pendingMark = Promise.withResolvers<ReturnType<typeof ready<StudiedResult>>>()
@@ -734,6 +829,29 @@ test('late unmarked read refreshes the same edition without undoing a confirmed 
   })
   expect(pane.getByRole('button', { name: 'Изучено' })).toHaveProperty('disabled', true)
   expect(pane.getByText('Отметка сохранена')).toBeTruthy()
+})
+
+// Failure changes window.ts: a read dispatched after acknowledgement can require an explicit repair.
+test('a later unmarked read clears the old receipt and allows an explicit repair', async () => {
+  const mark = vi.fn().mockResolvedValue(ready(result))
+  const { pane, open, stepRequests } = await openMaterial({ mark })
+  fireEvent.click(pane.getByRole('button', { name: 'Отметить изученным' }))
+  expect(await pane.findByText('Отметка сохранена')).toBeTruthy()
+  await act(() => {
+    open({
+      topic: 'progress',
+      courseId: 'course-a',
+      stepId: 'text-a',
+      cursor: { epoch: 'one', sequence: 1 },
+    })
+    return Promise.resolve()
+  })
+  expect(stepRequests).toHaveLength(2)
+  expect(mark).toHaveBeenCalledTimes(1)
+  expect(pane.queryByText('Отметка сохранена')).toBeNull()
+  fireEvent.click(pane.getByRole('button', { name: 'Отметить изученным' }))
+  expect(await pane.findByText('Отметка сохранена')).toBeTruthy()
+  expect(mark).toHaveBeenCalledTimes(2)
 })
 
 // Failure changes window.ts: disposing the window, unlike a tab remount, retires the captured write continuation.
@@ -843,6 +961,157 @@ test('returning to the step while it loads keeps a received mark even without a 
   expect(stepRequests).toHaveLength(3)
 })
 
+// Failure changes window.ts: scoped recheck confirmation also invalidates stale program totals.
+test('ordinary confirmation on return refreshes stale totals without a progress event', async () => {
+  const check = Promise.withResolvers<ReturnType<typeof refusal>>()
+  const mark = vi.fn().mockResolvedValue(refusal('gateway/internal'))
+  const step = vi
+    .fn()
+    .mockResolvedValueOnce(ready(view))
+    .mockReturnValueOnce(check.promise)
+    .mockResolvedValueOnce(ready(secondView))
+    .mockResolvedValueOnce(ready(confirmedView))
+  const { pane, programRequests } = await openMaterial({
+    mark,
+    step,
+    program: vi.fn().mockReturnValueOnce(ready(program)).mockReturnValueOnce(ready(updatedProgram)),
+  })
+  fireEvent.click(pane.getByRole('button', { name: 'Отметить изученным' }))
+  await vi.waitFor(() => {
+    expect(step).toHaveBeenCalledTimes(2)
+  })
+  fireEvent.click(pane.getByRole('button', { name: 'Шаг 2 из 6, текст, не пройден' }))
+  await pane.findByRole('heading', { name: 'Второй материал' })
+  fireEvent.click(pane.getByRole('button', { name: 'Шаг 1 из 6, текст, не пройден' }))
+  expect(await pane.findByRole('button', { name: 'Изучено' })).toHaveProperty('disabled', true)
+  expect(await pane.findByText('Шаги: 4/6')).toBeTruthy()
+  expect(programRequests).toEqual([{ courseId: 'course-a' }, { courseId: 'course-a' }])
+  await act(() => {
+    check.resolve(refusal('gateway/internal'))
+    return check.promise
+  })
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(mark).toHaveBeenCalledTimes(1)
+})
+
+// Failure changes window.ts: a compatible acknowledgement replaces just its lesson, not the current selection.
+test('a late compatible acknowledgement updates only the lesson it marked', async () => {
+  const third = { ...second, stepId: 'text-c' }
+  const otherLesson = {
+    ...lesson,
+    lessonId: 'other',
+    number: '1.2',
+    title: 'Вторая тема',
+    steps: [third],
+  }
+  const before = {
+    ...program,
+    modules: program.modules.flatMap((module) => [
+      { ...module, lessons: [lesson, otherLesson] },
+      { ...module, moduleId: 'other-module', number: '2', title: 'Дальше', lessons: [] },
+    ]),
+  }
+  const fresh = Promise.withResolvers<ReturnType<typeof ready<ProgramView>>>()
+  const saving = Promise.withResolvers<ReturnType<typeof ready<StudiedResult>>>()
+  const mark = vi.fn(() => saving.promise)
+  const otherView = {
+    ...secondView,
+    stepId: 'text-c',
+    lesson: { ...otherLesson, moduleId: 'module' },
+  }
+  const { pane } = await openMaterial({
+    mark,
+    program: vi.fn().mockReturnValueOnce(ready(before)).mockReturnValueOnce(fresh.promise),
+    step: vi.fn().mockResolvedValueOnce(ready(view)).mockResolvedValueOnce(ready(otherView)),
+  })
+  fireEvent.click(pane.getByRole('button', { name: 'Отметить изученным' }))
+  fireEvent.click(pane.getByRole('button', { name: 'Оглавление курса' }))
+  fireEvent.click(pane.getByRole('button', { name: /^1\.2 Вторая тема/u }))
+  const heading = await pane.findByRole('heading', { name: 'Второй материал' })
+  await act(() => {
+    saving.resolve(ready(result))
+    return saving.promise
+  })
+  expect(pane.getByRole('heading', { name: 'Второй материал' })).toBe(heading)
+  expect(pane.getByText('Шаги: 2/6')).toBeTruthy()
+  expect(pane.getByRole('button', { name: 'Отметить изученным' })).toHaveProperty('disabled', false)
+  fireEvent.click(pane.getByRole('button', { name: 'Оглавление курса' }))
+  expect(pane.getByText('Прогресс по курсу: 45%')).toBeTruthy()
+  expect(mark).toHaveBeenCalledTimes(1)
+})
+
+// Failure changes window.ts: a scoped event also refreshes the already-open About page.
+test('progress invalidates the displayed About page only for its own course', async () => {
+  const { pane, open, courseRequests } = await openMaterial({})
+  fireEvent.click(pane.getByRole('button', { name: 'Моё обучение' }))
+  fireEvent.click(await pane.findByRole('button', { name: 'О курсе: Concurrency in Python' }))
+  await pane.findByRole('region', { name: 'О курсе' })
+  const before = courseRequests.length
+  await act(() => {
+    open({
+      topic: 'progress',
+      courseId: 'course-a',
+      stepId: 'text-a',
+      cursor: { epoch: 'one', sequence: 1 },
+    })
+    return Promise.resolve()
+  })
+  expect(courseRequests.slice(before)).toEqual([{ courseId: 'course-a' }])
+})
+
+// Failure changes window.ts: a program that confirms removal immediately retires the action.
+test('a removed program target has no mark action even while its step read is pending', async () => {
+  const removed = {
+    ...program,
+    changeNumber: 2,
+    modules: program.modules.map((module) => ({
+      ...module,
+      lessons: [{ ...lesson, steps: [second] }],
+    })),
+  }
+  const read = Promise.withResolvers<ReturnType<typeof ready<StepView>>>()
+  const mark = vi.fn()
+  const { pane, open } = await openMaterial({
+    mark,
+    step: vi.fn().mockResolvedValueOnce(ready(view)).mockReturnValueOnce(read.promise),
+    program: vi.fn().mockReturnValueOnce(ready(program)).mockReturnValueOnce(ready(removed)),
+  })
+  const heading = pane.getByRole('heading', { name: 'Материал' })
+  await act(() => {
+    open({
+      topic: 'progress',
+      courseId: 'course-a',
+      stepId: 'text-a',
+      cursor: { epoch: 'one', sequence: 1 },
+    })
+    return Promise.resolve()
+  })
+  expect(pane.getByRole('heading', { name: 'Материал' })).toBe(heading)
+  expect(pane.getByText('Этот урок или шаг больше недоступен.')).toBeTruthy()
+  expect(pane.queryByRole('button', { name: 'Отметить изученным' })).toBeNull()
+  expect(mark).not.toHaveBeenCalled()
+})
+
+// Failure changes window.ts: write failure feedback is scoped to the visit, not durable state.
+test('leaving a known failure drops its message on a later open', async () => {
+  const mark = vi.fn().mockResolvedValue(refusal('dsh-learn/write-failed'))
+  const step = vi
+    .fn()
+    .mockResolvedValueOnce(ready(view))
+    .mockResolvedValueOnce(ready(secondView))
+    .mockResolvedValueOnce(ready(view))
+  const { pane } = await openMaterial({ mark, step })
+  fireEvent.click(pane.getByRole('button', { name: 'Отметить изученным' }))
+  expect(await pane.findByText('Не удалось сохранить отметку')).toBeTruthy()
+  fireEvent.click(pane.getByRole('button', { name: 'Шаг 2 из 6, текст, не пройден' }))
+  await pane.findByRole('heading', { name: 'Второй материал' })
+  fireEvent.click(pane.getByRole('button', { name: 'Шаг 1 из 6, текст, не пройден' }))
+  await pane.findByRole('heading', { name: 'Материал' })
+  expect(pane.getByRole('button', { name: 'Отметить изученным' })).toHaveProperty('disabled', false)
+  expect(pane.queryByText('Не удалось сохранить отметку')).toBeNull()
+  expect(mark).toHaveBeenCalledTimes(1)
+})
+
 // Failure changes window.ts: neither lesson of a moved step can be patched into the stale tree.
 test('a late mark for a moved step defers its new lesson to the program read', async () => {
   const saving = Promise.withResolvers<ReturnType<typeof ready<StudiedResult>>>()
@@ -899,6 +1168,63 @@ test('a late mark for a moved step defers its new lesson to the program read', a
   expect(mark).toHaveBeenCalledTimes(1)
 })
 
+// Failure changes window.ts: even the same lesson ID cannot replace stale membership or marker order.
+test.each(['membership', 'order'] as const)(
+  'a changed lesson %s waits for the full program',
+  async (change) => {
+    const third = { ...second, stepId: 'text-c', position: 3 }
+    const otherLesson = {
+      ...lesson,
+      lessonId: 'other',
+      number: '1.2',
+      title: 'Вторая тема',
+      steps: [third],
+    }
+    const before = {
+      ...program,
+      modules: program.modules.map((module) => ({ ...module, lessons: [lesson, otherLesson] })),
+    }
+    const lessonAfterEdit = {
+      ...result.lesson,
+      steps:
+        change === 'membership'
+          ? [{ ...first, completed: true }, third]
+          : [second, { ...first, completed: true }],
+    }
+    const fresh = Promise.withResolvers<ReturnType<typeof ready<ProgramView>>>()
+    const mark = vi.fn().mockResolvedValue(ready({ ...result, lesson: lessonAfterEdit }))
+    const { pane } = await openMaterial({
+      mark,
+      program: vi.fn().mockReturnValueOnce(ready(before)).mockReturnValueOnce(fresh.promise),
+    })
+    const heading = pane.getByRole('heading', { name: 'Материал' })
+    const marker = pane.getByRole('button', { name: 'Шаг 2 из 6, текст, не пройден' })
+    fireEvent.click(pane.getByRole('button', { name: 'Отметить изученным' }))
+    expect(await pane.findByRole('button', { name: 'Изучено' })).toHaveProperty('disabled', true)
+    expect(pane.getByText('Шаги: 2/6')).toBeTruthy()
+    expect(pane.getByRole('button', { name: 'Шаг 2 из 6, текст, не пройден' })).toBe(marker)
+    await act(() => {
+      fresh.resolve(
+        ready({
+          ...before,
+          changeNumber: 2,
+          modules: before.modules.map((module) => ({
+            ...module,
+            lessons: [
+              lessonAfterEdit,
+              change === 'membership' ? { ...otherLesson, steps: [second] } : otherLesson,
+            ],
+          })),
+        }),
+      )
+      return fresh.promise
+    })
+    expect(pane.getByRole('heading', { name: 'Материал' })).toBe(heading)
+    expect(pane.getByText('Шаги: 3/6')).toBeTruthy()
+    expect(mark).toHaveBeenCalledTimes(1)
+  },
+)
+
 // Failure changes reading/api.ts and step-material.tsx: Course-103 needs an update, not retry.
 test.each([
   [
@@ -926,8 +1252,15 @@ test.each([
     read.panel.unmount()
     const mark = vi.fn().mockResolvedValue(newer)
     const { pane, stepRequests } = await openMaterial({ language, mark })
+    const heading = pane.getByRole('heading', { name: 'Материал' })
+    const next = pane.getByRole('button', {
+      name: language === 'ru' ? 'Следующий шаг' : 'Next step',
+    })
     fireEvent.click(pane.getByRole('button', { name: action }))
     expect(await pane.findByText(copy)).toBeTruthy()
+    expect(pane.getByRole('heading', { name: 'Материал' })).toBe(heading)
+    expect(next.isConnected).toBe(true)
+    expect(pane.queryByRole('button', { name: action })).toBeNull()
     expect(pane.queryByRole('button', { name: retry })).toBeNull()
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(stepRequests).toHaveLength(1)
@@ -949,6 +1282,8 @@ test('a background record-newer read disallows marking without offering a false 
       }),
     )
   const { pane, open } = await openMaterial({ mark, step })
+  const heading = pane.getByRole('heading', { name: 'Материал' })
+  const next = pane.getByRole('button', { name: 'Следующий шаг' })
   await act(() => {
     open({ topic: 'course', courseId: 'course-a', cursor: { epoch: 'one', sequence: 1 } })
     return Promise.resolve()
@@ -956,6 +1291,8 @@ test('a background record-newer read disallows marking without offering a false 
   expect(
     pane.getByText('Курс изменён более новой версией DSH Learn. Обновите плагин.'),
   ).toBeTruthy()
+  expect(pane.getByRole('heading', { name: 'Материал' })).toBe(heading)
+  expect(pane.getByRole('button', { name: 'Следующий шаг' })).toBe(next)
   expect(pane.queryByRole('button', { name: 'Отметить изученным' })).toBeNull()
   expect(pane.queryByRole('button', { name: 'Повторить загрузку' })).toBeNull()
   expect(mark).not.toHaveBeenCalled()

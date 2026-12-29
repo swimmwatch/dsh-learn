@@ -10,12 +10,12 @@ import {
   type ReactNode,
   type Ref,
   type RefCallback,
-  type RefObject,
   useCallback,
   useId,
   useLayoutEffect,
   useMemo,
   useRef,
+  useState,
 } from 'react'
 
 import type { SourceRemote, Translate } from '../host-types.ts'
@@ -44,6 +44,7 @@ type Props = {
   study?:
     | {
         state: StudyDisplay
+        panel: HTMLElement
         primary: boolean
         mark: (origin: HTMLButtonElement) => void
         dismissFailure: () => void
@@ -153,7 +154,7 @@ function StudyButton({
 }: {
   t: Translate
   study: Study
-  mark: RefObject<HTMLButtonElement | null>
+  mark: Ref<HTMLButtonElement>
 }) {
   const { state, primary } = study
   const saving = state === 'saving'
@@ -213,7 +214,7 @@ function StepActions({
 }: Pick<Props, 't' | 'onNext' | 'study'> & {
   next: NextTarget
   actionRef: RefCallback<HTMLButtonElement>
-  mark: RefObject<HTMLButtonElement | null>
+  mark: Ref<HTMLButtonElement>
 }) {
   const state = study?.state
   return (
@@ -247,7 +248,7 @@ function StudyFeedback({
 }: {
   t: Translate
   study: Study
-  mark: RefObject<HTMLButtonElement | null>
+  mark: HTMLButtonElement
   focusHeading: () => void
 }) {
   const { primary, state } = study
@@ -264,10 +265,7 @@ function StudyFeedback({
       focusWithoutRing(origin, { preventScroll: true })
       return
     }
-    const action = mark.current
-    if (action && action.ownerDocument.activeElement === action.ownerDocument.body) {
-      focusWithoutRing(action, { preventScroll: true })
-    }
+    focusWithoutRing(mark, { preventScroll: true })
   })
   return (
     <>
@@ -298,7 +296,7 @@ function StudyFeedback({
       {status && (
         <StudiedStatus
           t={t}
-          anchor={mark}
+          panel={study.panel}
           checking={checking}
           onCheck={study.recheck}
           onClose={() => {
@@ -420,7 +418,7 @@ function ReadyStep({
   const freshnessId = useId()
   const lastFocusedAction = useRef<HTMLButtonElement>(null)
   const body = useRef<HTMLDivElement>(null)
-  const mark = useRef<HTMLButtonElement>(null)
+  const [mark, setMark] = useState<HTMLButtonElement | null>(null)
   const actionRef = useCallback<RefCallback<HTMLButtonElement>>(
     (button) => () => {
       // Capture focus before the disappearing control is detached from this copy.
@@ -448,6 +446,7 @@ function ReadyStep({
         bodyRef={body}
       />
       <p className="dsh-learn-step-theory">{t('lessonTheoryPoints')}</p>
+      {notice === 'record-newer' && <p role="alert">{t('lessonCourseRecordNewer')}</p>}
       {current && (
         <StepActions
           t={t}
@@ -455,10 +454,10 @@ function ReadyStep({
           onNext={onNext}
           actionRef={actionRef}
           study={study}
-          mark={mark}
+          mark={setMark}
         />
       )}
-      {study && (
+      {study && mark && (
         <StudyFeedback
           t={t}
           study={study}

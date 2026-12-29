@@ -5,6 +5,7 @@ import type {
   ProgramRemote,
   StepRemote,
   StepReply,
+  StudyRemote,
 } from '../../packages/learn/src/client/host-types.ts'
 import { apply } from '../../packages/learn/src/client/index.ts'
 import { LibraryWindow } from '../../packages/learn/src/client/library/window.ts'
@@ -109,9 +110,10 @@ afterEach(async () => {
 /**
  * Confirm a program before starting the first deferred step read. Indexed settlement can then
  * deliver an obsolete success or failure after a newer target has taken over.
+ * @param markStudied - Optional real Window study port for stale-intent tests.
  * @returns The real window and controls for ordering its remote replies.
  */
-async function openStepWindow() {
+async function openStepWindow(markStudied?: StudyRemote['markStudied']) {
   const pending: PromiseWithResolvers<StepReply>[] = []
   const getStep = vi.fn<StepRemote['getStep']>(() => {
     const reply = Promise.withResolvers<StepReply>()
@@ -125,6 +127,7 @@ async function openStepWindow() {
       listCourses: () => Promise.resolve(ready(normalPage)),
       getProgram,
       getStep,
+      ...(markStudied ? { markStudied } : {}),
     },
     document,
   )
@@ -148,6 +151,33 @@ async function openStepWindow() {
   }
   return { window, getStep, getProgram, answer, snapshot: window.getSnapshot }
 }
+
+// Failure changes library/window.ts: retired feedback callbacks cannot act after navigation.
+test('stale status and failure intents after Escape or leaving the step do not start a request', async () => {
+  const mark = vi.fn<StudyRemote['markStudied']>().mockResolvedValue(refusal('gateway/internal'))
+  const { window, snapshot, getStep, getProgram, answer } = await openStepWindow(mark)
+  await answer(ready(firstView))
+  const origin = document.createElement('button')
+  const saving = window.markStep(snapshot().step, origin)
+  window.nextStep()
+  expect(getProgram).toHaveBeenCalledTimes(1)
+  await vi.waitFor(() => {
+    expect(getStep).toHaveBeenCalledTimes(2)
+  })
+  await answer(refusal('gateway/internal'))
+  await saving
+  expect(snapshot().study).toBe('status')
+  expect(window.dismissStudyStatus()).toBe(origin)
+  expect(window.dismissStudyStatus()).toBeUndefined()
+  window.recheckStudy()
+  window.returnToProgram()
+  expect(window.dismissStudyStatus()).toBeUndefined()
+  window.dismissStudyFailure()
+  window.recheckStudy()
+  expect(snapshot().step).toBeNull()
+  expect(getStep).toHaveBeenCalledTimes(2)
+  expect(mark).toHaveBeenCalledTimes(1)
+})
 
 // Failure changes reading/step-read.ts and library/window.ts: freshness preserves the material being read.
 test('refresh updates same-edition navigation, offers newer editions, and rereads only on explicit replacement', async () => {

@@ -4,7 +4,7 @@ import {
   Modal,
   StateDot,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import { type RefObject, useLayoutEffect, useState } from 'react'
+import { useLayoutEffect, useState } from 'react'
 
 import type { Translate } from '../host-types.ts'
 
@@ -15,7 +15,7 @@ import type { Translate } from '../host-types.ts'
  * @param props.checking - Whether status is already being read.
  * @param props.onCheck - Check the same operation without marking again.
  * @param props.onClose - Native dismissal without clearing uncertainty.
- * @param props.anchor - Mark control in the visible material copy.
+ * @param props.panel - Mounted panel owning the visible status copy and its width.
  * @returns One native request-status dialog.
  */
 export function StudiedStatus({
@@ -23,20 +23,18 @@ export function StudiedStatus({
   checking,
   onCheck,
   onClose,
-  anchor,
+  panel,
 }: {
   t: Translate
   checking: boolean
   onCheck: () => void
   onClose: () => void
-  anchor: RefObject<HTMLButtonElement | null>
+  panel: HTMLElement
 }) {
   const title = t('lessonStudyStatusTitle')
   const [width, setWidth] = useState<number>()
   useLayoutEffect(() => {
     // The native dialog portals to the viewport, but its card follows this copy's panel width.
-    const panel = anchor.current?.closest('[data-dsh-learn-panel]')
-    if (!panel) return
     const measure = () => {
       const actual = panel.getBoundingClientRect().width
       if (actual) setWidth(Math.min(440, actual - 32))
@@ -48,7 +46,7 @@ export function StudiedStatus({
     return () => {
       observer.disconnect()
     }
-  }, [anchor])
+  }, [panel])
   return (
     <Modal open headless onClose={onClose} title={title} className="dsh-learn-study-status">
       <div className="dsh-learn-study-status-content" style={{ inlineSize: width }}>

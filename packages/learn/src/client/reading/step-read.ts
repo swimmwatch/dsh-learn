@@ -3,6 +3,7 @@ import type { StepView } from 'dsh-learn/types'
 import type { StepRemote } from '../host-types.ts'
 import { loadStep, type StepAddress, type StepFailure, type StepResult } from './api.ts'
 
+type PublishedNavigation = Pick<StepView, 'stepVersion' | 'presentationRevision' | 'next'>
 type ReadyStep = {
   readonly kind: 'ready'
   readonly address: StepAddress
@@ -11,7 +12,11 @@ type ReadyStep = {
   | { readonly notice?: 'presentation' | 'removed'; readonly publishedNavigation?: undefined }
   | {
       readonly notice: 'version'
-      readonly publishedNavigation: Pick<StepView, 'stepVersion' | 'presentationRevision' | 'next'>
+      readonly publishedNavigation: PublishedNavigation
+    }
+  | {
+      readonly notice: 'record-newer'
+      readonly publishedNavigation?: PublishedNavigation | undefined
     }
 )
 type Foreground = { readonly previous?: ReadyStep | undefined }
@@ -86,14 +91,24 @@ export function settleStep(
   if (result.kind === 'ready') {
     return shown.kind === 'ready' ? reconcileStep(shown, result.view) : { address, ...result }
   }
+  return retainAfterRefusal(shown, result)
+}
+
+function retainAfterRefusal(
+  shown: StepReadState,
+  result: Extract<StepResult, { kind: 'failed' }>,
+): StepReadState {
+  const { address } = shown
   const previous = retainedStep(shown)
   if (previous && result.reason === 'removed') {
     return previous.address.stepId === address.stepId
       ? { kind: 'ready', view: previous.view, address, notice: 'removed' }
       : previous
   }
-  const suppressMaterial =
-    result.reason === 'diagnostic-required' || result.reason === 'record-newer'
+  if (result.reason === 'record-newer' && previous?.address.stepId === address.stepId) {
+    return { ...previous, address, notice: 'record-newer' }
+  }
+  const suppressMaterial = result.reason === 'diagnostic-required'
   if (shown.kind === 'ready' && !suppressMaterial) return shown
   return {
     address,
