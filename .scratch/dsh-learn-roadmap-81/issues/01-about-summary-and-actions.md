@@ -4,7 +4,7 @@
 
 **Blocked by:** None within DSL-81 (can start immediately; DSL-79 is merged).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 ## Input sections
 
@@ -35,7 +35,7 @@
 
 - [ ] At all four widths the summary has its own toned surface, «Описание» is recognisably current and «Содержание курса»/«Подробная программа» have soft borders. All three program actions keep their accessible names and open the same course program without a chat action.
 - [ ] The actual Russian fixture displays the five complete prose sections and the ordered «Темы курса». Empty prose sections are omitted, and genuinely absent prose keeps the existing absence copy, summary, ordered topics and program actions. Unprepared topic titles and captions are both visually secondary and readable, with the canonical «Не подготовлен» caption for unstarted work.
-- [ ] The prepared counts, read-only threshold, earned points, formal result and material progress remain distinct and unchanged; a passed course with unfinished material does not display 100% by reason of passing.
+- [x] The prepared counts, read-only threshold, earned points, formal result and material progress remain distinct and unchanged; a passed course with unfinished material does not display 100% by reason of passing.
 - [ ] First pending/error and failed refresh retain matching known About facts and available actions. Short reads do not flash; one long-wait skeleton or a local failure occupies the description region; transient Retry addresses the same course. No absence message for a read failure or displacement of retained summary/navigation.
 - [ ] Owned About navigation/actions respond visibly to hover and press without moving neighbors. Keyboard focus is visible; a real pointer interaction does not leave an intrusive keyboard ring. Measure meaning-bearing contrast and check axe on the scoped final candidate, not on the old review pairs.
 
@@ -81,3 +81,4 @@ Focused receipts: `.local/task-runs/dsh-learn-roadmap-81/g1-fix/` in the correct
 Still pending for the coordinator: all 12 exact same-state candidate pairs and the live theme, contrast, axe and input/transition evidence above. No aggregate, stand, browser or Penpot run in the correction.
 
 - 2026-12-28 — G1 review on `396b08effca0e0b43da892d0297e8b8a05dc4cf4` from `ec001f2368fda2d173dcf6491e3965a350ac5cd7`. Standards reported one judgement-call minor for re-tinting the shared summary role; Spec found no About issue. Standards verified the direct role on correction `be45570f10e7d9c3e65c1d93d9563983c6c5605c`, closing the finding without a new full review. No open About finding. Real panel evidence remains pending.
+- 2026-12-28 — G1 implementation resolved after the [corrected locked aggregate](../map.md#group-1-receipt) exited 0 on `23364143ceda925b00c2289ca195bebd571bf4f9`, base `42d3c50653cdda8dabb4706650019987d09f81bd`. The remaining checklist items need the actual panel and are not credited here. No G2 work or stand start.

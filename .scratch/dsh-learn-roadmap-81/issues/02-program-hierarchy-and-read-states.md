@@ -4,7 +4,7 @@
 
 **Blocked by:** None within DSL-81 (can start immediately; DSL-79 is merged).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 ## Input sections
 
@@ -34,7 +34,7 @@
 ## Acceptance criteria
 
 - [ ] Each visible program lesson has one solid accent number with readable digits, a wrapping title and the existing step/point figures. At 300/480/640 px provide the reference spacing before and after the program heading; at 1440 the first module sits close to its separator.
-- [ ] Module/lesson order, module weights/maxima and lesson access are unchanged. An available prepared lesson opens on its first step even if earlier work is incomplete. Diagnostic restriction stays intact. Unprepared modules show their weight, maximum, caption and existing chat hint without lesson rows or a preparation action.
+- [x] Module/lesson order, module weights/maxima and lesson access are unchanged. An available prepared lesson opens on its first step even if earlier work is incomplete. Diagnostic restriction stays intact. Unprepared modules show their weight, maximum, caption and existing chat hint without lesson rows or a preparation action.
 - [ ] Short first read does not flash; a long unseen structure uses one regional skeleton. On transient error keep the correct known course and metrics, show the error and Retry in the structure region rather than empty content, and retry the same course. A reread keeps confirmed structure; removed/damaged/newer outcomes do not gain an invalid retry.
 - [ ] Owned lesson rows respond visibly to hover and press without reflow. Keyboard focus remains visible; actual pointer input does not leave an intrusive ring. Check meaningful contrast and axe on the scoped candidate, not by retesting the SDK.
 - [ ] The existing scoped capture can distinguish and compare the four exact Program load errors without invoking the About Retry or an outline scenario. 640/1440 remain explicitly pending for final design comparison until both verified fresh PNGs exist; no historical image earns a final pass.
@@ -97,3 +97,4 @@ Focused receipts: `.local/task-runs/dsh-learn-roadmap-81/g1-fix/` in the correct
 Still pending for the coordinator: all 12 exact same-state Program candidate pairs, including fresh 640/1440 live error originals, and live theme/contrast/axe, modalities and transition geometry. The retained 2295 raster is reference only. No aggregate, stand, browser, port or Penpot/export work in the correction.
 
 - 2026-12-28 — G1 review on `396b08effca0e0b43da892d0297e8b8a05dc4cf4` from `ec001f2368fda2d173dcf6491e3965a350ac5cd7`. On correction `be45570f10e7d9c3e65c1d93d9563983c6c5605c`, Standards closed the native radii and Program-owned pending inset findings; Spec closed the native initial-error marker finding. No critical or major findings and no new finding on targeted recheck. One inherited nonblocking minor remains: the shared void capture result cannot distinguish a blocked resize from a still at the call site. The scoped About flag denotes an attempt, the follow-up measures its own neutral 300 px full height, and a blocked receipt is not a captured receipt. Program does not enter that follow-up. Do not edit the shared driver to close this minor. Fresh 640/1440 PNGs and real panel comparisons remain open.
+- 2026-12-28 — G1 implementation resolved after the [corrected locked aggregate](../map.md#group-1-receipt) exited 0 on `23364143ceda925b00c2289ca195bebd571bf4f9`, base `42d3c50653cdda8dabb4706650019987d09f81bd`. Only 300/480 Program load errors are registered. Actual pairs, transitions, themes, contrast, axe, modalities and both fresh originals remain pending; do not mark those checklist items passed.
