@@ -719,6 +719,12 @@ frames cover the other reading states; the five component PNGs are retained. Thi
 - `main` advanced to `c49fb601b79e0eca414c21bc1f1efa5894e8156b` (PR #173, cleanup documentation
   only) after the scoped live comparison; merged it without code/test changes beyond the already
   reviewed Task correction. This active and unmerged Task is not eligible for final cleanup.
+- After the same reviewer's two targeted checks, the single locked aggregate on
+  `65d0f0113972ef423d77acc6dd56413e86d835a9`, base `c49fb601b79e0eca414c21bc1f1efa5894e8156b`,
+  exited 0: 2,592 Node/client passed, three skipped; 146 offline stand checks passed. Exact
+  command, separate stdout/stderr and exit are retained in
+  `.local/task-runs/dsh-learn-roadmap-82/current-narrow-comparison/aggregate-65d0f011/`. This source
+  check does not stand in for the installed correction or hosted gates.
 - **Before PR/merge:** installed confirmation of the six corrected error views is pending. Dot
   also needs the owner's explicit disposition of the still-failing SDK syntax contrast and the
   native pre-highlight scroll focus / clipped-token axe results; neither was waived or repeated.
