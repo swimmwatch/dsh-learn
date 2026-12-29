@@ -6,7 +6,7 @@
 
 **Issue:** #143
 
-**Status:** claimed
+**Status:** resolved
 
 **Sources:** [Task 64: owner answers](64-accept-reading.md#owner-answers), [PRD §8.1](../../dsh-learn/prd.md#81-библиотека-и-беседа), [DESIGN.md](../../../DESIGN.md#responsive-behavior), [screen map](../screens.md), [design acceptance: transitions and response](../../../docs/agents/design-acceptance.md#transitions-and-response), [navigation and read states](../../../docs/business-logic/library-and-navigation.md#34-состояния-и-переходы)
 
@@ -189,3 +189,12 @@ No changes to native controls owned by Task 84, score or progress rules, learnin
   narrow material scroll-focus findings. No product fix for another owner or audit waiver.
   One locked aggregate at `0fc6716f66645099c0624dedb5501eb5278db4df` passed. Native launcher stopped,
   43188 is free and the profile is preserved without reset. Task remains `claimed`; no PR or deploy.
+- 30 December 2026 MSK — [PR #189](https://github.com/swimmwatch/dsh-learn/pull/189), base
+  `50196545de7e403dd5360505c9137aab79cf42d7`. Resolved on the Task branch under the owner's
+  [limited acceptance](../../dsh-learn-roadmap-85/map.md#owner-acceptance-of-the-verified-transition-scope).
+  The checked product and test code are unchanged from the verified receipt; the earlier locked
+  check remains pinned to `0fc6716f66645099c0624dedb5501eb5278db4df`. The three failed strict
+  findings are recorded in the unclaimed [DSL-86 description](86-panel-theme-acceptance.md#task-85-transition-acceptance-handoff)
+  under the [reconciliation rule](../../../WORKFLOW.md#reconciling-the-open-tasks). No new browser
+  run or export. Track the final package and five hosted checks on this PR. Do not merge or deploy
+  without separate approval of the exact checked head and base.
