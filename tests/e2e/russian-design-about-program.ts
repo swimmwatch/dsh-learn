@@ -894,14 +894,16 @@ async function observeBaseAppearance(ctx: DesignContext, view: 'about' | 'progra
           view === 'about'
             ? await wideSelectionContrast(panel.getByRole('region', { name: aboutName }))
             : await checkContrast(panel, 'program', assert)
-        await info.attach(label, {
-          body: JSON.stringify({ backdrop, contrast }),
-          contentType: 'application/json',
-        })
+        writeFileSync(
+          info.outputPath(`${label}.json`),
+          JSON.stringify({ scheme, backdrop, contrast }, null, 2),
+          { mode: 0o600, flag: 'wx' },
+        )
         if ('ratios' in contrast)
           for (const { role, ratio, minimum } of contrast.ratios)
             assert(ratio, role).toBeGreaterThanOrEqual(minimum)
-        await checkAxe(panel, { assert })
+        // Request the existing sanitized contrast diagnostics, without the refusal exception.
+        await checkAxe(panel, { assert, reading: view === 'about' })
       })
     }
   } finally {
