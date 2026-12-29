@@ -233,8 +233,9 @@ Attempts belong to [Limit and count attempts](24-attempts-limits.md), passing to
 - **Earlier export attempt.** The shared editor first connected; live C-13 export
   timed out, `REQ-STATUS` export reported a suspended tab, and reconnect exited 1: the browser
   profile is not signed in. The single export retry then reported no connected instance. The
-  browser was stopped. This is historical; continuation uses exact shared originals only and
-  does not depend on reopening the editor or another sign-in.
+  browser was stopped. The Viewer was assigned as a fallback after that route failed; the
+  existing Worker batch method had not been checked in that pass. This was not evidence that
+  the Worker could not export the boards.
 - **2026-12-29 UTC, approved original receipts.** Verified DSL-79 `png-artifacts.tsv` SHA-256
   `4ebe3673dfd5a57157a23831a121033f3d68b93644bb896ec5b5487519ba6811`. Compared the SHA-256,
   bytes and PNG dimensions for the three exact 640 px source boards (`png-artifacts.tsv:23,25,29`)
@@ -246,22 +247,43 @@ Attempts belong to [Limit and count attempts](24-attempts-limits.md), passing to
   lesson counts/points. The ready text step has the mark and Next below the material, with separate
   step and point counts in the header. These are inherited surface references, not substitutions
   for saving/saved/failed or `REQ-STATUS`. No archive was copied or reprocessed.
-- **Exact gaps in the approved drop.** The DSL-79 manifests (including `viewer-originals.tsv`)
-  and DSL-80 manifests/files had zero exact hits for the 16 IDs below. No DSL-81/82 shared drop
-  was present at the check. The [2295 captures](../screens.md#L5-L13) previously opened for 7 STUDIED,
-  3 REQ-STATUS and C-13 still match their observed SHA-256 and PNG width; they are historical visual
-  references, not the approved originals from this drop. Four desktop STUDIED states and the
-  desktop-context 440 px REQ-STATUS have no inspected image at all. These are missing **originals**,
-  not missing designs. Dot can retrieve only the listed IDs through the existing Viewer; use verified
-  originals as they become available. No stand, browser or export was started in this continuation.
+- **Retained reference set.** The shared DSL-79/80/81/82 manifests have no exact matches for the
+  five desktop IDs. Reused the [2295 captures](../screens.md#L5-L13) for the other seven STUDIED
+  and three REQ-STATUS states without re-export; their observed widths and digests were already
+  matched. The retained original of C-13 also exists at rev 2351 (`verified.jsonl:24` in the
+  earlier DSL-80 evidence). It was opened at 1200×2887; SHA-256
+  `9e302796a402b5764d6aadbfd69d4e976b5259566335e7eacb9ea48ad16fe05b`. Its empty, partial and
+  full tracks and separate point rows are visible. It was not exported again.
+- **Desktop original receipt, 2026-12-29 19:09 UTC.** After the Viewer handoff confirmed zero
+  requests and zero files, used the existing DSL-80 `run.py`/`browser.js` over the authenticated
+  Penpot editor. The normal same-origin `export-shapes` POSTs (HTTP 200) took two sequential batches
+  of 4 and 1, with separate 2-second status polling. Both reached `ended`; revision 2351 and its
+  modification metadata stayed unchanged. Runner exit 0. Verified all five IDs, ZIP membership,
+  PNG structure/CRC, dimensions and SHA-256, with byte-for-byte readback from the original archives.
+  Both original ZIPs, the export log and full manifest were retained outside the worktree. Only
+  the five byte-identical PNGs and a safe manifest were copied to
+  `.local/task-runs/dsh-learn-roadmap-11/design/`. The `desktop-originals.tsv` SHA-256 is
+  `34bb978612782ff23674e9b91cf2c3e55d5b7c7e68cd1372dd2e0a5d2ed91e76`.
+  No new profile, auth readout, design edit, or duplicate export; the owned editor was stopped
+  and confirmed inactive.
+- **Desktop visual readback.** Opened all five. Both 1440 saving boards show the same action row
+  below the material, with one spinner and disabled Next; the left outline is present only on
+  the shown variants. Both saved boards retain the row and show «Изучено», enabled Next and
+  «Отметка сохранена». Their sample header still says 2/6 and 4/6 points: the documented 3/6
+  correction applies, not a change to the original. The desktop-context overlay PNG has the
+  icon, body and «Проверить статус», but its title is not visible in that raster; the cause
+  is unverified. Keep «Не удалось получить ответ» as required by the Task and shown on the
+  268/440 reference images for narrower contexts. Do not copy the missing title or the old
+  outcome claim, and do not re-export to change this evidence. All 16 references have now
+  been opened across the retained and new sets; no design is missing or owner question pending.
 
-| State / width | Exact ID missing from the approved drop | Existing visual evidence |
+| State / width | Exact board ID | Opened visual evidence |
 | --- | --- | --- |
-| STUDIED [saving 1440, outline shown](../../design-preparation-2026-11-17/handoff-state-index.json#L45957-L45963) | `78092807-2bb1-80e8-8008-f348a4d9b147` | Index only |
-| STUDIED [saving 1440, outline hidden](../../design-preparation-2026-11-17/handoff-state-index.json#L50537-L50543) | `78092807-2bb1-80e8-8008-f348adec9ccc` | Index only |
-| STUDIED [saved 1440, outline shown](../../design-preparation-2026-11-17/handoff-state-index.json#L88288-L88294) | `78092807-2bb1-80e8-8008-f3491be22561` | Index only |
-| STUDIED [saved 1440, outline hidden](../../design-preparation-2026-11-17/handoff-state-index.json#L88579-L88585) | `78092807-2bb1-80e8-8008-f34926394805` | Index only |
-| REQ-STATUS [440 at 1440](../../design-preparation-2026-11-17/handoff-state-index.json#L88257-L88263) | `bb65c48f-7d07-8089-8008-f31816d8b112` | Index only |
+| STUDIED [saving 1440, outline shown](../../design-preparation-2026-11-17/handoff-state-index.json#L45957-L45963) | `78092807-2bb1-80e8-8008-f348a4d9b147` | Rev 2351, 1440×2081 |
+| STUDIED [saving 1440, outline hidden](../../design-preparation-2026-11-17/handoff-state-index.json#L50537-L50543) | `78092807-2bb1-80e8-8008-f348adec9ccc` | Rev 2351, 1440×2081 |
+| STUDIED [saved 1440, outline shown](../../design-preparation-2026-11-17/handoff-state-index.json#L88288-L88294) | `78092807-2bb1-80e8-8008-f3491be22561` | Rev 2351, 1440×1965 |
+| STUDIED [saved 1440, outline hidden](../../design-preparation-2026-11-17/handoff-state-index.json#L88579-L88585) | `78092807-2bb1-80e8-8008-f34926394805` | Rev 2351, 1440×1966 |
+| REQ-STATUS [440 at 1440](../../design-preparation-2026-11-17/handoff-state-index.json#L88257-L88263) | `bb65c48f-7d07-8089-8008-f31816d8b112` | Rev 2351, 440×219; title not visible |
 | STUDIED [saving 300](../../design-preparation-2026-11-17/handoff-state-index.json#L898-L904) | `bb65c48f-7d07-8089-8008-f3231163418b` | 2295 opened |
 | STUDIED [saved 300](../../design-preparation-2026-11-17/handoff-state-index.json#L15805-L15811) | `bb65c48f-7d07-8089-8008-f324890d216d` | 2295 opened |
 | STUDIED [saving 480](../../design-preparation-2026-11-17/handoff-state-index.json#L16787-L16793) | `bb65c48f-7d07-8089-8008-f32c51229812` | 2295 opened |
@@ -272,7 +294,7 @@ Attempts belong to [Limit and count attempts](24-attempts-limits.md), passing to
 | REQ-STATUS [268 at 300](../../design-preparation-2026-11-17/handoff-state-index.json#L15774-L15780) | `bb65c48f-7d07-8089-8008-f31d98d4454f` | 2295 opened |
 | REQ-STATUS [440 at 480](../../design-preparation-2026-11-17/handoff-state-index.json#L23927-L23933) | `bb65c48f-7d07-8089-8008-f32c355de100` | 2295 opened |
 | REQ-STATUS [440 at 640](../../design-preparation-2026-11-17/handoff-state-index.json#L43854-L43860) | `bb65c48f-7d07-8089-8008-f32f9f2711b8` | 2295 opened |
-| [C-13, 1200 px sheet](../screens.md#L63-L66) | `e24280e9-9035-8039-8008-eaad05c12691` | 2295 opened |
+| [C-13, 1200 px sheet](../screens.md#L63-L66) | `e24280e9-9035-8039-8008-eaad05c12691` | Retained rev 2351, 1200×2887 |
 
 - [DESIGN](../../../DESIGN.md#L296-L302) provides Button states; the
   [Overlay, Navigation and Progress entries](../../../DESIGN.md#L335-L350) and the
@@ -333,6 +355,9 @@ Attempts belong to [Limit and count attempts](24-attempts-limits.md), passing to
   Temporary role override recorded below. No owner decision is pending. The 2026-12-29 continuation
   accepts the neutral REQ-STATUS wording as the reversible decision above and directs read-only use
   of retained originals.
+- 2026-12-29 19:03:58 UTC — Use the existing Worker batch export rather than a new environment.
+  The Viewer was confirmed stopped at 19:06:33 UTC with no export started. Only five unseen
+  originals were authorized for the Worker run. No further owner answer is needed for preparation.
 
 ## Comments
 
@@ -354,5 +379,8 @@ Attempts belong to [Limit and count attempts](24-attempts-limits.md), passing to
   reported at the first preparation pass. Two researcher calls on `openai-codex/gpt-6.1-terra`
   (`medium`), effort requested, both returned evidence. No reviewer, simple or implementer call.
 - 2026-12-29 — Continuation reports `openai-codex/gpt-6.2-sol` (`xhigh`) selected for complex work,
-  same other role routes. Read-only inspection verified 11 inherited originals. Exact approved
-  DSL-11 originals remain outstanding as listed above; no new model calls, code, spec or tickets.
+  same other role routes. Read-only inspection verified 11 inherited originals. Five desktop
+  references were outstanding at this point; no new model calls, code, spec or tickets.
+- 2026-12-29 — Preparation complete: five of five exact new desktop originals at rev 2351 verified
+  and opened; the remaining references were reused. The known desktop title omission in the PNG
+  does not override the agreed title and neutral body. No spec, tickets or implementation started.
