@@ -1,6 +1,6 @@
 # DSL-84: Ticket and evidence map
 
-**Progress: 2/2 tickets resolved; G1 aggregate passed on `40c98b55`.** [DSL-84 / #142](../dsh-learn-roadmap/issues/84-native-panel-motion.md) remains `claimed`. Dot approved G1 at `9c808a5c707a96ad6933526bb74377850bf65a08`. All 22 selected design pairs were obtained and reviewed. The remaining installed interaction witnesses ran on `219ba47a`; Step 6 is not clean because of one scoped Claude Style Light contrast failure. No product code changed.
+**Progress: 2/2 tickets resolved; G1 aggregate passed on `40c98b55`.** [DSL-84 / #142](../dsh-learn-roadmap/issues/84-native-panel-motion.md) remains `claimed`. Dot approved G1 at `9c808a5c707a96ad6933526bb74377850bf65a08`. The [owner accepted the scoped Step 6 evidence](../dsh-learn-roadmap/issues/84-native-panel-motion.md#outcome) and chose to transfer the separate Claude Style Light contrast finding to [DSL-86 / #144](https://github.com/swimmwatch/dsh-learn/issues/144). Transfer confirmation is pending. The recorded browser failure is unchanged. No product code changed.
 
 ## Group and blocking edges
 

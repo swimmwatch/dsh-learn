@@ -325,3 +325,17 @@ The [addressed index and capture paths](../screens.md#L5-L12) identify 66 produc
   is free. This third disposable home remains retained alongside the other two; no reset, deletion, reuse or other stand operation. The exact
   candidate, command outputs, exit statuses, contrast failure and receipt digests are retained under
   `.local/task-runs/dsh-learn-roadmap-84/product-controls-43186/` and its own Playwright evidence directory.
+
+## Outcome
+
+- 2026-12-29 19:00:37 UTC (22:00:37 MSK) — Owner: «Да, принять и перенести». Accepted the scoped existing native controls on the evidence
+  recorded at `4a48bcc7597461d54aace973de02be59f6bf1b8c`: 22/22 addressed design pairs, installed pager and outline/Retry, and the scoped
+  focus, reduced-motion and competing-input checks. No change to learner-facing code. To see the existing response, open a prepared lesson,
+  fold and reopen a module, then open a source and close the dialog to return focus to its source chip.
+- The separate pre-existing **Claude Style 0.24.0 Light** saved-source download link finding, **4.09:1 against 4.5:1**, is accepted for
+  transfer to [DSL-86 / #144](https://github.com/swimmwatch/dsh-learn/issues/144). Transfer entry pending confirmation from the maintenance
+  run. The recorded browser exit remains 1 for that finding; the owner accepted this specific disposition, not a clean theme result or a
+  wider acceptance waiver. No theme workaround, repeated capture, or modification to DSL-86 by DSL-84.
+- Final preparation waits for [PR #184](https://github.com/swimmwatch/dsh-learn/pull/184) to be merged and present on fresh `origin/main`.
+  Then integrate that base without rewriting the Task branch, check the exact candidate and open DSL-84's own PR. Do not merge without
+  Dot's approval and fresh CI. The three disposable homes and their evidence remain retained; the stop refusal and unverified cleanup are unchanged.
