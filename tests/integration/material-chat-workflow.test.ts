@@ -14,7 +14,6 @@ import type { MaterialOutputEvidence } from '../../packages/learn/src/host/mater
 import * as continuation from '../../packages/learn/src/host/materials/tools/material-continuation.ts'
 import type { prepareMaterialGapQuestion } from '../../packages/learn/src/host/materials/tools/material-gap-question.ts'
 import * as links from '../../packages/learn/src/host/materials/tools/material-link-transport.ts'
-import * as recipient from '../../packages/learn/src/host/materials/tools/material-recipient.ts'
 import { nativeDomain } from '../../packages/learn/src/host/storage/native-domain.ts'
 import type { StoreReadiness } from '../../packages/learn/src/host/storage/store-readiness.ts'
 import { archive } from '../fixtures/materials/office-archive.ts'
@@ -739,19 +738,7 @@ async function oversizedMaterialId(
 }
 
 // Failure changes the prepared reader, matching material snapshot, question or native wire adapter.
-test('reads an owned partial PDF, records only the native choice and updates the resumed draft', async ({
-  onTestFinished,
-}) => {
-  const bindRead = recipient.bindMaterialTextRead
-  const syntheticLocal = () =>
-    ({ recipient: { kind: 'local', label: null }, consent: null }) as const
-  // Substitute only the existing trusted evidence port; storage, guard, paging and rendering are real.
-  const proof = vi
-    .spyOn(recipient, 'bindMaterialTextRead')
-    .mockImplementation((ports, _evidence, answers) => bindRead(ports, syntheticLocal, answers))
-  onTestFinished(() => {
-    proof.mockRestore()
-  })
+test('reads an owned partial PDF, records only the native choice and updates the resumed draft', async () => {
   await mounted(async (ctx, agent, _sibling, home, store) => {
     const readDraft = () => call(ctx, agent, 'learn_course_read', { view: 'course', courseId })
     expect(await readDraft()).toMatchObject({
@@ -943,17 +930,12 @@ async function addOwnedTranscript(ctx: Context, agent: Agent, home: string) {
 test('fences list, draft, text and waiting gap choice after a partially applied subtitle update', async ({
   onTestFinished,
 }) => {
-  const bindRead = recipient.bindMaterialTextRead
   const bindMore = continuation.bindMaterialContinuation
   const evidence = () => ({ recipient: { kind: 'local', label: null }, consent: null }) as const
-  const proof = vi
-    .spyOn(recipient, 'bindMaterialTextRead')
-    .mockImplementation((ports, _nativeEvidence, answers) => bindRead(ports, evidence, answers))
   const replay = vi
     .spyOn(continuation, 'bindMaterialContinuation')
     .mockImplementation((answers, _nativeEvidence, guard) => bindMore(answers, evidence, guard))
   onTestFinished(() => {
-    proof.mockRestore()
     replay.mockRestore()
   })
   await mounted(async (ctx, agent, _sibling, home, store) => {
@@ -1066,18 +1048,13 @@ async function openOwnedMaterialCursor(ctx: Context, agent: Agent, home: string)
 test('keeps lost proof and ordinary more from replaying a real material cursor', async ({
   onTestFinished,
 }) => {
-  const bindRead = recipient.bindMaterialTextRead
   const bindMore = continuation.bindMaterialContinuation
   let current: MaterialOutputEvidence = { recipient: { kind: 'local', label: null }, consent: null }
   const evidence = () => current
-  const read = vi
-    .spyOn(recipient, 'bindMaterialTextRead')
-    .mockImplementation((ports, _proof, answers) => bindRead(ports, evidence, answers))
   const more = vi
     .spyOn(continuation, 'bindMaterialContinuation')
     .mockImplementation((answers, _nativeEvidence, guard) => bindMore(answers, evidence, guard))
   onTestFinished(() => {
-    read.mockRestore()
     more.mockRestore()
   })
   await mounted(async (ctx, agent, sibling, home) => {
@@ -1114,8 +1091,8 @@ test('keeps lost proof and ordinary more from replaying a real material cursor',
   })
 })
 
-// Failure changes the mounted guarded read or scoped acquisition, not its parser/network driver.
-test('denies a forbidden source without reading bytes and an unproved recipient without either answer form leaking', async () => {
+// Failure changes scoped acquisition, not its parser or filesystem driver.
+test('denies a forbidden source without reading bytes', async () => {
   await mounted(async (ctx, agent) => {
     expect(await call(ctx, agent, 'learn_course_read', { view: 'course', courseId })).toMatchObject(
       { isError: false },
@@ -1146,7 +1123,16 @@ test('denies a forbidden source without reading bytes and an unproved recipient 
     expect(JSON.stringify(denied)).toContain('access-denied')
     expect(JSON.stringify(denied)).not.toContain(outside)
     expect(readByteRange).not.toHaveBeenCalled()
+  })
+})
 
+// Failure changes the mounted text route or its addressed read, not provider selection.
+test('reads stored text natively without a provider notice and refuses unrelated addresses', async () => {
+  await mounted(async (ctx, agent, _sibling, _home, _store, withdrawOwner) => {
+    agent.model.current = () => undefined
+    expect(await call(ctx, agent, 'learn_course_read', { view: 'course', courseId })).toMatchObject(
+      { isError: false, value: { answer: { chatModelProvider: null } } },
+    )
     const added = await call(ctx, agent, 'learn_material_write', {
       kind: 'add',
       courseId,
@@ -1155,30 +1141,46 @@ test('denies a forbidden source without reading bytes and an unproved recipient 
       purpose: 'basis',
       title: 'Private fixture title',
     })
-    assert(!added.isError)
-    const { value } = added
-    assert(value && typeof value === 'object' && 'answer' in value)
-    const { answer } = value
-    assert(answer && typeof answer === 'object' && 'materialId' in answer)
-    const { materialId } = answer
-    for (const request of [
-      { materialId, offset: 0 },
-      { materialId, offset: 1 },
-      { materialId: addressed },
-    ]) {
-      const read = await call(ctx, agent, 'learn_material_read', {
-        view: 'text',
-        courseId,
-        ...request,
-      })
-      expect(read).toMatchObject({
+    const materialId = materialIdFrom(added)
+    const request = { view: 'text', courseId, materialId }
+    const read = await call(ctx, agent, 'learn_material_read', request)
+    expect(read).toMatchObject({
+      isError: false,
+      value: {
+        answer: {
+          fragments: [
+            { version: { materialId, materialVersion: 1 }, resultNumber: 1, text: secret },
+          ],
+          nextOffset: null,
+        },
+      },
+    })
+    expect(rendered(read)).toContain('learn_material_read:text done.')
+    expect(rendered(read)).toContain(secret)
+
+    for (const [address, code] of [
+      [{ materialId: addressed }, 'dsh-learn/entity-not-found'],
+      [{ materialVersion: 2 }, 'dsh-learn/entity-not-found'],
+      [{ courseId: addressed }, 'dsh-learn/course-not-found'],
+    ] as const) {
+      const denied = await call(ctx, agent, 'learn_material_read', { ...request, ...address })
+      expect(denied).toMatchObject({
         isError: true,
-        error: { info: { code: 'dsh-learn/consent-required' } },
+        error: { info: { code } },
       })
-      expect(read).not.toHaveProperty('value')
-      expect(JSON.stringify(read)).toContain('material-processing')
-      expect(JSON.stringify(read)).not.toContain(secret)
-      expect(JSON.stringify(read)).not.toContain('Private fixture title')
+      expect(denied).not.toHaveProperty('value')
+      expect(JSON.stringify(denied)).not.toContain(secret)
+      expect(JSON.stringify(denied)).not.toContain('Private fixture title')
     }
+
+    withdrawOwner()
+    const retired = await call(ctx, agent, 'learn_material_read', request)
+    expect(retired).toMatchObject({
+      isError: true,
+      error: { info: { code: 'dsh-learn/confirmation-unavailable' } },
+    })
+    expect(retired).not.toHaveProperty('value')
+    expect(rendered(retired)).toContain('"reason":"no-live-agent"')
+    expect(JSON.stringify(retired)).not.toContain(secret)
   })
 })

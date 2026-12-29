@@ -119,8 +119,7 @@ export function bindMaterialOperations(ports: MaterialPorts) {
       caller: MaterialCaller,
       answers: CourseToolAnswers,
     ) {
-      // rc.4 tool execution has no current recipient, locality or disclosure consent evidence.
-      return bindMaterialTextRead(ports.text, undefined, answers)(request, live(caller))
+      return bindMaterialTextRead(ports.text, answers)(request, live(caller))
     },
     more(cursor: string, caller: MaterialCaller, answers: CourseToolAnswers) {
       const more = bindMaterialContinuation(answers, undefined, ports.requireTranscriptSettled)
