@@ -259,17 +259,38 @@ async function selectWorkspace(page: Page, name: string) {
  * @param title - Expected workspace label.
  * @param options - Selection policy.
  * @param options.reuse - Reuse the registered workspace when continuing a read-only case.
+ * @param options.russianLabels - Accept exact Russian native labels as well as English fallback.
  */
-async function addWorkspace(page: Page, folder: string, title: string, { reuse = false } = {}) {
+async function addWorkspace(
+  page: Page,
+  folder: string,
+  title: string,
+  { reuse, russianLabels }: { reuse?: boolean; russianLabels?: boolean } = {},
+) {
   const pick = workspacePicker(page)
   if (reuse) {
     const current = await pick.textContent()
     if (current?.trim() === title) return
   }
-  const add = page.getByRole('menuitem', { name: 'Add workspace…', exact: true })
+  const labels = russianLabels
+    ? {
+        add: /^(Add workspace…|Добавить рабочее пространство…)$/u,
+        loading: /^(Loading workspaces…|Загрузка рабочих областей…)$/u,
+        dialog: /^(Select Workspace Directory|Выбрать рабочую папку)$/u,
+        edit: /^(Edit path|Изменить путь)$/u,
+        open: /^(Open|Открыть)$/u,
+      }
+    : {
+        add: 'Add workspace…',
+        loading: 'Loading workspaces…',
+        dialog: 'Select Workspace Directory',
+        edit: 'Edit path',
+        open: 'Open',
+      }
+  const add = page.getByRole('menuitem', { name: labels.add, exact: true })
   const existing = page.getByRole('menuitem', { name: title, exact: true })
-  const loading = page.getByText('Loading workspaces…', { exact: true })
-  const dialog = page.getByRole('dialog', { name: 'Select Workspace Directory', exact: true })
+  const loading = page.getByText(labels.loading, { exact: true })
+  const dialog = page.getByRole('dialog', { name: labels.dialog, exact: true })
   await pick.click()
   // On an empty Workspace list the directory dialog opens without a menu selection.
   await expect
@@ -285,11 +306,11 @@ async function addWorkspace(page: Page, folder: string, title: string, { reuse =
   }
   if (!(await dialog.isVisible())) await add.click()
   await expect(dialog).toBeVisible()
-  await dialog.getByRole('button', { name: 'Edit path', exact: true }).click()
-  const path = dialog.getByRole('textbox', { name: 'Edit path', exact: true })
+  await dialog.getByRole('button', { name: labels.edit, exact: true }).click()
+  const path = dialog.getByRole('textbox', { name: labels.edit, exact: true })
   await path.fill(folder)
   await path.press('Enter')
-  await dialog.getByRole('button', { name: 'Open', exact: true }).click()
+  await dialog.getByRole('button', { name: labels.open, exact: true }).click()
   await expect(pick).toHaveText(title)
 }
 
@@ -2472,7 +2493,10 @@ if (process.env.DSH_LEARN_STEP6_CONTINUE_READING === RUSSIAN_DESIGN_BATCH) {
           await clickIfVisible(page, /^(Continue|Продолжить)$/u)
           await clickIfVisible(page, /^(Close|Закрыть)$/u)
           if (port === RUSSIAN_DESIGN_OVERRIDE_PORT) {
-            await addWorkspace(page, join(stand, 'workspace'), 'workspace', { reuse: true })
+            await addWorkspace(page, join(stand, 'workspace'), 'workspace', {
+              reuse: true,
+              russianLabels: true,
+            })
             await clickIfVisible(page, /^(Close|Закрыть)$/u)
           } else {
             const current = await workspacePicker(page).textContent()
