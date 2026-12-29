@@ -177,14 +177,80 @@ test('reads back the exact acknowledged update and previous slot after clearing 
   }
   await expect(repository.write(switched, explicit)).rejects.toThrow(TypeError)
   expect(rows.put).not.toHaveBeenCalled()
-  const updating = {
-    ...environment,
-    state: 'updating',
-    choice: 'accepted',
-    pendingChange: pending,
-    ownedPlacement: { ...ownedPlacement, slot: 'serving-1', versions: pending.previous.versions },
+  const servingPlacement = {
+    ...ownedPlacement,
+    slot: 'serving-1',
+    versions: pending.previous.versions,
   }
+  const installAuthorization = {
+    operationId: '833179ac-19e6-4151-b6f7-0508111886bd',
+    confirmationId: '63c7ba51-6480-4ea6-9b2b-fc6e7dc196fe',
+    basisChecksum: `sha256:${'c'.repeat(64)}`,
+    slot: 'serving-1',
+    installation: 'native',
+    versions: pending.previous.versions,
+  }
+  const serving = {
+    ...environment,
+    state: 'partially-ready',
+    choice: 'accepted',
+    parts: environment.parts.map((part) =>
+      part.part === 'search-model'
+        ? { ...part, state: 'ready', installation: 'native', version: '2.1.0' }
+        : part,
+    ),
+    ownedPlacement: servingPlacement,
+    installAuthorization,
+  }
+  await expect(
+    repository.write(
+      {
+        ...serving,
+        state: 'installing',
+        installAuthorization: undefined,
+        pendingChange: {
+          ...installAuthorization,
+          kind: 'install',
+          assets: servingPlacement.assets,
+        },
+      },
+      explicit,
+    ),
+  ).resolves.toStrictEqual({ kind: 'confirmed' })
+  await expect(repository.write(serving, explicit)).resolves.toStrictEqual({ kind: 'confirmed' })
+  const updating = {
+    ...serving,
+    state: 'updating',
+    pendingChange: pending,
+  }
+  await expect(
+    repository.write({ ...updating, installAuthorization: undefined }, explicit),
+  ).rejects.toThrow(TypeError)
+  const wrongPrevious = { ...pending.previous, versions: pending.versions }
+  await expect(
+    repository.write(
+      { ...updating, pendingChange: { ...pending, previous: wrongPrevious } },
+      explicit,
+    ),
+  ).rejects.toThrow(TypeError)
   await expect(repository.write(updating, explicit)).resolves.toStrictEqual({ kind: 'confirmed' })
+  // Rebinding reads only persisted evidence, not the original invocation's install authority.
+  const reopened = bindProcessingEnvironmentRecord({ table: () => rows }, current, ignoreDiagnostic)
+  expect(reopened.read()).toStrictEqual({ kind: 'readable', data: updating })
+  for (const installAuthorization of [
+    undefined,
+    { ...serving.installAuthorization, confirmationId },
+  ]) {
+    await expect(reopened.write({ ...serving, installAuthorization }, explicit)).rejects.toThrow(
+      TypeError,
+    )
+  }
+  await expect(reopened.write(serving, explicit)).resolves.toStrictEqual({ kind: 'confirmed' })
+  expect(reopened.read()).toStrictEqual({ kind: 'readable', data: serving })
+  await expect(repository.write(updating, explicit)).resolves.toStrictEqual({ kind: 'confirmed' })
+  await expect(repository.write({ ...switched, installAuthorization }, explicit)).rejects.toThrow(
+    TypeError,
+  )
   for (const unchecked of ['search-model', 'vector-store']) {
     const parts = switched.parts.map((part) =>
       part.part === unchecked ? { ...part, state: 'missing' } : part,
@@ -222,7 +288,7 @@ test('reads back the exact acknowledged update and previous slot after clearing 
       explicit,
     ),
   ).rejects.toThrow(TypeError)
-  expect(rows.put).toHaveBeenCalledTimes(1)
+  expect(rows.put).toHaveBeenCalledTimes(5)
   await expect(repository.write(switched, explicit)).resolves.toStrictEqual({ kind: 'confirmed' })
   expect(repository.read()).toStrictEqual({ kind: 'readable', data: switched })
   expect(rows.get('profile')).toStrictEqual({ v: 1, owner: '', data: switched })

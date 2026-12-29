@@ -248,10 +248,20 @@ function mayRetainInstall({ state, pendingChange }: Environment) {
 }
 
 function validInstallAuthorization(environment: Environment) {
-  const { state, ownedPlacement, switchedUpdate, installAuthorization: authority } = environment
+  const {
+    state,
+    ownedPlacement,
+    pendingChange,
+    switchedUpdate,
+    installAuthorization: authority,
+  } = environment
   if (!authority) return state !== 'stopped'
-  if (switchedUpdate || !mayRetainInstall(environment)) return false
-  return matchesInstallPlan(ownedPlacement, authority)
+  if (switchedUpdate || !matchesInstallPlan(ownedPlacement, authority)) return false
+  if (pendingChange?.kind !== PROCESSING_CHANGE.update) return mayRetainInstall(environment)
+  const { previous } = pendingChange
+  // While updating the old installation still serves; the authority belongs to it, not to the stage.
+  if (previous.state !== 'partially-ready' || previous.slot !== authority.slot) return false
+  return isDeepStrictEqual(previous.versions, authority.versions)
 }
 
 const processingEnvironment = environmentShape
@@ -281,22 +291,21 @@ function exactSwitch(
 }
 
 function settlesUpdate(
-  current: Environment['ownedPlacement'],
+  previous: Environment,
   active: z.infer<typeof pendingUpdate>,
   next: Environment,
 ) {
-  const { ownedPlacement: candidate, switchedUpdate: receipt, state } = next
+  const { ownedPlacement: candidate, switchedUpdate: receipt, state, installAuthorization } = next
   // The deciding write publishes the successor and its exact retirement receipt together.
   if (candidate?.slot === active.nextSlot) {
     if (state !== 'ready' && state !== 'partially-ready') return false
+    if (installAuthorization) return false
     return exactSwitch(candidate, active, receipt)
   }
-  // Rollback preserves the previous serving aggregate and never claims the switch.
-  return (
-    receipt === undefined &&
-    state === active.previous.state &&
-    isDeepStrictEqual(candidate, current)
-  )
+  // Rollback restores the old serving aggregate and its authority without claiming the switch.
+  if (receipt || state !== active.previous.state) return false
+  if (!isDeepStrictEqual(candidate, previous.ownedPlacement)) return false
+  return isDeepStrictEqual(installAuthorization, previous.installAuthorization)
 }
 
 function preservesAssets(
@@ -325,7 +334,17 @@ function settlesInstall(
   return isDeepStrictEqual(authority, approvedPlan)
 }
 
+function retainsServingAuthorization(previous: Environment | undefined, next: Environment) {
+  const prior = previous?.installAuthorization
+  if (!isDeepStrictEqual(next.installAuthorization, prior)) return false
+  if (!prior) return true
+  const serving = previous.state === 'partially-ready' || previous.state === 'updating'
+  return serving && isDeepStrictEqual(next.ownedPlacement, previous.ownedPlacement)
+}
+
 function retainsInstallAuthorization(previous: Environment | undefined, next: Environment) {
+  if (next.pendingChange?.kind === PROCESSING_CHANGE.update)
+    return retainsServingAuthorization(previous, next)
   if (!mayRetainInstall(next)) return true
   const active = previous?.pendingChange
   if (active?.kind === PROCESSING_CHANGE.install)
@@ -340,15 +359,11 @@ function retainsInstallAuthorization(previous: Environment | undefined, next: En
  * @returns Whether this write may record or retain evidence of a switched or resumable operation.
  */
 function acceptsReplacement(previous: Environment | undefined, next: Environment) {
+  if (previous?.pendingChange?.kind === PROCESSING_CHANGE.update && next.pendingChange === null)
+    return settlesUpdate(previous, previous.pendingChange, next)
   if (!retainsInstallAuthorization(previous, next)) return false
-  const {
-    pendingChange: active,
-    ownedPlacement: current,
-    switchedUpdate: retained,
-  } = previous ?? {}
+  const { ownedPlacement: current, switchedUpdate: retained } = previous ?? {}
   const { ownedPlacement: candidate, switchedUpdate: receipt } = next
-  if (active?.kind === PROCESSING_CHANGE.update && next.pendingChange === null)
-    return settlesUpdate(current, active, next)
   // Neither absence of pending work nor a standalone receipt proves a different operation switched.
   if (!receipt) return true
   return isDeepStrictEqual(receipt, retained) && isDeepStrictEqual(candidate, current)
