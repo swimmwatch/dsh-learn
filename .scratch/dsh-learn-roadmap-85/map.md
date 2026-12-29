@@ -1,0 +1,85 @@
+# DSL-85: Shared panel motion — ticket plan
+
+The [Task](../dsh-learn-roadmap/issues/85-panel-transitions.md#preparation) remains `claimed`. Dot
+approved the exact [specification](spec.md) at `26e38fad75622ba12bcadb96a9bc329951e3c010`. Its
+then-pending sheet receipts are now closed in [Preparation](../dsh-learn-roadmap/issues/85-panel-transitions.md#visual-evidence-and-source-receipts).
+The spec blob is unchanged. This plan is for Dot to read and approve before implementation.
+
+## Groups and blockers
+
+| Group | Ticket | Blocked by | Observable result | Planned change (including tests) |
+| --- | --- | --- | --- | --- |
+| G1 | [01 — Acknowledge a new panel destination](issues/01-acknowledge-view-arrival.md) | None | A brief themed view change with immediate Back, focus, scroll and next eligible action. This first complete route establishes the shared presentation boundary. | 170–240 lines, 4 files |
+| G2 | [02 — Settle the current read region](issues/02-settle-read-region.md) | 01 | No fast-read flash; a real wait or local error settles at the right address without hiding confirmed content. | 210–280 lines, 6 files |
+| G2 | [03 — Open, close and recover the outline](issues/03-transition-course-outline.md) | 01 | Existing overlay/adjacent behavior stays immediate and stable through toggle, resize and outline-only Retry. | 150–225 lines, 3 files |
+| G2 | [04 — Animate the confirmed progress fill](issues/04-animate-confirmed-fill.md) | 01 | Only the fill moves when an existing course or module track receives a different confirmed value. | 160–240 lines, 4 files |
+
+G2 has no internal dependency. Each slice reuses 01's motion policy and can be verified without
+the other two. No separate SDK-probe, refactor or interruption ticket: the first route proves the
+shared policy, and each user-visible slice owns its own fast-input and reduced-motion behavior.
+Section inputs are bounded in each ticket; the full screen index and the full evidence archive are
+not ticket inputs. No Host, schema, RPC, dependency, packaging setup or wiring of a new test seam.
+
+## Exact ownership between groups and concurrent Tasks
+
+| Region | DSL-85 ownership | Leave unchanged |
+| --- | --- | --- |
+| Panel frame | 01: presentation at the existing route composition, mount the shared motion module and declare the reusable region policy. | Current route selection, scroll/focus algorithms, actions, read delay and announcements; shell and shared frame geometry. |
+| List, description, standalone program, text material | 02: only the changing content/read regions of those views; share the policy without editing it. Intra-lesson Next/step changes belong here; cross-view/lesson arrival belongs to 01. | DSL-84's native row, tab, menu and button behavior; DSL-11's values, reads, writes and study-action content. Do not layer two effects on the same region if route and result arrive together. |
+| Course outline | 03: outline visibility and the active local failure/recovery region in the lesson frame. Use the existing layout/outline read state. | No edits to module disclosure, lesson-row buttons, outline progress values or pin/menu behavior. DSL-84 owns native effects; DSL-11 owns progress semantics. |
+| Existing fill selectors | 04: only the fill-specific CSS block in the new shared motion module, after 01; 02/03 only consume 01's common policy. | Row/outline rendering, labels, accessible values, solid track dimensions and weights. No writes in the existing row/outline component owners. |
+| Existing browser witnesses | 01: arrival/return in the About/Program witness. 02: only library pending in its helper; use existing About, Program and Next witnesses without rewriting them. 03: only outline toggle/retry in the reading helper. 04: only the populated-outline scale witness in the same reading helper, existing library-scale witness and narrow test-only reply projection. | No duplicate driver or route, fixture changes, new browser phase for each ticket, or edits to shared credential/startup/theme handling. |
+
+G2's two planned hunks in the reading browser helper are disjoint: 03 uses the existing outline
+error/Retry witness, 04 the existing populated-outline scale witness; see the ticket ranges.
+Coordinate imports and any actual overlap before dispatch. If the candidate requires the same
+region or helper, sequence that edit instead of widening the scope or moving a file. Confirm the
+same boundaries with DSL-84 and DSL-11 before edits; do not make either run a prerequisite. Dot
+serializes the eventual merges. Record the affected rule and evidence in each ticket, then run one
+required aggregate per corrected integrated group, not per ticket.
+
+## Board paths and state registry
+
+Use the 114 exact product rows in `.local/task-runs/dsh-learn-roadmap-85/design/approved-originals-verified.tsv`
+in the DSL-85 worktree (`group`, `width`, `page_id`, `board_id`, `state`, `path`, and the verified
+source digest). For each ticket, select the listed groups and state names; `path` is the exact PNG,
+not a candidate or a screenshot of the current UI. The maintained tables below also resolve every
+board ID without reading the full state index.
+
+`A79`, `A80`, `A81` and `A82` below denote `$HOME/workspaces/dsh-learn-worktrees/approved-penpot-originals-20261229/dsl79`,
+the corresponding `dsl80/after`, `dsl81` and `dsl82` directories. They are the approved read-only
+handoff, not other task worktrees. `L2295` is the absolute archive root
+`/home/harness/workspaces/dsh-learn/.scratch/design-screen-defects/gate-20261220/light-2295`.
+
+| Board family | Exact state and ID register | Exact original path |
+| --- | --- | --- |
+| Library ready, `LIB-LIST` | [All, InProgress, Completed and My Learning incl. page 2](../dsh-learn-roadmap-80/map.md#lib-list-board-addresses) (lines 40–52). The eight `LIST-ALL-1` and `LIST-MY-1` IDs use the approved top-pager revision. | `A80/<board_id>.png` for the eight approved boards, `A79/<board_id>.png` for the other 20. |
+| Library waiting, `LIB-LOAD` | [Seven states per width](../dsh-learn-roadmap-80/map.md#lib-load-board-addresses) (lines 54–64): `LOAD-MY`, `LOAD-ALL`, `LOAD-IP` 1/2 and `LOAD-DONE-1`. | `A79/<board_id>.png`. |
+| About, standalone Program | [About ready/pending/description error and Program ready/pending/initial error](../dsh-learn-roadmap/issues/81-polish-about-program.md#L96-L108) at all four widths. | `A79/<board_id>.png` except standalone `NAV-ERROR` initial Program errors, `A81/<board_id>.png`. |
+| Text-step ready/wait/failure, including beside or hidden outline | [All 16 exact `TEXT-STEP` states](../dsh-learn-roadmap-82/map.md#text-step-originals) (lines 102–115); the wide outline-only failure keeps material and Next. | `A79/<board_id>.png`. |
+| Narrow outline ready/refusal/recovery | [Six ready `Program 2.1/2.2` states](../dsh-learn-roadmap-82/map.md#ready-outline-originals-and-sheets) (lines 117–125) and [12 narrow refusal/recovery IDs](../dsh-learn-roadmap-82/spec.md#L221-L243) at 300/480/640. | Ready: `A79/<board_id>.png`; the six `NAV-ERROR` and six `NAV-RESTORE` outline IDs: `A82/<board_id>.png`. |
+| Component references | C-05 `e24280e9-9035-8039-8008-eaad05365601`; C-11 `e24280e9-9035-8039-8008-eaad0591e88d`; C-13 `e24280e9-9035-8039-8008-eaad05c12691`. [Verified source receipts](../dsh-learn-roadmap/issues/85-panel-transitions.md#visual-evidence-and-source-receipts). | `A79/e24280e9-9035-8039-8008-eaad05365601.png`, `L2295/C-11/e24280e9-9035-8039-8008-eaad0591e88d.png`, `L2295/C-13/e24280e9-9035-8039-8008-eaad05c12691.png`. |
+
+Do not treat PNGs or the byte-identical wide All pending pair as evidence of timing, focus or which
+page a read requested. Preserve the approved current retention rules over dated pending drawings.
+
+## Not in this Task
+
+- Native list/row, tab, menu, button and disclosure effects (DSL-84); study, including the neutral
+  `REQ-STATUS` decision, confirmed progress reads/writes, labels, calculation and scoring (DSL-11/89).
+- Base frame, scroll/read state and skeleton policy (DSL-79), library/pager and About/Program and
+  text/outline composition (DSL-80–82), launcher glyph (DSL-83), theme-role refactor and milestone
+  theme acceptance (DSL-86). No changes to Penpot, no new exports, no library, router or host CSS.
+- Saved place and real Continue (DSL-12), video/exercise destinations (DSL-10 and DSL-21 onward),
+  C-05/C-13 preparation, attempt, threshold, best/last and feedback specimens (DSL-18, DSL-21–29,
+  DSL-58). No chat, diagnostic, quote, storage or RPC work. Prototype footers, breadcrumbs,
+  outline step rows and inert decorations are not product requirements.
+
+## Verification handoff
+
+Use the agreed mounted `apply(ctx)` seams and first reuse the existing hold/refusal/native paths on
+the DSL-79 disposable fixture. Ticket checks cover only their patches; the coordinator collects
+the installed comparisons and frames once for affected 300/480/640/1440 px states in Base and
+Claude Style, Light and Dark. Check meaningful contrast, axe, and real keyboard/pointer behavior.
+The focused checks and original receipts are not final visual acceptance. No product checks run
+in the ticket-planning step.
