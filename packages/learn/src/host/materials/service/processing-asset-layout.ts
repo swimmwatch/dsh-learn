@@ -80,7 +80,8 @@ export function portableArchiveParts(path: string, names: Map<string, string>) {
 
 export const assetIdentity = (path: string) =>
   lstatSync(path, { bigint: true, throwIfNoEntry: false })
-export const sameAssetIdentity = (first: BigIntStats, second: BigIntStats) =>
+export type ProcessingFileIdentity = Pick<BigIntStats, 'ino' | 'dev' | 'birthtimeNs'>
+export const sameAssetIdentity = (first: ProcessingFileIdentity, second: ProcessingFileIdentity) =>
   first.ino !== 0n &&
   first.ino === second.ino &&
   first.dev === second.dev &&

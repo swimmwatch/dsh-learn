@@ -1,10 +1,11 @@
-import { type BigIntStats, readdirSync, rmdirSync, unlinkSync } from 'node:fs'
+import { readdirSync, rmdirSync, unlinkSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
 
 import {
   assetIdentity,
   portableArchiveParts,
   ProcessingAssetFailure,
+  type ProcessingFileIdentity,
   type ProcessingProfileDirectory,
   sameAssetIdentity,
 } from './processing-asset-layout.ts'
@@ -15,7 +16,7 @@ const ROOT = 'processing-environment'
 export type RemovalEntry = Readonly<{
   name: string
   kind: 'file' | 'directory' | 'parent'
-  identity: BigIntStats
+  identity: ProcessingFileIdentity
 }>
 
 type CheckedEntry = {

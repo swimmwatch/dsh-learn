@@ -22,7 +22,10 @@ import { publishCourseContent } from './authoring/service/publish-course-content
 import { updateCourse } from './authoring/service/update-course.ts'
 import { bindAuthoredPublication } from './authoring/storage/bind-authored-publication.ts'
 import { bindCourseDeletionCleanup } from './authoring/storage/cleanup-course-deletion.ts'
-import { bindCourseAgentRecords } from './authoring/storage/course-agent-records.ts'
+import {
+  bindCourseAgentRecords,
+  bindProcessingConfirmation,
+} from './authoring/storage/course-agent-records.ts'
 import {
   bindCourseConversationLinks,
   bindCourseLinkFacts,
@@ -74,6 +77,10 @@ import {
   bindMaterialOperations,
   bindMaterialPublication,
   bindMaterialUpdate,
+  bindProcessingEnvironment,
+  bindProcessingEnvironmentRecord,
+  bindProcessingFileRetirement,
+  bindProcessingRecovery,
   bindSourceSnapshot,
   createSourceService,
   type MaterialOperations,
@@ -137,6 +144,7 @@ type ReadyStore = AuthoredCoursePort &
     replace: ReturnType<typeof createReading>['replace']
     agent: CourseOperations
     material: MaterialOperations
+    processing: ReturnType<typeof bindProcessingEnvironment>
   }
 export const name = 'dsh-learn'
 
@@ -283,6 +291,18 @@ function composeCourseAgent(
     fence,
     (courseId) => inspectPublicationInventory(store).course(courseId).scope,
   )
+  const processingRecord = bindProcessingEnvironmentRecord(store, fence, report)
+  const confirmations = bindProcessingConfirmation(writer, report)
+  const recoverProcessing = bindProcessingRecovery({
+    repository: processingRecord,
+    readApproval(id) {
+      const approval = confirmations.read(id)
+      return approval.kind === 'readable' ? approval.data : undefined
+    },
+    queue,
+    retireFiles: bindProcessingFileRetirement(directory),
+    fence,
+  })
   // Before the ready facade exists, this publication owns only technical recovery.
   let materialEligibility: CourseChangeEligibility | undefined
   const canChangeMaterial = (id: string) => materialEligibility?.canChangeCourse(id) === true
@@ -337,6 +357,23 @@ function composeCourseAgent(
     status,
     recover: finish.recover,
     recoverMaterial: materialPublication.transcripts.recover,
+    recoverProcessing,
+    processing: bindProcessingEnvironment({
+      readRecord() {
+        const unavailable = { kind: 'storage-unavailable', reason: 'read-failed' } as const
+        try {
+          const current = processingRecord.read()
+          return current.kind === 'unreadable' ? unavailable : current
+        } catch (error) {
+          if (error instanceof StoreError) return unavailable
+          throw error
+        }
+      },
+      resumeRemoval: (signal) => recoverProcessing(signal, 'remove'),
+      directory,
+      opening: queue.signal,
+      canMutate: () => generation.kind === 'current',
+    }),
     /**
      * @param eligibility The write admission settled for this same opening.
      * @returns The operations using the opening's shared transcript and decision gates.
@@ -483,16 +520,15 @@ const assembleStore =
     const report: Parameters<typeof bindCourseSnapshots>[1] = ({ table, problem }) => {
       logger.warn('Private store %o', { table, problem })
     }
-    const { status, recover, recoverMaterial, operations, material } = composeCourseAgent(
-      ctx,
-      changes,
-      afterReply,
-      readOpening,
-      store,
-      generation,
-      report,
-      scope,
-    )
+    const {
+      status,
+      recover,
+      recoverMaterial,
+      recoverProcessing,
+      operations,
+      material,
+      processing,
+    } = composeCourseAgent(ctx, changes, afterReply, readOpening, store, generation, report, scope)
     const { readPending, allowChanges } = status
     const publication = authored.steps.recoverNumberedPublications
     const captureLeftovers = bindCourseLeftovers({ ...readingStorage, scope })
@@ -504,6 +540,7 @@ const assembleStore =
           courses: status.bindRecoveryCourses(publication.courses),
         },
         finishTechnicalWrites: recoverMaterial,
+        stopInterruptedOperations: recoverProcessing,
         captureLeftovers: (eligibility, signal) =>
           captureLeftovers(allowChanges(eligibility), signal),
       },
@@ -555,6 +592,7 @@ const assembleStore =
           readProgramSnapshot,
           agent: operations(eligibility),
           material: material(guarded),
+          processing,
         } satisfies ReadyStore)
       },
     }
