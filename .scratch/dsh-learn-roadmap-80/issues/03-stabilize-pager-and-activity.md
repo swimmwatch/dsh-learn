@@ -4,7 +4,7 @@
 
 **Blocked by:** [01](01-approve-eight-pager-boards.md) resolved **and** the owner has explicitly approved all eight actual post-edit exports; [02](02-search-by-title.md) resolved because both slices write `panel.tsx`. No code before the image gate.
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 ## Inputs
 
@@ -34,3 +34,7 @@ Planned focused command: `pnpm exec vitest run --project client tests/client/lib
 - [ ] Controls do not jump across full/short pages, pending, empty and Retry. Initial long read has the existing single wait shape; a pending same-view read keeps the confirmed rows/pager. Error hides the count without moving search, distinguishes page refusal from first read/empty and Retry reissues the exact view/query/page.
 - [ ] «Моё обучение» retains separate recent/list reads and a region for up to two activity cards, stacked at 300/480/640 and side by side at 1440; delayed test-only activity does not push «Прохожу сейчас» or the pager. No continuation behavior or fabricated learner data.
 - [ ] Existing component witnesses prove order, controlled replies, retry and no-op controls; on the authorized candidate the real geometry witness measures control/list positions and scroll around the transitions, with separate synthetic activity evidence and current board pairs. An unobservable case remains a recorded gap, not a visual pass.
+
+## Comments
+
+- 2026-12-29 — G3 started after the coordinator read the published map and ticket at `85d68d95`, confirmed 01 owner approval and 02 resolution, and merged fresh `origin/main` `f780607470eee09be8a9b3cec28adc4ddb4202a6` without manual conflict resolution. Use the eight approved revision 2350 originals and the 58 verified revision 2351 originals for their exact states. `LIST-ALL-2` at 300 remains geometry-only. The separate maintenance capture owns the 24 missing images; start only the independent work and keep missing evidence explicit. No stand in the ticket worktree, no Penpot work and no G4 start.
