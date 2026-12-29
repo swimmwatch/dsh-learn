@@ -6,7 +6,7 @@
 
 **Issue:** #28
 
-**Status:** needs-triage
+**Status:** claimed
 
 **Sources:** [PRD](../../dsh-learn/prd.md) §4.3; PRD §11 scenarios 2; [diagnostic](../../../docs/business-logic/onboarding-and-diagnostic.md#стартовая-диагностика): DIAG, ONB-45, ONB-57, ONB-59, [its states](../../../docs/business-logic/onboarding-and-diagnostic.md#состояния-и-переходы); contracts: [`learn_course_read:diagnostic`](../../../docs/contracts/creation-course.md#learn_course_readdiagnostic), [`learn_learner_write:diagnostic-start`](../../../docs/contracts/creation-course.md#learn_learner_writediagnostic-start), [`learn_learner_write:diagnostic-update`](../../../docs/contracts/creation-course.md#learn_learner_writediagnostic-update), [learner data](../../../docs/contracts/entities/learner.md)
 
@@ -158,3 +158,18 @@ Full descriptions, the source of truth: [`learn_course_read:diagnostic`](../../.
 ## Out of Scope
 
 The summary, its confirmation and the support for unverified prerequisites in the program belong to [Build a personal plan from the learner's sources](16-plan-from-sources.md). Opening the lessons of an installed course belongs to [Import a course](43-import-course.md), a changed plan after new observations to [Change the plan and adapt the course](19-plan-changes.md).
+
+## Comments
+
+- 2026-12-29 — Claim: `task-dsh-learn-roadmap-15` from `2c30c40121aba3d483f36b43e3cb2fb568db666f`.
+  The owner approved the four concurrent starts at 19:28:30 MSK: «Да, запускай все четыре».
+  DSL-14 and DSL-48 are resolved; DSL-47 is not a blocker. Reserved disposable stand port `43182`
+  for DSL-15 only; no TCP listener or other active reservation. No stand data was accessed.
+- 2026-12-29 — The owner's temporary override until GAT1765 is usable sets all roles to `openai-codex`:
+  ordinary `gpt-6.2-sol` (`high`, readback confirmed), implementer `gpt-6.2-sol` (`high`), complex and
+  reviewer `gpt-6.2-sol` (`xhigh`), researcher `gpt-6.1-terra` (`medium`), simple `gpt-6-luna` (`low`).
+  The other roles have not run. Workflow defaults are unchanged.
+- 2026-12-29 — Keep the diagnostic in chat only: about 5–10 minutes, no scores, dated observations and
+  unverified prerequisites. No panel or Penpot, no DSL-11 progress, DSL-84 native control motion or
+  DSL-85 shared view transitions, and no new consent gate for a user-selected model or duplicate
+  of the DSL-47 correction. Keep merges serialized. This step does not start preparation or implementation.
