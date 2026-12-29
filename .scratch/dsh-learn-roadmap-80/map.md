@@ -1,6 +1,6 @@
 # DSL-80 implementation map
 
-**Progress: 3/5 tickets resolved.** [DSL-80 / #138](../dsh-learn-roadmap/issues/80-polish-course-library.md) stays `claimed`. Dot accepted [specification](spec.md) `9709adb33d1db3d71641c652bd5c54f4a88cbd39` for ticket planning on `42d3c50653cdda8dabb4706650019987d09f81bd`; the later image approval is recorded separately below.
+**Progress: 5/5 tickets resolved.** [DSL-80 / #138](../dsh-learn-roadmap/issues/80-polish-course-library.md) stays `claimed`. Dot accepted [specification](spec.md) `9709adb33d1db3d71641c652bd5c54f4a88cbd39` for ticket planning on `42d3c50653cdda8dabb4706650019987d09f81bd`; the later image approval is recorded separately below.
 
 ## Decisions so far
 
@@ -8,6 +8,7 @@
 - 2026-12-29 — The [G2 evidence update](issues/02-search-by-title.md#comments) adds 58 exact PNGs at revision 2351 for the indexed Courses lists, loading and errors, and C-05/C-06. Reuse those originals when an exact state and width match in later groups. `LIST-ALL-2` at 300 is geometry-only because its headings and labels are missing; it is not a usable full visual reference. This neither replaces the eight approved revision 2350 originals nor covers other states outside these 58 addresses.
 - 2026-12-29 — [G2/02 resolved](issues/02-search-by-title.md#answer): title search, obsolete-read protection, exact Retry and confirmed About return passed both targeted review rechecks and the full local check. The original-only review is not a running-panel comparison. G3/03 is next and was not started.
 - 2026-12-29 — [G3/03 resolved](issues/03-stabilize-pager-and-activity.md#answer): stable pager and activity composition passed both review rechecks and the complete locked local check on `a715c742` with two Vitest workers. The two earlier failed checks remain recorded. Live product evidence is still separate; 04 and 05 are unblocked with disjoint write sets.
+- 2026-12-29 — [G4/04](issues/04-align-library-controls.md#answer) and [G4/05](issues/05-clarify-course-rows.md#answer) resolved after both review rechecks and the complete locked local check on `dc5eb507`. The first G4 lint failure remains recorded separately. All five tickets are resolved; the whole-Task review and separate product check remain before any release decision.
 
 ## Groups and blocking edges
 

@@ -4,7 +4,7 @@
 
 **Blocked by:** [01](01-approve-eight-pager-boards.md) resolved **and** explicit owner approval of all eight actual post-edit exports; [03](03-stabilize-pager-and-activity.md) resolved because it owns the existing `CourseItems` split/slot before row changes. No dependency on 04; their write sets are disjoint.
 
-**Status:** claimed
+**Status:** resolved
 
 ## Inputs
 
@@ -36,7 +36,12 @@ Planned focused command: `pnpm exec vitest run --project client tests/client/lib
 - [ ] «Материалы» is stronger than «Баллы», with a muted solid track and accent fill where a track is shown. «Прохожу»/«Завершён» comes from `section`, independently of the visible pass mark, progress percentage and points. The existing diagnostic, unreadable and threshold presentations are not replaced.
 - [ ] Focused row witnesses prove both independent status/progress cases and existing actions; current-board comparisons and actual pointer/keyboard/contrast evidence prove the row composition on the authorized candidate, without a new full-screen mock-up or changes to shared roles.
 
+## Answer
+
+Course rows distinguish supplied section, material progress, points and formal passing. The existing title and «О курсе» actions keep their return identity, with scoped row layout and visible pressed styling. The original Standards reviewer cleared its finding; Spec reported none in this slice. The full locked check on `dc5eb507bcca356ef7aeb18e54273e344cf2a885` passed. Actual row geometry, focus and press paint, contrast and current board pairs are separate product evidence.
+
 ## Comments
 
 - 2026-12-29 — Implementation `63b3dd74`: row layout and hierarchy, supplied section shown independently of progress, points and formal passing, and unchanged About action identity. The first focused run passed the four row tests but had no built `dsh-learn/remote` for the About suite; after the standard build, both suites passed 19/19. The new section assertion failed as expected before implementation. Receipts and exact originals: `.local/task-runs/dsh-learn-roadmap-80/g4-05/implementation/`.
 - 2026-12-29 — Standards on `0ec3aa7f` found that Outline row actions had lost their prior pressed treatment (major). `8a47657a` restores the existing active token only for enabled healthy-row actions, without changing geometry, Recent, About or routes. The original reviewer closed it on that pin; Spec reported no 05 finding. The three selected mounted tests, both TypeScript projects and scoped lint and formatting passed on the combined correction. Actual movement, pointer/keyboard response, contrast, widths and exact board pairs are separate product evidence, not a component-test pass.
+- 2026-12-29 — The corrected [G4 aggregate](04-align-library-controls.md#comments) passed on `dc5eb507bcca356ef7aeb18e54273e344cf2a885` with base `f780607470eee09be8a9b3cec28adc4ddb4202a6`, exit `0`: 3138 Node/client tests passed with 3 skipped and 146 offline stand tests passed. The first aggregate stopped in lint on a separate 04 documentation issue; no test stage ran there. The exact command and private logs are recorded in 04.

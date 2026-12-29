@@ -4,7 +4,7 @@
 
 **Blocked by:** [01](01-approve-eight-pager-boards.md) resolved **and** explicit owner approval of all eight actual post-edit exports; [03](03-stabilize-pager-and-activity.md) resolved. The preceding 02 owns `views.tsx` first, and 03 owns the page/count layout in `view-styles.ts` first.
 
-**Status:** claimed
+**Status:** resolved
 
 ## Inputs
 
@@ -35,8 +35,13 @@ Planned focused command: `pnpm exec vitest run --project client tests/client/lib
 - [ ] At 1440 px the library rail is full-height with its own toned surface and a house for «Моё обучение». Do not change the Better Sidebar glyph, other rails or the shared frame. Hover, keyboard focus, press and selection are distinguishable without a jump.
 - [ ] Focused mounted evidence keeps the existing view/field behavior; the authorized panel check measures the changed controls at the exact widths and verifies the current-board pairs, actual themes and no displacement rather than inferring it from CSS.
 
+## Answer
+
+Library navigation and search now use the scoped responsive layout, with stable selection paint, a decorative home icon and a wide rail bounded to the visible pane. The existing native submit and search intent are unchanged. The original Standards and Spec reviewers closed the G4 findings. The locked full check on `dc5eb507bcca356ef7aeb18e54273e344cf2a885` passed with no gate changes. Real geometry, interaction, themes and contrast remain part of the separate product check; the 300 px `LIST-ALL-2` original cannot attest to text.
+
 ## Comments
 
 - 2026-12-29 — Implementation `4e318c61`: native labelled library views and search, separate selection paint, wide home icon and responsive control layout. Build and 17 focused tests passed. The existing search intent, pager and shared frame were not changed. Exact focused and original evidence: `.local/task-runs/dsh-learn-roadmap-80/g4-04/self-check.md`.
 - 2026-12-29 — On integration `0ec3aa7f`, Standards found the browser witness read the wrong underline element and omitted the rail background (major), and the search outline did not use the inherited native color override (minor). Spec found the rail extended to the bottom of long content rather than the visible pane (major). `e3da2dcb` bounds the actual nav background to the scrolling pane, samples the selected label without lowering contrast floors, and restores the native outline cascade. Both original reviewers closed their respective findings on `8a47657a`. Three selected mounted tests, both TypeScript projects and file-scoped lint and formatting passed. The library appearance helper adjustment is confined to the painted label selector. Short/long rail edges, actual contrast, interactions and exact-width pairs are still for the authorized product check. `LIST-ALL-2/300` remains geometry-only.
 - 2026-12-29 — The first locked G4 aggregate on `c6707e1c` acquired the lock immediately, passed type checking and failed ESLint after 129 s on missing JSDoc for the expanded navigation helper. Formatting, build and test stages did not run. Added a documentation-only comment on that helper; scoped ESLint and Prettier both passed. The failure and correction have separate receipts under `.local/task-runs/dsh-learn-roadmap-80/g4-aggregate-c6707e1c-workers-2/` and `g4-04/jsdoc-fix/`.
+- 2026-12-29 — The corrected aggregate on `dc5eb507bcca356ef7aeb18e54273e344cf2a885`, applicable main `f780607470eee09be8a9b3cec28adc4ddb4202a6`, used `VITEST_MAX_WORKERS=2 flock --exclusive --close "$HOME/.local/state/dsh-learn/check.lock" pnpm run check` after creating the state directory. The lock was granted at 11:48:56 UTC without a recorded wait. After 477 s, exit was `0`: 3138 Node/client tests passed, 3 skipped, 146 offline stand tests passed. Coverage floors passed unchanged (99.72% statements, 100% branches, 99.11% functions, 99.79% lines). See `.local/task-runs/dsh-learn-roadmap-80/g4-aggregate-dc5eb507-workers-2/` for the receipts and logs. No live stand or browser was run.
