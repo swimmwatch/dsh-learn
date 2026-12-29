@@ -734,3 +734,29 @@ frames cover the other reading states; the five component PNGs are retained. Thi
   results on a resolved head. Require that exact five-gate pass after a fresh main check and actual
   owner disposition before a merge. The owner deferred the lasting stand. No auth retry or cleanup
   of preserved homes.
+
+### Owner acceptance and SDK handoff
+
+- 29 December 2026, 11:15:02 MSK (08:15:02 UTC): the owner chose **«Да, принять и перенести»**
+  on accepting the Learn implementation after the 6/6 installed recheck and transferring the
+  external SDK observations to [Task 86 / #144](86-panel-theme-acceptance.md#task-82-sdk-accessibility-handoff).
+  This is acceptance of Learn, not a passed SDK audit, authorization to start 86, patch a theme,
+  or publish the upstream drafts.
+- Installed `36415275a1a76431ee9ec631d121343ffdd9535b`: one no-model stand, 18/18 archive files
+  matched, one targeted browser case passed (exit 0), six exact full-height error frames at
+  300/480/640 px × lessons 2.1/2.2 paired against source revision 2346. The same reviewer closed
+  the shared Major in all six; no new Critical or Major. Previously accepted recovery captures
+  and other product scenarios were not repeated. The existing runner verified the retained step
+  and native Retry without rereading it; no page or console errors. The stop returned 1 for
+  unverified home ownership; owned processes and listener were absent. Home and state preserved.
+  Durable receipt `dsl82-narrow-error-36415275-S81Mxi`: `run-receipt.md`, `verified-pairs.tsv`,
+  `independent-recheck.md` and the selected PNG pairs and sanitized streams.
+- The external observations remain open: Base Light syntax contrast (12 axe violations plus
+  two separately measured short tokens below 4.5:1); Claude Style Light 300 px pre-highlight
+  scroll focus not established; Claude Style 480 px in both schemes an incomplete axe finding
+  at the SDK code scrollport, not a confirmed overlay defect. The two redacted drafts were not
+  published and SDK/theme code was not changed.
+- Merged `origin/main` `e005069bf82f4c12e8fabde5dedb0e49057b8aea` (PR #174) into the Task branch;
+  the delta from the prior base is confined to the workflow and larger-task instructions. The
+  accepted product, test and package inputs are unchanged. Cleanup and DT Gateway primary /
+  same-role OpenAI Codex fallback rules are retained. The final hosted gate remains separate.
