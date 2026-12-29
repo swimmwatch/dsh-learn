@@ -4,7 +4,7 @@
 
 **Blocked by:** None (G1; execute only after the plan is approved and the group is started).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 ## Inputs
 
@@ -35,7 +35,7 @@ If the cited mounted witness must run, select only the affected cases in the nam
 - [ ] The pager retains its approved position and semantics: current page and disabled arrows do not request, and the same query/page survives the existing retry or returns to a usable prior origin. Record the exact 300 px My Learning p2 product witness for final comparison, not a requirement for a new raster.
 - [ ] About's current Description and its existing Program actions remain distinct page semantics; all three actions reach the same destination. A Back action during a pending browse restores the confirmed view, query, page, scroll and recoverable focus without a late result reopening the route.
 - [ ] The applicable library/About responses are usable without delay and with reduced motion. The addressed installed witness checks normal/rapid pointer/keyboard input, no visual regression in the stated width/theme matrix, and stable shared controls. A different palette or an unrun witness is not recorded as a pass.
-- [ ] The answer names the matching focused evidence, remaining installed checks, and why no product change is needed or the exact reproduced Learn defect and its smallest correction. No new dependency, fake tab, list motion, design change or duplicate test.
+- [x] The answer names the matching focused evidence, remaining installed checks, and why no product change is needed or the exact reproduced Learn defect and its smallest correction. No new dependency, fake tab, list motion, design change or duplicate test.
 
 ## Comments
 
@@ -69,4 +69,11 @@ If the cited mounted witness must run, select only the affected cases in the nam
 | `pnpm run build` (the [documented test prerequisite](../../../README.md#L20-L21)) | Exit **0**; built Host, types and Web client in the ticket worktree. |
 | Same focused command after the build (`mounted-rerun`) | Exit **0**: 3 files, **8 passed**, 38 not selected. Stderr contains one jsdom canvas diagnostic; the two executed component axe assertions passed and no installed visual/accessibility result is inferred. |
 
-No stand, browser or aggregate ran here. The coordinator owns the installed witnesses, corrected-group review and aggregate. The acceptance checkboxes remain unchanged.
+No stand, browser or aggregate ran in the ticket worktree. The coordinator owns the installed witnesses and group aggregate.
+
+- 2026-12-29 — G1 Standards and Spec reviewed `18a71718`: each raised one minor evidence-precision finding on this ticket (no critical or major).
+  The single documentation correction `c4bf4a45` names precisely what was selected for Retry and Back and what remains unobserved.
+  Both original reviewers cleared it after checking only those lines and sources; no repeated mounted test or code change. The split receipts
+  are preserved in the Task worktree under `.local/task-runs/dsh-learn-roadmap-84/g1/01/`.
+- 2026-12-29 — Resolved for the verification-first implementation group with no product or test changes. Unchecked installed clauses remain
+  explicit [product/design witnesses](../map.md#execution-and-evidence-after-approval), not passes or authorization for another test campaign.

@@ -4,7 +4,7 @@
 
 **Blocked by:** None (G1; execute only after the plan is approved and the group is started).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 ## Inputs
 
@@ -35,7 +35,7 @@ If the mounted evidence must run, select only applicable cases in the existing l
 - [ ] The native outline control keeps its accessible expanded state, existing pin/close behavior and Escape/focus return on narrow and adjacent layouts. Resize and rapid input leave the latest local state and reading context usable; no popup replacement, stale effect or new loading state.
 - [ ] Source inspection uses the existing Modal. Close/Escape restores usable focus to the invoking chip without altering the lesson, outline selection or confirmed learner data. The outline-only error keeps readable material and a local Retry.
 - [ ] The addressed installed witness preserves readable current state and focus without delay under reduced motion, verifies real pointer/keyboard behavior, stable shared regions and applicable design/theme states, and distinguishes intended local reflow from a jump. Keep the candidate and any missed cell explicit.
-- [ ] The answer records matching focused evidence, the coordinator's outstanding installed witnesses and either a verified no-change result or the smallest reproduced Learn-side correction. No separate vendor test, duplicate effect, scope change or shared-file edit without coordination.
+- [x] The answer records matching focused evidence, the coordinator's outstanding installed witnesses and either a verified no-change result or the smallest reproduced Learn-side correction. No separate vendor test, duplicate effect, scope change or shared-file edit without coordination.
 
 ## Comments
 
@@ -71,3 +71,7 @@ pnpm exec vitest run --project client tests/client/lesson-frame.test.tsx \
 Frozen install exit **0**. First focused run exit **1** (2 suites failed to collect, 0 tests: fresh checkout lacked the generated `dsh-learn/remote` export). `pnpm run build` exit **0** supplied that prerequisite; reran the identical focused command: exit **0**, 2 files passed, **4 passed / 25 filtered out**, empty stderr. Split sanitized stdout/stderr/status are retained under `.local/task-runs/dsh-learn-roadmap-84/g1/02/` with prefixes `install`, `focused`, `build`, and `focused-rerun`; the first failure is retained separately.
 
 **Installed gaps for the coordinator, not passes.** On the integrated candidate, retain same-width Base Light pairs for the six OUTLINE-21/22 and 16 TEXT-STEP addresses (including pending/refusal, the three 1440 hidden variants and wide outline-only refusal). Check module marker/chevron, current lesson, outline trigger/pin, lesson strip and local Retry; use C-02/C-11 control cues and C-05 recovery/overlay cues. Record real pointer/keyboard activation and focus return (including one [existing source path](../../../tests/e2e/stand.spec.ts#L1237-L1298) if no matching receipt), rapid fold/reopen, resize, reduced motion, shared-region and scroll geometry around normal local reflow, one indicator per actual read, and readable material beside refused outline. Base and Claude Style Light/Dark at 300/480/640/1440 px, applicable 3:1 contrast, installed axe and motion frames remain unobserved here. Use the existing DSL-79 fixture and distinguish real interactions from scoped held/refused reads; no repeated source lifecycle or generic vendor check.
+
+- 2026-12-29 — G1 Standards and Spec reviewed `18a71718` and raised no finding for this ticket. Resolved for the verification-first
+  implementation group with no product or test changes. The split receipts are preserved in the Task worktree under
+  `.local/task-runs/dsh-learn-roadmap-84/g1/02/`. The [installed follow-up](../map.md#execution-and-evidence-after-approval) is not a pass.

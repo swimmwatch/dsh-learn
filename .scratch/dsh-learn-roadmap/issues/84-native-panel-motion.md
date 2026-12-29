@@ -217,3 +217,9 @@ The [addressed index and capture paths](../screens.md#L5-L12) identify 66 produc
   0/2, no blocking edges. Split only asynchronous library/return and local reading/outline control obligations; neither has a planned product
   diff. One later targeted installed check, not two copies of the same suite. Complex `openai-codex/gpt-6.2-sol` xhigh confirmed;
   no subagents, stand, browser or implementation started. Next: Dot approves the published ticket plan before G1 starts.
+- 2026-12-29 — Dot approved parallel G1 at `9c808a5c`. [01](../../dsh-learn-roadmap-84/issues/01-verify-library-controls.md#comments) and
+  [02](../../dsh-learn-roadmap-84/issues/02-verify-outline-controls.md#comments) ran 8 and 4 existing mounted cases after the documented
+  build prerequisite (both first invocations failed during collection; both corrected focused invocations exited 0). No Learn defect
+  reproduced at that seam; zero product/test changes. Group Standards and Spec raised only the overlapping ticket-01 evidence-precision
+  findings on `18a71718`, both cleared on `c4bf4a45`. Ordinary `openai-codex/gpt-6.2-sol` high selection confirmed. No stand or product pass
+  claimed; the group is confirmed only by its one corrected integration aggregate.
