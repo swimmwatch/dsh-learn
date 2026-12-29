@@ -2719,8 +2719,21 @@ async function checkSourceRecoveryFixture(page: Page, info: TestInfo) {
   expect(activity.unexpectedOperations).toBe(0)
 }
 
-async function selectDesignWorkspace(page: Page, legacyWitness: boolean, register: boolean) {
-  if (legacyWitness || register) {
+async function selectDesignWorkspace(
+  page: Page,
+  {
+    legacyWitness,
+    narrowRecovery,
+    port,
+    libraryCapture,
+  }: {
+    legacyWitness: boolean
+    narrowRecovery: boolean
+    port: number
+    libraryCapture: boolean
+  },
+) {
+  if (legacyWitness || narrowRecovery || port === RUSSIAN_DESIGN_OVERRIDE_PORT || libraryCapture) {
     await addWorkspace(page, join(stand, 'workspace'), 'workspace', {
       reuse: true,
       russianLabels: !legacyWitness,
@@ -2803,8 +2816,7 @@ if (process.env.DSH_LEARN_STEP6_CONTINUE_READING === RUSSIAN_DESIGN_BATCH) {
           const libraryCapture = phase.groups.some((group) =>
             ['LIB-LIST', 'LIB-LOAD', 'LIB-ERROR'].includes(group),
           )
-          const register = narrowRecovery || port === RUSSIAN_DESIGN_OVERRIDE_PORT || libraryCapture
-          await selectDesignWorkspace(page, legacyWitness, register)
+          await selectDesignWorkspace(page, { legacyWitness, narrowRecovery, port, libraryCapture })
           await openLibrary(page)
           await page.setViewportSize({ width: 2300, height: 900 })
           await setRussianAppearanceScheme(page, 'light')
