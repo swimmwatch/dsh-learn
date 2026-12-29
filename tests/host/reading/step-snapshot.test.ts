@@ -263,7 +263,8 @@ test('proves structured images only from acting or committed content of the same
     const owner = `${courseId}/${stepId}`
     await table.put(`${owner}/1/2`, { v: 99, owner, data: null })
     const brokenOwner = `${courseId}/${afterLesson}`
-    await table.put(`${brokenOwner}/1/0`, { v: 99, owner: brokenOwner, data: null })
+    // The active composition now names this step's reformatted edition.
+    await table.put(`${brokenOwner}/1/1`, { v: 99, owner: brokenOwner, data: null })
     const full = content(within, 1, 0, 'Some text')
     const fullOwner = `${courseId}/${within}`
     await table.put(`${fullOwner}/1/0`, {

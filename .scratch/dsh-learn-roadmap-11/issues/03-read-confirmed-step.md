@@ -99,3 +99,13 @@ Separate stdout, stderr and exit receipts use prefix `03-` under the ticket chec
 The focused command and receipts are recorded in [04 Comments](04-project-confirmed-progress.md#comments).
 `focus-final` and `lcov-final` exited 0; the changed diagnostic line was hit. The group's initial
 typecheck, ESLint and focused failures were outside this hunk and are recorded separately there.
+
+- 2026-12-29 UTC — The first corrected group gate on `c639206ea20c059dc3eb04fc3cdbd8d310f2e663`
+  passed 3165 application tests (3 skipped) but exited 1 at 99.99% branch coverage. The mark
+  test fixture now publishes `afterLesson` at presentation revision 1; the existing
+  image-authority test still damaged revision 0. Aligned only its corruption key to the
+  published revision. The isolated [case](../../../tests/host/reading/step-snapshot.test.ts#L228)
+  passed; LCOV `step-snapshot.ts:271`, `BRDA:271,37,0,3` proves the preserved authority branch.
+  The partial coverage command still exited 1 because the full floors apply to its one case;
+  branch readback exited 0. Logs and first group attempt are separate under
+  `.local/task-runs/dsh-learn-roadmap-11/group-2/`. No change to source, gate or activation.
