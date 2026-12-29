@@ -227,16 +227,25 @@ test('reads back the exact acknowledged update and previous slot after clearing 
     repository.write({ ...updating, installAuthorization: undefined }, explicit),
   ).rejects.toThrow(TypeError)
   const wrongPrevious = { ...pending.previous, versions: pending.versions }
-  await expect(
-    repository.write(
-      { ...updating, pendingChange: { ...pending, previous: wrongPrevious } },
-      explicit,
-    ),
-  ).rejects.toThrow(TypeError)
+  for (const previous of [wrongPrevious, { ...pending.previous, state: 'ready' }]) {
+    await expect(
+      repository.write({ ...updating, pendingChange: { ...pending, previous } }, explicit),
+    ).rejects.toThrow(TypeError)
+  }
+  await expect(repository.write({ ...serving, state: 'stopped' }, explicit)).resolves.toStrictEqual(
+    { kind: 'confirmed' },
+  )
+  await expect(repository.write(updating, explicit)).rejects.toThrow(TypeError)
+  await expect(repository.write(serving, explicit)).resolves.toStrictEqual({ kind: 'confirmed' })
   await expect(repository.write(updating, explicit)).resolves.toStrictEqual({ kind: 'confirmed' })
   // Rebinding reads only persisted evidence, not the original invocation's install authority.
   const reopened = bindProcessingEnvironmentRecord({ table: () => rows }, current, ignoreDiagnostic)
   expect(reopened.read()).toStrictEqual({ kind: 'readable', data: updating })
+  const checkpoint = { ...updating, checkedAt: '2026-03-04T05:06:08.000Z' }
+  await expect(reopened.write(checkpoint, explicit)).resolves.toStrictEqual({ kind: 'confirmed' })
+  await expect(reopened.write({ ...serving, state: 'unavailable' }, explicit)).rejects.toThrow(
+    TypeError,
+  )
   for (const installAuthorization of [
     undefined,
     { ...serving.installAuthorization, confirmationId },
@@ -256,6 +265,7 @@ test('reads back the exact acknowledged update and previous slot after clearing 
   )
   for (const invalid of [
     { ...switched, state: 'unavailable' },
+    { ...switched, state: 'stopped' },
     { ...switched, ownedPlacement: { ...ownedPlacement, installation: 'container' } },
     {
       ...switched,
@@ -310,10 +320,19 @@ test('reads back the exact acknowledged update and previous slot after clearing 
       explicit,
     ),
   ).rejects.toThrow(TypeError)
-  expect(rows.put).toHaveBeenCalledTimes(5)
+  expect(rows.put).toHaveBeenCalledTimes(8)
   await expect(repository.write(switched, explicit)).resolves.toStrictEqual({ kind: 'confirmed' })
   expect(repository.read()).toStrictEqual({ kind: 'readable', data: switched })
   expect(rows.get('profile')).toStrictEqual({ v: 1, owner: '', data: switched })
+  const conflictingReceipt = { ...switchedUpdate, basisChecksum: `sha256:${'d'.repeat(64)}` }
+  await expect(
+    reopened.write({ ...switched, switchedUpdate: conflictingReceipt }, explicit),
+  ).rejects.toThrow(TypeError)
+  const confirmedCheck = { ...switched, checkedAt: '2026-03-04T05:06:09.000Z' }
+  await expect(reopened.write(confirmedCheck, explicit)).resolves.toStrictEqual({
+    kind: 'confirmed',
+  })
+  expect(reopened.read()).toStrictEqual({ kind: 'readable', data: confirmedCheck })
   await expect(
     reopened.write({ ...switched, ownedPlacement: { ...ownedPlacement, assets: {} } }, explicit),
   ).rejects.toThrow(TypeError)
@@ -461,6 +480,12 @@ test('only an exact install settlement can preserve authorization to resume', as
     kind: 'confirmed',
   })
   expect(repository.read()).toStrictEqual({ kind: 'readable', data: unavailableInstall })
+  // Pending staged evidence may be empty even while the exact owned placement has published assets.
+  const unstaged = { ...installing, pendingChange: { ...installing.pendingChange, assets: {} } }
+  await expect(repository.write(unstaged, explicit)).resolves.toStrictEqual({ kind: 'confirmed' })
+  await expect(
+    repository.write({ ...stopped, ownedPlacement: { ...ownedPlacement, assets: {} } }, explicit),
+  ).rejects.toThrow(TypeError)
   // An interruption before the first publication retains the exact plan but does not invent a placement.
   const early = {
     ...installing,

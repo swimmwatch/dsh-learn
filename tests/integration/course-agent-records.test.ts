@@ -275,6 +275,39 @@ test('preserves unreadable answers and refuses new authority for their exact pro
   })
 })
 
+test('only an exact profile address and subject reserve a processing call', async ({
+  onTestFinished,
+}) => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-learn-processing-answer-'))
+  onTestFinished(() => rm(root, { recursive: true, force: true }))
+  await withNativeStore(join(root, 'fixture.sqlite'), async (facility) => {
+    const store = await openNativeDomain(facility, noReport)
+    const fence = createGenerationFence({ kind: 'current' })
+    const writer = createRecordWriter(store, fence, () => undefined)
+    const answer = bindProcessingConfirmation(writer, noReport)
+    const rows = store.table('confirmations')
+    const invalidKey = 'misaddressed-confirmation'
+    const { callId, sessionId } = processingAnswer
+    await rows.put(invalidKey, envelope({ ...processingAnswer, confirmationId: invalidKey }, ''))
+    await rows.put(confirmation.confirmationId, envelope(confirmation))
+    await rows.put(
+      declined.confirmationId,
+      envelope({ ...declined, courseId: null, callId, sessionId }, ''),
+    )
+    expect(answer.read(confirmation.confirmationId)).toStrictEqual({ kind: 'missing' })
+    const record = { ...processingAnswer, confirmationId: damagedDecision.confirmationId }
+    await expect(answer.write(record, AbortSignal.abort())).resolves.toStrictEqual({
+      kind: 'ABORTED',
+    })
+    expect(answer.read(record.confirmationId)).toStrictEqual({ kind: 'missing' })
+    await expect(answer.write(record, new AbortController().signal)).resolves.toStrictEqual({
+      kind: 'confirmed',
+    })
+    expect(answer.read(record.confirmationId)).toStrictEqual({ kind: 'readable', data: record })
+    await store.close()
+  })
+})
+
 test('withholds visible processing confirmation bytes through unknown acknowledgement', async ({
   onTestFinished,
 }) => {

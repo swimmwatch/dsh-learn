@@ -310,13 +310,12 @@ function settlesUpdate(
 
 function preservesAssets(
   required: z.infer<typeof assetProofs>,
-  candidate: z.infer<typeof assetProofs> | undefined,
+  candidate: z.infer<typeof assetProofs> = {},
 ) {
-  return Object.entries(required).every(([asset, proof]) => {
-    if (proof === undefined) return true
-    const retained = Object.entries(candidate ?? {}).find(([name]) => name === asset)
-    return isDeepStrictEqual(retained?.[1], proof)
-  })
+  const retained = new Map(Object.entries(candidate))
+  return Object.entries(required)
+    .filter(([, proof]) => proof !== undefined)
+    .every(([asset, proof]) => isDeepStrictEqual(retained.get(asset), proof))
 }
 
 function settlesInstall(
