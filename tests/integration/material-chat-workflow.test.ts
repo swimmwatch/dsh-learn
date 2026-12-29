@@ -189,27 +189,34 @@ test('dispatches the existing format readers without claiming unread media or da
   const plain = 'Joint measure is defined on a synthetic sample space.'
   const captions = 'Rendered fixture caption.'
   const sources = [
-    ['ready.txt', plain, 'full', []],
+    ['ready.txt', plain, 'ready.txt', 'full', []],
     [
       'page.html',
-      `<nav>Outside fixture guidance</nav><main>${`${plain} `.repeat(5)}</main>`,
+      `<html><head><title>Joint measure &amp; examples</title></head><body><main>${`${plain} `.repeat(5)}</main></body></html>`,
+      'Joint measure & examples',
       'full',
       [],
     ],
-    ['notes.srt', `1\n00:00:00,000 --> 00:00:02,000\n${captions}\n`, 'full', []],
-    ['talk.vtt', `WEBVTT\n\n00:00:00.000 --> 00:00:02.000\n${captions}\n`, 'full', []],
-    ['broken.docx', 'Invalid Word package', 'none', ['file-damaged']],
-    ['broken.pptx', 'Invalid presentation package', 'none', ['file-damaged']],
-    ['image.png', 'Image fixture', 'none', ['image-not-analysed']],
-    ['voice.wav', 'Audio fixture', 'none', ['speech-not-analysed']],
-    ['screen.mp4', 'Video fixture', 'none', ['speech-not-analysed', 'image-not-analysed']],
-    ['unknown.ext', 'Unknown fixture', 'none', ['format-unsupported']],
+    ['notes.srt', `1\n00:00:00,000 --> 00:00:02,000\n${captions}\n`, 'notes.srt', 'full', []],
+    ['talk.vtt', `WEBVTT\n\n00:00:00.000 --> 00:00:02.000\n${captions}\n`, 'talk.vtt', 'full', []],
+    ['broken.docx', 'Invalid Word package', 'broken.docx', 'none', ['file-damaged']],
+    ['broken.pptx', 'Invalid presentation package', 'broken.pptx', 'none', ['file-damaged']],
+    ['image.png', 'Image fixture', 'image.png', 'none', ['image-not-analysed']],
+    ['voice.wav', 'Audio fixture', 'voice.wav', 'none', ['speech-not-analysed']],
+    [
+      'screen.mp4',
+      'Video fixture',
+      'screen.mp4',
+      'none',
+      ['speech-not-analysed', 'image-not-analysed'],
+    ],
+    ['unknown.ext', 'Unknown fixture', 'unknown.ext', 'none', ['format-unsupported']],
   ] as const
   await mounted(async (ctx, agent, _sibling, home) => {
     expect(await call(ctx, agent, 'learn_course_read', { view: 'course', courseId })).toMatchObject(
       { isError: false },
     )
-    for (const [file, input, completeness, reasons] of sources) {
+    for (const [file, input, title, completeness, reasons] of sources) {
       using fixture = suppliedFile(ctx, agent, home, Buffer.from(input), file)
       const { location } = fixture
       const add = await call(ctx, agent, 'learn_material_write', {
@@ -221,7 +228,7 @@ test('dispatches the existing format readers without claiming unread media or da
       })
       expect(add).toMatchObject({
         value: {
-          answer: { title: file, completeness, gaps: reasons.map((reason) => ({ reason })) },
+          answer: { title, completeness, gaps: reasons.map((reason) => ({ reason })) },
         },
       })
       expect(rendered(add)).not.toContain(input)
@@ -238,6 +245,46 @@ test('dispatches the existing format readers without claiming unread media or da
       error: { info: { code: 'dsh-learn/material-unavailable' } },
     })
     expect(rendered(forbiddenLink)).toContain('address-not-allowed')
+  })
+})
+
+// Failure changes the composed acquisition and source role, not the native filesystem adapter.
+test('adds a scoped source-course file with its two mandatory gaps and no private source facts', async () => {
+  await mounted(async (ctx, agent, _sibling, home) => {
+    await call(ctx, agent, 'learn_course_read', { view: 'course', courseId })
+    const name = 'owned-course-private.txt'
+    using fixture = suppliedFile(ctx, agent, home, Buffer.from(secret), name)
+    const added = await call(ctx, agent, 'learn_material_write', {
+      kind: 'add',
+      courseId,
+      source: { kind: 'source-course', location: fixture.location },
+      title: 'Imported course source',
+      addedBy: 'learner',
+      purpose: 'basis',
+    })
+    expect(added).toMatchObject({
+      isError: false,
+      value: {
+        answer: {
+          kind: 'source-course',
+          title: 'Imported course source',
+          addedBy: 'learner',
+          completeness: 'partial',
+          gaps: [
+            {
+              reason: 'no-access',
+              locator: { label: 'Уроки курса, которые не добавлены отдельно' },
+            },
+            {
+              reason: 'source-checks-missing',
+              locator: { label: 'Проверки заданий исходного курса' },
+            },
+          ],
+        },
+      },
+    })
+    for (const privateFact of [home, name, secret])
+      expect(JSON.stringify(added)).not.toContain(privateFact)
   })
 })
 
@@ -447,7 +494,7 @@ test('reads an owned partial PDF, records only the native choice and updates the
         },
       },
     })
-    expect(JSON.stringify(added)).toContain('PDF table and formula structure may have been lost')
+    expect(rendered(added)).toContain('Таблицы и формулы PDF могли потерять структуру.')
     expect(JSON.stringify(added)).not.toContain(pdfText)
     const materialId = materialIdFrom(added)
     expect(await readDraft()).toMatchObject({
@@ -502,8 +549,22 @@ test('reads an owned partial PDF, records only the native choice and updates the
     expect(await readDraft()).toMatchObject({
       value: { answer: { missingForPlan: ['goal', 'explanation-language', 'gap-decision'] } },
     })
-    expect(await call(ctx, agent, 'learn_material_decide', decide)).toMatchObject({
-      value: { answer: { result: 'applied', gapChoice: 'continue', changeNumber: null } },
+    const applied = await call(ctx, agent, 'learn_material_decide', decide)
+    const confirmed = ask.mock.calls[1]?.[0].questions[0]
+    assert(confirmed)
+    expect(valueOf(applied).answer).toEqual({
+      result: 'applied',
+      confirmationId: confirmed.id,
+      changeNumber: null,
+      approvedParts: ['main'],
+      proposal: null,
+      operation: null,
+      queue: null,
+      practice: null,
+      processingEnvironment: null,
+      gapChoice: 'continue',
+      learnerText: null,
+      failedSessions: [],
     })
     const updated = await call(ctx, agent, 'learn_material_write', {
       kind: 'update',

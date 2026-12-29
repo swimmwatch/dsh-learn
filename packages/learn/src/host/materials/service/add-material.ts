@@ -109,7 +109,7 @@ function matchesPreparation(
   if (source.kind !== request.source.kind) return false
   if (extraction.fragments.length === 0 && extraction.gaps.length === 0) return false
   // The checked file capability carries a safe display name, not the original request path.
-  if (source.kind === 'file') return true
+  if ('sourceLocation' in source) return true
   return source.kind === 'chat-text'
     ? source.text === request.source.text
     : source.address === request.source.location

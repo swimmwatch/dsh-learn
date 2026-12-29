@@ -56,7 +56,7 @@ function confirmation(outcome: Awaited<ReturnType<typeof decideMaterialGaps>>) {
     result: kind,
     confirmationId: kind === 'applied' ? outcome.confirmationId : null,
     changeNumber: null,
-    approvedParts: [],
+    approvedParts: kind === 'applied' ? (['main'] as const) : ([] as const),
     proposal: null,
     operation: null,
     queue: null,

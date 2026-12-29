@@ -254,7 +254,8 @@ async function attachmentFile(
 function localFilename(location: string) {
   const filename = basename(location)
   if (!filename || filename.includes(':')) return
-  if (!isAbsolute(location) && /^[a-z][\w+.-]*:/i.test(location)) return
+  const scheme = location.trimStart().replace(/[\t\r\n]/gu, '')
+  if (!isAbsolute(location) && /^[a-z][a-z\d+.-]*:/iu.test(scheme)) return
   return filename
 }
 

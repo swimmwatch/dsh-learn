@@ -173,7 +173,7 @@ function repeat(
 
 const sourceLocation = (source: AuthorizedMaterialSource) => {
   if (source.kind === 'chat-text') return null
-  return source.kind === 'file' ? source.sourceLocation : source.address
+  return 'sourceLocation' in source ? source.sourceLocation : source.address
 }
 
 function write<T extends { courseId: string }>(

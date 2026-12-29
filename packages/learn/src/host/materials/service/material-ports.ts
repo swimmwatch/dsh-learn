@@ -32,6 +32,7 @@ export type AuthorizedMaterialFile = Readonly<{
 export type AuthorizedMaterialSource =
   | PastedSource
   | AuthorizedMaterialFile
+  | Readonly<Omit<AuthorizedMaterialFile, 'kind'> & { kind: 'source-course' }>
   | Readonly<{
       kind: Exclude<MaterialSourceInput['kind'], 'chat-text' | 'file'>
       address: string

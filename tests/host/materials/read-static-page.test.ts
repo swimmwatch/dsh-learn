@@ -28,6 +28,7 @@ console.log(sum);</code></pre>
   )
   const result: MaterialExtraction = readStaticPage(html)
   expect(result).toEqual({
+    documentTitle: 'Document title',
     fragments: [
       {
         text: 'Opening.',

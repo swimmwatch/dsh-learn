@@ -3,7 +3,7 @@ import { parseHTML } from 'linkedom'
 
 import { exceedsCharacterLimit } from '../../../shared/input-limits.ts'
 import type { MaterialGapView, SourceLocator } from '../../types.ts'
-import { fragmentReadyBlocks, pastedFragments } from './ready-fragments.ts'
+import { fragmentReadyBlocks, type MaterialExtraction, pastedFragments } from './ready-fragments.ts'
 
 type PageGap = Omit<MaterialGapView, 'ref' | 'decision'>
 type Media = 'image-not-analysed' | 'speech-not-analysed'
@@ -75,7 +75,7 @@ function requiresAccess(document: Document, candidate: Element | undefined): boo
 }
 
 function readabilityMain(document: Document): Node | undefined {
-  // Readability may return a separate page title. Only the extracted DOM carries places.
+  // Readability may infer a title. Do not expose it as an explicit document label.
   const article = new Readability<Node>(document, {
     charThreshold: MIN_MAIN_CHARACTERS,
     serializer: (node) => node,
@@ -247,18 +247,28 @@ const noAccess = (gaps: PageGap[] = []) => ({
   gaps: [{ ...CLOSED_PAGE, locator: { ...CLOSED_PAGE.locator } }, ...gaps],
 })
 
+function pageTitle(document: Document) {
+  const label = normalize(document.querySelector('head > title')?.textContent ?? '')
+  // Labels are public metadata. Never use a locator, hidden page title, or excerpt as its stand-in.
+  const location = /(?:\b[a-z][a-z\d+.-]*:\/\/|\bfile:|(?:^|\s)(?:[a-z]:)?[\\/]\S)/iu
+  if (label && !location.test(label)) return label
+}
+
 /**
  * Project static text only. The reader has no source address or opener to follow.
  * @param html Decoded, authorized HTML, or null for an allowed response without accessible bytes.
- * @returns Ready text and gaps, not markup for insertion into a document.
+ * @returns Ready text, gaps and an explicit plain-text title from an admitted page, if present.
  */
-export function readStaticPage(html: string | null) {
+export function readStaticPage(
+  html: string | null,
+): MaterialExtraction & { documentTitle?: string } {
   if (!html) return noAccess()
   const { document } = parseHTML(html)
   prune(document)
   if (!document.querySelector('*')) return noAccess()
   const candidate = semanticMain(document)
   if (requiresAccess(document, candidate)) return noAccess()
+  const documentTitle = pageTitle(document)
   for (const form of document.querySelectorAll(
     'form, iframe:not([allowfullscreen]), object, embed',
   ))
@@ -268,5 +278,5 @@ export function readStaticPage(html: string | null) {
   const { blocks, gaps } = locate(pagePieces(main))
   const text = normalize(blocks.map((block) => block.plain).join(' '))
   if (!exceedsCharacterLimit(text, MIN_MAIN_CHARACTERS - 1)) return noAccess(gaps)
-  return { fragments: fragmentReadyBlocks(blocks), gaps }
+  return { fragments: fragmentReadyBlocks(blocks), gaps, ...(documentTitle && { documentTitle }) }
 }

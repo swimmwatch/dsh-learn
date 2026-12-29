@@ -45,7 +45,7 @@ const extensionTypes = new Map([
 ])
 
 function materialType(source: Acquired) {
-  const name = source.kind === 'file' ? source.address : new URL(source.address).pathname
+  const name = 'sourceLocation' in source ? source.address : new URL(source.address).pathname
   const named = extensionTypes.get(extname(name).toLowerCase())
   const { mediaType } = source
   if (!mediaType || mediaType === 'application/octet-stream')
@@ -87,20 +87,19 @@ function unreadMedia(mediaType: string) {
   return unreadTextFile('format-unsupported', 'Передайте доступный файл или вставьте текст.')
 }
 
-type Ready = Pick<PreparedMaterial, 'extraction' | 'pages'> & { warning?: string | null }
-const html = (bytes: Uint8Array) => ({
-  extraction: readStaticPage(decodeMaterialText(bytes) ?? null),
-})
+type Ready = Pick<PreparedMaterial, 'extraction' | 'pages' | 'documentTitle'> & {
+  warning?: string | null
+}
+const html = (bytes: Uint8Array): Ready => {
+  const { documentTitle, ...extraction } = readStaticPage(decodeMaterialText(bytes) ?? null)
+  return { extraction, ...(documentTitle && { documentTitle }) }
+}
 const readyReaders = new Map<string, (bytes: Uint8Array) => Ready | Promise<Ready>>([
   [
     'application/pdf',
     async (bytes) => {
       const { pageCount, warning, ...extraction } = await readPdfReadyText(bytes)
-      return {
-        extraction,
-        pages: pageCount,
-        warning: warning === null ? null : 'PDF table and formula structure may have been lost.',
-      }
+      return { extraction, pages: pageCount, warning }
     },
   ],
   [WORD, (bytes) => ({ extraction: readDocxReadyText(bytes) })],
@@ -201,10 +200,13 @@ export function prepareMaterialSource(
       }
       return stage(prepared)
     }
-    if (kind === 'file')
-      return acquireConversationFile(location, { ...caller, signal }, ({ source }, attachment) =>
-        consume(source, attachment),
-      )
+    const nativeCourse = kind === 'source-course' && !/^https?:/iu.test(location.trimStart())
+    // Transport and material role are separate: only explicit web course sources go to HTTP.
+    if (kind === 'file' || nativeCourse)
+      return acquireConversationFile(location, { ...caller, signal }, ({ source }, attachment) => {
+        const acquired = nativeCourse ? { ...source, kind: 'source-course' as const } : source
+        return consume(acquired, attachment)
+      })
     const result = await acquireCheckedMaterialLink(location, signal)
     if (result.kind !== 'acquired') return result
     if (result.source.kind === 'chat-text')
