@@ -344,7 +344,8 @@ test('keeps the confirmed list with its original controls for a slow read of ano
       await pending.promise
     })
     expect(screen.queryByRole('button', { name: 'Concurrency in Python' })).toBeNull()
-    expect(screen.getByRole('button', { name: 'Numerical methods' })).toBeDefined()
+    const newRow = screen.getByRole('button', { name: 'Numerical methods' })
+    expect(newRow.closest('[data-dsh-learn-arrival]')).toBeNull()
     expect(within(pager).getByRole('button', { name: 'Page 2', current: 'page' })).toBeDefined()
     expect(within(pager).getByText('6–6 of 6 · Page 2 of 2')).toBeDefined()
     expect(pager.nextElementSibling).toBe(rows)

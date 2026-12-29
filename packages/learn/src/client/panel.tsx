@@ -1,5 +1,5 @@
 import type { CourseListPage } from 'dsh-learn/types'
-import { useLayoutEffect, useRef, useSyncExternalStore } from 'react'
+import { type RefObject, useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 
 import { courseSearch } from '../shared/course-search.ts'
 import type { LocaleService, SourceRemote, Translate } from './host-types.ts'
@@ -8,6 +8,7 @@ import { CourseItems, LibraryBookIcon } from './library/course-items.tsx'
 import { coursePaging } from './library/course-paging.ts'
 import { LibraryListState, listWaitMessage } from './library/list-state.tsx'
 import { LibraryPager } from './library/pager.tsx'
+import { acknowledgeRegion, panelMotionStyles } from './library/panel-motion.ts'
 import { ReadSkeleton, ReadStatus } from './library/read-skeleton.tsx'
 import { useCourseList } from './library/use-course-list.ts'
 import { learningView } from './library/view-definitions.ts'
@@ -26,6 +27,14 @@ const panelStyle = {
   overflow: 'auto',
   boxSizing: 'border-box',
 } as const
+
+// Select only mounted Learn content. The retained library loses its layout class under About.
+const arrivalRegions = [
+  '.dsh-learn-layout [data-dsh-learn-list]',
+  '.dsh-learn-about-body',
+  '.dsh-learn-program-structure',
+  '.dsh-learn-step-material',
+].join(', ')
 
 function headingRoute({
   program,
@@ -147,6 +156,164 @@ function panelLocation(panel: PanelState) {
   }
 }
 
+interface ReadPaintState {
+  phase:
+    PanelState['result']['kind'] | NonNullable<PanelState['step']>['kind'] | 'failed' | undefined
+  delayed: boolean
+  retainedFailure?: string | undefined
+  retainedPending?: boolean
+}
+
+function programPaintState(
+  program: NonNullable<PanelState['program']>,
+  delayed: boolean,
+): ReadPaintState {
+  const { kind } = program.result
+  if (kind !== 'ready') {
+    const phase = program.pending || kind === 'loading' ? 'loading' : 'failed'
+    return { phase, delayed }
+  }
+  // The structure stays ready; compare the local error copy, not the read attempt or object identity.
+  const failure = program.refreshFailure
+  const retainedFailure =
+    failure?.kind === 'unreadable' ? `unreadable:${String(failure.reason)}` : failure?.kind
+  return { phase: kind, delayed, retainedFailure, retainedPending: program.pending }
+}
+
+function aboutPaintState(panel: PanelState): ReadPaintState {
+  const { courseView, aboutError, aboutPending, showAboutLoading } = panel
+  if (!courseView) {
+    // The selected description is either still missing or has a local refusal.
+    return { phase: aboutPending ? 'loading' : 'failed', delayed: showAboutLoading }
+  }
+  // Retained content never waits; dropping pending alone does not settle a new region.
+  return {
+    phase: 'ready',
+    delayed: false,
+    retainedFailure: aboutError ?? undefined,
+    retainedPending: aboutPending,
+  }
+}
+
+function readPaintState(panel: PanelState): ReadPaintState {
+  const { selection, program, step, result } = panel
+  if (selection.about) return aboutPaintState(panel)
+  if (program?.target) {
+    return {
+      phase: step?.kind,
+      delayed: panel.primaryMaterialCopy && panel.stepAnnouncement !== undefined,
+    }
+  }
+  if (program) {
+    return programPaintState(program, panel.primaryCopy && panel.programAnnouncement !== undefined)
+  }
+  // A retained list page suppresses the skeleton even after the read delay expires.
+  return { phase: result.kind, delayed: panel.showLoading && panel.listPage === undefined }
+}
+
+interface ReadPaintFrame {
+  route: string
+  surface: string
+  listView: PanelState['selection']['view'] | undefined
+  phase: ReadPaintState['phase']
+  delayed: boolean
+  retainedFailure: string | undefined
+}
+
+type CommittedReadPaint = ReadPaintFrame & { localRead: boolean }
+
+function pendingLocalRead(previous: CommittedReadPaint | null, current: ReadPaintFrame) {
+  if (current.phase !== 'loading' || previous?.route !== current.route) return false
+  if (previous.listView !== current.listView) return false
+  // Keep a same-lesson selection or Retry eligible even through a quiet pending commit.
+  return previous.surface !== current.surface || previous.localRead || previous.phase === 'failed'
+}
+
+function shouldAcknowledge(previous: CommittedReadPaint, current: ReadPaintFrame) {
+  if (previous.route !== current.route) return true
+  if (previous.surface !== current.surface || previous.listView !== current.listView) return false
+  if (previous.retainedFailure !== current.retainedFailure) return true
+  // A fast first arrival already had route paint; only a delayed or explicitly local read adds it.
+  if (previous.phase !== 'loading' || !(previous.delayed || previous.localRead)) return false
+  return current.phase === 'ready' || current.phase === 'failed'
+}
+
+function activeReadIdentity({
+  selection,
+  courseView,
+  aboutError,
+  program,
+  result,
+  step,
+}: PanelState) {
+  if (selection.about) return courseView ?? aboutError
+  if (program?.target) return step
+  return program?.result ?? result
+}
+
+/**
+ * One effect per copy acknowledges either route arrival or the current read region's settlement.
+ * @param pane - Learn's scrollport, which positions the painted region.
+ * @param location - Existing route for arrivals and surface for same-lesson step changes.
+ * @param panel - The read owner's snapshot used by this render.
+ * @param visible - Whether this copy may acknowledge a change.
+ */
+function usePanelArrival(
+  pane: RefObject<HTMLElement | null>,
+  location: Pick<ReturnType<typeof panelLocation>, 'route' | 'surface'>,
+  panel: PanelState,
+  visible: boolean,
+) {
+  const { route, surface } = location
+  const shown = useRef<CommittedReadPaint | null>(null)
+  const { selection, program, rowItems, recentItems } = panel
+  const { about } = selection
+  const shownRead = activeReadIdentity(panel)
+  const materialRemoved = program?.target?.removed
+  // Competing input still retires list paint, but hidden list selection cannot retire About paint.
+  const listSelection = !about && !program ? selection : undefined
+  const listView = listSelection?.view
+  const shownRows = listSelection ? rowItems : undefined
+  const shownRecent = listView === learningView ? recentItems : undefined
+  const { phase, delayed, retainedFailure, retainedPending } = readPaintState(panel)
+  useLayoutEffect(() => {
+    const previous = shown.current
+    shown.current = null
+    const scrollport = pane.current
+    if (!visible || !scrollport) return
+    const region = scrollport.querySelector<HTMLElement>(arrivalRegions)
+    const exposed = region !== null && !region.closest('[hidden]')
+    const current: ReadPaintFrame = {
+      route,
+      surface,
+      listView,
+      phase: exposed ? phase : undefined,
+      delayed: exposed && delayed,
+      retainedFailure,
+    }
+    shown.current = { ...current, localRead: pendingLocalRead(previous, current) }
+    if (exposed && previous && shouldAcknowledge(previous, current)) {
+      return acknowledgeRegion(region, scrollport)
+    }
+  }, [
+    about,
+    delayed,
+    listSelection,
+    listView,
+    materialRemoved,
+    pane,
+    phase,
+    retainedFailure,
+    retainedPending,
+    route,
+    shownRead,
+    shownRecent,
+    shownRows,
+    surface,
+    visible,
+  ])
+}
+
 function aboutReadDisplay(about: NonNullable<PanelState['selection']['about']>, state: PanelState) {
   const { courseView, aboutError, aboutPending, aboutWaiting, showAboutLoading } = state
   const recordUnreadable = aboutError === 'record-damaged' || aboutError === 'record-newer'
@@ -252,7 +419,8 @@ export function createPanel(
     } = panel
     const { view, search, searchDraft, about } = selection
     const aboutRow = about?.row
-    const { route, programKey, surface, libraryKey } = panelLocation(panel)
+    const location = panelLocation(panel)
+    const { route, programKey, surface, libraryKey } = location
     const { pane, rememberScroll } = usePanelScroll(route, surface, libraryKey, programKey)
     const source = useRef<{
       row: RowAnchor
@@ -294,6 +462,7 @@ export function createPanel(
         focusArrival(pane.current, requested.rowId, requested.requireVisibleHeading)
       }
     }, [pane, route, surface, visible])
+    usePanelArrival(pane, location, panel, visible)
     function focusHeading() {
       focusArrival(pane.current)
     }
@@ -368,6 +537,7 @@ export function createPanel(
             target={target}
             outline={outline}
             outlineRead={refreshFailure?.kind}
+            onOutlinePaint={visible ? acknowledgeRegion : undefined}
             pending={pending}
             notice={notice}
             onMaterialVisibility={setMaterialVisible}
@@ -502,6 +672,7 @@ export function createPanel(
         data-dsh-learn-panel=""
       >
         <style>{libraryViewStyles}</style>
+        <style>{panelMotionStyles}</style>
         {readStatus(t, panel)}
         {coursePane() ?? (
           <div className={about ? undefined : 'dsh-learn-layout'} hidden={about !== null}>

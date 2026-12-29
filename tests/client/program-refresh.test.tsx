@@ -699,7 +699,63 @@ test('a streamed outline failure retries the same course and recovers the curren
   expect(mounted.calls).toEqual(['accept', 'list', 'list', 'program', 'program', 'program'])
 })
 
-// Failure changes panel.tsx or the reading views: known structure remains during a refresh or local retry.
+// Failure changes the standalone Program paint projection in panel.tsx, not revision acceptance.
+test('only the changed retained Program error and its accepted recovery paint', async () => {
+  const stale = Promise.withResolvers<ProgramReply>()
+  const program = vi
+    .fn<ProgramRead>()
+    .mockReturnValueOnce(ready())
+    .mockReturnValueOnce({
+      ok: false,
+      error: {
+        code: 'dsh-learn/content-unavailable',
+        details: { entity: 'course', id: 'course-a', reason: 'record-newer' },
+      },
+    })
+    .mockReturnValueOnce(refusal('dsh-learn/storage-unavailable'))
+    .mockReturnValueOnce(stale.promise)
+    .mockReturnValueOnce(ready())
+  const mounted = await mountPlugin(apply, { language: 'en', program })
+  disposals.push(mounted.dispose)
+  const Copy = mounted.tab.component
+  const pane = within(render(<Copy visible />).container)
+  await act(() => {
+    mounted.open({ topic: 'opened', cursor: { epoch: 'one', sequence: 0 }, resumed: false })
+    return Promise.resolve()
+  })
+  fireEvent.click(pane.getByRole('button', { name: 'Concurrency in Python' }))
+  fireEvent.click(pane.getByRole('button', { name: 'Content' }))
+  const row = await pane.findByRole('button', { name: programLessonName })
+  const structure = row.closest('.dsh-learn-program-structure')
+  expect(structure).not.toBeNull()
+  for (const sequence of [1, 2]) {
+    await act(() => {
+      mounted.open({
+        topic: 'preparation',
+        cursor: { epoch: 'one', sequence },
+        courseId: 'course-a',
+      })
+      return Promise.resolve()
+    })
+    expect(pane.getByRole('alert').closest('[data-dsh-learn-arrival]')).toBe(structure)
+  }
+  fireEvent.click(pane.getByRole('button', { name: 'Retry loading' }))
+  await act(() => {
+    stale.resolve(ready({ ...view, title: 'Older tree', changeNumber: 7 }))
+    return stale.promise
+  })
+  expect(structure?.hasAttribute('data-dsh-learn-arrival')).toBe(false)
+  expect(pane.getByRole('alert')).toBeDefined()
+  await act(() => {
+    fireEvent.click(pane.getByRole('button', { name: 'Retry loading' }))
+    return Promise.resolve()
+  })
+  expect(pane.queryByRole('alert')).toBeNull()
+  expect(pane.getByRole('button', { name: programLessonName })).toBe(row)
+  expect(row.closest('[data-dsh-learn-arrival]')).toBe(structure)
+})
+
+// Failure changes panel.tsx or the reading views: the local refusal paints without replacing known structure.
 test('refresh and retry retain confirmed structure without a loading status', async () => {
   vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (
     this: HTMLElement,
@@ -745,6 +801,7 @@ test('refresh and retry retain confirmed structure without a loading status', as
     })
   }
   const row = narrow.getByRole('button', { name: programLessonName })
+  const structure = row.closest('.dsh-learn-program-structure')
   vi.useFakeTimers()
   await invalidate(1)
   await act(() => vi.advanceTimersByTimeAsync(180))
@@ -760,6 +817,8 @@ test('refresh and retry retain confirmed structure without a loading status', as
       'The course program could not be refreshed. The last loaded lesson structure is still shown.',
     ),
   ).toBeDefined()
+  expect(structure).not.toBeNull()
+  expect(narrow.getByRole('alert').closest('[data-dsh-learn-arrival]')).toBe(structure)
   act(() => {
     mounted.switchTo('ru')
   })
@@ -776,12 +835,14 @@ test('refresh and retry retain confirmed structure without a loading status', as
   await act(() => vi.advanceTimersByTimeAsync(180))
   expect(narrow.getByRole('button', { name: 'Retry loading' })).toHaveProperty('disabled', true)
   expect(narrow.queryByRole('status')).toBeNull()
+  expect(structure?.hasAttribute('data-dsh-learn-arrival')).toBe(false)
   fireEvent.click(wide.getByRole('button', { name: programLessonName }))
   expect(wide.getByRole('heading', { name: 'Course program' })).toBeDefined()
   await act(() => {
     retryReply.resolve(ready())
     return retryReply.promise
   })
+  expect(structure?.hasAttribute('data-dsh-learn-arrival')).toBe(false)
   expect(document.activeElement).toBe(wide.getByRole('heading', { name: 'Later lesson' }))
   const menu = narrow.getByRole('button', { name: 'Course outline' })
   fireEvent.click(menu)

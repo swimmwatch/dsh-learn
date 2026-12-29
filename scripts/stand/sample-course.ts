@@ -1,9 +1,14 @@
 import { join } from 'node:path'
 
-import { RUSSIAN_READING_SAMPLE, SOURCE_REREAD_SAMPLE, STAND_PROFILE } from './layout.ts'
+import {
+  DSL85_READING_SAMPLE,
+  RUSSIAN_READING_SAMPLE,
+  SOURCE_REREAD_SAMPLE,
+  STAND_PROFILE,
+} from './layout.ts'
 import { StandOperatorError } from './operator-error.ts'
 
-const sampleVariants = [RUSSIAN_READING_SAMPLE, SOURCE_REREAD_SAMPLE] as const
+const sampleVariants = [RUSSIAN_READING_SAMPLE, SOURCE_REREAD_SAMPLE, DSL85_READING_SAMPLE] as const
 
 export interface SampleCourseArguments {
   install: string[]
@@ -37,12 +42,25 @@ export function sampleCourseArguments(
   const variant = sampleVariants.find((name) => selected === `${sampleOption}=${name}`)
   if (selected !== sampleOption && variant === undefined)
     throw new StandOperatorError('Unknown sample course variant')
+  if (variant === DSL85_READING_SAMPLE) assertDsl85SampleOptions(options)
   const fixture = join(repo, 'tests', 'fixtures', 'sample-course')
   return {
     install: [`link:${fixture}`],
     patch: join(fixture, 'enable.patch.yml'),
     ...(variant === undefined ? {} : { variant }),
   }
+}
+
+/** @param options - Require the exact DSL-85 disposable port without provisioning model access. */
+function assertDsl85SampleOptions(options: readonly string[]) {
+  const port = options.indexOf('--port')
+  const exact = port >= 0 && options[port + 1] === '43188' && port === options.lastIndexOf('--port')
+  if (
+    !exact ||
+    options.includes('--with-model') ||
+    options.some((flag) => flag.startsWith('--port='))
+  )
+    throw new StandOperatorError('The DSL-85 sample requires exactly --port 43188 without a model')
 }
 
 /**
