@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Readable } from 'node:stream'
@@ -37,7 +37,7 @@ import { courseId, initializeProfile, stepId } from '../fixtures/storage/course-
 import { withNativeStore } from './fixtures/native-store.ts'
 
 async function profile(onTestFinished: (run: () => Promise<void>) => void) {
-  const root = await mkdtemp(join(tmpdir(), 'dsh-learn-transcripts-'))
+  const root = await mkdtemp(join(await realpath(tmpdir()), 'dsh-learn-transcripts-'))
   onTestFinished(() => rm(root, { force: true, recursive: true }))
   await initializeProfile(root)
   return join(root, 'profiles', 'test-profile', 'dsh-learn')

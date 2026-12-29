@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -68,7 +68,7 @@ async function withMaterial(
   }) => Promise<void>,
   addedBy: 'learner' | 'agent' = 'learner',
 ) {
-  const root = await mkdtemp(join(tmpdir(), 'dsh-learn-update-material-'))
+  const root = await mkdtemp(join(await realpath(tmpdir()), 'dsh-learn-update-material-'))
   try {
     await withNativeStore(join(root, 'fixture.sqlite'), async (facility) => {
       const store = await facility.open(nativeDomain)

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { mkdtemp, readFile, rm, unlink, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, realpath, rm, unlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Readable } from 'node:stream'
@@ -167,7 +167,7 @@ async function withPublicationFixture(
   }) => Promise<void>,
   authorizeReuse?: AuthorizeMaterialReuse,
 ) {
-  const root = await mkdtemp(join(tmpdir(), 'dsh-learn-material-boundary-'))
+  const root = await mkdtemp(join(await realpath(tmpdir()), 'dsh-learn-material-boundary-'))
   onTestFinished(() => rm(root, { recursive: true, force: true }))
   const directory = captureDirectory(root)
   await withNativeStore(join(root, 'fixture.sqlite'), async (facility) => {
@@ -1063,7 +1063,7 @@ test('a same-profile grant cannot reuse a missing, augmented, corrupt or withdra
 test('a checked copy is staged inside its scope but decided after it, with immutable owned bytes', async ({
   onTestFinished,
 }) => {
-  const root = await mkdtemp(join(tmpdir(), 'dsh-learn-material-copy-'))
+  const root = await mkdtemp(join(await realpath(tmpdir()), 'dsh-learn-material-copy-'))
   onTestFinished(() => rm(root, { recursive: true, force: true }))
   const original = join(root, 'private-fixture.txt')
   await writeFile(original, fixtureText)
@@ -1330,7 +1330,7 @@ for (const { name, committed, error, expected, protect } of [
   test(`material interruption reopens to the durable answer: ${name}`, async ({
     onTestFinished,
   }) => {
-    const root = await mkdtemp(join(tmpdir(), 'dsh-learn-material-interruption-'))
+    const root = await mkdtemp(join(await realpath(tmpdir()), 'dsh-learn-material-interruption-'))
     onTestFinished(() => rm(root, { recursive: true, force: true }))
     const directory = captureDirectory(root)
     await withNativeStore(join(root, 'fixture.sqlite'), async (facility) => {
@@ -1537,7 +1537,7 @@ async function withFilelessReopen(
     failedKeys: string[]
   }) => Promise<void>,
 ) {
-  const root = await mkdtemp(join(tmpdir(), 'dsh-learn-fileless-interruption-'))
+  const root = await mkdtemp(join(await realpath(tmpdir()), 'dsh-learn-fileless-interruption-'))
   onTestFinished(() => rm(root, { recursive: true, force: true }))
   const directory = captureDirectory(root)
   await withNativeStore(join(root, 'fixture.sqlite'), async (facility) => {
@@ -1718,7 +1718,7 @@ test.for([
 test('only independently authorized reuse copies the settled result into another course', async ({
   onTestFinished,
 }) => {
-  const root = await mkdtemp(join(tmpdir(), 'dsh-learn-material-reuse-'))
+  const root = await mkdtemp(join(await realpath(tmpdir()), 'dsh-learn-material-reuse-'))
   onTestFinished(() => rm(root, { recursive: true, force: true }))
   const directory = captureDirectory(root)
   await withNativeStore(join(root, 'fixture.sqlite'), async (facility) => {
@@ -1880,7 +1880,7 @@ test('only independently authorized reuse copies the settled result into another
 test('a received closed link keeps the gap and reuses the address without exposing it', async ({
   onTestFinished,
 }) => {
-  const root = await mkdtemp(join(tmpdir(), 'dsh-learn-material-unread-'))
+  const root = await mkdtemp(join(await realpath(tmpdir()), 'dsh-learn-material-unread-'))
   onTestFinished(() => rm(root, { recursive: true, force: true }))
   await withNativeStore(join(root, 'fixture.sqlite'), async (facility) => {
     const store = await facility.open(nativeDomain)
