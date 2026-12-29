@@ -20,19 +20,27 @@ export async function openReadingSample(panel: Locator) {
  */
 async function checkReadingColumn(panel: Locator, width: number) {
   const pane = panel.locator('.dsh-learn-lesson-pane')
-  const title = pane.getByRole('heading', { name: 'Start here: Север и масштаб', exact: true })
+  const title = pane.getByRole('heading', { name: 'Start here: Север и масштаб', level: 2 })
   const lesson = panel.getByRole('heading', { name: 'Чтение схемы', exact: true })
   const prose = pane.getByText(/^Найдите стрелку севера\./u)
   const code = pane.locator('pre').filter({ hasText: 'const distance = 3 * scale' })
+  const theory = pane.getByText('Theory · 0 points', { exact: true })
+  const next = pane.getByRole('button', { name: 'Next step', exact: true })
   const [paneBox, titleBox, proseBox, codeBox] = await Promise.all(
     [pane, title, prose, code].map((element) => element.boundingBox()),
   )
   if (!paneBox || !titleBox || !proseBox || !codeBox)
     throw new Error('Missing installed reading column bounds')
+  const [theoryBox, nextBox] = await Promise.all([theory.boundingBox(), next.boundingBox()])
+  if (!theoryBox || !nextBox) throw new Error('Missing installed lower action bounds')
   const paneCenter = paneBox.x + paneBox.width / 2
   expect(titleBox.x + titleBox.width / 2).toBeCloseTo(paneCenter, 0)
   expect(codeBox.x + codeBox.width / 2).toBeCloseTo(paneCenter, 0)
   expect(proseBox.x).toBeCloseTo(codeBox.x, 0)
+  expect(nextBox.x).toBeCloseTo(proseBox.x, 0)
+  expect(proseBox.y).toBeGreaterThanOrEqual(titleBox.y + titleBox.height)
+  expect(theoryBox.y).toBeGreaterThan(codeBox.y + codeBox.height)
+  expect(nextBox.y).toBeGreaterThan(theoryBox.y + theoryBox.height)
   if (width === 1440) {
     expect(proseBox.width).toBeLessThan(codeBox.width)
     expect(proseBox.width).toBeGreaterThan(codeBox.width / 2)
@@ -40,8 +48,13 @@ async function checkReadingColumn(panel: Locator, width: number) {
   await expect(title).toHaveCSS('text-align', 'center')
   const textSize = (node: Locator) =>
     node.evaluate((element) => parseFloat(getComputedStyle(element).fontSize))
-  expect(await textSize(title)).toBeGreaterThan(await textSize(lesson))
-  expect(await textSize(prose)).toBeGreaterThanOrEqual(16)
+  const [titleSize, lessonSize, proseSize] = await Promise.all([
+    textSize(title),
+    textSize(lesson),
+    textSize(prose),
+  ])
+  expect(titleSize).toBeGreaterThan(Math.max(lessonSize, proseSize))
+  expect(proseSize).toBeGreaterThanOrEqual(16)
   expect(await textSize(code)).toBeGreaterThanOrEqual(14)
   return codeBox.width
 }
@@ -57,7 +70,6 @@ async function checkReadingLayout(panel: Locator, width: number) {
   await expect(panel.getByRole('button', { name: 'Copy', exact: true })).toHaveCount(2)
   await expect(code).toHaveText('const scale = 100\nconst distance = 3 * scale')
   await expect(panel.locator('pre').filter({ hasText: 'Library → bridge → park' })).toBeVisible()
-  await expect(panel.getByText('Theory · 0 points', { exact: true })).toBeVisible()
 
   const image = panel.getByRole('img', { name: 'Схема пути с двумя поворотами', exact: true })
   await expect(image).toBeVisible()
@@ -80,24 +92,33 @@ async function checkReadingLayout(panel: Locator, width: number) {
 
   expect(await panel.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true)
   if (width === 300) {
-    const { scrollLeft, fits, stationary } = await code.evaluate((pre) => {
+    const overflow = await code.evaluate((pre) => {
       const example = pre.querySelector('code')
-      const pane = pre.closest('[data-dsh-learn-panel]')
+      const panel = pre.closest('[data-dsh-learn-panel]')
+      const pane = pre.closest('.dsh-learn-lesson-pane')
       const prose = pane?.querySelector('.dsh-learn-step-blocks .dsh-learn-safe-markdown p')
-      if (!example || !pane || !prose) throw new Error('Missing the reading code, prose or pane')
+      if (!example || !panel || !pane || !prose)
+        throw new Error('Missing the reading code, prose or pane')
+      const horizontalBounds = (node: Element) => {
+        const { x, width } = node.getBoundingClientRect()
+        return { x, width }
+      }
+      const frame = () => ({
+        bounds: [panel, pane, prose, pre].map(horizontalBounds),
+        offsets: [panel, pane].map(({ scrollLeft, scrollTop }) => ({ scrollLeft, scrollTop })),
+      })
       const prior = example.getAttribute('style')
       const offset = pre.scrollLeft
-      const before = prose.getBoundingClientRect()
-      const paneOffset = pane.scrollLeft
+      const before = frame()
       try {
         example.style.setProperty('font-size', '32px', 'important')
         pre.scrollLeft = pre.scrollWidth
-        const after = prose.getBoundingClientRect()
         return {
+          extraWidth: pre.scrollWidth - pre.clientWidth,
           scrollLeft: pre.scrollLeft,
-          fits: pane.scrollWidth <= pane.clientWidth,
-          stationary:
-            after.x === before.x && after.width === before.width && pane.scrollLeft === paneOffset,
+          fits: [panel, pane].every((node) => node.scrollWidth <= node.clientWidth),
+          before,
+          after: frame(),
         }
       } finally {
         if (prior === null) example.removeAttribute('style')
@@ -105,9 +126,10 @@ async function checkReadingLayout(panel: Locator, width: number) {
         pre.scrollLeft = offset
       }
     })
-    expect(scrollLeft).toBeGreaterThan(0)
-    expect(fits).toBe(true)
-    expect(stationary).toBe(true)
+    expect(overflow.extraWidth).toBeGreaterThan(0)
+    expect(overflow.scrollLeft).toBeGreaterThan(0)
+    expect(overflow.fits).toBe(true)
+    expect(overflow.after).toEqual(overflow.before)
   }
 }
 
