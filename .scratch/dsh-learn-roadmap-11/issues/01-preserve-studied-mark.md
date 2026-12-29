@@ -58,3 +58,73 @@ main and any preceding generation merge. No copy of schema/history from an activ
 | --- | --- |
 | STUDY-07/12; COURSE-101/103: studied-mark-record, record-writer, set-aside-record | [Locked native SQLite tests](../../../tests/integration/storage-generation.test.ts#L154-L269), using the existing disposable store fixture; assert stable key, exact raw bytes retained as a stored value, failure before replace and later confirmed reopen. |
 | Native table and ownership generation: native-domain, record-formats, course-inventory, generation-history | Existing [generation inventory gate](../../../tests/tooling/storage-generation.test.ts#L211-L225) for the actual schema and immutable history; use the same reopen test for real recognized ownership. No vendor SQLite test or repetition of the mark service's public validation tests. |
+
+## Comments
+
+- 2026-12-29 UTC — Implementer self-check. Storage/test head
+  `75806a2314b161dd799dfa947b7123849c9017e1`, on Task base
+  `e608a7091ca6b8c25528d9b08182d72bab60c77c`; that Task tip is already an ancestor.
+  Independent `git fetch origin main` before allocation and again at handoff returned
+  `ef766324556b6718b5d2270994fd380f1a80a8a4`. The actual shared inventory, keys, parsers,
+  history, and native fixture matched the previous check. Generation 11 appends
+  `studied_marks` v1 and `set_aside_records` v4; prior inventory and digest data remain intact.
+  The approved boundary addition is only `preservedAddress` in course deletion inventory.
+  Neighboring fixtures move only their live/future generation or future preservation literals:
+  [deletion inventory](../../../tests/integration/course-deletion-inventory.test.ts),
+  [deletion decision](../../../tests/integration/course-deletion-decision.test.ts),
+  [deletion recovery](../../../tests/integration/course-deletion-recovery.test.ts),
+  [draft publication](../../../tests/integration/course-draft-publication.test.ts),
+  [transcript recovery](../../../tests/integration/material-transcript-recovery.test.ts), and
+  [learner-record generation](../../../tests/integration/learner-record-generation.test.ts).
+  The old-generation proof cases still use their original generations.
+
+| Rule | Owner if it fails | Smallest observable evidence |
+| --- | --- | --- |
+| D2/T2, STUDY-07/12, record identity: the exact course/step key holds the shown version and first timestamp; known write failure and repeat do not replace it; no auxiliary deciding record. | [Mark repository](../../../packages/learn/src/host/reading/storage/studied-mark-record.ts#L28-L103), [record writer](../../../packages/learn/src/host/storage/record-writer.ts#L321-L349). | [First mark after native reopen](../../../tests/integration/storage-generation.test.ts#L571): real SQLite, independent literal address, failed put and retry, later version/time, rejection of a versioned alias, and exact persisted and classified values. |
+| COURSE-101, persistence damage: strict data and exact key/owner; absent, damaged and newer do not become confirmed marks. Explicitly conflicting ownership is not repairable. | [Mark contract](../../../packages/learn/src/host/reading/storage/studied-mark-record.ts#L28-L59), [native key formats](../../../packages/learn/src/host/storage/record-formats.ts#L58-L85). | [Strict classifier cases](../../../tests/integration/storage-generation.test.ts#L768): coercion, extra field, wrong step, foreign envelope and opaque future version; refused rows and originals remain untouched. |
+| D2/T2, persistence and native write scope: preserve the entire opaque source first, acknowledge it before overwrite, do not overwrite on known preservation failure, and do not roll back an acknowledged preservation when cancellation blocks the mark. | [Preservation owner](../../../packages/learn/src/host/storage/set-aside-record.ts#L71-L96), [mark write scope](../../../packages/learn/src/host/storage/record-writer.ts#L281-L304). | [Opaque native preservation](../../../tests/integration/storage-generation.test.ts#L603) tests order after the actual preserve put and compares exact stored JSON after reopen, including its own `__proto__`; [late cancellation](../../../tests/integration/storage-generation.test.ts#L681) leaves both the original and the acknowledged preserve. The stored `problem: 'damaged'` remains available to the later agent projection. |
+| D2/T2, native acknowledgement: no provisional read or same-opening retry when the mark put or preservation is unsettled; a different step remains readable; deletion cannot prove the unsettled slot. | [Acknowledgement observer](../../../packages/learn/src/host/storage/record-writer.ts#L153-L179), [point read](../../../packages/learn/src/host/reading/storage/studied-mark-record.ts#L78-L84). | [Quarantine before and after acknowledgement loss](../../../tests/integration/storage-generation.test.ts#L710): pending and then unknown; mark put applied/not applied, preservation applied, actual authoritative read after reopening. |
+| COURSE-103, generation fence: old profiles keep courses and preserved rows, newer/unknown stamps are neither cleaned nor restamped, and a newer mark fences its course. | [Native tables](../../../packages/learn/src/host/storage/native-domain.ts#L22-L47), [guarded writer](../../../packages/learn/src/host/storage/record-writer.ts#L224-L258). | [Locked predecessor opens](../../../tests/integration/storage-generation.test.ts#L159) seed actual generation 8 and 10 layouts; [unknown-stamp cases](../../../tests/integration/storage-generation.test.ts#L256) preserve store stamp, mark, course and future table; [newer mark](../../../tests/integration/storage-generation.test.ts#L768) also refuses a write to a different step of its course. |
+| D2, COURSE-103: ordinary existing deletion inventory includes the mark and its exact v4 preserve, not a different course; malformed and foreign preserve ownership deny proof. Legacy preservation and proof are unchanged. | [Reading registration](../../../packages/learn/src/host/reading/storage/course-inventory.ts#L69-L77), [v4 address recognition](../../../packages/learn/src/host/authoring/storage/course-deletion-inventory.ts#L88-L98). | [Native preservation and capture](../../../tests/integration/storage-generation.test.ts#L603) observes exactly two owned rows with a foreign mark present; wrong owner and noncanonical preserve key refuse. The legacy witnesses below cover preserved v1–3, future v5, locked generation 7 and exact generation 9-to-10 proof. |
+| COURSE-103: generation history and shape evidence are append-only; no new cleanup reason or layout beyond these entries. | [History](../../../packages/learn/src/host/storage/generation-history.ts#L116-L134), [live inventory and digest gate](../../../tests/tooling/storage-generation.test.ts#L213-L225). | Live table versions, runtime parser schemas and history prefix pass the existing gate. Only the two generation 11 digest entries were appended to the test evidence. |
+| D2 exclusions: current-version eligibility, program/agent projections and event publication belong to later tickets; no new RPC, UI, score, course change, queue or cleanup effects here. | [Native mark repository](../../../packages/learn/src/host/reading/storage/studied-mark-record.ts#L67-L103); [delivery map](../map.md#groups-and-blocking-edges). | Scope/diff readback: only the named persistence families, their registration and approved preservation recognition change. No screen or design verification applies. |
+
+Focused receipts use `PATH=$HOME/.local/bin:/opt/dsh-worker/current/app/node_modules/.bin:$PATH`.
+Sanitized stdout, stderr and actual exit files are retained in the ticket worktree under
+`.local/task-runs/dsh-learn-roadmap-11/`, with the `01-` prefix.
+
+- `pnpm install --frozen-lockfile` — exit 0 (`install`). `codegraph init . </dev/null` — exit 0;
+  required local index, 742 files, unrelated archived invalid-Python fixture warning.
+- Red/green commands used `pnpm exec vitest run --project node tests/integration/storage-generation.test.ts -t <filter>`:
+  `'admits a generation 8 profile'` missing registry 1→0;
+  `'preserves the first studied mark'` overwritten time/version 1→0;
+  `'replaces a damaged studied mark'` refused explicit preservation 1→0;
+  `'quarantines the exact mark'` unsafe pending preservation read (2 passed, 1 failed) 1→0 (3 passed).
+  The predecessor fixture was then tightened to create each real prior table layout:
+  `pnpm exec vitest run --project node tests/integration/storage-generation.test.ts -t 'admits a generation'` — exit 0, 2 passed.
+- First combined native/gate command below (`red-gate`) — exit 1, 5 failures: missing v4 deletion
+  recognition and generation 11 evidence. Then `pnpm exec vitest run --project node tests/tooling/storage-generation.test.ts -t 'keeps published generation entries append-only'`
+  (`red-history`) — exit 1 with the new history digest until it was appended. No prior digest was changed.
+- Initial `pnpm exec tsc -p tsconfig.json` — exit 2 (untyped facility read); scoped ESLint — exit 1
+  (four findings). The tightened predecessor fixture had a second type failure (exit 2,
+  `final-types`, table key narrowed to the overridden table); the typed table map fixes it.
+  Initial scoped Knip (`unused-exports`) exited 1: the persisted parser is discovered dynamically.
+  The independent versioned-alias assertion now also exercises that export directly.
+
+```bash
+pnpm exec vitest run --project node tests/integration/storage-generation.test.ts tests/tooling/storage-generation.test.ts
+pnpm exec vitest run --project node tests/integration/{course-deletion-inventory,course-deletion-decision,course-deletion-recovery,course-draft-publication,material-transcript-recovery,learner-record-generation,profile-record-preservation}.test.ts \
+  -t 'captures one native snapshot|requires known generation|distinguishes proved damaged authority|only the separate acknowledged damaged record|locked Host continues|promotion to generation 10|recovery does not grant effects|recovered confirmation during|a lost relink result acknowledgement|keeps a future preservation|keeps strict historical forms|reads versioned profile preserves|preserves the exact profile original'
+pnpm exec tsc -p tsconfig.json
+mapfile -d '' paths < <(git diff --name-only -z e608a7091ca6b8c25528d9b08182d72bab60c77c HEAD -- '*.ts')
+pnpm exec eslint --max-warnings 0 "${paths[@]}"
+pnpm exec knip --workspace packages/learn --include exports,types --no-progress
+pnpm exec prettier --check "${paths[@]}"
+git diff --check e608a7091ca6b8c25528d9b08182d72bab60c77c HEAD
+```
+
+At the checked code/test head: `verified-core` exit 0 (45 passed: 30 native, 15 tooling);
+`verified-legacy` exit 0 (31 passed, 214 filtered out); `verified-types`, `verified-lint`,
+`verified-unused-exports`, `verified-format` and `verified-diff` exit 0.
+No ticket aggregate or stand was run. Status remains `ready-for-agent`
+pending coordinator integration and review.
