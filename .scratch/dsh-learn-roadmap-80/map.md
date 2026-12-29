@@ -1,12 +1,16 @@
 # DSL-80 implementation map
 
-**Plan:** Dot read and accepted [specification](spec.md) `9709adb33d1db3d71641c652bd5c54f4a88cbd39` for ticket planning. [DSL-80 / #138](../dsh-learn-roadmap/issues/80-polish-course-library.md) stays `claimed`. Planning base: `42d3c50653cdda8dabb4706650019987d09f81bd`. This map is not implementation authorization, a Penpot permission change or an owner preview approval. Dot reads the published map and tickets before a separate start of 01; 0/5 tickets resolved.
+**Progress: 1/5 tickets resolved.** [DSL-80 / #138](../dsh-learn-roadmap/issues/80-polish-course-library.md) stays `claimed`. Dot accepted [specification](spec.md) `9709adb33d1db3d71641c652bd5c54f4a88cbd39` for ticket planning on `42d3c50653cdda8dabb4706650019987d09f81bd`; the later image approval is recorded separately below.
+
+## Decisions so far
+
+- 2026-12-29 — G1/01 is resolved: the owner approved the top pager on all eight actual revised boards (Penpot 2350) after delivery of both Library overviews. [Exact approval, original IDs and SHA-256](issues/01-approve-eight-pager-boards.md#answer). G2/02 is unblocked by G1; use these eight originals, not the pre-move files or the overview crops, and keep the current evidence requirement for other states.
 
 ## Groups and blocking edges
 
 | Group | Ticket | Direct blockers | Owned outcome | Expected product and test diff |
 | --- | --- | --- | --- | --- |
-| G1 | [01 — Move only the pager on eight boards](issues/01-approve-eight-pager-boards.md) | None in DSL-80; separate authorized start/editor prerequisite | Exact design-only move, eight inspected actual exports and explicit owner approval recorded before resolution. | 0 product files; eight existing board groups; ticket receipt only in Git. |
+| G1 | [01 — Move only the pager on eight boards](issues/01-approve-eight-pager-boards.md) | Resolved; design approved | Exact design-only move, eight inspected actual exports and explicit owner approval recorded. | 0 product files; eight existing board groups; documentation only in Git. |
 | G2 | [02 — Search as the learner types without losing the source page](issues/02-search-by-title.md) | 01 resolved **and** owner approved all eight actual exports | Pause/immediate title search, current-only results and confirmed About origin through the existing window owner. | Up to 5 files; about 180–250 lines. |
 | G3 | [03 — Keep paging and the list start stable](issues/03-stabilize-pager-and-activity.md) | 01 resolved **and** image approval; 02 resolved | Approved top pager, stable read-area controls and reserved «Моё обучение» activity region. | Up to 6 files; about 230–300 lines. |
 | G4 | [04 — Restore library navigation and search-control layout](issues/04-align-library-controls.md) | 01 resolved **and** image approval; 03 resolved (02 transitively) | Width-aware library menu and search controls with stable selected/focus states. | Up to 3 files; about 100–180 lines. |
