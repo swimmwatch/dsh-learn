@@ -41,6 +41,7 @@ const wrappingLesson = '2.5 Когда асинхронность не помо�
 const asyncModule = '2. Основы асинхронного программирования'
 const firstMaterial = 'Зачем нужна асинхронность'
 const secondMaterial = 'Основные преимущества asyncio'
+const synchronousCodeComment = '# Simulate a blocking network call'
 const outlineName = /^(Оглавление курса|Course outline)$/u
 const retryName = /^(Повторить загрузку|Retry loading)$/u
 const wide = 1440
@@ -979,7 +980,7 @@ async function witnessLocalCodeScroll(ctx: DesignContext) {
   await setOutline(ctx, 300, 'closed')
   const code = readingLocators(ctx.panel)
     .ready.locator('pre')
-    .filter({ hasText: '# Simulate a blocking network call' })
+    .filter({ hasText: synchronousCodeComment })
   await expect(code, 'Only the synchronous Python fixture fence').toHaveCount(1)
   await expect(code).toBeVisible()
   const geometry = await code.evaluate((pre) => {
@@ -1024,11 +1025,194 @@ async function witnessLocalCodeScroll(ctx: DesignContext) {
 }
 
 /**
+ * Keep horizontal layout and ancestor scroll separate from the vertical movement that occurs
+ * naturally when the browser reveals a newly focused element.
+ * @param code - The exact native synchronous fence's scrollport.
+ * @returns Focus, outline and scroll measurements without material content.
+ */
+function keyboardCodeSample(code: Locator) {
+  return code.evaluate((pre) => {
+    const pane = pre.closest('.dsh-learn-lesson-pane')
+    const prose = pane?.querySelector('.dsh-learn-step-blocks .dsh-learn-safe-markdown p')
+    if (!prose) throw new Error('Expected the native prose beside the fence')
+    const outer = [prose]
+    for (let parent = pre.parentElement; parent; parent = parent.parentElement) outer.push(parent)
+    const css = getComputedStyle(pre)
+    return {
+      focused: document.activeElement === pre,
+      focusVisible: pre.matches(':focus-visible'),
+      outline: {
+        style: css.outlineStyle,
+        color: css.outlineColor,
+        width: Number.parseFloat(css.outlineWidth),
+        offset: Number.parseFloat(css.outlineOffset),
+      },
+      scrollLeft: pre.scrollLeft,
+      extent: pre.scrollWidth - pre.clientWidth,
+      overflowMode: css.overflowX,
+      outerLeft: outer.map((node) => node.scrollLeft),
+      vertical: outer.map((node) => node.scrollTop),
+      geometry: [pre, ...outer].map((node) => {
+        const { x, width, height } = node.getBoundingClientRect()
+        return { x, width, height, overflow: node.scrollWidth - node.clientWidth }
+      }),
+    }
+  })
+}
+
+type KeyboardCodeSample = Awaited<ReturnType<typeof keyboardCodeSample>>
+
+function observeCodeCopy(copy: Locator) {
+  return copy.evaluateHandle((button) => {
+    const listeners = new AbortController()
+    const label = button.textContent
+    let activations = 0
+    let copyEvents = 0
+    button.addEventListener('click', () => activations++, { signal: listeners.signal })
+    document.addEventListener('copy', () => copyEvents++, {
+      capture: true,
+      signal: listeners.signal,
+    })
+    return () => {
+      listeners.abort()
+      return { activations, copyEvents, labelUnchanged: button.textContent === label }
+    }
+  })
+}
+
+/**
+ * Start on the specific Copy action without activating it. Only page-level Tab and ArrowRight
+ * may change focus and scroll after that. Save partial samples before reporting an input failure.
+ * @param ctx - The unmodified Russian step in the board-free material run.
+ */
+async function witnessKeyboardCodeScroll(ctx: DesignContext) {
+  const { page, panel, info } = ctx
+  const { ready } = readingLocators(panel)
+  const fence = (comment: string) =>
+    ready
+      .locator('.md-code-block')
+      .filter({ has: page.locator('pre').filter({ hasText: comment }) })
+  const copyIn = (block: Locator) =>
+    block
+      .locator('[data-code-block-banner]')
+      .getByRole('button', { name: 'Копировать', exact: true })
+  const block = fence(synchronousCodeComment)
+  const code = block.locator('pre')
+  const copy = copyIn(block)
+  const nextCopy = copyIn(fence('# Yield while waiting'))
+  const samples: Partial<Record<'rest' | 'entered' | 'afterArrow' | 'exited', KeyboardCodeSample>> =
+    {}
+  let stage = '300 px pane and exact fence'
+  let copyEffects: { activations: number; copyEvents: number; labelUnchanged: boolean } | undefined
+  try {
+    await setOutline(ctx, 300, 'closed')
+    await expect(code).toHaveCount(1)
+    await expect(copy).toBeEnabled()
+    await copy.focus()
+    await expect(copy).toBeFocused()
+    await expect.poll(() => code.locator('code .line span[style]').count()).toBeGreaterThan(0)
+    samples.rest = await keyboardCodeSample(code)
+    const watch = await observeCodeCopy(copy)
+    try {
+      stage = 'Tab from Copy into the fence'
+      await page.keyboard.press('Tab')
+      const entered = await keyboardCodeSample(code)
+      samples.entered = entered
+      expect(entered.focused).toBe(true)
+
+      // Ignore the browser's reveal-on-focus; this sample alone is the ArrowRight baseline.
+      stage = 'ArrowRight inside the focused fence'
+      await page.keyboard.press('ArrowRight')
+      await expect
+        .poll(
+          async () => {
+            const sample = await keyboardCodeSample(code)
+            samples.afterArrow = sample
+            return sample.scrollLeft - entered.scrollLeft
+          },
+          { timeout: 2000 },
+        )
+        .toBeGreaterThan(0)
+
+      stage = 'Tab out to the next native Copy action'
+      await page.keyboard.press('Tab')
+      samples.exited = await keyboardCodeSample(code)
+      await expect(nextCopy).toBeFocused()
+    } finally {
+      try {
+        copyEffects = await page.evaluate((finish) => finish(), watch)
+      } finally {
+        await watch.dispose()
+      }
+    }
+
+    stage = 'isolated horizontal movement'
+    const { rest, entered, afterArrow, exited } = samples
+    if (!afterArrow) throw new Error('Missing ArrowRight sample')
+    expect(['auto', 'scroll']).toContain(entered.overflowMode)
+    expect(entered.extent).toBeGreaterThan(0)
+    expect(afterArrow.outerLeft).toEqual(entered.outerLeft)
+    expect(afterArrow.geometry).toEqual(entered.geometry)
+
+    stage = 'no Copy action or clipboard event'
+    expect(copyEffects).toEqual({ activations: 0, copyEvents: 0, labelUnchanged: true })
+
+    stage = 'painted focus-visible outline until Tab leaves'
+    expect(rest.focusVisible).toBe(false)
+    expect(entered.focusVisible).toBe(true)
+    expect(entered.outline.width).toBeGreaterThan(0)
+    expect(['none', 'hidden']).not.toContain(entered.outline.style)
+    expect(entered.outline.color).not.toMatch(/^(?:transparent|rgba\(.+, 0\))$/u)
+    expect(entered.outline).not.toEqual(rest.outline)
+    expect(afterArrow.focused).toBe(true)
+    expect(afterArrow.focusVisible).toBe(true)
+    expect(afterArrow.outline).toEqual(entered.outline)
+    expect(exited.focused).toBe(false)
+    expect(exited.focusVisible).toBe(false)
+    expect(exited.outline).toEqual(rest.outline)
+    stage = 'passed'
+  } catch {
+    // Raw locator diagnostics can contain markup. Report the exact failed phase and samples only.
+    expect.soft(stage, 'Native code keyboard witness failed at the recorded stage').toBe('passed')
+  } finally {
+    await readingReceipt(info, 'russian-reading-keyboard-code-scroll-300', {
+      stage,
+      samples,
+      copyEffects,
+    })
+  }
+}
+
+type ReadingAxeDetails = Extract<Awaited<ReturnType<typeof checkAxe>>, { nodeStyles: unknown }>
+
+function opaqueContrastChannels(color: string | null) {
+  if (!color) return null
+  if (/^#[\da-f]{6}$/iu.test(color))
+    return [1, 3, 5].map((offset) => Number.parseInt(color.slice(offset, offset + 2), 16))
+  if (/^rgb\(\d{1,3}, \d{1,3}, \d{1,3}\)$/u.test(color))
+    return color.slice(4, -1).split(', ').map(Number)
+  return null
+}
+
+function assessReadingContrast(sample: ReadingAxeDetails['nodeStyles']['incomplete'][number]) {
+  const foreground = opaqueContrastChannels(sample.foreground)
+  const background = opaqueContrastChannels(sample.background)
+  const ratio = foreground && background ? scaleContrast(foreground, background) : null
+  const { fontSizePx, fontWeight } = sample
+  if (ratio === null || fontSizePx === null || fontWeight === null)
+    return { ...sample, ratio, outcome: 'unresolved' }
+  // WCAG AA large text: 18 pt regular, or 14 pt bold (CSS pixels at 96 dpi).
+  const large = fontSizePx >= (fontWeight >= 700 ? (14 * 96) / 72 : 24)
+  return { ...sample, ratio, outcome: ratio >= (large ? 3 : 4.5) ? 'pass' : 'fail' }
+}
+
+/**
  * Audit Base on the existing authenticated Russian ready pane, once per effective color
  * scheme. Keep the comparison separate from the Base Light design pairs.
  * @param ctx - The same scoped reading phase, with no synthetic material or progress.
+ * @param readingContrastDetail - Include the separate manual review of axe contrast findings.
  */
-async function witnessBaseReading(ctx: DesignContext) {
+async function witnessBaseReading(ctx: DesignContext, readingContrastDetail = false) {
   const { page, panel, info } = ctx
   await setOutline(ctx, 640, 'closed')
   await expect(page.locator('body[data-dsh-claude-style]')).toHaveCount(0)
@@ -1039,11 +1223,28 @@ async function witnessBaseReading(ctx: DesignContext) {
   const next = readingLocators(panel).material.getByRole('button', {
     name: /^(Следующий шаг|Next step)$/u,
   })
-  const audit = async () => {
+  /**
+   * Save findings before the separate focused Next contrast probe can fail.
+   * @param scheme - The effective Base scheme already verified by the caller.
+   * @returns The existing overall audit and focused Next contrast record.
+   */
+  const audit = async (scheme: 'light' | 'dark') => {
     const backdropPaint = await backdrop()
     const before = info.errors.length
-    await checkAxe(panel, { reading: true, assert: expect.soft })
+    const result = await checkAxe(panel, {
+      reading: true,
+      assert: expect.soft,
+      readingContrastDetail,
+    })
     const clean = info.errors.length === before
+    if (readingContrastDetail) {
+      if (!result || !('nodeStyles' in result)) throw new Error('Missing reading contrast findings')
+      const { violations, incomplete } = result.nodeStyles
+      await readingReceipt(info, `russian-reading-base-${scheme}-contrast-640`, {
+        violations: violations.map(assessReadingContrast),
+        incomplete: incomplete.map(assessReadingContrast),
+      })
+    }
     await next.press('Tab')
     await page.keyboard.press('Shift+Tab')
     await expect(next).toBeFocused()
@@ -1056,12 +1257,12 @@ async function witnessBaseReading(ctx: DesignContext) {
       })
     }
   }
-  const light = await audit()
+  const light = await audit('light')
   await page.emulateMedia({ colorScheme: 'dark' })
   try {
     await expect(dark).toHaveCount(1)
     await expect.poll(backdrop).not.toBe(light.backdrop)
-    await readingReceipt(info, 'russian-reading-base-axe-640', { light, dark: await audit() })
+    await readingReceipt(info, 'russian-reading-base-axe-640', { light, dark: await audit('dark') })
   } finally {
     await page.emulateMedia({ colorScheme: 'light' })
     await expect(dark).toHaveCount(0)
@@ -1792,11 +1993,18 @@ export async function captureReadingDesign(ctx: DesignContext) {
     if (witness !== populatedOutlineWitness) return
     if (!ctx.fullHeight) throw new Error('Reading witnesses require an explicitly selected A/B run')
   }
-  if (nativeMaterialOnly) await selectNativePythonStep(ctx.panel)
-  else {
-    await witnessPopulatedOutline(ctx, witnessOnly)
-    await reopenNativePythonStep(ctx)
+  if (nativeMaterialOnly) {
+    await selectNativePythonStep(ctx.panel)
+    try {
+      await witnessBaseReading(ctx, true)
+    } finally {
+      // Record input independently, even if a fixture or audit assertion fails early.
+      await witnessKeyboardCodeScroll(ctx)
+    }
+    return
   }
+  await witnessPopulatedOutline(ctx, witnessOnly)
+  await reopenNativePythonStep(ctx)
   await witnessLocalCodeScroll(ctx)
   await witnessBaseReading(ctx)
 }
