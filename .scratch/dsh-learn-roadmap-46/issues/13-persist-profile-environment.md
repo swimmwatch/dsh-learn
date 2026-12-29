@@ -4,7 +4,7 @@
 
 **Blocked by:** 07 (deciding and confirmation port/ordering), and **DSL-48 merged on fresh `main`**.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Integration gate:** Fetch, verify its exact merge and inventory/recovery generation, integrate that baseline without rewriting, and only then choose the next generation. This does not block tickets 08–12.
 
@@ -42,3 +42,12 @@
   opening. The existing install service can request `partially-ready` when zero delivered parts
   passed; the integration must reconcile that result with the strict invariant without loosening
   persisted ownership or losing valid install authorization. No Host or startup wiring in 13.
+- 2026-12-29 — The corrected integration `4412669e25e46206e66a276bf8988159af13c349` passed the
+  shared-lock `VITEST_MAX_WORKERS=1 pnpm run check` (exit 0: 3,685 passed, 3 skipped,
+  11,763/11,763 branches, 146 offline tests) and `pnpm run check:package` (exit 0). Applicable
+  main: `f780607470eee09be8a9b3cec28adc4ddb4202a6`. Independent focused checks and same-reviewer
+  rechecks passed for the corrections. Earlier full runs failed at lint, unused export detection,
+  the native table-list oracle plus archive timeout, and the unchanged branch coverage floor;
+  their receipts are retained separately. The one-worker rerun addressed the archive contention
+  without changing its timeout. Full logs: `.local/task-runs/dsh-learn-roadmap-46/ticket-13/`,
+  `aggregate-4412669e25e46206e66a276bf8988159af13c349/` (`check.*`, `package.*`).

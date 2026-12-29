@@ -329,3 +329,6 @@ Building and searching a base belong to [Build the course knowledge base and sea
   correction implementer, xhigh for two reviewers. Targeted checks reused the same reviewers;
   no role needed a provider fallback. DSL-48's merged inventory was integrated before assigning
   generation 11. Earlier groups were not rerun or reopened.
+- 2026-12-29 — [Storage group outcome](../../dsh-learn-roadmap-46/map.md#group-2-storage-result):
+  ticket 13 resolved, 13/15 total. Both review axes and corrected local checks passed. The next
+  group is 14; 15 is still blocked on 14. No product or stand changes were deployed.

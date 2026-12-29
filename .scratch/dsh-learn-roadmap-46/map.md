@@ -75,6 +75,17 @@ Group 1 can proceed in parallel. In Group 2, 08–12 proceed without waiting for
   fresh `origin/main` `875b1b728dcb92386e55bde172f01af168e37daa` did not contain DSL-48 as resolved
   or its shared `gap_decisions` inventory. No new generation allocated; 43181 remains deferred.
 
+## Group 2 storage result
+
+- [Ticket 13](issues/13-persist-profile-environment.md) resolved, **13/15** overall. The confirmed
+  DSL-48 merge (PR #176, `f780607470eee09be8a9b3cec28adc4ddb4202a6`) preceded generation 11.
+  Earlier generations and DSL-48 behavior are unchanged. Both review axes closed their findings;
+  the corrected Linux integrated aggregate and package check passed. The earlier group results
+  remain historical and were not rerun as independent groups.
+- Ticket 14 is the next frontier: native Host integration, reopen and owned effects. Ticket 15
+  still depends on 14. No live verification, PR, lasting stand update or owner deployment in 13.
+  Final PR verification uses the five hosted jobs on the exact resolved head, not a local substitute.
+
 ## Not in this Task
 
 - DSL-47: production search port, course knowledge-base collections and rebuilding, affected-course population and course-operation effects. 10 migrates already-owned Qdrant points, not course content or embeddings.
