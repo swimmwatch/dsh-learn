@@ -1,5 +1,5 @@
 import { linkSync, lstatSync } from 'node:fs'
-import { link, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { link, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -84,7 +84,8 @@ const file = {
 type RegisterCleanup = (cleanup: () => Promise<void>) => void
 
 async function temporaryFixture(onTestFinished: RegisterCleanup) {
-  const root = await mkdtemp(join(tmpdir(), 'dsh-learn-delete-proof-'))
+  // Directory proofs require canonical ancestors, but the system temp path can be an alias.
+  const root = await mkdtemp(join(await realpath(tmpdir()), 'dsh-learn-delete-proof-'))
   onTestFinished(() => rm(root, { recursive: true, force: true }))
   return root
 }

@@ -198,7 +198,7 @@ async function seedPlacements(folder: string) {
 test('startup finishes a native acknowledged deletion and leaves original and foreign records intact', async ({
   onTestFinished,
 }) => {
-  const root = await mkdtemp(join(tmpdir(), 'dsh-learn-cleanup-'))
+  const root = await mkdtemp(join(await realpath(tmpdir()), 'dsh-learn-cleanup-'))
   onTestFinished(() => rm(root, { force: true, recursive: true }))
   const original = join(root, 'original.txt')
   const exported = join(root, 'export.zip')

@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -269,7 +269,7 @@ test('a later exact request waits for the deciding ACK and then updates the fres
 test('does not publish the numbered edit without a file-metadata ACK', async ({
   onTestFinished,
 }) => {
-  const root = await mkdtemp(join(tmpdir(), 'dsh-learn-icon-staging-'))
+  const root = await mkdtemp(join(await realpath(tmpdir()), 'dsh-learn-icon-staging-'))
   onTestFinished(() => rm(root, { recursive: true, force: true }))
   const { rows, edit, wrote } = fixture(captureDirectory(root))
   wrote.mockResolvedValueOnce(false)
@@ -278,6 +278,53 @@ test('does not publish the numbered edit without a file-metadata ACK', async ({
   })
   expect(wrote.mock.calls.map(([intent]) => intent.table)).toEqual(['course_files'])
   expect(rows.get('courses')).toEqual(wrap(courseRecordContract.version, draft))
+})
+
+test('records acknowledged descriptions and icon once without requiring a native caller', async ({
+  onTestFinished,
+}) => {
+  const root = await mkdtemp(join(await realpath(tmpdir()), 'dsh-learn-icon-update-'))
+  onTestFinished(() => rm(root, { recursive: true, force: true }))
+  const { rows, edit, wrote, port } = fixture(captureDirectory(root))
+  const description = {
+    about: 'Maps',
+    outcomes: 'Read a map',
+    audience: 'Beginners',
+    prerequisites: 'None',
+    learningFlow: 'Try a route',
+  }
+  const request = { shortDescription: 'Map reading', description, iconPath: 'synthetic.png' }
+  const result = { kind: 'readback', readback, acknowledged: null }
+  await expect(edit(request)).resolves.toEqual(result)
+  expect(wrote.mock.calls.map(([intent]) => intent.table)).toEqual([
+    'course_files',
+    'course_changes',
+    'courses',
+  ])
+  const saved = port.inspect(courseId)
+  if (saved.kind !== 'ready' || saved.course.iconFileId === null)
+    throw new Error('No acknowledged icon')
+  const { iconFileId } = saved.course
+  expect(rows.get('courses')).toEqual(
+    wrap(courseRecordContract.version, {
+      ...draft,
+      shortDescription: 'Map reading',
+      description,
+      iconFileId,
+      changeNumber: 1,
+    }),
+  )
+  expect(rows.get('course_changes')).toMatchObject({
+    data: {
+      infoChanges: [
+        { field: 'short-description', value: 'Map reading' },
+        { field: 'description', value: description },
+        { field: 'icon', value: iconFileId },
+      ],
+    },
+  })
+  await expect(edit({ ...request, description: { ...description } })).resolves.toEqual(result)
+  expect(wrote).toHaveBeenCalledTimes(3)
 })
 
 test('does not treat different bytes or an unrelated stored file as the same icon', () => {
