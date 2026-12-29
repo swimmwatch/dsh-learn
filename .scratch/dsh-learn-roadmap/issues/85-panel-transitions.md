@@ -118,6 +118,12 @@ No changes to native controls owned by Task 84, score or progress rules, learnin
 
 - 2026-12-27 16:44 UTC — [Owner requested separate Tasks](64-accept-reading.md#owner-answers) for native control motion (84) and shared page/content motion (85). At 16:46 UTC the owner assigned the cross-theme refactor and acceptance to 86.
 - 2026-12-29 16:28:30 UTC — «Да, запускай все четыре». For DSL-85 the follow-up authorizes preparation only: reuse approved originals, no Penpot edits or new design, no extra library or routing, progress fill only, and keep DSL-11/84 boundaries. No new answer was requested for routine reversible choices or for missing artifact access.
+- 30 December 2026, 01:47:56 MSK (29 December 2026, 22:47:56 UTC) — **«Да, принять и перенести в DSL-86»**.
+  The owner accepted only the [verified transition scope](../../dsh-learn-roadmap-85/map.md#owner-acceptance-of-the-verified-transition-scope)
+  on published `334457ce8f980f6d745c7d791031deff186e97bf`, with the three strict axe findings
+  carried to [DSL-86](86-panel-theme-acceptance.md#task-85-transition-acceptance-handoff). This is
+  neither a full strict axe pass nor approval to merge. The [passed mounted late-reply test](../../../tests/client/step-material.test.tsx#L628-L658)
+  supplies the offered stale-result case; the installed witness only proved cancellation.
 
 ## Comments
 

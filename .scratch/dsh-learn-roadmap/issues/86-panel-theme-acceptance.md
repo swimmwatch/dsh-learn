@@ -117,11 +117,34 @@ The owner chose «Да, принять и перенести» on 29 December 20
 
 **Tickets 4 and 5 — scoped check:** On the actual milestone build, start with this dialog at 640 CSS px in Claude Style Light. Record loaded versions, the winning declaration and effective foreground/background, and measure that same link against **4.5:1** without rounding. Fix a demonstrated Learn-owned cause at its semantic role and preserve focus return; if a shared role changes, recheck only its affected consumers. Record any external or unresolved failure separately, not as a pass. No vendor override or repeat of the 22 captures.
 
+## Task 85 transition acceptance handoff
+
+At **01:47:56 MSK on 30 December 2026** the owner chose **«Да, принять и перенести в DSL-86»** for
+the [verified DSL-85 transitions](../../dsh-learn-roadmap-85/map.md#remaining-step-6-witnesses) on
+[receipt `334457ce`](https://github.com/swimmwatch/dsh-learn/blob/334457ce8f980f6d745c7d791031deff186e97bf/.scratch/dsh-learn-roadmap-85/map.md#remaining-step-6-witnesses).
+The [owner's limitation](../../dsh-learn-roadmap-85/map.md#owner-acceptance-of-the-verified-transition-scope)
+does not pass the strict audit or change this Task's stage-2 screen-only scope. The
+[passed mounted stale-reply test](../../../tests/client/step-material.test.tsx#L628-L658) offered
+a late result after newer input and Back; the corresponding installed browser proved only
+cancellation. Keep this distinct from the theme findings:
+
+| State and existing evidence | Tickets 4 and 5: required diagnosis |
+| --- | --- |
+| NAV-PROGRAM, Claude Style `0.24.0` Light, **300/480/1440 CSS px**: 14 px / 400 lesson metrics `#70696b` on `#ebebeb`, **4.49156242:1** vs **4.5:1**. `browser-04` reproduced it at all three widths; `browser-05` at 300 showed the same result with `arrival:false`. The [existing metrics style](../../../packages/learn/src/client/reading/program-style.ts#L17-L20) was unchanged from the checked base. | Find the winning ink/background and state on the actual milestone build; measure without rounding. The settled observation excludes arrival paint at 300, not all other causes or Learn ownership. |
+| TEXT-STEP, Base Light **1440 CSS px**, outline beside material: `browser-03` found the [DSL-82 native syntax signature](#task-82-sdk-accessibility-handoff), **12** contrast violations and **2** `shortTextContent` incomplete results on `#f9fafb`. | Match the loaded SDK and actual code-token roles to the existing DSL-82 evidence; retain the strict outcome and resolve the two incomplete nodes separately. Do not treat the passing outline audit as a passing whole-pane audit. |
+| TEXT-STEP, material at **300/480 CSS px**, **Base Dark and Claude Light/Dark**: `browser-03` reported `scrollable-region-focusable`. Exact node, baseline and ownership are not established. | Identify the real scrollport and its keyboard path; test focus, scrolling and continuity in the actual state. Do not assume it is the previously observed Claude 300 `<pre>` or a vendor defect. |
+
+Fix only demonstrated Learn-owned causes at their shared semantic or surface owner, then
+recheck the affected consumers. Document native, vendor and unresolved outcomes separately,
+including their effect on strict acceptance; no vendor patch, theme-specific workaround, waived
+result, broader screen matrix, or replay of the retained DSL-85 pairs. The DSL-84 saved-source
+link remains a separate handoff above.
+
 ## Acceptance Criteria
 
 - [ ] Record the latest applicable compatible Claude Style version and the version that actually loads, with the exact base/Claude matrix and fixture. The historical version reports and one archived light capture are not substituted for runtime evidence.
 - [ ] Learn uses common semantic roles for colors, surfaces, accents, visible borders and radii, with deliberate decisions about fixed 2/4/8/12 px radii. Its accent/state, text and boundaries remain readable and conform to the theme without targeted selectors or workarounds.
-- [ ] The affected milestone 2 surfaces pass in Base and Claude Style Light/Dark at the applicable widths and handoff conditions, including the saved-source link's 4.5:1 check. Check normal, loading, empty/error/retry, focus, pressed and rapid transition states where applicable. Only prior consumers of changed shared styles get regression checks.
+- [ ] The affected milestone 2 surfaces pass in Base and Claude Style Light/Dark at the applicable widths and handoff conditions, including the saved-source link's 4.5:1 check and the [three Task 85 findings](#task-85-transition-acceptance-handoff). Check normal, loading, empty/error/retry, focus, pressed and rapid transition states where applicable. Only prior consumers of changed shared styles get regression checks.
 - [ ] The exact approved additional versions and sources were recorded and exercised as specified by the shared theme review. Vendor defects and any not-run cases are recorded separately and are not a pass.
 
 ## Testing

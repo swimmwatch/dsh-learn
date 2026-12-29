@@ -298,3 +298,23 @@ The Task is `claimed`, and the local record does not authorize PR, merge or depl
 records the concrete Program palette and narrow scroll-focus cases at the existing theme/material
 boundary, with ownership still open where noted, and applies the strict gate without a waiver.
 The hosted, package and [post-merge obligations](../../docs/agents/task-runs.md#merge) remain.
+
+## Owner acceptance of the verified transition scope
+
+At **01:47:56 MSK on 30 December 2026** (22:47:56 UTC on 29 December), the owner answered
+**«Да, принять и перенести в DSL-86»** for the [exact published Step 6 receipt](https://github.com/swimmwatch/dsh-learn/blob/334457ce8f980f6d745c7d791031deff186e97bf/.scratch/dsh-learn-roadmap-85/map.md#remaining-step-6-witnesses).
+The acceptance covers only the verified DSL-85 transitions: the retained 25 pairs, the 12 new
+outline refusal/recovery pairs, the 16 measured outline cells, retained progress interpolation,
+same-step reread, and competing input, resize and Back in normal and reduced motion. For a late
+result, the [passed mounted Learn test](../../tests/client/step-material.test.tsx#L628-L658) offers
+the stale reply after newer input and Back; the installed browser witnessed cancellation only,
+not delivery. This supersedes the earlier hold on preparing the PR, not the failed strict axe
+result, and is not approval to merge or deploy.
+
+The owner accepted the three exact remaining strict findings only as limitations of this
+transition check and assigned their diagnosis to the existing
+[DSL-86 stage-2 screen acceptance](../dsh-learn-roadmap/issues/86-panel-theme-acceptance.md#task-85-transition-acceptance-handoff).
+The findings and their provenance remain in the [actual Step 6 record](#remaining-step-6-witnesses);
+none is declared fixed, passed, a proven DSL-85 regression, or automatically owned by a vendor.
+Only demonstrated Learn causes are corrected in DSL-86; native/vendor and unresolved cases are
+recorded separately. No wider waiver, new business rule, model, browser run or design export.
