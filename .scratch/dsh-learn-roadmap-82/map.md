@@ -134,8 +134,9 @@ inventory in `design/syllabus-context-only.tsv`. Preserve the program Return rou
 
 The [12 exact IDs and state names](spec.md#L221-L243) are six narrow `NAV-ERROR` and six `NAV-RESTORE`
 boards. `design/light-2295-reference.tsv` gives the real historical PNG paths and digests;
-`design/missing-current-png.tsv` identifies the same 12 without current PNGs. Current structure has
-not been read for these variants. Neither the 26 originals nor the five sheets cover this debt.
+`design/missing-current-png.tsv` records the former acquisition gap. Current structures and
+native exports for all 12 are now verified at revision `2346` in `design/current-2346/`. The matching
+historic hashes corroborate, rather than replace, the new native export evidence.
 
 - The tickets above can implement their established behavior and preserve the narrow outline's
   local Retry and retained context without a new visual assumption. A **specific correction depending
@@ -149,6 +150,13 @@ not been read for these variants. Neither the 26 originals nor the five sheets c
   a shared adapter, report the exact gap before altering the seam. Do not mark the visual gate passed
   on historical pixels, a similar ready board, a mounted test or a metadata-only match. This gates
   final design acceptance and PR/merge, not today's ready tickets.
+
+**Compared 12/12.** The [comparison outcome](../dsh-learn-roadmap/issues/82-polish-text-lesson-outline.md#twelve-exact-narrow-outline-comparisons--revision-2346)
+records six recoveries without a new finding and one shared Major in the six narrow refusal views.
+The Learn correction is confined to the refusal overlay in 04. Its six installed pairs still need
+targeted confirmation; the compared PNGs predate the correction. No further source exports or
+replay of unchanged views. The open SDK palette and lazy-code/audit disposition is separate;
+no suppression, waiver or merge without Dot's real decision and the five checks on exact fresh main.
 
 ## Not in this Task
 

@@ -673,3 +673,58 @@ frames cover the other reading states; the five component PNGs are retained. Thi
   read. `43182` remains exclusive and free. Dot coordinates upstream permission and the SDK
   focus/contrast disposition. All [12 current narrow originals and matching pairs](../../dsh-learn-roadmap-82/spec.md#current-design-evidence-debt)
   remain mandatory; laptop offline, no Penpot/auth retry or PR.
+
+### Twelve exact narrow outline comparisons — revision 2346
+
+- The exact [12 source IDs](../../dsh-learn-roadmap-82/spec.md#current-design-evidence-debt) now have
+  current structure and native sequential PNG export receipts for DSH Learn revision `2346`. All
+  exported hashes match the corresponding archived bytes; local copies match the live attachment
+  hashes, not an assumption of unchanged history. Source receipt/structural record:
+  `.local/task-runs/dsh-learn-roadmap-82/design/current-2346/`. No Penpot access in the comparison step.
+- No exact candidate had been captured in 15 retained owned manifests. Integrated fresh
+  `origin/main` `0bfa5cd81b8bea6dcf7239ea14776e7016e6dd90` at `8850ee1da2b085d2996d6ec72d19376314ae2443`.
+  Kept both Tasks' behavior when reconciling two E2E conflicts: exact lesson-prefix selection now
+  accepts the DSL-81 metric suffix; Russian native Workspace and legacy English flow retain their
+  own guards. One fresh isolated no-model `43182` start, HTTP 401, 18/18 exact archive files verified.
+- One existing scoped Playwright invocation with runner `67802a6c743a0c498e9839dca15b710074a1a5ce`
+  selected only the 12 IDs; exit 0, one phase passed and four skipped. All 12 candidate PNGs were
+  full height, exact dimensions, Russian Base Light, and matched verified board ID and source SHA.
+  Six exact `getProgram` refusals kept the addressed native lesson and step; six same-course Retry
+  recoveries used the held successful native read with zero `getStep` calls, no synthetic progress.
+  The earlier ID-count shell check failed before browser startup; no actual exposure or capture was
+  repeated. Exact stages, split streams/exits and `browser/verified-pairs.tsv` are retained in
+  `.local/task-runs/dsh-learn-roadmap-82/current-narrow-comparison/`.
+- The same reviewer inspected both PNGs of every pair (`independent-review.md`). All six recovered
+  outlines retained the correct 2.1/2.2 selection, hierarchy, scale and wrapping. One Learn-owned
+  Major covered all six narrow refusals: separate filled card instead of the open outline surface,
+  weak dot and compressed hierarchy, title hanging under the dot at 300, and no explanation that
+  closing the menu returns to the retained step. Retry still worked. Real 0% vs demo 16%, localized
+  title/theme, and absent prototype controls are not defects. No other approved pairs or SDK tests
+  were repeated. One managed stop exited 1 after the launcher stopped; listener disappeared,
+  ownership unverified and all homes preserved. No force/reset. Port `43182` remains reserved/free.
+- The [04 correction](../../dsh-learn-roadmap-82/issues/04-restore-ready-outline.md) at `d67677e7`
+  opens only the narrow refusal surface, uses the native warning icon and hanging heading, restores
+  spacing and adds an EN/RU sentence about closing the menu to return to the step. No changes to
+  recovery, wide outline, material, Retry address or read/metric ownership. Focused red/green and
+  30 final mounted cases passed; TypeScript, lint/format and Playwright collection passed. This is
+  source evidence, not an installed correction capture. The narrow unreadable variant retains its
+  separate text and no-Retry behavior; the six targeted refusal PNGs do not prove that variant.
+- The same reviewer confirmed the source correction and caught a test-only barrier to a six-error
+  recheck. `fc916141` allows exactly the original 12 or all six exact error IDs, keeping same-step
+  Retry and native restoration assertions either way, with no restored PNG in the error-only mode.
+  The six and twelve selections each collected one case; neither was executed on the corrected
+  build. The six pictured restorations already have their own acceptance evidence and were not
+  changed. Dot can authorize an exact installed rerun of only the six changed error views later.
+  Full stdout/stderr/exit/HEAD for the scoped corrections are retained with the comparison receipts.
+- `main` advanced to `c49fb601b79e0eca414c21bc1f1efa5894e8156b` (PR #173, cleanup documentation
+  only) after the scoped live comparison; merged it without code/test changes beyond the already
+  reviewed Task correction. This active and unmerged Task is not eligible for final cleanup.
+- **Before PR/merge:** installed confirmation of the six corrected error views is pending. Dot
+  also needs the owner's explicit disposition of the still-failing SDK syntax contrast and the
+  native pre-highlight scroll focus / clipped-token axe results; neither was waived or repeated.
+  Retained redacted drafts: `final-live-5f7fcba9/upstream-syntax-contrast-draft.md` and
+  `claude-targets-b5ef9153/upstream-codeblock-accessibility-draft.md` under the Task's local receipts.
+  Do not post without approval; no vendor edit. No PR, no hosted Linux/macOS/Windows/package/commits
+  results on a resolved head. Require that exact five-gate pass after a fresh main check and actual
+  owner disposition before a merge. The owner deferred the lasting stand. No auth retry or cleanup
+  of preserved homes.
