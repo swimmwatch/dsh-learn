@@ -99,3 +99,26 @@ ticket Markdown relative to the checked implementation.
 Activation interface changed: mounted Learn Host registration now exposes owner-only native
 `dsh-learn/markStudied` alongside the existing stream. The coordinator owns activation after
 integration; the prior stand reservation's cleanup is unverified and was not touched.
+
+### Group 3 review correction — 2026-12-29 UTC
+
+Checked implementation and regressions at `eaaeba8f85b231e75a16a136c52350564737ab77` against
+review base `62a02dacd45f899ba8333586f4de48fcfb80f0ab`. Status remains `ready-for-agent`.
+The earlier self-check remains the evidence for unchanged eligibility, repeat, storage and
+projection rules. The changed contract is [the existing unknown-outcome row](../../../docs/contracts/conventions.md#L199-L204).
+
+| Rule / owner if it fails | Smallest independent evidence |
+| --- | --- |
+| D2/D4, STUDY-06/07/13, ADR 0001: after a put is acknowledged, neither a failed canonical projection nor an exception can report that the write was refused. [Mark service](../../../packages/learn/src/host/reading/service/mark-studied.ts#L80-L117). | [Late cancellation and projection refusal](../../../tests/host/reading/mark-studied.test.ts#L198-L223) require `storage-unavailable` / `read-failed`, a repeat with the original version/time, one put and one scoped observer call. A refusal of a repeat's readback is still determinate; the repeat didn't write. [Typed exception at the bound native-store seam](../../../tests/host/reading/mark-studied.test.ts#L553-L572) independently checks the exact persisted envelope and one event despite that exception. The earlier queue-reentry test still proves publication after release. |
+| Existing error details cross the wire; the Client only rechecks, it never turns this reply into a known failure. | [Source RPC adapter](../../../tests/host/library/rpc-errors.test.ts#L103-L170) checks literal `dsh-learn/storage-unavailable` with `{ reason: 'read-failed' }`; [mounted Client](../../../tests/client/mark-studied.test.tsx#L198-L234) checks the original unpinned address and one write whether the check finds a mark or not. The ordinary generated-Client round trip still proves actual registration and the stream path. |
+
+First reds in `.local/task-runs/dsh-learn-roadmap-11/g3-corrections/`: `05-red-projection` and
+`05-red-typed-projection` both exited 1 with `content-unavailable` / `record-newer` despite the
+acknowledged put. `05-green-projection` first exposed a fixture that aborted without persisting;
+`05-green-projection-rerun` passed after placing cancellation during projection. Each receipt
+keeps command, revision, stdout, stderr and exit separately. The final rerun and focused LCOV
+commands are listed in [06's correction receipt](06-mark-and-recheck-in-panel.md#group-3-review-correction--2026-12-29-utc).
+The Host mark suite contains 15 passing cases; the service's focused LCOV has 100% branches,
+including 8/8 on corrected lines. No RPC/Client mounting hunk, generation or protocol changed.
+`LastPlaceService` composition remains unchanged: returning a separate workflow pair would
+change the object consumed by the mounted Host, outside this correction.

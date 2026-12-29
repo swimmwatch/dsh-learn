@@ -125,3 +125,50 @@ including exact optional properties, test fixture types and complexity, are kept
   detached focus and modal anchor branches. No threshold was lowered and no test of an SDK
   component in isolation was added. The coordinator needs this gap list before the corrected
   integrated aggregate; T5 and real theme/geometry acceptance remain separate.
+
+### Group 3 review correction — 2026-12-29 UTC
+
+Checked implementation and regressions at `eaaeba8f85b231e75a16a136c52350564737ab77` against
+review base `62a02dacd45f899ba8333586f4de48fcfb80f0ab`. Status remains `ready-for-agent`; the prior
+self-check still covers unchanged actions, boards and lifecycle contracts.
+
+| Rule / owner if it fails | Smallest independent evidence |
+| --- | --- |
+| D5, STUDY-06/12 and NAV-34: keep same-edition refusals; genuine edition changes or confirmation supersede them. [Window](../../../packages/learn/src/client/library/window.ts#L831-L865). | [Mounted same-edition reread](../../../tests/client/mark-studied.test.tsx#L781-L813) retains the known write-failure message and original heading or reads the new version without replaying. The existing different-presentation case retains its replacement offer instead of accepting an obsolete refusal. |
+| D4/D5, STUDY-06/07/13, LIB-29: a read sent after the check started decides found/absent while the check is still pending. Earlier absence cannot decide; a late failed/absent check cannot reopen or clear confirmation. [Window](../../../packages/learn/src/client/library/window.ts#L891-L982) and [ordinary read](../../../packages/learn/src/client/library/window.ts#L1128-L1212). | Mounted [automatic found and absent](../../../tests/client/mark-studied.test.tsx#L636-L682), [manual found, ordinary confirmation overtaking a manual check and disposal](../../../tests/client/mark-studied.test.tsx#L554-L609), and the previous pre-check absence case verify the visible state before and after the late result, exact reads, and no repeat write. [Wrong-subject success DTO](../../../tests/client/mark-studied.test.tsx#L534-L553) requires a scoped read without presenting the other step's result as saved. |
+| D4, STEP-22: keep the original mark through a pre-acknowledgement load, without moving the route or trusting a mismatched lesson placement. [Window](../../../packages/learn/src/client/library/window.ts#L979-L1002) and [ordinary read](../../../packages/learn/src/client/library/window.ts#L1176-L1212). | [Returning A→B→A with no stream event](../../../tests/client/mark-studied.test.tsx#L815-L844) keeps the confirmed mark but not a fresh receipt after leaving A; [same-anchor refresh](../../../tests/client/mark-studied.test.tsx#L710-L738) keeps the receipt when the learner didn't leave. [Move to another lesson](../../../tests/client/mark-studied.test.tsx#L846-L897) leaves the selected heading and stale lesson projection intact until the canonical program arrives. |
+| D5/D6, NAV-46: native dialog owns Escape; the invoking Learn button predates its async opening. [Material](../../../packages/learn/src/client/reading/step-material.tsx#L250-L278), [window and panel](../../../packages/learn/src/client/library/window.ts#L788-L819). | [Two visible mounted copies](../../../tests/client/mark-studied.test.tsx#L236-L306) restore the non-primary invoker on Escape after keyboard focus moved to another control before the native dialog opened. [Detached invoker](../../../tests/client/mark-studied.test.tsx#L308-L332) restores the surviving copy. Neither Escape sends a write or clears uncertainty. Layout/surface ownership is unchanged; `StudyDisplay` has one type owner and a type-only public re-export. |
+| COURSE-103: read and known write refusal explain newer-plugin records in RU and EN without generic Retry. [Error mapping](../../../packages/learn/src/client/reading/api.ts#L127-L151), [ready and retry policy](../../../packages/learn/src/client/reading/step-read.ts#L23-L30), [localized UI](../../../packages/learn/src/client/reading/step-material.tsx#L67-L97). | [Initial read, background read and explicit refusal](../../../tests/client/mark-studied.test.tsx#L899-L964) exercise literal copy and absence of false retry. [Ordinary recovery](../../../tests/client/step-material.test.tsx#L395) keeps legitimate read retry; the prior known write-failure case still allows explicit retry. |
+
+First reds are retained under `.local/task-runs/dsh-learn-roadmap-11/g3-corrections/`: initial
+missing generated descriptor `06-red-causal` (exit 1), fixture build `build` (exit 0), then the actual
+mounted six regressions in `06-red-mounted` (exit 1), and the three placement and compatibility
+regressions in `06-red-move-newer` (exit 1). The latter failed on an early lesson patch and missing
+RU/EN copy. `lint-first`, `lint-rerun` and `lint-final` retain the first lint failures separately
+from the corrected lint. Each receipt keeps stdout, stderr, revision, command and exit.
+
+Focused rerun in the correction worktree (Node 24.22.3, pnpm 11.9.0, frozen install):
+
+```bash
+common=(tests/host/reading/mark-studied.test.ts tests/host/library/rpc-errors.test.ts
+  tests/client/mark-studied.test.tsx tests/client/step-window.test.tsx
+  tests/client/step-material.test.tsx tests/client/library/window.test.tsx)
+pnpm exec vitest run --project node --project client "${common[@]}" tests/integration/library/native-rpc.test.ts
+pnpm exec vitest run --project node --project client "${common[@]}" --coverage \
+  --coverage.include='packages/learn/src/{host/reading/service/mark-studied.ts,client/{library/window.ts,panel.tsx,reading/{api.ts,step-read.ts,step-material.tsx,lesson-copy.ts,studied-status.tsx}}}' \
+  --coverage.reporter=text --coverage.reporter=lcov \
+  --coverage.reportsDirectory=.local/task-runs/dsh-learn-roadmap-11/g3-corrections/coverage-checked
+```
+
+- `checked-focused`: 175/175 tests in seven suites (116 Client and 59 Host/adapter, including
+  one actual native round trip), exit 0.
+- `checked-lcov`: 174/174 tests, exit 1 on the unchanged global 100% branch floor (88.27% across
+  selected files). `checked-branch-delta` measures **73/73 Client and 8/8 Host** branches on lines
+  added or changed since the review base, not the earlier ticket-wide 243/260 denominator.
+- `checked-build`, `checked-typecheck`, `checked-lint`, `checked-format` and `checked-whitespace`:
+  exit 0. Type coverage 99.81% Host/tools and 100% Client; ESLint and Prettier were scoped to 11
+  changed TypeScript files, with exact lists in their receipts.
+
+No aggregate, activation, visual comparison, browser, stand or model check ran in this correction.
+The coordinator retains the integrated checks and T5. No registration, generation, unrelated
+ticket, hook or remote change was made.
