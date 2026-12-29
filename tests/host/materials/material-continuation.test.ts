@@ -204,6 +204,7 @@ test('rechecks exact current proof on every cached frame without returning any r
       [{ recipient: external, consent: { ...consent, state: 'revoked' } }, 'External example'],
       [{ recipient: external, consent: { ...consent, state: 'expired' } }, 'External example'],
       [{ recipient: external, consent: null }, 'External example'],
+      [{ recipient: { ...external, label: '   ' }, consent: null }, null],
       [{ recipient: { ...external, modelProvider: 'different-id' }, consent }, 'External example'],
       [
         { recipient: external, consent: { ...consent, data: 'different result' } },

@@ -83,3 +83,18 @@ Checked HEAD/base `9e603b9c02c33b5563d7a1dcf5195a9a4e78153c` plus the test-only 
   overflow caching while preserving its native reason. The focused result was 26 passed, exit 0.
   Original and correction receipts are retained in the Task worktree under
   `.local/task-runs/dsh-learn-roadmap-47/group-1/{01,corrections}/`.
+
+- 2026-12-29 — Test-only aggregate correction; status remains `ready-for-agent`. The coordinator's
+  aggregate stopped at branch coverage (9,974/9,975; stand stage not run). The sole uncovered
+  branch is the whitespace-only recipient normalization in
+  [the safe refusal](../../../packages/learn/src/host/library/tools/course-tool-error.ts#L90).
+  The existing [guarded continuation case](../../../tests/host/materials/material-continuation.test.ts#L194)
+  now checks that an external recipient with a whitespace-only label and no consent still gets
+  `dsh-learn/consent-required` with `recipient: null` for both cached cursors, without a frame.
+  This is the retained `more` boundary assigned to 03; production code and gates are unchanged.
+  At HEAD/base `c32899109c840ee986b882384e8dad9b4aa12aae` plus test blob
+  `eeaa7ada97cc6137e94079ad84766b673a55c0f2`,
+  `pnpm exec vitest run --project node tests/host/materials/material-continuation.test.ts`
+  passed: 1 file, 3 tests, exit 0. Separate stdout, stderr and exit are under
+  `.local/task-runs/dsh-learn-roadmap-47/g1-corrections/01-retained-refusal/` in the correction
+  worktree. No coverage rerun, aggregate or stand was run in that worktree.
