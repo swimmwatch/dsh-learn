@@ -14,8 +14,10 @@ The spec blob is unchanged. This plan is for Dot to read and approve before impl
 | G2 | [03 — Open, close and recover the outline](issues/03-transition-course-outline.md) | 01 | Existing overlay/adjacent behavior stays immediate and stable through toggle, resize and outline-only Retry. | 150–225 lines, 3 files |
 | G2 | [04 — Animate the confirmed progress fill](issues/04-animate-confirmed-fill.md) | 01 | Only the fill moves when an existing course or module track receives a different confirmed value. | 160–240 lines, 4 files |
 
-G2 has no internal dependency. Each slice reuses 01's motion policy and can be verified without
-the other two. No separate SDK-probe, refactor or interruption ticket: the first route proves the
+Dot read and approved the exact ticket plan at `04170b0c598bba7dcbbdd9281829c9b734cf6466`.
+**G1 is resolved (1/4)** with the [corrected check receipt](issues/01-acknowledge-view-arrival.md#g1-resolved--2026-12-29-utc).
+G2 is unblocked but not started and has no internal dependency. Each slice reuses 01's motion policy
+and can be verified without the other two. No separate SDK-probe, refactor or interruption ticket: the first route proves the
 shared policy, and each user-visible slice owns its own fast-input and reduced-motion behavior.
 Section inputs are bounded in each ticket; the full screen index and the full evidence archive are
 not ticket inputs. No Host, schema, RPC, dependency, packaging setup or wiring of a new test seam.

@@ -144,3 +144,9 @@ No changes to native controls owned by Task 84, score or progress rules, learnin
 - 2026-12-29 UTC — Recorded exact specification approval and both retained sheet receipts. Published
   four vertical tickets in [the plan](../../dsh-learn-roadmap-85/map.md#groups-and-blockers) for Dot's
   review. The Task is still `claimed`; no implementation, stand work, new tests or Penpot export.
+- 2026-12-29 UTC — **G1 resolved, 1/4.** [Ticket 01](../../dsh-learn-roadmap-85/issues/01-acknowledge-view-arrival.md#g1-resolved--2026-12-29-utc)
+  introduces shared arrival paint without changing routes, reads, focus or control rules. Both
+  rechecks are clean. The first aggregate failed the source-folder rule; after moving the unchanged
+  policy to the documented Client owner and proving the scoped lifecycle, the locked aggregate
+  passed at `4c2399bdf28b56b524036b02946676b4dc06fe95` (3,142 passed, 3 skipped; 146 offline passed).
+  No stand start or installed result. Task remains `claimed`; G2 is unblocked and was not started.

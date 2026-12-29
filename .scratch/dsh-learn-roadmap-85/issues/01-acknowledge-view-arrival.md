@@ -6,7 +6,7 @@ or the next eligible action. Back and cross-lesson Next use the same presentatio
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 ## Inputs
 
@@ -274,3 +274,19 @@ implementer corrected the gate finding. The same Standards and Spec reviewers ch
 proper documented placement, byte-identical relocated module, equivalent guard, and independent
 mounted lifecycle evidence. No finding reopened and no new finding remains in that diff. The
 read-only rechecks did not run the installed browser or substitute for the corrected aggregate.
+
+### G1 resolved — 2026-12-29 UTC
+
+- Dot approved the exact G1 ticket plan at `04170b0c598bba7dcbbdd9281829c9b734cf6466`. Only 01
+  was implemented. The final Standards and Spec rechecks left no open finding.
+- The corrected integrated group check ran at `4c2399bdf28b56b524036b02946676b4dc06fe95` against
+  base `2c30c40121aba3d483f36b43e3cb2fb568db666f`: `VITEST_MAX_WORKERS=2` and
+  `flock --exclusive --close "$HOME/.local/state/dsh-learn/check.lock" pnpm run check`, exit 0.
+  Type checking, lint, formatting and build passed; 3,142 Node/Client tests passed, 3 skipped,
+  branch coverage 100% (10,027/10,027); 146 offline stand tests passed. Exact command, head, base,
+  stdout, stderr and exit are retained in `.local/task-runs/dsh-learn-roadmap-85/g1/aggregate-4c2399bd/`.
+  The earlier source-folder failure remains separately recorded; no gate or threshold changed.
+- This resolution record is documentation only on the checked candidate. No installed-browser
+  result was claimed or stand started for this group; plugin mount did not change. Actual
+  painted transitions, input, active resize, theme and neutral board/panel pairs remain for the
+  authorized product check. No code work on 02–04 started.
