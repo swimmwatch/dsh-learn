@@ -357,3 +357,10 @@ The summary, its confirmation and the support for unverified prerequisites in th
   `VITEST_MAX_WORKERS=2`, as in the [documented Node-timeout precedent](../../../docs/agents/task-runs.md#verification-examples),
   to reduce concurrent test work without changing tests or timeouts. The rerun has separate
   `group-1-check-rerun-1.*` receipts; no product code changed after the review recheck.
+- 2026-12-29 — The two-worker rerun on `74a335300044bd028aa5cb10b631021fda71ed7c` passed 3,156
+  node/client tests (3 skipped), including the archive test, but exited 1 on the unchanged branch
+  floor: 99.91% (10,029/10,038), with all nine missing branches in ticket 01. Offline helpers did
+  not run. Ticket 01 added focused ordering and classified-read cases; the same reviewers verified
+  the affected lines at `22a1c923b3e7c5870fec0840c810dd56f841d633` (45 tests, 53/53 branches in the
+  two owned files, exit 0). Repeat the locked two-worker aggregate on the corrected candidate;
+  preserve both earlier failures and keep the result separately as `group-1-check-rerun-2.*`.
