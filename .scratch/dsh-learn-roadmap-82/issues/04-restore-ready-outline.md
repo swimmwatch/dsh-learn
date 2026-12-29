@@ -163,3 +163,13 @@ Retry is also pending: [ticket 02](02-stabilize-lesson-image.md#integrated-revie
 separates native file evidence from mounted prose/source evidence. No workaround or changes to the
 shared adapter, registry or fixture. See [ticket 03](03-center-reading-column.md#final-review-correction--2026-12-29-utc)
 for the exact code head and scoped check receipts, including first lint and formatting failures.
+
+**Final finding recheck.** The [outline input check](../../../tests/e2e/russian-design-reading.ts#L689-L708)
+matches the exact module title inside the disclosure row with `role="button"`. Folding adds
+«Содержит текущий урок» to the row's accessible name without changing the title. The locator now
+continues to target that row for the existing expanded-state, focus and keyboard checks; captions
+outside it cannot match. No production changes. At code head `def646de3b22f23ff23f0261d8c6aafe9cbdf997`,
+the Russian design batch's `outline and material` case collected exactly once with `playwright test
+--list`; scoped ESLint and Prettier, root TypeScript and diff checks all exited 0. Separate command,
+head, stdout, stderr and exit receipts are in `.local/task-runs/dsh-learn-roadmap-82/final-locator-followup/`.
+Collection is not execution; installed input and paint remain for the coordinator's authorized check.
