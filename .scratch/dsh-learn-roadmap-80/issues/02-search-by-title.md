@@ -4,7 +4,7 @@
 
 **Blocked by:** [01 — Move only the pager on eight boards](01-approve-eight-pager-boards.md) resolved **and** the owner has explicitly approved all eight actual post-edit exports. No product or test code before both.
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 ## Inputs
 
@@ -36,3 +36,7 @@ Planned focused command: `pnpm exec vitest run --project client tests/client/lib
 - [ ] A new query starts at offset zero. Same-view pending search/refresh preserves the confirmed rows, and neither an older reply nor a stale refresh wins. A different view never shows old rows under its heading. Existing query carry-over and clearing behavior stay intact.
 - [ ] Opening «О курсе» from a retained row cancels the superseded intent; Back restores the confirmed view, query, returned offset and existing focus fallback, not the unfinished request. No chat switching or new About route.
 - [ ] Mounted witnesses exercise the actual owner through `apply(ctx)` and use independently expected requests/results; record exact current board references and later live Enter/focus/Back evidence separately, with gaps explicit.
+
+## Comments
+
+- 2026-12-29 — G2/02 started after the [published G1 approval](01-approve-eight-pager-boards.md#answer). Base: `origin/main` `e005069b` (PR #174). Open the approved revision 2350 originals for their states and inventory the remaining exact current boards before writing code. The Library delivery overviews are not design originals. No stand or Penpot edit in this step.
