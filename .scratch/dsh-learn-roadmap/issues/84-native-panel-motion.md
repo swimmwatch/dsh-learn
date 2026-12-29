@@ -230,3 +230,8 @@ The [addressed index and capture paths](../screens.md#L5-L12) identify 66 produc
   branch coverage 100% (9,981/9,981); 9 offline stand-helper files, 146 passed. No running stand or browser check.
   Raw split output and exit: `.local/task-runs/dsh-learn-roadmap-84/g1/aggregate-40c98b55/`. This receipt records the tested head
   without claiming that the follow-up documentation commit ran the aggregate. Whole-Task review follows; the installed witness is separate.
+- 2026-12-29 — Whole-Task review clean on `815a0629a0c54fc895488d36c4d74f36677d953d` against fresh `origin/main`
+  `2c30c40121aba3d483f36b43e3cb2fb568db666f`: Standards 0 and Spec 0 findings; checklist A–C clean where applicable, code-only items n/a.
+  Standards checked 209 local links/ranges; Spec reconciled the exact mounted and aggregate receipts and the pending installed evidence.
+  Only five tracker/specification Markdown files changed. No second aggregate, stand, browser or PR. Task stays claimed; next is the
+  [single targeted installed-control witness](../../dsh-learn-roadmap-84/map.md#execution-and-evidence-after-approval), not another design export.
