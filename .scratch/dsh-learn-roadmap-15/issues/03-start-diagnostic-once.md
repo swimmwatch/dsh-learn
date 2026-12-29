@@ -104,3 +104,29 @@ pnpm exec vitest run --project node --coverage \
   tests/host/library/{course-agent-wiring,course-tool-answer,course-tool-visibility,course-tool-requests}.test.ts \
   tests/host/materials/material-continuation.test.ts -t '^(?!native composed built).*'
 ```
+
+### Final Task review correction
+
+- 2026-12-29 — D8 and the DSL-43/59 scope: Authoring uses the already admitted course origin to decline creation-tool mutations for package recipients. Recipient reads, lesson access and events are unchanged. Table-wide diagnostic inventory I/O still gives the existing typed storage failure, distinct from a classified unreadable record whose owner is known; this correction does not change inventory or readiness policy.
+
+| Rule | Owner on failure | Focused evidence |
+| --- | --- | --- |
+| D7–D8: a package course is outside creation, even when active. Start refuses at `request.diagnosticKind` (`unknown-value`) before replay or insert. Created active courses still allow optional diagnostics. | [Start kind admission](../../../packages/learn/src/host/authoring/service/start-diagnostic.ts#L116) and the [current-only authority capture](../../../packages/learn/src/host/library/storage/diagnostic-history-snapshot.ts#L140). | [Package recipient](../../../tests/integration/diagnostic-start.test.ts#L229) admits an active package course and open v1 required diagnostic through the production adapter, asserts both typed refusals and zero puts, and reads back the unchanged open recipient record. The existing active-created optional case in the same suite still passes. |
+| Standards C16: the write adapter names its store, pending-deletion reader and diagnostic sink. Origin is an internal current-only fact, not a wire field. | [Adapter sources](../../../packages/learn/src/host/authoring/storage/diagnostic-writes.ts#L23) and [Library capture](../../../packages/learn/src/host/library/storage/diagnostic-history-snapshot.ts#L16). | Scoped typecheck and declaration emit; the existing history/projection suite and [queued native admission](../../../tests/integration/course-practice-choice.test.ts#L129) pass using the same read/write shapes. |
+
+- Reviewed head/local Task parent: `1a844b2f09accbc301b74fe58d44eff9783709c3`; final review fixed point: `50196545de7e403dd5360505c9137aab79cf42d7`. Checked production/test diff matches source commit `e7ce8e7d84b1ae89ba180ad2e10f5e052cb95f1c` (tree `8c53a87b8d144ad4089aeded429f6e2328054292`). The queued native test fixture follows in `92ec89e8e6cbf4b8446a41bb3770587597cf4d6a`. Each receipt below has exact argv, refs and diff, stdout, stderr and actual exit under `.local/task-runs/dsh-learn-roadmap-15/final-review-fixes/`.
+- `origin-red`: focused recipient case failed (`1`) because both operations acknowledged; `origin-green`: passed (`0`). `coverage-final`: 98 passes in four suites, 349/349 branches and 100% statements, functions and lines in the five selected owners, with the original floors and two workers (`0`). `queued-native`: two queued diagnostic cases passed (`0`). `build-final`: `pnpm run build` emitted Host, declarations and Web client (`0`). `lint-final`, `format-final`, `fixture-lint`, `fixture-format` and `knip-final` exited `0`; the earlier lint and formatting attempts exited `1`. `typecheck-final` exited `2` on the inferred queued snapshot fixture. After naming its created origin, `typecheck-rerun` (`pnpm run typecheck`) passed (`0`), with Host type coverage 99.81% and client coverage 100%. No aggregate, stand, browser or vendor checks were run for this correction.
+
+```bash
+export VITEST_MAX_WORKERS=2
+p=packages/learn/src/host
+d=.local/task-runs/dsh-learn-roadmap-15/final-review-fixes
+pnpm exec vitest run --project node --maxWorkers=2 --coverage \
+  --coverage.include="$p/authoring/model/diagnostic-update.ts" \
+  --coverage.include="$p/authoring/service/{start,update}-diagnostic.ts" \
+  --coverage.include="$p/authoring/storage/diagnostic-writes.ts" \
+  --coverage.include="$p/library/storage/diagnostic-history-snapshot.ts" \
+  --coverage.reporter=text --coverage.reporter=json --coverage.reportsDirectory="$d/v8-final" \
+  tests/integration/{diagnostic-start,diagnostic-update,course-onboarding-skill}.test.ts \
+  tests/integration/library/diagnostic-projection.test.ts
+```
