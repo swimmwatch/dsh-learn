@@ -83,6 +83,14 @@ findings. The Retry fill and actual border measurements are separate; the labels
 No Base replay, rerun or aggregate. The new home is preserved and the reserved port is free.
 The 12 current narrow originals and the unpublished Base Light SDK report are still pending. No PR.
 
+**Narrow Claude audit localized.** See [the four-state outcome](../dsh-learn-roadmap/issues/82-polish-text-lesson-outline.md#claude-narrow-audit-targets-and-retry-disposition).
+The 300 Light target is the native pre-highlight SDK code scrollport; after Tab the exact node was
+gone, not a proof of final keyboard behavior. At 480, the same code token clips at its own
+scrollport; no separate overlapping element was established. Strict axe remains failed. The soft
+Retry border is not a defect; only the local test assertion was narrowed. No Learn source patch or
+aggregate; unfiled drafts and all eight homes preserved. Access to the 12 current originals and
+upstream publication approval remain required. No PR.
+
 ## Boards and evidence paths
 
 In the coordinator's DSL-82 worktree, `design/` below means `.local/task-runs/dsh-learn-roadmap-82/design/`.

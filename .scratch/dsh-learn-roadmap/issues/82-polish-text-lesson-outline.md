@@ -627,3 +627,49 @@ frames cover the other reading states; the five component PNGs are retained. Thi
   obscuration follow-up and decides the Retry-border criterion; [12 current narrow originals and
   matching comparisons](../../dsh-learn-roadmap-82/spec.md#current-design-evidence-debt) remain
   mandatory, laptop offline. No Penpot/auth retry, issue publication or PR.
+
+### Claude narrow audit targets and Retry disposition
+
+- Dot confirmed the owner's [contrast rule](../../../docs/agents/design-acceptance.md#what-has-to-match):
+  a button with a readable label keeps its soft DSH frame. **The material Retry border is not a
+  defect.** Preserve the prior 1.558:1 Light and 2.711:1 Dark raster measurements and the passing
+  label, focus and action. The existing Learn-owned local runner dropped only its mistaken 3:1
+  assertion comparing the transparent Retry fill with its surrounding surface. It still checks
+  the label, explanation, keyboard focus, enabled action and actual Retry response. Neither the
+  application nor the native button/skin changed. No refusal view was rerun for this correction.
+- **Only four ready states audited.** The installed candidate was published
+  `b5ef91531d309de01773c329ec978dd09b94741d`, test-only local runner
+  `3c7b5f280037d7374f5f4f926ccb291cc8b4ef07`. The [pinned recipe](https://github.com/swimmwatch/dsh-learn/blob/193ab68a42bc4e66f4061389d94a0ee50df3db1f/.scratch/dsh-learn-roadmap-81/map.md#proven-native-claude-provisioning-recipe-for-dsl-82-only)
+  ran on a fresh canonical detached no-model home with exclusive `43182`, not any previously
+  used home. Reverified public tarball, SHA-512 and manifest; native `--ignore-scripts` install
+  and start exited 0, 130/130 skin and 18/18 Learn files matched. Effective Claude Style Light and
+  Dark were observed at 300 and 480. Playwright exited 1 (one scoped failure, one skipped); no
+  console/page errors, no boards, Base, progress, T12 or broad 14-state rerun.
+- **300 Light:** `scrollable-region-focusable` resolved to the second SDK CodeBlock's plain
+  `.md-code-block pre`, not an application scroll container. This exact node had no `tabindex`,
+  reflected `-1`, no focus candidates within it, `overflow-x:auto`, 266 px client width / 527 px
+  scroll width and no vertical overflow. Its own Copy action received focus; the exact audit node
+  then disappeared before the post-Tab sample. That matches the SDK's viewport-triggered switch
+  from plain `pre` to highlighted markup. Final focus and keyboard movement of the replacement were
+  not proved; do not report a permanent tab-order failure. Dark 300 was clean. Neither 480 state
+  returned the scrollable-region rule in this bounded run; that does not waive the earlier result.
+- **480 both schemes:** axe `elmPartiallyObscured` resolved to the same token of the first highlighted
+  fence (zero-based fence/line/token `0/3/13`), a `span` at 15 px, weight 500. Its range extends
+  47.11 px past its own `pre` right clip edge; six in-clip hit samples reached the token, with no
+  overlapping sibling observed. Outside the viewport it did not hit. The flat CSS ancestry gives
+  gray `#868e96` on white (3.32:1 Light) and `#adb5bd` on the code surface `#212121` (7.76:1 Dark).
+  This is not a raster or proof of the hidden segment's paint. Both axe findings remain incomplete;
+  no independent overlay defect was confirmed. Light 480 also had five syntax contrast violations
+  and one additional short-token incomplete, all in code. The run did not retest the Base palette.
+- The same reviewer independently checked the bound audit targets and owner rule. The focus
+  markup belongs to SDK `CodeBlock` before lazy highlighting, and the 480 clip is the native local
+  code scrollport, not evidence of an overlay owned by Learn. No confirmed owned production defect;
+  no product/vendor patch or corrected-group aggregate. Exact runner patch, scoped checks (types,
+  lint, format, collection), command and separate full streams/exits, all 16 JSONs and redacted
+  `upstream-codeblock-accessibility-draft.md` are in `.local/task-runs/dsh-learn-roadmap-82/claude-targets-b5ef9153/`.
+  Neither that draft nor the earlier Base Light palette draft was posted. No audit suppression.
+- The one guarded stop exited 1 after the launcher stopped; listener absent, ownership unverified,
+  state preserved. Kept the new home and all seven older homes; no force, reset or credential
+  read. `43182` remains exclusive and free. Dot coordinates upstream permission and the SDK
+  focus/contrast disposition. All [12 current narrow originals and matching pairs](../../dsh-learn-roadmap-82/spec.md#current-design-evidence-debt)
+  remain mandatory; laptop offline, no Penpot/auth retry or PR.
