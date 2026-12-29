@@ -1,4 +1,13 @@
-import { expect, type Locator, type Page, type Request, type Route } from '@playwright/test'
+import { writeFileSync } from 'node:fs'
+
+import {
+  expect,
+  type Locator,
+  type Page,
+  type Request,
+  type Route,
+  type TestInfo,
+} from '@playwright/test'
 import axe from 'axe-core'
 
 import {
@@ -41,6 +50,7 @@ const wideHiddenError = `02 Errors / Error / text / load / ${String(wide)} / pro
 const imageOrigin = 'http://127.0.0.1:43182'
 const theoryLabel = /^(Теория · 0 баллов|Theory · 0 points)$/u
 export const LEGACY_IMAGE_WITNESS = 'legacy-image'
+export const POPULATED_OUTLINE_ONLY = 'populated-outline-only'
 const populatedOutlineWitness = 'populated-outline'
 const russianImage = {
   course: 'Python: от основ к практике',
@@ -62,6 +72,12 @@ const legacyImage = {
   following: 'Дополнение модели: проверьте обходной путь.',
 }
 type FixtureImage = typeof russianImage & { source?: RegExp; following?: string }
+
+async function readingReceipt(info: TestInfo, name: string, value: unknown) {
+  const path = info.outputPath(`${name}.json`)
+  writeFileSync(path, JSON.stringify(value, null, 2), { mode: 0o600, flag: 'wx' })
+  await info.attach(name, { contentType: 'application/json', path })
+}
 
 function readingLocators(panel: Locator) {
   const bar = panel.locator('.dsh-learn-reading-bar')
@@ -496,23 +512,20 @@ async function finishImageRetry(
   expect(decoded).toEqual(ordinary.decoded)
   const loaded = await imageGeometry(panel, fixture.following)
   const rich = fixture === legacyImage
-  await info.attach(rich ? 'legacy-image-t12' : 'russian-image-t12', {
-    contentType: 'application/json',
-    body: JSON.stringify({
-      file: 'native decoded SVG; exact authorized image GET first refused, then loaded',
-      context: rich
-        ? 'unmodified legacy step; its exact native GET observed successful before control; image source, following prose, theory and Next retained'
-        : 'unmodified step; native theory and Next below the image; no source or following prose',
-      dimensions: 'unknown before load; native known-size case not witnessed',
-      ordinary: { decoded: ordinary.decoded, geometry: ordinary.geometry },
-      reserved,
-      before,
-      failed,
-      duringRetry,
-      loaded,
-      theoryDisplacement: loaded.theory.top - duringRetry.theory.top,
-      nextDisplacement: loaded.next.top - duringRetry.next.top,
-    }),
+  await readingReceipt(info, rich ? 'legacy-image-t12' : 'russian-image-t12', {
+    file: 'native decoded SVG; exact authorized image GET first refused, then loaded',
+    context: rich
+      ? 'unmodified legacy step; its exact native GET observed successful before control; image source, following prose, theory and Next retained'
+      : 'unmodified step; native theory and Next below the image; no source or following prose',
+    dimensions: 'unknown before load; native known-size case not witnessed',
+    ordinary: { decoded: ordinary.decoded, geometry: ordinary.geometry },
+    reserved,
+    before,
+    failed,
+    duringRetry,
+    loaded,
+    theoryDisplacement: loaded.theory.top - duringRetry.theory.top,
+    nextDisplacement: loaded.next.top - duringRetry.next.top,
   })
   for (const sample of [failed, duringRetry, loaded]) {
     expect(sample.shared).toEqual(before.shared)
@@ -716,49 +729,166 @@ async function recordReadyOutline(
   await expect(selected).toBeFocused()
   expect(await outlineGeometry(outline)).toEqual(geometry)
   const contrast = await checkContrast(ctx.panel, 'outline')
-  await ctx.info.attach(`russian-outline-zero-${cell.id}`, {
-    contentType: 'application/json',
-    body: JSON.stringify({ geometry, tones, contrast }),
+  await readingReceipt(ctx.info, `russian-outline-zero-${cell.id}`, {
+    source: 'native',
+    geometry,
+    tones,
+    contrast,
   })
 }
 
 /**
- * Require an exposed painted fill and track point, not just an inline percentage or a
- * configured color sampled from a zero-sized or occluded element.
- * @param track - The first horizontal or vertical outline progress track.
+ * Choose points inside the filled and empty parts of a single outline scale. Hit ownership
+ * is diagnostic only: a transparent native splitter can own the event without owning the paint.
+ * @param track - First horizontal or vertical progress track, already scrolled into view.
  * @param axis - The physical dimension along which this track should fill.
- * @returns Visible track and fill geometry along and across that axis.
+ * @returns Screen geometry, one small screenshot clip and the expected flat sRGB paints.
  */
-async function populatedScale(track: Locator, axis: 'width' | 'height') {
-  await track.scrollIntoViewIfNeeded()
-  const measured = await track.evaluate((node, axis) => {
+function scaleSample(track: Locator, axis: 'width' | 'height') {
+  return track.evaluate((node, axis) => {
     const fill = node.firstElementChild
     if (!fill?.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
       throw new Error('Expected a visible populated outline fill')
     const outer = node.getBoundingClientRect()
     const inner = fill.getBoundingClientRect()
-    const filledPoint = document.elementFromPoint(
-      inner.x + inner.width / 2,
-      inner.y + inner.height / 2,
-    )
-    const emptyX = axis === 'width' ? outer.x + outer.width * 0.75 : inner.x + inner.width / 2
-    const emptyY = axis === 'height' ? outer.y + outer.height * 0.75 : inner.y + inner.height / 2
+    const x = Math.floor(outer.x)
+    const y = Math.floor(outer.y)
+    const clip = { x, y, width: Math.ceil(outer.right) - x, height: Math.ceil(outer.bottom) - y }
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 1
+    const painter = canvas.getContext('2d')
+    if (!painter) throw new Error('Cannot resolve outline colors in sRGB')
+    const context = painter
+    function paintLayers(element: Element | null): string[] {
+      if (!element) return []
+      return [...paintLayers(element.parentElement), getComputedStyle(element).backgroundColor]
+    }
+    function point(element: Element, screenX: number, screenY: number) {
+      const pixel = { x: Math.floor(screenX), y: Math.floor(screenY) }
+      const hit = document.elementFromPoint(pixel.x + 0.5, pixel.y + 0.5)
+      const splitter = hit?.closest('div[data-side="rightbar"]')
+      context.clearRect(0, 0, 1, 1)
+      for (const layer of paintLayers(element)) {
+        context.fillStyle = layer
+        context.fillRect(0, 0, 1, 1)
+      }
+      const [red = 0, green = 0, blue = 0, alpha] = context.getImageData(0, 0, 1, 1).data
+      if (alpha !== 255) throw new Error('Expected opaque composited outline paint')
+      return {
+        x: pixel.x - x,
+        y: pixel.y - y,
+        expected: [red, green, blue],
+        hit: hit === element ? 'scale' : splitter ? 'native-splitter' : hit ? 'other' : 'none',
+        pointerEvents: getComputedStyle(element).pointerEvents,
+      }
+    }
+    const fillX = inner.x + inner.width / 2
+    const fillY = inner.y + inner.height / 2
+    const trackX = axis === 'width' ? outer.x + outer.width * 0.75 : fillX
+    const trackY = axis === 'height' ? outer.y + outer.height * 0.75 : fillY
     return {
+      clip,
       track: { width: outer.width, height: outer.height },
       fill: { width: inner.width, height: inner.height },
-      exposedFill: filledPoint === fill,
-      exposedTrack: document.elementFromPoint(emptyX, emptyY) === node,
+      points: [point(fill, fillX, fillY), point(node, trackX, trackY)],
     }
   }, axis)
+}
+
+/**
+ * Decode the exact clipped compositor screenshot in the same page, with no DOM changes.
+ * @param page - Owned browser page that made the screenshot.
+ * @param png - Small PNG restricted to the track rectangle.
+ * @param points - Coordinates relative to the integer screenshot clip.
+ * @returns Pixel dimensions and sRGB color samples from the PNG bytes.
+ */
+function scalePixels(page: Page, png: Buffer, points: readonly { x: number; y: number }[]) {
+  return page.evaluate(
+    async ({ base64, points }) => {
+      const bytes = Uint8Array.from(atob(base64), (byte) => byte.charCodeAt(0))
+      const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }))
+      try {
+        const canvas = new OffscreenCanvas(bitmap.width, bitmap.height)
+        const context = canvas.getContext('2d')
+        if (!context) throw new Error('Cannot decode outline scale pixels')
+        context.drawImage(bitmap, 0, 0)
+        const colors = points.map(({ x, y }) => {
+          if (x < 0 || y < 0 || x >= bitmap.width || y >= bitmap.height)
+            throw new Error('Outline sample was clipped out of the viewport')
+          return Array.from(context.getImageData(x, y, 1, 1).data)
+        })
+        return { width: bitmap.width, height: bitmap.height, colors }
+      } finally {
+        bitmap.close()
+      }
+    },
+    { base64: png.toString('base64'), points },
+  )
+}
+
+function scaleContrast(fill: readonly number[], track: readonly number[]) {
+  const luminance = (pixel: readonly number[]) => {
+    const [red = 0, green = 0, blue = 0] = pixel.slice(0, 3).map((value) => {
+      const channel = value / 255
+      return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4
+    })
+    return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+  }
+  const a = luminance(fill)
+  const b = luminance(track)
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
+}
+
+/**
+ * Prove positive scale geometry and visible colors. A foreign event target alone cannot
+ * pass or fail paint; foreground pixels must still be the computed fill and track colors.
+ * @param ctx - Owned page and private evidence location.
+ * @param track - Exact horizontal or vertical scale receiving the synthetic progress.
+ * @param axis - The physical direction of the fill.
+ * @returns Measured geometry, screenshot samples and their contrast ratio.
+ */
+async function populatedScale(ctx: DesignContext, track: Locator, axis: 'width' | 'height') {
+  await track.scrollIntoViewIfNeeded()
+  const measured = await scaleSample(track, axis)
   const across = axis === 'width' ? 'height' : 'width'
-  expect(measured.exposedFill).toBe(true)
-  expect(measured.exposedTrack).toBe(true)
+  const name = `russian-outline-${axis === 'width' ? 'horizontal' : 'vertical'}-paint`
+  await readingReceipt(ctx.info, `${name}-geometry`, { source: 'synthetic', ...measured })
   expect(measured.track[axis]).toBeGreaterThan(measured.track[across])
+  expect(measured.track[across]).toBeGreaterThan(0)
   expect(measured.fill[across]).toBeGreaterThan(0)
   expect(measured.fill[across]).toBeCloseTo(measured.track[across], 0)
   expect(measured.fill[axis]).toBeGreaterThan(0)
   expect(measured.fill[axis]).toBeCloseTo(measured.track[axis] / 2, 0)
-  return measured
+  const { clip, points } = measured
+  // Fail before capturing if a bad layout would turn this narrow crop into unrelated UI.
+  expect(clip[axis]).toBeLessThanOrEqual(256)
+  expect(clip[across]).toBeLessThanOrEqual(8)
+  const path = ctx.info.outputPath(`${name}.png`)
+  const png = await ctx.page.screenshot({ clip, scale: 'css' })
+  writeFileSync(path, png, { mode: 0o600, flag: 'wx' })
+  await ctx.info.attach(name, { contentType: 'image/png', path })
+  const pixels = await scalePixels(ctx.page, png, points)
+  const [fill, empty] = pixels.colors
+  if (!fill || !empty) throw new Error('Missing raster samples for the outline fill and track')
+  const ratio = scaleContrast(fill, empty)
+  const result = { ...measured, pixels, ratio }
+  await readingReceipt(ctx.info, name, { source: 'synthetic', ...result })
+  expect(pixels.width).toBe(clip.width)
+  expect(pixels.height).toBe(clip.height)
+  for (const [index, color] of pixels.colors.entries()) {
+    const sample = points[index]
+    if (!sample) throw new Error('Missing expected outline paint sample')
+    expect(color[3]).toBe(255)
+    for (const [channel, expected] of sample.expected.entries()) {
+      // The canvas and screenshot compositor can round a resolved CSS color differently.
+      expect(
+        Math.abs((color[channel] ?? -255) - expected),
+        `${name} raster color channel`,
+      ).toBeLessThanOrEqual(3)
+    }
+  }
+  expect(ratio, `${name} raster fill against track`).toBeGreaterThanOrEqual(3)
+  return result
 }
 
 async function reopenNativePythonStep(ctx: DesignContext) {
@@ -766,6 +896,10 @@ async function reopenNativePythonStep(ctx: DesignContext) {
   await readingLocators(panel)
     .bar.getByRole('button', { name: /^(Моё обучение|My Learning)$/u })
     .click()
+  await selectNativePythonStep(panel)
+}
+
+async function selectNativePythonStep(panel: Locator) {
   const open = await openFixtureProgram(panel)
   await open.click()
   await readyHeading(panel, firstMaterial)
@@ -775,11 +909,13 @@ async function reopenNativePythonStep(ctx: DesignContext) {
  * Reopen only this native program after all ordinary captures. The synthetic screenshot and
  * receipt are separate from the verified original's native zero board pair.
  * @param ctx - Same authenticated reading phase that captured the normal 640 px outline.
+ * @param fromLibrary - Start directly on the native library in the board-free retry.
  */
-async function witnessPopulatedOutline(ctx: DesignContext) {
+async function witnessPopulatedOutline(ctx: DesignContext, fromLibrary: boolean) {
   const { page, panel, info } = ctx
   const { bar, outline } = readingLocators(panel)
-  await reopenNativePythonStep(ctx)
+  if (fromLibrary) await selectNativePythonStep(panel)
+  else await reopenNativePythonStep(ctx)
   await setOutline(ctx, 640, 'overlay')
   await selectedOutlineLesson(outline, firstLesson)
   await recordReadyOutline(ctx, { width: 640, id: 'witness-640' }, firstLesson)
@@ -791,6 +927,8 @@ async function witnessPopulatedOutline(ctx: DesignContext) {
     await open.click()
     await readyHeading(panel, firstMaterial)
     await setOutline(ctx, 640, 'overlay')
+    // Measure the neutral scale rather than the native splitter's hover after resizing.
+    await page.mouse.move(0, 0)
     await selectedOutlineLesson(outline, firstLesson)
     await expect(outline.getByText('Прогресс по курсу: 5%', { exact: true })).toBeVisible()
     const course = outline.getByRole('meter', { name: 'Прогресс по курсу', exact: true })
@@ -804,33 +942,27 @@ async function witnessPopulatedOutline(ctx: DesignContext) {
     await selected.press('Tab')
     await page.keyboard.press('Shift+Tab')
     await expect(selected).toBeFocused()
-    const horizontal = await populatedScale(course.locator(':scope > span').first(), 'width')
-    const vertical = await populatedScale(module, 'height')
+    const nativeZero = projection.nativeZero()
+    expect(nativeZero).toEqual({ course: 0, modules: [0, 0, 0, 0, 0, 0] })
+    await readingReceipt(info, 'russian-outline-projection-native-zero', {
+      source: 'native',
+      acknowledgedSameCourse: true,
+      progress: nativeZero,
+    })
+    const horizontal = await populatedScale(ctx, course.locator(':scope > span').first(), 'width')
+    const vertical = await populatedScale(ctx, module, 'height')
     const contrast = await checkContrast(panel, 'outline')
     await outline.screenshot({
       path: info.outputPath('russian-outline-populated-synthetic.png'),
       scale: 'css',
     })
-    const nativeZero = projection.nativeZero()
-    expect(nativeZero).toEqual({ course: 0, modules: [0, 0, 0, 0, 0, 0] })
-    await info.attach('russian-outline-projection-native-zero', {
-      contentType: 'application/json',
-      body: JSON.stringify({
-        source: 'native',
-        acknowledgedSameCourse: true,
-        progress: nativeZero,
-      }),
-    })
-    await info.attach('russian-outline-populated-synthetic', {
-      contentType: 'application/json',
-      body: JSON.stringify({
-        source: 'synthetic',
-        course: 5,
-        firstModule: 50,
-        horizontal,
-        vertical,
-        contrast,
-      }),
+    await readingReceipt(info, 'russian-outline-populated-synthetic', {
+      source: 'synthetic',
+      course: 5,
+      firstModule: 50,
+      horizontal,
+      vertical,
+      contrast,
     })
   } finally {
     await projection.close()
@@ -881,15 +1013,12 @@ async function witnessLocalCodeScroll(ctx: DesignContext) {
       pre.scrollLeft = original
     }
   })
+  await readingReceipt(ctx.info, 'russian-reading-local-code-scroll-300', geometry)
   expect(['auto', 'scroll']).toContain(geometry.overflowMode)
   expect(geometry.extent).toBeGreaterThan(0)
   expect(geometry.moved).toBeGreaterThan(0)
   for (const { overflow } of geometry.before) expect(overflow).toBeLessThanOrEqual(1)
   expect(geometry.after).toEqual(geometry.before)
-  await ctx.info.attach('russian-reading-local-code-scroll-300', {
-    contentType: 'application/json',
-    body: JSON.stringify(geometry),
-  })
 }
 
 /**
@@ -905,21 +1034,32 @@ async function witnessBaseReading(ctx: DesignContext) {
   const backdrop = () => panel.evaluate((node) => getComputedStyle(node).backgroundColor)
   const dark = page.locator('body[data-ds-dark-theme]')
   await expect(dark).toHaveCount(0)
+  const next = readingLocators(panel).material.getByRole('button', {
+    name: /^(Следующий шаг|Next step)$/u,
+  })
   const audit = async () => {
     const backdropPaint = await backdrop()
     const before = info.errors.length
     await checkAxe(panel, { reading: true, assert: expect.soft })
-    return { backdrop: backdropPaint, clean: info.errors.length === before }
+    const clean = info.errors.length === before
+    await next.press('Tab')
+    await page.keyboard.press('Shift+Tab')
+    await expect(next).toBeFocused()
+    try {
+      const contrast = await checkContrast(panel, 'reading', expect.soft)
+      return { backdrop: backdropPaint, clean, contrast }
+    } finally {
+      await next.evaluate((button: HTMLButtonElement) => {
+        button.blur()
+      })
+    }
   }
   const light = await audit()
   await page.emulateMedia({ colorScheme: 'dark' })
   try {
     await expect(dark).toHaveCount(1)
     await expect.poll(backdrop).not.toBe(light.backdrop)
-    await info.attach('russian-reading-base-axe-640', {
-      contentType: 'application/json',
-      body: JSON.stringify({ light, dark: await audit() }),
-    })
+    await readingReceipt(info, 'russian-reading-base-axe-640', { light, dark: await audit() })
   } finally {
     await page.emulateMedia({ colorScheme: 'light' })
     await expect(dark).toHaveCount(0)
@@ -1640,10 +1780,16 @@ export async function captureReadingDesign(ctx: DesignContext) {
     await witnessLegacyImage(ctx)
     return
   }
-  await captureReadingBoards(ctx)
-  if (witness !== populatedOutlineWitness) return
-  if (!ctx.fullHeight) throw new Error('Reading witnesses require an explicitly selected A/B run')
-  await witnessPopulatedOutline(ctx)
+  const witnessOnly = witness === POPULATED_OUTLINE_ONLY
+  if (witnessOnly) {
+    if (ctx.cells.length !== 0 || ctx.fullHeight)
+      throw new Error('The board-free witness must run without a design board selection')
+  } else {
+    await captureReadingBoards(ctx)
+    if (witness !== populatedOutlineWitness) return
+    if (!ctx.fullHeight) throw new Error('Reading witnesses require an explicitly selected A/B run')
+  }
+  await witnessPopulatedOutline(ctx, witnessOnly)
   await reopenNativePythonStep(ctx)
   await witnessLocalCodeScroll(ctx)
   await witnessBaseReading(ctx)

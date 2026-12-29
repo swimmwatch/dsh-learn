@@ -44,7 +44,11 @@ import { confirmSampleChange } from './library-fixture-change.ts'
 import { captureAboutProgramDesign, isAboutProgramDesign } from './russian-design-about-program.ts'
 import { designCapture, type DesignCell } from './russian-design-batch.ts'
 import { captureLibraryPendingDesign } from './russian-design-library-pending.ts'
-import { captureReadingDesign, LEGACY_IMAGE_WITNESS } from './russian-design-reading.ts'
+import {
+  captureReadingDesign,
+  LEGACY_IMAGE_WITNESS,
+  POPULATED_OUTLINE_ONLY,
+} from './russian-design-reading.ts'
 import { captureReadyDesign } from './russian-design-ready.ts'
 import {
   controlNextRead,
@@ -2397,7 +2401,9 @@ async function selectDesignWorkspace(page: Page, legacyWitness: boolean) {
 }
 
 if (process.env.DSH_LEARN_STEP6_CONTINUE_READING === RUSSIAN_DESIGN_BATCH) {
-  const legacyWitness = process.env.DSH_LEARN_DESIGN_READING_WITNESS === LEGACY_IMAGE_WITNESS
+  const readingWitness = process.env.DSH_LEARN_DESIGN_READING_WITNESS
+  const legacyWitness = readingWitness === LEGACY_IMAGE_WITNESS
+  const readingOnly = legacyWitness || readingWitness === POPULATED_OUTLINE_ONLY
   const phases = [
     { name: 'ready library', groups: ['LIB-LIST'], run: captureReadyDesign },
     { name: 'pending library', groups: ['LIB-LOAD'], run: captureLibraryPendingDesign },
@@ -2417,7 +2423,7 @@ if (process.env.DSH_LEARN_STEP6_CONTINUE_READING === RUSSIAN_DESIGN_BATCH) {
   test.describe('placeholder Russian design capture batch', () => {
     test.use({ locale: 'ru-RU' })
     for (const phase of phases) {
-      if (legacyWitness && phase.run !== captureReadingDesign) continue
+      if (readingOnly && phase.run !== captureReadingDesign) continue
       test(phase.name, async ({ page }, info) => {
         test.setTimeout(240_000)
         const panel = page.locator(`${panelSelector}:visible`)
@@ -2437,11 +2443,11 @@ if (process.env.DSH_LEARN_STEP6_CONTINUE_READING === RUSSIAN_DESIGN_BATCH) {
               await openLibrary(page)
             },
           },
-          legacyWitness ? [] : phase.groups,
+          readingOnly ? [] : phase.groups,
           phase.accepts,
         )
         test.skip(
-          !legacyWitness && capture.ctx.cells.length === 0,
+          !readingOnly && capture.ctx.cells.length === 0,
           'Prior exact frames preserved for this family',
         )
         let unfinished = 'The phase did not obtain the exact fixture state'
