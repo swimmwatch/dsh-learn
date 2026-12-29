@@ -118,6 +118,8 @@ export function bindMaterialTextRead(
     const issues = materialPageIssues(request)
     if (issues.length > 0) throw new CourseToolError({ kind: 'invalid-input', issues })
     const result = await load(ports, request, caller.signal)
+    // Cancellation wins over both a late snapshot and a sanitized repository failure.
+    caller.signal.throwIfAborted()
     if (result.kind !== 'readable') throw new CourseToolError(result)
     // Only the existing continuation still uses an overflow snapshot's data fingerprint.
     return fitPage(materialPageWindow(result.value, request), (answer, next) =>

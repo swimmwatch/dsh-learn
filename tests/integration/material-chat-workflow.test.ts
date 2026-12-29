@@ -9,6 +9,8 @@ import { pathToFileURL } from 'node:url'
 import { expect, test, vi } from 'vitest'
 
 import { apply } from '../../packages/learn/src/host/index.ts'
+import { CourseToolAnswers } from '../../packages/learn/src/host/library/tools/course-tool-answer.ts'
+import { bindMaterialOperations } from '../../packages/learn/src/host/materials/index.ts'
 import { acquireMaterialLink } from '../../packages/learn/src/host/materials/service/acquire-material-link.ts'
 import type { MaterialOutputEvidence } from '../../packages/learn/src/host/materials/service/authorize-material-output.ts'
 import * as continuation from '../../packages/learn/src/host/materials/tools/material-continuation.ts'
@@ -1126,6 +1128,98 @@ test('denies a forbidden source without reading bytes', async () => {
   })
 })
 
+// Failure changes the text release boundary, not the snapshot repository or the native abort API.
+test.each(['returns oversized text', 'throws on abort'])(
+  'does not release or cache cancelled text when the pending read %s',
+  async (completion) => {
+    await mounted(async (_ctx, agent) => {
+      const entered = Promise.withResolvers<AbortSignal>()
+      const release = Promise.withResolvers<undefined>()
+      const caller = new AbortController()
+      const reason = new Error('Synthetic native cancellation')
+      const answers = new CourseToolAnswers()
+      const overflow = vi.spyOn(answers, 'materialTextOverflow')
+      const unused = () => {
+        throw new Error('Unexpected non-text operation')
+      }
+      const material = bindMaterialOperations({
+        lifetime: new AbortController().signal,
+        isLive: (current) => current === agent,
+        publication: { within: unused },
+        update: { within: unused },
+        list: unused,
+        gaps: unused,
+        requireTranscriptSettled: unused,
+        text: {
+          readPlacement: () => ({ kind: 'placed', currentVersion: 1, versions: [1] }),
+          /**
+           * Hold the repository reply until the test cancels the caller.
+           * @param address The selected version to return in the fixture snapshot.
+           * @param signal The combined signal held by the repository.
+           * @returns A late readable snapshot unless simulating a repository that throws on abort.
+           */
+          async readSnapshot(address, signal) {
+            entered.resolve(signal)
+            await release.promise
+            if (completion === 'throws on abort') signal.throwIfAborted()
+            const { materialId, materialVersion } = address
+            return {
+              kind: 'readable',
+              value: {
+                materialId,
+                materialVersion,
+                resultNumber: 1,
+                title: 'Synthetic title',
+                fragments: [
+                  {
+                    locator: { kind: 'page', label: 'Synthetic page', start: 1, end: 1 },
+                    fragmentKind: 'verbatim',
+                    recognised: false,
+                    checkOriginal: false,
+                    text: secret.repeat(1_000),
+                  },
+                ],
+                gaps: [],
+              },
+            }
+          },
+        },
+      })
+      type TextCaller = Parameters<typeof material.text>[1]
+      const callId = 'synthetic-read' as TextCaller['callId']
+      try {
+        const pending = material.text(
+          { view: 'text', courseId, materialId: addressed },
+          {
+            agent,
+            signal: caller.signal,
+            callId,
+            rootCallId: callId,
+            token: Symbol() as TextCaller['token'],
+            parent: undefined,
+            toolStep: undefined,
+          },
+          answers,
+        )
+        const active = await entered.promise
+        caller.abort(reason)
+        release.resolve(undefined)
+        const outcome = await pending.then(
+          () => 'released a frame',
+          (error: unknown) => error,
+        )
+        expect(active.reason).toBe(reason)
+        expect({
+          outcome: outcome === reason ? 'cancelled' : outcome,
+          overflowCalls: overflow.mock.calls.length,
+        }).toEqual({ outcome: 'cancelled', overflowCalls: 0 })
+      } finally {
+        answers.dispose()
+      }
+    })
+  },
+)
+
 // Failure changes the mounted text route or its addressed read, not provider selection.
 test('reads stored text natively without a provider notice and refuses unrelated addresses', async () => {
   await mounted(async (ctx, agent, _sibling, _home, _store, withdrawOwner) => {
@@ -1143,6 +1237,9 @@ test('reads stored text natively without a provider notice and refuses unrelated
     })
     const materialId = materialIdFrom(added)
     const request = { view: 'text', courseId, materialId }
+    expect(ctx.tools.get('learn_material_read', agent)?.description).toBe(
+      'List material metadata, read stored text in the addressed course, or continue a guarded text answer.',
+    )
     const read = await call(ctx, agent, 'learn_material_read', request)
     expect(read).toMatchObject({
       isError: false,
