@@ -132,7 +132,7 @@ async function openLesson() {
     fireEvent.click(screen.getByRole('button', { name: 'Content' }))
     return Promise.resolve()
   })
-  fireEvent.click(screen.getByRole('button', { name: '1.1 Concurrency basics' }))
+  fireEvent.click(screen.getByRole('button', { name: /^1\.1 Concurrency basics(?: |$)/u }))
   const windowOwner = windows.at(-1)
   if (!windowOwner) throw new Error('Expected the mounted panel to have a window owner')
   return { ...mounted, view, windowOwner }

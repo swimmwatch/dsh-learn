@@ -237,7 +237,7 @@ async function verifyProgramReady(panel: Locator) {
   await expect(program.locator('.dsh-learn-program-module')).toHaveCount(6, timeout)
   await expect(program.locator('.dsh-learn-program-lesson')).toHaveCount(18, timeout)
   await expect(
-    program.getByRole('button', { name: '2.1 Введение в асинхронность', exact: true }),
+    program.getByRole('button', { name: /^2\.1 Введение в асинхронность(?: |$)/u }),
   ).toBeVisible(timeout)
   await expect(program.getByRole('alert')).toHaveCount(0, timeout)
   await expect(program.locator('[data-dsh-learn-skeleton="program"]')).toHaveCount(0, timeout)
@@ -1161,10 +1161,7 @@ async function observeProgramScrollbar(ctx: DesignContext) {
  */
 async function observeSameStepTrigger(ctx: DesignContext) {
   const { panel, info } = ctx
-  const firstLesson = panel.getByRole('button', {
-    name: '2.1 Введение в асинхронность',
-    exact: true,
-  })
+  const firstLesson = panel.getByRole('button', { name: /^2\.1 Введение в асинхронность(?: |$)/u })
   await firstLesson.click(timeout)
   await expect(
     panel.locator('.dsh-learn-step-blocks').getByRole('heading', {
