@@ -31,29 +31,33 @@ function motionPreference(region: HTMLElement) {
   return view.matchMedia(reducedMotion)
 }
 
-function watchRegionWidth(region: HTMLElement, onChange: () => void) {
+function watchArrivalWidth(region: HTMLElement, scrollport: HTMLElement, onChange: () => void) {
   if (typeof ResizeObserver === 'undefined') return
-  const width = region.clientWidth
+  const regionWidth = region.clientWidth
+  const paneWidth = scrollport.clientWidth
   const observer = new ResizeObserver(() => {
-    if (region.clientWidth !== width) onChange()
+    if (region.clientWidth !== regionWidth || scrollport.clientWidth !== paneWidth) onChange()
   })
   observer.observe(region)
+  // Capped material can move with the pane even when its own width is unchanged.
+  observer.observe(scrollport)
   return observer
 }
 
 /**
  * Acknowledge the committed region without changing layout, hit testing, or text opacity.
  * @param region - The current Learn content region, not its shared rails or controls.
+ * @param scrollport - The Learn pane whose width also positions this region.
  * @returns Cleanup for this particular arrival, if motion is enabled.
  */
-export function acknowledgeRegion(region: HTMLElement) {
+export function acknowledgeRegion(region: HTMLElement, scrollport: HTMLElement) {
   activeArrivals.get(region)?.()
   const preference = motionPreference(region)
   if (preference?.matches) return
 
   const animation = beginPaint(region)
   let stopped = false
-  const observer = watchRegionWidth(region, stop)
+  const observer = watchArrivalWidth(region, scrollport, stop)
   function stop() {
     // A canceled animation's completion must not clear a newer effect on the same node.
     if (stopped) return

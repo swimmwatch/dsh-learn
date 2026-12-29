@@ -99,6 +99,8 @@ test('one addressed read replaces the row facts in every copy without changing r
     const priorCalls = [...mounted.calls]
     fireEvent.click(source)
     expect(first.getByRole('heading', { name: row.title })).toBeDefined()
+    const body = main.container.querySelector('.dsh-learn-about-body[data-dsh-learn-arrival]')
+    expect(body).not.toBeNull()
     const oldCopy = render(<Copy visible />)
     oldCopy.unmount()
     const peer = render(<Copy visible />)
@@ -117,6 +119,8 @@ test('one addressed read replaces the row facts in every copy without changing r
       expect(panel.getByText('Подготовлено 0 из 3 модулей')).toBeDefined()
       expect(panel.getByText('Порог зачёта: 40 / 90 баллов')).toBeDefined()
     }
+    expect(main.container.querySelector('.dsh-learn-about-body')).toBe(body)
+    expect(main.container.querySelector('[data-dsh-learn-arrival]')).toBeNull()
     const peerPane = second.getByRole('region', { name: 'Курсы' })
     const peerHeading = second.getByText('Моё обучение', { selector: 'h2' })
     vi.spyOn(peerPane, 'getBoundingClientRect').mockReturnValue(

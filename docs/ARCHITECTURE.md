@@ -94,6 +94,7 @@ Use these before writing anything similar. Each has one owner; the [refactoring 
 | Compare exact source references for proof and reply acceptance | `shared/source-reference.ts` |
 | Format the path of an issued course-file link | `shared/course-file-address.ts`; admission, validation and download policy remain at their boundaries |
 | Validate the change cursor's semantic fields and identify its wire issue paths | `shared/change-cursor.ts`; the Host and Client check shape at their own boundaries |
+| Acknowledge Learn region arrival with transient paint and cancel obsolete paint | `client/panel-motion.ts`; read state, routes, scroll and focus stay with their existing owners |
 | Render untrusted course Markdown without active HTML or passive external media | `client/reading/index.ts` exports `SafeMarkdown`, the single native-based path for About and Task 08 to reuse |
 | Talk to the execution server | `practice/service/runner-client.ts` |
 

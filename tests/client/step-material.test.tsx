@@ -460,6 +460,122 @@ test('material loading preserves lesson controls; retry and Back keep the progra
   expect(mounted.rawRequests).toEqual([{ after: null }])
 })
 
+// Failure changes panel.tsx: paint acknowledges a new destination, not a read or same-lesson Next.
+test('paints Program and lesson arrivals, retires accepted reads and paints only cross-lesson Next', async () => {
+  const read = Promise.withResolvers<ProgramReply>()
+  const third = { ...first, stepId: 'third' }
+  const nextLesson = {
+    ...lesson,
+    lessonId: 'next-lesson',
+    title: 'Advanced concurrency',
+    number: '1.2',
+    steps: [third],
+    totalSteps: 1,
+  }
+  const { panel, container, answer } = await openProgram(() => read.promise)
+  const arriving = () => container.querySelector('[data-dsh-learn-arrival]')
+  const structure = container.querySelector('.dsh-learn-program-structure')
+  expect(structure).not.toBeNull()
+  expect(arriving()).toBe(structure)
+  await act(async () => {
+    read.resolve(
+      success({
+        ...program,
+        modules: program.modules.map((module) => ({ ...module, lessons: [lesson, nextLesson] })),
+      }),
+    )
+    await read.promise
+  })
+  expect(arriving()).toBeNull()
+
+  fireEvent.click(panel.getByRole('button', { name: programLessonName }))
+  const material = container.querySelector('.dsh-learn-step-material')
+  if (!material) throw new Error('Missing material region')
+  expect(arriving()).toBe(material)
+  await answer(success(firstView))
+  expect(panel.getByText('Foundations.')).toBeDefined()
+  expect(arriving()).toBeNull()
+
+  await act(async () => {
+    fireEvent.click(panel.getByRole('button', { name: 'Next step' }))
+    await Promise.resolve()
+  })
+  expect(panel.getByRole('button', { name: /^Step 2 of 2/u, current: 'step' })).toBeDefined()
+  expect(arriving()).toBeNull()
+  await answer(
+    success({
+      ...firstView,
+      stepId: 'second',
+      position: 2,
+      next: { kind: 'step', stepId: 'third', skippedModuleTitles: [] },
+    }),
+  )
+  const pane = panel.getByRole('region', { name: 'Courses' })
+  let paneWidth = 1440
+  Object.defineProperty(pane, 'clientWidth', { get: () => paneWidth })
+  Object.defineProperty(material, 'clientWidth', { value: 760 })
+  // Deliver only the changed scrollport's notification; capped material has no width change.
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      readonly callback: () => void
+
+      constructor(callback: () => void) {
+        this.callback = callback
+      }
+      observe(target: Element) {
+        if (target === pane) pane.addEventListener('resize', this.callback)
+      }
+      disconnect() {
+        pane.removeEventListener('resize', this.callback)
+      }
+    },
+  )
+  try {
+    const next = panel.getByRole('button', { name: 'Next step' })
+    next.focus()
+    await act(async () => {
+      fireEvent.click(next, { detail: 0 })
+      await Promise.resolve()
+    })
+    const heading = panel.getByRole('heading', { name: 'Advanced concurrency' })
+    expect(document.activeElement).toBe(heading)
+    expect(arriving()).toBe(material)
+    expect(panel.queryByText('Foundations.')).toBeNull()
+
+    pane.scrollTop = 137
+    paneWidth = 1280
+    fireEvent(pane, new Event('resize'))
+    expect(arriving()).toBeNull()
+    expect(document.activeElement).toBe(heading)
+    expect(pane.scrollTop).toBe(137)
+    await answer(
+      success({
+        ...firstView,
+        stepId: 'third',
+        lesson: { ...nextLesson, moduleId: 'module' },
+        blocks: [
+          {
+            kind: 'text',
+            blockId: 'intro',
+            markdown: 'Concurrent queues.',
+            modelSupplement: false,
+            sources: [],
+          },
+        ],
+        next: { kind: 'program' },
+      }),
+    )
+    expect(panel.getByText('Concurrent queues.')).toBeDefined()
+    expect(container.querySelector('.dsh-learn-step-material')).toBe(material)
+    expect(arriving()).toBeNull()
+    expect(document.activeElement).toBe(heading)
+    expect(pane.scrollTop).toBe(137)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
 // Failure changes the step area's action and description, or the mounted panel's forwarded intent.
 test('Next describes skips from the published navigation and returns to the program after the last step', async () => {
   const { mounted, panel, notify, answer, container } = await openLesson()

@@ -133,3 +133,53 @@ Commands below ran in the ticket root; file paths are relative to that root.
 
 Next: the coordinator reviews and integrates the ticket, runs the corrected G1 aggregate, and schedules
 the installed arrival/return, current-lesson Next, reduced-motion and design checks on the authorized fixture.
+
+### G1 review correction and self-check — 2026-12-29 UTC
+
+Ticket 01 only, on published integration `ae8352008f8eca17d8958b5c72cfb7e4df8bf5b1`.
+The local Task tip was already integrated. This table supplements the original acceptance and board
+rows above; no status, acceptance box, board composition, theme role, read delay, route, scroll or
+focus owner changed. The single additional mounted consumer is `tests/client/step-material.test.tsx`,
+which uses the existing typed Program/Step fixtures and mounted panel to observe the material region.
+
+| Review rule | Owner if it fails | Smallest witness and independent outcome |
+| --- | --- | --- |
+| D2/D4, LIB-24/28, ABOUT-03: same-address accepted projections and competing input retire paint without replay | [`usePanelArrival`](../../../packages/learn/src/client/panel.tsx#L159) | [About changed facts](../../../tests/client/library/about-navigation.test.tsx#L84) observes the confirmed title in the same body with no arrival marker. [Program/material arrival](../../../tests/client/step-material.test.tsx#L463) observes the Program structure and material painting at entry, and no paint as their accepted content replaces the pending projection. The existing filtered return still checks exact page, query, row, focus, scroll and competing search. The displayed list result and rows use their existing snapshot identities; no read changes. |
+| D2, US03–05, NAV-06/21/22: the Program structure and material, not their surrounding controls, own entry paint. Within-lesson Next has no arrival; cross-lesson Next paints the new destination | [`usePanelArrival`](../../../packages/learn/src/client/panel.tsx#L159) | The same mounted case checks the selected second marker without paint, then keyboard Next to `Advanced concurrency` with new paint on the very same material element. Older text is absent and the new confirmed excerpt appears. The existing Program and material cases still check immediate eligibility and Program return to the opener; no study or outline changes. |
+| D4, NAV-27/28, DESIGN: retire active paint when the scrollport changes width while material stays capped | [`watchArrivalWidth`](../../../packages/learn/src/client/panel-motion.ts#L34) | The same mounted case sends a scrollport-only resize (1440→1280, material stays 760) while cross-lesson paint is active. The paint retires before the step reply. The heading keeps focus and scroll stays 137; the confirmed new excerpt arrives on the same element without replay. This simulates the width notification at the mounted seam, not installed layout. |
+| D4, US19: toggling reduced motion stops an active arrival, enabling motion on the same About does not replay, and Back under reduced motion still restores the original library | [`panel-motion.ts`](../../../packages/learn/src/client/panel-motion.ts#L31), [installed return witness](../../../tests/e2e/russian-design-about-program.ts#L1003) | Uses the same trusted Enter and existing native read hold so a newly accepted About reply cannot mask broken cleanup. Before releasing the hold, verify no paint on the same About after restoring motion, the same focused Back and unchanged scroll. Then release the exact read, turn reduced motion back on and use keyboard Back separately; the original return geometry and focus assertions remain. Static compile only; runtime deferred. |
+| D1 and standards: identify the transient paint and cancellation mechanism without assigning it navigation, reads, scroll or focus | [Shared mechanisms](../../../docs/ARCHITECTURE.md#shared-mechanisms) | One row names `client/panel-motion.ts`; no other architecture or registration changes. No new export, dependency, wait, DSL-84 control changes or G2 behavior. |
+
+#### Correction receipts
+
+The focused checks used the installed locked dependencies and the six-file correction against
+the integration above (binary diff hash `01300e51441dce5126aa9cdc71c88790e29f1d58`, excludes this
+comment). Split stdout, stderr and numeric exits are under the ticket worktree's ignored
+`.local/task-runs/dsh-learn-roadmap-85/g1-correction/` as `<receipt>.stdout`, `<receipt>.stderr`
+and `<receipt>.status`. All commands ran from the ticket root; original receipts were not changed.
+
+- `local-integration`: `git -c core.hooksPath=/dev/null merge --no-edit refs/heads/task-dsh-learn-roadmap-85`,
+  0 (already up to date).
+- `projection-red`: `pnpm exec vitest run --project client tests/client/library/about-navigation.test.tsx tests/client/step-material.test.tsx -t 'one addressed read|paints Program'`,
+  1: obsolete About and Program markers remained after acceptance. `projection-green` first exited 1
+  because the test had not flushed asynchronous Next admission; `projection-rerun` exited 0 (2/2).
+  `capped-resize-red` and `capped-resize-green`: `pnpm exec vitest run --project client tests/client/step-material.test.tsx -t 'paints Program'`,
+  1 (material marker survived the pane resize) then 0 (1/1).
+- `mounted-final`: `pnpm exec vitest run --project client tests/client/library/about-navigation.test.tsx tests/client/step-material.test.tsx tests/client/program-page.test.tsx tests/client/lesson-frame.test.tsx`,
+  0, 61/61.
+- `static-browser-final` (`pnpm exec tsc -p tsconfig.json`, includes the installed witness) and
+  `static-client-final` (`pnpm exec tsc -p tsconfig.client.json`), both 0. First `static-client` exited
+  2 for a fixture parameter property; `static-client-rerun` passed after using erasable syntax.
+- `lint-focused-final` (`pnpm exec eslint --max-warnings 0`) and `format-focused-final`
+  (`pnpm exec prettier --check`) on `packages/learn/src/client/{panel.tsx,panel-motion.ts}`,
+  `tests/client/{library/about-navigation.test.tsx,step-material.test.tsx}` and
+  `tests/e2e/russian-design-about-program.ts`, both 0. First `lint-focused` exited 1 at the existing
+  Panel complexity budget; extracting its arrival effect fixed that. `lint-focused-rerun` exited 1
+  on JSDoc for destructured location; the final run passed after moving destructuring into the body.
+- `architecture-markdown` (`pnpm exec markdownlint-cli2 docs/ARCHITECTURE.md`), `whitespace`
+  (`git diff --check`) and `commit-message` (`pnpm run lint:commit` on `fix: retire superseded Learn panel arrivals`),
+  all 0.
+
+No aggregate, build, browser, stand or Penpot ran in this correction. The installed witness proves
+neither real paint nor focus/geometry until it runs. The coordinator owns integration and the
+corrected aggregate after the review recheck, and the authorized installed/design acceptance.

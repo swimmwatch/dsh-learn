@@ -1009,10 +1009,10 @@ async function observeArrivalReturn(
   const held = await holdRegionPaint(panel)
   const states = () => held.evaluate(({ effects }) => effects.map((effect) => effect.playState))
   const region = panel.locator('[data-dsh-learn-list]')
-  const back = panel
-    .getByRole('region', { name: aboutName })
-    .getByRole('button', { name: aboutBack })
+  const about = panel.getByRole('region', { name: aboutName })
+  const back = about.getByRole('button', { name: aboutBack })
   try {
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
     await returnByPointer()
     await expect(opener).toBeFocused(timeout)
     await expect(opener).toBeInViewport(timeout)
@@ -1037,13 +1037,38 @@ async function observeArrivalReturn(
       contentType: 'application/json',
     })
     const during = await transitionFrame(panel, info, 'about-rail-returning', true)
-    await page.keyboard.press('Enter')
-    await expect(back).toBeFocused(timeout)
-    await expect.poll(states).toEqual(['idle', 'paused'])
+    // Keep an accepted About projection from retiring the paint before the preference can.
+    const read = await armRussianDesignRead(page, 'getCourse', exactPythonAddress, 'hold')
+    try {
+      await page.keyboard.press('Enter')
+      await expect(back).toBeFocused(timeout)
+      await expect.poll(states).toEqual(['idle', 'paused'])
+      await expect.poll(read.seen, timeout).toBe(true)
+      const scroll = () => panel.evaluate((node) => node.scrollTop)
+      const arrivalTop = await scroll()
 
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await expect.poll(states).toEqual(['idle', 'idle'])
+      await expect(back).toBeFocused(timeout)
+      expect(await scroll()).toBe(arrivalTop)
+      await page.emulateMedia({ reducedMotion: 'no-preference' })
+      await expect(about.locator('.dsh-learn-about-body')).toHaveCSS(
+        'animation-name',
+        'none',
+        timeout,
+      )
+      await expect(about.getByRole('heading', { name: pythonTitle, exact: true })).toBeVisible(
+        timeout,
+      )
+      await expect(back).toBeFocused(timeout)
+      expect(await scroll()).toBe(arrivalTop)
+      expect(await states()).toEqual(['idle', 'idle'])
+    } finally {
+      await read.close()
+    }
+
+    await verifyAboutReady(panel)
     await page.emulateMedia({ reducedMotion: 'reduce' })
-    await expect.poll(states).toEqual(['idle', 'idle'])
-    await expect(back).toBeFocused(timeout)
     await page.keyboard.press('Enter')
     await expect(opener).toBeFocused(timeout)
     expect(await opener.evaluate((node) => node.matches(':focus-visible'))).toBe(true)

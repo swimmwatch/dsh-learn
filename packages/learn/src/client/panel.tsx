@@ -1,5 +1,5 @@
 import type { CourseListPage } from 'dsh-learn/types'
-import { useLayoutEffect, useRef, useSyncExternalStore } from 'react'
+import { type RefObject, useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 
 import { courseSearch } from '../shared/course-search.ts'
 import type { LocaleService, SourceRemote, Translate } from './host-types.ts'
@@ -156,6 +156,39 @@ function panelLocation(panel: PanelState) {
   }
 }
 
+/**
+ * Retire this copy's transient paint from the rendered projection, never from a read callback.
+ * @param pane - Learn's scrollport, which positions the painted region.
+ * @param location - Existing route for arrivals and surface for same-lesson step changes.
+ * @param panel - The read owner's snapshot used by this render.
+ * @param visible - Whether this copy may acknowledge an arrival.
+ */
+function usePanelArrival(
+  pane: RefObject<HTMLElement | null>,
+  location: Pick<ReturnType<typeof panelLocation>, 'route' | 'surface'>,
+  panel: PanelState,
+  visible: boolean,
+) {
+  const { route, surface } = location
+  const shownRoute = useRef<string | null>(null)
+  const { selection, courseView, aboutError, program, result, rowItems, recentItems, step } = panel
+  const { about, view } = selection
+  const shownRead = about ? (courseView ?? aboutError) : program ? program.result : result
+  const listVisible = !about && !program
+  const shownRows = listVisible ? rowItems : undefined
+  const shownRecent = listVisible && view === learningView ? recentItems : undefined
+  useLayoutEffect(() => {
+    const previous = shownRoute.current
+    shownRoute.current = visible ? route : null
+    // Input and accepted projections retire obsolete paint; only a new route starts it.
+    if (!visible || previous === null || previous === route) return
+    const scrollport = pane.current
+    if (!scrollport) return
+    const region = scrollport.querySelector<HTMLElement>(arrivalRegions)
+    if (region && !region.closest('[hidden]')) return acknowledgeRegion(region, scrollport)
+  }, [pane, route, selection, shownRead, shownRecent, shownRows, step, surface, visible])
+}
+
 function aboutReadDisplay(about: NonNullable<PanelState['selection']['about']>, state: PanelState) {
   const { courseView, aboutError, aboutPending, aboutWaiting, showAboutLoading } = state
   const recordUnreadable = aboutError === 'record-damaged' || aboutError === 'record-newer'
@@ -261,7 +294,8 @@ export function createPanel(
     } = panel
     const { view, search, searchDraft, about } = selection
     const aboutRow = about?.row
-    const { route, programKey, surface, libraryKey } = panelLocation(panel)
+    const location = panelLocation(panel)
+    const { route, programKey, surface, libraryKey } = location
     const { pane, rememberScroll } = usePanelScroll(route, surface, libraryKey, programKey)
     const source = useRef<{
       row: RowAnchor
@@ -303,15 +337,7 @@ export function createPanel(
         focusArrival(pane.current, requested.rowId, requested.requireVisibleHeading)
       }
     }, [pane, route, surface, visible])
-    const shownRoute = useRef<string | null>(null)
-    useLayoutEffect(() => {
-      const previous = shownRoute.current
-      shownRoute.current = visible ? route : null
-      // Same-route input or a new step can retire this paint, but cannot replay an arrival.
-      if (!visible || previous === null || previous === route) return
-      const region = pane.current?.querySelector<HTMLElement>(arrivalRegions)
-      if (region && !region.closest('[hidden]')) return acknowledgeRegion(region)
-    }, [pane, route, selection, surface, visible])
+    usePanelArrival(pane, location, panel, visible)
     function focusHeading() {
       focusArrival(pane.current)
     }
