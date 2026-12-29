@@ -134,6 +134,16 @@ pnpm exec vitest run --project client tests/client/{lesson-frame,step-material}.
 Next: the coordinator reviews and integrates the ticket, runs the corrected group checks, and
 executes the existing installed Russian outline witness and comparisons on the authorized fixture.
 
+### G2 independent review — 2026-12-29 UTC
+
+Fixed point `a8bc869eee370792ada9e4e4b4d9c668a37b7959`, initial integrated review
+`3e331f6333a0c2898e05f945a64da2cadec00b69`, correction `8aaaf8dc9c6cfbd3267b72afabd4a8e80219519f`.
+Both reviewers found the same major hidden-copy issue. The same targeted rechecks closed it:
+hiding a copy retires its paint, updates while hidden do not start an effect, and showing it does
+not replay. Reading, focus and preference keep their owners. Matching mounted and static browser
+evidence was used; no browser execution. Split receipts are retained under
+`.local/task-runs/dsh-learn-roadmap-85/g2/ticket-03/` and `g2/correction/` in the Task worktree.
+
 ### G2 review correction self-check — 2026-12-29 UTC
 
 | Finding and rule | Owner and witness |

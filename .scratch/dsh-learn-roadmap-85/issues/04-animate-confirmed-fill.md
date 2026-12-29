@@ -104,6 +104,18 @@ corrected-group aggregate and authorization of the later product check. That che
 fill/picture evidence, including same-track library motion and any uncovered interruption/full cases;
 extending a library feed/witness requires separate scope confirmation.
 
+### G2 independent review — 2026-12-29 UTC
+
+Fixed point `a8bc869eee370792ada9e4e4b4d9c668a37b7959`, initial integrated review
+`3e331f6333a0c2898e05f945a64da2cadec00b69`, correction `8aaaf8dc9c6cfbd3267b72afabd4a8e80219519f`.
+Standards closed the major non-discriminating library binding witness after the same reviewer
+verified that removing the fill selector now invalidates the expectation. Spec had no 04 defect;
+its targeted follow-up kept the scope to the existing scale witness and unchanged fill CSS.
+This verifies the witness source, not its execution. Actual mounted library interpolation cannot
+be observed with the one confirmed value in the existing fixture; it is not counted as passed.
+Split receipts are retained under `.local/task-runs/dsh-learn-roadmap-85/g2/ticket-04/` and `g2/correction/`
+in the Task worktree.
+
 ### G2 review correction self-check — 2026-12-29 UTC
 
 | Finding and rule | Owner and discriminating witness |

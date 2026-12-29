@@ -139,6 +139,18 @@ three-code-file binary diff hash (excludes this comment) is `0e894d3770ac13c3949
   running host, or aggregate. The coordinator owns corrected G2 aggregate and the authorized installed
   check, including frames, theme contrast, axe, and keyboard/pointer behavior at the affected widths.
 
+### G2 independent review — 2026-12-29 UTC
+
+Fixed point `a8bc869eee370792ada9e4e4b4d9c668a37b7959`, initial integrated review
+`3e331f6333a0c2898e05f945a64da2cadec00b69`, correction `8aaaf8dc9c6cfbd3267b72afabd4a8e80219519f`.
+Standards found a major race in the inherited About witness; Spec found a major stale-About paint
+and minor missing retained-Program feedback. The same reviewers closed all three on the correction:
+isolate reduced Back from settlement, do not paint a rejected older description, and acknowledge
+changes to the local failure/recovery without replacing confirmed Program rows. The correction's
+271 mounted passes and static checks were matched, not repeated; the installed witnesses were not run.
+Split receipts are retained under `.local/task-runs/dsh-learn-roadmap-85/g2/ticket-02/` and `g2/correction/`
+in the Task worktree. No open review finding for 02.
+
 ### G2 review correction self-check — 2026-12-29 UTC
 
 | Finding and applicable rule | Owner and witness |
