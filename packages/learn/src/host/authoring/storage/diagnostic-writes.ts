@@ -12,6 +12,7 @@ import type {
   DiagnosticStartIntent,
   DiagnosticStartRepository,
 } from '../service/start-diagnostic.ts'
+import type { DiagnosticUpdateRepository } from '../service/update-diagnostic.ts'
 import { readSavedLearnerProfile } from './course-learner-profile.ts'
 
 const table = 'diagnostics'
@@ -61,11 +62,40 @@ function initialRecord(intent: DiagnosticStartIntent): DiagnosticRecord {
 
 /**
  * @param sources The same opening's generation-fenced writer, queue and classified readers.
- * @returns The narrow start repository; one diagnostic row is its only deciding effect.
+ * @returns The start and update ports; one diagnostic row is their only deciding effect.
  */
-export function bindDiagnosticWrites(sources: DiagnosticWriteSources): DiagnosticStartRepository {
+export function bindDiagnosticWrites(
+  sources: DiagnosticWriteSources,
+): DiagnosticStartRepository & DiagnosticUpdateRepository {
   const { store, writer, queue, readPending, readMaterials, report } = sources
   const snapshot = bindDiagnosticHistorySnapshot(store, report, readPending)
+
+  /**
+   * @param data The new or replacement record admitted under this course's queue.
+   * @param signal Cancellation before the deciding put, not a reason to ignore its outcome.
+   * @returns Confirmed data, no dispatch, or the native unknown acknowledgement outcome.
+   */
+  async function save(
+    data: DiagnosticRecord,
+    signal: AbortSignal,
+  ): ReturnType<DiagnosticStartRepository['insert']> {
+    const { courseId, diagnosticId: key } = data
+    try {
+      const saved = await writer.write({
+        table,
+        key,
+        courseId,
+        signal,
+        value: { v: diagnosticRecordContract.version, owner: courseId, data },
+        contract: diagnosticRecordContract,
+      })
+      return saved ? { kind: 'saved', record: data } : false
+    } catch (error) {
+      if (isUnknownWriteFailure(error)) return { kind: 'TOOL_OUTCOME_UNKNOWN' }
+      throw error
+    }
+  }
+
   return {
     within: (id, work, signal) => queue.within(id, work, signal),
     read: (courseId) => snapshot(courseId, 'current'),
@@ -81,24 +111,11 @@ export function bindDiagnosticWrites(sources: DiagnosticWriteSources): Diagnosti
     },
     async insert(intent, signal) {
       const data = initialRecord(intent)
-      const { courseId, diagnosticId: key } = data
       // A new ID is an empty address, not permission to replace any confirmed history.
-      if (writer.read(table, key) !== undefined)
+      if (writer.read(table, data.diagnosticId) !== undefined)
         throw storageUnavailable('read-failed', 'Хранилище недоступно.')
-      try {
-        const saved = await writer.write({
-          table,
-          key,
-          courseId,
-          signal,
-          value: { v: diagnosticRecordContract.version, owner: courseId, data },
-          contract: diagnosticRecordContract,
-        })
-        return saved ? { kind: 'saved', record: data } : false
-      } catch (error) {
-        if (isUnknownWriteFailure(error)) return { kind: 'TOOL_OUTCOME_UNKNOWN' }
-        throw error
-      }
+      return save(data, signal)
     },
+    replace: save,
   }
 }

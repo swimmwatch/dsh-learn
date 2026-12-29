@@ -12,6 +12,7 @@ export type { createCourseDraft } from './service/create-course-draft.ts'
 export type { PreferencesAfterAck, SharedFactAction } from './service/learner-context.ts'
 export type { CourseConversationFacts } from './service/link-course-conversation.ts'
 export { startDiagnostic } from './service/start-diagnostic.ts'
+export { updateDiagnostic } from './service/update-diagnostic.ts'
 export { confirmationContract } from './storage/course-agent-records.ts'
 export {
   bindCourseChanges,
