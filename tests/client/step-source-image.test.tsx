@@ -187,7 +187,7 @@ async function openLesson(
   await notify('opened', 0)
   fireEvent.click(panel.getByRole('button', { name: course.title }))
   fireEvent.click(panel.getByRole('button', { name: 'Content' }))
-  fireEvent.click(await panel.findByRole('button', { name: '1.1 Source lesson' }))
+  fireEvent.click(await panel.findByRole('button', { name: /^1\.1 Source lesson(?: |$)/u }))
   await panel.findByText('A readable introduction.')
   return {
     mounted,

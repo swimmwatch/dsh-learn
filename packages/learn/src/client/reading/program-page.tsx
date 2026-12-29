@@ -1,6 +1,10 @@
-import { Button, StateDot } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import {
+  Button,
+  IconWarningOutlineMedium,
+  StateDot,
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ModuleView, ProgramView } from 'dsh-learn/types'
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, useId, useState } from 'react'
 
 import { RECORD_READ_REASON } from '../../shared/course-read-errors.ts'
 import type { Translate } from '../host-types.ts'
@@ -56,7 +60,12 @@ function ProgramFailure({
     <div className="dsh-learn-program-failure">
       <div role="alert">
         <h3>
-          <StateDot state="error" /> {t(heading)}
+          {retained ? (
+            <StateDot state="error" />
+          ) : (
+            <IconWarningOutlineMedium size={20} className="dsh-learn-program-error-mark" />
+          )}
+          {t(heading)}
         </h3>
         {retained && <p>{t('programRefreshHint')}</p>}
         {hint && (!retained || failure.kind === 'unreadable') && <p>{t(hint)}</p>}
@@ -73,6 +82,44 @@ function ProgramFailure({
 type DiagnosticChoice = {
   lessonId: string
   focus: (notice: HTMLParagraphElement | null) => void
+}
+
+/**
+ * One button covers the whole lesson row, so its name includes all visible text in reading order.
+ * @param props - Lesson projection and the existing selection intent.
+ * @param props.t - Formats the step and point figures.
+ * @param props.lesson - The prepared lesson shown in this row.
+ * @param props.onClick - Selects this lesson by its stable address.
+ * @returns The labelled lesson action and its figures.
+ */
+function ProgramLesson({
+  t,
+  lesson,
+  onClick,
+}: Pick<Props, 't'> & { lesson: ModuleView['lessons'][number]; onClick: () => void }) {
+  const label = useId()
+  const metrics = `${label}-metrics`
+  return (
+    <Button
+      type="button"
+      className="dsh-learn-program-lesson"
+      aria-labelledby={`${label} ${metrics}`}
+      data-dsh-learn-return-row={lesson.lessonId}
+      onClick={onClick}
+    >
+      <span className="dsh-learn-program-lesson-label" id={label}>
+        <span className="dsh-learn-program-number">{lesson.number}</span>{' '}
+        <span>{lesson.title}</span>
+      </span>{' '}
+      <span className="dsh-learn-program-metrics" id={metrics}>
+        {t('programLessonMetrics')
+          .replace('{done}', String(lesson.completedSteps))
+          .replace('{total}', String(lesson.totalSteps))
+          .replace('{score}', String(lesson.score))
+          .replace('{max}', String(lesson.maxPoints))}
+      </span>
+    </Button>
+  )
 }
 
 // eslint-disable-next-line jsdoc-length/require-jsdoc -- Renders supplied lesson rows and attaches the supplied diagnostic to its addressed lesson.
@@ -107,25 +154,14 @@ function ProgramModule({
       {module.readiness === 'prepared' && (
         <ol role="list" className="dsh-learn-program-lessons">
           {module.lessons.map((lesson) => (
-            <li className="dsh-learn-program-row" key={lesson.lessonId}>
-              <Button
-                type="button"
-                className="dsh-learn-program-lesson"
-                data-dsh-learn-return-row={lesson.lessonId}
+            <li key={lesson.lessonId}>
+              <ProgramLesson
+                t={t}
+                lesson={lesson}
                 onClick={() => {
                   onLesson(module.moduleId, lesson.lessonId)
                 }}
-              >
-                <span className="dsh-learn-program-number">{lesson.number}</span>
-                <span>{lesson.title}</span>
-              </Button>
-              <p className="dsh-learn-program-metrics">
-                {t('programLessonMetrics')
-                  .replace('{done}', String(lesson.completedSteps))
-                  .replace('{total}', String(lesson.totalSteps))
-                  .replace('{score}', String(lesson.score))
-                  .replace('{max}', String(lesson.maxPoints))}
-              </p>
+              />
               {diagnostic?.lessonId === lesson.lessonId && (
                 <p className="dsh-learn-program-note" tabIndex={-1} ref={diagnostic.focus}>
                   {diagnostic.message}
@@ -245,13 +281,14 @@ export function ProgramPage({ t, route, bookIcon, loading, onReturn, onLesson, o
           {metricsText}
         </p>
       </header>
+      <div className="dsh-learn-program-rail-tone" aria-hidden="true" />
       <div className="dsh-learn-program-main">
         <h2 tabIndex={-1}>{t('programTitle')}</h2>
         <div
           className="dsh-learn-program-structure"
           data-unsettled={result.kind !== 'ready' || undefined}
         >
-          {loading}
+          <div className="dsh-learn-program-placeholder">{loading}</div>
           {result.kind === 'ready' && (
             <ProgramModules t={t} program={result.program} onLesson={onLesson} />
           )}

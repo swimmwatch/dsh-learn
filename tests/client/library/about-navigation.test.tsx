@@ -624,17 +624,18 @@ test('confirmed removal cannot restore focus or reopen a stale row during refres
   }
 })
 
-// Failure changes panel.tsx: the hidden list can recreate the exact opener at a new row offset.
+// Failure changes about-page.tsx (reading order) or panel.tsx (recovered opener offset).
 test('keeps the About icon layout on list failure and restores the recovered opener', async () => {
+  const described = { ...recent, shortDescription: 'Фигуры и доказательства' }
   let refreshing = false
-  let items: typeof normalPage.items = [recent]
+  let items: typeof normalPage.items = [described]
   const mounted = await mountPlugin(apply, {
     language: 'en',
     list: (request) => {
       if (refreshing) return { ok: false, error: { code: 'dsh-learn/storage-unavailable' } }
       return {
         ok: true,
-        value: { ...normalPage, items: request.hasActivity ? [recent] : items },
+        value: { ...normalPage, items: request.hasActivity ? [described] : items },
       }
     },
   })
@@ -663,9 +664,22 @@ test('keeps the About icon layout on list failure and restores the recovered ope
       await Promise.resolve()
     })
     expect(panel.querySelector('[data-dsh-learn-list="failed"]')).not.toBeNull()
-    expect(about.querySelector('.dsh-learn-course-icon img')?.getAttribute('src')).toBe(
+    const rail = about.querySelector('.dsh-learn-about-rail')
+    if (!(rail instanceof HTMLElement)) throw new Error('Expected the About course rail')
+    expect(rail.querySelector('.dsh-learn-course-icon img')?.getAttribute('src')).toBe(
       '/dsh-learn/files/math/cover',
     )
+    const view = within(about)
+    const back = view.getByRole('button', { name: 'Back to Courses' })
+    const title = view.getByRole('heading', { name: 'Геометрия', level: 2 })
+    const description = view.getByText('Фигуры и доказательства')
+    const navigation = view.getByRole('navigation', { name: 'About the Course' })
+    const follows = (before: Element, after: Element) =>
+      before.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING
+    expect(follows(back, title)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(follows(title, description)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(follows(description, navigation)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(about.querySelector('.dsh-learn-about-header img')).toBeNull()
     const iconLayout = [...panel.querySelectorAll('style')].find((style) =>
       style.textContent.includes('.dsh-learn-course-icon {\n  display: grid;'),
     )

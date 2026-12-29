@@ -6,7 +6,7 @@ import { checkAxe, checkContrast, resizePane } from './library-appearance.ts'
 export async function openReadingSample(panel: Locator) {
   await panel.getByRole('button', { name: 'Маршрут по кварталу', exact: true }).press('Enter')
   await panel.getByRole('button', { name: 'Content', exact: true }).press('Enter')
-  await panel.getByRole('button', { name: '1.1 Чтение схемы', exact: true }).press('Enter')
+  await panel.getByRole('button', { name: /^1\.1 Чтение схемы(?: |$)/u }).press('Enter')
   await expect(
     panel.getByRole('heading', { name: 'Start here: Север и масштаб', exact: true }),
   ).toBeVisible()

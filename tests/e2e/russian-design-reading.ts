@@ -153,7 +153,7 @@ async function openFixtureProgram(panel: Locator, fixture: FixtureImage = russia
     .click()
   return panel
     .locator('.dsh-learn-program-lessons')
-    .getByRole('button', { name: fixture.lesson, exact: true })
+    .getByRole('button', { name: new RegExp(`^${RegExp.escape(fixture.lesson)}(?: |$)`, 'u') })
 }
 
 /**

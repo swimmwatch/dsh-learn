@@ -853,7 +853,10 @@ export function sampleReading(panel: Locator) {
   return {
     outline,
     menu: panel.getByRole('button', { name: 'Course outline', exact: true }),
-    lesson: panel.getByRole('button', { name: laterLesson, exact: true }),
+    lesson: panel.getByRole('button', {
+      name: `${laterLesson} 0 / 1 steps · 0 / 0 points`,
+      exact: true,
+    }),
     currentLesson: outline.getByRole('button', { name: laterLesson, exact: true }),
     marker: panel.getByRole('button', { name: /^Step 1 of 1, /u }),
   }
