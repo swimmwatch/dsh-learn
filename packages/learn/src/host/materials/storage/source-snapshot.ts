@@ -132,6 +132,72 @@ function project<T, U>(row: OccupiedRecord<T> | typeof missing, value: (data: T)
 
 const isErased = ({ storedState }: MaterialVersionRecord) => storedState === 'erased'
 
+function readSourceRow<T>(
+  store: PublishedCourseStore,
+  table: SourceTable | 'courses',
+  key: string,
+  contract: RecordContract<T>,
+) {
+  if (!isRecordPutSettled(store, table, key))
+    throw storageUnavailable('read-failed', 'Хранилище недоступно.')
+  const raw = readConfirmed(() => store.table(table).get(key))
+  return raw === undefined ? missing : classifyRecord(key, raw, contract)
+}
+
+function pinnedVersion(
+  version: OccupiedRecord<MaterialVersionRecord> | typeof missing,
+  number: number,
+) {
+  if (version.kind === 'unreadable') return unreadable(version.problem)
+  if (version.kind === 'missing') return missing
+  if (isErased(version.data)) return { kind: 'erased' } as const
+  return isErasedResult(number, version.data.erasedResultNumber) ? missing : version
+}
+
+function readResultFile(store: PublishedCourseStore, courseId: string, fileId: string) {
+  const table = 'course_files'
+  const key = courseFileKey(courseId, fileId)
+  if (!isRecordPutSettled(store, table, key))
+    throw storageUnavailable('read-failed', 'Хранилище недоступно.')
+  const file = readCourseFileMetadata(
+    key,
+    readConfirmed(() => store.table(table).get(key)),
+  )
+  return file?.role === 'material-result' ? file : undefined
+}
+
+/**
+ * Recheck only the addressed metadata. The caller already verified and retained the bytes.
+ * @param store The same opening that confirmed the owning course.
+ * @param courseId The owning course, taken from the retained snapshot.
+ * @param pin The exact material, version and numbered result, regardless of current selection.
+ * @returns Whether the exact result still has acknowledged, non-erased placement.
+ */
+export function hasPinnedMaterialText(
+  store: PublishedCourseStore,
+  courseId: string,
+  pin: ResultPin,
+) {
+  const { materialId, materialVersion, resultNumber } = pin
+  const material = readSourceRow(
+    store,
+    'materials',
+    materialKey(courseId, materialId),
+    materialsContract,
+  )
+  if (material.kind !== 'readable') return false
+  const versionKey = materialVersionKey(courseId, materialId, materialVersion)
+  const version = readSourceRow(store, 'material_versions', versionKey, materialVersionsContract)
+  if (pinnedVersion(version, resultNumber).kind !== 'readable') return false
+  const resultKey = processingResultKey(courseId, materialId, materialVersion, resultNumber)
+  const result = readSourceRow(store, 'processing_results', resultKey, processingResultsContract)
+  if (result.kind !== 'readable') return false
+  const { contentFileId, includedPartCount } = result.data
+  return contentFileId === null
+    ? includedPartCount === 0
+    : readResultFile(store, courseId, contentFileId) !== undefined
+}
+
 /**
  * @param bytes Verified bytes of a private material-result file.
  * @returns Strictly decoded content without a reference to its original placement.
@@ -227,11 +293,7 @@ export function bindSourceSnapshot(
 ) {
   const read = (table: Table, key: string) => readConfirmed(() => store.table(table).get(key))
   function row<T>(table: SourceTable | 'courses', key: string, contract: RecordContract<T>) {
-    if (!isRecordPutSettled(store, table, key))
-      throw storageUnavailable('read-failed', 'Хранилище недоступно.')
-    const raw = read(table, key)
-    if (raw === undefined) return missing
-    const record = classifyRecord(key, raw, contract)
+    const record = readSourceRow(store, table, key, contract)
     if (record.kind === 'unreadable') report({ table, key, problem: record.problem })
     return record
   }
@@ -262,15 +324,6 @@ export function bindSourceSnapshot(
       materialVersionsContract,
     )
 
-  function pinnedVersion(courseId: string, pin: ResultPin) {
-    const version = versionRow(courseId, pin.materialId, pin.materialVersion)
-    if (version.kind === 'unreadable') return unreadable(version.problem)
-    if (version.kind === 'missing') return missing
-    if (isErased(version.data)) return { kind: 'erased' } as const
-    if (isErasedResult(pin.resultNumber, version.data.erasedResultNumber)) return missing
-    return version
-  }
-
   /**
    * Result metadata must prove a managed placement before its bytes can be decoded as fragments.
    * A cancelled read propagates cancellation rather than misreporting damaged storage.
@@ -280,12 +333,8 @@ export function bindSourceSnapshot(
    * @returns Only response-safe fragment fields, or classified unreadability.
    */
   async function verifiedContent(courseId: string, fileId: string, signal?: AbortSignal) {
-    const table = 'course_files'
-    const key = courseFileKey(courseId, fileId)
-    if (!isRecordPutSettled(store, table, key))
-      throw storageUnavailable('read-failed', 'Хранилище недоступно.')
-    const file = readCourseFileMetadata(key, read(table, key))
-    if (file?.role !== 'material-result') return unreadable('damaged')
+    const file = readResultFile(store, courseId, fileId)
+    if (!file) return unreadable('damaged')
     let bytes: Uint8Array
     try {
       const placement = bindCourseFilePlacement(directory, file)
@@ -321,12 +370,14 @@ export function bindSourceSnapshot(
 
   async function readPinnedFragments(courseId: string, pin: ResultPin, signal?: AbortSignal) {
     signal?.throwIfAborted()
-    const owner = materialKey(courseId, pin.materialId)
+    const { materialId, materialVersion, resultNumber } = pin
+    const owner = materialKey(courseId, materialId)
     if (!isRecordPutSettled(store, 'materials', owner))
       throw storageUnavailable('read-failed', 'Хранилище недоступно.')
-    const version = pinnedVersion(courseId, pin)
+    const readVersion = () =>
+      pinnedVersion(versionRow(courseId, materialId, materialVersion), resultNumber)
+    const version = readVersion()
     if (version.kind !== 'readable') return version
-    const { materialId, materialVersion, resultNumber } = pin
     const key = processingResultKey(courseId, materialId, materialVersion, resultNumber)
     const result = row('processing_results', key, processingResultsContract)
     if (result.kind === 'missing') return missing
@@ -335,7 +386,7 @@ export function bindSourceSnapshot(
     const content = await verifiedContent(courseId, result.data.contentFileId, signal)
     if (!isRecordPutSettled(store, 'materials', owner))
       throw storageUnavailable('read-failed', 'Хранилище недоступно.')
-    const current = pinnedVersion(courseId, pin)
+    const current = readVersion()
     return current.kind === 'readable' ? content : current
   }
 

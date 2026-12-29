@@ -93,7 +93,7 @@ function renderFragment(reply: ToolFrame, variant: string) {
   return decoded.fragment
 }
 
-test('replays each bounded material frame in order after checking its stored course', async () => {
+test('replays each bounded material frame in order after checking its stored result', async () => {
   const answers = new CourseToolAnswers()
   try {
     const read = bindMaterialTextRead(ports, answers)
@@ -102,9 +102,9 @@ test('replays each bounded material frame in order after checking its stored cou
     expect(first).toHaveProperty('answer.fragment', expect.any(String))
     const pieces = [renderFragment(first, 'learn_material_read:text')]
     let cursor = first.nextCursor
-    const settledCourses: string[] = []
-    const more = bindMaterialContinuation(answers, (courseId) => {
-      settledCourses.push(courseId)
+    const checkedAddresses: unknown[] = []
+    const more = bindMaterialContinuation(answers, (address) => {
+      checkedAddresses.push(address)
     })
     for (let count = 0; cursor !== null && count < 8; count++) {
       const next = more(cursor, caller)
@@ -112,8 +112,13 @@ test('replays each bounded material frame in order after checking its stored cou
       cursor = next.nextCursor
     }
     expect(cursor).toBeNull()
-    expect(settledCourses).toEqual(
-      pieces.slice(1).map(() => '5912e4ad-b52a-4a46-801f-cb8efb599b7a'),
+    expect(checkedAddresses).toEqual(
+      pieces.slice(1).map(() => ({
+        courseId: '5912e4ad-b52a-4a46-801f-cb8efb599b7a',
+        materialId: '99eae968-32ae-4d02-9d51-e69eb476b329',
+        materialVersion: 1,
+        resultNumber: 3,
+      })),
     )
     const restored: unknown = JSON.parse(pieces.join(''))
     expect(restored).toStrictEqual({

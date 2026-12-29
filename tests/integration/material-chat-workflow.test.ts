@@ -989,6 +989,7 @@ test('fences list, draft, text and waiting gap choice after a partially applied 
     }
     const list = await call(ctx, agent, 'learn_material_read', { view: 'list', courseId })
     const replayed = await call(ctx, agent, 'learn_material_read', { view: 'more', cursor })
+    expect(rendered(replayed)).toContain('"reason":"read-failed"')
     expect(rendered(replayed)).not.toContain('blank-or-damaged')
     for (const refused of [list, await waiting, await text(), await decide(), replayed]) {
       expect(refused).toMatchObject({
@@ -1032,7 +1033,7 @@ async function openOwnedMaterialCursor(ctx: Context, agent: Agent, home: string)
   const value = valueOf(first)
   assert('nextCursor' in value && typeof value.nextCursor === 'string')
   expect(rendered(first)).toContain('learn_material_read:more')
-  return { cursor: value.nextCursor, first }
+  return { cursor: value.nextCursor, first, materialId }
 }
 
 function renderedMaterialFragment(frame: string) {
@@ -1047,14 +1048,14 @@ function renderedMaterialFragment(frame: string) {
 
 // Failure changes native cursor routing or reuse of the existing answer owner; no fabricated cursor.
 test('replays a real material snapshot only in its originating admitted chat', async () => {
-  await mounted(async (ctx, agent, sibling, home, _store, withdrawOwner) => {
+  await mounted(async (ctx, agent, sibling, home, store, withdrawOwner) => {
     expect(await call(ctx, agent, 'learn_course_read', { view: 'course', courseId })).toMatchObject(
       { isError: false },
     )
     expect(
       await call(ctx, sibling, 'learn_course_read', { view: 'course', courseId }),
     ).toMatchObject({ isError: false })
-    const { cursor, first } = await openOwnedMaterialCursor(ctx, agent, home)
+    const { cursor, first, materialId } = await openOwnedMaterialCursor(ctx, agent, home)
     const request = { view: 'more', cursor }
     for (const crossed of [
       await call(ctx, agent, 'learn_course_read', request),
@@ -1068,6 +1069,23 @@ test('replays a real material snapshot only in its originating admitted chat', a
       expect(crossed).not.toHaveProperty('value')
       expect(rendered(crossed)).not.toContain('blank-or-damaged')
     }
+
+    // An intervening acknowledged result must not replace the original snapshot's identity.
+    const results = store.table('processing_results')
+    const firstKey = `${courseId}/${materialId}/1/1`
+    const original = results.get(firstKey)
+    assert(original && typeof original === 'object' && 'data' in original)
+    assert(original.data && typeof original.data === 'object')
+    await results.put(`${courseId}/${materialId}/1/2`, {
+      ...original,
+      data: { ...original.data, resultNumber: 2 },
+    })
+    const current = await call(ctx, agent, 'learn_material_read', {
+      view: 'text',
+      courseId,
+      materialId,
+    })
+    expect(renderedMaterialFragment(rendered(current)).includes('"resultNumber": 2')).toBe(true)
     let remaining: string | null = cursor
     const pieces = [renderedMaterialFragment(rendered(first))]
     for (let count = 0; remaining !== null && count < 8; count++) {
@@ -1099,6 +1117,15 @@ test('replays a real material snapshot only in its originating admitted chat', a
       nextOffset: null,
     })
 
+    // A readable newer result cannot stand in for the missing exact slot.
+    await results.delete(firstKey)
+    const missing = await call(ctx, agent, 'learn_material_read', request)
+    expect(missing.isError).toBe(true)
+    expect(missing).toMatchObject({ error: { info: { code: 'dsh-learn/storage-unavailable' } } })
+    expect(missing).not.toHaveProperty('value')
+    expect(rendered(missing)).toContain('"reason":"read-failed"')
+    expect(rendered(missing)).not.toContain('blank-or-damaged')
+
     withdrawOwner()
     const denied = await call(ctx, agent, 'learn_material_read', request)
     expect(denied).toMatchObject({
@@ -1108,6 +1135,46 @@ test('replays a real material snapshot only in its originating admitted chat', a
     expect(denied).not.toHaveProperty('value')
     expect(rendered(denied)).toContain('"reason":"no-live-agent"')
     expect(rendered(denied)).not.toContain('blank-or-damaged')
+  })
+})
+
+// Failure changes the material replay fence, not course deletion or chat lifecycle.
+test('refuses material replay after confirmed discard in the same live chat', async () => {
+  await mounted(async (ctx, agent, _sibling, home) => {
+    expect(await call(ctx, agent, 'learn_course_read', { view: 'course', courseId })).toMatchObject(
+      { isError: false },
+    )
+    const { cursor, materialId } = await openOwnedMaterialCursor(ctx, agent, home)
+    const ask = vi.fn<Questions['ask']>(({ agent: questioner, questions: [main] }) => {
+      assert(main)
+      expect(questioner).toBe(agent)
+      expect(main.options).toContainEqual({ label: 'Удалить курс' })
+      return Promise.resolve({ answers: [{ id: main.id, selected: ['Удалить курс'] }] })
+    })
+    ctx.provide('userQuestions', { ask } satisfies Questions)
+    expect(await call(ctx, agent, 'learn_discard', { kind: 'course', courseId })).toMatchObject({
+      isError: false,
+      value: { answer: { result: 'applied', approvedParts: ['main'], failedSessions: [] } },
+    })
+    expect(ask).toHaveBeenCalledTimes(1)
+    expect(await call(ctx, agent, 'learn_course_read', { view: 'list' })).toMatchObject({
+      isError: false,
+    })
+    const fresh = await call(ctx, agent, 'learn_material_read', {
+      view: 'text',
+      courseId,
+      materialId,
+    })
+    const replay = await call(ctx, agent, 'learn_material_read', { view: 'more', cursor })
+    for (const refused of [fresh, replay]) {
+      expect(refused.isError).toBe(true)
+      expect(refused).toMatchObject({ error: { info: { code: 'dsh-learn/storage-unavailable' } } })
+      expect(refused).not.toHaveProperty('value')
+      const modelText = rendered(refused)
+      expect(modelText).toContain('"reason":"read-failed"')
+      expect(modelText).not.toContain('"fragment"')
+      expect(modelText).not.toContain('blank-or-damaged')
+    }
   })
 })
 
@@ -1169,6 +1236,7 @@ test.each(['returns oversized text', 'throws on abort'])(
         gaps: unused,
         requireTranscriptSettled: unused,
         text: {
+          requireReplayAuthority: unused,
           readPlacement: () => ({ kind: 'placed', currentVersion: 1, versions: [1] }),
           /**
            * Hold the repository reply until the test cancels the caller.

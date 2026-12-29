@@ -9,8 +9,8 @@ import type {
 import { addMaterial, type MaterialPublication } from './service/add-material.ts'
 import { decideMaterialGaps, type GapDecisionPorts } from './service/decide-material-gaps.ts'
 import { listMaterials, type MaterialListReader } from './service/list-materials.ts'
-import type { MaterialTextReadPorts } from './service/read-material-page.ts'
 import { type MaterialUpdate, updateMaterial } from './service/update-material.ts'
+import type { MaterialChatTextPorts } from './storage/material-chat-snapshot.ts'
 import { bindMaterialContinuation } from './tools/material-continuation.ts'
 import { prepareMaterialGapQuestion } from './tools/material-gap-question.ts'
 import { bindMaterialTextRead } from './tools/material-recipient.ts'
@@ -42,7 +42,7 @@ interface MaterialPorts {
   publication: MaterialPublication
   update: MaterialUpdate
   list: MaterialListReader
-  text: MaterialTextReadPorts
+  text: MaterialChatTextPorts
   gaps(callId: string): GapDecisionPorts
   requireTranscriptSettled: (courseId: string) => void
   isLive(agent: Agent): boolean
@@ -122,7 +122,10 @@ export function bindMaterialOperations(ports: MaterialPorts) {
       return bindMaterialTextRead(ports.text, answers)(request, live(caller))
     },
     more(cursor: string, caller: MaterialCaller, answers: CourseToolAnswers) {
-      const more = bindMaterialContinuation(answers, ports.requireTranscriptSettled)
+      const more = bindMaterialContinuation(answers, (address) => {
+        ports.requireTranscriptSettled(address.courseId)
+        ports.text.requireReplayAuthority(address)
+      })
       return Promise.resolve(more(cursor, live(caller)))
     },
     async decide(request: LearnMaterialDecideGapsRequest, caller: MaterialCaller) {

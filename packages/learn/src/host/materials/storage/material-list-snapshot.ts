@@ -34,6 +34,10 @@ export type MaterialEntry = {
 }
 
 const unavailable = () => storageUnavailable('read-failed', 'Хранилище недоступно.')
+const confirmedReader =
+  (store: PublishedCourseStore): AuthorityRead =>
+  (table, key) =>
+    readConfirmed(() => store.table(table).get(key))
 
 /**
  * @param rows The classified rows in an admitted material course scope.
@@ -88,6 +92,27 @@ function liveSelectedVersion(versions: readonly MaterialVersionRecord[], selecte
 }
 
 /**
+ * Read the deciding record before looking at any material owned by that course.
+ * @param store The selected ready native opening.
+ * @param courseId Exact course to check.
+ * @param read Lookup from the same opening (the writer on add).
+ * @returns The acknowledged, non-deleting course, or undefined if missing.
+ */
+export function readMaterialCourse(
+  store: PublishedCourseStore,
+  courseId: string,
+  read: AuthorityRead = confirmedReader(store),
+) {
+  requireSettledCourseAuthority(store, courseId)
+  requireSettledMaterialPublication(store, courseId)
+  const raw = read('courses', courseId)
+  if (raw === undefined) return
+  const course = classifyRecord(courseId, raw, courseRecordContract)
+  if (course.kind !== 'readable' || course.data.state === 'deleting') throw unavailable()
+  return course.data
+}
+
+/**
  * A standalone version or result does not publish a material. Capture its deciding record and
  * course/plan authority from one opening without yielding between those reads.
  * @param store The selected ready native opening.
@@ -98,15 +123,11 @@ function liveSelectedVersion(versions: readonly MaterialVersionRecord[], selecte
 export function captureMaterialAuthority(
   store: PublishedCourseStore,
   courseId: string,
-  read: AuthorityRead = (table, key) => readConfirmed(() => store.table(table).get(key)),
+  read: AuthorityRead = confirmedReader(store),
 ) {
-  requireSettledCourseAuthority(store, courseId)
-  requireSettledMaterialPublication(store, courseId)
-  const raw = read('courses', courseId)
-  if (raw === undefined) return
-  const course = classifyRecord(courseId, raw, courseRecordContract)
-  if (course.kind !== 'readable' || course.data.state === 'deleting') throw unavailable()
-  const { state, changeNumber, currentPlanVersion } = course.data
+  const course = readMaterialCourse(store, courseId, read)
+  if (!course) return
+  const { state, changeNumber, currentPlanVersion } = course
   const plan =
     currentPlanVersion === null ? null : readPlanVersion(read, courseId, currentPlanVersion).record
   if (plan?.kind === 'unreadable') throw unavailable()
@@ -146,7 +167,7 @@ export function captureMaterialAuthority(
     if (live && !latestMaterialResult(entry, live)) throw unavailable()
     return entry
   })
-  return { courseId: course.data.courseId, state, entries }
+  return { courseId: course.courseId, state, entries }
 }
 
 /**

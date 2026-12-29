@@ -84,8 +84,10 @@ export function bindMaterialTextRead(
     // Cancellation wins over both a late snapshot and a sanitized repository failure.
     caller.signal.throwIfAborted()
     if (result.kind !== 'readable') throw new CourseToolError(result)
+    const { materialId, materialVersion, resultNumber } = result.value
+    const address = { courseId: request.courseId, materialId, materialVersion, resultNumber }
     return fitPage(materialPageWindow(result.value, request), (answer, next) =>
-      answers.materialTextOverflow(caller.conversation, answer, request.courseId, next),
+      answers.materialTextOverflow(caller.conversation, answer, address, next),
     )
   }
 }

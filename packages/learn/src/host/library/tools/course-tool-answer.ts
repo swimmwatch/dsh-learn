@@ -1,6 +1,11 @@
 import { randomBytes } from 'node:crypto'
 
-import { type AnswerScope, CourseAnswerSnapshots, CURSOR_LENGTH } from './course-answer-cursor.ts'
+import {
+  type AnswerScope,
+  CourseAnswerSnapshots,
+  CURSOR_LENGTH,
+  type MaterialAnswerAddress,
+} from './course-answer-cursor.ts'
 import { CourseToolError } from './course-tool-error.ts'
 import type { ProfileView } from './course-tool-operations.ts'
 
@@ -292,37 +297,41 @@ export class CourseToolAnswers {
   }
 
   /**
-   * Cache the exact authorized overflow, anchored to its owning course for transcript settlement.
+   * Cache the verified overflow and the exact addressed result for the release fence.
    * @param conversation The live conversation of the authorized first call.
    * @param answer The smallest complete page, still too large for one frame.
-   * @param courseId The owning course of the published result.
+   * @param address The owning course and result already verified by the material handler.
    * @param next The trusted reading hint after the last stored part.
    * @returns The bounded initial frame with its material continuation cursor.
    */
   materialTextOverflow(
     conversation: string,
     answer: object,
-    courseId: string,
+    address: MaterialAnswerAddress,
     next = NOTHING_REQUIRED,
   ) {
     return this.#split(conversation, answer, MATERIAL_TEXT, false, undefined, {
       kind: 'material-text',
-      courseId,
+      address,
       next,
     })
   }
 
   /**
-   * Check the stored course at release; a caller cannot substitute another course for the fence.
+   * Check the stored result at release; a caller cannot substitute an address for the fence.
    * @param conversation The current trusted conversation, not part of the tool input.
    * @param cursor The opaque cursor supplied by the tool caller.
    * @param requireRelease The material adapter's synchronous fence before emitting a frame.
    * @returns A material frame only when the fence passes.
    */
-  materialMore(conversation: string, cursor: string, requireRelease: (courseId: string) => void) {
+  materialMore(
+    conversation: string,
+    cursor: string,
+    requireRelease: (address: MaterialAnswerAddress) => void,
+  ) {
     const part = this.#snapshots.read(conversation, cursor)
     if (part?.scope.kind !== 'material-text') throw missingPage(cursor)
-    requireRelease(part.scope.courseId)
+    requireRelease(part.scope.address)
     return this.#fragment(part.fragment, MATERIAL_MORE, part.nextCursor, part.scope.next)
   }
 
