@@ -101,6 +101,7 @@ function fixture(directory: Parameters<typeof bindCourseUpdate>[1] = { path: '',
   ])
   const writer: Writer = {
     isSettled: () => true,
+    writeProfileConfirmation: vi.fn(() => Promise.reject(new Error('Unexpected profile write'))),
     read: (table) => rows.get(table),
     write: ({ table, value }) => wrote({ table, value }),
     requireCourseMutation,

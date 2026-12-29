@@ -8,6 +8,8 @@ import { nativeDomain } from '../../storage/native-domain.ts'
 import { type RecordContract, recordOwnerSchema } from '../../storage/record-envelope.ts'
 import * as formats from '../../storage/record-formats.ts'
 import { createRecordReader, type RecordDiagnosticSink } from '../../storage/record-reader.ts'
+import type { createRecordWriter } from '../../storage/record-writer.ts'
+import { isUnknownWriteFailure } from '../../storage/store-write-errors.ts'
 import { contextFactKey } from './learner-context-record.ts'
 
 export { conversationLinkKey } from '../../storage/record-formats.ts'
@@ -159,7 +161,12 @@ const confirmationIdentity = z.object({
   confirmationId: formats.recordId,
   courseId: formats.recordId.nullable(),
 })
-const confirmation = z.strictObject({
+const mainDecision = z.strictObject({
+  kind: z.literal('decision'),
+  part: z.literal('main'),
+  approved: z.boolean(),
+})
+const courseConfirmation = z.strictObject({
   ...confirmationIdentity.shape,
   courseId: formats.recordId,
   subject: z.union([
@@ -184,11 +191,7 @@ const confirmation = z.strictObject({
   answers: z
     .array(
       z.union([
-        z.strictObject({
-          kind: z.literal('decision'),
-          part: z.literal('main'),
-          approved: z.boolean(),
-        }),
+        mainDecision,
         z.strictObject({ kind: z.literal('sessions'), sessionIds }),
         z.strictObject({ kind: z.literal('gap-choice'), choice: formats.gapChoice }),
       ]),
@@ -199,6 +202,17 @@ const confirmation = z.strictObject({
   callId: z.string().min(1),
   answeredAt: formats.recordTimestamp,
 })
+const processingConfirmation = z.strictObject({
+  ...courseConfirmation.shape,
+  courseId: z.null(),
+  subject: z.strictObject({
+    kind: z.literal(formats.processingEnvironmentSubject),
+    change: z.strictObject({ kind: formats.processingEnvironmentChangeKind }),
+  }),
+  answers: z.tuple([mainDecision]),
+})
+const confirmation = z.union([courseConfirmation, processingConfirmation])
+type ProfileConfirmation = z.infer<typeof processingConfirmation>
 
 export type DamagedDeletionBasis = DeletionScopeEvidence
 
@@ -214,7 +228,7 @@ function validDamagedBasis(basis: DamagedDeletionBasis, courseId: string, confir
   )
 }
 
-function validConfirmation(data: z.infer<typeof confirmation>) {
+function validConfirmation(data: z.infer<typeof courseConfirmation>) {
   const { answers, subject, courseId, sessionId, confirmationId } = data
   if (subject.kind === 'gap-decision') {
     const [answer] = answers
@@ -225,10 +239,10 @@ function validConfirmation(data: z.infer<typeof confirmation>) {
 }
 
 type DeletionConfirmation = Omit<
-  z.infer<typeof confirmation>,
+  z.infer<typeof courseConfirmation>,
   'shown' | 'callId' | 'answeredAt' | 'subject'
 > & {
-  subject: Exclude<z.infer<typeof confirmation>['subject'], { kind: 'gap-decision' }>
+  subject: Exclude<z.infer<typeof courseConfirmation>['subject'], { kind: 'gap-decision' }>
 }
 
 function validDeletionConfirmation({
@@ -257,21 +271,44 @@ function validDeletionConfirmation({
  */
 export function parseConfirmationRecord(key: string, data: unknown) {
   const row = confirmation.safeParse(data).data
-  return row?.confirmationId === key && validConfirmation(row) ? row : undefined
+  if (row?.confirmationId !== key) return
+  if (row.courseId === null || validConfirmation(row)) return row
 }
 
 parseConfirmationRecord.recordSchema = confirmation
 
+function verifiesProcessingOwner(key: string, owner: string, data: unknown) {
+  // The profile subject cannot corroborate a course owner, including a future envelope.
+  return (
+    owner === '' && ownValue(data, 'courseId') === null && ownValue(data, 'confirmationId') === key
+  )
+}
+
+function verifiesLegacyConfirmationOwner(key: string, owner: string, data: unknown) {
+  const identity = confirmationIdentity.safeParse(data).data
+  return identity?.confirmationId === key && (identity.courseId ?? '') === owner
+}
+
 export const confirmationContract = {
   version: nativeDomain.tables[CONFIRMATION_TABLE].recordVersion,
   parse: parseConfirmationRecord,
-  ownerOf: ({ courseId }) => courseId,
+  ownerOf: ({ courseId }) => courseId ?? '',
   allowsProfileOwner: true,
+  /**
+   * Never infer a course owner solely from a confirmation key or conflicting subject.
+   * @param key The occupied native record address.
+   * @param _raw The untrusted original record, not needed once the envelope is classified.
+   * @param envelope The structurally valid native envelope, when available.
+   * @returns Whether the exact ownership claim is corroborated.
+   */
   verifyOwner(key, _raw, envelope) {
     if (!envelope) return true // A confirmation key alone cannot identify its owner.
     const { owner, v, data } = envelope
     const subject = ownValue(data, 'subject')
-    if (ownValue(subject, 'kind') === 'gap-decision') {
+    const kind = ownValue(subject, 'kind')
+    if (kind === formats.processingEnvironmentSubject)
+      return verifiesProcessingOwner(key, owner, data)
+    if (kind === 'gap-decision') {
       const claimant = formats.recordId.safeParse(ownValue(subject, 'courseId')).data
       // Neither course can exclude this row from deletion if the subject names another owner.
       if (claimant !== undefined && claimant !== owner) return false
@@ -281,10 +318,62 @@ export const confirmationContract = {
       const parsed = formats.recordId.safeParse(owner)
       return parsed.success
     }
-    const identity = confirmationIdentity.safeParse(data).data
-    return identity?.confirmationId === key && (identity.courseId ?? '') === owner
+    return verifiesLegacyConfirmationOwner(key, owner, data)
   },
 } satisfies RecordContract<z.infer<typeof confirmation>>
+
+/**
+ * @param writer The writer fenced for the same opening.
+ * @param report Metadata-only storage diagnostics.
+ * @returns Profile answer lookup and immutable acknowledgement, not environment authority.
+ */
+export function bindProcessingConfirmation(
+  writer: Pick<ReturnType<typeof createRecordWriter>, 'read' | 'writeProfileConfirmation'>,
+  report: RecordDiagnosticSink,
+) {
+  return {
+    read(key: string) {
+      const raw = writer.read(CONFIRMATION_TABLE, key)
+      if (raw === undefined) return { kind: 'missing' } as const
+      const reader = createRecordReader(
+        CONFIRMATION_TABLE,
+        new Map([[key, raw]]),
+        confirmationContract,
+        report,
+        (address) => validKey(CONFIRMATION_TABLE, address),
+      )
+      const record = reader.read(key)
+      if (record.kind === 'readable' && record.data.courseId === null)
+        return { kind: 'readable', data: record.data } as const
+      if (record.kind === 'unreadable') return record
+      return { kind: 'missing' } as const
+    },
+    /**
+     * Write one immutable receipt per conversation call; a reused receipt is never a grant.
+     * @param record The proposed exact profile answer.
+     * @param signal The held profile scope's cancellation signal.
+     * @returns The write acknowledgement or the safe refusal to decide.
+     */
+    async write(record: ProfileConfirmation, signal: AbortSignal) {
+      try {
+        const result = await writer.writeProfileConfirmation(
+          record.confirmationId,
+          record,
+          confirmationContract,
+          signal,
+          (existing) =>
+            existing.sessionId === record.sessionId && existing.callId === record.callId,
+        )
+        if (result === 'cancelled') return { kind: 'ABORTED' } as const
+        if (result === 'occupied') return { kind: 'duplicate-call' } as const
+        return { kind: 'confirmed' } as const
+      } catch (error) {
+        if (isUnknownWriteFailure(error)) return { kind: 'unknown' } as const
+        throw error
+      }
+    },
+  }
+}
 
 /**
  * @param store The existing Learn domain or its classified-reader test substitute.

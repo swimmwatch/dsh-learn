@@ -1,5 +1,5 @@
 import type { CourseRecordScope, createGenerationFence } from './generation-fence.ts'
-import type { nativeDomain, openNativeDomain } from './native-domain.ts'
+import { nativeDomain, type openNativeDomain } from './native-domain.ts'
 import { classifyRecord, type RecordContract } from './record-envelope.ts'
 import { preservation, type PreservationTimeProvider } from './set-aside-record.ts'
 import { storageUnavailable } from './store-error.ts'
@@ -257,6 +257,51 @@ export function createRecordWriter(
 
   return {
     isSettled: (table: ObservedTable, key: string) => isSettled(observed, table, key),
+    /**
+     * Profile answers are immutable receipts, never course writes or deciding authority.
+     * @param key The exact confirmation slot.
+     * @param value The profile answer to validate and retain.
+     * @param contract The native confirmation classifier.
+     * @param signal The held profile write scope's cancellation signal.
+     * @param duplicates Match an already retained answer to this call independently of its key.
+     * @returns Whether a new answer was acknowledged, occupied or cancelled.
+     */
+    async writeProfileConfirmation<T>(
+      key: string,
+      value: unknown,
+      contract: RecordContract<T>,
+      signal: AbortSignal,
+      duplicates: (existing: T) => boolean,
+    ) {
+      const table = 'confirmations'
+      if (signal.aborted) return 'cancelled'
+      fence.requireProfileMutation()
+      const version = nativeDomain.tables.confirmations.recordVersion
+      const record = classifyRecord(key, { v: version, owner: '', data: value }, contract)
+      if (record.kind !== 'readable' || record.owner !== '')
+        throw new TypeError('Invalid profile confirmation write')
+      const unsettled = unsettledPuts(store)
+      if (unsettled.some((put) => put.table === table && put.courseId === ''))
+        throw storageUnavailable('read-failed', 'Хранилище недоступно.')
+      requireConfirmedSlot(table, key)
+      const rows = store.table(table)
+      if (readConfirmed(() => rows.get(key)) !== undefined) return 'occupied'
+      const duplicate = readConfirmed(() => {
+        for (const [priorKey, raw] of rows.entries()) {
+          const prior = classifyRecord(priorKey, raw, contract)
+          if (prior.kind === 'readable' && prior.owner === '' && duplicates(prior.data)) return true
+        }
+        return false
+      })
+      if (duplicate) return 'occupied'
+      await putObserved(
+        observed,
+        recordSlot(table, key),
+        () => rows.put(key, { v: version, owner: '', data: record.data }),
+        { table, courseId: '', materialPublication: false },
+      )
+      return 'confirmed'
+    },
     read: (table: NativeTableName, key: string) => {
       // Publication and preference writers must not merge provisional deciding or profile bytes.
       if (table === 'courses') requireSettledCourseAuthority(store, key)

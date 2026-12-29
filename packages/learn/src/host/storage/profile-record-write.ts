@@ -1,14 +1,20 @@
 import { RECORD_READ_REASON, type RecordReadReason } from '../../shared/course-read-errors.ts'
 import type { createGenerationFence } from './generation-fence.ts'
 import { nativeDomain } from './native-domain.ts'
-import { parseLearnerContextRecord, parsePracticeChoiceRecord } from './profile-record-shapes.ts'
+import {
+  parseLearnerContextRecord,
+  parsePracticeChoiceRecord,
+  parseProcessingEnvironmentRecord,
+} from './profile-record-shapes.ts'
 import { classifyRecord, type RecordContract } from './record-envelope.ts'
 import {
   isProfileRecordTable,
+  isReplaceableProfileTable,
   profileKey,
   profileRecordOwnership,
   profileRecordProblem,
   type profileRecordTables,
+  type replaceableProfileTables,
 } from './record-formats.ts'
 import { recordReadReason } from './record-read-errors.ts'
 import type { RecordDiagnostic, RecordDiagnosticSink } from './record-reader.ts'
@@ -20,24 +26,29 @@ type ProfileTable = (typeof profileRecordTables)[number]
 type ProfileData = {
   learner_context: NonNullable<ReturnType<typeof parseLearnerContextRecord>>
   practice_choice: NonNullable<ReturnType<typeof parsePracticeChoiceRecord>>
+  processing_environment: NonNullable<ReturnType<typeof parseProcessingEnvironmentRecord>>
 }
 const canonicalParsers: { [T in ProfileTable]: RecordContract<ProfileData[T]>['parse'] } = {
   learner_context: parseLearnerContextRecord,
   practice_choice: parsePracticeChoiceRecord,
+  processing_environment: parseProcessingEnvironmentRecord,
 }
 type Rows = {
   entries(): Iterable<[string, unknown]>
   get(key: string): unknown
   put(key: string, value: unknown): Promise<void>
 }
-export type ProfileRecordStore = { table(table: ProfileTable | 'set_aside_records'): Rows }
+export type ProfileRecordStore<T extends ProfileTable = (typeof replaceableProfileTables)[number]> =
+  {
+    table(table: T | 'set_aside_records'): Rows
+  }
 type ProfileOpening = {
   writes: Map<ProfileTable, 'preparing' | 'deciding'>
   uncertain: Set<ProfileTable>
 }
-const openings = new WeakMap<ProfileRecordStore, ProfileOpening>()
+const openings = new WeakMap<object, ProfileOpening>()
 
-function profileOpening(store: ProfileRecordStore): ProfileOpening {
+function profileOpening(store: object): ProfileOpening {
   const existing = openings.get(store)
   if (existing) return existing
   // Rebinding a repository is not an authoritative reopen of the native domain.
@@ -100,7 +111,7 @@ function inspectSlot<T>(
  * @returns Classified reads and guarded writes for that singleton only.
  */
 export function bindProfileRecord<T extends ProfileTable>(
-  store: ProfileRecordStore,
+  store: ProfileRecordStore<NoInfer<T>>,
   fence: ReturnType<typeof createGenerationFence>,
   table: T,
   report: RecordDiagnosticSink,
@@ -132,7 +143,7 @@ export function bindProfileRecord<T extends ProfileTable>(
     if (data === undefined) throw new TypeError('Invalid profile record write')
     const { state, preservable } = inspectSlot(rows, contract)
     if (state.kind === 'unreadable') {
-      if (!preservable || replaceDamagedAt === undefined)
+      if (!isReplaceableProfileTable(table) || !preservable || replaceDamagedAt === undefined)
         return { kind: 'refused', reason: state.reason } as const
       const source = { table, raw: preservable.raw, at: replaceDamagedAt }
       await preservation.writeProfile(store.table('set_aside_records'), source, signal)

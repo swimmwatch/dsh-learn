@@ -9,6 +9,7 @@ import {
   bindLearnerContext,
   parseLearnerContextRecord,
 } from '../../packages/learn/src/host/authoring/storage/learner-context-record.ts'
+import { bindProcessingEnvironmentRecord } from '../../packages/learn/src/host/materials/storage/processing-environment-record.ts'
 import { bindPracticeChoice } from '../../packages/learn/src/host/practice/storage/practice-choice-record.ts'
 import { createGenerationFence } from '../../packages/learn/src/host/storage/generation-fence.ts'
 import { nativeDomain } from '../../packages/learn/src/host/storage/native-domain.ts'
@@ -25,6 +26,107 @@ const current = createGenerationFence({ kind: 'current' })
 const ignoreDiagnostic = () => {}
 const unavailable = { kind: 'storage-unavailable', reason: 'read-failed' }
 
+const environment = {
+  state: 'not-installed',
+  choice: 'undecided',
+  parts: ['documents', 'speech', 'search-model', 'vector-store'].map((part) => ({
+    part,
+    installation: null,
+    state: part === 'documents' || part === 'speech' ? 'not-supplied' : 'missing',
+    version: null,
+    modelName: null,
+    sizeBytes: null,
+    downloadedBytes: null,
+    speed: [],
+    missingRequirements: [],
+    reason: null,
+  })),
+  pendingChange: null,
+  checkedAt: at,
+}
+
+const pending = {
+  kind: 'update',
+  operationId: '4a17f278-eb32-4e11-91a6-dcbb5cf2704e',
+  confirmationId: 'e7df0f74-9bba-4aa3-985a-fdd877a4632c',
+  basisChecksum: `sha256:${'a'.repeat(64)}`,
+  installation: 'native',
+  previous: {
+    slot: 'serving-1',
+    state: 'partially-ready',
+    versions: { vectorStore: '1.1.0', searchModel: '2.1.0', weights: '3.1.0' },
+  },
+  nextSlot: 'staged-2',
+  versions: { vectorStore: '1.2.0', searchModel: '2.2.0', weights: '3.2.0' },
+  assets: {
+    'search-weights': {
+      name: 'qwen2.gguf',
+      identity: { device: '42', inode: '7', birthtimeNs: '1760000000000000000' },
+      checksum: `sha256:${'b'.repeat(64)}`,
+    },
+  },
+}
+
+test('writes the exact independent processing singleton to native storage', async ({
+  onTestFinished,
+}) => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-learn-processing-profile-'))
+  onTestFinished(() => rm(root, { recursive: true, force: true }))
+  await withNativeStore(join(root, 'fixture.sqlite'), async (facility) => {
+    const store = await facility.open(nativeDomain)
+    expect(Object.keys(nativeDomain.tables)).toContain('processing_environment')
+    const repository = bindProcessingEnvironmentRecord(store, current, ignoreDiagnostic)
+    expect(repository.read()).toStrictEqual({ kind: 'missing' })
+    const rows = store.table('processing_environment')
+    const decidingPut = vi.spyOn(rows, 'put')
+    for (const invalid of [
+      { ...environment, freeableBytes: 0 },
+      { ...environment, choice: 'disabled' },
+      { ...environment, checkedAt: '2026-03-04' },
+      { ...environment, parts: environment.parts.map((part) => ({ ...part, part: 'speech' })) },
+      { ...environment, parts: environment.parts.map((part) => ({ ...part, sizeBytes: '1' })) },
+      { ...environment, pendingChange: { kind: 'install', password: 'synthetic-value' } },
+      { ...environment, pendingChange: { ...pending, nextSlot: '../foreign' } },
+      { ...environment, pendingChange: { ...pending, nextSlot: pending.previous.slot } },
+      {
+        ...environment,
+        pendingChange: {
+          ...pending,
+          previous: { ...pending.previous, path: '/synthetic/profile' },
+        },
+      },
+    ]) {
+      await expect(repository.write(invalid, explicit)).rejects.toThrow(TypeError)
+    }
+    expect(decidingPut).not.toHaveBeenCalled()
+    await expect(repository.write(environment, explicit)).resolves.toStrictEqual({
+      kind: 'confirmed',
+    })
+    expect(repository.read()).toStrictEqual({ kind: 'readable', data: environment })
+    expect(rows.get('profile')).toStrictEqual({ v: 1, owner: '', data: environment })
+    const changed = {
+      ...environment,
+      state: 'updating',
+      choice: 'accepted',
+      pendingChange: pending,
+    }
+    await expect(repository.write(changed, explicit)).resolves.toStrictEqual({ kind: 'confirmed' })
+    expect(repository.read()).toStrictEqual({ kind: 'readable', data: changed })
+    expect(rows.get('profile')).toStrictEqual({ v: 1, owner: '', data: changed })
+    expect([...store.table('practice_choice').entries()]).toStrictEqual([])
+    const unchecked = { ...environment, parts: [] }
+    await rows.put('profile', { v: 1, owner: '', data: unchecked })
+    expect(repository.read()).toStrictEqual({ kind: 'unreadable', reason: 'record-damaged' })
+    await expect(repository.write(environment, explicit)).resolves.toStrictEqual({
+      kind: 'refused',
+      reason: 'record-damaged',
+    })
+    expect(rows.get('profile')).toStrictEqual({ v: 1, owner: '', data: unchecked })
+    expect([...store.table('set_aside_records').entries()]).toStrictEqual([])
+    await store.close()
+  })
+})
+
 function nativeRows(entries: [string, unknown][] = []) {
   const contents = new Map(entries)
   return {
@@ -36,6 +138,44 @@ function nativeRows(entries: [string, unknown][] = []) {
     }),
   }
 }
+
+test('requires a known generation and settled authority for the processing singleton', async () => {
+  const rows = nativeRows()
+  const preserves = nativeRows()
+  const store = {
+    table: (table: string) => (table === 'processing_environment' ? rows : preserves),
+  }
+  const bind = (fence = current) => bindProcessingEnvironmentRecord(store, fence, ignoreDiagnostic)
+  const unreadable = createGenerationFence({ kind: 'unreadable' })
+  await expect(bind(unreadable).write(environment, explicit)).rejects.toThrow(
+    expect.objectContaining({ outcome: { kind: 'storage-unavailable', reason: 'not-open' } }),
+  )
+  expect(rows.put).not.toHaveBeenCalled()
+
+  const repository = bind()
+  const ack = Promise.withResolvers<undefined>()
+  const put = rows.put.getMockImplementation()
+  assert(put)
+  rows.put.mockImplementationOnce(async (key, value) => {
+    await put(key, value)
+    return ack.promise
+  })
+  const write = repository.write(environment, explicit)
+  expect(rows.get('profile')).toStrictEqual({ v: 1, owner: '', data: environment })
+  try {
+    expect(() => repository.read()).toThrow(expect.objectContaining({ outcome: unavailable }))
+  } finally {
+    ack.reject({ code: 'unknown-state' })
+    await expect(write).rejects.toSatisfy(isUnknownWriteFailure)
+  }
+  const rebound = bind()
+  expect(() => rebound.read()).toThrow(expect.objectContaining({ outcome: unavailable }))
+  await expect(rebound.write(environment, explicit)).rejects.toThrow(
+    expect.objectContaining({ outcome: unavailable }),
+  )
+  expect(rows.put).toHaveBeenCalledTimes(1)
+  expect(preserves.put).not.toHaveBeenCalled()
+})
 
 /**
  * Use native table operations as the fault seam without emulating SQLite or DSH errors.

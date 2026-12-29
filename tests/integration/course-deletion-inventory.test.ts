@@ -12,6 +12,7 @@ import {
 import { bindPendingCourseDeletion } from '../../packages/learn/src/host/authoring/storage/course-deletion-decision.ts'
 import {
   bindCourseDeletionInventory,
+  hasRowsOutsideDeletionInventory,
   isRemainingDeletionScope,
 } from '../../packages/learn/src/host/authoring/storage/course-deletion-inventory.ts'
 import { bindCourseLearnerRecords } from '../../packages/learn/src/host/authoring/storage/course-learner-profile.ts'
@@ -26,6 +27,10 @@ import {
 } from '../../packages/learn/src/host/reading/storage/course-deletion-files.ts'
 import { courseBytesFingerprint } from '../../packages/learn/src/host/reading/storage/owned-leftover-cleanup.ts'
 import { createGenerationFence } from '../../packages/learn/src/host/storage/generation-fence.ts'
+import {
+  generationHistory,
+  storeGeneration,
+} from '../../packages/learn/src/host/storage/generation-history.ts'
 import { openNativeDomain } from '../../packages/learn/src/host/storage/native-domain.ts'
 import {
   captureDirectory,
@@ -39,7 +44,25 @@ const otherCourseId = '78933731-ade9-4414-95bf-d90a2766753b'
 const fileId = '504fcbb5-f31d-4fed-9f7d-d981dd380bf0'
 const stagedFileId = '8d8a07dd-f2aa-4ca3-839e-5d1af213362c'
 const at = '2026-01-02T03:04:05.000Z'
-const stamp = { v: 1, owner: '', data: { generation: 10, pluginVersion: '1.0.0', updatedAt: at } }
+const stamp = {
+  v: 1,
+  owner: '',
+  data: { generation: storeGeneration, pluginVersion: '1.0.0', updatedAt: at },
+}
+const profileAnswer = {
+  v: 1,
+  owner: '',
+  data: {
+    confirmationId: '79c57e9d-77a0-4b9e-891b-454a23a36d42',
+    courseId: null,
+    subject: { kind: 'processing-environment-change', change: { kind: 'remove' } },
+    shown: 'Remove locally installed processing parts.',
+    answers: [{ kind: 'decision', part: 'main', approved: true }],
+    sessionId: 'test-chat',
+    callId: 'test-call',
+    answeredAt: at,
+  },
+}
 const course = {
   v: 1,
   owner: courseId,
@@ -103,6 +126,7 @@ test('captures one native snapshot of an authored course, managed files and owne
     const store = await openNativeDomain(facility, () => {})
     await store.table('store_state').put('profile', stamp)
     await store.table('courses').put(courseId, course)
+    await store.table('confirmations').put(profileAnswer.data.confirmationId, profileAnswer)
     await store.table('courses').put(otherCourseId, {
       ...course,
       owner: otherCourseId,
@@ -128,7 +152,7 @@ test('captures one native snapshot of an authored course, managed files and owne
       links: [{ sessionId: 'a', linkedAt: at }],
       scope: {
         courseId,
-        generation: 10,
+        generation: 11,
 
         inventory: {
           rows: [
@@ -143,6 +167,42 @@ test('captures one native snapshot of an authored course, managed files and owne
       },
     })
   })
+})
+
+test('generation 10 cannot account for a processing answer in its shared v1 table', () => {
+  const prior = generationHistory.find(({ generation }) => generation === 10)
+  const live = generationHistory.find(({ generation }) => generation === 11)
+  if (!prior || !live) throw new Error('Expected both published layouts')
+  const priorStamp: RowSlot = [
+    'store_state',
+    'profile',
+    { ...stamp, data: { ...stamp.data, generation: 10 } },
+  ]
+  const answer: RowSlot = ['confirmations', profileAnswer.data.confirmationId, profileAnswer]
+  expect(hasRowsOutsideDeletionInventory(controlledStore([priorStamp, authoritySlot]), prior)).toBe(
+    false,
+  )
+  expect(
+    hasRowsOutsideDeletionInventory(controlledStore([priorStamp, authoritySlot, answer]), prior),
+  ).toBe(true)
+  expect(
+    hasRowsOutsideDeletionInventory(controlledStore([stampSlot, authoritySlot, answer]), live),
+  ).toBe(false)
+  const disputed: RowSlot = [
+    'confirmations',
+    profileAnswer.data.confirmationId,
+    {
+      ...profileAnswer,
+      owner: courseId,
+      data: { ...profileAnswer.data, courseId },
+    },
+  ]
+  expect(controlledInventory([stampSlot, authoritySlot, disputed]).capture(courseId)).toMatchObject(
+    {
+      kind: 'content-unavailable',
+      reason: 'record-damaged',
+    },
+  )
 })
 
 type TablePort = Parameters<typeof bindCourseDeletionInventory>[0]['table']
@@ -353,7 +413,7 @@ test('requires known generation and refuses damaged scope with newer, shared or 
         [
           'store_state',
           'profile',
-          { ...stamp, data: { ...stamp.data, generation: 11, pluginVersion: '9.0.0' } },
+          { ...stamp, data: { ...stamp.data, generation: 12, pluginVersion: '9.0.0' } },
         ],
         authoritySlot,
       ],
@@ -465,7 +525,7 @@ test('distinguishes proved damaged authority, known pending, absent and unreadab
   )
   if (damaged.kind !== 'damaged') throw new Error('Expected damaged course evidence')
   expect(damaged.scope.authorityChecksum).toMatch(/^sha256:[a-f0-9]{64}$/)
-  expect(damaged.scope).toMatchObject({ courseId, generation: 10 })
+  expect(damaged.scope).toMatchObject({ courseId, generation: 11 })
   expect(damaged).not.toHaveProperty('changeNumber')
   expect(
     controlledInventory([stampSlot, ['courses', courseId, pending]]).previewEvidence(courseId),

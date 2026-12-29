@@ -18,7 +18,14 @@ export const matchesChecksum = (hex: string, stored: string) =>
   formatChecksum(hex) === stored.toLowerCase()
 export const recordChecksum = z.string().regex(new RegExp(`^${checksumPrefix}[0-9a-fA-F]{64}$`))
 export const profileKey = 'profile'
-export const profileRecordTables = ['learner_context', 'practice_choice'] as const
+export const processingEnvironmentSubject = 'processing-environment-change'
+export const processingEnvironmentChangeKind = z.enum(['install', 'restore', 'update', 'remove'])
+export const replaceableProfileTables = ['learner_context', 'practice_choice'] as const
+export const isReplaceableProfileTable = (
+  table: string,
+): table is (typeof replaceableProfileTables)[number] =>
+  replaceableProfileTables.some((name) => name === table)
+export const profileRecordTables = [...replaceableProfileTables, 'processing_environment'] as const
 export const isProfileRecordTable = (table: string) =>
   profileRecordTables.some((name) => name === table)
 
