@@ -364,3 +364,22 @@ The summary, its confirmation and the support for unverified prerequisites in th
   the affected lines at `22a1c923b3e7c5870fec0840c810dd56f841d633` (45 tests, 53/53 branches in the
   two owned files, exit 0). Repeat the locked two-worker aggregate on the corrected candidate;
   preserve both earlier failures and keep the result separately as `group-1-check-rerun-2.*`.
+- 2026-12-29 — Group 2 integrates [03](../../dsh-learn-roadmap-15/issues/03-start-diagnostic-once.md)
+  and [04](../../dsh-learn-roadmap-15/issues/04-read-diagnostic-through-native-tools.md). The first
+  no-model activation on `3c8c64163a2754b4bea5430b404dc0f1c97f65e2` failed before launch (exit 1).
+  Isolated build diagnosis reproduced TS4058; the narrow declaration fix built successfully. The
+  activation rerun on `6c99add67299d73d531851879908b2f492e1fc19` passed (exit 0; HTTP 401 on reserved
+  port `43182`, no inactive entries). Stop exited 1: the launcher stopped, but home ownership could
+  not be verified. Status returned 0 with cleanup unverified; port `43182` had no listener. Keep
+  the private stand state untouched; do not reset or reuse it without a verified owner. Separate
+  receipts: `g2-activation/`, `g2-activation-build-diagnosis.*` and `g2-activation-rerun-1/` under
+  `.local/task-runs/dsh-learn-roadmap-15/`. No model, sample, browser, or lasting stand used.
+- 2026-12-29 — The same reviewers rechecked the two major corrections on
+  `8aed10b95b1ef1c2551c7062cc43788eb0bc9811`; none remain open. The corrected focused run passed 343
+  tests (one built-only case outside its scope), at 100% branches of the eight checked files;
+  declarations and build passed. Only diagnostic scope changed in the shared tool files. Run the
+  full aggregate with two workers under the existing lock before publishing the resolutions;
+  exact refs and result in `.local/task-runs/dsh-learn-roadmap-15/group-2-check.*`.
+  Ordinary `openai-codex/gpt-6.2-sol` (`high`, confirmed); three implementer calls (`high`), two
+  reviewer calls (`xhigh`) and one simple executor (`openai-codex/gpt-6-luna`, `low`), reused for
+  follow-ups on the same routes. No later ticket group started.

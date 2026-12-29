@@ -4,7 +4,7 @@
 
 **Blocked by:** 01 (diagnostic history and view).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Screens and states:** No screen, component, board or asset. No record, `in-progress`, `finished` and the existing classified refusals; an oversized result uses ordinary continuation.
 
@@ -31,6 +31,8 @@
 The request, registration and answer wiring own failures. Use `pnpm exec vitest run --project node tests/integration/course-agent-host.test.ts` narrowed to the new diagnostic read cases. Assert independent wire text, payload and invalid continuation; keep one real native path and use the smallest seam for other cases. 07 reuses this owner and does not repeat the continuation test.
 
 ## Comments
+
+- 2026-12-29 — Group 2 review fixed point `e4f2b7441b139263bfb9619ae12521958b1bdb3b`, reviewed candidate `6c99add67299d73d531851879908b2f492e1fc19`. On its limited recheck at `8aed10b95b1ef1c2551c7062cc43788eb0bc9811`, Spec closed the major diagnostic-continuation admission finding. Standards confirmed the exact focused commands and retained calculation inputs. The change to Host composition after activation is in the diagnostic continuation callback; no mounting configuration, material branches, imports or dependency changes. Publish this resolution only after the integrated aggregate; exact result in `.local/task-runs/dsh-learn-roadmap-15/group-2-check.*`.
 
 - 2026-12-29 — Implemented on `ticket-dsh-learn-roadmap-15-04`; code `d9be4e38fb43e2f426791f454cc6e1cd02fabfd4`, base `e4f2b7441b139263bfb9619ae12521958b1bdb3b`. The diagnostic slot does not change any shared material branch, import, provider check, or store/write owner.
 

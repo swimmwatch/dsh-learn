@@ -4,7 +4,7 @@
 
 **Blocked by:** 01 (canonical diagnostic view and eligible prior-observation selection).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Screens and states:** No screen, component, board or asset. `draft` plus `not-started` → `required`/`in-progress`; `required`/`finished` in a `draft` can start `optional`/`in-progress`; `active` may start `optional`. An unacknowledged or unreadable record is not a new start.
 
@@ -33,6 +33,8 @@
 The start service/diagnostic writer are the failure owners. Use the existing temporary-store integration seam for one authorized start and typed substitutes only for distinct failure/competing-start outcomes. Assert one row, unchanged time and question set on replay, exact precondition/error details and no effects on failure. Exercise lost acknowledgement via the existing store boundary and 01's read port, not by repeating the native tool path or testing SQLite.
 
 ## Comments
+
+- 2026-12-29 — Group 2 review fixed point `e4f2b7441b139263bfb9619ae12521958b1bdb3b`, reviewed candidate `6c99add67299d73d531851879908b2f492e1fc19`. On its limited recheck at `8aed10b95b1ef1c2551c7062cc43788eb0bc9811`, Spec closed the major replay finding. Standards confirmed the named snapshot inputs and service-side projection; the adapter owns the v1 mapping. A remaining minor is the type-only coupling of kind/observation and acknowledgement declarations to the existing record type; behavior, schema, and acknowledgement are unchanged. Materials predicate consolidation is deferred rather than editing the reserved DSL-47/Reading sections. No critical or major findings remain. Publish this resolution only after the integrated aggregate; exact result in `.local/task-runs/dsh-learn-roadmap-15/group-2-check.*`.
 
 - 2026-12-29 — Implemented on `ticket-dsh-learn-roadmap-15-03`. The start workflow takes a typed repository; the repository uses the existing classified profile/material reads and the same course authority, history eligibility, write fence and queue as the owning profile. It does not own model/learner conversation choices, recipient-required diagnostics, native registration, updates, or plan readiness. The internal history capture includes the already classified course state without changing the public history/view. No store generation, record format or other recovery policy changed.
 
