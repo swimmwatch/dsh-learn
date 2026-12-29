@@ -213,17 +213,18 @@ test('keyboard navigation focuses only the initiating copy', async () => {
   expect(mounted.programRequests).toEqual([{ courseId: 'course-a' }])
 })
 
-// Failure changes reading/program-page.tsx, library/window.ts or panel.tsx: the later lesson opens without a write.
-test('ordered modules and metrics give access to a later prepared lesson even with unfinished work', async () => {
-  const mounted = await openLibrary(() => ({ ok: true, value: publishedProgram }))
+// Failure changes reading/program-page.tsx: refreshed figures cannot displace the prepared lesson action.
+test('the program updates confirmed figures while a later prepared lesson remains usable', async () => {
+  let latest = publishedProgram
+  const mounted = await openLibrary(() => ({ ok: true, value: latest }))
   await openCourse()
   expect(screen.getAllByRole('heading', { level: 3 }).map((node) => node.textContent)).toEqual([
     '1. Первые вычисления',
     '2. Асинхронность и обработка нескольких задач',
     '3. Проект',
   ])
-  expect(screen.getByText('30% · максимум 30 баллов')).toBeDefined()
-  expect(screen.getByText('Не подготовлен')).toBeDefined()
+  const planWeight = screen.getByText('30% · максимум 30 баллов')
+  const preparation = screen.getByText('Не подготовлен')
   expect(screen.getByText('Подготовку уроков запускают в чате DSH.').closest('li')).toBe(
     screen.getByRole('heading', { name: '3. Проект' }).closest('li'),
   )
@@ -236,14 +237,53 @@ test('ordered modules and metrics give access to a later prepared lesson even wi
   expect(later.textContent).toBe('2.1 Несколько задач 1 / 2 шагов · 3 / 6 баллов')
   const earlier = screen.getByRole('button', { name: /^1\.1 Основы(?: |$)/u })
   expect(within(earlier).getByText('0 / 1 шагов · 0 / 0 баллов')).toBeDefined()
-  const laterMetrics = within(later).getByText('1 / 2 шагов · 3 / 6 баллов')
   expect(await accessibilityViolations(mounted.view.container)).toEqual([])
 
-  fireEvent.click(laterMetrics)
+  const current = laterModule.lessons[0]
+  if (!current) throw new Error('Expected the later prepared lesson')
+  const refreshed = {
+    ...current,
+    completedSteps: 2,
+    completed: true,
+    steps: current.steps.map((step) => ({ ...step, completed: true })),
+  }
+  latest = {
+    ...publishedProgram,
+    metrics: { ...publishedProgram.metrics, progressPercent: 50 },
+    modules: [
+      firstModule,
+      { ...laterModule, progressPercent: 100, completed: true, lessons: [refreshed] },
+      unprepared,
+    ],
+    changeNumber: 2,
+  }
+  later.focus()
+  await act(() => {
+    mounted.open({
+      topic: 'progress',
+      cursor: { epoch: 'one', sequence: 1 },
+      courseId: 'course-a',
+      stepId: 'later-second',
+    })
+    return Promise.resolve()
+  })
+  expect(screen.getByText('Материал 50% · Баллы 3 / 100')).toBeDefined()
+  expect(screen.getByText('30% · максимум 30 баллов')).toBe(planWeight)
+  expect(screen.getByText('Не подготовлен')).toBe(preparation)
+  expect(
+    screen.getByRole('button', { name: '2.1 Несколько задач 2 / 2 шагов · 3 / 6 баллов' }),
+  ).toBe(later)
+  expect(screen.queryByRole('meter')).toBeNull()
+  expect(screen.queryByRole('progressbar')).toBeNull()
+  expect(document.activeElement).toBe(later)
+
+  const calls = [...mounted.calls]
+  fireEvent.click(within(later).getByText('2 / 2 шагов · 3 / 6 баллов'))
   const lesson = screen.getByRole('heading', { name: 'Несколько задач' })
   expect(document.activeElement).toBe(lesson)
   expect(screen.queryByRole('alert')).toBeNull()
-  expect(mounted.calls).toEqual(['accept', 'list', 'list', 'program'])
+  expect(mounted.programRequests).toEqual([{ courseId: 'course-a' }, { courseId: 'course-a' }])
+  expect(mounted.calls).toEqual(calls)
 })
 
 // Failure changes reading/program-page.tsx or program-copy.ts: planned modules remain visible in an empty program.
