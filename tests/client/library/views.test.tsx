@@ -291,7 +291,10 @@ test('paging uses the returned limit and corrected offset, never calling current
 })
 
 // Failure changes library/window.ts or the mounted list's page and error presentation.
-test('a failed request for page 2 keeps the filter and retries that page', async () => {
+test.each([
+  { context: 'without a draft', draft: null },
+  { context: 'while a newer title draft is queued', draft: 'plants' },
+])('retries the failed page 2 with the same filter $context', async ({ draft }) => {
   const pending = Promise.withResolvers<ListReply>()
   const second = { ...other, title: 'Python exercises' }
   const page = { ...normalPage, items: [course], total: 2, limit: 1, hasMore: true }
@@ -331,6 +334,14 @@ test('a failed request for page 2 keeps the filter and retries that page', async
     ).toBeDefined()
     expect(screen.queryByRole('button', { name: 'Concurrency in Python' })).toBeNull()
     expect(document.activeElement).toBe(search)
+    if (draft !== null) {
+      vi.useFakeTimers()
+      fireEvent.change(search, { target: { value: draft } })
+      await act(() => vi.advanceTimersByTimeAsync(100))
+      expect(mounted.requests.slice(before)).toEqual([
+        { section: 'completed', search: 'Python', offset: 1 },
+      ])
+    }
     await click('Retry loading')
 
     expect(mounted.requests.slice(before)).toEqual([
@@ -342,8 +353,13 @@ test('a failed request for page 2 keeps the filter and retries that page', async
     expect(screen.getByRole('button', { name: 'Page 2' }).getAttribute('aria-current')).toBe('page')
     expect(screen.getByRole('button', { name: 'Python exercises' })).toBeDefined()
     expect(screen.queryByRole('alert')).toBeNull()
+    if (draft !== null) {
+      await act(() => vi.advanceTimersByTimeAsync(500))
+      expect(mounted.requests.slice(before)).toHaveLength(2)
+    }
   } finally {
     unmount()
+    if (draft !== null) vi.useRealTimers()
     await mounted.dispose()
   }
 })

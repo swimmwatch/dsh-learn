@@ -856,7 +856,14 @@ export class LibraryWindow {
   }
 
   retry(): void {
-    if (this.#snapshot.result.kind === 'failed') this.#invalidate()
+    const { result, selection } = this.#snapshot
+    if (result.kind !== 'failed') return
+    if (selection.searchDraft !== null) {
+      // Explicit Retry keeps the failed request, not the unsubmitted edit.
+      this.#cancelQueuedSearch()
+      this.#publish({ selection: { ...selection, searchDraft: null } })
+    }
+    this.#invalidate()
   }
 
   #refreshSelectedCourse(courseId: string): void {
