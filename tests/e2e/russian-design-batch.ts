@@ -33,6 +33,7 @@ export type DesignContext = {
   info: TestInfo
   cells: readonly DesignCell[]
   fullHeight: boolean
+  narrowOutlineSelection: 'pairs' | 'errors' | undefined
   readRows: () => Promise<ReturnType<typeof nativeRows>>
   reopenLibrary: () => Promise<void>
   observeOrdinaryProgram: (button: Locator, open: () => Promise<void>) => Promise<void>
@@ -51,17 +52,25 @@ const originals = [...russianDesignCells, ...russianDesignSupplementCells].map(
   }),
 )
 const normalIds = new Set<string>(russianDesignCells.map(([id]) => id))
-const narrowOutlineIds = originals
-  .filter(({ group }) => group === NARROW_OUTLINE_RECOVERY)
-  .map(({ id }) => id)
+const narrowOutline = originals.filter(({ group }) => group === NARROW_OUTLINE_RECOVERY)
+const narrowOutlineErrors = narrowOutline.filter(({ name }) => name.startsWith('02 Errors / '))
 
-function assertNarrowSelection(requested: ReadonlySet<string>, preserved: ReadonlySet<string>) {
-  if (!narrowOutlineIds.some((id) => requested.has(id))) return
-  const allAndOnlyNarrow =
-    requested.size === narrowOutlineIds.length &&
-    narrowOutlineIds.every((id) => requested.has(id) && !preserved.has(id))
-  if (!allAndOnlyNarrow || process.env.DSH_LEARN_DESIGN_READING_WITNESS)
-    throw new Error('Select exactly the twelve narrow outline boards without other witnesses')
+function exactSelection(requested: ReadonlySet<string>, cells: readonly DesignCell[]) {
+  return requested.size === cells.length && cells.every(({ id }) => requested.has(id))
+}
+
+function assertNarrowSelection(
+  requested: ReadonlySet<string>,
+  preserved: ReadonlySet<string>,
+): DesignContext['narrowOutlineSelection'] {
+  if (!narrowOutline.some(({ id }) => requested.has(id))) return
+  if (preserved.size > 0 || process.env.DSH_LEARN_DESIGN_READING_WITNESS)
+    throw new Error(
+      'Do not combine a narrow outline selection with preserved boards or other witnesses',
+    )
+  if (exactSelection(requested, narrowOutline)) return 'pairs'
+  if (exactSelection(requested, narrowOutlineErrors)) return 'errors'
+  throw new Error('Select exactly all twelve narrow outline boards or exactly the six error boards')
 }
 
 function saveReceipt(info: TestInfo, file: string, value: unknown) {
@@ -114,7 +123,10 @@ async function extendPaneViewport(panel: Locator) {
  * @returns Scoped capture driver and final row receipt writer.
  */
 export function designCapture(
-  context: Omit<DesignContext, 'cells' | 'capture' | 'block' | 'fullHeight'>,
+  context: Omit<
+    DesignContext,
+    'cells' | 'capture' | 'block' | 'fullHeight' | 'narrowOutlineSelection'
+  >,
   groups: readonly string[],
   accepts: (cell: DesignCell) => boolean = () => true,
 ) {
@@ -129,7 +141,7 @@ export function designCapture(
   const fullHeight = requested.size > 0
   if ([...preserved, ...requested].some((id) => !originals.some((cell) => cell.id === id)))
     throw new Error('The design capture selection contains an unindexed board')
-  assertNarrowSelection(requested, preserved)
+  const narrowOutlineSelection = assertNarrowSelection(requested, preserved)
   const selection = fullHeight ? requested : normalIds
   const cells = originals.filter(
     (cell) =>
@@ -225,7 +237,7 @@ export function designCapture(
     receipts.set(cell.id, value)
   }
   return {
-    ctx: { ...context, cells, fullHeight, capture, block },
+    ctx: { ...context, cells, fullHeight, narrowOutlineSelection, capture, block },
     finish(reason: string) {
       for (const cell of cells) block(cell, reason)
       saveReceipt(info, 'design-batch-rows.json', [...receipts.values()])

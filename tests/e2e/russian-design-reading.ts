@@ -1871,10 +1871,12 @@ function narrowOutlinePairs(ctx: DesignContext, program: 'program21' | 'program2
   return [300, 480, 640].map((width) => {
     const tail = ` / ${String(width)} / Full content`
     const errorName = `02 Errors / Error / ${program} / navigation${tail}`
-    const restoredName = `03 Recovery / Recovery / ${program} / navigation-restored${tail}`
     const error = ctx.cells.find((cell) => cell.width === width && cell.name === errorName)
+    if (!error) throw new Error('Missing an exact narrow outline error board')
+    if (ctx.narrowOutlineSelection === 'errors') return { error, restored: undefined }
+    const restoredName = `03 Recovery / Recovery / ${program} / navigation-restored${tail}`
     const restored = ctx.cells.find((cell) => cell.width === width && cell.name === restoredName)
-    if (!error || !restored) throw new Error('Missing an exact narrow outline board pair')
+    if (!restored) throw new Error('Missing an exact narrow outline recovery board')
     return { error, restored }
   })
 }
@@ -1987,11 +1989,11 @@ async function restoreNarrowOutline(
 
 /**
  * Next refreshes the outline before advancing, so a typed refusal must keep the original step.
- * Open the overlay only after that refusal; the two PNGs are the error and the native restore.
+ * Both selections verify native recovery; only the full selection records its restored PNGs.
  * @param ctx - Owned reading pane on the native lesson for this pair.
- * @param pair - The exact verified error and restored originals at the same width.
+ * @param pair - The exact error original and, when selected, the restored original at its width.
  * @param pair.error - The typed navigation refusal original.
- * @param pair.restored - The same lesson's native recovery original.
+ * @param pair.restored - The same lesson's native recovery original in the full selection.
  * @param lesson - Exact selected lesson title, including its ordinal.
  * @param heading - Exact first-step material heading for this lesson.
  */
@@ -2047,12 +2049,14 @@ async function captureNarrowOutlinePair(
     })
     await restoreNarrowOutline(ctx, lesson, checkRetained)
     expect(reads).toEqual({ program: 2, step: 0 })
-    await ctx.capture(restored, {
-      state: `Restored outline overlay, exact current lesson ${lesson}, step 1 retained`,
-      source: 'native',
-      qualifier:
-        'One exact same-course getProgram Retry delivered the held native success; no step reread and no projected progress.',
-    })
+    if (restored) {
+      await ctx.capture(restored, {
+        state: `Restored outline overlay, exact current lesson ${lesson}, step 1 retained`,
+        source: 'native',
+        qualifier:
+          'One exact same-course getProgram Retry delivered the held native success; no step reread and no projected progress.',
+      })
+    }
     await setOutline(ctx, width, 'closed')
     await readyHeading(panel, heading)
     await expect(next).toBeEnabled()
