@@ -286,6 +286,46 @@ test('reads diagnostic history from the native store in resume order', async ({
   })
 })
 
+// Failure changes library/service/read-diagnostic-history.ts: stable order in the addressed history.
+test('orders tied starts by diagnostic ID and legacy records without a start last', () => {
+  const legacyId = '51673b19-052a-4b6a-9c25-000000000003'
+  const laterId = '51673b19-052a-4b6a-9c25-00000000000a'
+  const startedAt = '2026-02-02T00:00:00.000Z'
+  const later = { ...finished, startedAt, finishedAt: startedAt }
+  const { store } = substitute([
+    [laterId, row({ ...later, diagnosticId: laterId })],
+    [
+      legacyId,
+      row({
+        ...finished,
+        diagnosticId: legacyId,
+        state: 'not-started',
+        startedAt: null,
+        finishedAt: null,
+        premises: [],
+        questions: [],
+      }),
+    ],
+    [diagnosticId, row(finished)],
+    [otherId, row({ ...later, diagnosticId: otherId })],
+  ])
+  const snapshot = bindDiagnosticHistorySnapshot(
+    store,
+    () => {},
+    () => undefined,
+  )
+  const result = readDiagnosticHistory(snapshot, courseId)
+  if (result.kind !== 'history') throw new Error('Expected diagnostic history')
+  expect(
+    result.history.diagnostics.map(({ diagnosticId, startedAt }) => [diagnosticId, startedAt]),
+  ).toStrictEqual([
+    [otherId, '2026-02-02T00:00:00.000Z'],
+    [laterId, '2026-02-02T00:00:00.000Z'],
+    [diagnosticId, '2026-01-02T03:04:05.000Z'],
+    [legacyId, null],
+  ])
+})
+
 // Failure changes library/service/read-diagnostic-history.ts, also used for acknowledged writes.
 test('projects a finished optional diagnostic without hiding its unanswered question', () => {
   const diagnostic = parseDiagnosticRecord(diagnosticId, {
@@ -473,6 +513,13 @@ test('distinguishes known absence, deletion and unreadable diagnostics', () => {
     courseId,
     lastFailure: null,
   })
+  courses.set(courseId, row(null))
+  expect(readDiagnosticHistory(snapshot, courseId)).toStrictEqual({
+    kind: 'content-unavailable',
+    entity: 'course',
+    id: courseId,
+    reason: 'record-damaged',
+  })
   courses.delete(courseId)
   expect(readDiagnosticHistory(snapshot, courseId)).toStrictEqual({
     kind: 'course-not-found',
@@ -481,15 +528,13 @@ test('distinguishes known absence, deletion and unreadable diagnostics', () => {
   expect([...rows]).toStrictEqual([[diagnosticId, { v: 1, owner: otherId, data: null }]])
 })
 
-// Failure changes library/storage/diagnostic-history-snapshot.ts: uncertainty is not exclusion.
-test('does not silently drop observations after an unknown ordinary deletion', async () => {
+// Failure changes library/storage/diagnostic-history-snapshot.ts: only settled past authority can contribute.
+test('excludes a pending ordinary put but does not hide an unknown ordinary deletion', async () => {
+  const acknowledgement = Promise.withResolvers<undefined>()
   const fixture = substitute(
     [[diagnosticId, row({ ...finished, courseId: otherId }, otherId)]],
     [courseId, otherId],
-    () =>
-      Promise.reject(
-        Object.assign(new Error('Fixture lost acknowledgement'), { code: 'unknown-state' }),
-      ),
+    () => acknowledgement.promise,
   )
   // The native registry binds every table to an unknown-valued schema.
   const store = fixture.store as Parameters<typeof createRecordWriter>[0]
@@ -507,8 +552,8 @@ test('does not silently drop observations after an unknown ordinary deletion', a
     history: { totalPastObservations: 1 },
   })
 
-  try {
-    await writer.write({
+  const write = writer
+    .write({
       table: 'courses',
       key: otherId,
       courseId: otherId,
@@ -524,9 +569,20 @@ test('does not silently drop observations after an unknown ordinary deletion', a
       ),
       contract: courseRecordContract,
     })
-  } catch (error) {
-    if (!isUnknownWriteFailure(error)) throw error
-    status.noteUnknownDecision(otherId)
+    .catch((error: unknown) => {
+      if (!isUnknownWriteFailure(error)) throw error
+      status.noteUnknownDecision(otherId)
+    })
+  try {
+    expect(readDiagnosticHistory(snapshot, courseId)).toStrictEqual({
+      kind: 'history',
+      history: { diagnostics: [], pastObservations: [], totalPastObservations: 0 },
+    })
+  } finally {
+    acknowledgement.reject(
+      Object.assign(new Error('Fixture lost acknowledgement'), { code: 'unknown-state' }),
+    )
+    await write
   }
   expect(readDiagnosticHistory(snapshot, courseId)).toStrictEqual({
     kind: 'storage-unavailable',
@@ -559,6 +615,15 @@ test.each([
 
 // Failure changes library/storage/diagnostic-history-snapshot.ts, not storage's error classifier.
 test('classifies a failed snapshot instead of reporting empty observations', () => {
+  const notOpen = bindDiagnosticHistorySnapshot(
+    undefined,
+    () => {},
+    () => undefined,
+  )
+  expect(readDiagnosticHistory(notOpen, courseId)).toStrictEqual({
+    kind: 'storage-unavailable',
+    reason: 'not-open',
+  })
   const failed = {
     table() {
       throw new Error('test-only backend detail')
@@ -573,6 +638,20 @@ test('classifies a failed snapshot instead of reporting empty observations', () 
     kind: 'storage-unavailable',
     reason: 'read-failed',
   })
+})
+
+// Failure changes library/storage/diagnostic-history-snapshot.ts: don't mask application faults.
+test('does not translate an unexpected deletion-status fault into a storage outcome', () => {
+  const { store } = substitute()
+  const fault = new Error('Fixture deletion status invariant failed')
+  const snapshot = bindDiagnosticHistorySnapshot(
+    store,
+    () => {},
+    () => {
+      throw fault
+    },
+  )
+  expect(() => readDiagnosticHistory(snapshot, courseId)).toThrow(fault)
 })
 
 // A failure changes library/storage/diagnostic-record.ts (local record identity and shape).

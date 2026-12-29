@@ -83,8 +83,8 @@ export function projectDiagnosticView(record: DiagnosticRecord) {
 }
 
 function byDiagnosticId(a: DiagnosticRecord, b: DiagnosticRecord) {
-  if (a.diagnosticId === b.diagnosticId) return 0
-  return a.diagnosticId < b.diagnosticId ? -1 : 1
+  // Canonical lowercase UUIDs have fixed separator positions and sort like their hex digits.
+  return a.diagnosticId.localeCompare(b.diagnosticId, 'en')
 }
 
 // The record parser admits only fixed-precision UTC timestamps; absent starts are oldest.
