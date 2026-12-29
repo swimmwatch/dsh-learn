@@ -138,24 +138,34 @@ async function openLesson() {
   return { ...mounted, view, windowOwner }
 }
 
+/**
+ * Deliver the same width change to the frame's layout and current paint observers.
+ * @param initialWidth - The mounted pane width before the first gesture.
+ * @returns A resize operation that preserves each observer's own lifetime.
+ */
 function panelWidth(initialWidth: number) {
   let width = initialWidth
-  let measure: (() => void) | undefined
+  const measurements = new Set<() => void>()
   vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => width)
   vi.stubGlobal(
     'ResizeObserver',
     class {
+      readonly #onResize: () => void
       constructor(onResize: () => void) {
-        measure = onResize
+        this.#onResize = onResize
       }
-      observe() {}
-      disconnect() {}
+      observe() {
+        measurements.add(this.#onResize)
+      }
+      disconnect() {
+        measurements.delete(this.#onResize)
+      }
     },
   )
   return (next: number) => {
     width = next
     act(() => {
-      measure?.()
+      for (const measure of [...measurements]) measure()
     })
   }
 }
@@ -272,7 +282,7 @@ test('the beside-step outline exposes its heading, preserves the current module 
   expect(document.activeElement).toBe(currentLesson)
 })
 
-// A failure changes reading/lesson-frame.tsx or panel.tsx: the overlay is explicit and returns focus without pinning.
+// Failure changes reading/lesson-frame.tsx: only the current, explicitly opened outline paints.
 test('opening the overlay, resizing and selecting another lesson preserve the reading context and pin preference', async () => {
   const resize = panelWidth(300)
   await openLesson()
@@ -281,7 +291,18 @@ test('opening the overlay, resizing and selecting another lesson preserve the re
   fireEvent.click(video)
   expect(screen.queryByRole('navigation')).toBeNull()
   fireEvent.click(menu, { detail: 0 })
+  const firstOutline = screen.getByRole('navigation', { name: 'Course outline' })
+  expect(firstOutline.hasAttribute('data-dsh-learn-arrival')).toBe(true)
+  fireEvent.click(menu, { detail: 0 })
+  expect(screen.queryByRole('navigation')).toBeNull()
+  expect(firstOutline.hasAttribute('data-dsh-learn-arrival')).toBe(false)
+  expect(document.activeElement).toBe(menu)
+  expect(video.getAttribute('aria-current')).toBe('step')
+  fireEvent.click(menu, { detail: 0 })
   const navigation = screen.getByRole('navigation', { name: 'Course outline' })
+  expect(navigation).not.toBe(firstOutline)
+  expect(navigation.hasAttribute('data-dsh-learn-arrival')).toBe(true)
+  expect(menu.hasAttribute('data-dsh-learn-arrival')).toBe(false)
   const decorativePin = within(navigation).getByText('Concurrency in Python').nextElementSibling
   expect(decorativePin?.tagName).toBe('svg')
   expect(decorativePin?.getAttribute('aria-hidden')).toBe('true')
@@ -290,7 +311,10 @@ test('opening the overlay, resizing and selecting another lesson preserve the re
   expect(document.activeElement).toBe(current)
   expect(screen.queryByRole('group', { name: 'Lesson steps' })).toBeNull()
 
+  resize(480)
+  expect(navigation.hasAttribute('data-dsh-learn-arrival')).toBe(false)
   resize(1440)
+  expect(navigation.hasAttribute('data-dsh-learn-arrival')).toBe(false)
   expect(document.activeElement).toBe(current)
   resize(1440)
   expect(document.activeElement).toBe(current)
@@ -305,6 +329,7 @@ test('opening the overlay, resizing and selecting another lesson preserve the re
 
   resize(1440)
   const beside = screen.getByRole('navigation', { name: 'Course outline' })
+  expect(beside.hasAttribute('data-dsh-learn-arrival')).toBe(false)
   within(beside).getByRole('button', { name: '1.1 Concurrency basics' }).focus()
   resize(640)
   expect(screen.queryByRole('navigation')).toBeNull()
@@ -320,9 +345,19 @@ test('opening the overlay, resizing and selecting another lesson preserve the re
   expect(
     screen.getByRole('button', { name: '1.2 Running tasks' }).getAttribute('aria-current'),
   ).toBe('page')
+
+  fireEvent.click(menu)
+  fireEvent.click(menu)
+  const pinned = screen.getByRole('navigation', { name: 'Course outline' })
+  expect(pinned.hasAttribute('data-dsh-learn-arrival')).toBe(true)
+  const nextLesson = within(pinned).getByRole('button', { name: '1.1 Concurrency basics' })
+  fireEvent.click(nextLesson)
+  expect(pinned.hasAttribute('data-dsh-learn-arrival')).toBe(false)
+  expect(nextLesson.getAttribute('aria-current')).toBe('page')
+  expect(screen.getByRole('navigation', { name: 'Course outline' })).toBe(pinned)
 })
 
-// A failure changes reading/outline.tsx or panel.tsx: the existing window's read state affects only the outline.
+// Failure changes reading/lesson-frame.tsx: the read response paints only the failed or restored tree.
 test('outline retry and recovery keep the selected marker without a separate pending indicator', async () => {
   panelWidth(1440)
   const { tab, view, windowOwner } = await openLesson()
@@ -346,10 +381,16 @@ test('outline retry and recovery keep the selected marker without a separate pen
 
   const navigation = screen.getByRole('navigation', { name: 'Course outline' })
   const outline = within(navigation)
+  expect(navigation.closest('[data-dsh-learn-arrival]')).toBeNull()
   outline.getByRole('button', { name: '1.2 Running tasks' }).focus()
   outline.getByRole('button', { name: '1.1 Concurrency basics' }).focus()
   show({ kind: 'retryable' })
-  expect(outline.getByRole('alert').textContent).toContain('Could not load lessons')
+  const alert = outline.getByRole('alert')
+  expect(alert.textContent).toContain('Could not load lessons')
+  const failedRegion = alert.closest('.dsh-learn-outline-failure')
+  expect(alert.closest('[data-dsh-learn-arrival]')).toBe(failedRegion)
+  expect(failedRegion).not.toBeNull()
+  expect(navigation.closest('[data-dsh-learn-arrival]')).toBeNull()
   expect(outline.queryByRole('button', { name: '1.1 Concurrency basics' })).toBeNull()
   expect(document.activeElement).toBe(navigation)
   expect(marker.getAttribute('aria-current')).toBe('step')
@@ -361,13 +402,17 @@ test('outline retry and recovery keep the selected marker without a separate pen
   show({ kind: 'retryable' }, true)
   copy.rerender(<Copy visible />)
   expect(screen.queryByRole('status')).toBeNull()
+  expect(failedRegion?.hasAttribute('data-dsh-learn-arrival')).toBe(false)
   expect(outline.getByRole('button', { name: 'Retry loading' }).hasAttribute('disabled')).toBe(true)
   copy.unmount()
   show()
   expect(screen.queryByRole('status')).toBeNull()
-  expect(
-    outline.getByRole('button', { name: '1.1 Concurrency basics' }).getAttribute('aria-current'),
-  ).toBe('page')
+  const selected = outline.getByRole('button', { name: '1.1 Concurrency basics' })
+  expect(selected.getAttribute('aria-current')).toBe('page')
+  expect(selected.closest('[data-dsh-learn-arrival]')?.matches('.dsh-learn-outline-modules')).toBe(
+    true,
+  )
+  expect(navigation.closest('[data-dsh-learn-arrival]')).toBeNull()
   expect(document.activeElement).toBe(navigation)
   for (const failure of [{ kind: 'unreadable', reason: null }, { kind: 'failed' }] as const) {
     show(failure)

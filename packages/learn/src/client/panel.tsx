@@ -489,6 +489,7 @@ export function createPanel(
             target={target}
             outline={outline}
             outlineRead={refreshFailure?.kind}
+            onOutlinePaint={acknowledgeRegion}
             pending={pending}
             notice={notice}
             onMaterialVisibility={setMaterialVisible}
