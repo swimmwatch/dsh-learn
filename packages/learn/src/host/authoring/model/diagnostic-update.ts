@@ -268,33 +268,28 @@ function reviseQuestions(
 }
 
 /**
+ * @param question The already saved reply groups, including any earlier independent evidence in this update.
  * @param at The one wall-clock sample for the update.
- * @returns One evidence date per changed question, distinct from its already saved groups.
+ * @returns A date for one reply or standalone clarification, distinct from other groups.
  */
-function dateEvidence(at: string) {
-  const chosen = new Map<string, string>()
-  return (question: Question) => {
-    const { questionId, answer, clarifications } = question
-    const existing = chosen.get(questionId)
-    if (existing !== undefined) return existing
-    const taken = new Set([answer?.answeredAt, ...clarifications.map(({ addedAt }) => addedAt)])
-    // Keep the sampled date unless it would merge this reply with previously saved evidence.
-    let date = at
-    while (taken.has(date)) date = new Date(Date.parse(date) + 1).toISOString()
-    chosen.set(questionId, date)
-    return date
-  }
+function dateEvidence(question: Question, at: string) {
+  const { answer, clarifications } = question
+  const taken = new Set([answer?.answeredAt, ...clarifications.map(({ addedAt }) => addedAt)])
+  // Keep the sampled date unless it would merge this reply with other evidence.
+  let date = at
+  while (taken.has(date)) date = new Date(Date.parse(date) + 1).toISOString()
+  return date
 }
 
 /**
- * Replay evidence as one dated, ordered sequence, not as individually deduplicated clarifications.
+ * Replay the verbatim text of one dated reply regardless of its fragment boundaries.
  * @param question The immutable saved first answer and its dated evidence.
  * @param answer This call's primary fragment, outcome and date.
  * @param fragments The full verbatim reply, including the primary fragment.
  * @param first Whether this call can still set the first answer.
  * @returns The original question on replay or one question containing every submitted fragment.
  */
-function saveLongReply(
+function saveReply(
   question: Question,
   answer: Answer,
   fragments: readonly string[],
@@ -302,8 +297,8 @@ function saveLongReply(
 ) {
   const { answer: original, clarifications } = question
   const { initial, later } = diagnosticReplyGroups(question)
-  if (sameItems(initial, fragments) || later.some((group) => sameItems(group, fragments)))
-    return question
+  const text = fragments.join('')
+  if (initial.join('') === text || later.some((group) => group.join('') === text)) return question
   const appended = (first ? fragments.slice(1) : fragments).map((text) => ({
     text,
     addedAt: answer.answeredAt,
@@ -316,26 +311,21 @@ function saveLongReply(
 }
 
 type LongReplies = ReturnType<typeof longReplies>
-type EvidenceDate = ReturnType<typeof dateEvidence>
 
 function saveAnswers(
   { finished, questions }: Edits,
   answers: DiagnosticUpdateRequest['answers'],
   continued: LongReplies,
-  dateFor: EvidenceDate,
+  at: string,
 ) {
   for (const { questionId, text, outcome } of answers ?? []) {
     const question = questions.get(questionId)
     if (!question) return missing('question', questionId)
-    const fragments = continued.get(questionId)
+    const fragments = continued.get(questionId) ?? [text]
     const first = !finished && !question.answer
-    const answeredAt = dateFor(question)
+    const answeredAt = dateEvidence(question, at)
     const answer = { text, outcome, answeredAt }
-    if (fragments) {
-      questions.set(questionId, saveLongReply(question, answer, fragments, first))
-      continue
-    }
-    questions.set(questionId, first ? { ...question, answer } : clarify(question, text, answeredAt))
+    questions.set(questionId, saveReply(question, answer, fragments, first))
   }
 }
 
@@ -343,14 +333,14 @@ function saveClarifications(
   { questions }: Edits,
   request: DiagnosticUpdateRequest,
   continued: LongReplies,
-  dateFor: EvidenceDate,
+  at: string,
 ) {
   const answeredHere = new Set(request.answers?.map(({ questionId }) => questionId))
   for (const [index, { questionId, text }] of (request.clarifications ?? []).entries()) {
     if (continued.has(questionId)) continue // Already saved together with the primary fragment.
     const question = questions.get(questionId)
     if (!question) return missing('question', questionId)
-    const next = clarify(question, text, dateFor(question))
+    const next = clarify(question, text, dateEvidence(question, at))
     // An optional block stopped without an answer may already hold this late evidence.
     if (next === question) continue
     if (!question.answer && !answeredHere.has(questionId))
@@ -434,7 +424,7 @@ function settle(
  * @param record The acknowledged record read inside the course scope.
  * @param request Ordered changes supplied together by one chat.
  * @param courseState The current course authority (interpretations are draft-only).
- * @param at A single date for each new piece of evidence and any finish in this call.
+ * @param at The sampled date for new evidence and any finish in this call.
  * @returns One complete replacement, the original on replay, or the first rejected operation.
  */
 export function editDiagnostic(
@@ -454,11 +444,10 @@ export function editDiagnostic(
     withdrawn: new Map(),
   }
   const continued = longReplies(request)
-  const dateFor = dateEvidence(at)
   const issue =
     reviseQuestions(edits, request, courseState) ??
-    saveAnswers(edits, request.answers, continued, dateFor) ??
-    saveClarifications(edits, request, continued, dateFor) ??
+    saveAnswers(edits, request.answers, continued, at) ??
+    saveClarifications(edits, request, continued, at) ??
     revisePremises(edits, request, courseState)
   return issue ?? settle(record, edits, request.finishOptional, at)
 }

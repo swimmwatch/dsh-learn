@@ -151,7 +151,7 @@ test('applies withdrawals, additions, evidence and doubts before deciding to fin
         {
           ...question,
           answer: savedAnswer,
-          clarifications: [{ text: 'Именно острый.', addedAt: at }],
+          clarifications: [{ text: 'Именно острый.', addedAt: '2026-01-02T03:20:00.001Z' }],
         },
         { ...followup, answer: null, clarifications: [] },
       ],
@@ -251,7 +251,7 @@ test('stops an optional block without answers, retaining late evidence without a
           answer: null,
           clarifications: [
             { text: '  Да, меньше 90° 🐈\n', addedAt: at },
-            { text: 'Действительно.', addedAt: at },
+            { text: 'Действительно.', addedAt: '2026-01-02T03:20:00.001Z' },
           ],
         },
       ],
@@ -261,6 +261,7 @@ test('stops an optional block without answers, retaining late evidence without a
   await expect(
     update({ ...address, answers: [reply], clarifications: [clarification] }),
   ).resolves.toMatchObject(lateEvidence)
+  await expect(update({ ...address, answers: [reply] })).resolves.toMatchObject(lateEvidence)
   await expect(update({ ...address, clarifications: [clarification] })).resolves.toMatchObject(
     lateEvidence,
   )
@@ -770,6 +771,14 @@ test('preserves the full ordered long answer, replaying only saved sequences wit
   expect(read(courseId)).toMatchObject({ kind: 'history', history: { diagnostics: [expected] } })
   const update = updateDiagnostic(ports, () => later)
   await expect(update(request)).resolves.toStrictEqual(result)
+  const half = '🐈'.repeat(1000)
+  await expect(
+    update({
+      ...request,
+      answers: [{ ...reply, text: half }],
+      clarifications: [duplicate, { questionId: 'first', text: half + spaces }],
+    }),
+  ).resolves.toStrictEqual(result)
   expect(put).toHaveBeenCalledTimes(1)
 
   const reordered = { ...request, clarifications: [whitespace, duplicate] }
@@ -811,9 +820,11 @@ test('stores a proper prefix and a proper suffix as separate replies even at the
   const prefix = long(first, shared)
   const another = long(next, shared, tail)
   const suffix = long(shared, tail)
-  for (const request of [original, ordinary, prefix, another])
+  const shortPrefix = long(first)
+  const shortTail = long(tail)
+  for (const request of [original, ordinary, prefix, another, suffix, shortPrefix])
     await expect(update(request)).resolves.toMatchObject({ kind: 'acknowledged' })
-  const result = await update(suffix)
+  const result = await update(shortTail)
   expect(result).toMatchObject({
     kind: 'acknowledged',
     value: {
@@ -834,14 +845,16 @@ test('stores a proper prefix and a proper suffix as separate replies even at the
             { text: tail, addedAt: '2026-01-02T03:20:00.003Z' },
             { text: shared, addedAt: '2026-01-02T03:20:00.004Z' },
             { text: tail, addedAt: '2026-01-02T03:20:00.004Z' },
+            { text: first, addedAt: '2026-01-02T03:20:00.005Z' },
+            { text: tail, addedAt: '2026-01-02T03:20:00.006Z' },
           ],
         },
       ],
     },
   })
-  for (const request of [original, ordinary, prefix, another, suffix])
+  for (const request of [original, ordinary, prefix, another, suffix, shortPrefix, shortTail])
     await expect(update(request)).resolves.toStrictEqual(result)
-  expect(replace).toHaveBeenCalledTimes(5)
+  expect(replace).toHaveBeenCalledTimes(7)
 })
 
 test('round-trips a whitespace-only primary fragment through the native diagnostic store', async ({
