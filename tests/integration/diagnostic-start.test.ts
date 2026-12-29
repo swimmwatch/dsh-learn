@@ -145,7 +145,14 @@ function bind(
   )
   const snapshot = bindDiagnosticHistorySnapshot(store, noReport, notDeleting)
   const materials = bindMaterialListSnapshot(store, readConfirmedMaterialGapDecisions)
-  const ports = bindDiagnosticWrites(store, writer, queue, notDeleting, materials, noReport)
+  const ports = bindDiagnosticWrites({
+    store,
+    writer,
+    queue,
+    readPending: notDeleting,
+    readMaterials: materials,
+    report: noReport,
+  })
   return {
     start: startDiagnostic(
       ports,
@@ -391,14 +398,16 @@ test('damaged diagnostic, learner profile, and material facts are not missing pr
   await seedDraft(store)
   const { start } = bind(store)
   const damaged = row(null)
-  await store.table('diagnostics').put(priorDiagnosticId, damaged)
-  await expect(start(request)).resolves.toStrictEqual({
-    kind: 'content-unavailable',
-    entity: 'diagnostic',
-    id: priorDiagnosticId,
-    reason: 'record-damaged',
-  })
-  expect([...store.table('diagnostics').entries()]).toStrictEqual([[priorDiagnosticId, damaged]])
+  for (const unreadable of [damaged, { v: 1, data: null }]) {
+    await store.table('diagnostics').put(priorDiagnosticId, unreadable)
+    await expect(start(request)).resolves.toStrictEqual({
+      kind: 'content-unavailable',
+      entity: 'diagnostic',
+      id: priorDiagnosticId,
+      reason: 'record-damaged',
+    })
+    expect(store.table('diagnostics').get(priorDiagnosticId)).toStrictEqual(unreadable)
+  }
   await store.table('diagnostics').delete(priorDiagnosticId)
   await store.table('learner_profiles').put(courseId, damaged)
   await expect(start(request)).rejects.toMatchObject({
@@ -516,6 +525,23 @@ test('a pending invisible put is not absence for the owner, prior history, or cl
   expect(put).toHaveBeenCalledTimes(1)
 })
 
+/** @returns An independent live course able to start optional without a draft goal or material. */
+function activeOtherCourse() {
+  const { preferences, plan } = publication('Previous geometry', '', 0)
+  return row(
+    {
+      ...draft,
+      courseId: otherCourse,
+      state: 'active',
+      currentPlanVersion: 1,
+      changeNumber: 1,
+      preferences,
+      rules: plan.rules,
+    },
+    otherCourse,
+  )
+}
+
 test.each([true, false])(
   'lost acknowledgement with visible bytes = %s cannot confirm, justify retry, or supply prior evidence',
   async (visible) => {
@@ -528,9 +554,7 @@ test.each([true, false])(
     })
     const store = substitute(put)
     await seedDraft(store)
-    await store
-      .table('courses')
-      .put(otherCourse, row({ ...draft, courseId: otherCourse }, otherCourse))
+    await store.table('courses').put(otherCourse, activeOtherCourse())
     const { start, snapshot } = bind(store)
     const caller = new AbortController()
     const first = start(request, caller.signal)
@@ -539,6 +563,16 @@ test.each([true, false])(
     acknowledgement.reject({ code: 'unknown-state' })
     await expect(first).resolves.toStrictEqual({ kind: 'TOOL_OUTCOME_UNKNOWN' })
     await expect(start(request)).resolves.toStrictEqual(readFailed)
+    await expect(
+      start({
+        ...request,
+        courseId: otherCourse,
+        diagnosticKind: 'optional',
+        usedObservations: [
+          { source: 'Unconfirmed', description: 'Unproved history', observedAt: at },
+        ],
+      }),
+    ).resolves.toStrictEqual(readFailed)
     expect(readDiagnosticHistory(snapshot, courseId)).toStrictEqual(readFailed)
     expect(readDiagnosticHistory(snapshot, otherCourse)).toStrictEqual(readFailed)
     expect(isCourseHistorySettled(store, courseId)).toBe(false)
@@ -546,6 +580,38 @@ test.each([true, false])(
     expect(put).toHaveBeenCalledTimes(1)
   },
 )
+
+test('replays a confirmed open diagnostic after another live course loses acknowledgement', async () => {
+  const put = vi.fn((key: string, value: unknown, rows: Map<string, unknown>) => {
+    rows.set(key, value)
+    return Promise.resolve()
+  })
+  const store = substitute(put)
+  await seedDraft(store)
+  await store.table('courses').put(otherCourse, activeOtherCourse())
+  const { start, ports, snapshot } = bind(store)
+  await expect(start(request)).resolves.toStrictEqual(acknowledged)
+
+  put.mockRejectedValueOnce({ code: 'unknown-state' })
+  const startOther = startDiagnostic(
+    ports,
+    () => later,
+    () => priorDiagnosticId,
+  )
+  const other = { ...request, courseId: otherCourse, diagnosticKind: 'optional' } as const
+  await expect(startOther(other)).resolves.toStrictEqual({ kind: 'TOOL_OUTCOME_UNKNOWN' })
+
+  const repeat = {
+    ...request,
+    questions: [{ ...question, text: 'Do not replace the first question' }],
+    usedObservations: [{ source: 'Unconfirmed', description: 'Unused on replay', observedAt: at }],
+  }
+  await expect(start(repeat)).resolves.toStrictEqual(acknowledged)
+  await expect(startOther(other)).resolves.toStrictEqual(readFailed)
+  expect(readDiagnosticHistory(snapshot, courseId)).toStrictEqual(readFailed)
+  expect([...store.table('diagnostics').keys()]).toStrictEqual([diagnosticId])
+  expect(put).toHaveBeenCalledTimes(2)
+})
 
 test('a new optional cannot overwrite a confirmed diagnostic at an occupied address', async () => {
   const store = substitute()

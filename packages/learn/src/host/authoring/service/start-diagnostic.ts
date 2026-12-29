@@ -2,11 +2,13 @@ import { randomUUID } from 'node:crypto'
 
 import { exceedsCharacterLimit } from '../../../shared/input-limits.ts'
 import {
+  type CurrentDiagnosticCapture,
   type DiagnosticRecord,
   isCourseId,
   MAX_DIAGNOSTIC_TEXT,
+  projectCurrentDiagnostics,
   projectDiagnosticView,
-  type readDiagnosticHistory,
+  readDiagnosticHistory,
 } from '../../library/index.ts'
 import type { ValidationIssue } from '../../types.ts'
 import type { CourseScope } from './course-publication-port.ts'
@@ -19,21 +21,19 @@ interface DiagnosticStartRequest {
   usedObservations: readonly DiagnosticRecord['usedObservations'][number][]
 }
 
-type History = ReturnType<typeof readDiagnosticHistory>
-type Read =
-  | Exclude<History, { kind: 'history' }>
-  | (Extract<History, { kind: 'history' }> & {
-      state: 'draft' | 'active'
-    })
+export interface DiagnosticStartIntent extends DiagnosticStartRequest {
+  diagnosticId: string
+  startedAt: string
+}
 
 export interface DiagnosticStartRepository extends CourseScope {
-  read(courseId: string): Read
+  read(courseId: string): CurrentDiagnosticCapture
   goalSaved(courseId: string): boolean
   learnerMaterialRead(courseId: string): boolean
   insert(
-    record: DiagnosticRecord,
+    intent: DiagnosticStartIntent,
     signal: AbortSignal,
-  ): Promise<boolean | { kind: 'TOOL_OUTCOME_UNKNOWN' }>
+  ): Promise<false | { kind: 'saved'; record: DiagnosticRecord } | { kind: 'TOOL_OUTCOME_UNKNOWN' }>
 }
 
 // Keep declaration emission tied to the Library projection, not its private field types.
@@ -107,14 +107,15 @@ function questionIssue(questions: DiagnosticStartRequest['questions'], known: Se
     return invalid(`premises.${String(uncovered)}.premiseId`, 'not-allowed-together')
 }
 
-type ConfirmedHistory = Extract<Read, { kind: 'history' }>
+type ConfirmedHistory = Extract<ReturnType<typeof readDiagnosticHistory>, { kind: 'history' }>
 
 function allowsKind(
-  { state, history }: ConfirmedHistory,
+  state: 'draft' | 'active',
+  diagnostics: ConfirmedHistory['history']['diagnostics'],
   kind: DiagnosticStartRequest['diagnosticKind'],
 ) {
   if (state === 'active') return kind === 'optional'
-  const completed = history.diagnostics.some(
+  const completed = diagnostics.some(
     (record) => record.kind === 'required' && record.state === 'finished',
   )
   return kind === (completed ? 'optional' : 'required')
@@ -145,43 +146,18 @@ function observationIssue(
 }
 
 /**
- * @param request Validated initial request, before any learner answer has been given.
- * @param diagnosticId Newly allocated row address.
- * @param startedAt Time of this start, not of any replay.
- * @returns Only fields owned by the v1 deciding record, with questions in submission order.
+ * @param current The confirmed current capture and its synchronous full-history continuation.
+ * @param request Observation snapshots submitted for a new record at this course address.
+ * @returns A classified history failure or the first selected observation not proved eligible.
  */
-function newRecord(
+function priorIssue(
+  current: Extract<CurrentDiagnosticCapture, { kind: 'snapshot' }>,
   request: DiagnosticStartRequest,
-  diagnosticId: string,
-  startedAt: string,
-): DiagnosticRecord {
-  return {
-    courseId: request.courseId,
-    diagnosticId,
-    kind: request.diagnosticKind,
-    state: 'in-progress',
-    startedAt,
-    finishedAt: null,
-    usedObservations: request.usedObservations.map(({ source, description, observedAt }) => ({
-      source,
-      description,
-      observedAt,
-    })),
-    premises: request.premises.map(({ premiseId, statement, interpretation }) => ({
-      premiseId,
-      statement,
-      interpretation: interpretation ?? null,
-      outcome: null,
-      doubtful: false,
-    })),
-    questions: request.questions.map(({ questionId, premiseId, text }) => ({
-      questionId,
-      premiseId,
-      text,
-      answer: null,
-      clarifications: [],
-    })),
-  }
+) {
+  if (!request.usedObservations.length) return
+  const prior = readDiagnosticHistory(() => current.history(), request.courseId)
+  if (prior.kind !== 'history') return prior
+  return observationIssue(request.usedObservations, prior.history.pastObservations)
 }
 
 /**
@@ -205,26 +181,24 @@ export function startDiagnostic(
       request.courseId,
       async (active) => {
         const current = repository.read(request.courseId)
-        if (current.kind !== 'history') return current
-        if (!allowsKind(current, request.diagnosticKind))
+        if (current.kind !== 'snapshot') return current
+        const diagnostics = projectCurrentDiagnostics(current.diagnostics)
+        if (!allowsKind(current.courseState, diagnostics, request.diagnosticKind))
           return invalid('diagnosticKind', 'unknown-value')
-        const open = current.history.diagnostics.find(
+        const open = diagnostics.find(
           ({ kind, state }) => kind === request.diagnosticKind && state === 'in-progress',
         )
         if (open) return acknowledged(open)
-        if (current.state === 'draft') {
+        if (current.courseState === 'draft') {
           const failedChecks = missingChecks(repository, request.courseId)
           if (failedChecks.length) return { kind: 'precondition-failed', failedChecks } as const
         }
-        const invalidHistory = observationIssue(
-          request.usedObservations,
-          current.history.pastObservations,
-        )
+        const invalidHistory = priorIssue(current, request)
         if (invalidHistory) return invalidHistory
-        const record = newRecord(request, nextId(), now())
-        const saved = await repository.insert(record, active)
-        if (typeof saved !== 'boolean') return saved
-        return saved ? acknowledged(projectDiagnosticView(record)) : aborted
+        const intent = { ...request, diagnosticId: nextId(), startedAt: now() }
+        const saved = await repository.insert(intent, active)
+        if (!saved) return aborted
+        return saved.kind === 'saved' ? acknowledged(projectDiagnosticView(saved.record)) : saved
       },
       signal,
     )

@@ -677,6 +677,8 @@ export async function apply(ctx: Context): Promise<void> {
       list: (...args) => agentCall(({ agent }) => agent.list(...args)),
       course: (...args) => agentCall(({ agent }) => agent.course(...args)),
       diagnostic: (...args) => agentCall(({ agent }) => agent.diagnostic(...args)),
+      readDiagnosticPage: (caller, render) =>
+        agentCall(({ agent }) => agent.readDiagnosticPage(caller, render)),
       create: (...args) => agentCall(({ agent }) => agent.create(...args)),
       update: (...args) => agentCall(({ agent }) => agent.update(...args)),
       link: (...args) => agentCall(({ agent }) => agent.link(...args)),

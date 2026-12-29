@@ -19,10 +19,26 @@ type DiagnosticRecords = ReturnType<typeof bindDiagnosticRecords>
 type Snapshot = Extract<DiagnosticHistorySnapshot, { kind: 'snapshot' }>
 type Capture =
   (Snapshot & { courseState: 'draft' | 'active' }) | Exclude<DiagnosticHistorySnapshot, Snapshot>
+export type CurrentDiagnosticCapture =
+  (Extract<Capture, { kind: 'snapshot' }> & { history(): Capture }) | Exclude<Capture, Snapshot>
 
 const unavailable = (entity: 'course' | 'diagnostic', id: string, reason: RecordReadReason) =>
   ({ kind: 'content-unavailable', entity, id, reason }) as const
 const readFailed = { kind: 'storage-unavailable', reason: 'read-failed' } as const
+
+/**
+ * @param read Either synchronous stage of the same classified capture.
+ * @returns The stage's result or a storage refusal, never an empty substitute.
+ */
+function readCapture<T>(read: () => T) {
+  try {
+    return read()
+  } catch (error) {
+    if (error instanceof StoreError && error.outcome.kind === 'storage-unavailable')
+      return error.outcome
+    throw error
+  }
+}
 
 /**
  * Past rows need live course authority; an unassignable row might belong to the addressed course.
@@ -87,9 +103,16 @@ export function bindDiagnosticHistorySnapshot(
   report: RecordDiagnosticSink,
   readPendingDeletion: ReadPendingDeletion,
 ) {
-  return (courseId: string): Capture => {
+  function capture(courseId: string): Capture
+  function capture(courseId: string, scope: 'current'): CurrentDiagnosticCapture
+  /**
+   * @param courseId The addressed course whose authority is checked before either stage.
+   * @param scope Current-only selection with full history deferred for the same synchronous scope.
+   * @returns Classified facts or a refusal; full history checks eligible owners before serving data.
+   */
+  function capture(courseId: string, scope?: 'current'): Capture | CurrentDiagnosticCapture {
     if (!store) return { kind: 'storage-unavailable', reason: 'not-open' }
-    try {
+    return readCapture(() => {
       requireSettledCourseAuthority(store, courseId)
       const pending = readPendingDeletion(courseId)
       if (pending) return { kind: 'course-deleting', courseId, lastFailure: pending.lastFailure }
@@ -101,17 +124,23 @@ export function bindDiagnosticHistorySnapshot(
       if (course.data.state === 'deleting')
         return { kind: 'course-deleting', courseId, lastFailure: course.data.deletion.lastFailure }
       requireSettledCourseDiagnostics(store, courseId)
-      const liveTitle = (id: string) => readLiveTitle(store, courses, readPendingDeletion, id)
-      // Check owning courses before reading rows: both invisible puts and provisional bytes
-      // might otherwise make the eligible prior history appear complete.
-      if (unsettledDiagnosticCourses(store).some((id) => liveTitle(id) !== undefined))
-        return readFailed
-      const records = readConfirmed(() => bindDiagnosticRecords(store, report))
-      return diagnosticFacts(records, courseId, course.data.state, liveTitle)
-    } catch (error) {
-      if (error instanceof StoreError && error.outcome.kind === 'storage-unavailable')
-        return error.outcome
-      throw error
-    }
+      const { state } = course.data
+      let records: DiagnosticRecords | undefined
+      const classified = () =>
+        (records ??= readConfirmed(() => bindDiagnosticRecords(store, report)))
+      const history = () =>
+        readCapture(() => {
+          const liveTitle = (id: string) => readLiveTitle(store, courses, readPendingDeletion, id)
+          // Invisible puts and provisional bytes must not make eligible history look complete.
+          if (unsettledDiagnosticCourses(store).some((id) => liveTitle(id) !== undefined))
+            return readFailed
+          return diagnosticFacts(classified(), courseId, state, liveTitle)
+        })
+      if (scope !== 'current') return history()
+      // Start needs only the current course; an unassignable row still cannot prove absence.
+      const current = diagnosticFacts(classified(), courseId, state, () => undefined)
+      return current.kind === 'snapshot' ? { ...current, history } : current
+    })
   }
+  return capture
 }

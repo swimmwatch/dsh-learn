@@ -96,6 +96,16 @@ function newestFirst(a: string | null, b: string | null) {
 }
 
 /**
+ * @param diagnostics The admitted records for the addressed course.
+ * @returns Current views in the same order for history and open-record replay.
+ */
+export function projectCurrentDiagnostics(diagnostics: readonly DiagnosticRecord[]) {
+  return [...diagnostics]
+    .sort((a, b) => newestFirst(a.startedAt, b.startedAt) || byDiagnosticId(a, b))
+    .map(projectDiagnosticView)
+}
+
+/**
  * Reuse answered questions, never saved interpretations, clarifications or inferred grades.
  * @param prior Diagnostics belonging to other courses with live authority in this profile.
  * @returns Observations in date order, with ties in diagnostic ID and saved question order.
@@ -126,9 +136,7 @@ function collectObservations(prior: readonly PriorDiagnostic[]): PastObservation
 export function readDiagnosticHistory(readSnapshot: ReadSnapshot, courseId: string) {
   const snapshot = readSnapshot(courseId)
   if (snapshot.kind !== 'snapshot') return snapshot
-  const diagnostics = [...snapshot.diagnostics]
-    .sort((a, b) => newestFirst(a.startedAt, b.startedAt) || byDiagnosticId(a, b))
-    .map(projectDiagnosticView)
+  const diagnostics = projectCurrentDiagnostics(snapshot.diagnostics)
   const observations = collectObservations(snapshot.prior)
   const history = {
     diagnostics,

@@ -105,6 +105,12 @@ export function bindCourseToolOperations(ports: ReadyCoursePorts): CourseOperati
       throw new CourseToolError({ kind: 'entity-not-found', entity: 'conversation', id })
     return checked
   }
+  const readDiagnosticPage: CourseOperations['readDiagnosticPage'] = async (caller, render) => {
+    await inProfile(caller)
+    // Admission can suspend: finish with the same live check just before exposing data.
+    live(caller)
+    return render()
+  }
   const detail = async (
     request: Parameters<ReadyCoursePorts['detail']>[0],
     { agent, signal }: CourseToolCaller,
@@ -123,14 +129,13 @@ export function bindCourseToolOperations(ports: ReadyCoursePorts): CourseOperati
       return outcome.page
     },
     course: (request, caller) => detail(request, live(caller)),
-    async diagnostic({ courseId }, caller) {
-      await inProfile(caller)
-      // Check again after admission settles, immediately before the synchronous snapshot.
-      live(caller)
-      const outcome = ports.diagnostic(courseId)
-      if (outcome.kind !== 'history') throw new CourseToolError(outcome)
-      return outcome.history
-    },
+    diagnostic: ({ courseId }, caller) =>
+      readDiagnosticPage(caller, () => {
+        const outcome = ports.diagnostic(courseId)
+        if (outcome.kind !== 'history') throw new CourseToolError(outcome)
+        return outcome.history
+      }),
+    readDiagnosticPage,
     async create(request, caller) {
       const checked = await inProfile(caller)
       const { id: sessionId } = checked.agent.session

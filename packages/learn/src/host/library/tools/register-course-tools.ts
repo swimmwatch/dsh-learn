@@ -53,6 +53,7 @@ export interface CourseOperations {
   list: Operation<Read<'list'>, ListPage>
   course: Operation<Read<'course'>, CourseView>
   diagnostic: Operation<Read<'diagnostic'>, History>
+  readDiagnosticPage<T>(caller: CourseToolCaller, render: () => T): Promise<T>
   create: Operation<Write<'create'>, CourseView>
   update: Operation<Write<'update'>, CourseView>
   link: Operation<
@@ -278,7 +279,9 @@ export async function registerCourseTools(
           return answers.diagnostic(id, `${READ}:${request.view}`, history)
         }
         case 'more':
-          return answers.more(id, request.cursor)
+          return answers.more(id, request.cursor, (render) =>
+            operations.readDiagnosticPage(caller, render),
+          )
       }
     },
   )

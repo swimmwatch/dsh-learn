@@ -179,6 +179,7 @@ async function exercise(
       }),
       course: () => view('x'.repeat(50_000)),
       diagnostic: () => ({ diagnostics: [], pastObservations: [], totalPastObservations: 0 }),
+      readDiagnosticPage: () => Promise.reject(new Error('Unexpected diagnostic page admission')),
       create: ({ title }) => view(title),
       update: ({ title }) => view(title ?? 'Concurrency'),
       link: ({ role }, { agent }) => conversation(agent.session.id, role),

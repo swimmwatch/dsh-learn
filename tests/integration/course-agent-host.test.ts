@@ -761,11 +761,13 @@ function diagnosticFragment(result: Awaited<ReturnType<typeof call>>, variant: s
  * @param read Tool calls for the admitted reader.
  * @param otherRead Tool calls for a different admitted chat.
  * @param save Sets the current authoritative questions in the temporary store.
+ * @param refuseWithdrawn Checks the same cursor after the reader loses admission.
  */
 async function continueDiagnostic(
   read: (request: object) => ReturnType<typeof call>,
   otherRead: (request: object) => ReturnType<typeof call>,
   save: (questions: typeof openDiagnostic.questions) => Promise<void>,
+  refuseWithdrawn: (more: { view: string; cursor: string }) => Promise<void>,
 ) {
   const questions = Array.from({ length: 24 }, (_, index) => {
     const number = String(index + 1)
@@ -786,6 +788,7 @@ async function continueDiagnostic(
   expect(refused.error.message).toContain(
     `Details: {"entity":"answer-page","id":"${first.cursor}"}`,
   )
+  await refuseWithdrawn(more)
   let cursor: string | null = first.cursor
   const continued: string[] = []
   while (cursor && continued.length < 5) {
@@ -913,6 +916,29 @@ test('native diagnostic read frames exact saved questions and continues only in 
           (request) => call(ctx, other, 'learn_course_read', request),
           (questions) =>
             diagnostics.put(diagnosticId, { ...row, data: { ...row.data, questions } }),
+          async (more) => {
+            live[0] = withId(agent.session.id)
+            try {
+              const stale = await read(more)
+              assert(stale.isError)
+              expect(stale.error.info?.code).toBe('dsh-learn/confirmation-unavailable')
+              expect(stale.error.message).toContain('Details: {"reason":"no-live-agent"}')
+            } finally {
+              live[0] = agent
+            }
+            const [owner] = records.splice(0, 1)
+            assert(owner)
+            try {
+              const unlisted = await read(more)
+              assert(unlisted.isError)
+              expect(unlisted.error.info?.code).toBe('dsh-learn/entity-not-found')
+              expect(unlisted.error.message).toContain(
+                'Details: {"entity":"conversation","id":"[redacted]"}',
+              )
+            } finally {
+              records.unshift(owner)
+            }
+          },
         )
         expect(diagnostics.get(diagnosticId)).toEqual(row)
         expect(await learn.getCourse({ courseId })).toMatchObject({ changeNumber: 1 })
