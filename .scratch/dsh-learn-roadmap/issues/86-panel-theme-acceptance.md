@@ -472,3 +472,15 @@ No unchanged milestone 1 surfaces except affected shared-style consumers, later 
     visual pairs are accepted. Next: route the demonstrated contrast and native sidebar findings
     for ownership/disposition, without another identical run or an external patch. Further
     dependent work and final acceptance remain gated by both DSL-12 and DSL-21 merges.
+- 2026-12-30 UTC — Read-only disposition from `ac9d707a`; results stay failed, progress `0/8`.
+  Added unpublished English drafts for [Claude Style](../../dsh-learn-roadmap-86/issues/03-audit-text-and-sources.md#draft-vendor-report--claude-style)
+  and [native sidebar triage](../../dsh-learn-roadmap-86/issues/05-audit-sidebar-entry.md#draft-native-sidebar-triage-report).
+  The winning download-link ink belongs to Claude Style. For the sidebar, source owners of the
+  descriptor, guide button/layout/focus declaration and native tab/close structure are identified;
+  exact runtime causes of the axe/paint/narrow-entry failures are not assigned to a package.
+  [06](../../dsh-learn-roadmap-86/issues/06-verify-extra-themes.md#conditional-minimum-shortlist-for-an-owner-decision)
+  records the exact source candidates and conditional minimum shortlist. None is eligible for
+  installation or 08; only engine-range admission was established. No external report submitted,
+  no browser/04 replay, extra theme installed, visual original needed for this read-only step or
+  export performed. No 07/08 or DSL-12/21 integration. Next: owner decides whether to send the drafts;
+  seek an exact theme choice only after the remaining D6 checks.

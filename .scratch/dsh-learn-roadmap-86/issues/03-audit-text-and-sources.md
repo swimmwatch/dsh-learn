@@ -101,3 +101,34 @@ does not convert past installed cancellation into installed suppression proof.
   Learn override. `g1-operational-followup-bare/03-saved-link/claude-light-640-saved-link.json`
   records both winners and source coordinates. Browser exit `1`; 03 remains open. No repeat of
   successful focus, reduced-motion or image checks; other material witnesses remain pending.
+
+## Draft vendor report — Claude Style
+
+**Draft only; not submitted.** Claude Style `0.24.0` Light: a plain download link on a native
+dialog card has **4.0963:1** contrast (`#bf6446` on `#fff`), below **4.5:1** for this 16 px text.
+
+- **Environment:** DSH `0.3.0-rc.4`, Chromium 146, Russian UI, a 640 CSS px Learn panel, and
+  Claude Style `0.24.0` Light. Learn archive SHA-256:
+  `f114f76a3916fe39a2a0de02f84934ff01ee83e3aff02719ea9b3b4e7b78a571`.
+- **Reproduction:** In the standard disposable sample, open `Маршрут по кварталу` → `Содержание`
+  → `1.1 Чтение схемы`. In Sources, open the older saved edition of `Полевые заметки: первая редакция`.
+  Observe `Скачать: field-notes.pdf` at rest, without hovering. Expected: at least `4.5:1`.
+  Actual: `4.0962972694792:1`; the link is transparent and the first painted ancestor is the
+  opaque white modal card.
+- **Winning declaration:** `color: var(--dsw-alias-link)` in the installed
+  `dsh-claude-style-style` stylesheet (ord. 63, recorded declaration range `[0, 90800, 0, 90827]`).
+  The matched Light plain-anchor rule outranks [Learn's `color: var(--dsw-alias-label-primary)`](../../../packages/learn/src/client/reading/lesson-styles.ts#L200-L206).
+  The receipt stores the normalized selector shape, not the literal generated exclusion selector.
+  The card's winning `background: var(--dsw-alias-bg-layer-2)` resolves to `#fff`; the card
+  stylesheet's package ownership was not established. The installed theme's winning **ink** is
+  established independently of that background attribution.
+- **Evidence and source:** `g1-operational-followup-bare/03-saved-link/claude-light-640-saved-link.json`
+  in the [Task evidence directory](../map.md#shared-run-and-evidence); the earlier axe evidence is
+  `g1-compatible-fixture/browser.stdout.log`. No screenshot was taken in either witness; the
+  scoped JSON and sanitized logs are the evidence. See [the exact npm release](https://registry.npmjs.org/dsh-claude-style/0.24.0),
+  [its provenance statement](https://registry.npmjs.org/-/npm/v1/attestations/dsh-claude-style@0.24.0),
+  [the attested source revision](https://github.com/Nwflower/dsh-claude-style/tree/c904b4bd5053e1f748b4a2df04bb91fc95cedbf2),
+  and [the Learn anchor](../../../packages/learn/src/client/reading/step-source.tsx#L80-L99).
+  The exact published archive contains the compiled rules and Light palette in `package/lib/client.js`.
+- **Request for maintainer triage:** Review the Light plain-link ink against a white dialog card.
+  This report does not propose a Learn-specific selector or assign the modal background to a package.

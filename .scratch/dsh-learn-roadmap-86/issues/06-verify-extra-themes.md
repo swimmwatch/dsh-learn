@@ -48,3 +48,32 @@ and no archive, install, execution or browser observation was made for these can
 run needs archive/source verification, relevant asset and compatibility evidence, explicit approval
 of the same release/source before install, and an exact state and width. Measure glass against the
 actual composited background. This disposition does not hold Base/Claude.
+
+### Conditional minimum shortlist for an owner decision
+
+The recorded loader semantics establish **engine-range admission**, not complete load
+compatibility. Source provides registration/override hooks for the palette and layered themes;
+exact archive/source correspondence, all dependencies and effects on `0.3.0-rc.4`, and applicable
+asset rights remain open. No release is verified and approved for a runtime check yet.
+
+- **Palette first:** keep only Gruvbox `0.2.0` Dark Medium (`gruvbox-dark`) for one representative
+  changed cell. The [exact port license](https://raw.githubusercontent.com/newbeebird/dsh-theme-gruvbox/a7935b9ed50a4b2e9e1bc0ec4e255dbdddb487f1/LICENSE)
+  is MIT; the project credits the original palette as MIT. Do not copy unverified icons or images.
+- **Sharp edges, if needed:** keep only Brutal Garden `1.3.0` Light for one representative changed
+  cell. Retain the distinct applicable permission notices from the
+  [port](https://raw.githubusercontent.com/baracamera/dsh-theme-brutal-garden/300dccb79ff0b8165badfc21ba13d6eae5802ead/LICENSE),
+  [upstream](https://raw.githubusercontent.com/baracamera/dsh-theme-brutal-garden/300dccb79ff0b8165badfc21ba13d6eae5802ead/LICENSE-BrutalGarden)
+  and [NOTICE](https://raw.githubusercontent.com/baracamera/dsh-theme-brutal-garden/300dccb79ff0b8165badfc21ba13d6eae5802ead/NOTICE).
+  Three separately loaded layers may apply only partially; author testing on `0.4.0-rc.2` does
+  not establish compatibility here.
+- **Glass: defer Liquid Pistachio `3.0.2`.** Project MIT does not establish exact wallpaper rights.
+  The source wallpapers are outside the manifest's `files` list and their presence in the archive
+  is unverified. The declared Schemastery peer's actual resolution is also unverified. Do not name
+  a glass check until the exact authorized wallpaper, selected appearance and composited backdrop
+  are established.
+
+**Question to put to the owner once verified, separately for each exact release/source:** “Approve
+one disposable check of this theme, in the specified mode, state, and panel width: yes or no?”
+Recommend Gruvbox alone first; add Brutal Garden only to cover the distinct sharp-edge case.
+No response or missing prerequisite means `not run`; this note requests no installation approval.
+Full source links and prerequisites: `g2-owner-shortlist.md` in the Task evidence directory.

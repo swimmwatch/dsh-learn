@@ -57,3 +57,26 @@ name, focus paint and axe result. No edits to native sidebar or theme internals.
   `1.9170324613561143:1`, `1.4534015443120838:1`, and `1.9048673241435468:1`. These are native
   rendered outcomes; no proven defect in Learn's decorative descriptor, no speech test or vendor
   correction. See `g1-operational-followup-bare/05-native-sidebar/`. No crop replay.
+
+## Draft native sidebar triage report
+
+**Draft only; no recipient assigned or contacted.** DSH `0.3.0-rc.4`, installed Better Sidebar
+`0.36.0` and Claude Style `0.24.0`; precise loaded native bundle identity was not independently
+captured. The retained run used the Russian UI, Base and Claude Light/Dark, and actual selected
+Learn widths of 320/640 CSS px. `g1-operational-followup-bare/05-native-sidebar/` in the
+[Task evidence directory](../map.md#shared-run-and-evidence) holds the per-cell JSON; no screenshots.
+
+| Surface | Observed failure | Source owner and attribution limit |
+| --- | --- | --- |
+| Selected tab | All eight specimens: `DSH Learn Закрыть` instead of `DSH Learn`; one `nested-interactive` violation and one `color-contrast` incomplete node each. Claude Light focus: `2.9953461357088114:1` at both widths, below `3:1`. | [Learn supplies the title/description and decorative glyph](../../../packages/learn/src/client/index.ts#L17-L40) via its [public descriptor](../../../packages/learn/src/client/index.ts#L60-L68). Better Sidebar fills the native title slot (`src/client/native/tab-adapter.tsx:724–756,782–811`). DSH dockkit's `src/client/components/TabPanel.tsx:304–307,351–370` owns `role=tab` and its nested labelled close button. That is consistent with the name and axe result, but the exact runtime axe node and winning focus rule were not retained. |
+| Wide launcher | `DSH Learn Библиотека курсов и уроки`, one `label-content-name-mismatch` and two `color-contrast` incomplete nodes per mode. Focus ratios in Base Light/Dark and Claude Light/Dark order: `1.4534015443120838`, `1.9170324613561143`, `1.4534015443120838`, `1.9048673241435468`:1, all below `3:1`. | Better Sidebar constructs the guide button name from title and description (`src/client/native/guide.tsx:230–255`) and declares the focus outline using `--dsw-alias-border-l4` (`src/client/native/guide.module.css:85–92`). The effective theme paint and the exact axe mismatch target were not attributed; incomplete is not a measured text-contrast failure. |
+| Narrow entry | After closing the 320 px tab, no launcher was reached through the observed Guide or More path in any mode; the closed native sidebar measured 321 px. The direct wide fallback reopened Learn at actual 640 px in all modes (641 px closed). | Better Sidebar implements Guide capacity/overflow and More (`src/client/native/guide-layout.ts:6–10,128–155`; `src/client/native/guide.tsx:290–332`). DSH's right sidebar owns the slot wrapper (`src/client/shell/SidebarRight.tsx:204–228`). The actual reason the narrow path was not reached is unresolved; this does not exclude other entry routes. |
+
+**Request for triage:** Confirm the native role/name and close structure, the guide label's axe
+target, and the focus and overflow behavior before assigning a package-level fix. The expected
+16 × 16 decorative glyph was present; no Learn descriptor defect or speech-output claim is made.
+Source references are to the installed `@deepseek-ai/dsh-client-ui-dockkit` and
+`@deepseek-ai/dsh-client-ui-sidebar-right` `0.3.0-rc.4` packages and
+[Better Sidebar's published `0.36.0` package](https://registry.npmjs.org/dsh-better-sidebar/0.36.0).
+[DSL-83's handoff](../../dsh-learn-roadmap/issues/83-better-sidebar-tab-icon.md#acceptance-criteria)
+accepted the glyph, not these failures. Source trace: `g1-sidebar-vendor-source.md`.
