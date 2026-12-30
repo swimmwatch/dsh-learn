@@ -281,6 +281,15 @@ Plugin installation and lifecycle management for material tools are out of scope
   Append provisional generation 16 after checking the actual published history; keep generations
   1–15 unchanged. No text, vectors, new table, API, dependency, consent, hidden restart or blind
   retry. The ordinary agent route and settled native write order still apply.
+- 2026-12-30 — G11/ticket 12 may keep an optional retirement receipt on the existing
+  knowledge-base record: the acknowledged exact attempt and independently proved absence of a
+  superseded owned collection. The confirmed replacement publication is the decision; the receipt
+  must not change its order or erase operation history, source results or versioned links. Basis:
+  [KB-07](../../../docs/contracts/creation-materials.md#L3454-L3456) and
+  [D6](../../dsh-learn-roadmap-47/spec.md#L185-L216). No cleanup with unknown ownership, scope or
+  effect, no blind repeat, and no new table, API or consent. Published main `6e768778` was checked
+  before using any new ordinal; preserve published 1–11 and provisional 12–16 byte-for-byte, and
+  append only if the existing record gains that field. Verify offline only.
 
 ### Owner answers
 
