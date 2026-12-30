@@ -433,3 +433,30 @@ No floor, timeout or test exclusion changed. The closing commit changes status a
   Under the owner's instruction there was no takeover, alternate port, restart, stop or reset.
   No new activation evidence exists; controlled native dispatch and offline stand tests are not
   that evidence. No live vendor calls, actual deletes, T4 or Astra check. No G10 work.
+
+**G9 is not confirmed (9/14).** Both reviews and the full offline gate passed. Tickets 10 and 13
+remain open as a group until the mandatory activation can be observed on a safely owned disposable
+run. The publication of this candidate does not change task status or authorize a stand action.
+
+The newer published main `8ef4b89a` was folded in without rewriting history at `a545c8f6`.
+Dependencies and Windows CI are exactly the published maintenance versions; the one overlapping
+deletion fixture retains both the faster in-memory setup and the generation-15 expectation.
+The published generation prefix and cumulative provisional 15 did not change. The offline frozen
+install and focused dependency-merge build passed.
+
+Private receipts: `.local/task-runs/dsh-learn-roadmap-47/group-9/`. Each aggregate stem has
+separate `.meta`, `.stdout`, `.stderr`, `.exit`. Node 24.22.3, pnpm 11.9.0, unchanged command:
+`VITEST_MAX_WORKERS=2 flock --exclusive --close "$HOME/.local/state/dsh-learn/check.lock" pnpm run check`.
+
+| Head / receipt | Observed result |
+| --- | --- |
+| `5168ff7483fd2b4e8c58b631bf4df484e4bd1735`, `aggregate` | Exit 1: types, lint and formatting passed; Typert rejected `Array.findLast` in the Host build. No tests ran. |
+| `e7f457850e72bae7653733603a343277f1b3b0db`, `aggregate-build-fix` | Exit 1: build and all 158 test files passed (3,438 passed, 3 skipped); nine global branch misses (12,393/12,402). Offline stand tests did not start. |
+| `ba5981f78b3204bb40c47c36a30e2eb05d86b48e`, `aggregate-final` | Exit 0: types, lint, formatting, build, 3,443 passed, 3 skipped, branches 12,393/12,393, and 150 offline stand tests passed. |
+
+The nine-branch correction reuses measured validations for three already-proved subguards and adds
+six native or record witnesses. Standards rechecked the delta. No coverage floor, timeout or test
+exclusion changed; the receipt commit does not change the checked inputs. Implementers and the
+correction used `openai-codex/gpt-6.2-sol` / `high`, both reviewers reused their independent
+`openai-codex/gpt-6.2-sol` / `xhigh` roles, and the scoped deletion feasibility check used
+`openai-codex/gpt-6.1-terra` / `medium`.

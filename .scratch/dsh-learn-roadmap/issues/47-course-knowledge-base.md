@@ -418,3 +418,8 @@ Plugin installation and lifecycle management for material tools are out of scope
   portions without an extra consent, wrapper or transport. Both reviews closed; the corrected locked
   check passed at `93c5f942` with 100% branches. Generation 13 is provisional; DSL-11 merge order
   and older history are preserved. No live stand, vendor, T4/Astra or G9 work was run.
+- 2026-12-30 — [G9 implementation and offline checks passed](../../dsh-learn-roadmap-47/map.md#group-9-implementation-and-review-receipts)
+  at `ba5981f7`, both review axes closed. Confirmed progress remains 9/14: Host activation was
+  mandatory and could not safely run against the retained disposable state. No alternative port,
+  restart, cleanup, actual DELETE or live vendor/T4/Astra run. The published DSL-11 prefix through
+  generation 11 is preserved, with cumulative provisional generations 12–15 above it. No G10 work.
