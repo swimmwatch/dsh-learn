@@ -439,3 +439,7 @@ No unchanged milestone 1 surfaces except affected shared-style consumers, later 
   open. At the next explicit owner instruction, verify the retained stand and evidence first;
   continue only the incomplete 03/05 witness on reserved `43186`, using the bare fixture if it
   has not produced a terminal result, without recapture, new environment, repeat of 04 or merge.
+  Shutdown confirmation: the executor had not started the bare follow-up or its browser check.
+  The last guarded stop and listener check both exited `0`; no stand process or `43186` listener
+  remained. Retain the canonical profile, previous failed startup receipt, and all prior evidence.
+  The bounded pre-push message check timed out, so keep this checkpoint local; no push began.
