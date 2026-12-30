@@ -123,8 +123,21 @@ where pixels or movement matter. No duplicate audit on the same DSL-82/85 signat
   that build. Reuse applicable evidence only under the normal pinned-head rules. No other stage,
   exercise/media expansion, profile/contract changes, new task, or milestone acceptance here.
 - **Preparation design readback.** Exact identities come from the tracked index and accepted
-  source receipts. Live Penpot returned the DSH Learn page names; the direct C-13 PNG export timed
-  out. A bounded identity read reported suspended heartbeat; after one reconnect it timed out.
-  The editor was released. No fresh images were obtained or viewed. DSL-80 revision 2350 and
-  DSL-11 revision 2351 receipts remain prior evidence, not a new visual readback. Do not use the
-  older library snapshots to certify the moved pager. Current live visual input remains unverified.
+  source receipts. Live Penpot returned the DSH Learn page names; the direct C-13 PNG export
+  (`e24280e9-9035-8039-8008-eaad05c12691`) timed out. A bounded identity read reported suspended
+  heartbeat; after one reconnect it timed out. The editor was released. No fresh images were
+  obtained or viewed. DSL-80 revision 2350 and DSL-11 revision 2351 are prior evidence, not current
+  live visual readback. Do not use older library snapshots to certify the moved pager.
+- **Missing originals, not a waiver.** Use the exact indexed `rootId` and source revision to
+  reuse original PNGs already retained and verified. For example, DSL-11 records C-13 rev 2351,
+  1200×2887, SHA-256 `9e302796a402b5764d6aadbfd69d4e976b5259566335e7eacb9ea48ad16fe05b`.
+  Where an applicable original is actually missing, do not repeat the failed export route. Use
+  the [recorded read-only same-origin batch from the authenticated editor](../dsh-learn-roadmap/issues/11-mark-studied-progress.md#preparation)
+  (desktop original receipt, lines 257–268; existing DSL-80 `run.py`/`browser.js`). Verify exact
+  IDs, revision, archive membership, PNG dimensions and digest; never read auth data, secrets or
+  any other profile. Do not export retained originals again or read another worktree. This route
+  is recorded, not rerun here. If unavailable, restrict subsequent independent screen work to
+  proven visual inputs and keep the remainder open for the final review. Dot may clear the separate
+  specification step after reading this plan, without waiting for visuals of deferred screens.
+  Fresh, verified visual evidence remains a prerequisite to changing any particular screen, and
+  the final live comparison remains mandatory.

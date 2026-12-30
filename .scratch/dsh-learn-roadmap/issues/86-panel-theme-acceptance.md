@@ -187,16 +187,24 @@ No unchanged milestone 1 surfaces except affected shared-style consumers, later 
 
 - No new product or domain decision taken. Existing requirements set the panel widths, evidence
   rules, owner-only extra-theme approval and gates for replacement themes. No Glossary or ADR change.
-- Keep the live visual preparation gap open. The matrix is published for Dot's review; it does not
-  release `/to-spec` or any implementation. No implementation, product checks, port allocation,
-  theme installation or stand work in step 2.
+- 2026-12-30 10:50:10 UTC — **Decided by Dot, open to the owner:** apply the owner's 13:26:54 MSK
+  direction to start only independent work. Missing fresh images of deferred screens do not stop
+  preparation or the separate specification step after Dot reads the published plan. They do not
+  release any screen change or acceptance. Before a screen ticket changes anything, require fresh,
+  verified visual input for that concrete screen. Reuse originals by exact ID and revision;
+  export only missing originals by the documented alternate read-only route, not another identical
+  timeout. If that is unavailable, work only on independently verified screens and keep the rest
+  open for final review. See the [design evidence plan](../../dsh-learn-roadmap-86/map.md#paths-release-gate-and-evidence-limits).
+- The plan and evidence are for Dot's readback, not a specification. No implementation, product
+  checks, port allocation, theme installation or stand work in step 2.
 
 ### Owner answers
 
 - 2026-12-30 10:26:54 UTC (13:26:54 MSK) — «Да, давай запусти, начни делать то, что ты можешь делать».
   Apply only the independent lane recorded under Comments. Wait for actual merges of DSL-12 and
   DSL-21 for their new states and consolidated integration, product check and acceptance.
-- No extra theme approval or decision to defer live visual inputs has been recorded.
+- No extra theme approval has been recorded. The procedural decision about missing originals is
+  recorded under Decided by Dot; it does not waive the owner's visual acceptance.
 
 ## Comments
 
@@ -222,4 +230,5 @@ No unchanged milestone 1 surfaces except affected shared-style consumers, later 
 - 2026-12-30 UTC — Step 2 preparation plan on the fresh claim base, limited as above. Native
   `complex` `openai-codex/gpt-6.2-sol` / `xhigh` confirmed; two read-only researcher calls requested
   as `openai-codex/gpt-6.1-terra` / `medium`. No implementer or reviewer called. Live board input
-  incomplete, not cleared for specification. Dot to read the plan and the pending input decision.
+  incomplete; see the documented decision under Preparation. Dot reads the pushed plan before
+  dispatching the separate `/to-spec` step. No change to blockers or acceptance criteria.
