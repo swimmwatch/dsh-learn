@@ -177,6 +177,10 @@ test.each([
       'Require HTTP `200` and `result.status: "completed"`',
       'Do not resend an uncertain upsert',
       'Learn must confirm the part before increasing counts or announcing that the base is ready',
+      'When a preview returns `localCoverage`, POST its `coverageBody` unchanged',
+      'an unknown observation authorizes no rebuild',
+      '`/collections/{localPortion.collection}/points/batch?wait=true`',
+      'only the full checked readback can acknowledge the portion',
     ],
   },
   {
@@ -184,6 +188,8 @@ test.each([
     controls: [
       'Call `learn_material_read:search` for the course and the actual question',
       'Do not start or resume a build just to answer a question',
+      'When given `localMeaning.coverageBody`, POST it unchanged',
+      'Do not infer coverage from a count, a shortened command result, or points outside the exact request',
       'POST the `localMeaning.embedding` object unchanged',
       '`last` pooling and the query-only instruction followed by `Query:`',
       '`/collections/{localMeaning.collection}/points/query/groups`',

@@ -416,7 +416,7 @@ keep the word result. Setup permissions do not gate returning already authorized
    loopback listeners as above. When given `localMeaning.coverageBody`, POST it unchanged to
    `/collections/{localMeaning.collection}/points` on owned Qdrant. Repeat the exact search in the
    same turn for the next window. Do not infer coverage from a count, a shortened command result,
-   or points outside the exact request. When given `localMeaning.embedding`, POST it unchanged to
+   or points outside the exact request. Then POST the `localMeaning.embedding` object unchanged to
    `/v1/embeddings` on the owned `llama-server`. The base alias pins Qwen3-Embedding-4B Q4_K_M,
    `last` pooling and the query-only instruction followed by `Query:`. Use the observed single
    index-0 vector of 2,560 finite values, not a vector from another request or model.

@@ -2546,8 +2546,14 @@ test.each([
         const bounded = await search('bounded')
         expect(rendered(bounded)).not.toContain('localMeaning')
         expect(valueOf(bounded).answer).toMatchObject({ searchMode: 'words' })
+        await resumeAfterRank(allPoints)
+      }
 
-        // The next deliberate resume keeps the 64 actually present parts and sends only the last.
+      /**
+       * The next deliberate resume keeps the first confirmed portion and sends only the last.
+       * @param allPoints The controlled index's 64 actual, distinct previously acknowledged points.
+       */
+      async function resumeAfterRank(allPoints: unknown[]) {
         endBuildTurn(agent)
         await qualify()
         for (const known of [allPoints.slice(0, 32), allPoints.slice(32)]) {
@@ -2612,28 +2618,22 @@ test.each([
         else await onePortion()
       }
       async function searchOrComplete() {
-        if (scenario === 'meaning search after publication') await searchAfterPublication()
-        else if (
-          scenario === 'reconcile new saved input in the same base' ||
-          scenario === 'finish verified repair after an unknown base write' ||
-          scenario === 'refuse a shortened deciding readback for inherited points'
-        )
-          await reconcileNewInput()
-        else if (scenario === 'reuse an unchanged passage when a saved result moves it')
-          await reconcileNewResult()
-        else if (scenario === 'exclude the admitted material before a late portion returns')
-          await excludeActiveInput()
-        else if (scenario === 'retry an interrupted first portion only after exact observation')
-          await retryInterruptedPortion()
-        else if (scenario === 'rebuild a missing collection with the original point identity')
-          await rebuildMissingCollection()
-        else if (
-          scenario === 'resume an unchanged stopped first build without a replacement operation'
-        )
-          await resumeUnchanged()
-        else if (scenario === 'stable ties across grouped rank windows')
-          await searchAcrossTieWindows()
-        else await completeScenario()
+        const searches: Partial<Record<typeof scenario, () => Promise<void>>> = {
+          'meaning search after publication': searchAfterPublication,
+          'reconcile new saved input in the same base': reconcileNewInput,
+          'finish verified repair after an unknown base write': reconcileNewInput,
+          'refuse a shortened deciding readback for inherited points': reconcileNewInput,
+          'reuse an unchanged passage when a saved result moves it': reconcileNewResult,
+          'exclude the admitted material before a late portion returns': excludeActiveInput,
+          'retry an interrupted first portion only after exact observation':
+            retryInterruptedPortion,
+          'rebuild a missing collection with the original point identity': rebuildMissingCollection,
+          'resume an unchanged stopped first build without a replacement operation':
+            resumeUnchanged,
+          'stable ties across grouped rank windows': searchAcrossTieWindows,
+        }
+        const execute = searches[scenario] ?? completeScenario
+        await execute()
       }
       if (scenario.startsWith('collection ') || scenario === 'payload index unacknowledged') {
         await rejectCollectionSetup()
