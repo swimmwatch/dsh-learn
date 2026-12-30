@@ -6,6 +6,10 @@
 
 ## Groups and blocking edges
 
+**Current progress: 1/7 resolved.** G1/01 is [resolved](issues/01-remember-shown-step.md#g1-resolved--2026-12-30)
+after independent Standards and Spec reviews and the passing locked gate on
+`af7a741c5cb6d78039f2e783f93e182e0d92cef3`. G2 and tickets 02–07 have not started.
+
 | Group | Ticket | Blocked by | Observable handoff | Target changed lines |
 | --- | --- | --- | --- | --- |
 | G1 | [01 — Remember the step actually shown](issues/01-remember-shown-step.md) | None within DSL-12 | Ordinary step display reaches the existing durable last-place record once per window; reopens correctly. D2, D4; stories 10–13, 19, 27. | ≈270–330 |

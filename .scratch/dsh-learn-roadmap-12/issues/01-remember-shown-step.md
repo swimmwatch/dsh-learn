@@ -4,7 +4,7 @@
 
 **Blocked by:** None within DSL-12 (roadmap Tasks 07 and 11 are resolved).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 ## Inputs and states
 
@@ -19,10 +19,10 @@
 
 ## Acceptance criteria
 
-- [ ] A real owner `saveLastPlace` stores the confirmed current step, one `last_places` slot per course with server `openedAt`. A real repeat advances the opening time without changing course version, marks, points or events. The address and slot survive native reopen.
-- [ ] Invalid, missing/deleting, unprepared and diagnostic-blocked courses and steps removed from the addressed course use their documented refusals/details. Check admission inside the existing course scope. Known damaged replacement preserves the previous raw record first; newer or unknown state neither overwrites nor publishes success.
-- [ ] Showing a current step writes once per actual opening across copies. Failed load, old selection, historic view, About and background read do not write. An accepted visible opening in a second window does not switch the first.
-- [ ] During a slow write, later openings coalesce to the last shown target. A known `write-failed` retries once only while that same target remains open; a `record-newer` or unknown acknowledgement does not authorize a retry. The reading surface remains usable on refusal.
+- [x] A real owner `saveLastPlace` stores the confirmed current step, one `last_places` slot per course with server `openedAt`. A real repeat advances the opening time without changing course version, marks, points or events. The address and slot survive native reopen.
+- [x] Invalid, missing/deleting, unprepared and diagnostic-blocked courses and steps removed from the addressed course use their documented refusals/details. Check admission inside the existing course scope. Known damaged replacement preserves the previous raw record first; newer or unknown state neither overwrites nor publishes success.
+- [x] Showing a current step writes once per actual opening across copies. Failed load, old selection, historic view, About and background read do not write. An accepted visible opening in a second window does not switch the first.
+- [x] During a slow write, later openings coalesce to the last shown target. A known `write-failed` retries once only while that same target remains open; a `record-newer` or unknown acknowledgement does not authorize a retry. The reading surface remains usable on refusal.
 
 | Rule / owner if it fails | Smallest focused evidence |
 | --- | --- |
@@ -170,3 +170,13 @@ No aggregate, stand, profile or remote operation; the coordinator owns the revie
   (99.87% vs 100%). `5ffe0e06` addresses all 14 original misses with no threshold, ignore or mount
   change; the two reviewers rechecked only that correction on DT Gateway. Separate logs and exit
   files are under `.local/task-runs/dsh-learn-roadmap-12/g1/` in the Task worktree.
+
+### G1 resolved — 2026-12-30
+
+- The coordinator ran the locked `pnpm run check` on integrated commit
+  `af7a741c5cb6d78039f2e783f93e182e0d92cef3` (11:31:07–11:34:59 UTC): exit 0. Typecheck, lint,
+  format and build passed; 3,359 unit/integration/component tests passed, three skipped, branch
+  coverage 100% (11,139/11,139); 174 offline stand tests passed. Separate stdout, stderr, exit
+  and command receipt: `.local/task-runs/dsh-learn-roadmap-12/g1/aggregate/full-coverage-fixed.*`.
+- Only this closeout documentation follows the checked commit. The entry smoke and native reopen
+  do not replace T5. G2 and tickets 02–07 were not started.
