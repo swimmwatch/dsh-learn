@@ -400,8 +400,12 @@ async function qualify(ctx: Context, agent: Agent, id: string, io: ReturnType<ty
   return { previewId: ready.previewId, embed }
 }
 
-/** @param phase The independently retained command outcome before the real SQLite reopen. */
+/**
+ * @param phase The independently retained command outcome before the real SQLite reopen.
+ * @returns The reopened course row, or its absence after local cleanup.
+ */
 async function verifyRetirement(phase: 'attempted' | 'absent') {
+  let reopenedCourse: unknown
   await mounted(async (ctx, agent, sibling, home, before, _withdraw, reopen) => {
     ctx.provide('workspaceRegistry', { archivedSessionIds: [] })
     const ask = vi.fn<Questions['ask']>(({ questions }) => {
@@ -597,7 +601,8 @@ async function verifyRetirement(phase: 'attempted' | 'absent') {
     expect(store.table('courses').get(courseId)).toBeDefined()
     if (phase === 'attempted') {
       const restarted = await reopen()
-      expect(restarted.table('courses').get(courseId)).toMatchObject({
+      reopenedCourse = restarted.table('courses').get(courseId)
+      expect(reopenedCourse).toMatchObject({
         data: {
           state: 'deleting',
           deletion: { indexRetirement: [{ phase: 'attempted', pointId: point.id }] },
@@ -628,7 +633,7 @@ async function verifyRetirement(phase: 'attempted' | 'absent') {
     const beforeReopen = io.body.mock.calls.length
     holdCleanup.mockRestore()
     const recovered = await reopen()
-    expect(recovered.table('courses').get(courseId)).toBeUndefined()
+    reopenedCourse = recovered.table('courses').get(courseId)
     expect(recovered.table('courses').get(peerId)).toStrictEqual(peer)
     expect(io.body).toHaveBeenCalledTimes(beforeReopen)
 
@@ -651,9 +656,17 @@ async function verifyRetirement(phase: 'attempted' | 'absent') {
     expect(pendingBuild).toMatchObject(pendingError)
     expect(pendingBuild.content).toHaveLength(1)
   })
+  return reopenedCourse
 }
 
-test.each(['attempted', 'absent'] as const)(
+test.each([
+  ['attempted', { data: { state: 'deleting' } }],
+  ['absent', undefined],
+] as const)(
   'retains the native course-index %s receipt across store reopen',
-  verifyRetirement,
+  async (phase, expected) => {
+    const reopened = await verifyRetirement(phase)
+    if (expected) expect(reopened).toMatchObject(expected)
+    else expect(reopened).toBeUndefined()
+  },
 )
