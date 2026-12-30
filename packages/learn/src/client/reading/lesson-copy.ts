@@ -37,6 +37,9 @@ export const lessonDictionaries = {
     lessonStepLoadFailed: 'Could not load the step',
     lessonStepLoadFailedHint:
       'The material is unavailable. Retry loading or go back to the program. Confirmed course results have not changed.',
+    lessonCourseReadOnly: 'Course is read-only',
+    lessonCourseRecordNewer:
+      'This course was changed by a newer version of DSH Learn. Update the plugin.',
     lessonBackToProgram: 'Back to program',
     lessonTheoryPoints: 'Theory · 0 points',
     lessonModelSupplement: 'From model knowledge',
@@ -67,6 +70,18 @@ export const lessonDictionaries = {
     lessonImageOmitted: 'Material was not passed on with the course.',
     lessonImageUnavailable: 'Image unavailable',
     lessonNextStep: 'Next step',
+    lessonMarkStudied: 'Mark as studied',
+    lessonStudiedSaving: 'Saving…',
+    lessonStudied: 'Studied',
+    lessonStudiedSaved: 'Mark saved',
+    lessonStudyFailed: 'Could not save the mark',
+    lessonStudyFailedHint:
+      'The step has not been marked as studied. The material is still available; confirmed course results have not changed. You can return to reading and try marking it again.',
+    lessonStudyReturn: 'Back to material',
+    lessonStudyStatusTitle: 'Could not get a response',
+    lessonStudyStatusHint:
+      'It has not yet been possible to confirm whether the mark was saved. Check the status of this same operation without sending it again.',
+    lessonStudyStatusCheck: 'Check status',
     lessonSkippedModules: 'Skipped unprepared modules: {titles}',
     lessonNewPresentation: 'A new presentation of this step is available.',
     lessonNewVersion: 'A new version of this step is available.',
@@ -102,6 +117,8 @@ export const lessonDictionaries = {
     lessonStepLoadFailed: 'Не удалось загрузить шаг',
     lessonStepLoadFailedHint:
       'Материал пока недоступен. Повторите загрузку или вернитесь к программе. Подтверждённые результаты курса не изменились.',
+    lessonCourseReadOnly: 'Курс открыт только для чтения',
+    lessonCourseRecordNewer: 'Курс изменён более новой версией DSH Learn. Обновите плагин.',
     lessonBackToProgram: 'Вернуться к программе',
     lessonTheoryPoints: 'Теория · 0 баллов',
     lessonModelSupplement: 'Из знаний модели',
@@ -132,6 +149,18 @@ export const lessonDictionaries = {
     lessonImageOmitted: 'Материал не передан вместе с курсом.',
     lessonImageUnavailable: 'Изображение недоступно',
     lessonNextStep: 'Следующий шаг',
+    lessonMarkStudied: 'Отметить изученным',
+    lessonStudiedSaving: 'Сохраняем…',
+    lessonStudied: 'Изучено',
+    lessonStudiedSaved: 'Отметка сохранена',
+    lessonStudyFailed: 'Не удалось сохранить отметку',
+    lessonStudyFailedHint:
+      'Шаг пока не отмечен изученным. Материал остаётся доступен; подтверждённые результаты курса не изменились. Можно вернуться к чтению и повторить отметку.',
+    lessonStudyReturn: 'К материалу',
+    lessonStudyStatusTitle: 'Не удалось получить ответ',
+    lessonStudyStatusHint:
+      'Пока не удалось подтвердить, сохранена ли отметка. Проверьте статус этой же операции без повторной отправки.',
+    lessonStudyStatusCheck: 'Проверить статус',
     lessonSkippedModules: 'Пропущенные неподготовленные модули: {titles}',
     lessonNewPresentation: 'Доступна новая правка оформления шага.',
     lessonNewVersion: 'Доступна новая версия шага.',

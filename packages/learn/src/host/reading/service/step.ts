@@ -4,6 +4,7 @@ import { isCourseId } from '../../library/index.ts'
 import type {
   GetStepRequest as StepRequest,
   StorageUnavailableReason,
+  StudiedView,
   ValidationIssue,
 } from '../../types.ts'
 import type { locateStep } from '../model/step-navigation.ts'
@@ -42,6 +43,7 @@ export type StepRead =
       presentationRevision: number
       current: ReturnType<typeof locateStep>
       blocks: ReadBlock[]
+      studied: StudiedView | null
     }
 
 interface Ports<Chip, Link> {
@@ -123,6 +125,7 @@ async function projectBlock<Chip, Link>(
  * @param snapshot.courseTitle Title from the same authority as the opened step.
  * @param snapshot.stepVersion The opened content version, which may be historical.
  * @param snapshot.presentationRevision The opened presentation within that content version.
+ * @param snapshot.studied The first confirmed mark, projected only for the current presentation.
  * @param stepId Identity retained even if the step has no current placement.
  * @param ports Resolves references proved by this snapshot.
  * @param signal Bounds projection and suppresses a late result on cancellation.
@@ -136,6 +139,7 @@ async function projectStep<Chip, Link>(
     courseTitle,
     stepVersion,
     presentationRevision,
+    studied,
   }: Extract<StepRead, { kind: 'snapshot' }>,
   stepId: string,
   ports: Ports<Chip, Link>,
@@ -159,8 +163,8 @@ async function projectStep<Chip, Link>(
     next: isCurrent ? current.next : ({ kind: 'program' } as const),
     kind: 'text',
     blocks: material,
-    completed: false,
-    studied: null,
+    completed: studied !== null,
+    studied,
     video: null,
     exercise: null,
   } as const

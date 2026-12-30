@@ -1,25 +1,30 @@
 import {
   Button,
+  focusWithoutRing,
   IconChevronRightOutlineMedium,
   IconWarningOutlineMedium,
+  StateDot,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { NextTarget, StepView } from 'dsh-learn/types'
 import {
   type ReactNode,
+  type Ref,
   type RefCallback,
   useCallback,
   useId,
   useLayoutEffect,
   useMemo,
   useRef,
+  useState,
 } from 'react'
 
 import type { SourceRemote, Translate } from '../host-types.ts'
-import { courseDiagnosticInstruction } from '../library/index.ts'
+import { courseDiagnosticInstruction, type StudyDisplay } from '../library/index.ts'
 import { SafeMarkdown } from './safe-markdown.tsx'
 import { StepImage } from './step-image.tsx'
 import { canRetryStep, type StepReadState } from './step-read.ts'
 import { type SourceRecovery, StepSourceDetail, StepSources } from './step-source.tsx'
+import { StudiedStatus } from './studied-status.tsx'
 import { useStepSource } from './use-step-source.ts'
 
 type Props = {
@@ -36,6 +41,18 @@ type Props = {
   onNext: () => void
   onReplace: () => void
   onFocusHeading: (() => void) | undefined
+  studyBusy?: boolean | undefined
+  study?:
+    | {
+        state: StudyDisplay
+        panel: HTMLElement
+        primary: boolean
+        mark: (origin: HTMLButtonElement) => void
+        dismissFailure: () => void
+        dismissStatus: () => HTMLButtonElement | undefined
+        recheck: () => void
+      }
+    | undefined
 }
 
 // eslint-disable-next-line jsdoc-length/require-jsdoc -- Maps named refusals to recovery markup; navigation and retry are caller-owned actions.
@@ -58,6 +75,9 @@ function FailedStep({
   } else if (reason === 'not-prepared') {
     title = t('outlineNotPrepared')
     hint = t('programPreparationHint')
+  } else if (reason === 'record-newer') {
+    title = t('lessonCourseReadOnly')
+    hint = t('lessonCourseRecordNewer')
   }
   return (
     <div className="dsh-learn-step-failure">
@@ -88,7 +108,12 @@ function NextStep({
   next,
   onNext,
   actionRef,
-}: Pick<Props, 't' | 'onNext'> & { next: NextTarget; actionRef: RefCallback<HTMLButtonElement> }) {
+  disabled,
+}: Pick<Props, 't' | 'onNext'> & {
+  next: NextTarget
+  actionRef: RefCallback<HTMLButtonElement>
+  disabled: boolean
+}) {
   const descriptionId = useId()
   const skipped = next.kind === 'step' ? next.skippedModuleTitles.join(', ') : ''
   return (
@@ -97,6 +122,7 @@ function NextStep({
         ref={actionRef}
         type="button"
         variant="primary"
+        disabled={disabled}
         aria-describedby={skipped ? descriptionId : undefined}
         onClick={onNext}
       >
@@ -112,6 +138,177 @@ function NextStep({
 }
 
 type Ready = Extract<StepReadState, { kind: 'ready' }>
+type Study = NonNullable<Props['study']>
+
+/**
+ * Keep the same focusable action through saving so the native dialog can restore its invoker.
+ * @param props - This copy's presentation and the window-owned intent.
+ * @param props.t - Localized action names.
+ * @param props.study - Confirmed study state and dispatch command.
+ * @param props.saving - The window is saving or automatically checking this step.
+ * @param props.mark - Visible button used as the status dialog anchor.
+ * @returns One mark action, not an additional waiting control.
+ */
+function StudyButton({
+  t,
+  study,
+  saving,
+  mark,
+}: {
+  t: Translate
+  study: Study
+  saving: boolean
+  mark: Ref<HTMLButtonElement>
+}) {
+  const { state, primary } = study
+  const studied = state === 'studied' || state === 'saved'
+  const canMark = state === 'idle' || state === 'write-failed'
+  return (
+    <Button
+      ref={mark}
+      className="dsh-learn-mark-studied"
+      type="button"
+      variant="primary"
+      disabled={studied}
+      data-saving={saving || undefined}
+      aria-disabled={(!studied && !canMark) || undefined}
+      onClick={(event) => {
+        study.mark(event.currentTarget)
+      }}
+    >
+      {saving && primary && (
+        <StateDot className="dsh-learn-studied-spinner" state="ongoing" size={22} />
+      )}
+      {t(saving ? 'lessonStudiedSaving' : studied ? 'lessonStudied' : 'lessonMarkStudied')}
+    </Button>
+  )
+}
+
+function focusMaterial(body: HTMLDivElement | null, fallback: Props['onFocusHeading']): void {
+  const heading = body?.querySelector<HTMLElement>('h1, h2, h3, h4, h5, h6')
+  if (heading) {
+    heading.tabIndex = -1
+    focusWithoutRing(heading)
+  } else fallback?.()
+}
+
+function replacementCopy(removed: boolean, notice: Ready['notice']): string | undefined {
+  if (removed) return
+  if (notice === 'version') return 'lessonNewVersion'
+  if (notice === 'presentation') return 'lessonNewPresentation'
+}
+
+/**
+ * @param props - Existing Next intent and optional mark action for this exact edition.
+ * @param props.t - Localized action names.
+ * @param props.next - Current published successor.
+ * @param props.onNext - Window intent to follow the current successor.
+ * @param props.actionRef - React ref that retains focus on removal.
+ * @param props.study - Study actions only for current text material.
+ * @param props.studyBusy - Scoped operation blocks Next independently of eligibility.
+ * @param props.mark - Mark control to which a dismissed dialog can return.
+ * @returns The existing action row with stable study and Next placement.
+ */
+function StepActions({
+  t,
+  next,
+  onNext,
+  actionRef,
+  study,
+  studyBusy = false,
+  mark,
+}: Pick<Props, 't' | 'onNext' | 'study' | 'studyBusy'> & {
+  next: NextTarget
+  actionRef: RefCallback<HTMLButtonElement>
+  mark: Ref<HTMLButtonElement>
+}) {
+  const saving = studyBusy && study?.state === 'saving'
+  return (
+    <div className="dsh-learn-step-actions">
+      {study && <StudyButton t={t} study={study} saving={saving} mark={mark} />}
+      <NextStep t={t} next={next} onNext={onNext} actionRef={actionRef} disabled={studyBusy} />
+    </div>
+  )
+}
+
+/**
+ * Only the primary material copy mounts a modal; native focus restoration can target either copy.
+ * @param props - Scoped feedback and local focus targets.
+ * @param props.t - Localized caption, failure and dialog copy.
+ * @param props.study - Window-owned feedback and recovery intents.
+ * @param props.mark - Mark control of the primary copy, if still available.
+ * @param props.focusHeading - Local heading recovery following explicit dismissal.
+ * @returns Feedback below the action row or a native status dialog, without moving that row.
+ */
+function StudyFeedback({
+  t,
+  study,
+  mark,
+  focusHeading,
+}: {
+  t: Translate
+  study: Study
+  mark: HTMLButtonElement
+  focusHeading: () => void
+}) {
+  const { primary, state } = study
+  const checking = state === 'status-checking'
+  const status = primary && (state === 'status' || checking)
+  const closing = useRef<{ origin: HTMLButtonElement | undefined }>(undefined)
+  useLayoutEffect(() => {
+    const dismissal = closing.current
+    if (status || !dismissal) return
+    closing.current = undefined
+    // Modal restores focus from opening time. A study operation starts earlier, in either copy.
+    const { origin } = dismissal
+    if (origin?.isConnected && !origin.closest('[hidden], [inert]')) {
+      focusWithoutRing(origin, { preventScroll: true })
+      return
+    }
+    focusWithoutRing(mark, { preventScroll: true })
+  })
+  return (
+    <>
+      <p className="dsh-learn-studied-saved" aria-live={primary ? 'polite' : undefined}>
+        {state === 'saved' ? t('lessonStudiedSaved') : null}
+      </p>
+      {state === 'write-failed' && (
+        <div className="dsh-learn-studied-failure">
+          <div role="alert">
+            <h2>
+              <IconWarningOutlineMedium size={20} aria-hidden="true" />
+              {t('lessonStudyFailed')}
+            </h2>
+            <p>{t('lessonStudyFailedHint')}</p>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => {
+              study.dismissFailure()
+              focusHeading()
+            }}
+          >
+            {t('lessonStudyReturn')}
+          </Button>
+        </div>
+      )}
+      {status && (
+        <StudiedStatus
+          title={t('lessonStudyStatusTitle')}
+          body={t('lessonStudyStatusHint')}
+          checkLabel={t('lessonStudyStatusCheck')}
+          panel={study.panel}
+          checking={checking}
+          onCheck={study.recheck}
+          onClose={() => {
+            closing.current = { origin: study.dismissStatus() }
+          }}
+        />
+      )}
+    </>
+  )
+}
 
 /**
  * All block-level source controls share one selection for the displayed material. The parent
@@ -122,6 +319,7 @@ type Ready = Extract<StepReadState, { kind: 'ready' }>
  * @param props.address - Course and step scope used to resolve sources and files.
  * @param props.getSource - Source read capability, absent in copies that cannot initiate reads.
  * @param props.sourceRecovery - Window actions for sources whose recorded context no longer exists.
+ * @param props.bodyRef - The visible copy's material heading recovery scope.
  * @returns Blocks and their shared source detail surface.
  */
 function StepBody({
@@ -130,9 +328,11 @@ function StepBody({
   address,
   getSource,
   sourceRecovery,
+  bodyRef,
 }: Pick<Props, 't' | 'getSource' | 'sourceRecovery'> & {
   view: StepView
   address: Ready['address']
+  bodyRef: Ref<HTMLDivElement>
 }) {
   const source = useStepSource(getSource, address)
   const copyLabel = t('lessonCopyCode')
@@ -143,7 +343,7 @@ function StepBody({
     [copyLabel, copiedLabel, footnotes],
   )
   return (
-    <div className="dsh-learn-step-blocks">
+    <div className="dsh-learn-step-blocks" ref={bodyRef}>
       {view.blocks.map((block) => (
         <div key={block.blockId}>
           {block.kind === 'text' ? (
@@ -180,6 +380,8 @@ function StepBody({
  * @param props.onNext - Follow the current published destination.
  * @param props.onReplace - Explicitly adopt the offered edition.
  * @param props.onFocusHeading - Recover focus in the visible copy.
+ * @param props.study - Exact action and recovery owned by the window, not this render.
+ * @param props.studyBusy - Scoped Next fence and saving presentation.
  * @returns Retained material with the controls still valid for it.
  */
 function ReadyStep({
@@ -191,6 +393,8 @@ function ReadyStep({
   onNext,
   onReplace,
   onFocusHeading,
+  study,
+  studyBusy,
 }: Pick<
   Props,
   | 't'
@@ -200,6 +404,8 @@ function ReadyStep({
   | 'onNext'
   | 'onReplace'
   | 'onFocusHeading'
+  | 'study'
+  | 'studyBusy'
 > & {
   step: Ready
 }) {
@@ -213,9 +419,11 @@ function ReadyStep({
   const { next } = publishedNavigation ?? view
   const removed = removedFromProgram || notice === 'removed'
   const current = !removed && view.isCurrentVersion
-  const canReplace = !removed && (notice === 'version' || notice === 'presentation')
+  const replacement = replacementCopy(removed, notice)
   const freshnessId = useId()
   const lastFocusedAction = useRef<HTMLButtonElement>(null)
+  const body = useRef<HTMLDivElement>(null)
+  const [mark, setMark] = useState<HTMLButtonElement | null>(null)
   const actionRef = useCallback<RefCallback<HTMLButtonElement>>(
     (button) => () => {
       // Capture focus before the disappearing control is detached from this copy.
@@ -240,17 +448,37 @@ function ReadyStep({
         address={address}
         getSource={getSource}
         sourceRecovery={sourceRecovery}
+        bodyRef={body}
       />
       <p className="dsh-learn-step-theory">{t('lessonTheoryPoints')}</p>
-      {current && <NextStep t={t} next={next} onNext={onNext} actionRef={actionRef} />}
+      {notice === 'record-newer' && <p role="alert">{t('lessonCourseRecordNewer')}</p>}
+      {current && (
+        <StepActions
+          t={t}
+          next={next}
+          onNext={onNext}
+          actionRef={actionRef}
+          study={study}
+          studyBusy={studyBusy}
+          mark={setMark}
+        />
+      )}
+      {study && mark && (
+        <StudyFeedback
+          t={t}
+          study={study}
+          mark={mark}
+          focusHeading={() => {
+            focusMaterial(body.current, onFocusHeading)
+          }}
+        />
+      )}
       {/* Announce in place without moving the retained material, Next, or focus. */}
       <div className="dsh-learn-step-freshness">
         <p id={freshnessId} aria-live="polite" aria-atomic="true">
-          {canReplace
-            ? t(notice === 'version' ? 'lessonNewVersion' : 'lessonNewPresentation')
-            : null}
+          {replacement ? t(replacement) : null}
         </p>
-        {canReplace && (
+        {replacement && (
           <Button
             ref={actionRef}
             type="button"
@@ -299,6 +527,8 @@ export function StepMaterial(props: Props) {
           onNext={onNext}
           onReplace={onReplace}
           onFocusHeading={onFocusHeading}
+          study={props.study}
+          studyBusy={props.studyBusy}
         />
       ) : step.kind === 'loading' ? (
         loading

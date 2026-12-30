@@ -95,6 +95,7 @@ import {
   bindAgentCourseSnapshot,
   bindCourseFileAccess,
   bindProgramSnapshot,
+  bindPublishedProgress,
   bindStepSnapshot,
   COURSE_FILE_PREFIX,
   createCourseFileHandler,
@@ -144,6 +145,7 @@ type ReadyStore = AuthoredCoursePort &
   ReturnType<typeof bindCourseSnapshots> & {
     readProgramSnapshot: ReturnType<typeof bindProgramSnapshot>
     replace: ReturnType<typeof createReading>['replace']
+    markStudied: ReturnType<ReturnType<typeof createReading>['bindMarkStudied']>
     agent: CourseOperations
     indexCleanup: ReturnType<typeof bindCourseIndexCleanup>
     material: MaterialOperations
@@ -247,6 +249,7 @@ function bindPublishedReads(
       within(request.courseId, (active) => reading.getStep(request, active), signal),
     getSource: (request: GetSourceRequest, signal?: AbortSignal) =>
       within(request.courseId, (active) => sources.getSource(request, active), signal),
+    readStudiedSubject: steps.readStudiedSubject,
   }
 }
 
@@ -454,6 +457,7 @@ function composeCourseAgent(
       }
       const list = bindAgentCourseListSnapshot(store, report, {
         ...listReaders,
+        readProgress: bindPublishedProgress(store),
         learnerContextDiagnostic: () => learnerContext.diagnostic(),
       })
       const context = createLearnerContext(
@@ -576,7 +580,11 @@ const assembleStore =
        */
       service(eligibility) {
         const reading = createReading({ ...readingStorage, generation, logger })
-        const readers = { plan: readPlanVersion, composition: readModuleComposition }
+        const readers = {
+          plan: readPlanVersion,
+          composition: readModuleComposition,
+          readProgress: bindPublishedProgress(store),
+        }
         const courses = bindCourseSnapshots(store, report, readers, {
           listPendingCourseIds: status.capturePendingIds,
           readPendingCourseDeletion: readPending,
@@ -596,6 +604,15 @@ const assembleStore =
           scope,
           readPending,
         )
+        const studiedProgram = createProgramService(readProgramSnapshot)
+        const markStudied = reading.bindMarkStudied(queue, guarded, {
+          subject: published.readStudiedSubject,
+          program: (request) => studiedProgram.getProgram(request),
+          publish: (courseId, stepId) => {
+            changes.publish({ topic: 'progress', courseId, stepId })
+          },
+          now: () => new Date().toISOString(),
+        })
         const publish = publishCourseContent(
           admission,
           queue,
@@ -614,6 +631,7 @@ const assembleStore =
           replace: status.bindLastPlaceReplacement(reading.replace),
           ...courses,
           ...published,
+          markStudied,
           readProgramSnapshot,
           agent: operations(eligibility),
           indexCleanup,
@@ -689,6 +707,12 @@ export async function apply(ctx: Context): Promise<void> {
         const issues = publishedStepAddressIssues(request)
         if (issues.length) return { kind: 'invalid-input', issues }
         return readReady(signal, (store) => store.getSource(request, signal))
+      },
+      async markStudied(request, signal) {
+        signal?.throwIfAborted()
+        const issues = stepRequestIssues(request)
+        if (issues.length) return { kind: 'invalid-input', issues }
+        return readReady(signal, (store) => store.markStudied(request, signal))
       },
     },
     readSidebarAvailability: sidebarAvailability,

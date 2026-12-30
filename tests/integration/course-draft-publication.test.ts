@@ -518,7 +518,7 @@ function recoveredAnswer(
             kind: discriminator,
             basis: {
               courseId: first,
-              generation: 14,
+              generation: 15,
               authorityChecksum: `sha256:${'b'.repeat(64)}`,
               inventory: { rows: [], files: [] },
             },
@@ -552,7 +552,7 @@ test.for(recoveredConfirmations)(
     await store.table('store_state').put('profile', {
       v: 1,
       owner: '',
-      data: { generation: 14, pluginVersion: '1.0.0', updatedAt: at },
+      data: { generation: 15, pluginVersion: '1.0.0', updatedAt: at },
     })
     await store.table('confirmations').put(confirmationId, answer)
     if (scenario === 'conflicting') {

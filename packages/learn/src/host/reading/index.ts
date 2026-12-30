@@ -1,6 +1,11 @@
 import type { CourseToolInvocation } from '../authoring/index.ts'
 import { LastPlaceService } from './service/last-place.ts'
 import {
+  createMarkStudied,
+  type MarkStudiedPorts,
+  type MarkStudiedQueue,
+} from './service/mark-studied.ts'
+import {
   type AgentCourseRequest,
   readAgentCourse,
   type ReadPorts,
@@ -10,6 +15,7 @@ import { createReadingWriter } from './storage/course-writer.ts'
 import { createLastPlaceRepository } from './storage/last-place-repository.ts'
 import { createLastPlaceTransactions } from './storage/last-place-write.ts'
 import type { ReadingOpeningFields } from './storage/reading-opening.ts'
+import { bindStudiedMarkWrite, type CourseChangeEligibility } from './storage/studied-mark-write.ts'
 
 export { createCourseFileHandler } from './http/course-file.ts'
 export type { CourseFileUse } from './model/file-link.ts'
@@ -37,7 +43,7 @@ export {
   bindReadingCourseRecords,
   readModuleComposition,
 } from './storage/course-inventory.ts'
-export { bindProgramSnapshot } from './storage/program-snapshot.ts'
+export { bindProgramSnapshot, bindPublishedProgress } from './storage/program-snapshot.ts'
 export { bindAuthoredModuleReadback } from './storage/read-authored-module.ts'
 export { bindStepSnapshot } from './storage/step-snapshot.ts'
 export { createStoredText } from './storage/stored-text.ts'
@@ -66,7 +72,7 @@ type ReadingOpening = ReadingStorage & ReadingOpeningFields
  * @param storage The current opening and the Host-composed course inventory and log sink.
  * @returns The internal reading workflow for this opening.
  */
-export function createReading(storage: ReadingOpening): LastPlaceService {
+export function createReading(storage: ReadingOpening) {
   const { store, generation, logger, bindCourseInventory } = storage
   const { writer, report, requiredVersion } = createReadingWriter(
     store,
@@ -76,8 +82,24 @@ export function createReading(storage: ReadingOpening): LastPlaceService {
     },
     bindCourseInventory,
   )
-  return new LastPlaceService(
+  const lastPlace = new LastPlaceService(
     createLastPlaceRepository(store, report, requiredVersion),
     createLastPlaceTransactions(writer, logger),
   )
+  return Object.assign(lastPlace, {
+    bindMarkStudied(
+      queue: MarkStudiedQueue,
+      eligibility: CourseChangeEligibility,
+      ports: Omit<MarkStudiedPorts, 'readMark' | 'put'>,
+    ) {
+      const { failure, ...writes } = bindStudiedMarkWrite(
+        store,
+        writer,
+        eligibility,
+        requiredVersion,
+      )
+      const mark = createMarkStudied(queue, { ...ports, ...writes })
+      return (...args: Parameters<typeof mark>) => mark(...args).catch(failure)
+    },
+  })
 }

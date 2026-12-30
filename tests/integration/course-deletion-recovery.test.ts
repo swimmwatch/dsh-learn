@@ -68,7 +68,7 @@ const legacyStamp = {
   data: { generation: 7, pluginVersion: '1.0.0', updatedAt: at },
 }
 const materialStamp = { ...legacyStamp, data: { ...legacyStamp.data, generation: 8 } }
-const stamp = { ...legacyStamp, data: { ...legacyStamp.data, generation: 14 } }
+const stamp = { ...legacyStamp, data: { ...legacyStamp.data, generation: 15 } }
 const draft = (id: string) => ({
   v: 1,
   owner: id,
@@ -867,7 +867,7 @@ test('the locked Host continues an ordinary generation 7 decision before promoti
       expect(after.table('confirmations').get(questionId)).toBeUndefined()
       expect(after.table('conversation_links').get(linkKey)).toBeUndefined()
       expect(after.table('courses').get(otherId)).toStrictEqual(draft(otherId))
-      expect(after.table('store_state').get('profile')).toMatchObject({ data: { generation: 14 } })
+      expect(after.table('store_state').get('profile')).toMatchObject({ data: { generation: 15 } })
     } finally {
       await mount.dispose()
     }
@@ -1023,9 +1023,9 @@ test('a higher target retires the generation 7 decision before the only stamp wr
   expect(effects.archiveConversation).not.toHaveBeenCalled()
 })
 
-test('preserves a generation 13 pending index decision without starting promotion effects', async () => {
+test('preserves a generation 14 pending index decision without starting promotion effects', async () => {
   const { store, affected } = controlledStore()
-  const predecessor = { ...stamp, data: { ...stamp.data, generation: 13 } }
+  const predecessor = { ...stamp, data: { ...stamp.data, generation: 14 } }
   const key = `${courseId}/1`
   const row = deletionBase(courseId, 1)
   await seedPriorDecision(store, false, {
@@ -1035,7 +1035,7 @@ test('preserves a generation 13 pending index decision without starting promotio
   const decision = store.table('courses').get(courseId)
   const { promote, effects, removeFiles } = promoteWithRecovery(store)
   affected.length = 0
-  const priorInventory = generationHistory.find(({ generation }) => generation === 13)
+  const priorInventory = generationHistory.find(({ generation }) => generation === 14)
   assert(priorInventory)
   const prior = bindCourseDeletionCleanup(
     store,
@@ -1147,6 +1147,8 @@ test.for([
   { predecessor: 9, damaged: true },
   { predecessor: 10, damaged: false },
   { predecessor: 10, damaged: true },
+  { predecessor: 11, damaged: false },
+  { predecessor: 11, damaged: true },
 ])(
   'promotion retires the exact generation $predecessor proof (damaged: $damaged)',
   async ({ predecessor, damaged }) => {
@@ -1774,7 +1776,7 @@ test.for([
     'new-generation': () =>
       store
         .table('store_state')
-        .put('profile', { ...stamp, data: { ...stamp.data, generation: 15 } }),
+        .put('profile', { ...stamp, data: { ...stamp.data, generation: 16 } }),
     'unknown-generation': () => store.table('store_state').delete('profile'),
   }
   await mutations[scenario]()

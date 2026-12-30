@@ -14,6 +14,7 @@ const object = (properties) => ({
 const list = (properties) => ({ type: 'array', items: object(properties) })
 const CORRECTED = object({ corrected: list({ task: text, place: text }), open: texts })
 const FINDINGS = object({
+  checked: texts,
   findings: list({ task: text, kind: text, place: text, source: text, correction: text }),
   unread: texts,
 })
@@ -65,15 +66,18 @@ async function reconcile(group) {
     .flatMap((reading) => reading.findings)
     .map((finding, index) => ({ id: `${finding.task}.${index + 1}`, ...finding }))
   const unread = readings.flatMap((reading) => reading.unread)
+  // Without this a Task that nobody could open would look like one without findings.
+  const missing = ({ checked }, index) => (index === 0 ? group : whole).filter((task) => !checked.includes(task))
+  const unchecked = [...new Set(readings.flatMap(missing))]
   const file = `${record}/${run}-${group.join('-')}.md`
-  if (findings.length === 0) return { tasks: group, file: '', open, real: [], unread }
+  if (findings.length === 0) return { tasks: group, file: '', open, real: [], unchecked, unread }
 
   const details = `Write: ${file}\nFindings:\n${JSON.stringify(findings)}`
   const verdict = await ask('Verify', 'Verify', group, VERDICTS, details)
   if (verdict === null) return { tasks: group, file: '', open }
   const judged = new Set([...verdict.real.map(({ id }) => id), ...verdict.dropped])
   const unjudged = findings.map(({ id }) => id).filter((id) => !judged.has(id))
-  return { tasks: group, file, open, real: verdict.real, unjudged, unread: [...unread, ...verdict.unread] }
+  return { tasks: group, file, open, real: verdict.real, unjudged, unchecked, unread: [...unread, ...verdict.unread] }
 }
 
 // Four groups at once: the refactoring runs beside this.
