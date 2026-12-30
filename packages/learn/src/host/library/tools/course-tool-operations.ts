@@ -180,7 +180,9 @@ export function bindCourseToolOperations(ports: ReadyCoursePorts): CourseOperati
     async discard({ courseId }, caller) {
       const outcome = await ports.discard(courseId, caller)
       if (outcome.kind !== 'answer') throw new CourseToolError(outcome)
-      return outcome.answer
+      return 'indexWork' in outcome
+        ? { ...outcome.answer, indexWork: outcome.indexWork }
+        : outcome.answer
     },
     async profileRead(request, caller) {
       await inProfile(caller)

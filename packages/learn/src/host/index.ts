@@ -30,6 +30,7 @@ import {
 import { bindCourseDeletionDecision } from './authoring/storage/course-deletion-decision.ts'
 import { bindCourseDeletionStatus } from './authoring/storage/course-deletion-status.ts'
 import { bindCourseDraftWrites } from './authoring/storage/course-draft-writes.ts'
+import { bindCourseIndexProvenance } from './authoring/storage/course-index-provenance.ts'
 import { bindCourseLearnerRecords } from './authoring/storage/course-learner-profile.ts'
 import { bindCourseUpdate, readSavedDraftPreferences } from './authoring/storage/course-update.ts'
 import { bindDraftLearnerFacts } from './authoring/storage/draft-learner-facts.ts'
@@ -48,6 +49,7 @@ import {
   registerCourseDeletionReplies,
 } from './authoring/tools/course-deletion-reply.ts'
 import { bindCourseDiscard } from './authoring/tools/course-deletion-tool.ts'
+import { bindCourseIndexCleanup } from './authoring/tools/course-index-cleanup.ts'
 import { registerCourseOpeningMessages } from './authoring/tools/course-opening-message.ts'
 import { bindCourseLinkTool, bindCourseUpdateTool } from './authoring/tools/course-write-tools.ts'
 import { LIBRARY_CHANGES, LibraryChanges } from './library/events/index.ts'
@@ -143,6 +145,7 @@ type ReadyStore = AuthoredCoursePort &
     readProgramSnapshot: ReturnType<typeof bindProgramSnapshot>
     replace: ReturnType<typeof createReading>['replace']
     agent: CourseOperations
+    indexCleanup: ReturnType<typeof bindCourseIndexCleanup>
     material: MaterialOperations
   }
 export const name = 'dsh-learn'
@@ -282,7 +285,20 @@ function composeCourseAgent(
   const native = bindNativeCourseConversations(ctx)
   const capture = bindCourseDeletionFiles(directory)
   const remove = bindCourseDeletionFileRemoval(directory)
-  const cleanup = bindCourseDeletionCleanup(store, queue, capture, remove)
+  const { readPinnedFragments } = bindSourceSnapshot(store, report, directory)
+  const indexCleanup: ReturnType<typeof bindCourseIndexCleanup> = bindCourseIndexCleanup({
+    scope: (id) => cleanup.indexScope(id),
+    readPoint: bindCourseIndexProvenance(store, readPinnedFragments),
+    resume: (id) => finish.recover(queue.signal, id),
+  })
+  const cleanup = bindCourseDeletionCleanup(
+    store,
+    queue,
+    capture,
+    remove,
+    undefined,
+    indexCleanup.absent,
+  )
   const status = bindCourseDeletionStatus(cleanup)
   const fence = createGenerationFence(generation)
   const writer = createRecordWriter(
@@ -349,10 +365,12 @@ function composeCourseAgent(
     afterReply,
     checkLive: isLive,
     confirmed: changes.courseRemoved,
+    prepareIndex: indexCleanup.prepare,
     signal: queue.signal,
   })
   return {
     status,
+    indexCleanup,
     recover: finish.recover,
     recoverMaterial: materialPublication.transcripts.recover,
     recoverBuilds: bindInterruptedKnowledgeBases(buildPorts, requireTranscriptSettled),
@@ -362,7 +380,6 @@ function composeCourseAgent(
      */
     material: (eligibility: CourseChangeEligibility) => {
       materialEligibility = eligibility
-      const { readPinnedFragments } = bindSourceSnapshot(store, report, directory)
       const { readGaps, text } = bindMaterialChatSnapshots(
         store,
         queue,
@@ -519,7 +536,7 @@ const assembleStore =
     const report: Parameters<typeof bindCourseSnapshots>[1] = ({ table, problem }) => {
       logger.warn('Private store %o', { table, problem })
     }
-    const { status, recover, recoverMaterial, recoverBuilds, operations, material } =
+    const { status, indexCleanup, recover, recoverMaterial, recoverBuilds, operations, material } =
       composeCourseAgent(ctx, changes, afterReply, opening, store, generation, report, scope)
     const { readPending, allowChanges } = status
     const publication = authored.steps.recoverNumberedPublications
@@ -583,6 +600,7 @@ const assembleStore =
           ...published,
           readProgramSnapshot,
           agent: operations(eligibility),
+          indexCleanup,
           material: material(guarded),
         } satisfies ReadyStore)
       },
@@ -708,12 +726,15 @@ export async function apply(ctx: Context): Promise<void> {
   }
   ctx.inject(['tools', 'skills', 'systemPrompt', 'agents'], (scope) => {
     registerLocalSearchCommands(scope, (call, command) =>
-      agentCall(({ material }) =>
-        material.captureLocalCommand(
-          { ...call, parent: call.parent, toolStep: call.toolStep },
-          command,
-        ),
-      ),
+      agentCall(async ({ material, indexCleanup }) => {
+        const caller = { ...call, parent: call.parent, toolStep: call.toolStep }
+        const captured = await material.captureLocalCommand(caller, command)
+        if (captured) return captured
+        const { session } = call.agent
+        if (!indexCleanup.isArmed(session)) return
+        const lease = await material.qualifiedLocalStore(caller)
+        return indexCleanup.capture(session, command, lease)
+      }),
     )
     return registerCourseTools(scope, {
       list: (...args) => agentCall(({ agent }) => agent.list(...args)),

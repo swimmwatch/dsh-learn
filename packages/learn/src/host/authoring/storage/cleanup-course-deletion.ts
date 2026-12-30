@@ -15,7 +15,10 @@ import {
   readConfirmed,
   writeConfirmed,
 } from '../../storage/store-write-errors.ts'
-import type { DeletionCleanupRepository } from '../service/finish-course-deletion.ts'
+import type {
+  ApprovedIndexTarget,
+  DeletionCleanupRepository,
+} from '../service/finish-course-deletion.ts'
 import type { CourseDeletionScope } from '../service/preview-course-deletion.ts'
 import { confirmationContract } from './course-agent-records.ts'
 import { bindPendingCourseDeletion, readableDeletionChecksum } from './course-deletion-decision.ts'
@@ -35,16 +38,12 @@ type RemoveFiles = (
   rows: ReadonlyMap<string, unknown>,
   expected: CourseDeletionScope['inventory']['files'],
 ) => boolean
-interface ApprovedIndexTarget {
-  readonly courseId: string
-  readonly baseNumber: number
-  readonly checksum: string
-  readonly confirmationId: string
-}
 // Read the already settled receipt synchronously, with no side effects. True requires absence on
 // the original owned store and no unsettled write that could affect that collection.
 type ReadIndexAbsence = (target: ApprovedIndexTarget) => boolean
-type Cleanup = Extract<ReturnType<DeletionCleanupRepository['prove']>, { kind: 'verified' }>
+type Cleanup = Extract<ReturnType<DeletionCleanupRepository['prove']>, { kind: 'verified' }> & {
+  targets: readonly ApprovedIndexTarget[]
+}
 type Failure = Parameters<Cleanup['reportFailure']>[0]
 type Slot = { table: 'courses' | 'confirmations'; key: string }
 const unverified = { kind: 'unverified' } as const
@@ -192,6 +191,7 @@ function boundCleanup(
   }
   return {
     kind: 'verified',
+    targets: indexTargets,
     confirmationId,
     callingSessionId,
     archiveSessionIds: candidate.archiveSessionIds,
@@ -208,6 +208,9 @@ function boundCleanup(
     removeFiles() {
       const current = verify()
       if (!current) return Promise.resolve(scopeFailure)
+      // Retain original point provenance, including the verified source bytes, until readback.
+      if (!indexTargets.every((target) => readIndexAbsence(target)))
+        return Promise.resolve(COURSE_CLEANUP_FAILURE.record)
       const { rows, files } = current.inventory
       const records = store.table('course_files')
       const metadata = new Map(
@@ -221,9 +224,6 @@ function boundCleanup(
       observeDurability(async () => {
         const current = verify()
         if (!current || current.inventory.files.length) return scopeFailure
-        // Keep the basis and deciding record until readback settles every approved collection.
-        if (!indexTargets.every((target) => readIndexAbsence(target)))
-          return COURSE_CLEANUP_FAILURE.record
         for (const { table, key, checksum } of current.inventory.rows) {
           if (signal.aborted) return 'interrupted'
           assert(isTable(table), 'Unknown classified cleanup table')
@@ -306,6 +306,9 @@ export function bindCourseDeletionCleanup(
   readPending: PendingReader['readPending']
   possibleDamagedDecisionIds: PendingReader['possibleDamagedDecisionIds']
   uncertainCourseIds(): Iterable<string>
+  indexScope(
+    courseId: string,
+  ): Pick<Cleanup, 'targets' | 'callingSessionId' | 'stillVerified'> | undefined
 } {
   const generation = prior?.generation ?? storeGeneration
   const inventory = bindCourseDeletionInventory(store, captureFiles, prior)
@@ -324,10 +327,48 @@ export function bindCourseDeletionCleanup(
     return recorded
   }
 
+  /**
+   * Resume only a pending decision; a failure from the old confirmation cannot bind a new one.
+   * @param courseId Exact owning course in this opening.
+   * @param signal Active cleanup queue or observation lifetime.
+   * @returns Retained proof or a refusal before any cleanup starts.
+   */
+  function prove(courseId: string, signal: AbortSignal) {
+    // An unknown native write is not settled by retrying inside the same store lifetime.
+    if (needsReopen(courseId)) return unverified
+    try {
+      const candidate = pending.readPending(courseId)
+      if (!candidate) return
+      const remember = (reason: Failure | undefined) => {
+        if (reason) fallback.set(courseId, { confirmedAt: candidate.confirmedAt, reason })
+        else fallback.delete(courseId)
+      }
+      const proof = boundCleanup(
+        store,
+        inventory,
+        candidate,
+        removeFiles,
+        readIndexAbsence,
+        signal,
+        remember,
+        generation,
+      )
+      if (proof.kind === 'unverified') remember(scopeFailure)
+      return proof
+    } catch {
+      return unverified
+    }
+  }
+
   return {
     signal: queue.signal,
     within: queue.within.bind(queue),
     pendingCourseIds: () => pending.pendingCourseIds(),
+    indexScope(courseId) {
+      if (queue.signal.aborted) return
+      const scope = prove(courseId, queue.signal)
+      if (scope?.kind === 'verified') return scope
+    },
     possibleDamagedDecisionIds: () => readConfirmed(pending.possibleDamagedDecisionIds),
     *uncertainCourseIds() {
       for (const [id] of fallback) if (needsReopen(id)) yield id
@@ -345,38 +386,6 @@ export function bindCourseDeletionCleanup(
       }
       return course
     },
-    /**
-     * Resume only a pending decision. Tie fallback failure evidence to its confirmation time
-     * so that a later decision cannot inherit the earlier decision's reason.
-     * @param courseId - Address of the pending deletion whose scope must still match.
-     * @param signal - Cancellation signal for the current proof attempt.
-     * @returns Cleanup evidence, an unverified outcome, or no pending decision.
-     */
-    prove(courseId, signal) {
-      // An unknown native write is not settled by retrying inside the same store lifetime.
-      if (needsReopen(courseId)) return unverified
-      try {
-        const candidate = pending.readPending(courseId)
-        if (!candidate) return
-        const remember = (reason: Failure | undefined) => {
-          if (reason) fallback.set(courseId, { confirmedAt: candidate.confirmedAt, reason })
-          else fallback.delete(courseId)
-        }
-        const proof = boundCleanup(
-          store,
-          inventory,
-          candidate,
-          removeFiles,
-          readIndexAbsence,
-          signal,
-          remember,
-          generation,
-        )
-        if (proof.kind === 'unverified') remember(scopeFailure)
-        return proof
-      } catch {
-        return unverified
-      }
-    },
+    prove,
   }
 }

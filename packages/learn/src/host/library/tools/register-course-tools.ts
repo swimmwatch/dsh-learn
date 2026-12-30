@@ -11,7 +11,8 @@ import { remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
 
 import { LEARN_INVALID_INPUT_CODE } from '../../../shared/input-limits.ts'
 import {
-  type CourseDiscardAnswer,
+  COURSE_INDEX_CLEANUP_NEXT,
+  type CourseDiscardResult,
   CourseOperationFailure,
   type CourseToolInvocation,
   type PrepareCourseReplyStep,
@@ -37,7 +38,7 @@ import { registerCourseManagement } from '../agent/course-management.ts'
 import type { listAgentCourses } from '../service/list-agent-courses.ts'
 import { type CourseRequest, courseRequests } from './course-requests.ts'
 import { createCourseSidebarNotices } from './course-sidebar-notice.ts'
-import { CourseToolAnswers, renderCourseToolAnswer } from './course-tool-answer.ts'
+import { appendModelData, CourseToolAnswers, renderCourseToolAnswer } from './course-tool-answer.ts'
 import { CourseToolError } from './course-tool-error.ts'
 import type { ProfileView } from './course-tool-operations.ts'
 
@@ -82,7 +83,7 @@ export interface CourseOperations {
       otherCourseTitles: readonly string[]
     }
   >
-  discard: Operation<CourseRequest<'discard'>, CourseDiscardAnswer>
+  discard: Operation<CourseRequest<'discard'>, CourseDiscardResult>
   profileRead: Operation<CourseRequest<'profileRead'>, ProfileView>
   learnerWrite: Operation<CourseRequest<'learnerWrite'>, ProfileView>
   hasCourseLink: (id: Agent['session']['id'], signal: AbortSignal) => boolean | Promise<boolean>
@@ -444,9 +445,14 @@ export async function registerCourseTools(
       courseRequests.discard,
       signal,
       async (request, caller) => {
-        const result = await operations.discard(request, caller)
+        const { indexWork, ...result } = await operations.discard(request, caller)
         signal.throwIfAborted()
-        return answers.discard(caller.agent.session.id, result)
+        const answer = answers.discard(caller.agent.session.id, result)
+        if (!indexWork) return answer
+        return (
+          appendModelData(answer, { localIndexCleanup: indexWork }, COURSE_INDEX_CLEANUP_NEXT) ??
+          answer
+        )
       },
     ),
   )

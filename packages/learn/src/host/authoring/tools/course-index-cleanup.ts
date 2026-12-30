@@ -1,0 +1,230 @@
+import { isDeepStrictEqual } from 'node:util'
+
+import { z } from 'zod'
+
+import type { ApprovedIndexTarget } from '../service/finish-course-deletion.ts'
+
+type Target = ApprovedIndexTarget
+type Session = { readonly id: string }
+type Endpoint = { readonly port: number; readonly header?: string | undefined }
+type Command = Endpoint & {
+  method: string | undefined
+  path: string
+  body?: unknown
+  bodyFile?: string | undefined
+}
+type Response = { kind: 'response'; status: number; body: unknown } | { kind: 'timeout' }
+type QualifiedDeletionStore = {
+  readonly workspace: string
+  current(): boolean
+  matches(command: Required<Endpoint>): boolean
+}
+type CourseIndexWork = Readonly<{
+  collection: string
+  pointId: string
+  phase: 'prove' | 'delete' | 'readback'
+}>
+export const COURSE_INDEX_CLEANUP_NEXT = [
+  'Only if the owned local Qdrant is already qualified in this turn, use the same direct scoped curl form and authorization header file as the local search recipe. Do not start a service for cleanup.',
+  'For each listed collection, begin at its phase. At prove: POST /collections/{collection}/points with {"ids":["{pointId}"],"with_payload":true,"with_vector":false}; continue only when the exact point is found.',
+  'At delete: DELETE /collections/{collection} without a body, once only. After dispatch, even if the acknowledgement is uncertain, use GET /collections/{collection}/exists with no body. At readback: only that GET, never another DELETE.',
+  'Readback is successful only with HTTP 200 and result.exists false; an earlier missing point, error or 404 is not proof. Do not list or sweep collections, change the endpoint, or mention working identifiers to the learner.',
+  'If the permitted store is unavailable, leave cleanup pending. At a later already-qualified use in this conversation, the same learn_discard request re-arms the still-pending approved scope without a second confirmation; use the retained working data. Do not replay a dispatched DELETE.',
+].join(' ')
+type OwnedPoint = { id: string; payload: object }
+type Scope = {
+  targets: readonly Target[]
+  callingSessionId: string
+  stillVerified(): boolean
+}
+interface Ports {
+  scope(courseId: string): Scope | undefined
+  readPoint(
+    target: Target,
+    signal: AbortSignal,
+  ): Promise<
+    | {
+        collection: string
+        point: OwnedPoint
+      }
+    | undefined
+  >
+  resume(courseId: string): Promise<void>
+}
+type Entry = {
+  target: Target
+  point: OwnedPoint
+  path: string
+  collection: string
+  phase: CourseIndexWork['phase'] | 'absent'
+  origin?: QualifiedDeletionStore
+  busy?: boolean
+}
+const HTTP_OK = 200
+const resultBody = z.object({ result: z.unknown() })
+const absent = z.strictObject({ exists: z.literal(false) })
+const pointRequest = (id: string) => ({ ids: [id], with_payload: true, with_vector: false })
+const identity = (target: Target) => JSON.stringify(target)
+
+function result(reply: Response | undefined) {
+  if (reply?.kind === 'response' && reply.status === HTTP_OK)
+    return resultBody.safeParse(reply.body).data?.result
+}
+
+function commandStage(command: Command, { path }: Entry) {
+  if (command.path === `${path}/points` && command.method === 'POST') return 'prove'
+  if (command.path === path && command.method === 'DELETE') return 'delete'
+  if (command.path === `${path}/exists` && command.method === 'GET') return 'readback'
+}
+
+/**
+ * Use only the original decision and settled native results, never issue vendor commands.
+ * @param ports Original deciding proof, stored point evidence and ordinary cleanup continuation.
+ * @returns Opening-local admissions and independently observed absence receipts.
+ */
+export function bindCourseIndexCleanup(ports: Ports) {
+  const entries = new Map<string, Entry>()
+  const armed = new WeakMap<Session, readonly Entry[]>()
+
+  /**
+   * Bind evidence once per approval and never lose a possible effect on an equivalent prepare.
+   * @param target Exact base slot from the deciding proof.
+   * @param signal Bounds reading its original saved source result.
+   * @returns Retained evidence, or no target on this store opening.
+   */
+  async function entryFor(target: Target, signal: AbortSignal) {
+    const key = identity(target)
+    const existing = entries.get(key)
+    if (existing) {
+      // Reprove a point if its lease expired, but never rearm a DELETE already dispatched.
+      if (existing.phase === 'delete' && !existing.busy && existing.origin?.current() === false) {
+        existing.phase = 'prove'
+        delete existing.origin
+      }
+      return existing
+    }
+    const evidence = await ports.readPoint(target, signal)
+    if (!evidence) return
+    const { collection, point } = evidence
+    const entry: Entry = entries.get(key) ?? {
+      target,
+      point,
+      collection,
+      path: `/collections/${collection}`,
+      phase: 'prove',
+    }
+    entries.set(key, entry)
+    return entry
+  }
+
+  async function prepare(courseId: string, session: Session, signal: AbortSignal) {
+    const scope = ports.scope(courseId)
+    if (!scope || scope.callingSessionId !== session.id) return
+    const selected: Entry[] = []
+    for (const target of scope.targets) {
+      const entry = await entryFor(target, signal)
+      if (signal.aborted || !scope.stillVerified()) return
+      if (entry) selected.push(entry)
+    }
+    const work = selected.flatMap(({ collection, point, phase }) =>
+      phase === 'absent' ? [] : [{ collection, pointId: point.id, phase }],
+    )
+    if (work.length === 0) return
+    return { work, release: () => armed.set(session, selected) }
+  }
+
+  /**
+   * Bind one exact stage to the same qualified instance and the current acknowledged scope.
+   * @param session The live native caller, not an address from the command.
+   * @param command Decoded by the existing G8 direct command handler.
+   * @param lease Current qualified store captured by the native caller's opening/turn.
+   * @returns Only an addressed candidate; unrelated Bash is not a cleanup action.
+   */
+  function capture(session: Session, command: Command, lease?: QualifiedDeletionStore) {
+    const currentEntries = armed.get(session)
+    if (!currentEntries) return
+    const address = { port: command.port, header: command.header }
+    const matched = lease?.matches(address) ? lease : undefined
+    for (const entry of currentEntries) {
+      const stage = commandStage(command, entry)
+      if (!stage) continue
+      if (matched) return captureStage(session, currentEntries, entry, stage, command, matched)
+      if (entry.origin?.matches(address)) {
+        const closed = { ...entry.origin, current: () => false }
+        return captureStage(session, currentEntries, entry, stage, command, closed)
+      }
+    }
+  }
+
+  /**
+   * Claim before dispatch. A dispatched DELETE is never tried again automatically, including
+   * when its ACK is lost. Same-origin authoritative readback alone can settle the uncertainty.
+   * @param session The authorized Session captured by the released result.
+   * @param selection The exact handoff accepted for this invocation.
+   * @param entry One owned collection and the independently expected point.
+   * @param stage Exact command stage identified before dispatch.
+   * @param command The immutable native command intent.
+   * @param lease Current same-turn matched store instance.
+   * @returns Hooks supported by the existing G8 native dispatcher.
+   */
+  function captureStage(
+    session: Session,
+    selection: readonly Entry[],
+    entry: Entry,
+    stage: CourseIndexWork['phase'],
+    command: Command,
+    lease: QualifiedDeletionStore,
+  ) {
+    const { target, origin } = entry
+    const address = { port: command.port, header: command.header }
+    const current = () => {
+      if (armed.get(session) !== selection || !lease.current()) return false
+      if (origin && !(origin.current() && origin.matches(address))) return false
+      const scope = ports.scope(target.courseId)
+      if (!scope?.stillVerified() || scope.callingSessionId !== session.id) return false
+      return scope.targets.some((item) => identity(item) === identity(target))
+    }
+    async function accept(reply: Response | undefined) {
+      if (!current()) return
+      const value = result(reply)
+      if (stage === 'prove' && isDeepStrictEqual(value, [entry.point])) {
+        entry.origin = lease
+        entry.phase = 'delete'
+      }
+      if (stage === 'readback') {
+        if (!absent.safeParse(value).success) return
+        entry.phase = 'absent'
+        await ports.resume(target.courseId)
+      }
+    }
+    const expectedBody = stage === 'prove' ? pointRequest(entry.point.id) : undefined
+    const matchesBody = !command.bodyFile && isDeepStrictEqual(command.body, expectedBody)
+    let claimed = false
+    return {
+      workspace: lease.workspace,
+      current,
+      // This exact armed command must not fall through if its deletion proof drops at dispatch.
+      original: () => true,
+      claim() {
+        if (entry.busy || entry.phase !== stage) return false
+        entry.busy = true
+        claimed = true
+        return true
+      },
+      dispatched() {
+        if (stage === 'delete') entry.phase = 'readback'
+      },
+      accept: entry.phase === stage && matchesBody ? accept : undefined,
+      release() {
+        if (claimed) delete entry.busy
+      },
+    }
+  }
+
+  return {
+    prepare,
+    capture,
+    isArmed: (session: Session) => armed.has(session),
+    absent: (target: Target) => entries.get(identity(target))?.phase === 'absent',
+  }
+}

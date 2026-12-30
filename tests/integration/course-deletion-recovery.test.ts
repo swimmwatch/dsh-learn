@@ -28,6 +28,7 @@ import { bindCourseDeletionStatus } from '../../packages/learn/src/host/authorin
 import { directCourseChange } from '../../packages/learn/src/host/authoring/storage/course-rename-records.ts'
 import { bindPriorDeletions } from '../../packages/learn/src/host/authoring/storage/pre-material-deletions.ts'
 import { inspectPublicationInventory } from '../../packages/learn/src/host/authoring/storage/publication-inventory.ts'
+import { bindCourseIndexCleanup } from '../../packages/learn/src/host/authoring/tools/course-index-cleanup.ts'
 import { apply } from '../../packages/learn/src/host/index.ts'
 import { parseCourseRecord } from '../../packages/learn/src/host/library/storage/course-record.ts'
 import {
@@ -559,9 +560,10 @@ test('rejects a foreign base named by retained deletion evidence even when its s
   await store.table('knowledge_bases').delete(peerKey)
   affected.length = 0
   const readAbsence = vi.fn(() => true)
+  const queue = new CourseWriteQueue()
   const repository = bindCourseDeletionCleanup(
     store,
-    new CourseWriteQueue(),
+    queue,
     () => [],
     () => true,
     undefined,
@@ -580,6 +582,148 @@ test('rejects a foreign base named by retained deletion evidence even when its s
     lastFailure: 'scope-unverified',
   })
   expect(store.table('courses').get(otherId)).toStrictEqual(draft(otherId))
+  expect(repository.indexScope(courseId)).toBeUndefined()
+  await queue.dispose()
+  expect(repository.indexScope(courseId)).toBeUndefined()
+})
+
+test('requires a point from the same proved store before deletion and independently reads back absence', async () => {
+  const collection = 'dsh_learn__93e371c6-5518-4d58-bf62-3b3667e2a41f__4'
+  const path = `/collections/${collection}`
+  const target = {
+    courseId,
+    baseNumber: 4,
+    checksum: file.data.checksum,
+    confirmationId: questionId,
+  }
+  const point = { id: fileId, payload: { courseId, baseNumber: 4, batchId: 'original-portion' } }
+  let live = true
+  let recorded = true
+  let stillOwned = true
+  let available = true
+  let fresh = true
+  let owner = 'original'
+  const scope = () => ({
+    targets: [stillOwned ? target : { ...target, checksum: 'changed' }],
+    callingSessionId: owner,
+    stillVerified: () => live,
+  })
+  const resume = vi.fn(async () => {})
+  const cleanup = bindCourseIndexCleanup({
+    scope: () => (recorded ? scope() : undefined),
+    readPoint: () => Promise.resolve(available ? { collection, point } : undefined),
+    resume,
+  })
+  const lease = {
+    workspace: 'test',
+    current: () => fresh,
+    matches: ({ port }: { port: number }) => port === 19082,
+  }
+  const session = { id: 'original' }
+  const command = (method: string, suffix = '', body?: object) => ({
+    method,
+    path: `${path}${suffix}`,
+    body,
+    port: 19082,
+  })
+  const attempt = (method: string, suffix = '', body?: object) =>
+    cleanup.capture(session, command(method, suffix, body), lease)
+  const captured = (method: string, suffix = '', body?: object) => {
+    const intent = attempt(method, suffix, body)
+    assert(intent)
+    return intent
+  }
+  const prepared = async () => {
+    const plan = await cleanup.prepare(courseId, session, active())
+    assert(plan)
+    return plan
+  }
+  expect(attempt('GET', '/exists')).toBeUndefined()
+  recorded = false
+  expect(await cleanup.prepare(courseId, session, active())).toBeUndefined()
+  recorded = true
+  expect(await cleanup.prepare(courseId, { id: 'other' }, active())).toBeUndefined()
+  available = false
+  expect(await cleanup.prepare(courseId, session, active())).toBeUndefined()
+  available = true
+  const [witness, aborted] = await Promise.all([
+    cleanup.prepare(courseId, session, active()),
+    cleanup.prepare(courseId, session, AbortSignal.abort()),
+  ])
+  expect(aborted).toBeUndefined()
+  assert(witness)
+  expect(witness.work).toStrictEqual([{ collection, pointId: fileId, phase: 'prove' }])
+  witness.release()
+  expect(attempt('DELETE', '-peer')).toBeUndefined()
+  expect(captured('DELETE', '', { other: true }).accept).toBeUndefined()
+  const conclude = async (observed: ReturnType<typeof captured>, reply: object, status = 200) => {
+    expect(observed.claim()).toBe(true)
+    observed.dispatched()
+    await observed.accept?.({ kind: 'response', body: reply, status })
+    observed.release()
+  }
+  expect(captured('DELETE').accept).toBeUndefined()
+  expect(captured('GET', '/exists').accept).toBeUndefined()
+  const request = { ids: [fileId], with_payload: true, with_vector: false }
+  expect(
+    cleanup.capture(
+      session,
+      { ...command('POST', '/points', request), bodyFile: 'alternative.json' },
+      lease,
+    )?.accept,
+  ).toBeUndefined()
+  const held = captured('POST', '/points', request)
+  expect(held.claim()).toBe(true)
+  expect((await prepared()).work).toStrictEqual([{ collection, pointId: fileId, phase: 'prove' }])
+  const duplicate = captured('POST', '/points', request)
+  expect(duplicate.claim()).toBe(false)
+  duplicate.release()
+  expect(captured('POST', '/points', request).claim()).toBe(false)
+  held.release()
+  await conclude(captured('POST', '/points', request), {}, 404)
+  expect(captured('DELETE').accept).toBeUndefined()
+  await conclude(captured('POST', '/points', request), { result: [point] })
+  live = false
+  expect(captured('DELETE').current()).toBe(false)
+  expect(await cleanup.prepare(courseId, session, active())).toBeUndefined()
+  live = true
+  owner = 'other'
+  expect(captured('DELETE').current()).toBe(false)
+  owner = 'original'
+  stillOwned = false
+  expect(captured('DELETE').current()).toBe(false)
+  stillOwned = true
+  const alternate = { ...lease, matches: () => true }
+  expect(
+    cleanup.capture(session, { ...command('DELETE'), port: 19083 }, alternate)?.current(),
+  ).toBe(false)
+  expect(cleanup.capture(session, command('DELETE'), undefined)?.current()).toBe(false)
+  const stale = captured('DELETE')
+  fresh = false
+  expect(stale.current()).toBe(false)
+  expect((await prepared()).work).toStrictEqual([{ collection, pointId: fileId, phase: 'prove' }])
+  fresh = true
+  await conclude(captured('POST', '/points', request), { result: [point] })
+  const old = captured('DELETE')
+  const refreshed = await prepared()
+  expect(refreshed.work).toStrictEqual([{ collection, pointId: fileId, phase: 'delete' }])
+  refreshed.release()
+  expect(old.current()).toBe(false)
+  await conclude(captured('DELETE'), {}, 500)
+  expect(old.claim()).toBe(false)
+  expect(captured('DELETE').accept).toBeUndefined()
+  expect(cleanup.absent(target)).toBe(false)
+  await conclude(captured('GET', '/exists'), {}, 404)
+  expect(resume).not.toHaveBeenCalled()
+  const delayed = captured('GET', '/exists')
+  recorded = false
+  await conclude(delayed, { result: { exists: false } })
+  expect(resume).not.toHaveBeenCalled()
+  recorded = true
+  await conclude(captured('GET', '/exists'), { result: { exists: false } })
+  expect(cleanup.absent(target)).toBe(true)
+  expect(resume).toHaveBeenCalledExactlyOnceWith(courseId)
+  expect(await cleanup.prepare(courseId, session, active())).toBeUndefined()
 })
 
 test('the locked Host continues an ordinary generation 7 decision before promotion', async ({

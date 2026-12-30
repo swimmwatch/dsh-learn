@@ -408,6 +408,7 @@ async function mountFixture() {
     signal: queue.signal,
     within: queue.within.bind(queue),
     readPending,
+    indexScope: () => undefined,
     read: (id) =>
       state.confirm
         ? {

@@ -988,6 +988,37 @@ test.each(['disable', 'prompt withdrawal'] as const)(
   },
 )
 
+test('preserves the full canonical discard reply when the model-only cleanup frame cannot fit', async () => {
+  const caller = agent('linked')
+  const answer = {
+    ...declined,
+    result: 'applied' as const,
+    confirmationId: courseId,
+    approvedParts: ['main'] as const,
+    failedSessions: [
+      {
+        sessionId: 'selected',
+        title: 'x'.repeat(39_000),
+        reason: 'archive-outcome-unknown' as const,
+      },
+    ],
+  }
+  await exercise(
+    async (ctx) => {
+      const response = await call(ctx, caller, discard, { request: { kind: 'course', courseId } })
+      expect(response).toMatchObject({ isError: false, value: { answer, nextCursor: null } })
+      expect(text(response)).not.toContain('localIndexCleanup')
+    },
+    [caller],
+    {
+      discard: () => ({
+        ...answer,
+        indexWork: [{ collection: 'owned', pointId: 'proved', phase: 'prove' }],
+      }),
+    },
+  )
+})
+
 test('a later ready transition restores only current agents with authoritative link evidence', async () => {
   const linked = agent('recovering', ['run_code'])
   const unrelated = agent('unrelated')
