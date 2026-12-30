@@ -443,3 +443,10 @@ No unchanged milestone 1 surfaces except affected shared-style consumers, later 
   The last guarded stop and listener check both exited `0`; no stand process or `43186` listener
   remained. Retain the canonical profile, previous failed startup receipt, and all prior evidence.
   The bounded pre-push message check timed out, so keep this checkpoint local; no push began.
+- 2026-12-30 18:54 UTC (21:54 MSK) — **Resumed** on the owner's explicit instruction from local
+  `e2942fc69c687deb46996fe9519b77cc1c8016df`. The task branch on `origin` is still at `f8371938`;
+  there is no open Task PR or branch CI record. `origin/main` is `6e768778`; DSL-12 and DSL-21
+  have not merged. The reviewed witness file hashes and prior receipts match; no bare follow-up
+  result exists. Continue only the first unrun 03/05 witness in the retained canonical `43186`
+  stand with the unqualified sample. Preserve the native 04 mark and all prior results, with no
+  replay, test expansion, extra theme, model call, reset, merge or dependent acceptance.
