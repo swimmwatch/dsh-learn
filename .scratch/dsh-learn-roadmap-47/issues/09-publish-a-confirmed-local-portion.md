@@ -84,3 +84,63 @@ and `tests/integration/course-agent-host.test.ts`.
 No stand, aggregate, product check, real vendor/model, retrieval, reconciliation, cleanup, T4 or
 Astra. This branch is a focused, incomplete candidate for the coordinator, not an integration
 pass. The positive observation/handoff capability and remaining focused coverage are open.
+
+### Native direct-command follow-up — 2026-12-30
+
+This supersedes the earlier missing-producer diagnosis, not its completed test receipts. The owner
+confirmed that the ordinary native route must validate exact command intent and actual native
+results; it does not need to attest each executable or HTTP effect independently of the installed
+native dispatcher. G8 now supplies that functional producer. Status remains `ready-for-agent`;
+this evidence is synthetic native dispatch, not a live vendor/model or T4 witness.
+
+| Rule | Changed owner and smallest evidence |
+| --- | --- |
+| AC 1 / D2, D6 / pinned local model and index scope | [Shipped Markdown](../../../packages/learn/src/host/authoring/agent/course-onboarding.md#publish-an-admitted-local-portion) keeps pinned Qwen/llama-server/Qdrant setup, `last`, the exact alias and query-free passage payloads. [Portion model](../../../packages/learn/src/host/materials/model/local-portion.ts) preserves whole stored fragments, indexed spans and stable provenance. [Native witness](../../../tests/integration/knowledge-base-native-command.test.ts) admits one real saved passage from the temporary store, matches the direct 2,560-value embedding and exact collection/body, and records the one completed portion. The pinned executables are the agent's approved setup prerequisite, not separately attested by Learn. |
+| AC 2 / exact native handoff and request/result identity | [Native hooks and producer](../../../packages/learn/src/host/materials/tools/native-local-search.ts) capture a model-direct Bash execution, only accept one literal scoped `curl` command at the local loopback URI, and compare the normalized post result with the frozen final result. [Materials](../../../packages/learn/src/host/materials/index.ts) puts authorized `localPortion` data in a separate bounded model-facing data frame of the **existing start**. The first canonical serialized frame and `value.answer` retain `ConfirmationOutcome` with no extra field, path, credential, tool, endpoint, or grant. The native witness asserts that exact separation. For a large upsert, the agent writes the body via the usual file primitive; [scoped file](../../../packages/learn/src/host/materials/tools/scoped-material-file.ts) and the captured command compare the same local filename, native file identity, version and bytes before and after the actual dispatch. The witness reads that bounded file twice and publishes only the exact upsert. |
+| AC 3 / read-only preview and qualified pair | Same witness: first native preview captures an exact opening/Session/turn/workspace/course/version/result/model basis. A successful `printf` with readiness-looking JSON leaves it unverified. Only the exact native sequence qualifies: anonymous and authenticated `GET /v1/models`, query-free synthetic `POST /v1/embeddings`, anonymous and authenticated `GET /collections`, then creation, `PUT .../points?wait=true`, query, and deletion of the addressed `dsh_learn_probe__{previewId}`. A second preview in the same scope consumes the verified pair through the existing 05 reader. The producer uses no fabricated timing; Bash's configured timeout is not a measurement. |
+| AC 4 / bounded local result, timeout, cancellation and ownership | [Direct parsing](../../../packages/learn/src/host/materials/tools/native-local-search-command.ts) refuses shell operators or extra options, nonlocal host, workdir overrides, promoted/detached, aborted, bad exit/truncated stdout and a nonmatching capture. Even a synthetic successful alias-shaped command with `; true` cannot advance the portion. The first exact command sees the acknowledged `processing` row before the native body runs. Commands are bounded plain foreground calls; only a known curl embedding timeout reduces the next batch; a known single-passage timeout records `processor-unavailable` and resets only its own unwritten portion for explicit resume. Unconfirmed upsert leaves `processing`; 06 refuses a replacement admission until 11 can reconcile it. Prior ACKs and the exact 08 cancellation/stop/resume fence remain. |
+| AC 5 / deciding order and replay | [Publication](../../../packages/learn/src/host/materials/service/publish-knowledge-base-portion.ts) reuses observed puts: `processing` before external work, verified upsert before `processing_parts: read`, then base counts/`completedAt`, technical operation last. The native witness reaches `done`; [temporary store controls](../../../tests/integration/knowledge-base-operations.test.ts) still cover exact replay, acknowledged stop, true single-passage failure, a definitely rejected count write, and an unknown part ACK that cannot advance counts or authorize a retry. The native producer never retries an upsert whose result is unknown. |
+
+Installed evidence: `@deepseek-ai/dsh-tools/lib/types/events.d.ts:7–48`, `src/contracts.ts:248–329`
+and `src/pipeline.ts:305–344,471–495,509–549` establish the same immutable direct invocation
+between native hooks and normalized/frozen outcomes. `@deepseek-ai/dsh-tool-bash/src/index.ts:488–582,598–650`
+describes the actual foreground, promoted and background DTOs. `@deepseek-ai/dsh-bash-local/src/index.ts:100–106,125–140`
+defaults to 64,000 bytes per stream; a truncated reply is not positive, and the large upsert input
+can be a scoped file rather than an oversized argv. The exact direct command recipe and its flags
+are [in the existing skill](../../../packages/learn/src/host/authoring/agent/course-onboarding.md#publish-an-admitted-local-portion).
+The operator can still run ordinary Bash under its existing permissions; no recognized result
+means no Learn acknowledgement. Learn does not invoke Bash, curl, a file-write command, a vendor,
+or a process supervisor, and it does not read any authentication file.
+
+Generation 13 appends only the already contracted `processing` state to strict `processing_parts`.
+Generations 1–12, record versions, retention reasons, previous digests and the pinned merge order
+remain unchanged. The actual `main`, `origin/main`, and read-only `git ls-remote origin refs/heads/main`
+comparison were all `a8ad88a2e70790e7d2902bc9e8fa632fbe321597` (generation 10); exact Task tip
+`cd200767443af8bec6f48ae1fe23658eba854ad6`. This is a provisional allocation, not permission to
+skip fresh DSL-11 serial preflight at integration.
+
+**Follow-up checks.** Implementation `0bfc876bad6632cf6caf95d20cbace5aeb5dc5b6`, tree
+`afa9df9a08d5582fee2e3e63b4f4af7b26bc0099`, uses the exact Task base above. Receipts reuse the
+same `g8-09-` directory and split stdout, stderr and exit files. Commands use
+`PATH=/home/harness/.local/bin:$PATH`. `paths` is the TypeScript path set changed by this follow-up;
+`focused` expands to `tests/integration/knowledge-base-{native-command,operations,start,preview}.test.ts`,
+`tests/integration/course-onboarding-skill.test.ts`, `tests/{integration,tooling}/storage-generation.test.ts`,
+`tests/integration/course-deletion-{inventory,decision,recovery}.test.ts`,
+`tests/integration/course-draft-publication.test.ts`, and `tests/integration/material-transcript-recovery.test.ts`.
+The additional suites consume the newly appended generation or the changed native preview/start
+and acknowledgement contracts; none exercises vendor binaries.
+
+| Exact command and scope | Actual outcome and receipt suffix |
+| --- | --- |
+| `pnpm exec vitest run --project node tests/integration/knowledge-base-native-command.test.ts` | `native-producer-red` exit 1 (no positive producer). `native-producer-first` exit 0 for preview; `native-portion-first` could not import a test-only package (removed); `native-portion-second` exit 0 for one complete internal native exchange. The final witness additionally checks durable premark, scoped large body and canonical start wire/frame equality. |
+| `pnpm exec vitest run --project node focused` | **310 passed** across 12 affected files, `live-focused-final` exit 0. `live-focused` exited 1 when optional workspace loss broke an existing preview, fixed without changing its assertion. Earlier five-file `producer-tests` had 81 passes. |
+| `pnpm exec vitest run --project node --coverage --coverage.include 'packages/learn/src/host/materials/{tools/{native-local-search,native-local-search-command,local-search-results},service/publish-knowledge-base-portion}.ts' --coverage.reportsDirectory .local/task-runs/dsh-learn-roadmap-47/g8-09-live-owner-coverage.report tests/integration/knowledge-base-{native-command,operations,preview}.test.ts` | **Failed scope coverage**, exit 1 `live-owner-coverage`: all 40 tests passed, then 483/582 statements (82.98%) and 353/455 branches (77.58%) failed the existing floors of 87.5% and 100%. The earlier partial implementation's 112/144 figure covers a different file set. No test threshold or timeout changed; this result does not pass a gate. |
+| `pnpm run typecheck`; `pnpm exec eslint --max-warnings 0 paths`; `pnpm exec knip`; `pnpm exec prettier --check paths` | Exit 0 `live-types-final`, `live-lint-final`, `live-knip-final`, `live-format-final`. Host type coverage 99.81%, Client 100%. Intermediate checks first caught shape inference, a native preview release regression and style findings; both corrected gates and initial failures are retained. |
+| `git rev-parse main origin/main task-dsh-learn-roadmap-47`; `git ls-remote origin refs/heads/main` | Exit 0 `fresh-main`, all main references agree with the exact base named above. No fetch, sibling checkout, or push. The generation gates passed in `live-focused-final` after appending only the new shape/history digests. |
+
+Known bounds: no timing estimate without an observed measurement; no Learn command handoff if the
+supplemental data cannot fit the existing frame; complete foreground output is
+required per embedding call. This scope proves one ordinary admitted portion, not the live speed,
+vendor compatibility, retrieval, uncertain-upsert reconciliation, cleanup, or T4. No aggregate,
+stand, model, or vendor call ran. The coordinator must keep the integration gate open until the
+remaining owned coverage is resolved and neither scope nor generation order has changed.
