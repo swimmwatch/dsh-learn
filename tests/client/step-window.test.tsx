@@ -206,6 +206,28 @@ test('Next stays fenced during a scoped check while a precheck read announces ne
   expect(mark).toHaveBeenCalledTimes(1)
 })
 
+// Failure changes library/window.ts: the selected step cannot fence the original step's check.
+test('a late scoped confirmation refreshes progress without replacing another step', async () => {
+  const mark = vi.fn<StudyRemote['markStudied']>().mockResolvedValue(refusal('gateway/internal'))
+  const { window, snapshot, getStep, getProgram, answer } = await openStepWindow(mark)
+  await answer(ready(firstView))
+  const saving = window.markStep(snapshot().step, document.createElement('button'))
+  await vi.waitFor(() => {
+    expect(getStep).toHaveBeenCalledTimes(2)
+  })
+  window.selectStep('second')
+  await answer(ready(secondView))
+  const current = snapshot().step
+  const studied = { stepVersion: 1, studiedAt: '2026-01-02T03:04:05.000Z' }
+  await answer(ready({ ...firstView, completed: true, studied }), 1)
+  await saving
+  expect(getStep.mock.lastCall?.[0]).toEqual({ courseId: 'course-a', stepId: 'second' })
+  expect(snapshot().step).toBe(current)
+  expect(snapshot().study).toBe('idle')
+  expect(getProgram).toHaveBeenCalledTimes(2)
+  expect(mark).toHaveBeenCalledTimes(1)
+})
+
 // Failure changes library/window.ts: retaining a body does not retain a superseded durable mark.
 test('a newer edition can prove mark absence without replacing the old material', async () => {
   const { window, snapshot, answer } = await openStepWindow()
@@ -218,6 +240,29 @@ test('a newer edition can prove mark absence without replacing the old material'
     notice: 'version',
     view: { stepVersion: 1, completed: false, studied: null, blocks: firstView.blocks },
   })
+})
+
+// Failure changes library/window.ts: rejecting older material also rejects its older mark facts.
+test.each([
+  { stepVersion: 2, presentationRevision: 0 },
+  { stepVersion: 1, presentationRevision: 2 },
+])('obsolete material cannot clear the shown mark (%o)', async (edition) => {
+  const mark = vi.fn<StudyRemote['markStudied']>()
+  const { window, snapshot, answer } = await openStepWindow(mark)
+  const studied = { stepVersion: 1, studiedAt: '2026-01-02T03:04:05.000Z' }
+  const current = { ...firstView, ...edition, completed: true, studied }
+  await answer(ready(current))
+  const shown = snapshot().step
+  expect(snapshot().study).toBe('studied')
+  window.onChange({ kind: 'invalidated', courseId: 'course-a', step: 'selected' })
+  await answer(ready(firstView))
+  expect(snapshot().step).toBe(shown)
+  expect(snapshot().study).toBe('studied')
+
+  window.onChange({ kind: 'invalidated', courseId: 'course-a', step: 'selected' })
+  await answer(ready({ ...firstView, ...edition }))
+  expect(snapshot().study).toBe('idle')
+  expect(mark).not.toHaveBeenCalled()
 })
 
 // Failure changes library/window.ts: removal retires only the withdrawn course's private operation.
@@ -281,6 +326,7 @@ test('refresh updates same-edition navigation, offers newer editions, and reread
   expect(snapshot().step).toMatchObject({
     kind: 'ready',
     notice: 'presentation',
+    publishedNavigation: { stepVersion: 1, presentationRevision: 1, next: revised.next },
     view: {
       position: 3,
       presentationRevision: 0,
@@ -292,7 +338,11 @@ test('refresh updates same-edition navigation, offers newer editions, and reread
   refresh()
   const changed = { ...moved, stepVersion: 2, blocks }
   await answer(ready(changed))
-  expect(snapshot().step).toMatchObject({ ...shown, notice: 'version' })
+  expect(snapshot().step).toMatchObject({
+    ...shown,
+    notice: 'version',
+    publishedNavigation: { stepVersion: 2, presentationRevision: 0, next: changed.next },
+  })
   window.replaceStep()
   expect(snapshot().step?.kind).toBe('loading')
   expect(getStep.mock.lastCall?.[0]).toEqual({ courseId: 'course-a', stepId: 'first' })

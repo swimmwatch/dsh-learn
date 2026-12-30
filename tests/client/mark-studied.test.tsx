@@ -323,6 +323,65 @@ test('a failed check opens the neutral status dialog; Escape retains the unknown
   expect(mark).toHaveBeenCalledTimes(2)
 })
 
+// Failure changes window.ts and step-material.tsx: resolving a save does not require mark permission.
+test.each([
+  { stepVersion: 4, presentationRevision: 1 },
+  { stepVersion: 3, presentationRevision: 2 },
+])(
+  'an announced edition leaves the unknown save checkable without enabling its former Mark (%o)',
+  async (edition) => {
+    const pending = Promise.withResolvers<ReturnType<typeof refusal>>()
+    const mark = vi.fn(() => pending.promise)
+    const updated = { ...view, ...edition, blocks: [{ ...body, markdown: '# Новое издание' }] }
+    const step = vi
+      .fn()
+      .mockResolvedValueOnce(ready(view))
+      .mockResolvedValueOnce(ready(updated))
+      .mockResolvedValueOnce(refusal('gateway/internal'))
+      .mockResolvedValueOnce(ready(view))
+      .mockResolvedValueOnce(ready(updated))
+    const { pane, open, stepRequests } = await openMaterial({ mark, step })
+    const action = pane.getByRole('button', { name: 'Отметить изученным' })
+    action.focus()
+    fireEvent.click(action)
+    await act(() => {
+      open({ topic: 'course', courseId: 'course-a', cursor: { epoch: 'one', sequence: 1 } })
+      return Promise.resolve()
+    })
+    const heading = pane.getByRole('heading', { name: 'Материал' })
+    expect(pane.getByRole('button', { name: 'Показать обновлённый шаг' })).toBeTruthy()
+    await act(() => {
+      pending.resolve(refusal('gateway/internal'))
+      return pending.promise
+    })
+
+    const dialog = screen.getByRole('dialog', { name: 'Не удалось получить ответ' })
+    const check = within(dialog).getByRole('button', { name: 'Проверить статус' })
+    await act(() => {
+      fireEvent.click(check)
+      return Promise.resolve()
+    })
+    expect(screen.getByRole('dialog')).toBe(dialog)
+    expect(stepRequests).toEqual(
+      Array.from({ length: 4 }, () => ({ courseId: 'course-a', stepId: 'text-a' })),
+    )
+    fireEvent.keyDown(check, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(document.activeElement).toBe(action)
+    expect(action.getAttribute('aria-disabled')).toBe('true')
+    fireEvent.click(action)
+    expect(mark).toHaveBeenCalledTimes(1)
+    expect(pane.getByRole('heading', { name: 'Материал' })).toBe(heading)
+
+    fireEvent.click(pane.getByRole('button', { name: 'Показать обновлённый шаг' }))
+    expect(await pane.findByRole('heading', { name: 'Новое издание' })).toBeTruthy()
+    expect(
+      pane.getByRole('button', { name: 'Отметить изученным' }).hasAttribute('aria-disabled'),
+    ).toBe(false)
+    expect(mark).toHaveBeenCalledTimes(1)
+  },
+)
+
 // Failure changes reading/step-material.tsx: the surviving visible copy is the fallback origin.
 test('Escape restores the surviving mark action when the invoking copy has unmounted', async () => {
   const pending = Promise.withResolvers<ReturnType<typeof refusal>>()
@@ -803,33 +862,36 @@ test('confirmed progress after a write refusal removes the failure for that step
 })
 
 // Failure changes window.ts: a read sent before acknowledgement cannot undo its stable mark fact.
-test('late unmarked read refreshes the same edition without undoing a confirmed mark', async () => {
-  const pendingMark = Promise.withResolvers<ReturnType<typeof ready<StudiedResult>>>()
-  const pendingRead = Promise.withResolvers<ReturnType<typeof ready<StepView>>>()
-  const mark = vi.fn(() => pendingMark.promise)
-  const step = vi.fn().mockResolvedValueOnce(ready(view)).mockReturnValueOnce(pendingRead.promise)
-  const { pane, open } = await openMaterial({ mark, step })
-  fireEvent.click(pane.getByRole('button', { name: 'Отметить изученным' }))
-  await act(() => {
-    open({
-      topic: 'progress',
-      courseId: 'course-a',
-      stepId: 'text-a',
-      cursor: { epoch: 'one', sequence: 1 },
+test.each([2, 3])(
+  'a late unmarked read of version %i cannot undo a confirmed mark',
+  async (stepVersion) => {
+    const pendingMark = Promise.withResolvers<ReturnType<typeof ready<StudiedResult>>>()
+    const pendingRead = Promise.withResolvers<ReturnType<typeof ready<StepView>>>()
+    const mark = vi.fn(() => pendingMark.promise)
+    const step = vi.fn().mockResolvedValueOnce(ready(view)).mockReturnValueOnce(pendingRead.promise)
+    const { pane, open } = await openMaterial({ mark, step })
+    fireEvent.click(pane.getByRole('button', { name: 'Отметить изученным' }))
+    await act(() => {
+      open({
+        topic: 'progress',
+        courseId: 'course-a',
+        stepId: 'text-a',
+        cursor: { epoch: 'one', sequence: 1 },
+      })
+      return Promise.resolve()
     })
-    return Promise.resolve()
-  })
-  await act(() => {
-    pendingMark.resolve(ready(result))
-    return pendingMark.promise
-  })
-  await act(() => {
-    pendingRead.resolve(ready(view))
-    return pendingRead.promise
-  })
-  expect(pane.getByRole('button', { name: 'Изучено' })).toHaveProperty('disabled', true)
-  expect(pane.getByText('Отметка сохранена')).toBeTruthy()
-})
+    await act(() => {
+      pendingMark.resolve(ready(result))
+      return pendingMark.promise
+    })
+    await act(() => {
+      pendingRead.resolve(ready({ ...view, stepVersion }))
+      return pendingRead.promise
+    })
+    expect(pane.getByRole('button', { name: 'Изучено' })).toHaveProperty('disabled', true)
+    expect(pane.getByText('Отметка сохранена')).toBeTruthy()
+  },
+)
 
 // Failure changes window.ts: a read dispatched after acknowledgement can require an explicit repair.
 test('a later unmarked read clears the old receipt and allows an explicit repair', async () => {

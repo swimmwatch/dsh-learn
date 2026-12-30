@@ -162,6 +162,7 @@ function StudyButton({
 }) {
   const { state, primary } = study
   const studied = state === 'studied' || state === 'saved'
+  const canMark = state === 'idle' || state === 'write-failed'
   return (
     <Button
       ref={mark}
@@ -170,7 +171,7 @@ function StudyButton({
       variant="primary"
       disabled={studied}
       data-saving={saving || undefined}
-      aria-disabled={saving || state === 'status-checking' || undefined}
+      aria-disabled={(!studied && !canMark) || undefined}
       onClick={(event) => {
         study.mark(event.currentTarget)
       }}

@@ -273,3 +273,23 @@ command/revision, stdout, stderr and exit files. Frozen offline install used the
 No aggregate, activation, browser, stand, capture, generation, registration or remote change.
 The coordinator retains the final-review recheck and aggregate; installed appearance and restart
 remain separate from this receipt.
+
+### Same-reviewer residuals — 2026-12-30 UTC
+
+Status remains `resolved`. Checked product/test diff fingerprint `839ef1eab068e29a07f2712334f76568c57d95de`
+against exact integration tip `3af62a7cd9b33a4163925a1660903d03926ff9a5`.
+
+| Rule / owner if it fails | Independent evidence |
+| --- | --- |
+| D5: unknown status remains available on the retained step even when eligibility changed. [Window](../../../packages/learn/src/client/library/window.ts), [material](../../../packages/learn/src/client/reading/step-material.tsx). | [Mounted version and presentation notices](../../../tests/client/mark-studied.test.tsx) show REQ-STATUS after a failed automatic check, recheck the same address once without a write, and leave the dialog unresolved after an older reply. Escape restores the original non-writable Mark anchor; only accepting the new content restores normal mark intent. |
+| D4/D5: reject mark and recovery side effects of obsolete content along with the content itself. [Reading edition authority](../../../packages/learn/src/client/reading/step-read.ts), [window](../../../packages/learn/src/client/library/window.ts). | The [window port](../../../tests/client/step-window.test.tsx) preserves confirmed marks against obsolete versions and presentations, allows repair after same/newer authoritative absence, and accepts a scoped confirmation offscreen without replacing another step. The [mounted in-flight case](../../../tests/client/mark-studied.test.tsx) also preserves the acknowledgement learned while an obsolete read was pending. |
+
+Receipts: `.local/task-runs/dsh-learn-roadmap-11/final-review-residual/`. `red` reproduced the
+missing dialog and both stale-absence failures (exit 1). `red-inflight` reproduced the interim
+regression of restoring the dispatch snapshot (exit 1). `lint-first` flagged check complexity;
+exact lint, formatting, type check, commit-message check, build and whitespace checks passed.
+`exact-mounted`: **170/170**, exit 0, Client suites `mark-studied`, `step-window`, `step-material`,
+`lesson-frame`, `library/window`, `library/about-navigation`. `exact-lcov`: **170/170** in the
+same scope, **47/47** branches on changed lines; exit 1 only on the unchanged branch floor
+(95.26% vs. 100% in the selected modules). No new Host/native, aggregate, browser or activation
+run; the earlier native receipts are unchanged.

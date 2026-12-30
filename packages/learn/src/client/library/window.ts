@@ -16,6 +16,7 @@ import type {
   StudyRemote,
 } from '../host-types.ts'
 import {
+  acceptsStepEdition,
   canRetryStep,
   type CourseSummary,
   loadProgram,
@@ -89,7 +90,14 @@ type ProgramIntent = {
 type ReadyStep = Extract<StepReadState, { kind: 'ready' }>
 type StudyPhase = 'saving' | 'checking' | 'unknown' | 'saved' | 'write-failed'
 export type StudyDisplay =
-  'idle' | 'studied' | 'saving' | 'saved' | 'write-failed' | 'status' | 'status-checking'
+  | 'idle'
+  | 'studied'
+  | 'saving'
+  | 'saved'
+  | 'write-failed'
+  | 'status'
+  | 'status-checking'
+  | 'read-only'
 type StudyAttempt = {
   readonly shown: ReadyStep
   readonly abort: AbortController
@@ -113,15 +121,25 @@ function studyKey({ courseId, stepId }: StepAddress): string {
 function studyDisplay(
   attempt: StudyAttempt | undefined,
   studied: ReadyStep['view']['studied'],
-): StudyDisplay {
+  canOffer: boolean,
+): StudyDisplay | undefined {
   if (attempt) {
     const { phase, dialog } = attempt
     if (phase === 'saving') return phase
     if (phase === 'checking') return dialog ? 'status-checking' : 'saving'
     if (dialog) return 'status'
-    if (studied) return phase === 'saved' ? 'saved' : 'studied'
-    if (phase === 'write-failed') return phase
+    // Keep the focus anchor after Escape without permitting a write on the retained edition.
+    if (!canOffer && phase === 'unknown') return 'read-only'
   }
+  if (canOffer) return offeredStudyDisplay(attempt?.phase, studied)
+}
+
+function offeredStudyDisplay(
+  phase: StudyPhase | undefined,
+  studied: ReadyStep['view']['studied'],
+): StudyDisplay {
+  if (studied && phase === 'saved') return phase
+  if (!studied && phase === 'write-failed') return phase
   return studied ? 'studied' : 'idle'
 }
 
@@ -830,8 +848,8 @@ export class LibraryWindow {
     const studyBusy = attempt?.phase === 'saving' || attempt?.phase === 'checking'
     if (step.kind !== 'ready' || step.notice === 'removed') return { studyBusy, study: undefined }
     // Eligibility may change while a scoped operation is still saving or checking.
-    const show = studyBusy || this.#canOfferStudy(step, program?.target)
-    return { studyBusy, study: show ? studyDisplay(attempt, step.view.studied) : undefined }
+    const canOffer = this.#canOfferStudy(step, program?.target)
+    return { studyBusy, study: studyDisplay(attempt, step.view.studied, canOffer) }
   }
 
   #canOfferStudy(step: ReadyStep, target: ProgramRoute['target'] | undefined): boolean {
@@ -971,13 +989,15 @@ export class LibraryWindow {
     const result = await loadStep(attempt.read, address, attempt.abort.signal)
     if (this.#studyAttempts.get(key) !== attempt || attempt.abort.signal.aborted) return
     const current = this.#selectedStudyStep(key)
-    if (result.kind !== 'ready' && !current?.view.studied) {
+    const accepted =
+      result.kind === 'ready' && acceptsStepEdition(current, result.view) ? result.view : undefined
+    if (!accepted && !current?.view.studied) {
       attempt.phase = 'unknown'
       if (automatic) attempt.dialog = true
       this.#publish({})
       return
     }
-    this.#acceptStudyCheck(attempt, result, current, before)
+    this.#acceptStudyCheck(attempt, accepted, current, before)
   }
 
   #selectedStudyStep(key: string): ReadyStep | undefined {
@@ -988,17 +1008,16 @@ export class LibraryWindow {
   /**
    * Reconcile a check without replacing an intervening ordinary read's material or mark.
    * @param attempt - The old action that this read checks.
-   * @param result - Scoped readback, possibly outrun by an ordinary read with a confirmed mark.
+   * @param view - Non-regressing scoped readback, if one is available.
    * @param current - Matching step, if it is still shown.
    * @param before - Material snapshot at check dispatch.
    */
   #acceptStudyCheck(
     attempt: StudyAttempt,
-    result: StepResult,
+    view: ReadyStep['view'] | undefined,
     current: ReadyStep | undefined,
     before: StepReadState | null,
   ): void {
-    const view = result.kind === 'ready' ? result.view : undefined
     const observed = current?.view.studied ?? view?.studied ?? null
     const studied = view && current === before ? view.studied : observed
     this.#finishStudyFeedback(attempt, studied, current)
@@ -1226,32 +1245,37 @@ export class LibraryWindow {
       this.#invalidateContents()
       return
     }
-    const accepted = result.kind === 'ready' ? this.#settleStudyRead(shown, result, study) : result
-    const step = settleStep(shown, accepted)
+    const step = settleStep(shown, result)
+    // A regressing edition cannot settle status or replace a mark learned while it was in flight.
+    if (result.kind === 'ready' && step === shown) {
+      this.#publish({})
+      return
+    }
     if (result.kind === 'failed' && result.reason === 'removed')
       this.#acceptMissingStep(shown, step)
     else {
       if (step.kind === 'ready' || step.previous === undefined) this.#previousStepTarget = null
-      if (accepted.kind === 'ready')
-        this.#publishStudyMark(retainedStep(step), accepted.view.studied, { step })
-      else this.#publish({ step })
+      if (result.kind === 'ready') {
+        const studied = this.#acceptStudyFromRead(shown, result.view, study)
+        this.#publishStudyMark(retainedStep(step), studied, { step })
+      } else this.#publish({ step })
     }
   }
 
-  #settleStudyRead(
+  #acceptStudyFromRead(
     shown: StepReadState,
-    result: Extract<StepResult, { kind: 'ready' }>,
+    view: ReadyStep['view'],
     { pending, checksUnknown, surfacesInvalidated }: StudyReadContext,
-  ): Extract<StepResult, { kind: 'ready' }> {
+  ): ReadyStep['view']['studied'] {
     const key = studyKey(shown.address)
     const attempt = this.#studyAttempts.get(key)
-    if (attempt?.phase === 'saving' && result.view.isCurrentVersion) {
-      attempt.observedAbsence = result.view.studied === null
+    if (attempt?.phase === 'saving' && view.isCurrentVersion) {
+      attempt.observedAbsence = view.studied === null
     }
     const selected = this.#selectedStudyStep(key)
     // Capture the attempt with the read: an acknowledgement while A is loading on return from B
     // retires its feedback, but a pre-acknowledgement load must still keep the durable fact.
-    const studied = result.view.studied ?? markConfirmedDuringRead(shown, selected, pending)
+    const studied = view.studied ?? markConfirmedDuringRead(shown, selected, pending)
     const confirmedUnknown = this.#resolveUncertainRead(
       shown.address,
       studied,
@@ -1259,7 +1283,7 @@ export class LibraryWindow {
       checksUnknown ? pending : undefined,
     )
     if (confirmedUnknown && !surfacesInvalidated) this.#refreshStudySurfaces(shown.address.courseId)
-    return studied ? { ...result, view: withStudied(result.view, studied) } : result
+    return studied
   }
 
   #resolveUncertainRead(
