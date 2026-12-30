@@ -26,6 +26,10 @@ import { STORE_OPEN } from '../../../packages/learn/src/host/storage/profile-sto
 import * as startup from '../../../packages/learn/src/host/storage/profile-store-startup.ts'
 import { conversationLinkKey } from '../../../packages/learn/src/host/storage/record-formats.ts'
 import { storageUnavailable } from '../../../packages/learn/src/host/storage/store-error.ts'
+import {
+  STORE_READINESS,
+  type StoreReadiness,
+} from '../../../packages/learn/src/host/storage/store-readiness.ts'
 import { publication } from '../../fixtures/storage/course-crash-profile.ts'
 
 type Context = Parameters<typeof apply>[0]
@@ -487,11 +491,15 @@ async function mountFixture() {
       }
     })
   let plan: ReturnType<privateStore.Assemble> | undefined
+  let withdrawStore: (() => void) | undefined
   const activate = vi
     .spyOn(privateStore, 'activatePrivateStore')
     .mockImplementation((scopeCtx, ready, assemble) => {
       plan = assemble(store, { kind: 'current' }, scopeCtx.logger('dsh-learn'), scope)
-      scopeCtx.provide(STORE_OPEN, plan.service({ canChangeCourse: () => state.eligible }))
+      withdrawStore = scopeCtx.provide(
+        STORE_OPEN,
+        plan.service({ canChangeCourse: () => state.eligible }),
+      )
       ready.gateActive = () => state.ready
       ready.opened()
     })
@@ -504,7 +512,7 @@ async function mountFixture() {
     })
   const mount = ctx.plugin({ apply })
   await mount
-  assert(operations && plan && archive)
+  assert(operations && plan && archive && withdrawStore)
   const learn = ctx.get('dshLearn') as DshLearnService
   const reading = ctx.get(STORE_OPEN) as ReturnType<typeof createReading>
   return {
@@ -533,6 +541,7 @@ async function mountFixture() {
       live = value
     },
     archive,
+    withdrawStore,
     async dispose() {
       await mount.dispose()
       await queue.dispose()
@@ -541,6 +550,41 @@ async function mountFixture() {
     },
   }
 }
+
+test('ordinary native Bash does not ask for storage when the Learn opening is absent', async () => {
+  await fixture(async ({ ctx, caller, modelStep, withdrawStore }) => {
+    withdrawStore()
+    expect(ctx.get(STORE_OPEN)).toBeUndefined()
+    const readiness = ctx.get(STORE_READINESS) as StoreReadiness | undefined
+    assert(readiness)
+    using wait = vi.spyOn(readiness, 'wait')
+    const { agent, signal, token, callId } = caller
+    const execution = {
+      name: 'bash',
+      agent,
+      signal,
+      token,
+      callId,
+      rootCallId: callId,
+      toolStep: modelStep(),
+      arguments: { command: "printf 'ordinary fixture'" },
+      definition: {
+        name: 'bash',
+        description: 'Controlled ordinary result',
+        parameters: {},
+        output: { schema: { type: 'string' as const }, render: () => [] },
+        execute: () => Promise.resolve('ordinary fixture'),
+      },
+    }
+    const delegated = vi.fn(() =>
+      Promise.resolve({ isError: false as const, value: 'ordinary fixture', content: [] }),
+    )
+    const result = await ctx.waterfall('tools/execute', execution, delegated)
+    expect(result).toMatchObject({ isError: false, value: 'ordinary fixture' })
+    expect(delegated).toHaveBeenCalledOnce()
+    expect(wait).not.toHaveBeenCalled()
+  })
+})
 
 function pendingCourse(id: string, lastFailure: string | null = null): Pending {
   return {

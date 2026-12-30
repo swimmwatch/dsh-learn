@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url'
 import { expect, test, vi } from 'vitest'
 
 import { CourseOperationFailure } from '../../../packages/learn/src/host/authoring/index.ts'
+import { CourseToolError } from '../../../packages/learn/src/host/library/index.ts'
 import { registerCourseTools } from '../../../packages/learn/src/host/library/tools/register-course-tools.ts'
 
 type Context = Parameters<typeof registerCourseTools>[0]
@@ -1025,6 +1026,82 @@ test('preserves the full canonical discard reply when the model-only cleanup fra
     },
   )
 })
+
+test.each(['annotated', 'blocked', 'retry replaced by success'] as const)(
+  'does not project index work onto a %s native discard result',
+  async (change) => {
+    const caller = agent('linked')
+    const projected = vi.fn()
+    const replacement = [
+      { type: 'text', text: 'Native policy result' },
+      { type: 'text', text: 'Additional native policy notice' },
+    ] as const
+    await exercise(
+      async (ctx) => {
+        const remove =
+          change === 'retry replaced by success'
+            ? ctx.on('tools/execute', async (invocation, next) => {
+                const prior = await next()
+                if (invocation.name !== discard) return prior
+                expect(prior).toMatchObject({
+                  error: { info: { code: 'dsh-learn/course-deleting' } },
+                })
+                return {
+                  isError: false,
+                  value: {
+                    answer: { result: 'applied' },
+                    text: 'Native wrapper result',
+                    nextCursor: null,
+                  },
+                  content: [],
+                }
+              })
+            : ctx.on('tools/post-execute', (invocation, _result, next) => {
+                if (invocation.name !== discard) return next()
+                if (change === 'annotated')
+                  return Promise.resolve({ kind: 'accept', content: [...replacement] })
+                return Promise.resolve({ kind: 'block', feedback: [replacement[0]] })
+              })
+        try {
+          const result = await call(ctx, caller, discard, { request: { kind: 'course', courseId } })
+          if (change === 'annotated') expect(result.content).toStrictEqual(replacement)
+          if (change === 'blocked') {
+            expect(result).toMatchObject({
+              isError: true,
+              error: { message: 'Native policy result' },
+            })
+            expect(result.content).toStrictEqual([replacement[0]])
+          }
+          if (change === 'retry replaced by success') {
+            expect(result).toMatchObject({
+              isError: false,
+              value: { answer: { result: 'applied' } },
+            })
+            expect(result.content).toStrictEqual([{ type: 'text', text: 'Native wrapper result' }])
+          }
+          expect(projected).not.toHaveBeenCalled()
+        } finally {
+          remove()
+        }
+      },
+      [caller],
+      {
+        discard: (_request, _caller, retain) => {
+          const retry = change === 'retry replaced by success'
+          retain?.({
+            outcome: retry ? 'course-deleting' : 'applied',
+            work: [{ collection: 'owned', pointId: 'proved', phase: 'prove' }],
+            current: () => true,
+            projected,
+          })
+          if (retry)
+            throw new CourseToolError({ kind: 'course-deleting', courseId, lastFailure: null })
+          return { ...declined, result: 'applied', approvedParts: ['main'] }
+        },
+      },
+    )
+  },
+)
 
 test('a later ready transition restores only current agents with authoritative link evidence', async () => {
   const linked = agent('recovering', ['run_code'])

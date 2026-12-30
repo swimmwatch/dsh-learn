@@ -285,14 +285,11 @@ function matchesDiscardOutcome(
   if (result.isError)
     return expected === 'course-deleting' && result.error.info?.code === 'dsh-learn/course-deleting'
   if (expected !== 'applied') return false
-  const answer = discardAnswer(result.value)
+  // The native registry validates the outer answer frame even after a policy replacement.
+  const answer: unknown = Reflect.get(Object(result.value), 'answer')
   return Boolean(
     answer && typeof answer === 'object' && 'result' in answer && answer.result === 'applied',
   )
-}
-
-function discardAnswer(value: JsonValue) {
-  if (value && typeof value === 'object' && 'answer' in value) return value.answer
 }
 
 /**
