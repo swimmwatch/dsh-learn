@@ -198,3 +198,28 @@ A dependency bot or recurring schedule, broad major migration, new feature or ga
   ownership was not verified. Read-only status confirmed retained state; there was no
   listener at the recheck. Restart, persisted readback and reset did not run. Preserve both
   homes and both reservations. Product gate remains incomplete; no PR or merge.
+- 2026-12-30 01:27 UTC — Read-only stop diagnosis from the complete saved command receipts:
+  both ports exited 1 with the same `home ownership could not be verified; state preserved`
+  branch. In [stand.ts](../../../scripts/stand.ts#L1054-L1077) that message follows the
+  acknowledged stop, a successful wait for all known PIDs to disappear and a free-port check.
+  The decisive condition is `observed.unreadable === true` in the final
+  [home scan](../../../scripts/stand.ts#L948-L971): at least one still-live same-UID candidate
+  had `EACCES` or `EPERM` reading its process environment
+  ([classification](../../../scripts/stand.ts#L866-L895)). The receipts do not distinguish
+  errno, identify the process, or show it used the home. The missing fact is a complete proof
+  that no live process still used this exact home; no listener is not that proof. The
+  [existing synthetic test](../../../tests/stand/stop-ownership.test.ts#L250-L269) exercises
+  this exact outcome. [DSL-82](../../dsh-learn-roadmap/issues/82-polish-text-lesson-outline.md#L745-L751)
+  recorded the same stop refusal before #190; the ownership path did not change since its
+  resolution. It does not show that the same process caused either later refusal.
+  Follow-up belongs in a separate disposable-stand lifecycle tooling Task, not this dependency
+  refresh. First report only safe denial counts by error class and make the bounded retirement
+  wait require both an empty known-PID set and a complete home scan; preserve state if still
+  unreadable. Then add a guarded continuation for a natively recorded, verified stop
+  acknowledgement: retire only after revalidating the exact stored run, complete home scan and
+  free port. Do not invent acknowledgement for existing retained records. A persistent denial
+  needs an approved environment that can make the complete observation, not a port or flag
+  change and not skipping denied processes. Until then do not reuse either home. The strict
+  product gate still has the existing SDK contrast failure and unproved scenarios, including
+  post-restart readback; cleanup is not proved. No code change, stand operation, test rerun,
+  PR or merge in this diagnosis; status remains claimed.
