@@ -149,3 +149,22 @@ A dependency bot or recurring schedule, broad major migration, new feature or ga
   Keep the retained disposable home, its reservation and evidence intact. The verified archive,
   sanitized diagnostics and panel screenshots are retained under the Task's evidence directory.
   No PR, hosted CI, merge or lasting stand update; status remains claimed.
+- 2026-12-30 01:12 UTC — Scope and pre-merge evidence rechecked against record
+  `5cdb33c3cafacb2c22177a613ddabdd201b6b041`. The [maintenance map](../../dsh-learn-roadmap/map.md#maintenance-beside-milestone-2)
+  and this Task's `Designs: none` do not require a separate Claude theme matrix. The
+  [product route](../../../WORKFLOW.md#product-check) requires the installed archive, default
+  light/dark accessibility and applicable existing-product scenarios; the extra theme in the
+  expanded fixture is not itself a gate for #190. No theme was installed. Baseline
+  `a8ad88a2e70790e7d2902bc9e8fa632fbe321597`, reviewed source
+  `b21df2c49e9231b7eaed0b15c19f3cbc36546afd`, archive identity and passing receipts are
+  unchanged. Reuse the recorded archive/activation, default light/dark axe and exact native
+  fixture change; no checks on unchanged inputs were rerun. Reading/navigation, focus,
+  unavailable/error and disabled states, chat/workspace switches and post-restart readback
+  are still unproved on the packed candidate. The product gate is incomplete, not a pass.
+- 2026-12-30 01:12 UTC — Read-only stand status and port probe (`product-followup-status.*`,
+  `product-followup-verdict.json`) confirm retained state and no listener on `43186`. The
+  [owned stand rules](../../../README.md#test-stand) forbid reusing or resetting this home
+  after the checked stop could not verify ownership. The absence of a listener does not
+  retire the run. No retry, bypass, new environment, PR or merge; keep the task claimed and
+  preserve its home and evidence. Continue only the unproved scenarios when a supported,
+  verified disposable stand can be used without violating the current constraints.
