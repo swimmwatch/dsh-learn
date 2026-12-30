@@ -12,7 +12,7 @@ import { captureDirectory } from '../../packages/learn/src/host/storage/owned-di
 import { createRecordWriter } from '../../packages/learn/src/host/storage/record-writer.ts'
 import { stageCourseFile } from '../../packages/learn/src/host/storage/stage-course-file.ts'
 import { readStoreGeneration } from '../../packages/learn/src/host/storage/store-state.ts'
-import { courseId } from '../fixtures/storage/course-crash-profile.ts'
+import { courseId, stepId } from '../fixtures/storage/course-crash-profile.ts'
 import {
   buildModelStep,
   call,
@@ -192,12 +192,14 @@ test.each([
   'keep the base undecided when explicit retry loses its publication acknowledgement',
   'do not dispatch the deciding retry after its final scope check loses the workspace',
   'do not finish verified repair when workspace is lost during the start acknowledgement',
+  'do not finish verified repair when another course replaces the native qualification',
   'keep the deciding publication when workspace is lost on its acknowledgement',
   'refuse a shortened deciding readback for inherited points',
   'refuse a same-size deciding readback with a foreign point',
   'reuse an unchanged passage when a saved result moves it',
   'keep an incomplete mixed mutation unsettled',
   'delete only the exact disappeared passage on a deliberate same-base repair',
+  'publish admitted exact cleanup after unrelated saved content arrives',
   'continue the original numbered result after a newer saved result arrives',
   'rebuild from the current result when the earlier saved result is unreadable',
   'settle a lagging terminal mark before replacing the answering base',
@@ -205,7 +207,9 @@ test.each([
   'refuse a stale empty-coverage display in a second native chat',
   'fail a mixed payload that exceeds the REST ceiling only with its metadata',
   'remove an indexed subtitle when confirmed video speech carries its exact cues',
+  'refuse an admitted cleanup when its exact speech witness changes',
   'verify the exact retained cleanup carrier once',
+  'remove exact old speech after an eligible video publishes a verified empty result',
   'revoke an admitted subtitle when confirmed video speech supersedes its cues',
   'retry an interrupted first portion only after exact observation',
   'resume an unchanged stopped first build without a replacement operation',
@@ -1760,6 +1764,7 @@ test.each([
           'keep the base undecided when explicit retry loses its publication acknowledgement',
           'do not dispatch the deciding retry after its final scope check loses the workspace',
           'do not finish verified repair when workspace is lost during the start acknowledgement',
+          'do not finish verified repair when another course replaces the native qualification',
           'keep the deciding publication when workspace is lost on its acknowledgement',
         ]
         if (unknownPublicationCases.includes(scenario)) {
@@ -1901,6 +1906,9 @@ test.each([
           const losesFinish =
             scenario ===
             'do not finish verified repair when workspace is lost during the start acknowledgement'
+          const replacesQualification =
+            scenario ===
+            'do not finish verified repair when another course replaces the native qualification'
           const losesBeforePut =
             scenario ===
             'do not dispatch the deciding retry after its final scope check loses the workspace'
@@ -1910,6 +1918,7 @@ test.each([
           const losesAfterPublication =
             scenario ===
             'keep the deciding publication when workspace is lost on its acknowledgement'
+          const stopped = [losesFinish, losesBeforePut, replacesQualification].includes(true)
           using unknown = vi.spyOn(baseTable, 'put').mockRejectedValueOnce(
             Object.assign(new Error('Synthetic loss before final base acknowledgement'), {
               code: 'unknown-state',
@@ -1929,6 +1938,19 @@ test.each([
           const reopenedOps = reopened.table('operations')
           expect(reopenedBase.get(`${courseId}/1`)).toEqual(old)
           expect(reopenedOps.get(repaired)).toMatchObject({ data: { state: 'stopped' } })
+          if (replacesQualification) {
+            await call(ctx, agent, 'learn_course_read', { view: 'course', courseId: stepId })
+            valueOf(
+              await call(ctx, agent, 'learn_material_write', {
+                kind: 'add',
+                courseId: stepId,
+                source: { kind: 'chat-text', text: 'Independent draft content.' },
+                title: 'Independent draft content',
+                addedBy: 'agent',
+                purpose: 'basis',
+              }),
+            )
+          }
           await qualify()
           const all = [...preparedPoints, point]
           await run(curl('POST', storePort, `${indexed}/points`, 'store', coverageFor(all)), {
@@ -1939,10 +1961,15 @@ test.each([
           expect(finishPreview).toMatchObject({ materials: [], failedChecks: [] })
           const realPut = reopenedOps.put.bind(reopenedOps)
           let startAcknowledged = false
+          let replacement: Awaited<ReturnType<typeof call>> | undefined
           using startAck = vi.spyOn(reopenedOps, 'put').mockImplementationOnce(async (key, row) => {
             await realPut(key, row)
             startAcknowledged = true
             if (losesFinish) workspace = join(home, 'elsewhere')
+            if (replacesQualification) {
+              const check = { view: 'knowledge-base', courseId: stepId }
+              replacement = await call(ctx, agent, 'learn_preview', check, true)
+            }
           })
           const readBase = reopenedBase.entries.bind(reopenedBase)
           using baseRead = vi.spyOn(reopenedBase, 'entries').mockImplementation(() => {
@@ -1968,6 +1995,16 @@ test.each([
             true,
           )
           expect(startAck).toHaveBeenCalled()
+          if (replacesQualification) {
+            expect(replacement).toMatchObject({
+              isError: false,
+              value: {
+                answer: {
+                  failedChecks: [{ code: 'processor-not-ready' }],
+                },
+              },
+            })
+          }
           if (losesAcknowledgement) {
             expect(finish).toMatchObject({
               error: { info: { code: 'TOOL_OUTCOME_UNKNOWN' } },
@@ -1981,11 +2018,11 @@ test.each([
             result: 'applied',
             operation: {
               operationId: repaired,
-              state: losesFinish || losesBeforePut ? 'stopped' : 'done',
+              state: stopped ? 'stopped' : 'done',
             },
           })
           expect(handoffOf(finish)).toBeUndefined()
-          if (losesFinish || losesBeforePut) {
+          if (stopped) {
             if (losesBeforePut) expect(baseRead).toHaveBeenCalled()
             expect(baseAck).not.toHaveBeenCalled()
             expect(reopenedBase.get(`${courseId}/1`)).toEqual(old)
@@ -2086,6 +2123,9 @@ test.each([
       async function cleanupRedundantSubtitle() {
         const [prior] = preparedPoints
         const cleanupOnly = scenario === 'verify the exact retained cleanup carrier once'
+        const becomesEmpty =
+          scenario ===
+          'remove exact old speech after an eligible video publishes a verified empty result'
         const subtitleId = textField(field(prior, 'payload'), 'materialId')
         const subtitleKey = `${courseId}/${subtitleId}`
         const results = store.table('processing_results')
@@ -2130,6 +2170,10 @@ test.each([
         })
         // First publish the speech while the subtitle is still independent. Attaching the exact
         // transcript link below then produces cleanup with no new eligible passage.
+        if (becomesEmpty) {
+          await cleanupEmptyVideo(videoId, prior, await publishCleanupCarrier(prior))
+          return
+        }
         const carrier = cleanupOnly ? await publishCleanupCarrier(prior) : undefined
         await saveSecondResult(`${subtitleKey}/1`, [cue])
         await materials.put(subtitleKey, {
@@ -2178,6 +2222,28 @@ test.each([
           await verifyCleanupCarrier(carrier, prior, repair, request, handoff)
           return
         }
+        await publishSubtitleCleanup({ handoff, videoId, request, prior, repair })
+        expect(results.get(`${subtitleKey}/1/1`)).toEqual(original)
+        expect(results.get(`${subtitleKey}/1/2`)).toMatchObject({ data: { resultNumber: 2 } })
+      }
+
+      /**
+       * Run the exact native delete, including refusal when its speech proof is replaced.
+       * @param input The previously admitted cleanup address, point provenance and work handoff.
+       * @param input.handoff The rendered native work frame.
+       * @param input.videoId The affected video material ID.
+       * @param input.request The original start address for display replay.
+       * @param input.prior The exact obsolete subtitle point.
+       * @param input.repair The operation carrying that cleanup.
+       */
+      async function publishSubtitleCleanup(input: {
+        handoff: unknown
+        videoId: string
+        request: object
+        prior: unknown
+        repair: string
+      }) {
+        const { handoff, videoId, request, prior, repair } = input
         expect(handoff).toMatchObject({
           inputs: ['Readable paragraph.'],
           obsolete: [textField(prior, 'id')],
@@ -2191,6 +2257,39 @@ test.each([
         })
         await prepareCollection(true)
         await run(embed('Readable paragraph.'), embedded)
+        if (scenario === 'refuse an admitted cleanup when its exact speech witness changes') {
+          const results = store.table('processing_results')
+          const videoKey = `${courseId}/${videoId}/1`
+          const data = field(results.get(`${videoKey}/1`), 'data')
+          assert(data && typeof data === 'object')
+          await results.put(`${videoKey}/3`, {
+            v: 1,
+            owner: courseId,
+            data: { ...data, resultNumber: 3 },
+          })
+          // A different native command at the same store is not this obsolete mutation.
+          await run(curl('GET', storePort, `${indexed}/exists`, 'store'), {
+            result: { exists: true },
+          })
+          const before = bodies
+          const batch = {
+            operations: [{ upsert: { points: [{ ...point, vector }] } }, expectedDelete(prior)],
+          }
+          const update = `${indexed}/points/batch?wait=true`
+          const acknowledged = { result: [{ status: 'completed' }, { status: 'completed' }] }
+          await run(curl('POST', storePort, update, 'store', batch), acknowledged, 200, 0, true)
+          const location = `./dsh-learn-points-${repair}.json`
+          bodyFile = { location, bytes: Buffer.from(JSON.stringify(batch)) }
+          await run(curl('POST', storePort, update, 'store', location), acknowledged, 200, 0, true)
+          expect(bodies).toBe(before)
+          expect(
+            handoffOf(await call(ctx, agent, 'learn_work_start', request, true)),
+          ).toBeUndefined()
+          expect(store.table('knowledge_bases').get(`${courseId}/1`)).toMatchObject({
+            data: { operationId },
+          })
+          return
+        }
         await run(
           curl('POST', storePort, `${indexed}/points/batch?wait=true`, 'store', {
             operations: [{ upsert: { points: [{ ...point, vector }] } }, expectedDelete(prior)],
@@ -2209,8 +2308,76 @@ test.each([
         await vi.waitFor(() => {
           expect(table.get(repair)).toMatchObject({ data: { state: 'done' } })
         })
-        expect(results.get(`${subtitleKey}/1/1`)).toEqual(original)
-        expect(results.get(`${subtitleKey}/1/2`)).toMatchObject({ data: { resultNumber: 2 } })
+      }
+
+      /**
+       * Exercise the same native reconciliation after a restored empty video baseline.
+       * @param videoId The eligible video's material ID.
+       * @param prior The initially indexed independent passage.
+       * @param speech The exact published speech point that the empty result supersedes.
+       */
+      async function cleanupEmptyVideo(videoId: string, prior: unknown, speech: unknown) {
+        const results = store.table('processing_results')
+        const key = `${courseId}/${videoId}/1`
+        const old = results.get(`${key}/2`)
+        const baseline = field(results.get(`${key}/1`), 'data')
+        assert(baseline && typeof baseline === 'object')
+        // Same immutable result shape as transcript restoration: fresh numbered result, no content.
+        await results.put(`${key}/3`, {
+          v: 1,
+          owner: courseId,
+          data: {
+            ...baseline,
+            resultNumber: 3,
+            includedPartCount: 0,
+            contentFileId: null,
+            text: null,
+          },
+        })
+        expect([...table.entries()]).toHaveLength(2)
+        await qualify()
+        const exact = [prior, speech]
+        await run(curl('POST', storePort, `${indexed}/points`, 'store', coverageFor(exact)), {
+          result: exact,
+        })
+        await count(indexed, exact)
+        const previewId = textField(valueOf(await show()).answer, 'previewId')
+        const request = { kind: 'knowledge-base', courseId, previewId }
+        const started = await call(ctx, agent, 'learn_work_start', request, true)
+        const repair = textField(field(valueOf(started).answer, 'operation'), 'operationId')
+        const handoff = handoffOf(started)
+        expect(handoff).toMatchObject({ total: 0, inputs: [], obsolete: [textField(speech, 'id')] })
+        const mutation = expectedMutation(prior, {
+          batchId: `${repair}/p0001`,
+          resultNumber: 1,
+          position: 0,
+          batchSize: 1,
+        })
+        const indexedCarrier = { id: textField(prior, 'id'), payload: mutation.set_payload.payload }
+        await prepareCollection(true)
+        await run(
+          curl('POST', storePort, `${indexed}/points/batch?wait=true`, 'store', {
+            operations: [mutation, expectedDelete(speech)],
+          }),
+          { result: [{ status: 'completed' }, { status: 'completed' }] },
+        )
+        await run(
+          curl(
+            'POST',
+            storePort,
+            `${indexed}/points`,
+            'store',
+            coverageFor([indexedCarrier, speech]),
+          ),
+          {
+            result: [indexedCarrier],
+          },
+        )
+        await vi.waitFor(() => {
+          expect(table.get(repair)).toMatchObject({ data: { state: 'done' } })
+        })
+        expect(results.get(`${key}/2`)).toEqual(old)
+        expect(results.get(`${key}/3`)).toMatchObject({ data: { includedPartCount: 0 } })
       }
 
       /**
@@ -2310,8 +2477,10 @@ test.each([
         const [original] = preparedPoints
         const mixedOverflow =
           scenario === 'fail a mixed payload that exceeds the REST ceiling only with its metadata'
-        const removes =
-          scenario === 'delete only the exact disappeared passage on a deliberate same-base repair'
+        const removes = [
+          'delete only the exact disappeared passage on a deliberate same-base repair',
+          'publish admitted exact cleanup after unrelated saved content arrives',
+        ].includes(scenario)
         const frozen =
           scenario === 'continue the original numbered result after a newer saved result arrives'
         const unreadable =
@@ -2399,9 +2568,9 @@ test.each([
         if (removes) {
           const obsolete = textField(original, 'id')
           expect(field(handoff, 'obsolete')).toEqual([obsolete])
-          assert(oldPayload && typeof oldPayload === 'object')
           await prepareCollection(true)
           await run(embed('Replacement passage.'), embedded)
+          await addUnrelatedDuringCleanup()
           await run(
             curl('POST', storePort, `${indexed}/points/batch?wait=true`, 'store', {
               operations: [
@@ -2422,9 +2591,32 @@ test.each([
             expect(table.get(repaired)).toMatchObject({ data: { state: 'done' } })
           })
           expect(results.get(`${id}/1`)).toEqual(originalResult)
+          expect(store.table('knowledge_bases').get(`${courseId}/1`)).toMatchObject({
+            data: {
+              operationId: repaired,
+              sources: [{ version: { materialId }, resultNumber: 2 }],
+            },
+          })
           return
         }
         await completeMixedMutation(point)
+
+        async function addUnrelatedDuringCleanup() {
+          if (scenario !== 'publish admitted exact cleanup after unrelated saved content arrives')
+            return
+          const added = await call(ctx, agent, 'learn_material_write', {
+            kind: 'add',
+            courseId,
+            source: { kind: 'chat-text', text: 'Not part of this admission.' },
+            title: 'Unrelated saved content',
+            addedBy: 'agent',
+            purpose: 'basis',
+          })
+          const addedId = textField(valueOf(added).answer, 'materialId')
+          expect(results.get(`${courseId}/${addedId}/1/1`)).toMatchObject({
+            data: { includedPartCount: 1 },
+          })
+        }
 
         /** @param replacementPoint The exact new point independent of the retained payload. */
         async function completeMixedMutation(replacementPoint: object) {
@@ -3573,6 +3765,8 @@ test.each([
             reconcileNewInput,
           'do not finish verified repair when workspace is lost during the start acknowledgement':
             reconcileNewInput,
+          'do not finish verified repair when another course replaces the native qualification':
+            reconcileNewInput,
           'keep the deciding publication when workspace is lost on its acknowledgement':
             reconcileNewInput,
           'refuse a shortened deciding readback for inherited points': reconcileNewInput,
@@ -3580,6 +3774,8 @@ test.each([
           'reuse an unchanged passage when a saved result moves it': reconcileNewResult,
           'keep an incomplete mixed mutation unsettled': reconcileNewResult,
           'delete only the exact disappeared passage on a deliberate same-base repair':
+            reconcileNewResult,
+          'publish admitted exact cleanup after unrelated saved content arrives':
             reconcileNewResult,
           'continue the original numbered result after a newer saved result arrives':
             reconcileNewResult,
@@ -3593,7 +3789,11 @@ test.each([
             reconcileNewResult,
           'remove an indexed subtitle when confirmed video speech carries its exact cues':
             cleanupRedundantSubtitle,
+          'refuse an admitted cleanup when its exact speech witness changes':
+            cleanupRedundantSubtitle,
           'verify the exact retained cleanup carrier once': cleanupRedundantSubtitle,
+          'remove exact old speech after an eligible video publishes a verified empty result':
+            cleanupRedundantSubtitle,
           'revoke an admitted subtitle when confirmed video speech supersedes its cues':
             cleanupRedundantSubtitle,
           'exclude the admitted material before a late portion returns': excludeActiveInput,

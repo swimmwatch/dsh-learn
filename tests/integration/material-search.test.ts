@@ -275,10 +275,45 @@ test('reads only the exact frozen source and keeps redundant cues cleanup-only',
       expect(
         await snapshot.readPinned({ ...cleanup, fragmentCount: 2 }, signal, 'cleanup'),
       ).toBeUndefined()
+      const cleanupPins = [{ ...cleanup.version, resultNumber: cleanup.resultNumber }]
+      const cleanupCurrent = snapshot.cleanupCurrent?.bind(snapshot)
+      assert(cleanupCurrent)
+      expect(cleanupCurrent(cleanupPins)).toBe(true)
+      expect(cleanupCurrent([{ ...pin(id(99)), resultNumber: 1 }])).toBe(false)
+      const currentPin = { ...frozen.version, resultNumber: 1 }
+      const key = `${courseId}/${ordinary}`
+      const material = store.table('materials').get(key)
+      assert(material && typeof material === 'object' && 'data' in material)
+      const original = material.data
+      assert(original && typeof original === 'object')
+      const writer = createRecordWriter(store, createGenerationFence({ kind: 'current' }), () => [])
+      expect(cleanupCurrent([currentPin])).toBe(true)
+      for (const storedState of ['excluded', 'candidate']) {
+        await queue.within(courseId, (signal) =>
+          writer.write({
+            table: 'materials',
+            key,
+            courseId,
+            signal,
+            contract: materialsContract,
+            value: envelope({ ...original, storedState }),
+          }),
+        )
+      }
+      expect(store.table('materials').get(key)).toEqual(material)
+      expect(cleanupCurrent([currentPin])).toBe(false)
+      expect(cleanupCurrent(cleanupPins)).toBe(true)
+      await seed.result(ordinary, [later], { number: 3, includedPartCount: 0 })
+      const damaged = await read({ courseId }, signal)
+      assert(damaged.kind === 'readable')
+      expect(await damaged.readPinned?.(frozen, signal, 'cleanup')).toBeUndefined()
       await seed.material(ordinary, { storedState: 'excluded' })
       expect(snapshot.buildCurrent([frozen])).toBe(false)
+      expect(cleanupCurrent([currentPin])).toBe(false)
+      expect(cleanupCurrent(cleanupPins)).toBe(true)
       deleting = true
       expect(snapshot.buildCurrent([frozen])).toBe(false)
+      expect(cleanupCurrent(cleanupPins)).toBe(false)
     } finally {
       await queue.dispose()
     }

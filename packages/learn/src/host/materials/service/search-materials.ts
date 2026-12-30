@@ -61,6 +61,7 @@ export type ReadEligibleMaterials = (
       value: EligibleMaterialSnapshot
       checkCurrent(): SearchReadFailure | undefined
       buildCurrent?(pins: readonly BuildSource[]): boolean
+      cleanupCurrent?(pins: readonly (Version & { resultNumber: number })[]): boolean
       readPinned?(
         pin: BuildSource,
         signal: AbortSignal,

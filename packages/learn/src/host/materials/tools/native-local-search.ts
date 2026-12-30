@@ -735,6 +735,7 @@ async function rejectOversize(
  * @param caller The original native invocation, never an address supplied by the learner.
  * @param cwd The workspace bound to the exact admission.
  * @param current Whether the original scope still authorizes work on this file.
+ * @param inspect Whether the same native binding still owns diagnostic matching of the body.
  * @returns The matched upsert candidate, or no proof for file presence or contents alone.
  */
 async function captureFileUpsert(
@@ -743,6 +744,7 @@ async function captureFileUpsert(
   caller: MaterialCaller,
   cwd: string,
   current: () => boolean,
+  inspect = current,
 ) {
   const { observationScope } = build.work
   const location = `./dsh-learn-points-${observationScope.address.operationId}.json`
@@ -751,9 +753,9 @@ async function captureFileUpsert(
     location,
     caller.agent,
     { cwd, signal: caller.signal },
-    current,
+    inspect,
   )
-  if (!before || !current()) return
+  if (!before || !inspect()) return
   const body: unknown = JSON.parse(before.text)
   if (!matchesUpsertBody(build, body)) return
   return verifiedUpsert(build, current, async (signal) => {
@@ -794,6 +796,7 @@ function scopedUpsert(
 
 type UpsertLifecycle = Pick<Capture, 'workspace' | 'current' | 'claim' | 'release'> & {
   original: () => boolean
+  bound: () => boolean
 }
 
 /**
@@ -811,6 +814,8 @@ async function captureUpsert(
   lifecycle: UpsertLifecycle,
 ): Promise<Capture> {
   const { workspace, current } = lifecycle
+  const cleanup = build.removed.length > 0
+  const inspect = cleanup ? lifecycle.bound : current
   const mayAccept =
     build.upserts.size === 0 && build.collectionCheck === 'ready' && completePoints(build)
   const candidate = Symbol()
@@ -820,10 +825,14 @@ async function captureUpsert(
   const accept = !mayAccept
     ? undefined
     : command.bodyFile
-      ? await captureFileUpsert(build, command, caller, workspace, current).catch(() => undefined)
+      ? await captureFileUpsert(build, command, caller, workspace, current, inspect).catch(
+          () => undefined,
+        )
       : captureInlineUpsert(build, command.body, current)
   return {
     ...lifecycle,
+    // A recognized conditional delete cannot fall through as ordinary Bash on stale proof.
+    original: accept && cleanup ? lifecycle.bound : lifecycle.original,
     accept,
     before: (signal) => afterMark(build, current, signal, () => true),
     refused() {
@@ -849,6 +858,30 @@ const matchesUpsertAddress = (
 
 const usesMixedUpdate = ({ reused, removed }: Build) => reused.length + removed.length > 0
 
+/**
+ * Refuse an exact previously bound cleanup, without claiming unrelated native commands.
+ * @param build The previous work in this Session, not a reconstruction from the command.
+ * @param command The proposed direct write; address alone does not establish a match.
+ * @param caller The original native invocation, used only for scoped body-file matching.
+ * @param workspace The workspace of that invocation.
+ * @param bound Whether the same native binding still owns the command.
+ * @returns A refusal only for an exact match to the captured conditional operation.
+ */
+async function staleCleanup(
+  build: Build,
+  command: Command,
+  caller: MaterialCaller,
+  workspace: string,
+  bound: () => boolean,
+): Promise<Capture | undefined> {
+  if (build.confirmed || build.removed.length === 0) return
+  if (!matchesUpsertAddress(command, build.pair.store, build.work.handoff.collection, true)) return
+  const exact = command.bodyFile
+    ? await captureFileUpsert(build, command, caller, workspace, bound).catch(() => undefined)
+    : matchesUpsertBody(build, command.body)
+  if (exact) return { workspace, current: bound }
+}
+
 function settlingFailure(
   build: Build,
   model: Endpoint,
@@ -871,14 +904,15 @@ function settlingFailure(
  * @param input.command The immutable parsed direct call.
  * @param input.caller The original native Agent and cancellation scope.
  * @param input.current Whether this captured build is still current in the same live turn.
+ * @param input.bound Whether the native binding still owns this invocation after work revocation.
  * @returns The ordered capture and pre-dispatch acknowledgement, or no matched work.
  */
 async function buildCommand(
   build: Build,
-  input: { command: Command; caller: MaterialCaller; current: () => boolean },
+  input: { command: Command; caller: MaterialCaller; current: () => boolean; bound: () => boolean },
 ) {
   const { model, store } = build.pair
-  const { command, caller, current } = input
+  const { command, caller, current, bound } = input
   const { collection } = build.work.handoff
   const { workspace } = build.qualified.pin
   const active = () => !build.closed && !build.confirmed && current()
@@ -889,6 +923,7 @@ async function buildCommand(
     workspace,
     current: active,
     original: current,
+    bound,
     claim() {
       if (build.busy) return false
       build.busy = true
@@ -1097,13 +1132,16 @@ export function localSearchPreviews(opening: AbortSignal) {
       if (step.kind !== 'ready') return
       const { workspace, session, opening, basis } = pin
       return {
-        workspace,
-        session,
-        opening,
-        basis,
-        observedAt: step.observedAt,
-        modelVerified: true,
-        storeVerified: true,
+        facts: {
+          workspace,
+          session,
+          opening,
+          basis,
+          observedAt: step.observedAt,
+          modelVerified: true,
+          storeVerified: true,
+        },
+        current: () => pending.get(session) === state,
       }
     },
     continuation(session: object, address: Work['observationScope']['address'], turn: BuildTurn) {
@@ -1172,19 +1210,19 @@ export function localSearchPreviews(opening: AbortSignal) {
     ): Promise<Capture | undefined> {
       const { session } = caller.agent
       const build = working.get(session)
+      let captured: Capture | undefined
       if (build) {
         const scope = build.work.observationScope
-        const original = () => currentBuild(build) && authorized() && working.get(session) === build
-        if (original() && scope.turn === turn.identity && scope.workspace === workspace) {
-          const capture = await buildCommand(build, {
-            command,
-            caller,
-            current: original,
-          })
-          if (capture) return capture
+        const bound = () =>
+          liveBuildTurn(build.qualified) && authorized() && working.get(session) === build
+        const original = () => bound() && build.work.current()
+        if (scope.turn === turn.identity && scope.workspace === workspace && bound()) {
+          captured = original()
+            ? await buildCommand(build, { command, caller, current: original, bound })
+            : await staleCleanup(build, command, caller, workspace, bound)
         }
       }
-      return probeCapture(session, turn, workspace, command, authorized)
+      return captured ?? probeCapture(session, turn, workspace, command, authorized)
     },
   }
 }

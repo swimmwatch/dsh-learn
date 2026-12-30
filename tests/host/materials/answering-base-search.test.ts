@@ -227,8 +227,13 @@ test('keeps exact payload alternatives and plans cleanup without embedding curre
   after.parts = after.parts.map((part) => ({ ...part, operationId: repaired }))
   const history = { builds: [before, after], lastBaseNumber: 1 }
   const calls: object[] = []
+  let generationCurrent = true
+  let scopeReadable = true
   const readSnapshot = {
     ...verified,
+    previewBasis: { generation: 1, isCurrent: () => generationCurrent },
+    checkCurrent: () =>
+      scopeReadable ? undefined : ({ kind: 'storage-unavailable', reason: 'read-failed' } as const),
     readPinned: (
       pin: { version: SearchSource['version']; resultNumber: number },
       _signal: AbortSignal,
@@ -275,6 +280,12 @@ test('keeps exact payload alternatives and plans cleanup without embedding curre
     'ace07e7c-1f52-833c-8af6-254272d890fb',
   ])
   expect(plan.obsolete).toMatchObject([{ payload: { materialId: 'caption', resultNumber: 3 } }])
+  expect(plan.cleanupCurrent()).toBe(true)
+  scopeReadable = false
+  expect(plan.cleanupCurrent()).toBe(false)
+  scopeReadable = true
+  generationCurrent = false
+  expect(plan.cleanupCurrent()).toBe(false)
   expect(exactRemaining([{ ...second, state: 'not-started' }], plan)).toBe(false)
   const [firstPassage] = current
   assert(firstPassage)

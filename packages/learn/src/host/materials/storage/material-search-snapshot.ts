@@ -36,6 +36,22 @@ const resultPin = ({ result: { materialId, materialVersion, resultNumber } }: Ca
   materialVersion,
   resultNumber,
 })
+type ResultPin = ReturnType<typeof resultPin>
+type VerifiedSource = {
+  candidate: Candidate
+  source: EligibleMaterialSnapshot['sources'][number]
+  video?: Candidate
+}
+const exactResult = ({ entry }: Candidate, { materialVersion, resultNumber }: ResultPin) =>
+  entry.results.find(
+    (result) => result.materialVersion === materialVersion && result.resultNumber === resultNumber,
+  )
+const candidateFacts = ({ entry: { planned, material }, version, result }: Candidate) => ({
+  planned,
+  transcriptOf: material.transcriptOf,
+  version,
+  result,
+})
 const missingMaterial = (id: string) =>
   ({ kind: 'entity-not-found', entity: 'material', id }) as const
 
@@ -166,9 +182,8 @@ async function loadScope(
       ? candidates
       : addressable.filter(({ version }) => version.materialId === materialId)
   if (materialId !== undefined && !selected.length) return missingMaterial(materialId)
-  type Source = EligibleMaterialSnapshot['sources'][number]
-  const confirmed: { candidate: Candidate; source: Source }[] = []
-  const redundantSources: Source[] = []
+  const confirmed: VerifiedSource[] = []
+  const cleanupOnly: VerifiedSource[] = []
   const gaps: EligibleMaterialSnapshot['gaps'][number][] = []
   const reads = new Map<Candidate, Content>()
   async function load(candidate: Candidate) {
@@ -178,14 +193,13 @@ async function loadScope(
     reads.set(candidate, content)
     return content
   }
-  async function redundant(candidate: Candidate, cues: ReadFragments) {
+  async function redundantVideo(candidate: Candidate, cues: ReadFragments) {
     const video = subtitleWitness(candidate, addressable)
-    if (!video) return false
+    if (!video) return
     const witness = await load(video)
-    return witness.kind === 'readable' && carriesSpeech(cues, witness.value)
+    if (witness.kind === 'readable' && carriesSpeech(cues, witness.value)) return video
   }
-  function recordSource(candidate: Candidate, content: ReadFragments, redundantSubtitle: boolean) {
-    if (!content.length) return
+  function recordSource(candidate: Candidate, content: ReadFragments, video?: Candidate) {
     const { materialId, materialVersion } = candidate.version
     const source = {
       version: { materialId, materialVersion },
@@ -195,8 +209,16 @@ async function loadScope(
       fragments: projectFragments(content),
     }
     // Keep the exact originating candidate with the admitted source, not a second version lookup.
-    if (redundantSubtitle) redundantSources.push(source)
-    else confirmed.push({ candidate, source })
+    if (video) cleanupOnly.push({ candidate, source, video })
+    else if (content.length) confirmed.push({ candidate, source })
+    else if (!hasReadContent(candidate)) cleanupOnly.push({ candidate, source })
+  }
+  async function recordEmpty(candidate: Candidate) {
+    // Unread initial material and unavailable or inconsistent content confer no cleanup authority.
+    if (candidate.current === null) return
+    const empty = await load(candidate)
+    if (empty.kind === 'readable' && !empty.value.length && !empty.frameIds.length)
+      recordSource(candidate, empty.value)
   }
   for (const candidate of selected) {
     const {
@@ -207,16 +229,16 @@ async function loadScope(
       const verified = verifiedText(candidate, await load(candidate), materialId)
       if (verified.kind !== 'readable') return verified
       const content = verified.value
-      const redundantSubtitle = await redundant(candidate, content)
-      recordSource(candidate, content, redundantSubtitle)
-      if (redundantSubtitle) {
+      const video = await redundantVideo(candidate, content)
+      recordSource(candidate, content, video)
+      if (video) {
         if (materialId !== undefined) return missingMaterial(materialId)
         continue
       }
-    }
+    } else await recordEmpty(candidate)
     gaps.push(...projectMaterialEntry({ ...entry, current: materialVersion }, choices).gaps)
   }
-  return { kind: 'loaded', confirmed, redundantSources, gaps, reads } as const
+  return { kind: 'loaded', confirmed, cleanupOnly, gaps, reads } as const
 }
 
 /**
@@ -273,8 +295,11 @@ export function bindMaterialSearchSnapshot(
       const loaded = await loadScope(candidates, scope, choices, read)
       active.throwIfAborted()
       if (loaded.kind !== 'loaded') return loaded
-      const { confirmed, redundantSources, gaps, reads } = loaded
+      const { confirmed, cleanupOnly, gaps, reads } = loaded
       const sources = confirmed.map(({ source }) => source)
+      const cleanupSources = new Map(
+        [...confirmed, ...cleanupOnly].map((proof) => [proof.source.version.materialId, proof]),
+      )
       const eligibility = new Map(
         candidates.map(({ version: { materialId } }) => [
           materialId,
@@ -345,16 +370,57 @@ export function bindMaterialSearchSnapshot(
           return false
         }
       }
+      /**
+       * Compare only the candidates that justified this deletion, not the next build's scope.
+       * @param pins The immutable result provenance of the exact obsolete points observed.
+       * @returns Whether their historical, current and (when attached) speech evidence still holds.
+       */
+      function cleanupCurrent(pins: readonly ResultPin[]) {
+        try {
+          const current = capture(courseId)
+          if (current.kind !== 'captured' || current.value.state !== state) return false
+          const admitted = new Map(
+            current.value.entries.flatMap((entry) =>
+              searchCandidates(entry, state).map((candidate) => [
+                entry.material.materialId,
+                candidate,
+              ]),
+            ),
+          )
+          function witnessCurrent(prior: Candidate, historical = resultPin(prior)) {
+            const pin = resultPin(prior)
+            const live = admitted.get(pin.materialId)
+            const before = eligibility.get(pin.materialId)
+            const after = materialBasisGeneration(store, courseId, pin.materialId)
+            if (!live || before !== after) return false
+            const sameCandidate = isDeepStrictEqual(candidateFacts(live), candidateFacts(prior))
+            if (!sameCandidate || !hasPinnedMaterialText(store, courseId, pin)) return false
+            const exact = isDeepStrictEqual(
+              exactResult(live, historical),
+              exactResult(prior, historical),
+            )
+            return exact && hasPinnedMaterialText(store, courseId, historical)
+          }
+          return pins.every((pin) => {
+            const proof = cleanupSources.get(pin.materialId)
+            if (!proof || !witnessCurrent(proof.candidate, pin)) return false
+            return !proof.video || witnessCurrent(proof.video)
+          })
+        } catch {
+          return false
+        }
+      }
       return {
         kind: 'readable',
         value: { sources, gaps },
         checkCurrent,
         buildCurrent,
+        cleanupCurrent,
         async readPinned(pin: BuildSource, signal: AbortSignal, purpose?: 'cleanup') {
           const { version, resultNumber, fragmentCount } = pin
-          const current = purpose === 'cleanup' ? redundantSources : sources
-          const source = current.find((candidate) => sameVersion(candidate.version, version))
-          // A redundant subtitle supplies exact cleanup identities, never search or reuse evidence.
+          const current = purpose === 'cleanup' ? cleanupOnly : confirmed
+          const source = current.find(({ source }) => sameVersion(source.version, version))?.source
+          // Hidden results supply exact cleanup identities, never search or reuse evidence.
           if (!source) return
           if (source.resultNumber === resultNumber)
             return source.fragmentCount === fragmentCount ? source : undefined

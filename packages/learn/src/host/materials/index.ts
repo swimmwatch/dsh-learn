@@ -160,11 +160,15 @@ export function bindMaterialOperations(ports: MaterialPorts) {
     signal.throwIfAborted()
     return { ...caller, signal, conversation: caller.agent.session.id }
   }
-  const observation = (caller: MaterialCaller) => ({
-    source: ports.localSearchObservation() ?? nativeSearch,
-    workspace: () => localWorkspace(caller.agent),
-    opening: ports.lifetime,
-  })
+  const observation = (caller: MaterialCaller) => {
+    const source = ports.localSearchObservation()
+    return {
+      source,
+      native: source ? undefined : nativeSearch,
+      workspace: () => localWorkspace(caller.agent),
+      opening: ports.lifetime,
+    }
+  }
   /**
    * Capture the native Agent, Session, turn and workspace independently of command arguments.
    * @param caller The current native command or read invocation.

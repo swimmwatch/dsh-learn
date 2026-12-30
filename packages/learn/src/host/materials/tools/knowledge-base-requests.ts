@@ -73,6 +73,14 @@ export interface LocalSearchObservationSource {
 
 type ObservationPort = {
   source: LocalSearchObservationSource | undefined
+  native?:
+    | {
+        read(
+          scope: Readonly<ObservationScope>,
+          signal: AbortSignal,
+        ): { facts: unknown; current(): boolean } | undefined
+      }
+    | undefined
   workspace(): string | undefined
   opening: AbortSignal
 }
@@ -171,15 +179,20 @@ async function observePair(
   basis: KnowledgeBaseBasis,
   signal: AbortSignal,
 ) {
-  if (!port?.source) return
+  if (!port) return
+  const { native, source } = port
   try {
     const workspace = port.workspace()
     if (!workspace) return
     const scope = { session, workspace, opening: port.opening, basis }
     // The dependency can look up the admitted pins but cannot change the comparison target.
-    const raw = await port.source.read({ ...scope, basis: structuredClone(basis) }, signal)
+    const lookup = { ...scope, basis: structuredClone(basis) }
+    const sample = native?.read(lookup, signal)
+    const raw = native ? sample?.facts : await source?.read(lookup, signal)
     return () => {
       try {
+        // Native readiness belongs to the exact pending binding, not merely its facts and age.
+        if (sample?.current() === false) return
         return verifiedFacts(raw, scope, port)
       } catch {
         // The native workspace can become unavailable between observation and release.

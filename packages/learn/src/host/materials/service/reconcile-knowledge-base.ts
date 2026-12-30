@@ -53,7 +53,7 @@ type PointEvidence = {
  * @param build The one acknowledged operation which prepared this exact part.
  * @param part A part dispatched or acknowledged in that operation.
  * @param source The verified historical result matching the part's pins.
- * @param current The eligible current result, absent only for a proved redundant subtitle.
+ * @param current The eligible current text, absent only for a proved redundant or empty result.
  * @param evidence Identity observations accumulated for one base.
  */
 function addPartEvidence(
@@ -185,6 +185,16 @@ export async function inspectReconciliation(
         slots.some((slot) => sameVersion(slot.version, version)),
       )
       const finish = canFinish(latest, sources, slots)
+      const cleanupPins = removals.map(
+        ({ payload: { materialId, materialVersion, resultNumber } }) => ({
+          materialId,
+          materialVersion,
+          resultNumber,
+        }),
+      )
+      const cleanupCurrent =
+        snapshot.cleanupCurrent?.bind(snapshot, cleanupPins) ??
+        (() => snapshot.previewBasis.isCurrent() && !snapshot.checkCurrent())
       return {
         slots,
         materials: materials.map(({ version }) => version),
@@ -193,7 +203,7 @@ export async function inspectReconciliation(
         observed,
         retained: [...retained.values()],
         obsolete: removals,
-        cleanupCurrent: () => snapshot.previewBasis.isCurrent() && !snapshot.checkCurrent(),
+        cleanupCurrent,
         finish,
         current,
       }
