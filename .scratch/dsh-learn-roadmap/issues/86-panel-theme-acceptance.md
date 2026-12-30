@@ -496,3 +496,12 @@ No unchanged milestone 1 surfaces except affected shared-style consumers, later 
   `db15c826facd1f53eac0644b1da6a3357b8a27548132cb449f31f058505809d7`) and `g2-archive/`.
   No draft sent, browser/04 replay, external change, merge, or progress/status change; DSL-12/21
   still gate dependent work and final acceptance.
+- 2026-12-30 21:59:08 and 21:59:34 UTC (2026-12-31 00:59:08 and 00:59:34 MSK) — **Owner approved**
+  one independent Gruvbox check on the existing Task-owned disposable `43186` stand:
+  «Ну да, в чём проблема? Именно в чём блокер?» / «Ну да, давай, я же говорил тебе не останавливаться.»
+  Scope: only the byte-verified npm `dsh-theme-gruvbox@0.2.0` archive from source
+  `a7935b9ed50a4b2e9e1bc0ec4e255dbdddb487f1` (15/15, matching registry SHA-512), Dark Medium,
+  ready All Courses, actual Learn pane 640 CSS px. Verify activation, list/pager readability and
+  geometry, retain safe panel evidence, and restore only the Task-owned state. This is permission
+  for that single check, not an installed verdict or a visual waiver. No Brutal Garden, Liquid
+  Pistachio, vendor assets, model, external submission, 04 replay or integrated acceptance.
