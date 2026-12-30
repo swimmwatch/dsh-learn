@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict'
 import { isDeepStrictEqual } from 'node:util'
 
 import { z } from 'zod'
@@ -45,7 +46,12 @@ type Step =
       matched: Map<string, NonNullable<ReturnType<ObservedPoints['get']>>>
     }
   | { kind: 'embed' }
-  | { kind: 'count'; batches: ReadonlyMap<string, number>; offset: number; matched: ObservedPoints }
+  | {
+      kind: 'count'
+      batches: ReadonlyArray<readonly [string, number]>
+      offset: number
+      matched: ObservedPoints
+    }
   | { kind: 'query'; vector: number[]; earlier: ScoredPassage[]; windows: number }
   | { kind: 'ready'; passages: ScoredPassage[]; lowerRanksUnchecked?: true }
   | { kind: 'words'; observed: ObservedPoints }
@@ -104,15 +110,17 @@ const coverageBody = (work: Work, offset: number) => ({
 const collectionMissing = (reply: Reply) => reply?.kind === 'response' && reply.status === NOT_FOUND
 
 type CountStep = Extract<Step, { kind: 'count' }>
-const batchWindow = (step: CountStep) =>
-  Array.from(step.batches).slice(step.offset, step.offset + POINT_WINDOW)
+function currentBatch(step: CountStep) {
+  const batch = step.batches[step.offset]
+  assert(batch, 'An exact count addresses one known batch')
+  return batch
+}
 
 function exactCounts(step: CountStep) {
-  const window = batchWindow(step)
-  const ids = window.map(([id]) => id)
+  const [id] = currentBatch(step)
   return {
     exact: true,
-    filter: { must: [{ key: 'batchId', match: { any: ids } }] },
+    filter: { must: [{ key: 'batchId', match: { value: id } }] },
   }
 }
 
@@ -121,16 +129,20 @@ function startCounts(work: Work, matched: ObservedPoints): CountStep {
   for (const alternatives of work.lookup.expected.values()) {
     for (const { batchId } of alternatives) batches.set(batchId, 0)
   }
-  for (const { batchId } of matched.values()) batches.set(batchId, (batches.get(batchId) ?? 0) + 1)
-  return { kind: 'count', batches, offset: 0, matched }
+  for (const { batchId } of matched.values()) {
+    const seen = batches.get(batchId)
+    // observeWindow returned only members of the expected payload alternatives above.
+    assert(seen !== undefined, 'A verified point belongs to one known batch')
+    batches.set(batchId, seen + 1)
+  }
+  return { kind: 'count', batches: [...batches], offset: 0, matched }
 }
 
 function acceptCounts(work: Work, step: CountStep, reply: Reply): Step {
-  const window = batchWindow(step)
-  const expected = window.reduce((total, [, count]) => total + count, 0)
+  const [, expected] = currentBatch(step)
   if (counted.safeParse(body(reply)).data?.result.count !== expected) return failed
-  const offset = step.offset + window.length
-  if (offset < step.batches.size) return { ...step, offset }
+  const offset = step.offset + 1
+  if (offset < step.batches.length) return { ...step, offset }
   return completeCoverage(work, step.matched)
 }
 
@@ -343,7 +355,10 @@ function presentWork(work: Work, view: Coverage['view']) {
       base: view(true),
       localMeaning: coverageHandoff(work, step),
     }
-  if (!actual?.indexed) return { base: actual?.view(false) ?? view(true) }
+  // Only the ranked caller reaches this presenter: even words-only has its actual coverage.
+  assert(actual, 'Completed search requires observed coverage')
+  if (step.kind === 'words') return { base: actual.view(false) }
+  assert(actual.indexed, 'Ranked work requires the corroborated index')
   const index = actual.indexed
   if (step.kind === 'ready')
     return {
@@ -351,7 +366,6 @@ function presentWork(work: Work, view: Coverage['view']) {
       meaning: { hits: step.passages.map(({ hit }) => hit), covered: index.covered },
       lowerRanksUnchecked: step.lowerRanksUnchecked,
     }
-  if (step.kind === 'words') return { base: actual.view(false) }
   const localMeaning =
     step.kind === 'embed'
       ? { collection, embedding: embedding(work), groupBody: grouped(index, []) }

@@ -350,8 +350,9 @@ exact probe settings and response checks above. A successful preview is not a re
 When a preview returns `localCoverage`, POST its `coverageBody` unchanged to
 `/collections/{localCoverage.collection}/points` on the owned store. Repeat the preview in the same
 native turn for each bounded window. When given `localCoverage.countBody`, POST it unchanged to
-`/collections/{localCoverage.collection}/points/count`, then repeat the exact preview. The exact
-batch count must corroborate the verified point identities; neither check is sufficient alone.
+`/collections/{localCoverage.collection}/points/count`, then repeat the exact preview for each
+supplied batch. Each exact batch count must corroborate the verified point identities; neither
+check is sufficient alone.
 Keep the exact returned metadata for any same-turn reuse; do
 not obtain vectors in these reads. The preview does not start work. A lost or shortened index can
 be rebuilt from confirmed saved results; an unknown observation authorizes no rebuild. Do not retry

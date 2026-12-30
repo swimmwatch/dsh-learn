@@ -259,32 +259,33 @@ test('observes exact owned point IDs before reporting actual coverage', () => {
       ],
     },
   })
-  const countBody = {
-    exact: true,
-    filter: {
-      must: [
-        { key: 'batchId', match: { any: ['operation-1/portion-0', 'operation-1/portion-1'] } },
-      ],
-    },
+  for (const [batchId, count] of [
+    ['operation-1/portion-0', 1],
+    ['operation-1/portion-1', 0],
+  ] as const) {
+    const countBody = {
+      exact: true,
+      filter: { must: [{ key: 'batchId', match: { value: batchId } }] },
+    }
+    expect(observe()).toMatchObject({ localMeaning: { countBody } })
+    const counted = search.capture(
+      scope.session,
+      scope.turn,
+      'local',
+      {
+        method: 'POST',
+        path: '/collections/dsh_learn__course__1/points/count',
+        body: countBody,
+        bodyFile: undefined,
+        port: 8080,
+        header: 'fixture',
+        timeoutMs: 65_000,
+      },
+      () => true,
+    )
+    assert(counted)
+    counted.accept({ kind: 'response', status: 200, body: { result: { count } } })
   }
-  expect(observe()).toMatchObject({ localMeaning: { countBody } })
-  const counted = search.capture(
-    scope.session,
-    scope.turn,
-    'local',
-    {
-      method: 'POST',
-      path: '/collections/dsh_learn__course__1/points/count',
-      body: countBody,
-      bodyFile: undefined,
-      port: 8080,
-      header: 'fixture',
-      timeoutMs: 65_000,
-    },
-    () => true,
-  )
-  assert(counted)
-  counted.accept({ kind: 'response', status: 200, body: { result: { count: 1 } } })
   expect(observe()).toMatchObject({
     base: { state: 'partly-ready', sources: [{ indexedCount: 1, fragmentCount: 2 }] },
     localMeaning: { groupBody: { limit: 1 } },
@@ -467,7 +468,7 @@ async function rankWindowFixture(texts: string[], limit: number, unindexed?: Sea
     '/collections/dsh_learn__course__1/points/count',
     {
       exact: true,
-      filter: { must: [{ key: 'batchId', match: { any: ['operation-1/portion-0'] } }] },
+      filter: { must: [{ key: 'batchId', match: { value: 'operation-1/portion-0' } }] },
     },
     { result: { count: points.length } },
   )

@@ -66,6 +66,9 @@ const wideCode = [
   ...Array.from({ length: 546 }, () => wideCodeLine),
   wideCodeLine + '```',
 ]
+const usesSuccessivePortions = (scenario: string) =>
+  scenario === 'successive portions' ||
+  scenario === 'read the original pin when preparing the next portion'
 
 /**
  * @param scenario The native route's exact stored material case.
@@ -96,7 +99,7 @@ function nativeMaterial(scenario: string) {
     const first = 'First '.padEnd(700, 'x')
     return { saved: `${first}\n\n${last}`, total: 2, inputs: [first, last] }
   }
-  if (scenario === 'successive portions')
+  if (usesSuccessivePortions(scenario))
     return { saved: [...lines, last].join('\n\n'), total: 64, inputs: lines.slice(0, 16) }
   if (scenario === 'long stored fragment')
     return {
@@ -194,6 +197,8 @@ test.each([
   'settle a lagging terminal mark before replacing the answering base',
   'revoke the old portion after exclusion and restoration between samples',
   'refuse a stale empty-coverage display in a second native chat',
+  'fail a mixed payload that exceeds the REST ceiling only with its metadata',
+  'remove an indexed subtitle when confirmed video speech carries its exact cues',
   'retry an interrupted first portion only after exact observation',
   'resume an unchanged stopped first build without a replacement operation',
   'rebuild a missing collection with the original point identity',
@@ -215,6 +220,7 @@ test.each([
   'learner stop queued before confirmation',
   'competing upsert after definite no launch',
   'successive portions',
+  'read the original pin when preparing the next portion',
   'overlapping embedding capture',
   'long stored fragment',
   'complete points exceed the pinned REST ceiling',
@@ -238,7 +244,7 @@ test.each([
   await mounted(async (ctx, agent, sibling, home, store, _withdraw, reopen) => {
     await call(ctx, agent, 'learn_course_read', { view: 'course', courseId })
     const closeRegistry = ctx.provide('workspaceRegistry', { archivedSessionIds: [] })
-    const successive = scenario === 'successive portions'
+    const successive = usesSuccessivePortions(scenario)
     const long = scenario === 'long stored fragment'
     const { saved, total, inputs: expectedInputs } = nativeMaterial(scenario)
     valueOf(
@@ -383,25 +389,24 @@ test.each([
         input,
         encoding_format: 'float',
       })
-    const countBodyFor = (...points: unknown[]) => ({
+    const batchOf = (point: unknown) => textField(field(point, 'payload'), 'batchId')
+    const countBodyFor = (batchId: string) => ({
       exact: true,
-      filter: {
-        must: [
-          {
-            key: 'batchId',
-            match: {
-              any: [
-                ...new Set(points.map((point) => textField(field(point, 'payload'), 'batchId'))),
-              ],
-            },
-          },
-        ],
-      },
+      filter: { must: [{ key: 'batchId', match: { value: batchId } }] },
     })
-    const count = (path: string, points: readonly unknown[], actual = points.length) =>
-      run(curl('POST', storePort, `${path}/points/count`, 'store', countBodyFor(...points)), {
-        result: { count: actual },
-      })
+    async function count(path: string, points: readonly unknown[], actual?: number) {
+      const counts = new Map<string, number>()
+      for (const point of points) {
+        const batchId = batchOf(point)
+        counts.set(batchId, (counts.get(batchId) ?? 0) + 1)
+      }
+      if (actual !== undefined) expect(counts.size).toBe(1)
+      for (const [batchId, expected] of counts) {
+        await run(curl('POST', storePort, `${path}/points/count`, 'store', countBodyFor(batchId)), {
+          result: { count: actual ?? expected },
+        })
+      }
+    }
     const embedded = { model: alias, data: [{ index: 0, embedding: vector }] }
     /** @returns The native preview after the verified pair completes the exact isolated probe. */
     async function qualify() {
@@ -734,6 +739,24 @@ test.each([
         ])
         expect(handoffOf(await startWork())).toBeUndefined()
       }
+      /** @param first The point confirming the original range before an independent saved result. */
+      async function saveBeforeNextPortion(first: unknown) {
+        if (scenario !== 'read the original pin when preparing the next portion') return
+        const materialId = textField(field(first, 'payload'), 'materialId')
+        await saveSecondResult(`${courseId}/${materialId}/1`, [
+          {
+            locator: { kind: 'unknown', label: 'unknown', start: null, end: null },
+            fragmentKind: 'verbatim',
+            processingKind: null,
+            recognised: false,
+            checkOriginal: false,
+            text: 'Not part of the accepted work.',
+            imageFileId: null,
+            area: null,
+          },
+        ])
+      }
+
       /** Continue large handoffs without substituting a request, point, or durable portion. */
       async function completeWindows() {
         using clock = vi.spyOn(performance, 'now')
@@ -808,6 +831,7 @@ test.each([
             [expect.any(String), { data: { sources: [{ indexedCount: 64 }] } }],
           ])
         })
+        await saveBeforeNextPortion(allPoints[0])
         await run(curl('GET', storePort, '/unrelated', 'store'), {})
         const lastPortion = await vi.waitFor(async () => {
           const replay = await startWork()
@@ -821,6 +845,7 @@ test.each([
         await run(embed(last), embedded)
         const [point] = pointsOf(lastPortion)
         assert(point && typeof point === 'object')
+        expect(field(point, 'payload')).toMatchObject({ resultNumber: 1, position: 64 })
         await run(
           curl('PUT', storePort, `${indexed}/points?wait=true`, 'store', {
             points: [{ ...point, vector }],
@@ -1815,50 +1840,21 @@ test.each([
         expect(table.get(operationId)).toEqual(archived)
       }
 
-      /** Update only a verified exact point's provenance; retain the old immutable source result. */
-      async function reconcileNewResult() {
-        const [original] = preparedPoints
-        const removes =
-          scenario === 'delete only the exact disappeared passage on a deliberate same-base repair'
-        const frozen =
-          scenario === 'continue the original numbered result after a newer saved result arrives'
-        const oldPayload = field(original, 'payload')
-        const materialId = textField(oldPayload, 'materialId')
+      /**
+       * Save the fixture's next numbered result with the ordinary owned native file repository.
+       * @param id The previous material/version row's exact course-scoped key.
+       * @param fragments The fixture's verified new text and provenance.
+       * @param manifest Optional confirmed transcript relationship for this result.
+       */
+      async function saveSecondResult(id: string, fragments: object[], manifest?: object) {
         const results = store.table('processing_results')
-        const id = `${courseId}/${materialId}/1`
-        const originalResult = results.get(`${id}/1`)
-        const originalVersion = store.table('material_versions').get(id)
-        const originalData = field(originalResult, 'data')
-        assert(originalData && typeof originalData === 'object')
-        if (!frozen) {
-          await run(embed('Readable paragraph.'), embedded)
-          await upsertFile(preparedPoints)
-          await vi.waitFor(() => {
-            expect(table.get(operationId)).toMatchObject({ data: { state: 'done' } })
-          })
-        }
-
-        const content = {
-          fragments: (removes
-            ? ['Replacement passage.']
-            : ['Replacement passage.', 'Readable paragraph.']
-          ).map((text) => ({
-            locator: { kind: 'unknown', label: 'unknown', start: null, end: null },
-            fragmentKind: 'verbatim',
-            processingKind: null,
-            recognised: false,
-            checkOriginal: false,
-            text,
-            imageFileId: null,
-            area: null,
-          })),
-          frames: [],
-        }
+        const original = field(results.get(`${id}/1`), 'data')
+        assert(original && typeof original === 'object')
         const directory = captureDirectory(join(home, 'profiles', 'test-profile', 'dsh-learn'))
         const staged = await stageCourseFile(
           directory,
           courseId,
-          Readable.from([Buffer.from(JSON.stringify(content))]),
+          Readable.from([Buffer.from(JSON.stringify({ fragments, frames: [] }))]),
           {
             role: 'material-result',
             audience: 'server',
@@ -1870,19 +1866,186 @@ test.each([
           readStoreGeneration(store.table('store_state').get('profile')),
         )
         const inventory = inspectPublicationInventory(store)
-        const writer = createRecordWriter(store, fence, (id) => inventory.course(id).scope)
+        const writer = createRecordWriter(store, fence, (owner) => inventory.course(owner).scope)
         assert(await createCourseFileRepository(directory, writer, 'material').confirm(staged.file))
         await results.put(`${id}/2`, {
           v: 1,
           owner: courseId,
           data: {
-            ...originalData,
+            ...original,
             resultNumber: 2,
             contentFileId: staged.file.fileId,
-            includedPartCount: content.fragments.length,
+            includedPartCount: fragments.length,
+            ...(manifest && { manifest }),
           },
         })
         staged.retire()
+      }
+
+      /**
+       * @param point The independently observed point before its current source became obsolete.
+       * @returns The exact documented wire selector, distinct from production serialization.
+       */
+      function expectedDelete(point: unknown) {
+        const payload = field(point, 'payload')
+        const names = [
+          'baseNumber',
+          'batchId',
+          'batchSize',
+          'courseId',
+          'fragmentKey',
+          'fragmentKind',
+          'materialId',
+          'materialVersion',
+          'position',
+          'processingKind',
+          'resultNumber',
+          'textChecksum',
+          'textEnd',
+          'textStart',
+          'versionKey',
+        ]
+        const fields = names.map((key) => {
+          const value = field(payload, key)
+          return value === null ? { is_null: { key } } : { key, match: { value } }
+        })
+        return { delete: { filter: { must: [{ has_id: [textField(point, 'id')] }, ...fields] } } }
+      }
+
+      /** Replace a confirmed subtitle hit with actual video speech without deleting any result row. */
+      async function cleanupRedundantSubtitle() {
+        const [prior] = preparedPoints
+        const subtitleId = textField(field(prior, 'payload'), 'materialId')
+        const subtitleKey = `${courseId}/${subtitleId}`
+        const results = store.table('processing_results')
+        const original = results.get(`${subtitleKey}/1/1`)
+        await run(embed('Readable paragraph.'), embedded)
+        await upsertFile(preparedPoints)
+        await vi.waitFor(() => {
+          expect(table.get(operationId)).toMatchObject({ data: { state: 'done' } })
+        })
+        const added = await call(ctx, agent, 'learn_material_write', {
+          kind: 'add',
+          courseId,
+          source: { kind: 'chat-text', text: 'Video description.' },
+          title: 'Video',
+          addedBy: 'agent',
+          purpose: 'basis',
+        })
+        const videoId = textField(valueOf(added).answer, 'materialId')
+        const materials = store.table('materials')
+        const row = materials.get(subtitleKey)
+        const data = field(row, 'data')
+        assert(row && typeof row === 'object' && data && typeof data === 'object')
+        await materials.put(subtitleKey, {
+          ...row,
+          data: { ...data, transcriptOf: { materialId: videoId, materialVersion: 1 } },
+        })
+        const cue = {
+          locator: { kind: 'time', label: '00:01–00:02', start: 1000, end: 2000 },
+          fragmentKind: 'verbatim',
+          processingKind: null,
+          recognised: false,
+          checkOriginal: false,
+          text: 'Readable paragraph.',
+          imageFileId: null,
+          area: null,
+        }
+        await saveSecondResult(`${subtitleKey}/1`, [cue])
+        await saveSecondResult(`${courseId}/${videoId}/1`, [{ ...cue, processingKind: 'speech' }], {
+          processors: [],
+          settings: '',
+          coveredParts: [],
+          transcriptFrom: { materialId: subtitleId, materialVersion: 1 },
+        })
+        await qualify()
+        await run(
+          curl('POST', storePort, `${indexed}/points`, 'store', coverageFor(preparedPoints)),
+          {
+            result: preparedPoints,
+          },
+        )
+        await count(indexed, preparedPoints)
+        const previewId = textField(valueOf(await show()).answer, 'previewId')
+        const request = { kind: 'knowledge-base', courseId, previewId }
+        const started = await call(ctx, agent, 'learn_work_start', request, true)
+        const repair = textField(field(valueOf(started).answer, 'operation'), 'operationId')
+        const handoff = handoffOf(started)
+        expect(handoff).toMatchObject({
+          inputs: ['Readable paragraph.'],
+          obsolete: [textField(prior, 'id')],
+        })
+        const [point] = pointsOf(handoff)
+        assert(point && typeof point === 'object')
+        expect(field(point, 'payload')).toMatchObject({
+          materialId: videoId,
+          resultNumber: 2,
+          processingKind: 'speech',
+        })
+        await prepareCollection(true)
+        await run(embed('Readable paragraph.'), embedded)
+        await run(
+          curl('POST', storePort, `${indexed}/points/batch?wait=true`, 'store', {
+            operations: [{ upsert: { points: [{ ...point, vector }] } }, expectedDelete(prior)],
+          }),
+          { result: [{ status: 'completed' }, { status: 'completed' }] },
+        )
+        expect(handoffOf(await call(ctx, agent, 'learn_work_start', request, true))).toMatchObject({
+          coverageBody: coverageFor([point, prior]),
+        })
+        await run(
+          curl('POST', storePort, `${indexed}/points`, 'store', coverageFor([point, prior])),
+          {
+            result: [point],
+          },
+        )
+        await vi.waitFor(() => {
+          expect(table.get(repair)).toMatchObject({ data: { state: 'done' } })
+        })
+        expect(results.get(`${subtitleKey}/1/1`)).toEqual(original)
+        expect(results.get(`${subtitleKey}/1/2`)).toMatchObject({ data: { resultNumber: 2 } })
+      }
+
+      /** Update only a verified exact point's provenance; retain the old immutable source result. */
+      async function reconcileNewResult() {
+        const [original] = preparedPoints
+        const mixedOverflow =
+          scenario === 'fail a mixed payload that exceeds the REST ceiling only with its metadata'
+        const removes =
+          scenario === 'delete only the exact disappeared passage on a deliberate same-base repair'
+        const frozen =
+          scenario === 'continue the original numbered result after a newer saved result arrives'
+        const oldPayload = field(original, 'payload')
+        const materialId = textField(oldPayload, 'materialId')
+        const results = store.table('processing_results')
+        const id = `${courseId}/${materialId}/1`
+        const originalResult = results.get(`${id}/1`)
+        const originalVersion = store.table('material_versions').get(id)
+        if (!frozen) {
+          await run(embed('Readable paragraph.'), embedded)
+          await upsertFile(preparedPoints)
+          await vi.waitFor(() => {
+            expect(table.get(operationId)).toMatchObject({ data: { state: 'done' } })
+          })
+        }
+
+        const replacement = mixedOverflow ? wideCode.join('') : 'Replacement passage.'
+        const content = {
+          fragments: (removes ? [replacement] : [replacement, 'Readable paragraph.']).map(
+            (text) => ({
+              locator: { kind: 'unknown', label: 'unknown', start: null, end: null },
+              fragmentKind: 'verbatim',
+              processingKind: null,
+              recognised: false,
+              checkOriginal: false,
+              text,
+              imageFileId: null,
+              area: null,
+            }),
+          ),
+          frames: [],
+        }
+        await saveSecondResult(id, content.fragments)
         if (frozen) {
           await run(embed('Readable paragraph.'), embedded)
           await upsertFile(preparedPoints)
@@ -1906,6 +2069,10 @@ test.each([
         const started = await call(ctx, agent, 'learn_work_start', startRequest, true)
         const repaired = textField(field(valueOf(started).answer, 'operation'), 'operationId')
         const handoff = handoffOf(started)
+        if (mixedOverflow) {
+          await rejectMixedOverflow(repaired, original, startRequest, handoff)
+          return
+        }
         expect(handoff).toMatchObject({ collection, total: 1, inputs: ['Replacement passage.'] })
         const [point] = pointsOf(handoff)
         assert(point && typeof point === 'object')
@@ -1913,34 +2080,13 @@ test.each([
           const obsolete = textField(original, 'id')
           expect(field(handoff, 'obsolete')).toEqual([obsolete])
           assert(oldPayload && typeof oldPayload === 'object')
-          const names = [
-            'baseNumber',
-            'batchId',
-            'batchSize',
-            'courseId',
-            'fragmentKey',
-            'fragmentKind',
-            'materialId',
-            'materialVersion',
-            'position',
-            'processingKind',
-            'resultNumber',
-            'textChecksum',
-            'textEnd',
-            'textStart',
-            'versionKey',
-          ]
-          const fields = names.map((key) => {
-            const value = field(oldPayload, key)
-            return value === null ? { is_null: { key } } : { key, match: { value } }
-          })
           await prepareCollection(true)
           await run(embed('Replacement passage.'), embedded)
           await run(
             curl('POST', storePort, `${indexed}/points/batch?wait=true`, 'store', {
               operations: [
                 { upsert: { points: [{ ...point, vector }] } },
-                { delete: { filter: { must: [{ has_id: [obsolete] }, ...fields] } } },
+                expectedDelete(original),
               ],
             }),
             { result: [{ status: 'completed' }, { status: 'completed' }] },
@@ -2001,6 +2147,81 @@ test.each([
         })
         expect(results.get(`${id}/1`)).toEqual(originalResult)
         expect(store.table('material_versions').get(id)).toEqual(originalVersion)
+      }
+
+      /**
+       * Exercise the real 32 MiB boundary with independently sized, complete foreground batches.
+       * @param repair The admitted repair operation.
+       * @param original The reused point from the previous complete base.
+       * @param request The exact replay request for the same attempt.
+       * @param first The first native repair handoff, before any new embedding.
+       */
+      async function rejectMixedOverflow(
+        repair: string,
+        original: unknown,
+        request: object,
+        first: unknown,
+      ) {
+        const cap = 33_554_432
+        const target = cap - 32
+        const pointer = store.table('knowledge_bases').get(`${courseId}/1`)
+        const readsBeforeRepair = readBody.mock.calls.length
+        const effect = expectedMutation(original, {
+          resultNumber: 2,
+          position: 1,
+          batchId: `${repair}/p0001`,
+          batchSize: 549,
+        })
+        expect(first).toMatchObject({ total: 548, reused: { batchSize: 549 } })
+        let bodyBytes = 13
+        let offset = 0
+        let handoff = first
+        const short = -1.23456789012345e-100
+        const long = -1.234567890123456e-100
+        const shortVector = Array.from({ length: 2560 }, () => short)
+        const shortSize = Buffer.byteLength(JSON.stringify(shortVector))
+        expect(JSON.stringify(long).length - JSON.stringify(short).length).toBe(1)
+        await prepareCollection(true)
+        while (offset < wideCode.length) {
+          expect(handoff, `native handoff at ${String(offset)}`).toMatchObject({ offset })
+          const points = pointsOf(handoff)
+          expect(points).toHaveLength(Math.min(16, wideCode.length - offset))
+          const data = points.map((point, index) => {
+            assert(point && typeof point === 'object')
+            const vector = shortVector.slice()
+            const fullSize =
+              Buffer.byteLength(JSON.stringify({ ...point, vector: [] })) - 2 + shortSize
+            const separator = offset + index === 0 ? 0 : 1
+            const remaining = wideCode.length - offset - index
+            const budget = Math.floor((target - bodyBytes) / remaining)
+            const longerNumbers = budget - fullSize - separator
+            expect(longerNumbers).toBeGreaterThanOrEqual(0)
+            expect(longerNumbers).toBeLessThanOrEqual(vector.length)
+            vector.fill(long, 0, longerNumbers)
+            bodyBytes += fullSize + longerNumbers + separator
+            return { index, embedding: vector }
+          })
+          for (const [index, { embedding }] of data.entries()) {
+            const input = wideCode[offset + index]
+            assert(input)
+            // Each response stays under the independent foreground stdout limit.
+            await run(embed(input), { model: alias, data: [{ index: 0, embedding }] })
+          }
+          offset += data.length
+          if (offset < wideCode.length)
+            handoff = handoffOf(await call(ctx, agent, 'learn_work_start', request, true))
+        }
+        const overhead =
+          Buffer.byteLength(JSON.stringify({ operations: [{ upsert: { points: [] } }, effect] })) -
+          13
+        expect(bodyBytes).toBe(target)
+        expect(bodyBytes + overhead).toBeGreaterThan(cap)
+        await vi.waitFor(() => {
+          expect(table.get(repair)).toMatchObject({ data: { state: 'failed' } })
+        })
+        expect(store.table('knowledge_bases').get(`${courseId}/1`)).toEqual(pointer)
+        expect(handoffOf(await call(ctx, agent, 'learn_work_start', request, true))).toBeUndefined()
+        expect(readBody).toHaveBeenCalledTimes(readsBeforeRepair)
       }
 
       /** A sampled portion cannot regain its original authority by restoring the same material bytes. */
@@ -2453,7 +2674,7 @@ test.each([
           const counted = rendered(await search(query)).split('\n')[6]
           assert(counted)
           expect(JSON.parse(counted) as unknown).toEqual({
-            localMeaning: { collection, countBody: countBodyFor(...preparedPoints) },
+            localMeaning: { collection, countBody: countBodyFor(batchOf(start)) },
           })
           await count(indexed, preparedPoints)
           return search(query)
@@ -2461,6 +2682,17 @@ test.each([
         const pending = await verifiedSearch()
         await search('unaccounted point in the owned batch')
         await run(coverage, { result: preparedPoints })
+        const exactBatch = countBodyFor(batchOf(start))
+        await run(
+          curl('POST', storePort, `${indexed}/points/count`, 'store', {
+            ...exactBatch,
+            exact: false,
+          }),
+          { result: { count: preparedPoints.length } },
+        )
+        expect(rendered(await search('unaccounted point in the owned batch'))).toContain(
+          'countBody',
+        )
         await count(indexed, preparedPoints, preparedPoints.length + 1)
         const unaccounted = await search('unaccounted point in the owned batch')
         expect(rendered(unaccounted)).not.toContain('localMeaning')
@@ -2973,6 +3205,10 @@ test.each([
           'revoke the old portion after exclusion and restoration between samples':
             excludeAndRestore,
           'refuse a stale empty-coverage display in a second native chat': staleEmptyCoverage,
+          'fail a mixed payload that exceeds the REST ceiling only with its metadata':
+            reconcileNewResult,
+          'remove an indexed subtitle when confirmed video speech carries its exact cues':
+            cleanupRedundantSubtitle,
           'exclude the admitted material before a late portion returns': excludeActiveInput,
           'retry an interrupted first portion only after exact observation':
             retryInterruptedPortion,
