@@ -4,7 +4,12 @@ import { z } from 'zod'
 
 import { recordId } from '../../../shared/record-id.ts'
 import { boundedToolPage, CourseToolError, requestBoundary } from '../../library/index.ts'
-import { buildActivity, countBuildParts, KNOWLEDGE_BASE } from '../model/knowledge-base.ts'
+import {
+  buildActivity,
+  countBuildParts,
+  KNOWLEDGE_BASE,
+  type SearchModel,
+} from '../model/knowledge-base.ts'
 import {
   type KnowledgeBaseBasis,
   knowledgeBaseBasis,
@@ -73,7 +78,11 @@ type PreviewOpening = {
   requireLive: () => { session: object; chatModelProvider: string | null }
   observation?: ObservationPort
   history?: BuildAdmissionPorts['read']
-  prepared?: (previewId: string, basis: KnowledgeBaseBasis, requireCurrent: () => void) => void
+  prepared?: (
+    previewId: string,
+    basis: KnowledgeBaseBasis & { model: SearchModel },
+    requireCurrent: () => void,
+  ) => void
 }
 
 const observation = z.strictObject({

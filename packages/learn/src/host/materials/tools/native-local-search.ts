@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from 'node:util'
 import type { ToolExecution, ToolExecutionResult, ToolsService } from '@deepseek-ai/dsh-tools'
 import { z } from 'zod'
 
+import type { SearchModel } from '../model/knowledge-base.ts'
 import type { BuildTurn } from '../service/stop-knowledge-base.ts'
 import type { LocalSearchObservationSource } from './knowledge-base-requests.ts'
 import type { bindBuildPortions } from './local-search-results.ts'
@@ -21,7 +22,12 @@ import {
 
 type Context = ConstructorParameters<typeof ToolsService>[0]
 type Scope = Parameters<LocalSearchObservationSource['read']>[0]
-type Pin = Scope & { previewId: string; turn: BuildTurn; authorized(): boolean }
+type Pin = Scope & {
+  basis: Scope['basis'] & { model: SearchModel }
+  previewId: string
+  turn: BuildTurn
+  authorized(): boolean
+}
 type Command = NonNullable<ReturnType<typeof localSearchCommand>>
 type Response = NonNullable<ReturnType<typeof localSearchResponse>>
 type Capture = {
@@ -289,8 +295,7 @@ const challenge = (response: Response) =>
  * @returns A validator for this one expected model response, if addressed.
  */
 function modelStep(state: Probes, request: Command): ((reply: Response) => boolean) | undefined {
-  const model = state.pin.basis.model?.modelName
-  if (!model) return
+  const { modelName: model } = state.pin.basis.model
   if (state.stage === 0 && noHeader(request, '/v1/models'))
     return (reply) => {
       if (!challenge(reply)) return false
@@ -461,7 +466,7 @@ function prepareCollection(build: Build, store: Endpoint, command: Command) {
  * @param model The qualified local embedding endpoint.
  * @param command The immutable native call to check before trusting its response.
  * @param current Whether the originally qualified work is still authorized.
- * @returns The matched response consumer; a known timeout only reduces this attempt's next call.
+ * @returns The matched step and its response consumer; a timeout reduces only this attempt's batch.
  */
 function captureEmbeddings(
   build: Build,
@@ -477,25 +482,26 @@ function captureEmbeddings(
   const expected = build.work.handoff.inputs.slice(first, first + input.length)
   if (!isDeepStrictEqual(input, expected)) return
   if (!matchesTarget(command, model, 'POST', '/v1/embeddings')) return
-  return async (reply: Response | undefined, signal: AbortSignal) => {
-    if (reply?.kind === 'timeout' && input.length > 1) {
-      build.maxBatch = Math.floor(input.length / 2)
-      return
-    }
-    const response = readEmbeddingReply(resultOf(reply), body.model, input.length)
-    if (!response) {
-      await failBuild(build, embeddingFailure(reply), signal, current)
-      return
-    }
-    if (!appendPoints(build, response)) {
-      await failBuild(
-        build,
-        'Порция не помещается в одну допустимую запись Qdrant.',
-        signal,
-        current,
-      )
-      return
-    }
+  return {
+    current: () => build.points.length === first && input.length <= build.maxBatch,
+    accept: async (reply: Response | undefined, signal: AbortSignal) => {
+      if (reply?.kind === 'timeout' && input.length > 1) {
+        build.maxBatch = Math.floor(input.length / 2)
+        return
+      }
+      const response = readEmbeddingReply(resultOf(reply), body.model, input.length)
+      if (!response) {
+        await failBuild(build, embeddingFailure(reply), signal, current)
+        return
+      }
+      if (!appendPoints(build, response))
+        await failBuild(
+          build,
+          'Порция не помещается в одну допустимую запись Qdrant.',
+          signal,
+          current,
+        )
+    },
   }
 }
 
@@ -679,11 +685,14 @@ async function buildCommand(
   }
   if (ownsUpsert) return scopedUpsert(build, command, caller, lifecycle)
   if (command.bodyFile) return
-  if (build.collectionCheck !== 'ready') {
+  const { collectionCheck, indexes } = build
+  if (collectionCheck !== 'ready') {
     const check = prepareCollection(build, store, command)
     if (!check) return
     return {
       ...lifecycle,
+      current: () =>
+        active() && build.collectionCheck === collectionCheck && build.indexes === indexes,
       async accept(reply: Response | undefined, signal: AbortSignal) {
         if (!check(reply))
           await failBuild(build, 'Qdrant не подтвердил подготовку коллекции базы.', signal, current)
@@ -693,12 +702,15 @@ async function buildCommand(
   const embed = captureEmbeddings(build, model, command, current)
   if (!embed) return
   const first = !build.started
+  // The next offset or batch limit may change between capture and the native reservation.
+  const atCapturedStep = () => active() && embed.current()
   return {
     ...lifecycle,
+    current: atCapturedStep,
     before: first
       ? async (signal: AbortSignal) => {
           try {
-            return await build.work.begin(signal, active, () => {
+            return await build.work.begin(signal, atCapturedStep, () => {
               void closeUnwritten(build).catch(() => {})
             })
           } catch {
@@ -713,7 +725,7 @@ async function buildCommand(
     },
     noLaunch: () => closeUnwritten(build),
     cancelled: () => closeUnwritten(build),
-    accept: embed,
+    accept: embed.accept,
   }
 }
 

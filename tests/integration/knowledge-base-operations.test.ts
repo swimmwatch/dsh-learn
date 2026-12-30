@@ -653,8 +653,9 @@ test.for([
   'rejected base write',
   'acknowledged stop',
   'one passage timing out',
+  'material authority lost after the part acknowledgement',
 ] as const)('handles exact internal portion evidence and %s', async (scenario) => {
-  await mounted(async (_ctx, agent, _sibling, home, store) => {
+  await mounted(async (_ctx, agent, sibling, home, store) => {
     await seed(store, agent.session.id, {
       model: {
         processorId: 'qwen-embedding',
@@ -689,32 +690,60 @@ test.for([
         checkOriginal: false,
         imageId: null,
       }))
-      const prepare = bindBuildPortions(
-        {
-          ...records,
-          eligible: () =>
-            Promise.resolve({
-              kind: 'readable',
-              value: {
-                sources: [
-                  { version, resultNumber: 1, title: 'Source', fragmentCount: 65, fragments },
-                ],
-                gaps: [],
-              },
-              checkCurrent: () => undefined,
-              previewBasis: { generation: 1, isCurrent: () => true },
-            }),
-        },
-        executors,
-        queue.signal,
-      )
+      let materialCurrent = true
+      const source = { version, resultNumber: 1, title: 'Source', fragmentCount: 65, fragments }
+      const snapshot = {
+        kind: 'readable' as const,
+        value: { sources: [source], gaps: [] },
+        checkCurrent: () => undefined,
+        previewBasis: { generation: 1, isCurrent: () => materialCurrent },
+      }
+      const eligible = vi
+        .fn<Parameters<typeof bindBuildPortions>[0]['eligible']>()
+        .mockResolvedValue(snapshot)
+      const prepare = bindBuildPortions({ ...records, eligible }, executors, queue.signal)
       let directory = home
-      const currentPortion = () =>
-        prepare(
-          { ...address, previewId: id(101) },
-          { session: agent.session, turn, workspace: () => directory, signal: queue.signal },
-        )
+      const addressed = { ...address, previewId: id(101) }
+      const caller = {
+        session: agent.session,
+        turn,
+        workspace: () => directory,
+        signal: queue.signal,
+      }
+      const currentPortion = () => prepare(addressed, caller)
+      /** Verify distinct result-ownership losses without any part mutation. */
+      async function refuseUnownedSource() {
+        await expect(prepare({ ...addressed, previewId: id(132) }, caller)).resolves.toEqual({
+          kind: 'unverified',
+        })
+        await expect(prepare(addressed, { ...caller, session: sibling.session })).resolves.toEqual({
+          kind: 'unverified',
+        })
+        expect(eligible).not.toHaveBeenCalled()
+        const materialVersionId = `${version.materialId}/1`
+        const missing = {
+          kind: 'content-unavailable',
+          entity: 'material-version',
+          id: materialVersionId,
+          reason: 'missing',
+        } as const
+        const damaged = { ...missing, reason: 'record-damaged' } as const
+        eligible.mockResolvedValueOnce(missing)
+        await expect(currentPortion()).resolves.toEqual(missing)
+        eligible.mockResolvedValueOnce({ ...snapshot, checkCurrent: () => damaged })
+        await expect(currentPortion()).resolves.toEqual(damaged)
+        eligible.mockResolvedValueOnce({
+          ...snapshot,
+          value: { ...snapshot.value, sources: [{ ...source, resultNumber: 2 }] },
+        })
+        await expect(currentPortion()).resolves.toEqual({ kind: 'unverified' })
+        expect(records.read(courseId).builds[0]?.parts.map(({ state }) => state)).toEqual([
+          'read',
+          'not-started',
+        ])
+      }
       if (scenario === 'publication') {
+        await refuseUnownedSource()
         const stale = await currentPortion()
         assert(stale?.kind === 'prepared')
         directory = `${home}/moved`
@@ -732,103 +761,126 @@ test.for([
       using base = vi.spyOn(store.table('knowledge_bases'), 'put')
       using operation = vi.spyOn(store.table('operations'), 'put')
       const submit = () => pending.confirm(queue.signal)
-      if (scenario === 'one passage timing out') {
-        await expect(
-          pending.fail('Локальная модель не успела обработать даже один фрагмент.', queue.signal),
-        ).resolves.toMatchObject({
-          kind: 'committed',
-          value: { kind: 'failed' },
-        })
-        expect(operation.mock.calls[0]).toMatchObject([
-          id(1),
+      /** Observe only deciding writes after the original eligible scope has reserved its part. */
+      const verifyDecision = async () => {
+        if (scenario === 'publication') {
+          await expect(pending.begin(queue.signal)).resolves.toBe(true)
+          await expect(currentPortion()).resolves.toEqual({ kind: 'no-portion' })
+          expect(part).not.toHaveBeenCalled()
+        }
+        if (scenario === 'one passage timing out') {
+          await expect(
+            pending.fail('Локальная модель не успела обработать даже один фрагмент.', queue.signal),
+          ).resolves.toMatchObject({
+            kind: 'committed',
+            value: { kind: 'failed' },
+          })
+          expect(operation.mock.calls[0]).toMatchObject([
+            id(1),
+            {
+              data: {
+                state: 'failed',
+                failure: { reason: 'processor-unavailable' },
+                processingCounts: { ready: 1, unfinished: 1 },
+              },
+            },
+          ])
+          expect(part.mock.calls[0]).toMatchObject([
+            `${id(1)}/p0002`,
+            { data: { state: 'not-started' } },
+          ])
+          expect(base).not.toHaveBeenCalled()
+          return
+        }
+        if (scenario === 'unknown part write') {
+          part.mockImplementationOnce(async (key, value) => {
+            await putPart(key, value)
+            throw Object.assign(new Error('Fixture lost part acknowledgement'), {
+              code: 'unknown-state',
+            })
+          })
+          await expect(submit()).rejects.toMatchObject({ outcome: { kind: 'storage-unavailable' } })
+          await expect(submit()).rejects.toMatchObject({ outcome: { kind: 'storage-unavailable' } })
+          expect(part).toHaveBeenCalledTimes(1)
+          expect(base).not.toHaveBeenCalled()
+          expect(operation).not.toHaveBeenCalled()
+          return
+        }
+        if (scenario === 'acknowledged stop') {
+          const stopBuild = bindStopKnowledgeBase(
+            { ...records, within: queue.within.bind(queue) },
+            () => {},
+            executors.retire,
+          )
+          expect(
+            await stopBuild(address, {
+              sessionId: agent.session.id,
+              signal: queue.signal,
+              admitProfile: () => Promise.resolve(),
+              requireLive() {},
+            }),
+          ).toMatchObject({ kind: 'result' })
+          await expect(submit()).resolves.toMatchObject({
+            kind: 'operation-state-conflict',
+            state: 'stopped',
+          })
+          expect(part).not.toHaveBeenCalled()
+          expect(base).not.toHaveBeenCalled()
+          return
+        }
+        if (scenario === 'rejected base write') {
+          base.mockRejectedValueOnce(new Error('Fixture rejected base write before dispatch'))
+          await expect(submit()).rejects.toMatchObject({ outcome: { kind: 'write-failed' } })
+          expect(records.read(courseId).builds[0]?.parts.map(({ state }) => state)).toEqual([
+            'read',
+            'read',
+          ])
+          expect(operation).not.toHaveBeenCalled()
+          await expect(submit()).resolves.toMatchObject({
+            kind: 'committed',
+            value: { kind: 'published' },
+          })
+          expect(part).toHaveBeenCalledTimes(1)
+          expect(base).toHaveBeenCalledTimes(2)
+          expect(operation).toHaveBeenCalledTimes(1)
+          return
+        }
+        if (scenario === 'material authority lost after the part acknowledgement') {
+          part.mockImplementationOnce(async (key, value) => {
+            await putPart(key, value)
+            materialCurrent = false
+          })
+          await expect(submit()).rejects.toThrow('Local scope changed during publication')
+          await expect(submit()).resolves.toEqual({ kind: 'unverified' })
+          expect(part).toHaveBeenCalledTimes(1)
+          expect(base).not.toHaveBeenCalled()
+          expect(operation).not.toHaveBeenCalled()
+          return
+        }
+        for (let replay = 0; replay < 2; replay++)
+          await expect(submit()).resolves.toMatchObject({
+            kind: 'committed',
+            value: { kind: 'published' },
+          })
+        expect(part).toHaveBeenCalledTimes(1)
+        expect(base).toHaveBeenCalledTimes(1)
+        expect(operation).toHaveBeenCalledTimes(1)
+        expect(part.mock.calls[0]).toMatchObject([`${id(1)}/p0002`, { data: { state: 'read' } }])
+        expect(base.mock.calls[0]).toMatchObject([
+          `${courseId}/1`,
           {
             data: {
-              state: 'failed',
-              failure: { reason: 'processor-unavailable' },
-              processingCounts: { ready: 1, unfinished: 1 },
+              sources: [{ version, resultNumber: 1, fragmentCount: 65, indexedCount: 65 }],
             },
           },
         ])
-        expect(part.mock.calls[0]).toMatchObject([
-          `${id(1)}/p0002`,
-          { data: { state: 'not-started' } },
-        ])
-        expect(base).not.toHaveBeenCalled()
-        return
+        expect(operation.mock.calls[0]).toMatchObject([id(1), { data: { state: 'done' } }])
+        expect(part).toHaveBeenCalledBefore(base)
+        expect(base).toHaveBeenCalledBefore(operation)
+        executors.retire(build.operation)
+        await expect(submit()).resolves.toEqual({ kind: 'unverified' })
       }
-      if (scenario === 'unknown part write') {
-        part.mockImplementationOnce(async (key, value) => {
-          await putPart(key, value)
-          throw Object.assign(new Error('Fixture lost part acknowledgement'), {
-            code: 'unknown-state',
-          })
-        })
-        await expect(submit()).rejects.toMatchObject({ outcome: { kind: 'storage-unavailable' } })
-        await expect(submit()).rejects.toMatchObject({ outcome: { kind: 'storage-unavailable' } })
-        expect(part).toHaveBeenCalledTimes(1)
-        expect(base).not.toHaveBeenCalled()
-        expect(operation).not.toHaveBeenCalled()
-        return
-      }
-      if (scenario === 'acknowledged stop') {
-        const stopBuild = bindStopKnowledgeBase(
-          { ...records, within: queue.within.bind(queue) },
-          () => {},
-          executors.retire,
-        )
-        expect(
-          await stopBuild(address, {
-            sessionId: agent.session.id,
-            signal: queue.signal,
-            admitProfile: () => Promise.resolve(),
-            requireLive() {},
-          }),
-        ).toMatchObject({ kind: 'result' })
-        await expect(submit()).resolves.toMatchObject({
-          kind: 'operation-state-conflict',
-          state: 'stopped',
-        })
-        expect(part).not.toHaveBeenCalled()
-        expect(base).not.toHaveBeenCalled()
-        return
-      }
-      if (scenario === 'rejected base write') {
-        base.mockRejectedValueOnce(new Error('Fixture rejected base write before dispatch'))
-        await expect(submit()).rejects.toMatchObject({ outcome: { kind: 'write-failed' } })
-        expect(records.read(courseId).builds[0]?.parts.map(({ state }) => state)).toEqual([
-          'read',
-          'read',
-        ])
-        expect(operation).not.toHaveBeenCalled()
-        await expect(submit()).resolves.toMatchObject({
-          kind: 'committed',
-          value: { kind: 'published' },
-        })
-        expect(part).toHaveBeenCalledTimes(1)
-        expect(base).toHaveBeenCalledTimes(2)
-        expect(operation).toHaveBeenCalledTimes(1)
-        return
-      }
-      for (let replay = 0; replay < 2; replay++)
-        await expect(submit()).resolves.toMatchObject({
-          kind: 'committed',
-          value: { kind: 'published' },
-        })
-      expect(part).toHaveBeenCalledTimes(1)
-      expect(base).toHaveBeenCalledTimes(1)
-      expect(operation).toHaveBeenCalledTimes(1)
-      expect(part.mock.calls[0]).toMatchObject([`${id(1)}/p0002`, { data: { state: 'read' } }])
-      expect(base.mock.calls[0]).toMatchObject([
-        `${courseId}/1`,
-        {
-          data: {
-            sources: [{ version, resultNumber: 1, fragmentCount: 65, indexedCount: 65 }],
-          },
-        },
-      ])
-      expect(operation.mock.calls[0]).toMatchObject([id(1), { data: { state: 'done' } }])
-      expect(part).toHaveBeenCalledBefore(base)
-      expect(base).toHaveBeenCalledBefore(operation)
+      await verifyDecision()
     } finally {
       await queue.dispose()
     }

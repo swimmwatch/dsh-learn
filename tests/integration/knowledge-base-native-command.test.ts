@@ -36,6 +36,10 @@ const last = 'Last paragraph.'
 const longLine = 'x'.repeat(700)
 
 function nativeMaterial(scenario: string) {
+  if (scenario === 'overlapping embedding capture') {
+    const first = 'First '.padEnd(700, 'x')
+    return { saved: `${first}\n\n${last}`, total: 2, inputs: [first, last] }
+  }
   if (scenario === 'successive portions')
     return { saved: [...lines, last].join('\n\n'), total: 64, inputs: lines.slice(0, 16) }
   if (scenario === 'long stored fragment')
@@ -85,7 +89,9 @@ test.each([
   'workspace loss during the mark acknowledgement',
   'learner stop before upsert',
   'learner stop during deferred dispatch',
+  'learner stop during result finalization',
   'successive portions',
+  'overlapping embedding capture',
   'long stored fragment',
   'embedding 400',
   'embedding 401',
@@ -93,7 +99,13 @@ test.each([
   'embedding with a foreign index',
   'single input timeout',
   'collection rejection',
+  'collection geometry mismatch',
+  'collection creation unacknowledged',
+  'payload index unacknowledged',
   'unknown upsert',
+  'upsert result lost inside downstream policy',
+  'body bytes change during upsert',
+  'embedding tool failure',
   'file scope changes during resolution',
 ] as const)('uses the exact scoped native command route: %s', async (scenario) => {
   await mounted(async (ctx, agent, sibling, home, store) => {
@@ -113,8 +125,14 @@ test.each([
       }),
     )
     let workspace = home
+    let onWorkspace: (() => void) | undefined
     const closeWorkspace = ctx.provide('workingDirectory', {
-      get: () => workspace,
+      get: () => {
+        const notify = onWorkspace
+        onWorkspace = undefined
+        notify?.()
+        return workspace
+      },
       ensure: () => Promise.resolve(home),
       host: () => undefined,
     })
@@ -127,11 +145,13 @@ test.each([
     let cancelCommand = false
     let commandSignal = new AbortController().signal
     let cancelBody: AbortController | undefined
+    let failureInBody = false
     let workspaceChangesOnResolve = false
     const offPolicy = ctx.on('tools/pre-execute', (execution, next) =>
       cancelCommand && execution.name === 'bash' ? Promise.resolve({ kind: 'cancel' }) : next(),
     )
     let bodyFile: { location: string; bytes: Buffer } | undefined
+    let reportedSize: number | undefined
     const readBody = vi.fn(
       (_target: unknown, { offset, length }: { offset: number; length: number }) =>
         Promise.resolve(bodyFile?.bytes.subarray(offset, offset + length) ?? new Uint8Array()),
@@ -147,7 +167,7 @@ test.each([
       stat: () =>
         Promise.resolve({
           type: 'file',
-          size: bodyFile?.bytes.length,
+          size: reportedSize ?? bodyFile?.bytes.length,
           version: 'stable-native-body',
         }),
       processPath: (target: { targetKey: string }) => target.targetKey,
@@ -160,6 +180,7 @@ test.each([
       output: { schema: { type: 'object' }, render: () => [] },
       execute: () => {
         bodies++
+        if (failureInBody) throw new Error('Fixture embedding tool failed')
         if (activePortion)
           expect([...store.table('processing_parts').entries()]).toMatchObject([
             [expect.any(String), { data: { state: 'processing' } }],
@@ -336,14 +357,15 @@ test.each([
             { result: true },
           )
         }
-        for (const field of ['versionKey', 'fragmentKind', 'batchId'])
-          await run(
-            curl('PUT', storePort, `${indexed}/index?wait=true`, 'store', {
-              field_name: field,
-              field_schema: 'keyword',
-            }),
-            complete,
-          )
+        for (const field of ['versionKey', 'fragmentKind', 'batchId']) {
+          const index = curl('PUT', storePort, `${indexed}/index?wait=true`, 'store', {
+            field_name: field,
+            field_schema: 'keyword',
+          })
+          if (scenario === 'overlapping embedding capture' && field === 'versionKey')
+            await settleOneOverlap(index, complete)
+          else await run(index, complete)
+        }
       }
       const operation = field(valueOf(start).answer, 'operation')
       const operationId = textField(operation, 'operationId')
@@ -527,22 +549,93 @@ test.each([
           )
         }
         expect(decide).not.toHaveBeenCalled()
-        bodyFile = {
+        const selectedFile = {
           location: `./dsh-learn-points-${operationId}.json`,
           bytes: Buffer.from(JSON.stringify(points) + ' '.repeat(64_000)),
         }
+        bodyFile = selectedFile
         workspaceChangesOnResolve = scenario === 'file scope changes during resolution'
-        await run(
-          curl('PUT', storePort, `${indexed}/points?wait=true`, 'store', bodyFile.location),
-          scenario === 'unknown upsert' ? {} : complete,
+        const request = curl(
+          'PUT',
+          storePort,
+          `${indexed}/points?wait=true`,
+          'store',
+          bodyFile.location,
         )
+        async function replaceIncompleteAck() {
+          const replacement = '{"result":{"status":"completed"}}\nLEARN_HTTP:200\n'
+          const remove = ctx.on('tools/post-execute', (execution, raw, next) => {
+            if (execution.name !== 'bash') return next()
+            const { value } = raw
+            assert(value && typeof value === 'object' && !Array.isArray(value))
+            return Promise.resolve({
+              kind: 'accept',
+              value: { ...value, stdout: { text: replacement, truncated: false } },
+            })
+          })
+          try {
+            expect((await run(request, {}))?.value).toMatchObject({ stdout: { text: replacement } })
+          } finally {
+            remove()
+          }
+        }
+        async function loseResultAfterDispatch() {
+          const before = bodies
+          const remove = ctx.on('tools/execute', async (call, next) => {
+            const result = await next()
+            if (call.name === 'bash') throw new Error('Fixture lost the dispatched result')
+            return result
+          })
+          try {
+            expect(await run(request, complete, 200, 0, true)).toMatchObject({
+              error: { message: 'Fixture lost the dispatched result' },
+            })
+            expect(bodies).toBe(before + 1)
+          } finally {
+            remove()
+          }
+        }
+        async function mutateAfterDispatch() {
+          const remove = ctx.on('tools/post-execute', (call, _result, next) => {
+            if (call.name === 'bash') selectedFile.bytes[0] = 0x20
+            return next()
+          })
+          try {
+            await run(request, complete)
+          } finally {
+            remove()
+          }
+        }
+        if (scenario === 'one portion') {
+          const otherFile = './dsh-learn-points-00000000-0000-0000-0000-000000000000.json'
+          await run(
+            curl('PUT', storePort, `${indexed}/points?wait=true`, 'store', otherFile),
+            complete,
+            200,
+            0,
+            true,
+          )
+          expect(resolveBody).not.toHaveBeenCalled()
+          reportedSize = 33_554_433
+          await run(request, complete, 200, 0, true)
+          reportedSize = undefined
+          expect(readBody).not.toHaveBeenCalled()
+        }
+        const uncertainty: Readonly<Record<string, () => Promise<void>>> = {
+          'unknown upsert': replaceIncompleteAck,
+          'upsert result lost inside downstream policy': loseResultAfterDispatch,
+          'body bytes change during upsert': mutateAfterDispatch,
+        }
+        const unverified = uncertainty[scenario]
+        if (unverified) await unverified()
+        else await run(request, complete)
         if (workspaceChangesOnResolve) {
           expect(resolveBody).toHaveBeenCalledExactlyOnceWith(home, expect.anything())
           expect(readBody).not.toHaveBeenCalled()
           expect(decide).not.toHaveBeenCalled()
           return
         }
-        if (scenario === 'unknown upsert') {
+        if (unverified) {
           await run(
             curl('PUT', storePort, `${indexed}/points?wait=true`, 'store', bodyFile.location),
             complete,
@@ -550,7 +643,9 @@ test.each([
             0,
             true,
           )
-          expect(readBody).toHaveBeenCalledTimes(1)
+          expect(readBody).toHaveBeenCalledTimes(
+            scenario === 'body bytes change during upsert' ? 2 : 1,
+          )
           expect(decide).not.toHaveBeenCalled()
           await learnerStop()
           expect(handoffOf(await startWork())).toBeUndefined()
@@ -626,42 +721,100 @@ test.each([
           expect(table.get(operationId)).toMatchObject({ data: { state: 'done' } })
         })
       }
-      /** Stop both without a point dispatch and while its native wrapper has not started the body. */
+      /**
+       * Let a second native capture overlap the first step, but settle the step before its claim.
+       * @param command The identical direct command dispatched by both callers.
+       * @param reply The successful native response to that step.
+       * @param exit The first command's process exit code.
+       */
+      async function settleOneOverlap(command: string, reply: object, exit = 0) {
+        const waiting = Promise.withResolvers<undefined>()
+        const release = Promise.withResolvers<undefined>()
+        let held = false
+        const remove = ctx.on('tools/post-execute', async (call, _result, next) => {
+          const decision = await next()
+          if (call.name === 'bash' && !held) {
+            held = true
+            waiting.resolve(undefined)
+            await release.promise
+          }
+          return decision
+        })
+        const firstCall = run(command, reply, 200, exit)
+        try {
+          await waiting.promise
+          const before = bodies
+          await run(command, reply, 200, 0, true)
+          onWorkspace = () => {
+            release.resolve(undefined)
+          }
+          await run(command, reply, 200, 0, true)
+          await firstCall
+          expect(bodies).toBe(before)
+        } finally {
+          release.resolve(undefined)
+          remove()
+          await firstCall
+        }
+      }
+      async function competeForEmbedding() {
+        const [first, second] = expectedInputs
+        assert(first && second)
+        await settleOneOverlap(embed(first, second), {}, 28)
+        await settleOneOverlap(embed(first), embedded)
+        expect(handoffOf(await startWork())).toMatchObject({ offset: 1, inputs: [second] })
+        await run(embed(second), embedded)
+        await upsertFile(preparedPoints)
+        await vi.waitFor(() => {
+          expect(table.get(operationId)).toMatchObject({ data: { state: 'done' } })
+        })
+      }
+      /** Stop before dispatch or while Learn is awaiting the registry's final outcome. */
       async function stopBeforePoints() {
         await run(embed(saved), embedded)
-        if (scenario === 'learner stop during deferred dispatch') {
+        const afterBody = scenario === 'learner stop during result finalization'
+        if (scenario !== 'learner stop before upsert') {
           const waiting = Promise.withResolvers<undefined>()
           const release = Promise.withResolvers<undefined>()
           const abort = new AbortController()
           commandSignal = abort.signal
-          const remove = ctx.on('tools/execute', async (call, next) => {
-            if (call.name === 'bash') {
-              waiting.resolve(undefined)
-              await release.promise
-            }
-            return next()
-          })
+          const holdBash = async (name: string) => {
+            if (name !== 'bash') return
+            waiting.resolve(undefined)
+            await release.promise
+          }
+          const remove = afterBody
+            ? ctx.on('tools/post-execute', async (call, _result, next) => {
+                await holdBash(call.name)
+                return next()
+              })
+            : ctx.on('tools/execute', async (call, next) => {
+                await holdBash(call.name)
+                return next()
+              })
           const [point] = preparedPoints
           assert(point && typeof point === 'object')
           const upsert = curl('PUT', storePort, `${indexed}/points?wait=true`, 'store', {
             points: [{ ...point, vector }],
           })
-          const dispatch = run(upsert, complete, 200, 0, true)
+          const before = bodies
+          const dispatch = run(upsert, complete, 200, 0, !afterBody)
           try {
             await waiting.promise
+            expect(bodies).toBe(before + Number(afterBody))
             await learnerStop()
           } finally {
-            abort.abort()
+            if (!afterBody) abort.abort()
             release.resolve(undefined)
             remove()
-            expect(await dispatch).toMatchObject({
-              error: { info: { code: 'ABORTED_BEFORE_DISPATCH' } },
-            })
+            const result = await dispatch
+            if (!afterBody)
+              expect(result).toMatchObject({ error: { info: { code: 'ABORTED_BEFORE_DISPATCH' } } })
           }
         } else await learnerStop()
         await vi.waitFor(() => {
           expect([...store.table('processing_parts').entries()]).toMatchObject([
-            [expect.any(String), { data: { state: 'not-started' } }],
+            [expect.any(String), { data: { state: afterBody ? 'processing' : 'not-started' } }],
           ])
         })
         expect(table.get(operationId)).toMatchObject({
@@ -707,9 +860,61 @@ test.each([
         }
         expect(reset).toHaveBeenCalledTimes(2)
       }
-      if (scenario === 'collection rejection') {
-        await run(curl('GET', storePort, `${indexed}/exists`, 'store'), {}, 401)
+      async function rejectUnavailableEmbedding() {
+        failureInBody = true
+        try {
+          await run(embed(saved), {}, 200, 0, true)
+        } finally {
+          failureInBody = false
+        }
+        await checkFailed('Локальная модель не вернула полный корректный ответ векторизации.')
+      }
+      /** Exercise refusals at the distinct collection ownership and acknowledgement boundaries. */
+      async function rejectCollectionSetup() {
+        const probe = curl('GET', storePort, `${indexed}/exists`, 'store')
+        if (scenario === 'collection rejection') await run(probe, {}, 401)
+        else if (scenario === 'collection geometry mismatch') {
+          await run(probe, { result: { exists: true } })
+          await run(curl('GET', storePort, indexed, 'store'), {
+            result: { config: { params: { vectors: { size: 2560, distance: 'Dot' } } } },
+          })
+        } else {
+          await run(probe, { result: { exists: false } })
+          const created = scenario !== 'collection creation unacknowledged'
+          await run(
+            curl('PUT', storePort, indexed, 'store', {
+              vectors: { size: 2560, distance: 'Cosine' },
+              hnsw_config: { m: 0 },
+              optimizers_config: { indexing_threshold: 0 },
+            }),
+            { result: created },
+          )
+          if (created) {
+            await run(
+              curl('PUT', storePort, `${indexed}/index?wait=true`, 'store', {
+                field_name: 'versionKey',
+                field_schema: 'keyword',
+              }),
+              { result: { status: 'acknowledged' } },
+            )
+          }
+        }
         await checkFailed('Qdrant не подтвердил подготовку коллекции базы.')
+      }
+      /** Exercise the remaining native route after the preliminary qualification and setup. */
+      async function completeScenario() {
+        if (successive || long) await completeWindows()
+        else if (scenario === 'overlapping embedding capture') await competeForEmbedding()
+        else if (scenario.endsWith('during the mark acknowledgement'))
+          await interruptWhileAcknowledgingMark()
+        else if (scenario.startsWith('learner stop')) await stopBeforePoints()
+        else if (scenario === 'cancellation after the embedding body starts')
+          await cancelWhileEmbedding()
+        else if (scenario === 'embedding tool failure') await rejectUnavailableEmbedding()
+        else await onePortion()
+      }
+      if (scenario.startsWith('collection ') || scenario === 'payload index unacknowledged') {
+        await rejectCollectionSetup()
         return
       }
       await prepareCollection()
@@ -725,13 +930,7 @@ test.each([
             exit,
           )
         await checkFailed(detail)
-      } else if (successive || long) await completeWindows()
-      else if (scenario.endsWith('during the mark acknowledgement'))
-        await interruptWhileAcknowledgingMark()
-      else if (scenario.startsWith('learner stop')) await stopBeforePoints()
-      else if (scenario === 'cancellation after the embedding body starts')
-        await cancelWhileEmbedding()
-      else await onePortion()
+      } else await completeScenario()
     } finally {
       offPolicy()
       closeCommand()
