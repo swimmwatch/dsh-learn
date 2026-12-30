@@ -442,6 +442,25 @@ export function bindKnowledgeBaseRecords(
     readTitle,
     read,
     decide,
+    async recordPart(value: BuildPart, signal: AbortSignal) {
+      await parts.write(writer, value, signal)
+    },
+    async recordProgress(
+      target: KnowledgeBase,
+      rows: BuildPart[],
+      updatedAt: string,
+      signal: AbortSignal,
+    ) {
+      const sources = indexedSources(rows, target)
+      const complete = sources.every(
+        ({ indexedCount, fragmentCount }) => indexedCount === fragmentCount,
+      )
+      const completedAt = complete ? updatedAt : null
+      if (completedAt === null && isDeepStrictEqual(sources, target.sources)) return target
+      const next = { ...target, sources, completedAt, updatedAt }
+      await bases.write(writer, next, signal)
+      return next
+    },
     readForRecovery(courseId: string, requireTranscriptSettled: (id: string) => void) {
       try {
         if (readTitle(courseId).kind !== 'admitted') return

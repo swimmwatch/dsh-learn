@@ -1,0 +1,129 @@
+import { createHash } from 'node:crypto'
+import { isDeepStrictEqual } from 'node:util'
+
+import type { FragmentKind } from '../../../shared/source-reference.ts'
+import type { SourceLocator } from '../../types.ts'
+import type { BuildPart, BuildSource, KnowledgeBase } from './knowledge-base.ts'
+
+type Fragment = {
+  locator: SourceLocator
+  fragmentKind: FragmentKind
+  processingKind: string | null
+  position: number
+  text: string
+}
+type Source = BuildSource & { fragments: readonly Fragment[] }
+const MAX_INDEX_CHARACTERS = 700
+const MAX_PORTION_POINTS = 256
+const hash = (value: string) => createHash('sha256').update(value).digest('hex')
+
+function pointId(identity: unknown) {
+  // Hash-based UUIDv8: the variant/version digits are fixed, not part of the content hash.
+  const hex = hash(JSON.stringify(identity))
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`
+}
+
+function fragmentIdentity({ locator: { kind, label, start, end } }: Fragment, textHash: string) {
+  return JSON.stringify([kind, label, start, end, textHash])
+}
+
+function splitEnd(chars: string[], start: number) {
+  const hardEnd = Math.min(start + MAX_INDEX_CHARACTERS, chars.length)
+  if (hardEnd === chars.length) return hardEnd
+  for (let end = hardEnd; end > start; end--) {
+    const last = chars[end - 1]
+    if (last === '\n') return end
+    if (last && /[.!?…。！？]/u.test(last) && /^\s$/u.test(chars[end] ?? '')) return end
+  }
+  return hardEnd
+}
+
+function matches(part: BuildPart, source: Source) {
+  const { resultNumber, last } = part.fragmentRange
+  return (
+    isDeepStrictEqual(source.version, part.version) &&
+    resultNumber === source.resultNumber &&
+    source.fragmentCount === source.fragments.length &&
+    last < source.fragmentCount
+  )
+}
+
+/**
+ * Split on Unicode character offsets without changing or overlapping the stored fragment.
+ * @param fragment The whole stored text.
+ * @param remaining The remaining number of points this internal handoff can hold.
+ * @returns Exact spans, or no spans when the material cannot fit this bounded handoff.
+ */
+function indexSpans(fragment: Fragment, remaining: number) {
+  const chars = Array.from(fragment.text)
+  if (!chars.length) return
+  const spans = []
+  for (let textStart = 0; textStart < chars.length;) {
+    if (spans.length === remaining) return
+    const textEnd = splitEnd(chars, textStart)
+    spans.push({ textStart, textEnd, text: chars.slice(textStart, textEnd).join('') })
+    textStart = textEnd
+  }
+  return spans
+}
+
+/**
+ * Derive a portion from a whole verified stored result without copying text into the index.
+ * @param base The admitted course/base, not a caller-supplied collection name.
+ * @param part Exact numbered range of the admitted build.
+ * @param source Whole fragments in their original confirmed order.
+ * @returns Exact passage inputs and text-free points, or no bounded portion for those pins.
+ */
+export function prepareLocalPortion(base: KnowledgeBase, part: BuildPart, source: Source) {
+  const { courseId, baseNumber, operationId } = base
+  if (!matches(part, source)) return
+  const { first, last, resultNumber } = part.fragmentRange
+  const { materialId, materialVersion } = source.version
+  const versionKey = `${materialId}/${String(materialVersion)}`
+  const batchId = `${operationId}/${part.partId}`
+  const inputs: string[] = []
+  const seen = new Map<string, number>()
+  const points = []
+  for (const [position, fragment] of source.fragments.entries()) {
+    if (position > last) break
+    if (fragment.position !== position) return
+    const textHash = hash(fragment.text)
+    const place = fragmentIdentity(fragment, textHash)
+    const occurrence = seen.get(place) ?? 0
+    seen.set(place, occurrence + 1)
+    if (position < first) continue
+    const fragmentKey = hash(JSON.stringify([versionKey, place, occurrence]))
+    const spans = indexSpans(fragment, MAX_PORTION_POINTS - points.length)
+    if (!spans) return
+    const provenance = {
+      courseId,
+      baseNumber,
+      materialId,
+      materialVersion,
+      versionKey,
+      resultNumber,
+      position,
+      fragmentKey,
+      fragmentKind: fragment.fragmentKind,
+      processingKind: fragment.processingKind,
+      textChecksum: `sha256:${textHash}`,
+      batchId,
+    }
+    for (const { textStart, textEnd, text } of spans) {
+      inputs.push(text)
+      points.push({
+        id: pointId([courseId, baseNumber, fragmentKey, textStart]),
+        payload: { ...provenance, textStart, textEnd },
+      })
+    }
+  }
+  if (!inputs.length) return
+  return {
+    collection: `dsh_learn__${courseId}__${String(baseNumber)}`,
+    inputs,
+    points: points.map(({ id, payload }) => ({
+      id,
+      payload: { ...payload, batchSize: points.length },
+    })),
+  }
+}

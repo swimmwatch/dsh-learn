@@ -3,11 +3,13 @@ import assert from 'node:assert/strict'
 import { expect, test, vi } from 'vitest'
 
 import type { BuildOperation } from '../../packages/learn/src/host/materials/model/knowledge-base.ts'
+import { prepareLocalPortion } from '../../packages/learn/src/host/materials/model/local-portion.ts'
 import {
   bindBuildExecutors,
   bindStopKnowledgeBase,
 } from '../../packages/learn/src/host/materials/service/stop-knowledge-base.ts'
 import { bindKnowledgeBaseRecords } from '../../packages/learn/src/host/materials/storage/knowledge-base-records.ts'
+import { bindBuildPortions } from '../../packages/learn/src/host/materials/tools/local-search-results.ts'
 import { CourseWriteQueue } from '../../packages/learn/src/host/storage/course-write-queue.ts'
 import { createGenerationFence } from '../../packages/learn/src/host/storage/generation-fence.ts'
 import { nativeDomain } from '../../packages/learn/src/host/storage/native-domain.ts'
@@ -82,6 +84,7 @@ type Seeds = {
   owner?: string
   label?: string
   closed?: boolean
+  model?: BuildOperation['subject']['model']
 }
 
 /**
@@ -92,12 +95,13 @@ type Seeds = {
  * @returns The occupied operation payload for a controlled native acknowledgement.
  */
 async function seed(store: OpenStore, sessionId: string, overrides: Seeds = {}) {
-  const { number, state, createdAt, owner, label, closed } = {
+  const { number, state, createdAt, owner, label, closed, model } = {
     number: 1,
     state: 'running' as const,
     createdAt: day(1),
     owner: courseId,
     label: 'Fragment',
+    model: safeModel,
     ...overrides,
   }
   const operationId = id(number)
@@ -110,7 +114,7 @@ async function seed(store: OpenStore, sessionId: string, overrides: Seeds = {}) 
   const envelope = (data: object) => ({ v: 1, owner, data: { courseId: owner, ...data } })
   const base = {
     baseNumber: number,
-    model: safeModel,
+    model,
     operationId,
     updatedAt: day(9),
     sources: [{ version, resultNumber: 1, fragmentCount: 65, indexedCount: 0 }],
@@ -130,7 +134,7 @@ async function seed(store: OpenStore, sessionId: string, overrides: Seeds = {}) 
         locator: { kind: 'whole', label, start: null, end: null },
         fragmentRange: { resultNumber: 1, first, last },
         processingKind: 'search-data',
-        processorId: 'fixture-embedding',
+        processorId: model.processorId,
         state: partId === 'p0001' || ready ? 'read' : 'not-started',
         unreadReason: null,
         sends: [],
@@ -152,7 +156,7 @@ async function seed(store: OpenStore, sessionId: string, overrides: Seeds = {}) 
     kind: 'knowledge-base',
     subject: {
       kind: 'knowledge-base',
-      model: safeModel,
+      model,
       materials: [version],
       scope: 'Stored scope',
     },
@@ -578,7 +582,319 @@ test('withholds visible stopped bytes and refuses a repeat until an unknown stop
   })
 })
 
-// The future writer gets one guarded dispatch, not a second stop latch or a producer in the test.
+test('prepares local passage parts without changing whole saved fragments or copying text into points', async () => {
+  await mounted(async (_ctx, agent, _sibling, _home, store) => {
+    await seed(store, agent.session.id)
+    const records = bindKnowledgeBaseRecords(
+      store,
+      createRecordWriter(store, createGenerationFence({ kind: 'current' }), () => []),
+      { canChange: () => true, pending: () => undefined },
+    )
+    const [build] = records.read(courseId).builds
+    assert(build)
+    const [first, last] = build.parts
+    assert(first)
+    assert(last)
+    const long = `${'😀'.repeat(700)}Z`
+    const fragments = Array.from({ length: 65 }, (_, position) => ({
+      position,
+      text: position === 64 ? long : 'Same paragraph.',
+      locator: first.locator,
+      fragmentKind: 'verbatim' as const,
+      processingKind: null,
+      recognised: false,
+      checkOriginal: false,
+      imageId: null,
+    }))
+    const source = { version, resultNumber: 1, title: 'Source', fragmentCount: 65, fragments }
+    const initial = prepareLocalPortion(build.base, first, source)
+    const tail = prepareLocalPortion(build.base, last, source)
+    assert(initial)
+    assert(tail)
+    expect(tail).toMatchObject({
+      collection: `dsh_learn__${courseId}__1`,
+      inputs: ['😀'.repeat(700), 'Z'],
+      points: [
+        { payload: { textStart: 0, textEnd: 700, position: 64, batchSize: 2 } },
+        { payload: { textStart: 700, textEnd: 701, position: 64, batchSize: 2 } },
+      ],
+    })
+    const [tailFirst, tailSecond] = tail.points
+    expect(tailFirst?.payload).toMatchObject({
+      courseId,
+      baseNumber: 1,
+      materialId: version.materialId,
+      materialVersion: 1,
+      versionKey: `${version.materialId}/1`,
+      resultNumber: 1,
+      fragmentKind: 'verbatim',
+      processingKind: null,
+      batchId: `${id(1)}/p0002`,
+    })
+    expect(initial.inputs).toEqual(Array.from({ length: 64 }, () => 'Same paragraph.'))
+    expect(initial.points[0]?.id).not.toBe(initial.points[1]?.id)
+    expect(tail.points.map(({ payload }) => payload.fragmentKey)).toEqual([
+      tailFirst?.payload.fragmentKey,
+      tailFirst?.payload.fragmentKey,
+    ])
+    expect(tailFirst?.id).not.toBe(tailSecond?.id)
+    expect(JSON.stringify([...initial.points, ...tail.points])).not.toMatch(/Same paragraph|😀/u)
+    expect(prepareLocalPortion(build.base, last, source)).toEqual(tail)
+    const otherBase = prepareLocalPortion({ ...build.base, baseNumber: 2 }, last, source)
+    assert(otherBase)
+    expect(otherBase.points.map(({ id: point }) => point)).not.toContain(tailFirst?.id)
+    expect(fragments.at(-1)?.text).toBe(long)
+  })
+})
+
+test.for([
+  'publication',
+  'unknown part write',
+  'rejected base write',
+  'acknowledged stop',
+  'one passage timing out',
+] as const)('handles exact internal portion evidence and %s', async (scenario) => {
+  await mounted(async (_ctx, agent, _sibling, home, store) => {
+    await seed(store, agent.session.id, {
+      model: {
+        processorId: 'qwen-embedding',
+        location: 'local',
+        modelName: 'Qwen3-Embedding-4B-Q4_K_M/1',
+      },
+    })
+    const queue = new CourseWriteQueue()
+    try {
+      const writer = createRecordWriter(store, createGenerationFence({ kind: 'current' }), () => [])
+      const records = bindKnowledgeBaseRecords(store, writer, {
+        canChange: () => true,
+        pending: () => undefined,
+      })
+      const executors = bindBuildExecutors(
+        { ...records, within: queue.within.bind(queue) },
+        () => {},
+        queue.signal,
+      )
+      const [build] = records.read(courseId).builds
+      assert(build)
+      const turn = { identity: new AbortController().signal, live: () => true }
+      await executors.admit(build, turn, queue.signal, () => true)
+      const address = { courseId, operationId: id(1) }
+      const fragments = Array.from({ length: 65 }, (_, position) => ({
+        position,
+        text: 'Readable paragraph.',
+        locator: { kind: 'whole' as const, label: 'Fragment', start: null, end: null },
+        fragmentKind: 'verbatim' as const,
+        processingKind: null,
+        recognised: false,
+        checkOriginal: false,
+        imageId: null,
+      }))
+      const prepare = bindBuildPortions(
+        {
+          ...records,
+          eligible: () =>
+            Promise.resolve({
+              kind: 'readable',
+              value: {
+                sources: [
+                  { version, resultNumber: 1, title: 'Source', fragmentCount: 65, fragments },
+                ],
+                gaps: [],
+              },
+              checkCurrent: () => undefined,
+              previewBasis: { generation: 1, isCurrent: () => true },
+            }),
+        },
+        executors,
+        queue.signal,
+      )
+      let directory = home
+      const currentPortion = () =>
+        prepare(
+          { ...address, previewId: id(101) },
+          { session: agent.session, turn, workspace: () => directory, signal: queue.signal },
+        )
+      const pending = await currentPortion()
+      assert(pending?.kind === 'prepared')
+      const { observationScope, handoff } = pending
+      expect(handoff.inputs).toEqual(['Readable paragraph.'])
+      const vector = Array.from({ length: 2_560 }, () => 0.125)
+      const successful = {
+        scope: observationScope,
+        embeddings: [
+          {
+            request: {
+              method: 'POST',
+              path: '/v1/embeddings',
+              body: {
+                input: ['Readable paragraph.'],
+                model: 'Qwen3-Embedding-4B-Q4_K_M/1',
+                encoding_format: 'float',
+              },
+            },
+            statusCode: 200,
+            model: 'Qwen3-Embedding-4B-Q4_K_M/1',
+            data: [{ index: 0, embedding: vector }],
+          },
+        ],
+        upsert: {
+          method: 'PUT',
+          statusCode: 200,
+          collection: `dsh_learn__${courseId}__1`,
+          wait: true,
+          status: 'completed',
+          points: handoff.points.map((point) => ({ ...point, vector })),
+        },
+      }
+      const partTable = store.table('processing_parts')
+      const putPart = partTable.put.bind(partTable)
+      using part = vi.spyOn(partTable, 'put')
+      using base = vi.spyOn(store.table('knowledge_bases'), 'put')
+      using operation = vi.spyOn(store.table('operations'), 'put')
+      const submit = () => pending.consume(successful, queue.signal)
+      if (scenario === 'one passage timing out') {
+        const [embed] = successful.embeddings
+        assert(embed)
+        const timeout = {
+          scope: observationScope,
+          singlePassageTimeout: { index: 0, request: embed.request },
+        }
+        await expect(
+          pending.consume({ ...timeout, upsert: successful.upsert }, queue.signal),
+        ).resolves.toEqual({ kind: 'unverified' })
+        await expect(pending.consume(timeout, queue.signal)).resolves.toMatchObject({
+          kind: 'committed',
+          value: { kind: 'failed' },
+        })
+        expect(operation.mock.calls[0]).toMatchObject([
+          id(1),
+          {
+            data: {
+              state: 'failed',
+              failure: { reason: 'processor-unavailable' },
+              processingCounts: { ready: 1, unfinished: 1 },
+            },
+          },
+        ])
+        expect(part).not.toHaveBeenCalled()
+        expect(base).not.toHaveBeenCalled()
+        return
+      }
+      if (scenario === 'unknown part write') {
+        part.mockImplementationOnce(async (key, value) => {
+          await putPart(key, value)
+          throw Object.assign(new Error('Fixture lost part acknowledgement'), {
+            code: 'unknown-state',
+          })
+        })
+        await expect(submit()).rejects.toMatchObject({ outcome: { kind: 'storage-unavailable' } })
+        await expect(submit()).rejects.toMatchObject({ outcome: { kind: 'storage-unavailable' } })
+        expect(part).toHaveBeenCalledTimes(1)
+        expect(base).not.toHaveBeenCalled()
+        expect(operation).not.toHaveBeenCalled()
+        return
+      }
+      if (scenario === 'acknowledged stop') {
+        const stopBuild = bindStopKnowledgeBase(
+          { ...records, within: queue.within.bind(queue) },
+          () => {},
+          executors.retire,
+        )
+        expect(
+          await stopBuild(address, {
+            sessionId: agent.session.id,
+            signal: queue.signal,
+            admitProfile: () => Promise.resolve(),
+            requireLive() {},
+          }),
+        ).toMatchObject({ kind: 'result' })
+        await expect(submit()).resolves.toMatchObject({
+          kind: 'operation-state-conflict',
+          state: 'stopped',
+        })
+        expect(part).not.toHaveBeenCalled()
+        expect(base).not.toHaveBeenCalled()
+        return
+      }
+      if (scenario === 'rejected base write') {
+        base.mockRejectedValueOnce(new Error('Fixture rejected base write before dispatch'))
+        await expect(submit()).rejects.toMatchObject({ outcome: { kind: 'write-failed' } })
+        expect(records.read(courseId).builds[0]?.parts.map(({ state }) => state)).toEqual([
+          'read',
+          'read',
+        ])
+        expect(operation).not.toHaveBeenCalled()
+        await expect(submit()).resolves.toMatchObject({
+          kind: 'committed',
+          value: { kind: 'published' },
+        })
+        expect(part).toHaveBeenCalledTimes(1)
+        expect(base).toHaveBeenCalledTimes(2)
+        expect(operation).toHaveBeenCalledTimes(1)
+        return
+      }
+      for (const result of [
+        JSON.stringify({ modelVerified: true, storeVerified: true }),
+        { ...successful, scope: { ...observationScope, workspace: 'foreign' } },
+        { ...successful, upsert: { ...successful.upsert, points: [] } },
+        { ...successful, upsert: { ...successful.upsert, collection: 'foreign' } },
+        {
+          ...successful,
+          embeddings: [{ ...successful.embeddings[0], data: [{ index: 0, embedding: [1] }] }],
+        },
+        {
+          ...successful,
+          embeddings: [
+            {
+              ...successful.embeddings[0],
+              data: [{ index: 0, embedding: [NaN, ...vector.slice(1)] }],
+            },
+          ],
+        },
+        {
+          ...successful,
+          embeddings: [{ ...successful.embeddings[0], data: [{ index: 1, embedding: vector }] }],
+        },
+        {
+          ...successful,
+          embeddings: [{ ...successful.embeddings[0], request: { input: ['Instruct: foreign'] } }],
+        },
+      ]) {
+        await expect(pending.consume(result, queue.signal)).resolves.toEqual({ kind: 'unverified' })
+        expect(part).not.toHaveBeenCalled()
+      }
+      directory = `${home}/moved`
+      await expect(submit()).resolves.toEqual({ kind: 'unverified' })
+      directory = home
+      await expect(submit()).resolves.toEqual({ kind: 'unverified' })
+      const refreshed = await currentPortion()
+      assert(refreshed?.kind === 'prepared')
+      for (let replay = 0; replay < 2; replay++)
+        await expect(
+          refreshed.consume({ ...successful, scope: refreshed.observationScope }, queue.signal),
+        ).resolves.toMatchObject({ kind: 'committed', value: { kind: 'published' } })
+      expect(part).toHaveBeenCalledTimes(1)
+      expect(base).toHaveBeenCalledTimes(1)
+      expect(operation).toHaveBeenCalledTimes(1)
+      expect(part.mock.calls[0]).toMatchObject([`${id(1)}/p0002`, { data: { state: 'read' } }])
+      expect(base.mock.calls[0]).toMatchObject([
+        `${courseId}/1`,
+        {
+          data: {
+            sources: [{ version, resultNumber: 1, fragmentCount: 65, indexedCount: 65 }],
+          },
+        },
+      ])
+      expect(operation.mock.calls[0]).toMatchObject([id(1), { data: { state: 'done' } }])
+      expect(part).toHaveBeenCalledBefore(base)
+      expect(base).toHaveBeenCalledBefore(operation)
+    } finally {
+      await queue.dispose()
+    }
+  })
+})
+
+// A guarded decision uses the established executor, not a second stop latch.
 test('fences exact current execution and denies its late dispatch after an acknowledged stop', async () => {
   await mounted(async (_ctx, agent, sibling, _home, store) => {
     await seed(store, agent.session.id, { state: 'stopped' })

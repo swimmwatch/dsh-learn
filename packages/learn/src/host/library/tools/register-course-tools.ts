@@ -89,7 +89,7 @@ export interface CourseOperations {
   readSidebarAvailability?: () => Promise<SidebarAvailability>
   onStoreReady?: (restore: () => void) => () => void
   prepareReplyStep?: PrepareCourseReplyStep
-  material?: Omit<MaterialOperations, 'captureBuild' | 'commitBuild'>
+  material?: Omit<MaterialOperations, 'prepareBuildPortion'>
 }
 
 const READ = 'learn_course_read'

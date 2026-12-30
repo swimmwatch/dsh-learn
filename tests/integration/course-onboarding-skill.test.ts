@@ -162,6 +162,21 @@ test.each([
     ],
   },
   {
+    scenario: 'refusing an unverified build and keeping local portion commands conditional',
+    controls: [
+      'shell output or a workspace file as proof',
+      'the result cannot be verified, and use word search',
+      'The ordinary shell and workspace-file tools in this release do not establish that result',
+      'wait for Learn to acknowledge the portion in progress',
+      'Use at most 64 inputs per call (aim for about 30 seconds if measured)',
+      'minimum 60 and maximum 290 seconds',
+      'On timeout halve the input batch down to one',
+      '`PUT /collections/dsh_learn__{courseId}__{baseNumber}/points?wait=true`',
+      'Require HTTP `200` and `result.status: "completed"`',
+      'Learn must confirm the part before increasing counts or announcing that the base is ready',
+    ],
+  },
+  {
     scenario: 'material readiness and unread places in the current draft',
     controls: [
       'Keep the saved goal, scope and explanation language in the same draft',

@@ -22,6 +22,7 @@ import {
   readKnowledgeBasePreview,
   startKnowledgeBaseTool,
 } from './tools/knowledge-base-requests.ts'
+import { bindBuildPortions } from './tools/local-search-results.ts'
 import { bindMaterialContinuation } from './tools/material-continuation.ts'
 import { prepareMaterialGapQuestion } from './tools/material-gap-question.ts'
 import { bindMaterialTextRead } from './tools/material-recipient.ts'
@@ -80,7 +81,7 @@ interface MaterialPorts {
   list: MaterialListReader
   text: MaterialChatTextPorts
   search: ReadEligibleMaterials
-  build: BuildAdmissionPorts
+  build: BuildAdmissionPorts & Parameters<typeof bindBuildPortions>[0]
   captureTurn(caller: MaterialCaller): Promise<BuildTurn | undefined>
   execution: Pick<
     ReturnType<typeof bindBuildExecutors>,
@@ -130,6 +131,7 @@ function confirmation(outcome: Awaited<ReturnType<typeof decideMaterialGaps>>) {
  */
 export function bindMaterialOperations(ports: MaterialPorts) {
   const previews = new KnowledgeBasePreviews()
+  const preparePortion = bindBuildPortions(ports.build, ports.execution, ports.lifetime)
   function live(caller: MaterialCaller) {
     if (!ports.isLive(caller.agent))
       throw new CourseToolError({ kind: 'confirmation-unavailable', reason: 'no-live-agent' })
@@ -143,8 +145,20 @@ export function bindMaterialOperations(ports: MaterialPorts) {
     opening: ports.lifetime,
   })
   return {
-    captureBuild: ports.execution.capture,
-    commitBuild: ports.execution.commit,
+    // Not a public tool: only an internal producer with trustworthy local command facts can use it.
+    async prepareBuildPortion(
+      address: Parameters<typeof preparePortion>[0],
+      caller: MaterialCaller,
+    ) {
+      const { agent, signal } = live(caller)
+      const { session } = agent
+      const turn = await ports.captureTurn(caller)
+      if (!turn) return
+      const workspace = () => {
+        if (ports.isLive(agent) && agent.session === session) return localWorkspace(agent)
+      }
+      return preparePortion(address, { session, workspace, turn, signal })
+    },
     async add(request: LearnMaterialWriteAddRequest, caller: MaterialCaller) {
       const checked = live(caller)
       const supplied = await learnerSupplied(request, checked)

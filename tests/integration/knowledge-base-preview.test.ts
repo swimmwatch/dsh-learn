@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { join } from 'node:path'
 
 import { expect, test, vi } from 'vitest'
 
@@ -9,11 +10,109 @@ import {
 import { readKnowledgeBasePreview } from '../../packages/learn/src/host/materials/tools/knowledge-base-requests.ts'
 import { materialBasisGeneration } from '../../packages/learn/src/host/storage/record-writer.ts'
 import { courseId, stepId } from '../fixtures/storage/course-crash-profile.ts'
-import { call, mounted, valueOf } from './fixtures/material-chat.ts'
+import { buildModelStep, call, mounted, valueOf } from './fixtures/material-chat.ts'
 
 const request = { view: 'knowledge-base', courseId } as const
 const version = { materialId: '4bef1433-fc95-44ad-96c5-c8269196aabc', materialVersion: 2 }
 const basisScope = { courseId, generation: 1 }
+
+test('does not qualify or admit a build from native generic stdout or a scoped material file', async () => {
+  await mounted(async (ctx, agent, _sibling, home, store) => {
+    await call(ctx, agent, 'learn_course_read', { view: 'course', courseId })
+    valueOf(
+      await call(ctx, agent, 'learn_material_write', {
+        kind: 'add',
+        courseId,
+        source: { kind: 'chat-text', text: 'Independently saved passage.' },
+        title: 'Source',
+        addedBy: 'agent',
+        purpose: 'basis',
+      }),
+    )
+    const releaseDirectory = ctx.provide('workingDirectory', {
+      ensure: () => Promise.resolve(home),
+      get: () => home,
+      host: () => undefined,
+    })
+    const fake = JSON.stringify({ modelVerified: true, storeVerified: true, indexedCount: 1 })
+    const file = 'fixture-command.txt'
+    const targetKey = join(home, file)
+    const stdout = Buffer.from(fake)
+    const releaseFs = ctx.provide('fs', {
+      resolve: (path: string) => Promise.resolve({ targetKey: path === file ? targetKey : path }),
+      contains: (base: { targetKey: string }, target: { targetKey: string }) =>
+        base.targetKey === home && target.targetKey === targetKey,
+      stat: () => Promise.resolve({ type: 'file', size: stdout.length, version: 'v1' }),
+      readByteRange: (_target: unknown, { offset, length }: { offset: number; length: number }) =>
+        Promise.resolve(stdout.subarray(offset, offset + length)),
+      processPath: (target: { targetKey: string }) => target.targetKey,
+    })
+    const disposeCommand = ctx.tools.register({
+      name: 'bash',
+      description: 'Controlled command outcome through the native dispatcher',
+      parameters: { command: { type: 'string' } },
+      output: { schema: { type: 'object' }, render: () => [] },
+      execute: () =>
+        Promise.resolve({
+          cwd: home,
+          exitCode: 0,
+          timedOut: false,
+          aborted: false,
+          stdout: { text: fake, truncated: false },
+          stderr: { text: '', truncated: false },
+        }),
+    })
+    try {
+      const {
+        results: [command],
+      } = await ctx.tools.execute({
+        agent,
+        toolStep: buildModelStep(agent),
+        signal: new AbortController().signal,
+        calls: [
+          {
+            type: 'tool-call',
+            name: 'bash',
+            id: 'command-fixture' as Parameters<typeof ctx.tools.execute>[0]['calls'][number]['id'],
+            arguments: JSON.stringify({ command: `printf '%s' '${fake}'` }),
+          },
+        ],
+      })
+      expect(command?.result).toMatchObject({ isError: false, value: { stdout: { text: fake } } })
+      valueOf(
+        await call(ctx, agent, 'learn_material_write', {
+          kind: 'add',
+          courseId,
+          source: { kind: 'file', location: file },
+          title: 'Untrusted command output',
+          addedBy: 'agent',
+          purpose: 'basis',
+        }),
+      )
+      const { answer } = valueOf(await call(ctx, agent, 'learn_preview', request))
+      assert(answer && typeof answer === 'object' && 'previewId' in answer)
+      expect(answer).toMatchObject({
+        expectedSeconds: null,
+        failedChecks: [{ code: 'processor-not-ready' }],
+      })
+      expect(
+        await call(ctx, agent, 'learn_work_start', {
+          kind: 'knowledge-base',
+          courseId,
+          previewId: answer.previewId,
+        }),
+      ).toMatchObject({
+        error: { info: { code: 'dsh-learn/precondition-failed' } },
+      })
+      for (const table of ['operations', 'processing_parts', 'knowledge_bases'] as const)
+        expect([...store.table(table).entries()]).toEqual([])
+    } finally {
+      disposeCommand()
+      releaseFs()
+      releaseDirectory()
+    }
+  })
+})
 
 // Failure changes only retention of the compact preview basis, not operation admission.
 test('keeps only the exact short-lived preview of this conversation and opening', () => {

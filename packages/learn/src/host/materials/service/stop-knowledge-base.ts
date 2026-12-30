@@ -306,7 +306,7 @@ export function bindBuildExecutors(
      * @param address A single addressed build, not a resolved command argument.
      * @param turn The invoking native turn's current authority.
      * @param admission The authority captured before the producer began its local work.
-     * @param write One immediate acknowledged record dispatch; no command or preparation here.
+     * @param write Ordered acknowledged writes under this scope; no external command here.
      * @param signal Cancellation of the requesting continuation.
      * @returns The acknowledged write result or refusal; this does not authorize another write.
      */
@@ -314,7 +314,11 @@ export function bindBuildExecutors(
       address: Address,
       turn: BuildTurn,
       admission: symbol,
-      write: (build: KnowledgeBaseBuild, signal: AbortSignal) => Promise<T>,
+      write: (
+        build: KnowledgeBaseBuild,
+        signal: AbortSignal,
+        requireCurrent: () => void,
+      ) => Promise<T>,
       signal: AbortSignal,
     ) => {
       const { courseId, operationId } = address
@@ -331,10 +335,15 @@ export function bindBuildExecutors(
           const current = build === currentBuild(history) && running(build)
           if (!current || owner?.admission !== admission || !canPublish(build, owner, turn))
             return conflict(build.operation)
-          // No await separates the final check from the supplied single acknowledged record write.
           const release = AbortSignal.any([active, owner.signal, turn.identity])
-          release.throwIfAborted()
-          return { kind: 'committed', value: await write(build, release) } as const
+          const requireCurrent = () => {
+            release.throwIfAborted()
+            // The course queue still prevents other durable decisions between these writes.
+            if (!canPublish(build, owner, turn))
+              throw new Error('Build execution is no longer current')
+          }
+          requireCurrent()
+          return { kind: 'committed', value: await write(build, release, requireCurrent) } as const
         },
         signal,
       )

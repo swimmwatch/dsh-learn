@@ -239,6 +239,34 @@ fails, explain why the pair cannot be used and continue with word search. Do not
 up an endpoint whose ownership is uncertain. Keep keys, ports, paths, raw vectors and service
 responses out of course results.
 
+#### Publish an admitted local portion
+
+The checks above are not an acknowledgment from Learn. Do not start a build using a pin, an agent
+assertion, shell output or a workspace file as proof. If Learn's addressed preview cannot confirm
+the pair, leave the base unchanged, explain that the result cannot be verified, and use word search.
+Do not run a course portion unless Learn has admitted this course, operation and portion and has a
+verified way to receive the actual command result. The ordinary shell and workspace-file tools in
+this release do not establish that result. Do not offer a substitute route.
+
+With a supported result route, wait for Learn to acknowledge the portion in progress before using
+its exact prepared passages. POST to the owned `llama-server` `/v1/embeddings` with the admitted model alias, `input` as a text array and
+`encoding_format: "float"`. Use the same `last` pooling as the control probe, never query instructions
+on passages. Use at most 64 inputs per call (aim for about 30 seconds if measured); the timeout is
+three times the expected duration, minimum 60 and maximum 290 seconds. On timeout halve the input
+batch down to one; if one still times out, report that the machine cannot complete the portion. Do
+not publish a partial batch or start a replacement build. Preserve already confirmed portions.
+
+Check each returned index and all 2,560 finite numbers. Check the exact admitted collection with
+`GET /collections/dsh_learn__{courseId}__{baseNumber}/exists`. Before the first write create only
+that collection if absent (`PUT /collections/{name}`, 2,560 dimensions, `Cosine`,
+`hnsw_config.m: 0`, `optimizers_config.indexing_threshold: 0`) and add the keyword indexes for
+`versionKey`, `fragmentKind` and `batchId` with `PUT /collections/{name}/index`.
+Only when the full portion is available, write its exact stable IDs, text-free provenance and vectors together using
+`PUT /collections/dsh_learn__{courseId}__{baseNumber}/points?wait=true` on the owned Qdrant. Use the
+same collection and IDs on an explicitly admitted continuation. Require HTTP `200` and `result.status: "completed"`;
+do not infer a recorded portion from a short response, timeout or unknown acknowledgment. Learn
+must confirm the part before increasing counts or announcing that the base is ready.
+
 ## Materials in the same draft
 
 Text, material more, semantic search, word search and normal continuations use the normal DSH chat
