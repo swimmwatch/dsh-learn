@@ -144,4 +144,29 @@ git diff --check
   registration or stand inputs. This was an entry smoke, not a browser comparison or T5.
 - Records are retained in the Task worktree under `.local/task-runs/dsh-learn-roadmap-12/g2/`:
   `activation`, `focused`, `corrections` and `followup`. Focused coverage exit 1 is not an
-  aggregate pass. G1's full gate was not repeated for G1; G3 and T5 have not started.
+   aggregate pass. G1's full gate was not repeated for G1; G3 and T5 have not started.
+
+### G2 locked-gate coverage correction — 2026-12-30
+
+Base `2fa64088947142431d9a2a19e2353a1d50efb7b1`; the checked candidate is this commit's source and tests. The first locked gate ran 3439 tests successfully, skipped 3, then stopped at branches 99.91% / 100% (exit 1). The offline stand stage did not run. The locked `full.lcov` and earlier receipts are unchanged.
+
+| Original locked miss | Disposition and focused witness |
+| --- | --- |
+| Panel `403:96/0` | Retained the real non-retryable outline refusal. `Continue shows a non-retryable outline refusal without losing its lesson` observes the alert, no Retry control, the same lesson heading and one read per address; final `404:96/0` has 9 hits. |
+| Panel `543:117/0` | Retained the copy-detachment guard. `Continue arriving after its initiating copy unmounts does not move the other copy focus` unmounts only the invoking copy and observes arrival in the survivor without moving its focus to the new heading; final `545:114/0` has 1 hit. |
+| Window `947:121/0` | Retained the owner eligibility guard. `Continue refuses a current row that is not eligible` uses the actual listed object and observes no lookup, arrival or route change; 1 hit. |
+| Snapshot `214:22/0`, `215:23/0`, `221:24/1` | Retained the absent/unreadable distinction at the always-run step-snapshot seam. `resume starts at the first prepared step for an absent or unreadable place` proves the first destination, no record created or rewritten, and one diagnostic identifying the unreadable row only; 1, 1, 2 hits. No native adapter or environment change. |
+| Panel `533:113/0`, `551:121/1` | Replaced the Retry guard with the actual prior focused element and derived the settled route from the accepted material; initial Program focus is requested by the same already-admitted Continue callback rather than a second UI condition. Existing mounted tests still prove retained/withdrawn focus, same wait and exact-target Retry. Both rewritten decisions have both outcomes hit. |
+| Panel `705:146/1`, LessonFrame `144:10/1` | Material callbacks get course identity from their addressed step. The reading frame receives a confirmed lesson heading from the outline or material before render; the ordinary Program shell remains when neither supplies one. No fabricated course heading in LessonFrame. Existing markers-only capability is retained when the outline knows the lesson but no material port exists. Mounted lesson markers, material retry, Back and Next witnesses pass. |
+
+**Receipts:** `.local/task-runs/dsh-learn-roadmap-12/g2-02-gate-fix/`. `client-before` retains focused branch red after adding witnesses (154 tests passed, exit 1 at the existing branch floor). The first invariant draft (`client-after`) failed 12 markers-only/ordinary frame checks, then `client-retained` passed all tests with that capability restored; its one newly unhit redundant nullish branch was removed by reusing the existing focus destination. Final focused green: `green-client` 36 tests, `green-host` 4 tests, both exit 0. Final LCOV: `final-client-coverage` 233 tests passed, 97.81% branches; `host-coverage` 59 passed, 92.54% branches; both exit 1 at the unchanged global branch floor on these reduced suites. `audit-final` exit 0: all ten original misses accounted for (six exercised, four removed or replaced), 20/20 reported branches on rewritten code hit, no owned residual. Every remaining focused-only missed branch is listed in the audit; this is not an aggregate pass. Changed-file lint and formatting, typecheck, commit-message check and diff check exited 0 in separate receipts. No new build, aggregate, activation, browser, stand or T5 in this correction.
+
+```bash
+# Client owner coverage used the following suite list; green used the same list with a name filter.
+client=(tests/client/step-window.test.tsx tests/client/library/window.test.tsx tests/client/library/about-navigation.test.tsx tests/client/lesson-frame.test.tsx tests/client/step-material.test.tsx tests/client/mark-studied.test.tsx tests/client/program-refresh.test.tsx)
+pnpm exec vitest run --project client "${client[@]}" -t 'Continue|outline retry|lesson results and SVG|material loading preserves|Next describes|explicit replacement'
+pnpm exec vitest run --project client --coverage --coverage.reporter=lcov --coverage.reporter=text --coverage.include=packages/learn/src/client/panel.tsx --coverage.include=packages/learn/src/client/library/window.ts --coverage.include=packages/learn/src/client/reading/lesson-frame.tsx --coverage.reportsDirectory="$receipts/lcov-client-final" "${client[@]}"
+host=(tests/host/reading/step-snapshot.test.ts tests/host/library/rpc-errors.test.ts)
+pnpm exec vitest run --project node "${host[@]}" -t 'resume starts at the first|resume proves the old module|bound resume lookup|before consulting readiness'
+pnpm exec vitest run --project node --coverage --coverage.reporter=lcov --coverage.reporter=text --coverage.include=packages/learn/src/host/reading/storage/step-snapshot.ts --coverage.reportsDirectory="$receipts/lcov-host" "${host[@]}"
+```

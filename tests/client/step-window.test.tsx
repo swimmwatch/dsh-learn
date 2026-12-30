@@ -839,15 +839,58 @@ async function mountContinue(
   const mounted = await mountPlugin(apply, { language: 'en', list: continueList, ...options })
   disposals.push(mounted.dispose)
   const Tab = mounted.tab.component
-  const pane = within(render(<Tab visible />).container)
+  const copy = render(<Tab visible />)
+  const pane = within(copy.container)
   await act(() => {
     mounted.open({ topic: 'opened', cursor: { epoch: 'one', sequence: 0 }, resumed: false })
     return Promise.resolve()
   })
-  return { mounted, pane }
+  return { mounted, pane, copy }
 }
 
 const continueName = 'Continue Concurrency in Python'
+
+// Failure changes the outline refusal projection, which cannot replace readable material.
+test('Continue shows a non-retryable outline refusal without losing its lesson', async () => {
+  const { mounted, pane } = await mountContinue({
+    resume: () => Promise.resolve(ready({ kind: 'step', reason: 'last-place', stepId: 'first' })),
+    program: () => Promise.reject(new Error('Unclassified refusal')),
+    step: () => Promise.resolve(ready(firstView)),
+  })
+  fireEvent.click(pane.getByRole('button', { name: continueName }))
+  expect(await pane.findByText('First material.')).toBeDefined()
+  fireEvent.click(pane.getByRole('button', { name: 'Course outline' }))
+  const outline = within(pane.getByRole('navigation', { name: 'Course outline' }))
+  expect(outline.getByRole('heading', { name: 'Could not load lessons' })).toBeDefined()
+  expect(outline.queryByRole('button', { name: 'Retry loading' })).toBeNull()
+  fireEvent.click(pane.getByRole('button', { name: 'Course outline' }))
+  expect(pane.getByRole('heading', { name: 'The lesson' })).toBeDefined()
+  expect(mounted.stepRequests).toEqual([{ courseId: 'course-a', stepId: 'first' }])
+  expect(mounted.programRequests).toEqual([{ courseId: 'course-a' }])
+})
+
+// Failure changes panel.tsx: the copy that called Continue may disappear while its window remains.
+test('Continue arriving after its initiating copy unmounts does not move the other copy focus', async () => {
+  const held = Promise.withResolvers<StepReply>()
+  const { mounted, pane, copy } = await mountContinue({
+    resume: () => Promise.resolve(ready({ kind: 'step', reason: 'last-place', stepId: 'first' })),
+    program: () => ready(program),
+    step: () => held.promise,
+  })
+  const Tab = mounted.tab.component
+  const other = within(render(<Tab visible />).container)
+  fireEvent.click(pane.getByRole('button', { name: continueName }))
+  const otherFocus = other.getByRole('heading', { name: 'Course program' })
+  otherFocus.focus()
+  copy.unmount()
+  await act(() => {
+    held.resolve(ready(firstView))
+    return held.promise
+  })
+  const settled = await other.findByRole('heading', { name: 'The lesson' })
+  expect(document.activeElement).not.toBe(settled)
+  expect(mounted.stepRequests).toEqual([{ courseId: 'course-a', stepId: 'first' }])
+})
 
 // Failure changes window.ts: renewed diagnosis blocks a read that was ready before the outline.
 test('Continue keeps the existing diagnostic program when the companion read closes lessons', async () => {

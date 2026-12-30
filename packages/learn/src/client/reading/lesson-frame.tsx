@@ -18,7 +18,7 @@ interface LessonFrameProps {
   program: ProgramView | undefined
   target: ProgramRoute['target']
   courseTitle: string
-  materialLesson: StepView['lesson'] | undefined
+  heading: Pick<NonNullable<StepView['lesson']>, 'title' | 'number'>
   stepId: string | undefined
   outline: Readonly<Record<OutlineLayout, boolean>>
   outlineRead: NonNullable<ProgramRoute['refreshFailure']>['kind'] | undefined
@@ -115,18 +115,11 @@ function LessonMarkers({ t, target, onStep }: Pick<LessonFrameProps, 't' | 'onSt
  * @param props - The current material header and any stronger outline evidence.
  * @param props.t - Formats confirmed figures without creating placeholders.
  * @param props.target - The full published lesson when outline is available.
- * @param props.materialLesson - The identity carried by the addressed material itself.
- * @param props.courseTitle - The known course heading if neither read supplies a lesson.
+ * @param props.heading - The lesson proved by the outline or material before opening this frame.
  * @returns The same reading heading, omitting figures until they are confirmed.
  */
-function LessonHeading({
-  t,
-  target,
-  materialLesson,
-  courseTitle,
-}: Pick<LessonFrameProps, 't' | 'target' | 'materialLesson' | 'courseTitle'>) {
+function LessonHeading({ t, target, heading }: Pick<LessonFrameProps, 't' | 'target' | 'heading'>) {
   const lesson = target?.lesson
-  const heading = lesson ?? materialLesson
   const counts = lesson
     ? t('lessonStepsCompleted')
         .replace('{done}', String(lesson.completedSteps))
@@ -140,8 +133,8 @@ function LessonHeading({
   return (
     <header className="dsh-learn-lesson-summary">
       <h2 tabIndex={-1}>
-        {heading && <span aria-hidden="true">{heading.number} </span>}
-        {heading?.title ?? courseTitle}
+        <span aria-hidden="true">{heading.number} </span>
+        {heading.title}
       </h2>
       {counts && <span>{counts}</span>}
       {points && <span>{points}</span>}
@@ -159,7 +152,7 @@ export function LessonFrame(props: LessonFrameProps) {
     program,
     target,
     courseTitle,
-    materialLesson,
+    heading,
     stepId,
     outline,
     outlineRead,
@@ -304,12 +297,7 @@ export function LessonFrame(props: LessonFrameProps) {
       {notice}
       <div className="dsh-learn-reading-layout">
         <div hidden={overlay} className="dsh-learn-lesson-pane">
-          <LessonHeading
-            t={t}
-            target={target}
-            materialLesson={materialLesson}
-            courseTitle={courseTitle}
-          />
+          <LessonHeading t={t} target={target} heading={heading} />
           {material(!overlay)}
         </div>
         <div id={outlineId} hidden={!open} className="dsh-learn-outline-pane">

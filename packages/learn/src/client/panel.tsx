@@ -142,6 +142,7 @@ function focusArrival(pane: HTMLElement | null, rowId?: string, requireVisibleHe
   const opener = pane && rowId !== undefined ? findRow(pane, rowId) : undefined
   const destination = opener ?? (pane && arrivalHeading(pane, requireVisibleHeading))
   destination?.focus({ preventScroll: true })
+  return destination
 }
 
 type PanelState = ReturnType<typeof useCourseList>
@@ -522,23 +523,24 @@ export function createPanel(
     }, [pane, route, surface, visible])
     usePanelArrival({ pane, location, panel, visible, library })
     function focusHeading() {
-      focusArrival(pane.current)
+      return focusArrival(pane.current)
     }
     function retryMaterial(): void {
-      focusHeading()
-      const origin = pane.current
-      const pendingHeading = route === programKey ? origin?.querySelector('h2') : null
-      // Only a retry from the program shell can remove the focused heading.
-      library.retryStep((lesson) => {
-        if (!lesson || !origin || !pendingHeading) return
-        if (pane.current !== origin || origin.ownerDocument.activeElement !== pendingHeading) return
-        focusRoute.current = { route: lessonRoute(selection.courseId, lesson.lessonId) }
+      const focusedHeading = focusHeading()
+      library.retryStep((settled) => {
+        if (pane.current?.ownerDocument.activeElement === focusedHeading) {
+          focusRoute.current = { route: headingRoute({ program, selection, step: settled }) }
+        }
       })
     }
     function continueFrom(item: Parameters<LibraryWindow['continueCourse']>[0]): void {
       const origin = pane.current
       rememberScroll(origin)
-      const accepted = library.continueCourse(item, (destination) => {
+      library.continueCourse(item, (destination) => {
+        if (destination === 'program') {
+          focusRoute.current = { route: `course:${item.courseId}` }
+          return
+        }
         // Do not steal focus if the learner left the pending heading or changed panel copy.
         if (!origin || pane.current !== origin) return
         if (origin.ownerDocument.activeElement === origin.querySelector('h2')) {
@@ -548,7 +550,6 @@ export function createPanel(
               : { route: lessonRoute(item.courseId, destination.lessonId) }
         }
       })
-      if (accepted) focusRoute.current = { route: `course:${item.courseId}` }
     }
     function focusProgramOnReturn(courseId: string) {
       const destination = `course:${courseId}`
@@ -627,9 +628,15 @@ export function createPanel(
      * Keep a ready lesson frame during outline refresh; material has its own pending state.
      * An already-rendered destination can take focus immediately; otherwise hand focus to its render.
      * @param program - The selected course route, even when its outline is not readable.
+     * @param step - The addressed material state, independent of outline readiness.
+     * @param heading - The confirmed lesson heading from outline or material.
      * @returns The selected course surface for this panel copy, if any.
      */
-    function readingPane(program: NonNullable<PanelState['program']>) {
+    function readingPane(
+      program: NonNullable<PanelState['program']>,
+      step: PanelState['step'],
+      heading: Parameters<typeof LessonFrame>[0]['heading'],
+    ) {
       const { target, result: read, pending } = program
       const outlineProgram = read.kind === 'ready' ? read.program : undefined
       const courseTitle = outlineProgram?.title ?? program.course.title
@@ -638,7 +645,7 @@ export function createPanel(
           t={t}
           program={outlineProgram}
           courseTitle={courseTitle}
-          materialLesson={retainedStep(step)?.view.lesson}
+          heading={heading}
           stepId={step?.address.stepId ?? target?.stepId}
           target={target}
           outline={outline}
@@ -647,7 +654,9 @@ export function createPanel(
           pending={pending}
           notice={notice}
           onMaterialVisibility={setMaterialVisible}
-          material={(materialVisible) => renderMaterial(courseTitle, target, materialVisible)}
+          material={(materialVisible) =>
+            step && renderMaterial(step, courseTitle, target, materialVisible)
+          }
           onOutline={(layout, open) => {
             library.setOutlineOpen(layout, open)
           }}
@@ -663,17 +672,19 @@ export function createPanel(
       )
     }
     /**
+     * @param step - The addressed material state from which controls get their course identity.
      * @param courseTitle - Known title for existing material refusal copy.
      * @param target - The outline's current or removed step, if it has located one.
      * @param materialVisible - Whether this copy may announce a loading transition.
      * @returns The same addressed material and controls in either inherited frame.
      */
     function renderMaterial(
+      step: NonNullable<PanelState['step']>,
       courseTitle: string,
       target: NonNullable<PanelState['program']>['target'],
       materialVisible: boolean,
     ) {
-      const courseId = selection.courseId
+      const { courseId } = step.address
       return (
         <StepMaterial
           t={t}
@@ -687,10 +698,10 @@ export function createPanel(
               library.rereadStep(step)
             },
           }}
-          removedFromProgram={target?.removed === true && target.stepId === step?.address.stepId}
+          removedFromProgram={target?.removed === true && target.stepId === step.address.stepId}
           courseTitle={courseTitle}
           loading={
-            step?.kind === 'loading' && materialVisible
+            step.kind === 'loading' && materialVisible
               ? regionalRead(
                   'material',
                   t('lessonMaterialLoading'),
@@ -702,15 +713,14 @@ export function createPanel(
           onFocusHeading={visible ? focusHeading : undefined}
           onRetry={retryMaterial}
           onProgram={() => {
-            if (courseId !== null) focusProgramOnReturn(courseId)
+            focusProgramOnReturn(courseId)
             library.returnToProgram()
           }}
           onNext={() => {
             const origin = pane.current
             const active = origin?.ownerDocument.activeElement
             library.nextStep((lessonId) => {
-              if (!origin || courseId === null || origin.ownerDocument.activeElement !== active)
-                return
+              if (!origin || origin.ownerDocument.activeElement !== active) return
               if (lessonId === null) {
                 focusProgramOnReturn(courseId)
                 return
@@ -730,7 +740,8 @@ export function createPanel(
       if (!program) return null
       const { pending, result: read } = program
       // An addressed material failure without a confirmed lesson stays in the existing course shell.
-      if (program.target || retainedStep(step)) return readingPane(program)
+      const heading = program.target?.lesson ?? retainedStep(step)?.view.lesson
+      if (heading) return readingPane(program, step, heading)
       return (
         <>
           {notice}
@@ -741,7 +752,7 @@ export function createPanel(
               step ? (
                 <>
                   <style>{lessonStyles}</style>
-                  {renderMaterial(program.course.title, null, visible)}
+                  {renderMaterial(step, program.course.title, null, visible)}
                 </>
               ) : undefined
             }

@@ -125,6 +125,27 @@ afterEach(() => {
   })
 })
 
+// Failure changes library/window.ts: eligibility must still hold when an intent reaches the owner.
+test('Continue refuses a current row that is not eligible', async () => {
+  const getResumeTarget = vi.fn<ResumeRemote['getResumeTarget']>()
+  const { library, opened, reply, showCopy } = fixture(undefined, {
+    getResumeTarget,
+    getStep: vi.fn<StepRemote['getStep']>(),
+  })
+  showCopy()
+  library.setView('all')
+  opened()
+  reply(0, normalPage)
+  await vi.waitFor(() => {
+    expect(library.getSnapshot().rowItems[0]).toBe(chosen)
+  })
+  const onArrival = vi.fn()
+  expect(library.continueCourse(chosen, onArrival)).toBe(false)
+  expect(getResumeTarget).not.toHaveBeenCalled()
+  expect(onArrival).not.toHaveBeenCalled()
+  expect(library.getSnapshot().program).toBeNull()
+})
+
 // Failure changes library/window.ts: a callback from a replaced row cannot navigate either surface.
 test('a replaced row cannot start Continue from the list or a newer About selection', async () => {
   const getResumeTarget = vi.fn<ResumeRemote['getResumeTarget']>()

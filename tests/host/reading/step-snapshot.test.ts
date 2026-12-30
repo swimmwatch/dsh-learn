@@ -224,6 +224,38 @@ async function seed(store: Store) {
   }
 }
 
+// Failure changes the feature reader's fallback and preservation rule, not the optional RPC adapter.
+test('resume starts at the first prepared step for an absent or unreadable place', async ({
+  onTestFinished,
+}) => {
+  await withStepStore(onTestFinished, async (store) => {
+    await seed(store)
+    const report = vi.fn<RecordDiagnosticSink>()
+    const { readResumeTarget } = bindStepSnapshot(store, report, readers, () => {
+      throw new Error('Resume must not read text')
+    })
+    const places = store.table('last_places')
+    const first = { kind: 'step', reason: 'first-step', stepId }
+    expect(await readResumeTarget({ courseId })).toStrictEqual(first)
+    expect(places.get(courseId)).toBeUndefined()
+    expect(report).not.toHaveBeenCalled()
+
+    const damaged = {
+      v: 1,
+      owner: courseId,
+      data: { courseId, stepId: 'damaged', openedAt: studiedAt },
+    }
+    await places.put(courseId, damaged)
+    expect(await readResumeTarget({ courseId })).toStrictEqual(first)
+    expect(places.get(courseId)).toStrictEqual(damaged)
+    expect(report).toHaveBeenCalledExactlyOnceWith({
+      table: 'last_places',
+      key: courseId,
+      problem: 'damaged',
+    })
+  })
+})
+
 // Failure changes the feature reader's confirmed facts, not the native RPC adapter.
 test('resume proves the old module is still planned but no longer prepared', async ({
   onTestFinished,

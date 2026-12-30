@@ -91,7 +91,7 @@ type ProgramIntent = {
   readonly accept: (route: ReadyProgramRoute) => void
   readonly retryStep: boolean
 }
-type ResumeArrival = (destination: 'library' | { lessonId: string }) => void
+type ResumeArrival = (destination: 'library' | 'program' | { lessonId: string }) => void
 type ResumeMaterial = {
   opening: Extract<StepReadState, { kind: 'loading' }>
   material: Exclude<StepResult, { kind: 'gone' }>
@@ -124,7 +124,7 @@ function resumeNotice(reason: ResumeTarget['reason']): ProgramNotice | undefined
 }
 
 type ReadyStep = Extract<StepReadState, { kind: 'ready' }>
-type StepArrival = (lesson: ReadyStep['view']['lesson']) => void
+type StepArrival = (step: StepReadState) => void
 const currentPlaceMaterial = (step: StepReadState | null) =>
   step?.kind === 'ready' && step.notice === undefined && step.view.isCurrentVersion
     ? step
@@ -952,6 +952,7 @@ export class LibraryWindow {
       const current = (entry: CourseItem) => entry === item
       if (!rowItems.some(current) && !recentItems?.some(current)) return false
     }
+    onArrival('program')
     this.#openCourseRoute(item, { remote, onArrival })
     return true
   }
@@ -1531,7 +1532,7 @@ export class LibraryWindow {
       if (step.kind === 'ready' || step.previous === undefined) this.#previousStepTarget = null
       if (result.kind === 'ready') {
         const studied = this.#acceptStudyFromRead(shown, result.view, study)
-        onArrival?.(result.view.lesson)
+        onArrival?.(step)
         this.#publishStudyMark(retainedStep(step), studied, { step })
       } else this.#publish({ step })
     }
