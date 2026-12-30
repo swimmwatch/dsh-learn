@@ -208,6 +208,8 @@ test.each([
   'fail a mixed payload that exceeds the REST ceiling only with its metadata',
   'remove an indexed subtitle when confirmed video speech carries its exact cues',
   'refuse an admitted cleanup when its exact speech witness changes',
+  'refuse a repeated inline cleanup when its witness is lost during capture',
+  'refuse a repeated scoped-file cleanup when its witness is lost during capture',
   'verify the exact retained cleanup carrier once',
   'remove exact old speech after an eligible video publishes a verified empty result',
   'revoke an admitted subtitle when confirmed video speech supersedes its cues',
@@ -2257,6 +2259,20 @@ test.each([
         })
         await prepareCollection(true)
         await run(embed('Readable paragraph.'), embedded)
+        const batch = {
+          operations: [{ upsert: { points: [{ ...point, vector }] } }, expectedDelete(prior)],
+        }
+        const update = `${indexed}/points/batch?wait=true`
+        const acknowledged = { result: [{ status: 'completed' }, { status: 'completed' }] }
+        if (scenario.startsWith('refuse a repeated')) {
+          const location = `./dsh-learn-points-${repair}.json`
+          bodyFile = { location, bytes: Buffer.from(JSON.stringify(batch)) }
+          const body = scenario.includes('scoped-file') ? location : batch
+          const command = curl('POST', storePort, update, 'store', body)
+          const subtitleId = textField(field(prior, 'payload'), 'materialId')
+          await refuseRepeatedCleanup(command, `${courseId}/${subtitleId}/1/1`, input)
+          return
+        }
         if (scenario === 'refuse an admitted cleanup when its exact speech witness changes') {
           const results = store.table('processing_results')
           const videoKey = `${courseId}/${videoId}/1`
@@ -2272,11 +2288,6 @@ test.each([
             result: { exists: true },
           })
           const before = bodies
-          const batch = {
-            operations: [{ upsert: { points: [{ ...point, vector }] } }, expectedDelete(prior)],
-          }
-          const update = `${indexed}/points/batch?wait=true`
-          const acknowledged = { result: [{ status: 'completed' }, { status: 'completed' }] }
           await run(curl('POST', storePort, update, 'store', batch), acknowledged, 200, 0, true)
           const location = `./dsh-learn-points-${repair}.json`
           bodyFile = { location, bytes: Buffer.from(JSON.stringify(batch)) }
@@ -2290,12 +2301,7 @@ test.each([
           })
           return
         }
-        await run(
-          curl('POST', storePort, `${indexed}/points/batch?wait=true`, 'store', {
-            operations: [{ upsert: { points: [{ ...point, vector }] } }, expectedDelete(prior)],
-          }),
-          { result: [{ status: 'completed' }, { status: 'completed' }] },
-        )
+        await run(curl('POST', storePort, update, 'store', batch), acknowledged)
         expect(handoffOf(await call(ctx, agent, 'learn_work_start', request, true))).toMatchObject({
           coverageBody: coverageFor([point, prior]),
         })
@@ -2307,6 +2313,58 @@ test.each([
         )
         await vi.waitFor(() => {
           expect(table.get(repair)).toMatchObject({ data: { state: 'done' } })
+        })
+      }
+
+      /**
+       * Exercise a sequential repeat after the first native mixed update did not confirm deletion.
+       * @param command The identical native mutation for both invocations.
+       * @param witness The original subtitle result retained for conditional deletion.
+       * @param repairInput The admitted repair and its original start request.
+       * @param repairInput.repair The operation whose update acknowledgement remains incomplete.
+       * @param repairInput.request The original address used to check the repair handoff.
+       */
+      async function refuseRepeatedCleanup(
+        command: string,
+        witness: string,
+        repairInput: { repair: string; request: object },
+      ) {
+        const { repair, request } = repairInput
+        const bases = store.table('knowledge_bases')
+        const pointer = bases.get(`${courseId}/1`)
+        expect(pointer).toMatchObject({ data: { operationId } })
+        const before = bodies
+        await run(command, { result: [{ status: 'completed' }] })
+        expect(bodies).toBe(before + 1)
+        expect(handoffOf(await call(ctx, agent, 'learn_work_start', request, true))).toBeUndefined()
+
+        const results = store.table('processing_results')
+        const lookup = results.get.bind(results)
+        let revoked = false
+        using read = vi.spyOn(results, 'get').mockImplementation((key) => {
+          if (key !== witness) return lookup(key)
+          if (revoked) return undefined
+          // Let capture read the current proof, then make that same result unreadable.
+          queueMicrotask(() => {
+            revoked = true
+          })
+          return lookup(key)
+        })
+        const reply = { result: [{ status: 'completed' }, { status: 'completed' }] }
+        const repeated = await run(command, reply, 200, 0, null)
+        expect(read).toHaveBeenCalledWith(witness)
+        expect(revoked).toBe(true)
+        expect(bodies).toBe(before + 1)
+        expect(repeated).toMatchObject({
+          isError: true,
+          error: { message: 'Не подтверждён допуск этой порции к локальной обработке.' },
+        })
+        await run(curl('POST', storePort, `${indexed}/points/batch?wait=true`, 'store', {}), {})
+        expect(bodies).toBe(before + 2)
+        expect(bases.get(`${courseId}/1`)).toEqual(pointer)
+        expect(table.get(repair)).toMatchObject({ data: { state: 'running' } })
+        expect(store.table('processing_parts').get(`${repair}/p0001`)).toMatchObject({
+          data: { state: 'processing' },
         })
       }
 
@@ -3790,6 +3848,10 @@ test.each([
           'remove an indexed subtitle when confirmed video speech carries its exact cues':
             cleanupRedundantSubtitle,
           'refuse an admitted cleanup when its exact speech witness changes':
+            cleanupRedundantSubtitle,
+          'refuse a repeated inline cleanup when its witness is lost during capture':
+            cleanupRedundantSubtitle,
+          'refuse a repeated scoped-file cleanup when its witness is lost during capture':
             cleanupRedundantSubtitle,
           'verify the exact retained cleanup carrier once': cleanupRedundantSubtitle,
           'remove exact old speech after an eligible video publishes a verified empty result':

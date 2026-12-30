@@ -816,13 +816,15 @@ async function captureUpsert(
   const { workspace, current } = lifecycle
   const cleanup = build.removed.length > 0
   const inspect = cleanup ? lifecycle.bound : current
-  const mayAccept =
-    build.upserts.size === 0 && build.collectionCheck === 'ready' && completePoints(build)
+  const slotFree = build.upserts.size === 0
+  const prepared = build.collectionCheck === 'ready' && completePoints(build)
+  // An unresolved dispatch prevents acceptance, not recognition of its exact cleanup body.
+  const inspectBody = prepared && (slotFree || cleanup)
   const candidate = Symbol()
   // During a scoped file read the caller may lose its admission and continue as ordinary Bash.
   // Until the native route refuses it or proves no launch, that request could write its points.
   build.upserts.add(candidate)
-  const accept = !mayAccept
+  const matched = !inspectBody
     ? undefined
     : command.bodyFile
       ? await captureFileUpsert(build, command, caller, workspace, current, inspect).catch(
@@ -832,8 +834,8 @@ async function captureUpsert(
   return {
     ...lifecycle,
     // A recognized conditional delete cannot fall through as ordinary Bash on stale proof.
-    original: accept && cleanup ? lifecycle.bound : lifecycle.original,
-    accept,
+    original: matched && cleanup ? lifecycle.bound : lifecycle.original,
+    accept: slotFree ? matched : undefined,
     before: (signal) => afterMark(build, current, signal, () => true),
     refused() {
       build.upserts.delete(candidate)
