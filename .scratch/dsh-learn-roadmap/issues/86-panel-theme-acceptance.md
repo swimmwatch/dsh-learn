@@ -505,3 +505,21 @@ No unchanged milestone 1 surfaces except affected shared-style consumers, later 
   geometry, retain safe panel evidence, and restore only the Task-owned state. This is permission
   for that single check, not an installed verdict or a visual waiver. No Brutal Garden, Liquid
   Pistachio, vendor assets, model, external submission, 04 replay or integrated acceptance.
+- 2026-12-30 UTC — [One approved Gruvbox attempt](../../dsh-learn-roadmap-86/issues/06-verify-extra-themes.md#approved-gruvbox-attempt--failed-before-activation):
+  on `e255af7486eb033478e82beb887a9fb18118648b` plus the exact opt-in test changes, the verified
+  archived package installed (exit `0`; 15/15 files matched). The sole bare start reported ready,
+  with HTTP `401` and the owned `43186` listener verified. The command's exit is unrecorded; a
+  capture-shell error exited `127` after launch. Browser exit `1`: one failed, one stock skip.
+  The modal mask blocked opening the sidebar before theme activation or list/pager measurements.
+  No theme setting was changed; no panel screenshot was produced. Do not assign this setup
+  failure to Learn, Gruvbox or the SDK without evidence. The exact focused test files were
+  `tests/e2e/stand.spec.ts` (SHA-256 `2cd568eae04d47439eddd7d3beb8ea56c6e5e59d841666710e70a52664abc14e`)
+  and `tests/e2e/dsl86-g1-audit.ts` (SHA-256
+  `0588d196737c3922185e530c567e1e6614980640ab70cebe5433e727f6a463de`). Focused format, lint,
+  typecheck and opt-in collection passed; no new aggregate or browser-pass claim.
+  Scoped removal and guarded stop exited `0`; Gruvbox was verified absent and `43186` free.
+  Receipt `g2-gruvbox-640.md` (SHA-256
+  `466a5a4527c486e378254064da9d5c8534a6786a4aacb864a5d2aa6d89015aca`) and sanitized logs are retained.
+  Next: resume at the modal/sidebar setup only in a later scoped check, not an identical rerun.
+  The single attempt is spent, 06 remains open, 03/05 failures and the one native 04 mark stand.
+  Other themes, dependent DSL-12/21 integration, 08 and final acceptance remain held.

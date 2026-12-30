@@ -106,3 +106,22 @@ disposable check of the exact verified Gruvbox `0.2.0` archive, Dark Medium, rea
 640 CSS px — yes or no?” If the distinct geometry case is still needed, ask separately the same
 question for the exact Brutal Garden `1.3.0` archive, Light, ready Python Program, 640 CSS px.
 Recommend Gruvbox first; do not ask for bundled approval or treat silence as permission.
+
+### Approved Gruvbox attempt — failed before activation
+
+- 2026-12-30 UTC — The owner approved exactly Gruvbox `0.2.0` from
+  `a7935b9ed50a4b2e9e1bc0ec4e255dbdddb487f1`, Dark Medium, ready All Courses, actual 640 CSS px.
+  The scoped install of the verified local archive on the retained `43186` stand exited `0`;
+  installed manifest and all 15 files matched. The one bare start emitted `stand ready`, with
+  the owned listener and HTTP `401` verified. Its exit was not recorded: the capture shell
+  failed with `127` after launch. No second start.
+- The stock `dsl86-gruvbox-dark-medium` browser selection exited `1` (one failed, one stock skip).
+  A modal mask intercepted `Open right sidebar` in `openLibrary`, before selection of a theme
+  or opening the Learn pane. Activation, ready list, actual width, next/previous, contrast, axe,
+  geometry and the screenshot were **not observed**. This is a setup failure, not a measured
+  failure of Gruvbox's pager, a Learn defect, or a pass. The test did not change System mode.
+- Removed only the newly installed Gruvbox via the scoped native command (exit `0`); the package
+  is absent, the prior selection was verified, and the guarded stop and post-stop port check
+  completed successfully. See `g2-gruvbox-640.md` and `g2-gruvbox-640/` in the Task evidence directory.
+  No image, retry, extra candidate, or 08 handoff. Brutal Garden remains not run; Liquid Pistachio
+  remains deferred. No runtime criterion closed.

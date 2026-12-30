@@ -38,6 +38,7 @@ import {
 import { longText, sampleCourse } from '../fixtures/sample-course/sample.ts'
 import {
   auditAbout,
+  auditGruvboxReadyList,
   auditNativeSidebar,
   auditPaging,
   auditProgram,
@@ -1477,6 +1478,7 @@ const sqlTitle = 'SQL: выборка и анализ данных'
 const transitionClaude = 'dsl85-transition-claude'
 const auditDsl86Mode = process.env.DSH_LEARN_DESIGN_READING_WITNESS
 const auditDsl86Unresolved = auditDsl86Mode === 'dsl86-g1-unresolved'
+const auditGruvbox = auditDsl86Mode === 'dsl86-gruvbox-dark-medium'
 const auditDsl86 = auditDsl86Mode === 'dsl86-g1-operational' || auditDsl86Unresolved
 const completeDsl85Step6 = process.env.DSH_LEARN_DSL85_STEP6_COMPLETION === '1'
 const completionWidths = [300, 480, 1440] as const
@@ -2699,7 +2701,10 @@ async function checkInstalledAppearance(
 }
 
 test('replaces the placeholder with the ready DSH Learn library', ({ page }, info) => {
-  test.skip(auditDsl86, 'Only the opt-in DSL86 installed audit may access the stand')
+  test.skip(
+    auditDsl86 || auditGruvbox,
+    'Only the opt-in DSL86 installed audit may access the stand',
+  )
   if (process.env.DSH_LEARN_STEP6_CONTINUE_READING === SOURCE_REREAD_SAMPLE) {
     test.setTimeout(90_000)
     return checkSourceRecoveryFixture(page, info)
@@ -3436,6 +3441,31 @@ async function prepareCompletionWitness(ctx: TransitionContext) {
 
 if (completeDsl85Step6) assertCompletionSelection()
 
+if (auditGruvbox) {
+  test('placeholder DSL86 Gruvbox Dark Medium: ready All Courses at 640 CSS px', async ({
+    page,
+  }, info) => {
+    expect(process.env.DSH_LEARN_STEP6_CONTINUE_READING).toBe(RUSSIAN_DESIGN_BATCH)
+    expect(russianReadingPort(process.env)).toBe(43186)
+    expect(process.env.DSH_LEARN_STEP6_CHANGE_SAMPLE).not.toBe('1')
+    assertProduct2Stand(43186)
+    await signIn(page, RUSSIAN_DESIGN_BATCH, '43186')
+    // The retained fixture already has this workspace. Do not register another one.
+    if ((await workspacePicker(page).textContent())?.trim() !== 'workspace')
+      await selectWorkspace(page, 'workspace')
+    await page.setViewportSize({ width: 2300, height: 900 })
+    await openLibrary(page)
+    const panel = page.locator(`${panelSelector}:visible`)
+    await auditWidth(panel, 640)
+    await auditGruvboxReadyList(panel, info, (offset, action) =>
+      observeDuring(page, 'listCourses', action, (request) => {
+        const read = unaryAddress(request, 'listCourses')
+        return exactRussianReadAddress(read?.input, { offset })
+      }),
+    )
+  })
+}
+
 if (auditDsl86) {
   test.describe('placeholder DSL86 G1 installed audit', () => {
     test.use({ locale: 'ru-RU' })
@@ -3505,6 +3535,7 @@ if (auditDsl86) {
 if (
   process.env.DSH_LEARN_STEP6_CONTINUE_READING === RUSSIAN_DESIGN_BATCH &&
   !auditDsl86 &&
+  !auditGruvbox &&
   !(completeDsl85Step6 && recheckCompletion)
 ) {
   const readingWitness = process.env.DSH_LEARN_DESIGN_READING_WITNESS

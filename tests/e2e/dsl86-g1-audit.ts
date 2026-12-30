@@ -14,12 +14,13 @@ import {
 import axe from 'axe-core'
 
 import {
+  companionCourses,
   readingCourseKeys,
   readingCourseSlot,
   readingRecordId,
 } from '../fixtures/sample-course/russian-reading-data.ts'
 import { notesCourse, pythonCourses, sampleCourse } from '../fixtures/sample-course/sample.ts'
-import { resizePane } from './library-appearance.ts'
+import { checkAxe, resizePane } from './library-appearance.ts'
 import {
   armRussianDesignRead,
   exactRussianReadAddress,
@@ -488,17 +489,17 @@ function exactStudyResult(value: unknown) {
 /**
  * Use Chromium's color conversions without attaching or styling a node in the page.
  * @param target - The exact visible text or focus-control specimen.
- * @param focus - Sample the focus outline instead of text.
+ * @param kind - Sample text, a focus ring, or a visible SVG indicator stroke.
  * @returns Observed paint and an unrounded sRGB ratio for solid backgrounds.
  */
-async function paint(target: Locator, focus = false) {
-  return target.evaluate((node, focus) => {
+async function paint(target: Locator, kind: 'text' | 'focus' | 'stroke' = 'text') {
+  return target.evaluate((node, kind) => {
     const canvas = document.createElement('canvas')
     canvas.width = canvas.height = 1
     const ctx = canvas.getContext('2d')
     if (!ctx) throw new Error('Cannot measure native sRGB colors')
     const css = getComputedStyle(node)
-    const { ancestors, solid } = backdrop(node, focus)
+    const { ancestors, solid } = backdrop(node, kind === 'focus')
     const sample = (colors: string[]) => {
       ctx.clearRect(0, 0, 1, 1)
       for (const color of colors) {
@@ -524,11 +525,17 @@ async function paint(target: Locator, focus = false) {
         css.outlineStyle !== 'none' &&
         parseFloat(css.outlineWidth) > 0,
     })
-    const ring = focus ? outline() : undefined
-    const ink = focus ? css.outlineColor : css.color
+    const ring = kind === 'focus' ? outline() : undefined
+    const stroke = kind === 'stroke' ? indicatorStroke() : undefined
+    const inks = {
+      text: css.color,
+      focus: css.outlineColor,
+      stroke: css.stroke,
+    }
+    const ink = inks[kind]
     const bg = sample(ancestors)
     const fg = sample([...ancestors, ink])
-    const measurable = solid && ring?.rendered !== false
+    const measurable = [solid, ring?.rendered !== false, stroke?.rendered !== false].every(Boolean)
     const ratio = measurable ? contrast(bg.luminance, fg.luminance) : null
     return {
       ink: sample([ink]).rgb,
@@ -537,11 +544,23 @@ async function paint(target: Locator, focus = false) {
       fontPx: parseFloat(css.fontSize),
       measurable,
       outline: ring,
+      stroke,
     }
 
     function contrast(a: number | null, b: number | null) {
       if (a === null || b === null) return null
       return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
+    }
+
+    function indicatorStroke() {
+      return {
+        width: css.strokeWidth,
+        rendered:
+          node instanceof SVGElement &&
+          css.stroke !== 'none' &&
+          css.strokeOpacity === '1' &&
+          parseFloat(css.strokeWidth) > 0,
+      }
     }
 
     function backdrop(element: Element, focus: boolean) {
@@ -559,7 +578,7 @@ async function paint(target: Locator, focus = false) {
       }
       return { ancestors, solid }
     }
-  }, focus)
+  }, kind)
 }
 
 type Sheet = { ordinal: number; ownerNode: number | undefined }
@@ -1056,7 +1075,7 @@ async function sidebarSpecimen(ctx: Audit, control: Locator, label: string, stri
   // Following the target with Tab and reversing it asks the browser for actual keyboard focus.
   await control.press('Tab')
   await ctx.page.keyboard.press('Shift+Tab')
-  const focus = await paint(control, true)
+  const focus = await paint(control, 'focus')
   await attach(ctx.info, label, {
     label: 'DSH Learn',
     name,
@@ -1079,6 +1098,365 @@ function visibleWithin(locator: Locator, timeout: number) {
     () => false,
   )
 }
+
+const gruvboxPreset = 'gruvbox-dark'
+
+async function openGruvboxSettings(page: Page) {
+  const settings = page.locator('[data-shortcut-modal="settings"]')
+  if (!(await settings.isVisible())) {
+    await button(page, 'Account menu').click()
+    await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
+  }
+  return settings
+}
+
+async function gruvboxPaint(page: Page) {
+  const live = await page.evaluate(() => ({
+    deviceDark: matchMedia('(prefers-color-scheme: dark)').matches,
+    active: document.documentElement.hasAttribute('data-dsh-gruvbox'),
+    variantMarker: document.documentElement.hasAttribute('data-dsh-gruvbox-variant'),
+    medium: document.documentElement.matches('[data-dsh-gruvbox-variant="medium"]'),
+    syntax: document.documentElement.hasAttribute('data-dsh-gruvbox-syntax'),
+    dark: document.body.hasAttribute('data-ds-dark-theme'),
+    base: getComputedStyle(document.body).getPropertyValue('--dsw-alias-bg-base').trim(),
+  }))
+  return { ...live, base: color(live.base) }
+}
+
+/**
+ * Palette selection lives in this Playwright context, but still restore it through the real card.
+ * Require System first so the native reset restores the exact original preference.
+ * @param panel - The pane in the signed-in, fresh disposable browser context.
+ * @param info - Private destination for the capture and bounded evidence.
+ * @param readPage - Observer for exact native unfiltered list addresses.
+ */
+export async function auditGruvboxReadyList(
+  panel: Locator,
+  info: TestInfo,
+  readPage: (offset: number, action: () => Promise<void>) => Promise<unknown>,
+) {
+  const page = panel.page()
+  const settings = await openGruvboxSettings(page)
+  await button(settings, 'General').click()
+  await expect(button(settings, 'System')).toHaveAttribute('aria-pressed', 'true')
+  const baseline = await gruvboxPaint(page)
+  expect(baseline).toMatchObject({
+    active: false,
+    variantMarker: false,
+    medium: false,
+    syntax: false,
+    dark: baseline.deviceDark,
+  })
+  expect(baseline.base).not.toBeNull()
+  await expect(page.locator('body[data-dsh-claude-style]')).toHaveCount(0)
+  await button(settings, 'Gruvbox themes').click()
+  const medium = button(settings, /^Medium Gruvbox Dark Medium(?: Current)?$/u)
+  await expect(medium).toHaveAttribute('aria-pressed', 'false')
+  let restored = false
+  try {
+    await medium.click()
+    await expect(medium).toHaveAttribute('aria-pressed', 'true')
+    const active = {
+      ...baseline,
+      active: true,
+      variantMarker: true,
+      medium: true,
+      syntax: true,
+      dark: true,
+      base: [40, 40, 40],
+    }
+    await expect.poll(() => gruvboxPaint(page)).toEqual(active)
+    await page.keyboard.press('Escape')
+    await expect(settings).toBeHidden()
+    await auditWidth(panel, 640)
+    const live = await gruvboxPaint(page)
+    expect(live).toEqual(active)
+    await attach(info, 'gruvbox-active-preset', { preset: gruvboxPreset, ...live })
+    await auditGruvboxPages(panel, info, readPage)
+  } finally {
+    try {
+      await openGruvboxSettings(page)
+      await button(settings, 'General').click()
+      // Gruvbox only honors a native Appearance click during synchronous theme/change.
+      // Its own reset calls setTheme before removing the stored selection, so do not use it.
+      const system = button(settings, 'System')
+      await system.click()
+      await expect(system).toHaveAttribute('aria-pressed', 'true')
+      await expect.poll(() => gruvboxPaint(page)).toEqual(baseline)
+      await page.keyboard.press('Escape')
+      await expect(settings).toBeHidden()
+      restored = true
+    } finally {
+      await attach(info, 'gruvbox-appearance-restoration', { restored, baseline })
+    }
+  }
+}
+
+/**
+ * An unchanged display range cannot satisfy the pager check without the exact native reply.
+ * @param panel - Actual 640 px Learn panel in the active Gruvbox preset.
+ * @param info - Private destination for geometry and paint observations.
+ * @param readPage - Observer of the exact native offset, armed before the UI action.
+ */
+async function auditGruvboxPages(
+  panel: Locator,
+  info: TestInfo,
+  readPage: Parameters<typeof auditGruvboxReadyList>[2],
+) {
+  const page = panel.page()
+  const list = panel.locator('[data-dsh-learn-list="ready"]')
+  const pager = list.getByRole('navigation', { name: 'Course pages', exact: true })
+  const caption = pager.locator('p')
+  const title = list.locator('.dsh-learn-course-title-action').first()
+  const next = button(pager, 'Next page')
+  const previous = button(pager, 'Previous page')
+  const bounds = () =>
+    Promise.all([
+      panel.boundingBox(),
+      panel.locator('.dsh-learn-view-header').boundingBox(),
+      pager.boundingBox(),
+      list.locator('.dsh-learn-course-row').first().boundingBox(),
+    ])
+  const ready = async (offset: number, heading: string, action: Locator) => {
+    const reply = await readPage(offset, () => action.press('Enter'))
+    expect(responseField(reply, 'offset')).toBe(offset)
+    expect(responseField(reply, 'total')).toBe(17)
+    expect(nativeRows(reply).length).toBe(5)
+    await expect(caption).toHaveText(heading)
+    await expect(button(pager, offset === 0 ? 'Page 1' : 'Page 2')).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+    await expect(list.locator('.dsh-learn-course-row')).toHaveCount(5)
+    await expect(panel.locator('[data-dsh-learn-arrival]')).toHaveCount(0)
+  }
+  await button(panel, 'My Learning').click()
+  await ready(0, '1–5 of 17 · Page 1 of 4', button(panel, 'All Courses'))
+  await expect(previous).toBeDisabled()
+  const first = await bounds()
+  await page.mouse.move(0, 0)
+  await captureGruvboxList(panel, info)
+  await next.press('Tab')
+  await page.keyboard.press('Shift+Tab')
+  const contrast = [
+    { sample: 'course title', minimum: 4.5, ...(await paint(title)) },
+    { sample: 'pager caption', minimum: 4.5, ...(await paint(caption)) },
+    { sample: 'page number', minimum: 4.5, ...(await paint(button(pager, 'Page 2'))) },
+    {
+      sample: 'next page arrow stroke',
+      minimum: 3,
+      ...(await paint(next.locator('svg > path'), 'stroke')),
+    },
+    { sample: 'next page focus', minimum: 3, ...(await paint(next, 'focus')) },
+  ]
+  await attach(info, 'gruvbox-list-contrast', contrast)
+  for (const { sample, minimum, ratio } of contrast) {
+    expect.soft(ratio, `${sample}: measurable paint`).not.toBeNull()
+    if (ratio !== null) expect.soft(ratio, sample).toBeGreaterThanOrEqual(minimum)
+  }
+  await page.addScriptTag({ content: axe.source })
+  await checkAxe(list, { assert: expect.soft })
+  await ready(5, '6–10 of 17 · Page 2 of 4', next)
+  await expect(previous).toBeEnabled()
+  const second = await bounds()
+  await ready(0, '1–5 of 17 · Page 1 of 4', previous)
+  const returned = await bounds()
+  await attach(info, 'gruvbox-list-pagination', {
+    captions: ['1–5 of 17 · Page 1 of 4', '6–10 of 17 · Page 2 of 4', '1–5 of 17 · Page 1 of 4'],
+    regions: ['pane', 'heading and search', 'pager', 'first row'],
+    first,
+    second,
+    returned,
+  })
+  expect.soft(second.slice(0, 3)).toEqual(first.slice(0, 3))
+  expect(returned).toEqual(first)
+}
+
+/**
+ * @param panel - The ready first page, to be captured only if the crop contains known fixture UI.
+ * @param info - The owned Playwright evidence directory; no browser-wide artifact.
+ */
+async function captureGruvboxList(panel: Locator, info: TestInfo) {
+  const fixture = [sampleCourse, notesCourse, ...pythonCourses].map(
+    ({ plan }) => plan.courseTexts.title,
+  )
+  const allowed = [
+    pythonTitle,
+    'Маршрут по кварталу',
+    ...fixture,
+    ...companionCourses.map((course) => course[1]),
+  ]
+  /** @returns Whether only the expected local fixture can be seen in the crop. */
+  const safe = () =>
+    panel.evaluate((node, names) => {
+      const rect = node.getBoundingClientRect()
+      const inViewport = [
+        rect.width === 640,
+        rect.left >= 0,
+        rect.top >= 0,
+        rect.right <= innerWidth,
+        rect.bottom <= innerHeight,
+      ].every(Boolean)
+      const crop = document.querySelectorAll('[data-dsh-learn-panel]')
+      if (!inViewport || crop.length !== 1 || crop[0] !== node) return false
+      const unsupported =
+        'img, image, video, canvas, picture, iframe, object, embed, [data-avatar-status], [contenteditable], a[href], svg use, foreignObject, [popover], dialog'
+      if (node.querySelector(unsupported)) return false
+      if (!fixtureText(node, names)) return false
+      // Outside sibling paint is hidden at capture time. Shell ancestors keep their geometry
+      // and solid paint, but may not contribute unexamined text or images behind the pane.
+      for (let ancestor = node.parentElement; ancestor; ancestor = ancestor.parentElement) {
+        const directText = [...ancestor.childNodes].some((child) => {
+          if (child.nodeType !== Node.TEXT_NODE) return false
+          return Boolean(child.textContent?.trim())
+        })
+        const style = getComputedStyle(ancestor)
+        if (directText || !imageFree(style)) return false
+      }
+      return [node, ...node.querySelectorAll('*')].every((element) => {
+        if (element.localName.includes('-') || element.shadowRoot) return false
+        return [null, '::before', '::after', '::marker', '::placeholder'].every((pseudo) => {
+          const css = getComputedStyle(element, pseudo)
+          return ['normal', 'none', '""', '"·"'].includes(css.content) && imageFree(css)
+        })
+      })
+
+      function imageFree(css: CSSStyleDeclaration) {
+        return [
+          css.backgroundImage,
+          css.borderImageSource,
+          css.maskImage,
+          css.listStyleImage,
+        ].every((value) => value === 'none')
+      }
+
+      function searchFieldIsEmpty(root: Element) {
+        const [search, ...other] = root.querySelectorAll('input')
+        if (other.length !== 0 || search?.type !== 'text') return false
+        return search.value === '' && search.placeholder === 'Search by course title'
+      }
+
+      /**
+       * Compare on-page text without exporting labels or a DOM dump on failure.
+       * @param root - The ready first-page Learn surface.
+       * @param names - Titles of the allowed local fixture courses.
+       * @returns Whether the visible strings belong to the fixture and the library UI.
+       */
+      function fixtureText(root: Element, names: string[]) {
+        if (!searchFieldIsEmpty(root)) return false
+        const labels = new Set([
+          ...names,
+          'Courses',
+          'My Learning',
+          'All Courses',
+          'In Progress',
+          'Completed',
+          'Search',
+          'In progress',
+          'About the Course',
+          'Courses: 17',
+          '1–5 of 17 · Page 1 of 4',
+        ])
+        const texts = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+        for (let text = texts.nextNode(); text; text = texts.nextNode()) {
+          const parent = text.parentElement
+          if (!parent?.checkVisibility()) continue
+          const value = text.textContent?.trim() ?? ''
+          if (!value || labels.has(value)) continue
+          if (!/^(?:[1-4]|Materials: \d{1,3}%|Points: \d{1,3} of \d{1,3})$/u.test(value))
+            return false
+        }
+        return true
+      }
+    }, allowed)
+  const png = await guardedGruvboxScreenshot(panel, safe)
+  if (!png) return
+  const name = 'gruvbox-dark-medium-640-ready-list'
+  const path = info.outputPath(`${name}.png`)
+  await writeFile(path, png, { flag: 'wx', mode: 0o600 })
+  info.attachments.push({ name, contentType: 'image/png', path })
+}
+
+/**
+ * Preserve measured layout while preventing any sibling portal or top-layer backdrop from painting
+ * into the crop. Bracket screenshot capture with a same-pane check and a subtree mutation fence.
+ * @param panel - The one independently identified Learn pane, verified by the supplied guard.
+ * @param safe - Boolean privacy gate that never exports source DOM values.
+ * @returns In-memory pixels only when the guard held, otherwise no persistable artifact.
+ */
+async function guardedGruvboxScreenshot(panel: Locator, safe: () => Promise<boolean>) {
+  const watch = await panel.evaluateHandle((node) => {
+    let changed = false
+    const observer = new MutationObserver(() => {
+      changed = true
+    })
+    observer.observe(node, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      characterData: true,
+    })
+    const pane = '[data-dsh-learn-panel]'
+    const affectsCrop = (records: MutationRecord[]) =>
+      records.some((record) => {
+        if (record.type === 'attributes') return true
+        return [...record.addedNodes, ...record.removedNodes].some((item) => {
+          if (!(item instanceof Element)) return false
+          return item.matches(pane) || item.querySelector(pane) !== null
+        })
+      })
+    const outside = new MutationObserver((records) => {
+      if (affectsCrop(records)) changed = true
+    })
+    outside.observe(document.body, {
+      subtree: true,
+      childList: true,
+      attributeFilter: ['data-dsh-learn-panel'],
+    })
+    return {
+      stable() {
+        const subtree = observer.takeRecords()
+        const outsideChanged = affectsCrop(outside.takeRecords())
+        return !changed && subtree.length === 0 && !outsideChanged
+      },
+      stop() {
+        observer.disconnect()
+        outside.disconnect()
+      },
+    }
+  })
+  try {
+    const approved = await safe()
+    expect.soft(approved, 'Only known fixture content is visible in the 640 px crop').toBe(true)
+    if (!approved) return
+    const png = await panel.screenshot({ scale: 'css', style: gruvboxCropStyle })
+    const remainsApproved = await safe()
+    const stable = await watch.evaluate((watch) => watch.stable())
+    expect
+      .soft(remainsApproved && stable, 'Captured content passed the isolated crop guard')
+      .toBe(true)
+    if (remainsApproved && stable) return png
+  } finally {
+    await watch.evaluate((watch) => {
+      watch.stop()
+    })
+    await watch.dispose()
+  }
+}
+
+const gruvboxCropStyle = `
+  body :not([data-dsh-learn-panel], [data-dsh-learn-panel] *, :has([data-dsh-learn-panel])) {
+    visibility: hidden !important;
+    opacity: 0 !important;
+    transition: none !important;
+    animation: none !important;
+  }
+  :not([data-dsh-learn-panel], [data-dsh-learn-panel] *)::before,
+  :not([data-dsh-learn-panel], [data-dsh-learn-panel] *)::after,
+  :not([data-dsh-learn-panel], [data-dsh-learn-panel] *)::marker,
+  :root::view-transition,
+  ::backdrop { display: none !important; }
+`
 
 async function moreEntry(guideMore: Locator, entry: Locator) {
   if (!(await guideMore.isVisible())) return false
