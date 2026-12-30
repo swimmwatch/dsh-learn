@@ -519,3 +519,22 @@ The summary, its confirmation and the support for unverified prerequisites in th
   Next: the DSL-15 executor should bind the private check to the established native workspace and
   exact conversation after the hero disappears, verify the predicate without a model, and resume
   the still-unrun diagnostic without repeating the paid first-use turn. No PR or merge.
+- 2026-12-30 MSK — Continued the product-check preparation only. The existing detached slot on
+  `88ac96022772fb7ef502721c8fc14bb617478327` has no `dsh-home`, `agents-home`, `os-home`, `workspace`
+  or `run` directory after the verified reset; its reserved port has no listener. The previous
+  first-use turn survives only as a sanitized receipt, not as a native conversation. The attempt
+  had stopped before creating the draft. There is no same-chat state to reopen, and no search for
+  it was made in retained or unrelated homes. No additional model request or stand start.
+- Fixed the private Playwright fragment in `.local/task-runs/dsh-learn-roadmap-15/live-scenario-prep/`.
+  The selected conversation must match its native Session row under the exact Workspace; the path
+  is verified when binding and after reopen. The empty-chat workspace chip is no longer needed
+  after the first submit. The synthetic browser witness fails on the old check and passes on the
+  fixed check, including wrong workspace, path and chat refusals. Ordinary Playwright discovery
+  finds exactly one live case. Two existing synthetic integration cases passed: native storage
+  reopen and same-chat continuation. Exact command and result: `diagnostic-synthetic-resume.*`;
+  private browser red/green and discovery receipts are under `live-scenario-prep/`.
+- The next fresh run is prepared for the same cleaned slot, not a new environment. The single
+  course-setup turn gives the text-only practice choice explicitly rather than repeating the paid
+  first-use question. The native diagnostic, restart and final readback still have no live result.
+  Product code and shared scripts are unchanged; no full check, PR or merge. One existing
+  `openai-codex/gpt-6.2-sol` (`high`) implementer resumed for the private witness; no new roles.
