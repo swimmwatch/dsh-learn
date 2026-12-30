@@ -282,3 +282,22 @@ A dependency bot or recurring schedule, broad major migration, new feature or ga
   residual registry advisories, earlier fenced homes and previously recorded SDK contrast
   result are not claimed resolved. Hosted checks on the final PR head and the serialized
   merge are still required; status is resolved on this branch for that workflow, not merged.
+- 2026-12-30 07:55 UTC — Dot designated PR #194 the sole owner of the common Windows CI
+  correction. PR #193 merged as `8f145b19`; current `origin/main` is
+  `4ad684e882beb761fc29ab686df2264819b047e7` after the subsequent documentation-only #188.
+  Both are integrated without changing the #190 dependency delta. On the old #194 head
+  `b6675960`, Windows jobs `163101532673` and `163108828499` each hit eight 5,000 ms timeouts
+  in different cases, with three and seven SQLite cleanup `EBUSY` errors, respectively.
+  Main-suite times were 250.66 and 257.82 seconds; comparable #193 with two workers passed in
+  202.79 seconds, and #192 timed out on the original lockfile. The runner/SQLite dependency
+  graph is unchanged; concurrent native I/O is a hypothesis, not a measured cause.
+  Change only Windows `VITEST_MAX_WORKERS` from `2` to `1`; keep the complete suite, timeout,
+  coverage thresholds, 15-minute job deadline and required matrix. PR #192 retains ownership
+  of the separate disposable lifecycle patch; none is included here. On the new product
+  base after #193, the four reader/dispatch files passed (119 cases). The initial focused
+  studied-mark run used stale generated RPC output; `check:package` rebuilt and passed,
+  then all 54 studied-mark cases passed. No product or test source change for the CI fix.
+  Retain the prior exact-archive product receipts for the dependency-only scope; do not
+  equate them to the new integrated archive. Await all five fresh hosted checks and verify
+  evidence applicability and merge order before merging. Sanitized first failures, timings,
+  and corrected local receipts: `.local/task-runs/dsh-learn-maintenance-01/windows-ci-52701390781/`.
