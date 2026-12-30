@@ -34,7 +34,7 @@ Call the tool `workflow` with `run_in_background: true` and the unchanged text o
 
 A workflow cannot set the reasoning effort. The model runs with its default; record it as `default`. The result comes back when the whole run is over: about 20 minutes for a group with a Task in `full`, 10 for a group of `correct`.
 
-It returns each group with its file, its `real` findings, and what is `open`, `unjudged` or `unread`, and the `failed` jobs. A finished group stays in its file. After a failure or a restart of DSH start the run again only with the Tasks that are missing.
+It returns each group with its file, its `real` findings, and what is `open`, `unchecked`, `unjudged` or `unread`, and the `failed` jobs. An unchecked Task is not in order, even without a finding. A finished group stays in its file. After a failure or a restart of DSH start the run again only with the Tasks that are missing. The fallback route takes over when a job fails; when DSH refuses the primary one, the whole run ends with an error: start it again with the fallback alone.
 
 ## `read`
 
