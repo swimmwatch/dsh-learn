@@ -185,7 +185,7 @@ export async function readMaterialSearch(
       const framed = frameSearch(page, input.limit, undefined, partial)
       const last =
         partial && framed?.omittedForSize
-          ? framed.hits.findLast(({ foundBy }) => foundBy === 'meaning')
+          ? framed.hits.filter(({ foundBy }) => foundBy === 'meaning').at(-1)
           : framed?.hits[input.limit - 1]
       return passages.find(({ hit }) => hit === last)?.score
     },
