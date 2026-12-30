@@ -303,3 +303,47 @@ refusals. These are live trust boundaries, not removable duplicate validation. R
 fault witnesses across those paths; it is not evidenced by the bounded route cases here. No coverage
 cutoff, timeout or exclusion was changed. No aggregate, stand, Bash OS execution, vendor,
 real model, deployment, or 10/11/13 work ran; the coordinator keeps G8 open on coverage only.
+
+### Native step contention and owned trust boundaries — 2026-12-30
+
+Checked source `2d26a50af198e36af8586266e329ce405bc0902c`, tree
+`49a0a9ff4f6b92387cd597d6201e20809d183f44`, exact integrated parent
+`daf924767104323becff66381a0c15d2f7ab4ecc`. Status, pinned REST ceiling, generation and all
+coverage floors remain unchanged.
+
+| Rule / finding | Owner and witness |
+| --- | --- |
+| AC 1–2 / D6: a stale overlapping call cannot consume a later step | [Native command capture](../../../packages/learn/src/host/materials/tools/native-local-search.ts) retains the expected embedding offset/batch and collection phase/index through the native reservation and frozen result. The mounted overlap case holds one real dispatcher result during policy finalization and competes both while busy and just before its release. The old keyword-index and embedding requests no longer dispatch a body once the first command progresses. The same witness checks a timeout changing the allowed batch without changing its offset, then finishes the exact expected points. |
+| AC 2, 4–5: final policy text or DTO replacement does not make an unconfirmed write safe | Mounted native cases replace an incomplete result with a success-looking final value, lose a normalized reply in a downstream wrapper, and acknowledge a stop after actual body entry but before result finalization. Each withholds publication/retry after an uncertain point write. An embedding tool error before a point write is a real failed, resettable portion; absent create/index ACK or incompatible collection geometry cannot enter embedding. `@deepseek-ai/dsh-tools` `src/contracts.ts:311–323,487–495` and `src/pipeline.ts:191–205,612–650` supply the installed rc.4 policy semantics. Context7 returned a quota error; no remote documentation was used for this SDK boundary. |
+| AC 2–5: release only independently current ownership | [Exact operation seam](../../../tests/integration/knowledge-base-operations.test.ts) distinguishes a wrong preview/Session, missing result, a damaged result after acquisition, changed result pins, a duplicate reservation and loss of the material basis after the acknowledged part write. Counts and final publication do not advance under the stale basis. The [mounted file case](../../../tests/integration/knowledge-base-native-command.test.ts) refuses an unrelated filename and an oversized body before content read, and cannot publish or retry if the same named file changes bytes after actual dispatch. |
+| AC 2: Bash syntax and native DTO bounds are local policy, not vendor behavior | [Command seam](../../../tests/host/materials/native-local-search-command.test.ts) groups the documented invocation/target/size restrictions and incomplete or ambiguous result classifications with literal fixtures. The existing mounted route supplies positive native evidence. The command owner reaches 57/57 branches in the final report. |
+
+Receipts use `PATH=/home/harness/.local/bin:$PATH`. Suffixes are under
+`.local/task-runs/dsh-learn-roadmap-47/g8-trust-` with separate `.stdout`, `.stderr`, `.exit`.
+`paths` is the five changed TypeScript source/test paths of the checked source.
+
+| Exact command and scope | Actual outcome and receipt suffix |
+| --- | --- |
+| `pnpm exec vitest run --project node tests/integration/knowledge-base-native-command.test.ts -t 'overlapping embedding capture'` | `offset-red` exit 1 proved stale embedding body entry before the guard; `index-red` exit 1 proved stale index body entry after adding the competing setup step. `native-first` independently passed the first embedding/policy correction. A subsequent `targeted` run exposed a test barrier that also held the competing refusal; the fixture now holds only the first finalization, without changing test timeouts. |
+| `pnpm exec vitest run --project node --coverage --coverage.include 'packages/learn/src/host/materials/{tools/{native-local-search,native-local-search-command,local-search-results,scoped-material-file},service/publish-knowledge-base-portion}.ts' --coverage.reportsDirectory .local/task-runs/dsh-learn-roadmap-47/g8-trust-coverage-final.report tests/integration/knowledge-base-{native-command,operations,preview}.test.ts tests/host/materials/{native-local-search-command,scoped-material-file}.test.ts` | `coverage-final`: **145 tests passed; gate exit 1.** Statements 853/895 (95.30%), branches 644/691 (93.19%; floor remains 100%), functions 164/170 and lines 695/703. The earlier `coverage` run was 640/693 with 141 passing tests; `coverage-third` was 641/691 with 142 passing tests. |
+| `pnpm run typecheck`; `pnpm exec eslint --max-warnings 0 paths`; `pnpm exec prettier --check paths`; `pnpm exec knip`; `pnpm exec markdownlint-cli2 .scratch/dsh-learn-roadmap-47/issues/09-publish-a-confirmed-local-portion.md`; staged `git diff --check`; both names through `pnpm run lint:commit` | Checks pass: `types-final`, `lint-final`, `format-final`, `knip-final`, `markdown-final`, `commit-source`, `commit-receipt`. Earlier type errors involved narrowed fixture objects captured by a hoisted function; the final fixture keeps the same assertions. |
+
+**Remaining branches.** The measured owner counts are native adapter 348/382, command decoder
+57/57, prepared results 86/90, publisher 13/16, and scoped files 140/146. Still testable examples
+include authority changing in the second authorization suspension at `native-local-search.ts:215`,
+additional probe denial classifications at `301`, `317`, `329`, `347`, and canonical path versus
+post-read workspace/version failures at `scoped-material-file.ts:358–365`. The full oversized
+encoded-vector failure arm at `native-local-search.ts:497` is not a second file-size test; the compact
+byte-bound seam already proves the pinned ceiling without constructing a huge native response.
+Some defensive arms cannot be reached by simply driving an ordinary supported call: for example,
+`native-local-search.ts:743–752` rejects a substituted private Session/opening pin already bound
+by the one opening's composition (the turn/workspace/basis checks still protect real races), and
+deleting an admitted planned part is refused in
+`knowledge-base-records.ts:283–305,337–348` before the publisher at
+`publish-knowledge-base-portion.ts:41` can see a missing joined row. The null-model arm in native
+probe preparation was genuinely redundant and is now excluded by the `knowledgeBaseBasis` selected
+overload, without weakening any nullable observation lookup. Remaining scoped faults can be pursued
+individually; this receipt does not claim that all 47 are impossible or that the gate passes.
+
+No aggregate, stand, Bash OS execution, vendor, real model, publish, or 10/11/13 work ran. The
+coordinator keeps G8 open for the 100% floor and routes the contention delta for targeted review.
