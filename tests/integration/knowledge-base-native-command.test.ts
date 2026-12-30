@@ -1551,6 +1551,35 @@ test.each([
         cancelBody = undefined
         commandSignal = new AbortController().signal
         expect(rendered(await search('cancelled'))).not.toContain('localMeaning')
+        // A cancelled older dispatch must not close a replacement query in the same live turn.
+        const lateQuery = new AbortController()
+        const entered = Promise.withResolvers<undefined>()
+        const release = Promise.withResolvers<undefined>()
+        const removeDelay = ctx.on('tools/execute', async (invocation, next) => {
+          if (invocation.name === 'bash') {
+            entered.resolve(undefined)
+            await release.promise
+          }
+          return next()
+        })
+        await search('superseded query')
+        commandSignal = lateQuery.signal
+        const cancelledReply = run(embed(`${instruction}superseded query`), embedded, 200, 0, true)
+        try {
+          await entered.promise
+          expect(rendered(await search('replacement query'))).toContain('localMeaning')
+        } finally {
+          lateQuery.abort()
+          release.resolve(undefined)
+          removeDelay()
+          await cancelledReply
+          commandSignal = new AbortController().signal
+        }
+        await run(embed(`${instruction}replacement query`), embedded)
+        await run(curl('POST', storePort, path, 'store', { query: vector, ...grouped }), candidate)
+        expect(valueOf(await search('replacement query')).answer).toMatchObject({
+          searchMode: 'meaning',
+        })
         {
           using unreadable = vi
             .spyOn(store.table('knowledge_bases'), 'entries')
