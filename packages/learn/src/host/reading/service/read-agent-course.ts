@@ -1,3 +1,5 @@
+import assert from 'node:assert/strict'
+
 import { RECORD_READ_REASON } from '../../../shared/course-read-errors.ts'
 import type { parseCourseRecord, projectCourseListItem } from '../../library/index.ts'
 import type { CourseBuildSummary, MaterialSnapshot } from '../../materials/index.ts'
@@ -77,6 +79,7 @@ interface ConversationContext {
 }
 
 export interface ReadPorts {
+  within?: <T>(work: (active: AbortSignal) => Promise<T>) => Promise<T | undefined>
   readKnowledgeBase?: (
     course: CourseFacts,
     signal?: AbortSignal,
@@ -244,8 +247,19 @@ export async function readAgentCourse(
   ports: ReadPorts,
   signal?: AbortSignal,
 ) {
-  const snapshot = ports.readSnapshot(request, context.sessionId)
-  if (snapshot.kind !== 'snapshot') return snapshot
+  // Capture course, draft facts, and builds in one slot; native chat metadata is not course data.
+  const capture = async (active?: AbortSignal) => {
+    const snapshot = ports.readSnapshot(request, context.sessionId)
+    if (snapshot.kind !== 'snapshot') return snapshot
+    const builds = await readCourseBuilds(snapshot, ports.readKnowledgeBase, active)
+    return { kind: 'captured' as const, snapshot, ...builds }
+  }
+  const captured = ports.within ? await ports.within(capture) : await capture(signal)
+  signal?.throwIfAborted()
+  // The bound queue may omit its callback only when the combined invocation is cancelled.
+  assert(captured, 'Ordered course read omitted its snapshot without cancellation')
+  if (captured.kind !== 'captured') return captured
+  const { snapshot, operations, readiness } = captured
   const { course, callingConversationMainElsewhere, metrics, links } = snapshot
   const { courseId, title, shortDescription, description, state, origin } = course
   const modules = snapshot.modules.map(projectModuleItem)
@@ -253,11 +267,6 @@ export async function readAgentCourse(
   const facts = snapshot.modules[selected]
   const module =
     facts === undefined ? null : projectModuleView(facts, selected, snapshot.selectedLessons)
-  const { readiness, operations } = await readCourseBuilds(
-    snapshot,
-    ports.readKnowledgeBase,
-    signal,
-  )
   const conversations = await conversationPage(
     snapshot,
     request.conversationsOffset ?? 0,

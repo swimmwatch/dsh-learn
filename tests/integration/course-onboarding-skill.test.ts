@@ -136,6 +136,8 @@ test.each([
     controls: [
       'whichever happens last',
       'the old probe is not a start receipt',
+      'still confirms the same qualified pair, reuse it without a separate check or approval',
+      'Only if the preview does not confirm a qualified pair',
       'the existing course-creation request is enough',
       'first approved plan recorded `withoutFullBase` and no build ever began',
       'start only on a deliberate request',

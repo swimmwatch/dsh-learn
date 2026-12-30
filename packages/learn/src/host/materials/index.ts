@@ -10,7 +10,12 @@ import type {
   LearnMaterialWriteAddRequest,
   LearnMaterialWriteUpdateRequest,
 } from '../types.ts'
-import { currentBuild, type KnowledgeBaseBuild } from './model/knowledge-base.ts'
+import {
+  type BuildPart,
+  type BuildSource,
+  currentBuild,
+  type KnowledgeBaseBuild,
+} from './model/knowledge-base.ts'
 import { answeringBuild } from './model/knowledge-base-view.ts'
 import { selectedLocalSearchModel, supportsHistoricalLocalSearch } from './model/local-portion.ts'
 import { addMaterial, type MaterialPublication } from './service/add-material.ts'
@@ -34,7 +39,7 @@ import {
   readKnowledgeBasePreview,
   startKnowledgeBaseTool,
 } from './tools/knowledge-base-requests.ts'
-import { bindBuildPortions } from './tools/local-search-results.ts'
+import { bindBuildPortions, exactSource, guardFrozenSource } from './tools/local-search-results.ts'
 import { bindMaterialContinuation } from './tools/material-continuation.ts'
 import { prepareMaterialGapQuestion } from './tools/material-gap-question.ts'
 import { bindMaterialTextRead } from './tools/material-recipient.ts'
@@ -129,30 +134,65 @@ interface MaterialPorts {
 
 /**
  * @param snapshot The verified current source and gap-choice basis.
- * @param build The running build's frozen portions, when one has already started.
- * @returns True only for still-needed content in the pending scope.
+ * @returns Whether first admission can index text not covered by a saved choice to continue.
  */
-function hasNeededFragments(snapshot: SearchSnapshot, build?: KnowledgeBaseBuild) {
-  const pending = build?.parts.filter(({ state }) => state !== 'read')
-  return snapshot.value.sources.some((source) => {
-    const ranges = pending?.filter(({ version, fragmentRange }) => {
-      const { materialId, materialVersion } = source.version
-      if (version.materialId !== materialId || version.materialVersion !== materialVersion)
-        return false
-      return fragmentRange.resultNumber === source.resultNumber
+function hasNeededFragments(snapshot: SearchSnapshot) {
+  return snapshot.value.sources.some((source) =>
+    source.fragments.some((fragment) => snapshot.planNeedsFragment?.(source, fragment) !== false),
+  )
+}
+
+const pinKey = ({ materialId, materialVersion }: BuildSource['version'], resultNumber: number) =>
+  `${materialId}/${materialVersion.toString()}/${resultNumber.toString()}`
+
+/**
+ * Index pending ranges by the joined immutable source, never the latest result's numbering.
+ * @param build The checked history of one acknowledged active build.
+ * @returns Only admitted sources with unfinished ranges.
+ */
+function pendingRanges(build: KnowledgeBaseBuild) {
+  type Admitted = { pin: BuildSource; ranges: BuildPart['fragmentRange'][] }
+  const admitted = new Map<string, Admitted>()
+  for (const pin of build.base.sources)
+    admitted.set(pinKey(pin.version, pin.resultNumber), { pin, ranges: [] })
+  const pending = new Set<Admitted>()
+  for (const { state, version, fragmentRange } of build.parts) {
+    if (state === 'read') continue
+    const source = admitted.get(pinKey(version, fragmentRange.resultNumber))
+    // History joins each owned part to its original exact source before releasing the build.
+    assert(source, 'Pending knowledge-base range has no admitted source')
+    source.ranges.push(fragmentRange)
+    pending.add(source)
+  }
+  return pending
+}
+
+/**
+ * Use the same frozen authority as execution, even when search already sees a newer result.
+ * @param snapshot The verified current source and gap-choice basis.
+ * @param build The running decision with its original pins and ranges.
+ * @param signal The lifetime of the ordered read.
+ * @returns Whether at least one still-eligible unfinished fragment is needed for the plan.
+ */
+async function waitsForRunningBuild(
+  snapshot: SearchSnapshot,
+  build: KnowledgeBaseBuild,
+  signal: AbortSignal,
+) {
+  const current = guardFrozenSource(snapshot, build)
+  if (!current()) return false
+  for (const { pin, ranges } of pendingRanges(build)) {
+    const source = await exactSource(snapshot, pin, signal)
+    signal.throwIfAborted()
+    if (!source) continue
+    const needed = source.fragments.some((fragment) => {
+      const { position } = fragment
+      const inRange = ranges.some(({ first, last }) => first <= position && position <= last)
+      return inRange && snapshot.planNeedsFragment?.(source, fragment) !== false
     })
-    return source.fragments.some((fragment) => {
-      if (
-        ranges &&
-        !ranges.some(
-          ({ fragmentRange: { first, last } }) =>
-            first <= fragment.position && fragment.position <= last,
-        )
-      )
-        return false
-      return snapshot.planNeedsFragment?.(source, fragment) !== false
-    })
-  })
+    if (needed) return current()
+  }
+  return false
 }
 
 function localWorkspace(agent: Agent): string | undefined {
@@ -220,11 +260,16 @@ export function bindMaterialOperations(ports: MaterialPorts) {
     signal.throwIfAborted()
     return { ...caller, signal, conversation: caller.agent.session.id }
   }
-  const observation = (agent: Agent) => {
+  const observation = (agent: Agent, reuse?: true | BuildTurn) => {
     const source = ports.localSearchObservation()
     return {
       source,
-      native: source ? undefined : nativeSearch,
+      native: source
+        ? undefined
+        : {
+            read: (...args: Parameters<LocalSearchObservationSource['read']>) =>
+              nativeSearch.read(...args, reuse),
+          },
       workspace: () => localWorkspace(agent),
       opening: ports.lifetime,
     }
@@ -399,7 +444,7 @@ export function bindMaterialOperations(ports: MaterialPorts) {
       snapshot.value,
     )
     const { session } = agent
-    const observationAtRelease = await observePair(observation(agent), session, basis, signal)
+    const observationAtRelease = await observePair(observation(agent, true), session, basis, signal)
     signal.throwIfAborted()
     const facts = observationAtRelease?.()
     if (!facts?.modelVerified || !facts.storeVerified) return false
@@ -420,7 +465,7 @@ export function bindMaterialOperations(ports: MaterialPorts) {
     const waitsForBase =
       snapshot.kind === 'readable' &&
       (latest
-        ? hasNeededFragments(snapshot, latest)
+        ? await waitsForRunningBuild(snapshot, latest, active)
         : await waitsForFirstBuild(courseId, snapshot, agent, active))
     return { operations, waitsForBase }
   }
@@ -429,17 +474,9 @@ export function bindMaterialOperations(ports: MaterialPorts) {
      * @param agent The live chat, used only for the existing scoped readiness observation.
      * @param course The admitted course snapshot facts.
      * @param signal The calling tool's cancellation signal.
-     * @param inScope Metadata readback already holds this course's queue slot.
      * @returns Acknowledged operations and whether the draft's plan needs indexing now.
      */
-    courseBuilds(agent: Agent, course: CourseAddress, signal = ports.lifetime, inScope = false) {
-      if (inScope) return courseBuildsInScope(agent, course, signal)
-      return ports.build.within(
-        course.courseId,
-        (active) => courseBuildsInScope(agent, course, active),
-        signal,
-      )
-    },
+    courseBuilds: courseBuildsInScope,
     async qualifiedLocalStore(caller: MaterialCaller): Promise<QualifiedLocalStore | undefined> {
       const scope = await localPairScope(caller).catch(() => undefined)
       const pair = scope?.pair
@@ -626,7 +663,7 @@ export function bindMaterialOperations(ports: MaterialPorts) {
           read: ports.search,
           previews,
           requireLive,
-          observation: observation(agent),
+          observation: observation(agent, turn),
           history: ports.previewHistory,
           async reconcile(snapshot, history, basis) {
             // The readiness-only injection does not supply or impersonate native index evidence.

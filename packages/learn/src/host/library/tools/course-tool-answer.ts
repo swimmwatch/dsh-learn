@@ -212,8 +212,9 @@ export class CourseToolAnswers {
     this.#snapshots = new CourseAnswerSnapshots(now)
   }
 
-  course<T extends object>(conversation: string, answer: T) {
-    return this.#canonical(conversation, COURSE, answer)
+  course<T extends object>(conversation: string, answer: T, operationCourseId?: string) {
+    const scope = { kind: 'ordinary', operationCourseId } as const
+    return this.#canonical(conversation, COURSE, answer, NOTHING_REQUIRED, undefined, scope)
   }
 
   operations<T extends ListPage & { details: object | null }>(

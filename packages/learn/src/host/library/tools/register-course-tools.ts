@@ -73,6 +73,7 @@ type StopResult = Extract<
 export interface CourseOperations {
   list: Operation<Read<'list'>, ListPage>
   course: Operation<Read<'course'>, CourseView>
+  checkCourse: Operation<CourseView, () => void>
   diagnostic: Operation<Read<'diagnostic'>, History>
   readDiagnosticPage<T>(caller: CourseToolCaller, render: () => T): Promise<T>
   readOperations: Operation<Read<'operations'>, () => OperationsPage>
@@ -359,6 +360,15 @@ export async function registerCourseTools(
     ? createCourseSidebarNotices(readSidebarAvailability, signal)
     : undefined
   const logger = ctx.logger('dsh-learn')
+  const addressed = async (request: Read<'course'>, caller: CourseToolCaller) => {
+    const { session } = caller.agent
+    const course = await operations.course(request, caller)
+    const release = await operations.checkCourse(course, caller)
+    caller.signal.throwIfAborted()
+    release()
+    const operationCourseId = course.operations.length > 0 ? course.courseId : undefined
+    return answers.course(session.id, course, operationCourseId)
+  }
   const read = tool(
     logger,
     READ,
@@ -376,11 +386,8 @@ export async function registerCourseTools(
           caller.signal.throwIfAborted()
           return answers.list(id, page, notices?.listContext(id))
         }
-        case 'course': {
-          const course = await operations.course(request, caller)
-          caller.signal.throwIfAborted()
-          return answers.course(id, course)
-        }
+        case 'course':
+          return addressed(request, caller)
         case 'diagnostic': {
           const history = await operations.diagnostic(request, caller)
           caller.signal.throwIfAborted()

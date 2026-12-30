@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from 'node:util'
+
 import { isVolatile } from '@deepseek-ai/cosmokit'
 
 import type {
@@ -136,6 +138,23 @@ export function bindCourseToolOperations(ports: ReadyCoursePorts): CourseOperati
       return outcome.page
     },
     course: (request, caller) => detail(request, live(caller)),
+    checkCourse: (view, caller) => () => {
+      live(caller)
+      const { courseId, changeNumber, texts, state, currentPlanVersion } = view
+      const authority = ports.detail.readAuthority(courseId)
+      if (authority.kind !== 'admitted') throw new CourseToolError(authority)
+      const { course } = authority
+      const captured = { changeNumber, state, currentPlanVersion, title: texts.title }
+      const current = {
+        changeNumber: course.changeNumber,
+        state: course.state,
+        currentPlanVersion: course.currentPlanVersion,
+        title: course.title,
+      }
+      if (!isDeepStrictEqual(captured, current))
+        throw new CourseToolError({ kind: 'storage-unavailable', reason: 'read-failed' })
+      if (view.operations.length > 0) ports.buildOperations.requireSettled(courseId)
+    },
     diagnostic: ({ courseId }, caller) =>
       readDiagnosticPage(caller, () => {
         const outcome = ports.diagnostic(courseId)

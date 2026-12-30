@@ -412,7 +412,12 @@ function storeProbe(step: StoreProbe, request: Command, probe: string): ProbeRep
   }
 }
 
-function probeStep(step: ProbeStep, model: string, command: Command, probe: string) {
+function probeStep(
+  step: Exclude<ProbeStep, { kind: 'ready' }>,
+  model: string,
+  command: Command,
+  probe: string,
+) {
   switch (step.kind) {
     case 'model-anonymous':
     case 'model-authenticated':
@@ -421,8 +426,6 @@ function probeStep(step: ProbeStep, model: string, command: Command, probe: stri
     case 'store-anonymous':
     case 'store-authenticated':
       return storeAdmission(step, command, probe)
-    case 'ready':
-      return
     default:
       return storeProbe(step, command, probe)
   }
@@ -984,6 +987,21 @@ export function localSearchPreviews(opening: AbortSignal) {
   // Readiness qualifies the pre-start request. A frozen admission supplies its own source guard.
   const liveBuildTurn = ({ pin }: Probes) =>
     !opening.aborted && pin.turn.live() && pin.boundWorkspace()
+  const samePairScope = (scope: Scope, pin: Pin) =>
+    scope.session === pin.session &&
+    scope.opening === pin.opening &&
+    scope.workspace === pin.workspace &&
+    scope.basis.courseId === pin.basis.courseId &&
+    isDeepStrictEqual(scope.basis.model, pin.basis.model)
+  // Content can change independently of the already verified endpoints. It never renews the lease.
+  const reusable = (state: Probes, now: number) =>
+    !state.invalidated && now - state.at <= MAX_AGE && liveBuildTurn(state)
+  function rebindReady(pin: Pin, prior: Probes, now: number) {
+    if (!samePairScope(pin, prior.pin) || !reusable(prior, now) || !pin.authorized()) return false
+    pending.set(pin.session, { pin, at: prior.at, step: prior.step })
+    if (probing.get(pin.session) === prior) probing.delete(pin.session)
+    return true
+  }
   const currentBuild = (build: Build) => liveBuildTurn(build.qualified) && build.work.current()
   function corroborated(work: Work, qualified: Probes) {
     const { workspace, turn, basisKey } = work.observationScope
@@ -1053,12 +1071,13 @@ export function localSearchPreviews(opening: AbortSignal) {
   ): Capture | undefined {
     const state = probing.get(session)
     if (!state || state.pin.turn.identity !== turn.identity) return
+    const { step } = state
+    if (step.kind === 'ready') return
     const inScope = () => {
       const now = performance.now()
       return fresh(state, now) && authorized() && probing.get(session) === state
     }
     if (!inScope() || state.pin.workspace !== workspace || command.bodyFile) return
-    const { step } = state
     const probe = `dsh_learn_probe__${state.pin.previewId}`
     const accept = probeStep(step, state.pin.basis.model.modelName, command, probe)
     if (!accept) return
@@ -1093,12 +1112,15 @@ export function localSearchPreviews(opening: AbortSignal) {
       const candidates = historical ? answering : pending
       const state = candidates.get(session)
       if (state?.step.kind !== 'ready') return
-      const { pair, observedAt } = state.step
+      const { step } = state
+      const { pair, observedAt } = step
+      // Rebinding content keeps this receipt; a new probe never inherits its identity.
+      const selectedReceipt = () => candidates.get(session)?.step === step
       const same = () => {
         const age = performance.now() - observedAt
         return (
           !opening.aborted &&
-          candidates.get(session) === state &&
+          selectedReceipt() &&
           state.pin.turn.identity === turn.identity &&
           state.pin.workspace === workspace &&
           age <= MAX_AGE &&
@@ -1135,6 +1157,7 @@ export function localSearchPreviews(opening: AbortSignal) {
       if (prior?.step.kind === 'ready' && prior.pin.turn.identity === pin.turn.identity) {
         const same = current(pin, prior.pin)
         if (same && fresh(prior, now)) return
+        if (!same && rebindReady(pin, prior, now)) return
       }
       const next: Probes = { pin, at: now, step: { kind: 'model-anonymous' } }
       pending.set(pin.session, next)
@@ -1157,24 +1180,39 @@ export function localSearchPreviews(opening: AbortSignal) {
       probing.set(pin.session, next)
       return pin.previewId
     },
-    read(scope: Scope, signal: AbortSignal) {
+    /**
+     * Only preview and the read-only plan hint may borrow endpoint facts for fresh content.
+     * A start requires the exact binding that the refreshed preview establishes.
+     * @param scope The current eligible and verified content basis.
+     * @param signal The lifetime of the read requesting those facts.
+     * @param reuse A live preview turn, or the plan hint's existing Session-local turn.
+     * @returns The original observed readiness and a revocable release guard.
+     */
+    read(scope: Scope, signal: AbortSignal, reuse?: true | BuildTurn) {
       const state = pending.get(scope.session)
-      if (signal.aborted || !state || !current(scope, state.pin)) return
-      if (!fresh(state, performance.now())) return
+      if (state?.step.kind !== 'ready') return
       const { step, pin } = state
-      if (step.kind !== 'ready') return
-      const { workspace, session, opening, basis } = pin
+      const { workspace, session, opening } = pin
+      const stillCurrent = () => {
+        if (signal.aborted || pending.get(session) !== state) return false
+        if (reuse !== undefined && reuse !== true && reuse.identity !== pin.turn.identity)
+          return false
+        const now = performance.now()
+        if (current(scope, pin)) return reusable(state, now) && pin.authorized()
+        return reuse !== undefined && samePairScope(scope, pin) && reusable(state, now)
+      }
+      if (!stillCurrent()) return
       return {
         facts: {
           workspace,
           session,
           opening,
-          basis,
+          basis: scope.basis,
           observedAt: step.observedAt,
           modelVerified: true,
           storeVerified: true,
         },
-        current: () => pending.get(session) === state,
+        current: stillCurrent,
       }
     },
     continuation(session: object, address: Work['observationScope']['address'], turn: BuildTurn) {

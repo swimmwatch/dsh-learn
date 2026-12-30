@@ -70,6 +70,8 @@ function stateOf({ build, sources, hasGaps }: StatusInput): State {
   if (replacingModel(build)) return operation === 'failed' ? 'failed' : 'outdated'
   if (operation === 'running' && answering.base.completedAt === null) return 'building'
   if (sources.every(({ indexedCount }) => indexedCount === 0)) return 'none'
+  // The uncompleted first base is still useful; newly eligible input cannot make it a replacement.
+  if (operation === 'stopped' && answering.base.completedAt === null) return 'partly-ready'
   return settledState(latest, answering, sources, hasGaps)
 }
 

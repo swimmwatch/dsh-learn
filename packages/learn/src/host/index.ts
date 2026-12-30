@@ -530,6 +530,7 @@ function composeCourseAgent(
             return 'unreadable'
           }
         },
+        queue,
       )
       const link = linkCourseConversation(links, native.read)
       const readDiagnosticSnapshot = bindDiagnosticHistorySnapshot(
@@ -826,6 +827,7 @@ export async function apply(ctx: Context): Promise<void> {
     return registerCourseTools(scope, {
       list: (...args) => agentCall(({ agent }) => agent.list(...args)),
       course: (...args) => agentCall(({ agent }) => agent.course(...args)),
+      checkCourse: (...args) => agentRelease(({ agent }) => agent.checkCourse(...args)),
       diagnostic: (...args) => agentCall(({ agent }) => agent.diagnostic(...args)),
       readDiagnosticPage: (caller, render) =>
         agentCall(({ agent }) => agent.readDiagnosticPage(caller, render)),

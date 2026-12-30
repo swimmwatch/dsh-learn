@@ -10,6 +10,7 @@ import {
   readAgentCourse,
   type ReadPorts,
 } from './service/read-agent-course.ts'
+import type { bindAgentCourseSnapshot } from './storage/agent-course-snapshot.ts'
 import type { ReadingStorage } from './storage/bind-course-leftovers.ts'
 import { createReadingWriter } from './storage/course-writer.ts'
 import { createLastPlaceRepository } from './storage/last-place-repository.ts'
@@ -51,23 +52,50 @@ export { storedText } from './storage/stored-text-schema.ts'
 
 type KnowledgeBaseRead = NonNullable<ReadPorts['readKnowledgeBase']>
 type Agent = CourseToolInvocation['agent']
+type SnapshotReader = ReturnType<typeof bindAgentCourseSnapshot>
+type CourseOrder = {
+  within<T>(
+    id: string,
+    work: (active: AbortSignal) => Promise<T>,
+    signal: AbortSignal,
+  ): Promise<T | undefined>
+}
 
 /**
  * @param ports Authoritative course snapshot and current-profile conversation metadata.
  * @param readKnowledgeBase Addressed build history and the current chat's local observation.
+ * @param queue The existing course order, already held by metadata readback.
  * @returns The course read scoped to the calling Agent's conversation and model provider.
  */
 export function bindAgentCourseReader(
-  ports: Omit<ReadPorts, 'readKnowledgeBase'>,
+  ports: Pick<ReadPorts, 'readConversations'> & { readSnapshot: SnapshotReader },
   readKnowledgeBase: (
     agent: Agent,
     course: Parameters<KnowledgeBaseRead>[0],
     signal: AbortSignal,
-    inScope: boolean,
   ) => ReturnType<KnowledgeBaseRead>,
+  queue: CourseOrder,
 ) {
-  return (request: AgentCourseRequest, agent: Agent, signal: AbortSignal, inScope = false) =>
-    readAgentCourse(
+  /**
+   * @param request The addressed course read.
+   * @param agent The live chat receiving the result.
+   * @param signal The request and opening lifetime.
+   * @param inScope Metadata readback already owns the same course slot.
+   * @returns One ordered read, or an immediate refusal of known unsettled authority.
+   */
+  const read = async (
+    request: AgentCourseRequest,
+    agent: Agent,
+    signal: AbortSignal,
+    inScope = false,
+  ) => {
+    if (!inScope) {
+      // Do not wait on a known-unsettled deciding write. A successful preflight grants nothing:
+      // the capture below still runs in order, after all prior course work.
+      const authority = ports.readSnapshot.readAuthority(request.courseId)
+      if (authority.kind === 'storage-unavailable') return authority
+    }
+    return readAgentCourse(
       request,
       {
         sessionId: agent.session.id,
@@ -75,10 +103,13 @@ export function bindAgentCourseReader(
       },
       {
         ...ports,
-        readKnowledgeBase: (course) => readKnowledgeBase(agent, course, signal, inScope),
+        ...(inScope ? {} : { within: (work) => queue.within(request.courseId, work, signal) }),
+        readKnowledgeBase: (course) => readKnowledgeBase(agent, course, signal),
       },
       signal,
     )
+  }
+  return Object.assign(read, { readAuthority: ports.readSnapshot.readAuthority })
 }
 
 type ReadingOpening = ReadingStorage & ReadingOpeningFields

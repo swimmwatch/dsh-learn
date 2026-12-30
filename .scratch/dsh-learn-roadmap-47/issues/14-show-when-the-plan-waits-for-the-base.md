@@ -58,3 +58,31 @@ Each final receipt records the exact command, code head/tree, G11 base, stdout, 
   implementation. Earlier fixtures, lint, Typert build, coverage and the contended coverage timeout
   are retained separately; the final scoped run passed without changing a timeout, threshold or
   configuration. No aggregate, stand, vendor, real model, T4 or UI check ran in the ticket branch.
+
+### G12 review corrections
+
+The pair-first evidence above is superseded: the owner's 2026-12-31 00:57:08 MSK decision treats
+the already qualified local pair as available without another qualification, control check or
+approval. A refreshed preview validates and binds the current saved content before admission.
+Only actual setup is mentioned in the current chat; no setup tracking or API was added.
+
+| Rule checked again | Owner and smallest evidence |
+| --- | --- |
+| D4, AC26, addressed course detail: one ordered authority and operation snapshot; nothing released after confirmed deletion | [Reading](../../../packages/learn/src/host/reading/service/read-agent-course.ts) captures the draft or active course, readiness and history inside the existing course order. Known unsettled deciding writes still refuse promptly; metadata readback already in scope does not rejoin the order. [Native operation integration](../../../tests/integration/knowledge-base-operations.test.ts): `admits course authority after a prior queued deletion decision` and the metadata lookup races prove the actual deletion ACK and confirmed rename cannot release the old view. No duplicate dependent diagnostics. |
+| D4, AC26, addressed continuation: exact course authority and originating chat | The [native answer adapter](../../../packages/learn/src/host/library/tools/register-course-tools.ts) releases only after reproof and uses the existing operation release scope for an operation-bearing addressed cursor. `refuses operation-bearing course continuation after confirmed deletion` observes an original operation in a bounded same-chat continuation before approval and no value or operation after it; ordinary continuation and direct operation page tests remain in the scoped selection. |
+| D4, PLAN-49/50, MAT-155, AC26: wait only for unfinished and still-eligible admitted places | [Materials](../../../packages/learn/src/host/materials/index.ts) uses the execution pin guard and exact saved result before examining pending ranges and gap choices. `read the original pin when preparing the next portion` proves that a newer compatible result does not drop the wait, unreadable original bytes do drop it, and the next portion still reads the original numbered result once restored. The existing material-chat gap-choice witness distinguishes the previously accepted places. |
+| D2/D4/D5, KB-02/16, MENV-09, AC25/27: pair-first and input-first, with no new authority or lease | [Native qualification](../../../packages/learn/src/host/materials/tools/native-local-search.ts) retains the original verified endpoint receipt, turn, workspace, course, model and age; only the refreshed exact preview can bind new content for a start. [Native command tests](../../../tests/integration/knowledge-base-native-command.test.ts): actual pair-first control sequence followed by saved input, plan wait, fresh preview and start with no new commands or confirmation; original lease expires after rebind; the first guarded same-base coverage handoff remains usable without repeating probes. The scope/replacement, cancellation, stale request and post-ACK witnesses remain in the selection. [Mounted onboarding](../../../tests/integration/course-onboarding-skill.test.ts) checks the conditional qualification and fallback, no extra consent, explicit first-draft/admission instructions, and once-only optional wait. |
+| D4, KB-09/10, AC25/26: stopped first build with confirmed indexed passages is partly ready; readable text is not indexed | [Shared state projection](../../../packages/learn/src/host/materials/model/knowledge-base-view.ts) keeps stopped-first indexed coverage ahead of the unrelated-new-input condition; `show confirmed partial first build after adding input and stopping` acknowledges 64 of 65 original fragments, adds one readable but unindexed fragment, confirms a learner stop and checks `partly-ready`, original counts, and no plan wait. The zero-index, failure and replacement witnesses remain scoped. |
+
+Private receipts: `.local/task-runs/dsh-learn-roadmap-47/g12-ticket-14-review-fixes/` in this
+ticket worktree. `red-release` (2 expected assertions), `red-materials` (the original pin and
+pair-first wait assertions), `red-stopped` (`outdated` instead of `partly-ready`), and
+`red-rebind-coverage` (the first same-base coverage handoff could not settle) each exited 1.
+The focused follow-up ran the original pin, lease, same-base coverage and four release cases:
+7 passed, exit 0. First attempt failures and reruns are retained separately. The `commit-*`
+receipts record the exact final command, head, tree, parent, stdout, stderr and actual exit;
+`commit-original` preserves the original 12-owner scope and test selection, adding the existing
+Host wiring suite for synchronous refusal of known unsettled course/profile decisions.
+`commit-expanded` adds the changed Library, Reading and native command owners. Scope and branch
+evidence are in their LCOV reports.
+No aggregate, activation, real model, stand, vendor or UI run was performed here. Status unchanged.

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 
 import { expect, test, vi } from 'vitest'
 
+import type { prepareCourseDeletionQuestion } from '../../packages/learn/src/host/authoring/tools/course-question.ts'
 import type { BuildOperation } from '../../packages/learn/src/host/materials/model/knowledge-base.ts'
 import { prepareLocalPortion } from '../../packages/learn/src/host/materials/model/local-portion.ts'
 import {
@@ -1968,6 +1969,158 @@ test('projects acknowledged course builds in stable order without leaking list p
 })
 
 const code = (code: string) => ({ isError: true, error: { info: { code } } })
+
+type Questions = NonNullable<
+  Parameters<typeof prepareCourseDeletionQuestion<Agent>>[0]['userQuestions']
+>
+const approveDeletion: Questions['ask'] = ({ questions: [main] }) => {
+  assert(main)
+  return Promise.resolve({ answers: [{ id: main.id, selected: ['Удалить курс'] }] })
+}
+const addressed = (ctx: Context, agent: Agent) =>
+  call(ctx, agent, 'learn_course_read', { view: 'course', courseId })
+const discard = (ctx: Context, agent: Agent) =>
+  call(ctx, agent, 'learn_discard', { kind: 'course', courseId })
+
+// Move the exact native deletion ahead of the addressed read, without replacing either slot.
+test('admits course authority after a prior queued deletion decision', async () => {
+  const within = Object.getOwnPropertyDescriptors(CourseWriteQueue.prototype).within.value
+  assert(within)
+  using queue = vi.spyOn(CourseWriteQueue.prototype, 'within')
+  const entered = Promise.withResolvers<undefined>()
+  const proceed = Promise.withResolvers<undefined>()
+  const readQueued = Promise.withResolvers<undefined>()
+  let slot: 'deletion' | 'read' | undefined
+  queue.mockImplementation(function (this: CourseWriteQueue, id, work, signal) {
+    if (id !== courseId) return within.call(this, id, work, signal)
+    const next = slot
+    slot = undefined
+    if (next === 'read') readQueued.resolve(undefined)
+    return within.call(
+      this,
+      id,
+      async (active) => {
+        if (next === 'deletion') {
+          entered.resolve(undefined)
+          await proceed.promise
+        }
+        return work(active)
+      },
+      signal,
+    )
+  })
+  await mounted(async (ctx, agent, sibling, _home, store) => {
+    await seed(store, agent.session.id, { state: 'stopped' })
+    expect(valueOf(await addressed(ctx, agent)).answer).toMatchObject({
+      operations: [{ operationId: id(1) }],
+    })
+    ctx.provide('userQuestions', { ask: approveDeletion } satisfies Questions)
+    slot = 'deletion'
+    const deleted = discard(ctx, agent)
+    await Promise.race([
+      entered.promise,
+      deleted.then(() => assert.fail('Deletion did not enter the course queue')),
+    ])
+    slot = 'read'
+    const result = addressed(ctx, sibling)
+    try {
+      await Promise.race([
+        readQueued.promise,
+        result.then(() => assert.fail('Read bypassed the course queue')),
+      ])
+    } finally {
+      proceed.resolve(undefined)
+    }
+    expect(valueOf(await deleted).answer).toMatchObject({ result: 'applied' })
+    const refused = await result
+    expect(refused.isError).toBe(true)
+    expect(refused).not.toHaveProperty('value')
+    expect(rendered(refused)).not.toContain(id(1))
+  })
+})
+
+// Exercise the ordinary addressed cursor, not the dedicated build-operation detail variant.
+test('refuses operation-bearing course continuation after confirmed deletion', async () => {
+  await mounted(async (ctx, agent, _sibling, _home, store) => {
+    ctx.provide('workspaceRegistry', { archivedSessionIds: [] })
+    const courses = store.table('courses')
+    const course = courses.get(courseId)
+    assert(course && typeof course === 'object' && 'data' in course)
+    assert(course.data && typeof course.data === 'object')
+    await courses.put(courseId, {
+      ...course,
+      data: { ...course.data, title: `A${'\u2028'.repeat(198)}Z` },
+    })
+    for (let number = 1; number <= 32; number++) {
+      await seed(store, agent.session.id, { number, state: 'stopped' })
+    }
+    const first = valueOf(await addressed(ctx, agent))
+    assert('nextCursor' in first && typeof first.nextCursor === 'string')
+    const more = { view: 'more', cursor: first.nextCursor }
+    const next = await call(ctx, agent, 'learn_course_read', more)
+    expect(valueOf(next).answer).toHaveProperty('fragment')
+    expect(rendered(next)).toContain(id(32))
+    ctx.provide('userQuestions', { ask: approveDeletion } satisfies Questions)
+    expect(valueOf(await discard(ctx, agent)).answer).toMatchObject({ result: 'applied' })
+    const refused = await call(ctx, agent, 'learn_course_read', more)
+    expect(refused.isError).toBe(true)
+    expect(refused).not.toHaveProperty('value')
+    expect(rendered(refused)).not.toContain(id(32))
+  })
+})
+
+// Snapshot assembly can finish while current conversation metadata is still outstanding.
+test.each(['deletion', 'rename'] as const)(
+  'withholds addressed operations when a course %s confirms during conversation lookup',
+  async (change) => {
+    await mounted(async (ctx, agent, sibling, _home, store) => {
+      ctx.provide('workspaceRegistry', { archivedSessionIds: [] })
+      ctx.provide('userQuestions', { ask: approveDeletion } satisfies Questions)
+      await seed(store, agent.session.id, { state: 'stopped' })
+      valueOf(await addressed(ctx, agent))
+      valueOf(
+        await call(ctx, agent, 'learn_course_write', {
+          kind: 'link-conversation',
+          role: 'additional',
+          courseId,
+        }),
+      )
+      const query = ctx.get('sessionQuery') as {
+        listSessions(): Promise<{ header: Agent['session']['header'] }[]>
+      }
+      const lookup = Promise.withResolvers<Awaited<ReturnType<typeof query.listSessions>>>()
+      const called = Promise.withResolvers<undefined>()
+      using profile = vi.spyOn(query, 'listSessions').mockImplementationOnce(() => {
+        called.resolve(undefined)
+        return lookup.promise
+      })
+      const reply = addressed(ctx, sibling)
+      try {
+        await Promise.race([
+          called.promise,
+          reply.then(() => assert.fail('Read bypassed native chat metadata')),
+        ])
+        if (change === 'deletion') {
+          expect(valueOf(await discard(ctx, agent)).answer).toMatchObject({ result: 'applied' })
+        } else {
+          const updated = await call(ctx, agent, 'learn_course_write', {
+            kind: 'update',
+            courseId,
+            title: 'Confirmed rename',
+          })
+          expect(valueOf(updated).answer).toMatchObject({ texts: { title: 'Confirmed rename' } })
+        }
+      } finally {
+        lookup.resolve([{ header: agent.session.header }, { header: sibling.session.header }])
+      }
+      const result = await reply
+      expect(profile).toHaveBeenCalled()
+      expect(result.isError).toBe(true)
+      expect(result).not.toHaveProperty('value')
+      expect(rendered(result)).not.toContain(id(1))
+    })
+  },
+)
 
 // Failure changes the ordinary answer owner: a character limit must leave whole operation rows.
 test('bounds an oversized operation list with a usable next offset, not a snapshot', async () => {

@@ -157,6 +157,10 @@ function readPage(
  * @returns The scoped read and a release fence that does not read build history.
  */
 export function bindReadBuildOperations(ports: ReadPorts) {
+  // An addressed detail can already hold current course authority when framing the answer.
+  const requireSettled = (courseId: string) => {
+    ports.admitRead(courseId)
+  }
   return {
     read(filters: Filters, sessionId: string): Outcome {
       const { courseId, moduleId, operationId } = filters
@@ -175,8 +179,9 @@ export function bindReadBuildOperations(ports: ReadPorts) {
     checkRelease(courseId: string) {
       const course = ports.readTitle(courseId)
       // A retained answer needs current authority but never a replacement history snapshot.
-      if (course.kind === 'admitted') ports.admitRead(courseId)
+      if (course.kind === 'admitted') requireSettled(courseId)
       return course
     },
+    requireSettled,
   }
 }

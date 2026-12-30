@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { Readable } from 'node:stream'
 
@@ -73,7 +74,8 @@ const wideCode = [
 ]
 const usesSuccessivePortions = (scenario: string) =>
   scenario === 'successive portions' ||
-  scenario === 'read the original pin when preparing the next portion'
+  scenario === 'read the original pin when preparing the next portion' ||
+  scenario === 'show confirmed partial first build after adding input and stopping'
 
 /**
  * @param scenario The native route's exact stored material case.
@@ -224,8 +226,12 @@ async function seedExistingPlan(store: OpenStore, materialId: string, optedOut: 
   )
 }
 
-const firstBuildScenarios = [
+const pairFirstScenarios = [
   'admit the draft first build when the pair was ready first',
+  'keep the original pair lease after rebinding to saved material',
+] as const
+const firstBuildScenarios = [
+  ...pairFirstScenarios,
   'admit the active first build after a plan without the full base',
   'offer the active first build after an ordinary plan',
 ] as const
@@ -299,6 +305,7 @@ test.each([
   'competing upsert after definite no launch',
   'successive portions',
   'read the original pin when preparing the next portion',
+  'show confirmed partial first build after adding input and stopping',
   'overlapping embedding capture',
   'long stored fragment',
   'complete points exceed the pinned REST ceiling',
@@ -320,7 +327,8 @@ test.each([
   'file scope changes during resolution',
 ] as const)('uses the exact scoped native command route: %s', async (scenario) => {
   await mounted(async (ctx, agent, sibling, home, store, _withdraw, reopen) => {
-    const pairFirst = scenario === 'admit the draft first build when the pair was ready first'
+    const lease = scenario === 'keep the original pair lease after rebinding to saved material'
+    const pairFirst = pairFirstScenarios.some((entry) => entry === scenario)
     const optedOutPlan =
       scenario === 'admit the active first build after a plan without the full base'
     const ordinaryPlan = scenario === 'offer the active first build after an ordinary plan'
@@ -734,21 +742,37 @@ test.each([
       await courses.put(courseId, prior)
       await qualify()
     }
-    /** @returns The exact native start for cases that reach an admitted handoff. */
-    async function startScenario() {
-      if (pairFirst) {
-        const cold = valueOf(await show()).answer
-        await probe(textField(cold, 'previewId'), alias)
-        expect(valueOf(await show()).answer).toMatchObject({
-          failedChecks: [{ code: 'nothing-to-process' }],
-          expectedSeconds: null,
-        })
-        valueOf(await addSaved())
-        // The pair is available, but a new material basis still requires its own live receipt.
+    /** Reuse one actual pair and keep the original monotonic deadline after the fresh preview. */
+    async function savedAfterQualification() {
+      const cold = valueOf(await show()).answer
+      await probe(textField(cold, 'previewId'), alias)
+      expect(valueOf(await show()).answer).toMatchObject({
+        failedChecks: [{ code: 'nothing-to-process' }],
+        expectedSeconds: null,
+      })
+      const sampled = performance.now()
+      using clock = vi.spyOn(performance, 'now')
+      if (lease) clock.mockReturnValue(sampled + 150_000)
+      valueOf(await addSaved())
+      const priorCommands = bodies
+      const addressed = await call(ctx, agent, 'learn_course_read', { view: 'course', courseId })
+      expect(field(valueOf(addressed).answer, 'missingForPlan')).toContain('knowledge-base')
+      expect(valueOf(await show()).answer).toMatchObject({
+        failedChecks: [],
+        expectedSeconds: null,
+      })
+      if (lease) {
+        clock.mockReturnValue(sampled + 300_001)
         expect(valueOf(await show()).answer).toMatchObject({
           failedChecks: [{ code: 'processor-not-ready' }],
         })
-      }
+        expect([...store.table('operations').entries()]).toEqual([])
+      } else await exerciseFirstAdmission()
+      expect(bodies).toBe(priorCommands)
+    }
+    /** @returns The exact native start for cases that reach an admitted handoff. */
+    async function startScenario() {
+      if (pairFirst) return savedAfterQualification()
       if (scenario === 'one portion') {
         workspace = ''
         expect(valueOf(await show()).answer).toMatchObject({
@@ -1041,9 +1065,95 @@ test.each([
             area: null,
           },
         ])
+        const addressed = await call(ctx, sibling, 'learn_course_read', {
+          view: 'course',
+          courseId,
+        })
+        const { answer } = valueOf(addressed)
+        expect(answer).toMatchObject({
+          operations: [{ operationId, state: 'running', partCounts: { ready: 1, unfinished: 1 } }],
+        })
+        expect(field(answer, 'missingForPlan')).toContain('knowledge-base')
+        await withholdUnreadableOriginal(materialId)
       }
 
-      /** Continue large handoffs without substituting a request, point, or durable portion. */
+      /** @param materialId The originally admitted material, whose new result remains readable. */
+      async function withholdUnreadableOriginal(materialId: string) {
+        const key = `${courseId}/${materialId}/1/1`
+        const result = field(store.table('processing_results').get(key), 'data')
+        const fileId = textField(result, 'contentFileId')
+        const file = field(store.table('course_files').get(`${courseId}/${fileId}`), 'data')
+        const path = join(
+          home,
+          'profiles',
+          'test-profile',
+          'dsh-learn',
+          'course-files',
+          courseId,
+          textField(file, 'relativePath'),
+        )
+        const content = await readFile(path)
+        await writeFile(path, 'Damaged original pin')
+        try {
+          const addressed = await call(ctx, sibling, 'learn_course_read', {
+            view: 'course',
+            courseId,
+          })
+          const { answer } = valueOf(addressed)
+          expect(answer).toMatchObject({ operations: [{ operationId, state: 'running' }] })
+          expect(field(answer, 'missingForPlan')).not.toContain('knowledge-base')
+        } finally {
+          await writeFile(path, content)
+        }
+      }
+
+      /** The stopped view reflects indexed passages, not merely the new saved text. */
+      async function stopAfterFirstPortion() {
+        valueOf(
+          await call(ctx, agent, 'learn_material_write', {
+            kind: 'add',
+            courseId,
+            source: { kind: 'chat-text', text: 'New paragraph.' },
+            title: 'Added during first build',
+            addedBy: 'agent',
+            purpose: 'basis',
+          }),
+        )
+        valueOf(await call(ctx, sibling, 'learn_course_read', { view: 'course', courseId }))
+        const stopped = await call(ctx, sibling, 'learn_stop', {
+          kind: 'operation',
+          courseId,
+          operationId,
+        })
+        assert(!stopped.isError, rendered(stopped))
+        const listed = await call(ctx, sibling, 'learn_material_read', { view: 'list', courseId })
+        const base = field(valueOf(listed).answer, 'knowledgeBase')
+        expect(base).toMatchObject({ state: 'partly-ready', operationId })
+        const sources = field(base, 'sources')
+        assert(Array.isArray(sources))
+        const progress = sources.map((source: unknown) => [
+          field(source, 'title'),
+          field(source, 'indexedCount'),
+          field(source, 'fragmentCount'),
+        ])
+        expect(progress).toHaveLength(2)
+        expect(progress).toContainEqual(['Source', 64, 65])
+        expect(progress).toContainEqual(['Added during first build', 0, 1])
+        const addressed = await call(ctx, sibling, 'learn_course_read', {
+          view: 'course',
+          courseId,
+        })
+        const { answer } = valueOf(addressed)
+        expect(answer).toMatchObject({
+          operations: [{ operationId, state: 'stopped', partCounts: { ready: 1, unfinished: 1 } }],
+        })
+        expect(field(answer, 'missingForPlan')).not.toContain('knowledge-base')
+      }
+
+      /**
+       * Continue large handoffs without substituting a request, point, or durable portion.
+       * @returns When all requested windows have been confirmed or the learner stops the build.
+       */
       async function completeWindows() {
         using clock = vi.spyOn(performance, 'now')
         const batchSize = successive ? 2 : 4
@@ -1117,7 +1227,16 @@ test.each([
             [expect.any(String), { data: { sources: [{ indexedCount: 64 }] } }],
           ])
         })
-        await saveBeforeNextPortion(allPoints[0])
+        await finishAfterFirstPortion(allPoints[0])
+      }
+
+      /** @param first The acknowledged first portion's initial point. */
+      async function finishAfterFirstPortion(first: unknown) {
+        if (scenario === 'show confirmed partial first build after adding input and stopping') {
+          await stopAfterFirstPortion()
+          return
+        }
+        await saveBeforeNextPortion(first)
         await run(curl('GET', storePort, '/unrelated', 'store'), {})
         const lastPortion = await vi.waitFor(async () => {
           const replay = await startWork()
@@ -1818,7 +1937,6 @@ test.each([
           purpose: 'basis',
         })
         const materialId = textField(valueOf(added).answer, 'materialId')
-        await qualify()
         const waiting = await show()
         const data = rendered(waiting).split('\n')[6]
         assert(data)

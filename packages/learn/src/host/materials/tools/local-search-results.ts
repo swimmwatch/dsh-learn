@@ -46,13 +46,24 @@ const matchesVersion = (selected: { version: object }) => (source: { version: ob
   isDeepStrictEqual(source.version, selected.version)
 
 type Snapshot = Extract<Awaited<ReturnType<Ports['eligible']>>, { kind: 'readable' }>
-function exactSource(snapshot: Snapshot, pin: BuildSource, signal: AbortSignal) {
+/**
+ * @param snapshot The current eligibility view and its immutable-pin reader.
+ * @param pin The exact original version and result required by the admission.
+ * @param signal The read lifetime.
+ * @returns The admitted source, never the newest result as a substitute.
+ */
+export function exactSource(snapshot: Snapshot, pin: BuildSource, signal: AbortSignal) {
   const source = snapshot.value.sources.find(matchesVersion(pin))
   if (source?.resultNumber === pin.resultNumber) return source
   return snapshot.readPinned?.(pin, signal)
 }
 
-function guardFrozenSource(snapshot: Snapshot, build: KnowledgeBaseBuild) {
+/**
+ * @param snapshot The current eligibility view that can reprove frozen coverage.
+ * @param build The original acknowledged build scope.
+ * @returns The reusable authority check for its admitted pins.
+ */
+export function guardFrozenSource(snapshot: Snapshot, build: KnowledgeBaseBuild) {
   const basis = buildBasis(build.base)
   if (snapshot.buildCurrent) {
     const buildCurrent = snapshot.buildCurrent.bind(snapshot)

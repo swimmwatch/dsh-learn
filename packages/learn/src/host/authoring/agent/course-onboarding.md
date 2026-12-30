@@ -328,8 +328,9 @@ responses out of course results.
 
 Recheck the addressed course when the first eligible read result is saved or the local pair becomes
 usable, whichever happens last. Use `learn_material_read:list` for the whole course's base and
-`learn_course_read:course` for `missingForPlan` and unfinished operations. If a probe was done before
-the material changed, verify the newly addressed preview basis; the old probe is not a start receipt.
+`learn_course_read:course` for `missingForPlan` and unfinished operations. Refresh the addressed
+preview when the material changes; the old probe is not a start receipt. If the refreshed preview
+still confirms the same qualified pair, reuse it without a separate check or approval.
 Do this in the current flow, never by polling, leaving a detached job or starting work from a read.
 
 Use the preview's trusted next instruction. For an eligible first build in a draft, the existing
@@ -353,10 +354,11 @@ background. Do not propose or approve a plan in this workflow.
 
 #### Publish an admitted local portion
 
-Start with `learn_preview:knowledge-base` for the addressed course. In the same native turn and
-workspace, run the qualification commands below in sequence, then preview again. A pin, agent
-assertion, generic shell output or a workspace file as proof is insufficient. If the second preview
-still cannot confirm the pair, explain that it cannot be verified and use word search.
+Start with `learn_preview:knowledge-base` for the addressed course. Only if the preview does not
+confirm a qualified pair, run the qualification commands below in sequence in the same native
+turn and workspace, then preview again. A pin, agent assertion, generic shell output or a workspace
+file as proof is insufficient. If the refreshed preview still cannot confirm the pair, explain
+that it cannot be verified and use word search.
 
 Use the native Bash tool for one direct `curl` command at a time, with no workdir override, extra
 options, pipelines, shell redirection or background run. Set its `timeoutMs` to 5,000 more than

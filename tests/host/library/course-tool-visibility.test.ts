@@ -179,6 +179,7 @@ async function exercise(
         unreadableProfileRecords: [],
       }),
       course: () => view('x'.repeat(50_000)),
+      checkCourse: () => () => {},
       diagnostic: () => ({ diagnostics: [], pastObservations: [], totalPastObservations: 0 }),
       readDiagnosticPage: () => Promise.reject(new Error('Unexpected diagnostic page admission')),
       readOperations: () => {
