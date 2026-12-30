@@ -961,27 +961,122 @@ test.each([
   },
 )
 
-// Failure changes panel.tsx: no empty lesson frame for two failed reads, only material Retry.
-test('Continue shows only the ordinary exact material retry when both reads fail', async () => {
+// Failure changes panel.tsx: the one material Retry transfers only its own pending focus.
+test.each([false, true])(
+  'Continue uses exact material Retry after both reads fail (focus moved: %s)',
+  async (movedFocus) => {
+    const retried = Promise.withResolvers<StepReply>()
+    const step = vi
+      .fn<StepRemote['getStep']>()
+      .mockResolvedValueOnce(refusal('dsh-learn/storage-unavailable'))
+      .mockReturnValueOnce(retried.promise)
+    const savePlace = vi.fn<PlaceRemote['saveLastPlace']>(confirmPlace)
+    const { mounted, pane } = await mountContinue({
+      resume: () => Promise.resolve(ready({ kind: 'step', reason: 'last-place', stepId: 'first' })),
+      program: () => refusal('dsh-learn/storage-unavailable'),
+      step,
+      savePlace,
+    })
+    fireEvent.click(pane.getByRole('button', { name: continueName }))
+    expect(await pane.findByRole('heading', { name: 'Could not load the step' })).toBeDefined()
+    expect(pane.queryByRole('button', { name: 'Course outline' })).toBeNull()
+    expect(savePlace).not.toHaveBeenCalled()
+    fireEvent.click(pane.getByRole('button', { name: 'Retry loading' }))
+    expect(document.activeElement).toBe(pane.getByRole('heading', { name: 'Course program' }))
+    const outside = within(
+      render(<button type="button">Another panel</button>).container,
+    ).getByRole('button')
+    if (movedFocus) outside.focus()
+    await act(() => {
+      retried.resolve(ready(firstView))
+      return retried.promise
+    })
+    expect(await pane.findByText('First material.')).toBeDefined()
+    expect(document.activeElement).toBe(
+      movedFocus ? outside : pane.getByRole('heading', { name: 'The lesson' }),
+    )
+    expect(mounted.stepRequests.map(({ stepId }) => stepId)).toEqual(['first', 'first'])
+    expect(mounted.programRequests).toEqual([{ courseId: 'course-a' }])
+    expect(savePlace).toHaveBeenCalledExactlyOnceWith(
+      { courseId: 'course-a', stepId: 'first' },
+      expect.any(AbortSignal),
+    )
+  },
+)
+
+// Failure changes library/window.ts: scoped progress must outrank an in-flight Continue outline.
+test('Continue suppresses old material and totals after published progress during its wait', async () => {
+  const oldOutline = Promise.withResolvers<Awaited<ReturnType<ProgramRemote['getProgram']>>>()
+  const freshOutline = Promise.withResolvers<Awaited<ReturnType<ProgramRemote['getProgram']>>>()
+  const resume = vi
+    .fn<ResumeRemote['getResumeTarget']>()
+    .mockResolvedValue(ready({ kind: 'step', reason: 'last-place', stepId: 'first' }))
   const step = vi
     .fn<StepRemote['getStep']>()
-    .mockResolvedValueOnce(refusal('dsh-learn/storage-unavailable'))
     .mockResolvedValueOnce(ready(firstView))
+    .mockResolvedValueOnce(
+      ready({
+        ...firstView,
+        completed: true,
+        studied: { stepVersion: 1, studiedAt: '2026-01-02T03:04:05.000Z' },
+      }),
+    )
+  const outline = vi
+    .fn<ProgramRemote['getProgram']>()
+    .mockReturnValueOnce(oldOutline.promise)
+    .mockReturnValueOnce(freshOutline.promise)
   const savePlace = vi.fn<PlaceRemote['saveLastPlace']>(confirmPlace)
-  const { mounted, pane } = await mountContinue({
-    resume: () => Promise.resolve(ready({ kind: 'step', reason: 'last-place', stepId: 'first' })),
-    program: () => refusal('dsh-learn/storage-unavailable'),
-    step,
-    savePlace,
-  })
+  const mark = vi.fn<StudyRemote['markStudied']>()
+  const { mounted, pane } = await mountContinue({ resume, program: outline, step, savePlace, mark })
+  vi.useFakeTimers()
   fireEvent.click(pane.getByRole('button', { name: continueName }))
-  expect(await pane.findByRole('heading', { name: 'Could not load the step' })).toBeDefined()
-  expect(pane.queryByRole('button', { name: 'Course outline' })).toBeNull()
+  await act(() => vi.advanceTimersByTimeAsync(200))
+  const wait = pane.getByRole('status')
+  expect(outline).toHaveBeenCalledTimes(1)
+
+  await act(() => {
+    mounted.open({
+      topic: 'progress',
+      cursor: { epoch: 'one', sequence: 1 },
+      courseId: 'course-b',
+      stepId: 'first',
+    })
+    return Promise.resolve()
+  })
+  expect(resume).toHaveBeenCalledTimes(1)
+  await act(() => {
+    mounted.open({
+      topic: 'progress',
+      cursor: { epoch: 'one', sequence: 2 },
+      courseId: 'course-a',
+      stepId: 'first',
+    })
+    return Promise.resolve()
+  })
+  await act(() => {
+    oldOutline.resolve(ready(program))
+    return oldOutline.promise
+  })
+  expect(pane.queryByText('First material.')).toBeNull()
+  expect(pane.getByRole('status')).toBe(wait)
   expect(savePlace).not.toHaveBeenCalled()
-  fireEvent.click(pane.getByRole('button', { name: 'Retry loading' }))
-  expect(await pane.findByText('First material.')).toBeDefined()
+  expect(outline.mock.calls[0]?.[1].aborted).toBe(true)
+  const studiedLesson = {
+    ...lesson,
+    completedSteps: 1,
+    steps: [{ ...first, completed: true }, second],
+  }
+  await act(() => {
+    freshOutline.resolve(ready({ ...program, modules: [{ ...module, lessons: [studiedLesson] }] }))
+    return freshOutline.promise
+  })
+  expect(pane.getByRole('button', { name: 'Studied' })).toHaveProperty('disabled', true)
+  expect(pane.getByText('1 of 2 steps completed')).toBeDefined()
+  expect(pane.queryByRole('status')).toBeNull()
+  expect(mark).not.toHaveBeenCalled()
+  expect(resume).toHaveBeenCalledTimes(2)
   expect(mounted.stepRequests.map(({ stepId }) => stepId)).toEqual(['first', 'first'])
-  expect(mounted.programRequests).toEqual([{ courseId: 'course-a' }])
+  expect(mounted.programRequests).toEqual([{ courseId: 'course-a' }, { courseId: 'course-a' }])
   expect(savePlace).toHaveBeenCalledExactlyOnceWith(
     { courseId: 'course-a', stepId: 'first' },
     expect.any(AbortSignal),

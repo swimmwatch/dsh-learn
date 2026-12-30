@@ -981,6 +981,50 @@ test('keeps typed reading refusals through an in-flight store error and a draine
   })
 })
 
+// Failure changes the ready Host binding or the resume snapshot's diagnostic admission.
+test('a bound resume lookup returns Program for a course still awaiting diagnosis', async () => {
+  const { plan, createdAt, preferences } = publication('Fixture', 'Unused text', 0)
+  await withSimulatedOpening(async (host, _queue, courses) => {
+    courses.set(courseId, {
+      v: 1,
+      owner: courseId,
+      data: {
+        courseId,
+        title: 'Geometry',
+        shortDescription: null,
+        description: null,
+        iconFileId: null,
+        origin: {
+          kind: 'package',
+          packageTitle: 'Original',
+          package: {
+            packageId: stepId,
+            sourceCourseId: stepId,
+            packageVersion: 1,
+            checksum: `sha256:${'ab'.repeat(32)}`,
+          },
+        },
+        state: 'active',
+        currentPlanVersion: 1,
+        currentCompositions: [],
+        preferences,
+        mainSessionId: null,
+        lastPackageVersion: 0,
+        rules: plan.rules,
+        changeNumber: 1,
+        createdAt,
+        creationKey: 'fixture-course',
+        deletion: null,
+      },
+    })
+    const rpc = host.get('dshLearn') as DshLearnService
+    await expect(rpc.getResumeTarget({ courseId })).resolves.toStrictEqual({
+      kind: 'program',
+      reason: 'awaiting-diagnostic',
+    })
+  })
+})
+
 // Failure changes the mounted HTTP error boundary, not the native carrier.
 test.each(['open', 'prefix'] as const)(
   'reports a closed opening when shutdown interrupts %s',

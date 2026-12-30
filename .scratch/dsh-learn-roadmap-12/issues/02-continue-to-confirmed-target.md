@@ -94,3 +94,27 @@ pnpm run build
 printf '%s\n' 'fix(reading): admit only confirmed Continue arrivals' | pnpm run lint:commit
 git diff --check
 ```
+
+### G2 targeted follow-up — 2026-12-30
+
+Base: `9e6df6a2d05d1921a61cb1929c1eba1d6b970478`. Checked candidate: the follow-up production and test sources in this commit. No other review finding reopened.
+
+| Disposition / rule | Owner and evidence |
+| --- | --- |
+| Fixed D1/D4, T4: a scoped confirmed progress event invalidates a held Continue opening for the same course. It must not publish the old mark, old program totals or a second visible wait or opening. | `client/library/window.ts` reuses current carrier admission for external progress only. Mounted `Continue suppresses old material and totals after published progress during its wait` ignores a foreign course event, holds both old and fresh outlines, observes the same waiting node, the fresh disabled Studied control and the exact `1 of 2 steps completed`, two addressed read sets, no mark write and exactly one place save. The ordinary scoped/foreign filter and delayed local acknowledgement cases also pass. |
+| Fixed D7, T4: exact material Retry after two refusals hands focus from the pending Program heading to the real lesson heading in the initiating visible copy only. | `client/panel.tsx` requests the focus handoff before the ordinary accepted step is published; its window-owned retry callback is cleared when navigation supersedes it. The extended mounted `Continue uses exact material Retry after both reads fail` covers focus retained and focus moved away, one Retry, the exact held step request, and one save only on success. |
+| Checked residual entries in the earlier scoped LCOV; no new aggregate measurement. | For Window eligibility and stale list/About callbacks, use existing `recent and About Continue use supplied eligibility…` and new `a replaced row cannot start Continue…`. For focus/route admission, use the mounted invalidation, newer-Continue and withdrawal cases above. The nil/unmounted pane and absent-capability branches are defensive guards, not independent visible actions. Existing material cases cover exact loading Retry, Back to Program, successor/return, explicit replacement, source reread and removal overtaking it. For Host, new `a bound resume lookup returns Program for a course still awaiting diagnosis` exercises the composed ready binding and diagnostic gate; the previous native `expectResumeBeforePlace` and `expectUnreadablePlaceFallback` witnesses already assert absent and unreadable saved records. No extra native path or repeated unchanged native run. |
+
+**Receipts:** `.local/task-runs/dsh-learn-roadmap-12/g2-02-followup/`. The `g2-02-corrections` receipts and their exit stages remain unchanged. `red` exited 1 (2 failures, including the focus case); `red-progress-ordered` exited 1 with the event drained before the obsolete reply. `green-first` and the earlier `green-client` exited 1 while correcting fixture delivery order and enabling mounted study controls for the mark assertion; neither counts as green. `green-client-final` exited 0 (37 tests passed; other tests filtered); `host-binding` exited 0 (3 tests passed). Typecheck, changed-file ESLint and Prettier, commit message and diff check exited 0 in separate receipts. No new build, native activation, scoped LCOV, full suite/gate, browser, stand or T5 in this follow-up; the previously measured scoped floors still are not gate evidence.
+
+```bash
+pnpm exec vitest run --project client tests/client/step-window.test.tsx -t 'after both reads fail|published progress during its wait'
+pnpm exec vitest run --project client tests/client/step-window.test.tsx -t 'published progress during its wait'
+pnpm exec vitest run --project client tests/client/step-window.test.tsx tests/client/mark-studied.test.tsx tests/client/step-material.test.tsx tests/client/step-source-image.test.tsx tests/client/library/window.test.tsx tests/client/library/about-navigation.test.tsx -t 'Continue|scoped confirmation|keeps a received mark|mounted material ignores|retry and Back|Next describes|explicit replacement|Back from a preparation|reread intent|rereads only the shown step|explains diagnosis'
+pnpm exec vitest run --project node tests/host/library/rpc-errors.test.ts -t 'bound resume lookup|before consulting readiness|typed reading refusals'
+pnpm exec eslint --max-warnings 0 "${changed_ts_tsx[@]}"
+pnpm exec prettier --check "${changed_ts_tsx[@]}"
+pnpm run typecheck
+printf '%s\n' 'fix(reading): keep Continue fresh during progress updates' | pnpm run lint:commit
+git diff --check
+```

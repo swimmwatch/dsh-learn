@@ -4,6 +4,8 @@ import type {
   CourseReply,
   LibraryRemote,
   ListReply,
+  ResumeRemote,
+  StepRemote,
 } from '../../../packages/learn/src/client/host-types.ts'
 import { LibraryWindow } from '../../../packages/learn/src/client/library/window.ts'
 import type { CourseListPage, ListCoursesRequest } from '../../../packages/learn/src/host/types.ts'
@@ -62,11 +64,13 @@ function coursePage(title: string): CourseListPage {
  * Give each window its own document and controlled list replies so tests can deliver a response
  * after its cancellation, change visibility, or interleave it with watch notices.
  * @param getCourse - Independent About read for tests that control its completion order.
+ * @param reading - Optional exact material and Continue lookup ports.
  * @returns Window controls and captured list attempts, including their cancellation signals.
  */
 function fixture(
   getCourse: LibraryRemote['getCourse'] = () =>
     Promise.resolve({ ok: false, error: { code: 'not-used' } }),
+  reading?: ResumeRemote & StepRemote,
 ) {
   const requests: {
     request: ListCoursesRequest
@@ -80,6 +84,7 @@ function fixture(
   const library = new LibraryWindow(
     {
       getCourse,
+      ...reading,
       getProgram() {
         throw new Error('Unexpected program read')
       },
@@ -118,6 +123,39 @@ afterEach(() => {
   disposals.splice(0).forEach((dispose) => {
     dispose()
   })
+})
+
+// Failure changes library/window.ts: a callback from a replaced row cannot navigate either surface.
+test('a replaced row cannot start Continue from the list or a newer About selection', async () => {
+  const getResumeTarget = vi.fn<ResumeRemote['getResumeTarget']>()
+  const { library, opened, reply, showCopy } = fixture(undefined, {
+    getResumeTarget,
+    getStep: vi.fn<StepRemote['getStep']>(),
+  })
+  showCopy()
+  library.setView('all')
+  opened()
+  const previous = coursePage('Previous title')
+  const current = coursePage('Current title')
+  const oldRow = previous.items[0]
+  const newRow = current.items[0]
+  if (!oldRow || !newRow) throw new Error('Missing course fixtures')
+  reply(0, previous)
+  await vi.waitFor(() => {
+    expect(library.getSnapshot().rowItems[0]).toBe(oldRow)
+  })
+  opened()
+  reply(1, current)
+  await vi.waitFor(() => {
+    expect(library.getSnapshot().rowItems[0]).toBe(newRow)
+  })
+  const onArrival = vi.fn()
+  expect(library.continueCourse(oldRow, onArrival)).toBe(false)
+  expect(library.openAbout(newRow)).toBe(true)
+  expect(library.continueCourse(oldRow, onArrival)).toBe(false)
+  expect(getResumeTarget).not.toHaveBeenCalled()
+  expect(onArrival).not.toHaveBeenCalled()
+  expect(library.getSnapshot().selection.about?.header.title).toBe('Current title')
 })
 
 // Failure changes library/window.ts: saved metadata, a dropped notice and the exact removed selection.

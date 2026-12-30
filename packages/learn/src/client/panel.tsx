@@ -524,6 +524,17 @@ export function createPanel(
     function focusHeading() {
       focusArrival(pane.current)
     }
+    function retryMaterial(): void {
+      focusHeading()
+      const origin = pane.current
+      const pendingHeading = route === programKey ? origin?.querySelector('h2') : null
+      // Only a retry from the program shell can remove the focused heading.
+      library.retryStep((lesson) => {
+        if (!lesson || !origin || !pendingHeading) return
+        if (pane.current !== origin || origin.ownerDocument.activeElement !== pendingHeading) return
+        focusRoute.current = { route: lessonRoute(selection.courseId, lesson.lessonId) }
+      })
+    }
     function continueFrom(item: Parameters<LibraryWindow['continueCourse']>[0]): void {
       const origin = pane.current
       rememberScroll(origin)
@@ -689,10 +700,7 @@ export function createPanel(
           }
           retrying={stepRetrying}
           onFocusHeading={visible ? focusHeading : undefined}
-          onRetry={() => {
-            focusHeading()
-            library.retryStep()
-          }}
+          onRetry={retryMaterial}
           onProgram={() => {
             if (courseId !== null) focusProgramOnReturn(courseId)
             library.returnToProgram()

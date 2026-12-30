@@ -124,6 +124,7 @@ function resumeNotice(reason: ResumeTarget['reason']): ProgramNotice | undefined
 }
 
 type ReadyStep = Extract<StepReadState, { kind: 'ready' }>
+type StepArrival = (lesson: ReadyStep['view']['lesson']) => void
 const currentPlaceMaterial = (step: StepReadState | null) =>
   step?.kind === 'ready' && step.notice === undefined && step.view.isCurrentVersion
     ? step
@@ -529,6 +530,7 @@ export class LibraryWindow {
   #programIntent: ProgramIntent | undefined
   #studyProgramDirty = false
   #stepDirty: false | { progressAttempt: StudyAttempt | undefined } = false
+  #stepArrival: StepArrival | undefined
   readonly #studyAttempts = new Map<string, StudyAttempt>()
   #previousStepTarget: ProgramRoute['target'] = null
   #placeIntent: Extract<StepReadState, { kind: 'loading' }> | undefined
@@ -1383,12 +1385,15 @@ export class LibraryWindow {
     })
   }
 
-  /** Keep the failed slot until the current program confirms the same step address again. */
-  retryStep(): void {
+  /**
+   * Keep the failed slot until the current program confirms the same step address again.
+   * @param onArrival - The initiating copy's focus handoff when no lesson heading exists yet.
+   */
+  retryStep(onArrival?: StepArrival): void {
     const { step, program, stepRetrying } = this.#snapshot
     if (stepRetrying || step?.kind !== 'failed' || !canRetryStep(step.reason)) return
     if (!isReadyProgram(program)) {
-      this.#restartStep({ kind: 'loading', address: step.address }, 'opening')
+      this.#restartStep({ kind: 'loading', address: step.address }, 'opening', undefined, onArrival)
       return
     }
     // A background read already in flight must not settle or bypass this explicit validation.
@@ -1459,8 +1464,10 @@ export class LibraryWindow {
     loading: Extract<StepReadState, { kind: 'loading' }>,
     intent: 'opening' | 'refresh',
     patch?: Partial<Snapshot>,
+    onArrival?: StepArrival,
   ): void {
     this.#stepDirty = false
+    this.#stepArrival = onArrival
     this.#placeIntent = intent === 'opening' ? loading : undefined
     this.#loadStep(loading, patch)
   }
@@ -1503,6 +1510,8 @@ export class LibraryWindow {
    */
   #acceptLoadedStep(shown: StepReadState, result: StepResult, study: StudyReadContext): void {
     this.#stepDelay.cancel()
+    const onArrival = this.#stepArrival
+    this.#stepArrival = undefined
     if (result.kind === 'gone') {
       this.#forgetRemovedCourse(shown.address.courseId, result.reason)
       this.#invalidateContents()
@@ -1522,6 +1531,7 @@ export class LibraryWindow {
       if (step.kind === 'ready' || step.previous === undefined) this.#previousStepTarget = null
       if (result.kind === 'ready') {
         const studied = this.#acceptStudyFromRead(shown, result.view, study)
+        onArrival?.(result.view.lesson)
         this.#publishStudyMark(retainedStep(step), studied, { step })
       } else this.#publish({ step })
     }
@@ -1603,6 +1613,7 @@ export class LibraryWindow {
   }
 
   #cancelStepRead(): void {
+    this.#stepArrival = undefined
     this.#placeIntent = undefined
     this.#placeOpening = undefined
     this.#cancelStepAttempt()
@@ -1839,7 +1850,7 @@ export class LibraryWindow {
     const { removed, courseId, step: affected } = notice
     if (removed !== undefined) this.#forgetRemovedCourse(removed)
     if (courseId !== undefined && affected && affected !== 'selected') {
-      this.#refreshStudySurfaces(courseId)
+      this.#refreshStudySurfaces(courseId, 'published')
       this.#invalidateAffectedStep(courseId, affected)
       return
     }
@@ -1863,9 +1874,9 @@ export class LibraryWindow {
     }
   }
 
-  #refreshStudySurfaces(courseId: string): void {
+  #refreshStudySurfaces(courseId: string, publication?: 'published'): void {
     if (this.#snapshot.selection.about?.header.courseId === courseId) this.#invalidateAbout()
-    this.#invalidateStudyProgram(courseId)
+    this.#invalidateStudyProgram(courseId, publication)
     this.#studyListDirty = true
     this.#readIfVisible()
   }
@@ -1973,14 +1984,14 @@ export class LibraryWindow {
     if (refresh) this.#refreshProgram(this.#snapshot.selection.courseId)
   }
 
-  #refreshProgram(courseId: string | null, compositionChanged = false): void {
+  #refreshProgram(courseId: string | null, invalidateResume = false): void {
     const { program, selection } = this.#snapshot
     if (program === null || courseId === null || selection.courseId !== courseId) return
     const active = this.#resumeRead
     if (active) {
       // An authoritative invalidation supersedes the whole opening, not just its outline.
       // Keep the original foreground wait and focus intent; old replies lose their carrier.
-      if (compositionChanged) {
+      if (invalidateResume) {
         active.read.abort.abort()
         const read = this.#newProgramRead()
         this.#beginResume({ ...active, read })
@@ -1990,9 +2001,15 @@ export class LibraryWindow {
     this.#startProgram(courseId, { program: { ...program, pending: true } }, this.#resumeRetry)
   }
 
-  #invalidateStudyProgram(courseId: string): void {
+  #invalidateStudyProgram(courseId: string, publication?: 'published'): void {
     const { selection, program } = this.#snapshot
     if (selection.courseId !== courseId || program === null) return
+    // Only the stream can invalidate a pending opening; local acknowledgement is reconciled
+    // against the in-flight material read instead.
+    if (publication && this.#resumeRead) {
+      this.#refreshProgram(courseId, true)
+      return
+    }
     this.#studyProgramDirty = true
     this.#readStudyProgramIfVisible()
   }
