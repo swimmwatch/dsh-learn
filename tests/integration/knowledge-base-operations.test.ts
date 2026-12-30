@@ -10,7 +10,9 @@ import {
 import { bindKnowledgeBaseRecords } from '../../packages/learn/src/host/materials/storage/knowledge-base-records.ts'
 import { CourseWriteQueue } from '../../packages/learn/src/host/storage/course-write-queue.ts'
 import { createGenerationFence } from '../../packages/learn/src/host/storage/generation-fence.ts'
+import { nativeDomain } from '../../packages/learn/src/host/storage/native-domain.ts'
 import { createRecordWriter } from '../../packages/learn/src/host/storage/record-writer.ts'
+import * as startup from '../../packages/learn/src/host/storage/startup-recovery.ts'
 import { courseId, stepId } from '../fixtures/storage/course-crash-profile.ts'
 import {
   type Agent,
@@ -404,6 +406,88 @@ test.for(['damaged part', 'newer base', 'damaged sibling', 'unknown owner'] as c
         ).toMatchObject({
           details: { state: 'stopped', stopReason: 'host-restarted', executor: 'none' },
         })
+      }
+    })
+  },
+)
+
+// A wider write refusal can block interruption recovery but not an acknowledged publication.
+test.for(['interrupted', 'published'] as const)(
+  'shows only proved %s build state when recovery finds a newer learner profile',
+  async (state) => {
+    await mounted(async (ctx, _agent, sibling, _home, store, _withdraw, reopen) => {
+      ctx.provide('workspaceRegistry', { archivedSessionIds: [] })
+      const target = await seed(store, sibling.session.id, {
+        state: state === 'published' ? 'done' : 'running',
+      })
+      const { operationId } = target
+      const operations = store.table('operations')
+      if (state === 'published') {
+        // The base publication has acknowledged, but its technical operation mark has not.
+        await operations.put(operationId, {
+          v: 1,
+          owner: courseId,
+          data: { ...target, state: 'running', finishedAt: null, outcome: null },
+        })
+      }
+      const decision = operations.get(operationId)
+      const healthy = await seed(store, sibling.session.id, { number: 2, owner: stepId })
+      const newer = { v: 99, owner: courseId, data: { courseId, format: 'future-learner-profile' } }
+      const prepare = startup.prepareStartupRecovery
+      // Keep the earlier transcript check real and settled; the build stop must own its own proof.
+      using startupSteps = vi.spyOn(startup, 'prepareStartupRecovery')
+      startupSteps.mockImplementationOnce((steps, generation, signal) =>
+        prepare(
+          {
+            ...steps,
+            async finishTechnicalWrites(active) {
+              await steps.finishTechnicalWrites?.(active)
+              const reopening = ctx.storageDomain.get(nativeDomain.name)
+              assert(reopening)
+              await reopening.table('learner_profiles').put(courseId, newer)
+            },
+          },
+          generation,
+          signal,
+        ),
+      )
+      const opened = await reopen()
+      expect(opened.table('learner_profiles').get(courseId)).toEqual(newer)
+      expect(opened.table('operations').get(operationId)).toEqual(decision)
+      const siblingRead = await read(ctx, sibling, {
+        courseId: stepId,
+        operationId: healthy.operationId,
+      })
+      expect(valueOf(siblingRead).answer).toMatchObject({
+        details: { state: 'stopped', stopReason: 'host-restarted', executor: 'none' },
+      })
+      const detail = await read(ctx, sibling, { courseId, operationId })
+      const repeat = await call(ctx, sibling, 'learn_work_start', {
+        kind: 'knowledge-base',
+        courseId,
+        previewId: id(101),
+      })
+      if (state === 'published') {
+        expect(valueOf(detail).answer).toMatchObject({
+          details: { state: 'done', executor: 'none' },
+        })
+        expect(valueOf(repeat).answer).toMatchObject({
+          result: 'already-applied',
+          operation: { state: 'done', executor: 'none' },
+        })
+      } else {
+        const unavailable = code('dsh-learn/storage-unavailable')
+        const list = await read(ctx, sibling, { courseId })
+        const preview = await call(ctx, sibling, 'learn_preview', {
+          view: 'knowledge-base',
+          courseId,
+        })
+        expect([list, detail, preview, repeat]).toMatchObject([
+          unavailable,
+          unavailable,
+          unavailable,
+          unavailable,
+        ])
       }
     })
   },

@@ -387,6 +387,7 @@ export function bindKnowledgeBaseRecords(
   writer: ReturnType<typeof createRecordWriter>,
   check: CourseCheck,
 ) {
+  const unprovedInterruption = new Set<string>()
   function readTitle(courseId: string) {
     const pending = check.pending(courseId)
     if (pending)
@@ -401,6 +402,7 @@ export function bindKnowledgeBaseRecords(
    * @returns A same-turn history read, left unused when releasing a retained answer.
    */
   function admitRead(courseId: string): () => BuildHistory {
+    if (unprovedInterruption.has(courseId)) throw unavailable()
     requireSettledKnowledgeBase(store, courseId)
     return () =>
       readConfirmed(() => {
@@ -445,10 +447,13 @@ export function bindKnowledgeBaseRecords(
         if (readTitle(courseId).kind !== 'admitted') return
         requireTranscriptSettled(courseId)
         const history = read(courseId)
-        writer.requireCourseMutation(courseId)
+        // A published base can already settle a lagging operation without a stop write.
+        const needsStop = history.builds.some(({ operation }) => operation.state === 'running')
+        if (needsStop) writer.requireCourseMutation(courseId)
         return history
       } catch {
-        // This is only preflight: missing proof is not empty history or a dispatched write failure.
+        // Keep this opening's unproved interruption from looking live, without changing its bytes.
+        unprovedInterruption.add(courseId)
       }
     },
     *interrupted() {
