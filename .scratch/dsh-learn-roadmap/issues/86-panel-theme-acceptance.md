@@ -6,7 +6,7 @@
 
 **Issue:** #144
 
-**Status:** needs-triage
+**Status:** claimed
 
 **Sources:** [Task 64: owner answers](64-accept-reading.md#owner-answers), [PRD §8.1](../../dsh-learn/prd.md#81-библиотека-и-беседа), [DESIGN.md](../../../DESIGN.md#responsive-behavior), [screen map](../screens.md), [design acceptance: what has to match](../../../docs/agents/design-acceptance.md#what-has-to-match) and [transitions and response](../../../docs/agents/design-acceptance.md#transitions-and-response), [historical Claude Style licenses, assets and theme roles](../../../docs/design/penpot/research/theme-compatibility.md#L7-L21), [historical target matrix](../../../docs/design/penpot/design-decisions.md#L11)
 
@@ -154,3 +154,25 @@ Use the [disposable stand](../../../docs/TEST-STAND.md) and the [Task 79 fixture
 ## Out of Scope
 
 No unchanged milestone 1 surfaces except affected shared-style consumers, later exercise/media screens, Penpot edits, new themes, vendor patches or workarounds, learner profile changes, or model keys. This does not replace the owner's milestone acceptance or the separate milestone refactoring Task.
+
+## Comments
+
+- 2026-12-30 10:26:54 UTC (13:26:54 MSK) — The owner confirmed starting both tasks in parallel,
+  with only dependent tickets held: «Да, давай запусти, начни делать то, что ты можешь делать».
+  For DSL-86 this is a one-time exception to starting with incomplete inputs, not removal of
+  dependencies or wider authorization. Readiness is limited to the independent work below.
+- 2026-12-30 10:32:22 UTC — Claim `task-dsh-learn-roadmap-86` from
+  `5cfbfdace7f059390b94c40eb14f8c448693a7e2`. Tasks 11 and 79–85 are resolved on `origin/main`;
+  Tasks 12 and 21 are not merged. The `Blocked by` list stays unchanged.
+  - Independent: prepare the stage-2 theme matrix and verify only screens and states already
+    available on current `main`, using the existing handoffs from Tasks 82–85. Correct only
+    demonstrated Learn-owned defects in non-overlapping paths. Do not edit shared files being
+    changed by Tasks 12, 21 or 47. Do not expand the matrix beyond stage 2.
+  - Held until both Tasks 12 and 21 have actually merged: new screens and states, final integration,
+    the product run and acceptance. Early evidence is not a pass for the consolidated build.
+  - Native `ordinary`: `openai-codex/gpt-6.2-sol`, `high`, confirmed. The owner's temporary route
+    override applies until actual DT Gateway availability windows; `WORKFLOW.md` is unchanged.
+    The other roles are unchanged and were not launched on claim: `complex` and `reviewer`
+    `gpt-6.2-sol` / `xhigh`, `implementer` `gpt-6.2-sol` / `high`, `researcher`
+    `gpt-6.1-terra` / `medium`, `simple` `gpt-6-luna` / `low`.
+  - Claim only: no implementation or stand start. No disposable port reserved.
