@@ -469,3 +469,10 @@ Plugin installation and lifecycle management for material tools are out of scope
   verify the append-only generation 17 digest and current-generation fixtures, then check the
   exact candidate, merge the pinned Task tip, and finish self-check before review and aggregate.
   No G11 review, aggregate, activation or live service; earlier stand roots and CI were untouched.
+- 2026-12-30 21:54 MSK — **Resumed by the owner** in the original Task session, from local pause
+  commit `f3749d4be012893badce3a77b4669f223ab27f60`. The ticket 12 files match the pause copies
+  byte-for-byte, and the published Task still confirms G10, 12/14, at `04caf537`. The fetched
+  main remains `6e768778`; the Task-branch CI list has no runs. No new confirmed group supersedes
+  the pause. Resume at the unfinished handoff, retirement inventory and focused checks above;
+  then G11 review and group gate, followed by G12/ticket 14. Keep T4 and the owner's additional
+  Astra review at the scheduled product-check stage, not during either group.
