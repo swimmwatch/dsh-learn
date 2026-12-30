@@ -84,3 +84,22 @@ A dependency bot or recurring schedule, broad major migration, new feature or ga
   Every subagent launch passes `provider`, `model` and `reasoning_effort` together and is
   recorded as `requested`; no subagent launched in Claim. The override stays until the final
   plugin is installed and verified.
+- 2026-12-30 00:32 UTC — Implementation at `c0b5f181876fa70b205775f0941cd950a8041a6a`, compared
+  with `a8ad88a2e70790e7d2902bc9e8fa632fbe321597`. The [inventory and version decisions](../../../docs/research/dependency-refresh-2026-12-30.md)
+  cover the six pins, two importers, maintained fixtures and build/CI/stand pins; the full
+  version/edge inventory and exact command, inputs, exits, stdout and stderr are kept in
+  `.local/task-runs/dsh-learn-maintenance-01/implementation-evidence.md` and adjacent receipts.
+  Frozen installs exited 0 (`frozen-clean`, `frozen-worktree`); the exact lockfile is unchanged
+  by installation. Audit exited 1 on both graphs (`base-audit`, `candidate-audit`): 12 to 9 existing
+  advisories, three CSS reports removed and none added; nine remain, including two high.
+  Focused read/extraction, material publication, lint configuration, both type-check projects,
+  build and native RPC passed. The first paired package/native test command exited 1 on the
+  archive test's unchanged 5-second timeout (`focused-package-native`); the separate serial
+  rerun (`focused-archive-serial`) passed with exit 0. Neither replaces the full check.
+- 2026-12-30 00:32 UTC — Independent review at the implementation point: Standards 2 minor,
+  Spec 1 minor; no critical or major findings. Both reviewers used
+  `openai-codex/gpt-6.2-sol` with `xhigh` requested; research used
+  `openai-codex/gpt-6.1-terra` with `medium` requested. All four calls supplied the explicit
+  provider, model and reasoning effort. Documentation now records the unresolved optional
+  typed-lint peers, actual RPC fixture resolution paths and links to the receipts. No code,
+  manifests or lockfile changed as a result of review. Product, CI and merge are later steps.
