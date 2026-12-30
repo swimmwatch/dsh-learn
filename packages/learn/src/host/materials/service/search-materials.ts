@@ -65,7 +65,7 @@ export type ReadEligibleMaterials = (
       readPinned?(
         pin: BuildSource,
         signal: AbortSignal,
-        purpose?: 'cleanup',
+        purpose?: 'cleanup' | 'retirement',
       ): Promise<SearchSource | undefined>
       previewBasis: { generation: number; isCurrent(): boolean }
     }

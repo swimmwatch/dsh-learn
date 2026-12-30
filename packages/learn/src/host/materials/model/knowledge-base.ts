@@ -9,6 +9,13 @@ export const MAX_PORTION_FRAGMENTS = 64
 type Version = { materialId: string; materialVersion: number }
 export type SearchModel = { processorId: string; location: 'local'; modelName: string }
 export type BuildSource = { version: Version; resultNumber: number; fragmentCount: number }
+export type BaseRetirement = {
+  replacementBaseNumber: number
+  replacementOperationId: string
+  pointId: string
+  pointChecksum: string
+  phase: 'attempted' | 'absent'
+}
 export type KnowledgeBase = {
   courseId: string
   baseNumber: number
@@ -17,6 +24,7 @@ export type KnowledgeBase = {
   operationId: string
   completedAt: string | null
   updatedAt: string
+  retirement?: BaseRetirement | undefined
 }
 
 export type BuildStart = {

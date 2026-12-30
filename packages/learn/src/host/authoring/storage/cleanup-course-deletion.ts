@@ -3,12 +3,14 @@ import { isDeepStrictEqual } from 'node:util'
 
 import { COURSE_CLEANUP_FAILURE } from '../../../shared/course-read-errors.ts'
 import { courseRecordContract } from '../../library/index.ts'
+import { inspectKnowledgeBaseInventory } from '../../materials/index.ts'
 import {
   deletionEvidenceChecksum,
   type IndexRetirementEvidence,
   indexRetirementEvidence,
 } from '../../storage/deletion-scope-evidence.ts'
 import {
+  baseRetirementGeneration,
   indexRetirementGeneration,
   preMaterialGeneration,
   storeGeneration,
@@ -101,10 +103,10 @@ function exactAuthority(store: Store, pending: Pending) {
         owner: row.owner,
         data: { ...data, subject: withIndexRetirement(subject, receipts) },
       }),
-      withFailure: (lastFailure: Failure) => ({
+      withFailure: (lastFailure: Failure, receipts: IndexRetirementEvidence[]) => ({
         v: confirmationContract.version,
         owner: row.owner,
-        data: { ...data, subject: { ...subject, lastFailure } },
+        data: { ...data, subject: withIndexRetirement({ ...subject, lastFailure }, receipts) },
       }),
     }
   }
@@ -130,10 +132,10 @@ function exactAuthority(store: Store, pending: Pending) {
       owner: course.owner,
       data: { ...data, deletion: withIndexRetirement(data.deletion, receipts) },
     }),
-    withFailure: (lastFailure: Failure) => ({
+    withFailure: (lastFailure: Failure, receipts: IndexRetirementEvidence[]) => ({
       v: courseRecordContract.version,
       owner: course.owner,
-      data: { ...data, deletion: { ...data.deletion, lastFailure } },
+      data: { ...data, deletion: withIndexRetirement({ ...data.deletion, lastFailure }, receipts) },
     }),
   }
 }
@@ -184,6 +186,62 @@ const matchesIndex = (target: ApprovedIndexTarget, receipt: IndexRetirementEvide
   receipt.key === `${target.courseId}/${String(target.baseNumber)}` &&
   target.checksum === receipt.checksum
 
+type KnowledgeInventory = ReturnType<typeof inspectKnowledgeBaseInventory>
+type BaseRow = Extract<ReturnType<KnowledgeInventory[1]['read']>, { kind: 'readable' }>
+
+function exactSuccessor(
+  [operations, bases]: KnowledgeInventory,
+  old: BaseRow,
+  retirement: NonNullable<BaseRow['data']['retirement']>,
+) {
+  const { courseId, model } = old.data
+  const next = bases.read(`${courseId}/${String(retirement.replacementBaseNumber)}`)
+  if (next.kind !== 'readable' || next.owner !== courseId || !next.data.completedAt) return false
+  if (isDeepStrictEqual(next.data.model, model)) return false
+  if (next.data.operationId === retirement.replacementOperationId) return true
+  // A later same-base reconciliation can move the published pointer, not the original decision.
+  const original = operations.read(retirement.replacementOperationId)
+  if (original.kind !== 'readable' || original.owner !== courseId) return false
+  const { state, baseNumber, subject } = original.data
+  return (
+    state === 'done' &&
+    baseNumber === next.data.baseNumber &&
+    isDeepStrictEqual(subject.model, next.data.model)
+  )
+}
+
+/**
+ * A superseded attempt cannot supply a new DELETE, even when its absence is unproved.
+ * @param store Opening holding the exact approved inventory.
+ * @param targets Native collection targets in the existing course decision.
+ * @param generation Generation of those approved targets, not the code's current default.
+ * @returns Retained effects tied to the exact approved old row and its confirmed successor.
+ */
+function inheritedRetirements(
+  store: Store,
+  targets: readonly ApprovedIndexTarget[],
+  generation: number,
+) {
+  const inherited = new Map<number, IndexRetirementEvidence>()
+  if (!targets.length || generation < baseRetirementGeneration) return inherited
+  const inventory = inspectKnowledgeBaseInventory(store, () => {})
+  const [, bases] = inventory
+  const native = store.table('knowledge_bases')
+  for (const { courseId, baseNumber, checksum, confirmationId } of targets) {
+    const key = `${courseId}/${String(baseNumber)}`
+    const row = bases.read(key)
+    if (row.kind !== 'readable' || row.owner !== courseId) continue
+    const receipt = row.data.retirement
+    if (!receipt) continue
+    const raw = native.get(key)
+    if (deletionEvidenceChecksum(raw) !== checksum) continue
+    const { pointId, pointChecksum } = receipt
+    const phase = exactSuccessor(inventory, row, receipt) ? receipt.phase : 'attempted'
+    inherited.set(baseNumber, { phase, pointId, pointChecksum, key, checksum, confirmationId })
+  }
+  return inherited
+}
+
 /**
  * An earlier proof is not a lease on the remaining data: recheck it before subsequent effects.
  * @param store Opening that holds the deciding row and owned records.
@@ -210,16 +268,9 @@ function boundCleanup(
     return unverified
   const authority = exactAuthority(store, candidate)
   if (!authority) return unverified
-  const {
-    slot,
-    raw,
-    expected,
-    confirmationId,
-    callingSessionId,
-    receipts,
-    withIndex,
-    withFailure,
-  } = authority
+  const { slot, expected, confirmationId, callingSessionId, receipts, withIndex, withFailure } =
+    authority
+  let raw = authority.raw
   if (expected.generation !== selectedGeneration) return unverified
   const indexTargets = approvedIndexTargets(expected, confirmationId)
   if (!indexTargets) return unverified
@@ -234,9 +285,11 @@ function boundCleanup(
     }
   }
   if (!verify()) return unverified
+  const inherited = inheritedRetirements(store, indexTargets, selectedGeneration)
+  const newTargets = indexTargets.filter(({ baseNumber }) => !inherited.has(baseNumber))
 
   function canChangeReceipt(attempt: Attempt) {
-    if (!indexTargets?.some((target) => matchesIndex(target, attempt))) return false
+    if (!newTargets.some((target) => matchesIndex(target, attempt))) return false
     const remaining = verify()
     return (
       remaining?.inventory.rows.some(
@@ -270,9 +323,30 @@ function boundCleanup(
       return unknownOutcome
     }
   }
+
+  async function adoptAbsence() {
+    if (!indexTargets) return false
+    const adopted: IndexRetirementEvidence[] = []
+    for (const target of indexTargets) {
+      if (receipts.some((receipt) => receipt.phase === 'absent' && matchesIndex(target, receipt)))
+        continue
+      const prior = inherited.get(target.baseNumber)
+      if (prior?.phase !== 'absent') return false
+      adopted.push(prior)
+    }
+    if (!adopted.length) return true
+    if (signal.aborted || !verify()) return false
+    // Keep the earlier proof in the deciding row before deleting its original base record.
+    const update = withIndex([...receipts, ...adopted])
+    await writeConfirmed(() => table.put(slot.key, update))
+    receipts.push(...adopted)
+    raw = update
+    return true
+  }
+
   return {
     kind: 'verified',
-    targets: indexTargets,
+    targets: newTargets,
     receipts,
     changeReceipt,
     confirmationId,
@@ -288,25 +362,22 @@ function boundCleanup(
         ) === true
       )
     },
-    removeFiles() {
-      const current = verify()
-      if (!current) return Promise.resolve(scopeFailure)
-      // Retain original point provenance, including the verified source bytes, until readback.
-      if (
-        !indexTargets.every((target) =>
-          receipts.some((receipt) => receipt.phase === 'absent' && matchesIndex(target, receipt)),
+    removeFiles: () =>
+      observeDurability(async () => {
+        if (!verify()) return scopeFailure
+        // Retain original point provenance, including the verified source bytes, until readback.
+        if (!(await adoptAbsence())) return COURSE_CLEANUP_FAILURE.record
+        const current = verify()
+        if (!current) return scopeFailure
+        const { rows, files } = current.inventory
+        const records = store.table('course_files')
+        const metadata = new Map(
+          rows
+            .filter(({ table }) => table === 'course_files')
+            .map(({ key }) => [key, records.get(key)]),
         )
-      )
-        return Promise.resolve(COURSE_CLEANUP_FAILURE.record)
-      const { rows, files } = current.inventory
-      const records = store.table('course_files')
-      const metadata = new Map(
-        rows
-          .filter(({ table }) => table === 'course_files')
-          .map(({ key }) => [key, records.get(key)]),
-      )
-      return Promise.resolve(removeFiles(courseId, metadata, files) ? undefined : scopeFailure)
-    },
+        return removeFiles(courseId, metadata, files) ? undefined : scopeFailure
+      }),
     removeRecords: () =>
       observeDurability(async () => {
         const current = verify()
@@ -357,7 +428,7 @@ function boundCleanup(
       if (reason === unknownOutcome || signal.aborted) return
       try {
         if (!verify()) return
-        await writeConfirmed(() => table.put(slot.key, withFailure(reason)))
+        await writeConfirmed(() => table.put(slot.key, withFailure(reason, receipts)))
       } catch (error) {
         // A known rejection retains the original reason, but a lost ACK requires a reopen.
         if (isUnknownWriteFailure(error)) {

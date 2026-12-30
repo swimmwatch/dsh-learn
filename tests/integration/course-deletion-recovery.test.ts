@@ -68,7 +68,7 @@ const legacyStamp = {
   data: { generation: 7, pluginVersion: '1.0.0', updatedAt: at },
 }
 const materialStamp = { ...legacyStamp, data: { ...legacyStamp.data, generation: 8 } }
-const stamp = { ...legacyStamp, data: { ...legacyStamp.data, generation: 16 } }
+const stamp = { ...legacyStamp, data: { ...legacyStamp.data, generation: 17 } }
 const draft = (id: string) => ({
   v: 1,
   owner: id,
@@ -295,6 +295,106 @@ const deletionBase = (id: string, baseNumber: number) => ({
     updatedAt: at,
   },
 })
+
+test.for(['attempted', 'absent', 'unproved absent'] as const)(
+  'does not issue a course DELETE for a superseded %s receipt',
+  async (phase, { onTestFinished }) => {
+    const root = await mkdtemp(join(tmpdir(), 'dsh-learn-retired-index-'))
+    onTestFinished(() => rm(root, { force: true, recursive: true }))
+    const old = deletionBase(courseId, 1)
+    const current = deletionBase(courseId, 4)
+    const key = `${courseId}/1`
+    const inherited = {
+      pointId: fileId,
+      pointChecksum: file.data.checksum,
+      phase: phase === 'attempted' ? 'attempted' : 'absent',
+    }
+    await withNativeStore(join(root, 'fixture.sqlite'), async (facility) => {
+      const store = await openNativeDomain(facility, () => {})
+      await store.table('store_state').put('profile', stamp)
+      await store.table('courses').put(courseId, draft(courseId))
+      await store.table('conversation_links').put(`${courseId}/YQA`, link)
+      const bases = store.table('knowledge_bases')
+      await bases.put(key, {
+        ...old,
+        data: {
+          ...old.data,
+          retirement: {
+            ...inherited,
+            replacementBaseNumber: 4,
+            replacementOperationId: phase === 'unproved absent' ? questionId : stageId,
+          },
+        },
+      })
+      await bases.put(`${courseId}/4`, {
+        ...current,
+        data: {
+          ...current.data,
+          model: { ...current.data.model, modelName: 'replacement-model' },
+          completedAt: at,
+        },
+      })
+      const queue = new CourseWriteQueue()
+      await acknowledged(decisionsFor(store, () => [], queue).decide)
+      const bind = (opened: Store, active: CourseWriteQueue) =>
+        bindCourseDeletionCleanup(
+          opened,
+          active,
+          () => [],
+          () => true,
+        )
+      const repository = bind(store, queue)
+      const scope = repository.indexScope(courseId)
+      assert(scope)
+      expect(scope.targets).toHaveLength(1)
+      const [target] = scope.targets
+      assert(target)
+      expect(target.baseNumber).toBe(4)
+      const attempt = {
+        ...inherited,
+        confirmationId: target.confirmationId,
+        key: `${courseId}/4`,
+        checksum: target.checksum,
+        phase: 'attempted' as const,
+      }
+      expect(await repository.changeIndexRetirement(courseId, attempt, 'begin')).toBe(true)
+      expect(await repository.changeIndexRetirement(courseId, attempt, 'settle')).toBe(true)
+      const finish = (repo: typeof repository) =>
+        finishCourseDeletion(repo, {
+          stopCourseWork: async () => {},
+          clearLastSelectionIf: async () => {},
+          archiveConversation: () => Promise.resolve({ kind: 'archived' }),
+        })
+      if (phase === 'absent') {
+        const remove = bases.delete.bind(bases)
+        using failAfterRemove = vi.spyOn(bases, 'delete').mockImplementationOnce(async (seen) => {
+          expect(seen).toBe(key)
+          await remove(seen)
+          throw Object.assign(new Error('Fixture lost row removal acknowledgement'), {
+            code: 'unknown-state',
+          })
+        })
+        await finish(repository).recover(active())
+        expect(failAfterRemove).toHaveBeenCalledOnce()
+        expect(bases.get(key)).toBeUndefined()
+      }
+      await store.close()
+      const reopened = await openNativeDomain(facility, () => {})
+      const resumed = bind(reopened, new CourseWriteQueue())
+      expect(resumed.indexScope(courseId)?.receipts.some((receipt) => receipt.key === key)).toBe(
+        phase === 'absent',
+      )
+      await finish(resumed).recover(active())
+      expect(resumed.read(courseId)).toMatchObject({
+        kind: phase === 'absent' ? 'course-not-found' : 'course-deleting',
+      })
+      const remaining = reopened.table('knowledge_bases').get(key)
+      if (phase === 'absent') expect(remaining).toBeUndefined()
+      else expect(remaining).toMatchObject({ data: { retirement: inherited } })
+      await reopened.close()
+    })
+  },
+)
 
 test('keeps a confirmed course hidden until its exact answering and replacement collections are independently absent', async ({
   onTestFinished,
@@ -867,7 +967,7 @@ test('the locked Host continues an ordinary generation 7 decision before promoti
       expect(after.table('confirmations').get(questionId)).toBeUndefined()
       expect(after.table('conversation_links').get(linkKey)).toBeUndefined()
       expect(after.table('courses').get(otherId)).toStrictEqual(draft(otherId))
-      expect(after.table('store_state').get('profile')).toMatchObject({ data: { generation: 16 } })
+      expect(after.table('store_state').get('profile')).toMatchObject({ data: { generation: 17 } })
     } finally {
       await mount.dispose()
     }
@@ -1776,7 +1876,7 @@ test.for([
     'new-generation': () =>
       store
         .table('store_state')
-        .put('profile', { ...stamp, data: { ...stamp.data, generation: 17 } }),
+        .put('profile', { ...stamp, data: { ...stamp.data, generation: 18 } }),
     'unknown-generation': () => store.table('store_state').delete('profile'),
   }
   await mutations[scenario]()

@@ -352,7 +352,7 @@ test('a lost relink result acknowledgement settles on reopen before restoring th
     await state.put(profileKey, {
       v: 1,
       owner: '',
-      data: { generation: 17, pluginVersion: '1.0.0', updatedAt: '2026-01-02T03:04:05.000Z' },
+      data: { generation: 18, pluginVersion: '1.0.0', updatedAt: '2026-01-02T03:04:05.000Z' },
     })
     await publication.transcripts.recover(queue.signal)
     expect(view(publication, captionsId).transcriptOf).toEqual({

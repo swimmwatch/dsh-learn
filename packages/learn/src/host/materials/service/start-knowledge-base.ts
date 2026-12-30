@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
+import { isDeepStrictEqual } from 'node:util'
 
 import { numberedPartId } from '../../../shared/processing-part-id.ts'
 import {
@@ -18,6 +19,7 @@ import {
   MAX_PORTION_FRAGMENTS,
   SEARCH_DATA,
 } from '../model/knowledge-base.ts'
+import { answeringBuild } from '../model/knowledge-base-view.ts'
 import {
   type KnowledgeBaseBasis,
   knowledgeBaseBasis,
@@ -95,6 +97,16 @@ const accepted = (
     executionUnavailable,
     reconciliation,
   }) as const
+
+const replayRunning = (
+  running: KnowledgeBaseBuild,
+  basis: KnowledgeBaseBasis,
+  previewId: string,
+  title: string,
+) =>
+  isDeepStrictEqual(running.base.model, basis.model)
+    ? accepted('already-applied', running, title)
+    : stale(previewId, 'basis-changed')
 
 /**
  * @param history The acknowledged local builds of this course.
@@ -342,7 +354,7 @@ async function admitNew(
   const retained = previews.match(caller.conversation, previewId, basis)
   if (retained.kind !== 'retained') return retained
   const running = history.builds.find(({ operation }) => operation.state === 'running')
-  if (running) return accepted('already-applied', running, title)
+  if (running) return replayRunning(running, basis, previewId, title)
   const last = currentBuild(history)
   const unsettled = last?.parts.some(({ state }) => state === 'processing')
   const { failedChecks, shown, workspace, remainderKey, reconciliation } = retained.value
@@ -399,18 +411,37 @@ async function admitNew(
  */
 function planAdmission(
   history: BuildHistory,
-  display: {
-    begin: BuildStart
-    remainderKey: string | undefined
-    scope: string
-    reconciliation: ReconciliationPlan | undefined
-  },
+  display: BuildDisplay,
   basis: KnowledgeBaseBasis & { model: NonNullable<KnowledgeBaseBasis['model']> },
   snapshot: EligibleMaterialSnapshot,
 ) {
   const last = currentBuild(history)
-  const { begin, remainderKey, scope, reconciliation } = display
+  const { begin, scope } = display
   if (!last) return newBuild(history, scope, begin, basis, snapshot)
+  if (isDeepStrictEqual(last.base.model, basis.model))
+    return planSameBase(last, history, display, basis, snapshot)
+  const answering = answeringBuild(history)?.answering
+  // A different intent cannot consume a third slot or relabel an unconfirmed replacement.
+  return answering?.base.baseNumber === last.base.baseNumber
+    ? newBuild(history, scope, begin, basis, snapshot)
+    : stale(begin.previewId, 'basis-changed')
+}
+
+type BuildDisplay = {
+  begin: BuildStart
+  remainderKey: string | undefined
+  scope: string
+  reconciliation: ReconciliationPlan | undefined
+}
+
+function planSameBase(
+  last: KnowledgeBaseBuild,
+  history: BuildHistory,
+  display: BuildDisplay,
+  basis: KnowledgeBaseBasis & { model: NonNullable<KnowledgeBaseBasis['model']> },
+  snapshot: EligibleMaterialSnapshot,
+) {
+  const { begin, remainderKey, scope, reconciliation } = display
   const remainder = remainingBuild(history, basis)
   if (reconciliation) {
     if (remainder && exactRemaining(last.parts, reconciliation)) return resume(last, begin)

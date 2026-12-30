@@ -150,7 +150,12 @@ const indexRetirementInventory = {
   generation: indexRetirementGeneration,
 } as const
 const reconciliationInventory = { ...indexRetirementInventory, generation: 16 } as const
-export const storeGeneration = reconciliationInventory.generation
+export const baseRetirementGeneration = 17
+const supersededBaseInventory = {
+  ...reconciliationInventory,
+  generation: baseRetirementGeneration,
+} as const
+export const storeGeneration = supersededBaseInventory.generation
 
 export const generationHistory = [
   ...knowledgeBaseHistory,
@@ -162,4 +167,6 @@ export const generationHistory = [
   indexRetirementInventory,
   // Same-base operations can retain immutable source pins without adding a record family.
   reconciliationInventory,
+  // A superseded base retains its exact native retirement evidence, not new operation history.
+  supersededBaseInventory,
 ] as const

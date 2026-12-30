@@ -139,6 +139,144 @@ function onlyRow(store: OpenStore, table: 'operations' | 'knowledge_bases' | 'pr
   return { key, envelope }
 }
 
+// Start admission must allocate a distinct slot for the newly selected preparation identity.
+test('starts a new model base and resumes only that target after a stop', async () => {
+  using clock = vi.spyOn(performance, 'now')
+  clock.mockReturnValue(400_000)
+  await mounted(async (ctx, agent, _sibling, home, store, _withdraw, reopen) => {
+    ctx.provide('workspaceRegistry', { archivedSessionIds: [] })
+    const { qualified } = await showBuild(ctx, agent, home)
+    const earlier = await buildRequest(ctx, agent)
+    expect(await call(ctx, agent, 'learn_work_start', earlier)).toMatchObject({ isError: false })
+    const operation = onlyRow(store, 'operations')
+    const base = onlyRow(store, 'knowledge_bases')
+    const part = onlyRow(store, 'processing_parts')
+    const decided = parseKnowledgeBaseOperationRecord(operation.key, operation.envelope.data)
+    const saved = parseKnowledgeBaseRecord(base.key, base.envelope.data)
+    const planned = parseKnowledgeBasePartRecord(part.key, part.envelope.data)
+    assert(decided && saved && planned)
+    const previousModel = { ...saved.model, modelName: 'Qwen3-Embedding-4B-Q4_K_M/0' }
+    const historical = {
+      ...operation.envelope,
+      data: {
+        ...decided,
+        subject: { ...decided.subject, model: previousModel },
+        state: 'done',
+        processingCounts: { ...decided.processingCounts, ready: 1, unfinished: 0 },
+        finishedAt: decided.updatedAt,
+        outcome: { kind: 'knowledge-base' },
+      },
+    }
+    await store.table('operations').put(operation.key, historical)
+    await store.table('processing_parts').put(part.key, {
+      ...part.envelope,
+      data: { ...planned, state: 'read' },
+    })
+    await store.table('knowledge_bases').put(base.key, {
+      ...base.envelope,
+      data: {
+        ...saved,
+        model: previousModel,
+        sources: saved.sources.map((row) => ({ ...row, indexedCount: 1 })),
+        completedAt: saved.updatedAt,
+      },
+    })
+    const opened = await reopen()
+    expect(await call(ctx, agent, 'learn_course_read', { view: 'course', courseId })).toMatchObject(
+      {
+        isError: false,
+      },
+    )
+    const unqualified = await call(ctx, agent, 'learn_preview', preview)
+    expect(unqualified).toMatchObject({ isError: false })
+    qualified(agent.session, true, true, 0)
+    const request = await buildRequest(ctx, agent)
+    const started = valueOf(await call(ctx, agent, 'learn_work_start', request)).answer
+    expect(started).toMatchObject({
+      result: 'applied',
+      operation: {
+        state: 'running',
+        subject: { model: { modelName: 'Qwen3-Embedding-4B-Q4_K_M/1' } },
+      },
+    })
+    assert(started && typeof started === 'object' && 'operation' in started)
+    const replacement = started.operation
+    assert(replacement && typeof replacement === 'object' && 'operationId' in replacement)
+    expect(opened.table('knowledge_bases').get(`${courseId}/2`)).toMatchObject({
+      data: { operationId: replacement.operationId, completedAt: null },
+    })
+    expect(opened.table('operations').get(operation.key)).toEqual(historical)
+    expect(
+      await call(ctx, agent, 'learn_course_read', { view: 'operations', courseId }),
+    ).toMatchObject({
+      isError: false,
+    })
+    const stopped = await call(ctx, agent, 'learn_stop', {
+      kind: 'operation',
+      courseId,
+      operationId: replacement.operationId,
+    })
+    expect(stopped).toMatchObject({
+      isError: false,
+      value: { answer: { operation: { state: 'stopped' } } },
+    })
+    const resumed = await buildRequest(ctx, agent)
+    expect(valueOf(await call(ctx, agent, 'learn_work_start', resumed)).answer).toMatchObject({
+      result: 'applied',
+      operation: { state: 'running', operationId: replacement.operationId },
+    })
+    expect([...opened.table('knowledge_bases').entries()].map(([key]) => key)).toEqual([
+      `${courseId}/1`,
+      `${courseId}/2`,
+    ])
+    expect(
+      await call(ctx, agent, 'learn_stop', {
+        kind: 'operation',
+        courseId,
+        operationId: replacement.operationId,
+      }),
+    ).toMatchObject({ isError: false })
+    // At the next opening the pinned target is the already answering identity. The other
+    // preparation remains a stopped contender, not a free slot or an applied retry.
+    const operations = opened.table('operations')
+    const bases = opened.table('knowledge_bases')
+    assert(typeof replacement.operationId === 'string')
+    const candidateId = replacement.operationId
+    const switchIdentity = async (
+      slot: string,
+      operationId: string,
+      model: typeof previousModel,
+    ) => {
+      const base = bases.get(slot)
+      const operation = operations.get(operationId)
+      assert(base && typeof base === 'object' && 'data' in base)
+      assert(operation && typeof operation === 'object' && 'data' in operation)
+      const parsedBase = parseKnowledgeBaseRecord(slot, base.data)
+      const parsedOperation = parseKnowledgeBaseOperationRecord(operationId, operation.data)
+      assert(parsedBase && parsedOperation)
+      await bases.put(slot, { ...base, data: { ...parsedBase, model } })
+      await operations.put(operationId, {
+        ...operation,
+        data: { ...parsedOperation, subject: { ...parsedOperation.subject, model } },
+      })
+    }
+    await switchIdentity(`${courseId}/1`, operation.key, saved.model)
+    await switchIdentity(`${courseId}/2`, candidateId, previousModel)
+    const next = await reopen()
+    const history = [...next.table('operations').entries()]
+    const slots = [...next.table('knowledge_bases').entries()]
+    await call(ctx, agent, 'learn_course_read', { view: 'course', courseId })
+    await buildRequest(ctx, agent)
+    qualified(agent.session, true, true, 0)
+    const competing = await buildRequest(ctx, agent)
+    expect(await call(ctx, agent, 'learn_work_start', competing)).toMatchObject({
+      error: { info: { code: 'dsh-learn/preview-outdated' } },
+    })
+    expect([...next.table('operations').entries()]).toEqual(history)
+    expect([...next.table('knowledge_bases').entries()]).toEqual(slots)
+  })
+})
+
 // The agreed native seam checks the closed start request and never treats unobserved tools as ready.
 test('refuses a preview with unmet local conditions without writing', async () => {
   await mounted(async (ctx, agent, sibling) => {

@@ -1271,6 +1271,8 @@ test.each(['returns oversized text', 'throws on abort'])(
           prepare: unused,
           recordPart: unused,
           recordProgress: unused,
+          readUnsettledAnswering: unused,
+          recordRetirement: unused,
           decide: unused,
         },
         captureTurn: unused,

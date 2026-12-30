@@ -15,6 +15,7 @@ import type { MaterialSearchRequest, ReadEligibleMaterials } from './service/sea
 import type { BuildAdmissionPorts } from './service/start-knowledge-base.ts'
 import type { bindBuildExecutors, BuildTurn } from './service/stop-knowledge-base.ts'
 import { type MaterialUpdate, updateMaterial } from './service/update-material.ts'
+import type { bindKnowledgeBaseRecords } from './storage/knowledge-base-records.ts'
 import type { MaterialChatTextPorts } from './storage/material-chat-snapshot.ts'
 import {
   type KnowledgeBasePreviewRequest,
@@ -28,6 +29,7 @@ import { bindMaterialContinuation } from './tools/material-continuation.ts'
 import { prepareMaterialGapQuestion } from './tools/material-gap-question.ts'
 import { bindMaterialTextRead } from './tools/material-recipient.ts'
 import { readMaterialSearch } from './tools/material-search.ts'
+import { BASE_RETIREMENT_NEXT, bindBaseRetirement } from './tools/native-base-retirement.ts'
 import { bindIndexedMaterialSearch } from './tools/native-indexed-search.ts'
 import { localSearchPreviews } from './tools/native-local-search.ts'
 import {
@@ -92,7 +94,9 @@ interface MaterialPorts {
   list: MaterialListReader
   text: MaterialChatTextPorts
   search: ReadEligibleMaterials
-  build: BuildAdmissionPorts & Parameters<typeof bindBuildPortions>[0]
+  build: BuildAdmissionPorts &
+    Parameters<typeof bindBuildPortions>[0] &
+    Pick<ReturnType<typeof bindKnowledgeBaseRecords>, 'readUnsettledAnswering' | 'recordRetirement'>
   captureTurn(caller: MaterialCaller): Promise<BuildTurn | undefined>
   execution: Pick<
     ReturnType<typeof bindBuildExecutors>,
@@ -148,7 +152,17 @@ function confirmation(outcome: Awaited<ReturnType<typeof decideMaterialGaps>>) {
 export function bindMaterialOperations(ports: MaterialPorts) {
   const previews = new KnowledgeBasePreviews()
   const nativeSearch = localSearchPreviews(ports.lifetime)
-  const indexed = bindIndexedMaterialSearch(ports.previewHistory)
+  const indexed = bindIndexedMaterialSearch((courseId) => {
+    try {
+      return ports.previewHistory(courseId)
+    } catch (error) {
+      ports.requireTranscriptSettled(courseId)
+      const prior = ports.build.readUnsettledAnswering(courseId)
+      if (prior && ports.execution.readable(courseId)) return prior
+      throw error
+    }
+  })
+  const retirement = bindBaseRetirement({ ...ports.build, read: ports.previewHistory })
   const preparePortion = bindBuildPortions(ports.build, ports.execution, ports.lifetime)
   type Repair = NonNullable<Parameters<typeof preparePortion>[1]['repair']>
   type Receipt = { session: object; courseId: string; previewId: string; repair: Repair }
@@ -292,6 +306,8 @@ export function bindMaterialOperations(ports: MaterialPorts) {
       const scope = await localCommandScope(caller)
       if (!scope) return
       const { session, workspace, turn, authorized } = scope
+      const retire = retirement.capture(session, turn.identity, command, authorized)
+      if (retire) return retire
       const query = indexed.capture(session, turn, workspace, command, authorized)
       if (query) return query
       return nativeSearch.capture(caller, turn, workspace, command, authorized)
@@ -334,16 +350,40 @@ export function bindMaterialOperations(ports: MaterialPorts) {
     ) {
       return bindMaterialTextRead(ports.text, answers)(request, live(caller))
     },
+    /**
+     * Keep optional retirement outside rank and require the same final read admission for both.
+     * @param request The existing addressed search request.
+     * @param caller The native conversation and turn.
+     * @returns The bounded result with at most one exact retirement command, when it fits.
+     */
     async search(request: MaterialSearchRequest, caller: MaterialCaller) {
       const signal = live(caller).signal
       const scope = await localPairScope(caller).catch(() => undefined)
-      return readMaterialSearch(
-        ports.search,
+      const pair = scope?.pair
+      let work: Awaited<ReturnType<typeof retirement.prepare>>
+      const searched = await readMaterialSearch(
+        async (address, active) => {
+          const snapshot = await ports.search(address, active)
+          if (snapshot.kind === 'readable' && pair) {
+            // The search revalidates the original snapshot after this independent scoped read.
+            work = await retirement
+              .prepare(scope.session, scope.turn.identity, pair, address.courseId, active)
+              .catch(() => undefined)
+          }
+          return snapshot
+        },
         request,
         signal,
         () => live(caller),
         (input, snapshot, cutoff) => indexed.prepare(input, snapshot, scope, cutoff),
       )
+      if (!work) return searched
+      const framed = appendModelData(
+        searched,
+        { localBaseRetirement: work.command },
+        BASE_RETIREMENT_NEXT,
+      )
+      return framed && work.release() ? framed : searched
     },
     /**
      * Add the prepared data to the existing native frame without changing the confirmed start.

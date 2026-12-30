@@ -185,6 +185,13 @@ const groupOf = (point: unknown, score: number) => {
 test.each([
   'one portion',
   'meaning search after publication',
+  'retire only the superseded model after switching',
+  'do not repeat a superseded DELETE after reopen',
+  'refuse superseded cleanup when an unowned point remains',
+  'refuse superseded cleanup after an unknown retirement mark',
+  'answer with the old model after an unknown deciding acknowledgement',
+  'keep the answering model when the unknown deciding acknowledgement had no effect',
+  'answer with the new model after an unknown terminal mark',
   'reconcile new saved input in the same base',
   'keep exact inherited proof after workspace loss on the start acknowledgement',
   'exclude the admitted material before a late portion returns',
@@ -752,13 +759,15 @@ test.each([
       })
       const indexed = `/collections/${collection}`
       const complete = { result: { status: 'completed' } }
+      const prepareCollection = (present = false) => prepareOwnedCollection(present, indexed)
       /**
        * Exercise the absent/create and existing/inspect routes before admitting any embedding.
        * @param present Whether the owned collection should be reported as present.
+       * @param path The exact collection slot prepared by the test.
        */
-      async function prepareCollection(present = false) {
-        const check = curl('GET', storePort, `${indexed}/exists`, 'store')
-        const other = `${indexed}_other`
+      async function prepareOwnedCollection(present: boolean, path: string) {
+        const check = curl('GET', storePort, `${path}/exists`, 'store')
+        const other = `${path}_other`
         const style = {
           vectors: { size: 2560, distance: 'Cosine' },
           hnsw_config: { m: 0 },
@@ -773,24 +782,24 @@ test.each([
         })
         if (present) {
           if (successive) await run(curl('GET', storePort, other, 'store'), {})
-          await run(curl('GET', storePort, indexed, 'store'), {
+          await run(curl('GET', storePort, path, 'store'), {
             result: { config: { params: { vectors: { size: 2560, distance: 'Cosine' } } } },
           })
         } else {
           if (scenario === 'one portion')
             await run(curl('PUT', storePort, other, 'store', style), { result: true })
-          await run(curl('PUT', storePort, indexed, 'store', style), { result: true })
+          await run(curl('PUT', storePort, path, 'store', style), { result: true })
         }
         if (scenario === 'one portion')
           await run(
-            curl('PUT', storePort, `${indexed}/index?wait=true`, 'store', {
+            curl('PUT', storePort, `${path}/index?wait=true`, 'store', {
               field_name: 'batchId',
               field_schema: 'keyword',
             }),
             complete,
           )
         for (const field of ['versionKey', 'fragmentKind', 'batchId']) {
-          const index = curl('PUT', storePort, `${indexed}/index?wait=true`, 'store', {
+          const index = curl('PUT', storePort, `${path}/index?wait=true`, 'store', {
             field_name: field,
             field_schema: 'keyword',
           })
@@ -3212,6 +3221,238 @@ test.each([
         await learnerStop()
       }
 
+      function savedObject(row: unknown, key: string) {
+        const value = field(row, key)
+        assert(value && typeof value === 'object')
+        return value
+      }
+
+      /** Simulate a shipped preparation change; the native fixture never calls either vendor. */
+      async function replaceModel() {
+        const oldModel = {
+          processorId: 'qwen-embedding',
+          location: 'local',
+          modelName: 'Qwen3-Embedding-4B-Q4_K_M/0',
+        }
+        const baseKey = `${courseId}/1`
+        const newKey = `${courseId}/2`
+        await run(embed(saved), embedded)
+        await upsertFile(preparedPoints)
+        await vi.waitFor(() => {
+          expect(table.get(operationId)).toMatchObject({ data: { state: 'done' } })
+        })
+        const priorBase = store.table('knowledge_bases').get(baseKey)
+        const priorOperation = table.get(operationId)
+        const baseData = savedObject(priorBase, 'data')
+        const operationData = savedObject(priorOperation, 'data')
+        const subject = savedObject(operationData, 'subject')
+        const historical = {
+          v: 1,
+          owner: courseId,
+          data: { ...operationData, subject: { ...subject, model: oldModel } },
+        }
+        await table.put(operationId, historical)
+        await store
+          .table('knowledge_bases')
+          .put(baseKey, { v: 1, owner: courseId, data: { ...baseData, model: oldModel } })
+        const opened = await reopen()
+        const keep = [
+          'courses',
+          'plan_versions',
+          'compositions',
+          'step_contents',
+          'processing_results',
+          'material_versions',
+        ] as const
+        const protectedRows = () => keep.map((name) => [...opened.table(name).entries()])
+        const before = protectedRows()
+        await call(ctx, agent, 'learn_course_read', { view: 'course', courseId })
+        const selected = await qualify()
+        const request = {
+          kind: 'knowledge-base',
+          courseId,
+          previewId: textField(selected, 'previewId'),
+        }
+        const replacement = await call(ctx, agent, 'learn_work_start', request, true)
+        const newHandoff = handoffOf(replacement)
+        const newPoints = pointsOf(newHandoff)
+        const newCollection = `dsh_learn__${courseId}__2`
+        const newPath = `/collections/${newCollection}`
+        expect(newHandoff).toMatchObject({
+          collection: newCollection,
+          inputs: ['Readable paragraph.'],
+        })
+        const search = () =>
+          call(
+            ctx,
+            agent,
+            'learn_material_read',
+            { view: 'search', courseId, query: 'Readable' },
+            true,
+          )
+        const earlier = await search()
+        expect(valueOf(earlier).answer).toMatchObject({
+          searchMode: 'words',
+          knowledgeBase: {
+            state: 'outdated',
+            model: oldModel,
+            reason:
+              'Локальная пара прежней модели недоступна или её ответ не подтверждён. Использован поиск по словам.',
+          },
+        })
+        expect(rendered(earlier)).not.toContain('localMeaning')
+        expect(rendered(earlier)).not.toContain('localBaseRetirement')
+        await prepareOwnedCollection(false, newPath)
+        await run(embed(saved), embedded)
+        const target = scenario.includes('deciding acknowledgement')
+          ? 'knowledge_bases'
+          : 'operations'
+        const uncertain = scenario.includes('acknowledgement') || scenario.includes('terminal mark')
+        const noEffect = scenario.includes('had no effect')
+        const writes = opened.table(target)
+        const write = writes.put.bind(writes)
+        using fault = vi.spyOn(writes, 'put')
+        if (uncertain)
+          fault.mockImplementationOnce(async (key, value) => {
+            if (!noEffect) await write(key, value)
+            throw Object.assign(new Error('Fixture acknowledgement was lost'), {
+              code: 'unknown-state',
+            })
+          })
+        await run(
+          curl('PUT', storePort, `${newPath}/points?wait=true`, 'store', {
+            points: newPoints.map((point) => ({
+              id: textField(point, 'id'),
+              payload: field(point, 'payload'),
+              vector,
+            })),
+          }),
+          complete,
+        )
+        const newId = textField(field(valueOf(replacement).answer, 'operation'), 'operationId')
+        await vi.waitFor(() => {
+          const base = opened.table('knowledge_bases').get(newKey)
+          const completedAt = field(field(base, 'data'), 'completedAt')
+          if (noEffect) expect(completedAt).toBeNull()
+          else expect(typeof completedAt).toBe('string')
+          if (uncertain) expect(fault).toHaveBeenCalledTimes(1)
+          else
+            expect(opened.table('operations').get(newId)).toMatchObject({ data: { state: 'done' } })
+        })
+        const switched = await search()
+        expect(protectedRows()).toEqual(before)
+        expect(opened.table('operations').get(operationId)).toEqual(historical)
+        if (target === 'knowledge_bases') {
+          expect(valueOf(switched).answer).toMatchObject({ knowledgeBase: { model: oldModel } })
+          expect(rendered(switched)).not.toContain('localBaseRetirement')
+          fault.mockRestore()
+          await reopen()
+          await call(ctx, agent, 'learn_course_read', { view: 'course', courseId })
+          await qualify()
+          const recovered = await search()
+          if (noEffect) {
+            expect(valueOf(recovered).answer).toMatchObject({ knowledgeBase: { model: oldModel } })
+            expect(rendered(recovered)).not.toContain('localBaseRetirement')
+          } else expect(rendered(recovered)).toContain(newCollection)
+          return
+        }
+        expect(valueOf(switched).answer).toMatchObject({ knowledgeBase: { operationId: null } })
+        expect(rendered(switched)).toContain(newCollection)
+        if (uncertain) {
+          expect(rendered(switched)).not.toContain('localBaseRetirement')
+          return
+        }
+        expect(rendered(switched)).toContain('localBaseRetirement')
+        await exerciseRetirement(search, opened)
+      }
+
+      /**
+       * Assert receipt order and the destination of every destructive command independently.
+       * @param search The same public native search invocation.
+       * @param opened The independently observed temporary store.
+       */
+      async function exerciseRetirement(
+        search: () => ReturnType<typeof call>,
+        opened: typeof store,
+      ) {
+        const pointsRequest = {
+          ids: preparedPoints.map((point) => textField(point, 'id')),
+          with_payload: true,
+          with_vector: false,
+        }
+        const deletion = curl('DELETE', storePort, indexed, 'store')
+        await run(curl('POST', storePort, `${indexed}/points`, 'store', pointsRequest), {
+          result: preparedPoints,
+        })
+        await vi.waitFor(async () => {
+          expect(rendered(await search())).toContain(`${indexed}/points/count`)
+        })
+        const foreign = scenario.includes('unowned point')
+        await run(curl('POST', storePort, `${indexed}/points/count`, 'store', { exact: true }), {
+          result: { count: foreign ? 2 : 1 },
+        })
+        const bases = opened.table('knowledge_bases')
+        const key = `${courseId}/1`
+        if (foreign) {
+          const stillAnswers = rendered(await search())
+          expect(stillAnswers).toContain(`dsh_learn__${courseId}__2`)
+          expect(stillAnswers).not.toContain('localBaseRetirement')
+          const executed = bodies
+          await run(deletion, { result: true }, 200, 0, true)
+          expect(bodies).toBe(executed)
+          expect(field(bases.get(key), 'data')).not.toHaveProperty('retirement')
+          return
+        }
+        await vi.waitFor(async () => {
+          expect(rendered(await search())).toContain('"method":"DELETE"')
+        })
+        if (scenario.includes('unknown retirement mark')) {
+          const nativePut = bases.put.bind(bases)
+          using fault = vi.spyOn(bases, 'put').mockImplementationOnce(async (seen, record) => {
+            expect(seen).toBe(key)
+            await nativePut(seen, record)
+            throw Object.assign(new Error('Fixture lost retirement mark acknowledgement'), {
+              code: 'unknown-state',
+            })
+          })
+          const before = bodies
+          await run(deletion, { result: true }, 200, 0, true)
+          await run(deletion, { result: true }, 200, 0, true)
+          expect(bodies).toBe(before)
+          expect(fault).toHaveBeenCalledOnce()
+          expect(bases.get(key)).toMatchObject({ data: { retirement: { phase: 'attempted' } } })
+          const stillAnswers = rendered(await search())
+          expect(stillAnswers).toContain(`dsh_learn__${courseId}__2`)
+          expect(stillAnswers).not.toContain('localBaseRetirement')
+          return
+        }
+        await run(deletion, {}, 500)
+        expect(bases.get(key)).toMatchObject({
+          data: { retirement: { phase: 'attempted', replacementBaseNumber: 2 } },
+        })
+        const dispatched = bodies
+        await run(deletion, { result: true }, 200, 0, true)
+        expect(bodies).toBe(dispatched)
+        if (scenario.includes('after reopen')) {
+          const reopened = await reopen()
+          await call(ctx, agent, 'learn_course_read', { view: 'course', courseId })
+          await qualify()
+          expect(rendered(await search())).not.toContain('localBaseRetirement')
+          expect(reopened.table('knowledge_bases').get(key)).toMatchObject({
+            data: { retirement: { phase: 'attempted' } },
+          })
+          return
+        }
+        expect(rendered(await search())).toContain(`${indexed}/exists`)
+        await run(curl('GET', storePort, `${indexed}/exists`, 'store'), {
+          result: { exists: false },
+        })
+        await vi.waitFor(() => {
+          expect(bases.get(key)).toMatchObject({ data: { retirement: { phase: 'absent' } } })
+        })
+        expect(rendered(await search())).not.toContain('localBaseRetirement')
+      }
+
       /** Verify both observed commands and the native answer independently of the Qdrant substitute. */
       async function searchAfterPublication() {
         const request = {
@@ -3813,6 +4054,14 @@ test.each([
       async function searchOrComplete() {
         const searches: Partial<Record<typeof scenario, () => Promise<void>>> = {
           'meaning search after publication': searchAfterPublication,
+          'retire only the superseded model after switching': replaceModel,
+          'do not repeat a superseded DELETE after reopen': replaceModel,
+          'refuse superseded cleanup when an unowned point remains': replaceModel,
+          'refuse superseded cleanup after an unknown retirement mark': replaceModel,
+          'answer with the old model after an unknown deciding acknowledgement': replaceModel,
+          'keep the answering model when the unknown deciding acknowledgement had no effect':
+            replaceModel,
+          'answer with the new model after an unknown terminal mark': replaceModel,
           'reconcile new saved input in the same base': reconcileNewInput,
           'keep exact inherited proof after workspace loss on the start acknowledgement':
             reconcileNewInput,

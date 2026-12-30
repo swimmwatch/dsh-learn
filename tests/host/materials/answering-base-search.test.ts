@@ -194,6 +194,53 @@ const verified = {
   previewBasis: { generation: 1, isCurrent: () => true },
 } as const
 
+test.for(['running', 'stopped', 'failed'] as const)(
+  'prepares coverage only with the earlier exact model while the replacement is %s',
+  (state) => {
+    const earlier = build(1, 'done', 'read')
+    let active = build(2, state, 'read')
+    const search = bindIndexedMaterialSearch(() => ({
+      builds: [earlier, active],
+      lastBaseNumber: 2,
+    }))
+    const lookup = (model: typeof earlier.base.model, saved = verified) =>
+      search.prepare(
+        { kind: 'valid', scope: { courseId: 'course' }, limit: 5, query: 'example' },
+        saved,
+        {
+          session: {},
+          turn: { identity: new AbortController().signal, live: () => true },
+          pair: {
+            workspace: 'local',
+            courseId: 'course',
+            model,
+            current: () => true,
+            matchesModel: () => true,
+            matchesStore: () => true,
+          },
+        },
+        () => undefined,
+      )
+    const replacement = { ...model, modelName: 'release-2' }
+    expect(lookup(model)).toMatchObject({ localMeaning: { collection: 'dsh_learn__course__1' } })
+    expect(lookup(replacement)).not.toHaveProperty('localMeaning')
+    const currentResult = {
+      ...verified,
+      value: { ...snapshot, sources: [{ ...source, resultNumber: 4 }] },
+    }
+    const changed = lookup(model, currentResult)
+    expect(changed).not.toHaveProperty('localMeaning')
+    expect(changed.base.reason).toBe(
+      'В прежней базе нет подтверждённых фрагментов действующих версий. Использован поиск по словам.',
+    )
+    active = build(2, 'done', 'read')
+    expect(lookup(replacement)).toMatchObject({
+      localMeaning: { collection: 'dsh_learn__course__2' },
+    })
+    expect(lookup(model)).not.toHaveProperty('localMeaning')
+  },
+)
+
 test('keeps exact payload alternatives and plans cleanup without embedding current text again', async () => {
   const before = build(1, 'done', 'read')
   const after = build(1, 'done', 'read')

@@ -11,12 +11,14 @@ import * as formats from '../../storage/record-formats.ts'
 import { createRecordReader, type RecordDiagnosticSink } from '../../storage/record-reader.ts'
 import {
   type createRecordWriter,
+  isRecordPutSettled,
   requireSettledKnowledgeBase,
 } from '../../storage/record-writer.ts'
 import { storageUnavailable } from '../../storage/store-error.ts'
 import type { StoreGeneration } from '../../storage/store-state.ts'
 import { readConfirmed } from '../../storage/store-write-errors.ts'
 import type {
+  BaseRetirement,
   BuildAdmission,
   BuildHistory,
   BuildOperation,
@@ -55,18 +57,34 @@ const source = z
     indexedCount: count,
   })
   .refine(({ fragmentCount, indexedCount }) => indexedCount <= fragmentCount)
-const base = z.strictObject({
-  courseId: id,
-  baseNumber: positive,
-  model,
-  sources: z
-    .array(source)
-    .min(1)
-    .refine((sources) => unique(sources.map(({ version }) => version.materialId))),
-  operationId: id,
-  completedAt: time.nullable(),
-  updatedAt: time,
-}) satisfies z.ZodType<KnowledgeBase>
+const base = z
+  .strictObject({
+    courseId: id,
+    baseNumber: positive,
+    model,
+    sources: z
+      .array(source)
+      .min(1)
+      .refine((sources) => unique(sources.map(({ version }) => version.materialId))),
+    operationId: id,
+    completedAt: time.nullable(),
+    updatedAt: time,
+    retirement: z
+      .strictObject({
+        replacementBaseNumber: positive,
+        replacementOperationId: id,
+        pointId: id,
+        pointChecksum: formats.recordChecksum,
+        phase: z.enum(['attempted', 'absent']),
+      })
+      .optional(),
+  })
+  .refine(
+    ({ baseNumber, operationId, retirement }) =>
+      !retirement ||
+      (retirement.replacementBaseNumber > baseNumber &&
+        retirement.replacementOperationId !== operationId),
+  ) satisfies z.ZodType<KnowledgeBase>
 const start = z.strictObject({
   sessionId: formats.recordSessionId,
   previewId: id,
@@ -525,7 +543,41 @@ function joinBuildHistory(
     if (!linked) assertArchive(value, target, operations, older)
     builds.push(joinReconciliation(value, target, operationParts(value, partRows), older))
   }
+  assertRetirements(bases, builds)
   return builds
+}
+
+function assertRetirements(bases: KnowledgeBase[], builds: KnowledgeBaseBuild[]) {
+  for (const slot of bases) {
+    const receipt = slot.retirement
+    if (!receipt) continue
+    const owner = builds.find(({ operation }) => operation.operationId === slot.operationId)
+    const switchTo = builds.find(
+      ({ operation }) => operation.operationId === receipt.replacementOperationId,
+    )
+    if (!owner || !switchTo || switchTo.operation.state !== 'done') throw unavailable()
+    if (switchTo.base.baseNumber !== receipt.replacementBaseNumber) throw unavailable()
+    if (isDeepStrictEqual(slot.model, switchTo.base.model)) throw unavailable()
+  }
+}
+
+function writableRetirement(history: BuildHistory, target: KnowledgeBase, receipt: BaseRetirement) {
+  const owner = history.builds.find(({ base }) => base.operationId === target.operationId)
+  const replacement = history.builds.find(
+    ({ operation }) => operation.operationId === receipt.replacementOperationId,
+  )
+  if (!owner || !replacement || replacement.published === false || owner.published === false) return
+  if (
+    replacement.base.completedAt === null ||
+    replacement.base.baseNumber !== receipt.replacementBaseNumber
+  )
+    return
+  if (
+    owner.operation.state === 'running' ||
+    isDeepStrictEqual(owner.base.model, replacement.base.model)
+  )
+    return
+  return owner.base
 }
 
 function publishedOperation(
@@ -568,6 +620,7 @@ export function bindKnowledgeBaseRecords(
   check: CourseCheck,
 ) {
   const unprovedInterruption = new Set<string>()
+  const answeringWhileUnsettled = new Map<string, BuildHistory>()
   function readTitle(courseId: string) {
     const pending = check.pending(courseId)
     if (pending)
@@ -612,9 +665,45 @@ export function bindKnowledgeBaseRecords(
     const readHistory = admitRead(courseId)
     return readHistory()
   }
+  /**
+   * Let search use only preceding confirmed facts while one exact build write is unsettled.
+   * Management reads and effects still require all slots to settle or an authoritative reopen.
+   * @param courseId The owner of the queued write.
+   * @param table The observed family.
+   * @param key The exact slot being written.
+   * @param write The existing native acknowledgement path.
+   * @returns The write's actual outcome, with no retry on unknown acknowledgement.
+   */
+  async function observeAnswering<T>(
+    courseId: string,
+    table: Table,
+    key: string,
+    write: () => Promise<T>,
+  ) {
+    let history: BuildHistory | undefined
+    try {
+      history = read(courseId)
+    } catch {
+      // Prerequisites need not form a joined build yet. That cannot grant search authority.
+    }
+    const first = history?.builds[0]
+    if (!history || !first) return write()
+    const mayAnswer = history.builds.some(
+      ({ base }) => base.completedAt !== null || !isDeepStrictEqual(base.model, first.base.model),
+    )
+    if (!mayAnswer) return write()
+    answeringWhileUnsettled.set(courseId, history)
+    try {
+      return await write()
+    } finally {
+      if (isRecordPutSettled(store, table, key)) answeringWhileUnsettled.delete(courseId)
+    }
+  }
   async function decide(operation: BuildOperation, signal: AbortSignal) {
     signal.throwIfAborted()
-    await operations.write(writer, operation, signal)
+    await observeAnswering(operation.courseId, 'operations', operationKey(operation), () =>
+      operations.write(writer, operation, signal),
+    )
   }
   async function settlePublishedOwner(target: KnowledgeBase, signal: AbortSignal) {
     const saved = bases.reader(store, ignoreDiagnostic).read(baseKey(target))
@@ -634,9 +723,25 @@ export function bindKnowledgeBaseRecords(
   return {
     readTitle,
     read,
+    readUnsettledAnswering: (courseId: string) => answeringWhileUnsettled.get(courseId),
     decide,
+    async recordRetirement(target: KnowledgeBase, receipt: BaseRetirement, signal: AbortSignal) {
+      if (readTitle(target.courseId).kind !== 'admitted') return false
+      const owner = writableRetirement(read(target.courseId), target, receipt)
+      if (!owner) return false
+      const { retirement, ...pinned } = owner
+      if (!isDeepStrictEqual(pinned, target)) return false
+      const previous = receipt.phase === 'absent' ? { ...receipt, phase: 'attempted' } : undefined
+      if (!isDeepStrictEqual(previous, retirement)) return false
+      await observeAnswering(pinned.courseId, 'knowledge_bases', baseKey(pinned), () =>
+        bases.write(writer, { ...pinned, retirement: receipt }, signal),
+      )
+      return true
+    },
     async recordPart(value: BuildPart, signal: AbortSignal) {
-      await parts.write(writer, value, signal)
+      await observeAnswering(value.courseId, 'processing_parts', partKey(value), () =>
+        parts.write(writer, value, signal),
+      )
     },
     /**
      * A same-base rebuild leaves the previous pointer in place until the complete deciding write.
@@ -668,7 +773,9 @@ export function bindKnowledgeBaseRecords(
         const completedAt = saved.data.completedAt ?? updatedAt
         const next = { ...target, sources, completedAt, updatedAt }
         requireCurrent?.()
-        await bases.write(writer, next, signal)
+        await observeAnswering(next.courseId, 'knowledge_bases', baseKey(next), () =>
+          bases.write(writer, next, signal),
+        )
         return next
       }
       const sources = indexedSources(rows, target)
@@ -678,7 +785,9 @@ export function bindKnowledgeBaseRecords(
       const completedAt = complete ? updatedAt : null
       if (completedAt === null && isDeepStrictEqual(sources, target.sources)) return target
       const next = { ...target, sources, completedAt, updatedAt }
-      await bases.write(writer, next, signal)
+      await observeAnswering(next.courseId, 'knowledge_bases', baseKey(next), () =>
+        bases.write(writer, next, signal),
+      )
       return next
     },
     readForRecovery(courseId: string, requireTranscriptSettled: (id: string) => void) {

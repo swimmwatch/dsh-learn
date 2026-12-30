@@ -410,24 +410,30 @@ export function bindMaterialSearchSnapshot(
           return false
         }
       }
+      async function exactHistorical(pin: BuildSource, signal: AbortSignal, title: string) {
+        const { version, resultNumber, fragmentCount } = pin
+        const content = await readFragments(courseId, { ...version, resultNumber }, signal)
+        signal.throwIfAborted()
+        if (content.kind !== 'readable' || content.value.length !== fragmentCount) return
+        return { ...pin, title, fragments: projectFragments(content.value) }
+      }
       return {
         kind: 'readable',
         value: { sources, gaps },
         checkCurrent,
         buildCurrent,
         cleanupCurrent,
-        async readPinned(pin: BuildSource, signal: AbortSignal, purpose?: 'cleanup') {
+        readPinned(pin: BuildSource, signal: AbortSignal, purpose?: 'cleanup' | 'retirement') {
           const { version, resultNumber, fragmentCount } = pin
+          // Retirement may use immutable results no longer eligible to search.
+          if (purpose === 'retirement') return exactHistorical(pin, signal, '')
           const current = purpose === 'cleanup' ? cleanupOnly : confirmed
           const source = current.find(({ source }) => sameVersion(source.version, version))?.source
           // Hidden results supply exact cleanup identities, never search or reuse evidence.
-          if (!source) return
+          if (!source) return Promise.resolve(undefined)
           if (source.resultNumber === resultNumber)
-            return source.fragmentCount === fragmentCount ? source : undefined
-          const content = await readFragments(courseId, { ...version, resultNumber }, signal)
-          signal.throwIfAborted()
-          if (content.kind !== 'readable' || content.value.length !== fragmentCount) return
-          return { ...pin, title: source.title, fragments: projectFragments(content.value) }
+            return Promise.resolve(source.fragmentCount === fragmentCount ? source : undefined)
+          return exactHistorical(pin, signal, source.title)
         },
         // Only preview requires continuity across awaits, not just current search authority.
         previewBasis: {

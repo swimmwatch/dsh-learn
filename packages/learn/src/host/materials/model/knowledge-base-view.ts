@@ -35,8 +35,8 @@ export function answeringBuild(history: BuildHistory) {
   const builds = [...history.builds].sort((a, b) => compareBuildOrder(b, a))
   const latest = builds[0]
   if (!latest) return
-  const published = builds.filter((build) => build.published !== false)
-  const answering = published.find(({ base }) => base.completedAt !== null) ?? published[0]
+  const published = builds.filter((build) => build.published !== false && !build.base.retirement)
+  const answering = published.find(({ base }) => base.completedAt !== null) ?? published.at(-1)
   if (answering) return { latest, answering }
 }
 
@@ -60,15 +60,41 @@ const basisChanged = (sources: Source[], pins: KnowledgeBaseBuild['base']['sourc
 const incomplete = (sources: Source[], hasGaps: boolean) =>
   hasGaps || sources.some(({ indexedCount, fragmentCount }) => indexedCount < fragmentCount)
 
+const replacingModel = ({ latest, answering }: NonNullable<StatusInput['build']>) =>
+  latest.base.baseNumber !== answering.base.baseNumber
+
 function stateOf({ build, sources, hasGaps }: StatusInput): State {
   if (!build || sources.length === 0) return 'none'
   const { latest, answering } = build
   const operation = latest.operation.state
+  if (replacingModel(build)) return operation === 'failed' ? 'failed' : 'outdated'
   if (operation === 'running' && answering.base.completedAt === null) return 'building'
   if (sources.every(({ indexedCount }) => indexedCount === 0)) return 'none'
+  return settledState(latest, answering, sources, hasGaps)
+}
+
+function settledState(
+  latest: KnowledgeBaseBuild,
+  answering: KnowledgeBaseBuild,
+  sources: Source[],
+  hasGaps: boolean,
+): State {
+  const operation = latest.operation.state
   if (operation === 'failed') return 'failed'
   if (latest !== answering || basisChanged(sources, answering.base.sources)) return 'outdated'
   return incomplete(sources, hasGaps) ? 'partly-ready' : 'ready'
+}
+
+function searchReason(state: State, input: StatusInput, unavailable: boolean) {
+  const { build, sources } = input
+  const replacement = build && replacingModel(build)
+  if (unavailable)
+    return replacement
+      ? 'Локальная пара прежней модели недоступна или её ответ не подтверждён. Использован поиск по словам.'
+      : 'Локальная пара поиска недоступна или её ответ не подтверждён. Использован поиск по словам.'
+  if (replacement && sources.every(({ indexedCount }) => indexedCount === 0))
+    return 'В прежней базе нет подтверждённых фрагментов действующих версий. Использован поиск по словам.'
+  return reasons[state]
 }
 
 /**
@@ -87,9 +113,7 @@ export function answeringView(input: StatusInput, unavailable: boolean): Answeri
     model: state === 'none' ? null : model,
     operationId: operation && operation.state !== 'done' ? operation.operationId : null,
     expectedSeconds: null,
-    reason: unavailable
-      ? 'Локальная пара поиска недоступна или её ответ не подтверждён. Использован поиск по словам.'
-      : reasons[state],
+    reason: searchReason(state, input, unavailable),
     sources: sources.flatMap(({ version, title, indexedCount, fragmentCount }) =>
       indexedCount < fragmentCount ? [{ version, title, indexedCount, fragmentCount }] : [],
     ),
