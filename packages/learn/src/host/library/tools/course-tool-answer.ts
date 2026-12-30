@@ -141,6 +141,9 @@ function splitAnswer(
 
 export const renderCourseToolAnswer = ({ text }: { text: string }) => text
 
+type MoreAnswer = ReturnType<typeof framedResult<{ fragment: string }>>
+type AdmitDiagnosticPage = (render: () => MoreAnswer) => Promise<MoreAnswer>
+
 function framedResult<T extends object>(
   answer: T,
   json: string,
@@ -253,6 +256,12 @@ export class CourseToolAnswers {
     return this.#canonical(conversation, variant, answer, next)
   }
 
+  diagnostic(conversation: string, variant: string, answer: object) {
+    return this.#canonical(conversation, variant, answer, NOTHING_REQUIRED, undefined, {
+      kind: 'diagnostic',
+    })
+  }
+
   /**
    * Preserve the outcome in the first bounded reply even when the archive report needs another page.
    * @param conversation The only conversation allowed to read any retained outcome fragments.
@@ -289,9 +298,29 @@ export class CourseToolAnswers {
     return this.#result(applied, jsonLine(applied), next, nextCursor)
   }
 
-  more(conversation: string, cursor: string) {
+  /** Recheck admission and expiry before releasing a diagnostic fragment, not ordinary ones. */
+  more(conversation: string, cursor: string): MoreAnswer
+  more(
+    conversation: string,
+    cursor: string,
+    admit: AdmitDiagnosticPage,
+  ): MoreAnswer | Promise<MoreAnswer>
+  more(conversation: string, cursor: string, admit?: AdmitDiagnosticPage) {
+    const part = this.#coursePart(conversation, cursor)
+    if (part.scope.kind === 'diagnostic') {
+      if (!admit) throw missingPage(cursor)
+      return admit(() => this.#renderMore(this.#coursePart(conversation, cursor)))
+    }
+    return this.#renderMore(part)
+  }
+
+  #coursePart(conversation: string, cursor: string) {
     const part = this.#snapshots.read(conversation, cursor)
-    if (part?.scope.kind !== 'ordinary') throw missingPage(cursor)
+    if (!part || part.scope.kind === 'material-text') throw missingPage(cursor)
+    return part
+  }
+
+  #renderMore(part: NonNullable<ReturnType<CourseAnswerSnapshots['read']>>) {
     const next = part.list ? MORE_LIST_ITEMS : NOTHING_REQUIRED
     return this.#fragment(part.fragment, MORE, part.nextCursor, next)
   }
@@ -346,12 +375,13 @@ export class CourseToolAnswers {
     answer: T,
     next = NOTHING_REQUIRED,
     leadContext?: string,
+    scope?: Extract<AnswerScope, { kind: 'diagnostic' }>,
   ) {
     const lead = outcome(variant, next, undefined, leadContext)
     const json = jsonLine(answer)
     if (frame(lead, sampleMarker, json, null).length <= MAX_ANSWER)
       return this.#result(answer, json, lead, null)
-    return this.#split(conversation, answer, variant, false, leadContext)
+    return this.#split(conversation, answer, variant, false, leadContext, scope)
   }
 
   #split(

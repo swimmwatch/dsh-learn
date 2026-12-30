@@ -2,7 +2,9 @@ import { recordReadReason } from '../../../shared/course-read-errors.ts'
 import { bindCourseChanges, readPlanVersion } from '../../authoring/index.ts'
 import {
   bindCourseRecords,
+  bindDiagnosticRecords,
   type CourseListFacts,
+  isCourseId,
   type parseCourseRecord,
   projectCourseListItem,
   readCurrentCourseProgram,
@@ -11,7 +13,11 @@ import {
 import { classifyRecord, type OccupiedRecord } from '../../storage/record-envelope.ts'
 import { conversationLinkKey } from '../../storage/record-formats.ts'
 import type { RecordDiagnostic } from '../../storage/record-reader.ts'
-import { isRecordPutSettled, observedMainReservation } from '../../storage/record-writer.ts'
+import {
+  isRecordPutSettled,
+  observedMainReservation,
+  requireSettledCourseDiagnostics,
+} from '../../storage/record-writer.ts'
 import { preservation } from '../../storage/set-aside-record.ts'
 import { calculateProgramProgress } from '../model/program-progress.ts'
 import type {
@@ -26,7 +32,8 @@ import { bindStudiedMarkRecords } from './studied-mark-record.ts'
 
 type ActiveCourse = Extract<NonNullable<ReturnType<typeof parseCourseRecord>>, { state: 'active' }>
 type ActiveSummary = Extract<CourseListFacts, { state: 'active' }>
-type TableName = 'courses' | 'plan_versions' | 'compositions' | 'last_places' | 'course_changes'
+type TableName =
+  'courses' | 'plan_versions' | 'compositions' | 'last_places' | 'course_changes' | 'diagnostics'
 type Store = {
   table(name: TableName | 'studied_marks' | 'set_aside_records'): {
     get(key: string): unknown
@@ -287,20 +294,81 @@ function captureConversations(
 }
 
 function captureDraftFacts(
+  store: Store,
   course: AgentCourseSnapshot['course'],
   { readDraftFacts, readDraftMaterials }: DraftReaders,
   unreadable: RecordDiagnostic[],
-): Pick<AgentCourseSnapshot, 'draftFacts' | 'draftMaterials'> {
-  if (course.state !== 'draft') return { draftFacts: null }
+): Pick<AgentCourseSnapshot, 'draftFacts' | 'draftMaterials' | 'draftDiagnostic'> {
+  if (course.state !== 'draft') return { draftFacts: null, draftDiagnostic: null }
   const { courseId } = course
   const result = readDraftFacts(courseId)
   const draftMaterials = readDraftMaterials?.(courseId)
+  const draftDiagnostic = captureDraftDiagnostic(store, courseId)
   if (result.kind === 'unreadable') {
     unreadable.push({ table: 'learner_profiles', key: courseId, problem: result.problem })
-    return { draftFacts: null, draftMaterials }
+    return { draftFacts: null, draftMaterials, draftDiagnostic }
   }
   const { hasGoalAndScope, hasExplanationLanguage } = result
-  return { draftFacts: { hasGoalAndScope, hasExplanationLanguage }, draftMaterials }
+  return {
+    draftFacts: { hasGoalAndScope, hasExplanationLanguage },
+    draftMaterials,
+    draftDiagnostic,
+  }
+}
+
+/**
+ * @param store The opening that admitted the draft, with no lookup of prior courses.
+ * @param courseId The owner of the required diagnostic.
+ * @returns One readiness fact; an unreadable row without a proved owner cannot prove absence.
+ */
+function captureDraftDiagnostic(
+  store: Store,
+  courseId: string,
+): NonNullable<AgentCourseSnapshot['draftDiagnostic']> {
+  let required = false
+  let finished = false
+  for (const [key, record] of bindDiagnosticRecords(store, ignoreDiagnostic).entries()) {
+    if (!isRecordPutSettled(store, 'diagnostics', key)) continue
+    const { owner } = record
+    if (owner !== null && owner !== courseId && isCourseId(owner)) continue
+    if (record.kind === 'unreadable') {
+      const { problem } = record
+      return {
+        kind: 'unreadable',
+        record: { table: 'diagnostics', key: safeProfileKey('diagnostics', key), problem },
+      }
+    }
+    if (record.data.kind !== 'required') continue
+    required = true
+    if (record.data.state === 'finished') finished = true
+  }
+  // A distinct unsettled slot cannot undo confirmed completion of the required block.
+  return finished ? { kind: 'finished' } : captureUnfinishedDiagnostic(store, courseId, required)
+}
+
+/**
+ * Unpublished slots cannot be ruled out by the inventory; neither open nor absent is proved.
+ * @param store The same opening that supplied the visible record inventory.
+ * @param courseId The owner whose unseen puts could still decide readiness.
+ * @param required Whether a settled required record was seen without confirmed completion.
+ * @returns An open or absent diagnostic only when the entire course inventory is settled.
+ */
+function captureUnfinishedDiagnostic(
+  store: Store,
+  courseId: string,
+  required: boolean,
+): NonNullable<AgentCourseSnapshot['draftDiagnostic']> {
+  try {
+    requireSettledCourseDiagnostics(store, courseId)
+  } catch {
+    // Like a missing material inventory, an unproved inventory uses the existing unreadable
+    // shape. This synthetic entry does not classify any individual native row as damaged.
+    return {
+      kind: 'unreadable',
+      record: { table: 'diagnostics', key: '[diagnostic-inventory]', problem: 'damaged' },
+    }
+  }
+  return { kind: required ? 'open' : 'missing' }
 }
 
 /**
@@ -347,7 +415,7 @@ function capture(
     return { kind: 'entity-not-found', entity: 'module', id: moduleId }
 
   unreadable.push(...lastPlaceDiagnostics(read, courseId), ...changeDiagnostics(store, courseId))
-  const draftFields = captureDraftFacts(course, draftReaders, unreadable)
+  const draftFields = captureDraftFacts(store, course, draftReaders, unreadable)
   const conversations = captureConversations(
     courses,
     course,

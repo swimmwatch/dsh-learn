@@ -43,6 +43,10 @@ export interface AgentCourseSnapshot {
   course: CourseFacts
   draftFacts: { hasGoalAndScope: boolean; hasExplanationLanguage: boolean } | null
   draftMaterials?: MaterialSnapshot | undefined
+  draftDiagnostic:
+    | { kind: 'missing' | 'open' | 'finished' }
+    | { kind: 'unreadable'; record: AgentCourseSnapshot['unreadable'][number] }
+    | null
   metrics: ReturnType<typeof projectCourseListItem>['metrics'] | null
   modules: readonly ModuleOverviewFacts[]
   selectedLessons: readonly StudiedLessonFacts[]
@@ -211,6 +215,7 @@ export async function readAgentCourse(
     (sessionIds, signal) => ports.readConversations(sessionIds, signal),
     signal,
   )
+  const readiness = projectDraftReadiness(snapshot)
   return {
     kind: 'course' as const,
     view: {
@@ -223,7 +228,7 @@ export async function readAgentCourse(
       metrics,
       modules,
       module,
-      ...projectDraftReadiness(snapshot),
+      ...appendDiagnosticReadiness(readiness, snapshot.draftDiagnostic),
       currentPlanVersion: course.currentPlanVersion,
       proposals: [],
       operations: [],
@@ -237,5 +242,25 @@ export async function readAgentCourse(
       chatModelProvider: context.chatModelProvider,
       changeNumber: course.changeNumber,
     },
+  }
+}
+
+/**
+ * @param readiness Previously established learner and material decisions, including read failures.
+ * @param diagnostic The required diagnostic fact from the same opening, for drafts only.
+ * @returns The independent diagnostic appended without changing any earlier reason or its order.
+ */
+function appendDiagnosticReadiness(
+  readiness: ReturnType<typeof projectDraftReadiness>,
+  diagnostic: AgentCourseSnapshot['draftDiagnostic'],
+) {
+  switch (diagnostic?.kind) {
+    case 'missing':
+    case 'open':
+      return { ...readiness, missingForPlan: [...readiness.missingForPlan, 'diagnostic' as const] }
+    case 'unreadable':
+      return { ...readiness, unreadable: [...readiness.unreadable, diagnostic.record] }
+    default:
+      return readiness
   }
 }

@@ -27,6 +27,7 @@ import type { readAgentCourse } from '../../reading/index.ts'
 import type { SidebarAvailability } from '../../sidebar-availability.ts'
 import { registerCourseManagement } from '../agent/course-management.ts'
 import type { listAgentCourses } from '../service/list-agent-courses.ts'
+import type { readDiagnosticHistory } from '../service/read-diagnostic-history.ts'
 import { type CourseRequest, courseRequests } from './course-requests.ts'
 import { createCourseSidebarNotices } from './course-sidebar-notice.ts'
 import { CourseToolAnswers, renderCourseToolAnswer } from './course-tool-answer.ts'
@@ -46,10 +47,13 @@ type Read<View> = Extract<CourseRequest<'read'>, { view: View }>
 type Write<Kind> = Extract<CourseRequest<'write'>, { kind: Kind }>
 type CourseView = Extract<Awaited<ReturnType<typeof readAgentCourse>>, { kind: 'course' }>['view']
 type ListPage = Extract<Awaited<ReturnType<typeof listAgentCourses>>, { kind: 'page' }>['page']
+type History = Extract<ReturnType<typeof readDiagnosticHistory>, { kind: 'history' }>['history']
 
 export interface CourseOperations {
   list: Operation<Read<'list'>, ListPage>
   course: Operation<Read<'course'>, CourseView>
+  diagnostic: Operation<Read<'diagnostic'>, History>
+  readDiagnosticPage<T>(caller: CourseToolCaller, render: () => T): Promise<T>
   create: Operation<Write<'create'>, CourseView>
   update: Operation<Write<'update'>, CourseView>
   link: Operation<
@@ -65,7 +69,10 @@ export interface CourseOperations {
   >
   discard: Operation<CourseRequest<'discard'>, CourseDiscardAnswer>
   profileRead: Operation<CourseRequest<'profileRead'>, ProfileView>
-  learnerWrite: Operation<CourseRequest<'learnerWrite'>, ProfileView>
+  learnerWrite: Operation<
+    CourseRequest<'learnerWrite'>,
+    ProfileView | History['diagnostics'][number]
+  >
   hasCourseLink: (id: Agent['session']['id'], signal: AbortSignal) => boolean | Promise<boolean>
   readSidebarAvailability?: () => Promise<SidebarAvailability>
   onStoreReady?: (restore: () => void) => () => void
@@ -250,7 +257,7 @@ export async function registerCourseTools(
   const read = tool(
     logger,
     READ,
-    'Find saved courses, read their program and points, or continue an answer. Call this first; it changes nothing.',
+    'Find saved courses, read their program, points or diagnostic history, or continue an answer. Call this first; it changes nothing.',
     courseRequests.read,
     signal,
     async (request, caller) => {
@@ -269,8 +276,15 @@ export async function registerCourseTools(
           caller.signal.throwIfAborted()
           return answers.course(id, course)
         }
+        case 'diagnostic': {
+          const history = await operations.diagnostic(request, caller)
+          caller.signal.throwIfAborted()
+          return answers.diagnostic(id, `${READ}:${request.view}`, history)
+        }
         case 'more':
-          return answers.more(id, request.cursor)
+          return answers.more(id, request.cursor, (render) =>
+            operations.readDiagnosticPage(caller, render),
+          )
       }
     },
   )
@@ -395,14 +409,18 @@ export async function registerCourseTools(
     tool(
       logger,
       LEARNER_WRITE,
-      'Save facts the learner stated for the profile or for a named course. Erase a shared fact only on a direct request. For executable practice, save the explicit choice or unanswered only if asked. Installs nothing.',
+      'Save facts the learner stated for the profile or for a named course. Erase a shared fact only on a direct request. For executable practice, save the explicit choice or unanswered only if asked. Start a diagnostic with the first question or save the learner’s exact reply. Installs nothing.',
       courseRequests.learnerWrite,
       signal,
       async (request, caller) => {
-        const profile = await operations.learnerWrite(request, caller)
+        const answer = await operations.learnerWrite(request, caller)
         // A late native acknowledgement survives, but a withdrawn mount owns no frames or cursors.
-        if (request.kind === 'facts') signal.throwIfAborted()
-        return answers.profile(caller.agent.session.id, `${LEARNER_WRITE}:${request.kind}`, profile)
+        if (request.kind !== 'practice') signal.throwIfAborted()
+        const id = caller.agent.session.id
+        const variant = `${LEARNER_WRITE}:${request.kind}`
+        return 'diagnosticId' in answer
+          ? answers.diagnostic(id, variant, answer)
+          : answers.profile(id, variant, answer)
       },
     ),
   )
