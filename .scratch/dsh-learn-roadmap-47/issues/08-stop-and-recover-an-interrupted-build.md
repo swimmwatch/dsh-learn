@@ -78,3 +78,21 @@ Correction receipts under the same ignored directory use the prefix `g7-correcti
 | `git -c core.hooksPath=/dev/null merge --no-edit "$tip"`; `git merge-base --is-ancestor "$tip" HEAD`; `git diff --cached --check`; source and evidence commit messages on `pnpm run lint:commit` stdin | `task-tip`, `stage`, `code-message`, `evidence-message`: exit 0, exact Task tip already an ancestor; staged source tree above. |
 
 No stand, aggregate, T4, build, later ticket, push, or active-host change. Coordinator owns integration and original-reviewer targeted recheck.
+
+- 2026-12-30 — Targeted Standards recheck correction `9925f06e68767be316a609877bb43766da543a45` (verified tree `6226999cba22d88023670e112ecee88f06cb6277`), on stable Task tip `215b0272ffff7f6f13c046be32bff49f1e16b8fc`. Status unchanged.
+
+| Rule and owner | Focused evidence |
+| --- | --- |
+| AC 2–3 / US-20 / D5–D6 / OP-11 / [pre-ready order](../../../docs/contracts/entities/persistence.md#порядок-при-старте): a readable running record with no proved recovery stop is never a live read. The [Materials record owner](../../../packages/learn/src/host/materials/storage/knowledge-base-records.ts) remembers the skip for that course only, in that opening; no stored operation state is inferred or changed. | [Native operations](../../../tests/integration/knowledge-base-operations.test.ts): `shows only proved interrupted build state ...` reopens the actual store, introduces a real v99 learner-profile envelope at the boundary after a successful actual transcript check, and proves both 07 forms, preview and exact 06 replay cannot expose an active build. Profile readiness, recovery and read of the other course, and byte-for-byte preservation of the newer profile and the affected operation are independent assertions. |
+| D6 / [publication precedence](../../../docs/ARCHITECTURE.md#where-a-change-goes): an already acknowledged base publication needs no recovery stop and does not inherit a failure from the wider write inventory. | `shows only proved published build state ...` uses the same boundary, independently proves `done` and `executor: 'none'` in the 07 read and exact 06 replay with a still-unadvanced operation mark, and checks neither row was rewritten. Earlier unknown-owner, damaged joined row and successful resume witnesses reran unchanged. No scheduler, generation, durable format, native lifecycle or 09 publisher changed. |
+
+Additional receipts have prefix `g7-wider-inventory-` in the same directory, with separate stdout, stderr and exit. Commands use the same `PATH` as above.
+
+| Exact command and scope | Observed result and receipt stem (after prefix) |
+| --- | --- |
+| `pnpm exec vitest run --project node tests/integration/knowledge-base-operations.test.ts -t 'withholds live build state after recovery skips'` | `red` exit 0 with the fixture row present before transcript recovery: that earlier phase independently hid the ghost, so it was not a red witness. `red-boundary` exit 1 with the fixture row introduced after real transcript recovery: both 07 calls, preview and 06 replay incorrectly succeeded. `green` exit 0 for the corrected interrupted variant. |
+| `pnpm exec vitest run --project node --coverage --coverage.include 'packages/learn/src/host/materials/storage/knowledge-base-records.ts' --coverage.reportsDirectory .local/task-runs/dsh-learn-roadmap-47/g7-wider-inventory-coverage-final.report tests/integration/{knowledge-base-operations,knowledge-base-start}.test.ts` | `coverage-final`: exit 0, 52 tests, 102/102 branches and 167/167 lines; unchanged thresholds. Includes both interrupted and already published cases. |
+| `pnpm run typecheck`; `pnpm exec eslint --max-warnings 0 paths`; `pnpm exec prettier --check paths` (`paths`: the changed record owner and native test) | `types-final`, `lint-final`, `format-final`: exit 0. First `types` exited 2 on an unnecessary domain-object identity comparison in the fixture; removed and rerun. |
+| `git -c core.hooksPath=/dev/null merge --no-edit "$tip"`; `git diff --cached --check`; both Conventional Commit messages on `pnpm run lint:commit` stdin | `stage`, `stage-final`, `code-message`, `evidence-message`: exit 0. Exact Task tip already an ancestor; final source tree above. |
+
+No aggregate, stand, vendor, build, later ticket or push. Coordinator owns the last targeted reviewer check and aggregate.
