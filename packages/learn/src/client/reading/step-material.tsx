@@ -275,10 +275,10 @@ function StudyFeedback({
       {state === 'write-failed' && (
         <div className="dsh-learn-studied-failure">
           <div role="alert">
-            <h3>
+            <h2>
               <IconWarningOutlineMedium size={20} aria-hidden="true" />
               {t('lessonStudyFailed')}
-            </h3>
+            </h2>
             <p>{t('lessonStudyFailedHint')}</p>
           </div>
           <Button

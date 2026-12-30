@@ -247,7 +247,7 @@ export const lessonStyles = `
 .dsh-learn-studied-saved { margin: 0; color: var(--dsw-alias-label-secondary); font-size: 14px; }
 .dsh-learn-studied-saved:not(:empty) { margin-block-start: 16px; }
 .dsh-learn-studied-failure { margin-block-start: 16px; }
-.dsh-learn-studied-failure h3, .dsh-learn-study-status h2 {
+.dsh-learn-studied-failure h2, .dsh-learn-study-status h2 {
   display: flex;
   align-items: flex-start;
   gap: 12px;
@@ -256,7 +256,7 @@ export const lessonStyles = `
   font-weight: 600;
   line-height: 1.55;
 }
-.dsh-learn-studied-failure h3 svg, .dsh-learn-study-status h2 svg {
+.dsh-learn-studied-failure h2 svg, .dsh-learn-study-status h2 svg {
   flex: none;
   margin-block-start: 3px;
   color: var(--dsw-alias-state-error-primary);

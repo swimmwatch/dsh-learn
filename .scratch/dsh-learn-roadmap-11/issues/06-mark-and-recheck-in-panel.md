@@ -293,3 +293,39 @@ exact lint, formatting, type check, commit-message check, build and whitespace c
 same scope, **47/47** branches on changed lines; exit 1 only on the unchanged branch floor
 (95.26% vs. 100% in the selected modules). No new Host/native, aggregate, browser or activation
 run; the earlier native receipts are unchanged.
+
+### Offline T5 heading-order correction — 2026-12-30 UTC
+
+Status remains `resolved`; [T5 is not accepted](../map.md#t5-product-and-design-check--not-accepted).
+The retained visual run at runner `23d519e289b49e9dc1bb8675a3f91dad95612ed6` identified
+`heading-order` in the Learn step material but did not identify a node. In Russian 1.1 the
+[fixture](../../../tests/fixtures/sample-course/reading-fixture.ts#L782-L798) supplies one Markdown
+heading. The mounted rejection reproduced both the `h1` → `h3` skip and that scoped axe rule.
+
+| Rule / owner if it fails | Independent evidence |
+| --- | --- |
+| D5/T4–T5: the known-refusal heading follows a level-one body heading without a level skip. [Inline feedback](../../../packages/learn/src/client/reading/step-material.tsx#L275-L282). | Existing [mounted known-failure case](../../../tests/client/mark-studied.test.tsx#L181-L230) asserts the material heading order `H1`, `H2` and absence of the scoped axe `heading-order` violation. It tests the Learn output, not heading normalization of arbitrary Markdown. |
+| D5/STUDY-06: keep the Russian failure and explanation, unchanged step count, no-request return to the material heading and explicit retry. [Inline feedback and return](../../../packages/learn/src/client/reading/step-material.tsx#L275-L294). | The same case still checks the exact text, unchanged read count, focus and explicit retry with and without a body heading. With no body heading, focus returns to the lesson heading. |
+| D6 and [640 failed reference](../map.md#exact-board-evidence-to-read-not-export), board `6355b972-e08b-8059-8008-f1051e895b72`: retain order, icon and title emphasis, body and return-action layout. [Refusal styles](../../../packages/learn/src/client/reading/lesson-styles.ts#L249-L269). | Opened the retained board. Only the two refusal selectors change from `h3` to `h2`, preserving the declarations; alert, action row and focus logic are unchanged. Static scope check, not a painted comparison. |
+
+Checked from published `d8fbadab0abda751f4c4568602cdee47dd7e241c`; final product/test diff fingerprint
+`0b395eb3b1f61a28b884a7132ef1bf25d640b6b1` (`git diff --binary -- packages tests` piped to
+`git hash-object --stdin`). Node 24.22.3, pnpm 11.9.0. Separate command/revision, stdout, stderr
+and actual exit receipts are in `.local/task-runs/dsh-learn-roadmap-11/t5-offline-heading/` in
+the correction worktree.
+
+```bash
+pnpm exec vitest run --project client tests/client/mark-studied.test.tsx \
+  -t 'known failure lets the learner focus the material'
+```
+
+- `red`: exit 1; headed case observed `['H1', 'H3']` and `heading-order`; unheaded case passed.
+- `green` and `green-final`: both selected cases passed, exit 0; heading order is `['H1', 'H2']`
+  and scoped axe no longer reports `heading-order` in the headed mounted case.
+- `types` (`pnpm exec tsc -p tsconfig.client.json`) first exited 2 on `Element` passed to `within`;
+  `types-final` passed after narrowing the test's material element to `HTMLElement`. `lint-final`
+  and `format-final`: exit 0, scoped to the three changed TypeScript files.
+
+No rebuild was needed for the source-mounted cases with the existing Host artifacts. No browser,
+stand, new snapshot, aggregate or activation ran. The original live axe node remains unknown;
+the corrected live result and broader T5 acceptance are still unverified.

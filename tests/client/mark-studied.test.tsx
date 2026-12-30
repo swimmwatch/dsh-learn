@@ -8,6 +8,7 @@ import type {
   StepView,
   StudiedResult,
 } from '../../packages/learn/src/host/types.ts'
+import { accessibilityViolations } from './axe.ts'
 import { mountPlugin } from './mounted-panel.ts'
 
 vi.mock('@deepseek-ai/dsh-client-ui-primitives/client', async (importActual) => {
@@ -200,7 +201,17 @@ test.each([true, false])(
         ),
     })
     fireEvent.click(pane.getByRole('button', { name: 'Отметить изученным' }))
-    expect(await pane.findByRole('heading', { name: 'Не удалось сохранить отметку' })).toBeTruthy()
+    const failure = await pane.findByRole('heading', { name: 'Не удалось сохранить отметку' })
+    if (withHeading) {
+      const material = failure.closest('.dsh-learn-step-material')
+      if (!(material instanceof HTMLElement)) throw new Error('Expected the mounted step material')
+      expect({
+        headingOrder: within(material)
+          .getAllByRole('heading')
+          .map((heading) => heading.tagName),
+        skipsHeadingLevel: (await accessibilityViolations(material)).includes('heading-order'),
+      }).toEqual({ headingOrder: ['H1', 'H2'], skipsHeadingLevel: false })
+    }
     expect(
       pane.getByText(
         'Шаг пока не отмечен изученным. Материал остаётся доступен; подтверждённые результаты курса не изменились. Можно вернуться к чтению и повторить отметку.',
