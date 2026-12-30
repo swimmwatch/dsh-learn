@@ -25,6 +25,26 @@ export interface ApprovedIndexTarget {
   readonly confirmationId: string
 }
 
+export type IndexRetirementAttempt = {
+  confirmationId: string
+  key: string
+  checksum: string
+  pointId: string
+  pointChecksum: string
+  phase: 'attempted'
+}
+export type IndexRetirementEvidence = Omit<IndexRetirementAttempt, 'phase'> & {
+  phase: 'attempted' | 'absent'
+}
+export type IndexRetirementChange = 'begin' | 'settle' | 'no-launch'
+export type WriteIndexRetirement = (
+  courseId: string,
+  attempt: IndexRetirementAttempt,
+  change: IndexRetirementChange,
+  signal?: AbortSignal,
+  current?: () => boolean,
+) => Promise<boolean>
+
 type SettlementFailure = (typeof COURSE_CLEANUP_FAILURE)['scope' | 'storage' | 'record']
 type Settlement = SettlementFailure | 'interrupted' | undefined
 interface VerifiedCleanup {

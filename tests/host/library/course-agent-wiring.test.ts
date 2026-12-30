@@ -409,6 +409,7 @@ async function mountFixture() {
     within: queue.within.bind(queue),
     readPending,
     indexScope: () => undefined,
+    changeIndexRetirement: () => Promise.resolve(false),
     read: (id) =>
       state.confirm
         ? {

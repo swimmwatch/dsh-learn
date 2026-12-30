@@ -236,6 +236,12 @@ export function bindBuildExecutors(
   }
   return {
     retire,
+    retireDeletingCourse(courseId: string) {
+      // The confirmed deletion already owns the course and fenced ordinary writes under its queue.
+      // Recovery can have removed build rows already; only this opening's live owner can be stopped.
+      const owner = owners.get(courseId)
+      if (owner) release(owner)
+    },
     // Do not display a lost executor while its stop is pending or could not be acknowledged.
     readable: (courseId: string) => !interrupted(courseId),
     interruptedStart(courseId: string, previewId: string, sessionId: string) {

@@ -4,7 +4,12 @@ import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
 
 import type { MaterialOperations } from '../../materials/index.ts'
-import type { ApprovedIndexTarget } from '../service/finish-course-deletion.ts'
+import type {
+  ApprovedIndexTarget,
+  IndexRetirementAttempt,
+  IndexRetirementEvidence,
+  WriteIndexRetirement,
+} from '../service/finish-course-deletion.ts'
 
 type Target = ApprovedIndexTarget
 type Session = { readonly id: string }
@@ -29,16 +34,18 @@ export const COURSE_INDEX_CLEANUP_NEXT = [
   'For each listed collection, begin at its phase. At prove: POST /collections/{collection}/points with {"ids":["{pointId}"],"with_payload":true,"with_vector":false}; continue only when the exact point is found.',
   'At delete: DELETE /collections/{collection} without a body, once only. After dispatch, even if the acknowledgement is uncertain, use GET /collections/{collection}/exists with no body. At readback: only that GET, never another DELETE.',
   'Readback is successful only with HTTP 200 and result.exists false; an earlier missing point, error or 404 is not proof. Do not list or sweep collections, change the endpoint, or mention working identifiers to the learner.',
-  'If the permitted store is unavailable, leave cleanup pending. At a later already-qualified use in this conversation, the same learn_discard request re-arms the still-pending approved scope without a second confirmation; use the retained working data. Do not replay a dispatched DELETE.',
+  'If the permitted store is unavailable, leave cleanup pending. At a later already-qualified use in this conversation, the same learn_discard request may return new working data without a second confirmation; act only on phases it supplies. A definitely unlaunched call can be offered again; do not replay a dispatched or uncertain DELETE.',
 ].join(' ')
 type OwnedPoint = { id: string; payload: object }
 type Scope = {
   targets: readonly Target[]
+  receipts: readonly IndexRetirementEvidence[]
   callingSessionId: string
   stillVerified(): boolean
 }
 interface Ports {
   scope(courseId: string): Scope | undefined
+  change: WriteIndexRetirement
   readPoint(
     target: Target,
     signal: AbortSignal,
@@ -46,6 +53,7 @@ interface Ports {
     | {
         collection: string
         point: OwnedPoint
+        pointChecksum: string
       }
     | undefined
   >
@@ -56,7 +64,8 @@ type Entry = {
   point: OwnedPoint
   path: string
   collection: string
-  phase: CourseIndexWork['phase'] | 'absent'
+  phase: CourseIndexWork['phase']
+  attempt: IndexRetirementAttempt
   origin?: { lease: QualifiedDeletionStore; revoked?: boolean }
   busy?: boolean
 }
@@ -70,12 +79,15 @@ function originCurrent(origin: NonNullable<Entry['origin']>) {
   if (!origin.lease.current()) origin.revoked = true
   return !origin.revoked
 }
-function canOffer(entry: Entry | undefined): entry is Entry {
+function canOffer(entry: Entry | undefined, receipt?: IndexRetirementEvidence): entry is Entry {
   if (!entry) return false
-  if (entry.phase !== 'readback') return true
+  if (!receipt) return entry.phase !== 'readback'
+  if (entry.phase !== 'readback' || !isDeepStrictEqual(entry.attempt, receipt)) return false
   assert(entry.origin, 'An attempted DELETE must have exact origin evidence')
   return originCurrent(entry.origin)
 }
+
+const targetKey = ({ courseId, baseNumber }: Target) => `${courseId}/${String(baseNumber)}`
 
 function result(reply: Response | undefined) {
   if (reply?.kind === 'response' && reply.status === HTTP_OK)
@@ -101,9 +113,10 @@ export function bindCourseIndexCleanup(ports: Ports) {
    * Bind evidence once per approval and never lose a possible effect on an equivalent prepare.
    * @param target Exact base slot from the deciding proof.
    * @param signal Bounds reading its original saved source result.
+   * @param canStart Whether the exact decision still has no durable attempt.
    * @returns Retained evidence, or no target on this store opening.
    */
-  async function entryFor(target: Target, signal: AbortSignal) {
+  async function entryFor(target: Target, signal: AbortSignal, canStart: boolean) {
     const key = identity(target)
     const existing = entries.get(key)
     if (existing) {
@@ -115,15 +128,25 @@ export function bindCourseIndexCleanup(ports: Ports) {
       }
       return existing
     }
+    if (!canStart) return
     const evidence = await ports.readPoint(target, signal)
     if (!evidence) return
-    const { collection, point } = evidence
+    const { collection, point, pointChecksum } = evidence
+    const { checksum, confirmationId } = target
     const entry: Entry = entries.get(key) ?? {
       target,
       point,
       collection,
       path: `/collections/${collection}`,
       phase: 'prove',
+      attempt: {
+        confirmationId,
+        key: targetKey(target),
+        checksum,
+        pointId: point.id,
+        pointChecksum,
+        phase: 'attempted',
+      },
     }
     entries.set(key, entry)
     return entry
@@ -152,13 +175,18 @@ export function bindCourseIndexCleanup(ports: Ports) {
     }
     const selected: Entry[] = []
     for (const target of scope.targets) {
-      const entry = await entryFor(target, signal)
+      const { receipts } = scope
+      const receipt = receipts.find(({ key }) => key === targetKey(target))
+      if (receipt?.phase === 'absent') continue
+      const entry = await entryFor(target, signal, !receipt)
       if (!current()) return
-      if (canOffer(entry)) selected.push(entry)
+      if (canOffer(entry, receipt)) selected.push(entry)
     }
-    const work = selected.flatMap(({ collection, point, phase }) =>
-      phase === 'absent' ? [] : [{ collection, pointId: point.id, phase }],
-    )
+    const work = selected.map(({ collection, point, phase }) => ({
+      collection,
+      pointId: point.id,
+      phase,
+    }))
     if (work.length === 0) return
     return {
       work,
@@ -214,8 +242,15 @@ export function bindCourseIndexCleanup(ports: Ports) {
     command: Command,
   ) {
     const { lease } = arm
-    const { target, origin } = entry
+    const { target, origin, attempt } = entry
     const address = { port: command.port, header: command.header }
+    function stillOwned() {
+      const scope = ports.scope(target.courseId)
+      if (!scope?.stillVerified() || scope.callingSessionId !== session.id) return false
+      if (scope.receipts.some(({ key, phase }) => key === attempt.key && phase === 'absent'))
+        return false
+      return scope.targets.some((item) => identity(item) === identity(target))
+    }
     const current = () => {
       if (armed.get(session) !== arm || arm.revoked) return false
       if (!lease.current()) {
@@ -224,11 +259,16 @@ export function bindCourseIndexCleanup(ports: Ports) {
       }
       if (!lease.matches(address)) return false
       if (origin && !originCurrent(origin)) return false
-      const scope = ports.scope(target.courseId)
-      if (!scope?.stillVerified() || scope.callingSessionId !== session.id) return false
-      return scope.targets.some((item) => identity(item) === identity(target))
+      return stillOwned()
     }
-    async function accept(reply: Response | undefined) {
+    let marked = false
+    let dispatchedDelete = false
+    async function restore() {
+      if (!marked) return
+      marked = false
+      if (await ports.change(target.courseId, attempt, 'no-launch')) entry.phase = 'delete'
+    }
+    async function accept(reply: Response | undefined, signal: AbortSignal) {
       if (!current()) return
       const value = result(reply)
       if (stage === 'prove' && isDeepStrictEqual(value, [entry.point])) {
@@ -237,14 +277,13 @@ export function bindCourseIndexCleanup(ports: Ports) {
       }
       if (stage === 'readback') {
         if (!absent.safeParse(value).success) return
-        entry.phase = 'absent'
+        if (!(await ports.change(target.courseId, attempt, 'settle', signal, current))) return
         await ports.resume(target.courseId)
       }
     }
     const expectedBody = stage === 'prove' ? pointRequest(entry.point.id) : undefined
     const matchesBody = !command.bodyFile && isDeepStrictEqual(command.body, expectedBody)
     let claimed = false
-    let dispatchedDelete = false
     return {
       workspace: lease.workspace,
       current,
@@ -256,15 +295,24 @@ export function bindCourseIndexCleanup(ports: Ports) {
         claimed = true
         return true
       },
+      before:
+        stage === 'delete'
+          ? async (signal: AbortSignal) => {
+              marked = await ports
+                .change(target.courseId, attempt, 'begin', signal, current)
+                .catch(() => false)
+              return marked
+            }
+          : undefined,
       dispatched() {
         if (stage !== 'delete') return
         entry.phase = 'readback'
         dispatchedDelete = true
       },
-      noLaunch() {
-        // G8 can prove no tool body ran, even after its own pre-dispatch transition.
-        if (!dispatchedDelete) return
-        entry.phase = 'delete'
+      noLaunch: restore,
+      cancelled() {
+        // Prior to the pre-dispatch notification, even a cancelled call did not enter the body.
+        if (!dispatchedDelete) return restore()
       },
       accept: entry.phase === stage && matchesBody ? accept : undefined,
       release() {
@@ -278,6 +326,5 @@ export function bindCourseIndexCleanup(ports: Ports) {
     prepare,
     capture,
     isArmed: (session: Session) => armed.has(session),
-    absent: (target: Target) => entries.get(identity(target))?.phase === 'absent',
   }
 }

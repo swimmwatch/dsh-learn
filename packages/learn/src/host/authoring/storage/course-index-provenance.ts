@@ -5,6 +5,7 @@ import {
   type bindSourceSnapshot,
   prepareLocalPortion,
 } from '../../materials/index.ts'
+import { deletionEvidenceChecksum } from '../../storage/deletion-scope-evidence.ts'
 import type { ApprovedIndexTarget } from '../service/finish-course-deletion.ts'
 
 type ReadBuilds = ReturnType<typeof bindKnowledgeBaseRecords>['read']
@@ -50,6 +51,7 @@ export function bindCourseIndexProvenance(readBuilds: ReadBuilds, readFragments:
     const positioned = fragments.value.map((fragment, position) => ({ ...fragment, position }))
     const derived = prepareLocalPortion(base, part, { ...source, fragments: positioned })
     if (!derived?.passages[0]) return
-    return { collection: derived.collection, point: derived.passages[0].point }
+    const { point } = derived.passages[0]
+    return { collection: derived.collection, point, pointChecksum: deletionEvidenceChecksum(point) }
   }
 }

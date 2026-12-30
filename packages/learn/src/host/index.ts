@@ -288,17 +288,11 @@ function composeCourseAgent(
   const { readPinnedFragments } = bindSourceSnapshot(store, report, directory)
   const indexCleanup: ReturnType<typeof bindCourseIndexCleanup> = bindCourseIndexCleanup({
     scope: (id) => cleanup.indexScope(id),
+    change: (...args) => cleanup.changeIndexRetirement(...args),
     readPoint: (target, signal) => readIndexPoint(target, signal),
     resume: (id) => finish.recover(queue.signal, id),
   })
-  const cleanup = bindCourseDeletionCleanup(
-    store,
-    queue,
-    capture,
-    remove,
-    undefined,
-    indexCleanup.absent,
-  )
+  const cleanup = bindCourseDeletionCleanup(store, queue, capture, remove)
   const status = bindCourseDeletionStatus(cleanup)
   const fence = createGenerationFence(generation)
   const writer = createRecordWriter(
@@ -353,9 +347,7 @@ function composeCourseAgent(
   const finish = finishCourseDeletion(cleanup, {
     ...courseDeletionEffects(native.archive),
     stopCourseWork(id) {
-      // The confirmed deletion already fences ordinary writes under the shared course queue.
-      // Revoke the exact live G7 attempt too, without rewriting the approved operation bytes.
-      for (const operation of activeIndexBuilds(id)) execution.retire(operation)
+      execution.retireDeletingCourse(id)
       return Promise.resolve()
     },
   })

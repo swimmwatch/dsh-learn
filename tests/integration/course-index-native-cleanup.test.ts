@@ -400,7 +400,8 @@ async function qualify(ctx: Context, agent: Agent, id: string, io: ReturnType<ty
   return { previewId: ready.previewId, embed }
 }
 
-test('resumes the exact native course-index cleanup after reopening and a repeated confirmed discard', async () => {
+/** @param phase The independently retained command outcome before the real SQLite reopen. */
+async function verifyRetirement(phase: 'attempted' | 'absent') {
   await mounted(async (ctx, agent, sibling, home, before, _withdraw, reopen) => {
     ctx.provide('workspaceRegistry', { archivedSessionIds: [] })
     const ask = vi.fn<Questions['ask']>(({ questions }) => {
@@ -551,20 +552,87 @@ test('resumes the exact native course-index cleanup after reopening and a repeat
       stopBeforeBody()
     }
     expect(io.body).toHaveBeenCalledTimes(beforeDispatch)
-    expect((await io.run('DELETE', storePort, path, 'store', {}, undefined, 500)).isError).toBe(
-      false,
-    )
+    await vi.waitFor(() => {
+      expect(store.table('courses').get(courseId)).toMatchObject({
+        data: {
+          deletion: expect.not.objectContaining({
+            indexRetirement: expect.anything() as unknown,
+          }) as unknown,
+        },
+      })
+    })
+    const rejectMark = vi
+      .spyOn(store.table('courses'), 'put')
+      .mockRejectedValueOnce(new Error('Fixture rejected the premark'))
+    try {
+      expect((await io.run('DELETE', storePort, path, 'store', yes)).isError).toBe(true)
+      expect(rejectMark).toHaveBeenCalledTimes(1)
+      expect(io.body).toHaveBeenCalledTimes(beforeDispatch)
+    } finally {
+      rejectMark.mockRestore()
+    }
+    const observedAttempt = ctx.on('tools/execute', async (execution, next) => {
+      if (execution.name === 'bash') {
+        expect(store.table('courses').get(courseId)).toMatchObject({
+          data: {
+            deletion: {
+              indexRetirement: [{ key: `${courseId}/1`, pointId: point.id, phase: 'attempted' }],
+            },
+          },
+        })
+      }
+      return next()
+    })
+    try {
+      expect((await io.run('DELETE', storePort, path, 'store', {}, undefined, 500)).isError).toBe(
+        false,
+      )
+    } finally {
+      observedAttempt()
+    }
     expect((await io.run('DELETE', storePort, path, 'store', yes)).isError).toBe(true)
     expect(io.body).toHaveBeenCalledTimes(beforeDispatch + 1)
     await io.run('GET', storePort, `${path}/exists`, 'store', {}, undefined, 404)
     await io.run('GET', storePort + 1, `${path}/exists`, 'store', gone)
     expect(store.table('courses').get(courseId)).toBeDefined()
+    if (phase === 'attempted') {
+      const restarted = await reopen()
+      expect(restarted.table('courses').get(courseId)).toMatchObject({
+        data: {
+          state: 'deleting',
+          deletion: { indexRetirement: [{ phase: 'attempted', pointId: point.id }] },
+        },
+      })
+      valueOf(await call(ctx, agent, 'learn_course_read', { view: 'course', courseId: peerId }))
+      await qualify(ctx, agent, peerId, io)
+      const commands = io.body.mock.calls.length
+      const blocked = await discard(ctx, agent, 4)
+      expect(blocked).toMatchObject(pendingError)
+      expect(blocked.content).toHaveLength(1)
+      expect(io.body).toHaveBeenCalledTimes(commands)
+      expect(restarted.table('courses').get(peerId)).toStrictEqual(peer)
+      return
+    }
+    // Interrupt record cleanup only after native absence. Reopen must consume that receipt, not Qdrant.
+    const writes = store.table('courses')
+    const holdCleanup = vi
+      .spyOn(writes, 'delete')
+      .mockRejectedValue(new Error('Fixture cleanup interruption'))
     await io.run('GET', storePort, `${path}/exists`, 'store', gone)
     await vi.waitFor(() => {
-      expect(store.table('courses').get(courseId)).toBeUndefined()
+      expect(holdCleanup).toHaveBeenCalledWith(courseId)
+      expect(writes.get(courseId)).toMatchObject({
+        data: { deletion: { indexRetirement: [{ phase: 'absent', pointId: point.id }] } },
+      })
     })
-    expect(store.table('courses').get(peerId)).toStrictEqual(peer)
+    const beforeReopen = io.body.mock.calls.length
+    holdCleanup.mockRestore()
+    const recovered = await reopen()
+    expect(recovered.table('courses').get(courseId)).toBeUndefined()
+    expect(recovered.table('courses').get(peerId)).toStrictEqual(peer)
+    expect(io.body).toHaveBeenCalledTimes(beforeReopen)
 
+    valueOf(await call(ctx, agent, 'learn_course_read', { view: 'course', courseId: peerId }))
     const active = await qualify(ctx, agent, peerId, io)
     const started = await call(ctx, agent, 'learn_work_start', {
       kind: 'knowledge-base',
@@ -578,9 +646,14 @@ test('resumes the exact native course-index cleanup after reopening and a repeat
       'Активная работа остановится: Построение базы знаний.',
     )
     expect(removedWithActiveBuild.content).toHaveLength(1)
-    expect(store.table('courses').get(peerId)).toMatchObject({ data: { state: 'deleting' } })
+    expect(recovered.table('courses').get(peerId)).toMatchObject({ data: { state: 'deleting' } })
     const pendingBuild = await discard(ctx, agent, 4, peerId)
     expect(pendingBuild).toMatchObject(pendingError)
     expect(pendingBuild.content).toHaveLength(1)
   })
-})
+}
+
+test.each(['attempted', 'absent'] as const)(
+  'retains the native course-index %s receipt across store reopen',
+  verifyRetirement,
+)

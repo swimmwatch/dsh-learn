@@ -68,7 +68,7 @@ const legacyStamp = {
   data: { generation: 7, pluginVersion: '1.0.0', updatedAt: at },
 }
 const materialStamp = { ...legacyStamp, data: { ...legacyStamp.data, generation: 8 } }
-const stamp = { ...legacyStamp, data: { ...legacyStamp.data, generation: 13 } }
+const stamp = { ...legacyStamp, data: { ...legacyStamp.data, generation: 14 } }
 const draft = (id: string) => ({
   v: 1,
   owner: id,
@@ -275,45 +275,43 @@ test('startup finishes a native acknowledged deletion and leaves original and fo
   })
 })
 
+const deletionBase = (id: string, baseNumber: number) => ({
+  v: 1,
+  owner: id,
+  data: {
+    courseId: id,
+    baseNumber,
+    model: { processorId: 'fixture', location: 'local', modelName: 'fixture-model' },
+    sources: [
+      {
+        version: { materialId: fileId, materialVersion: 1 },
+        resultNumber: 1,
+        fragmentCount: 1,
+        indexedCount: baseNumber === 4 ? 0 : 1,
+      },
+    ],
+    operationId: baseNumber === 4 ? stageId : receiptId,
+    completedAt: baseNumber === 4 ? null : at,
+    updatedAt: at,
+  },
+})
+
 test('keeps a confirmed course hidden until its exact answering and replacement collections are independently absent', async ({
   onTestFinished,
 }) => {
   const root = await mkdtemp(join(await realpath(tmpdir()), 'dsh-learn-index-cleanup-'))
   onTestFinished(() => rm(root, { force: true, recursive: true }))
   const database = join(root, 'fixture.sqlite')
-  const base = (id: string, baseNumber: number) => ({
-    v: 1,
-    owner: id,
-    data: {
-      courseId: id,
-      baseNumber,
-      model: { processorId: 'fixture', location: 'local', modelName: 'fixture-model' },
-      sources: [
-        {
-          version: { materialId: fileId, materialVersion: 1 },
-          resultNumber: 1,
-          fragmentCount: 1,
-          indexedCount: baseNumber === 4 ? 0 : 1,
-        },
-      ],
-      operationId: baseNumber === 4 ? stageId : receiptId,
-      completedAt: baseNumber === 4 ? null : at,
-      updatedAt: at,
-    },
-  })
-  const answering = base(courseId, 1)
-  const replacement = base(courseId, 4)
-  const peer = base(otherId, 1)
-  type ReadAbsence = Parameters<typeof bindCourseDeletionCleanup>[5]
+  const answering = deletionBase(courseId, 1)
+  const replacement = deletionBase(courseId, 4)
+  const peer = deletionBase(otherId, 1)
   const archiveConversation = vi.fn(() => Promise.resolve({ kind: 'archived' as const }))
-  const cleanup = (store: Store, queue: CourseWriteQueue, readAbsence?: ReadAbsence) => {
+  const cleanup = (store: Store, queue: CourseWriteQueue) => {
     const repository = bindCourseDeletionCleanup(
       store,
       queue,
       () => [],
       () => true,
-      undefined,
-      readAbsence,
     )
     const finish = finishCourseDeletion(repository, {
       stopCourseWork: async () => {},
@@ -347,14 +345,45 @@ test('keeps a confirmed course hidden until its exact answering and replacement 
     await store.close()
   })
   // A local result can prove only its own addressed collection, not the next numbered one.
-  const absent = new Set(['93e371c6-5518-4d58-bf62-3b3667e2a41f/1'])
   await withNativeStore(database, async (facility) => {
     const store = await openNativeDomain(facility, () => {})
     const bases = store.table('knowledge_bases')
-    const readAbsence = vi.fn<NonNullable<ReadAbsence>>(({ courseId: id, baseNumber }) =>
-      absent.has(`${id}/${String(baseNumber)}`),
-    )
-    const { repository, finish } = cleanup(store, new CourseWriteQueue(), readAbsence)
+    const { repository, finish } = cleanup(store, new CourseWriteQueue())
+    const scope = repository.indexScope(courseId)
+    assert(scope)
+    expect(scope.targets).toMatchObject([
+      { courseId, baseNumber: 1 },
+      { courseId, baseNumber: 4 },
+    ])
+    const [existing, next] = scope.targets
+    assert(existing && next)
+    const attempt = (target: typeof existing) => ({
+      confirmationId: target.confirmationId,
+      key: `${target.courseId}/${String(target.baseNumber)}`,
+      checksum: target.checksum,
+      pointId: fileId,
+      pointChecksum: file.data.checksum,
+      phase: 'attempted' as const,
+    })
+    const first = attempt(existing)
+    const lastAttempt = attempt(next)
+    expect(
+      await repository.changeIndexRetirement(courseId, first, 'begin', active(), () => false),
+    ).toBe(false)
+    expect(await repository.changeIndexRetirement(otherId, first, 'begin')).toBe(false)
+    expect(
+      await repository.changeIndexRetirement(courseId, { ...first, pointId: 'damaged' }, 'begin'),
+    ).toBe(false)
+    expect(await repository.changeIndexRetirement(courseId, first, 'settle')).toBe(false)
+    expect(
+      await repository.changeIndexRetirement(courseId, { ...first, key: `${otherId}/1` }, 'begin'),
+    ).toBe(false)
+    expect(await repository.changeIndexRetirement(courseId, first, 'begin')).toBe(true)
+    expect(await repository.changeIndexRetirement(courseId, first, 'begin')).toBe(false)
+    expect(
+      await repository.changeIndexRetirement(courseId, { ...first, pointId: stageId }, 'settle'),
+    ).toBe(false)
+    expect(await repository.changeIndexRetirement(courseId, first, 'settle')).toBe(true)
     expect(repository.read(courseId)).toMatchObject({
       kind: 'course-deleting',
       lastFailure: 'record-cleanup-failed',
@@ -367,12 +396,8 @@ test('keeps a confirmed course hidden until its exact answering and replacement 
     expect(bases.get(`${courseId}/1`)).toStrictEqual(answering)
     expect(bases.get(`${courseId}/4`)).toStrictEqual(replacement)
     expect(bases.get(`${otherId}/1`)).toStrictEqual(peer)
-    expect(readAbsence.mock.calls.flat()).toMatchObject([
-      { courseId, baseNumber: 1 },
-      { courseId, baseNumber: 4 },
-    ])
-
-    absent.add('93e371c6-5518-4d58-bf62-3b3667e2a41f/4')
+    expect(await repository.changeIndexRetirement(courseId, lastAttempt, 'begin')).toBe(true)
+    expect(await repository.changeIndexRetirement(courseId, lastAttempt, 'settle')).toBe(true)
     await finish.recover(active())
     expect(repository.read(courseId)).toStrictEqual({ kind: 'course-not-found', courseId })
     expect([...bases.entries()]).toStrictEqual([[`${otherId}/1`, peer]])
@@ -559,15 +584,12 @@ test('rejects a foreign base named by retained deletion evidence even when its s
   })
   await store.table('knowledge_bases').delete(peerKey)
   affected.length = 0
-  const readAbsence = vi.fn(() => true)
   const queue = new CourseWriteQueue()
   const repository = bindCourseDeletionCleanup(
     store,
     queue,
     () => [],
     () => true,
-    undefined,
-    readAbsence,
   )
   const finish = finishCourseDeletion(repository, {
     stopCourseWork: async () => {},
@@ -575,7 +597,6 @@ test('rejects a foreign base named by retained deletion evidence even when its s
     archiveConversation: () => Promise.resolve({ kind: 'archived' }),
   })
   await finish.recover(active())
-  expect(readAbsence).not.toHaveBeenCalled()
   expect(affected).toStrictEqual([])
   expect(repository.read(courseId)).toMatchObject({
     kind: 'course-deleting',
@@ -603,15 +624,40 @@ test('requires a point from the same proved store before deletion and independen
   let available = true
   let fresh = true
   let owner = 'original'
+  let writeAvailable = true
+  type StoredReceipt = NonNullable<
+    ReturnType<ReturnType<typeof bindCourseDeletionCleanup>['indexScope']>
+  >['receipts'][number]
+  const receipts = new Map<string, StoredReceipt>()
   const scope = () => ({
     targets: [stillOwned ? target : { ...target, checksum: 'changed' }],
     callingSessionId: owner,
     stillVerified: () => live,
+    receipts: [...receipts.values()].filter(
+      ({ checksum }) => checksum === (stillOwned ? target.checksum : 'changed'),
+    ),
   })
   const resume = vi.fn(async () => {})
   const cleanup = bindCourseIndexCleanup({
     scope: () => (recorded ? scope() : undefined),
-    readPoint: () => Promise.resolve(available ? { collection, point } : undefined),
+    change: (_course, receipt, effect) => {
+      if (!writeAvailable) return Promise.resolve(false)
+      switch (effect) {
+        case 'begin':
+          receipts.set(receipt.checksum, receipt)
+          break
+        case 'no-launch':
+          receipts.delete(receipt.checksum)
+          break
+        case 'settle':
+          receipts.set(receipt.checksum, { ...receipt, phase: 'absent' })
+      }
+      return Promise.resolve(true)
+    },
+    readPoint: () =>
+      Promise.resolve(
+        available ? { collection, point, pointChecksum: file.data.checksum } : undefined,
+      ),
     resume,
   })
   const lease = {
@@ -666,8 +712,9 @@ test('requires a point from the same proved store before deletion and independen
   expect(captured('DELETE', '', { other: true }).accept).toBeUndefined()
   const conclude = async (observed: ReturnType<typeof captured>, reply: object, status = 200) => {
     expect(observed.claim()).toBe(true)
+    if (observed.before) expect(await observed.before(active())).toBe(true)
     observed.dispatched()
-    await observed.accept?.({ kind: 'response', body: reply, status })
+    await observed.accept?.({ kind: 'response', body: reply, status }, active())
     observed.release()
   }
   expect(captured('DELETE').accept).toBeUndefined()
@@ -682,7 +729,7 @@ test('requires a point from the same proved store before deletion and independen
   ).toBeUndefined()
   const held = captured('POST', '/points', request)
   expect(held.claim()).toBe(true)
-  held.noLaunch()
+  await held.noLaunch()
   expect((await prepared()).work).toStrictEqual([{ collection, pointId: fileId, phase: 'prove' }])
   const duplicate = captured('POST', '/points', request)
   expect(duplicate.claim()).toBe(false)
@@ -724,22 +771,42 @@ test('requires a point from the same proved store before deletion and independen
   expect(old.current()).toBe(false)
   const notLaunched = captured('DELETE')
   expect(notLaunched.claim()).toBe(true)
+  expect(await notLaunched.before?.(active())).toBe(true)
   notLaunched.dispatched()
-  notLaunched.noLaunch()
+  await notLaunched.noLaunch()
   notLaunched.release()
-  await conclude(captured('DELETE'), {}, 500)
+  const ambiguous = captured('DELETE')
+  expect(ambiguous.claim()).toBe(true)
+  expect(await ambiguous.before?.(active())).toBe(true)
+  ambiguous.dispatched()
+  await ambiguous.cancelled()
+  ambiguous.release()
   expect(old.claim()).toBe(false)
   expect(captured('DELETE').accept).toBeUndefined()
-  expect(cleanup.absent(target)).toBe(false)
+  expect(receipts.get(target.checksum)?.phase).toBe('attempted')
+  const stored = receipts.get(target.checksum)
+  assert(stored)
+  receipts.set(target.checksum, { ...stored, pointId: stageId })
+  expect(await cleanup.prepare(courseId, session, active(), lease)).toBeUndefined()
+  receipts.set(target.checksum, stored)
+  const resumeReadback = await prepared()
+  expect(resumeReadback.work).toStrictEqual([{ collection, pointId: fileId, phase: 'readback' }])
+  resumeReadback.release()
   await conclude(captured('GET', '/exists'), {}, 404)
   expect(resume).not.toHaveBeenCalled()
+  writeAvailable = false
+  await conclude(captured('GET', '/exists'), { result: { exists: false } })
+  expect(receipts.get(target.checksum)?.phase).toBe('attempted')
+  expect(resume).not.toHaveBeenCalled()
+  writeAvailable = true
   const delayed = captured('GET', '/exists')
   recorded = false
   await conclude(delayed, { result: { exists: false } })
   expect(resume).not.toHaveBeenCalled()
   recorded = true
   await conclude(captured('GET', '/exists'), { result: { exists: false } })
-  expect(cleanup.absent(target)).toBe(true)
+  expect(receipts.get(target.checksum)?.phase).toBe('absent')
+  expect(captured('GET', '/exists').current()).toBe(false)
   expect(resume).toHaveBeenCalledExactlyOnceWith(courseId)
   expect(await cleanup.prepare(courseId, session, active(), lease)).toBeUndefined()
 
@@ -759,10 +826,18 @@ test('requires a point from the same proved store before deletion and independen
   const beforeDispatch = await prepared()
   beforeDispatch.release()
   await conclude(captured('POST', '/points', request), { result: [point] })
-  await conclude(captured('DELETE'), {}, 500)
+  const interrupted = captured('DELETE')
+  expect(interrupted.claim()).toBe(true)
+  expect(await interrupted.before?.(active())).toBe(true)
+  interrupted.dispatched()
+  writeAvailable = false
+  await interrupted.noLaunch()
+  writeAvailable = true
+  interrupted.release()
+  expect(captured('DELETE').accept).toBeUndefined()
   fresh = false
   expect(await cleanup.prepare(courseId, session, active(), freshArm)).toBeUndefined()
-  expect(cleanup.absent({ ...target, checksum: 'changed' })).toBe(false)
+  expect(receipts.get('changed')?.phase).toBe('attempted')
   expect(resume).toHaveBeenCalledExactlyOnceWith(courseId)
 })
 
@@ -791,7 +866,7 @@ test('the locked Host continues an ordinary generation 7 decision before promoti
       expect(after.table('confirmations').get(questionId)).toBeUndefined()
       expect(after.table('conversation_links').get(linkKey)).toBeUndefined()
       expect(after.table('courses').get(otherId)).toStrictEqual(draft(otherId))
-      expect(after.table('store_state').get('profile')).toMatchObject({ data: { generation: 13 } })
+      expect(after.table('store_state').get('profile')).toMatchObject({ data: { generation: 14 } })
     } finally {
       await mount.dispose()
     }
@@ -945,6 +1020,108 @@ test('a higher target retires the generation 7 decision before the only stamp wr
   ])
   expect(affected.filter(({ table }) => table === 'store_state')).toHaveLength(1)
   expect(effects.archiveConversation).not.toHaveBeenCalled()
+})
+
+test('preserves a generation 13 pending index decision without starting promotion effects', async () => {
+  const { store, affected } = controlledStore()
+  const predecessor = { ...stamp, data: { ...stamp.data, generation: 13 } }
+  const key = `${courseId}/1`
+  const row = deletionBase(courseId, 1)
+  await seedPriorDecision(store, false, {
+    stamp: predecessor,
+    extraRows: [['knowledge_bases', key, row]],
+  })
+  const decision = store.table('courses').get(courseId)
+  const { promote, effects, removeFiles } = promoteWithRecovery(store)
+  affected.length = 0
+  const priorInventory = generationHistory.find(({ generation }) => generation === 13)
+  assert(priorInventory)
+  const prior = bindCourseDeletionCleanup(
+    store,
+    new CourseWriteQueue(),
+    () => [],
+    () => true,
+    priorInventory,
+  )
+  expect(
+    await prior.changeIndexRetirement(
+      courseId,
+      {
+        confirmationId: questionId,
+        key,
+        checksum: deletionEvidenceChecksum(row),
+        pointId: fileId,
+        pointChecksum: file.data.checksum,
+        phase: 'attempted',
+      },
+      'begin',
+    ),
+  ).toBe(false)
+  await expect(promote()).rejects.toThrow('Legacy index retirement has no durable attempt evidence')
+  expect(affected).toStrictEqual([])
+  expect(effects.stopCourseWork).not.toHaveBeenCalled()
+  expect(removeFiles).not.toHaveBeenCalled()
+  expect(store.table('courses').get(courseId)).toStrictEqual(decision)
+  expect(store.table('knowledge_bases').get(key)).toStrictEqual(row)
+  expect(store.table('store_state').get('profile')).toStrictEqual(predecessor)
+})
+
+test('an uncertain receipt write on damaged authority fences this opening without permitting a new attempt', async () => {
+  const { store, intercept } = controlledStore()
+  const key = `${courseId}/1`
+  const row = deletionBase(courseId, 1)
+  const approval = await seedPriorDecision(store, true, {
+    stamp,
+    extraRows: [['knowledge_bases', key, row]],
+  })
+  const open = () =>
+    bindCourseDeletionCleanup(
+      store,
+      new CourseWriteQueue(),
+      () => [],
+      () => true,
+    )
+  const first = open()
+  const attempt = {
+    confirmationId: questionId,
+    key,
+    checksum: deletionEvidenceChecksum(row),
+    pointId: fileId,
+    pointChecksum: file.data.checksum,
+    phase: 'attempted' as const,
+  }
+  const answer = store.table('confirmations')
+  const { subject } = approval.data
+  assert('basis' in subject)
+  const forged = { ...attempt, phase: 'absent' }
+  for (const indexRetirement of [
+    [{ ...forged, confirmationId: stageId }],
+    [{ ...forged, key: `${otherId}/1` }],
+    [{ ...forged, checksum: file.data.checksum }],
+    [forged, forged],
+  ]) {
+    await answer.put(questionId, {
+      ...approval,
+      data: { ...approval.data, subject: { ...subject, indexRetirement } },
+    })
+    expect(first.indexScope(courseId)).toBeUndefined()
+  }
+  await answer.put(questionId, approval)
+  intercept.after = (change) => {
+    if (change.table === 'confirmations' && change.key === questionId)
+      throw Object.assign(new Error('Fixture lost the receipt write acknowledgement'), {
+        code: 'unknown-state',
+      })
+  }
+  expect(await first.changeIndexRetirement(courseId, attempt, 'begin')).toBe(false)
+  expect(first.indexScope(courseId)).toBeUndefined()
+  expect(first.readPending(courseId)?.lastFailure).toBe('storage-outcome-unknown')
+  intercept.after = () => {}
+  const reopened = open()
+  expect(reopened.indexScope(courseId)?.receipts).toStrictEqual([attempt])
+  expect(await reopened.changeIndexRetirement(courseId, attempt, 'begin')).toBe(false)
+  expect(store.table('knowledge_bases').get(key)).toStrictEqual(row)
+  expect(store.table('courses').get(courseId)).toBeDefined()
 })
 
 test('promotion uses the generation 8 decision and retains another course’s material', async () => {
@@ -1596,7 +1773,7 @@ test.for([
     'new-generation': () =>
       store
         .table('store_state')
-        .put('profile', { ...stamp, data: { ...stamp.data, generation: 14 } }),
+        .put('profile', { ...stamp, data: { ...stamp.data, generation: 15 } }),
     'unknown-generation': () => store.table('store_state').delete('profile'),
   }
   await mutations[scenario]()

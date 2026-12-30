@@ -1,6 +1,6 @@
 export { COURSE_FILE_PLACEMENTS as managedFilePlacements } from './course-file-names.ts'
 
-export const storeGeneration = 13
+export const indexRetirementGeneration = 14
 
 const initialHistory = [
   {
@@ -136,10 +136,18 @@ const knowledgeBaseHistory = [
   },
 ] as const
 
+const indexRetirementInventory = {
+  ...knowledgeBaseHistory[10],
+  generation: indexRetirementGeneration,
+} as const
+export const storeGeneration = indexRetirementInventory.generation
+
 export const generationHistory = [
   ...knowledgeBaseHistory,
   // The strict operation shape accepts a canonical restarted closure without new record versions.
   { ...knowledgeBaseHistory[10], generation: 12 },
   // An admitted local portion may record processing before the agent calls the local pair.
-  { ...knowledgeBaseHistory[10], generation: storeGeneration },
+  { ...knowledgeBaseHistory[10], generation: 13 },
+  // The existing deletion authorities retain attempted and independently settled index effects.
+  indexRetirementInventory,
 ] as const
