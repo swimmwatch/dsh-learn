@@ -144,3 +144,28 @@ Receipts share the same worktree's `.local/task-runs/dsh-learn-roadmap-47/`, wit
 No live Bash/model/vendor/stand, new coverage measurement or aggregate was run for this mechanical
 follow-up. The 716/716 result above applies to the prior checked source. Ticket 13 and the
 coordinator own the integrated mounted proof and coverage of the lease's caller.
+
+### G9 review correction — grouped rank and whole-hit cutoff
+
+Source `897c67a6`, on correction baseline `c19719bcab90369536fe7168d4bf743da93fd24e`
+and Task base `b8cadaa4c48a2f12f93a770ef6da6bec5928bcae`. This supersedes the claim above that
+every short grouped window fails the observation. No ticket status or T4 prerequisite changed.
+
+| Review and acceptance rule | Owner and witness |
+| --- | --- |
+| AC 1 and 3: grouped exact queries can validly return a short, nonempty window. | The pinned [Qdrant grouping driver](https://raw.githubusercontent.com/qdrant/qdrant/v1.21.0/lib/shard/src/grouping/driver.rs) bounds discovery/fill. [Native acceptance](../../../packages/learn/src/host/materials/tools/native-indexed-search.ts) keeps the original exact prefilter and point/payload verification, excludes only verified group keys, and limits each search to eight windows. The [mounted search witness](../../../tests/integration/knowledge-base-native-command.test.ts) checks successful short continuation, short then empty/over-limit fallback, exhaustion despite progress, unchanged request scope and rejected foreign points. |
+| AC 2: resolve ties at the actual whole-hit cutoff, not the requested ordinal. | [Native page owner](../../../packages/learn/src/host/materials/tools/material-search.ts) measures the same final bounded frame and returns the last fitting meaning score only for a filled page. The [focused search witness](../../../tests/host/materials/answering-base-search.test.ts) has one oversized first hit and fifty equal lower-ranked occurrences; it checks the exact returned positions for both five and fifty requested hits. The mounted witness retains distinct equal occurrences, the well-ranked early exit and unindexed words. No output score, vector or continuation cursor. |
+| Standards: one owned collection name formula. | [Local portion](../../../packages/learn/src/host/materials/model/local-portion.ts) owns the shared name used by writes and [search](../../../packages/learn/src/host/materials/service/resolve-indexed-hits.ts). Existing mounted witnesses compare the literal collection name. [Onboarding](../../../packages/learn/src/host/authoring/agent/course-onboarding.md#search-the-answering-base) replays only the supplied bounded requests. |
+
+Receipts use `.local/task-runs/dsh-learn-roadmap-47/g9-correct-10*` in the correction worktree.
+Commands use `PATH=/home/harness/.local/bin:$PATH`; coverage uses `VITEST_MAX_WORKERS=2`.
+
+| Command and scope | Observed outcome |
+| --- | --- |
+| `pnpm exec vitest run --project node tests/integration/knowledge-base-native-command.test.ts -t 'meaning search after publication'` | `short-red` exit 1, missing continuation; `short-green` exit 0. |
+| `pnpm exec vitest run --project node tests/host/materials/answering-base-search.test.ts -t 'fifth fitting'` | `fit-red` exit 1, returned position 10 in place of tied position 5. `fit-green` then passed the targeted search cases. |
+| `pnpm exec vitest run --project node --coverage --coverage.include 'packages/learn/src/host/materials/{model/{knowledge-base-view,local-portion},service/{search-materials,resolve-indexed-hits},tools/{native-indexed-search,material-search,native-local-search}}.ts' --coverage.reportsDirectory .local/task-runs/dsh-learn-roadmap-47/g9-correct-10-committed.report tests/integration/{material-search,knowledge-base-native-command,knowledge-base-operations,knowledge-base-preview,knowledge-base-start,course-onboarding-skill,material-chat-workflow}.test.ts tests/host/materials/answering-base-search.test.ts` | `committed`: exit 0, 177 passed in eight files, 660/660 branches. Including the facade's independent 13 lease branch in earlier search-only measurements failed at 746/748, then 747/748 with an extra 13 witness. The measured behavior scope does not change any configured threshold or exclusion. |
+| `pnpm run typecheck`; `pnpm exec eslint --max-warnings 0` and `pnpm exec prettier --check` over the changed TypeScript in `897c67a6`; `pnpm exec knip` | Types and type coverage pass (Host 99.82%, Client 100%), formatting and Knip exit 0. Initial lint reported one function complexity excess; `lint-rerun` after isolating window validation exits 0. |
+
+No live model or vendor, benchmark, stand or aggregate was run. The coordinator owns the integrated
+gate and the authorized T4 product witness, followed by its independent review.
