@@ -168,3 +168,10 @@ A dependency bot or recurring schedule, broad major migration, new feature or ga
   retire the run. No retry, bypass, new environment, PR or merge; keep the task claimed and
   preserve its home and evidence. Continue only the unproved scenarios when a supported,
   verified disposable stand can be used without violating the current constraints.
+- 2026-12-30 01:15 UTC — Owner authorized one alternate disposable profile for the
+  remaining product witnesses. A fresh independent researcher confirmed the retained-home
+  refusal on `43186`; leave that home and its run files intact. Reserve `43188` for this
+  Task's alternate private worktree after verifying no listener and no other active Task
+  reference to that port. No theme or model; use only the existing synthetic scenarios and
+  prior evidence for checks already proved on the exact candidate. Keep both reservations
+  until the outcome and cleanup are recorded.
