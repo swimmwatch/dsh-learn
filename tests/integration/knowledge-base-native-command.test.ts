@@ -205,6 +205,7 @@ test.each([
   'refuse a stale empty-coverage display in a second native chat',
   'fail a mixed payload that exceeds the REST ceiling only with its metadata',
   'remove an indexed subtitle when confirmed video speech carries its exact cues',
+  'verify the exact retained cleanup carrier once',
   'revoke an admitted subtitle when confirmed video speech supersedes its cues',
   'retry an interrupted first portion only after exact observation',
   'resume an unchanged stopped first build without a replacement operation',
@@ -216,6 +217,8 @@ test.each([
   'workspace loss before installed handoff',
   'caller cancellation before installed handoff',
   'registry loss before installed handoff',
+  'live session loss during qualified handoff installation',
+  'turn loss during qualified handoff installation',
   'cancellation during the mark acknowledgement',
   'cancellation after the embedding body starts',
   'workspace loss during the mark acknowledgement',
@@ -650,6 +653,44 @@ test.each([
         await loseWorkspaceAtHandoff()
         return
       }
+      /** Withdraw live authority after preparation, at the qualified installation check. */
+      async function loseScopeAtInstallation() {
+        const files = store.table('course_files')
+        const lookup = files.get.bind(files)
+        const operations = store.table('operations')
+        let prepared = false
+        let withdrawn = false
+        using registry = vi.spyOn(ctx.agents, 'get')
+        using read = vi.spyOn(files, 'get').mockImplementation((key) => {
+          if (!prepared && [...operations.entries()].length > 0) {
+            onWorkspace = () => {
+              // The portion's captured material check must finish before the pair's own check.
+              prepared = true
+              onWorkspace = () => {
+                withdrawn = true
+                if (scenario === 'turn loss during qualified handoff installation')
+                  endBuildTurn(agent)
+                else registry.mockReturnValueOnce(undefined)
+              }
+            }
+          }
+          return lookup(key)
+        })
+        const before = bodies
+        const result = await startWork()
+        expect(read).toHaveBeenCalled()
+        expect(withdrawn).toBe(true)
+        expect(valueOf(result).answer).toMatchObject({ result: 'applied' })
+        expect(rendered(result)).not.toContain('localPortion')
+        expect(bodies).toBe(before)
+        expect([...store.table('processing_parts').entries()]).toMatchObject([
+          [expect.any(String), { data: { state: 'not-started' } }],
+        ])
+      }
+      if (scenario.endsWith('during qualified handoff installation')) {
+        await loseScopeAtInstallation()
+        return
+      }
       const start = await startWork()
       if (scenario === 'escaped passage handoff needs a smaller frame') {
         const body = rendered(start).split('\n')[6]
@@ -666,6 +707,25 @@ test.each([
       const started = await startScenario()
       if (!started) return
       const { ready, startWork, start } = started
+      /** Replay the same durable decision without regaining the original turn capability. */
+      async function replayWithoutTurn() {
+        const replay = await call(
+          ctx,
+          agent,
+          'learn_work_start',
+          {
+            kind: 'knowledge-base',
+            courseId,
+            previewId: textField(ready, 'previewId'),
+          },
+          false,
+        )
+        expect(valueOf(replay).answer).toMatchObject({
+          result: 'already-applied',
+          operation: { state: 'running' },
+        })
+        expect(rendered(replay)).not.toContain('localPortion')
+      }
       const shown = rendered(start).split('\n')
       const canonical = shown[2]
       assert(canonical)
@@ -929,6 +989,7 @@ test.each([
         ])
         cancelCommand = false
         if (scenario === 'one portion') {
+          await replayWithoutTurn()
           await refuseDifferentPreview()
           const admitted = embed('Readable paragraph.')
           await run(embed('Instruct: foreign'), embedded)
@@ -2024,6 +2085,7 @@ test.each([
       /** Replace a confirmed subtitle hit with actual video speech without deleting any result row. */
       async function cleanupRedundantSubtitle() {
         const [prior] = preparedPoints
+        const cleanupOnly = scenario === 'verify the exact retained cleanup carrier once'
         const subtitleId = textField(field(prior, 'payload'), 'materialId')
         const subtitleKey = `${courseId}/${subtitleId}`
         const results = store.table('processing_results')
@@ -2050,10 +2112,6 @@ test.each([
         const row = materials.get(subtitleKey)
         const data = field(row, 'data')
         assert(row && typeof row === 'object' && data && typeof data === 'object')
-        await materials.put(subtitleKey, {
-          ...row,
-          data: { ...data, transcriptOf: { materialId: videoId, materialVersion: 1 } },
-        })
         const cue = {
           locator: { kind: 'time', label: '00:01–00:02', start: 1000, end: 2000 },
           fragmentKind: 'verbatim',
@@ -2064,12 +2122,19 @@ test.each([
           imageFileId: null,
           area: null,
         }
-        await saveSecondResult(`${subtitleKey}/1`, [cue])
         await saveSecondResult(`${courseId}/${videoId}/1`, [{ ...cue, processingKind: 'speech' }], {
           processors: [],
           settings: '',
           coveredParts: [],
           transcriptFrom: { materialId: subtitleId, materialVersion: 1 },
+        })
+        // First publish the speech while the subtitle is still independent. Attaching the exact
+        // transcript link below then produces cleanup with no new eligible passage.
+        const carrier = cleanupOnly ? await publishCleanupCarrier(prior) : undefined
+        await saveSecondResult(`${subtitleKey}/1`, [cue])
+        await materials.put(subtitleKey, {
+          ...row,
+          data: { ...data, transcriptOf: { materialId: videoId, materialVersion: 1 } },
         })
         if (duringAdmission) {
           await run(embed('Readable paragraph.'), embedded)
@@ -2099,18 +2164,20 @@ test.each([
           return
         }
         await qualify()
-        await run(
-          curl('POST', storePort, `${indexed}/points`, 'store', coverageFor(preparedPoints)),
-          {
-            result: preparedPoints,
-          },
-        )
-        await count(indexed, preparedPoints)
+        const confirmed = carrier ? [prior, carrier] : preparedPoints
+        await run(curl('POST', storePort, `${indexed}/points`, 'store', coverageFor(confirmed)), {
+          result: confirmed,
+        })
+        await count(indexed, confirmed)
         const previewId = textField(valueOf(await show()).answer, 'previewId')
         const request = { kind: 'knowledge-base', courseId, previewId }
         const started = await call(ctx, agent, 'learn_work_start', request, true)
         const repair = textField(field(valueOf(started).answer, 'operation'), 'operationId')
         const handoff = handoffOf(started)
+        if (carrier) {
+          await verifyCleanupCarrier(carrier, prior, repair, request, handoff)
+          return
+        }
         expect(handoff).toMatchObject({
           inputs: ['Readable paragraph.'],
           obsolete: [textField(prior, 'id')],
@@ -2144,6 +2211,98 @@ test.each([
         })
         expect(results.get(`${subtitleKey}/1/1`)).toEqual(original)
         expect(results.get(`${subtitleKey}/1/2`)).toMatchObject({ data: { resultNumber: 2 } })
+      }
+
+      /**
+       * Publish the new exact video result while the already indexed subtitle remains eligible.
+       * @param prior The independently indexed subtitle point.
+       * @returns The published speech point that will act as the cleanup carrier.
+       */
+      async function publishCleanupCarrier(prior: unknown) {
+        await qualify()
+        await run(curl('POST', storePort, `${indexed}/points`, 'store', coverageFor([prior])), {
+          result: [prior],
+        })
+        await count(indexed, [prior])
+        const previewId = textField(valueOf(await show()).answer, 'previewId')
+        const request = { kind: 'knowledge-base', courseId, previewId }
+        const started = await call(ctx, agent, 'learn_work_start', request, true)
+        const operation = textField(field(valueOf(started).answer, 'operation'), 'operationId')
+        const handoff = handoffOf(started)
+        expect(handoff).toMatchObject({ total: 1, inputs: ['Readable paragraph.'] })
+        const [point] = pointsOf(handoff)
+        assert(point && typeof point === 'object')
+        await prepareCollection(true)
+        await run(embed('Readable paragraph.'), embedded)
+        await run(
+          curl('PUT', storePort, `${indexed}/points?wait=true`, 'store', {
+            points: [{ ...point, vector }],
+          }),
+          complete,
+        )
+        await run(
+          curl('POST', storePort, `${indexed}/points`, 'store', coverageFor([point, prior])),
+          {
+            result: [point, prior],
+          },
+        )
+        await vi.waitFor(() => {
+          expect(table.get(operation)).toMatchObject({ data: { state: 'done' } })
+        })
+        return point
+      }
+
+      /**
+       * A cleanup-only update verifies the new carrier payload, not its retained duplicate.
+       * @param carrier The already indexed, still-current speech point.
+       * @param obsolete The exact previously indexed subtitle point.
+       * @param repair The deciding sparse operation ID.
+       * @param request The exact displayed repair address for continuation.
+       * @param handoff The first native repair response's private work data.
+       */
+      async function verifyCleanupCarrier(
+        carrier: unknown,
+        obsolete: unknown,
+        repair: string,
+        request: object,
+        handoff: unknown,
+      ) {
+        const id = textField(carrier, 'id')
+        const patch = { batchId: `${repair}/p0001`, resultNumber: 2, batchSize: 1, position: 0 }
+        expect(handoff).toMatchObject({
+          total: 0,
+          inputs: [],
+          reused: {
+            batchId: patch.batchId,
+            resultNumber: patch.resultNumber,
+            batchSize: patch.batchSize,
+            points: [[id, 0, 'verbatim', 'speech']],
+          },
+          obsolete: [textField(obsolete, 'id')],
+        })
+        const mutation = expectedMutation(carrier, patch)
+        const updated = { id, payload: mutation.set_payload.payload }
+        const previous = store.table('knowledge_bases').get(`${courseId}/1`)
+        await prepareCollection(true)
+        await run(
+          curl('POST', storePort, `${indexed}/points/batch?wait=true`, 'store', {
+            operations: [mutation, expectedDelete(obsolete)],
+          }),
+          { result: [{ status: 'completed' }, { status: 'completed' }] },
+        )
+        expect(store.table('knowledge_bases').get(`${courseId}/1`)).toEqual(previous)
+        const coverageBody = coverageFor([updated, obsolete])
+        expect(handoffOf(await call(ctx, agent, 'learn_work_start', request, true))).toMatchObject({
+          coverageBody,
+        })
+        await run(curl('POST', storePort, `${indexed}/points`, 'store', coverageBody), {
+          result: [updated],
+        })
+        await vi.waitFor(() => {
+          expect(store.table('knowledge_bases').get(`${courseId}/1`)).toMatchObject({
+            data: { operationId: repair },
+          })
+        })
       }
 
       /** Update only a verified exact point's provenance; retain the old immutable source result. */
@@ -3434,6 +3593,7 @@ test.each([
             reconcileNewResult,
           'remove an indexed subtitle when confirmed video speech carries its exact cues':
             cleanupRedundantSubtitle,
+          'verify the exact retained cleanup carrier once': cleanupRedundantSubtitle,
           'revoke an admitted subtitle when confirmed video speech supersedes its cues':
             cleanupRedundantSubtitle,
           'exclude the admitted material before a late portion returns': excludeActiveInput,

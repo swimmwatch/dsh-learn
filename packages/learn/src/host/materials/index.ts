@@ -229,15 +229,13 @@ export function bindMaterialOperations(ports: MaterialPorts) {
     }
     return started
   }
-  type RetainedPreview = ReturnType<KnowledgeBasePreviews['lookup']>
+  type StartedRepair = Awaited<ReturnType<typeof startKnowledgeBaseTool>>['reconciliation']
   function rememberRepair(
     session: object,
     turn: BuildTurn,
     address: Parameters<typeof preparePortion>[0],
-    retained: RetainedPreview,
+    repair: StartedRepair,
   ) {
-    if (retained.kind !== 'retained') return
-    const repair = retained.value.reconciliation
     if (!repair) return
     const receipts = observedRepairs.get(turn.identity) ?? new Map<string, Receipt>()
     receipts.set(address.operationId, {
@@ -354,9 +352,8 @@ export function bindMaterialOperations(ports: MaterialPorts) {
       const { session } = agent
       const workspace = localWorkspace(agent)
       const { courseId, previewId } = request
-      const retained = previews.lookup(session, previewId, courseId)
       const turnPromise = ports.captureTurn(caller)
-      const started = await startKnowledgeBaseTool(
+      const { reply: started, reconciliation } = await startKnowledgeBaseTool(
         {
           ports: { ...ports.build, finalize: ports.build },
           previews,
@@ -375,7 +372,7 @@ export function bindMaterialOperations(ports: MaterialPorts) {
       const turn = await turnPromise
       if (!turn) return started
       if (started.answer.result === 'applied')
-        rememberRepair(session, turn, { courseId, operationId, previewId }, retained)
+        rememberRepair(session, turn, { courseId, operationId, previewId }, reconciliation)
       const sameCaller = () => !signal.aborted && workspaceHeld(agent, session, workspace)
       if (!sameCaller() || !nativeSearch.canPrepare(session, turn)) return started
       const address = { courseId, previewId, operationId }

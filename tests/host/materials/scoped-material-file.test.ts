@@ -47,6 +47,9 @@ test('allows one index request above 16 MiB up to the pinned REST ceiling', () =
   expect(extendLocalSearchBody(16_777_202, point, false)).toBe(16_777_217)
   expect(extendLocalSearchBody(33_554_417, point, false)).toBe(33_554_432)
   expect(extendLocalSearchBody(33_554_418, point, false)).toBeUndefined()
+  // The same shared byte decision also handles an envelope before any point is appended.
+  expect(extendLocalSearchBody(33_554_432)).toBe(33_554_432)
+  expect(extendLocalSearchBody(33_554_433)).toBeUndefined()
 })
 
 test('accounts for a sparse finite vector at the last available byte', () => {
@@ -80,6 +83,9 @@ test('accounts for a conditional delete in the same request as the vector array'
   ])
   assert(remove)
   const meta = portionEnvelopeBytes([], [remove], true)
+  expect(portionEnvelopeBytes([], [remove], false)).toBe(
+    Buffer.byteLength(JSON.stringify({ operations: [remove] })),
+  )
   expect(meta).toBe(
     Buffer.byteLength(JSON.stringify({ operations: [{ upsert: { points: [] } }, remove] })),
   )

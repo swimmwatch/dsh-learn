@@ -605,3 +605,61 @@ test('withholds stale or oversized scope rather than issuing a partial preview',
     value: { failedChecks: [{ code: 'nothing-to-process' }, { code: 'processor-not-ready' }] },
   })
 })
+
+// The request adapter owns the optional coverage frame, not the canonical display or UUID.
+test('keeps the complete preview when the bounded coverage window does not fit beside it', async () => {
+  const identifier = (number: number) =>
+    `00000000-0000-4000-8000-${String(number).padStart(12, '0')}`
+  const previews = new KnowledgeBasePreviews()
+  const session = {}
+  const sources = Array.from({ length: 525 }, (_, index) => ({
+    version: { materialId: identifier(index + 1), materialVersion: 1 },
+    resultNumber: 1,
+    title: 'Source',
+    fragmentCount: 1,
+    fragments: [
+      {
+        position: 0,
+        text: 'Saved paragraph.',
+        locator: { kind: 'whole' as const, label: 'Fragment', start: null, end: null },
+        fragmentKind: 'verbatim' as const,
+        processingKind: null,
+        recognised: false,
+        checkOriginal: false,
+        imageId: null,
+      },
+    ],
+  }))
+  const collection = `dsh_learn__${courseId}__1`
+  const ids = Array.from({ length: 32 }, (_, index) => identifier(index + 1_000))
+  const handoff = { collection, coverageBody: { ids, with_payload: true, with_vector: false } }
+  const reconcile = vi.fn(() => Promise.resolve({ handoff }))
+  const requestPreview = (selected: typeof sources) =>
+    readKnowledgeBasePreview(
+      {
+        read: () =>
+          Promise.resolve({
+            kind: 'readable',
+            value: { sources: selected, gaps: [] },
+            checkCurrent: () => undefined,
+            previewBasis: { generation: 1, isCurrent: () => true },
+          }),
+        requireLive: () => ({ session, chatModelProvider: null }),
+        previews,
+        history: () => ({ lastBaseNumber: 0, builds: [] }),
+        reconcile,
+      },
+      request,
+      new AbortController().signal,
+    )
+
+  const small = await requestPreview(sources.slice(0, 1))
+  expect(small.text).toContain(JSON.stringify({ localCoverage: handoff }))
+  const complete = await requestPreview(sources)
+  expect(reconcile).toHaveBeenCalledTimes(2)
+  expect(complete.text).not.toContain('localCoverage')
+  expect(complete.text.length).toBeLessThanOrEqual(40_000)
+  expect(complete.answer.materials).toEqual(sources.map(({ version }) => version))
+  expect(JSON.parse(complete.text.split('\n')[2] ?? '')).toEqual(complete.answer)
+  expect(previews.lookup(session, complete.answer.previewId, courseId).kind).toBe('retained')
+})

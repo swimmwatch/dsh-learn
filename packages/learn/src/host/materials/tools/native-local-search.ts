@@ -25,11 +25,7 @@ import {
   verifyPortionWindow,
 } from './native-reconciled-portion.ts'
 import type { MaterialCaller } from './prepare-material-source.ts'
-import {
-  extendLocalSearchBody,
-  fitsLocalSearchBody,
-  readLocalSearchBody,
-} from './scoped-material-file.ts'
+import { extendLocalSearchBody, readLocalSearchBody } from './scoped-material-file.ts'
 
 type Context = ConstructorParameters<typeof ToolsService>[0]
 type Scope = Parameters<LocalSearchObservationSource['read']>[0]
@@ -475,6 +471,15 @@ function buildReadback(work: Work, reused: Reused) {
   return [...expected.values(), ...obsolete.map(({ id }) => ({ id, payload: null }))]
 }
 
+// Route both the envelope-only check and a vector append through the same bounded size decision.
+function withinBodyBudget<T>(
+  size: number | undefined,
+  accept: (size: number) => T,
+  refuse: () => T,
+) {
+  return size === undefined ? refuse() : accept(size)
+}
+
 function appendPoints(
   build: Build,
   data: NonNullable<ReturnType<typeof readEmbeddingReply<Point>>>,
@@ -482,9 +487,16 @@ function appendPoints(
   for (const { slot, vector } of data) {
     const point = { ...slot, vector }
     const next = extendLocalSearchBody(build.bodyBytes, point, build.points.length === 0)
-    if (next === undefined) return false
-    build.bodyBytes = next
-    build.points.push(point)
+    const accepted = withinBodyBudget(
+      next,
+      (bytes) => {
+        build.bodyBytes = bytes
+        build.points.push(point)
+        return true
+      },
+      () => false,
+    )
+    if (!accepted) return false
   }
   return true
 }
@@ -584,7 +596,7 @@ function captureEmbeddings(
         await failBuild(build, embeddingFailure(reply), signal, current)
         return
       }
-      if (!appendPoints(build, response)) await failBuild(build, OVERSIZE_PORTION, signal, current)
+      if (!appendPoints(build, response)) await rejectOversize(build, signal, current, current)
     },
   }
 }
@@ -698,6 +710,23 @@ async function markPortion(build: Build, current: () => boolean, signal: AbortSi
   }
 }
 
+// An acknowledged processing mark is required for work and for a prelaunch failure write.
+function afterMark<T>(build: Build, current: () => boolean, signal: AbortSignal, accept: () => T) {
+  if (build.started) return Promise.resolve(accept())
+  return markPortion(build, current, signal).then((marked) => (marked ? accept() : false))
+}
+
+async function rejectOversize(
+  build: Build,
+  signal: AbortSignal,
+  current: () => boolean,
+  original: () => boolean,
+) {
+  await afterMark(build, current, signal, () =>
+    failBuild(build, OVERSIZE_PORTION, signal, original),
+  )
+}
+
 /**
  * The native Bash argv cannot carry a large batch. Use the ordinary scoped FS only for the exact
  * admitted upsert filename, and compare the same verified file before and after the command.
@@ -746,24 +775,42 @@ function captureInlineUpsert(build: Build, body: unknown, current: () => boolean
  * @param lifecycle The active build's dispatch reservation.
  * @returns A dispatch candidate, a live refusal, or no stale authority.
  */
-async function scopedUpsert(
+function scopedUpsert(
   build: Build,
   command: Command,
   caller: MaterialCaller,
-  lifecycle: Pick<Capture, 'workspace' | 'current' | 'claim' | 'release'> & {
-    original: () => boolean
-  },
+  lifecycle: UpsertLifecycle,
+) {
+  return withinBodyBudget<Capture | Promise<Capture>>(
+    extendLocalSearchBody(build.bodyBytes),
+    () => captureUpsert(build, command, caller, lifecycle),
+    () => ({
+      ...lifecycle,
+      rejectBeforeLaunch: (signal) =>
+        rejectOversize(build, signal, lifecycle.current, lifecycle.original),
+    }),
+  )
+}
+
+type UpsertLifecycle = Pick<Capture, 'workspace' | 'current' | 'claim' | 'release'> & {
+  original: () => boolean
+}
+
+/**
+ * Hold the dispatch reservation until the native result or a confirmed no-launch.
+ * @param build The one admitted portion and accepted vectors.
+ * @param command The immutable direct upsert request.
+ * @param caller The original command caller for the optional workspace body.
+ * @param lifecycle The active build's dispatch reservation.
+ * @returns The scoped consumer, including cleanup for an unlaunched command.
+ */
+async function captureUpsert(
+  build: Build,
+  command: Command,
+  caller: MaterialCaller,
+  lifecycle: UpsertLifecycle,
 ): Promise<Capture> {
   const { workspace, current } = lifecycle
-  if (!fitsLocalSearchBody(build.bodyBytes)) {
-    return {
-      ...lifecycle,
-      async rejectBeforeLaunch(signal) {
-        if (build.started || (await markPortion(build, current, signal)))
-          await failBuild(build, OVERSIZE_PORTION, signal, lifecycle.original)
-      },
-    }
-  }
   const mayAccept =
     build.upserts.size === 0 && build.collectionCheck === 'ready' && completePoints(build)
   const candidate = Symbol()
@@ -778,7 +825,7 @@ async function scopedUpsert(
   return {
     ...lifecycle,
     accept,
-    before: build.started ? undefined : (signal) => markPortion(build, current, signal),
+    before: (signal) => afterMark(build, current, signal, () => true),
     refused() {
       build.upserts.delete(candidate)
       if (!current()) void closeUnwritten(build).catch(() => {})
@@ -870,13 +917,12 @@ async function buildCommand(
   }
   const embed = captureEmbeddings(build, model, command, current)
   if (!embed) return
-  const first = !build.started
   // The next offset or batch limit may change between capture and the native reservation.
   const atCapturedStep = () => active() && embed.current()
   return {
     ...lifecycle,
     current: atCapturedStep,
-    before: first ? (signal: AbortSignal) => markPortion(build, atCapturedStep, signal) : undefined,
+    before: (signal: AbortSignal) => afterMark(build, atCapturedStep, signal, () => true),
     dispatched() {
       build.started = true
     },

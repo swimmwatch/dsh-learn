@@ -346,5 +346,5 @@ export async function startKnowledgeBaseTool(
   if (!('operation' in started)) throw new CourseToolError(started)
   const reply = frame(started)
   if (!reply) throw new CourseToolError({ kind: 'output-too-large' })
-  return reply
+  return { reply, reconciliation: started.reconciliation }
 }

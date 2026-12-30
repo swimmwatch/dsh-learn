@@ -5,6 +5,11 @@ import { expect, test, vi } from 'vitest'
 import type { BuildOperation } from '../../packages/learn/src/host/materials/model/knowledge-base.ts'
 import { prepareLocalPortion } from '../../packages/learn/src/host/materials/model/local-portion.ts'
 import {
+  KnowledgeBasePreviews,
+  projectKnowledgeBasePreview,
+} from '../../packages/learn/src/host/materials/service/preview-knowledge-base.ts'
+import { startKnowledgeBase } from '../../packages/learn/src/host/materials/service/start-knowledge-base.ts'
+import {
   bindBuildExecutors,
   bindStopKnowledgeBase,
 } from '../../packages/learn/src/host/materials/service/stop-knowledge-base.ts'
@@ -188,6 +193,151 @@ async function seed(store: OpenStore, sessionId: string, overrides: Seeds = {}) 
   await store.table('operations').put(operationId, envelope(decision))
   return decision
 }
+
+// The portion consumer, not the repository alone, owns the staged final proof.
+test('requires same-turn proof and each acknowledged sparse part before producing a final handoff', async () => {
+  await mounted(async (_ctx, agent, _sibling, home, store) => {
+    await seed(store, agent.session.id, {
+      state: 'done',
+      indexedCount: 65,
+      model: {
+        processorId: 'qwen-embedding',
+        location: 'local',
+        modelName: 'Qwen3-Embedding-4B-Q4_K_M/1',
+      },
+    })
+    const queue = new CourseWriteQueue()
+    try {
+      const writer = createRecordWriter(store, createGenerationFence({ kind: 'current' }), () => [])
+      const records = bindKnowledgeBaseRecords(store, writer, {
+        canChange: () => true,
+        pending: () => undefined,
+      })
+      const ports = { ...records, within: queue.within.bind(queue) }
+      const executors = bindBuildExecutors(ports, () => {}, queue.signal)
+      const second = { materialId: id(81), materialVersion: 1 }
+      const pins = [
+        { version, resultNumber: 2, fragmentCount: 1 },
+        { version: second, resultNumber: 1, fragmentCount: 1 },
+      ]
+      const turn = { identity: new AbortController().signal, live: () => true }
+      const [first, last] = pins.map((pin, index) => ({
+        ...pin,
+        title: 'Source',
+        fragments: [
+          {
+            position: 0,
+            text: index === 0 ? 'Earlier saved paragraph.' : 'Final saved paragraph.',
+            locator: { kind: 'whole' as const, label: 'Fragment', start: null, end: null },
+            fragmentKind: 'verbatim' as const,
+            processingKind: null,
+            recognised: false,
+            checkOriginal: false,
+            imageId: null,
+          },
+        ],
+      }))
+      assert(first && last)
+      let earlier = first
+      const readPinned = vi.fn(() => Promise.resolve(undefined))
+      const previewCurrent = vi.fn(() => true)
+      const snapshot = () =>
+        ({
+          kind: 'readable',
+          value: { sources: [earlier, last], gaps: [] },
+          checkCurrent: () => undefined,
+          previewBasis: { generation: 1, isCurrent: previewCurrent },
+          readPinned,
+        }) as const
+      const repair = {
+        observed: new Map<string, never>(),
+        retained: [],
+        obsolete: [],
+        cleanupCurrent: () => true,
+      }
+      const pair = { modelVerified: true, storeVerified: true, workspace: home }
+      const display = projectKnowledgeBasePreview(
+        { courseId, generation: 1 },
+        snapshot().value,
+        null,
+        { selected: true, ...pair },
+        undefined,
+        {
+          plan: {
+            ...repair,
+            count: 2,
+            materials: [version, second],
+            key: 'fixture-sparse',
+            slots: [
+              { version, first: 0, last: 0 },
+              { version: second, first: 0, last: 0 },
+            ],
+            current: () => true,
+            finish: false,
+          },
+        },
+      )
+      const previews = new KnowledgeBasePreviews()
+      previews.remember(agent.session, display, home)
+      const { previewId } = display.answer
+      const started = await startKnowledgeBase(
+        { ...ports, eligible: () => Promise.resolve(snapshot()) },
+        previews,
+        { courseId, previewId },
+        {
+          conversation: agent.session,
+          sessionId: agent.session.id,
+          requireLive() {},
+          observe: () => Promise.resolve(() => pair),
+          answerFits: () => true,
+          turn: Promise.resolve(turn),
+          execution: executors,
+          signal: queue.signal,
+        },
+      )
+      assert(started.kind === 'applied')
+      const { operationId } = started.operation
+      const prepare = bindBuildPortions(
+        {
+          ...records,
+          eligible: () => Promise.resolve({ ...snapshot(), buildCurrent: () => true }),
+        },
+        executors,
+        queue.signal,
+      )
+      const address = { courseId, operationId, previewId }
+      const caller = { session: agent.session, workspace: () => home, turn, signal: queue.signal }
+      const bases = store.table('knowledge_bases')
+      const previous = bases.get(`${courseId}/1`)
+      await expect(prepare(address, caller)).resolves.toEqual({ kind: 'unverified' })
+      const next = () => prepare(address, { ...caller, repair })
+      const initial = await next()
+      assert(initial?.kind === 'prepared')
+      expect(initial.handoff.verify).toEqual([])
+      expect(initial.handoff.passages.map(({ text }) => text)).toEqual(['Earlier saved paragraph.'])
+      expect(previewCurrent).toHaveBeenCalled()
+      await expect(initial.begin(queue.signal)).resolves.toBe(true)
+      await initial.confirm(queue.signal)
+      expect(bases.get(`${courseId}/1`)).toEqual(previous)
+      expect(store.table('processing_parts').get(`${operationId}/p0001`)).toMatchObject({
+        data: { state: 'read' },
+      })
+
+      earlier = { ...first, resultNumber: 3 }
+      await expect(next()).resolves.toEqual({ kind: 'unverified' })
+      expect(readPinned).toHaveBeenCalledWith(
+        { version, resultNumber: 2, fragmentCount: 1, indexedCount: 1 },
+        expect.any(AbortSignal),
+      )
+      expect(store.table('processing_parts').get(`${operationId}/p0002`)).toMatchObject({
+        data: { state: 'not-started' },
+      })
+      expect(bases.get(`${courseId}/1`)).toEqual(previous)
+    } finally {
+      await queue.dispose()
+    }
+  })
+})
 
 // Test the repository directly: no preview, tools or vector store can decide these writes.
 test.for([

@@ -85,8 +85,16 @@ const accepted = (
   build: KnowledgeBaseBuild,
   title: string,
   executionUnavailable = false,
+  reconciliation?: ReconciliationPlan,
 ) =>
-  ({ kind, operation: build.operation, parts: build.parts, title, executionUnavailable }) as const
+  ({
+    kind,
+    operation: build.operation,
+    parts: build.parts,
+    title,
+    executionUnavailable,
+    reconciliation,
+  }) as const
 
 /**
  * @param history The acknowledged local builds of this course.
@@ -373,6 +381,7 @@ async function admitNew(
     signal,
     basisCurrent: () => frozenBasisCurrent(snapshot, candidate),
     finish: reconciliation?.finish === true,
+    reconciliation,
   })
 }
 
@@ -435,6 +444,7 @@ type AdmissionCheck = {
   signal: AbortSignal
   basisCurrent: () => boolean
   finish: boolean
+  reconciliation: ReconciliationPlan | undefined
 }
 
 /**
@@ -529,7 +539,8 @@ async function admitDecided(
   // The start ACK is final even when the separate executor-loss stop cannot be acknowledged.
   const decided = await caller.execution.admit(candidate, executor, caller.signal, basisCurrent)
   const unavailable = !caller.execution.readable(basis.courseId)
-  return accepted('applied', decided ?? candidate, title, unavailable)
+  // Carry the accepted display proof through the ACK; do not resolve its UUID again afterwards.
+  return accepted('applied', decided ?? candidate, title, unavailable, admission.reconciliation)
 }
 
 /**
