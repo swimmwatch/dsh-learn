@@ -452,3 +452,29 @@ results 99/100, publisher 8/8, scoped file 146/146. The final LCOV distinguishes
 
 No aggregate, stand, Bash OS execution, vendor, real model, publish, or 10/11/13 work ran. G8 remains
 open; the exact branch floor is not replaced by these scoped results.
+
+### Final same-scope branch floor — 2026-12-30
+
+Checked source `bde2519b332ce2220e8f3e716acaab06e2d01bcd`, tree
+`8680d0ae304363bafec5cda944b8ce5f18693dbd`, exact integrated parent
+`4a8bd32023738011611325d900e5723978a0569c`. Ticket status, public wire, preparation/sizing
+policy, generation and all coverage floors are unchanged. This supersedes the earlier 12-arm gap.
+
+| Rule / ownership | Final independently observable witness |
+| --- | --- |
+| AC 2–3 / owned pair qualification | [Probe progression](../../../packages/learn/src/host/materials/tools/native-local-search.ts) now carries the preceding authorization in the current typed step, not in unrelated optional fields behind a numeric stage. The authenticated store step necessarily has its model endpoint and observed control vector. Before settling the exact step, the native observer requires the same current step identity. Mounted cases reject the wrong port/header, foreign probe collection or payload, missing collection/point/cleanup ACK, and still admit the exact supported pair. |
+| AC 1, 4 / actual complete-request overflow | The [mounted native fixture](../../../tests/integration/knowledge-base-native-command.test.ts) admits one whole fenced fragment split into 548 spans. It streams ordinary native foreground projections with finite 2,560-value vectors, each serialized stdout below the existing 64,000-byte bound. The fixture reuses the bounded response representation, does not allocate or write an oversized request body, and exercises the real accumulated >32 MiB failure: the operation fails with the owned size reason, the exact part resets and no upsert/body read occurs. It runs in about 3–4 seconds with coverage, within the unchanged test timeout. The earlier compact byte-bound fixture remains a separate exact-limit witness. |
+| AC 2, 4–5 / real liveness and deciding ownership | The same mounted fixture moves workspace authority after the verified material handoff read; the canonical `applied` answer survives but no handoff is installed. Fresh different previews report `already-applied` without handoff or write, before and after a known cancellation; exact original replay still works. A competing exact request cannot disguise the first upsert's canonical `ABORTED_BEFORE_DISPATCH`; neither body enters and the exact marked row is restored. A valid older persisted premark returned before an otherwise successful native reply cannot advance counts or authorize a retry. The [course queue fixture](../../../tests/integration/knowledge-base-operations.test.ts) separately passes a genuinely prepared part to a native observer without qualified pair facts and obtains no installed handoff. |
+
+Receipts use `PATH=/home/harness/.local/bin:$PATH`. Suffixes are under
+`.local/task-runs/dsh-learn-roadmap-47/g8-last-`, with `.stdout`, `.stderr`, `.exit` stored separately.
+`paths` is the three changed TypeScript source/test paths of the checked source.
+
+| Exact command and scope | Actual outcome and receipt suffix |
+| --- | --- |
+| `pnpm exec vitest run --project node tests/integration/knowledge-base-native-command.test.ts -t 'complete points exceed the pinned REST ceiling'` | `oversize-native` first exited 1 because the fixture attempted another embedding while terminal failure was settling. The corrected fixture observes the actual stored size failure and no upsert, not acceptance of another command. The unchanged timeout is recorded in the final run. |
+| `pnpm exec vitest run --project node --coverage --coverage.include 'packages/learn/src/host/materials/{tools/{native-local-search,native-local-search-command,local-search-results,scoped-material-file},service/publish-knowledge-base-portion}.ts' --coverage.reportsDirectory .local/task-runs/dsh-learn-roadmap-47/g8-last-checked-coverage.report tests/integration/knowledge-base-{native-command,operations,preview}.test.ts tests/host/materials/{native-local-search-command,scoped-material-file}.test.ts` | `checked-coverage` **exit 0; 168 passed; all 681/681 branches, 893/894 statements, 166/171 functions, 713/713 lines**. `measured` and `timing-native` preserve the 7-arm and 2-arm earlier misses, respectively; `final-coverage` also passed coverage before a lint-only fixture correction. No cutoff, timeout, configuration or exclusion was changed. |
+| `pnpm run typecheck`; `pnpm exec eslint --max-warnings 0 paths`; `pnpm exec prettier --check paths`; `pnpm exec knip`; `pnpm exec markdownlint-cli2 .scratch/dsh-learn-roadmap-47/issues/09-publish-a-confirmed-local-portion.md`; staged `git diff --check`; both names through `pnpm run lint:commit` | Checks pass: `final-types`, `checked-lint`, `checked-format`, `final-knip`, `markdown-checked`, `commit-source`, `commit-receipt`. Earlier scoped lint failures were fixture readability/return-await findings, not changed production behavior. |
+
+No aggregate, stand, Bash OS execution, vendor, real model, publish, or 10/11/13 work ran. The scoped
+gate now passes; the coordinator owns targeted recheck and any subsequent locked aggregate.
