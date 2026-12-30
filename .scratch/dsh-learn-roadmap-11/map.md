@@ -316,3 +316,51 @@ invisible title is not a product instruction. Use the approved title/neutral bod
   Separate first/final check metadata, output, actual exits and final LCOV are in
   `.local/task-runs/dsh-learn-roadmap-11/group-3/`. All six local tickets are resolved; this
   receipt only changes Markdown. It does not claim whole-Task final review, T5 or merge.
+
+## Whole-Task review and verification
+
+- 2026-12-30 UTC — Group receipt was published at `40a4e639976666dec9f81f89515f83f9d48c28a0`.
+  The checked tree `74385395` equals `b5312660` after a correction to an unpublished commit
+  scope; no published history changed. Two fresh final reviewers reviewed the **whole Task**
+  at that published head against actual `origin/main` `a0bac0add708ed3106aa4cafbf004b387be5bb4b`.
+  Subsequent main `a8ad88a2e70790e7d2902bc9e8fa632fbe321597` (PR #191) changed only roadmap and
+  maintenance documentation and was merged at `3af62a7c` without changing the product tree.
+  The final diff is relative to that current main; generation 11 remains provisional and
+  unchanged (main: 10). No reconciliation changes to active DSL-15 or DSL-47; the inherited
+  DSL-85 motion owners, SDK controls and retained board evidence were not modified.
+- **Standards A–C**: one major and three minors at first review. A/C: the current operation
+  owns busy independently of its eligible action immediately after a new-edition read, and
+  confirmed course removal retires only that course's attempts. B: the same gated operation
+  drives the Next control and the Next command; the DSL-89 calculator stays the only one.
+  C: marked-write ports are named rather than positional types. The existing thin Host
+  validation/topic binding remains a documented nonblocking minor; a mounting refactor is
+  not part of this Task. The earlier G2 metadata callback note and G3 possible composition
+  smell remain recorded. No open major or critical Standards finding after rechecks.
+- **Spec**: three major findings and one minor at first review. The mounted cases now cover
+  busy/Next and known outdated replies across retained editions, an address-scoped status
+  check when the first reply is lost, and accepting genuinely newer absence without letting
+  an obsolete read hide a confirmed mark. Owned future preservation refuses only the first
+  addressed mark with typed `record-newer`, retaining prior LastPlace/Authoring behavior.
+  REQ-STATUS receives its localized body and actions from its caller. The same final reviewers
+  accepted the precise follow-ups; all four Spec findings closed. The separate T5 paint,
+  contrast and installed mark/restart evidence are still not claimed.
+- Correction commits `65160c5b`, `dc278040`, `6fa115dc`. Focused 273 and 170 passed; after the
+  first post-review aggregate failed on two existing LastPlace cases (3252 other tests passed,
+  3 skipped), the fence was narrowed. Both original LastPlace fixtures (source and built),
+  2 Authoring fixtures, and 20 mark/native cases passed without changing their expectations.
+  Full G3 and final-review failures and reruns have separate outputs, not adjusted thresholds.
+- **Final checked candidate** `6fa115dca204f5a07a6183952d7f6f1414b953da` on fresh main
+  `a8ad88a2e70790e7d2902bc9e8fa632fbe321597`, Node 24.22.3, pnpm 11.9.0. Started 00:44:28 UTC,
+  finished 00:55:49 UTC, exit 0. The same two-worker locked `pnpm run check` passed: type
+  checks/coverage, lint, formatting, build, **3255 application tests** (3 skipped, 150 files),
+  **100% branches** (10598/10598), **150 offline stand tests** (9 files). Passing stdout SHA-256
+  `0acf6ff81c020ca3f0fee0a21e3cd34252a0e56010b7d9194ba7da0d48e3cbb4`. Metadata, stdout, stderr,
+  exit and LCOV under `.local/task-runs/dsh-learn-roadmap-11/group-3/` (`final-review-check-narrowed`).
+  This receipt changes only Markdown.
+- G3 through final review role totals: **four implementers and one activation operator**
+  `openai-codex/gpt-6.2-sol` `high`; **four reviewers** same provider/model `xhigh` (two group,
+  two final, reused for targeted rechecks). No fallback. All six tickets resolved; no PR,
+  product step or merge. G2 and G3 disposable roots and focused evidence in own worktrees
+  are retained. The final correction changed no installation or mounting input; no second
+  activation. Port 43180 remains free but home cleanup is unverified. Next: Dot routes T5
+  separately and coordinates an eligible owned stand before that step.

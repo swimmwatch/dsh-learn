@@ -445,3 +445,9 @@ Attempts belong to [Limit and count attempts](24-attempts-limits.md), passing to
   Standards and Spec accepted the corrections. The locked full check on `74385395` after
   merging current main `a0bac0ad` passed: 3239 app tests, 3 skipped, 150 offline stand tests,
   100% branch coverage. No installed product check or pull request. Whole-Task review follows.
+- 2026-12-30 UTC — [Whole-Task review and verification](../../dsh-learn-roadmap-11/map.md#whole-task-review-and-verification):
+  final Standards A–C and Spec rechecks accepted; no open blocker, 6/6 tickets. Corrected
+  candidate `6fa115dca204f5a07a6183952d7f6f1414b953da` on main `a8ad88a2` passed the locked
+  full check (3255 app tests, 3 skipped, 100% branches, 150 offline stand tests). Both held
+  stand roots remain untouched with cleanup unverified, port 43180 free. T5, PR, and merge
+  are not run; Dot routes the next step separately.
