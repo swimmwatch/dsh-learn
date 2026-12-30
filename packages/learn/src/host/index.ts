@@ -251,7 +251,7 @@ function bindPublishedReads(
 }
 
 const courseDeletionEffects = (archiveConversation: ArchiveCourseConversation) => ({
-  // There are no background course workers or persisted panel selection at this milestone.
+  // The legacy inventory has no local build attempts or persisted panel selection.
   stopCourseWork: () => Promise.resolve(),
   clearLastSelectionIf: () => Promise.resolve(),
   archiveConversation,
@@ -288,7 +288,7 @@ function composeCourseAgent(
   const { readPinnedFragments } = bindSourceSnapshot(store, report, directory)
   const indexCleanup: ReturnType<typeof bindCourseIndexCleanup> = bindCourseIndexCleanup({
     scope: (id) => cleanup.indexScope(id),
-    readPoint: bindCourseIndexProvenance(store, readPinnedFragments),
+    readPoint: (target, signal) => readIndexPoint(target, signal),
     resume: (id) => finish.recover(queue.signal, id),
   })
   const cleanup = bindCourseDeletionCleanup(
@@ -321,8 +321,14 @@ function composeCourseAgent(
     pending: status.readPending,
     canChange: canChangeMaterial,
   })
+  const readIndexPoint = bindCourseIndexProvenance(buildRecords.read, readPinnedFragments)
   const buildPorts = { ...buildRecords, within: queue.within.bind(queue) }
   const execution = bindBuildExecutors(buildPorts, requireTranscriptSettled, queue.signal)
+  const activeIndexBuilds = (id: string) =>
+    buildRecords
+      .read(id)
+      .builds.map(({ operation }) => operation)
+      .filter(({ state }) => state === 'running')
   const buildReads = scopeKnowledgeBaseOperationReads(buildRecords, {
     generation,
     executionReadable: execution.readable,
@@ -344,7 +350,15 @@ function composeCourseAgent(
     report,
     status.readPending,
   )
-  const finish = finishCourseDeletion(cleanup, courseDeletionEffects(native.archive))
+  const finish = finishCourseDeletion(cleanup, {
+    ...courseDeletionEffects(native.archive),
+    stopCourseWork(id) {
+      // The confirmed deletion already fences ordinary writes under the shared course queue.
+      // Revoke the exact live G7 attempt too, without rewriting the approved operation bytes.
+      for (const operation of activeIndexBuilds(id)) execution.retire(operation)
+      return Promise.resolve()
+    },
+  })
   const deciding = bindCourseDeletionDecision(
     store,
     capture,
@@ -354,7 +368,17 @@ function composeCourseAgent(
   )
   const decide = decideCourseDeletion(
     { ...deciding, read: status.read },
-    describeCourseDeletion(native, otherCourseTitles),
+    describeCourseDeletion(native, otherCourseTitles, (id) => {
+      try {
+        return activeIndexBuilds(id).map(({ operationId }) => ({
+          operationId,
+          title: 'Построение базы знаний',
+        }))
+      } catch {
+        // An unreadable build does not block hiding the course, but cannot authorize any cleanup.
+        return []
+      }
+    }),
   )
   // Storage outlives tool registration and does not require the Agent registry.
   const isLive = (agent: CourseToolCaller['agent']) =>
@@ -728,12 +752,13 @@ export async function apply(ctx: Context): Promise<void> {
     registerLocalSearchCommands(scope, (call, command) =>
       agentCall(async ({ material, indexCleanup }) => {
         const caller = { ...call, parent: call.parent, toolStep: call.toolStep }
-        const captured = await material.captureLocalCommand(caller, command)
-        if (captured) return captured
         const { session } = call.agent
-        if (!indexCleanup.isArmed(session)) return
-        const lease = await material.qualifiedLocalStore(caller)
-        return indexCleanup.capture(session, command, lease)
+        if (indexCleanup.isArmed(session)) {
+          const lease = await material.qualifiedLocalStore(caller)
+          const retirement = indexCleanup.capture(session, command, lease)
+          if (retirement) return retirement
+        }
+        if (command) return material.captureLocalCommand(caller, command)
       }),
     )
     return registerCourseTools(scope, {
@@ -745,7 +770,11 @@ export async function apply(ctx: Context): Promise<void> {
       create: (...args) => agentCall(({ agent }) => agent.create(...args)),
       update: (...args) => agentCall(({ agent }) => agent.update(...args)),
       link: (...args) => agentCall(({ agent }) => agent.link(...args)),
-      discard: (...args) => agentCall(({ agent }) => agent.discard(...args)),
+      discard: (request, caller, retain) =>
+        agentCall(async ({ agent, material }) => {
+          const lease = retain ? await material.qualifiedLocalStore(caller) : undefined
+          return agent.discard(request, caller, retain, lease)
+        }),
       profileRead: (...args) => agentCall(({ agent }) => agent.profileRead(...args)),
       learnerWrite: (...args) => agentCall(({ agent }) => agent.learnerWrite(...args)),
       hasCourseLink: (...args) => agentCall(({ agent }) => agent.hasCourseLink(...args)),

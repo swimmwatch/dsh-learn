@@ -2,6 +2,8 @@ import { HarnessError } from '@deepseek-ai/dsh-error'
 import {
   defineTool,
   ToolContextUnavailableError,
+  type ToolDefinition,
+  type ToolExecutionResult,
   type ToolExecutionSuccess,
   type ToolRunContext,
   type ToolsService,
@@ -16,6 +18,8 @@ import {
   CourseOperationFailure,
   type CourseToolInvocation,
   type PrepareCourseReplyStep,
+  type QualifiedDeletionStore,
+  type RetainIndexFrame,
 } from '../../authoring/index.ts'
 import {
   type bindReadBuildOperations,
@@ -83,7 +87,12 @@ export interface CourseOperations {
       otherCourseTitles: readonly string[]
     }
   >
-  discard: Operation<CourseRequest<'discard'>, CourseDiscardResult>
+  discard: (
+    request: CourseRequest<'discard'>,
+    caller: CourseToolCaller,
+    retainIndexFrame?: RetainIndexFrame,
+    lease?: QualifiedDeletionStore,
+  ) => CourseDiscardResult | Promise<CourseDiscardResult>
   profileRead: Operation<CourseRequest<'profileRead'>, ProfileView>
   learnerWrite: Operation<CourseRequest<'learnerWrite'>, ProfileView>
   hasCourseLink: (id: Agent['session']['id'], signal: AbortSignal) => boolean | Promise<boolean>
@@ -252,6 +261,78 @@ function wasCourseAware(agent: Agent) {
         courseAware.some((name) => name === entry.name),
     )
   )
+}
+
+function discardIndexContent(result: ToolExecutionResult, frame: Parameters<RetainIndexFrame>[0]) {
+  const [original] = result.content
+  if (result.content.length !== 1 || original?.type !== 'text') return
+  if (!matchesDiscardOutcome(result, frame.outcome)) return
+  const framed = appendModelData(
+    original,
+    { localIndexCleanup: frame.work },
+    COURSE_INDEX_CLEANUP_NEXT,
+  )
+  if (!framed) return
+  const text = framed.text.slice(original.text.length + 1)
+  frame.projected()
+  return [original, { type: 'text', text } as const]
+}
+
+function matchesDiscardOutcome(
+  result: ToolExecutionResult,
+  expected: Parameters<RetainIndexFrame>[0]['outcome'],
+) {
+  if (result.isError)
+    return expected === 'course-deleting' && result.error.info?.code === 'dsh-learn/course-deleting'
+  if (expected !== 'applied') return false
+  const answer = discardAnswer(result.value)
+  return Boolean(
+    answer && typeof answer === 'object' && 'result' in answer && answer.result === 'applied',
+  )
+}
+
+function discardAnswer(value: JsonValue) {
+  if (value && typeof value === 'object' && 'answer' in value) return value.answer
+}
+
+/**
+ * Retain discard work only for its immutable native execution. Keep the canonical renderer and
+ * error intact, even when the ordinary retry returns the existing course-deleting refusal.
+ * @param logger Native tool diagnostics.
+ * @param signal Registration lifetime.
+ * @param discard The existing confirmed-delete operation.
+ * @param answers The existing canonical discard result renderer.
+ * @returns The same native tool with an optional bounded model-only content block.
+ */
+function discardTool(
+  logger: ToolLogger,
+  signal: AbortSignal,
+  discard: CourseOperations['discard'],
+  answers: CourseToolAnswers,
+): ToolDefinition {
+  type Token = ToolRunContext['token']
+  const pending = new Map<Token, Parameters<RetainIndexFrame>[0]>()
+  const canonical = tool(
+    logger,
+    DISCARD,
+    'Irreversibly remove a course. DSH Learn shows the consequences and asks the learner.',
+    courseRequests.discard,
+    signal,
+    async (request, caller) => {
+      const result = await discard(request, caller, (frame) => pending.set(caller.token, frame))
+      signal.throwIfAborted()
+      return answers.discard(caller.agent.session.id, result)
+    },
+  )
+  return {
+    ...canonical,
+    finalizeContent({ token, signal: caller }, result) {
+      const frame = pending.get(token)
+      pending.delete(token)
+      if (!frame || caller.aborted || signal.aborted || !frame.current()) return
+      return discardIndexContent(result, frame)
+    },
+  }
 }
 
 /**
@@ -437,25 +518,7 @@ export async function registerCourseTools(
       },
     ),
   )
-  additional.register(
-    tool(
-      logger,
-      DISCARD,
-      'Irreversibly remove a course. DSH Learn shows the consequences and asks the learner.',
-      courseRequests.discard,
-      signal,
-      async (request, caller) => {
-        const { indexWork, ...result } = await operations.discard(request, caller)
-        signal.throwIfAborted()
-        const answer = answers.discard(caller.agent.session.id, result)
-        if (!indexWork) return answer
-        return (
-          appendModelData(answer, { localIndexCleanup: indexWork }, COURSE_INDEX_CLEANUP_NEXT) ??
-          answer
-        )
-      },
-    ),
-  )
+  additional.register(discardTool(logger, signal, operations.discard, answers))
   additional.register(
     tool(
       logger,

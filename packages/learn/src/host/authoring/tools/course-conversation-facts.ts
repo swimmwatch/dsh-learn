@@ -91,11 +91,13 @@ type ProfileConversations = ReturnType<typeof bindNativeCourseConversations>
 /**
  * @param native Same-profile native conversation availability and archive support.
  * @param otherCourseTitles Proven links to sibling courses; missing titles are not inferred.
+ * @param activeOperations Confirmed course work whose execution the deletion must fence.
  * @returns The currently implemented deletion disclosure facts.
  */
 export function describeCourseDeletion(
   native: ProfileConversations,
   otherCourseTitles: (courseId: string, sessionId: string) => readonly string[],
+  activeOperations: (courseId: string) => readonly { operationId: string; title: string }[],
 ): DeletionFacts {
   return async (courseId, ids, signal) => {
     const metadata = await native.read(ids, signal)
@@ -110,8 +112,7 @@ export function describeCourseDeletion(
           otherCourseTitles: otherCourseTitles(courseId, sessionId),
         }
       }),
-      // These course operations are not installed at this milestone.
-      operations: [],
+      operations: activeOperations(courseId),
       sentExternally: false,
       charged: false,
     }

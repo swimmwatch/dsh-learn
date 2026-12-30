@@ -415,7 +415,7 @@ test.each([
       let eligible = true
       let authorized = false
       registerLocalSearchCommands(ctx, (_execution, command) => {
-        if (command.path !== '/authorization-control') return Promise.resolve(undefined)
+        if (command?.path !== '/authorization-control') return Promise.resolve(undefined)
         return Promise.resolve({
           workspace: home,
           before: () => {

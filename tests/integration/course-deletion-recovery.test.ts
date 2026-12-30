@@ -616,6 +616,7 @@ test('requires a point from the same proved store before deletion and independen
   })
   const lease = {
     workspace: 'test',
+    turn: active(),
     current: () => fresh,
     matches: ({ port }: { port: number }) => port === 19082,
   }
@@ -634,26 +635,33 @@ test('requires a point from the same proved store before deletion and independen
     return intent
   }
   const prepared = async () => {
-    const plan = await cleanup.prepare(courseId, session, active())
+    const plan = await cleanup.prepare(courseId, session, active(), lease)
     assert(plan)
     return plan
   }
   expect(attempt('GET', '/exists')).toBeUndefined()
   recorded = false
-  expect(await cleanup.prepare(courseId, session, active())).toBeUndefined()
+  expect(await cleanup.prepare(courseId, session, active(), lease)).toBeUndefined()
   recorded = true
-  expect(await cleanup.prepare(courseId, { id: 'other' }, active())).toBeUndefined()
+  expect(await cleanup.prepare(courseId, { id: 'other' }, active(), lease)).toBeUndefined()
   available = false
-  expect(await cleanup.prepare(courseId, session, active())).toBeUndefined()
+  expect(await cleanup.prepare(courseId, session, active(), lease)).toBeUndefined()
   available = true
   const [witness, aborted] = await Promise.all([
-    cleanup.prepare(courseId, session, active()),
-    cleanup.prepare(courseId, session, AbortSignal.abort()),
+    cleanup.prepare(courseId, session, active(), lease),
+    cleanup.prepare(courseId, session, AbortSignal.abort(), lease),
   ])
   expect(aborted).toBeUndefined()
   assert(witness)
   expect(witness.work).toStrictEqual([{ collection, pointId: fileId, phase: 'prove' }])
+  fresh = false
   witness.release()
+  expect(attempt('GET', '/exists')).toBeUndefined()
+  fresh = true
+  witness.release()
+  expect(attempt('GET', '/exists')).toBeUndefined()
+  const liveFrame = await prepared()
+  liveFrame.release()
   expect(attempt('DELETE', '-peer')).toBeUndefined()
   expect(captured('DELETE', '', { other: true }).accept).toBeUndefined()
   const conclude = async (observed: ReturnType<typeof captured>, reply: object, status = 200) => {
@@ -674,6 +682,7 @@ test('requires a point from the same proved store before deletion and independen
   ).toBeUndefined()
   const held = captured('POST', '/points', request)
   expect(held.claim()).toBe(true)
+  held.noLaunch()
   expect((await prepared()).work).toStrictEqual([{ collection, pointId: fileId, phase: 'prove' }])
   const duplicate = captured('POST', '/points', request)
   expect(duplicate.claim()).toBe(false)
@@ -685,7 +694,7 @@ test('requires a point from the same proved store before deletion and independen
   await conclude(captured('POST', '/points', request), { result: [point] })
   live = false
   expect(captured('DELETE').current()).toBe(false)
-  expect(await cleanup.prepare(courseId, session, active())).toBeUndefined()
+  expect(await cleanup.prepare(courseId, session, active(), lease)).toBeUndefined()
   live = true
   owner = 'other'
   expect(captured('DELETE').current()).toBe(false)
@@ -697,18 +706,27 @@ test('requires a point from the same proved store before deletion and independen
   expect(
     cleanup.capture(session, { ...command('DELETE'), port: 19083 }, alternate)?.current(),
   ).toBe(false)
-  expect(cleanup.capture(session, command('DELETE'), undefined)?.current()).toBe(false)
   const stale = captured('DELETE')
   fresh = false
   expect(stale.current()).toBe(false)
-  expect((await prepared()).work).toStrictEqual([{ collection, pointId: fileId, phase: 'prove' }])
+  expect(cleanup.capture(session, undefined)).toBeUndefined()
   fresh = true
+  expect(cleanup.capture(session, command('DELETE'), undefined)?.current()).toBe(false)
+  expect(captured('DELETE').current()).toBe(false)
+  const reproof = await prepared()
+  expect(reproof.work).toStrictEqual([{ collection, pointId: fileId, phase: 'prove' }])
+  reproof.release()
   await conclude(captured('POST', '/points', request), { result: [point] })
   const old = captured('DELETE')
   const refreshed = await prepared()
   expect(refreshed.work).toStrictEqual([{ collection, pointId: fileId, phase: 'delete' }])
   refreshed.release()
   expect(old.current()).toBe(false)
+  const notLaunched = captured('DELETE')
+  expect(notLaunched.claim()).toBe(true)
+  notLaunched.dispatched()
+  notLaunched.noLaunch()
+  notLaunched.release()
   await conclude(captured('DELETE'), {}, 500)
   expect(old.claim()).toBe(false)
   expect(captured('DELETE').accept).toBeUndefined()
@@ -723,7 +741,29 @@ test('requires a point from the same proved store before deletion and independen
   await conclude(captured('GET', '/exists'), { result: { exists: false } })
   expect(cleanup.absent(target)).toBe(true)
   expect(resume).toHaveBeenCalledExactlyOnceWith(courseId)
-  expect(await cleanup.prepare(courseId, session, active())).toBeUndefined()
+  expect(await cleanup.prepare(courseId, session, active(), lease)).toBeUndefined()
+
+  // A separate acknowledged approval no longer has a proved live origin after an ambiguous DELETE.
+  stillOwned = false
+  const secondApproval = await prepared()
+  secondApproval.release()
+  await conclude(captured('POST', '/points', request), { result: [point] })
+  const freshArm = { ...lease, current: () => true }
+  const sameTurnReply = await cleanup.prepare(courseId, session, active(), freshArm)
+  assert(sameTurnReply)
+  sameTurnReply.release()
+  const candidate = captured('DELETE')
+  fresh = false
+  expect(candidate.current()).toBe(false)
+  fresh = true
+  const beforeDispatch = await prepared()
+  beforeDispatch.release()
+  await conclude(captured('POST', '/points', request), { result: [point] })
+  await conclude(captured('DELETE'), {}, 500)
+  fresh = false
+  expect(await cleanup.prepare(courseId, session, active(), freshArm)).toBeUndefined()
+  expect(cleanup.absent({ ...target, checksum: 'changed' })).toBe(false)
+  expect(resume).toHaveBeenCalledExactlyOnceWith(courseId)
 })
 
 test('the locked Host continues an ordinary generation 7 decision before promotion', async ({

@@ -4,11 +4,15 @@ import { expect, test, vi } from 'vitest'
 
 import { bindCourseIndexProvenance } from '../../packages/learn/src/host/authoring/storage/course-index-provenance.ts'
 import type { prepareCourseDeletionQuestion } from '../../packages/learn/src/host/authoring/tools/course-question.ts'
+import { bindKnowledgeBaseRecords } from '../../packages/learn/src/host/materials/storage/knowledge-base-records.ts'
+import { createGenerationFence } from '../../packages/learn/src/host/storage/generation-fence.ts'
+import { createRecordWriter } from '../../packages/learn/src/host/storage/record-writer.ts'
 import { courseId } from '../fixtures/storage/course-crash-profile.ts'
 import {
   type Agent,
   buildModelStep,
   call,
+  endBuildTurn,
   mounted,
   type OpenStore,
   rendered,
@@ -34,7 +38,11 @@ const yes = { result: true }
 const gone = { result: { exists: false } }
 
 function parseFrame(result: Awaited<ReturnType<typeof call>>): unknown {
-  const data = rendered(result).split('\n')[6]
+  const supplemental = result.content[1]
+  const data =
+    supplemental?.type === 'text'
+      ? supplemental.text.split('\n')[2]
+      : rendered(result).split('\n')[6]
   assert(data)
   return JSON.parse(data) as unknown
 }
@@ -71,14 +79,22 @@ function operationSubject(raw: unknown) {
 async function refusesForgedProvenance(store: OpenStore) {
   const [operation] = [...store.table('operations').entries()]
   const [part] = [...store.table('processing_parts').entries()]
-  assert(operation && part)
+  const [basis] = [...store.table('knowledge_bases').entries()]
+  assert(operation && part && basis)
   const subject = operationSubject(operation[1])
+  assert('materials' in subject && Array.isArray(subject.materials))
+  const [version] = subject.materials as unknown[]
   const target = { courseId, baseNumber: 1, checksum: 'approved', confirmationId: 'approved' }
   const signal = new AbortController().signal
   const readFragments = vi.fn(() =>
     Promise.resolve({ kind: 'unreadable' as const, reason: 'record-damaged' as const }),
   )
-  const point = bindCourseIndexProvenance(store, readFragments)
+  const writer = createRecordWriter(store, createGenerationFence({ kind: 'current' }), () => [])
+  const { read } = bindKnowledgeBaseRecords(store, writer, {
+    pending: () => undefined,
+    canChange: () => false,
+  })
+  const point = bindCourseIndexProvenance(read, readFragments)
   expect(await point({ ...target, baseNumber: 9 }, signal)).toBeUndefined()
   const changes = [
     ['operations', operation, undefined],
@@ -94,6 +110,20 @@ async function refusesForgedProvenance(store: OpenStore) {
         },
       }),
     ],
+    [
+      'operations',
+      operation,
+      patchedData(operation[1], {
+        subject: { ...subject, materials: [{ materialId: peerId, materialVersion: 1 }] },
+      }),
+    ],
+    [
+      'operations',
+      operation,
+      patchedData(operation[1], {
+        processingCounts: { total: 2, ready: 2, unfinished: 0, outcomeUnknown: 0 },
+      }),
+    ],
     ['processing_parts', part, patchedData(part[1], { state: 'unknown-variant' })],
     ['processing_parts', part, patchedData(part[1], { state: 'processing' })],
     ['processing_parts', part, patchedData(part[1], { state: 'not-started' })],
@@ -102,6 +132,11 @@ async function refusesForgedProvenance(store: OpenStore) {
       'processing_parts',
       part,
       patchedData(part[1], { fragmentRange: { resultNumber: 2, first: 0, last: 0 } }),
+    ],
+    [
+      'processing_parts',
+      part,
+      patchedData(part[1], { fragmentRange: { resultNumber: 1, first: 0, last: 1 } }),
     ],
   ] as const
   for (const [table, [key, original], changed] of changes) {
@@ -114,7 +149,42 @@ async function refusesForgedProvenance(store: OpenStore) {
   expect(readFragments).not.toHaveBeenCalled()
   expect(await point(target, signal)).toBeUndefined()
   expect(readFragments).toHaveBeenCalledTimes(1)
-  const empty = bindCourseIndexProvenance(store, () =>
+  await store.table('knowledge_bases').put(basis[0], patchedData(basis[1], { completedAt: null }))
+  await store.table('operations').put(
+    operation[0],
+    patchedData(operation[1], {
+      state: 'running',
+      outcome: null,
+      finishedAt: null,
+    }),
+  )
+  expect(await point(target, signal)).toBeUndefined()
+  await store.table('operations').put(
+    operation[0],
+    patchedData(operation[1], {
+      state: 'stopped',
+      stopReason: 'learner',
+      outcome: null,
+      finishedAt: null,
+      processingCounts: { total: 1, ready: 0, unfinished: 1, outcomeUnknown: 0 },
+    }),
+  )
+  await store.table('knowledge_bases').put(
+    basis[0],
+    patchedData(basis[1], {
+      completedAt: null,
+      sources: [{ version, resultNumber: 1, fragmentCount: 1, indexedCount: 0 }],
+    }),
+  )
+  await store.table('processing_parts').put(part[0], patchedData(part[1], { state: 'processing' }))
+  expect(await point(target, signal)).toBeUndefined()
+  await store.table('processing_parts').put(part[0], patchedData(part[1], { state: 'not-started' }))
+  expect(await point(target, signal)).toBeUndefined()
+  await store.table('processing_parts').put(part[0], part[1])
+  await store.table('operations').put(operation[0], operation[1])
+  await store.table('knowledge_bases').put(basis[0], basis[1])
+  expect(readFragments).toHaveBeenCalledTimes(1)
+  const empty = bindCourseIndexProvenance(read, () =>
     Promise.resolve({ kind: 'readable', value: [], frameIds: [] }),
   )
   expect(await empty(target, signal)).toBeUndefined()
@@ -160,6 +230,7 @@ function tap(ctx: Context, agent: Agent, cwd: string) {
    * @param reply - Independently controlled outcome body.
    * @param data - Optional request body to be validated by Learn.
    * @param code - Independently controlled HTTP outcome code.
+   * @param signal - Original invocation lifetime, used to prove definite no-launch.
    * @returns The actual native tool result seen by Learn.
    */
   async function run(
@@ -170,6 +241,7 @@ function tap(ctx: Context, agent: Agent, cwd: string) {
     reply: object,
     data?: object,
     code = 200,
+    signal = new AbortController().signal,
   ) {
     response = `${JSON.stringify(reply)}\nLEARN_HTTP:${String(code)}\n`
     const command = [
@@ -185,7 +257,7 @@ function tap(ctx: Context, agent: Agent, cwd: string) {
     } = await ctx.tools.execute({
       agent,
       toolStep: buildModelStep(agent),
-      signal: new AbortController().signal,
+      signal,
       calls: [
         {
           type: 'tool-call',
@@ -206,12 +278,13 @@ function tap(ctx: Context, agent: Agent, cwd: string) {
  * @param ctx Mounted native context.
  * @param agent Original calling Agent.
  * @param turn Current observed turn of this fixture's Session.
+ * @param selectedCourse Course address; default is the main fixture course.
  * @returns Actual tool outcome; archive and derived cleanup still belong to Learn.
  */
-async function discard(ctx: Context, agent: Agent, turn: number) {
+async function discard(ctx: Context, agent: Agent, turn: number, selectedCourse = courseId) {
   buildModelStep(agent)
   const id = 'learn_discard' as Call['data']['callId']
-  const request = { kind: 'course', courseId }
+  const request = { kind: 'course', courseId: selectedCourse }
   const args = JSON.stringify({ request })
   const seq = Number(agent.session.seq)
   const publish = (event: Event) => {
@@ -393,10 +466,24 @@ test('resumes the exact native course-index cleanup after reopening and a repeat
     })
     await refusesForgedProvenance(before)
 
-    const result = await discard(ctx, agent, 1)
+    const overflow = ctx.on('tools/post-execute', (execution, _result, next) => {
+      if (execution.name !== 'learn_discard') return next()
+      return Promise.resolve({
+        kind: 'accept',
+        content: [{ type: 'text', text: 'x'.repeat(39_000) }],
+      })
+    })
+    const result = await discard(ctx, agent, 1).finally(overflow)
     expect(valueOf(result).answer).toMatchObject({ result: 'applied', approvedParts: ['main'] })
     expect(valueOf(result).answer).not.toHaveProperty('localIndexCleanup')
-    expect(parseFrame(result)).toStrictEqual({
+    expect(result.content).toHaveLength(1)
+    endBuildTurn(agent)
+    await qualify(ctx, agent, peerId, io)
+    const declinedHandoff = await discard(ctx, agent, 2)
+    expect(declinedHandoff).toMatchObject({
+      error: { info: { code: 'dsh-learn/course-deleting' } },
+    })
+    expect(parseFrame(declinedHandoff)).toStrictEqual({
       localIndexCleanup: [{ collection, pointId: point.id, phase: 'prove' }],
     })
     const store = await reopen()
@@ -409,15 +496,30 @@ test('resumes the exact native course-index cleanup after reopening and a repeat
     await qualify(ctx, agent, peerId, io)
     const getPoint = { ids: [point.id], with_payload: true, with_vector: false }
     const pendingError = { isError: true, error: { info: { code: 'dsh-learn/course-deleting' } } }
-    expect(await call(ctx, agent, 'learn_discard', { kind: 'course', courseId })).toMatchObject(
-      pendingError,
-    )
+    const plainPending = await call(ctx, agent, 'learn_discard', { kind: 'course', courseId })
+    expect(plainPending).toMatchObject(pendingError)
     valueOf(await call(ctx, sibling, 'learn_course_read', { view: 'course', courseId: peerId }))
     expect(await discard(ctx, sibling, 1)).toMatchObject(pendingError)
     // The peer's ordinary use alone can obtain a qualified store, but not deletion authority.
     await io.run('POST', storePort, `${path}/points`, 'store', { result: [point] }, getPoint)
     const pending = await discard(ctx, agent, 2)
     expect(pending).toMatchObject(pendingError)
+    expect(pending.error).toEqual(plainPending.error)
+    expect(pending.content[0]).toEqual(plainPending.content[0])
+    expect(parseFrame(pending)).toStrictEqual({
+      localIndexCleanup: [{ collection, pointId: point.id, phase: 'prove' }],
+    })
+    endBuildTurn(agent)
+    await qualify(ctx, agent, peerId, io)
+    const newTurn = io.body.mock.calls.length
+    expect(
+      (await io.run('POST', storePort, `${path}/points`, 'store', { result: [point] }, getPoint))
+        .isError,
+    ).toBe(true)
+    expect(io.body).toHaveBeenCalledTimes(newTurn)
+    expect(parseFrame(await discard(ctx, agent, 3))).toStrictEqual({
+      localIndexCleanup: [{ collection, pointId: point.id, phase: 'prove' }],
+    })
     expect(ask).toHaveBeenCalledTimes(1)
     await io.run('POST', storePort, `${path}/points`, 'store', {}, getPoint, 404)
     const beforeRefusal = io.body.mock.calls.length
@@ -434,6 +536,21 @@ test('resumes the exact native course-index cleanup after reopening and a repeat
     expect((await io.run('DELETE', storePort, path, 'store', yes)).isError).toBe(true)
     await io.run('POST', storePort, `${path}/points`, 'store', { result: [point] }, getPoint)
     const beforeDispatch = io.body.mock.calls.length
+    const cancel = new AbortController()
+    const stopBeforeBody = ctx.on('tools/execute', (execution, next) => {
+      if (execution.name === 'bash') cancel.abort()
+      return next()
+    })
+    try {
+      expect(
+        await io.run('DELETE', storePort, path, 'store', yes, undefined, 200, cancel.signal),
+      ).toMatchObject({
+        error: { info: { code: 'ABORTED_BEFORE_DISPATCH' } },
+      })
+    } finally {
+      stopBeforeBody()
+    }
+    expect(io.body).toHaveBeenCalledTimes(beforeDispatch)
     expect((await io.run('DELETE', storePort, path, 'store', {}, undefined, 500)).isError).toBe(
       false,
     )
@@ -447,5 +564,23 @@ test('resumes the exact native course-index cleanup after reopening and a repeat
       expect(store.table('courses').get(courseId)).toBeUndefined()
     })
     expect(store.table('courses').get(peerId)).toStrictEqual(peer)
+
+    const active = await qualify(ctx, agent, peerId, io)
+    const started = await call(ctx, agent, 'learn_work_start', {
+      kind: 'knowledge-base',
+      courseId: peerId,
+      previewId: active.previewId,
+    })
+    admittedPoint(started)
+    const removedWithActiveBuild = await discard(ctx, agent, 4, peerId)
+    expect(valueOf(removedWithActiveBuild).answer).toMatchObject({ result: 'applied' })
+    expect(ask.mock.calls.at(-1)?.[0].questions[0]?.detail).toContain(
+      'Активная работа остановится: Построение базы знаний.',
+    )
+    expect(removedWithActiveBuild.content).toHaveLength(1)
+    expect(store.table('courses').get(peerId)).toMatchObject({ data: { state: 'deleting' } })
+    const pendingBuild = await discard(ctx, agent, 4, peerId)
+    expect(pendingBuild).toMatchObject(pendingError)
+    expect(pendingBuild.content).toHaveLength(1)
   })
 })

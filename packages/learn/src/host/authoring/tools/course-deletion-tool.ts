@@ -1,17 +1,41 @@
 import type { decideCourseDeletion } from '../service/decide-course-deletion.ts'
 import type { finishCourseDeletion } from '../service/finish-course-deletion.ts'
 import type { CourseDeletionReplies, CourseToolInvocation } from './course-deletion-reply.ts'
-import type { bindCourseIndexCleanup } from './course-index-cleanup.ts'
+import type { bindCourseIndexCleanup, QualifiedDeletionStore } from './course-index-cleanup.ts'
 import { prepareCourseDeletionQuestion } from './course-question.ts'
 
 type Agent = CourseToolInvocation['agent']
 type Finish = ReturnType<typeof finishCourseDeletion>['live']
 type FailedSessions = Awaited<ReturnType<Finish>>['failedSessions']
 
-type CourseDiscardAnswer = ReturnType<typeof answer>
 type IndexPreparation = ReturnType<typeof bindCourseIndexCleanup>['prepare']
-export type CourseDiscardResult = CourseDiscardAnswer & {
-  indexWork?: NonNullable<Awaited<ReturnType<IndexPreparation>>>['work']
+export type CourseDiscardResult = ReturnType<typeof answer>
+type PreparedIndex = NonNullable<Awaited<ReturnType<IndexPreparation>>>
+export type RetainIndexFrame = (frame: {
+  outcome: 'applied' | 'course-deleting'
+  work: PreparedIndex['work']
+  current(): boolean
+  projected(): void
+}) => void
+
+function indexAfterProjection(
+  index: PreparedIndex,
+  outcome: Parameters<RetainIndexFrame>[0]['outcome'],
+  retain: RetainIndexFrame,
+) {
+  let projected = false
+  retain({
+    outcome,
+    work: index.work,
+    current: index.current,
+    projected: () => {
+      projected = true
+    },
+  })
+  // The actual native reply, not the preparation or content projection, releases authority.
+  return () => {
+    if (projected) index.release()
+  }
 }
 
 function answer(
@@ -52,41 +76,69 @@ interface DeletionToolPorts {
  */
 export function bindCourseDiscard(ports: DeletionToolPorts) {
   const { decide, finish, afterReply, checkLive, confirmed, signal: lifetime } = ports
+  /**
+   * Confirm removal and retain the existing cleanup order, even when no work frame can be sent.
+   * @param decision The acknowledged deletion.
+   * @param reply Exact committed native reply gate.
+   * @param courseId Course whose deletion was confirmed.
+   * @param caller Original invocation for the bounded source read.
+   * @param retain Model-only staging of this one invocation.
+   * @param lease Current local observation, if already available.
+   * @returns The original canonical confirmation answer.
+   */
   async function applied(
     decision: Extract<Awaited<ReturnType<typeof decide>>, { kind: 'decided' }>,
     reply: ReturnType<CourseDeletionReplies>,
     courseId: string,
     caller: CourseToolInvocation,
+    retain: RetainIndexFrame | undefined,
+    lease: QualifiedDeletionStore | undefined,
   ) {
     confirmed(courseId)
     const result = await finish(decision.acknowledgement)
     const index =
-      result.kind === 'ready' && reply ? await prepareIndex(courseId, caller) : undefined
+      result.kind === 'ready' && reply && retain && lease
+        ? await prepareIndex(courseId, caller, lease)
+        : undefined
     if (result.kind === 'ready') {
+      const releaseIndex =
+        index && retain ? indexAfterProjection(index, 'applied', retain) : undefined
       reply?.afterReply(() => {
-        index?.release()
+        releaseIndex?.()
         return result.cleanup()
       })
     }
     return {
       kind: 'answer',
       answer: answer('applied', decision.confirmationId, null, result.failedSessions),
-      ...(index && { indexWork: index.work }),
     } as const
   }
-  const prepareIndex = (id: string, caller: CourseToolInvocation) =>
-    ports.prepareIndex?.(id, caller.agent.session, caller.signal).catch(() => undefined)
+  const prepareIndex = (id: string, caller: CourseToolInvocation, lease: QualifiedDeletionStore) =>
+    ports.prepareIndex?.(id, caller.agent.session, caller.signal, lease).catch(() => undefined)
 
   async function rearmIndex(
     id: string,
     caller: CourseToolInvocation,
     reply: ReturnType<CourseDeletionReplies>,
+    retain: RetainIndexFrame | undefined,
+    lease: QualifiedDeletionStore | undefined,
   ) {
-    if (!reply) return
-    const index = await prepareIndex(id, caller)
-    if (index) reply.afterReply(() => Promise.resolve(index.release()))
+    if (!reply || !retain || !lease) return
+    const index = await prepareIndex(id, caller, lease)
+    if (index) {
+      const release = indexAfterProjection(index, 'course-deleting', retain)
+      reply.afterReply(() => {
+        release()
+        return Promise.resolve()
+      })
+    }
   }
-  return async (courseId: string, caller: CourseToolInvocation) => {
+  return async (
+    courseId: string,
+    caller: CourseToolInvocation,
+    retain?: RetainIndexFrame,
+    lease?: QualifiedDeletionStore,
+  ) => {
     const { agent, callId } = caller
     if (agent.session.header.origin === 'subagent')
       return { kind: 'confirmation-unavailable', reason: 'subagent' } as const
@@ -111,9 +163,9 @@ export function bindCourseDiscard(ports: DeletionToolPorts) {
       })
       switch (decision.kind) {
         case 'decided':
-          return await applied(decision, reply, courseId, caller)
+          return await applied(decision, reply, courseId, caller, retain, lease)
         case 'course-deleting':
-          await rearmIndex(courseId, caller, reply)
+          await rearmIndex(courseId, caller, reply, retain, lease)
           return decision
         case 'declined':
           return { kind: 'answer', answer: answer('declined', decision.confirmationId) } as const

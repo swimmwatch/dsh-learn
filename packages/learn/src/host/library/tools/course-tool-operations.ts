@@ -177,12 +177,10 @@ export function bindCourseToolOperations(ports: ReadyCoursePorts): CourseOperati
       if (outcome.kind !== 'linked') throw new CourseToolError(outcome)
       return outcome.conversation
     },
-    async discard({ courseId }, caller) {
-      const outcome = await ports.discard(courseId, caller)
+    async discard({ courseId }, caller, retainIndexFrame, lease) {
+      const outcome = await ports.discard(courseId, caller, retainIndexFrame, lease)
       if (outcome.kind !== 'answer') throw new CourseToolError(outcome)
-      return 'indexWork' in outcome
-        ? { ...outcome.answer, indexWork: outcome.indexWork }
-        : outcome.answer
+      return outcome.answer
     },
     async profileRead(request, caller) {
       await inProfile(caller)

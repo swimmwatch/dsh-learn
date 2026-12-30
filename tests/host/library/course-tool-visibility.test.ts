@@ -990,6 +990,7 @@ test.each(['disable', 'prompt withdrawal'] as const)(
 
 test('preserves the full canonical discard reply when the model-only cleanup frame cannot fit', async () => {
   const caller = agent('linked')
+  const projected = vi.fn()
   const answer = {
     ...declined,
     result: 'applied' as const,
@@ -1008,13 +1009,19 @@ test('preserves the full canonical discard reply when the model-only cleanup fra
       const response = await call(ctx, caller, discard, { request: { kind: 'course', courseId } })
       expect(response).toMatchObject({ isError: false, value: { answer, nextCursor: null } })
       expect(text(response)).not.toContain('localIndexCleanup')
+      expect(projected).not.toHaveBeenCalled()
     },
     [caller],
     {
-      discard: () => ({
-        ...answer,
-        indexWork: [{ collection: 'owned', pointId: 'proved', phase: 'prove' }],
-      }),
+      discard: (_request, _caller, retain) => {
+        retain?.({
+          outcome: 'applied',
+          work: [{ collection: 'owned', pointId: 'proved', phase: 'prove' }],
+          current: () => true,
+          projected,
+        })
+        return answer
+      },
     },
   )
 })

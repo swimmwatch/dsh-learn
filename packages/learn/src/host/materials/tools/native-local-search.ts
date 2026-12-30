@@ -45,7 +45,7 @@ type Capture = {
     ((response: Response | undefined, signal: AbortSignal) => void | Promise<void>) | undefined
 }
 type AgentBash = ToolExecution & { agent: NonNullable<ToolExecution['agent']> }
-type Hooks = (call: AgentBash, command: Command) => Promise<Capture | undefined>
+type Hooks = (call: AgentBash, command: Command | undefined) => Promise<Capture | undefined>
 type Work = Extract<Awaited<ReturnType<ReturnType<typeof bindBuildPortions>>>, { kind: 'prepared' }>
 const OK = 200
 const BAD_REQUEST = 400
@@ -138,9 +138,8 @@ async function authorizeDispatch(scope: Capture, call: ToolExecution) {
 
 async function captureDispatch(capture: Hooks, call: AgentBash) {
   const request = localSearchCommand(call.arguments)
-  if (!request) return
   const scope = await capture(call, request).catch(() => undefined)
-  if (scope) return { scope, timeoutMs: request.timeoutMs }
+  if (request && scope) return { scope, timeoutMs: request.timeoutMs }
 }
 
 const errorCode = (outcome: ToolExecutionResult) =>

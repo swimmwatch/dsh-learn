@@ -81,6 +81,7 @@ type Session = Agent['session']
 type WorkingDirectory = { get(session: Session): string; host(session: Session): unknown }
 type QualifiedLocalStore = {
   readonly workspace: string
+  readonly turn: AbortSignal
   current(): boolean
   matches(command: { readonly port: number; readonly header: string | undefined }): boolean
 }
@@ -216,7 +217,12 @@ export function bindMaterialOperations(ports: MaterialPorts) {
       const scope = await localPairScope(caller).catch(() => undefined)
       const pair = scope?.pair
       if (pair)
-        return { workspace: pair.workspace, current: pair.current, matches: pair.matchesStore }
+        return {
+          workspace: pair.workspace,
+          turn: scope.turn.identity,
+          current: pair.current,
+          matches: pair.matchesStore,
+        }
     },
     async captureLocalCommand(
       caller: MaterialCaller,
