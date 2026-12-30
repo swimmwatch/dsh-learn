@@ -85,6 +85,13 @@ const perPart = { kind: 'per-part', maxPoints: 4, pointsPerPart: 2 } as const
 const multiple = { ...fixedSingle, kind: 'multiple-choice', correctIds: ['a', 'c'] } as const
 
 test.each([
+  ['explicit count of one', { ...fixedSingle, shownCount: 1 }],
+  ['default count with a singleton authored list', { ...fixedSingle, optionIds: ['c'] }],
+] as const)('rejects fewer than two shown options: %s', (_label, input) => {
+  expect(() => selectShownChoiceIds(input, [0.5, 0.5, 0.5])).toThrow('Invalid shown choice count')
+})
+
+test.each([
   ['oversized shown count', { ...fixedSingle, shownCount: 5 }],
   ['zero shown count', { ...fixedSingle, shownCount: 0 }],
   ['fractional shown count', { ...fixedSingle, shownCount: 1.5 }],
@@ -102,7 +109,15 @@ test.each([
     'insufficient wrong options',
     { ...multiple, correctIds: ['a', 'b', 'c', 'd'], shownCount: 3, grading: perPart },
   ],
-  ['more required parts than shown options', { ...multiple, shownCount: 1, grading: perPart }],
+  [
+    'more required parts than shown options',
+    {
+      ...multiple,
+      correctIds: ['a', 'b', 'c'],
+      shownCount: 2,
+      grading: { ...perPart, maxPoints: 6 },
+    },
+  ],
   [
     'all shown with too many correct options',
     { ...multiple, correctIds: ['a', 'b', 'c'], grading: perPart },

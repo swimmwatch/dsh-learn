@@ -107,7 +107,12 @@ export function selectShownChoiceIds(
   entropy: readonly number[],
 ): readonly string[] {
   const shownCount = input.shownCount ?? input.optionIds.length
-  if (!Number.isInteger(shownCount) || shownCount < 1 || shownCount > input.optionIds.length) {
+  const minimumShownOptions = 2
+  if (
+    !Number.isInteger(shownCount) ||
+    shownCount < minimumShownOptions ||
+    shownCount > input.optionIds.length
+  ) {
     throw new RangeError('Invalid shown choice count')
   }
   const correctIds = validateChoiceKey(input)
