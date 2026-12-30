@@ -39,3 +39,8 @@ name, focus paint and axe result. No edits to native sidebar or theme internals.
 ## Comments
 
 - 2026-12-30 UTC — **Not run on the current build.** The [shared G1 start](../../dsh-learn-roadmap/issues/86-panel-theme-acceptance.md#comments) failed before the browser; no effective Better Sidebar client or glyph observed. The four 320 px reachability and four 640 px launcher cells, eight open-tab cells, name/axe findings and focus measurements remain open. Historical missing guide does not establish unreachability; `2.995346:1` does not meet `3:1` and is not a current measurement. `g1-handoff-index.md` separates the descriptor, native sidebar and themed paint; cause remains unresolved. No replay of the 24 crops.
+- 2026-12-30 UTC — **First operational observation failed at the Base Light 640 locator.** Its
+  `has` locator repeated the outer sidebar scope inside each candidate tab. The missed match is
+  not evidence that the actual tab or launcher is absent. No focus, name, glyph or axe result was
+  recorded. See `g1-operational/` for the first failure and successful theme restoration. Only a
+  corrected, isolated sidebar test can provide the still-missing observations.

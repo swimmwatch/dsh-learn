@@ -45,3 +45,10 @@ or [About read states](../../../tests/client/library/about-read-states.test.tsx)
 ## Comments
 
 - 2026-12-30 UTC — **Not run on the current build.** The [shared G1 start](../../dsh-learn-roadmap/issues/86-panel-theme-acceptance.md#comments) failed before the browser. All four modes at the applicable 300/480/640/1440 widths remain open for the list states, requested page 2 and Retry, About and Back, focus/scroll, contrast and axe. The existing ordinary Russian route also guards port `43182`, not this Task's `43186`; no override or replay. `g1-visual-inputs.md` inventories historical Light references only. The eight approved rev 2350 pager originals have prior receipts but no independently readable permitted paths established here. Older pager images cannot substitute; no new pair was compared.
+- 2026-12-30 UTC — **Operational subset passed; 01 remains open.** On the same reserved `43186`,
+  the authorized named fixture seeded over retained bare data, with 17 observed courses and native
+  pages `5/5/5/2` at offsets `0/5/10/15`. At actual 640 px Base Light, the scoped paging/search and
+  About/Back tests passed: empty search, six About topics, retained exact query and focus on return
+  to the opener. Scroll was `0 → 0`, not a scrolled restoration witness. Pending/refusal and Retry
+  were page-local controlled reads, not native outages. See `g1-operational/test-evidence/`.
+  Other widths/modes, full transition, color/axe coverage and exact visual pairs are not accepted.

@@ -82,3 +82,10 @@ does not convert past installed cancellation into installed suppression proof.
   Russian accessible name. Theme is the strongest candidate; **runtime ownership unresolved**.
   No evidence of a Learn/SDK defect and no correction or criterion change. See
   `g1-remaining-source-audit.md` for exact archive declarations and the open cases.
+- 2026-12-30 UTC — **Operational contrast failed; exact attribution incomplete.** The current
+  Claude Light 640 specimen was the Russian `Скачать: field-notes.pdf` link. On the exact installed
+  skin the link was transparent, the first painted ancestor was the white card, and `#bf6446` on
+  `#fff` measured `4.0962972694792:1` against `4.5:1`. The identified Claude stylesheet supplied
+  the more specific matched ink candidate; duplicate protocol records left the exact foreground
+  winner unset, and a background competitor remained unsupported. See `g1-operational/test-evidence/`
+  and `claude-light-640-saved-link.json`. No repeat of focus, reduced-motion or image cases.

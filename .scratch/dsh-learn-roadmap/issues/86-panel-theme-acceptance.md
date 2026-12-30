@@ -384,3 +384,58 @@ No unchanged milestone 1 surfaces except affected shared-style consumers, later 
   `81665728846b9453a2ff2f0be391b864900a1f37cca004d4fef43e9a211e49a7`). All five tickets remain
   open. Next: Dot coordinates compatible guarded routes and still-missing exact originals, without
   replaying the completed cases; capture matched-rule evidence only if a later scope calls for it.
+- 2026-12-30 UTC — **Operational G1 audit, first pass.** Dot approved narrowly scoped Playwright
+  scenarios for the remaining shipped screens on the existing `43186` stand. Base `5cfbfdace`,
+  head `f8371938` plus the exact test diff `g1-operational-tested.diff` (SHA-256
+  `cc4160b0168144875b22f1c2d561537f573b003a200b05239e66f4475d8881ad`). No production, design,
+  stand lifecycle or safety guard change. One ordinary start with named `russian-reading` on the
+  retained profile added the supported courses without removing the bare fixture; HTTP `401`,
+  start exit `0`. The already installed Claude Style `0.24.0` pin was not reinstalled.
+  - One stock `stand:browser` invocation with the `dsl86-g1-operational` witness finished
+    **5 passed, 2 failed, 1 skipped**, exit `1`: 640 px Base Light paging/search, About/Back and
+    Program/outline Retry passed; Claude Light Program metrics passed on white at 300/480/1440
+    (not the historical off-white cell). One exact native study POST was acknowledged and fresh
+    reads confirmed the same studied edition, `1%` progress and `0` points. Do not replay that
+    write. See [01](../../dsh-learn-roadmap-86/issues/01-audit-library-about.md#comments),
+    [02](../../dsh-learn-roadmap-86/issues/02-audit-program-outline.md#comments) and
+    [04](../../dsh-learn-roadmap-86/issues/04-audit-study-progress.md#comments) for scope limits.
+  - [03](../../dsh-learn-roadmap-86/issues/03-audit-text-and-sources.md#comments): exact Russian
+    `Скачать: field-notes.pdf` at Claude Light 640, transparent anchor above the painted white
+    card, `#bf6446` on `#fff`, unrounded `4.0962972694792:1` below `4.5:1`. A matched rule from the
+    identified Claude stylesheet resolves to this ink and outranks the Learn primary-label
+    candidate, but two same-ranked protocol records and an unsupported background competitor left
+    both emitted winners null. [05](../../dsh-learn-roadmap-86/issues/05-audit-sidebar-entry.md#comments)
+    first failed on its incorrectly nested relative locator; no product finding on launcher or tab.
+  - All seven theme lifecycle receipts show restoration; no page/console errors. Guarded stop and
+    post-stop listener check exited `0`. `g1-operational.md` (SHA-256
+    `7a5f4adc0f252f8a5de6d292cf93fe421c2d1f2b7f81016f71c7212c7cada90f`) records the 35 retained
+    JSON files and separate sanitized commands/results. Locked offline `pnpm run check` on this
+    test diff exited `0`: 3333 passed, three skipped, 174 stand checks passed. No approved original
+    recaptured, no visual pair accepted, no extra theme or model calls. All tickets stay open;
+    dependent DSL-12/21 states and G2/G3/G4 are outside this run. Follow-up is limited to 03/05.
+- 2026-12-30 UTC — The corrected `dsl86-g1-unresolved` witness registers only 03/05. Its first
+  standard start with the named sample exited `1`: `unhealthy start: a DSH entry did not activate`.
+  Browser not run; guarded stop and post-stop port check both exited `0`. No new browser result.
+  See `g1-operational-followup.md` (SHA-256
+  `8d251789945c1f7de72dd0fd83ced6462903d2b9e2c6dc611e00d10fc453324a`). The sanitized startup message
+  did not name the failing entry. The confirmed Python mark persists outside the named seed's
+  exact expected inventory: the [fixture revalidates every occupied slot](../../../tests/fixtures/sample-course/reading-fixture.ts#L508-L535)
+  under each named course and rejects additional records. This is a concrete fixture conflict
+  after a native write, not proof of a Learn startup defect. Next method: use only the ordinary
+  unqualified fixture for the two remaining witnesses on the same retired profile; preserve the
+  existing mark and all named records, and do not register or rerun 04.
+- 2026-12-30 14:39 UTC (17:39 MSK) — **Paused by the owner** for HomeLab Worker shutdown; not
+  cancelled or resolved. Starting checkpoint `f8371938677f7b292e8d27405633ec4380402664` on
+  `task-dsh-learn-roadmap-86`; retain only the audited test changes and these evidence records.
+  The current files are `tests/e2e/stand.spec.ts` (SHA-256
+  `90b5bb718c6ec3630a076de95e1fabb9febd355e8484c99e352c59dec152e2f3`) and
+  `tests/e2e/dsl86-g1-audit.ts` (SHA-256
+  `589af9bf99ae348e9285fd01a81236575c11fa2676f0b4136e052149d9767b1a`). The earlier exact diff and
+  operational receipts remain separate. No ticket is resolved (0/8): 01/02/04 have passing
+  subsets; 03 has a confirmed contrast failure and incomplete CSS attribution; 05 has an
+  unverified runtime result after the locator correction. The single study write was acknowledged
+  and read back; do not repeat it or reset the profile. No product, design, blocker or criterion
+  change. DSL-12/21-dependent states, exact visual gaps, G2, correction and final acceptance remain
+  open. At the next explicit owner instruction, verify the retained stand and evidence first;
+  continue only the incomplete 03/05 witness on reserved `43186`, using the bare fixture if it
+  has not produced a terminal result, without recapture, new environment, repeat of 04 or merge.

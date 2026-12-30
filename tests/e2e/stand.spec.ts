@@ -37,6 +37,16 @@ import {
 } from '../fixtures/sample-course/russian-reading-data.ts'
 import { longText, sampleCourse } from '../fixtures/sample-course/sample.ts'
 import {
+  auditAbout,
+  auditNativeSidebar,
+  auditPaging,
+  auditProgram,
+  auditProgramMetrics,
+  auditSavedLink,
+  auditStudy,
+  auditWidth,
+} from './dsl86-g1-audit.ts'
+import {
   checkAxe,
   checkContrast,
   checkLibraryAppearance,
@@ -1465,6 +1475,9 @@ const russianNext = { courseId: russianCourseId, stepId: readingRecordId(russian
 const russianTitle = 'Python: от основ к практике'
 const sqlTitle = 'SQL: выборка и анализ данных'
 const transitionClaude = 'dsl85-transition-claude'
+const auditDsl86Mode = process.env.DSH_LEARN_DESIGN_READING_WITNESS
+const auditDsl86Unresolved = auditDsl86Mode === 'dsl86-g1-unresolved'
+const auditDsl86 = auditDsl86Mode === 'dsl86-g1-operational' || auditDsl86Unresolved
 const completeDsl85Step6 = process.env.DSH_LEARN_DSL85_STEP6_COMPLETION === '1'
 const completionWidths = [300, 480, 1440] as const
 const requestedCompletionCells = process.env.DSH_LEARN_DSL85_THEME_CELLS?.split(',')
@@ -2686,6 +2699,7 @@ async function checkInstalledAppearance(
 }
 
 test('replaces the placeholder with the ready DSH Learn library', ({ page }, info) => {
+  test.skip(auditDsl86, 'Only the opt-in DSL86 installed audit may access the stand')
   if (process.env.DSH_LEARN_STEP6_CONTINUE_READING === SOURCE_REREAD_SAMPLE) {
     test.setTimeout(90_000)
     return checkSourceRecoveryFixture(page, info)
@@ -3422,8 +3436,75 @@ async function prepareCompletionWitness(ctx: TransitionContext) {
 
 if (completeDsl85Step6) assertCompletionSelection()
 
+if (auditDsl86) {
+  test.describe('placeholder DSL86 G1 installed audit', () => {
+    test.use({ locale: 'ru-RU' })
+
+    const unresolved = [
+      ['03 Claude Light saved-link cascade', auditSavedLink],
+      ['05 native launcher and selected tab', auditNativeSidebar],
+    ] as const
+    const witnesses = auditDsl86Unresolved
+      ? unresolved
+      : ([
+          ['01 native library paging and search', auditPaging],
+          ['01 native About and exact Back', auditAbout],
+          ['02 native Program and retained outline', auditProgram],
+          ['02 Claude Light settled Program row metrics', auditProgramMetrics],
+          ...unresolved,
+          ['04 single native study mark and readback', auditStudy],
+        ] as const)
+
+    // Keep default (independent) test semantics with the stock single worker and no retries.
+    for (const [title, witness] of witnesses) {
+      test(title, async ({ page }, info) => {
+        test.setTimeout(180_000)
+        const port = russianReadingPort(process.env)
+        expect(process.env.DSH_LEARN_STEP6_CONTINUE_READING).toBe(RUSSIAN_DESIGN_BATCH)
+        expect(port).toBe(43186)
+        expect(process.env.DSH_LEARN_STEP6_CHANGE_SAMPLE).not.toBe('1')
+        assertProduct2Stand(port)
+        await signIn(page, RUSSIAN_DESIGN_BATCH, String(port))
+        await selectDesignWorkspace(page, {
+          legacyWitness: false,
+          narrowRecovery: false,
+          port,
+          libraryCapture: false,
+        })
+        await page.setViewportSize({ width: 2300, height: 900 })
+        await openLibrary(page)
+        const panel = page.locator(`${panelSelector}:visible`)
+        await auditWidth(panel, 640)
+        const ctx = { page, panel, info }
+        await withTransitionSkin(ctx, 'dsl86-theme-lifecycle.json', async (select) => {
+          await witness({
+            ...ctx,
+            async theme(skin, scheme) {
+              await select(skin === 'claude', `${skin}-${scheme}`)
+              await setRussianAppearanceScheme(page, scheme)
+            },
+            read(operation, address, action) {
+              return observeDuring(page, operation, action, (request) => {
+                const read = unaryAddress(request, operation)
+                return exactRussianReadAddress(read?.input, address)
+              })
+            },
+            proveStudyTarget() {
+              assertProduct2Stand(43186)
+              const { origin, search, hash, username, password } = new URL(page.url())
+              if (origin !== 'http://127.0.0.1:43186' || search || hash || username || password)
+                throw new Error('The clean DSL86 study page is no longer owned')
+            },
+          })
+        })
+      })
+    }
+  })
+}
+
 if (
   process.env.DSH_LEARN_STEP6_CONTINUE_READING === RUSSIAN_DESIGN_BATCH &&
+  !auditDsl86 &&
   !(completeDsl85Step6 && recheckCompletion)
 ) {
   const readingWitness = process.env.DSH_LEARN_DESIGN_READING_WITNESS

@@ -46,3 +46,10 @@ No source or test change unless later issued as a precise eligible correction.
 ## Comments
 
 - 2026-12-30 UTC — **Not run on the current build.** The [shared G1 start](../../dsh-learn-roadmap/issues/86-panel-theme-acceptance.md#comments) failed before the browser. Ready/pending/error/Retry, retained material, current lesson, reduced motion and transition geometry remain unwitnessed in all four applicable modes. `g1-handoff-index.md` preserves the historical Claude Light `4.49156242:1` against `4.5:1`; no current settled measurements at 300/480/1440 or verified winning styles/owner. The existing DSL-85 completion sampler is bound to `43188`; no bypass, replay or new comparison.
+- 2026-12-30 UTC — **Operational subset passed; 02 remains open.** The native Base Light 640 Program
+  had six modules and 18 lesson rows. Controlled outline-only refusal and Retry retained the same
+  material node and selected lesson `2.1`, without another step read. Settled Claude Light row
+  metrics at 300/480/1440 measured `5.354566:1` each, `#70696b` on white, above `4.5:1` on this
+  specimen. This is not the historical `#ebebeb` backdrop; neither the prior failure nor exact CSS
+  ownership is superseded. See `g1-operational/test-evidence/`. Full theme/width transitions,
+  keyboard and pointer states, and exact board pairs remain open.

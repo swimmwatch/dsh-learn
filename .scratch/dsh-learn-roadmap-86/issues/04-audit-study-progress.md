@@ -44,3 +44,11 @@ synthetic presentation and the ordinary read baseline shared with 01–03.
 ## Comments
 
 - 2026-12-30 UTC — **Not run on the current build.** The [shared G1 start](../../dsh-learn-roadmap/issues/86-panel-theme-acceptance.md#comments) failed before the browser. The prior [DSL-11 native mark and lost-acknowledgement receipt](../../dsh-learn-roadmap-11/map.md#t5-product-and-design-check--not-accepted) is historical: its dedicated product runner stayed local. No native mark, same-operation lookup, refusal/Retry, unchanged-points readback or study/progress paint observed here. All applicable widths and modes remain open. The five rev 2351 desktop study/status originals and exact C-13 rev 2351 have no independently verified permitted paths here; the older C-13 is not a substitute. See `g1-visual-inputs.md`. No synthetic write or replay.
+- 2026-12-30 UTC — **One native saved mark passed; 04 remains open.** On Base Light 640, the
+  operational test sent exactly one authenticated POST for the current unmarked theory step and
+  edition. The correlated native response was HTTP `200` and acknowledged the mark. The lesson
+  advanced `0/6 → 1/6`; fresh reads confirmed the same studied edition, course progress `1%` and
+  unchanged points `0`. Evidence: `g1-operational/test-evidence/`, `native-study-*.json`. Do not
+  replay this write. Pending, known refusal, lost acknowledgement and keyboard status recheck,
+  other modes/widths, track appearance and exact visual pairs remain open. No native write-control
+  rail was available for a lost-acknowledgement test in this scope.
