@@ -12,6 +12,9 @@ import {
   courseAtNativeKey,
   isNativeRowKey,
   isProfileRecordTable,
+  legacyProfileRecordTables,
+  panelPreferencesPreservationVersion,
+  panelPreferencesTable,
   profileKey,
   profileRecordTables,
   recordId,
@@ -37,12 +40,17 @@ const setAsideV3 = z.union([
   setAsideV2,
   z.strictObject({
     ...setAsideV2.shape,
-    table: z.enum(profileRecordTables),
+    table: z.enum(legacyProfileRecordTables),
     key: z.literal(profileKey),
   }),
 ])
 const setAsideV4 = z.strictObject({ ...setAsideV2.shape, table: z.literal('studied_marks') })
-const setAside = z.union([setAsideV3, setAsideV4])
+const setAsideV5 = z.strictObject({
+  ...setAsideV2.shape,
+  table: z.literal(panelPreferencesTable),
+  key: z.literal(profileKey),
+})
+const setAside = z.union([setAsideV3, setAsideV4, setAsideV5])
 const PROFILE_PRESERVATION_VERSION = 3
 const MARK_PRESERVATION_VERSION = 4
 
@@ -63,9 +71,16 @@ export function parseSetAsideRecord(id: string, data: unknown) {
 parseSetAsideRecord.recordSchema = setAside
 
 function profileOwner(id: string, envelope: z.infer<typeof envelopeSchema>) {
-  if (envelope.v !== PROFILE_PRESERVATION_VERSION || envelope.owner !== '') return
+  if (envelope.owner !== '') return
   const source = parseSetAsideRecord(id, envelope.data)
-  if (source && isProfileRecordTable(source.table)) return envelope.owner
+  if (source?.table === panelPreferencesTable && envelope.v === panelPreferencesPreservationVersion)
+    return envelope.owner
+  if (
+    envelope.v === PROFILE_PRESERVATION_VERSION &&
+    source &&
+    legacyProfileRecordTables.some((table) => table === source.table)
+  )
+    return envelope.owner
 }
 
 function studiedMarkOwner(id: string, envelope: z.infer<typeof envelopeSchema>) {
@@ -83,8 +98,9 @@ const contract: RecordContract<Preserved> = {
     [1, fromV1],
     [2, fromV2],
     // Earlier translations check course forms; verifyOwner proves native v3 profile slots.
-    // Both forms already fit v4 unchanged.
+    // Both forms and v4's mark fit the current envelope unchanged.
     [PROFILE_PRESERVATION_VERSION, (data) => data],
+    [MARK_PRESERVATION_VERSION, (data) => data],
   ]),
   parse: parseSetAsideRecord,
   ownerOf({ key, table }) {
@@ -96,7 +112,7 @@ const contract: RecordContract<Preserved> = {
     if (!envelope || envelope.v > contract.version) return true
     if (envelope.v === MARK_PRESERVATION_VERSION)
       return studiedMarkOwner(id, envelope) !== undefined
-    if (envelope.v !== PROFILE_PRESERVATION_VERSION && envelope.owner !== '') return true
+    if (envelope.v < PROFILE_PRESERVATION_VERSION && envelope.owner !== '') return true
     return profileOwner(id, envelope) !== undefined
   },
 }
@@ -176,7 +192,7 @@ export const preservation = {
     await putOriginal(rows, owner, source, v)
   },
   /**
-   * Store only the profile writer's already-proved damaged source under the v3 layout.
+   * Store only the profile writer's already-proved damaged source under its published layout.
    * @param rows The native preservation table, separate from the replacement table.
    * @param source The exact opaque original and the approved preservation time.
    * @param source.table The singleton table already proved to belong to the profile.
@@ -193,7 +209,9 @@ export const preservation = {
       rows,
       '',
       { ...source, key: profileKey },
-      PROFILE_PRESERVATION_VERSION,
+      source.table === panelPreferencesTable
+        ? panelPreferencesPreservationVersion
+        : PROFILE_PRESERVATION_VERSION,
       signal,
     )
   },

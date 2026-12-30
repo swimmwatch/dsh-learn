@@ -27,9 +27,11 @@ import type {
   LastPlaceView,
   ListCoursesRequest,
   MarkStudiedRequest,
+  PanelPreferencesView,
   ProgramView,
   ResumeTarget,
   SaveLastPlaceRequest,
+  SavePanelPreferencesRequest,
   SourceView,
   StepView,
   StudiedResult,
@@ -179,6 +181,10 @@ type StepAndSource = {
 }
 
 type ReadingClient = StepAndSource & {
+  getPanelPreferences(): Promise<RemoteResult<PanelPreferencesView>>
+  savePanelPreferences(
+    request: SavePanelPreferencesRequest,
+  ): Promise<RemoteResult<PanelPreferencesView>>
   getProgram(request: GetProgramRequest): Promise<RemoteResult<ProgramView>>
   getResumeTarget(request: GetResumeTargetRequest): Promise<RemoteResult<ResumeTarget>>
   listCourses(request: ListCoursesRequest): Promise<RemoteResult<CourseListPage>>
@@ -186,6 +192,43 @@ type ReadingClient = StepAndSource & {
   markStudied(request: MarkStudiedRequest): Promise<RemoteResult<StudiedResult>>
   saveLastPlace(request: SaveLastPlaceRequest): Promise<RemoteResult<LastPlaceView>>
   watchChanges(request: WatchChangesRequest): RemoteStreamHandle<ChangeEvent, never>
+}
+
+/** @param rpc The same authenticated generated owner contribution as the ordinary reading calls. */
+async function expectPanelPreferences(rpc: ReadingClient) {
+  await expect(rpc.getPanelPreferences()).resolves.toStrictEqual({
+    ok: true,
+    value: { lastCourseId: null, outlineVisible: true },
+  })
+  // @ts-expect-error Deliberately pass the wrong wire type to the generated contribution.
+  await expect(rpc.savePanelPreferences({ outlineVisible: 'false' })).resolves.toMatchObject({
+    ok: false,
+    error: { code: 'gateway/input-invalid' },
+  })
+  await expect(rpc.savePanelPreferences({})).resolves.toMatchObject({
+    ok: false,
+    error: {
+      code: 'dsh-learn/invalid-input',
+      details: {
+        issues: [
+          { path: 'lastCourseId', reason: 'required', limit: null },
+          { path: 'outlineVisible', reason: 'required', limit: null },
+        ],
+      },
+    },
+  })
+  await expect(
+    rpc.savePanelPreferences({ lastCourseId: draftCourseId, outlineVisible: false }),
+  ).resolves.toMatchObject({
+    ok: false,
+    error: { code: 'dsh-learn/course-not-found', details: { courseId: draftCourseId } },
+  })
+  const expected = { ok: true, value: { lastCourseId: courseId, outlineVisible: false } }
+  await expect(
+    rpc.savePanelPreferences({ lastCourseId: courseId, outlineVisible: false }),
+  ).resolves.toStrictEqual(expected)
+  await expect(rpc.savePanelPreferences({ outlineVisible: false })).resolves.toStrictEqual(expected)
+  await expect(rpc.getPanelPreferences()).resolves.toStrictEqual(expected)
 }
 
 // eslint-disable-next-line jsdoc-length/require-jsdoc -- Two independent literal wire expectations; neither reply drives the other.
@@ -604,6 +647,11 @@ test(`the generated Client receives the profile page, course, program, step, sou
                 cursor: { epoch, sequence: 1 },
               },
             })
+            await expectPanelPreferences(rpc)
+            await expect(events.next()).resolves.toStrictEqual({
+              done: false,
+              value: { topic: 'preferences', cursor: { epoch, sequence: 2 } },
+            })
             await expect(rpc.listCourses({ search: 'geometry' })).resolves.toEqual({
               ok: true,
               value: {
@@ -748,12 +796,12 @@ test(`the generated Client receives the profile page, course, program, step, sou
             await expectMark(rpc, facility)
             await expect(events.next()).resolves.toStrictEqual({
               done: false,
-              value: { topic: 'progress', courseId, stepId, cursor: { epoch, sequence: 2 } },
+              value: { topic: 'progress', courseId, stepId, cursor: { epoch, sequence: 3 } },
             })
             const afterRepeat = rpc.watchChanges({ after: null })
             try {
               await expect(afterRepeat[Symbol.asyncIterator]().next()).resolves.toMatchObject({
-                value: { topic: 'opened', cursor: { epoch, sequence: 2 } },
+                value: { topic: 'opened', cursor: { epoch, sequence: 3 } },
               })
             } finally {
               afterRepeat.dispose()
@@ -774,6 +822,9 @@ test(`the generated Client receives the profile page, course, program, step, sou
       try {
         expect([...reopened.table('last_places').entries()]).toStrictEqual([
           [courseId, { v: 1, owner: courseId, data: savedPlace }],
+        ])
+        expect([...reopened.table('panel_preferences').entries()]).toMatchObject([
+          ['profile', { v: 1, owner: '', data: { lastCourseId: courseId, outlineVisible: false } }],
         ])
       } finally {
         await reopened.close()

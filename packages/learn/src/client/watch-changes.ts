@@ -23,6 +23,7 @@ export type ChangeNotice =
       step?: 'selected' | { readonly stepId: string }
     }
   | { kind: 'preparation'; courseId: string }
+  | { kind: 'preferences' }
 
 const topics = {
   opened: 'opened',
@@ -32,6 +33,7 @@ const topics = {
   course: 'course',
   lessonsOpened: 'lessons-opened',
   progress: 'progress',
+  preferences: 'preferences',
 } as const satisfies Record<string, ChangeEvent['topic']>
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -214,7 +216,8 @@ export function startWatchChanges(
       )
         throw new Error('Unexpected library change cursor')
       cursor = frame.cursor
-      const notice = noticeFor(frame)
+      const notice =
+        frame.topic === topics.preferences ? { kind: 'preferences' as const } : noticeFor(frame)
       if (notice) notify(notice)
     }
   }

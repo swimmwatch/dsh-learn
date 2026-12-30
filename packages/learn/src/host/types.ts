@@ -65,6 +65,16 @@ export interface LastPlaceView extends SaveLastPlaceRequest {
   openedAt: string
 }
 
+export interface PanelPreferencesView {
+  lastCourseId: CourseId | null
+  outlineVisible: boolean
+}
+
+export interface SavePanelPreferencesRequest {
+  lastCourseId?: CourseId
+  outlineVisible?: boolean
+}
+
 export interface MarkStudiedRequest {
   courseId: CourseId
   stepId: string

@@ -658,7 +658,9 @@ export function createPanel(
             step && renderMaterial(step, courseTitle, target, materialVisible)
           }
           onOutline={(layout, open) => {
-            library.setOutlineOpen(layout, open)
+            const current = library.getSnapshot()
+            if (visible && current.program === program && current.step === step)
+              library.setOutlineOpen(layout, open)
           }}
           onLesson={chooseLesson}
           onStep={(stepId) => {
@@ -810,6 +812,10 @@ export function createPanel(
         />
       )
     }
+    const preferenceStatus = () => {
+      if (primaryCopy && panel.preferenceSaveFailed)
+        return <p role="status">{t('libraryPreferenceSaveFailed')}</p>
+    }
     return (
       <section
         ref={attachPane}
@@ -825,6 +831,7 @@ export function createPanel(
         <style>{libraryViewStyles}</style>
         <style>{panelMotionStyles}</style>
         {readStatus(t, panel)}
+        {preferenceStatus()}
         {coursePane() ?? (
           <div className={about ? undefined : 'dsh-learn-layout'} hidden={about !== null}>
             <LibraryNavigation

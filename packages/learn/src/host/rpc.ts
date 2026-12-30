@@ -26,9 +26,11 @@ import type {
   LastPlaceView,
   ListCoursesRequest,
   MarkStudiedRequest,
+  PanelPreferencesView,
   ProgramView,
   ResumeTarget,
   SaveLastPlaceRequest,
+  SavePanelPreferencesRequest,
   SourceView,
   StepView,
   StorageUnavailableReason,
@@ -90,6 +92,29 @@ type Reading = {
   saveLastPlace: ReturnType<ReturnType<typeof createReading>['bindSaveLastPlace']>
 }
 
+type Preferences = {
+  get(signal?: AbortSignal): Promise<PanelPreferencesView | ReadingFailure>
+  save(
+    request: SavePanelPreferencesRequest,
+    signal?: AbortSignal,
+  ): Promise<PanelPreferencesView | ReadingFailure>
+}
+
+function preferenceIssues({
+  lastCourseId,
+  outlineVisible,
+}: SavePanelPreferencesRequest): ValidationIssue[] {
+  if (lastCourseId === undefined && outlineVisible === undefined) {
+    return [
+      { path: 'lastCourseId', reason: 'required', limit: null },
+      { path: 'outlineVisible', reason: 'required', limit: null },
+    ]
+  }
+  if (lastCourseId !== undefined && !isCourseId(lastCourseId))
+    return [{ path: 'lastCourseId', reason: 'format', limit: null }]
+  return []
+}
+
 /**
  * Step and source reads share one error projection so callers can recover by code and details,
  * without interpreting localized prose.
@@ -149,6 +174,7 @@ export class DshLearnService extends TypertRemoteService {
   private readonly library: ReturnType<typeof createLibraryService>
   private readonly program: ReturnType<typeof createProgramService>
   private readonly reading: Reading
+  private readonly preferences: Preferences | undefined
   private readonly changes: Pick<LibraryChanges, 'watch'>
 
   /**
@@ -160,6 +186,7 @@ export class DshLearnService extends TypertRemoteService {
    * @param services.library Browsing flows over confirmed library snapshots.
    * @param services.program Current program projection.
    * @param services.reading Published step and source reads.
+   * @param services.preferences Profile saves and reads bound to the ready opening.
    * @param services.changes Confirmed invalidations for the current mount.
    */
   constructor(
@@ -170,6 +197,7 @@ export class DshLearnService extends TypertRemoteService {
       library,
       program,
       reading,
+      preferences,
       changes,
     }: {
       useStore: UseStore
@@ -177,6 +205,7 @@ export class DshLearnService extends TypertRemoteService {
       library: ReturnType<typeof createLibraryService>
       program: ReturnType<typeof createProgramService>
       reading: Reading
+      preferences?: Preferences
       changes: Pick<LibraryChanges, 'watch'>
     },
   ) {
@@ -184,6 +213,7 @@ export class DshLearnService extends TypertRemoteService {
     this.library = library
     this.program = program
     this.reading = reading
+    this.preferences = preferences
     this.changes = changes
     this.readSidebarAvailability = readSidebarAvailability
     this.publishCourseContent = async (
@@ -271,6 +301,29 @@ export class DshLearnService extends TypertRemoteService {
     checkInputLimits(request)
     const outcome = await this.reading.saveLastPlace(request, signal)
     if (outcome.kind === 'saved') return outcome.value
+    throw readingError(outcome)
+  }
+
+  @Remote
+  async getPanelPreferences(signal?: AbortSignal): Promise<PanelPreferencesView> {
+    const outcome = await this.preferences?.get(signal)
+    if (!outcome) throw storageUnavailable('not-open')
+    if ('outlineVisible' in outcome) return outcome
+    throw readingError(outcome)
+  }
+
+  @Remote
+  async savePanelPreferences(
+    request: SavePanelPreferencesRequest,
+    signal?: AbortSignal,
+  ): Promise<PanelPreferencesView> {
+    checkInputLimits(request)
+    signal?.throwIfAborted()
+    const issues = preferenceIssues(request)
+    if (issues.length) throw invalidInput(issues)
+    const outcome = await this.preferences?.save(request, signal)
+    if (!outcome) throw storageUnavailable('not-open')
+    if ('outlineVisible' in outcome) return outcome
     throw readingError(outcome)
   }
 

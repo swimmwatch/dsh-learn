@@ -63,7 +63,9 @@ function isStorageModule(value: unknown): value is StorageModule {
 async function readFeatureStorageModules(
   host = fileURLToPath(new URL('../../packages/learn/src/host/', import.meta.url)),
 ) {
-  const files = globSync('*/storage/**/*.ts', { cwd: host }).sort()
+  const files = globSync(['*/storage/**/*.ts', 'storage/profile-record-shapes.ts'], {
+    cwd: host,
+  }).sort()
   return Promise.all(
     files.map(async (file) => {
       const url = pathToFileURL(resolve(host, file))

@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 
+import type { PreferencesRemote } from '../../packages/learn/src/client/host-types.ts'
 import { apply } from '../../packages/learn/src/client/index.ts'
 import type { LibraryWindow } from '../../packages/learn/src/client/library/window.ts'
 import type { ModuleView, ProgramView } from '../../packages/learn/src/host/types.ts'
@@ -112,12 +113,17 @@ const program: ProgramView = {
 /**
  * Accept the change stream before navigating so focus tests start from the real selection flow.
  * @param readProgram - Initial and subsequent confirmed replies for the open course.
+ * @param preferences - Optional generated preference seam for the same mounted window.
  * @returns The rendered copy and the window owner allocated by that mount.
  */
-async function openLesson(readProgram: ProgramRead = () => ({ ok: true, value: program })) {
+async function openLesson(
+  readProgram: ProgramRead = () => ({ ok: true, value: program }),
+  preferences?: PreferencesRemote,
+) {
   const mounted = await mountPlugin(apply, {
     language: 'en',
     program: readProgram,
+    ...(preferences && { preferences }),
   })
   dispose = mounted.dispose
   const Copy = mounted.tab.component
@@ -413,7 +419,25 @@ test('the beside-step outline exposes its heading, preserves the current module 
 // Failure changes reading/lesson-frame.tsx: only the current, explicitly opened outline paints.
 test('opening the overlay, resizing and selecting another lesson preserve the reading context and pin preference', async () => {
   const resize = panelWidth(300)
-  await openLesson()
+  const savePanelPreferences = vi
+    .fn<PreferencesRemote['savePanelPreferences']>()
+    .mockResolvedValueOnce({ ok: true, value: { lastCourseId: 'course-a', outlineVisible: true } })
+    .mockResolvedValueOnce({ ok: false, error: { code: 'dsh-learn/write-failed' } })
+    .mockResolvedValue({
+      ok: true,
+      value: { lastCourseId: 'another-course', outlineVisible: true },
+    })
+  const getPanelPreferences = vi.fn<PreferencesRemote['getPanelPreferences']>().mockResolvedValue({
+    ok: true,
+    value: { lastCourseId: null, outlineVisible: true },
+  })
+  const mounted = await openLesson(undefined, {
+    getPanelPreferences,
+    savePanelPreferences,
+  })
+  expect(savePanelPreferences.mock.calls.map(([request]) => request)).toEqual([
+    { lastCourseId: 'course-a' },
+  ])
   const menu = screen.getByRole('button', { name: 'Course outline' })
   const video = screen.getByRole('button', { name: /^Step 2 of 3/u })
   fireEvent.click(video)
@@ -474,8 +498,35 @@ test('opening the overlay, resizing and selecting another lesson preserve the re
     screen.getByRole('button', { name: '1.2 Running tasks' }).getAttribute('aria-current'),
   ).toBe('page')
 
+  expect(savePanelPreferences).toHaveBeenCalledTimes(1)
+  const Copy = mounted.tab.component
+  mounted.view.rerender(<Copy visible={false} />)
   fireEvent.click(menu)
-  fireEvent.click(menu)
+  expect(savePanelPreferences).toHaveBeenCalledTimes(1)
+  expect(menu.getAttribute('aria-expanded')).toBe('true')
+  mounted.view.rerender(<Copy visible />)
+  await act(() => {
+    fireEvent.click(screen.getByRole('button', { name: 'Unpin course outline' }))
+    return Promise.resolve()
+  })
+  expect(menu.getAttribute('aria-expanded')).toBe('false')
+  expect(screen.getByText('Could not save your choice.')).toBeDefined()
+  await act(() => {
+    mounted.open({ topic: 'preferences', cursor: { epoch: 'one', sequence: 1 } })
+    return Promise.resolve()
+  })
+  expect(getPanelPreferences).toHaveBeenCalledTimes(2)
+  expect(menu.getAttribute('aria-expanded')).toBe('false')
+  await act(() => {
+    fireEvent.click(menu)
+    return Promise.resolve()
+  })
+  expect(screen.queryByText('Could not save your choice.')).toBeNull()
+  expect(savePanelPreferences.mock.calls.map(([request]) => request)).toEqual([
+    { lastCourseId: 'course-a' },
+    { outlineVisible: false },
+    { outlineVisible: true },
+  ])
   const pinned = screen.getByRole('navigation', { name: 'Course outline' })
   expect(pinned.hasAttribute('data-dsh-learn-arrival')).toBe(true)
   const nextLesson = within(pinned).getByRole('button', { name: '1.1 Concurrency basics' })
@@ -483,6 +534,7 @@ test('opening the overlay, resizing and selecting another lesson preserve the re
   expect(pinned.hasAttribute('data-dsh-learn-arrival')).toBe(false)
   expect(nextLesson.getAttribute('aria-current')).toBe('page')
   expect(screen.getByRole('navigation', { name: 'Course outline' })).toBe(pinned)
+  expect(savePanelPreferences).toHaveBeenCalledTimes(3)
 })
 
 // Failure changes reading/lesson-frame.tsx: the read response paints only the failed or restored tree.

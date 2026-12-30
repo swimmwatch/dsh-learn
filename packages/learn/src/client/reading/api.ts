@@ -4,6 +4,7 @@ import type {
   GetStepRequest,
   MarkStudiedRequest,
   ProgramView,
+  SavePanelPreferencesRequest,
   SourceView,
   StepView,
 } from 'dsh-learn/types'
@@ -18,6 +19,7 @@ import {
   GATEWAY_INTERNAL,
   type PlaceRemote,
   type PossibleCarrierFailure,
+  type PreferencesRemote,
   type ProgramRemote,
   type ResumeRemote,
   type SourceRemote,
@@ -100,6 +102,41 @@ export async function loadResumeTarget(
 export type SourceLoadResult =
   | { kind: 'ready'; source: SourceView }
   | { kind: 'retryable' | 'missing' | 'deleting' | 'diagnostic-required' | 'entity-not-found' }
+
+/**
+ * @param remote - Scoped profile preference read.
+ * @param signal - Window lifetime.
+ * @returns Confirmed preferences, or no usable view on refusal.
+ */
+export async function loadPanelPreferences(
+  remote: PreferencesRemote['getPanelPreferences'],
+  signal: AbortSignal,
+) {
+  try {
+    const reply = await remote(signal)
+    if (reply.ok) return reply.value
+  } catch {
+    // Keep the window's defaults or most recent local choice, never synthesize a write.
+  }
+}
+
+/**
+ * @param remote - Scoped preference writer.
+ * @param request - Only the fields the learner chose.
+ * @param signal - Window lifetime.
+ * @returns Whether the save was acknowledged.
+ */
+export async function savePanelPreferences(
+  remote: PreferencesRemote['savePanelPreferences'],
+  request: SavePanelPreferencesRequest,
+  signal: AbortSignal,
+) {
+  try {
+    return (await remote(request, signal)).ok
+  } catch {
+    return false
+  }
+}
 
 const sourceRetry = { kind: 'retryable' } as const
 

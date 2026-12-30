@@ -20,9 +20,11 @@ import {
   putStudiedMark,
   readStudiedMark,
 } from '../../packages/learn/src/host/reading/storage/studied-mark-record.ts'
+import { CourseWriteQueue } from '../../packages/learn/src/host/storage/course-write-queue.ts'
 import { createGenerationFence } from '../../packages/learn/src/host/storage/generation-fence.ts'
 import { generationHistory } from '../../packages/learn/src/host/storage/generation-history.ts'
 import { nativeDomain } from '../../packages/learn/src/host/storage/native-domain.ts'
+import { bindPanelPreferences } from '../../packages/learn/src/host/storage/panel-preferences.ts'
 import { acquireProfileStore } from '../../packages/learn/src/host/storage/profile-store-lock.ts'
 import { createRecordReader } from '../../packages/learn/src/host/storage/record-reader.ts'
 import { createRecordWriter } from '../../packages/learn/src/host/storage/record-writer.ts'
@@ -239,6 +241,7 @@ test.for([8, 10])(
         })
         expect(upgraded.table('courses').get(knownCourseId)).toStrictEqual(course)
         expect([...upgraded.table('studied_marks').entries()]).toStrictEqual([])
+        expect([...upgraded.table('panel_preferences').entries()]).toStrictEqual([])
         const preserved = upgraded.table('set_aside_records')
         expect(preservation.inspect(preserved, () => {}).read(preservedId)).toStrictEqual({
           kind: 'readable',
@@ -553,6 +556,300 @@ test('refuses writes over a damaged SQLite course row, not over a damaged last p
       course: damagedRow,
       lastPlace: damagedRow,
     })
+  })
+})
+
+// Failure changes storage/panel-preferences.ts: independent edits and cleanup share one slot.
+test('merges panel choices in profile order and only clears a matching selection', async () => {
+  await using root = await mkdtempDisposable(join(tmpdir(), 'dsh-learn-panel-'))
+  await withNativeStore(join(root.path, 'fixture.sqlite'), async (facility) => {
+    const store = await facility.open(nativeDomain)
+    const rows = store.table('panel_preferences')
+    const put = vi.spyOn(rows, 'put')
+    const changed = vi.fn()
+    const queue = new CourseWriteQueue()
+    const bind = () =>
+      bindPanelPreferences(
+        store,
+        createGenerationFence({ kind: 'current' }),
+        queue,
+        () => {},
+        changed,
+      )
+    const readCourse = (id: string) =>
+      Promise.resolve(
+        id === knownCourseId ? { kind: 'active' as const } : { kind: 'missing' as const },
+      )
+    const first = bind()
+    const second = bind()
+    await expect(first.get(readCourse)).resolves.toStrictEqual({
+      lastCourseId: null,
+      outlineVisible: true,
+    })
+    const edits = await Promise.all([
+      second.save({ outlineVisible: false }, readCourse),
+      first.save({ lastCourseId: knownCourseId }, readCourse),
+    ])
+    expect(edits).toStrictEqual([
+      { lastCourseId: null, outlineVisible: false },
+      { lastCourseId: knownCourseId, outlineVisible: false },
+    ])
+    await expect(
+      first.save({ lastCourseId: preservedId, outlineVisible: true }, readCourse),
+    ).resolves.toEqual({
+      kind: 'course-not-found',
+      courseId: preservedId,
+    })
+    await second.save({ outlineVisible: false }, readCourse)
+    await first.clearLastSelectionIf(preservedId, queue.signal)
+    expect(put).toHaveBeenCalledTimes(2)
+    expect(changed).toHaveBeenCalledTimes(2)
+    await expect(second.get(readCourse)).resolves.toStrictEqual({
+      lastCourseId: knownCourseId,
+      outlineVisible: false,
+    })
+    await expect(second.get(() => Promise.resolve({ kind: 'missing' }))).resolves.toStrictEqual({
+      lastCourseId: null,
+      outlineVisible: false,
+    })
+    await first.clearLastSelectionIf(knownCourseId, queue.signal)
+    expect(put).toHaveBeenCalledTimes(3)
+    expect(changed).toHaveBeenCalledTimes(3)
+    expect(rows.get('profile')).toMatchObject({
+      v: 1,
+      owner: '',
+      data: { lastCourseId: null, outlineVisible: false },
+    })
+    expect(await first.get(readCourse, queue.signal)).toStrictEqual({
+      lastCourseId: null,
+      outlineVisible: false,
+    })
+    await queue.dispose()
+    await store.close()
+  })
+})
+
+// Failure changes storage/panel-preferences.ts: course refusals and scope cancellation cannot write.
+test('refuses unproved courses and cannot dispatch after its scope closes', async () => {
+  await using root = await mkdtempDisposable(join(tmpdir(), 'dsh-learn-panel-'))
+  await withNativeStore(join(root.path, 'fixture.sqlite'), async (facility) => {
+    const store = await facility.open(nativeDomain)
+    const rows = store.table('panel_preferences')
+    const put = vi.spyOn(rows, 'put')
+    const changed = vi.fn()
+    const queue = new CourseWriteQueue()
+    const panel = bindPanelPreferences(
+      store,
+      createGenerationFence({ kind: 'current' }),
+      queue,
+      () => {},
+      changed,
+    )
+    const request = { lastCourseId: knownCourseId, outlineVisible: false }
+    const deletion = { kind: 'course-deleting', cleanupFailed: true } as const
+    await expect(panel.save(request, () => Promise.resolve(deletion))).resolves.toStrictEqual({
+      ...deletion,
+      courseId: knownCourseId,
+    })
+    await expect(
+      panel.save(request, () => Promise.resolve({ kind: 'unreadable', problem: 'newer-version' })),
+    ).resolves.toStrictEqual({
+      kind: 'content-unavailable',
+      entity: 'course',
+      id: knownCourseId,
+      reason: 'record-newer',
+    })
+    const unavailable = { kind: 'storage-unavailable', reason: 'read-failed' } as const
+    await expect(panel.save(request, () => Promise.resolve(unavailable))).resolves.toStrictEqual(
+      unavailable,
+    )
+    const cancelled = new AbortController()
+    const active = { kind: 'active' } as const
+    await expect(
+      panel.save(
+        request,
+        () => {
+          cancelled.abort(new Error('Cancelled during proof'))
+          return Promise.resolve(active)
+        },
+        cancelled.signal,
+      ),
+    ).rejects.toThrow('Cancelled during proof')
+    await expect(
+      panel.save(request, () => Promise.reject(new Error('Broken course reader'))),
+    ).rejects.toThrow('Broken course reader')
+    const beforePut = new AbortController()
+    const entries = rows.entries.bind(rows)
+    const interruptedRead = vi.spyOn(rows, 'entries').mockImplementationOnce(() => {
+      beforePut.abort(new Error('Cancelled after reading preferences'))
+      return entries()
+    })
+    await expect(
+      panel.save({ outlineVisible: false }, () => Promise.resolve(active), beforePut.signal),
+    ).rejects.toThrow('Cancelled after reading preferences')
+    interruptedRead.mockRestore()
+    expect(put).not.toHaveBeenCalled()
+    expect(changed).not.toHaveBeenCalled()
+    await panel.save(request, () => Promise.resolve(active))
+    await expect(
+      panel.get(() => Promise.reject(new Error('Broken course reader'))),
+    ).rejects.toThrow('Broken course reader')
+    await expect(panel.get(() => Promise.resolve(active), cancelled.signal)).rejects.toThrow(
+      'Cancelled during proof',
+    )
+    await queue.dispose()
+    await expect(
+      panel.save({ outlineVisible: true }, () => Promise.resolve(active)),
+    ).resolves.toStrictEqual({ kind: 'storage-unavailable', reason: 'not-open' })
+    await expect(panel.get(() => Promise.resolve(active))).resolves.toStrictEqual({
+      kind: 'storage-unavailable',
+      reason: 'not-open',
+    })
+    expect(put).toHaveBeenCalledTimes(1)
+    expect(changed).toHaveBeenCalledTimes(1)
+    await store.close()
+  })
+})
+
+// Failure changes storage/panel-preferences.ts or the current profile preservation codec.
+test('preserves owned damaged preferences only before an explicit complete replacement', async () => {
+  await using root = await mkdtempDisposable(join(tmpdir(), 'dsh-learn-panel-'))
+  await withNativeStore(join(root.path, 'fixture.sqlite'), async (facility) => {
+    const store = await facility.open(nativeDomain)
+    const rows = store.table('panel_preferences')
+    const originals = store.table('set_aside_records')
+    const original = { v: 1, owner: '', data: { outlineVisible: 'not-a-boolean', extra: [null] } }
+    await rows.put('profile', original)
+    const changed = vi.fn()
+    const queue = new CourseWriteQueue()
+    const panel = bindPanelPreferences(
+      store,
+      createGenerationFence({ kind: 'current' }),
+      queue,
+      () => {},
+      changed,
+    )
+    const active = () => Promise.resolve({ kind: 'active' as const })
+    const unavailable = { kind: 'storage-unavailable', reason: 'read-failed' }
+    await expect(panel.get(active)).resolves.toStrictEqual(unavailable)
+    await expect(panel.save({ outlineVisible: false }, active)).resolves.toStrictEqual(unavailable)
+    expect([...originals.entries()]).toStrictEqual([])
+    expect(rows.get('profile')).toStrictEqual(original)
+    const request = { lastCourseId: knownCourseId, outlineVisible: false }
+    const preserve = vi.spyOn(originals, 'put').mockRejectedValueOnce(new Error('Fixture refusal'))
+    await expect(panel.save(request, active)).resolves.toStrictEqual({
+      kind: 'write-failed',
+      reason: 'backend-error',
+    })
+    expect(rows.get('profile')).toStrictEqual(original)
+    expect(changed).not.toHaveBeenCalled()
+    preserve.mockRestore()
+    const cancelled = new AbortController()
+    const actualPut = originals.put.bind(originals)
+    vi.spyOn(originals, 'put').mockImplementationOnce(async (key, value) => {
+      await actualPut(key, value)
+      cancelled.abort(new Error('Cancelled after preserving'))
+    })
+    await expect(panel.save(request, active, cancelled.signal)).rejects.toThrow(
+      'Cancelled after preserving',
+    )
+    expect(rows.get('profile')).toStrictEqual(original)
+    expect(changed).not.toHaveBeenCalled()
+    await expect(panel.save(request, active)).resolves.toStrictEqual(request)
+    const [saved] = [...originals.entries()]
+    assert.ok(saved)
+    const [key] = saved
+    expect(preservation.inspect(originals, () => {}).read(key)).toMatchObject({
+      kind: 'readable',
+      owner: '',
+      data: { table: 'panel_preferences', key: 'profile', raw: original },
+    })
+    expect(changed).toHaveBeenCalledTimes(1)
+    await queue.dispose()
+    await store.close()
+  })
+})
+
+// Failure changes storage/panel-preferences.ts or the native singleton proof it relies on.
+test.for([
+  { slot: 'profile', row: { v: 2, owner: '', data: {} } },
+  { slot: 'profile', row: { v: 1, owner: knownCourseId, data: {} } },
+  { slot: 'wrong-slot', row: { v: 1, owner: '', data: {} } },
+])(
+  'does not replace a newer, foreign or misaddressed preference: $slot $row',
+  async ({ slot, row }) => {
+    await using root = await mkdtempDisposable(join(tmpdir(), 'dsh-learn-panel-'))
+    await withNativeStore(join(root.path, 'fixture.sqlite'), async (facility) => {
+      const store = await facility.open(nativeDomain)
+      const rows = store.table('panel_preferences')
+      await rows.put(slot, row)
+      const put = vi.spyOn(rows, 'put')
+      const changed = vi.fn()
+      const queue = new CourseWriteQueue()
+      const panel = bindPanelPreferences(
+        store,
+        createGenerationFence({ kind: 'current' }),
+        queue,
+        () => {},
+        changed,
+      )
+      const active = () => Promise.resolve({ kind: 'active' as const })
+      await expect(
+        panel.save({ lastCourseId: knownCourseId, outlineVisible: true }, active),
+      ).resolves.toStrictEqual({ kind: 'storage-unavailable', reason: 'read-failed' })
+      await panel.clearLastSelectionIf(knownCourseId, queue.signal)
+      expect(put).not.toHaveBeenCalled()
+      expect(changed).not.toHaveBeenCalled()
+      expect([...rows.entries()]).toStrictEqual([[slot, row]])
+      expect([...store.table('set_aside_records').entries()]).toStrictEqual([])
+      await queue.dispose()
+      await store.close()
+    })
+  },
+)
+
+// Failure changes storage/panel-preferences.ts or the native profile acknowledgement guard.
+test('fences unknown generation and quarantines unacknowledged panel choices', async () => {
+  await using root = await mkdtempDisposable(join(tmpdir(), 'dsh-learn-panel-'))
+  await withNativeStore(join(root.path, 'fixture.sqlite'), async (facility) => {
+    const store = await facility.open(nativeDomain)
+    const rows = store.table('panel_preferences')
+    const actualPut = rows.put.bind(rows)
+    const put = vi.spyOn(rows, 'put')
+    const changed = vi.fn()
+    const queue = new CourseWriteQueue()
+    const bind = (kind: 'current' | 'unreadable') =>
+      bindPanelPreferences(store, createGenerationFence({ kind }), queue, () => {}, changed)
+    const active = () => Promise.resolve({ kind: 'active' as const })
+    await expect(bind('unreadable').save({ outlineVisible: false }, active)).resolves.toStrictEqual(
+      {
+        kind: 'storage-unavailable',
+        reason: 'not-open',
+      },
+    )
+    expect(put).not.toHaveBeenCalled()
+    const pending = Promise.withResolvers<undefined>()
+    put.mockImplementationOnce(async (key, value) => {
+      await actualPut(key, value)
+      await pending.promise
+      throw Object.assign(new Error('Fixture acknowledgement loss'), { code: 'unknown-state' })
+    })
+    const attempt = bind('current').save({ outlineVisible: false }, active)
+    await vi.waitFor(() => {
+      expect(put).toHaveBeenCalledTimes(1)
+    })
+    const unreadable = { kind: 'storage-unavailable', reason: 'read-failed' }
+    await expect(bind('current').get(active)).resolves.toStrictEqual(unreadable)
+    expect(changed).not.toHaveBeenCalled()
+    pending.resolve(undefined)
+    await expect(attempt).resolves.toStrictEqual(unreadable)
+    await expect(bind('current').save({ outlineVisible: true }, active)).resolves.toStrictEqual(
+      unreadable,
+    )
+    expect(put).toHaveBeenCalledTimes(1)
+    expect(changed).not.toHaveBeenCalled()
+    await queue.dispose()
+    await store.close()
   })
 })
 

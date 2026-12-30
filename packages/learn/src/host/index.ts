@@ -115,6 +115,7 @@ import {
 import { DshLearnService } from './rpc.ts'
 import { type BundleInventory, readSidebarAvailability } from './sidebar-availability.ts'
 import { createGenerationFence } from './storage/generation-fence.ts'
+import { bindPanelPreferences } from './storage/panel-preferences.ts'
 import { activatePrivateStore, type Assemble, type StoreAssembly } from './storage/private-store.ts'
 import { STORE_OPEN } from './storage/profile-store-lock.ts'
 import { attemptProfileStore } from './storage/profile-store-startup.ts'
@@ -149,6 +150,13 @@ type ReadyStore = AuthoredCoursePort &
     replace: ReturnType<typeof createReading>['replace']
     markStudied: ReturnType<ReturnType<typeof createReading>['bindMarkStudied']>
     saveLastPlace: ReturnType<ReturnType<typeof createReading>['bindSaveLastPlace']>
+    getPanelPreferences: (
+      signal?: AbortSignal,
+    ) => ReturnType<ReturnType<typeof bindPanelPreferences>['get']>
+    savePanelPreferences: (
+      request: Parameters<ReturnType<typeof bindPanelPreferences>['save']>[0],
+      signal?: AbortSignal,
+    ) => ReturnType<ReturnType<typeof bindPanelPreferences>['save']>
     agent: CourseOperations
     material: MaterialOperations
   }
@@ -257,10 +265,14 @@ function bindPublishedReads(
   }
 }
 
-const courseDeletionEffects = (archiveConversation: ArchiveCourseConversation) => ({
-  // There are no background course workers or persisted panel selection at this milestone.
+const courseDeletionEffects = (
+  archiveConversation: ArchiveCourseConversation,
+  clearLastSelectionIf: ReturnType<typeof bindPanelPreferences>['clearLastSelectionIf'] = () =>
+    Promise.resolve(),
+) => ({
+  // There are no background course workers. Pre-material recovery predates the preference slot.
   stopCourseWork: () => Promise.resolve(),
-  clearLastSelectionIf: () => Promise.resolve(),
+  clearLastSelectionIf,
   archiveConversation,
 })
 
@@ -295,6 +307,9 @@ function composeCourseAgent(
   const cleanup = bindCourseDeletionCleanup(store, queue, capture, remove)
   const status = bindCourseDeletionStatus(cleanup)
   const fence = createGenerationFence(generation)
+  const preferences = bindPanelPreferences(store, fence, queue, report, () => {
+    changes.publish({ topic: 'preferences' })
+  })
   const writer = createRecordWriter(
     store,
     fence,
@@ -327,7 +342,10 @@ function composeCourseAgent(
     report,
     status.readPending,
   )
-  const finish = finishCourseDeletion(cleanup, courseDeletionEffects(native.archive))
+  const finish = finishCourseDeletion(
+    cleanup,
+    courseDeletionEffects(native.archive, preferences.clearLastSelectionIf),
+  )
   const deciding = bindCourseDeletionDecision(
     store,
     capture,
@@ -352,6 +370,7 @@ function composeCourseAgent(
   })
   return {
     status,
+    preferences,
     recover: finish.recover,
     recoverMaterial: materialPublication.transcripts.recover,
     /**
@@ -517,16 +536,8 @@ const assembleStore =
     const report: Parameters<typeof bindCourseSnapshots>[1] = ({ table, problem }) => {
       logger.warn('Private store %o', { table, problem })
     }
-    const { status, recover, recoverMaterial, operations, material } = composeCourseAgent(
-      ctx,
-      changes,
-      afterReply,
-      readOpening,
-      store,
-      generation,
-      report,
-      scope,
-    )
+    const { status, preferences, recover, recoverMaterial, operations, material } =
+      composeCourseAgent(ctx, changes, afterReply, readOpening, store, generation, report, scope)
     const { readPending, allowChanges } = status
     const publication = authored.steps.recoverNumberedPublications
     const captureLeftovers = bindCourseLeftovers({ ...readingStorage, scope })
@@ -600,6 +611,9 @@ const assembleStore =
           ...courses,
           ...published,
           markStudied,
+          getPanelPreferences: (signal) => preferences.get(courses.readCourseSnapshot, signal),
+          savePanelPreferences: (request, signal) =>
+            preferences.save(request, courses.readCourseSnapshot, signal),
           saveLastPlace: reading.bindSaveLastPlace(queue, guarded, {
             subject: published.readStudiedSubject,
             now: () => new Date().toISOString(),
@@ -666,6 +680,11 @@ export async function apply(ctx: Context): Promise<void> {
     changes,
     library,
     program,
+    preferences: {
+      get: (signal) => readReady(signal, (store) => store.getPanelPreferences(signal)),
+      save: (request, signal) =>
+        readReady(signal, (store) => store.savePanelPreferences(request, signal)),
+    },
     reading: {
       getResumeTarget: (request, signal) =>
         readReady(signal, (store) => store.getResumeTarget(request, signal)),

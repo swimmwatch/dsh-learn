@@ -1,7 +1,11 @@
 import { RECORD_READ_REASON, type RecordReadReason } from '../../shared/course-read-errors.ts'
 import type { createGenerationFence } from './generation-fence.ts'
 import { nativeDomain } from './native-domain.ts'
-import { parseLearnerContextRecord, parsePracticeChoiceRecord } from './profile-record-shapes.ts'
+import {
+  parseLearnerContextRecord,
+  parsePanelPreferencesRecord,
+  parsePracticeChoiceRecord,
+} from './profile-record-shapes.ts'
 import { classifyRecord, type RecordContract } from './record-envelope.ts'
 import {
   isProfileRecordTable,
@@ -20,10 +24,12 @@ type ProfileTable = (typeof profileRecordTables)[number]
 type ProfileData = {
   learner_context: NonNullable<ReturnType<typeof parseLearnerContextRecord>>
   practice_choice: NonNullable<ReturnType<typeof parsePracticeChoiceRecord>>
+  panel_preferences: NonNullable<ReturnType<typeof parsePanelPreferencesRecord>>
 }
 const canonicalParsers: { [T in ProfileTable]: RecordContract<ProfileData[T]>['parse'] } = {
   learner_context: parseLearnerContextRecord,
   practice_choice: parsePracticeChoiceRecord,
+  panel_preferences: parsePanelPreferencesRecord,
 }
 type Rows = {
   entries(): Iterable<[string, unknown]>

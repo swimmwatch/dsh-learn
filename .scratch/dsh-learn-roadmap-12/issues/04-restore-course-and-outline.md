@@ -32,3 +32,20 @@
 ## Comments
 
 - Planned only. May run with 03 in G3; this ticket owns shared Host/window/profile glue in that group.
+
+### G3 implementation handoff — 2026-12-30
+
+Implementation started at `0313603cdf9559bc216c4a5d33bbca106eb8a02d`. The 03 integration head is `36f376b11a9d16bfc8aa178fdcedeb3b2d26cd3e`. No change to Status, no generation reservation or stamp, no product activation. Do not mount or ship this intermediate candidate; apply the still-pending generation work after DSL-47 lands on main.
+
+| Rule | Owner and witness |
+| --- | --- |
+| D1/D3, POS-13, LIB-05, NAV-26/37; once per loaded visible window, native opening first; no rebootstrap on reconnect or copies; defaults are not saved | `client/library/window.ts`; `window.test.tsx` verifies preference → target → Program, a second copy, replay and fresh baseline, late or refused bootstrap, and no new route from another window's course value. Ordinary addressed-step selection/retry is still owned and tested by G2. |
+| D3/D4 and T2; exact profile slot, course proof before merge, supplied fields only, same-value replay, profile ordering and exact deletion | `storage/panel-preferences.ts` with the existing profile writer and delivery scope, and `host/index.ts` with the existing deletion effect. `storage-generation.test.ts` exercises independent edits, default/valid/unavailable readback, missing/draft/removing/unreadable refusals, replay counts, matching/nonmatching clear and disposal. |
+| D4 and T2/T3; no write on foreign/newer/unknown, preserve confirmed owned damage before explicit replacement, no event on failure, no values in event | The same temporary SQLite suite injects native refusal, acknowledgement loss, and cancellation before and after preservation; it observes the unchanged original and event count. `native-rpc.test.ts` adds normal generated read/write/readback, native-vs-operation decoding, blank request and unproved course, stream cursor/event shape, and reopen of the one slot. The generated RPC and reopen path is pending the reconciled inventory. |
+| D3/D7, NAV-25–28/43–46 and T4; only beside menu/pin persist; remote visibility only; selection, material and existing focus survive reflow; local write failure feedback | `client/panel.tsx`, `watch-changes.ts`, window; `lesson-frame.test.tsx` checks menu and pin against the same field, decorative narrow pin, transient overlay, resize/focus, inactive copy refusal, native topic through the mounted Client, refusal feedback and retained choice. `window.test.tsx` checks hidden invalidation, superseded reads and unloaded writes. |
+| D4/T2; supported old profile and new empty table | Existing prior-profile fixture asserts `panel_preferences` is empty while course and preserved data are unchanged. Must rerun the real promotion/reopen after the ordinal is assigned. |
+| D7 visual references | Opened existing 1440 shown and hidden text boards, 640 Program 2.1, 1440 My Learning and C-11; all mapped exact originals were present. Existing frame, menu, module disclosure, lesson indicators and layout remain, no new board. Mounted DOM behavior is not a screenshot comparison or theme/product acceptance; T5 and real installed layout/focus/contrast checks were not run. |
+
+`tests/client/mounted-panel.ts` adds optional preference doubles and the generated descriptor assertion, preserving the previous seam without such doubles. `tests/tooling/package.test.ts` adds the two methods to the archive's explicit contract. These are consuming boundary changes only; 03 files are not changed by 04.
+
+Receipts: `.local/task-runs/dsh-learn-roadmap-12/g3-04/` contains separate `.command`, `.stdout`, `.stderr`, `.exit` for each checked scope. The ledger run `ledger-blocked` exits 1 on live inventory and strict shape evidence; its published history check still passes. No generation history row/digest was changed. The coordinator must reconcile the final native inventory (`panel_preferences` v1, `set_aside_records` v5) and append the strict runtime and history digests after the new main, then finish the native RPC/reopen and integrated checks.

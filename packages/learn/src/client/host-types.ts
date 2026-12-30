@@ -14,9 +14,11 @@ import type {
   LastPlaceView,
   ListCoursesRequest,
   MarkStudiedRequest,
+  PanelPreferencesView,
   ProgramView,
   ResumeTarget,
   SaveLastPlaceRequest,
+  SavePanelPreferencesRequest,
   SourceView,
   StepView,
   StudiedResult,
@@ -95,6 +97,14 @@ export interface StudyRemote {
   ) => Promise<ReadReply<StudiedResult>>
 }
 
+export interface PreferencesRemote {
+  getPanelPreferences: (signal: AbortSignal) => Promise<ReadReply<PanelPreferencesView>>
+  savePanelPreferences: (
+    request: SavePanelPreferencesRequest,
+    signal: AbortSignal,
+  ) => Promise<ReadReply<PanelPreferencesView>>
+}
+
 export interface SourceRemote {
   getSource: (request: GetSourceRequest, signal: AbortSignal) => Promise<ReadReply<SourceView>>
 }
@@ -136,7 +146,15 @@ interface ScopedPanelContext extends PanelContext {
   get(
     key: 'remote.dsh-learn',
   ): LibraryRemote &
-    Partial<ProgramRemote & StepRemote & SourceRemote & StudyRemote & PlaceRemote & ResumeRemote>
+    Partial<
+      ProgramRemote &
+        StepRemote &
+        SourceRemote &
+        StudyRemote &
+        PlaceRemote &
+        ResumeRemote &
+        PreferencesRemote
+    >
 }
 
 export interface ClientContext extends PanelContext {

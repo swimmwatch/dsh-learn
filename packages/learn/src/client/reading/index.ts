@@ -3,9 +3,11 @@ import type { ModuleView, ProgramView } from 'dsh-learn/types'
 import type { ProgramLoadResult, ProgramRefreshFailure } from './api.ts'
 
 export {
+  loadPanelPreferences,
   loadProgram,
   loadResumeTarget,
   loadStep,
+  savePanelPreferences,
   savePlace,
   saveStudied,
   type StepAddress,

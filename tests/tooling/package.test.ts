@@ -233,17 +233,19 @@ function verifyPackedLibrary(
     import remote from 'dsh-learn/remote'
     import { apply } from 'dsh-learn'
     import 'dsh-learn/types'
-     const endpoints = ['dsh-learn/getCourse', 'dsh-learn/getProgram', 'dsh-learn/getResumeTarget', 'dsh-learn/getSource', 'dsh-learn/getStep', 'dsh-learn/listCourses', 'dsh-learn/markStudied', 'dsh-learn/saveLastPlace', 'dsh-learn/watchChanges']
+     const endpoints = ['dsh-learn/getCourse', 'dsh-learn/getPanelPreferences', 'dsh-learn/getProgram', 'dsh-learn/getResumeTarget', 'dsh-learn/getSource', 'dsh-learn/getStep', 'dsh-learn/listCourses', 'dsh-learn/markStudied', 'dsh-learn/saveLastPlace', 'dsh-learn/savePanelPreferences', 'dsh-learn/watchChanges']
     assert.deepEqual(Object.keys(remote.methods).sort(), endpoints)
     assert.deepEqual(TYPERT.invocations.map(({ namespace, method, mode }) => [namespace, method, mode]), [
-      ['dsh-learn', 'getCourse', undefined],
+       ['dsh-learn', 'getCourse', undefined],
+       ['dsh-learn', 'getPanelPreferences', undefined],
        ['dsh-learn', 'getProgram', undefined],
        ['dsh-learn', 'getResumeTarget', undefined],
       ['dsh-learn', 'getSource', undefined],
       ['dsh-learn', 'getStep', undefined],
       ['dsh-learn', 'listCourses', undefined],
       ['dsh-learn', 'markStudied', undefined],
-      ['dsh-learn', 'saveLastPlace', undefined],
+       ['dsh-learn', 'saveLastPlace', undefined],
+       ['dsh-learn', 'savePanelPreferences', undefined],
       ['dsh-learn', 'watchChanges', 'stream'],
     ])
     assert.equal(typeof apply, 'function')

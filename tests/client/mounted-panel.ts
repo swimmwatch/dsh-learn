@@ -5,6 +5,7 @@ import type {
   LibraryRemote,
   ListReply,
   PlaceRemote,
+  PreferencesRemote,
   ProgramReply,
   SourceRemote,
   StepRemote,
@@ -42,6 +43,7 @@ type MountOptions = {
   source?: SourceRemote['getSource']
   mark?: (request: MarkStudiedRequest, signal: AbortSignal) => Promise<StudyReply>
   savePlace?: PlaceRemote['saveLastPlace']
+  preferences?: PreferencesRemote
 }
 
 type StudyReply = { ok: true; value: StudiedResult } | { ok: false; error: { code: string } }
@@ -231,6 +233,7 @@ export const noRecentItems: ListReply = {
  * @param options.mark - Optional explicit write at the same Remote seam.
  * @param options.savePlace - Optional place write at the same Remote seam.
  * @param options.resume - Optional target read at the same Remote seam.
+ * @param options.preferences - Optional profile preference operations at that seam.
  * @returns The registered tab, observed requests and disposal controls.
  */
 export async function mountPlugin(
@@ -248,6 +251,7 @@ export async function mountPlugin(
     mark,
     savePlace,
     resume,
+    preferences,
   }: MountOptions,
 ) {
   const standIn = standInRemote(list, readCourse, program, step, source, mark, savePlace, resume)
@@ -285,6 +289,7 @@ export async function mountPlugin(
       registerTab: (tab) => {
         expect(standIn.descriptors).toEqual([
           'getCourse',
+          'getPanelPreferences',
           'getProgram',
           'getResumeTarget',
           'getSource',
@@ -292,6 +297,7 @@ export async function mountPlugin(
           'listCourses',
           'markStudied',
           'saveLastPlace',
+          'savePanelPreferences',
           'watchChanges',
         ])
         tabs.push(tab)
@@ -302,7 +308,7 @@ export async function mountPlugin(
     },
     inject: (deps, bind) => {
       expect(deps).toContain('remote.dsh-learn')
-      bind({ ...ctx, get: () => standIn.methods })
+      bind({ ...ctx, get: () => ({ ...standIn.methods, ...preferences }) })
       return {
         dispose: async () => {
           for (const dispose of disposers.splice(0)) await dispose()

@@ -4,6 +4,7 @@ import type {
   ListCoursesRequest,
   ProgramView,
   ResumeTarget,
+  SavePanelPreferencesRequest,
   StudiedResult,
 } from 'dsh-learn/types'
 
@@ -13,6 +14,7 @@ import type {
   CourseHeader,
   LibraryRemote,
   PlaceRemote,
+  PreferencesRemote,
   ProgramRemote,
   ResumeRemote,
   StepRemote,
@@ -22,12 +24,14 @@ import {
   acceptsStepEdition,
   canRetryStep,
   type CourseSummary,
+  loadPanelPreferences,
   loadProgram,
   loadResumeTarget,
   loadStep,
   type ProgramNotice,
   type ProgramRoute,
   retainedStep,
+  savePanelPreferences,
   savePlace,
   saveStudied,
   settleStep,
@@ -267,6 +271,7 @@ type Snapshot = {
   readonly study?: StudyDisplay | undefined
   readonly programNotice?: ProgramNotice | undefined
   readonly outline: { readonly beside: boolean; readonly overlay: boolean }
+  readonly preferenceSaveFailed?: boolean
   readonly result: ListResult | { readonly kind: 'watch-failed'; readonly previous: ListResult }
   readonly effectiveQuery: string
   readonly readIntent: ReadIntent
@@ -538,6 +543,16 @@ export class LibraryWindow {
   #pendingPlace: StepAddress | undefined
   readonly #placeLifetime = new AbortController()
   #placeWriting = false
+  readonly #preferencesLifetime = new AbortController()
+  #preferencesInitial = true
+  #preferencesDirty = true
+  #preferencesReading = false
+  #mayRestoreCourse = true
+  #courseToSave: string | undefined
+  #outlineSaving = false
+  #preferenceWriteTail = Promise.resolve(true)
+  readonly #preferenceWrites = { lastCourseId: 0, outlineVisible: 0 }
+  readonly #failedPreferenceWrites = new Set<keyof SavePanelPreferencesRequest>()
 
   /**
    * @param remotes - Scoped owner-panel reads and acknowledged writes for this window.
@@ -548,6 +563,8 @@ export class LibraryWindow {
    * @param remotes.getStep - Addressed material read.
    * @param remotes.markStudied - Explicit confirmed theory mark.
    * @param remotes.saveLastPlace - Persist an acknowledged visible opening.
+   * @param remotes.getPanelPreferences - Read the profile defaults or confirmed choice.
+   * @param remotes.savePanelPreferences - Send only the explicitly changed field.
    * @param page - The containing document whose visibility bounds display acknowledgement.
    */
   constructor(
@@ -559,8 +576,12 @@ export class LibraryWindow {
       getStep,
       markStudied,
       saveLastPlace,
+      getPanelPreferences,
+      savePanelPreferences: savePreferences,
     }: Pick<LibraryRemote, 'listCourses' | 'getCourse'> &
-      Partial<ProgramRemote & ResumeRemote & StepRemote & StudyRemote & PlaceRemote>,
+      Partial<
+        ProgramRemote & ResumeRemote & StepRemote & StudyRemote & PlaceRemote & PreferencesRemote
+      >,
     page: Document,
   ) {
     this.#read = listCourses
@@ -574,6 +595,8 @@ export class LibraryWindow {
     this.#getStep = getStep
     this.#markStudied = markStudied
     this.#saveLastPlace = saveLastPlace
+    this.#getPanelPreferences = getPanelPreferences
+    this.#savePanelPreferences = savePreferences
     this.#document = page
     this.#pageVisible = !page.hidden
     page.addEventListener('visibilitychange', this.#updatePageVisibility)
@@ -587,6 +610,8 @@ export class LibraryWindow {
   readonly #getStep: StepRemote['getStep'] | undefined
   readonly #markStudied: StudyRemote['markStudied'] | undefined
   readonly #saveLastPlace: PlaceRemote['saveLastPlace'] | undefined
+  readonly #getPanelPreferences: PreferencesRemote['getPanelPreferences'] | undefined
+  readonly #savePanelPreferences: PreferencesRemote['savePanelPreferences'] | undefined
   readonly #document: Document
 
   readonly getSnapshot = (): Snapshot => this.#snapshot
@@ -706,6 +731,7 @@ export class LibraryWindow {
 
   /** @param view - Library view intent. */
   setView(view: LibraryView): void {
+    this.#mayRestoreCourse = false
     if (view === this.#snapshot.selection.view) return
     this.#cancelQueuedSearch()
     this.#select({ view, offset: 0, searchDraft: null }, 'view')
@@ -716,6 +742,7 @@ export class LibraryWindow {
    * @param search - Literal title text being edited.
    */
   queueSearch(search: string): void {
+    this.#mayRestoreCourse = false
     const selection = { ...this.#snapshot.selection, searchDraft: search }
     const differentQuery = hasDifferentSearchDraft(selection)
     if (differentQuery && this.#pending) {
@@ -733,6 +760,7 @@ export class LibraryWindow {
 
   /** @param search - Submitted title query. */
   setSearch(search: string): void {
+    this.#mayRestoreCourse = false
     this.#cancelQueuedSearch()
     const { selection } = this.#snapshot
     if (search !== selection.search) this.#select({ search, searchDraft: null }, 'search')
@@ -752,6 +780,7 @@ export class LibraryWindow {
    * @param offset - Requested page offset.
    */
   setOffset(offset: number): void {
+    this.#mayRestoreCourse = false
     const confirmed = confirmedList(this.#snapshot)
     if (!confirmed) {
       this.#select({ offset }, 'page')
@@ -788,6 +817,8 @@ export class LibraryWindow {
       this.#publish({ selection: { ...selection, about }, returnedAbout: null })
       return
     }
+    this.#mayRestoreCourse = false
+    this.#courseToSave = courseId
     this.#cancelQueuedSearch()
     this.#cancelAbout()
     this.#cancelProgramRead()
@@ -888,7 +919,10 @@ export class LibraryWindow {
       this.#publish({ aboutPending: false, aboutError: 'unavailable' })
     } else if (courseView && course.changeNumber < courseView.changeNumber) {
       this.#publish({ aboutPending: false })
-    } else this.#publish({ aboutPending: false, aboutError: null, courseView: course })
+    } else {
+      this.#publish({ aboutPending: false, aboutError: null, courseView: course })
+      this.#saveCourseChoice(courseId)
+    }
   }
 
   #cancelAbout(): void {
@@ -902,6 +936,7 @@ export class LibraryWindow {
   returnToLibrary(): void {
     const { selection } = this.#snapshot
     if (!selection.about) return
+    this.#courseToSave = undefined
     this.#cancelAbout()
     this.#publish({
       selection: { ...selection, about: null },
@@ -921,6 +956,8 @@ export class LibraryWindow {
 
   /** @param courseId - Selected course, independently of the active conversation. */
   setCourse(courseId: string | null): void {
+    this.#mayRestoreCourse = false
+    this.#courseToSave = undefined
     if (this.#snapshot.selection.courseId === courseId) return
     this.#cancelProgramRead()
     this.#publish({
@@ -934,6 +971,8 @@ export class LibraryWindow {
 
   /** @param course - Known title and any summary facts of the selected course. */
   openProgram(course: CourseSummary): void {
+    this.#mayRestoreCourse = false
+    this.#selectCourseChoice(course.courseId)
     this.#openCourseRoute(course)
   }
 
@@ -952,6 +991,8 @@ export class LibraryWindow {
       const current = (entry: CourseItem) => entry === item
       if (!rowItems.some(current) && !recentItems?.some(current)) return false
     }
+    this.#mayRestoreCourse = false
+    this.#selectCourseChoice(item.courseId)
     onArrival('program')
     this.#openCourseRoute(item, { remote, onArrival })
     return true
@@ -1628,11 +1669,106 @@ export class LibraryWindow {
   }
 
   /**
-   * @param layout - Beside-step preference or transient overlay, never persisted.
+   * @param layout - Persist only the beside-step choice, not the transient overlay.
    * @param open - Whether to show this form of the outline.
    */
   setOutlineOpen(layout: 'beside' | 'overlay', open: boolean): void {
+    if (this.#snapshot.outline[layout] === open) return
     this.#publish({ outline: { ...this.#snapshot.outline, [layout]: open } })
+    if (layout === 'beside') void this.#savePreference('outlineVisible', { outlineVisible: open })
+  }
+
+  #saveCourseChoice(courseId: string): void {
+    if (this.#courseToSave !== courseId) return
+    this.#courseToSave = undefined
+    void this.#savePreference('lastCourseId', { lastCourseId: courseId })
+  }
+
+  #selectCourseChoice(courseId: string): void {
+    if (this.#snapshot.selection.about?.header.courseId !== courseId) this.#courseToSave = courseId
+  }
+
+  #settleCourseChoice(
+    courseId: string,
+    outcome: Awaited<ReturnType<typeof loadProgram>>,
+    resumed?: ResumeMaterial,
+  ): void {
+    if (outcome.kind === 'missing' || outcome.kind === 'deleting') {
+      if (this.#courseToSave === courseId) this.#courseToSave = undefined
+    } else if (outcome.kind === 'ready' || resumed?.material.kind === 'ready')
+      this.#saveCourseChoice(courseId)
+  }
+
+  /**
+   * A native reply acknowledges a choice; its full view does not own this window's route.
+   * @param field - The field this intent owns, independently of other in-flight edits.
+   * @param request - Only the supplied value.
+   */
+  async #savePreference(
+    field: keyof SavePanelPreferencesRequest,
+    request: SavePanelPreferencesRequest,
+  ): Promise<void> {
+    const remote = this.#savePanelPreferences
+    if (!remote) return
+    const revision = ++this.#preferenceWrites[field]
+    if (field === 'outlineVisible') this.#outlineSaving = true
+    const { signal } = this.#preferencesLifetime
+    // Transport timing must not reorder two quick choices made in this window.
+    const pending = this.#preferenceWriteTail.then(() =>
+      signal.aborted ? false : savePanelPreferences(remote, request, signal),
+    )
+    this.#preferenceWriteTail = pending
+    const saved = await pending
+    if (signal.aborted || revision !== this.#preferenceWrites[field]) return
+    if (field === 'outlineVisible') this.#outlineSaving = false
+    if (saved) this.#failedPreferenceWrites.delete(field)
+    else this.#failedPreferenceWrites.add(field)
+    this.#publish({ preferenceSaveFailed: this.#failedPreferenceWrites.size > 0 })
+    this.#readPreferencesIfVisible()
+  }
+
+  #readPreferencesIfVisible(): void {
+    if (!this.#getPanelPreferences || this.#watchState !== 'opened') return
+    if (this.#snapshot.loadingCopy === undefined || !this.#preferencesDirty) return
+    if (this.#preferencesReading || this.#outlineSaving) return
+    this.#preferencesDirty = false
+    this.#preferencesReading = true
+    void this.#loadPreferences(this.#getPanelPreferences)
+  }
+
+  #canApplyOutline(revision: number): boolean {
+    return (
+      revision === this.#preferenceWrites.outlineVisible &&
+      !this.#failedPreferenceWrites.has('outlineVisible')
+    )
+  }
+
+  /**
+   * Only the first authoritative result may select a course; invalidation is visibility-only.
+   * @param remote - The scoped native preference read.
+   */
+  async #loadPreferences(remote: PreferencesRemote['getPanelPreferences']): Promise<void> {
+    const revision = this.#preferenceWrites.outlineVisible
+    const { signal } = this.#preferencesLifetime
+    const value = await loadPanelPreferences(remote, signal)
+    if (signal.aborted) return
+    this.#preferencesReading = false
+    if (this.#preferencesDirty) {
+      this.#readPreferencesIfVisible()
+      return
+    }
+    const restore = this.#preferencesInitial && this.#mayRestoreCourse
+    this.#preferencesInitial = false
+    if (value && this.#canApplyOutline(revision)) {
+      this.#publish({ outline: { ...this.#snapshot.outline, beside: value.outlineVisible } })
+    }
+    const remoteResume = this.#resumeRemote
+    const courseId = value?.lastCourseId
+    if (restore && courseId && remoteResume) {
+      this.#openCourseRoute({ courseId, title: '' }, { remote: remoteResume, onArrival: () => {} })
+      return
+    }
+    this.#readIfVisible()
   }
 
   retry(): void {
@@ -1659,6 +1795,10 @@ export class LibraryWindow {
         break
       case 'preparation':
         this.#refreshSelectedCourse(notice.courseId)
+        break
+      case 'preferences':
+        this.#preferencesDirty = true
+        this.#readPreferencesIfVisible()
         break
       default:
         this.#onWatchLifecycle(notice)
@@ -1688,6 +1828,7 @@ export class LibraryWindow {
   #acceptOpening(resumed: boolean): void {
     // Replay can repair a resumed snapshot; without replay, invalidate reads that may have missed changes.
     this.#watchState = 'opened'
+    if (!resumed) this.#preferencesDirty = true
     if (resumed) this.#readAboutIfVisible()
     else if (this.#snapshot.selection.about) this.#invalidateAbout()
     const { result } = this.#snapshot
@@ -1716,6 +1857,7 @@ export class LibraryWindow {
     for (const { abort } of this.#studyAttempts.values()) abort.abort()
     this.#studyAttempts.clear()
     this.#placeLifetime.abort()
+    this.#preferencesLifetime.abort()
     this.#pendingPlace = undefined
     this.#document.removeEventListener('visibilitychange', this.#updatePageVisibility)
     this.#listeners.clear()
@@ -2191,6 +2333,7 @@ export class LibraryWindow {
   ): void {
     const { program, programNotice } = this.#snapshot
     if (this.#programRead !== read || program === null) return
+    this.#settleCourseChoice(courseId, outcome, resumed)
     if (outcome.kind === 'missing' || outcome.kind === 'deleting') {
       this.#forgetRemovedCourse(courseId, programWithdrawal[outcome.kind])
       this.#invalidateContents()
@@ -2300,16 +2443,11 @@ export class LibraryWindow {
    * During a different draft, keep invalidations queued for the selection that survives the edit.
    */
   #readIfVisible(): void {
+    this.#readPreferencesIfVisible()
     this.#readAboutIfVisible()
     this.#readStepIfVisible()
     this.#readStudyProgramIfVisible()
-    if (
-      this.#watchState !== 'opened' ||
-      this.#snapshot.loadingCopy === undefined ||
-      this.#snapshot.result.kind === 'fatal' ||
-      hasDifferentSearchDraft(this.#snapshot.selection)
-    )
-      return
+    if (!this.#canReadLibrary()) return
     this.#queueVisibleStudyList()
     const pending = this.#pending
     if (pending?.emptySection !== undefined) {
@@ -2325,6 +2463,19 @@ export class LibraryWindow {
     if (this.#pending) return
     if (this.#dirty) this.#startRead()
     else this.#readRecentIfNeeded()
+  }
+
+  #canReadLibrary(): boolean {
+    const { loadingCopy, result, selection } = this.#snapshot
+    const restoring =
+      this.#getPanelPreferences && this.#preferencesInitial && this.#mayRestoreCourse
+    return (
+      this.#watchState === 'opened' &&
+      loadingCopy !== undefined &&
+      result.kind !== 'fatal' &&
+      !restoring &&
+      !hasDifferentSearchDraft(selection)
+    )
   }
 
   #queueVisibleStudyList(): void {
