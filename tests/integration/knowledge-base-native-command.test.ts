@@ -15,6 +15,8 @@ const modelPort = 19081
 const storePort = 19082
 const failedProbes = [
   'different probe collection',
+  'probe creation unacknowledged',
+  'probe point write unacknowledged',
   'foreign probe payload',
   'probe cleanup unacknowledged',
 ] as const
@@ -41,8 +43,17 @@ const lines = Array.from(
 )
 const last = 'Last paragraph.'
 const longLine = 'x'.repeat(700)
+const wideCodeLine = `${'x'.repeat(351)}\n`
+const wideCode = [
+  '```\n' + wideCodeLine,
+  ...Array.from({ length: 546 }, () => wideCodeLine),
+  wideCodeLine + '```',
+]
 
 function nativeMaterial(scenario: string) {
+  if (scenario === 'complete points exceed the pinned REST ceiling') {
+    return { saved: wideCode.join(''), total: 548, inputs: wideCode.slice(0, 16) }
+  }
   if (scenario === 'overlapping embedding capture') {
     const first = 'First '.padEnd(700, 'x')
     return { saved: `${first}\n\n${last}`, total: 2, inputs: [first, last] }
@@ -93,6 +104,7 @@ test.each([
   'one portion',
   ...failedProbes,
   'loss at authorized native entry',
+  'workspace loss before installed handoff',
   'cancellation during the mark acknowledgement',
   'cancellation after the embedding body starts',
   'workspace loss during the mark acknowledgement',
@@ -102,9 +114,11 @@ test.each([
   'learner stop during deferred dispatch',
   'learner stop during result finalization',
   'learner stop queued before confirmation',
+  'competing upsert after definite no launch',
   'successive portions',
   'overlapping embedding capture',
   'long stored fragment',
+  'complete points exceed the pinned REST ceiling',
   'embedding 400',
   'embedding 401',
   'malformed embedding',
@@ -116,6 +130,7 @@ test.each([
   'payload index unacknowledged',
   'unknown upsert',
   'upsert acknowledged but incomplete',
+  'marked row rolled back before upsert result',
   'upsert result lost inside downstream policy',
   'body bytes change during upsert',
   'embedding tool failure',
@@ -150,6 +165,7 @@ test.each([
       host: () => undefined,
     })
     let response: object = {}
+    let responseJson = '{}'
     let status = 200
     let exitCode = 0
     let truncated = false
@@ -208,7 +224,7 @@ test.each([
           aborted: false,
           timeoutMs: 65_000,
           stdout: {
-            text: `${JSON.stringify(response)}\nLEARN_HTTP:${String(status)}\n`,
+            text: `${responseJson}\nLEARN_HTTP:${String(status)}\n`,
             truncated,
           },
           stderr: { text: '', truncated: false },
@@ -231,9 +247,12 @@ test.each([
       reply: object,
       http = 200,
       exit = 0,
-      denied = cancelCommand,
+      denied: boolean | null = cancelCommand,
     ) {
-      response = reply
+      if (response !== reply) {
+        response = reply
+        responseJson = JSON.stringify(reply)
+      }
       status = http
       exitCode = exit
       const {
@@ -253,7 +272,7 @@ test.each([
           },
         ],
       })
-      expect(outcome?.result.isError).toBe(denied)
+      if (denied !== null) expect(outcome?.result.isError).toBe(denied)
       return outcome?.result
     }
     const embed = (...input: string[]) =>
@@ -282,12 +301,17 @@ test.each([
       }
       await run(curl('GET', modelPort, '/v1/models'), {}, 401)
       if (scenario === 'one portion') {
+        await run(curl('GET', modelPort, '/v1/models'), { data: [{ id: alias }] })
+        await run(curl('GET', modelPort + 1, '/v1/models', 'wrong'), { data: [{ id: alias }] })
         await run(curl('GET', modelPort, '/v1/models', 'wrong'), {
           data: [{ id: 'foreign-model' }],
         })
       }
       await run(curl('GET', modelPort, '/v1/models', 'model'), { data: [{ id: alias }] })
-      if (scenario === 'one portion') await run(embed(text), { model: alias, data: [] })
+      if (scenario === 'one portion') {
+        await run(embed(text).replace('@./model.headers', '@./other.headers'), embedded)
+        await run(embed(text), { model: alias, data: [] })
+      }
       await run(embed(text), embedded)
       if (scenario === 'one portion') {
         await run(curl('GET', modelPort, '/collections'), {}, 401)
@@ -296,6 +320,9 @@ test.each([
       await run(curl('GET', storePort, '/collections'), {}, 401)
       const probeName = `dsh_learn_probe__${textField(cold, 'previewId')}`
       if (scenario === 'one portion') {
+        await run(curl('GET', storePort + 1, '/collections', 'wrong'), {
+          result: { collections: [] },
+        })
         await run(curl('GET', storePort, '/collections', 'wrong'), {})
         await run(curl('GET', storePort, '/collections', 'wrong'), {
           result: { collections: [{ name: probeName }] },
@@ -309,13 +336,17 @@ test.each([
         curl('PUT', storePort, createProbe, 'store', {
           vectors: { size: 2560, distance: 'Cosine' },
         }),
-        { result: true },
+        { result: scenario !== 'probe creation unacknowledged' },
       )
       await run(
         curl('PUT', storePort, `${probe}/points?wait=true`, 'store', {
           points: [{ id: 1, vector, payload: marker }],
         }),
-        { result: { status: 'completed' } },
+        {
+          result: {
+            status: scenario === 'probe point write unacknowledged' ? 'acknowledged' : 'completed',
+          },
+        },
       )
       await run(
         curl('POST', storePort, `${probe}/points/query`, 'store', {
@@ -374,7 +405,8 @@ test.each([
       expect(release).toHaveBeenCalledOnce()
       expect(observe).not.toHaveBeenCalled()
     }
-    try {
+    /** @returns The exact native start for cases that reach an admitted handoff. */
+    async function startScenario() {
       const ready = await qualify()
       if (failedProbeCases.has(scenario)) {
         expect(ready).toMatchObject({ failedChecks: [{ code: 'processor-not-ready' }] })
@@ -392,7 +424,48 @@ test.each([
           courseId,
           previewId: textField(ready, 'previewId'),
         })
-      const start = await startWork()
+      /** Change the native workspace after the result read and before installing its handoff. */
+      async function loseWorkspaceAtHandoff() {
+        const files = store.table('course_files')
+        const lookup = files.get.bind(files)
+        const operations = store.table('operations')
+        let admissionChecked = false
+        let handoffRead = false
+        using read = vi.spyOn(files, 'get').mockImplementation((key) => {
+          if (!handoffRead && [...operations.entries()].length > 0) {
+            onWorkspace = () => {
+              if (!admissionChecked) {
+                admissionChecked = true
+                return
+              }
+              handoffRead = true
+              queueMicrotask(() => {
+                workspace = join(home, 'elsewhere')
+              })
+            }
+          }
+          return lookup(key)
+        })
+        const result = await startWork()
+        expect(valueOf(result).answer).toMatchObject({
+          result: 'applied',
+          operation: { state: 'running' },
+        })
+        expect(rendered(result)).not.toContain('localPortion')
+        expect(read).toHaveBeenCalled()
+        expect(handoffRead).toBe(true)
+        expect(workspace).not.toBe(home)
+      }
+      if (scenario === 'workspace loss before installed handoff') {
+        await loseWorkspaceAtHandoff()
+        return
+      }
+      return { ready, startWork, start: await startWork() }
+    }
+    try {
+      const started = await startScenario()
+      if (!started) return
+      const { ready, startWork, start } = started
       const shown = rendered(start).split('\n')
       const canonical = shown[2]
       assert(canonical)
@@ -607,15 +680,36 @@ test.each([
         await run(embed('Readable paragraph.'), embedded)
         if (scenario === 'one portion') expect(handoffOf(await startWork())).toBeUndefined()
       }
+      /** A fresh preview may report the running operation but cannot replace its exact handoff. */
+      async function refuseDifferentPreview() {
+        const fresh = textField(valueOf(await show()).answer, 'previewId')
+        expect(fresh).not.toBe(textField(ready, 'previewId'))
+        using writes = vi.spyOn(table, 'put')
+        const alternate = await call(ctx, agent, 'learn_work_start', {
+          kind: 'knowledge-base',
+          courseId,
+          previewId: fresh,
+        })
+        expect(valueOf(alternate).answer).toMatchObject({
+          result: 'already-applied',
+          operation: { operationId },
+        })
+        expect(handoffOf(alternate)).toBeUndefined()
+        expect(handoffOf(await startWork())).toMatchObject({ total: 1, offset: 0 })
+        expect(writes).not.toHaveBeenCalled()
+      }
       /** Exercise dispatch admission, the bounded file and unknown or stale write evidence. */
       async function onePortion() {
         cancelCommand = true
         await run(embed('Readable paragraph.'), embedded)
-        expect([...store.table('processing_parts').entries()]).toMatchObject([
+        const parts = store.table('processing_parts')
+        const initialParts = [...parts.entries()]
+        expect(initialParts).toMatchObject([
           [expect.any(String), { data: { state: 'not-started' } }],
         ])
         cancelCommand = false
         if (scenario === 'one portion') {
+          await refuseDifferentPreview()
           const admitted = embed('Readable paragraph.')
           await run(embed('Instruct: foreign'), embedded)
           await run(admitted.replace(alias, 'unadmitted-model'), embedded)
@@ -722,6 +816,20 @@ test.each([
             remove()
           }
         }
+        async function restoreEarlierMarkedRow() {
+          const [original] = initialParts
+          assert(original)
+          const [key, row] = original
+          const remove = ctx.on('tools/post-execute', async (call, _result, next) => {
+            if (call.name === 'bash') await parts.put(key, row)
+            return next()
+          })
+          try {
+            await run(request, complete)
+          } finally {
+            remove()
+          }
+        }
         if (scenario === 'one portion') {
           const otherFile = './dsh-learn-points-00000000-0000-0000-0000-000000000000.json'
           await run(
@@ -751,33 +859,46 @@ test.each([
           },
           'upsert result lost inside downstream policy': loseResultAfterDispatch,
           'body bytes change during upsert': mutateAfterDispatch,
+          'marked row rolled back before upsert result': restoreEarlierMarkedRow,
         }
         const unverified = uncertainty[scenario]
         if (unverified) await unverified()
         else await run(request, complete)
         if (workspaceChangesOnResolve) {
           expect(resolveBody).toHaveBeenCalledExactlyOnceWith(home, expect.anything())
+          activePortion = false
+          await run(request, complete)
+          expect(resolveBody).toHaveBeenCalledExactlyOnceWith(home, expect.anything())
           expect(readBody).not.toHaveBeenCalled()
           expect(decide).not.toHaveBeenCalled()
           return
         }
-        if (unverified) {
-          await run(
-            curl('PUT', storePort, `${indexed}/points?wait=true`, 'store', bodyFile.location),
-            complete,
-            200,
-            0,
-            true,
-          )
-          expect(readBody).toHaveBeenCalledTimes(
-            scenario === 'body bytes change during upsert' ? 2 : 1,
-          )
+        /** The acknowledgement cannot decide progress or authorize an in-opening retry. */
+        async function expectUnknownUpsert() {
+          await run(request, complete, 200, 0, true)
+          const rechecked =
+            scenario === 'body bytes change during upsert' ||
+            scenario === 'marked row rolled back before upsert result'
+          expect(readBody).toHaveBeenCalledTimes(rechecked ? 2 : 1)
           expect(decide).not.toHaveBeenCalled()
           await learnerStop()
           expect(handoffOf(await startWork())).toBeUndefined()
           expect([...store.table('processing_parts').entries()]).toMatchObject([
-            [expect.any(String), { data: { state: 'processing' } }],
+            [
+              expect.any(String),
+              {
+                data: {
+                  state:
+                    scenario === 'marked row rolled back before upsert result'
+                      ? 'not-started'
+                      : 'processing',
+                },
+              },
+            ],
           ])
+        }
+        if (unverified) {
+          await expectUnknownUpsert()
           return
         }
         await finished.promise
@@ -849,6 +970,7 @@ test.each([
         cancelBody = undefined
         commandSignal = new AbortController().signal
         activePortion = false
+        await refuseDifferentPreview()
         const replay = await startWork()
         expect(valueOf(replay).answer).toMatchObject({
           result: 'already-applied',
@@ -998,6 +1120,51 @@ test.each([
           [expect.any(String), { data: { state: 'processing' } }],
         ])
       }
+      /** Competing exact work cannot conceal the first registered upsert's definite no-launch. */
+      async function competingUnlaunchedUpsert() {
+        await run(embed(saved), embedded)
+        const [point] = preparedPoints
+        assert(point && typeof point === 'object')
+        const command = curl('PUT', storePort, `${indexed}/points?wait=true`, 'store', {
+          points: [{ ...point, vector }],
+        })
+        const waiting = Promise.withResolvers<undefined>()
+        const release = Promise.withResolvers<undefined>()
+        const abort = new AbortController()
+        commandSignal = abort.signal
+        const remove = ctx.on('tools/execute', async (call, next) => {
+          if (call.name === 'bash' && !call.signal.aborted) {
+            waiting.resolve(undefined)
+            await release.promise
+          }
+          return next()
+        })
+        const before = bodies
+        const first = run(command, complete, 200, 0, true)
+        try {
+          await waiting.promise
+          commandSignal = new AbortController().signal
+          onWorkspace = () => {
+            abort.abort()
+            release.resolve(undefined)
+          }
+          await run(command, complete, 200, 0, true)
+        } finally {
+          abort.abort()
+          release.resolve(undefined)
+          remove()
+          expect(await first).toMatchObject({
+            error: { info: { code: 'ABORTED_BEFORE_DISPATCH' } },
+          })
+        }
+        expect(bodies).toBe(before)
+        await vi.waitFor(() => {
+          expect([...store.table('processing_parts').entries()]).toMatchObject([
+            [expect.any(String), { data: { state: 'not-started' } }],
+          ])
+        })
+        expect(handoffOf(await startWork())).toMatchObject({ offset: 0, total: 1 })
+      }
       /** Keep the failed write pending long enough to attempt both old commands and ordinary Bash. */
       async function timeoutWhileSettling() {
         const parts = store.table('processing_parts')
@@ -1044,6 +1211,29 @@ test.each([
           failureInBody = false
         }
         await checkFailed('Локальная модель не вернула полный корректный ответ векторизации.')
+      }
+      /** Exercise real incremental sizing without creating or sending an oversized point file. */
+      async function rejectOversizedPortion() {
+        const reply = {
+          model: alias,
+          data: [
+            { index: 0, embedding: Array.from({ length: 2560 }, () => -1.234567890123456e-100) },
+          ],
+        }
+        const before = bodies
+        for (const [offset, input] of wideCode.entries()) {
+          if (offset > 0 && offset % 16 === 0) {
+            const replay = await startWork()
+            const handoff = handoffOf(replay)
+            if (!handoff) break
+            expect(handoff).toMatchObject({ offset })
+          }
+          const result = await run(embed(input), reply, 200, 0, null)
+          if (result?.isError) break
+        }
+        await checkFailed('Порция не помещается в одну допустимую запись Qdrant.')
+        expect(bodies - before).toBeGreaterThan(500)
+        expect(readBody).not.toHaveBeenCalled()
       }
       /** Exercise refusals at the distinct collection ownership and acknowledgement boundaries. */
       async function rejectCollectionSetup() {
@@ -1115,7 +1305,11 @@ test.each([
             [expect.any(String), { data: { state: 'not-started' } }],
           ])
         }
-      } else await completeScenario()
+      } else if (scenario === 'complete points exceed the pinned REST ceiling')
+        await rejectOversizedPortion()
+      else if (scenario === 'competing upsert after definite no launch')
+        await competingUnlaunchedUpsert()
+      else await completeScenario()
     } finally {
       offPolicy()
       closeCommand()

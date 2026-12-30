@@ -10,6 +10,7 @@ import {
 } from '../../packages/learn/src/host/materials/service/stop-knowledge-base.ts'
 import { bindKnowledgeBaseRecords } from '../../packages/learn/src/host/materials/storage/knowledge-base-records.ts'
 import { bindBuildPortions } from '../../packages/learn/src/host/materials/tools/local-search-results.ts'
+import { localSearchPreviews } from '../../packages/learn/src/host/materials/tools/native-local-search.ts'
 import { CourseWriteQueue } from '../../packages/learn/src/host/storage/course-write-queue.ts'
 import { createGenerationFence } from '../../packages/learn/src/host/storage/generation-fence.ts'
 import { nativeDomain } from '../../packages/learn/src/host/storage/native-domain.ts'
@@ -764,6 +765,9 @@ test.for([
         await refuseUnownedSource()
         const stale = await currentPortion()
         assert(stale?.kind === 'prepared')
+        // The real admission and material row alone cannot qualify an ordinary Bash listener.
+        const unqualified = localSearchPreviews(queue.signal)
+        expect(unqualified.install(stale)).toBeUndefined()
         const entered = Promise.withResolvers<undefined>()
         const release = Promise.withResolvers<undefined>()
         const held = queue.within(

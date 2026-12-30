@@ -238,16 +238,22 @@ export function registerLocalSearchCommands(ctx: Context, capture: Hooks) {
 
 type Endpoint = { port: number; header: string }
 type LocalPair = { model: Endpoint; store: Endpoint }
+type ProbePoint = LocalPair & { vector: number[] }
+type ModelProbe =
+  | { kind: 'model-anonymous' }
+  | { kind: 'model-authenticated'; port: number }
+  | { kind: 'model-vector'; model: Endpoint }
+type StoreAdmission =
+  | { kind: 'store-anonymous'; model: Endpoint; vector: number[] }
+  | { kind: 'store-authenticated'; model: Endpoint; vector: number[]; port: number }
+type StoreProbe = { kind: 'create' | 'write' | 'query' | 'remove'; control: ProbePoint }
+type ReadyProbe = { kind: 'ready'; pair: LocalPair; observedAt: number }
+type ProbeStep = ModelProbe | StoreAdmission | StoreProbe | ReadyProbe
+type ProbeReply = (reply: Response) => ProbeStep | undefined
 type Probes = {
   pin: Pin
   at: number
-  stage: number
-  modelPort?: number
-  storePort?: number
-  model?: Endpoint
-  pair?: LocalPair & { vector: number[] }
-  vector?: number[]
-  observation?: LocalPair & { observedAt: number }
+  step: ProbeStep
   invalidated?: boolean
 }
 
@@ -296,92 +302,107 @@ const challenge = (response: Response) =>
 
 /**
  * Check anonymous refusal, authenticated exact alias, and a real bounded control vector in order.
- * @param state The original captured preview and completed checks.
+ * @param step The pending model command with the authority supplied by its previous step.
+ * @param model The captured expected alias.
  * @param request The exact direct native invocation before dispatch.
  * @returns A validator for this one expected model response, if addressed.
  */
-function modelStep(state: Probes, request: Command): ((reply: Response) => boolean) | undefined {
-  const { modelName: model } = state.pin.basis.model
-  if (state.stage === 0 && noHeader(request, '/v1/models'))
-    return (reply) => {
-      if (!challenge(reply)) return false
-      state.modelPort = request.port
-      return true
-    }
+function modelStep(step: ModelProbe, model: string, request: Command): ProbeReply | undefined {
+  if (step.kind === 'model-anonymous') {
+    if (!noHeader(request, '/v1/models')) return
+    return (reply) =>
+      challenge(reply) ? { kind: 'model-authenticated', port: request.port } : undefined
+  }
   const { header, port } = request
-  if (state.stage === 1 && header && withHeader(request, '/v1/models', state.modelPort))
+  if (step.kind === 'model-authenticated') {
+    if (!header || !withHeader(request, '/v1/models', step.port)) return
     return (reply) => {
       const listing = models.safeParse(resultOf(reply)).data
-      if (listing?.data[0].id !== model) return false
-      state.model = { port, header }
-      return true
+      if (listing?.data[0].id === model) return { kind: 'model-vector', model: { port, header } }
     }
+  }
   const payload = { model, input: [CONTROL], encoding_format: 'float' }
-  if (state.stage === 2 && addressed(request, state.model, 'POST', '/v1/embeddings', payload))
+  if (addressed(request, step.model, 'POST', '/v1/embeddings', payload))
     return (reply) => {
       const control = readEmbeddingReply(resultOf(reply), model, [CONTROL])?.[0]
-      if (!control) return false
-      state.vector = control.vector
-      return true
+      if (control) return { kind: 'store-anonymous', model: step.model, vector: control.vector }
     }
 }
 
 const resultOf = (reply: Response | undefined) =>
   reply?.kind === 'response' && reply.status === OK ? reply.body : undefined
 
-function storeAdmission(state: Probes, request: Command, probe: string) {
-  if (state.stage === 3 && request.port !== state.modelPort && noHeader(request, '/collections'))
+function storeAdmission(
+  step: StoreAdmission,
+  request: Command,
+  probe: string,
+): ProbeReply | undefined {
+  const { model, vector } = step
+  if (step.kind === 'store-anonymous') {
+    if (request.port === model.port || !noHeader(request, '/collections')) return
     return (reply: Response) => {
-      if (!challenge(reply)) return false
-      state.storePort = request.port
-      return true
+      if (challenge(reply))
+        return { kind: 'store-authenticated', model, vector, port: request.port }
     }
+  }
   const { header, port } = request
-  if (state.stage === 4 && header && withHeader(request, '/collections', state.storePort))
+  if (header && withHeader(request, '/collections', step.port))
     return (reply: Response) => {
       const inventory = collections.safeParse(resultOf(reply)).data
-      if (!inventory || inventory.result.collections.some(({ name }) => name === probe))
-        return false
-      const { model, vector } = state
-      if (!model || !vector) return false
-      state.pair = { model, store: { port, header }, vector }
-      return true
+      if (!inventory || inventory.result.collections.some(({ name }) => name === probe)) return
+      return { kind: 'create', control: { model, store: { port, header }, vector } }
     }
 }
 
 /**
  * Read the already owned store probe and qualify its pair only after cleanup is acknowledged.
- * @param state The original captured preview and ordered probe steps.
+ * @param step The owned control vector and exact pending store probe step.
  * @param request The exact direct native invocation.
  * @param probe The isolated collection reserved for this preview.
  * @returns The validator for this stage, if the request belongs to it.
  */
-function storeProbe(state: Probes, request: Command, probe: string) {
+function storeProbe(step: StoreProbe, request: Command, probe: string): ProbeReply | undefined {
   const path = `/collections/${probe}`
-  const { pair, stage } = state
-  if (!pair) return
-  const { model, store, vector } = pair
+  const { model, store, vector } = step.control
   const created = { vectors: { size: DIMS, distance: 'Cosine' } }
-  if (stage === 5 && addressed(request, store, 'PUT', path, created))
-    return (reply: Response) => changed.safeParse(resultOf(reply)).success
+  if (step.kind === 'create' && addressed(request, store, 'PUT', path, created))
+    return (reply) =>
+      changed.safeParse(resultOf(reply)).success ? { ...step, kind: 'write' } : undefined
   const point = { id: 1, vector, payload: controlPoint }
   if (
-    stage === 6 &&
+    step.kind === 'write' &&
     addressed(request, store, 'PUT', `${path}/points?wait=true`, { points: [point] })
   )
-    return (reply: Response) => completed.safeParse(resultOf(reply)).success
+    return (reply) =>
+      completed.safeParse(resultOf(reply)).success ? { ...step, kind: 'query' } : undefined
   const query = { query: vector, limit: 1, with_payload: true }
-  if (stage === 7 && addressed(request, store, 'POST', `${path}/points/query`, query))
+  if (step.kind === 'query' && addressed(request, store, 'POST', `${path}/points/query`, query))
     return (reply: Response) => {
       const agreed = found.safeParse(resultOf(reply)).data
-      return isDeepStrictEqual(agreed?.result.points[0].payload, controlPoint)
+      if (isDeepStrictEqual(agreed?.result.points[0].payload, controlPoint))
+        return { ...step, kind: 'remove' }
     }
-  if (stage === 8 && addressed(request, store, 'DELETE', path)) {
-    return (reply: Response) => {
-      if (!changed.safeParse(resultOf(reply)).success) return false
-      state.observation = { model, store, observedAt: performance.now() }
-      return true
+  if (step.kind === 'remove' && addressed(request, store, 'DELETE', path)) {
+    return (reply) => {
+      if (changed.safeParse(resultOf(reply)).success)
+        return { kind: 'ready', pair: { model, store }, observedAt: performance.now() }
     }
+  }
+}
+
+function probeStep(step: ProbeStep, model: string, command: Command, probe: string) {
+  switch (step.kind) {
+    case 'model-anonymous':
+    case 'model-authenticated':
+    case 'model-vector':
+      return modelStep(step, model, command)
+    case 'store-anonymous':
+    case 'store-authenticated':
+      return storeAdmission(step, command, probe)
+    case 'ready':
+      return
+    default:
+      return storeProbe(step, command, probe)
   }
 }
 
@@ -825,19 +846,17 @@ export function localSearchPreviews(opening: AbortSignal) {
       return fresh(state, now) && authorized() && pending.get(session) === state
     }
     if (!inScope() || state.pin.workspace !== workspace || command.bodyFile) return
-    const { stage } = state
+    const { step } = state
     const probe = `dsh_learn_probe__${state.pin.previewId}`
-    const accept =
-      modelStep(state, command) ??
-      storeAdmission(state, command, probe) ??
-      storeProbe(state, command, probe)
+    const accept = probeStep(step, state.pin.basis.model.modelName, command, probe)
     if (!accept) return
     return {
       workspace,
-      current: () => inScope() && state.stage === stage,
+      current: () => inScope() && state.step === step,
       accept(reply) {
-        if (!reply || !accept(reply)) return
-        state.stage++
+        if (!reply) return
+        const next = accept(reply)
+        if (next) state.step = next
       },
     }
   }
@@ -846,32 +865,32 @@ export function localSearchPreviews(opening: AbortSignal) {
       const build = working.get(session)
       const state = build && currentBuild(build) ? build.qualified : pending.get(session)
       return (
-        state?.observation !== undefined && state.pin.turn.identity === turn.identity && live(state)
+        state?.step.kind === 'ready' && state.pin.turn.identity === turn.identity && live(state)
       )
     },
     prepare(input: Omit<Pin, 'opening'>) {
       const pin = { ...input, opening }
       const prior = pending.get(pin.session)
       const now = performance.now()
-      if (prior?.observation && prior.pin.turn.identity === pin.turn.identity) {
+      if (prior?.step.kind === 'ready' && prior.pin.turn.identity === pin.turn.identity) {
         const same = current(pin, prior.pin)
         if (same && fresh(prior, now)) return
       }
-      pending.set(pin.session, { pin, at: now, stage: 0 })
+      pending.set(pin.session, { pin, at: now, step: { kind: 'model-anonymous' } })
     },
     read(scope: Scope, signal: AbortSignal) {
       const state = pending.get(scope.session)
       if (signal.aborted || !state || !current(scope, state.pin)) return
       if (!fresh(state, performance.now())) return
-      const { observation, pin } = state
-      if (!observation) return
+      const { step, pin } = state
+      if (step.kind !== 'ready') return
       const { workspace, session, opening, basis } = pin
       return {
         workspace,
         session,
         opening,
         basis,
-        observedAt: observation.observedAt,
+        observedAt: step.observedAt,
         modelVerified: true,
         storeVerified: true,
       }
@@ -901,11 +920,11 @@ export function localSearchPreviews(opening: AbortSignal) {
         prior?.work.observationScope.admission === admission
           ? prior.qualified
           : pending.get(session)
-      if (!qualified?.observation || !corroborated(work, qualified)) return
+      if (qualified?.step.kind !== 'ready' || !corroborated(work, qualified)) return
       const build: Build = {
         work,
         qualified,
-        pair: qualified.observation,
+        pair: qualified.step.pair,
         bodyBytes: EMPTY_LOCAL_SEARCH_BODY_BYTES,
         points: [],
         maxBatch: MAX_EMBEDDING_INPUTS,
