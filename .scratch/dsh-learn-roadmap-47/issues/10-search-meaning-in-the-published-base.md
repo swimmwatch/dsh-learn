@@ -29,3 +29,45 @@
 - [ ] For the existing product check, retain the exact candidate, benchmark/scorer revision, pinned corpus and distractors, fixed question list and independent answer mapping, ordered real Learn results and report. The [independent Astra review](../map.md#independent-t4-quality-review) checks the scoring and isolation against those artifacts, including actual edge cases. Record and correct in-scope findings and recheck narrowly with the same reviewer before accepting T4; evidence capture here does not add a separate benchmark run or hold the implementation group for product evidence.
 
 **Smallest check:** focused native search/command-result fixture for actual product selection and provenance; use the approved product-check step for the one real adapter path, quality and measurements. Reuse fixed corpus preparation; collect actual Learn hits, not a vendor-only relevance test or a parallel browser/command runner. If the required live path cannot run, report blocked with the concrete reason, not passed by the substitute.
+
+## Comments
+
+### T4 evidence recipe for the existing product check
+
+1. Use the approved [isolated live path](../../../docs/TEST-STAND.md#live-acceptance) with the exact
+   candidate, configured product-check chat model and pinned local Qwen3-Embedding-4B Q4_K_M,
+   llama.cpp b13683 and Qdrant 1.21.0. Follow the [shipped ordinary commands](../../../packages/learn/src/host/authoring/agent/course-onboarding.md#search-the-answering-base),
+   including one real embedding → acknowledged passage publication → retrieval through Learn.
+   With two synthetic course sources, also verify the pre-setup read/search, wait, learner stop from
+   the other authorized chat, surviving progress, and explicit resume of the remainder. In the
+   second isolated profile decline setup and witness word fallback; do not make a substitute route.
+2. Before retrieval, retain the exact [public inputs and licences](../../experiments/README.md#vectors):
+   the pinned `google/xquad` RU/EN questions/contexts and the fixed 2,000 Wikipedia distractors.
+   Prepare separate addressed RU and EN course material sets, fixing a manifest from each expected
+   passage to its course, material, version, result and place before running queries. Record the
+   candidate SHA/tree, corpus and question digests/order, preparation and scoring revision, fixed
+   independent mapping, source placements, and the exact run instructions. Use the
+   [trial scorer](../../experiments/vectors/quality.py#L5-L8) only as the reference for hit matching,
+   not for scoring saved trial vectors as a Learn result.
+3. Use only the original question text in the native search request, with limit five and the
+   admitted course. Do not send the gold answers, text or IDs, filter corpus using retrieved results,
+   replace distractors, substitute an answer, drop misses, hide retries or mix the language scores.
+   Retain each actual ordered Learn response and result place, including empties and failures. Count
+   one hit only when the independently expected passage and place are in the first five Learn
+   results for that course/version. Empty, invalid and wrong-source results are misses; a foreign
+   course/version is also an isolation finding. Report both counts over exactly 1,190 questions per
+   language: at least 1,071 hits (≥90%) separately for RU→RU and EN→EN.
+4. Report RU→EN and EN→RU and representative tables/formulas separately as non-gating samples.
+   Measure actual rate, duration, memory and disk on the ordinary path; label the 300-page time
+   separately as an extrapolation from that measurement, never a measured book or trial result.
+   Keep the exact sanitized outputs, manifests, scorer and report together under the approved
+   product evidence path, without credentials or raw vendor vectors.
+5. Before accepting T4, run the [independent review](../map.md#independent-t4-quality-review) on
+   those retained artifacts with `provider=openai-codex`, `model=gpt-6.3-astra`,
+   `reasoning_effort=xhigh`. The reviewer did not build the benchmark or run it. Record the exact
+   artifacts, actual model route, independence, scoring and isolation findings on concrete examples
+   (including near-cutoff results, misses and cross-course/version), disposition and the same
+   reviewer's targeted recheck of all corrected in-scope findings. No extra benchmark run without
+   a documented affected gap, no new model calls for review, and no new acceptance stage.
+
+This recipe does not authorize or pass the live product check in the implementation group.

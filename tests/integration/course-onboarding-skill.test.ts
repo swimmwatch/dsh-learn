@@ -180,6 +180,22 @@ test.each([
     ],
   },
   {
+    scenario: 'meaning search and the unindexed fallback through the same native search',
+    controls: [
+      'Call `learn_material_read:search` for the course and the actual question',
+      'Do not start or resume a build just to answer a question',
+      'POST the `localMeaning.embedding` object unchanged',
+      '`last` pooling and the query-only instruction followed by `Query:`',
+      '`/collections/{localMeaning.collection}/points/query/groups`',
+      'only confirmed batch/position ranges',
+      'Search cosine exactly, group by `fragmentKey`',
+      'Do not substitute an unfiltered query',
+      'Repeat the same `learn_material_read:search` in the same native turn',
+      'Meaning matches precede words from the unindexed read remainder',
+      'unread places are gaps, not search candidates',
+    ],
+  },
+  {
     scenario: 'material readiness and unread places in the current draft',
     controls: [
       'Keep the saved goal, scope and explanation language in the same draft',

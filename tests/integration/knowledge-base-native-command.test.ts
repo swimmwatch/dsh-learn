@@ -43,6 +43,8 @@ const lines = Array.from(
 )
 const last = 'Last paragraph.'
 const longLine = 'x'.repeat(700)
+const meaningTail = 'Tail of the whole passage.'
+const equalPassage = 'Anchor in two equal passages.'
 const wideCodeLine = `${'x'.repeat(351)}\n`
 const wideCode = [
   '```\n' + wideCodeLine,
@@ -55,6 +57,16 @@ const wideCode = [
  * @returns Independent expected inputs and the complete unmodified pasted source.
  */
 function nativeMaterial(scenario: string) {
+  if (scenario === 'stable ties across grouped rank windows') {
+    return { saved: [...lines, last].join('\n\n'), total: 64, inputs: lines.slice(0, 16) }
+  }
+  if (scenario === 'meaning search after publication') {
+    return {
+      saved: `${longLine}${meaningTail}\n\n${equalPassage}\n\n${equalPassage}`,
+      total: 4,
+      inputs: [longLine, meaningTail, equalPassage, equalPassage],
+    }
+  }
   if (scenario === 'escaped passage handoff needs a smaller frame') {
     const passages = Array.from(
       { length: 16 },
@@ -111,8 +123,18 @@ function pointsOf(value: unknown): readonly unknown[] {
   return points
 }
 
+const groupOf = (point: unknown, score: number) => {
+  const payload = field(point, 'payload')
+  return {
+    id: textField(payload, 'fragmentKey'),
+    hits: [{ id: textField(point, 'id'), payload, score }],
+  }
+}
+
 test.each([
   'one portion',
+  'meaning search after publication',
+  'stable ties across grouped rank windows',
   'escaped passage handoff needs a smaller frame',
   ...failedProbes,
   'loss at authorized native entry',
@@ -1334,6 +1356,341 @@ test.each([
         }
         await checkFailed('Qdrant не подтвердил подготовку коллекции базы.')
       }
+      /** Verify both observed commands and the native answer independently of the Qdrant substitute. */
+      async function searchAfterPublication() {
+        const request = {
+          view: 'search',
+          courseId,
+          query: ' anchor ',
+          fragmentKind: 'verbatim',
+          limit: 5,
+        }
+        const search = (query = request.query) =>
+          call(ctx, agent, 'learn_material_read', { ...request, query }, true)
+        const early = await search()
+        expect(valueOf(early).answer).toMatchObject({
+          searchMode: 'words',
+          knowledgeBase: { state: 'building' },
+        })
+        expect(rendered(early)).not.toContain('localMeaning')
+        await run(embed(...expectedInputs), {
+          model: alias,
+          data: expectedInputs.map((_, index) => ({ index, embedding: vector })),
+        })
+        await upsertFile(preparedPoints)
+        await vi.waitFor(() => {
+          expect(table.get(operationId)).toMatchObject({ data: { state: 'done' } })
+        })
+        expect(valueOf(await search()).answer).toMatchObject({
+          searchMode: 'words',
+          knowledgeBase: { state: 'ready', operationId: null, sources: [] },
+        })
+        const [start, tail, first, second] = preparedPoints
+        const materialId = textField(field(tail, 'payload'), 'materialId')
+        expect(groupOf(start, 0).id).toBe(groupOf(tail, 0).id)
+        expect(groupOf(first, 0).id).not.toBe(groupOf(second, 0).id)
+        const added = await call(ctx, agent, 'learn_material_write', {
+          kind: 'add',
+          courseId,
+          source: { kind: 'chat-text', text: 'Anchor in an unindexed source.' },
+          title: 'Unindexed',
+          addedBy: 'agent',
+          purpose: 'basis',
+        })
+        const unindexed = textField(valueOf(added).answer, 'materialId')
+        await qualify()
+        valueOf(await call(ctx, sibling, 'learn_course_read', { view: 'course', courseId }))
+        const otherChat = await call(ctx, sibling, 'learn_material_read', request, true)
+        expect(valueOf(otherChat).answer).toMatchObject({ searchMode: 'words' })
+        expect(rendered(otherChat)).not.toContain('localMeaning')
+        const pending = await search()
+        const fallback = valueOf(pending).answer
+        expect(fallback).toMatchObject({
+          searchMode: 'words',
+          nextOffset: null,
+          knowledgeBase: {
+            state: 'outdated',
+            sources: [
+              {
+                version: { materialId: unindexed, materialVersion: 1 },
+                indexedCount: 0,
+                fragmentCount: 1,
+              },
+            ],
+          },
+        })
+        expect(fallback).not.toHaveProperty('localMeaning')
+        const data = rendered(pending).split('\n')[6]
+        assert(data)
+        const filter = {
+          must: [
+            { key: 'courseId', match: { value: courseId } },
+            { key: 'baseNumber', match: { value: 1 } },
+            {
+              should: [
+                {
+                  must: [
+                    { key: 'versionKey', match: { value: `${materialId}/1` } },
+                    { key: 'resultNumber', match: { value: 1 } },
+                    {
+                      key: 'batchId',
+                      match: { value: textField(field(tail, 'payload'), 'batchId') },
+                    },
+                    { key: 'position', range: { gte: 0, lte: 2 } },
+                  ],
+                },
+              ],
+            },
+            { key: 'fragmentKind', match: { value: 'verbatim' } },
+          ],
+        }
+        const grouped = {
+          group_by: 'fragmentKey',
+          group_size: 1,
+          limit: 3,
+          with_payload: true,
+          with_vector: false,
+          params: { exact: true },
+          filter,
+        }
+        const instruction =
+          'Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:'
+        expect(JSON.parse(data) as unknown).toEqual({
+          localMeaning: {
+            collection: `dsh_learn__${courseId}__1`,
+            embedding: { model: alias, input: [`${instruction}anchor`], encoding_format: 'float' },
+            groupBody: grouped,
+          },
+        })
+        const path = `${indexed}/points/query/groups`
+        const candidate = {
+          result: { groups: [groupOf(tail, 0.9), groupOf(second, 0.7), groupOf(first, 0.7)] },
+        }
+        await run(curl('GET', modelPort, '/v1/models', 'model'), { data: [{ id: alias }] })
+        await run(embed('anchor'), embedded)
+        await run(embed(`${instruction}anchor`).replace(':19081/', ':19099/'), embedded)
+        await run(curl('POST', storePort, path, 'store', { query: vector, ...grouped }), candidate)
+        expect(valueOf(await search()).answer).toMatchObject({ searchMode: 'words' })
+        await run(embed(`${instruction}anchor`), embedded)
+        await run(
+          curl('POST', storePort, path, 'store', { query: vector, ...grouped, filter: {} }),
+          candidate,
+        )
+        expect(valueOf(await search()).answer).toMatchObject({ searchMode: 'words' })
+        await run(curl('POST', storePort, path, 'store', { query: vector, ...grouped }), candidate)
+        const result = await search()
+        const { answer } = valueOf(result)
+        expect(answer).toMatchObject({
+          searchMode: 'meaning',
+          nextOffset: null,
+          fragments: [
+            {
+              text: `${longLine}${meaningTail}`,
+              position: 0,
+              title: 'Source',
+              foundBy: 'meaning',
+              resultNumber: 1,
+              version: { materialId, materialVersion: 1 },
+              fragmentKind: 'verbatim',
+              locator: { kind: 'unknown', label: 'unknown', start: null, end: null },
+            },
+            { text: equalPassage, position: 1, foundBy: 'meaning' },
+            { text: equalPassage, position: 2, foundBy: 'meaning' },
+            { text: 'Anchor in an unindexed source.', position: 0, foundBy: 'words' },
+          ],
+        })
+        expect(rendered(result)).not.toMatch(
+          /localMeaning|127\.0\.0\.1|"score"|"vector"|"fragmentKey"/u,
+        )
+        await search('foreign result')
+        await run(embed(`${instruction}foreign result`), embedded)
+        const group = groupOf(tail, 0.9)
+        const [hit] = group.hits
+        assert(hit)
+        const foreign = { ...group, hits: [{ ...hit, payload: { resultNumber: 2 } }] }
+        await run(curl('POST', storePort, path, 'store', { query: vector, ...grouped }), {
+          result: { groups: [foreign, groupOf(second, 0.7), groupOf(first, 0.7)] },
+        })
+        expect(valueOf(await search('foreign result')).answer).toMatchObject({
+          searchMode: 'words',
+          fragments: [],
+        })
+        await search('incomplete')
+        await run(embed(`${instruction}incomplete`), { model: alias, data: [] })
+        expect(rendered(await search('incomplete'))).not.toContain('localMeaning')
+        await search('short index')
+        await run(embed(`${instruction}short index`), embedded)
+        await run(curl('POST', storePort, path, 'store', { query: vector, ...grouped }), {
+          result: { groups: [groupOf(tail, 0.9)] },
+        })
+        expect(valueOf(await search('short index')).answer).toMatchObject({ searchMode: 'words' })
+        await search('foreign point')
+        await run(embed(`${instruction}foreign point`), embedded)
+        await run(curl('POST', storePort, path, 'store', { query: vector, ...grouped }), {
+          result: {
+            groups: [
+              { ...group, hits: [{ ...hit, id: 'foreign-point-id' }] },
+              groupOf(second, 0.7),
+              groupOf(first, 0.7),
+            ],
+          },
+        })
+        expect(valueOf(await search('foreign point')).answer).toMatchObject({ searchMode: 'words' })
+        await search('foreground rejected')
+        await run(embed(`${instruction}foreground rejected`), embedded, 401)
+        expect(rendered(await search('foreground rejected'))).not.toContain('localMeaning')
+        await run(curl('POST', storePort, path, 'store', { query: vector, ...grouped }), candidate)
+        expect(valueOf(await search('foreground rejected')).answer).toMatchObject({
+          searchMode: 'words',
+        })
+        await search('cancelled')
+        const abortQuery = new AbortController()
+        commandSignal = abortQuery.signal
+        cancelBody = abortQuery
+        await run(embed(`${instruction}cancelled`), embedded, 200, 0, true)
+        cancelBody = undefined
+        commandSignal = new AbortController().signal
+        expect(rendered(await search('cancelled'))).not.toContain('localMeaning')
+        {
+          using unreadable = vi
+            .spyOn(store.table('knowledge_bases'), 'entries')
+            .mockImplementation(() => {
+              throw new Error('Unsettled answering base fixture')
+            })
+          expect(valueOf(await search('unverified history')).answer).toMatchObject({
+            searchMode: 'words',
+            knowledgeBase: {
+              reason:
+                'Локальная пара поиска недоступна или её ответ не подтверждён. Использован поиск по словам.',
+            },
+          })
+          expect(unreadable).toHaveBeenCalled()
+        }
+        await search('workspace')
+        await run(embed(`${instruction}workspace`), embedded)
+        workspace = join(home, 'elsewhere')
+        await run(curl('POST', storePort, path, 'store', { query: vector, ...grouped }), candidate)
+        workspace = home
+        await run(curl('POST', storePort, path, 'store', { query: vector, ...grouped }), candidate)
+        expect(valueOf(await search('workspace')).answer).toMatchObject({ searchMode: 'words' })
+        const now = performance.now()
+        using clock = vi.spyOn(performance, 'now')
+        clock.mockReturnValue(now + 300_001)
+        expect(rendered(await search('expired lease'))).not.toContain('localMeaning')
+      }
+      /** Return a tied occurrence beyond the first native rank window, before the final tie sort. */
+      async function searchAcrossTieWindows() {
+        const allPoints: unknown[] = []
+        let window = handoff
+        for (let offset = 0; offset < 64; offset += 16) {
+          const end = offset + 16
+          for (let start = offset; start < end; start += 4) {
+            const inputs = lines.slice(start, start + 4)
+            await run(embed(...inputs), {
+              model: alias,
+              data: inputs.map((_, index) => ({ index, embedding: vector })),
+            })
+          }
+          allPoints.push(...pointsOf(window))
+          if (end < 64) window = handoffOf(await startWork())
+        }
+        await upsertFile(allPoints)
+        await vi.waitFor(() => {
+          expect([...store.table('knowledge_bases').entries()]).toMatchObject([
+            [expect.any(String), { data: { sources: [{ fragmentCount: 65, indexedCount: 64 }] } }],
+          ])
+        })
+        expect(handoffOf(await startWork())).toMatchObject({ inputs: ['Last paragraph.'] })
+        await prepareCollection(true)
+        await run(embed(last), {}, 400)
+        await vi.waitFor(() => {
+          expect(table.get(operationId)).toMatchObject({ data: { state: 'failed' } })
+        })
+        const search = (query = 'ties') =>
+          call(
+            ctx,
+            agent,
+            'learn_material_read',
+            { view: 'search', courseId, query, limit: 5 },
+            true,
+          )
+        const prepared = (result: Awaited<ReturnType<typeof search>>) => {
+          const data = rendered(result).split('\n')[6]
+          assert(data)
+          return field(JSON.parse(data) as unknown, 'localMeaning')
+        }
+        const waiting = await search()
+        expect(valueOf(waiting).answer).toMatchObject({
+          searchMode: 'words',
+          knowledgeBase: {
+            state: 'failed',
+            operationId,
+            sources: [{ indexedCount: 64, fragmentCount: 65 }],
+          },
+        })
+        const pending = prepared(waiting)
+        const body = field(pending, 'groupBody')
+        assert(body && typeof body === 'object')
+        expect(body).toMatchObject({ limit: 50 })
+        const firstGroups = allPoints
+          .slice(1, 51)
+          .reverse()
+          .map((point) => groupOf(point, 0.55))
+        await run(
+          embed(
+            'Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:ties',
+          ),
+          embedded,
+        )
+        const path = `${indexed}/points/query/groups`
+        await run(curl('POST', storePort, path, 'store', { query: vector, ...body }), {
+          result: { groups: firstGroups },
+        })
+        const continuation = prepared(await search())
+        expect(continuation).not.toHaveProperty('embedding')
+        const lastBody = field(continuation, 'groupBody')
+        assert(lastBody && typeof lastBody === 'object')
+        expect(lastBody).toMatchObject({
+          limit: 14,
+          filter: {
+            must_not: [
+              {
+                key: 'fragmentKey',
+                match: { any: expect.arrayContaining([firstGroups[0]?.id]) as unknown },
+              },
+            ],
+          },
+        })
+        const rest = [allPoints[0], ...allPoints.slice(51)].map((point) => groupOf(point, 0.55))
+        await run(curl('POST', storePort, path, 'store', { query: vector, ...lastBody }), {
+          result: { groups: rest },
+        })
+        expect(valueOf(await search()).answer).toMatchObject({
+          searchMode: 'meaning',
+          nextOffset: null,
+          fragments: lines
+            .slice(0, 5)
+            .map((text, position) => ({ position, text, foundBy: 'meaning' })),
+        })
+        const nextQuery = 'ranked'
+        await search(nextQuery)
+        await run(
+          embed(
+            `Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:${nextQuery}`,
+          ),
+          embedded,
+        )
+        const nonTied = allPoints
+          .slice(0, 50)
+          .map((point, position) => groupOf(point, 1 - position / 100))
+        await run(curl('POST', storePort, path, 'store', { query: vector, ...body }), {
+          result: { groups: nonTied },
+        })
+        expect(valueOf(await search(nextQuery)).answer).toMatchObject({
+          searchMode: 'meaning',
+          fragments: lines.slice(0, 5).map((text, position) => ({ position, text })),
+        })
+      }
       /** Exercise the remaining native route after the preliminary qualification and setup. */
       async function completeScenario() {
         if (successive || long) await completeWindows()
@@ -1348,6 +1705,12 @@ test.each([
           await cancelWhileEmbedding()
         else if (scenario === 'embedding tool failure') await rejectUnavailableEmbedding()
         else await onePortion()
+      }
+      async function searchOrComplete() {
+        if (scenario === 'meaning search after publication') await searchAfterPublication()
+        else if (scenario === 'stable ties across grouped rank windows')
+          await searchAcrossTieWindows()
+        else await completeScenario()
       }
       if (scenario.startsWith('collection ') || scenario === 'payload index unacknowledged') {
         await rejectCollectionSetup()
@@ -1376,7 +1739,7 @@ test.each([
         await rejectOversizedPortion()
       else if (scenario === 'competing upsert after definite no launch')
         await competingUnlaunchedUpsert()
-      else await completeScenario()
+      else await searchOrComplete()
     } finally {
       offPolicy()
       closeCommand()
