@@ -245,3 +245,25 @@ Receipts use `PATH=/home/harness/.local/bin:$PATH`. Suffixes are under
 
 The 16 MiB product decision, unchanged branch floor and group closure remain with the coordinator.
 No aggregate, stand, vendor, model or deferred 10/11/13 work ran.
+
+### Integration boundary after the independent native-route review
+
+- Functional evidence does not require independent OS or network attestation. The installed DSH
+  `dsh-tools/lib/types/events.d.ts:7–48` and `src/contracts.ts:304–329` expose the captured native
+  invocation, allowed dispatch and frozen final result. `dsh-tool-bash/src/index.ts:598–650`
+  provides the canonical command outcome. An exact accepted direct command with a bound request
+  and complete typed response is usable here. Ordinary stdout or a file without that correlation
+  does not establish a result. The ordinary material path similarly checks [scoped bytes and
+  version](../../../packages/learn/src/host/materials/tools/scoped-material-file.ts#L138) and
+  [confirms its own deciding writes](../../../packages/learn/src/host/materials/storage/material-publication.ts#L693-L711);
+  it does not attest an external process.
+- The original reviewers verified the corrected native dispatch and the narrow subsequent edges
+  through `d76600ad`. Positive evidence is a mounted synthetic DSH dispatcher and temporary store,
+  not execution of the installed Bash body or a vendor/T4 run. The latest candidate is local;
+  `b3711de7` is published for review only. The focused run returned exit 1 with 54 passing tests and
+  489/589 branches. The 100% floor stands; no full run, activation, merge to main or G9 was started.
+- The candidate's 16 MiB ceiling is not an approved product limit. The current bounded path
+  refuses a larger complete request before writing points. Keeping that ceiling requires agreement
+  to the visible refusal; supporting larger portions instead requires an agreed bounded write
+  rule that preserves exact acknowledgement and does not silently split or drop data. Neither
+  option waives coverage or changes the live T4 gate.
