@@ -267,3 +267,39 @@ No aggregate, stand, vendor, model or deferred 10/11/13 work ran.
   to the visible refusal; supporting larger portions instead requires an agreed bounded write
   rule that preserves exact acknowledgement and does not silently split or drop data. Neither
   option waives coverage or changes the live T4 gate.
+
+### Dot's request-size decision and scoped protocol correction — 2026-12-30
+
+Checked source `87a5f2076f2f1f24ba8b69f5aa960e699d90dee1`, tree
+`8e775b2a52d15b1bdbb8c6325d441950d65b518e`, exact integrated parent
+`49bf7167a84a172b17e8e69f8e6695cd2f357c37`. Ticket status, provisional generation 13, its
+predecessor prefix and DSL-11/15 are unchanged. This supersedes the earlier open 16 MiB decision.
+
+| Rule / decision | Owner and smallest evidence |
+| --- | --- |
+| AC 1 / D6 199–203 / [model sizing](../../../docs/contracts/creation-materials.md#процесс-модели-поиска): 1–64 ordinary fragments, adaptive embedding size, one complete upsert | Dot approved removing the arbitrary 16 MiB product cap. The pinned Qdrant 1.21.0 [configuration](https://github.com/qdrant/qdrant/blob/v1.21.0/config/config.yaml) sets `service.max_request_size_mb: 32`; the [REST validator](https://github.com/qdrant/qdrant/blob/v1.21.0/src/actix/mod.rs) applies `×1024×1024`. [Scoped file and byte budget](../../../packages/learn/src/host/materials/tools/scoped-material-file.ts) now use that same 33,554,432-byte transport ceiling. The compact test independently accepts 16,777,217 and 33,554,432 bytes, rejects 33,554,433, and counts a multibyte character without allocating a large body. The mounted exact command case decreases its embedding batch from four to two on timeout and still writes the complete 64-fragment portion once. |
+| AC 1–2 / ordinary fragment size and exact single request | [Existing point derivation](../../../packages/learn/src/host/materials/model/local-portion.ts) uses generated IDs and digests, bounded numeric metadata and no material text in the payload. For 64 ordinary points, budgeting 32 characters per finite JSON number plus its separator and 1,024 bytes per point for metadata yields at most 5,472,332 bytes including separators and envelope (under 5.3 MiB). Long whole fragments can yield many spans. [Native budgeting](../../../packages/learn/src/host/materials/tools/native-local-search.ts) counts their actual compact UTF-8 bytes incrementally and verifies the scoped body against the same ceiling. A complete request outside the pinned limit fails truthfully before upsert and preserves earlier progress; it is not split, shortened or sent to a reconfigured vendor. |
+| AC 2–5 / one protocol owner and durable scope | [Raw native command/response owner](../../../packages/learn/src/host/materials/tools/native-local-search.ts) validates exact request, typed reply and inline/file point values once. [Storage-side confirmation](../../../packages/learn/src/host/materials/tools/local-search-results.ts) is bound to the exact prepared portion and accepts no raw receipt, vectors or IDs. Malformed synthetic receipts were removed from the storage seam; independent mounted cases cover wrong alias/index, truncated stdout, non-loopback challenge, wrong collection, short point body and native timeout. The storage seam still proves prior progress, stop, lost part ACK, rejected base update and deciding order. Cancellation, explicit exact replay, expiry, ordinary Bash and unknown upsert witnesses remain. |
+| Shared file guard / named timing observation | The broader [scoped material fixture](../../../tests/host/materials/scoped-material-file.test.ts) exposed two prior ordinal assertions that expected a content read after authorization had already been lost. The same six conditions now move the workspace at named native resolve/stat stages and assert the resulting read count and refusal. No production scope check was removed or relaxed. |
+
+Receipts use `PATH=/home/harness/.local/bin:$PATH`. Suffixes are under
+`.local/task-runs/dsh-learn-roadmap-47/g8-size-` with separate `.stdout`, `.stderr`, `.exit`.
+`paths` is the TypeScript source/test set of this commit.
+
+| Exact command and scope | Actual outcome and receipt suffix |
+| --- | --- |
+| `pnpm exec vitest run --project node tests/host/materials/scoped-material-file.test.ts -t 'above 16 MiB'` | `red` exit 1 on the reviewed code plus the extended assertion (16,777,217 bytes refused); `green` exit 0. |
+| `pnpm exec vitest run --project node --coverage --coverage.include 'packages/learn/src/host/materials/{tools/{native-local-search,native-local-search-command,local-search-results,scoped-material-file},service/publish-knowledge-base-portion}.ts' --coverage.reportsDirectory .local/task-runs/dsh-learn-roadmap-47/g8-size-coverage-final.report tests/integration/knowledge-base-{native-command,operations,preview}.test.ts tests/host/materials/scoped-material-file.test.ts` | `coverage-final`: **122 tests passed, gate exit 1**. Statements 821/893 (91.93%, passes), branches 605/686 (88.19%, fails the unchanged 100%), functions 161/167, lines 689/701. `changed-coverage` first failed the two ordinal workspace fixture assertions before correction. `comparable` first measured 466/548 branches with 55 passing tests and exit 1. Extracting the same four owners from final LCOV gives 465/540 (86.11%), 75 unobserved arms versus 100 on the reviewed candidate. |
+| `pnpm run typecheck`; `pnpm exec eslint --max-warnings 0 paths`; `pnpm exec prettier --check paths`; `pnpm exec knip` | `types-final`, `lint-final`, `format-final`, `knip-final` all exit 0. Earlier lint found doc-param naming and fixture complexity; the receipts are retained. |
+| `pnpm exec markdownlint-cli2 docs/ARCHITECTURE.md .scratch/dsh-learn-roadmap-47/issues/09-publish-a-confirmed-local-portion.md`; staged `git diff --check`; both names through `pnpm run lint:commit` | Checks pass: `markdown-final`, `commit-source`, `commit-receipt`. |
+
+The final LCOV remaining arms include normalized-vs-final result replacement and competing or
+revoked native reservations in the adapter (331/377), exact command grammar and malformed/truncated
+foreground DTO arms (46/57), and independent missing/damaged/stale course, admission or stored part
+decisions in preparation/publication (75/90 and 13/16). The shared file owner has 140/146 branches;
+its residuals include stale resolution and post-read checks plus the exact upsert-path FS and size
+refusals. These are live trust boundaries, not removable duplicate validation. Reaching the unchanged
+100% floor would need additional explicitly owned native policy, malformed projection and repository
+fault witnesses across those paths; it is not evidenced by the bounded route cases here. No coverage
+cutoff, timeout or exclusion was changed. No aggregate, stand, Bash OS execution, vendor,
+real model, deployment, or 10/11/13 work ran; the coordinator keeps G8 open on coverage only.
