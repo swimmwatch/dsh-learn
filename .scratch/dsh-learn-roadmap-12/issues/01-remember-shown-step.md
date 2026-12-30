@@ -146,3 +146,27 @@ subset (73.97% branches); `final-owner-coverage/lcov.info` closes all 14 origina
 `format-final`, `lint-final`, `whitespace-final` and `commit-message` exited 0.
 Context7 could not retrieve documentation (quota); the installed Vitest help supplies the CLI flags.
 No aggregate, stand, profile or remote operation; the coordinator owns the review recheck and gate.
+
+### G1 independent review and gate corrections — 2026-12-30
+
+- **Standards:** reviewed `654cc35b…ade5edf6`; the major ACK evidence finding closed on `5bee8112`.
+  The test observes native dispatch before testing that success is still pending. The error mapping
+  and panel inputs were consolidated; distinct validation boundaries and existing adapter and test
+  signatures remain. The arrival correction `1bf211fe` and coverage correction `5ffe0e06` have no
+  blocker. The direct RPC stub compares its response object to the supplied fixture; it witnesses
+  readiness and forwarding, not independent server time. The
+  [generated native round trip](../../../tests/integration/library/native-rpc.test.ts#L361-L371)
+  separately checks the actual server time, advancement on repeat and exact address.
+- **Spec:** reviewed the same initial range against D2, D4 and T2–T4. The newer-record notice,
+  NAV-10 explanation, ACK witness and hidden/exit retry case closed on `5bee8112`. The separate
+  display effect and the admitted-material/coverage correction retain the behavior; no blocker.
+- **Activation:** ordinary no-model run on `ade5edf6ac88272b0d5c4526ef1817865b76afd8`, new owned
+  root, port 43180. Start, status and stop exited 0; unauthenticated HTTP was 401; subsequent status
+  showed no namespace init and the port had no listener. Corrections did not change entry registration
+  or stand inputs. This is entry activation, not browser acceptance or T5.
+- **Failed aggregates retained:** `5bee8112` exited 1 with two failed tests (lesson arrival marker
+  cleanup and the Task rule on stable document anchors). Both had focused passes after their fixes;
+  `1bf211fe` then passed 3,350 tests (3 skipped) but exited 1 at the unchanged branch floor
+  (99.87% vs 100%). `5ffe0e06` addresses all 14 original misses with no threshold, ignore or mount
+  change; the two reviewers rechecked only that correction on DT Gateway. Separate logs and exit
+  files are under `.local/task-runs/dsh-learn-roadmap-12/g1/` in the Task worktree.
