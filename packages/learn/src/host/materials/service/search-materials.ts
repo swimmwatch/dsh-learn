@@ -61,7 +61,11 @@ export type ReadEligibleMaterials = (
       value: EligibleMaterialSnapshot
       checkCurrent(): SearchReadFailure | undefined
       buildCurrent?(pins: readonly BuildSource[]): boolean
-      readPinned?(pin: BuildSource, signal: AbortSignal): Promise<SearchSource | undefined>
+      readPinned?(
+        pin: BuildSource,
+        signal: AbortSignal,
+        purpose?: 'cleanup',
+      ): Promise<SearchSource | undefined>
       previewBasis: { generation: number; isCurrent(): boolean }
     }
 >

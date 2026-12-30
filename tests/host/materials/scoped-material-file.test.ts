@@ -16,6 +16,10 @@ import { pathToFileURL } from 'node:url'
 import { expect, test, vi } from 'vitest'
 
 import {
+  deleteOperations,
+  portionEnvelopeBytes,
+} from '../../../packages/learn/src/host/materials/tools/native-reconciled-portion.ts'
+import {
   learnerSupplied,
   prepareMaterialSource,
 } from '../../../packages/learn/src/host/materials/tools/prepare-material-source.ts'
@@ -39,16 +43,51 @@ const changed = { kind: 'material-unavailable', reason: 'changed-while-reading' 
 
 test('allows one index request above 16 MiB up to the pinned REST ceiling', () => {
   const point = { label: 'я' }
-  expect(extendLocalSearchBody(13, point)).toBe(27)
-  expect(extendLocalSearchBody(16_777_202, point)).toBe(16_777_217)
-  expect(extendLocalSearchBody(33_554_417, point)).toBe(33_554_432)
-  expect(extendLocalSearchBody(33_554_418, point)).toBeUndefined()
+  expect(extendLocalSearchBody(13, point, true)).toBe(27)
+  expect(extendLocalSearchBody(16_777_202, point, false)).toBe(16_777_217)
+  expect(extendLocalSearchBody(33_554_417, point, false)).toBe(33_554_432)
+  expect(extendLocalSearchBody(33_554_418, point, false)).toBeUndefined()
 })
 
 test('accounts for a sparse finite vector at the last available byte', () => {
   const vector = Array.from({ length: 2560 }, (_, index) => (index === 0 ? -1.5e-100 : 0))
-  expect(extendLocalSearchBody(33_549_291, { vector })).toBe(33_554_432)
-  expect(extendLocalSearchBody(33_549_292, { vector })).toBeUndefined()
+  expect(extendLocalSearchBody(33_549_291, { vector }, false)).toBe(33_554_432)
+  expect(extendLocalSearchBody(33_549_292, { vector }, false)).toBeUndefined()
+})
+
+test('accounts for a conditional delete in the same request as the vector array', () => {
+  const [remove] = deleteOperations([
+    {
+      id: '00000000-0000-8000-8000-000000000001',
+      payload: {
+        courseId: 'course',
+        baseNumber: 1,
+        materialId: 'material',
+        materialVersion: 1,
+        versionKey: 'material/1',
+        resultNumber: 1,
+        position: 0,
+        fragmentKey: 'fragment',
+        fragmentKind: 'verbatim',
+        processingKind: null,
+        textChecksum: 'checksum',
+        textStart: 0,
+        textEnd: 10,
+        batchId: 'operation/p0001',
+        batchSize: 1,
+      },
+    },
+  ])
+  assert(remove)
+  const meta = portionEnvelopeBytes([], [remove], true)
+  expect(meta).toBe(
+    Buffer.byteLength(JSON.stringify({ operations: [{ upsert: { points: [] } }, remove] })),
+  )
+  const point = { vector: [0.125] }
+  const one = Buffer.byteLength(JSON.stringify(point))
+  const precedingBytes = 33_554_432 - meta - one
+  expect(extendLocalSearchBody(meta + precedingBytes, point, true)).toBe(33_554_432)
+  expect(extendLocalSearchBody(meta + precedingBytes, point, false)).toBeUndefined()
 })
 
 type Agent = NonNullable<Parameters<typeof withConversationFile>[1]['agent']>

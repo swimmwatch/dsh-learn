@@ -316,19 +316,25 @@ export async function acquireConversationFile<T>(
 // Qdrant v1.21.0 service.max_request_size_mb is 32; its REST validator uses MiB.
 // Reuse that transport ceiling for the one complete upsert, not as a second product limit.
 const QDRANT_REST_REQUEST_BYTES = 32 * 1024 * 1024
-export const EMPTY_LOCAL_SEARCH_BODY_BYTES = Buffer.byteLength('{"points":[]}')
 
 /**
  * Count the compact request a point at a time, before allocating or retaining the whole body.
  * @param used Bytes of the request envelope and previously accepted points.
  * @param point The next complete JSON point.
+ * @param first Whether this is the first point in its array.
  * @returns The exact compact size including separators, or undefined above the pinned REST ceiling.
  */
-export function extendLocalSearchBody(used: number, point: object) {
-  const comma = used === EMPTY_LOCAL_SEARCH_BODY_BYTES ? 0 : 1
+export function extendLocalSearchBody(used: number, point: object, first: boolean) {
+  const comma = first ? 0 : 1
   const next = used + comma + Buffer.byteLength(JSON.stringify(point))
-  if (next <= QDRANT_REST_REQUEST_BYTES) return next
+  if (fitsLocalSearchBody(next)) return next
 }
+
+/**
+ * @param bytes Compact size of the complete request envelope before accepting vectors.
+ * @returns Whether the body fits the pinned Qdrant REST ceiling.
+ */
+export const fitsLocalSearchBody = (bytes: number) => bytes <= QDRANT_REST_REQUEST_BYTES
 
 /**
  * Read the exact, bounded upsert body of an ordinary native command. The caller has already

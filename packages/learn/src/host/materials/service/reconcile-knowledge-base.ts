@@ -34,6 +34,8 @@ export type ReconciliationPlan = {
   slots: Position[]
   observed: ObservedPoints
   retained: IndexPoint[]
+  obsolete: IndexPoint[]
+  cleanupCurrent(): boolean
   finish: boolean
   current(): boolean
 }
@@ -41,31 +43,74 @@ export type ReconciliationPlan = {
 const sameVersion = (left: BuildSource['version'], right: BuildSource['version']) =>
   left.materialId === right.materialId && left.materialVersion === right.materialVersion
 
+type PointEvidence = {
+  expected: Lookup['expected']
+  obsolete: Lookup['expected']
+  currentIds: Map<SearchSource, ReadonlySet<string> | undefined>
+}
+
+/**
+ * @param build The one acknowledged operation which prepared this exact part.
+ * @param part A part dispatched or acknowledged in that operation.
+ * @param source The verified historical result matching the part's pins.
+ * @param current The eligible current result, absent only for a proved redundant subtitle.
+ * @param evidence Identity observations accumulated for one base.
+ */
+function addPartEvidence(
+  build: KnowledgeBaseBuild,
+  part: BuildPart,
+  source: SearchSource,
+  current: SearchSource | undefined,
+  evidence: PointEvidence,
+) {
+  const prepared = prepareLocalPortion(build.base, part, source)
+  if (!prepared) return
+  if (current && current !== source && !evidence.currentIds.has(current)) {
+    const range = { resultNumber: current.resultNumber, first: 0, last: current.fragmentCount - 1 }
+    const desired = prepareLocalPortion(build.base, { ...part, fragmentRange: range }, current)
+    const ids = desired?.passages.map(({ point }) => point.id)
+    evidence.currentIds.set(current, ids && new Set(ids))
+  }
+  for (const { point } of prepared.passages) {
+    addExpectedPoint(evidence.expected, point)
+    if (isObsolete(point, current, evidence.currentIds)) addExpectedPoint(evidence.obsolete, point)
+  }
+}
+
+function isObsolete(
+  point: IndexPoint,
+  current: SearchSource | undefined,
+  ids: PointEvidence['currentIds'],
+) {
+  if (!current) return true
+  const knownIds = ids.get(current)
+  return knownIds?.has(point.id) === false
+}
+
 /**
  * @param build The same-base operation, whose original numbered ranges are immutable.
  * @param snapshot Only currently eligible material can be considered for repair or reuse.
- * @param expected Exact point alternatives from every settled same-model operation.
+ * @param evidence Exact point alternatives, obsolete identities and the derived current IDs.
  * @param signal The bounded preview invocation; this function writes nothing.
  */
 async function expectedPoints(
   build: KnowledgeBaseBuild,
   snapshot: Snapshot,
-  expected: Lookup['expected'],
+  evidence: PointEvidence,
   signal: AbortSignal,
 ) {
   for (const pin of build.base.sources) {
     const current = snapshot.value.sources.find((source) =>
       sameVersion(source.version, pin.version),
     )
-    if (!current) continue
     const source =
-      current.resultNumber === pin.resultNumber ? current : await snapshot.readPinned?.(pin, signal)
+      current?.resultNumber === pin.resultNumber
+        ? current
+        : await snapshot.readPinned?.(pin, signal, current ? undefined : 'cleanup')
     if (!source) continue
     for (const part of build.parts) {
       if (part.state === 'not-started') continue
-      const prepared = prepareLocalPortion(build.base, part, source)
-      if (!prepared) continue
-      for (const { point } of prepared.passages) addExpectedPoint(expected, point)
+      addPartEvidence(build, part, source, current, evidence)
     }
   }
 }
@@ -108,10 +153,18 @@ export async function inspectReconciliation(
   if (!isDeepStrictEqual(base.model, model)) return
   const builds = sameBaseBuilds(history, base)
   const expected: Lookup['expected'] = new Map()
-  for (const build of builds) await expectedPoints(build, snapshot, expected, signal)
+  const obsolete: Lookup['expected'] = new Map()
+  const currentIds = new Map<SearchSource, ReadonlySet<string> | undefined>()
+  for (const build of builds)
+    await expectedPoints(build, snapshot, { expected, obsolete, currentIds }, signal)
   const lookup = { courseId: base.courseId, model, collection: localCollection(base), expected }
   return {
     lookup,
+    /**
+     * @param observed Exact point payloads corroborated by the owned store.
+     * @param current Continuity of the observed history and qualified store.
+     * @returns Only missing ranges and exact conditional cleanup data for this basis.
+     */
     plan(observed: ObservedPoints, current: () => boolean): ReconciliationPlan {
       const { sources } = snapshot.value
       const retained = new Map<string, IndexPoint>()
@@ -120,6 +173,14 @@ export async function inspectReconciliation(
         for (const { point } of points) retained.set(point.id, point)
         return missingSlots(source, positions)
       })
+      const removals = [...observed].flatMap(([id, payload]) => {
+        const gone = obsolete.get(id)?.some((prior) => isDeepStrictEqual(prior, payload))
+        return gone && !retained.has(id) ? [{ id, payload }] : []
+      })
+      const first = sources[0]
+      // Reuse a current passage rather than minting a special persisted cleanup part.
+      if (removals.length && first && !slots.length)
+        slots.push({ version: first.version, first: 0, last: 0 })
       const materials = sources.filter(({ version }) =>
         slots.some((slot) => sameVersion(slot.version, version)),
       )
@@ -131,6 +192,8 @@ export async function inspectReconciliation(
         count: slots.reduce((count, { first, last }) => count + last - first + 1, 0),
         observed,
         retained: [...retained.values()],
+        obsolete: removals,
+        cleanupCurrent: () => snapshot.previewBasis.isCurrent() && !snapshot.checkCurrent(),
         finish,
         current,
       }

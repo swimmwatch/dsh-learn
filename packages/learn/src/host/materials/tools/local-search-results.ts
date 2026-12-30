@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from 'node:util'
 import {
   buildBasis,
   type BuildPart,
+  type BuildSource,
   type KnowledgeBaseBuild,
   matchesBuildBasis,
 } from '../model/knowledge-base.ts'
@@ -31,13 +32,26 @@ type Caller = {
   turn: BuildTurn
   workspace: () => string | undefined
   signal: AbortSignal
-  repair?: { observed: ObservedPoints; retained: IndexPoint[] } | undefined
+  repair?:
+    | {
+        observed: ObservedPoints
+        retained: IndexPoint[]
+        obsolete: IndexPoint[]
+        cleanupCurrent(): boolean
+      }
+    | undefined
 }
 
 const matchesVersion = (selected: { version: object }) => (source: { version: object }) =>
   isDeepStrictEqual(source.version, selected.version)
 
 type Snapshot = Extract<Awaited<ReturnType<Ports['eligible']>>, { kind: 'readable' }>
+function exactSource(snapshot: Snapshot, pin: BuildSource, signal: AbortSignal) {
+  const source = snapshot.value.sources.find(matchesVersion(pin))
+  if (source?.resultNumber === pin.resultNumber) return source
+  return snapshot.readPinned?.(pin, signal)
+}
+
 function guardFrozenSource(snapshot: Snapshot, build: KnowledgeBaseBuild) {
   const basis = buildBasis(build.base)
   if (snapshot.buildCurrent) return () => snapshot.buildCurrent?.(basis.sources) === true
@@ -56,16 +70,23 @@ function guardFrozenSource(snapshot: Snapshot, build: KnowledgeBaseBuild) {
  * @param snapshot The verified live saved content, restricted to the current course.
  * @param build The one acknowledged operation deciding this portion.
  * @param repair Exact inherited index identities from the admitted preview.
+ * @param signal The current ordered preparation scope.
  * @returns Inherited and already acknowledged points for the final publication check.
  */
-function finalProof(snapshot: Snapshot, build: KnowledgeBaseBuild, repair: Caller['repair']) {
+async function finalProof(
+  snapshot: Snapshot,
+  build: KnowledgeBaseBuild,
+  repair: Caller['repair'],
+  signal: AbortSignal,
+) {
   if (!repair) return []
   const unfinished = build.parts.filter(({ state }) => state !== 'read')
   if (unfinished.length !== 1) return []
   const expected = new Map(repair.retained.map((point) => [point.id, point]))
   for (const part of build.parts) {
     if (part.state !== 'read') continue
-    const source = snapshot.value.sources.find(matchesVersion(part))
+    const pin = build.base.sources.find(matchesVersion(part))
+    const source = pin && (await exactSource(snapshot, pin, signal))
     const prepared = prepareLocalPortion(build.base, part, source)
     if (!prepared) return
     for (const { point } of prepared.passages) expected.set(point.id, point)
@@ -73,29 +94,46 @@ function finalProof(snapshot: Snapshot, build: KnowledgeBaseBuild, repair: Calle
   return [...expected.values()]
 }
 
-function prepareWork(
+/**
+ * @param snapshot The verified current source scope with access to admitted numbered results.
+ * @param build The one acknowledged operation deciding this portion.
+ * @param selected The exact frozen numbered portion.
+ * @param repair Exact inherited proof for the deliberate admission, if required.
+ * @param isCurrent Guard of its original frozen pins.
+ * @param signal Cancellation within the ordered preparation scope.
+ * @returns Bounded vector input, prior cleanup evidence and final readback identities.
+ */
+async function prepareWork(
   snapshot: Snapshot,
   build: KnowledgeBaseBuild,
   selected: BuildPart,
   repair: Caller['repair'],
   isCurrent: () => boolean,
+  signal: AbortSignal,
 ) {
   const { base } = build
-  const source = snapshot.value.sources.find(matchesVersion(selected))
+  const pin = base.sources.find(matchesVersion(selected))
+  const source = pin && (await exactSource(snapshot, pin, signal))
   const data = prepareLocalPortion(base, selected, source)
   if (!data) return { kind: 'unbounded-portion' } as const
-  const verify = finalProof(snapshot, build, repair)
+  const verify = await finalProof(snapshot, build, repair, signal)
   if (!verify) return unverified
+  const last = build.parts.filter(({ state }) => state !== 'read').length === 1
+  const obsolete = last ? (repair?.obsolete ?? []) : []
   return {
     kind: 'work',
     partId: selected.partId,
     model: base.model.modelName,
     data,
     verify,
+    obsolete,
     basis: { courseId: base.courseId, ...buildBasis(base) },
-    isCurrent,
+    isCurrent: () => isCurrent() && (!obsolete.length || repair?.cleanupCurrent() === true),
   } as const
 }
+
+const ownsRepair = (operation: KnowledgeBaseBuild['operation'], repair: Caller['repair']) =>
+  !operation.reconciliationSources || repair !== undefined
 
 /**
  * Prepare from the original joined admission and reuse its fence when a verified result returns.
@@ -122,6 +160,7 @@ export function bindBuildPortions(ports: Ports, execution: Executor, opening: Ab
       async (build, active, check) => {
         const { operation, parts } = build
         if (operation.starts.at(-1)?.sessionId !== session.id) return unverified
+        if (!ownsRepair(operation, caller.repair)) return unverified
         const selected = parts.find(({ state }) => state !== 'read')
         if (selected?.state !== 'not-started') return { kind: 'no-portion' } as const
         const snapshot = await ports.eligible({ courseId }, active)
@@ -132,14 +171,14 @@ export function bindBuildPortions(ports: Ports, execution: Executor, opening: Ab
         const currentBasis = guardFrozenSource(snapshot, build)
         const admitted = currentBasis()
         if (!staysLocal() || !admitted) return unverified
-        return prepareWork(snapshot, build, selected, caller.repair, currentBasis)
+        return prepareWork(snapshot, build, selected, caller.repair, currentBasis, active)
       },
       signal,
     )
     if (result?.kind !== 'committed') return result
     const work = result.value
     if (work.kind !== 'work') return work
-    const { data, partId, model, basis, isCurrent, verify } = work
+    const { data, partId, model, basis, isCurrent, verify, obsolete } = work
     const observationScope = Object.freeze({
       session,
       workspace: directory,
@@ -202,7 +241,13 @@ export function bindBuildPortions(ports: Ports, execution: Executor, opening: Ab
     return {
       kind: 'prepared',
       observationScope,
-      handoff: { ...structuredClone(data), model, observed: caller.repair?.observed, verify },
+      handoff: {
+        ...structuredClone(data),
+        model,
+        observed: caller.repair?.observed,
+        verify,
+        obsolete,
+      },
       current,
       /**
        * Mark only on allowed dispatch; roll back the exact original row for a known no-launch.

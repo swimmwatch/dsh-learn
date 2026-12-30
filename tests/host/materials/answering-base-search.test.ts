@@ -259,6 +259,32 @@ test('observes exact owned point IDs before reporting actual coverage', () => {
       ],
     },
   })
+  const countBody = {
+    exact: true,
+    filter: {
+      must: [
+        { key: 'batchId', match: { any: ['operation-1/portion-0', 'operation-1/portion-1'] } },
+      ],
+    },
+  }
+  expect(observe()).toMatchObject({ localMeaning: { countBody } })
+  const counted = search.capture(
+    scope.session,
+    scope.turn,
+    'local',
+    {
+      method: 'POST',
+      path: '/collections/dsh_learn__course__1/points/count',
+      body: countBody,
+      bodyFile: undefined,
+      port: 8080,
+      header: 'fixture',
+      timeoutMs: 65_000,
+    },
+    () => true,
+  )
+  assert(counted)
+  counted.accept({ kind: 'response', status: 200, body: { result: { count: 1 } } })
   expect(observe()).toMatchObject({
     base: { state: 'partly-ready', sources: [{ indexedCount: 1, fragmentCount: 2 }] },
     localMeaning: { groupBody: { limit: 1 } },
@@ -437,6 +463,14 @@ async function rankWindowFixture(texts: string[], limit: number, unindexed?: Sea
       { result: window },
     )
   }
+  dispatch(
+    '/collections/dsh_learn__course__1/points/count',
+    {
+      exact: true,
+      filter: { must: [{ key: 'batchId', match: { any: ['operation-1/portion-0'] } }] },
+    },
+    { result: { count: points.length } },
+  )
   const vector = Array.from({ length: 2560 }, () => 0.125)
   dispatch(
     '/v1/embeddings',
@@ -473,6 +507,7 @@ async function rankWindowFixture(texts: string[], limit: number, unindexed?: Sea
             },
           ],
         },
+        { has_id: points.map(({ point }) => point.id) },
       ],
     },
   }

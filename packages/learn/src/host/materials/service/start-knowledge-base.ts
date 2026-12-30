@@ -442,12 +442,14 @@ type AdmissionCheck = {
  * @param ports Same-opening regular write and readback authority.
  * @param candidate The exact re-admitted operation with complete observed points.
  * @param admission The original scope, cancellation and response guards.
+ * @param current The deciding invocation, observed pair and frozen source authority.
  * @returns The acknowledged publication or the existing native write error.
  */
 async function finishExisting(
   ports: BuildAdmissionPorts,
   candidate: BuildAdmission,
   admission: AdmissionCheck,
+  current: () => boolean,
 ) {
   const { courseId, operationId } = candidate.operation
   const part = candidate.parts.at(-1)
@@ -456,19 +458,78 @@ async function finishExisting(
     writer && part?.state === 'read',
     'A publication retry needs its acknowledged exact portion',
   )
+  const lost = new Error('The saved publication authority changed')
   const requireCurrent = () => {
-    admission.signal.throwIfAborted()
-    if (!admission.basisCurrent()) throw new Error('The saved publication basis changed')
+    if (!current()) throw lost
   }
-  await publishKnowledgeBasePortion(writer, candidate, part, admission.signal, requireCurrent)
+  try {
+    await publishKnowledgeBasePortion(writer, candidate, part, admission.signal, requireCurrent)
+  } catch (error) {
+    // Unknown write results remain unknown; only our own authority check proves no next launch.
+    if (error !== lost) throw error
+  }
   const published = ports
     .read(courseId)
     .builds.find(({ operation }) => operation.operationId === operationId)
-  assert(
-    published?.operation.state === 'done',
-    'A successful publication must have its exact deciding record',
-  )
-  return accepted('applied', published, admission.title)
+  if (published?.operation.state === 'done') return accepted('applied', published, admission.title)
+  assert(!current(), 'A successful publication must have its exact deciding record')
+}
+
+/**
+ * @param caller The original deciding caller, not a later replay.
+ * @param turn The original native turn.
+ * @param signal The ordered deciding signal.
+ * @param checks Pair and frozen source checks bound before dispatch.
+ * @returns A monotonic guard for zero-work publication after the start acknowledgement.
+ */
+function finalizationGuard(
+  caller: Caller,
+  turn: BuildTurn,
+  signal: AbortSignal,
+  checks: () => boolean,
+) {
+  let active = true
+  return () => {
+    try {
+      caller.requireLive()
+      active &&= turn.live() && !signal.aborted && checks()
+    } catch {
+      active = false
+    }
+    return active
+  }
+}
+
+/**
+ * @param ports Same-opening write and publication authority.
+ * @param caller The original deciding caller.
+ * @param candidate The acknowledged start and its immutable coverage pins.
+ * @param admission The original release scope.
+ * @param turn The same native turn as the deciding dispatch.
+ * @param pairCurrent Recheck of the qualified pair captured before the start write.
+ * @returns The last acknowledged operation after publication or separate executor-loss settlement.
+ */
+async function admitDecided(
+  ports: BuildAdmissionPorts,
+  caller: Caller,
+  candidate: BuildAdmission,
+  admission: AdmissionCheck,
+  turn: BuildTurn,
+  pairCurrent: () => boolean,
+) {
+  const { signal, basisCurrent, title, basis } = admission
+  let executor = turn
+  if (admission.finish) {
+    const current = finalizationGuard(caller, turn, signal, () => pairCurrent() && basisCurrent())
+    const finished = current() && (await finishExisting(ports, candidate, admission, current))
+    if (finished) return finished
+    // The start is durable, but a lost deciding scope cannot release the old publication.
+    executor = { identity: turn.identity, live: () => false }
+  }
+  // The start ACK is final even when the separate executor-loss stop cannot be acknowledged.
+  const decided = await caller.execution.admit(candidate, executor, caller.signal, basisCurrent)
+  const unavailable = !caller.execution.readable(basis.courseId)
+  return accepted('applied', decided ?? candidate, title, unavailable)
 }
 
 /**
@@ -493,11 +554,8 @@ async function confirmAdmission(
     title,
     check,
     signal,
-    basisCurrent,
   } = admission
-  function failure(observation: Awaited<ReturnType<Observe>>) {
-    const changed = check()
-    if (changed) return changed
+  function pairFailure(observation: Awaited<ReturnType<Observe>>) {
     const pair = observation?.()
     if (!pair)
       return {
@@ -510,7 +568,8 @@ async function confirmAdmission(
     if (pair.workspace !== workspace) return stale(previewId, 'basis-changed')
   }
   const turn = await caller.turn
-  const refusal = failure(await caller.observe(basis, signal))
+  const observation = await caller.observe(basis, signal)
+  const refusal = check() ?? pairFailure(observation)
   if (refusal) return refusal
   if (!caller.answerFits(accepted('applied', candidate, title)))
     return { kind: 'output-too-large' } as const
@@ -519,13 +578,10 @@ async function confirmAdmission(
   await ports.prepare(candidate, signal)
   // Prerequisite ACKs may outlive the observed pair. Rebind it, then check release synchronously.
   signal.throwIfAborted()
-  const beforeDeciding = failure(await caller.observe(basis, signal))
+  const decidingPair = await caller.observe(basis, signal)
+  const beforeDeciding = check() ?? pairFailure(decidingPair)
   if (beforeDeciding) return beforeDeciding
   if (!turn.live()) return noExecutor
   await ports.decide(candidate.operation, signal)
-  if (admission.finish) return finishExisting(ports, candidate, admission)
-  // The start ACK is final even when the separate executor-loss stop cannot be acknowledged.
-  const decided = await caller.execution.admit(candidate, turn, caller.signal, basisCurrent)
-  const unavailable = !caller.execution.readable(basis.courseId)
-  return accepted('applied', decided ?? candidate, title, unavailable)
+  return admitDecided(ports, caller, candidate, admission, turn, () => !pairFailure(decidingPair))
 }

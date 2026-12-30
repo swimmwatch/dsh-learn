@@ -45,6 +45,7 @@ type Step =
       matched: Map<string, NonNullable<ReturnType<ObservedPoints['get']>>>
     }
   | { kind: 'embed' }
+  | { kind: 'count'; batches: ReadonlyMap<string, number>; offset: number; matched: ObservedPoints }
   | { kind: 'query'; vector: number[]; earlier: ScoredPassage[]; windows: number }
   | { kind: 'ready'; passages: ScoredPassage[]; lowerRanksUnchecked?: true }
   | { kind: 'words'; observed: ObservedPoints }
@@ -85,6 +86,7 @@ const POINT_WINDOW = 32
 const retrieved = z.object({
   result: z.array(z.object({ id: z.string(), payload: z.unknown() })).max(POINT_WINDOW),
 })
+const counted = z.object({ result: z.object({ count: z.number().int().nonnegative() }) })
 
 function queryScope(scope: Context | undefined, index: Lookup): Scope | undefined {
   if (!scope?.pair) return
@@ -100,6 +102,37 @@ const coverageBody = (work: Work, offset: number) => ({
 })
 
 const collectionMissing = (reply: Reply) => reply?.kind === 'response' && reply.status === NOT_FOUND
+
+type CountStep = Extract<Step, { kind: 'count' }>
+const batchWindow = (step: CountStep) =>
+  Array.from(step.batches).slice(step.offset, step.offset + POINT_WINDOW)
+
+function exactCounts(step: CountStep) {
+  const window = batchWindow(step)
+  const ids = window.map(([id]) => id)
+  return {
+    exact: true,
+    filter: { must: [{ key: 'batchId', match: { any: ids } }] },
+  }
+}
+
+function startCounts(work: Work, matched: ObservedPoints): CountStep {
+  const batches = new Map<string, number>()
+  for (const alternatives of work.lookup.expected.values()) {
+    for (const { batchId } of alternatives) batches.set(batchId, 0)
+  }
+  for (const { batchId } of matched.values()) batches.set(batchId, (batches.get(batchId) ?? 0) + 1)
+  return { kind: 'count', batches, offset: 0, matched }
+}
+
+function acceptCounts(work: Work, step: CountStep, reply: Reply): Step {
+  const window = batchWindow(step)
+  const expected = window.reduce((total, [, count]) => total + count, 0)
+  if (counted.safeParse(body(reply)).data?.result.count !== expected) return failed
+  const offset = step.offset + window.length
+  if (offset < step.batches.size) return { ...step, offset }
+  return completeCoverage(work, step.matched)
+}
 
 function observeWindow(
   work: Work,
@@ -141,7 +174,7 @@ function acceptCoverage(
   if (!points || !observeWindow(work, ids, points, step.matched)) return failed
   const offset = step.offset + ids.length
   if (offset < work.ids.length) return { ...step, offset }
-  return completeCoverage(work, step.matched)
+  return startCounts(work, step.matched)
 }
 
 function completeCoverage(work: Work, observed: ObservedPoints): Step {
@@ -254,15 +287,31 @@ function captureRank(work: Work, step: Step, command: Command) {
     )
 }
 
+function captureCoverage(
+  work: Work,
+  step: Extract<Step, { kind: 'coverage' | 'count' }>,
+  command: Command,
+) {
+  if (step.kind === 'count') {
+    const path = `/collections/${work.lookup.collection}/points/count`
+    const matches = isDeepStrictEqual(command.body, exactCounts(step))
+    if (command.path !== path || !matches || !work.pair.matchesStore(command)) return
+    return (reply: Reply) => acceptCounts(work, step, reply)
+  }
+  const path = `/collections/${work.lookup.collection}/points`
+  const expected = coverageBody(work, step.offset)
+  const matches = isDeepStrictEqual(command.body, expected)
+  if (command.path !== path || !matches || !work.pair.matchesStore(command)) return
+  return (reply: Reply) => acceptCoverage(work, step, expected.ids, reply)
+}
+
+function isCoverage(step: Step) {
+  return step.kind === 'count' || step.kind === 'coverage'
+}
+
 function responseFor(work: Work, step: Step, command: Command) {
   if (command.method !== 'POST') return
-  if (step.kind === 'coverage') {
-    const path = `/collections/${work.lookup.collection}/points`
-    const expected = coverageBody(work, step.offset)
-    const matches = isDeepStrictEqual(command.body, expected)
-    if (command.path !== path || !matches || !work.pair.matchesStore(command)) return
-    return (reply: Reply) => acceptCoverage(work, step, expected.ids, reply)
-  }
+  if (isCoverage(step)) return captureCoverage(work, step, command)
   if (step.kind !== 'embed') return captureRank(work, step, command)
   const expected = embedding(work)
   const matches = isDeepStrictEqual(command.body, expected)
@@ -271,6 +320,13 @@ function responseFor(work: Work, step: Step, command: Command) {
     const [entry] = readEmbeddingReply(body(reply), expected.model, expected.input) ?? []
     return entry ? { kind: 'query', vector: entry.vector, earlier: [], windows: 0 } : failed
   }
+}
+
+function coverageHandoff(work: Work, step: Extract<Step, { kind: 'coverage' | 'count' }>) {
+  const { collection } = work.lookup
+  return step.kind === 'count'
+    ? { collection, countBody: exactCounts(step) }
+    : { collection, coverageBody: coverageBody(work, step.offset) }
 }
 
 /**
@@ -282,10 +338,10 @@ function presentWork(work: Work, view: Coverage['view']) {
   const { step, actual } = work
   const { collection } = work.lookup
   if (step.kind === 'failed') return { base: view(true) }
-  if (step.kind === 'coverage')
+  if (isCoverage(step))
     return {
       base: view(true),
-      localMeaning: { collection, coverageBody: coverageBody(work, step.offset) },
+      localMeaning: coverageHandoff(work, step),
     }
   if (!actual?.indexed) return { base: actual?.view(false) ?? view(true) }
   const index = actual.indexed
@@ -317,6 +373,10 @@ export function bindIndexedMaterialSearch(readHistory: (courseId: string) => Bui
       return undefined
     }
   }
+  function historyGuard(courseId: string, history: BuildHistory) {
+    let unchanged = true
+    return () => (unchanged &&= isDeepStrictEqual(historyFor(courseId), history))
+  }
   /**
    * Bind an input and the original source/history authority once, including across command retries.
    * @param input The normalized native search request.
@@ -340,6 +400,7 @@ export function bindIndexedMaterialSearch(readHistory: (courseId: string) => Bui
     if (prior?.key === key && prior.turn.identity === scope.turn.identity && prior.current())
       return prior
     let revoked = false
+    const historyCurrent = historyGuard(lookup.courseId, history)
     return {
       ...scope,
       identity: Symbol(),
@@ -360,12 +421,13 @@ export function bindIndexedMaterialSearch(readHistory: (courseId: string) => Bui
         const { previewBasis } = snapshot
         revoked = !pair.current() || !previewBasis.isCurrent()
         if (!revoked) revoked = Boolean(snapshot.checkCurrent())
-        if (!revoked) revoked = !isDeepStrictEqual(historyFor(lookup.courseId), history)
+        if (!revoked) revoked = !historyCurrent()
         return !revoked
       },
     }
   }
   return {
+    historyGuard,
     /**
      * Prepare the next native command or consume one verified set on exact search replay.
      * @param input The validated native search request.
@@ -418,10 +480,7 @@ export function bindIndexedMaterialSearch(readHistory: (courseId: string) => Bui
       const { session } = qualified
       pending.set(session, work)
       const { step } = work
-      if (step.kind === 'coverage')
-        return {
-          handoff: { collection: lookup.collection, coverageBody: coverageBody(work, step.offset) },
-        }
+      if (isCoverage(step)) return { handoff: coverageHandoff(work, step) }
       if (step.kind === 'words') {
         const { identity } = work
         return {

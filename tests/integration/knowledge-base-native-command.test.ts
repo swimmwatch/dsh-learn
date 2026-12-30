@@ -183,10 +183,17 @@ test.each([
   'one portion',
   'meaning search after publication',
   'reconcile new saved input in the same base',
+  'keep exact inherited proof after workspace loss on the start acknowledgement',
   'exclude the admitted material before a late portion returns',
   'finish verified repair after an unknown base write',
+  'do not finish verified repair when workspace is lost during the start acknowledgement',
   'refuse a shortened deciding readback for inherited points',
   'reuse an unchanged passage when a saved result moves it',
+  'delete only the exact disappeared passage on a deliberate same-base repair',
+  'continue the original numbered result after a newer saved result arrives',
+  'settle a lagging terminal mark before replacing the answering base',
+  'revoke the old portion after exclusion and restoration between samples',
+  'refuse a stale empty-coverage display in a second native chat',
   'retry an interrupted first portion only after exact observation',
   'resume an unchanged stopped first build without a replacement operation',
   'rebuild a missing collection with the original point identity',
@@ -325,7 +332,8 @@ test.each([
         })
       },
     })
-    const show = () => call(ctx, agent, 'learn_preview', preview, true)
+    let localAgent = agent
+    const show = () => call(ctx, localAgent, 'learn_preview', preview, true)
     let next = 0
     /**
      * Dispatch a literal call through the registry and verify its ordinary completion channel.
@@ -352,8 +360,8 @@ test.each([
       const {
         results: [outcome],
       } = await ctx.tools.execute({
-        agent,
-        toolStep: buildModelStep(agent),
+        agent: localAgent,
+        toolStep: buildModelStep(localAgent),
         signal: commandSignal,
         calls: [
           {
@@ -374,6 +382,25 @@ test.each([
         model: alias,
         input,
         encoding_format: 'float',
+      })
+    const countBodyFor = (...points: unknown[]) => ({
+      exact: true,
+      filter: {
+        must: [
+          {
+            key: 'batchId',
+            match: {
+              any: [
+                ...new Set(points.map((point) => textField(field(point, 'payload'), 'batchId'))),
+              ],
+            },
+          },
+        ],
+      },
+    })
+    const count = (path: string, points: readonly unknown[], actual = points.length) =>
+      run(curl('POST', storePort, `${path}/points/count`, 'store', countBodyFor(...points)), {
+        result: { count: actual },
       })
     const embedded = { model: alias, data: [{ index: 0, embedding: vector }] }
     /** @returns The native preview after the verified pair completes the exact isolated probe. */
@@ -1464,6 +1491,7 @@ test.each([
           curl('POST', storePort, `${indexed}/points`, 'store', coverageFor(preparedPoints)),
           { result: preparedPoints },
         )
+        await count(indexed, preparedPoints)
         expect(valueOf(await show()).answer).toMatchObject({
           materials: [],
           failedChecks: [{ code: 'nothing-to-process' }],
@@ -1492,6 +1520,7 @@ test.each([
           curl('POST', storePort, `${indexed}/points`, 'store', coverageFor(preparedPoints)),
           { result: preparedPoints },
         )
+        await count(indexed, preparedPoints)
         let { answer } = valueOf(await show())
         expect(answer).toMatchObject({
           scope: 'Продолжение построения. Фрагментов для построения: 1.',
@@ -1522,15 +1551,30 @@ test.each([
             curl('POST', storePort, `${indexed}/points`, 'store', coverageFor(preparedPoints)),
             { result: preparedPoints },
           )
+          await count(indexed, preparedPoints)
           answer = valueOf(await show()).answer
         }
-        const started = await call(
-          ctx,
-          agent,
-          'learn_work_start',
-          { kind: 'knowledge-base', courseId, previewId: textField(answer, 'previewId') },
-          true,
-        )
+        const losesHandoff =
+          scenario ===
+          'keep exact inherited proof after workspace loss on the start acknowledgement'
+        const startRequest = {
+          kind: 'knowledge-base',
+          courseId,
+          previewId: textField(answer, 'previewId'),
+        }
+        const realPut = table.put.bind(table)
+        using startAck = vi.spyOn(table, 'put').mockImplementationOnce(async (key, row) => {
+          await realPut(key, row)
+          if (losesHandoff) workspaceUnavailable = true
+        })
+        let started = await call(ctx, agent, 'learn_work_start', startRequest, true)
+        expect(startAck).toHaveBeenCalled()
+        if (losesHandoff) {
+          expect(handoffOf(started)).toBeUndefined()
+          workspaceUnavailable = false
+          started = await call(ctx, agent, 'learn_work_start', startRequest, true)
+          expect(valueOf(started).answer).toMatchObject({ result: 'already-applied' })
+        }
         const repaired = textField(field(valueOf(started).answer, 'operation'), 'operationId')
         expect(repaired).not.toBe(operationId)
         expect(baseTable.get(`${courseId}/1`)).toEqual(old)
@@ -1590,7 +1634,10 @@ test.each([
           })
           return
         }
-        if (scenario === 'finish verified repair after an unknown base write') {
+        const losesFinish =
+          scenario ===
+          'do not finish verified repair when workspace is lost during the start acknowledgement'
+        if (scenario === 'finish verified repair after an unknown base write' || losesFinish) {
           using unknown = vi.spyOn(baseTable, 'put').mockRejectedValueOnce(
             Object.assign(new Error('Synthetic loss before final base acknowledgement'), {
               code: 'unknown-state',
@@ -1615,8 +1662,14 @@ test.each([
           await run(curl('POST', storePort, `${indexed}/points`, 'store', coverageFor(all)), {
             result: all,
           })
+          await count(indexed, all)
           const finishPreview = valueOf(await show()).answer
           expect(finishPreview).toMatchObject({ materials: [], failedChecks: [] })
+          const realPut = reopenedOps.put.bind(reopenedOps)
+          using startAck = vi.spyOn(reopenedOps, 'put').mockImplementationOnce(async (key, row) => {
+            await realPut(key, row)
+            if (losesFinish) workspace = join(home, 'elsewhere')
+          })
           const finish = await call(
             ctx,
             agent,
@@ -1624,11 +1677,19 @@ test.each([
             { kind: 'knowledge-base', courseId, previewId: textField(finishPreview, 'previewId') },
             true,
           )
+          expect(startAck).toHaveBeenCalled()
           expect(valueOf(finish).answer).toMatchObject({
             result: 'applied',
-            operation: { operationId: repaired, state: 'done' },
+            operation: { operationId: repaired, state: losesFinish ? 'stopped' : 'done' },
           })
           expect(handoffOf(finish)).toBeUndefined()
+          if (losesFinish) {
+            expect(reopenedBase.get(`${courseId}/1`)).toEqual(old)
+            expect(reopenedOps.get(repaired)).toMatchObject({
+              data: { state: 'stopped', stopReason: 'executor-lost' },
+            })
+            return
+          }
           expect(reopenedBase.get(`${courseId}/1`)).toMatchObject({
             data: {
               operationId: repaired,
@@ -1757,6 +1818,10 @@ test.each([
       /** Update only a verified exact point's provenance; retain the old immutable source result. */
       async function reconcileNewResult() {
         const [original] = preparedPoints
+        const removes =
+          scenario === 'delete only the exact disappeared passage on a deliberate same-base repair'
+        const frozen =
+          scenario === 'continue the original numbered result after a newer saved result arrives'
         const oldPayload = field(original, 'payload')
         const materialId = textField(oldPayload, 'materialId')
         const results = store.table('processing_results')
@@ -1765,14 +1830,19 @@ test.each([
         const originalVersion = store.table('material_versions').get(id)
         const originalData = field(originalResult, 'data')
         assert(originalData && typeof originalData === 'object')
-        await run(embed('Readable paragraph.'), embedded)
-        await upsertFile(preparedPoints)
-        await vi.waitFor(() => {
-          expect(table.get(operationId)).toMatchObject({ data: { state: 'done' } })
-        })
+        if (!frozen) {
+          await run(embed('Readable paragraph.'), embedded)
+          await upsertFile(preparedPoints)
+          await vi.waitFor(() => {
+            expect(table.get(operationId)).toMatchObject({ data: { state: 'done' } })
+          })
+        }
 
         const content = {
-          fragments: ['Replacement passage.', 'Readable paragraph.'].map((text) => ({
+          fragments: (removes
+            ? ['Replacement passage.']
+            : ['Replacement passage.', 'Readable paragraph.']
+          ).map((text) => ({
             locator: { kind: 'unknown', label: 'unknown', start: null, end: null },
             fragmentKind: 'verbatim',
             processingKind: null,
@@ -1809,15 +1879,28 @@ test.each([
             ...originalData,
             resultNumber: 2,
             contentFileId: staged.file.fileId,
-            includedPartCount: 2,
+            includedPartCount: content.fragments.length,
           },
         })
         staged.retire()
+        if (frozen) {
+          await run(embed('Readable paragraph.'), embedded)
+          await upsertFile(preparedPoints)
+          await vi.waitFor(() => {
+            expect(table.get(operationId)).toMatchObject({ data: { state: 'done' } })
+          })
+          expect(store.table('knowledge_bases').get(`${courseId}/1`)).toMatchObject({
+            data: { sources: [{ resultNumber: 1, fragmentCount: 1, indexedCount: 1 }] },
+          })
+          expect([...table.entries()]).toHaveLength(1)
+          return
+        }
         await qualify()
         await run(
           curl('POST', storePort, `${indexed}/points`, 'store', coverageFor(preparedPoints)),
           { result: preparedPoints },
         )
+        await count(indexed, preparedPoints)
         const previewId = textField(valueOf(await show()).answer, 'previewId')
         const startRequest = { kind: 'knowledge-base', courseId, previewId }
         const started = await call(ctx, agent, 'learn_work_start', startRequest, true)
@@ -1826,6 +1909,55 @@ test.each([
         expect(handoff).toMatchObject({ collection, total: 1, inputs: ['Replacement passage.'] })
         const [point] = pointsOf(handoff)
         assert(point && typeof point === 'object')
+        if (removes) {
+          const obsolete = textField(original, 'id')
+          expect(field(handoff, 'obsolete')).toEqual([obsolete])
+          assert(oldPayload && typeof oldPayload === 'object')
+          const names = [
+            'baseNumber',
+            'batchId',
+            'batchSize',
+            'courseId',
+            'fragmentKey',
+            'fragmentKind',
+            'materialId',
+            'materialVersion',
+            'position',
+            'processingKind',
+            'resultNumber',
+            'textChecksum',
+            'textEnd',
+            'textStart',
+            'versionKey',
+          ]
+          const fields = names.map((key) => {
+            const value = field(oldPayload, key)
+            return value === null ? { is_null: { key } } : { key, match: { value } }
+          })
+          await prepareCollection(true)
+          await run(embed('Replacement passage.'), embedded)
+          await run(
+            curl('POST', storePort, `${indexed}/points/batch?wait=true`, 'store', {
+              operations: [
+                { upsert: { points: [{ ...point, vector }] } },
+                { delete: { filter: { must: [{ has_id: [obsolete] }, ...fields] } } },
+              ],
+            }),
+            { result: [{ status: 'completed' }, { status: 'completed' }] },
+          )
+          expect(table.get(repaired)).toMatchObject({ data: { state: 'running' } })
+          const checked = handoffOf(await call(ctx, agent, 'learn_work_start', startRequest, true))
+          expect(checked).toMatchObject({ coverageBody: coverageFor([point, original]) })
+          await run(
+            curl('POST', storePort, `${indexed}/points`, 'store', coverageFor([point, original])),
+            { result: [point] },
+          )
+          await vi.waitFor(() => {
+            expect(table.get(repaired)).toMatchObject({ data: { state: 'done' } })
+          })
+          expect(results.get(`${id}/1`)).toEqual(originalResult)
+          return
+        }
         const batchId = `${repaired}/p0001`
         expect(field(handoff, 'reused')).toEqual({
           resultNumber: 2,
@@ -1869,6 +2001,145 @@ test.each([
         })
         expect(results.get(`${id}/1`)).toEqual(originalResult)
         expect(store.table('material_versions').get(id)).toEqual(originalVersion)
+      }
+
+      /** A sampled portion cannot regain its original authority by restoring the same material bytes. */
+      async function excludeAndRestore() {
+        const [point] = preparedPoints
+        const materialId = textField(field(point, 'payload'), 'materialId')
+        for (const excluded of [true, false]) {
+          valueOf(
+            await call(ctx, agent, 'learn_material_write', {
+              kind: 'update',
+              courseId,
+              materialId,
+              excluded,
+            }),
+          )
+        }
+        const replay = await startWork()
+        expect(handoffOf(replay)).toBeUndefined()
+        expect(store.table('knowledge_bases').get(`${courseId}/1`)).toMatchObject({
+          data: { sources: [{ indexedCount: 0 }] },
+        })
+      }
+
+      /** An exact empty index is not permission to repeat work already finished by another chat. */
+      async function staleEmptyCoverage() {
+        await learnerStop()
+        endBuildTurn(agent)
+        const first = await qualify()
+        const second = await (async () => {
+          localAgent = sibling
+          try {
+            return await qualify()
+          } finally {
+            localAgent = agent
+          }
+        })()
+        expect(first).toMatchObject({ failedChecks: [] })
+        expect(second).toMatchObject({ failedChecks: [] })
+        const firstRequest = {
+          kind: 'knowledge-base',
+          courseId,
+          previewId: textField(first, 'previewId'),
+        }
+        const started = await call(ctx, agent, 'learn_work_start', firstRequest, true)
+        expect(valueOf(started).answer).toMatchObject({
+          result: 'applied',
+          operation: { operationId },
+        })
+        const points = pointsOf(handoffOf(started))
+        await prepareCollection(true)
+        await run(embed('Readable paragraph.'), embedded)
+        await upsertFile(points)
+        await vi.waitFor(() => {
+          expect(table.get(operationId)).toMatchObject({ data: { state: 'done' } })
+        })
+        const before = bodies
+        const stale = await call(
+          ctx,
+          sibling,
+          'learn_work_start',
+          {
+            kind: 'knowledge-base',
+            courseId,
+            previewId: textField(second, 'previewId'),
+          },
+          true,
+        )
+        expect(stale).toMatchObject({ error: { info: { code: 'dsh-learn/preview-outdated' } } })
+        expect(handoffOf(stale)).toBeUndefined()
+        expect([...table.entries()]).toHaveLength(1)
+        expect(bodies).toBe(before)
+      }
+
+      /** A confirmed base can project completion while its old technical mark is still unknown. */
+      async function replaceLaggingOwner() {
+        await run(embed('Readable paragraph.'), embedded)
+        {
+          using unknown = vi.spyOn(table, 'put').mockRejectedValueOnce(
+            Object.assign(new Error('Fixture lost the completed operation mark'), {
+              code: 'unknown-state',
+            }),
+          )
+          await upsertFile(preparedPoints)
+          await vi.waitFor(() => {
+            expect(unknown).toHaveBeenCalledOnce()
+          })
+        }
+        const reopened = await reopen()
+        const ops = reopened.table('operations')
+        expect(ops.get(operationId)).toMatchObject({ data: { state: 'running' } })
+        await call(ctx, agent, 'learn_course_read', { view: 'course', courseId })
+        valueOf(
+          await call(ctx, agent, 'learn_material_write', {
+            kind: 'add',
+            courseId,
+            source: { kind: 'chat-text', text: 'New independent passage.' },
+            title: 'Remainder',
+            addedBy: 'agent',
+            purpose: 'basis',
+          }),
+        )
+        await qualify()
+        await run(
+          curl('POST', storePort, `${indexed}/points`, 'store', coverageFor(preparedPoints)),
+          {
+            result: preparedPoints,
+          },
+        )
+        await count(indexed, preparedPoints)
+        const previewId = textField(valueOf(await show()).answer, 'previewId')
+        const startRequest = { kind: 'knowledge-base', courseId, previewId }
+        const started = await call(ctx, agent, 'learn_work_start', startRequest, true)
+        const replacement = textField(field(valueOf(started).answer, 'operation'), 'operationId')
+        const [point] = pointsOf(handoffOf(started))
+        assert(point && typeof point === 'object')
+        await prepareCollection(true)
+        await run(embed('New independent passage.'), embedded)
+        await run(
+          curl('PUT', storePort, `${indexed}/points?wait=true`, 'store', {
+            points: [{ ...point, vector }],
+          }),
+          complete,
+        )
+        const proof = [point, ...preparedPoints]
+        await run(curl('POST', storePort, `${indexed}/points`, 'store', coverageFor(proof)), {
+          result: proof,
+        })
+        await vi.waitFor(() => {
+          expect(ops.get(replacement)).toMatchObject({ data: { state: 'done' } })
+        })
+        expect(ops.get(operationId)).toMatchObject({ data: { state: 'done' } })
+        const archived = await call(ctx, agent, 'learn_course_read', {
+          view: 'operations',
+          courseId,
+          operationId,
+        })
+        expect(valueOf(archived).answer).toMatchObject({
+          details: { operationId, state: 'done' },
+        })
       }
 
       /** An exact observed but unpublished point cannot answer; only an explicit retry can credit it. */
@@ -1930,6 +2201,7 @@ test.each([
         endBuildTurn(agent)
         await qualify()
         await run(request, { result: preparedPoints })
+        await count(indexed, preparedPoints)
         const startRequest = {
           kind: 'knowledge-base',
           courseId,
@@ -2178,9 +2450,21 @@ test.each([
         const verifiedSearch = async (query = request.query) => {
           await search(query)
           await run(coverage, { result: preparedPoints })
+          const counted = rendered(await search(query)).split('\n')[6]
+          assert(counted)
+          expect(JSON.parse(counted) as unknown).toEqual({
+            localMeaning: { collection, countBody: countBodyFor(...preparedPoints) },
+          })
+          await count(indexed, preparedPoints)
           return search(query)
         }
         const pending = await verifiedSearch()
+        await search('unaccounted point in the owned batch')
+        await run(coverage, { result: preparedPoints })
+        await count(indexed, preparedPoints, preparedPoints.length + 1)
+        const unaccounted = await search('unaccounted point in the owned batch')
+        expect(rendered(unaccounted)).not.toContain('localMeaning')
+        expect(valueOf(unaccounted).answer).toMatchObject({ searchMode: 'words' })
         for (const [query, result, status] of [
           ['anchor lost span', [start, first, second], 200],
           ['anchor unknown', preparedPoints, 500],
@@ -2197,6 +2481,7 @@ test.each([
         ] as const) {
           await search(query)
           await run(coverage, { result }, status)
+          if (query === 'anchor lost span') await count(indexed, preparedPoints, result.length)
           const words = await search(query)
           expect(rendered(words)).not.toContain('localMeaning')
           expect(valueOf(words).answer).toMatchObject({
@@ -2248,6 +2533,7 @@ test.each([
               ],
             },
             { key: 'fragmentKind', match: { value: 'verbatim' } },
+            { has_id: preparedPoints.map((point) => textField(point, 'id')) },
           ],
         }
         const grouped = {
@@ -2502,6 +2788,7 @@ test.each([
               result: points,
             })
           }
+          await count(indexed, allPoints)
           return search(query)
         }
         const waiting = await verifiedSearch()
@@ -2610,6 +2897,7 @@ test.each([
             result: known,
           })
         }
+        await count(indexed, allPoints)
         const resumePreview = valueOf(await show()).answer
         expect(resumePreview).toMatchObject({
           scope: 'Продолжение построения. Фрагментов для построения: 1.',
@@ -2665,13 +2953,26 @@ test.each([
         else if (scenario === 'embedding tool failure') await rejectUnavailableEmbedding()
         else await onePortion()
       }
+      /** Select the native scenario after the common probe and start steps. */
       async function searchOrComplete() {
         const searches: Partial<Record<typeof scenario, () => Promise<void>>> = {
           'meaning search after publication': searchAfterPublication,
           'reconcile new saved input in the same base': reconcileNewInput,
+          'keep exact inherited proof after workspace loss on the start acknowledgement':
+            reconcileNewInput,
           'finish verified repair after an unknown base write': reconcileNewInput,
+          'do not finish verified repair when workspace is lost during the start acknowledgement':
+            reconcileNewInput,
           'refuse a shortened deciding readback for inherited points': reconcileNewInput,
           'reuse an unchanged passage when a saved result moves it': reconcileNewResult,
+          'delete only the exact disappeared passage on a deliberate same-base repair':
+            reconcileNewResult,
+          'continue the original numbered result after a newer saved result arrives':
+            reconcileNewResult,
+          'settle a lagging terminal mark before replacing the answering base': replaceLaggingOwner,
+          'revoke the old portion after exclusion and restoration between samples':
+            excludeAndRestore,
+          'refuse a stale empty-coverage display in a second native chat': staleEmptyCoverage,
           'exclude the admitted material before a late portion returns': excludeActiveInput,
           'retry an interrupted first portion only after exact observation':
             retryInterruptedPortion,

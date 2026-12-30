@@ -16,6 +16,8 @@ import {
 import {
   completedUpdate,
   completePortionWindow,
+  deleteOperations,
+  portionEnvelopeBytes,
   portionUpdate,
   type Reused,
   reusedHandoff,
@@ -24,8 +26,8 @@ import {
 } from './native-reconciled-portion.ts'
 import type { MaterialCaller } from './prepare-material-source.ts'
 import {
-  EMPTY_LOCAL_SEARCH_BODY_BYTES,
   extendLocalSearchBody,
+  fitsLocalSearchBody,
   readLocalSearchBody,
 } from './scoped-material-file.ts'
 
@@ -48,6 +50,7 @@ type Capture = {
   dispatched?(): void
   claim?(): boolean
   release?(): void
+  rejectBeforeLaunch?(signal: AbortSignal): Promise<void>
   refused?(): void
   noLaunch?(): void | Promise<void>
   cancelled?(): void | Promise<void>
@@ -173,6 +176,15 @@ function observeSettled(active: SettledCommand, call: ToolExecution, result: Too
   return accept(response, call.signal)
 }
 
+async function settleRefusal(scope: Capture, signal: AbortSignal) {
+  if (scope.claim?.() === false) return
+  try {
+    await scope.rejectBeforeLaunch?.(signal)
+  } finally {
+    scope.release?.()
+  }
+}
+
 /**
  * Deliver only the frozen result of this dispatch and release its reservation on every outcome.
  * @param active The run result and its exact scoped protocol consumer.
@@ -223,6 +235,10 @@ export function registerLocalSearchCommands(ctx: Context, capture: Hooks) {
       return cancelled(call) || !original() ? passThrough(scope, next) : Promise.resolve(reject())
     }
     if (!stillAllowed(scope, call)) return refuse()
+    if (scope.rejectBeforeLaunch) {
+      await settleRefusal(scope, call.signal)
+      return reject()
+    }
     const { accept } = scope
     if (!accept) return reject()
     if (!(await authorizeDispatch(scope, call))) return refuse()
@@ -445,17 +461,18 @@ type Build = {
   points: Array<Point & { vector: number[] }>
   remaining: Work['handoff']['passages']
   reused: Reused
-  verify: Point[]
+  removed: ReturnType<typeof deleteOperations>
+  verify: Parameters<typeof verifyPortionWindow>[0]
   verifyOffset?: number | undefined
 }
 type Point = Work['handoff']['passages'][number]['point']
 
 function buildReadback(work: Work, reused: Reused) {
-  const { passages, verify } = work.handoff
-  if (!verify.length && !reused.length) return []
+  const { passages, verify, obsolete } = work.handoff
+  if (!verify.length && !reused.length && !obsolete.length) return []
   const expected = new Map(passages.map(({ point }) => [point.id, point]))
   for (const point of verify) if (!expected.has(point.id)) expected.set(point.id, point)
-  return [...expected.values()]
+  return [...expected.values(), ...obsolete.map(({ id }) => ({ id, payload: null }))]
 }
 
 function appendPoints(
@@ -464,7 +481,7 @@ function appendPoints(
 ) {
   for (const { slot, vector } of data) {
     const point = { ...slot, vector }
-    const next = extendLocalSearchBody(build.bodyBytes, point)
+    const next = extendLocalSearchBody(build.bodyBytes, point, build.points.length === 0)
     if (next === undefined) return false
     build.bodyBytes = next
     build.points.push(point)
@@ -567,13 +584,7 @@ function captureEmbeddings(
         await failBuild(build, embeddingFailure(reply), signal, current)
         return
       }
-      if (!appendPoints(build, response))
-        await failBuild(
-          build,
-          'Порция не помещается в одну допустимую запись Qdrant.',
-          signal,
-          current,
-        )
+      if (!appendPoints(build, response)) await failBuild(build, OVERSIZE_PORTION, signal, current)
     },
   }
 }
@@ -606,8 +617,10 @@ async function closeUnwritten(build: Build) {
   if (await build.work.noLaunch(() => build.upserts.size === 0)) build.restored = true
 }
 
+const OVERSIZE_PORTION = 'Порция не помещается в одну допустимую запись Qdrant.'
+
 const matchesUpsertBody = (build: Build, body: unknown) =>
-  isDeepStrictEqual(body, portionUpdate(build.points, build.reused))
+  isDeepStrictEqual(body, portionUpdate(build.points, build.reused, build.removed))
 
 async function confirmUpsert(build: Build, signal: AbortSignal, current: () => boolean) {
   const outcome = await build.work.confirm(signal, current)
@@ -622,7 +635,8 @@ function verifiedUpsert(
   sameFile?: (signal: AbortSignal) => Promise<boolean>,
 ) {
   return async (reply: Response | undefined, signal: AbortSignal) => {
-    if (!completedUpdate(resultOf(reply), build.points.length, build.reused.length)) return
+    const metadata = build.reused.length + build.removed.length
+    if (!completedUpdate(resultOf(reply), build.points.length, metadata)) return
     if (sameFile && !(await sameFile(signal))) return
     if (build.verify.length) {
       build.verifyOffset = 0
@@ -739,6 +753,15 @@ async function scopedUpsert(
   lifecycle: Pick<Capture, 'workspace' | 'current' | 'original' | 'claim' | 'release'>,
 ): Promise<Capture> {
   const { workspace, current } = lifecycle
+  if (!fitsLocalSearchBody(build.bodyBytes)) {
+    return {
+      ...lifecycle,
+      async rejectBeforeLaunch(signal) {
+        if (build.started || (await markPortion(build, current, signal)))
+          await failBuild(build, OVERSIZE_PORTION, signal, lifecycle.original ?? current)
+      },
+    }
+  }
   const mayAccept =
     build.upserts.size === 0 && build.collectionCheck === 'ready' && completePoints(build)
   const candidate = Symbol()
@@ -775,6 +798,8 @@ const matchesUpsertAddress = (
     ? matchesTarget(command, store, 'POST', `/collections/${collection}/points/batch?wait=true`)
     : matchesTarget(command, store, 'PUT', `/collections/${collection}/points?wait=true`)
 
+const usesMixedUpdate = ({ reused, removed }: Build) => reused.length + removed.length > 0
+
 function settlingFailure(
   build: Build,
   model: Endpoint,
@@ -808,7 +833,7 @@ async function buildCommand(
   const { collection } = build.work.handoff
   const { workspace } = build.qualified.pin
   const active = () => !build.closed && !build.confirmed && current()
-  const ownsUpsert = matchesUpsertAddress(command, store, collection, build.reused.length > 0)
+  const ownsUpsert = matchesUpsertAddress(command, store, collection, usesMixedUpdate(build))
   if (build.closed) return settlingFailure(build, model, command, workspace, current, ownsUpsert)
   if (build.confirmed) return
   const lifecycle = {
@@ -901,7 +926,8 @@ export function localSearchPreviews(opening: AbortSignal) {
     if (build.upserts.size > 0) return
     const { remaining, reused } = build
     const offset = build.points.length
-    if (offset >= remaining.length && !reused.length) return
+    const obsolete = build.work.handoff.obsolete.map(({ id }) => id)
+    if (offset >= remaining.length && !reused.length && !obsolete.length) return
     const changes = reusedHandoff(reused)
     return {
       current: () => !build.closed && build.upserts.size === 0 && currentBuild(build),
@@ -916,6 +942,7 @@ export function localSearchPreviews(opening: AbortSignal) {
           inputs: page.map(({ text }) => text),
           points: page.map(({ point }) => point),
           ...(changes && { reused: changes }),
+          ...(obsolete.length > 0 && { obsolete }),
         }
       },
     }
@@ -1059,14 +1086,16 @@ export function localSearchPreviews(opening: AbortSignal) {
       if (qualified?.step.kind !== 'ready' || !corroborated(work, qualified)) return
       const { remaining, reused } = reusedPassages(work.handoff.passages, work.handoff.observed)
       const verify = buildReadback(work, reused)
+      const removed = deleteOperations(work.handoff.obsolete)
       const build: Build = {
         work,
         qualified,
         pair: qualified.step.pair,
-        bodyBytes: EMPTY_LOCAL_SEARCH_BODY_BYTES,
+        bodyBytes: portionEnvelopeBytes(reused, removed, remaining.length > 0),
         points: [],
         remaining,
         reused,
+        removed,
         verify,
         maxBatch: MAX_EMBEDDING_INPUTS,
         collectionCheck: 'exists',

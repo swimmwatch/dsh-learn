@@ -136,7 +136,7 @@ export function prepareIndexedSearch(
     indexed: {
       collection,
       model,
-      filter: { must },
+      filter: { must: [...must, { has_id: [...points.keys()] }] },
       count: keys.size,
       covered: ({ version, position }: Pick<RankedHit, 'version' | 'position'>) =>
         coverage.get(version.materialId)?.has(position) === true,

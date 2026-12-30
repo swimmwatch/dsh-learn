@@ -151,10 +151,8 @@ export function bindMaterialOperations(ports: MaterialPorts) {
   const indexed = bindIndexedMaterialSearch(ports.previewHistory)
   const preparePortion = bindBuildPortions(ports.build, ports.execution, ports.lifetime)
   type Repair = NonNullable<Parameters<typeof preparePortion>[1]['repair']>
-  const observedRepairs = new WeakMap<
-    object,
-    { operationId: string; previewId: string; repair: Repair }
-  >()
+  type Receipt = { session: object; courseId: string; previewId: string; repair: Repair }
+  const observedRepairs = new WeakMap<AbortSignal, Map<string, Receipt>>()
   function live(caller: MaterialCaller) {
     if (!ports.isLive(caller.agent))
       throw new CourseToolError({ kind: 'confirmation-unavailable', reason: 'no-live-agent' })
@@ -208,15 +206,14 @@ export function bindMaterialOperations(ports: MaterialPorts) {
     const workspace = () => {
       if (ports.isLive(agent) && agent.session === session) return localWorkspace(agent)
     }
-    const receipt = observedRepairs.get(session)
-    const same =
-      receipt?.operationId === address.operationId && receipt.previewId === address.previewId
+    const receipt = observedRepairs.get(turn.identity)?.get(address.operationId)
+    const same = receipt?.session === session && receipt.courseId === address.courseId
     return preparePortion(address, {
       session,
       workspace,
       turn,
       signal,
-      repair: same ? receipt.repair : undefined,
+      repair: same && receipt.previewId === address.previewId ? receipt.repair : undefined,
     })
   }
   type Handoff = NonNullable<ReturnType<typeof nativeSearch.install>>
@@ -235,17 +232,26 @@ export function bindMaterialOperations(ports: MaterialPorts) {
   type RetainedPreview = ReturnType<KnowledgeBasePreviews['lookup']>
   function rememberRepair(
     session: object,
-    address: { operationId: string; previewId: string },
+    turn: BuildTurn,
+    address: Parameters<typeof preparePortion>[0],
     retained: RetainedPreview,
   ) {
     if (retained.kind !== 'retained') return
     const repair = retained.value.reconciliation
-    if (repair)
-      observedRepairs.set(session, {
-        ...address,
-        repair: { observed: repair.observed, retained: repair.retained },
-      })
-    else observedRepairs.delete(session)
+    if (!repair) return
+    const receipts = observedRepairs.get(turn.identity) ?? new Map<string, Receipt>()
+    receipts.set(address.operationId, {
+      session,
+      courseId: address.courseId,
+      previewId: address.previewId,
+      repair: {
+        observed: repair.observed,
+        retained: repair.retained,
+        obsolete: repair.obsolete,
+        cleanupCurrent: () => repair.cleanupCurrent(),
+      },
+    })
+    observedRepairs.set(turn.identity, receipts)
   }
   async function nextPortion(
     session: Session,
@@ -365,12 +371,13 @@ export function bindMaterialOperations(ports: MaterialPorts) {
         signal,
       )
       if (started.answer.operation.state !== 'running') return started
-      const turn = await turnPromise
-      const sameCaller = () => !signal.aborted && workspaceHeld(agent, session, workspace)
-      if (!turn || !sameCaller() || !nativeSearch.canPrepare(session, turn)) return started
       const { operationId } = started.answer.operation
+      const turn = await turnPromise
+      if (!turn) return started
       if (started.answer.result === 'applied')
-        rememberRepair(session, { operationId, previewId }, retained)
+        rememberRepair(session, turn, { courseId, operationId, previewId }, retained)
+      const sameCaller = () => !signal.aborted && workspaceHeld(agent, session, workspace)
+      if (!sameCaller() || !nativeSearch.canPrepare(session, turn)) return started
       const address = { courseId, previewId, operationId }
       const next = await nextPortion(session, address, caller, turn)
       const framed = renderPortion(started, next)
@@ -413,7 +420,10 @@ export function bindMaterialOperations(ports: MaterialPorts) {
             )
             if (!inspection) return
             const { lookup } = inspection
-            if (lookup.expected.size === 0) return { plan: inspection.plan(new Map(), () => true) }
+            if (lookup.expected.size === 0)
+              return {
+                plan: inspection.plan(new Map(), indexed.historyGuard(lookup.courseId, history)),
+              }
             const scope = await localPairScope(caller).catch(() => undefined)
             const result = indexed.reconcile(lookup, snapshot, scope, history)
             if (result.observed)

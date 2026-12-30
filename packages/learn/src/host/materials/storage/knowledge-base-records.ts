@@ -616,6 +616,21 @@ export function bindKnowledgeBaseRecords(
     signal.throwIfAborted()
     await operations.write(writer, operation, signal)
   }
+  async function settlePublishedOwner(target: KnowledgeBase, signal: AbortSignal) {
+    const saved = bases.reader(store, ignoreDiagnostic).read(baseKey(target))
+    if (saved.kind !== 'readable') throw unavailable()
+    const { courseId, operationId, completedAt } = saved.data
+    if (completedAt === null) return
+    const raw = operations.reader(store, ignoreDiagnostic).read(operationId)
+    if (raw.kind !== 'readable') throw unavailable()
+    if (raw.data.state === 'done') return
+    const owner = read(courseId).builds.find(
+      ({ operation }) => operation.operationId === operationId,
+    )
+    if (owner?.operation.state !== 'done') throw unavailable()
+    // The base proves the terminal outcome only while it still points at this exact operation.
+    await decide(owner.operation, signal)
+  }
   return {
     readTitle,
     read,
@@ -630,6 +645,7 @@ export function bindKnowledgeBaseRecords(
      * @param updatedAt Timestamp of this publication attempt.
      * @param signal The current ordered native write scope.
      * @param operation The deciding operation (legacy first-build paths may omit it).
+     * @param requireCurrent Recheck publication authority after settling a previous pointer owner.
      * @returns The acknowledged progress or the unmodified candidate until complete.
      */
     async recordProgress(
@@ -638,9 +654,11 @@ export function bindKnowledgeBaseRecords(
       updatedAt: string,
       signal: AbortSignal,
       operation?: BuildOperation,
+      requireCurrent?: () => void,
     ) {
       if (operation?.reconciliationSources) {
         if (rows.some(({ state }) => state !== 'read')) return target
+        await settlePublishedOwner(target, signal)
         const saved = bases.reader(store, ignoreDiagnostic).read(baseKey(target))
         if (saved.kind !== 'readable') throw unavailable()
         const sources = target.sources.map((source) => ({
@@ -649,6 +667,7 @@ export function bindKnowledgeBaseRecords(
         }))
         const completedAt = saved.data.completedAt ?? updatedAt
         const next = { ...target, sources, completedAt, updatedAt }
+        requireCurrent?.()
         await bases.write(writer, next, signal)
         return next
       }

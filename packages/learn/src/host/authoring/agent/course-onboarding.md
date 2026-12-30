@@ -349,7 +349,10 @@ exact probe settings and response checks above. A successful preview is not a re
 
 When a preview returns `localCoverage`, POST its `coverageBody` unchanged to
 `/collections/{localCoverage.collection}/points` on the owned store. Repeat the preview in the same
-native turn for each bounded window. Keep the exact returned metadata for any same-turn reuse; do
+native turn for each bounded window. When given `localCoverage.countBody`, POST it unchanged to
+`/collections/{localCoverage.collection}/points/count`, then repeat the exact preview. The exact
+batch count must corroborate the verified point identities; neither check is sufficient alone.
+Keep the exact returned metadata for any same-turn reuse; do
 not obtain vectors in these reads. The preview does not start work. A lost or shortened index can
 be rebuilt from confirmed saved results; an unknown observation authorizes no rebuild. Do not retry
 an uncertain command on this handoff. Leave the existing stopped or failed decision intact, and
@@ -386,7 +389,7 @@ Only when the full portion is available, write its exact stable IDs, text-free p
 same collection and IDs on an explicitly admitted continuation. Require HTTP `200` and `result.status: "completed"`;
 do not infer a recorded portion from a short response, timeout or unknown acknowledgment.
 
-If `localPortion.reused` is present, instead POST `{"operations":[...]}` to
+If `localPortion.reused` or `localPortion.obsolete` is present, instead POST `{"operations":[...]}` to
 `/collections/{localPortion.collection}/points/batch?wait=true`. Include the upsert as
 `{"upsert":{"points":[...]}}` first only if there are new vectors, then append the exact reusable
 `set_payload` operations in the supplied order. Each tuple is `[id, position, fragmentKind,
@@ -395,10 +398,14 @@ fields (not `id`) and its `batchId`, `batchSize`, `resultNumber` with the handof
 `set_payload.filter.must`, put `{"has_id":[id]}` first, then single-value matches against the
 **old** payload in this order: `courseId`, `baseNumber`, `versionKey`, `fragmentKey`, `textChecksum`,
 `textStart`, `textEnd`, `batchId`, `resultNumber`, `position`. Never invent a prior payload.
+For each supplied `obsolete` ID in order, append `{"delete":{"filter":{"must":[...]}}}`.
+Start its filter with `{"has_id":[id]}`, followed by all fields of that ID's observed prior
+payload sorted by field name. Use `{"key":key,"match":{"value":value}}` for strings and
+numbers and `{"is_null":{"key":key}}` for null. Do not delete an unlisted ID or a collection.
 Every operation must report `completed`. Replay the same
 start and, when `localPortion.coverageBody` is supplied, use that exact metadata-only `/points`
 lookup before reporting the portion confirmed. A completed conditional update is not evidence that
-its target remained present; only the full checked readback can acknowledge the portion.
+its target remained present or was removed; only the full checked readback can acknowledge the portion.
 
 For a large upsert body, use the normal workspace file tool to place its JSON in
 `./dsh-learn-points-{operationId}.json`; use `--data-binary '@./dsh-learn-points-{operationId}.json'`
@@ -422,8 +429,10 @@ keep the word result. Setup permissions do not gate returning already authorized
 1. Use the same direct foreground `curl` form, workspace, private header files and verified
    loopback listeners as above. When given `localMeaning.coverageBody`, POST it unchanged to
    `/collections/{localMeaning.collection}/points` on owned Qdrant. Repeat the exact search in the
-   same turn for the next window. Do not infer coverage from a count, a shortened command result,
-   or points outside the exact request. Then POST the `localMeaning.embedding` object unchanged to
+   same turn for the next window. POST `localMeaning.countBody`, when supplied, unchanged to
+   `/collections/{localMeaning.collection}/points/count` and repeat the same search. Do not infer
+   coverage from a count alone, a shortened command result, or points outside the exact request.
+   Then POST the `localMeaning.embedding` object unchanged to
    `/v1/embeddings` on the owned `llama-server`. The base alias pins Qwen3-Embedding-4B Q4_K_M,
    `last` pooling and the query-only instruction followed by `Query:`. Use the observed single
    index-0 vector of 2,560 finite values, not a vector from another request or model.

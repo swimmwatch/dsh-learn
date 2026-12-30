@@ -63,6 +63,19 @@ export function reusedPassages(passages: Passage[], observed: ObservedPoints | u
 export type Reused = ReturnType<typeof reusedPassages>['reused']
 
 /**
+ * @param obsolete Exact observed prior identities from this same admitted reconciliation.
+ * @returns Conditional effect for each identity, already restricted to its exact ID.
+ */
+export function deleteOperations(obsolete: IndexPoint[]) {
+  return obsolete.map(({ id, payload }) => {
+    const fields = Object.entries(payload)
+      .sort(([left], [right]) => (left < right ? -1 : Number(left > right)))
+      .map(([key, value]) => (value === null ? { is_null: { key } } : match(key, value)))
+    return { delete: { filter: { must: [{ has_id: [id] }, ...fields] } } }
+  })
+}
+
+/**
  * Old payloads have already been returned in bounded lookup windows; repeat only changed fields.
  * @param reused The exact re-derived reused points of a single version/result and portion.
  * @returns Compact working data, with no vectors or repeated full payloads.
@@ -85,24 +98,55 @@ export function reusedHandoff(reused: Reused) {
 /**
  * @param points Exact points populated by the observed model responses for this portion.
  * @param reused Conditional metadata changes to points whose vectors are already indexed.
+ * @param removed Conditional deletes of exact obsolete point identities.
  * @returns The existing upsert or one exact mixed update of the addressed portion.
  */
-export function portionUpdate(points: (IndexPoint & { vector: number[] })[], reused: Reused) {
-  if (!reused.length) return { points }
-  const updates = reused.map(({ operation }) => operation)
+export function portionUpdate(
+  points: (IndexPoint & { vector: number[] })[],
+  reused: Reused,
+  removed: ReturnType<typeof deleteOperations>,
+) {
+  if (!reused.length && !removed.length) return { points }
+  const updates = [...reused.map(({ operation }) => operation), ...removed]
   return { operations: points.length ? [{ upsert: { points } }, ...updates] : updates }
+}
+
+/**
+ * Count the metadata envelope without constructing the full JSON string or retaining vectors.
+ * @param reused Conditional updates admitted for this portion.
+ * @param removed Conditional deletes admitted for this portion.
+ * @param hasUpsert Whether new vectors will occupy the first operation.
+ * @returns Exact compact bytes before adding the first vector point.
+ */
+export function portionEnvelopeBytes(
+  reused: Reused,
+  removed: ReturnType<typeof deleteOperations>,
+  hasUpsert: boolean,
+) {
+  if (!reused.length && !removed.length) return Buffer.byteLength('{"points":[]}')
+  let bytes = Buffer.byteLength(
+    hasUpsert ? '{"operations":[{"upsert":{"points":[]}}]}' : '{"operations":[]}',
+  )
+  let operations = Number(hasUpsert)
+  for (const { operation } of reused) {
+    bytes += Number(operations++ > 0) + Buffer.byteLength(JSON.stringify(operation))
+  }
+  for (const operation of removed) {
+    bytes += Number(operations++ > 0) + Buffer.byteLength(JSON.stringify(operation))
+  }
+  return bytes
 }
 
 /**
  * @param raw Normalized response from the exact native invocation.
  * @param points Number of new vector points in the independent upsert (one operation).
- * @param reused Number of individual metadata updates admitted for this portion.
+ * @param metadata Number of individual metadata updates and deletes admitted for this portion.
  * @returns Whether every requested update, not merely its HTTP status, completed.
  */
-export function completedUpdate(raw: unknown, points: number, reused: number) {
-  if (!reused) return ordinary.safeParse(raw).success
+export function completedUpdate(raw: unknown, points: number, metadata: number) {
+  if (!metadata) return ordinary.safeParse(raw).success
   const reply = updates.safeParse(raw).data
-  return reply?.result.length === reused + Number(points > 0)
+  return reply?.result.length === metadata + Number(points > 0)
 }
 
 /**
@@ -110,7 +154,10 @@ export function completedUpdate(raw: unknown, points: number, reused: number) {
  * @param offset Start of the next native read window.
  * @returns One bounded metadata request after a conditional update, without returning vectors.
  */
-export function verifyPortionWindow(points: IndexPoint[], offset: number) {
+export function verifyPortionWindow(
+  points: Array<{ id: string; payload: IndexPoint['payload'] | null }>,
+  offset: number,
+) {
   const expected = points.slice(offset, offset + POINT_WINDOW)
   const body = { ids: expected.map(({ id }) => id), with_payload: true, with_vector: false }
   return { expected, body }
@@ -121,10 +168,14 @@ export function verifyPortionWindow(points: IndexPoint[], offset: number) {
  * @param points The requested exact IDs and expected text-free payloads.
  * @returns True only for exactly all requested stable IDs with their acknowledged new payloads.
  */
-export function completePortionWindow(raw: unknown, points: IndexPoint[]) {
+export function completePortionWindow(
+  raw: unknown,
+  points: ReturnType<typeof verifyPortionWindow>['expected'],
+) {
   const reply = retrieved.safeParse(raw).data
-  if (reply?.result.length !== points.length) return false
-  const expected = new Map(points.map(({ id, payload }) => [id, payload]))
+  const present = points.filter(({ payload }) => payload !== null)
+  if (reply?.result.length !== present.length) return false
+  const expected = new Map(present.map(({ id, payload }) => [id, payload]))
   for (const { id, payload } of reply.result) {
     const target = expected.get(id)
     if (!target || !isDeepStrictEqual(target, payload)) return false

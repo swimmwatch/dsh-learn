@@ -65,6 +65,16 @@ const unreadInitialVersion = (entry: MaterialEntry) =>
 const hasReadContent = ({ current, result }: Candidate) =>
   current !== null && result.includedPartCount > 0
 
+function subtitleWitness(candidate: Candidate, scope: readonly Candidate[]) {
+  const { entry, version: subtitle } = candidate
+  const { transcriptOf } = entry.material
+  if (!transcriptOf || transcriptOf.materialId === subtitle.materialId) return
+  return scope.find(
+    ({ version, result }) =>
+      sameVersion(transcriptOf, version) && sameVersion(result.manifest.transcriptFrom, subtitle),
+  )
+}
+
 /**
  * A settled link and manifest identify the pair, but never prove that the copied cues are present.
  * @param subtitle The verified standalone cues of the exact current subtitle result.
@@ -157,6 +167,7 @@ async function loadScope(
       : addressable.filter(({ version }) => version.materialId === materialId)
   if (materialId !== undefined && !selected.length) return missingMaterial(materialId)
   const sources: EligibleMaterialSnapshot['sources'][number][] = []
+  const redundantSources: typeof sources = []
   const gaps: EligibleMaterialSnapshot['gaps'][number][] = []
   const reads = new Map<Candidate, Content>()
   async function load(candidate: Candidate) {
@@ -167,45 +178,42 @@ async function loadScope(
     return content
   }
   async function redundant(candidate: Candidate, cues: ReadFragments) {
-    const { entry, version: subtitle } = candidate
-    const { transcriptOf } = entry.material
-    if (!transcriptOf || transcriptOf.materialId === subtitle.materialId) return false
-    const video = addressable.find(
-      ({ version, result }) =>
-        sameVersion(transcriptOf, version) && sameVersion(result.manifest.transcriptFrom, subtitle),
-    )
+    const video = subtitleWitness(candidate, addressable)
     if (!video) return false
     const witness = await load(video)
     return witness.kind === 'readable' && carriesSpeech(cues, witness.value)
   }
+  function recordSource(candidate: Candidate, content: ReadFragments, redundantSubtitle: boolean) {
+    if (!content.length) return
+    const target = redundantSubtitle ? redundantSources : sources
+    const { materialId, materialVersion } = candidate.version
+    target.push({
+      version: { materialId, materialVersion },
+      title: candidate.entry.material.title,
+      resultNumber: candidate.result.resultNumber,
+      fragmentCount: content.length,
+      fragments: projectFragments(content),
+    })
+  }
   for (const candidate of selected) {
     const {
       entry,
-      version: { materialId: sourceId, materialVersion },
-      result,
+      version: { materialVersion },
     } = candidate
-    const { title } = entry.material
-    const { resultNumber } = result
     if (hasReadContent(candidate)) {
       const verified = verifiedText(candidate, await load(candidate), materialId)
       if (verified.kind !== 'readable') return verified
       const content = verified.value
-      if (await redundant(candidate, content)) {
+      const redundantSubtitle = await redundant(candidate, content)
+      recordSource(candidate, content, redundantSubtitle)
+      if (redundantSubtitle) {
         if (materialId !== undefined) return missingMaterial(materialId)
         continue
       }
-      if (content.length > 0)
-        sources.push({
-          version: { materialId: sourceId, materialVersion },
-          title,
-          resultNumber,
-          fragmentCount: content.length,
-          fragments: projectFragments(content),
-        })
     }
     gaps.push(...projectMaterialEntry({ ...entry, current: materialVersion }, choices).gaps)
   }
-  return { kind: 'loaded', sources, gaps, reads } as const
+  return { kind: 'loaded', sources, redundantSources, gaps, reads } as const
 }
 
 /**
@@ -262,7 +270,13 @@ export function bindMaterialSearchSnapshot(
       const loaded = await loadScope(candidates, scope, choices, read)
       active.throwIfAborted()
       if (loaded.kind !== 'loaded') return loaded
-      const { sources, gaps, reads } = loaded
+      const { sources, redundantSources, gaps, reads } = loaded
+      const eligibility = new Map(
+        candidates.map(({ version: { materialId } }) => [
+          materialId,
+          materialBasisGeneration(store, courseId, materialId),
+        ]),
+      )
       // A deciding write may start as soon as the queue hands off. Reconfirm this very basis
       // at release, never repairing stale scope by matching old bytes from a different result.
       function checkCurrent(): SearchReadFailure | undefined {
@@ -280,23 +294,52 @@ export function bindMaterialSearchSnapshot(
           return readError(error)
         }
       }
-      // The admitted subset stays frozen when unrelated material arrives. Exclusion, version or
-      // result changes to its own sources still revoke it before any dispatch or deciding write.
+      function subtitleProof(original: Candidate, candidate: Candidate, admitted: Candidate[]) {
+        const video = subtitleWitness(candidate, admitted)
+        if (!video) return true
+        const prior = subtitleWitness(original, candidates.filter(hasReadContent))
+        // A new cue stream or copy cannot inherit an earlier non-redundancy proof.
+        if (!prior) return false
+        const sameVideo = isDeepStrictEqual(resultPin(prior), resultPin(video))
+        const sameCues = candidate.result.resultNumber === original.result.resultNumber
+        if (!sameVideo || !sameCues) return false
+        return hasPinnedMaterialText(store, courseId, resultPin(video))
+      }
+      /**
+       * The subset stays frozen across unrelated additions and newer numbered results.
+       * Exclusion followed by restoration still revokes it, even between these checks.
+       * @param pins The original confirmed version and result numbers.
+       * @returns Whether every frozen pin is still eligible and readable.
+       */
       function buildCurrent(pins: readonly BuildSource[]) {
         try {
           const current = capture(courseId)
           if (current.kind !== 'captured' || current.value.state !== state) return false
-          const admitted = current.value.entries.flatMap((entry) => searchCandidates(entry, state))
+          const admitted = current.value.entries
+            .flatMap((entry) => searchCandidates(entry, state))
+            .filter(hasReadContent)
           return pins.every(({ version, resultNumber, fragmentCount }) => {
+            const { materialId } = version
+            if (
+              eligibility.get(materialId) !== materialBasisGeneration(store, courseId, materialId)
+            )
+              return false
             const source = sources.find((saved) => sameVersion(saved.version, version))
-            if (source?.resultNumber !== resultNumber || source.fragmentCount !== fragmentCount)
+            if (!source) return false
+            if (source.resultNumber === resultNumber && source.fragmentCount !== fragmentCount)
               return false
             const original = candidates.find((candidate) => sameVersion(candidate.version, version))
             const currentCandidate = admitted.find((candidate) =>
               sameVersion(candidate.version, version),
             )
-            if (!original || !isDeepStrictEqual(original, currentCandidate)) return false
-            return hasPinnedMaterialText(store, courseId, resultPin(original))
+            if (
+              !original ||
+              !currentCandidate ||
+              original.entry.planned !== currentCandidate.entry.planned
+            )
+              return false
+            if (!subtitleProof(original, currentCandidate, admitted)) return false
+            return hasPinnedMaterialText(store, courseId, { ...version, resultNumber })
           })
         } catch {
           return false
@@ -307,12 +350,14 @@ export function bindMaterialSearchSnapshot(
         value: { sources, gaps },
         checkCurrent,
         buildCurrent,
-        async readPinned(pin: BuildSource, signal: AbortSignal) {
+        async readPinned(pin: BuildSource, signal: AbortSignal, purpose?: 'cleanup') {
           const { version, resultNumber, fragmentCount } = pin
-          const source = sources.find((current) => sameVersion(current.version, version))
-          // Retained results supply reuse evidence only for a currently eligible version.
+          const current = purpose === 'cleanup' ? redundantSources : sources
+          const source = current.find((candidate) => sameVersion(candidate.version, version))
+          // A redundant subtitle supplies exact cleanup identities, never search or reuse evidence.
           if (!source) return
-          if (source.resultNumber === resultNumber) return source
+          if (source.resultNumber === resultNumber)
+            return source.fragmentCount === fragmentCount ? source : undefined
           const content = await readFragments(courseId, { ...version, resultNumber }, signal)
           signal.throwIfAborted()
           if (content.kind !== 'readable' || content.value.length !== fragmentCount) return

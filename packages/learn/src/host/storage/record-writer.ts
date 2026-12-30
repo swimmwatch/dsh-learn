@@ -125,10 +125,13 @@ export function requireSettledMaterialPublication(store: object, courseId: strin
 /**
  * @param store The selected native opening; a new opening starts with no observed writes.
  * @param courseId The exact owner of the material authority.
+ * @param materialId Restrict the revision to one published material's eligibility fields.
  * @returns The revision of acknowledged mutable authority, not a substitute for settlement.
  */
-export function materialBasisGeneration(store: object, courseId: string) {
-  return observedPuts.get(store)?.materialBasis.get(courseId) ?? 0
+export function materialBasisGeneration(store: object, courseId: string, materialId?: string) {
+  const key =
+    materialId === undefined ? courseId : recordSlot('materials', `${courseId}/${materialId}`)
+  return observedPuts.get(store)?.materialBasis.get(key) ?? 0
 }
 
 function unsettledPuts(store: object) {
@@ -250,6 +253,7 @@ async function putObserved<T>(
     if (intent.materialBasisChanged) {
       const { courseId } = intent
       materialBasis.set(courseId, (materialBasis.get(courseId) ?? 0) + 1)
+      materialBasis.set(slot, (materialBasis.get(slot) ?? 0) + 1)
     }
     return result
   } catch (error) {
