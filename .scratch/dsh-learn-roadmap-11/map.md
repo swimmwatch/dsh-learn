@@ -495,3 +495,35 @@ invisible title is not a product instruction. Use the approved title/neutral bod
   Correction roles: two researchers `openai-codex/gpt-6.1-terra` `medium`, one implementer
   `openai-codex/gpt-6.2-sol` `high`, one fresh reviewer `openai-codex/gpt-6.2-sol` `xhigh`;
   no route changes. Dot must establish the supported ownership proof before any live retest.
+
+## T5 post-fix offline and archive receipt
+
+- 2026-12-30 UTC — No exact post-fix aggregate or archive receipt existed. Ran once on
+  `a728b1cf7f32832be23a50f29152faebbf95d065` (tree `e83fc4a673d27d01df6a51a6d100f6d38d068e9f`,
+  heading fix `634d9dcc015fca75fae9b3b1c7c548684b47dc0d`) with current merged `origin/main`
+  `a8ad88a2e70790e7d2902bc9e8fa632fbe321597`, Node 24.22.3 and pnpm 11.9.0. All three
+  stages exited 0; the offline run lasted 02:12:43–02:17:42 UTC. Commands from the Task worktree,
+  with `receipt` equal to `.local/task-runs/dsh-learn-roadmap-11/t5-post-fix-offline`:
+
+  ```bash
+  receipt=.local/task-runs/dsh-learn-roadmap-11/t5-post-fix-offline
+  VITEST_MAX_WORKERS=2 flock --exclusive --close "$HOME/.local/state/dsh-learn/check.lock" pnpm run check
+  pnpm --dir "$PWD/packages/learn" pack --pack-destination "$PWD/$receipt/archive"
+  node scripts/package-check.ts "$receipt/archive/dsh-learn-0.0.0.tgz"
+  ```
+
+- **Full check:** 3255 application tests passed (3 skipped, 150 files), branch coverage
+  **100%** (10598/10598), 150 offline stand tests passed (9 files); type/type coverage, lint,
+  formatting and build passed. Full stdout SHA-256
+  `56c944ff3af1f9b4c116541138572696a5922d5f09d1c18ccfbd1fd04e7d728d`.
+- **Pack and check:** retained `archive/dsh-learn-0.0.0.tgz` (279661 bytes), SHA-256
+  `85f586413ebbae800c1dbdf98759fd12d8231e8513309420bf2399bba6bcaf1c`.
+  Used the same archive checker as `check:package` on the retained file, reusing the aggregate's
+  completed build rather than rebuilding or packing a second file. Not installed or published.
+  Exact metadata, command stdout/stderr/exit, LCOV, archive length and digest are retained
+  separately under the receipt root above. This receipt commit changes only Markdown.
+- **T5 remains open.** No safe disposable port available for this Task: `43180` retained,
+  `43182` reserved for DSL-15, `43184` for DSL-47, `43186`/`43188` retained for #190.
+  No stand operation, browser, model, install, new environment, PR or merge. Preserve all
+  existing homes and evidence; a free listener alone does not establish ownership. The
+  targeted live witness remains unrun. Dot coordinates the next eligible disposable slot.

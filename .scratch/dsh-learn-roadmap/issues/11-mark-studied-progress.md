@@ -465,3 +465,9 @@ Attempts belong to [Limit and count attempts](24-attempts-limits.md), passing to
   product nor its guard was changed for it. Three narrow status cards and C-13 full are the
   missing visual comparisons. No live rerun, retained home operation, PR or merge. T5 stays
   open pending verified ownership and the targeted live recheck.
+- 2026-12-30 UTC — [Post-fix offline and archive receipt](../../dsh-learn-roadmap-11/map.md#t5-post-fix-offline-and-archive-receipt):
+  one locked exact `check` and the retained-file package check passed on `a728b1cf` against
+  `a8ad88a2` (3255 application tests, 3 skipped, 100% branches, 150 offline stand tests).
+  The checked archive SHA-256 is `85f586413ebbae800c1dbdf98759fd12d8231e8513309420bf2399bba6bcaf1c`.
+  No eligible disposable port, so no targeted live recheck, stand operation, PR or merge.
+  All retained homes and earlier evidence remain in place; T5 and the Task stay open.
