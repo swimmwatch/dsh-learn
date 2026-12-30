@@ -458,3 +458,10 @@ Attempts belong to [Limit and count attempts](24-attempts-limits.md), passing to
   audit and missing visual/theme cells prevent product/design acceptance. Guarded stop
   did not verify home ownership; 43180 was free, all states and exact evidence kept, no
   restart/replay or reset. No PR or merge; implementation remains 6/6, Task remains claimed.
+- 2026-12-30 UTC — [T5 offline correction](../../dsh-learn-roadmap-11/map.md#t5-offline-correction--live-gate-still-open):
+  the studied-refusal heading skipped a level after the native fixture's material heading.
+  Mounted red reproduced `heading-order`; the scoped `h2` fix `634d9dcc` passed both targeted
+  cases and fresh focused review. The live Next focus cause is not proved and neither the
+  product nor its guard was changed for it. Three narrow status cards and C-13 full are the
+  missing visual comparisons. No live rerun, retained home operation, PR or merge. T5 stays
+  open pending verified ownership and the targeted live recheck.

@@ -433,3 +433,65 @@ invisible title is not a product instruction. Use the approved title/neutral bod
   acceptance. Next: Dot coordinates a verified supported lifecycle for replay and exact
   axe/focus correction; the independent reviewer rechecks the affected and missing states
   before the pull-request step.
+
+## T5 offline correction — live gate still open
+
+- 2026-12-30 UTC — Compared the exact saved `visual-23d519` and `exercise-23d519` stdout/stderr,
+  the private runner `23d519e289b49e9dc1bb8675a3f91dad95612ed6`, and current main
+  `a8ad88a2e70790e7d2902bc9e8fa632fbe321597`. The existing axe receipt localizes
+  `heading-order` to Learn step material, not to a specific live node. The same fixture shape
+  (Russian 1.1 Markdown starting with one `h1`) reproduces **`H1 → H3` plus `heading-order`**
+  in the mounted known-refusal case. Main has no studied-refusal heading. The new Learn-owned
+  `StudyFeedback` now uses `h2`, with the same scoped style declarations, copy, layout and
+  return focus. Commit `634d9dcc015fca75fae9b3b1c7c548684b47dc0d`; no other heading, theme or
+  motion change. [Ticket 06](issues/06-mark-and-recheck-in-panel.md#offline-t5-heading-order-correction--2026-12-30-utc)
+  records the red (exit 1) and green (2 passed, 52 skipped, exit 0); Client typecheck,
+  focused lint/format and commit checks passed. Fresh targeted reviewer accepted the offline
+  change; no live axe pass or updated PNG is claimed.
+- **Next remains unresolved.** The saved exercise records `tabTo`/`toBeFocused` in the Base
+  Light audit, with no active element or actual width. The existing helper counts buttons in
+  the pane but sends document-wide Tab; resize/outline toggles can change the origin, and the
+  count misses other Tab stops. Both the shared helper and pane motion are unchanged from
+  main; the new private witness calls them, and DSL-11 has a legitimate Next disable gate
+  only while the mark operation is busy. The earlier saved mark confirmed Next enabled there,
+  not after this later audit setup. Neither a false guard in this actual run nor a product
+  focus defect is proved. No change to either. On authorized retest, record exact width,
+  readiness/disabled state and bounded role/inside-pane focus before and during actual Tab
+  after resize/outline changes. If limited traversal is proved, correct only the private
+  starting point/bound; never focus Next by script as a substitute. The [DSL-86 handoff](../dsh-learn-roadmap/issues/86-panel-theme-acceptance.md#task-85-transition-acceptance-handoff)
+  describes different findings (`color-contrast`, `scrollable-region-focusable`, and separate
+  focus observations); neither result is assigned to that debt by analogy.
+- **Only four unmatched comparisons remain in the capture matrix.** This does not clear the
+  separate keyboard, axe, contrast, long-page density and replay obligations:
+
+  | Missing state | Approved ID | Smallest follow-up |
+  | --- | --- | --- |
+  | REQ-STATUS at 300, card 268 | `bb65c48f-7d07-8089-8008-f31d98d4454f` | Exact 300 pane; scoped synthetic carrier loss and one refused automatic read; no Host write. Measure card, use actual keyboard status/escape and compare a card-only crop. |
+  | REQ-STATUS at 480, card 440 | `bb65c48f-7d07-8089-8008-f32c355de100` | Same guarded status setup at 480; only that card crop. |
+  | REQ-STATUS at 640, card 440 | `bb65c48f-7d07-8089-8008-f32f9f2711b8` | Same guarded status setup at 640; only that card crop. |
+  | C-13 full (100%) | `e24280e9-9035-8039-8008-eaad05c12691` | One visible full Learn course track and separate point label. Use a single `100` row from the existing typed Russian completed visual fixture with the approved page-local read-only projection; no store seed, marks, or arithmetic. Label the capture synthetic and compare only the full bar, not unrelated cards on the sheet. |
+
+  The existing private `visual` phase already contains exactly the three status widths, after
+  the affected failed-640 accessibility check. **Unrun command, gated on a separately proven
+  owned lifecycle and exact corrected packed candidate plus the guarded test-only runner**:
+
+  ```sh
+  DSH_LEARN_DSL11_MARK_PHASE=visual pnpm run stand:browser /home/harness/.cloakbrowser/chromium-146.0.7680.177.5/chrome
+  ```
+
+  Use the runner's required authorised, unmarked addressed fixture for this no-Host-write phase;
+  do not clear the actual retained mark to satisfy that precondition. Do not select `exercise`,
+  which would resubmit and only supplies C-13 empty/partial. For strictly four new pictures,
+  reuse `syntheticStatus` at the named widths with the corrected failed-640 axe proof rather
+  than reopening any previously accepted panels; reuse the read-only projection to select just
+  one completed course row. There is no existing runner command that selects these four alone,
+  and the current `visual` command is not evidence for the C-13 full capture. A future narrow
+  capture selector must keep original checks and ports intact; do not run the separate broad
+  completed-badge workflow or treat the former fixture projection as native persistence.
+- No stand/status/start/stop/restart, browser, model, credential access, new environment, PR or
+  merge in this offline step. Existing home ownership refusal remains in force: lack of a
+  listener does not prove cleanup, and #190/DSL-82 are not permission to change the guard.
+  No repeated progress, activation or aggregate. Retain all original receipts and snapshots.
+  Correction roles: two researchers `openai-codex/gpt-6.1-terra` `medium`, one implementer
+  `openai-codex/gpt-6.2-sol` `high`, one fresh reviewer `openai-codex/gpt-6.2-sol` `xhigh`;
+  no route changes. Dot must establish the supported ownership proof before any live retest.
