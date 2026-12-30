@@ -188,3 +188,35 @@ Receipts use `PATH=/home/harness/.local/bin:$PATH`. Below each suffix is under
 No aggregate, stand, vendor, real model, T4, or 10/11/13 check ran. The coordinator should keep G8
 open, use the same reviewers for the corrected scope and remaining coverage/size boundary, and
 run the locked two-worker aggregate only on a candidate ready for integration.
+
+### G8 remaining review edges — 2026-12-30
+
+Source `849e9be3e3d6ffa3ec9d96178f79785a0e568dac`, tree
+`db5f9daa1cc1e918140d789538a770007ff8c67b`, exact reviewed parent
+`7c4ffaabbf16143a48d9b1ec252179b3933457de`. Local `main` and `origin/main` remain
+`a8ad88a2e70790e7d2902bc9e8fa632fbe321597`; remote freshness was not rechecked.
+Ticket status, generation 13 and its predecessor prefix, DSL-11 and DSL-15 are unchanged.
+
+| Rule / remaining finding | Owner and independent evidence |
+| --- | --- |
+| AC 2 / exact native dispatch after an await | [Allowed native dispatch](../../../packages/learn/src/host/materials/tools/native-local-search.ts) distinguishes abandoned original authority from a live exact refusal. [Mounted command fixture](../../../tests/integration/knowledge-base-native-command.test.ts) changes the workspace during the mark ACK with the Bash signal still live; the actual registered tool returns ordinary success and the exact premark is restored. The existing unknown-upsert neighbour still refuses a live retry. |
+| AC 4–5 / D5–D6 / known unwritten versus uncertain | [Part receipt](../../../packages/learn/src/host/materials/tools/local-search-results.ts) retains the acknowledged exact mark in the opening; [existing course order](../../../packages/learn/src/host/materials/service/stop-knowledge-base.ts) rechecks the original attempt, base, unchanged row and current no-upsert evidence before restoring only that row. The mounted command cases cover a native `ABORTED` embedding, a sibling learner stop before upsert, and `ABORTED_BEFORE_DISPATCH` after a learner stop while the native upsert was deferred. A lost upsert result still leaves `processing` after stop and cannot be retried. No resume, repair on restart, or 11 reconciliation is added. |
+| AC 2–3 / 05 freshness versus admitted lifetime | The producer keeps the pair corroborated at admission separate from pending previews. The mounted successive-portion case advances the clock over five minutes, proves a new read-only preview refuses expired readiness, then finishes the exact original attempt's two portions and 65 indexed fragments without a fresh admission. The opening, live native turn, workspace, course, current material and exact admission checks remain in force. |
+| AC 1–2 / one complete, bounded upsert | [Scoped body budget](../../../packages/learn/src/host/materials/tools/scoped-material-file.ts) accounts for compact JSON envelope, delimiters and UTF-8 bytes point by point before retaining vectors; file decoding streams bounded ranges without a whole binary copy. [Pure byte-bound case](../../../tests/host/materials/scoped-material-file.test.ts) independently checks the exact 16 MiB boundary, a multibyte string, and one byte over. The current cap is unchanged and **not an approved product limit**. No second cap or partial write was added. A legitimate portion above this cap still needs an owner decision about supported one-request delivery. |
+
+Receipts use `PATH=/home/harness/.local/bin:$PATH`. Suffixes below are under
+`.local/task-runs/dsh-learn-roadmap-47/g8-edges-`, with `.stdout`, `.stderr`, `.exit` stored separately.
+`paths` is the TypeScript source/test set of this correction. The final focused run preceded removal
+of one unused `export` keyword only; `knip-clean` checks the resulting tree.
+
+| Exact command and scope | Actual outcome and receipt suffix |
+| --- | --- |
+| `pnpm exec vitest run --project node tests/integration/knowledge-base-native-command.test.ts` with `-t 'workspace loss during'`, `-t 'learner stop'`, or `-t 'successive portions'` | Before fixes, `stale-red` denied ordinary Bash, `qualified-stop-red` left both stop marks `processing`, and `age-red` returned no handoff after expiry; all exit 1. `stop-red` separately records a missing fixture workspace registry before its correction. `stale-green` and `stop-green` pass; `behavior-first` passes seven focused native/byte cases. |
+| `pnpm exec vitest run --project node --coverage --coverage.include 'packages/learn/src/host/materials/{tools/{native-local-search,native-local-search-command,local-search-results},service/publish-knowledge-base-portion}.ts' --coverage.reportsDirectory .local/task-runs/dsh-learn-roadmap-47/g8-edges-coverage-final.report tests/integration/knowledge-base-{native-command,operations,preview}.test.ts` | `coverage-final`: **54 tests passed; the unchanged coverage gate failed, exit 1.** Statements 668/759 (88.01%, passes floor 87.5%), branches 483/583 (82.84%, fails floor 100%), functions 134/141 and lines 587/603. No threshold, timeout or exclusion changed. |
+| `pnpm exec vitest run --project node tests/host/materials/scoped-material-file.test.ts -t 'bounds one index request'` | `bound-final` exit 0, one passed; no oversized file or vendor fixture allocated. |
+| `pnpm run typecheck`; `pnpm exec eslint --max-warnings 0 paths`; `pnpm exec prettier --check paths`; `pnpm exec knip` | `types-final`, `lint-final`, `format-final`, `knip-clean` exit 0. `knip-final` found the unused cap export, removed without changing the boundary. Earlier type and style failures are retained. |
+| `pnpm exec markdownlint-cli2 docs/ARCHITECTURE.md .scratch/dsh-learn-roadmap-47/issues/09-publish-a-confirmed-local-portion.md`; staged `git diff --check`; both names through `pnpm run lint:commit` | `markdown-final`, `commit-source`, `commit-receipt`; both staged diffs clean. |
+
+No live model, vendor, Shell/OS transport, aggregate, stand, gate change or 10/11/13 work ran.
+The coordinator retains the product-bound decision and keeps the integration gate open for the
+remaining branch coverage; these checks do not authorize a full locked run or closure.
