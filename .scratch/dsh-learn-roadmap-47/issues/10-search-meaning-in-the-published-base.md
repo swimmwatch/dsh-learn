@@ -113,3 +113,34 @@ No live model, Bash OS execution, vendor, benchmark, stand or aggregate was run 
 T4 and Astra remain unverified: the sanctioned product-check path, real isolated pair/model and
 the retained live Learn outputs are not available in this ticket implementation step. The Task
 coordinator owns the integrated review/check and the later authorized product witness.
+
+### Approved internal lease for ticket 13 — 2026-12-30
+
+Dot separately approved the mechanical connection for 13. The checked merge is
+`12738861a914d4a21193fe2789b7b3d1773f4c87`, tree `70513ead59a6f842c55bd59dad147064f44d0164`,
+with exact stable Task tip `03b719fdef9faabd25c182cc94a423fcf0085a78` and the two-file source change
+`d2412422`. This supersedes only the earlier note that no 13-facing facade existed. The status,
+search behavior, approvals, public request/result schema and storage generation are unchanged.
+
+| Rule | Owner and evidence |
+| --- | --- |
+| Reuse the same fresh, completed G8 observation under the original opening, Agent, Session, turn and workspace; never re-probe or invoke a command | [Materials facade](../../../packages/learn/src/host/materials/index.ts) gives both search and the internal lease the same scope resolution and [existing pair matcher](../../../packages/learn/src/host/materials/tools/native-local-search.ts). The targeted mounted search controls keep the accepted pair and refuse stale/workspace/Session observations. The lease exposes only workspace, current predicate and endpoint equality, not the endpoint or header filename itself. |
+| Keep the collaborator private to Host and leave deletion authority and live result verification with 13 | [Registry type](../../../packages/learn/src/host/library/tools/register-course-tools.ts) omits `qualifiedLocalStore` alongside `captureLocalCommand`; no registered variant or native hook was changed here. The exact mounted 13 consuming proof belongs to 13 after integration; the targeted checks below do not claim that consumer was mounted in 10. |
+| Reuse the existing point derivation for 13's Host composition | [Materials facade](../../../packages/learn/src/host/materials/index.ts) re-exports [the existing mapper](../../../packages/learn/src/host/materials/model/local-portion.ts) unchanged, with its inferred input and result types. This is a Host assembly import, not a package-root or native tool API. No new behavior or dependency is introduced. |
+
+Receipts share the same worktree's `.local/task-runs/dsh-learn-roadmap-47/`, with prefix
+`g9-10-lease-` and separate stdout, stderr and exit files. Commands use
+`PATH=/home/harness/.local/bin:$PATH`. The two changed binding paths are
+`packages/learn/src/host/materials/index.ts` and
+`packages/learn/src/host/library/tools/register-course-tools.ts`.
+
+| Checked revision and command | Actual result and receipt suffix |
+| --- | --- |
+| `12738861a914d4a21193fe2789b7b3d1773f4c87`: `pnpm exec vitest run --project node tests/integration/knowledge-base-native-command.test.ts -t 'route: (one portion\|meaning search after publication\|stable ties across grouped rank windows)$'` (the three names after the colon are regex alternatives) | `native`: 3 passed, 40 out of scope, exit 0. |
+| Same merged candidate: `pnpm exec tsc -p tsconfig.json`; `pnpm exec eslint --max-warnings 0` and `pnpm exec prettier --check`, each over the two paths above | `types`, `lint`, `format`: exit 0. |
+| `36794b995710693c5ef7c5470e3bf077766e96de` (only the unchanged mapper re-export added): `pnpm exec tsc -p tsconfig.json`; same lint and format commands for `packages/learn/src/host/materials/index.ts` | `mapper-types`, `mapper-lint`, `mapper-format`: exit 0. |
+| `pnpm exec markdownlint-cli2 .scratch/dsh-learn-roadmap-47/issues/10-search-meaning-in-the-published-base.md`; Conventional Commit messages via `pnpm run lint:commit` on stdin; staged `git diff --check` | `markdown`, `commit`, `mapper-commit`, `receipt-commit`. No hooks. |
+
+No live Bash/model/vendor/stand, new coverage measurement or aggregate was run for this mechanical
+follow-up. The 716/716 result above applies to the prior checked source. Ticket 13 and the
+coordinator own the integrated mounted proof and coverage of the lease's caller.
