@@ -118,3 +118,30 @@ pnpm run typecheck
 printf '%s\n' 'fix(reading): keep Continue fresh during progress updates' | pnpm run lint:commit
 git diff --check
 ```
+
+### G2 independent reviews and activation — 2026-12-30
+
+- Start from the accepted G1 handoff `96d5731e3d408caa005afadd67ccd823e02af13c`. The fresh
+  `origin/main` update to `6e768778237332b002b53be9e52ad3632b7439da` added separate Penpot
+  tooling; none of its six changed paths overlap 02. DSL-21 at `14a9616e158299c94cf41e5cff2a078080658607`
+  changes isolated choice-exercise seams. DSL-47 at `0d8c5af6e36f404ef3e6e43ac44081b198b47ab5`
+  keeps a shared Host composition file, but its branch work does not change the Reading method
+  wiring or current-step history used by 02. Neither Task branch was merged.
+- **Standards:** original review on `96d5731e…0690722b`: three major and one minor. The review
+  corrections `9e6df6a2` closed stale composition/baseline reads, authority for successful
+  changed-outline reads, reuse of the confirmed study mark, and Host/model ownership. The final
+  recheck closed the remaining external-progress case on `27c2f1f4`: old replies suppressed,
+  same wait, fresh mark/progress and one place save. No blocker remains.
+- **Spec:** original review on the same range: three major and three minor. Corrections proved the
+  most recent published ancestor across contiguous history, admitted only current intent results,
+  restored the outline, kept one Retry on dual failure, and restored library-return focus. Dot's
+  narrow D1/D2 disposition applies existing `module-not-prepared` / NAV-10 to a saved module still
+  in the plan but no longer prepared; no new success reason. Final recheck on `27c2f1f4` closed
+  focus handoff after exact material Retry without taking focus back from the learner. No blocker.
+- **Activation:** `0690722ba98f598b7c9592621aa2cebefef4174c`, archive `dsh-learn-aa1e75a6ba9c.tgz`,
+  the reserved owned disposable port 43180. Ordinary no-model start/status and stop/status exited
+  0; unauthenticated HTTP 401; no live processes or listener remained. Neither correction changed
+  registration or stand inputs. This was an entry smoke, not a browser comparison or T5.
+- Records are retained in the Task worktree under `.local/task-runs/dsh-learn-roadmap-12/g2/`:
+  `activation`, `focused`, `corrections` and `followup`. Focused coverage exit 1 is not an
+  aggregate pass. G1's full gate was not repeated for G1; G3 and T5 have not started.
