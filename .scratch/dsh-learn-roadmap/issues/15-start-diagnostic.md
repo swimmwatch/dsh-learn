@@ -596,3 +596,19 @@ The summary, its confirmation and the support for unverified prerequisites in th
   admit only the intended draft preference update and require its same-draft canonical readback;
   take the baseline after setup, not before. Keep refusals, unrelated writes and failed readiness
   fail-closed. No fresh agent, stand, paid input, test suite, product edit, PR or merge in this review.
+- 2026-12-30 MSK — **Private setup witness corrected offline.** The previous five-write sequence
+  failed the exact four-write assertion, not a native tool acknowledgement. The corrected witness
+  allows at most one `learn_course_write:update` after facts and before material add. Its selected
+  tool row must prove only `kind`, the created draft's `courseId` and explicit `language: ru` in
+  native Payload JSON; no `detail`, other metadata changes or unproved address is admitted. The
+  acknowledgement must address that draft and a later `learn_profile_read:learner` must confirm
+  both own and effective language. The separate final course read sets the baseline only after
+  setup: same draft, full learner material, only the diagnostic blocker, and no unreadable facts.
+  Diagnostic and restart checks, six-turn limit and non-acknowledgement refusals remain.
+- Two targeted synthetic cases passed: the intended addressed update and canonical readback are
+  accepted; foreign/unproved updates, unknown fields, unrelated writes, mismatched readback and
+  not-ready drafts are rejected. The old witness failed the positive case; the combined corrected
+  script passed syntax checking. Reproducible command and sanitized receipts are under
+  `.local/task-runs/dsh-learn-roadmap-15/live-scenario-prep/` (`check-draft-preference.mjs`,
+  `draft-preference-receipt/`). This is preparation for one future real pass, not product acceptance.
+  No stand, model, full suite, product/API change, PR or merge.
