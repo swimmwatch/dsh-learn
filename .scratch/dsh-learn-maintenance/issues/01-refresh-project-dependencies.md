@@ -122,3 +122,8 @@ A dependency bot or recurring schedule, broad major migration, new feature or ga
   changes only the task record. `commit-policy.*` holds push-time lint receipts for every
   non-merge commit in the current base-to-head range. Status stays claimed. No product check,
   hosted CI, pull request, merge, or stand update was run in this implementation step.
+- 2026-12-30 00:55 UTC — Reserve disposable stand port `43186` for this Task until final
+  Task cleanup. The preceding pool ports `43180`, `43182`, and `43184` are reserved by active
+  DSL-11, DSL-15, and DSL-47; `43186` had no listener and no other Task reservation. This
+  checkout had no existing disposable home. Product check is limited to the packed candidate,
+  native activation and existing deterministic fixtures, with no model or lasting stand.
