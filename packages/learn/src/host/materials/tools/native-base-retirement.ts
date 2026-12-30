@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 
@@ -213,10 +214,11 @@ function acceptPoints(work: Work, ids: string[], body: unknown) {
   return true
 }
 
-function retirementReceipt(work: Work): BaseRetirement | undefined {
+function retirementReceipt(work: Work): BaseRetirement {
   const { baseNumber, operationId } = work.replacement
   const point = work.witness
-  if (!point) return
+  // Only an exact positive count enters the destructive stage; its first matched point exists.
+  assert(point, 'A verified nonempty retirement has a point witness')
   return {
     replacementBaseNumber: baseNumber,
     replacementOperationId: operationId,
@@ -346,10 +348,9 @@ export function bindBaseRetirement(ports: Ports) {
   }
 
   async function begin(work: Work, signal: AbortSignal) {
-    const receipt = retirementReceipt(work)
     // Even a lost receipt ACK cannot grant a second attempt from this opening.
     work.step = 'finished'
-    if (!receipt) return false
+    const receipt = retirementReceipt(work)
     const acknowledged = await change(work, receipt, signal).catch(() => false)
     if (!acknowledged) return false
     work.attempted = receipt
@@ -381,7 +382,7 @@ export function bindBaseRetirement(ports: Ports) {
       if (work.step === 'unproved') defer(session, work, work.turn)
       return
     }
-    if (!work.attempted) return
+    assert(work.attempted, 'Readback follows an acknowledged retirement attempt')
     const provedAbsent = absent.safeParse(body).success
     if (!provedAbsent) return
     work.step = 'finished'
@@ -407,7 +408,6 @@ export function bindBaseRetirement(ports: Ports) {
     const stage = work.step
     const allowed = matches && !command.bodyFile && isDeepStrictEqual(command.body, desired.body)
     const stillCurrent = () => stillBound() && work.pair.matchesStore(command) && current(work)
-    let claimed = false
     return {
       workspace: work.pair.workspace,
       original: () => destructive,
@@ -415,11 +415,11 @@ export function bindBaseRetirement(ports: Ports) {
       claim() {
         if (work.busy || work.step !== stage) return false
         work.busy = true
-        claimed = true
         return true
       },
       release() {
-        if (claimed) work.busy = false
+        // The native registry releases only after a successful claim.
+        work.busy = false
       },
       before: destructive ? (signal: AbortSignal) => begin(work, signal) : undefined,
       dispatched() {

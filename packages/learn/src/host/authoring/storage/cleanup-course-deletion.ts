@@ -213,7 +213,9 @@ function inheritedRetirements(
     const receipt = row.data.retirement
     if (!receipt) continue
     const raw = native.get(key)
-    if (deletionEvidenceChecksum(raw) !== checksum) continue
+    // The verified remaining inventory already compared the approved digest in this same
+    // synchronous section; still refuse an inconsistent native read rather than adopting it.
+    assert(deletionEvidenceChecksum(raw) === checksum, 'Verified retirement row changed')
     const { pointId, pointChecksum } = receipt
     const phase =
       receipt.phase === 'absent' && !hasCompletedRetirementSuccessor(inventory, row.data, receipt)
@@ -269,6 +271,7 @@ function boundCleanup(
   if (!verify()) return unverified
   const inherited = inheritedRetirements(store, indexTargets, selectedGeneration)
   const newTargets = indexTargets.filter(({ baseNumber }) => !inherited.has(baseNumber))
+  const interrupted = () => signal.aborted
 
   function canChangeReceipt(attempt: Attempt) {
     if (!newTargets.some((target) => matchesIndex(target, attempt))) return false
@@ -306,10 +309,9 @@ function boundCleanup(
     }
   }
 
-  async function adoptAbsence() {
-    if (!indexTargets) return false
+  async function adoptAbsence(targets: readonly ApprovedIndexTarget[]) {
     const adopted: IndexRetirementEvidence[] = []
-    for (const target of indexTargets) {
+    for (const target of targets) {
       if (receipts.some((receipt) => receipt.phase === 'absent' && matchesIndex(target, receipt)))
         continue
       const prior = inherited.get(target.baseNumber)
@@ -317,7 +319,6 @@ function boundCleanup(
       adopted.push(prior)
     }
     if (!adopted.length) return true
-    if (signal.aborted || !verify()) return false
     // Keep the earlier proof in the deciding row before deleting its original base record.
     const update = withIndex([...receipts, ...adopted])
     await writeConfirmed(() => table.put(slot.key, update))
@@ -346,11 +347,12 @@ function boundCleanup(
     },
     removeFiles: () =>
       observeDurability(async () => {
+        if (interrupted()) return 'interrupted'
         if (!verify()) return scopeFailure
         // Retain original point provenance, including the verified source bytes, until readback.
-        if (!(await adoptAbsence())) return COURSE_CLEANUP_FAILURE.record
+        if (!(await adoptAbsence(indexTargets))) return COURSE_CLEANUP_FAILURE.record
         // The adopted proof survives revocation, but this invocation's removal authority does not.
-        if (signal.aborted) return 'interrupted'
+        if (interrupted()) return 'interrupted'
         const current = verify()
         if (!current) return scopeFailure
         const { rows, files } = current.inventory

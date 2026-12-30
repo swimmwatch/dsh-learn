@@ -1,21 +1,29 @@
 import assert from 'node:assert/strict'
 
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 
 import type {
   BuildPart,
   KnowledgeBaseBuild,
 } from '../../../packages/learn/src/host/materials/model/knowledge-base.ts'
-import { prepareLocalPortion } from '../../../packages/learn/src/host/materials/model/local-portion.ts'
+import {
+  localCollectionSlot,
+  prepareLocalPortion,
+} from '../../../packages/learn/src/host/materials/model/local-portion.ts'
 import {
   exactRemaining,
   inspectReconciliation,
 } from '../../../packages/learn/src/host/materials/service/reconcile-knowledge-base.ts'
 import { prepareIndexedSearch } from '../../../packages/learn/src/host/materials/service/resolve-indexed-hits.ts'
-import type { SearchSource } from '../../../packages/learn/src/host/materials/service/search-materials.ts'
+import type {
+  ReadEligibleMaterials,
+  SearchSource,
+} from '../../../packages/learn/src/host/materials/service/search-materials.ts'
 import { readMaterialSearch } from '../../../packages/learn/src/host/materials/tools/material-search.ts'
+import { bindBaseRetirement } from '../../../packages/learn/src/host/materials/tools/native-base-retirement.ts'
 import { bindIndexedMaterialSearch } from '../../../packages/learn/src/host/materials/tools/native-indexed-search.ts'
 import { reusedPassages } from '../../../packages/learn/src/host/materials/tools/native-reconciled-portion.ts'
+import { CourseWriteQueue } from '../../../packages/learn/src/host/storage/course-write-queue.ts'
 
 const at = '2026-01-01T10:00:00.000Z'
 const locator = { kind: 'page', label: 'Page 2', start: 2, end: 2 } as const
@@ -128,6 +136,290 @@ function build(
     })),
   }
 }
+
+const retirementPath = '/collections/dsh_learn__course__1'
+const retirementRefusal = { kind: 'storage-unavailable', reason: 'read-failed' } as const
+type Retirement = ReturnType<typeof bindBaseRetirement>
+type Capture = Extract<NonNullable<ReturnType<Retirement['capture']>>, { claim(): boolean }>
+type Eligible = Awaited<ReturnType<ReadEligibleMaterials>>
+
+/** @returns The existing protocol ports with controlled saved input, queue and store observations. */
+function retirementFixture() {
+  const queue = new CourseWriteQueue()
+  const session = {}
+  const turn = new AbortController().signal
+  const first = build(1, 'done', 'read')
+  const last = build(2, 'done', 'read')
+  const history = { builds: [first, last], lastBaseNumber: 2 }
+  const checked = vi.fn<Extract<Eligible, { kind: 'readable' }>['checkCurrent']>()
+  const pinned = vi.fn(() => Promise.resolve(source))
+  const withoutReader = {
+    kind: 'readable' as const,
+    value: snapshot,
+    checkCurrent: checked,
+    previewBasis: { generation: 1, isCurrent: () => true },
+  }
+  const readable = { ...withoutReader, readPinned: pinned }
+  const eligible = vi.fn<ReadEligibleMaterials>(() => Promise.resolve(readable))
+  const recordRetirement = vi.fn<Parameters<typeof bindBaseRetirement>[0]['recordRetirement']>(
+    (_base, receipt) => {
+      first.base.retirement = receipt
+      return Promise.resolve(true)
+    },
+  )
+  const port = bindBaseRetirement({
+    read: () => history,
+    eligible,
+    recordRetirement,
+    within: queue.within.bind(queue),
+    hasRetirement: () => false,
+  })
+  const pair = {
+    workspace: '/fixture',
+    courseId: 'course',
+    model: last.base.model,
+    current: vi.fn(() => true),
+    matchesModel: () => true,
+    matchesStore: () => true,
+  }
+  const prepare = () => port.prepare(session, turn, pair, 'course', turn)
+  const present = async () => {
+    const offer = await prepare()
+    if (offer?.release()) return offer.command
+  }
+  const capture = (method: string, path: string, body?: unknown) => {
+    const hook = port.capture(
+      session,
+      turn,
+      '/fixture',
+      {
+        method,
+        path,
+        body,
+        port: 19082,
+        header: './store.headers',
+        bodyFile: undefined,
+        timeoutMs: 65_000,
+      },
+      () => true,
+    )
+    if (hook && 'claim' in hook) return hook
+  }
+  const settle = async (call: Capture, body: unknown) => {
+    assert(call.claim())
+    try {
+      await call.accept?.({ kind: 'response', body, status: 200 }, turn)
+    } finally {
+      call.release()
+    }
+  }
+  return {
+    queue,
+    turn,
+    first,
+    last,
+    history,
+    checked,
+    pinned,
+    readable,
+    withoutReader,
+    eligible,
+    recordRetirement,
+    pair,
+    prepare,
+    present,
+    capture,
+    settle,
+  }
+}
+
+test.for([
+  'scope unavailable',
+  'no pinned reader',
+  'unfinished portion',
+  'no settled portion',
+  'invalid saved order',
+  'revoked source',
+  'foreign lease',
+  'revoked lease',
+] as const)('does not offer retirement with %s', async (failure) => {
+  const f = retirementFixture()
+  const changes = {
+    'scope unavailable': () => f.eligible.mockResolvedValue(retirementRefusal),
+    'no pinned reader': () => {
+      f.eligible.mockResolvedValue(f.withoutReader)
+    },
+    'unfinished portion': () => {
+      f.first.parts.forEach((part) => {
+        part.state = 'processing'
+      })
+    },
+    'no settled portion': () => {
+      f.first.parts.forEach((part) => {
+        part.state = 'not-started'
+      })
+    },
+    'invalid saved order': () =>
+      f.pinned.mockResolvedValue({ ...source, fragments: [...source.fragments].reverse() }),
+    'revoked source': () => f.checked.mockReturnValue(retirementRefusal),
+    'foreign lease': () => {
+      f.pair.courseId = 'other'
+    },
+    'revoked lease': () => f.pair.current.mockReturnValue(false),
+  }
+  changes[failure]()
+  expect(await f.prepare()).toBeUndefined()
+  expect(f.recordRetirement).not.toHaveBeenCalled()
+})
+
+test('collection parsing refuses aliases and out-of-range ordinals', () => {
+  expect(localCollectionSlot('dsh_learn__course__0')).toBeUndefined()
+  expect(localCollectionSlot('dsh_learn__course__01')).toBeUndefined()
+})
+
+test('requires a distinct completed successor before offering an old collection', async () => {
+  const f = retirementFixture()
+  f.last.base.model = f.first.base.model
+  f.pair.model = f.first.base.model
+  expect(await f.prepare()).toBeUndefined()
+  expect(f.eligible).not.toHaveBeenCalled()
+})
+
+test('does not release a retirement frame after the lease or exact record is revoked', async () => {
+  const f = retirementFixture()
+  const live = await f.prepare()
+  expect(live?.command).toHaveProperty('path', `${retirementPath}/points`)
+  f.last.base = { ...f.last.base, updatedAt: '2026-03-04T00:00:00.000Z' }
+  expect(live?.release()).toBe(false)
+  const next = await f.prepare()
+  f.pair.current.mockReturnValue(false)
+  expect(next?.release()).toBe(false)
+  expect(f.capture('POST', `${retirementPath}/points`)).toBeUndefined()
+})
+
+test('keeps only the same armed proof across concurrent searches and revokes before its queued write', async () => {
+  const f = retirementFixture()
+  const available = Promise.withResolvers<Eligible>()
+  f.eligible.mockImplementationOnce(() => available.promise)
+  const first = f.prepare().then((offer) => {
+    assert(offer)
+    assert(offer.release())
+    return offer.command
+  })
+  const second = f.prepare()
+  available.resolve(f.readable)
+  const command = await first
+  expect((await second)?.command).toEqual(command)
+  const read = f.capture('POST', `${retirementPath}/points`, command.body)
+  const concurrent = f.capture('POST', `${retirementPath}/points`, command.body)
+  assert(read && concurrent)
+  expect(read.claim()).toBe(true)
+  expect(concurrent.claim()).toBe(false)
+  const returned = f.first.parts.flatMap((part) => {
+    const portion = prepareLocalPortion(f.first.base, part, source)
+    assert(portion)
+    return portion.passages.map(({ point }) => point)
+  })
+  await read.accept?.({ kind: 'response', status: 200, body: { result: returned } }, f.turn)
+  read.release()
+  expect(concurrent.claim()).toBe(false)
+  const count = f.capture('POST', `${retirementPath}/points/count`, { exact: true })
+  assert(count)
+  await f.settle(count, { result: { count: 2 } })
+  const deletion = f.capture('DELETE', retirementPath)
+  assert(deletion)
+  expect(deletion.current()).toBe(true)
+  const release = Promise.withResolvers<undefined>()
+  const occupying = f.queue.within('course', () => release.promise)
+  const before = deletion.before?.(f.turn)
+  f.pair.current.mockReturnValue(false)
+  release.resolve(undefined)
+  await occupying
+  expect(await before).toBe(false)
+  expect(f.recordRetirement).not.toHaveBeenCalled()
+})
+
+test('rejects duplicate or wrong point provenance before count or DELETE', async () => {
+  const f = retirementFixture()
+  const command = await f.present()
+  const read = f.capture('POST', `${retirementPath}/points`, command?.body)
+  assert(read)
+  const [part] = f.first.parts
+  assert(part)
+  const [first] = prepareLocalPortion(f.first.base, part, source)?.passages ?? []
+  assert(first)
+  await f.settle(read, { result: [first.point, first.point] })
+  expect(await f.prepare()).toBeUndefined()
+  expect(f.capture('DELETE', retirementPath)?.accept).toBeUndefined()
+  expect(f.recordRetirement).not.toHaveBeenCalled()
+})
+
+test.for(['unavailable', 'readable'] as const)(
+  'revokes retirement when the lease expires while saved evidence is %s',
+  async (outcome) => {
+    const f = retirementFixture()
+    f.eligible.mockImplementationOnce(() => {
+      f.pair.current.mockReturnValue(false)
+      return Promise.resolve(outcome === 'readable' ? f.readable : retirementRefusal)
+    })
+    expect(await f.prepare()).toBeUndefined()
+    expect(f.recordRetirement).not.toHaveBeenCalled()
+    f.pair.current.mockReturnValue(true)
+    expect(await f.present()).toHaveProperty('path', `${retirementPath}/points`)
+  },
+)
+
+test('a later answering ordinal does not inherit the previous deferral', async () => {
+  const f = retirementFixture()
+  f.eligible.mockResolvedValueOnce(retirementRefusal)
+  expect(await f.prepare()).toBeUndefined()
+  const newer = build(3, 'done', 'read')
+  f.history.builds.push(newer)
+  f.pair.model = newer.base.model
+  expect(await f.present()).toHaveProperty('path', `${retirementPath}/points`)
+})
+
+test('a declined attempt ACK cannot dispatch DELETE or expose another handoff in that turn', async () => {
+  const f = retirementFixture()
+  const command = await f.present()
+  const read = f.capture('POST', `${retirementPath}/points`, command?.body)
+  assert(read)
+  const returned = f.first.parts.flatMap((part) => {
+    const portion = prepareLocalPortion(f.first.base, part, source)
+    assert(portion)
+    return portion.passages.map(({ point }) => point)
+  })
+  await f.settle(read, { result: returned })
+  const count = f.capture('POST', `${retirementPath}/points/count`, { exact: true })
+  assert(count)
+  await f.settle(count, { result: { count: 2 } })
+  f.recordRetirement.mockResolvedValueOnce(false)
+  const deletion = f.capture('DELETE', retirementPath)
+  assert(deletion)
+  expect(await deletion.before?.(f.turn)).toBe(false)
+  expect(await f.prepare()).toBeUndefined()
+  expect(f.first.base.retirement).toBeUndefined()
+})
+
+test('does not ask for a total count until every point window has independently returned', async () => {
+  const f = retirementFixture()
+  const [lead, rest] = source.fragments
+  assert(lead && rest)
+  const large = { ...source, fragments: [{ ...lead, text: 'z'.repeat(22_401) }, rest] }
+  f.pinned.mockResolvedValue(large)
+  const handoff = await f.present()
+  expect(handoff).toMatchObject({
+    path: `${retirementPath}/points`,
+    body: { ids: expect.any(Array) as unknown },
+  })
+  const capture = f.capture('POST', `${retirementPath}/points`, handoff?.body)
+  assert(capture)
+  await f.settle(capture, { result: [] })
+  const next = await f.present()
+  expect(next?.path).toBe(`${retirementPath}/points`)
+  expect(next?.body).not.toEqual(handoff?.body)
+  expect(f.recordRetirement).not.toHaveBeenCalled()
+})
 
 test('uses the newest completed base alone until a newer base is completely published', () => {
   const first = build(1, 'done', 'read')

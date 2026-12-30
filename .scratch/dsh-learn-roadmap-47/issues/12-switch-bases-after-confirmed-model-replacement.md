@@ -118,3 +118,25 @@ exit 1. `08-retirement-green-final`: 8 passed, 82 outside the selection, exit 0.
 The initial lint failure is retained in `08-retirement-lint`. Exact commands, input patches,
 stdout, stderr and exits are under the same private `group-11/review-fixes` receipt directory.
 Unchanged checks and the aggregate were not repeated.
+
+### G11 integrated coverage correction — 2026-12-30
+
+Correction parent: `0368b17a9f0ada7e099114cabf91f89c6b77bb48`. Ticket status remains unchanged.
+The coordinator's aggregate on that parent ran 3,646 tests successfully (3 skipped) but failed the
+unchanged branch gate at 13,662/13,713. The 51 exact original LCOV dispositions and amended receipts
+are in private `group-11/review-fixes/09-branch-disposition.md` and `09-coverage-final/`.
+
+| Rule group | Boundary and verification |
+| --- | --- |
+| D6 / KB-07: custody and liveness are required at every native retirement step | Existing [retirement owner](../../../packages/learn/src/host/materials/tools/native-base-retirement.ts) and [typed protocol witnesses](../../../tests/host/materials/answering-base-search.test.ts) exercise pinned-source loss, duplicate points, multiple windows, changed answering ordinal, competing captures and queue revocation. Native readback refuses a still-present slot. The acknowledged dispatch and positive count imply the readback receipt and witness respectively; assertions keep those invariants fail closed. |
+| D6 / AC25: accept only the complete exact successor; no cleanup after an ownership change | [Native storage cases](../../../tests/integration/knowledge-base-operations.test.ts) reject missing, unfinished, equal-model or mismatched successors, stale marks and stopped/same-slot recovery outcomes. [Deletion recovery](../../../tests/integration/course-deletion-recovery.test.ts) tests approval-file metadata change during the actual absence ACK, separate from signal cancellation. [Cleanup](../../../packages/learn/src/host/authoring/storage/cleanup-course-deletion.ts) still verifies before and after the ACK; a contradictory reread of the approved checksum now refuses the whole cleanup proof instead of offering a fresh target. |
+| D2, D3 / AC24: exact qualification identity, workspace, lease and bounded fallback | [Native search](../../../tests/integration/knowledge-base-native-command.test.ts) covers resumed prior probes, workspace loss, expiry and a native retirement supplement that cannot fit beside the whole canonical word hit. [Materials composition](../../../packages/learn/src/host/materials/index.ts) uses one bounded append and fallback for both supplements; retirement release still follows a fitting frame. [Start](../../../tests/integration/knowledge-base-start.test.ts) refuses a different exact identity when an existing operation is running. |
+
+`09-coverage-final`: 25 files, 811 passed, exit 0. V8 with `--coverage.include` for the eight
+affected owners: branches 1,480/1,480 (100%), statements 99.31%, functions 97.07%, lines 99.43%;
+zero unexecuted `BRDA` entries. Other denominators differ from the package-wide run because this
+was a focused selection. `09-lint-checked`, `09-format-checked`, `09-types-final`, `09-build-final`
+and `09-commit-message` retain the selected tool results. The aggregate, vendor and stand were
+not rerun. No threshold, timeout or record shape changed.
+Only the fixture clock's lint-only declaration placement changed after the selected report;
+`09-start-lint-only-rerun` verifies that exact final new test separately.

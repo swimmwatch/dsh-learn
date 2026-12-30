@@ -926,6 +926,35 @@ test.for([
 })
 
 const repairAcks = ['confirmed', 'unknown'] as const
+test('a different selected identity cannot replay an already running build', async () => {
+  using clock = vi.spyOn(performance, 'now')
+  clock.mockReturnValue(400_000)
+  await mounted(async (ctx, agent, sibling, home, store) => {
+    const { qualified } = await showBuild(ctx, agent, home)
+    valueOf(await call(ctx, agent, 'learn_work_start', await buildRequest(ctx, agent)))
+    const { key, envelope } = onlyRow(store, 'operations')
+    const operation = parseKnowledgeBaseOperationRecord(key, envelope.data)
+    const baseRow = onlyRow(store, 'knowledge_bases')
+    const base = parseKnowledgeBaseRecord(baseRow.key, baseRow.envelope.data)
+    assert(operation && base)
+    const model = { ...base.model, modelName: 'Previously selected fixture identity' }
+    const running = {
+      ...envelope,
+      data: { ...operation, subject: { ...operation.subject, model } },
+    }
+    await store.table('operations').put(key, running)
+    await store
+      .table('knowledge_bases')
+      .put(baseRow.key, { ...baseRow.envelope, data: { ...base, model } })
+    await call(ctx, sibling, 'learn_course_read', { view: 'course', courseId })
+    qualified(sibling.session)
+    const reply = await call(ctx, sibling, 'learn_work_start', await buildRequest(ctx, sibling))
+    expect(reply).toMatchObject({ error: { info: { code: 'dsh-learn/preview-outdated' } } })
+    expect(JSON.stringify(reply.content)).toContain('basis-changed')
+    expect([...store.table('operations').entries()]).toEqual([[key, running]])
+  })
+})
+
 // Failure changes the start service's remainder, exact continuation order or accepted history.
 test.for(repairAcks)('resumes exact remaining work only after a %s base repair', async (ack) => {
   using clock = vi.spyOn(performance, 'now')

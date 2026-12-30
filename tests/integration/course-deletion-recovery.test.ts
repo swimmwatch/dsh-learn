@@ -383,6 +383,7 @@ test.for([
   'attempted',
   'absent',
   'cancelled during adoption',
+  'file record changed during adoption',
   'unproved absent',
   'missing operation',
   'malformed operation',
@@ -399,12 +400,12 @@ test.for([
     const old = deletionBase(courseId, 1)
     const current = deletionBase(courseId, 4)
     const key = `${courseId}/1`
-    const adoptionCancelled = phase === 'cancelled during adoption'
-    const proved = phase === 'absent' || adoptionCancelled
+    const adoptionInterrupted = phase.endsWith('during adoption')
+    const proved = phase === 'absent' || adoptionInterrupted
     const changedAfterApproval = phase.startsWith('malformed ') || phase.startsWith('foreign ')
     const folder = join(root, 'course-files', courseId)
     const blob = join(folder, `${fileId}.blob`)
-    if (adoptionCancelled) {
+    if (adoptionInterrupted) {
       await mkdir(folder, { recursive: true })
       await writeFile(blob, 'abc')
     }
@@ -421,7 +422,7 @@ test.for([
       await store.table('store_state').put('profile', stamp)
       await store.table('courses').put(courseId, draft(courseId))
       await store.table('conversation_links').put(`${courseId}/YQA`, link)
-      if (adoptionCancelled) await store.table('course_files').put(`${courseId}/${fileId}`, file)
+      if (adoptionInterrupted) await store.table('course_files').put(`${courseId}/${fileId}`, file)
       const bases = store.table('knowledge_bases')
       await bases.put(key, {
         ...old,
@@ -477,8 +478,15 @@ test.for([
           clearLastSelectionIf: async () => {},
           archiveConversation: () => Promise.resolve({ kind: 'archived' }),
         })
-      if (adoptionCancelled) {
-        await cancelAdoption(store, repository, finish(repository).recover, blob, key)
+      if (adoptionInterrupted) {
+        await interruptAdoption(
+          store,
+          repository,
+          finish(repository).recover,
+          blob,
+          key,
+          phase === 'file record changed during adoption',
+        )
       }
       if (phase === 'absent') {
         const remove = bases.delete.bind(bases)
@@ -507,7 +515,7 @@ test.for([
         remaining,
         inherited,
         proved,
-        adoptionCancelled ? blob : undefined,
+        adoptionInterrupted ? blob : undefined,
       )
       await reopened.close()
     })
@@ -543,29 +551,42 @@ function expectRetirementProof(
  * @param recover The original decision's ordinary recovery entry point.
  * @param blob The real temporary owned file that may only be removed by a later invocation.
  * @param key Address of the original proven absent collection.
+ * @param changeFile Whether the file record changes instead of the queue signal being cancelled.
  */
-async function cancelAdoption(
+async function interruptAdoption(
   store: Store,
   repository: CleanupRepository,
   recover: ReturnType<typeof finishCourseDeletion>['recover'],
   blob: string,
   key: string,
+  changeFile: boolean,
 ) {
   const courses = store.table('courses')
   const put = courses.put.bind(courses)
+  const files = store.table('course_files')
+  const fileKey = `${courseId}/${fileId}`
   const stop = new AbortController()
+  const before = repository.prove(courseId, AbortSignal.abort())
+  assert(before?.kind === 'verified')
+  expect(await before.removeFiles()).toBe('interrupted')
   using inAck = vi.spyOn(courses, 'put').mockImplementationOnce(async (seen, record) => {
     expect(seen).toBe(courseId)
     await put(seen, record)
-    stop.abort()
+    if (changeFile)
+      await files.put(fileKey, { ...file, data: { ...file.data, fileName: 'changed.txt' } })
+    else stop.abort()
   })
   await recover(stop.signal)
   expect(inAck).toHaveBeenCalledOnce()
+  if (changeFile) {
+    expect(files.get(fileKey)).toMatchObject({ data: { fileName: 'changed.txt' } })
+    await files.put(fileKey, file)
+  }
   expect(repository.indexScope(courseId)?.receipts).toContainEqual(
     expect.objectContaining({ key, phase: 'absent' }),
   )
   await expect(readFile(blob, 'utf8')).resolves.toBe('abc')
-  expect(store.table('course_files').get(`${courseId}/${fileId}`)).toEqual(file)
+  expect(files.get(fileKey)).toEqual(file)
   expect(store.table('knowledge_bases').get(key)).toBeDefined()
 }
 

@@ -11,9 +11,14 @@ import {
 import { startKnowledgeBase } from '../../packages/learn/src/host/materials/service/start-knowledge-base.ts'
 import {
   bindBuildExecutors,
+  bindInterruptedKnowledgeBases,
   bindStopKnowledgeBase,
 } from '../../packages/learn/src/host/materials/service/stop-knowledge-base.ts'
-import { bindKnowledgeBaseRecords } from '../../packages/learn/src/host/materials/storage/knowledge-base-records.ts'
+import {
+  bindKnowledgeBaseRecords,
+  hasCompletedRetirementSuccessor,
+  inspectKnowledgeBaseInventory,
+} from '../../packages/learn/src/host/materials/storage/knowledge-base-records.ts'
 import { bindBuildPortions } from '../../packages/learn/src/host/materials/tools/local-search-results.ts'
 import { localSearchPreviews } from '../../packages/learn/src/host/materials/tools/native-local-search.ts'
 import { CourseWriteQueue } from '../../packages/learn/src/host/storage/course-write-queue.ts'
@@ -193,6 +198,139 @@ async function seed(store: OpenStore, sessionId: string, overrides: Seeds = {}) 
   await store.table('operations').put(operationId, envelope(decision))
   return decision
 }
+
+const nextModel = { ...safeModel, modelName: 'Replacement fixture model' }
+const retirementEvidence = {
+  phase: 'attempted' as const,
+  replacementBaseNumber: 2,
+  replacementOperationId: id(2),
+  pointId: id(120),
+  pointChecksum: `sha256:${'ab'.repeat(32)}`,
+}
+
+test.for(['already stopped under the queue', 'completed same-slot repair'] as const)(
+  'recovery does not rewrite a %s as a replacement terminal mark',
+  async (scenario) => {
+    await mounted(async (_ctx, agent, _sibling, _home, store) => {
+      await seed(store, agent.session.id, { state: 'done', indexedCount: 65 })
+      const current = await seed(store, agent.session.id, {
+        number: 2,
+        state: 'done',
+        indexedCount: 65,
+        model: nextModel,
+        createdAt: day(2),
+      })
+      const writer = createRecordWriter(store, createGenerationFence({ kind: 'current' }), () => [])
+      const records = bindKnowledgeBaseRecords(store, writer, {
+        canChange: () => true,
+        pending: () => undefined,
+      })
+      const history = records.read(courseId)
+      const replacement = history.builds[1]
+      assert(replacement)
+      const raw = { ...current, state: 'running' as const, outcome: null, finishedAt: null }
+      replacement.operation =
+        scenario === 'already stopped under the queue'
+          ? { ...raw, state: 'stopped', stopReason: 'learner' }
+          : { ...current, reconciliationSources: [{ version, resultNumber: 1, fragmentCount: 65 }] }
+      const queue = new CourseWriteQueue()
+      const decide = vi.fn(() => Promise.resolve())
+      const recover = bindInterruptedKnowledgeBases(
+        {
+          interrupted: () => [raw],
+          readForRecovery: () => history,
+          within: queue.within.bind(queue),
+          decide,
+        },
+        () => {},
+      )
+      await recover(new AbortController().signal)
+      expect(decide).not.toHaveBeenCalled()
+    })
+  },
+)
+
+test.for(['unknown slot', 'same model', 'unfinished successor', 'wrong successor number'] as const)(
+  'strict retirement history rejects %s without writing bytes',
+  async (defect) => {
+    await mounted(async (_ctx, agent, _sibling, _home, store) => {
+      await seed(store, agent.session.id, { state: 'done', indexedCount: 65 })
+      const state = defect === 'unfinished successor' ? 'stopped' : 'done'
+      if (defect !== 'unknown slot')
+        await seed(store, agent.session.id, {
+          number: 2,
+          state,
+          createdAt: day(2),
+          indexedCount: state === 'done' ? 65 : 0,
+          model: defect === 'same model' ? safeModel : nextModel,
+        })
+      const writer = createRecordWriter(store, createGenerationFence({ kind: 'current' }), () => [])
+      const records = bindKnowledgeBaseRecords(store, writer, {
+        canChange: () => true,
+        pending: () => undefined,
+      })
+      const [old] = records.read(courseId).builds
+      assert(old)
+      const receipt =
+        defect === 'wrong successor number'
+          ? { ...retirementEvidence, replacementBaseNumber: 3 }
+          : retirementEvidence
+      const inventory = inspectKnowledgeBaseInventory(store, () => {})
+      expect(hasCompletedRetirementSuccessor(inventory, old.base, receipt)).toBe(false)
+      const table = store.table('knowledge_bases')
+      const key = `${courseId}/1`
+      const forged = { v: 1, owner: courseId, data: { ...old.base, retirement: receipt } }
+      await table.put(key, forged)
+      expect(() => records.read(courseId)).toThrow()
+      expect(table.get(key)).toEqual(forged)
+    })
+  },
+)
+
+test.for([
+  'deleting owner',
+  'missing successor',
+  'incomplete successor',
+  'running old slot',
+  'changed old slot',
+  'unattempted readback',
+] as const)('the confirmed retirement writer refuses %s', async (defect) => {
+  await mounted(async (_ctx, agent, _sibling, _home, store) => {
+    const running = defect === 'running old slot'
+    await seed(store, agent.session.id, {
+      state: running ? 'running' : 'done',
+      indexedCount: running ? 0 : 65,
+    })
+    const indexedCount = defect === 'incomplete successor' ? 64 : 65
+    await seed(store, agent.session.id, {
+      number: 2,
+      state: 'done',
+      createdAt: day(2),
+      indexedCount,
+      model: nextModel,
+    })
+    const writer = createRecordWriter(store, createGenerationFence({ kind: 'current' }), () => [])
+    const records = bindKnowledgeBaseRecords(store, writer, {
+      canChange: () => true,
+      pending: () => (defect === 'deleting owner' ? { lastFailure: null } : undefined),
+    })
+    const [old] = records.read(courseId).builds
+    assert(old)
+    const target = defect === 'changed old slot' ? { ...old.base, updatedAt: day(8) } : old.base
+    const receipt =
+      defect === 'unattempted readback'
+        ? { ...retirementEvidence, phase: 'absent' as const }
+        : defect === 'missing successor'
+          ? { ...retirementEvidence, replacementOperationId: id(3) }
+          : retirementEvidence
+    const table = store.table('knowledge_bases')
+    using put = vi.spyOn(table, 'put')
+    expect(await records.recordRetirement(target, receipt, new AbortController().signal)).toBe(
+      false,
+    )
+    expect(put).not.toHaveBeenCalled()
+  })
+})
 
 // The portion consumer, not the repository alone, owns the staged final proof.
 test('requires same-turn proof and each acknowledged sparse part before producing a final handoff', async () => {

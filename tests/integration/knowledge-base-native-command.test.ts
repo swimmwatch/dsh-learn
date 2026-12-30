@@ -3256,7 +3256,7 @@ test.each([
         return value
       }
 
-      /** Simulate a shipped preparation change; the native fixture never calls either vendor. */
+      /** @returns Verification of a shipped preparation change through the controlled native fixture. */
       async function replaceModel() {
         const returning = scenario === 'retire an original model slot after returning to its alias'
         const deciding = scenario.includes('deciding acknowledgement')
@@ -3362,7 +3362,10 @@ test.each([
           })
           expect(rendered(earlier)).not.toContain('localBaseRetirement')
           if (controlledSwitch) {
-            await qualifyAnswering(earlier)
+            const currentProbe = deciding
+              ? earlier
+              : await revalidateHistoricalProbe(search, earlier)
+            await qualifyAnswering(currentProbe)
             await exactReplacementQuery(search, indexed, alias, preparedPoints)
           } else {
             expect(rendered(earlier)).not.toContain('localMeaning')
@@ -3451,6 +3454,8 @@ test.each([
             return verifyTerminal()
           }
           expect(rendered(switched)).toContain('localBaseRetirement')
+          if (scenario === 'retire only the superseded model after switching')
+            await expectBoundedRetirement()
           await exerciseRetirement(search, opened)
         }
         const switched = await search()
@@ -3465,11 +3470,86 @@ test.each([
        * @param reply Public search reply with a separate native qualification hint.
        */
       async function qualifyAnswering(reply: Awaited<ReturnType<typeof call>>) {
-        const suffix = rendered(reply).split('\n').at(-2)
-        assert(suffix)
-        const preparation = field(JSON.parse(suffix) as unknown, 'localAnsweringProbe')
+        const preparation = historicalProbe(reply)
         expect(preparation).toMatchObject({ model: alias })
         await probe(textField(preparation, 'previewId'), alias)
+      }
+
+      function historicalProbe(reply: Awaited<ReturnType<typeof call>>) {
+        const suffix = rendered(reply).split('\n').at(-2)
+        assert(suffix)
+        return field(JSON.parse(suffix) as unknown, 'localAnsweringProbe')
+      }
+
+      /**
+       * Keep an already fitting canonical words page when the optional native hint cannot fit.
+       */
+      async function expectBoundedRetirement() {
+        const quote = `Needle ${'x'.repeat(38_650)}`
+        const added = await call(ctx, agent, 'learn_material_write', {
+          kind: 'add',
+          courseId,
+          source: { kind: 'chat-text', text: quote },
+          title: 'Large exact result',
+          addedBy: 'agent',
+          purpose: 'fact-check',
+        })
+        const materialId = textField(valueOf(added).answer, 'materialId')
+        try {
+          const search = await call(
+            ctx,
+            agent,
+            'learn_material_read',
+            {
+              view: 'search',
+              courseId,
+              query: 'Needle',
+              materialId,
+            },
+            true,
+          )
+          expect(valueOf(search).answer).toMatchObject({
+            searchMode: 'words',
+            fragments: [{ text: quote }],
+          })
+          expect(rendered(search)).not.toContain('localBaseRetirement')
+        } finally {
+          valueOf(
+            await call(ctx, agent, 'learn_material_write', {
+              kind: 'update',
+              courseId,
+              materialId,
+              excluded: true,
+            }),
+          )
+        }
+      }
+
+      /**
+       * Verify that exact replay keeps the pending probe while workspace and lease changes revoke it.
+       * @param search The untouched addressed native search replay.
+       * @param earlier The original pending historical probe in this same turn.
+       * @returns The new scoped probe after returning to the original workspace.
+       */
+      async function revalidateHistoricalProbe(
+        search: () => ReturnType<typeof call>,
+        earlier: Awaited<ReturnType<typeof call>>,
+      ) {
+        const original = historicalProbe(earlier)
+        expect(historicalProbe(await search())).toEqual(original)
+        workspace = join(home, 'elsewhere')
+        try {
+          await run(curl('GET', modelPort, '/v1/models'), {}, 401)
+          expect(historicalProbe(await search())).not.toEqual(original)
+          const now = performance.now()
+          using clock = vi.spyOn(performance, 'now')
+          clock.mockReturnValue(now + 300_001)
+          const next = historicalProbe(await search())
+          expect(next).toMatchObject({ model: alias })
+        } finally {
+          workspace = home
+        }
+        return search()
       }
 
       /** @returns A Reading check for the published quote and its exact original result link. */
@@ -3905,6 +3985,10 @@ test.each([
           return
         }
         expect(rendered(await search())).toContain(`${indexed}/exists`)
+        await run(curl('GET', storePort, `${indexed}/exists`, 'store'), {
+          result: { exists: true },
+        })
+        expect(bases.get(key)).toMatchObject({ data: { retirement: { phase: 'attempted' } } })
         await run(curl('GET', storePort, `${indexed}/exists`, 'store'), {
           result: { exists: false },
         })

@@ -448,22 +448,21 @@ export function bindMaterialOperations(ports: MaterialPorts) {
           return indexed.prepare(input, snapshot, queryScope, cutoff)
         },
       )
-      if (historic?.probe) {
-        return (
-          appendModelData(
-            searched,
-            { localAnsweringProbe: historic.probe },
-            'qualify only the exact existing answering model as described in Search the answering base',
-          ) ?? searched
-        )
-      }
-      if (!work) return searched
-      const framed = appendModelData(
-        searched,
-        { localBaseRetirement: work.command },
-        BASE_RETIREMENT_NEXT,
-      )
-      return framed && work.release() ? framed : searched
+      const retirementOffer = work
+      const supplement = historic?.probe
+        ? {
+            data: { localAnsweringProbe: historic.probe },
+            next: 'qualify only the exact existing answering model as described in Search the answering base',
+            release: () => true,
+          }
+        : retirementOffer && {
+            data: { localBaseRetirement: retirementOffer.command },
+            next: BASE_RETIREMENT_NEXT,
+            release: () => retirementOffer.release(),
+          }
+      if (!supplement) return searched
+      const framed = appendModelData(searched, supplement.data, supplement.next)
+      return framed && supplement.release() ? framed : searched
     },
     /**
      * Add the prepared data to the existing native frame without changing the confirmed start.
