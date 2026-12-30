@@ -476,3 +476,8 @@ Plugin installation and lifecycle management for material tools are out of scope
   the pause. Resume at the unfinished handoff, retirement inventory and focused checks above;
   then G11 review and group gate, followed by G12/ticket 14. Keep T4 and the owner's additional
   Astra review at the scheduled product-check stage, not during either group.
+- [G11 confirmed](../../dsh-learn-roadmap-47/map.md#group-11-check-receipts), 13/14. Ticket 12 is
+  resolved after both review axes and the full locked check at `70800ea4` (3,678 tests passed, 3
+  skipped, 13,699/13,699 branches, 174 offline stand tests). Model replacement switches only on the
+  deciding acknowledgement; provisional 17 adds the exact superseded-base retirement receipt.
+  The G11 scope used no live vendor or model, stand activation, T4 or Astra. Next: G12/ticket 14.

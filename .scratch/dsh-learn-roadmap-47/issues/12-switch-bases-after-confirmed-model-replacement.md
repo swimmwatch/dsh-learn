@@ -4,7 +4,7 @@
 
 **Blocked by:** 11.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Scope:** D2/D3/D6, US-23/26, T2; KB-05/07/08. No new processor setting or supported vendor; use the existing model/basis concept and controlled alternate identity.
 
@@ -21,9 +21,9 @@
 
 ## Acceptance criteria
 
-- [ ] A changed model/preparation identity produces a distinct replacement base. The last confirmed usable model/base serves only still-eligible current passages during replacement; if it cannot answer, report word fallback and name why. No query or rank compares different model bases.
-- [ ] A failed, stopped, incomplete or unknown replacement cannot take over. Finishing the confirmed base is the switch point; terminate the operation and retire only proven superseded owned data, without losing the source or old links. At most an answering base and a replacement are active for the course.
-- [ ] Under a write interruption verify independently which exact collection/model can answer before and after the acknowledgement, and prove no other course or published lesson/plan/quote is rewritten.
+- [x] A changed model/preparation identity produces a distinct replacement base. The last confirmed usable model/base serves only still-eligible current passages during replacement; if it cannot answer, report word fallback and name why. No query or rank compares different model bases.
+- [x] A failed, stopped, incomplete or unknown replacement cannot take over. Finishing the confirmed base is the switch point; terminate the operation and retire only proven superseded owned data, without losing the source or old links. At most an answering base and a replacement are active for the course.
+- [x] Under a write interruption verify independently which exact collection/model can answer before and after the acknowledgement, and prove no other course or published lesson/plan/quote is rewritten.
 
 **Smallest check:** controlled two-model identities and deciding outcomes through the existing temporary-store publisher/search fixture. Test Learn selection and exact published basis, not comparative vendor embedding speed or quality.
 
@@ -140,3 +140,19 @@ and `09-commit-message` retain the selected tool results. The aggregate, vendor 
 not rerun. No threshold, timeout or record shape changed.
 Only the fixture clock's lint-only declaration placement changed after the selected report;
 `09-start-lint-only-rerun` verifies that exact final new test separately.
+
+### G11 resolution
+
+- The native route answers from the confirmed collection and matches its exact supported preparation
+  identity before ranking current eligible passages. The replacement cannot answer before its
+  deciding acknowledgement. If the earlier exact pair cannot answer, the result tells why it fell
+  back to words. No model selection or vendor was added.
+- An unknown deciding effect does not authorize retirement; recovery preserves the exact published
+  pointer and settles a missing technical completion mark only from that evidence. Superseded
+  collections are retired only after their separate owned proof. An unproved A1 does not block a
+  separately provable B2. Retained attempts never grant a second DELETE after reopening.
+- Both independent review axes and targeted rechecks are closed. Native interrupted-publication
+  tests retain the nonempty published plan, lesson, quote, versioned reference and other course.
+  The [full locked group gate](../map.md#group-11-check-receipts) passed at `70800ea4`: 3,678 tests
+  passed, 3 skipped, 13,699/13,699 branches, and 174 offline stand tests passed. No live vendor,
+  activation, G12, T4 or Astra check was performed for this ticket.

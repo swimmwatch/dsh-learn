@@ -522,3 +522,32 @@ Node 24.22.3, pnpm 11.9.0, unchanged full command:
 
 The closing commit changes only Markdown status and receipts. No G11/G12, live vendor/model,
 T4, Astra or owner-host changes.
+
+### Group 11 check receipts
+
+- **G11 confirmed, 13/14.** [Ticket 12](issues/12-switch-bases-after-confirmed-model-replacement.md#g11-resolution)
+  is resolved. Its baseline is published G10 `04caf537`. Conflict-free `bd066151` merges published
+  main `6e768778` (Penpot tooling only); it did not alter Host or storage inputs. Provisional 17
+  appends only the approved optional retirement receipt on the existing base record. Both digests
+  and definitions of generations 1–16 were preserved. No package, Host entry or lifecycle change
+  required a new activation.
+- Initial independent review `2e624dbe`: Standards two major findings; Spec two high and three
+  medium findings. Both Standards findings and four Spec findings closed at `61c7caa0`; the original
+  Spec reviewer closed the remaining KB-07 correction at `0368b17a`. The original Standards reviewer
+  checked the three production owners touched by the branch-gate correction `70800ea4` and found
+  no regressions or new major/critical finding. Implementation and correction used
+  `dt-gateway/gpt-6.2-sol high`; both review axes used `dt-gateway/gpt-6.2-sol xhigh`.
+
+Private receipts: `.local/task-runs/dsh-learn-roadmap-47/group-11/`, with distinct review,
+rotation, coverage and aggregate evidence. The 25-file focused run addressed all 51 measured
+misses: 811 passed and 1,480/1,480 branches on eight affected owners. Node 24.22.3, pnpm 11.9.0,
+unchanged complete command:
+`VITEST_MAX_WORKERS=2 flock --exclusive --close "$HOME/.local/state/dsh-learn/check.lock" pnpm run check`.
+
+| Head / receipt | Observed result |
+| --- | --- |
+| `0368b17a9f0ada7e099114cabf91f89c6b77bb48`, `aggregate` | Exit 1: types, lint, formatting and build passed; 3,646 tests passed, 3 skipped; 13,662/13,713 branches. Offline stand tests did not start. |
+| `70800ea4676ee62fc85b12e89a56a1b501aa220d`, `aggregate-branches-fix` | Exit 0: types, lint, formatting and build passed; 3,678 tests passed, 3 skipped; 13,699/13,699 branches; 174 offline stand tests passed. |
+
+The closing commit changes only Markdown status and receipts. Ticket 14 is next. No live provider,
+vendor, stand, T4 or Astra run was used for this group.
