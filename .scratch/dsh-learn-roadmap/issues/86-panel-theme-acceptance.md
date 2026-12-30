@@ -484,3 +484,15 @@ No unchanged milestone 1 surfaces except affected shared-style consumers, later 
   no browser/04 replay, extra theme installed, visual original needed for this read-only step or
   export performed. No 07/08 or DSL-12/21 integration. Next: owner decides whether to send the drafts;
   seek an exact theme choice only after the remaining D6 checks.
+- 2026-12-30 UTC — [G2/06 exact archive audit](../../dsh-learn-roadmap-86/issues/06-verify-extra-themes.md#exact-archive-verification-for-the-two-shortlisted-releases):
+  Gruvbox `0.2.0` matched `15/15` files and Brutal Garden `1.3.0` matched `26/26` against their
+  registry source revisions, with matching registry SHA-512 integrity. Static engine/dependency
+  contracts and applicable code/ported-material MIT notices were checked. Actual load and effects
+  and individual bundled image rights remain unverified. Proposed one ready 640 px cell per
+  candidate: Gruvbox Dark Medium All Courses first; Brutal Garden Light Python Program only to
+  cover the distinct geometry case. Both remain `not run`, with no install, package execution,
+  choice requested, or 08 handoff. Liquid Pistachio was not accessed. Exact read-only receipt:
+  `g2-archive-verification.md` (SHA-256
+  `db15c826facd1f53eac0644b1da6a3357b8a27548132cb449f31f058505809d7`) and `g2-archive/`.
+  No draft sent, browser/04 replay, external change, merge, or progress/status change; DSL-12/21
+  still gate dependent work and final acceptance.

@@ -77,3 +77,32 @@ one disposable check of this theme, in the specified mode, state, and panel widt
 Recommend Gruvbox alone first; add Brutal Garden only to cover the distinct sharp-edge case.
 No response or missing prerequisite means `not run`; this note requests no installation approval.
 Full source links and prerequisites: `g2-owner-shortlist.md` in the Task evidence directory.
+
+### Exact archive verification for the two shortlisted releases
+
+2026-12-30 UTC — Read-only comparison of the two exact npm archives against their registry
+`gitHead` source archives. Both computed SHA-512 digests matched npm `dist.integrity`. Every
+shipped regular file matched the corresponding source byte-for-byte, including manifest, client
+code, embedded CSS, patch, licenses and media. Four repository-only files in each source archive
+were not shipped; neither npm archive contained a package-only file. Full SRI and member hashes
+are in `g2-archive-verification.md` and `g2-archive/comparison.txt` under the Task evidence directory.
+This verifies file correspondence, not publisher signature or runtime compatibility.
+
+| Candidate | Verified archive and declared load contract | License and proposed single cell, if later eligible |
+| --- | --- | --- |
+| [Gruvbox `0.2.0`](https://registry.npmjs.org/dsh-theme-gruvbox/0.2.0), [source `a7935b9ed50a4b2e9e1bc0ec4e255dbdddb487f1`](https://github.com/newbeebird/dsh-theme-gruvbox/tree/a7935b9ed50a4b2e9e1bc0ec4e255dbdddb487f1) | **15/15 matched**; `engines.dsh >=0.2.1-0` includes `0.3.0-rc.4` under the pinned loader rule. No npm dependencies or peers. Requires the host's locale, settings, theme, React and slot contracts; declarations and relevant APIs were inspected, not mounted. | The archive carries the port's MIT license; the [original palette project's README](https://raw.githubusercontent.com/morhetz/gruvbox/master/README.md#license) declares MIT/X11. Icon/preview/screenshot rights are unverified; do not reuse those assets. **First choice:** Dark Medium (`gruvbox-dark`), ready All Courses (`LIB-LIST`), 640 CSS px panel; exercise ordinary label/surface palette roles, card separation and pager readability. |
+| [Brutal Garden `1.3.0`](https://registry.npmjs.org/dsh-theme-brutal-garden/1.3.0), [source `300dccb79ff0b8165badfc21ba13d6eae5802ead`](https://github.com/baracamera/dsh-theme-brutal-garden/tree/300dccb79ff0b8165badfc21ba13d6eae5802ead) | **26/26 matched**; `engines.dsh >=0.3.0-rc.1` includes `0.3.0-rc.4` under the pinned loader rule. No npm dependencies or peers. The host theme contract and relative async loader exist; the token, geometry and component chunks are present, but may apply only partially. Author testing was on `0.4.0-rc.2`. | Pack includes both MIT notices and `NOTICE` for the ported palette, geometry and component treatments. Icon/screenshot rights are unverified; do not reuse those assets. **Second choice only if needed:** Light, ready Python course Program (`NAV-PROGRAM`), 640 CSS px panel; exercise the distinct corners, borders and control separation of module/lesson rows. |
+
+Both proposed cells are planned witnesses in the [existing stage-2 matrix](../map.md#matrix-and-fixture),
+not observed extra-theme results. Engine-range admission, exact archive/source correspondence,
+available public contract declarations and the applicable code/ported-material notices are now
+established. Actual injections, chunk loading, selector effects and effective host compatibility
+remain unobserved, and no image-specific clearance is claimed. No theme was approved, installed
+or run. Both remain `not run` and are not handed to 08 as eligible. Liquid Pistachio remains
+deferred; neither its archive nor wallpaper was examined in this step.
+
+**Owner question once the still-required applicability checks are satisfied:** “Approve one
+disposable check of the exact verified Gruvbox `0.2.0` archive, Dark Medium, ready All Courses,
+640 CSS px — yes or no?” If the distinct geometry case is still needed, ask separately the same
+question for the exact Brutal Garden `1.3.0` archive, Light, ready Python Program, 640 CSS px.
+Recommend Gruvbox first; do not ask for bundled approval or treat silence as permission.
