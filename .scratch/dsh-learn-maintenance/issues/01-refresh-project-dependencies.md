@@ -250,3 +250,26 @@ A dependency bot or recurring schedule, broad major migration, new feature or ga
   remain unproved.
   Native restart/cleanup are now proved for the fresh home only; the full product gate is
   not a pass. No PR or merge; status remains claimed.
+- 2026-12-30 07:11 UTC — The remaining product witnesses passed on the same isolated
+  validation checkout `544b0f7bcd92df4097919a0cfc6051e4679044ce`, base
+  `a8ad88a2e70790e7d2902bc9e8fa632fbe321597`, with the exact reviewed archive SHA-256
+  `e589cb4f797b6f25e7f6ed45a875be667adecccb35c8ad0dd43cce760086e878`. The original
+  no-model fixture seeded «Маршрут по кварталу». The first private run hit the stale
+  3-course setup expectation; the observed panel had 5 courses. With only the private
+  selection corrected, native title search, chat/workspace switches with retained filter
+  and open step, later prepared lesson and marker without a write, pinned and unavailable
+  sources, and the saved PDF all passed. That run still exited 1 on an old program-heading
+  focus expectation. The separate exact keyboard witness passed: final Next opens the
+  program and focuses the initiating row, as the [existing contract test](../../../tests/client/step-material.test.tsx#L707-L715)
+  requires. The separate image witness passed an ordinary native GET, controlled refusal,
+  focused Retry and successful native reload without rereading the step, program or source.
+  Keep both failed receipts distinct from the two passing narrow runs. No product or
+  tracked test code changed; the private selection was restored. Prior archive, stock
+  panel, disabled/storage-error and restart proofs still apply. The previously recorded
+  SDK contrast issue was not rerun or marked passed. No model or theme.
+- 2026-12-30 07:11 UTC — The scoped product gate is complete. Native `stop`, `status`
+  and `reset` on the current fresh profile exited 0; namespace init, listener and its
+  disposable data were absent. Earlier fenced homes were not accessed. Exact receipts,
+  first failures, corrected focus contract, Retry evidence and cleanup are retained in
+  `.local/task-runs/dsh-learn-maintenance-01/reuse-lifecycle/final-witness/`. No shared
+  lifecycle commit is in the published #190 branch. Proceed to the own PR, not merge.
