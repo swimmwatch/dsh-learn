@@ -5,6 +5,10 @@ export const programNoticeCopy: Record<ProgramNotice, string> = {
   deleting: 'programCourseDeleting',
   'target-unavailable': 'lessonTargetUnavailable',
   'not-prepared': 'programPreparationHint',
+  'awaiting-diagnostic': 'libraryCourseDiagnosticInstruction',
+  'step-removed': 'lessonResumeStepRemoved',
+  'lesson-removed': 'lessonResumeLessonRemoved',
+  'module-removed': 'lessonResumeModuleRemoved',
 }
 
 export const lessonDictionaries = {
@@ -34,6 +38,12 @@ export const lessonDictionaries = {
     outlineUnreadableHint:
       'Open the course again after the data is recovered or after updating DSH Learn.',
     lessonTargetUnavailable: 'That lesson or step is no longer available.',
+    lessonResumeStepRemoved:
+      'The saved step was removed. The first step of its lesson was selected instead.',
+    lessonResumeLessonRemoved:
+      'The saved lesson was removed. The first lesson of its module was selected instead.',
+    lessonResumeModuleRemoved:
+      'The saved module was removed. Continue returns to the course program.',
     lessonMaterialLoading: 'Loading material…',
     lessonStepLoadFailed: 'Could not load the step',
     lessonStepLoadFailedHint:
@@ -115,6 +125,10 @@ export const lessonDictionaries = {
       'Откройте курс снова после восстановления данных или обновления DSH Learn.',
     lessonTargetUnavailable: 'Этот урок или шаг больше недоступен.',
     lessonMaterialLoading: 'Загрузка материала…',
+    lessonResumeStepRemoved: 'Сохранённый шаг удалён. Вместо него выбран первый шаг этого урока.',
+    lessonResumeLessonRemoved:
+      'Сохранённый урок удалён. Вместо него выбран первый урок этого модуля.',
+    lessonResumeModuleRemoved: 'Сохранённый модуль удалён. Продолжить можно из программы курса.',
     lessonStepLoadFailed: 'Не удалось загрузить шаг',
     lessonStepLoadFailedHint:
       'Материал пока недоступен. Повторите загрузку или вернитесь к программе. Подтверждённые результаты курса не изменились.',

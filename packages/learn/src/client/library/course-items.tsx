@@ -16,6 +16,7 @@ interface CourseItemsProps {
   beforeRows?: ReactElement | null
   t: Translate
   onOpenAbout: (item: Item, source: HTMLButtonElement, rowId: string) => void
+  onContinue?: ((item: Item) => void) | undefined
 }
 
 /** @returns The decorative shared book glyph for navigation and courses without a cover. */
@@ -105,7 +106,7 @@ function CourseFacts({
   )
 }
 
-type EntryProps = Pick<CourseItemsProps, 't' | 'onOpenAbout'> & { item: Item }
+type EntryProps = Pick<CourseItemsProps, 't' | 'onOpenAbout' | 'onContinue'> & { item: Item }
 
 /**
  * Distinguish both controls in both lists even when the same course appears twice.
@@ -143,7 +144,47 @@ function AboutButton({
   )
 }
 
-function CourseRow({ item, compact, t, onOpenAbout }: EntryProps & { compact: boolean }) {
+function ContinueButton({
+  item,
+  t,
+  onContinue,
+  compact = false,
+}: Pick<EntryProps, 'item' | 't' | 'onContinue'> & { compact?: boolean }) {
+  if (!item.canContinue || !onContinue) return null
+  return (
+    <Button
+      type="button"
+      variant={compact ? 'ghost' : 'primary'}
+      size={compact ? 'sm' : 'md'}
+      className="dsh-learn-course-continue"
+      aria-label={t('libraryContinueNamed').replace('{title}', () => item.title)}
+      onClick={() => {
+        onContinue(item)
+      }}
+    >
+      {t('libraryContinue')}
+      {compact && <span aria-hidden="true"> →</span>}
+    </Button>
+  )
+}
+
+/**
+ * Keep the existing cover, title and details; add Continue only within the row's action area.
+ * @param props - Confirmed row and the window's navigation actions.
+ * @param props.item - The listed course and its eligibility.
+ * @param props.compact - Whether the row belongs to My Learning.
+ * @param props.t - Locale for row actions and course facts.
+ * @param props.onOpenAbout - Open the course description from this copy.
+ * @param props.onContinue - Open the confirmed destination from this copy.
+ * @returns One row of the current list.
+ */
+function CourseRow({
+  item,
+  compact,
+  t,
+  onOpenAbout,
+  onContinue,
+}: EntryProps & { compact: boolean }) {
   const Title = compact ? 'h4' : 'h3'
   return (
     <li className={`dsh-learn-course-row dsh-learn-course-row--${compact ? 'compact' : 'full'}`}>
@@ -159,13 +200,18 @@ function CourseRow({ item, compact, t, onOpenAbout }: EntryProps & { compact: bo
           </div>
         )}
       </div>
-      <AboutButton item={item} t={t} onOpenAbout={onOpenAbout} />
+      <div className="dsh-learn-course-actions">
+        <ContinueButton item={item} t={t} onContinue={onContinue} compact={compact} />
+        {(!compact || !item.canContinue || !onContinue) && (
+          <AboutButton item={item} t={t} onOpenAbout={onOpenAbout} />
+        )}
+      </div>
     </li>
   )
 }
 
 // eslint-disable-next-line jsdoc-length/require-jsdoc -- Renders an already selected lesson with supplied next title or step counts.
-function RecentCard({ item, t, onOpenAbout }: EntryProps) {
+function RecentCard({ item, t, onOpenAbout, onContinue }: EntryProps) {
   const current = item.currentLesson
   const nextLessonTitle = current?.nextLessonTitle
   const lessonNote = (lesson: NonNullable<typeof current>) => (
@@ -192,7 +238,11 @@ function RecentCard({ item, t, onOpenAbout }: EntryProps) {
       )}
       <CourseFacts item={item} t={t} />
       {current && lessonNote(current)}
-      <AboutButton item={item} t={t} onOpenAbout={onOpenAbout} recent />
+      {item.canContinue && onContinue ? (
+        <ContinueButton item={item} t={t} onContinue={onContinue} />
+      ) : (
+        <AboutButton item={item} t={t} onOpenAbout={onOpenAbout} recent />
+      )}
     </li>
   )
 }
@@ -206,6 +256,7 @@ function RecentCard({ item, t, onOpenAbout }: EntryProps) {
  * @param props.beforeRows - Page controls after the heading and before the entries.
  * @param props.t - Translator bound to the shared Client locale namespace.
  * @param props.onOpenAbout - Open the selected item from this copy's control.
+ * @param props.onContinue - Continue the eligible row or recent card from this copy.
  * @returns The read-only course entries.
  */
 export function CourseItems({
@@ -215,6 +266,7 @@ export function CourseItems({
   beforeRows = null,
   t,
   onOpenAbout,
+  onContinue,
 }: CourseItemsProps) {
   const learning = recentItems !== undefined
   const hasRows = items.length > 0
@@ -232,7 +284,13 @@ export function CourseItems({
               aria-label={t('libraryCourseRecent')}
             >
               {recentItems.map((item) => (
-                <RecentCard key={item.courseId} item={item} t={t} onOpenAbout={onOpenAbout} />
+                <RecentCard
+                  key={item.courseId}
+                  item={item}
+                  t={t}
+                  onOpenAbout={onOpenAbout}
+                  onContinue={onContinue}
+                />
               ))}
             </ul>
           )}
@@ -249,6 +307,7 @@ export function CourseItems({
               compact={learning}
               t={t}
               onOpenAbout={onOpenAbout}
+              onContinue={onContinue}
             />
           ))}
         </ul>

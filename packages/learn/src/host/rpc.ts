@@ -19,12 +19,14 @@ import type {
   EntityKind,
   GetCourseRequest,
   GetProgramRequest,
+  GetResumeTargetRequest,
   GetSourceRequest,
   GetStepRequest,
   LastPlaceView,
   ListCoursesRequest,
   MarkStudiedRequest,
   ProgramView,
+  ResumeTarget,
   SaveLastPlaceRequest,
   SourceView,
   StepView,
@@ -71,6 +73,10 @@ type ReadingFailure =
     }
 
 type Reading = {
+  getResumeTarget(
+    request: GetResumeTargetRequest,
+    signal?: AbortSignal,
+  ): Promise<ResumeTarget | ReadingFailure>
   getStep(
     request: GetStepRequest,
     signal?: AbortSignal,
@@ -218,6 +224,17 @@ export class DshLearnService extends TypertRemoteService {
           reason: recordReadReason(outcome.problem),
         })
     }
+  }
+
+  @Remote
+  async getResumeTarget(
+    request: GetResumeTargetRequest,
+    signal?: AbortSignal,
+  ): Promise<ResumeTarget> {
+    checkInputLimits(request)
+    const outcome = await this.reading.getResumeTarget(request, signal)
+    if (outcome.kind === 'step' || outcome.kind === 'program') return outcome
+    throw readingError(outcome)
   }
 
   @Remote

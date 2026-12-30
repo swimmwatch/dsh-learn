@@ -16,8 +16,9 @@ type OutlineRead = NonNullable<ProgramRoute['refreshFailure']>['kind']
 
 interface OutlineProps {
   t: Translate
-  program: ProgramView
-  target: NonNullable<ProgramRoute['target']>
+  program: ProgramView | undefined
+  title: string
+  target: ProgramRoute['target']
   outlineRef: RefObject<HTMLElement | null>
   onUnpin: (() => void) | undefined
   onLesson: (moduleId: string, lessonId: string) => void
@@ -81,7 +82,10 @@ function OutlineModule({
   module,
   target,
   onLesson,
-}: Pick<OutlineProps, 't' | 'target' | 'onLesson'> & { module: ModuleView }) {
+}: Pick<OutlineProps, 't' | 'onLesson'> & {
+  module: ModuleView
+  target: NonNullable<OutlineProps['target']>
+}) {
   const [expanded, setExpanded] = useState(true)
   const title = `${module.number}. ${module.title}`
   const prepared = module.readiness === 'prepared'
@@ -145,9 +149,9 @@ function OutlineModule({
  * @returns The same course outline in either layout.
  */
 export function Outline(props: OutlineProps) {
-  const { t, program, target, outlineRef, onUnpin, onLesson, failure, pending, onRetry } = props
-  const { title, modules, metrics } = program
-  const progress = metrics.progressPercent
+  const { t, program, title, target, outlineRef, onUnpin, onLesson, failure, pending, onRetry } =
+    props
+  const modules = program?.modules
   const overlay = !onUnpin
   // In the failed overlay the alert, not the retained course label, leads the hierarchy.
   const CourseTitle = failure && overlay ? 'strong' : 'h2'
@@ -187,21 +191,7 @@ export function Outline(props: OutlineProps) {
           <IconPinFillMedium aria-hidden="true" />
         )}
       </div>
-      <p className="dsh-learn-outline-progress-copy">
-        {t('outlineCourseProgress').replace('{progress}', String(progress))}
-      </p>
-      <div
-        className="dsh-learn-outline-progress"
-        role="meter"
-        aria-label={t('outlineProgress')}
-        aria-valuenow={progress}
-      >
-        {modules.map((module) => (
-          <span key={module.moduleId} aria-hidden="true" style={{ flexGrow: module.weightPercent }}>
-            <span style={{ inlineSize: `${String(module.progressPercent)}%` }} />
-          </span>
-        ))}
-      </div>
+      <OutlineProgress t={t} program={program} />
       {failure ? (
         <FailedOutline
           t={t}
@@ -211,18 +201,51 @@ export function Outline(props: OutlineProps) {
           onRetry={retry}
         />
       ) : (
-        <ol role="list" className="dsh-learn-outline-modules">
-          {modules.map((module) => (
-            <OutlineModule
-              key={module.moduleId}
-              t={t}
-              module={module}
-              target={target}
-              onLesson={onLesson}
-            />
-          ))}
-        </ol>
+        modules &&
+        target && (
+          <ol role="list" className="dsh-learn-outline-modules">
+            {modules.map((module) => (
+              <OutlineModule
+                key={module.moduleId}
+                t={t}
+                module={module}
+                target={target}
+                onLesson={onLesson}
+              />
+            ))}
+          </ol>
+        )
       )}
     </nav>
+  )
+}
+
+/**
+ * @param props - Confirmed outline and progress labels.
+ * @param props.t - Formats the current progress.
+ * @param props.program - An accepted outline, never estimated from the selected step.
+ * @returns The existing progress strip only when its metrics are available.
+ */
+function OutlineProgress({ t, program }: Pick<OutlineProps, 't' | 'program'>) {
+  if (!program) return null
+  const { progressPercent } = program.metrics
+  return (
+    <>
+      <p className="dsh-learn-outline-progress-copy">
+        {t('outlineCourseProgress').replace('{progress}', String(progressPercent))}
+      </p>
+      <div
+        className="dsh-learn-outline-progress"
+        role="meter"
+        aria-label={t('outlineProgress')}
+        aria-valuenow={progressPercent}
+      >
+        {program.modules.map((module) => (
+          <span key={module.moduleId} aria-hidden="true" style={{ flexGrow: module.weightPercent }}>
+            <span style={{ inlineSize: `${String(module.progressPercent)}%` }} />
+          </span>
+        ))}
+      </div>
+    </>
   )
 }

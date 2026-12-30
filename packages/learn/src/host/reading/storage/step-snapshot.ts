@@ -9,8 +9,10 @@ import { classifyRecord } from '../../storage/record-envelope.ts'
 import { recordReadReason } from '../../storage/record-read-errors.ts'
 import type { RecordDiagnosticSink } from '../../storage/record-reader.ts'
 import { StoreError } from '../../storage/store-error.ts'
-import type { GetStepRequest as StepRequest } from '../../types.ts'
+import { readConfirmed } from '../../storage/store-write-errors.ts'
+import type { GetResumeTargetRequest, GetStepRequest as StepRequest } from '../../types.ts'
 import type { CourseFileUse } from '../model/file-link.ts'
+import { resolveResumeTarget } from '../model/resume-target.ts'
 import { locateStep, type PublishedModules } from '../model/step-navigation.ts'
 import type { ReadBlock, SnapshotFailure, StepRead } from '../service/step.ts'
 import { compositionKey } from './composition-record.ts'
@@ -22,6 +24,7 @@ import {
   readCourseState,
   type ReadPendingCourseDeletion,
 } from './course-read-facts.ts'
+import { lastPlaceContract } from './last-place-repository.ts'
 import { stepContentKey } from './step-content-record.ts'
 import type { createStoredText } from './stored-text.ts'
 import { readStudiedMark, studiedMarkKey } from './studied-mark-record.ts'
@@ -150,13 +153,18 @@ function takeSnapshot(
     }
   }
 
-  function publishedSubject(course: ActiveCourse, stepId: string) {
+  function publishedAuthority(course: ActiveCourse) {
     const { courseId } = course
     const authority = published(course)
     if (!('modules' in authority)) {
       report(authority)
       throw unavailable('course', courseId, recordReadReason(authority.problem))
     }
+    return authority
+  }
+
+  function publishedSubject(course: ActiveCourse, stepId: string) {
+    const authority = publishedAuthority(course)
     return {
       kind: 'published',
       ...authority,
@@ -167,11 +175,40 @@ function takeSnapshot(
     } as const
   }
 
+  function lastPublishedAncestors(course: ActiveCourse, stepId: string) {
+    for (const composition of historyCompositions(course)) {
+      // A broken newer pointer could conceal the last placement; never guess with an older one.
+      if (composition instanceof StepUnavailable) throw composition
+      const lesson = composition.lessons.find(({ steps }) =>
+        steps.some((step) => step.stepId === stepId),
+      )
+      if (lesson) return { moduleId: composition.moduleId, lessonId: lesson.lessonId }
+    }
+  }
+
   return {
     historyCompositions,
     published,
     readCourse,
     publishedSubject,
+    resumeTarget(courseId: string) {
+      const state = courseGate(opening, courseId, report, readCourse(courseId))
+      if (state.kind === 'diagnostic-required')
+        return resolveResumeTarget({ awaitingDiagnostic: true })
+      if (state.kind !== 'active') return state
+      const { course } = state
+      const { modules } = publishedAuthority(course)
+      const table = 'last_places'
+      const raw = readConfirmed(() => store.table(table).get(courseId))
+      const saved = raw === undefined ? undefined : classifyRecord(courseId, raw, lastPlaceContract)
+      if (saved?.kind === 'unreadable') report({ table, key: courseId, problem: saved.problem })
+      return resolveResumeTarget({
+        awaitingDiagnostic: false,
+        modules,
+        savedStepId: saved?.kind === 'readable' ? saved.data.stepId : undefined,
+        ancestors: (id) => lastPublishedAncestors(course, id),
+      })
+    },
     publication(courseId: string, stepId: string) {
       const state = readCourse(courseId)
       const gate = courseGate(opening, courseId, report, state)
@@ -383,6 +420,8 @@ export function bindStepSnapshot(
 ) {
   const snapshot = takeSnapshot(store, report, readers, readPending)
   return {
+    readResumeTarget: ({ courseId }: GetResumeTargetRequest, signal?: AbortSignal) =>
+      capture(signal, () => snapshot.resumeTarget(courseId)),
     /**
      * The mark action needs current placement, but a repeat must not run the diagnostic gate.
      * @param request The exact course and stable step addresses.

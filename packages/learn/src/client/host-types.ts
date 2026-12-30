@@ -8,12 +8,14 @@ import type {
   CourseView,
   GetCourseRequest,
   GetProgramRequest,
+  GetResumeTargetRequest,
   GetSourceRequest,
   GetStepRequest,
   LastPlaceView,
   ListCoursesRequest,
   MarkStudiedRequest,
   ProgramView,
+  ResumeTarget,
   SaveLastPlaceRequest,
   SourceView,
   StepView,
@@ -66,6 +68,13 @@ export type StepReply = ReadReply<StepView>
 
 export interface ProgramRemote {
   getProgram: (request: GetProgramRequest, signal: AbortSignal) => Promise<ProgramReply>
+}
+
+export interface ResumeRemote {
+  getResumeTarget: (
+    request: GetResumeTargetRequest,
+    signal: AbortSignal,
+  ) => Promise<ReadReply<ResumeTarget>>
 }
 
 export interface StepRemote {
@@ -126,7 +135,8 @@ interface ScopedPanelContext extends PanelContext {
   remote: RemoteService
   get(
     key: 'remote.dsh-learn',
-  ): LibraryRemote & Partial<ProgramRemote & StepRemote & SourceRemote & StudyRemote & PlaceRemote>
+  ): LibraryRemote &
+    Partial<ProgramRemote & StepRemote & SourceRemote & StudyRemote & PlaceRemote & ResumeRemote>
 }
 
 export interface ClientContext extends PanelContext {

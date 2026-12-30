@@ -37,6 +37,18 @@ export interface GetProgramRequest {
   courseId: CourseId
 }
 
+export interface GetResumeTargetRequest {
+  courseId: CourseId
+}
+
+export type ResumeTarget =
+  | {
+      kind: 'step'
+      stepId: string
+      reason: 'first-step' | 'last-place' | 'step-removed' | 'lesson-removed'
+    }
+  | { kind: 'program'; reason: 'awaiting-diagnostic' | 'nothing-prepared' | 'module-removed' }
+
 export interface GetStepRequest {
   courseId: CourseId
   stepId: string

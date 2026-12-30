@@ -4,7 +4,7 @@ import {
   IconPlayOutlineMedium,
   IconQuestionOutlineMedium,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import type { ProgramView, StepKind } from 'dsh-learn/types'
+import type { ProgramView, StepKind, StepView } from 'dsh-learn/types'
 import { type ReactNode, useCallback, useId, useLayoutEffect, useRef, useState } from 'react'
 
 import type { Translate } from '../host-types.ts'
@@ -15,8 +15,11 @@ import { Outline } from './outline.tsx'
 type OutlineLayout = 'beside' | 'overlay'
 interface LessonFrameProps {
   t: Translate
-  program: ProgramView
-  target: NonNullable<ProgramRoute['target']>
+  program: ProgramView | undefined
+  target: ProgramRoute['target']
+  courseTitle: string
+  materialLesson: StepView['lesson'] | undefined
+  stepId: string | undefined
   outline: Readonly<Record<OutlineLayout, boolean>>
   outlineRead: NonNullable<ProgramRoute['refreshFailure']>['kind'] | undefined
   pending: boolean
@@ -76,7 +79,8 @@ const kindIcons = {
  * @param props.onStep - Select the addressed step in this lesson.
  * @returns Keyboard controls in the lesson's published step order.
  */
-function LessonMarkers({ t, target, onStep }: Pick<LessonFrameProps, 't' | 'target' | 'onStep'>) {
+function LessonMarkers({ t, target, onStep }: Pick<LessonFrameProps, 't' | 'onStep' | 'target'>) {
+  if (!target) return null
   const { lesson, stepId } = target
   return (
     <div role="group" aria-label={t('lessonSteps')} className="dsh-learn-markers">
@@ -108,6 +112,44 @@ function LessonMarkers({ t, target, onStep }: Pick<LessonFrameProps, 't' | 'targ
 }
 
 /**
+ * @param props - The current material header and any stronger outline evidence.
+ * @param props.t - Formats confirmed figures without creating placeholders.
+ * @param props.target - The full published lesson when outline is available.
+ * @param props.materialLesson - The identity carried by the addressed material itself.
+ * @param props.courseTitle - The known course heading if neither read supplies a lesson.
+ * @returns The same reading heading, omitting figures until they are confirmed.
+ */
+function LessonHeading({
+  t,
+  target,
+  materialLesson,
+  courseTitle,
+}: Pick<LessonFrameProps, 't' | 'target' | 'materialLesson' | 'courseTitle'>) {
+  const lesson = target?.lesson
+  const heading = lesson ?? materialLesson
+  const counts = lesson
+    ? t('lessonStepsCompleted')
+        .replace('{done}', String(lesson.completedSteps))
+        .replace('{total}', String(lesson.totalSteps))
+    : undefined
+  const points = lesson
+    ? t('lessonPointsEarned')
+        .replace('{score}', String(lesson.score))
+        .replace('{max}', String(lesson.maxPoints))
+    : undefined
+  return (
+    <header className="dsh-learn-lesson-summary">
+      <h2 tabIndex={-1}>
+        {heading && <span aria-hidden="true">{heading.number} </span>}
+        {heading?.title ?? courseTitle}
+      </h2>
+      {counts && <span>{counts}</span>}
+      {points && <span>{points}</span>}
+    </header>
+  )
+}
+
+/**
  * @param props - Selected lesson and the window's read-only navigation intents.
  * @returns The reading frame with separate lesson material and outline areas.
  */
@@ -116,6 +158,9 @@ export function LessonFrame(props: LessonFrameProps) {
     t,
     program,
     target,
+    courseTitle,
+    materialLesson,
+    stepId,
     outline,
     outlineRead,
     pending,
@@ -137,8 +182,7 @@ export function LessonFrame(props: LessonFrameProps) {
   const outlineId = useId()
   const open = outline[layout]
   const overlay = open && layout === 'overlay'
-  const { stepId } = target
-  const paintSurface = onOutlinePaint ? `${layout}:${stepId}` : undefined
+  const paintSurface = onOutlinePaint ? `${layout}:${String(stepId)}` : undefined
   const previousOutline = useRef({ paintSurface, open, outlineRead })
   useLayoutEffect(() => {
     onMaterialVisibility(!overlay)
@@ -210,13 +254,6 @@ export function LessonFrame(props: LessonFrameProps) {
     if (overlay) menu.current?.focus()
     onLesson(moduleId, lessonId)
   }
-  const { lesson } = target
-  const completed = t('lessonStepsCompleted')
-    .replace('{done}', String(lesson.completedSteps))
-    .replace('{total}', String(lesson.totalSteps))
-  const points = t('lessonPointsEarned')
-    .replace('{score}', String(lesson.score))
-    .replace('{max}', String(lesson.maxPoints))
   return (
     <div
       ref={observeWidth}
@@ -267,14 +304,12 @@ export function LessonFrame(props: LessonFrameProps) {
       {notice}
       <div className="dsh-learn-reading-layout">
         <div hidden={overlay} className="dsh-learn-lesson-pane">
-          <header className="dsh-learn-lesson-summary">
-            <h2 tabIndex={-1}>
-              <span aria-hidden="true">{lesson.number} </span>
-              {lesson.title}
-            </h2>
-            <span>{completed}</span>
-            <span>{points}</span>
-          </header>
+          <LessonHeading
+            t={t}
+            target={target}
+            materialLesson={materialLesson}
+            courseTitle={courseTitle}
+          />
           {material(!overlay)}
         </div>
         <div id={outlineId} hidden={!open} className="dsh-learn-outline-pane">
@@ -283,6 +318,7 @@ export function LessonFrame(props: LessonFrameProps) {
               t={t}
               outlineRef={outlineRef}
               program={program}
+              title={courseTitle}
               target={target}
               failure={outlineRead}
               pending={pending}

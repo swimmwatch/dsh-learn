@@ -57,7 +57,7 @@ async function withAdapter(
   use: (rpc: DshLearnService) => void | Promise<void>,
   getCourse: GetCourse = vi.fn<GetCourse>(),
   getProgram: Ports['program']['getProgram'] = vi.fn(),
-  reading: Omit<Ports['reading'], 'markStudied' | 'saveLastPlace'> &
+  reading: Omit<Ports['reading'], 'getResumeTarget' | 'markStudied' | 'saveLastPlace'> &
     Partial<Pick<Ports['reading'], 'markStudied'>> = {
     getStep: vi.fn(),
     getSource: vi.fn(),
@@ -69,7 +69,7 @@ async function withAdapter(
     readSidebarAvailability: () => Promise.resolve({ kind: 'unknown' }),
     library: { listCourses, getCourse },
     program: { getProgram },
-    reading: { markStudied: vi.fn(), saveLastPlace: vi.fn(), ...reading },
+    reading: { getResumeTarget: vi.fn(), markStudied: vi.fn(), saveLastPlace: vi.fn(), ...reading },
     changes: { watch },
   })
   try {

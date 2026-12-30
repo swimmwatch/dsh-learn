@@ -12,6 +12,7 @@ import { courseSearch } from '../shared/course-search.ts'
 import type { LocaleService, SourceRemote, Translate } from './host-types.ts'
 import { AboutPage } from './library/about-page.tsx'
 import { CourseItems, LibraryBookIcon } from './library/course-items.tsx'
+import { courseDiagnosticInstruction } from './library/course-items-copy.ts'
 import { coursePaging } from './library/course-paging.ts'
 import { LibraryListState, listWaitMessage } from './library/list-state.tsx'
 import { LibraryPager } from './library/pager.tsx'
@@ -22,6 +23,7 @@ import { learningView } from './library/view-definitions.ts'
 import { libraryViewStyles } from './library/view-styles.ts'
 import { LibraryNavigation, LibraryViewHeader } from './library/views.tsx'
 import type { LibraryWindow } from './library/window.ts'
+import { retainedStep } from './reading/index.ts'
 import { programNoticeCopy } from './reading/lesson-copy.ts'
 import { LessonFrame } from './reading/lesson-frame.tsx'
 import { ProgramPage } from './reading/program-page.tsx'
@@ -46,13 +48,13 @@ const arrivalRegions = [
 
 function headingRoute({
   program,
+  step,
   selection,
-}: Pick<ReturnType<LibraryWindow['getSnapshot']>, 'program' | 'selection'>) {
+}: Pick<ReturnType<LibraryWindow['getSnapshot']>, 'program' | 'selection' | 'step'>) {
   if (selection.about) return `about:${selection.about.header.courseId}`
   if (!program || selection.courseId === null) return 'library'
-  return program.target
-    ? lessonRoute(selection.courseId, program.target.lesson.lessonId)
-    : `course:${selection.courseId}`
+  const lesson = program.target?.lesson ?? retainedStep(step)?.view.lesson
+  return lesson ? lessonRoute(selection.courseId, lesson.lessonId) : `course:${selection.courseId}`
 }
 
 function lessonRoute(courseId: string | null, lessonId: string) {
@@ -154,7 +156,7 @@ function panelLocation(panel: PanelState) {
   const { courseId } = selection
   const route = headingRoute(panel)
   const programKey = program && courseId !== null ? `course:${courseId}` : undefined
-  const stepId = program?.target?.stepId
+  const stepId = program?.target?.stepId ?? panel.step?.address.stepId
   const surface = stepId === undefined ? route : `step:${JSON.stringify([courseId, stepId])}`
   return {
     route,
@@ -206,7 +208,7 @@ function aboutPaintState(panel: PanelState): ReadPaintState {
 function readPaintState(panel: PanelState): ReadPaintState {
   const { selection, program, step, result } = panel
   if (selection.about) return aboutPaintState(panel)
-  if (program?.target) {
+  if (step || program?.target) {
     return {
       phase: step?.kind,
       delayed: panel.primaryMaterialCopy && panel.stepAnnouncement !== undefined,
@@ -255,7 +257,7 @@ function activeReadIdentity({
   step,
 }: PanelState) {
   if (selection.about) return courseView ?? aboutError
-  if (program?.target) return step
+  if (step || program?.target) return step
   return program?.result ?? result
 }
 
@@ -387,6 +389,26 @@ function CourseGoneNotice({ notice, t }: { notice: PanelState['goneNotice']; t: 
   )
 }
 
+function renderProgramNotice(t: Translate, { program, programNotice }: PanelState) {
+  if (!programNotice) return null
+  const message =
+    programNotice === 'awaiting-diagnostic' && program
+      ? courseDiagnosticInstruction(t, program.course.title)
+      : t(programNoticeCopy[programNotice])
+  return <p role="alert">{message}</p>
+}
+
+function outlineFailure({ result, refreshFailure }: NonNullable<PanelState['program']>) {
+  switch (result.kind) {
+    case 'failed':
+    case 'retryable':
+    case 'unreadable':
+      return result.kind
+    default:
+      return refreshFailure?.kind
+  }
+}
+
 /**
  * Build the tab component bound to the locale and window state.
  * @param locale - Client locale service.
@@ -433,7 +455,6 @@ export function createPanel(
       returnedAbout,
       goneNotice,
       program,
-      programNotice,
       outline,
       step,
       study,
@@ -477,7 +498,7 @@ export function createPanel(
       const element = pane.current
       if (returnedAbout === entry.about && element) restoreRow(element, entry.row)
     }, [aboutRow, pane, returnedAbout, visible])
-    const notice = programNotice ? <p role="alert">{t(programNoticeCopy[programNotice])}</p> : null
+    const notice = renderProgramNotice(t, panel)
     const focusRoute = useRef<{
       route: string
       rowId?: string | undefined
@@ -501,6 +522,18 @@ export function createPanel(
     usePanelArrival({ pane, location, panel, visible, library })
     function focusHeading() {
       focusArrival(pane.current)
+    }
+    function continueFrom(item: Parameters<LibraryWindow['continueCourse']>[0]): void {
+      const origin = pane.current
+      rememberScroll(origin)
+      const accepted = library.continueCourse(item, (lessonId) => {
+        // Do not steal focus if the learner left the pending heading or changed panel copy.
+        if (lessonId === null || !origin || pane.current !== origin) return
+        if (origin.ownerDocument.activeElement === origin.querySelector('h2')) {
+          focusRoute.current = { route: lessonRoute(item.courseId, lessonId) }
+        }
+      })
+      if (accepted) focusRoute.current = { route: `course:${item.courseId}` }
     }
     function focusProgramOnReturn(courseId: string) {
       const destination = `course:${courseId}`
@@ -578,91 +611,102 @@ export function createPanel(
     /**
      * Keep a ready lesson frame during outline refresh; material has its own pending state.
      * An already-rendered destination can take focus immediately; otherwise hand focus to its render.
+     * @param program - The selected course route, even when its outline is not readable.
      * @returns The selected course surface for this panel copy, if any.
      */
+    function readingPane(program: NonNullable<PanelState['program']>) {
+      const { target, result: read, pending } = program
+      const outlineProgram = read.kind === 'ready' ? read.program : undefined
+      const courseTitle = outlineProgram?.title ?? program.course.title
+      const courseId = selection.courseId
+      return (
+        <LessonFrame
+          t={t}
+          program={outlineProgram}
+          courseTitle={courseTitle}
+          materialLesson={retainedStep(step)?.view.lesson}
+          stepId={step?.address.stepId ?? target?.stepId}
+          target={target}
+          outline={outline}
+          outlineRead={outlineFailure(program)}
+          onOutlinePaint={visible ? acknowledgeRegion : undefined}
+          pending={pending}
+          notice={notice}
+          onMaterialVisibility={setMaterialVisible}
+          material={(materialVisible) => (
+            <StepMaterial
+              t={t}
+              step={step}
+              study={studyControls()}
+              studyBusy={studyBusy}
+              getSource={visible ? getSource : undefined}
+              sourceRecovery={{
+                returnToLibrary: returnToLearning,
+                rereadStep: () => {
+                  library.rereadStep(step)
+                },
+              }}
+              removedFromProgram={
+                target?.removed === true && target.stepId === step?.address.stepId
+              }
+              courseTitle={courseTitle}
+              loading={
+                step?.kind === 'loading' && materialVisible
+                  ? regionalRead(
+                      'material',
+                      t('lessonMaterialLoading'),
+                      primaryMaterialCopy ? stepAnnouncement : undefined,
+                    )
+                  : null
+              }
+              retrying={stepRetrying}
+              onFocusHeading={visible ? focusHeading : undefined}
+              onRetry={() => {
+                focusHeading()
+                library.retryStep()
+              }}
+              onProgram={() => {
+                if (courseId !== null) focusProgramOnReturn(courseId)
+                library.returnToProgram()
+              }}
+              onNext={() => {
+                const origin = pane.current
+                const active = origin?.ownerDocument.activeElement
+                library.nextStep((lessonId) => {
+                  if (!origin || courseId === null || origin.ownerDocument.activeElement !== active)
+                    return
+                  if (lessonId === null) {
+                    focusProgramOnReturn(courseId)
+                    return
+                  }
+                  focusRoute.current = { route: lessonRoute(courseId, lessonId) }
+                })
+              }}
+              onReplace={() => {
+                focusHeading()
+                library.replaceStep()
+              }}
+            />
+          )}
+          onOutline={(layout, open) => {
+            library.setOutlineOpen(layout, open)
+          }}
+          onLesson={chooseLesson}
+          onStep={(stepId) => {
+            library.selectStep(stepId)
+          }}
+          onReturn={returnToLearning}
+          onRetry={() => {
+            library.retryProgram()
+          }}
+        />
+      )
+    }
+    /** @returns The existing standalone program or addressed reading frame for the selection. */
     function coursePane() {
       if (!program) return null
-      const { target, result: read, refreshFailure, pending } = program
-      if (target && read.kind === 'ready') {
-        return (
-          <LessonFrame
-            t={t}
-            program={read.program}
-            target={target}
-            outline={outline}
-            outlineRead={refreshFailure?.kind}
-            onOutlinePaint={visible ? acknowledgeRegion : undefined}
-            pending={pending}
-            notice={notice}
-            onMaterialVisibility={setMaterialVisible}
-            material={(materialVisible) => (
-              <StepMaterial
-                t={t}
-                step={step}
-                study={studyControls()}
-                studyBusy={studyBusy}
-                getSource={visible ? getSource : undefined}
-                sourceRecovery={{
-                  returnToLibrary: returnToLearning,
-                  rereadStep: () => {
-                    library.rereadStep(step)
-                  },
-                }}
-                removedFromProgram={
-                  target.removed === true && target.stepId === step?.address.stepId
-                }
-                courseTitle={read.program.title}
-                loading={
-                  step?.kind === 'loading' && materialVisible
-                    ? regionalRead(
-                        'material',
-                        t('lessonMaterialLoading'),
-                        primaryMaterialCopy ? stepAnnouncement : undefined,
-                      )
-                    : null
-                }
-                retrying={stepRetrying}
-                onFocusHeading={visible ? focusHeading : undefined}
-                onRetry={() => {
-                  focusHeading()
-                  library.retryStep()
-                }}
-                onProgram={() => {
-                  focusProgramOnReturn(read.program.courseId)
-                  library.returnToProgram()
-                }}
-                onNext={() => {
-                  const origin = pane.current
-                  const active = origin?.ownerDocument.activeElement
-                  library.nextStep((lessonId) => {
-                    if (!origin || origin.ownerDocument.activeElement !== active) return
-                    if (lessonId === null) {
-                      focusProgramOnReturn(read.program.courseId)
-                      return
-                    }
-                    focusRoute.current = { route: lessonRoute(read.program.courseId, lessonId) }
-                  })
-                }}
-                onReplace={() => {
-                  focusHeading()
-                  library.replaceStep()
-                }}
-              />
-            )}
-            onOutline={(layout, open) => {
-              library.setOutlineOpen(layout, open)
-            }}
-            onLesson={chooseLesson}
-            onStep={(stepId) => {
-              library.selectStep(stepId)
-            }}
-            onReturn={returnToLearning}
-            onRetry={() => {
-              library.retryProgram()
-            }}
-          />
-        )
-      }
+      if (program.target || step) return readingPane(program)
+      const { pending, result: read } = program
       return (
         <>
           {notice}
@@ -698,6 +742,7 @@ export function createPanel(
       const read = aboutReadDisplay(about, panel)
       const { courseId, title } = read.header
       const metrics = read.summary?.metrics
+      const item = panel.courseView ?? about.row
       function openProgram() {
         focusRoute.current = { route: `course:${courseId}` }
         library.openProgram({ courseId, title, metrics })
@@ -712,6 +757,13 @@ export function createPanel(
             library.retryAbout()
           }}
           onProgram={library.hasProgram ? openProgram : undefined}
+          onContinue={
+            library.hasContinue && item && read.summary
+              ? () => {
+                  continueFrom(item)
+                }
+              : undefined
+          }
         />
       )
     }
@@ -777,6 +829,7 @@ export function createPanel(
                       t={t}
                       items={rowItems}
                       unreadable={listPage.unreadable}
+                      onContinue={library.hasContinue ? continueFrom : undefined}
                       onOpenAbout={(item, button, rowId) => {
                         const element = pane.current
                         rememberScroll(element)

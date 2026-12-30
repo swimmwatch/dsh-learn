@@ -21,12 +21,14 @@ import type {
   CourseView,
   GetCourseRequest,
   GetProgramRequest,
+  GetResumeTargetRequest,
   GetSourceRequest,
   GetStepRequest,
   LastPlaceView,
   ListCoursesRequest,
   MarkStudiedRequest,
   ProgramView,
+  ResumeTarget,
   SaveLastPlaceRequest,
   SourceView,
   StepView,
@@ -104,6 +106,8 @@ const load = async <T>(path: string) => (await import(pathToFileURL(path).href))
 const product = new URL('../../../packages/learn/', import.meta.url)
 
 const stepId = '0eb337a4-d7da-4576-afc7-e090e6e5c7bf'
+const moduleId = '799f85d4-daec-4d51-8487-0c99a72672cb'
+const movedLesson = '82cfb5de-bb8d-4c64-9e83-64f2983780ef'
 const materialId = '93e371c6-5518-4d58-bf62-3b3667e2a41e'
 const at = '2026-01-02T03:04:05.000Z'
 const ref = {
@@ -176,6 +180,7 @@ type StepAndSource = {
 
 type ReadingClient = StepAndSource & {
   getProgram(request: GetProgramRequest): Promise<RemoteResult<ProgramView>>
+  getResumeTarget(request: GetResumeTargetRequest): Promise<RemoteResult<ResumeTarget>>
   listCourses(request: ListCoursesRequest): Promise<RemoteResult<CourseListPage>>
   getCourse(request: GetCourseRequest): Promise<RemoteResult<CourseView>>
   markStudied(request: MarkStudiedRequest): Promise<RemoteResult<StudiedResult>>
@@ -370,6 +375,97 @@ async function expectLastPlace(rpc: ReadingClient) {
   expect(Date.parse(repeat.value.openedAt)).toBeGreaterThan(Date.parse(openedAt))
   expect(repeat.value).toStrictEqual({ ...place, openedAt: repeat.value.openedAt })
   return repeat.value
+}
+
+/** @param rpc The normal generated owner contribution, before the first confirmed opening. */
+async function expectResumeBeforePlace(rpc: ReadingClient) {
+  // @ts-expect-error Deliberately test the native decoder with the wrong wire type.
+  await expect(rpc.getResumeTarget({ courseId: 1 })).resolves.toMatchObject({
+    ok: false,
+    error: { code: 'gateway/input-invalid' },
+  })
+  await expect(rpc.getResumeTarget({ courseId: 'invalid' })).resolves.toMatchObject({
+    ok: false,
+    error: {
+      code: 'dsh-learn/invalid-input',
+      details: { issues: [{ path: 'courseId', reason: 'format', limit: null }] },
+    },
+  })
+  await expect(rpc.getResumeTarget({ courseId: draftCourseId })).resolves.toMatchObject({
+    ok: false,
+    error: { code: 'dsh-learn/course-not-found', details: { courseId: draftCourseId } },
+  })
+  await expect(rpc.getResumeTarget({ courseId })).resolves.toStrictEqual({
+    ok: true,
+    value: { kind: 'step', reason: 'first-step', stepId },
+  })
+}
+
+/**
+ * The old lesson and newer moved lesson disagree about ancestry; only the last committed pointer
+ * containing the step can establish that the lesson survives the next publication.
+ * @param rpc The normal generated owner contribution with a saved opening.
+ * @param learner The native publisher on the same profile opening.
+ * @param facility The fixture's native store, used only to stage unreadable evidence.
+ */
+async function expectResumeAfterMove(
+  rpc: ReadingClient,
+  learner: DshLearnService,
+  facility: Context['storageDomain'],
+) {
+  await expect(
+    learner.publishCourseContent(
+      publication('Native geometry', 'Moved', 1, {
+        moduleId,
+        lessonId: movedLesson,
+        stepId,
+      }),
+    ),
+  ).resolves.toEqual({ kind: 'confirmed', changeNumber: 2 })
+  await expect(rpc.getResumeTarget({ courseId })).resolves.toStrictEqual({
+    ok: true,
+    value: { kind: 'step', reason: 'last-place', stepId },
+  })
+  await expect(
+    learner.publishCourseContent(
+      publication('Native geometry', 'Replacement', 2, {
+        moduleId,
+        lessonId: movedLesson,
+        stepId: draftCourseId,
+      }),
+    ),
+  ).resolves.toEqual({ kind: 'confirmed', changeNumber: 3 })
+  const store = facility.get('dsh_learn')
+  assert.ok(store)
+  // This occupied slot is above the deciding publication number and cannot invalidate its proof.
+  await store.table('course_changes').put(`${courseId}/4`, { v: 1, owner: courseId, data: {} })
+  await expect(rpc.getResumeTarget({ courseId })).resolves.toStrictEqual({
+    ok: true,
+    value: { kind: 'step', reason: 'step-removed', stepId: draftCourseId },
+  })
+}
+
+/**
+ * @param rpc The same owner route after the course's publication changed.
+ * @param facility The fixture's native opening whose occupied place remains unchanged by lookup.
+ */
+async function expectUnreadablePlaceFallback(
+  rpc: ReadingClient,
+  facility: Context['storageDomain'],
+) {
+  const store = facility.get('dsh_learn')
+  assert.ok(store)
+  const table = store.table('last_places')
+  const saved = table.get(courseId)
+  assert.ok(saved)
+  const unreadable = { v: 1, owner: courseId, data: { courseId, stepId: 'damaged', openedAt: at } }
+  await table.put(courseId, unreadable)
+  await expect(rpc.getResumeTarget({ courseId })).resolves.toStrictEqual({
+    ok: true,
+    value: { kind: 'step', reason: 'first-step', stepId: draftCourseId },
+  })
+  expect(table.get(courseId)).toStrictEqual(unreadable)
+  await table.put(courseId, saved)
 }
 
 // Failure changes host/index.ts, host/rpc.ts, host/types.ts or the package's generated exports.
@@ -609,7 +705,12 @@ test(`the generated Client receives the profile page, course, program, step, sou
               },
             })
             await expectReading(rpc)
+            await expectResumeBeforePlace(rpc)
             savedPlace = await expectLastPlace(rpc)
+            await expect(rpc.getResumeTarget({ courseId })).resolves.toStrictEqual({
+              ok: true,
+              value: { kind: 'step', reason: 'last-place', stepId },
+            })
             await expect(rpc.getStep({ courseId, stepId })).resolves.toMatchObject({
               ok: true,
               value: { studied: null, completed: false },
@@ -631,6 +732,8 @@ test(`the generated Client receives the profile page, course, program, step, sou
             } finally {
               afterRepeat.dispose()
             }
+            await expectResumeAfterMove(rpc, learner, facility)
+            await expectUnreadablePlaceFallback(rpc, facility)
           } finally {
             stream.dispose()
           }

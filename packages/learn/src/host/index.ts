@@ -63,6 +63,7 @@ import {
   bindDiagnosticHistorySnapshot,
   bindSavedCoursePreferences,
   createLibraryService,
+  isCourseId,
   readDiagnosticHistory,
 } from './library/index.ts'
 import { CourseToolError } from './library/tools/course-tool-error.ts'
@@ -124,7 +125,13 @@ import { storageUnavailable, StoreError } from './storage/store-error.ts'
 import { STORE_READINESS, StoreReadiness } from './storage/store-readiness.ts'
 import { isUnknownWriteFailure } from './storage/store-write-errors.ts'
 import { openCourseFile } from './storage/stream-course-file.ts'
-import type { FileLink, GetSourceRequest, GetStepRequest, SourceChip } from './types.ts'
+import type {
+  FileLink,
+  GetResumeTargetRequest,
+  GetSourceRequest,
+  GetStepRequest,
+  SourceChip,
+} from './types.ts'
 
 type Context = Parameters<typeof applySqlite>[0]
 // The optional public rc.4 WebServer registration port; no runtime WebServer dependency.
@@ -243,6 +250,8 @@ function bindPublishedReads(
     },
     getStep: (request: GetStepRequest, signal?: AbortSignal) =>
       within(request.courseId, (active) => reading.getStep(request, active), signal),
+    getResumeTarget: (request: GetResumeTargetRequest, signal?: AbortSignal) =>
+      within(request.courseId, (active) => steps.readResumeTarget(request, active), signal),
     getSource: (request: GetSourceRequest, signal?: AbortSignal) =>
       within(request.courseId, (active) => sources.getSource(request, active), signal),
     readStudiedSubject: steps.readStudiedSubject,
@@ -659,6 +668,16 @@ export async function apply(ctx: Context): Promise<void> {
     library,
     program,
     reading: {
+      async getResumeTarget(request, signal) {
+        signal?.throwIfAborted()
+        if (!isCourseId(request.courseId)) {
+          return {
+            kind: 'invalid-input',
+            issues: [{ path: 'courseId', reason: 'format', limit: null }],
+          }
+        }
+        return readReady(signal, (store) => store.getResumeTarget(request, signal))
+      },
       async getStep(request, signal) {
         signal?.throwIfAborted()
         const issues = stepRequestIssues(request)

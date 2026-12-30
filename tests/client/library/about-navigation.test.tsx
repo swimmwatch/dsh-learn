@@ -6,6 +6,7 @@ import type {
   LibraryRemote,
   ListReply,
   ProgramRemote,
+  ResumeRemote,
 } from '../../../packages/learn/src/client/host-types.ts'
 import { apply } from '../../../packages/learn/src/client/index.ts'
 import { AboutPage } from '../../../packages/learn/src/client/library/about-page.tsx'
@@ -80,6 +81,94 @@ const confirmed: CourseView = {
   awaitingDiagnostic: true,
   changeNumber: 8,
 }
+
+// Failure changes actual recent, list or About slots, or the shared Continue intent they forward.
+test('recent and About Continue use supplied eligibility and keep the three program actions', async () => {
+  const passed = {
+    ...recent,
+    canContinue: true,
+    metrics: { ...recent.metrics, passed: true, progressPercent: 70 },
+  }
+  const completed = {
+    ...row,
+    courseId: 'finished',
+    title: 'Завершён',
+    canContinue: false,
+    metrics: { ...row.metrics, passed: true, progressPercent: 100 },
+  }
+  const waiting = {
+    ...row,
+    courseId: 'waiting',
+    title: 'Диагностика',
+    canContinue: false,
+    awaitingDiagnostic: true,
+  }
+  const resume = vi
+    .fn<ResumeRemote['getResumeTarget']>()
+    .mockResolvedValueOnce({ ok: true, value: { kind: 'program', reason: 'nothing-prepared' } })
+    .mockResolvedValueOnce({ ok: true, value: { kind: 'program', reason: 'awaiting-diagnostic' } })
+  const mounted = await mountPlugin(apply, {
+    language: 'ru',
+    resume,
+    step: vi.fn(),
+    list: (request) => ({
+      ok: true,
+      value: {
+        ...normalPage,
+        items: request.hasActivity ? [passed] : [row, completed, waiting],
+        total: request.hasActivity ? 1 : 3,
+      },
+    }),
+    readCourse: () =>
+      Promise.resolve({
+        ok: true,
+        value: { ...confirmed, canContinue: true, awaitingDiagnostic: false },
+      }),
+    program: ({ courseId }) => ({
+      ok: true,
+      value: {
+        courseId,
+        title: passed.title,
+        metrics: passed.metrics,
+        changeNumber: 1,
+        modules: [],
+        awaitingDiagnostic: courseId === row.courseId,
+      },
+    }),
+  })
+  try {
+    const Tab = mounted.tab.component
+    const pane = within(render(<Tab visible />).container)
+    await ready(mounted)
+    expect(pane.queryByRole('button', { name: 'Продолжить курс Завершён' })).toBeNull()
+    expect(pane.queryByRole('button', { name: 'Продолжить курс Диагностика' })).toBeNull()
+    const cards = within(pane.getByRole('list', { name: 'Недавние курсы' }))
+    fireEvent.click(cards.getByRole('button', { name: 'Продолжить курс Геометрия' }))
+    expect(await pane.findByRole('heading', { name: 'Программа курса' })).toBeDefined()
+    fireEvent.click(pane.getByRole('button', { name: 'Моё обучение' }))
+    fireEvent.click(pane.getByRole('button', { name: row.title }))
+    await pane.findByRole('heading', { name: confirmed.title })
+    const about = within(pane.getByRole('region', { name: 'О курсе' }))
+    const summary = within(about.getByRole('region', { name: 'В курс входят' }))
+    const action = summary.getByRole('button', { name: 'Продолжить' })
+    expect(action.nextElementSibling).toBe(
+      summary.getByRole('button', { name: 'Содержание курса' }),
+    )
+    expect(about.getByRole('button', { name: 'Содержание' })).toBeDefined()
+    expect(about.getByRole('button', { name: 'Подробная программа' })).toBeDefined()
+    expect(await accessibilityViolations(pane.getByRole('region', { name: 'О курсе' }))).toEqual([])
+    fireEvent.click(action)
+    expect(await pane.findByText(/Чтобы открыть уроки/u)).toBeDefined()
+    expect(resume.mock.calls.map(([request]) => request)).toEqual([
+      { courseId: 'math' },
+      { courseId: 'course-a' },
+    ])
+    expect(mounted.stepRequests).toEqual([])
+    expect(mounted.programRequests).toEqual([{ courseId: 'math' }, { courseId: 'course-a' }])
+  } finally {
+    await mounted.dispose()
+  }
+})
 
 // Failure changes library/window.ts (read identity), about-page.tsx or about-content.tsx (summary binding).
 test('one addressed read replaces the row facts in every copy without changing return focus', async () => {

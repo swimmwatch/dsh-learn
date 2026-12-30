@@ -4,6 +4,7 @@ import type { ProgramLoadResult, ProgramRefreshFailure } from './api.ts'
 
 export {
   loadProgram,
+  loadResumeTarget,
   loadStep,
   savePlace,
   saveStudied,
@@ -24,7 +25,15 @@ export type CourseSummary = Pick<ProgramView, 'courseId' | 'title'> & {
   metrics?: ProgramView['metrics'] | undefined
 }
 
-export type ProgramNotice = 'missing' | 'deleting' | 'target-unavailable' | 'not-prepared'
+export type ProgramNotice =
+  | 'missing'
+  | 'deleting'
+  | 'target-unavailable'
+  | 'not-prepared'
+  | 'awaiting-diagnostic'
+  | 'step-removed'
+  | 'lesson-removed'
+  | 'module-removed'
 
 export interface ProgramRoute {
   readonly course: Omit<CourseSummary, 'courseId'>

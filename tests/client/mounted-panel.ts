@@ -14,9 +14,11 @@ import type {
   CourseListPage,
   GetCourseRequest,
   GetProgramRequest,
+  GetResumeTargetRequest,
   GetStepRequest,
   ListCoursesRequest,
   MarkStudiedRequest,
+  ResumeTarget,
   StudiedResult,
   WatchChangesRequest,
 } from '../../packages/learn/src/host/types.ts'
@@ -33,6 +35,10 @@ type MountOptions = {
   readCourse?: ReadCourse
   program?: ProgramRead | null
   step?: StepRemote['getStep']
+  resume?: (
+    request: GetResumeTargetRequest,
+    signal: AbortSignal,
+  ) => Promise<{ ok: true; value: ResumeTarget } | { ok: false; error: { code: string } }>
   source?: SourceRemote['getSource']
   mark?: (request: MarkStudiedRequest, signal: AbortSignal) => Promise<StudyReply>
   savePlace?: PlaceRemote['saveLastPlace']
@@ -55,6 +61,7 @@ export type ProgramRead = (
  * @param source - Optional source-detail substitute for the displayed pin.
  * @param mark - Optional mark substitute, independent of the installed Host writer.
  * @param savePlace - Optional substitute for the place write.
+ * @param resume - Optional confirmed target read.
  * @returns The injected remote, observed calls, and a frame publisher for the test.
  */
 function standInRemote(
@@ -65,6 +72,7 @@ function standInRemote(
   source: MountOptions['source'],
   mark: MountOptions['mark'],
   savePlace: MountOptions['savePlace'],
+  resume: MountOptions['resume'],
 ) {
   const calls: string[] = []
   const descriptors: string[] = []
@@ -136,6 +144,7 @@ function standInRemote(
     ...(source === undefined ? {} : { getSource: source }),
     ...(mark === undefined ? {} : { markStudied: mark }),
     ...(savePlace === undefined ? {} : { saveLastPlace: savePlace }),
+    ...(resume === undefined ? {} : { getResumeTarget: resume }),
     async *watchChanges(request: WatchChangesRequest) {
       rawRequests.push(request)
       let next = firstFrame.promise
@@ -214,6 +223,7 @@ export const noRecentItems: ListReply = {
  * @param options.source - Optional pinned source read at the same Remote seam.
  * @param options.mark - Optional explicit write at the same Remote seam.
  * @param options.savePlace - Optional place write at the same Remote seam.
+ * @param options.resume - Optional target read at the same Remote seam.
  * @returns The registered tab, observed requests and disposal controls.
  */
 export async function mountPlugin(
@@ -230,9 +240,10 @@ export async function mountPlugin(
     source,
     mark,
     savePlace,
+    resume,
   }: MountOptions,
 ) {
-  const standIn = standInRemote(list, readCourse, program, step, source, mark, savePlace)
+  const standIn = standInRemote(list, readCourse, program, step, source, mark, savePlace, resume)
   const dictionaries = new Map<string, Dicts>()
   const listeners = new Set<() => void>()
   const tabs: Parameters<ClientContext['betterSidebar']['registerTab']>[0][] = []
@@ -268,6 +279,7 @@ export async function mountPlugin(
         expect(standIn.descriptors).toEqual([
           'getCourse',
           'getProgram',
+          'getResumeTarget',
           'getSource',
           'getStep',
           'listCourses',

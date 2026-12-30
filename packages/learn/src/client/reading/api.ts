@@ -19,6 +19,7 @@ import {
   type PlaceRemote,
   type PossibleCarrierFailure,
   type ProgramRemote,
+  type ResumeRemote,
   type SourceRemote,
   type StepRemote,
   type StepReply,
@@ -30,10 +31,30 @@ export type ProgramRefreshFailure =
   | { readonly kind: 'retryable' | 'failed' }
 
 export type ProgramLoadResult =
-  | { readonly kind: 'ready'; readonly program: ProgramView }
-  | ProgramRefreshFailure
-  | { readonly kind: 'missing' }
-  | { readonly kind: 'deleting' }
+  { readonly kind: 'ready'; readonly program: ProgramView } | ProgramReadFailure
+
+type ProgramReadFailure =
+  ProgramRefreshFailure | { readonly kind: 'missing' } | { readonly kind: 'deleting' }
+
+function programRefusal({
+  code,
+  details,
+}: Extract<StepReply, { ok: false }>['error']): ProgramReadFailure | PossibleCarrierFailure {
+  switch (code) {
+    case GATEWAY_INTERNAL:
+      return { kind: 'carrier-possible' }
+    case COURSE_READ_ERROR.storageUnavailable:
+      return { kind: 'retryable' }
+    case COURSE_READ_ERROR.unreadable:
+      return { kind: 'unreadable', reason: readRecordReason(details) }
+    case COURSE_READ_ERROR.missing:
+      return { kind: 'missing' }
+    case COURSE_READ_ERROR.deleting:
+      return { kind: 'deleting' }
+    default:
+      return { kind: 'failed' }
+  }
+}
 
 /**
  * @param remote - Scoped program read.
@@ -48,23 +69,28 @@ export async function loadProgram(
 ): Promise<ProgramLoadResult | PossibleCarrierFailure> {
   try {
     const reply = await remote(request, signal)
-    if (reply.ok) return { kind: 'ready', program: reply.value }
-    switch (reply.error.code) {
-      case GATEWAY_INTERNAL:
-        return { kind: 'carrier-possible' }
-      case COURSE_READ_ERROR.storageUnavailable:
-        return { kind: 'retryable' }
-      case COURSE_READ_ERROR.unreadable:
-        return { kind: 'unreadable', reason: readRecordReason(reply.error.details) }
-      case COURSE_READ_ERROR.missing:
-        return { kind: 'missing' }
-      case COURSE_READ_ERROR.deleting:
-        return { kind: 'deleting' }
-      default:
-        return { kind: 'failed' }
-    }
+    return reply.ok ? { kind: 'ready', program: reply.value } : programRefusal(reply.error)
   } catch {
     return { kind: 'failed' }
+  }
+}
+
+/**
+ * @param remote - Scoped confirmed target read, using the same course refusals as the program.
+ * @param courseId - The course selected by Continue.
+ * @param signal - The current navigation lifetime.
+ * @returns The wire destination or the existing regional course refusal.
+ */
+export async function loadResumeTarget(
+  remote: ResumeRemote['getResumeTarget'],
+  courseId: string,
+  signal: AbortSignal,
+) {
+  try {
+    const reply = await remote({ courseId }, signal)
+    return reply.ok ? reply.value : programRefusal(reply.error)
+  } catch {
+    return { kind: 'retryable' } as const
   }
 }
 
