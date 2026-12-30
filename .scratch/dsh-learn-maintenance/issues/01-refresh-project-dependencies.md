@@ -103,3 +103,10 @@ A dependency bot or recurring schedule, broad major migration, new feature or ga
   provider, model and reasoning effort. Documentation now records the unresolved optional
   typed-lint peers, actual RPC fixture resolution paths and links to the receipts. No code,
   manifests or lockfile changed as a result of review. Product, CI and merge are later steps.
+- 2026-12-30 00:41 UTC — First locked aggregate on `ca7355e5ef669497752803be28ffa112cd15b862`
+  exited 1 in ESLint after both typechecks passed (`corrected-full.*`); later aggregate stages
+  did not run. Separately, `check:package` exited 0 (`corrected-package.*`). The new lint rule
+  flagged one already-inferred `unknown` callback annotation. Remove only that annotation in
+  [the Client stream](../../../packages/learn/src/client/watch-changes.ts); keep its guard,
+  validation paths, test expectations and lint gates unchanged. Use the existing stream tests
+  and compare actual Host/Web bundles before and after the source-only type edit.
