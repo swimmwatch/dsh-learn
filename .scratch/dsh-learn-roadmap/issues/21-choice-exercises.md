@@ -6,7 +6,7 @@
 
 **Issue:** #21
 
-**Status:** needs-triage
+**Status:** claimed
 
 **Sources:** [PRD](../../dsh-learn/prd.md) §9, §9.1, §9.2; PRD §11 scenarios 7; [exercises](../../../docs/business-logic/exercises.md#общие-правила-заданий): EX, [CHOICE](../../../docs/business-logic/exercises.md#один-и-несколько-вариантов); [attempts and points](../../../docs/business-logic/attempts-scores-progress.md#попытки): ATT-01–ATT-08, ATT-17, ATT-18, SCORE-01–SCORE-06; contracts [`submitAnswer`](../../../docs/contracts/exercises.md#submitanswer), [`resolveSubmission`](../../../docs/contracts/exercises.md#resolvesubmission) and [`resetDraft`](../../../docs/contracts/exercises.md#resetdraft), [sending an answer](../../../docs/contracts/conventions.md#отправка-ответа); `.scratch/dsh-learn/stepik-task-types-reference.md`; [screens](../screens.md) of the groups below, [DESIGN.md](../../../DESIGN.md) tokens and components, [design package](../../design-remaining-2084/coding-agent-current/README.md)
 
@@ -186,3 +186,10 @@ The order of all eleven reasons is fixed from the start: `attachment-not-ready` 
 ## Out of Scope
 
 Number and matching belong to [Answer numeric and matching exercises](22-numeric-matching.md), the other formats to Tasks [23](23-other-task-types.md) and [58](58-formulas-random-values.md). Limits and history belong to [Task 24](24-attempts-limits.md), the threshold to [Task 25](25-pass-threshold.md), the last result to [Task 26](26-best-or-last.md), full solutions and disputes to [Task 30](30-solutions-and-corrections.md).
+
+## Comments
+
+- 2026-12-30 — Claimed on `task-dsh-learn-roadmap-21` from `origin/main` at `5cfbfdace7f059390b94c40eb14f8c448693a7e2`. Limited readiness only. At 10:26:54 UTC (13:26:54 MSK), the owner confirmed starting both Tasks in parallel only for independent work: «Да, давай запусти, начни делать то, что ты можешь делать».
+- 2026-12-30 — Independent slices for preparation and the Task-local ticket map: isolated single- and multiple-choice forms and their local selection behavior; pure answer validation, exact and partial grading, and option ordering/subset selection with explicit inputs. No production wiring, storage, transport or shared-fixture changes in these slices. This claim does not start implementation.
+- 2026-12-30 — `Blocked by: 12` remains the gate for integration: the shared draft contract, `getStep`/`saveDraft`/`resetDraft`, submission and recovery, persistence, RPC and end-to-end fixture wiring wait for DSL-12's confirmed result. No schema-generation, shared-store or draft/RPC changes, nor shared fixture/composition changes that overlap DSL-12 or DSL-47, before the corresponding results are confirmed. DSL-47 is an overlap constraint, not a new tracker blocker. Keep any temporary test doubles out of production. Record these gates in Preparation and the Task-local map, not in the roadmap.
+- 2026-12-30 — Native `ordinary`: `openai-codex/gpt-6.2-sol`, `high`, confirmed at launch under the owner's temporary route override until actual DT Gateway capacity windows. Prescribed efforts: `complex` and `reviewer` Sol `xhigh`, `implementer` Sol `high`, `researcher` Terra `medium`, `simple` Luna `low`. No subagent routes were requested in the claim.
