@@ -7,7 +7,7 @@ import { deletionEvidenceChecksum } from '../../storage/deletion-scope-evidence.
 import { preMaterialGeneration, storeGeneration } from '../../storage/generation-history.ts'
 import { nativeDomain, type openNativeDomain } from '../../storage/native-domain.ts'
 import { classifyRecord } from '../../storage/record-envelope.ts'
-import { conversationLinkKey, profileKey } from '../../storage/record-formats.ts'
+import { conversationLinkKey, courseAtNativeKey, profileKey } from '../../storage/record-formats.ts'
 import { storageUnavailable } from '../../storage/store-error.ts'
 import { readStoreGeneration } from '../../storage/store-state.ts'
 import {
@@ -35,6 +35,15 @@ type RemoveFiles = (
   rows: ReadonlyMap<string, unknown>,
   expected: CourseDeletionScope['inventory']['files'],
 ) => boolean
+interface ApprovedIndexTarget {
+  readonly courseId: string
+  readonly baseNumber: number
+  readonly checksum: string
+  readonly confirmationId: string
+}
+// Read the already settled receipt synchronously, with no side effects. True requires absence on
+// the original owned store and no unsettled write that could affect that collection.
+type ReadIndexAbsence = (target: ApprovedIndexTarget) => boolean
 type Cleanup = Extract<ReturnType<DeletionCleanupRepository['prove']>, { kind: 'verified' }>
 type Failure = Parameters<Cleanup['reportFailure']>[0]
 type Slot = { table: 'courses' | 'confirmations'; key: string }
@@ -113,12 +122,26 @@ function remainingScope(inventory: Inventory, slot: Slot, expected: CourseDeleti
   if (isRemainingDeletionScope(expected, remaining)) return remaining
 }
 
+function approvedIndexTargets(expected: CourseDeletionScope, confirmationId: string) {
+  const { courseId } = expected
+  const targets: ApprovedIndexTarget[] = []
+  // Use the acknowledged decision, not a scan of the live store or a shrinking set of rows.
+  for (const { table, key, checksum } of expected.inventory.rows) {
+    if (table !== 'knowledge_bases') continue
+    if (courseAtNativeKey(table, key) !== courseId) return
+    const baseNumber = Number(key.slice(courseId.length + 1))
+    targets.push({ courseId, baseNumber, checksum, confirmationId })
+  }
+  return targets
+}
+
 /**
  * An earlier proof is not a lease on the remaining data: recheck it before subsequent effects.
  * @param store Opening that holds the deciding row and owned records.
  * @param inventory Independent evidence of remaining rows and bytes.
  * @param candidate Pending facts locating the authority to recheck.
  * @param removeFiles Removes only placements backed by the current proof.
+ * @param readIndexAbsence Checks acknowledged absence of the exact approved collection.
  * @param signal Bounds further effects after an acknowledged step.
  * @param remember Retains a failure even if its durable report cannot be written.
  * @param selectedGeneration The inventory generation required at each record removal.
@@ -129,6 +152,7 @@ function boundCleanup(
   inventory: Inventory,
   candidate: Pending,
   removeFiles: RemoveFiles,
+  readIndexAbsence: ReadIndexAbsence,
   signal: AbortSignal,
   remember: (reason: Failure | undefined) => void,
   selectedGeneration: NonNullable<PriorInventory>['generation'],
@@ -141,6 +165,8 @@ function boundCleanup(
   if (!authority) return unverified
   const { slot, raw, expected, confirmationId, callingSessionId, withFailure } = authority
   if (expected.generation !== selectedGeneration) return unverified
+  const indexTargets = approvedIndexTargets(expected, confirmationId)
+  if (!indexTargets) return unverified
   const table = store.table(slot.table)
   function verify() {
     try {
@@ -154,7 +180,7 @@ function boundCleanup(
   if (!verify()) return unverified
 
   async function observeDurability(
-    task: () => Promise<typeof scopeFailure | 'interrupted' | undefined>,
+    task: () => Promise<Awaited<ReturnType<Cleanup['removeRecords']>>>,
   ) {
     try {
       return await task()
@@ -195,6 +221,9 @@ function boundCleanup(
       observeDurability(async () => {
         const current = verify()
         if (!current || current.inventory.files.length) return scopeFailure
+        // Keep the basis and deciding record until readback settles every approved collection.
+        if (!indexTargets.every((target) => readIndexAbsence(target)))
+          return COURSE_CLEANUP_FAILURE.record
         for (const { table, key, checksum } of current.inventory.rows) {
           if (signal.aborted) return 'interrupted'
           assert(isTable(table), 'Unknown classified cleanup table')
@@ -262,6 +291,7 @@ const isTable = (table: string): table is keyof typeof nativeDomain.tables =>
  * @param captureFiles Exact Reading-owned managed file evidence.
  * @param removeFiles The matching Reading-owned placement remover, never a path from the caller.
  * @param prior The original stamped inventory, supplied only for locked promotion.
+ * @param readIndexAbsence Readback of independently acknowledged original-store absence, if available.
  * @returns Cleanup ports and pending reads with safe failure diagnostics.
  */
 export function bindCourseDeletionCleanup(
@@ -270,6 +300,7 @@ export function bindCourseDeletionCleanup(
   captureFiles: CaptureFiles,
   removeFiles: RemoveFiles,
   prior?: PriorInventory,
+  readIndexAbsence: ReadIndexAbsence = () => false,
 ): DeletionCleanupRepository & {
   read: Inventory['previewEvidence']
   readPending: PendingReader['readPending']
@@ -336,6 +367,7 @@ export function bindCourseDeletionCleanup(
           inventory,
           candidate,
           removeFiles,
+          readIndexAbsence,
           signal,
           remember,
           generation,

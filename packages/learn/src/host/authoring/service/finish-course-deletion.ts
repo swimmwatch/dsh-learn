@@ -18,7 +18,7 @@ export type ArchiveCourseConversation = (
   signal: AbortSignal,
 ) => Promise<{ kind: 'archived' } | ArchiveFailure>
 
-type SettlementFailure = typeof COURSE_CLEANUP_FAILURE.scope | typeof COURSE_CLEANUP_FAILURE.storage
+type SettlementFailure = (typeof COURSE_CLEANUP_FAILURE)['scope' | 'storage' | 'record']
 type Settlement = SettlementFailure | 'interrupted' | undefined
 interface VerifiedCleanup {
   kind: 'verified'

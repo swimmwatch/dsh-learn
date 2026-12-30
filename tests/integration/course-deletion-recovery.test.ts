@@ -274,6 +274,113 @@ test('startup finishes a native acknowledged deletion and leaves original and fo
   })
 })
 
+test('keeps a confirmed course hidden until its exact answering and replacement collections are independently absent', async ({
+  onTestFinished,
+}) => {
+  const root = await mkdtemp(join(await realpath(tmpdir()), 'dsh-learn-index-cleanup-'))
+  onTestFinished(() => rm(root, { force: true, recursive: true }))
+  const database = join(root, 'fixture.sqlite')
+  const base = (id: string, baseNumber: number) => ({
+    v: 1,
+    owner: id,
+    data: {
+      courseId: id,
+      baseNumber,
+      model: { processorId: 'fixture', location: 'local', modelName: 'fixture-model' },
+      sources: [
+        {
+          version: { materialId: fileId, materialVersion: 1 },
+          resultNumber: 1,
+          fragmentCount: 1,
+          indexedCount: baseNumber === 4 ? 0 : 1,
+        },
+      ],
+      operationId: baseNumber === 4 ? stageId : receiptId,
+      completedAt: baseNumber === 4 ? null : at,
+      updatedAt: at,
+    },
+  })
+  const answering = base(courseId, 1)
+  const replacement = base(courseId, 4)
+  const peer = base(otherId, 1)
+  type ReadAbsence = Parameters<typeof bindCourseDeletionCleanup>[5]
+  const archiveConversation = vi.fn(() => Promise.resolve({ kind: 'archived' as const }))
+  const cleanup = (store: Store, queue: CourseWriteQueue, readAbsence?: ReadAbsence) => {
+    const repository = bindCourseDeletionCleanup(
+      store,
+      queue,
+      () => [],
+      () => true,
+      undefined,
+      readAbsence,
+    )
+    const finish = finishCourseDeletion(repository, {
+      stopCourseWork: async () => {},
+      clearLastSelectionIf: async () => {},
+      archiveConversation,
+    })
+    return { repository, finish }
+  }
+  await withNativeStore(database, async (facility) => {
+    const store = await openNativeDomain(facility, () => {})
+    const bases = store.table('knowledge_bases')
+    await store.table('store_state').put('profile', stamp)
+    await store.table('courses').put(courseId, draft(courseId))
+    await store.table('courses').put(otherId, draft(otherId))
+    await bases.put(`${courseId}/1`, answering)
+    await bases.put(`${courseId}/4`, replacement)
+    await bases.put(`${otherId}/1`, peer)
+    await store.table('conversation_links').put(`${courseId}/YQA`, link)
+    const queue = new CourseWriteQueue()
+    const { decisions, decide } = decisionsFor(store, () => [], queue)
+    const approval = await acknowledged(decide)
+    expect(decisions.read(courseId)).toMatchObject({ kind: 'course-deleting' })
+    const { finish } = cleanup(store, queue)
+    const handoff = await finish.live(approval)
+    assert(handoff.kind === 'ready')
+    await expect(handoff.cleanup()).resolves.toStrictEqual({
+      kind: 'pending',
+      lastFailure: 'record-cleanup-failed',
+    })
+    expect(archiveConversation.mock.calls).toHaveLength(1)
+    await store.close()
+  })
+  // A local result can prove only its own addressed collection, not the next numbered one.
+  const absent = new Set(['93e371c6-5518-4d58-bf62-3b3667e2a41f/1'])
+  await withNativeStore(database, async (facility) => {
+    const store = await openNativeDomain(facility, () => {})
+    const bases = store.table('knowledge_bases')
+    const readAbsence = vi.fn<NonNullable<ReadAbsence>>(({ courseId: id, baseNumber }) =>
+      absent.has(`${id}/${String(baseNumber)}`),
+    )
+    const { repository, finish } = cleanup(store, new CourseWriteQueue(), readAbsence)
+    expect(repository.read(courseId)).toMatchObject({
+      kind: 'course-deleting',
+      lastFailure: 'record-cleanup-failed',
+    })
+    await finish.recover(active())
+    expect(repository.read(courseId)).toMatchObject({
+      kind: 'course-deleting',
+      lastFailure: 'record-cleanup-failed',
+    })
+    expect(bases.get(`${courseId}/1`)).toStrictEqual(answering)
+    expect(bases.get(`${courseId}/4`)).toStrictEqual(replacement)
+    expect(bases.get(`${otherId}/1`)).toStrictEqual(peer)
+    expect(readAbsence.mock.calls.flat()).toMatchObject([
+      { courseId, baseNumber: 1 },
+      { courseId, baseNumber: 4 },
+    ])
+
+    absent.add('93e371c6-5518-4d58-bf62-3b3667e2a41f/4')
+    await finish.recover(active())
+    expect(repository.read(courseId)).toStrictEqual({ kind: 'course-not-found', courseId })
+    expect([...bases.entries()]).toStrictEqual([[`${otherId}/1`, peer]])
+    expect(store.table('courses').get(otherId)).toStrictEqual(draft(otherId))
+    expect(archiveConversation.mock.calls).toHaveLength(1)
+    await store.close()
+  })
+})
+
 type TablePort = Store['table']
 type Table = Parameters<TablePort>[0]
 type Change = { action: 'put' | 'delete'; table: Table; key: string }
@@ -441,6 +548,39 @@ async function seedPriorDecision(
   await store.table('courses').put(courseId, { ...course, data })
   return answer
 }
+
+test('rejects a foreign base named by retained deletion evidence even when its slot is absent', async () => {
+  const { store, affected } = controlledStore()
+  const peerKey = `${otherId}/1`
+  await seedPriorDecision(store, false, {
+    stamp,
+    extraRows: [['knowledge_bases', peerKey, { owner: otherId }]],
+  })
+  await store.table('knowledge_bases').delete(peerKey)
+  affected.length = 0
+  const readAbsence = vi.fn(() => true)
+  const repository = bindCourseDeletionCleanup(
+    store,
+    new CourseWriteQueue(),
+    () => [],
+    () => true,
+    undefined,
+    readAbsence,
+  )
+  const finish = finishCourseDeletion(repository, {
+    stopCourseWork: async () => {},
+    clearLastSelectionIf: async () => {},
+    archiveConversation: () => Promise.resolve({ kind: 'archived' }),
+  })
+  await finish.recover(active())
+  expect(readAbsence).not.toHaveBeenCalled()
+  expect(affected).toStrictEqual([])
+  expect(repository.read(courseId)).toMatchObject({
+    kind: 'course-deleting',
+    lastFailure: 'scope-unverified',
+  })
+  expect(store.table('courses').get(otherId)).toStrictEqual(draft(otherId))
+})
 
 test('the locked Host continues an ordinary generation 7 decision before promotion', async ({
   onTestFinished,
