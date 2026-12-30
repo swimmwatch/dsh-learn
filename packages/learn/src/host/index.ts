@@ -83,6 +83,7 @@ import {
   type LocalSearchObservationSource,
   type MaterialOperations,
   readConfirmedMaterialGapDecisions,
+  scopeKnowledgeBaseOperationReads,
 } from './materials/index.ts'
 import { createPracticeChoice } from './practice/index.ts'
 import { bindPracticeChoice } from './practice/storage/practice-choice-record.ts'
@@ -305,6 +306,11 @@ function composeCourseAgent(
   })
   const buildPorts = { ...buildRecords, within: queue.within.bind(queue) }
   const execution = bindBuildExecutors(buildPorts, requireTranscriptSettled, queue.signal)
+  const buildReads = scopeKnowledgeBaseOperationReads(buildRecords, {
+    generation,
+    executionReadable: execution.readable,
+    requireTranscriptSettled,
+  })
   const materialList = bindMaterialListSnapshot(store, (opening, id) => {
     requireTranscriptSettled(id)
     return readConfirmedMaterialGapDecisions(opening, id)
@@ -376,6 +382,7 @@ function composeCourseAgent(
         text,
         search,
         build: { ...buildPorts, eligible: search.inScope },
+        previewHistory: (id) => buildReads.admitRead(id)(),
         captureTurn: opening.captureTurn,
         execution,
         localSearchObservation: () =>
@@ -467,11 +474,7 @@ function composeCourseAgent(
       return bindCourseToolOperations({
         list,
         detail,
-        buildOperations: bindReadBuildOperations(buildRecords, (courseId) => {
-          requireTranscriptSettled(courseId)
-          if (generation.kind !== 'current' || !execution.readable(courseId))
-            throw storageUnavailable('read-failed', 'Хранилище недоступно.')
-        }),
+        buildOperations: bindReadBuildOperations(buildReads),
         stopBuild: bindStopKnowledgeBase(buildPorts, requireTranscriptSettled, execution.retire),
         create: createCourseDraft(bindCourseDraftWrites(store, writer, links, status)),
         readOpening: opening.read,

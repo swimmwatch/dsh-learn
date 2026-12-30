@@ -44,6 +44,7 @@ export {
 export {
   bindKnowledgeBaseRecords,
   inspectKnowledgeBaseInventory,
+  scopeKnowledgeBaseOperationReads,
 } from './storage/knowledge-base-records.ts'
 export { bindMaterialChatSnapshots } from './storage/material-chat-snapshot.ts'
 export { bindMaterialGapPublication } from './storage/material-gap-publication.ts'
@@ -81,7 +82,11 @@ interface MaterialPorts {
   search: ReadEligibleMaterials
   build: BuildAdmissionPorts
   captureTurn(caller: MaterialCaller): Promise<BuildTurn | undefined>
-  execution: Pick<ReturnType<typeof bindBuildExecutors>, 'admit' | 'commit'>
+  execution: Pick<
+    ReturnType<typeof bindBuildExecutors>,
+    'admit' | 'capture' | 'commit' | 'interruptedStart' | 'readable'
+  >
+  previewHistory: BuildAdmissionPorts['read']
   localSearchObservation: () => LocalSearchObservationSource | undefined
   gaps(callId: string): GapDecisionPorts
   requireTranscriptSettled: (courseId: string) => void
@@ -138,6 +143,7 @@ export function bindMaterialOperations(ports: MaterialPorts) {
     opening: ports.lifetime,
   })
   return {
+    captureBuild: ports.execution.capture,
     commitBuild: ports.execution.commit,
     async add(request: LearnMaterialWriteAddRequest, caller: MaterialCaller) {
       const checked = live(caller)
@@ -190,7 +196,7 @@ export function bindMaterialOperations(ports: MaterialPorts) {
           },
           live: () => ({ session: live(caller).agent.session }),
           turn: ports.captureTurn(caller),
-          admit: ports.execution.admit,
+          execution: ports.execution,
         },
         request,
         live(caller).signal,
@@ -210,7 +216,7 @@ export function bindMaterialOperations(ports: MaterialPorts) {
           previews,
           requireLive,
           observation: observation(caller),
-          history: ports.build.read,
+          history: ports.previewHistory,
         },
         request,
         live(caller).signal,

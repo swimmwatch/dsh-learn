@@ -310,6 +310,35 @@ test.for([
   },
 )
 
+/**
+ * Observe Learn's owned native-tool result before the dispatcher may withhold a cancelled reply.
+ * @param ctx Mounted native registration.
+ * @param agent Chat whose native model step is supplied.
+ * @param request Closed start request.
+ * @returns Direct calls with controlled turn authority and cancellation.
+ */
+function executeBuild(ctx: Context, agent: Agent, request: object) {
+  const name = 'learn_work_start'
+  const definition = ctx.tools.get(name, agent)
+  assert(definition)
+  type Execution = Parameters<typeof definition.execute>[1]
+  const callId = 'synthetic-start-ack' as Execution['callId']
+  const args = { request }
+  return (signal: AbortSignal, withStep = true, caller = agent) =>
+    definition.execute(args, {
+      name,
+      arguments: args,
+      agent: caller,
+      signal,
+      ...(withStep ? { toolStep: buildModelStep(agent) } : {}),
+      callId,
+      rootCallId: callId,
+      token: Symbol() as Execution['token'],
+      deferContext() {},
+      concludeTurn() {},
+    })
+}
+
 // Exercise the mounted Learn result before DSH can suppress delivery of a cancelled call.
 test('returns the confirmed deciding acknowledgement despite cancellation after dispatch', async () => {
   using clock = vi.spyOn(performance, 'now')
@@ -317,25 +346,7 @@ test('returns the confirmed deciding acknowledgement despite cancellation after 
   await mounted(async (ctx, agent, _sibling, home, store, _withdraw, reopen) => {
     await showBuild(ctx, agent, home)
     const request = await buildRequest(ctx, agent)
-    const name = 'learn_work_start'
-    const definition = ctx.tools.get(name, agent)
-    assert(definition)
-    type Execution = Parameters<typeof definition.execute>[1]
-    const callId = 'synthetic-start-ack' as Execution['callId']
-    const args = { request }
-    const execute = (signal: AbortSignal, withStep = true, caller = agent) =>
-      definition.execute(args, {
-        name,
-        arguments: args,
-        agent: caller,
-        signal,
-        ...(withStep ? { toolStep: buildModelStep(agent) } : {}),
-        callId,
-        rootCallId: callId,
-        token: Symbol() as Execution['token'],
-        deferContext() {},
-        concludeTurn() {},
-      })
+    const execute = executeBuild(ctx, agent, request)
     const operations = store.table('operations')
     const put = operations.put.bind(operations)
     const entered = Promise.withResolvers<undefined>()
@@ -378,13 +389,116 @@ test('returns the confirmed deciding acknowledgement despite cancellation after 
     expect(intercepted).toHaveBeenCalledTimes(2)
     const opened = await reopen()
     await call(ctx, agent, 'learn_course_read', { view: 'course', courseId })
-    expect(valueOf(await call(ctx, agent, name, request)).answer).toMatchObject({
+    expect(valueOf(await call(ctx, agent, 'learn_work_start', request)).answer).toMatchObject({
       result: 'already-applied',
       operation: { operationId, state: 'stopped', stopReason: 'executor-lost' },
     })
     expect([...opened.table('operations').entries()]).toHaveLength(1)
   })
 })
+
+// The resume ACK and the automatic executor-loss stop are two distinct decisions.
+test.for(['definite', 'unknown'] as const)(
+  'keeps a confirmed resume and revokes execution when the follow-up stop failure is %s',
+  async (failure) => {
+    using clock = vi.spyOn(performance, 'now')
+    clock.mockReturnValue(400_000)
+    await mounted(async (ctx, agent, sibling, home, store, _withdraw, reopen) => {
+      ctx.provide('workspaceRegistry', { archivedSessionIds: [] })
+      await showBuild(ctx, agent, home, 65)
+      const first = await buildRequest(ctx, agent)
+      valueOf(await call(ctx, agent, 'learn_work_start', first))
+      const { key: operationId } = onlyRow(store, 'operations')
+      const address = { courseId, operationId }
+      const operations = { view: 'operations', ...address }
+      const parts = store.table('processing_parts')
+      const partKey = `${operationId}/p0001`
+      const part = parts.get(partKey)
+      assert(part && typeof part === 'object' && 'data' in part)
+      const data = parseKnowledgeBasePartRecord(partKey, part.data)
+      assert(data)
+      const confirmed = { ...part, data: { ...data, state: 'read' } }
+      await parts.put(partKey, confirmed)
+      await call(ctx, sibling, 'learn_course_read', { view: 'course', courseId })
+      valueOf(await call(ctx, sibling, 'learn_stop', { kind: 'operation', ...address }))
+      const resume = await buildRequest(ctx, agent)
+      expect(resume.previewId).not.toEqual(first.previewId)
+      const table = store.table('operations')
+      const put = table.put.bind(table)
+      const dispatched = Promise.withResolvers<undefined>()
+      const startAck = Promise.withResolvers<undefined>()
+      const stopping = Promise.withResolvers<undefined>()
+      const stopAck = Promise.withResolvers<undefined>()
+      using writes = vi
+        .spyOn(table, 'put')
+        .mockImplementationOnce(async (key, value) => {
+          dispatched.resolve(undefined)
+          await startAck.promise
+          await put(key, value)
+        })
+        .mockImplementationOnce(async (key, value) => {
+          try {
+            if (failure === 'unknown') await put(key, value)
+          } finally {
+            stopping.resolve(undefined)
+          }
+          await stopAck.promise
+          throw Object.assign(new Error('Fixture stop acknowledgement failed'), {
+            code: failure === 'unknown' ? 'unknown-state' : 'ERR_SQLITE_ERROR',
+          })
+        })
+      const cancellation = new AbortController()
+      const pending =
+        failure === 'definite'
+          ? executeBuild(ctx, agent, resume)(cancellation.signal)
+          : call(ctx, agent, 'learn_work_start', resume).then(valueOf)
+      await dispatched.promise
+      if (failure === 'definite') cancellation.abort()
+      else endBuildTurn(agent)
+      startAck.resolve(undefined)
+      await stopping.promise
+      const unavailable = { error: { info: { code: 'dsh-learn/storage-unavailable' } } }
+      try {
+        expect(await call(ctx, sibling, 'learn_course_read', operations)).toMatchObject(unavailable)
+      } finally {
+        stopAck.resolve(undefined)
+      }
+      const receipt = {
+        operation: {
+          operationId,
+          state: 'running',
+          stopReason: null,
+          executor: 'none',
+          allowedActions: [],
+          partCounts: { ready: 1, unfinished: 1 },
+        },
+      }
+      await expect(pending).resolves.toMatchObject({ answer: { result: 'applied', ...receipt } })
+      expect(valueOf(await call(ctx, agent, 'learn_work_start', resume)).answer).toMatchObject({
+        result: 'already-applied',
+        ...receipt,
+      })
+      expect(await call(ctx, sibling, 'learn_course_read', operations)).toMatchObject(unavailable)
+      expect(await call(ctx, sibling, 'learn_work_start', resume)).toMatchObject(unavailable)
+      expect(await call(ctx, agent, 'learn_preview', preview)).toMatchObject(unavailable)
+      expect(writes).toHaveBeenCalledTimes(2)
+      expect(parts.get(partKey)).toEqual(confirmed)
+      const opened = await reopen()
+      expect(
+        valueOf(await call(ctx, sibling, 'learn_course_read', operations)).answer,
+      ).toMatchObject({
+        details: {
+          operationId,
+          state: 'stopped',
+          stopReason: failure === 'definite' ? 'host-restarted' : 'executor-lost',
+          executor: 'none',
+          partCounts: { ready: 1, unfinished: 1 },
+        },
+      })
+      expect(opened.table('processing_parts').get(partKey)).toEqual(confirmed)
+    })
+  },
+)
 
 // Failure changes the last native execution check before the operations deciding write.
 test('does not acknowledge start if its exact turn ends after preparing its numbered records', async () => {

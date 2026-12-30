@@ -4,6 +4,7 @@ import { isDeepStrictEqual } from 'node:util'
 import {
   type BuildBasis,
   buildBasis,
+  type BuildHistory,
   type BuildOperation,
   countBuildParts,
   currentBuild,
@@ -29,7 +30,8 @@ type Execution = {
   signal: AbortSignal
   live: () => boolean
   basisCurrent: () => boolean
-  operation: BuildOperation
+  accepted: KnowledgeBaseBuild
+  admission: symbol
   basis: BuildBasis
 }
 
@@ -110,9 +112,12 @@ export function bindStopKnowledgeBase(
  * @returns The existing pre-ready recovery action for this local operation kind.
  */
 export function bindInterruptedKnowledgeBases(
-  ports: Omit<StopPorts, 'title'> & {
-    readTitle: StopPorts['title']
+  ports: Pick<StopPorts, 'within' | 'decide'> & {
     interrupted(): Iterable<BuildOperation>
+    readForRecovery(
+      courseId: string,
+      requireTranscriptSettled: (id: string) => void,
+    ): BuildHistory | undefined
   },
   requireTranscriptSettled: (courseId: string) => void,
 ) {
@@ -123,9 +128,11 @@ export function bindInterruptedKnowledgeBases(
       await ports.within(
         courseId,
         async (active) => {
-          if (ports.readTitle(courseId).kind !== 'admitted') return
-          requireTranscriptSettled(courseId)
-          const build = addressed(ports, operation)
+          const history = ports.readForRecovery(courseId, requireTranscriptSettled)
+          if (!history) return
+          const build = history.builds.find(
+            (row) => row.operation.operationId === operation.operationId,
+          )
           assert(build, 'The interrupted operation must resolve to its exact owned record')
           if (!running(build)) return
           assert(
@@ -150,10 +157,13 @@ function exactAttempt(prior: BuildOperation, current: BuildOperation) {
   return isDeepStrictEqual(prior.starts.at(-1), starts.at(-1))
 }
 
+const ownsTurn = (owner: Execution, turn: BuildTurn) =>
+  owner.live() && turn.live() && owner.turn.identity === turn.identity
+
 function canPublish(build: KnowledgeBaseBuild, owner: Execution, turn: BuildTurn) {
-  if (!owner.live() || !turn.live() || owner.turn.identity !== turn.identity) return false
+  if (!ownsTurn(owner, turn)) return false
   return (
-    exactAttempt(owner.operation, build.operation) &&
+    exactAttempt(owner.accepted.operation, build.operation) &&
     matchesBuildBasis(build, owner.basis) &&
     owner.basisCurrent()
   )
@@ -173,15 +183,27 @@ export function bindBuildExecutors(
   lifetime: AbortSignal,
 ) {
   const owners = new Map<string, Execution>()
-  function retire(operation: BuildOperation) {
-    const { courseId } = operation
-    const owner = owners.get(courseId)
-    if (!owner || !exactAttempt(owner.operation, operation)) return
-    owners.delete(courseId)
+  function release(owner: Execution) {
+    owners.delete(owner.accepted.operation.courseId)
     owner.cancel.abort()
   }
+  function retire(operation: BuildOperation) {
+    const owner = owners.get(operation.courseId)
+    if (owner && exactAttempt(owner.accepted.operation, operation)) release(owner)
+  }
+  async function settleLoss(owner: Execution, build: KnowledgeBaseBuild, signal: AbortSignal) {
+    // Only the second ACK retires this dead fence; even visible stopped bytes may be provisional.
+    owner.accepted = build
+    try {
+      const stopped = await acknowledgeStop(ports, build, 'executor-lost', signal)
+      release(owner)
+      return stopped
+    } catch {
+      // A failure here can neither revoke the confirmed start nor prove this separate stop.
+    }
+  }
   async function lost(owner: Execution) {
-    const { operation } = owner
+    const { operation } = owner.accepted
     const { courseId } = operation
     await ports.within(
       courseId,
@@ -190,19 +212,47 @@ export function bindBuildExecutors(
         if (ports.title(courseId).kind === 'admitted') {
           requireTranscriptSettled(courseId)
           const current = addressed(ports, operation)
-          if (current && running(current) && exactAttempt(operation, current.operation))
-            await acknowledgeStop(ports, current, 'executor-lost', active)
+          if (current && running(current) && exactAttempt(operation, current.operation)) {
+            await settleLoss(owner, current, active)
+            return
+          }
         }
-        retire(operation)
+        release(owner)
       },
       lifetime,
     )
   }
+  function interrupted(courseId: string) {
+    const owner = owners.get(courseId)
+    if (owner && !owner.live()) return owner
+  }
   return {
     retire,
-    readable(courseId: string) {
-      // Do not display a lost executor while its stop is pending or could not be acknowledged.
-      return owners.get(courseId)?.live() ?? true
+    // Do not display a lost executor while its stop is pending or could not be acknowledged.
+    readable: (courseId: string) => !interrupted(courseId),
+    interruptedStart(courseId: string, previewId: string, sessionId: string) {
+      const owner = interrupted(courseId)
+      if (!owner) return
+      // Only a receipt already acknowledged for this exact caller may bypass the unproved stop.
+      const { accepted } = owner
+      const ours = accepted.operation.starts.some(
+        (start) => start.previewId === previewId && start.sessionId === sessionId,
+      )
+      return { receipt: ours ? accepted : undefined }
+    },
+    /**
+     * Take the exact admitted authority before doing local work, not when it returns.
+     * @param address The addressed local build, from the acknowledged admission.
+     * @param turn The original native turn.
+     * @param previewId The specific accepted attempt; a resume has a different one.
+     * @returns Opening-local authority for one attempt, or no authority.
+     */
+    capture(address: Address, turn: BuildTurn, previewId: string) {
+      const owner = owners.get(address.courseId)
+      if (!owner || !ownsTurn(owner, turn)) return
+      const { operation } = owner.accepted
+      if (operation.operationId !== address.operationId) return
+      if (operation.starts.at(-1)?.previewId === previewId) return owner.admission
     },
     /**
      * Attach execution only after the start has confirmed, and settle loss at that boundary.
@@ -210,6 +260,7 @@ export function bindBuildExecutors(
      * @param turn The original native turn identity, never reconstructed on replay.
      * @param signal The original invocation cancellation.
      * @param basisCurrent The opening's material revision guard, independent of title or progress.
+     * @returns The last acknowledged build, or no readback when the separate stop failed.
      */
     admit: async (
       build: KnowledgeBaseBuild,
@@ -217,17 +268,12 @@ export function bindBuildExecutors(
       signal: AbortSignal,
       basisCurrent: () => boolean,
     ) => {
-      // Start's own deciding ACK may arrive after its invocation has been cancelled.
-      if (signal.aborted || !turn.live()) {
-        await acknowledgeStop(ports, build, 'executor-lost', lifetime)
-        return
-      }
-      const { operation } = build
-      const { courseId } = operation
+      const { courseId } = build.operation
       const cancel = new AbortController()
       const until = AbortSignal.any([lifetime, cancel.signal, signal, turn.identity])
       const owner: Execution = {
-        operation,
+        accepted: build,
+        admission: Symbol(),
         basis: buildBasis(build.base),
         turn,
         cancel,
@@ -236,8 +282,15 @@ export function bindBuildExecutors(
         live: () => !until.aborted && turn.live(),
       }
       const previous = owners.get(courseId)
-      if (previous) retire(previous.operation)
+      if (previous) release(previous)
       owners.set(courseId, owner)
+      // A late start ACK still installs its authority, even when already dead. Hold the same
+      // course scope for the separate stop; neither failure mode may revive or erase this start.
+      if (!owner.live()) {
+        // A subsequent native observation may become readable, but cannot revive this admission.
+        cancel.abort()
+        return await settleLoss(owner, build, lifetime)
+      }
       until.addEventListener(
         'abort',
         () => {
@@ -246,11 +299,13 @@ export function bindBuildExecutors(
         },
         { once: true },
       )
+      return build
     },
     /**
      * Check exact scope at dispatch while still holding the ordinary course order.
      * @param address A single addressed build, not a resolved command argument.
      * @param turn The invoking native turn's current authority.
+     * @param admission The authority captured before the producer began its local work.
      * @param write One immediate acknowledged record dispatch; no command or preparation here.
      * @param signal Cancellation of the requesting continuation.
      * @returns The acknowledged write result or refusal; this does not authorize another write.
@@ -258,6 +313,7 @@ export function bindBuildExecutors(
     commit: async <T>(
       address: Address,
       turn: BuildTurn,
+      admission: symbol,
       write: (build: KnowledgeBaseBuild, signal: AbortSignal) => Promise<T>,
       signal: AbortSignal,
     ) => {
@@ -273,7 +329,7 @@ export function bindBuildExecutors(
           if (!build) return missing(operationId)
           const owner = owners.get(courseId)
           const current = build === currentBuild(history) && running(build)
-          if (!current || !owner || !canPublish(build, owner, turn))
+          if (!current || owner?.admission !== admission || !canPublish(build, owner, turn))
             return conflict(build.operation)
           // No await separates the final check from the supplied single acknowledged record write.
           const release = AbortSignal.any([active, owner.signal, turn.identity])

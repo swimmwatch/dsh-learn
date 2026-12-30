@@ -336,6 +336,79 @@ test('recovers confirmed interrupted builds before ready without changing their 
   })
 })
 
+// Recovery must not confuse unproved build history with a failed profile opening.
+test.for(['damaged part', 'newer base', 'damaged sibling', 'unknown owner'] as const)(
+  'opens the profile with a readable interrupted decision and a separate %s',
+  async (defect) => {
+    await mounted(async (ctx, agent, sibling, _home, store, _withdraw, reopen) => {
+      ctx.provide('workspaceRegistry', { archivedSessionIds: [] })
+      const healthyCourse = id(90)
+      const courses = store.table('courses')
+      const course = courses.get(courseId)
+      assert(course && typeof course === 'object' && 'data' in course)
+      assert(course.data && typeof course.data === 'object')
+      await courses.put(healthyCourse, {
+        ...course,
+        owner: healthyCourse,
+        data: { ...course.data, courseId: healthyCourse, title: 'Unrelated healthy course' },
+      })
+      const damaged = await seed(store, agent.session.id)
+      const healthy = await seed(store, sibling.session.id, { number: 2, owner: healthyCourse })
+      if (defect === 'damaged part') {
+        await store.table('processing_parts').put(`${id(1)}/p0002`, {
+          v: 1,
+          owner: courseId,
+          data: { courseId },
+        })
+      } else if (defect === 'newer base') {
+        const bases = store.table('knowledge_bases')
+        const base = bases.get(`${courseId}/1`)
+        assert(base && typeof base === 'object')
+        await bases.put(`${courseId}/1`, { ...base, v: 99 })
+      } else {
+        await store
+          .table('operations')
+          .put(
+            id(3),
+            defect === 'damaged sibling'
+              ? { v: 1, owner: courseId, data: { courseId } }
+              : { v: 1, data: {} },
+          )
+      }
+      const family = (opening: OpenStore) => [
+        [...opening.table('processing_parts').entries()],
+        [...opening.table('knowledge_bases').entries()],
+        opening.table('operations').get(id(3)),
+      ]
+      const bytes = family(store)
+      const opened = await reopen()
+      expect(family(opened)).toEqual(bytes)
+      expect(opened.table('operations').get(id(1))).toMatchObject({ data: damaged })
+      expect(await read(ctx, sibling, { courseId, operationId: id(1) })).toMatchObject(
+        code('dsh-learn/storage-unavailable'),
+      )
+      if (defect === 'unknown owner') {
+        const unrelated = await call(ctx, sibling, 'learn_course_read', {
+          view: 'course',
+          courseId: healthyCourse,
+        })
+        expect(rendered(unrelated)).toContain('Unrelated healthy course')
+        expect(unrelated.isError).toBe(false)
+        expect(await stop(ctx, sibling, id(2), { courseId: healthyCourse })).toMatchObject(
+          code('dsh-learn/storage-unavailable'),
+        )
+        expect(opened.table('operations').get(id(2))).toMatchObject({ data: healthy })
+      } else {
+        expect(
+          valueOf(await read(ctx, sibling, { courseId: healthyCourse, operationId: id(2) })).answer,
+        ).toMatchObject({
+          details: { state: 'stopped', stopReason: 'host-restarted', executor: 'none' },
+        })
+      }
+    })
+  },
+)
+
 // Failure changes the acknowledged build join, not physical command or index behavior.
 test.for([
   'two active builds',
@@ -445,21 +518,33 @@ test('fences exact current execution and denies its late dispatch after an ackno
       let validBasis = true
       await executors.admit(build, turn, active, () => validBasis)
       const address = { courseId, operationId: operation.operationId }
+      const admission = executors.capture(address, turn, id(102))
+      assert(admission)
       const dispatch = vi.fn(() => Promise.resolve('acknowledged'))
       const competing = { ...turn, identity: new AbortController().signal }
+      expect(executors.capture(address, competing, id(102))).toBeUndefined()
+      expect(executors.capture({ ...address, operationId: id(1) }, turn, id(102))).toBeUndefined()
       const conflict = { kind: 'operation-state-conflict', operationId: id(2), state: 'running' }
-      expect(await executors.commit(address, competing, dispatch, active)).toEqual(conflict)
+      expect(await executors.commit(address, competing, admission, dispatch, active)).toEqual(
+        conflict,
+      )
       expect(
-        await executors.commit({ ...address, courseId: id(90) }, turn, dispatch, active),
+        await executors.commit({ ...address, courseId: id(90) }, turn, admission, dispatch, active),
       ).toEqual({ kind: 'course-not-found', courseId: id(90) })
       expect(
-        await executors.commit({ ...address, operationId: id(90) }, turn, dispatch, active),
+        await executors.commit(
+          { ...address, operationId: id(90) },
+          turn,
+          admission,
+          dispatch,
+          active,
+        ),
       ).toEqual({ kind: 'entity-not-found', entity: 'operation', id: id(90) })
       validBasis = false
-      expect(await executors.commit(address, turn, dispatch, active)).toEqual(conflict)
+      expect(await executors.commit(address, turn, admission, dispatch, active)).toEqual(conflict)
       expect(dispatch).not.toHaveBeenCalled()
       validBasis = true
-      expect(await executors.commit(address, turn, dispatch, active)).toEqual({
+      expect(await executors.commit(address, turn, admission, dispatch, active)).toEqual({
         kind: 'committed',
         value: 'acknowledged',
       })
@@ -477,7 +562,7 @@ test('fences exact current execution and denies its late dispatch after an ackno
         kind: 'result',
         answer: { operation: { state: 'stopped' } },
       })
-      expect(await executors.commit(address, turn, dispatch, active)).toEqual({
+      expect(await executors.commit(address, turn, admission, dispatch, active)).toEqual({
         kind: 'committed',
         value: 'acknowledged',
       })
@@ -509,12 +594,190 @@ test('fences exact current execution and denies its late dispatch after an ackno
       }
       const stopped = await stopPending
       expect(stopped).toMatchObject({ kind: 'result', answer: { operation: { state: 'stopped' } } })
-      expect(await executors.commit(address, turn, dispatch, active)).toEqual({
+      expect(await executors.commit(address, turn, admission, dispatch, active)).toEqual({
         ...conflict,
         state: 'stopped',
       })
       expect(dispatch).toHaveBeenCalledTimes(2)
       expect(intercepted).toHaveBeenCalledTimes(1)
+    } finally {
+      await queue.dispose()
+    }
+  })
+})
+
+// A fresh explicit resume does not lend its authority to an earlier result in the same turn.
+test('requires the original admission for a late continuation after a same-turn resume', async () => {
+  await mounted(async (_ctx, agent, sibling, _home, store) => {
+    await seed(store, agent.session.id)
+    const queue = new CourseWriteQueue()
+    try {
+      const writer = createRecordWriter(store, createGenerationFence({ kind: 'current' }), () => [])
+      const records = bindKnowledgeBaseRecords(store, writer, {
+        canChange: () => true,
+        pending: () => undefined,
+      })
+      const ports = { ...records, within: queue.within.bind(queue) }
+      const settled = () => {}
+      const executors = bindBuildExecutors(ports, settled, queue.signal)
+      const identity = new AbortController().signal
+      const turn = { identity, live: () => true }
+      const [original] = records.read(courseId).builds
+      assert(original)
+      await executors.admit(original, turn, queue.signal, () => true)
+      const address = { courseId, operationId: id(1) }
+      const admission = executors.capture(address, turn, id(101))
+      assert(admission)
+      const dispatch = vi.fn(() => Promise.resolve('acknowledged'))
+      const late = () => executors.commit(address, turn, admission, dispatch, queue.signal)
+      const stopBuild = bindStopKnowledgeBase(ports, settled, executors.retire)
+      expect(
+        await stopBuild(address, {
+          sessionId: sibling.session.id,
+          signal: queue.signal,
+          admitProfile: async () => {},
+          requireLive() {},
+        }),
+      ).toMatchObject({ kind: 'result', answer: { operation: { state: 'stopped' } } })
+      // Supply the separately confirmed 06 resume at the service boundary; no producer is needed.
+      const [stopped] = records.read(courseId).builds
+      assert(stopped)
+      const start = stopped.operation.starts.at(-1)
+      assert(start)
+      const resumed: BuildOperation = {
+        ...stopped.operation,
+        state: 'running',
+        stopReason: null,
+        starts: [...stopped.operation.starts, { ...start, previewId: id(105) }],
+      }
+      await queue.within(
+        courseId,
+        async (signal) => {
+          await records.decide(resumed, signal)
+          await executors.admit({ ...stopped, operation: resumed }, turn, queue.signal, () => true)
+        },
+        queue.signal,
+      )
+      expect(await late()).toEqual({
+        kind: 'operation-state-conflict',
+        operationId: id(1),
+        state: 'running',
+      })
+      expect(dispatch).not.toHaveBeenCalled()
+      expect(executors.capture(address, turn, id(101))).toBeUndefined()
+      const current = executors.capture(address, turn, id(105))
+      assert(current)
+      expect(await executors.commit(address, turn, current, dispatch, queue.signal)).toEqual({
+        kind: 'committed',
+        value: 'acknowledged',
+      })
+    } finally {
+      await queue.dispose()
+    }
+  })
+})
+
+// A retained receipt is not a license to publish when either failure mode leaves a dead owner.
+test.for(['definite', 'unknown'] as const)(
+  'refuses a previously captured dispatch when an executor-loss stop is %s',
+  async (failure) => {
+    await mounted(async (_ctx, agent, sibling, _home, store) => {
+      await seed(store, agent.session.id)
+      const queue = new CourseWriteQueue()
+      try {
+        const writer = createRecordWriter(
+          store,
+          createGenerationFence({ kind: 'current' }),
+          () => [],
+        )
+        const records = bindKnowledgeBaseRecords(store, writer, {
+          canChange: () => true,
+          pending: () => undefined,
+        })
+        const ports = { ...records, within: queue.within.bind(queue) }
+        const settled = () => {}
+        const executors = bindBuildExecutors(ports, settled, queue.signal)
+        const controller = new AbortController()
+        const turn = { identity: controller.signal, live: () => !controller.signal.aborted }
+        const [build] = records.read(courseId).builds
+        assert(build)
+        const address = { courseId, operationId: id(1) }
+        await executors.admit(build, turn, queue.signal, () => true)
+        const admission = executors.capture(address, turn, id(101))
+        assert(admission)
+        const table = store.table('operations')
+        const put = table.put.bind(table)
+        using write = vi.spyOn(table, 'put').mockImplementationOnce(async (key, value) => {
+          if (failure === 'unknown') await put(key, value)
+          throw Object.assign(new Error('Fixture stop acknowledgement failed'), {
+            code: failure === 'unknown' ? 'unknown-state' : 'ERR_SQLITE_ERROR',
+          })
+        })
+        controller.abort()
+        const publish = vi.fn(() => Promise.resolve('late'))
+        const late = executors.commit(address, turn, admission, publish, queue.signal)
+        if (failure === 'unknown') {
+          await expect(late).rejects.toMatchObject({ outcome: { kind: 'storage-unavailable' } })
+        } else {
+          await expect(late).resolves.toEqual({
+            kind: 'operation-state-conflict',
+            operationId: id(1),
+            state: 'running',
+          })
+        }
+        expect(publish).not.toHaveBeenCalled()
+        expect(executors.capture(address, turn, id(101))).toBeUndefined()
+        expect(executors.readable(courseId)).toBe(false)
+        expect(write).toHaveBeenCalledTimes(1)
+        if (failure === 'definite') {
+          const stopBuild = bindStopKnowledgeBase(ports, settled, executors.retire)
+          expect(
+            await stopBuild(address, {
+              sessionId: sibling.session.id,
+              signal: queue.signal,
+              admitProfile: async () => {},
+              requireLive() {},
+            }),
+          ).toMatchObject({ answer: { operation: { state: 'stopped', stopReason: 'learner' } } })
+          expect(executors.readable(courseId)).toBe(true)
+        }
+      } finally {
+        await queue.dispose()
+      }
+    })
+  },
+)
+
+// An unverified turn at the deciding ACK cannot regain the authority it never qualified for.
+test('does not reanimate an unverified admission when the native turn becomes readable again', async () => {
+  await mounted(async (_ctx, agent, _sibling, _home, store) => {
+    await seed(store, agent.session.id)
+    const queue = new CourseWriteQueue()
+    try {
+      const writer = createRecordWriter(store, createGenerationFence({ kind: 'current' }), () => [])
+      const records = bindKnowledgeBaseRecords(store, writer, {
+        canChange: () => true,
+        pending: () => undefined,
+      })
+      const executors = bindBuildExecutors(
+        { ...records, within: queue.within.bind(queue) },
+        () => {},
+        queue.signal,
+      )
+      const [build] = records.read(courseId).builds
+      assert(build)
+      const identity = new AbortController().signal
+      let turnVerified = false
+      const turn = { identity, live: () => turnVerified }
+      using stop = vi
+        .spyOn(store.table('operations'), 'put')
+        .mockRejectedValueOnce(new Error('Fixture stop write refused'))
+      await executors.admit(build, turn, queue.signal, () => true)
+      expect(stop).toHaveBeenCalledTimes(1)
+      turnVerified = true
+      expect(executors.readable(courseId)).toBe(false)
+      const address = { courseId, operationId: id(1) }
+      expect(executors.capture(address, turn, id(101))).toBeUndefined()
     } finally {
       await queue.dispose()
     }
@@ -549,15 +812,16 @@ test.for(['deletion', 'publication'] as const)(
         const executor = new AbortController()
         const turn = { identity: executor.signal, live: () => !executor.signal.aborted }
         await executions.admit(build, turn, queue.signal, () => true)
+        const address = { courseId, operationId: id(1) }
+        const admission = executions.capture(address, turn, id(101))
+        assert(admission)
         if (first === 'deletion') deleting = true
         else await seed(store, agent.session.id, { state: 'done' })
         using decide = vi.spyOn(store.table('operations'), 'put')
         executor.abort()
         expect(executions.readable(courseId)).toBe(false)
         const dispatch = vi.fn(() => Promise.resolve('late'))
-        expect(
-          await executions.commit({ courseId, operationId: id(1) }, turn, dispatch, queue.signal),
-        ).toEqual(
+        expect(await executions.commit(address, turn, admission, dispatch, queue.signal)).toEqual(
           first === 'deletion'
             ? { kind: 'course-deleting', courseId, lastFailure: null }
             : { kind: 'operation-state-conflict', operationId: id(1), state: 'done' },

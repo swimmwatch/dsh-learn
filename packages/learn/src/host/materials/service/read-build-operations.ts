@@ -141,17 +141,9 @@ function readPage(
 /**
  * Gate build facts after profile admission and immediately before projecting or releasing an answer.
  * @param ports Same-opening course authority and acknowledged local build history.
- * @param requireTranscriptSettled The opening's transcript authority check, before build settlement.
  * @returns The scoped read and a release fence that does not read build history.
  */
-export function bindReadBuildOperations(
-  ports: ReadPorts,
-  requireTranscriptSettled: (courseId: string) => void,
-) {
-  function admitHistory(courseId: string) {
-    requireTranscriptSettled(courseId)
-    return ports.admitRead(courseId)
-  }
+export function bindReadBuildOperations(ports: ReadPorts) {
   return {
     read(filters: Filters, sessionId: string): Outcome {
       const { courseId, moduleId, operationId } = filters
@@ -163,14 +155,14 @@ export function bindReadBuildOperations(
       // A module selects preparation operations only; this opening has no such builds.
       if (moduleId !== undefined) return operationId ? missing(operationId) : pageOf(filters)
 
-      const readHistory = admitHistory(courseId)
+      const readHistory = ports.admitRead(courseId)
       const { builds } = readHistory()
       return readPage(builds, course.title, sessionId, filters)
     },
     checkRelease(courseId: string) {
       const course = ports.readTitle(courseId)
       // A retained answer needs current authority but never a replacement history snapshot.
-      if (course.kind === 'admitted') admitHistory(courseId)
+      if (course.kind === 'admitted') ports.admitRead(courseId)
       return course
     },
   }

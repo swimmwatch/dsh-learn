@@ -209,7 +209,7 @@ type Started = Extract<
  * @returns The contracted start outcome without stored source/part internals.
  */
 function startAnswer(started: Started, sessionId: string) {
-  const { operation, kind, title, parts } = started
+  const { operation, kind, title, parts, executionUnavailable } = started
   const {
     state,
     operationId,
@@ -221,7 +221,10 @@ function startAnswer(started: Started, sessionId: string) {
     createdAt,
     updatedAt,
   } = operation
-  const { executor, allowedActions } = buildActivity(operation, sessionId)
+  // A start receipt may be confirmed even when neither the stop nor a live owner can be shown.
+  const activity = executionUnavailable
+    ? { executor: 'none' as const, allowedActions: [] }
+    : buildActivity(operation, sessionId)
   return {
     result: kind,
     confirmationId: null,
@@ -240,11 +243,10 @@ function startAnswer(started: Started, sessionId: string) {
       closeReason: null,
       parts: [],
       partCounts: countBuildParts(parts),
-      executor,
+      ...activity,
       actualCost: null,
       outcome,
       exportedPackage: null,
-      allowedActions,
       createdAt,
       updatedAt,
     },
@@ -269,7 +271,7 @@ export async function startKnowledgeBaseTool(
     ports: BuildAdmissionPorts
     live: () => { session: { id: string } }
     turn: Parameters<typeof startKnowledgeBase>[3]['turn']
-    admit: Parameters<typeof startKnowledgeBase>[3]['admit']
+    execution: Parameters<typeof startKnowledgeBase>[3]['execution']
   },
   request: KnowledgeBaseStartRequest,
   signal: AbortSignal,
@@ -283,7 +285,7 @@ export async function startKnowledgeBaseTool(
     conversation: session,
     signal,
     turn: opening.turn,
-    admit: opening.admit,
+    execution: opening.execution,
     requireLive() {
       if (opening.live().session !== session)
         throw new CourseToolError({ kind: 'confirmation-unavailable', reason: 'no-live-agent' })

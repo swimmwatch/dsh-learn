@@ -14,6 +14,7 @@ import {
   requireSettledKnowledgeBase,
 } from '../../storage/record-writer.ts'
 import { storageUnavailable } from '../../storage/store-error.ts'
+import type { StoreGeneration } from '../../storage/store-state.ts'
 import { readConfirmed } from '../../storage/store-write-errors.ts'
 import type {
   BuildAdmission,
@@ -427,8 +428,29 @@ export function bindKnowledgeBaseRecords(
         return { builds, lastBaseNumber }
       })
   }
+  function read(courseId: string) {
+    const readHistory = admitRead(courseId)
+    return readHistory()
+  }
+  async function decide(operation: BuildOperation, signal: AbortSignal) {
+    signal.throwIfAborted()
+    await operations.write(writer, operation, signal)
+  }
   return {
     readTitle,
+    read,
+    decide,
+    readForRecovery(courseId: string, requireTranscriptSettled: (id: string) => void) {
+      try {
+        if (readTitle(courseId).kind !== 'admitted') return
+        requireTranscriptSettled(courseId)
+        const history = read(courseId)
+        writer.requireCourseMutation(courseId)
+        return history
+      } catch {
+        // This is only preflight: missing proof is not empty history or a dispatched write failure.
+      }
+    },
     *interrupted() {
       // Candidates do not grant writes. Recovery rejoins acknowledged records in course order.
       for (const [, row] of operations.reader(store, ignoreDiagnostic).entries()) {
@@ -442,10 +464,6 @@ export function bindKnowledgeBaseRecords(
       return course
     },
     admitRead,
-    read(courseId: string) {
-      const readHistory = admitRead(courseId)
-      return readHistory()
-    },
     async prepare(admission: BuildAdmission, signal: AbortSignal) {
       if (admission.kind === 'resume') {
         const { base, parts, operation } = admission
@@ -462,9 +480,33 @@ export function bindKnowledgeBaseRecords(
       signal.throwIfAborted()
       await bases.write(writer, admission.base, signal)
     },
-    async decide(operation: BuildOperation, signal: AbortSignal) {
-      signal.throwIfAborted()
-      await operations.write(writer, operation, signal)
+  }
+}
+
+/**
+ * Keep a durable starting decision separate from visibility as a live build.
+ * @param records The strict native history and course facts of this opening.
+ * @param guards The opening's observed inputs to read and retained-frame admission.
+ * @param guards.generation The classified generation of this opening.
+ * @param guards.executionReadable Whether executor loss has left an unconfirmed stop.
+ * @param guards.requireTranscriptSettled Source authority, checked before build history.
+ * @returns Scoped history access, without taking a replacement snapshot to release a frame.
+ */
+export function scopeKnowledgeBaseOperationReads(
+  records: Pick<ReturnType<typeof bindKnowledgeBaseRecords>, 'readTitle' | 'admitRead'>,
+  guards: {
+    generation: StoreGeneration
+    executionReadable(courseId: string): boolean
+    requireTranscriptSettled(courseId: string): void
+  },
+) {
+  return {
+    readTitle: records.readTitle,
+    admitRead(courseId: string) {
+      guards.requireTranscriptSettled(courseId)
+      if (guards.generation.kind !== 'current' || !guards.executionReadable(courseId))
+        throw unavailable()
+      return records.admitRead(courseId)
     },
   }
 }

@@ -29,7 +29,7 @@ type Turn = {
 }
 type Observations = { next: number; pending: Promise<void>; unsettled: number; turn?: Turn }
 export type ReadCourseOpeningMessage = (caller: CourseToolInvocation) => Promise<string | undefined>
-export type CaptureCourseTurn = (caller: CourseToolInvocation) => Promise<
+type CaptureCourseTurn = (caller: CourseToolInvocation) => Promise<
   | {
       identity: AbortSignal
       live(): boolean

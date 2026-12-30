@@ -41,7 +41,7 @@ type Caller = {
   observe: Observe
   answerFits(started: ReturnType<typeof accepted>): boolean
   turn: Promise<BuildTurn | undefined>
-  admit: ReturnType<typeof bindBuildExecutors>['admit']
+  execution: Pick<ReturnType<typeof bindBuildExecutors>, 'admit' | 'interruptedStart' | 'readable'>
   signal: AbortSignal
 }
 export interface BuildAdmissionPorts {
@@ -68,8 +68,13 @@ const declinedPair = (pair: Pair) => {
   if (!pair.modelVerified) return 'search-model'
   if (!pair.storeVerified) return 'vector-store'
 }
-const accepted = (kind: 'applied' | 'already-applied', build: KnowledgeBaseBuild, title: string) =>
-  ({ kind, operation: build.operation, parts: build.parts, title }) as const
+const accepted = (
+  kind: 'applied' | 'already-applied',
+  build: KnowledgeBaseBuild,
+  title: string,
+  executionUnavailable = false,
+) =>
+  ({ kind, operation: build.operation, parts: build.parts, title, executionUnavailable }) as const
 
 /**
  * @param history The acknowledged local builds of this course.
@@ -236,6 +241,13 @@ export async function startKnowledgeBase(
       const course = ports.title(courseId)
       if (course.kind !== 'admitted') return course
       const { title } = course
+      const interrupted = caller.execution.interruptedStart(courseId, previewId, caller.sessionId)
+      if (interrupted) {
+        const { receipt } = interrupted
+        return receipt
+          ? accepted('already-applied', receipt, title, true)
+          : ({ kind: 'storage-unavailable', reason: 'read-failed' } as const)
+      }
       const history = ports.read(courseId)
       const previous = history.builds.find(({ operation }) =>
         operation.starts.some((start) => start.previewId === previewId),
@@ -428,11 +440,8 @@ async function confirmAdmission(
   if (beforeDeciding) return beforeDeciding
   if (!turn.live()) return noExecutor
   await ports.decide(candidate.operation, signal)
-  // The ACK binds execution, not the success of its separate readback.
-  await caller.admit(candidate, turn, caller.signal, basisCurrent)
-  const decided = ports
-    .read(basis.courseId)
-    .builds.find(({ operation }) => operation.operationId === candidate.operation.operationId)
-  assert(decided, 'Acknowledged operation is absent from the joined readback')
-  return accepted('applied', decided, title)
+  // The start ACK is final even when the separate executor-loss stop cannot be acknowledged.
+  const decided = await caller.execution.admit(candidate, turn, caller.signal, basisCurrent)
+  const unavailable = !caller.execution.readable(basis.courseId)
+  return accepted('applied', decided ?? candidate, title, unavailable)
 }
