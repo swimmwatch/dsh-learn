@@ -259,12 +259,8 @@ function activeReadIdentity({
   return program?.result ?? result
 }
 
-function paintedStep(region: HTMLElement, step: PanelState['step']) {
-  return region.matches(stepMaterialRegion) ? step : null
-}
-
 /**
- * One effect per copy acknowledges either route arrival or the current read region's settlement.
+ * Keep region arrival paint independent of the visible step acknowledgement.
  * @param copy - The rendered copy, its read snapshot and the window admitting the opening.
  * @param copy.pane - Learn's scrollport, which positions the painted region.
  * @param copy.location - Existing route for arrivals and surface for same-lesson step changes.
@@ -314,31 +310,34 @@ function usePanelArrival({
       retainedFailure,
     }
     shown.current = { ...current, localRead: pendingLocalRead(previous, current) }
-    if (!exposed) return
-    library.acknowledgeStepDisplay(placeCopy, paintedStep(region, step))
-    if (previous && shouldAcknowledge(previous, current)) {
+    if (exposed && previous && shouldAcknowledge(previous, current)) {
       return acknowledgeRegion(region, scrollport)
     }
   }, [
     about,
     delayed,
-    library,
     listSelection,
     listView,
     materialRemoved,
     pane,
     phase,
-    placeCopy,
     retainedFailure,
     retainedPending,
     route,
     shownRead,
     shownRecent,
     shownRows,
-    step,
     surface,
     visible,
   ])
+
+  // A copy can become eligible while the loading region is still animating.
+  useLayoutEffect(() => {
+    if (!placeCopy || step?.kind !== 'ready') return
+    const region = pane.current?.querySelector<HTMLElement>(stepMaterialRegion)
+    if (!region || region.closest('[hidden]')) return
+    library.acknowledgeStepDisplay(placeCopy, step)
+  }, [library, pane, placeCopy, step])
 }
 
 function aboutReadDisplay(about: NonNullable<PanelState['selection']['about']>, state: PanelState) {

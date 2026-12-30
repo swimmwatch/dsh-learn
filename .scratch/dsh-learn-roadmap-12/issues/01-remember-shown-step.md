@@ -92,3 +92,29 @@ Receipts use clean base/HEAD `ade5edf6ac88272b0d5c4526ef1817865b76afd8` plus the
 | `typecheck-final`, `lint-focused`, `format-final`, `whitespace-final`, `commit-message` | `pnpm run typecheck`; `pnpm exec eslint --max-warnings 0` and `pnpm exec prettier --check` on the ten changed TypeScript files; `git diff --check`; `pnpm run lint:commit` on the correction message. | All exit 0; type coverage 99.82% and 100.00%. `lint-initial` recorded complexity, JSDoc and void-type findings before the focused rerun. |
 
 No aggregate, stand, profile or remote operation; coordinator retains ticket status and the corrected group gate.
+
+### G1/01 aggregate failure correction — 2026-12-30
+
+The lesson's copy becomes eligible to acknowledge material while its loading region is still
+animating. Adding that copy identity to the arrival effect's dependencies ran the animation
+cleanup without a new route or read transition. Restore the original arrival dependencies and
+give shown-step acknowledgement its own layout effect with no animation cleanup.
+
+| Rule / owner if it fails | Smallest focused evidence |
+| --- | --- |
+| Preserve Program and lesson arrival paint, including `TEXT-PENDING`, retire paint on accepted reads, and paint only cross-lesson Next. [Panel](../../../packages/learn/src/client/panel.tsx#L271). | The existing [mounted arrival case](../../../tests/client/step-material.test.tsx#L463-L497) caught the missing arrival marker on the pending lesson; the same case covers accepted reads and both Next paths. A temporary mutation adding only `placeCopy` to the restored arrival effect reproduced the same failure and was reverted. No duplicate test or change to the original witness. |
+| D2 / POS-21, POS-23, POS-24: save only exposed ready material, once per opening, with no change to refusal or retry. [Display binding](../../../packages/learn/src/client/panel.tsx#L335) and unchanged [window admission](../../../packages/learn/src/client/library/window.ts#L533). | [Mounted step window](../../../tests/client/step-window.test.tsx#L731) checks exact calls across copies and independent windows; its refusal, hidden tab and hidden material, failed selection, historic and automatic reread cases still pass. No JSX, styles, focus, RPC or persistence changes; the previous witnesses for `TEXT-READY`, `TEXT-READY-HIDDEN`, `TEXT-REFUSAL` and D4 still apply. |
+
+Receipts are in the standalone ticket worktree under `.local/task-runs/dsh-learn-roadmap-12/g1-01-gate-fix/`,
+each with separate stdout, stderr and actual exit status. First red checked
+`5bee81121be66b0365603bcfe89f347796ef5326`; subsequent runs used the fast-forwarded
+`c9b78bb9583be36bb3e2a204a9482b4a3cc72aff` with locked dependencies and the existing generated contribution.
+
+| Receipt prefix | Exact scope | Result |
+| --- | --- | --- |
+| `red`, `red-integration-base`, `green-case`, `red-place-copy-only` | `pnpm exec vitest run --project client tests/client/step-material.test.tsx -t 'paints Program and lesson arrivals, retires accepted reads and paints only cross-lesson Next'` | Both bases and the temporary mutation: exit 1, missing arrival marker at line 494. With the correction: exit 0, 1 passed. |
+| `green`, `green-final` | `pnpm exec vitest run --project client tests/client/step-material.test.tsx tests/client/step-window.test.tsx` | Correction before and after the reverted mutation: both exit 0, 63 passed. |
+| `format`, `lint`, `whitespace`, `commit-message` | `pnpm exec prettier --check packages/learn/src/client/panel.tsx`; `pnpm exec eslint --max-warnings 0 packages/learn/src/client/panel.tsx`; `git diff --cached --check`; `pnpm run lint:commit` on the correction message. | All exit 0. |
+
+No build, stand, aggregate rerun, profile or remote operation in this ticket. The coordinator owns
+the affected review recheck and corrected integration gate.
