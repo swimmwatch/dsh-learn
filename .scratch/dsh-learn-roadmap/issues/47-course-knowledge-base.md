@@ -281,6 +281,15 @@ Plugin installation and lifecycle management for material tools are out of scope
   Append provisional generation 16 after checking the actual published history; keep generations
   1–15 unchanged. No text, vectors, new table, API, dependency, consent, hidden restart or blind
   retry. The ordinary agent route and settled native write order still apply.
+- 2026-12-30 — G11/ticket 12 may keep an optional retirement receipt on the existing
+  knowledge-base record: the acknowledged exact attempt and independently proved absence of a
+  superseded owned collection. The confirmed replacement publication is the decision; the receipt
+  must not change its order or erase operation history, source results or versioned links. Basis:
+  [KB-07](../../../docs/contracts/creation-materials.md#L3454-L3456) and
+  [D6](../../dsh-learn-roadmap-47/spec.md#L185-L216). No cleanup with unknown ownership, scope or
+  effect, no blind repeat, and no new table, API or consent. Published main `6e768778` was checked
+  before using any new ordinal; preserve published 1–11 and provisional 12–16 byte-for-byte, and
+  append only if the existing record gains that field. Verify offline only.
 
 ### Owner answers
 
@@ -446,3 +455,24 @@ Plugin installation and lifecycle management for material tools are out of scope
   no-model activation and verified namespace retirement on the reserved port; earlier roots were
   not touched. Provisional generation 16 only adds the authorized immutable same-base pins. No
   G11/G12, live vendor/model, T4 or Astra work.
+- 2026-12-30 17:39 MSK — **Paused by the owner for Worker shutdown.** Resume only on the owner's
+  next instruction. Confirmed progress remains 12/14 at published `04caf5378d8f173bb2160e8f06407e3f8ec99f26`;
+  G11/ticket 12 is not resolved. The local Task base immediately before this note is
+  `aa007250ecbdec79bd9d5e977d53746667802b25` (published main `6e768778` merged and Dot's retirement
+  decision recorded). Ticket work stays unmerged and unpublished on `ticket-dsh-learn-roadmap-47-12`,
+  HEAD `bd066151137fb831eeb93981164350f5ab411fd8`, in the existing ticket worktree.
+- The ticket worktree retains 13 tracked edits and one new source file. Private recovery copies
+  and hashes are in `.local/task-runs/dsh-learn-roadmap-47/group-11/shutdown-ticket.*` and
+  `shutdown-native-base-retirement.ts`; the ticket worktree retains `12-focused-native-2`
+  (6/6 on an earlier diff), and failed `12-type-1`/`12-lint-1`. The latest edits are unverified.
+  Open work: connect `work.command` and `work.release()`, finish G9 `absent`/`attempted` handling,
+  verify the append-only generation 17 digest and current-generation fixtures, then check the
+  exact candidate, merge the pinned Task tip, and finish self-check before review and aggregate.
+  No G11 review, aggregate, activation or live service; earlier stand roots and CI were untouched.
+- 2026-12-30 21:54 MSK — **Resumed by the owner** in the original Task session, from local pause
+  commit `f3749d4be012893badce3a77b4669f223ab27f60`. The ticket 12 files match the pause copies
+  byte-for-byte, and the published Task still confirms G10, 12/14, at `04caf537`. The fetched
+  main remains `6e768778`; the Task-branch CI list has no runs. No new confirmed group supersedes
+  the pause. Resume at the unfinished handoff, retirement inventory and focused checks above;
+  then G11 review and group gate, followed by G12/ticket 14. Keep T4 and the owner's additional
+  Astra review at the scheduled product-check stage, not during either group.
