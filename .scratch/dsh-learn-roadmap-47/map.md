@@ -303,3 +303,33 @@ separate `.meta`, `.stdout`, `.stderr`, `.exit`. The same command ran under Node
 
 No floor or timeout changed. The closing commit changes only status and receipts, with the checked
 behavior and test inputs unchanged. Owned worktrees and evidence remain for the active unmerged Task.
+
+### Group 6 check receipts
+
+- 2026-12-30 — G6 resolved, **7/14**. [Ticket 07](issues/07-read-course-build-operations.md#comments)
+  reads acknowledged builds for the addressed course, with stable order and whole-row pagination,
+  honest counts and actions, and unfinished parts only in addressed details. Large details use the
+  ordinary scoped cursor. No writes, local execution, new public exports, or G7 changes.
+- Standards and Spec reviewed `4d557fe0..40e998f2` and both closed their findings on `e04b2cbf`.
+  Two implementer launches and one activation operator requested `openai-codex/gpt-6.2-sol` / `high`;
+  two reviewers requested the same model / `xhigh` and were reused for targeted recheck. The
+  corrected focused run has 91 passes and 184/184 measured branches. No provider switch or T4/Astra
+  work. The upstream DSL-85 GUI changes were included without a product or browser rerun.
+- One fresh no-model activation at exact `40e998f2` used `pnpm run stand start --port 43184`: exit 0,
+  HTTP 401, installed archive bytes and entries verified. The official `stop` stopped the launcher
+  but returned 1 because home ownership could not be verified. Postflight found no listener on
+  43184. All prior and new disposable states remain intact; no reset, reuse or guard bypass. The
+  common stop mechanism stays with DSL-15.
+- **Parallel inventory:** main `a8ad88a2` still has generation 10. G6 leaves the Task's provisional
+  generation 11 unchanged, and the [serialized cumulative merge rule with DSL-11](#group-5-check-receipts)
+  still applies. No sibling branch or stand was touched. Upstream PR 187 and the Task's source
+  reconciliation, as well as the Astra review rule, remain in force.
+
+Private receipts: `.local/task-runs/dsh-learn-roadmap-47/group-6/`. Preflight initially refused a
+stale base before starting any check. Merged the dependency-maintenance documentation from main
+`a8ad88a2e70790e7d2902bc9e8fa632fbe321597` with no checked code or test input changes. The single full
+run on `da42a8fd781f3373ef4382ae78d3e216c9c05aee` used
+`VITEST_MAX_WORKERS=2 flock --exclusive --close "$HOME/.local/state/dsh-learn/check.lock" pnpm run check`,
+Node 24.22.3 and pnpm 11.9.0. Exit 0: type coverage, lint, formatting and build passed; 3,200 tests
+passed, 3 skipped, 10,598/10,598 branches, and 150 offline stand tests passed. `aggregate` has
+separate `.meta`, `.stdout`, `.stderr`, `.exit`. The closing commit changes status and receipts only.

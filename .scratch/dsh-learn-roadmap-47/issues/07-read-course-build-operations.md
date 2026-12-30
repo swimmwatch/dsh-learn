@@ -4,7 +4,7 @@
 
 **Blocked by:** 06.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Scope:** D5, US-18/21, T2; `learn_course_read:operations`. Use admitted operation data; no outside-course enumeration or unrelated operation kinds.
 
@@ -81,3 +81,6 @@ No build, aggregate, stand, vendor, model or later ticket ran in the corrections
   enforces the existing asynchronous scope check. Spec closed the whole-row pagination and safe
   failure-detail minors. No open findings. The checked receipts have 91 scoped passes and 184/184
   measured branches. Generation and the 06 deferred work remain unchanged.
+- 2026-12-30 — Resolved with G6. [Review, activation and the single corrected full check](../map.md#group-6-check-receipts)
+  are recorded. The locked check passed at `da42a8fd`, including all branch coverage and offline
+  stand tests. No stop, restart, producer, index or final T4 work was started.

@@ -382,3 +382,9 @@ Plugin installation and lifecycle management for material tools are out of scope
   serialized merge must preserve the cumulative history with DSL-11. No-model activation passed;
   cleanup remains unverified with 43184 free and all disposable states preserved. No G6, product
   check or Astra review was started.
+- 2026-12-30 — [G6 confirmed](../../dsh-learn-roadmap-47/map.md#group-6-check-receipts), 7/14.
+  Native operations list/detail reads confirmed course state without writing, with whole-row pages,
+  precise allowed actions, and guarded ordinary continuation for large details. Both review axes
+  closed and the corrected locked check passed at `da42a8fd`. No-model activation passed; the official
+  stop could not verify cleanup and left the state intact, with 43184 free. The provisional storage
+  generation and cumulative merge rule are unchanged. No G7 or T4/Astra work was started.
