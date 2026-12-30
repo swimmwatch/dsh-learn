@@ -127,3 +127,25 @@ A dependency bot or recurring schedule, broad major migration, new feature or ga
   DSL-11, DSL-15, and DSL-47; `43186` had no listener and no other Task reservation. This
   checkout had no existing disposable home. Product check is limited to the packed candidate,
   native activation and existing deterministic fixtures, with no model or lasting stand.
+- 2026-12-30 01:06 UTC — Product check on `6f09485927519c91de1a2b6854b80d5850ac6035`,
+  base `a8ad88a2e70790e7d2902bc9e8fa632fbe321597`. Only Task-record edits separate it from
+  reviewed and verified code `b21df2c49e9231b7eaed0b15c19f3cbc36546afd`. The two independent
+  rechecks are complete, no critical or major findings open; no duplicate review. Verified the
+  original locked aggregate and package receipts: both exit 0, 3,148 tests passed, three skipped,
+  150 offline helpers passed. Product scope research requested `openai-codex/gpt-6.1-terra`
+  `medium`; the browser witness requested `openai-codex/gpt-6-luna` `low` with all three arguments.
+  Fresh native activation on `43186` without model passed (HTTP 401 before sign-in), with exact
+  archive SHA-256 `e589cb4f797b6f25e7f6ed45a875be667adecccb35c8ad0dd43cce760086e878`;
+  `check:package` on that archive exited 0 and installed Host/Web blobs matched the build.
+  Base light/dark browser and axe check: one pass, exit 0, no uncaught page errors. The expanded
+  scenario exited 1 before the reading sequence because the preinstalled Claude theme was absent.
+  No new theme was installed. Native `change-sample` exited 0 and confirmed the exact write;
+  reading/focus/disabled/error and workspace/chat scenarios, and persisted readback after restart,
+  are not verified. Product gate **incomplete**. Keep the two attempts separate in
+  `.local/task-runs/dsh-learn-maintenance-01/product-evidence.md` and adjacent exact receipts.
+- 2026-12-30 01:06 UTC — Cleanup not verified. The owned stop exited 1: launcher stopped,
+  home ownership could not be verified and state was preserved; native status confirms this.
+  There was no listener on `43186` at the recheck. No reset or restart followed the refusal.
+  Keep the retained disposable home, its reservation and evidence intact. The verified archive,
+  sanitized diagnostics and panel screenshots are retained under the Task's evidence directory.
+  No PR, hosted CI, merge or lasting stand update; status remains claimed.
