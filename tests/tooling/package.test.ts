@@ -233,7 +233,7 @@ function verifyPackedLibrary(
     import remote from 'dsh-learn/remote'
     import { apply } from 'dsh-learn'
     import 'dsh-learn/types'
-    const endpoints = ['dsh-learn/getCourse', 'dsh-learn/getProgram', 'dsh-learn/getSource', 'dsh-learn/getStep', 'dsh-learn/listCourses', 'dsh-learn/watchChanges']
+    const endpoints = ['dsh-learn/getCourse', 'dsh-learn/getProgram', 'dsh-learn/getSource', 'dsh-learn/getStep', 'dsh-learn/listCourses', 'dsh-learn/markStudied', 'dsh-learn/watchChanges']
     assert.deepEqual(Object.keys(remote.methods).sort(), endpoints)
     assert.deepEqual(TYPERT.invocations.map(({ namespace, method, mode }) => [namespace, method, mode]), [
       ['dsh-learn', 'getCourse', undefined],
@@ -241,6 +241,7 @@ function verifyPackedLibrary(
       ['dsh-learn', 'getSource', undefined],
       ['dsh-learn', 'getStep', undefined],
       ['dsh-learn', 'listCourses', undefined],
+      ['dsh-learn', 'markStudied', undefined],
       ['dsh-learn', 'watchChanges', 'stream'],
     ])
     assert.equal(typeof apply, 'function')

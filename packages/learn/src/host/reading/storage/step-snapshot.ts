@@ -24,6 +24,7 @@ import {
 } from './course-read-facts.ts'
 import { stepContentKey } from './step-content-record.ts'
 import type { createStoredText } from './stored-text.ts'
+import { readStudiedMark, studiedMarkKey } from './studied-mark-record.ts'
 
 const contents = courseContract('step_contents')
 type Store = Parameters<typeof readPublishedChanges>[0]
@@ -47,6 +48,22 @@ function unavailable(entity: 'course' | 'step-version', id: string, reason: Reco
 
 const stepMissing = (id: string) => ({ kind: 'entity-not-found', entity: 'step', id }) as const
 const revisionId = (stepId: string, version: number) => `${stepId}/${String(version)}`
+
+function readStepMark(store: Store, courseId: string, pair: Pair, report: RecordDiagnosticSink) {
+  const { stepId, stepVersion } = pair
+  const mark = readStudiedMark(store, courseId, stepId)
+  if (mark.kind === 'missing') return null
+  if (mark.kind === 'readable') {
+    const { stepVersion, studiedAt } = mark.data
+    return { stepVersion, studiedAt }
+  }
+  const { problem } = mark
+  report({ table: 'studied_marks', key: studiedMarkKey(courseId, stepId), problem })
+  // Damage can be repaired by an explicit new mark; a newer record cannot be interpreted here.
+  if (problem === 'newer-version')
+    throw unavailable('step-version', revisionId(stepId, stepVersion), recordReadReason(problem))
+  return null
+}
 
 function courseGate(
   opening: PublishedCourseStore,
@@ -133,27 +150,33 @@ function takeSnapshot(
     }
   }
 
+  function publishedSubject(course: ActiveCourse, stepId: string) {
+    const { courseId } = course
+    const authority = published(course)
+    if (!('modules' in authority)) {
+      report(authority)
+      throw unavailable('course', courseId, recordReadReason(authority.problem))
+    }
+    return {
+      kind: 'published',
+      ...authority,
+      course,
+      current: locateStep(authority.modules, stepId),
+      previous: () => history(course, stepId),
+      diagnostic: () => readCourseDiagnostic(opening, course, report),
+    } as const
+  }
+
   return {
     historyCompositions,
     published,
     readCourse,
+    publishedSubject,
     publication(courseId: string, stepId: string) {
       const state = readCourse(courseId)
       const gate = courseGate(opening, courseId, report, state)
       if (gate.kind !== 'active') return gate
-      const authority = published(gate.course)
-      if (!('modules' in authority)) {
-        report(authority)
-        throw unavailable('course', courseId, recordReadReason(authority.problem))
-      }
-      const current = locateStep(authority.modules, stepId)
-      return {
-        kind: 'published',
-        ...authority,
-        course: gate.course,
-        current,
-        previous: () => history(gate.course, stepId),
-      } as const
+      return publishedSubject(gate.course, stepId)
     },
     content(courseId: string, pair: Pair): Content | StepUnavailable {
       const { stepId, stepVersion, presentationRevision, checkVersion } = pair
@@ -360,6 +383,43 @@ export function bindStepSnapshot(
 ) {
   const snapshot = takeSnapshot(store, report, readers, readPending)
   return {
+    /**
+     * The mark action needs current placement, but a repeat must not run the diagnostic gate.
+     * @param request The exact course and stable step addresses.
+     * @param request.courseId The owning course address.
+     * @param request.stepId The stable requested step address.
+     * @param signal Bounds the decision facts to this operation's lifetime.
+     * @returns Publication-only evidence and the deferred diagnostic check for a first mark.
+     */
+    readStudiedSubject: (
+      { courseId, stepId }: Pick<StepRequest, 'courseId' | 'stepId'>,
+      signal: AbortSignal,
+    ) => {
+      return capture(signal, () => {
+        const state = snapshot.readCourse(courseId)
+        if (state.kind === 'course-unreadable') throw unavailable('course', courseId, state.reason)
+        if (state.kind !== 'active') return state
+        const publication = snapshot.publishedSubject(state.course, stepId)
+        const { current, course, modules, diagnostic } = publication
+        if (!current) {
+          // A removed step is not restored by an unpublished preparation or its old mark.
+          const { known } = select({ courseId, stepId }, publication)
+          const moduleId = known ? undefined : snapshot.unprepared(course, modules, stepId)
+          return moduleId
+            ? ({ kind: 'module-not-prepared', courseId, moduleId } as const)
+            : stepMissing(stepId)
+        }
+        const { step, lesson } = current
+        return {
+          kind: 'current',
+          moduleId: lesson.moduleId,
+          lessonId: lesson.lessonId,
+          stepVersion: step.stepVersion,
+          stepKind: step.checkVersion === null ? 'text' : 'exercise',
+          diagnostic,
+        } as const
+      })
+    },
     readStructuredImageUse(courseId: string, fileId: string): CourseFileUse | undefined {
       // The file's UUID identifies bytes, not a step; inspect the proved compositions.
       const state = snapshot.readCourse(courseId)
@@ -400,6 +460,8 @@ export function bindStepSnapshot(
         }
         const content = snapshot.content(courseId, pair)
         if (content instanceof StepUnavailable) return content.outcome
+        // Only the exact effective presentation shows a mark; history does not depend on its slot.
+        const studied = pair === current?.step ? readStepMark(store, courseId, pair, report) : null
         const blocks = await readBlocks(content, text, signal)
         return {
           kind: 'snapshot',
@@ -409,6 +471,7 @@ export function bindStepSnapshot(
           stepVersion: pair.stepVersion,
           presentationRevision: pair.presentationRevision,
           blocks,
+          studied,
         } as const
       })
     },

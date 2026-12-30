@@ -1,6 +1,6 @@
 import type { CourseRecordScope, createGenerationFence } from './generation-fence.ts'
 import type { nativeDomain, openNativeDomain } from './native-domain.ts'
-import { classifyRecord, type RecordContract } from './record-envelope.ts'
+import { classifyRecord, type OccupiedRecord, type RecordContract } from './record-envelope.ts'
 import { preservation, type PreservationTimeProvider } from './set-aside-record.ts'
 import { storageUnavailable } from './store-error.ts'
 import {
@@ -16,7 +16,12 @@ type CourseTables = Pick<NativeStore, 'table'>
 type PreferenceTable = 'courses' | 'learner_profiles'
 type MaterialTable = 'materials' | 'gap_decisions' | 'material_versions' | 'processing_results'
 type ObservedTable =
-  PreferenceTable | 'course_changes' | 'course_files' | 'confirmations' | MaterialTable
+  | PreferenceTable
+  | 'course_changes'
+  | 'course_files'
+  | 'confirmations'
+  | 'studied_marks'
+  | MaterialTable
 type MainReservation = { before: string | null; proposed: string | null }
 type ObservedPut = {
   table: ObservedTable
@@ -33,7 +38,7 @@ const tracksMaterial = (table: NativeTableName): table is MaterialTable =>
   table === 'gap_decisions' ||
   table === 'material_versions' ||
   table === 'processing_results'
-const tracksPut = (table: NativeTableName): table is ObservedTable =>
+const tracksPut = (table: NativeTableName): table is Exclude<ObservedTable, 'studied_marks'> =>
   table === 'courses' ||
   table === 'learner_profiles' ||
   table === 'course_changes' ||
@@ -97,7 +102,7 @@ function isMaterialPublicationSettled(store: object, courseId: string) {
 /**
  * Deletion proves the whole owned history, including a dispatched slot not yet visible to reads.
  * @param store The exact ready native opening used by its writers.
- * @param courseId The owner portion of the numbered record keys.
+ * @param courseId The owner of the affected course history.
  * @returns Whether this opening has no pending or unknown history put for this course.
  */
 export function isCourseHistorySettled(store: object, courseId: string) {
@@ -107,6 +112,7 @@ export function isCourseHistorySettled(store: object, courseId: string) {
       (materialPublication ||
         table === 'course_files' ||
         table === 'course_changes' ||
+        table === 'studied_marks' ||
         table === 'confirmations'),
   )
 }
@@ -145,24 +151,25 @@ export function observedMainReservation(
 }
 
 /**
- * Track exact puts, not the whole operation. An unreadable ACK neither confirms authority nor
- * makes a numbered history slot reusable just because its bytes are not visible yet.
+ * Track the exact affected slot. Unknown durability neither confirms authority nor makes a
+ * slot reusable just because its bytes are not visible yet.
  * @param observed Same-opening pending and unknown slots for guarded reads and publication.
  * @param observed.pending Slots with native writes still in flight.
  * @param observed.unknown Slots that can only be settled after reopening.
  * @param slot The exact table and record key, without its value.
- * @param put The native effect whose table may show provisional bytes.
+ * @param confirm Native effects that return only after acknowledgement.
  * @param intent Exact table and owner, and minimal course relation when relevant.
+ * @returns The acknowledged result of the observed effects.
  */
-async function putObserved(
+async function putObserved<T>(
   { pending, unknown }: ObservedPuts,
   slot: string,
-  put: () => Promise<void>,
+  confirm: () => Promise<T>,
   intent: ObservedPut,
 ) {
   pending.set(slot, intent)
   try {
-    await putConfirmed(put)
+    return await confirm()
   } catch (error) {
     if (isUnknownWriteFailure(error)) unknown.set(slot, intent)
     throw error
@@ -170,15 +177,20 @@ async function putObserved(
     pending.delete(slot)
   }
 }
-interface Write<T> {
-  table: Exclude<NativeTableName, 'set_aside_records' | 'store_state'>
+type Write<T> = {
   key: string
   courseId: string
   value: { v: number; owner: string; data: unknown }
   contract: RecordContract<T> & { mainReservation?: (data: T) => string | null }
   materialPublication?: true | undefined
   signal?: AbortSignal | undefined
-}
+} & (
+  | { table: Exclude<NativeTableName, 'set_aside_records' | 'store_state' | 'studied_marks'> }
+  | {
+      table: 'studied_marks'
+      shouldWrite: (previous: OccupiedRecord<T> | undefined, raw: unknown) => boolean
+    }
+)
 
 function checkedValue<T>({ key, value, contract, courseId }: Write<T>) {
   const record = classifyRecord(key, value, contract)
@@ -227,10 +239,28 @@ export function createRecordWriter(
       (table === 'learner_profiles' ||
         table === 'course_files' ||
         table === 'confirmations' ||
+        table === 'studied_marks' ||
         tracksMaterial(table)) &&
       !isRecordPutSettled(store, table, key)
     )
       throw storageUnavailable('read-failed', 'Хранилище недоступно.')
+  }
+
+  function admitPrior<T>(
+    intent: Write<T>,
+    raw: unknown,
+    owner: string,
+    replace?: PreservationTimeProvider,
+  ) {
+    const { table, key, courseId, contract } = intent
+    const previous = raw === undefined ? undefined : classifyRecord(key, raw, contract)
+    const scope = inspectCourse(courseId)
+    // Let the owning repository decide from the same settled slot without a second read.
+    const shouldWrite = table === 'studied_marks' ? intent.shouldWrite(previous, raw) : true
+    const at = preservation.requiredTime({ table, key, courseId }, previous, replace)
+    fence.requireMutation(owner, scope)
+    if (previous && previous.owner !== owner) throw new TypeError('Cannot change record ownership')
+    return { previous, at, shouldWrite }
   }
 
   function dispatch<T>(
@@ -247,12 +277,35 @@ export function createRecordWriter(
       tracksMaterial(table) || (table === 'course_files' && intent.materialPublication === true)
     requireConfirmedSlot(table, key)
     if (materialPublication) requireSettledMaterialPublication(store, courseId)
-    return putObserved(observed, recordSlot(table, key), put, {
+    return putObserved(observed, recordSlot(table, key), () => putConfirmed(put), {
       table,
       courseId,
       relation,
       materialPublication,
     })
+  }
+
+  function writeStudiedMark<T>(
+    intent: Write<T>,
+    put: () => Promise<void>,
+    save?: () => Promise<void>,
+  ) {
+    const { courseId, key, signal } = intent
+    if (signal?.aborted) return false
+    const table = 'studied_marks'
+    return putObserved(
+      observed,
+      recordSlot(table, key),
+      async () => {
+        // The preservation row has a fresh opaque key. An unknown ACK must still quarantine
+        // the original mark address, where a repeat would otherwise preserve it a second time.
+        if (save) await save()
+        if (signal?.aborted) return false
+        await putConfirmed(put)
+        return true
+      },
+      { table, courseId, materialPublication: false },
+    )
   }
 
   return {
@@ -275,22 +328,24 @@ export function createRecordWriter(
      * @returns Whether the native put was dispatched and acknowledged.
      */
     async write<T>(intent: Write<T>, replace?: PreservationTimeProvider) {
-      const { table, key, courseId, contract, signal = { aborted: false } } = intent
+      const { table, key, contract, signal = { aborted: false } } = intent
       requireConfirmedSlot(table, key)
       const { v, owner, data } = checkedValue(intent)
       const rows = store.table(table)
       const raw = readConfirmed(() => rows.get(key))
-      const previous = raw === undefined ? undefined : classifyRecord(key, raw, contract)
-      const scope = inspectCourse(courseId)
-      const at = preservation.requiredTime({ table, key, courseId }, previous, replace)
-      fence.requireMutation(owner, scope)
-      if (previous && previous.owner !== owner)
-        throw new TypeError('Cannot change record ownership')
-      if (at !== undefined && !signal.aborted)
-        await preservation.write(store.table('set_aside_records'), owner, { table, key, raw, at })
+      const { previous, at, shouldWrite } = admitPrior(intent, raw, owner, replace)
+      if (!shouldWrite) return false
+      const save =
+        at === undefined
+          ? undefined
+          : () =>
+              preservation.write(store.table('set_aside_records'), owner, { table, key, raw, at })
+      const put = () => rows.put(key, { v, owner, data })
+      if (table === 'studied_marks') return writeStudiedMark(intent, put, save)
+      if (save && !signal.aborted) await save()
       if (signal.aborted) return false
       const relation = mainReservation(contract.mainReservation, previous, data)
-      await dispatch(intent, () => rows.put(key, { v, owner, data }), relation)
+      await dispatch(intent, put, relation)
       return true
     },
   }

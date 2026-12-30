@@ -6,6 +6,7 @@ import { compositionKey, parseModuleCompositionRecord } from './composition-reco
 import { parseCourseFileRecord } from './course-file-record.ts'
 import { lastPlaceContract } from './last-place-repository.ts'
 import { parseStepContentRecord } from './step-content-record.ts'
+import { bindStudiedMarkRecords } from './studied-mark-record.ts'
 
 export const COMPOSITIONS_TABLE = 'compositions'
 
@@ -69,9 +70,10 @@ export function bindReadingCourseRecords(
   store: Pick<Awaited<ReturnType<typeof openNativeDomain>>, 'table'>,
   report: Report,
 ) {
-  return (Object.keys(courseParsers) as CourseTable[]).map((table) =>
+  const readers = (Object.keys(courseParsers) as CourseTable[]).map((table) =>
     createRecordReader(table, store.table(table), courseContract(table), report),
   )
+  return [...readers, bindStudiedMarkRecords(store, report)]
 }
 
 /**

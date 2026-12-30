@@ -2,6 +2,7 @@ import type {
   GetProgramRequest,
   GetSourceRequest,
   GetStepRequest,
+  MarkStudiedRequest,
   ProgramView,
   SourceView,
   StepView,
@@ -19,6 +20,8 @@ import {
   type ProgramRemote,
   type SourceRemote,
   type StepRemote,
+  type StepReply,
+  type StudyRemote,
 } from '../host-types.ts'
 
 export type ProgramRefreshFailure =
@@ -108,7 +111,12 @@ export async function loadSource(
 
 export type StepAddress = Readonly<Pick<GetStepRequest, 'courseId' | 'stepId'>>
 export type StepFailure =
-  'unavailable' | 'content-unavailable' | 'diagnostic-required' | 'not-prepared' | 'removed'
+  | 'unavailable'
+  | 'content-unavailable'
+  | 'diagnostic-required'
+  | 'not-prepared'
+  | 'record-newer'
+  | 'removed'
 export type StepResult =
   | { readonly kind: 'ready'; readonly view: StepView }
   | { readonly kind: 'failed'; readonly reason: StepFailure }
@@ -116,14 +124,25 @@ export type StepResult =
 
 const stepUnavailable = { kind: 'failed', reason: 'unavailable' } as const
 
-function stepRefusal(code: string): StepResult {
+/**
+ * @param error - Scoped reply error; only its public code and record reason affect recovery.
+ * @returns Addressed read or mark refusal, without raw diagnostics.
+ */
+function stepRefusal(
+  error: Extract<StepReply, { ok: false }>['error'],
+): Exclude<StepResult, { kind: 'ready' }> {
+  const { code, details } = error
   switch (code) {
     case COURSE_READ_ERROR.missing:
       return { kind: 'gone', reason: 'not-found' }
     case COURSE_READ_ERROR.deleting:
       return { kind: 'gone', reason: 'deleting' }
     case COURSE_READ_ERROR.unreadable:
-      return { kind: 'failed', reason: 'content-unavailable' }
+      return {
+        kind: 'failed',
+        reason:
+          readRecordReason(details) === 'record-newer' ? 'record-newer' : 'content-unavailable',
+      }
     case COURSE_READ_ERROR.diagnosticRequired:
       return { kind: 'failed', reason: 'diagnostic-required' }
     case 'dsh-learn/module-not-prepared':
@@ -148,7 +167,7 @@ export async function loadStep(
 ): Promise<StepResult> {
   try {
     const reply = await remote(address, signal)
-    if (!reply.ok) return stepRefusal(reply.error.code)
+    if (!reply.ok) return stepRefusal(reply.error)
     const view = reply.value
     if (view.courseId === address.courseId && view.stepId === address.stepId)
       return { kind: 'ready', view }
@@ -156,4 +175,37 @@ export async function loadStep(
     // Rejected calls do not expose Remote diagnostics to the panel.
   }
   return stepUnavailable
+}
+
+/**
+ * Separate a definite refusal from a lost acknowledgement. An unfamiliar error does not prove
+ * that the durable write failed.
+ * @param remote - Scoped native mark call.
+ * @param request - Exact explicit intent; the same step remains the repeat identity.
+ * @param signal - Window lifetime, not a tab or route lifetime.
+ * @returns A confirmed mark, a known refusal, or an outcome that needs readback.
+ */
+export async function saveStudied(
+  remote: StudyRemote['markStudied'],
+  request: MarkStudiedRequest,
+  signal: AbortSignal,
+) {
+  try {
+    const reply = await remote(request, signal)
+    if (reply.ok) {
+      return reply.value.lesson.steps.some(({ stepId }) => stepId === request.stepId)
+        ? ({ kind: 'saved', value: reply.value } as const)
+        : ({ kind: 'unknown' } as const)
+    }
+    const { code } = reply.error
+    if (code === 'dsh-learn/write-failed') return { kind: 'write-failed' } as const
+    if (code === 'dsh-learn/step-version-outdated') return { kind: 'version' } as const
+    if (code === 'dsh-learn/wrong-step-kind')
+      return { kind: 'failed', reason: 'content-unavailable' } as const
+    const refusal = stepRefusal(reply.error)
+    if (refusal !== stepUnavailable) return refusal
+  } catch {
+    // Transport rejection does not undo a write already accepted by the Host.
+  }
+  return { kind: 'unknown' } as const
 }
