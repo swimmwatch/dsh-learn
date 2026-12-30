@@ -18,6 +18,7 @@ Notable changes for learners and package users are recorded here. This changelog
 - Start and resume course drafts in chat, and save practice choices and learner preferences for later use (#158).
 - Add course materials in chat, see what was read, and choose what to do with unread parts (#176).
 - Run a short diagnostic in chat, save the learner's exact answers and continue after reopening without awarding credit (#192).
+- Mark theory steps as studied, see confirmed progress without changing points, and check a lost save reply without sending the mark again (#193).
 
 ### Changed
 
@@ -29,6 +30,7 @@ Notable changes for learners and package users are recorded here. This changelog
 - Reuse the confirmed progress calculation without changing course program results (#160).
 - Guide the session agent to check and prepare only the dependencies a new course needs (#177).
 - Smooth transitions between library, course and lesson views while preserving focus and respecting reduced motion (#189).
+- Refresh HTML and Office reader dependencies without changing supported runtime versions (#194).
 
 ### Deprecated
 

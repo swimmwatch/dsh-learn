@@ -5,6 +5,7 @@ import type {
   ProgramRemote,
   StepRemote,
   StepReply,
+  StudyRemote,
 } from '../../packages/learn/src/client/host-types.ts'
 import { apply } from '../../packages/learn/src/client/index.ts'
 import { LibraryWindow } from '../../packages/learn/src/client/library/window.ts'
@@ -109,9 +110,10 @@ afterEach(async () => {
 /**
  * Confirm a program before starting the first deferred step read. Indexed settlement can then
  * deliver an obsolete success or failure after a newer target has taken over.
+ * @param markStudied - Optional real Window study port for stale-intent tests.
  * @returns The real window and controls for ordering its remote replies.
  */
-async function openStepWindow() {
+async function openStepWindow(markStudied?: StudyRemote['markStudied']) {
   const pending: PromiseWithResolvers<StepReply>[] = []
   const getStep = vi.fn<StepRemote['getStep']>(() => {
     const reply = Promise.withResolvers<StepReply>()
@@ -125,6 +127,7 @@ async function openStepWindow() {
       listCourses: () => Promise.resolve(ready(normalPage)),
       getProgram,
       getStep,
+      ...(markStudied ? { markStudied } : {}),
     },
     document,
   )
@@ -149,6 +152,162 @@ async function openStepWindow() {
   return { window, getStep, getProgram, answer, snapshot: window.getSnapshot }
 }
 
+// Failure changes library/window.ts: retired feedback callbacks cannot act after navigation.
+test('stale status and failure intents after Escape or leaving the step do not start a request', async () => {
+  const mark = vi.fn<StudyRemote['markStudied']>().mockResolvedValue(refusal('gateway/internal'))
+  const { window, snapshot, getStep, getProgram, answer } = await openStepWindow(mark)
+  await answer(ready(firstView))
+  const origin = document.createElement('button')
+  const saving = window.markStep(snapshot().step, origin)
+  window.nextStep()
+  expect(getProgram).toHaveBeenCalledTimes(1)
+  await vi.waitFor(() => {
+    expect(getStep).toHaveBeenCalledTimes(2)
+  })
+  await answer(refusal('gateway/internal'))
+  await saving
+  expect(snapshot().study).toBe('status')
+  expect(window.dismissStudyStatus()).toBe(origin)
+  expect(window.dismissStudyStatus()).toBeUndefined()
+  window.recheckStudy()
+  window.returnToProgram()
+  expect(window.dismissStudyStatus()).toBeUndefined()
+  window.dismissStudyFailure()
+  window.recheckStudy()
+  expect(snapshot().step).toBeNull()
+  expect(getStep).toHaveBeenCalledTimes(2)
+  expect(mark).toHaveBeenCalledTimes(1)
+})
+
+// Failure changes library/window.ts: even a direct Next intent cannot bypass an edition notice.
+test('Next stays fenced during a scoped check while a precheck read announces newer content', async () => {
+  const pending = Promise.withResolvers<ReturnType<typeof refusal>>()
+  const mark = vi.fn<StudyRemote['markStudied']>().mockReturnValueOnce(pending.promise)
+  const { window, snapshot, getStep, getProgram, answer } = await openStepWindow(mark)
+  await answer(ready(firstView))
+  const saving = window.markStep(snapshot().step, document.createElement('button'))
+  window.onChange({ kind: 'invalidated', courseId: 'course-a', step: 'selected' })
+  pending.resolve(refusal('gateway/internal'))
+  await vi.waitFor(() => {
+    expect(getStep).toHaveBeenCalledTimes(3)
+  })
+  const revised = { ...firstView, stepVersion: 2 }
+  await answer(ready(revised), 1)
+  expect(snapshot().step).toMatchObject({ kind: 'ready', notice: 'version' })
+  expect(snapshot().study).toBe('saving')
+  const next = vi.fn()
+  const reads = getProgram.mock.calls.length
+  window.nextStep(next)
+  expect(getProgram).toHaveBeenCalledTimes(reads)
+  expect(next).not.toHaveBeenCalled()
+  await answer(ready(revised), 2)
+  await saving
+  expect(snapshot().studyBusy).toBe(false)
+  expect(mark).toHaveBeenCalledTimes(1)
+})
+
+// Failure changes library/window.ts: the selected step cannot fence the original step's check.
+test('a late scoped confirmation refreshes progress without replacing another step', async () => {
+  const mark = vi.fn<StudyRemote['markStudied']>().mockResolvedValue(refusal('gateway/internal'))
+  const { window, snapshot, getStep, getProgram, answer } = await openStepWindow(mark)
+  await answer(ready(firstView))
+  const saving = window.markStep(snapshot().step, document.createElement('button'))
+  await vi.waitFor(() => {
+    expect(getStep).toHaveBeenCalledTimes(2)
+  })
+  window.selectStep('second')
+  await answer(ready(secondView))
+  const current = snapshot().step
+  const studied = { stepVersion: 1, studiedAt: '2026-01-02T03:04:05.000Z' }
+  await answer(ready({ ...firstView, completed: true, studied }), 1)
+  await saving
+  expect(getStep.mock.lastCall?.[0]).toEqual({ courseId: 'course-a', stepId: 'second' })
+  expect(snapshot().step).toBe(current)
+  expect(snapshot().study).toBe('idle')
+  expect(getProgram).toHaveBeenCalledTimes(2)
+  expect(mark).toHaveBeenCalledTimes(1)
+})
+
+// Failure changes library/window.ts: retaining a body does not retain a superseded durable mark.
+test('a newer edition can prove mark absence without replacing the old material', async () => {
+  const { window, snapshot, answer } = await openStepWindow()
+  const studied = { stepVersion: 1, studiedAt: '2026-01-02T03:04:05.000Z' }
+  await answer(ready({ ...firstView, completed: true, studied }))
+  window.onChange({ kind: 'invalidated', courseId: 'course-a', step: 'selected' })
+  await answer(ready({ ...firstView, stepVersion: 2 }))
+  expect(snapshot().step).toMatchObject({
+    kind: 'ready',
+    notice: 'version',
+    view: { stepVersion: 1, completed: false, studied: null, blocks: firstView.blocks },
+  })
+})
+
+// Failure changes library/window.ts: rejecting older material also rejects its older mark facts.
+test.each([
+  { stepVersion: 2, presentationRevision: 0 },
+  { stepVersion: 1, presentationRevision: 2 },
+])('obsolete material cannot clear the shown mark (%o)', async (edition) => {
+  const mark = vi.fn<StudyRemote['markStudied']>()
+  const { window, snapshot, answer } = await openStepWindow(mark)
+  const studied = { stepVersion: 1, studiedAt: '2026-01-02T03:04:05.000Z' }
+  const current = { ...firstView, ...edition, completed: true, studied }
+  await answer(ready(current))
+  const shown = snapshot().step
+  expect(snapshot().study).toBe('studied')
+  window.onChange({ kind: 'invalidated', courseId: 'course-a', step: 'selected' })
+  await answer(ready(firstView))
+  expect(snapshot().step).toBe(shown)
+  expect(snapshot().study).toBe('studied')
+
+  window.onChange({ kind: 'invalidated', courseId: 'course-a', step: 'selected' })
+  await answer(ready({ ...firstView, ...edition }))
+  expect(snapshot().study).toBe('idle')
+  expect(mark).not.toHaveBeenCalled()
+})
+
+// Failure changes library/window.ts: removal retires only the withdrawn course's private operation.
+test('authoritative course removal cancels its pending save but keeps another course unresolved', async () => {
+  const pending = Promise.withResolvers<ReturnType<typeof refusal>>()
+  const mark = vi
+    .fn<StudyRemote['markStudied']>()
+    .mockReturnValueOnce(pending.promise)
+    .mockResolvedValueOnce(refusal('gateway/internal'))
+  const { window, snapshot, getStep, getProgram, answer } = await openStepWindow(mark)
+  await answer(ready(firstView))
+  const saving = window.markStep(snapshot().step, document.createElement('button'))
+  const firstSignal = mark.mock.lastCall?.[1]
+
+  const other = { courseId: 'course-b', title: 'The other course' }
+  getProgram.mockResolvedValue(ready({ ...program, ...other }))
+  window.openProgram(other)
+  await vi.waitFor(() => {
+    expect(snapshot().program?.result.kind).toBe('ready')
+  })
+  window.selectLesson('module', 'lesson')
+  await answer(ready({ ...firstView, courseId: other.courseId }))
+  const otherOrigin = document.createElement('button')
+  const otherSaving = window.markStep(snapshot().step, otherOrigin)
+  const otherSignal = mark.mock.lastCall?.[1]
+  await vi.waitFor(() => {
+    expect(getStep).toHaveBeenCalledTimes(3)
+  })
+  await answer(refusal('gateway/internal'))
+  await otherSaving
+  expect(snapshot().study).toBe('status')
+
+  window.onChange({ kind: 'invalidated', courseId: 'course-a' })
+  expect(firstSignal?.aborted).toBe(false)
+  window.onChange({ kind: 'invalidated', removed: 'course-a' })
+  expect(firstSignal?.aborted).toBe(true)
+  expect(otherSignal?.aborted).toBe(false)
+  expect(snapshot().study).toBe('status')
+  expect(window.dismissStudyStatus()).toBe(otherOrigin)
+  pending.resolve(refusal('gateway/internal'))
+  await saving
+  expect(getStep).toHaveBeenCalledTimes(3)
+  expect(mark).toHaveBeenCalledTimes(2)
+})
+
 // Failure changes reading/step-read.ts and library/window.ts: freshness preserves the material being read.
 test('refresh updates same-edition navigation, offers newer editions, and rereads only on explicit replacement', async () => {
   const { window, snapshot, getStep, answer } = await openStepWindow()
@@ -167,6 +326,7 @@ test('refresh updates same-edition navigation, offers newer editions, and reread
   expect(snapshot().step).toMatchObject({
     kind: 'ready',
     notice: 'presentation',
+    publishedNavigation: { stepVersion: 1, presentationRevision: 1, next: revised.next },
     view: {
       position: 3,
       presentationRevision: 0,
@@ -178,7 +338,11 @@ test('refresh updates same-edition navigation, offers newer editions, and reread
   refresh()
   const changed = { ...moved, stepVersion: 2, blocks }
   await answer(ready(changed))
-  expect(snapshot().step).toMatchObject({ ...shown, notice: 'version' })
+  expect(snapshot().step).toMatchObject({
+    ...shown,
+    notice: 'version',
+    publishedNavigation: { stepVersion: 2, presentationRevision: 0, next: changed.next },
+  })
   window.replaceStep()
   expect(snapshot().step?.kind).toBe('loading')
   expect(getStep.mock.lastCall?.[0]).toEqual({ courseId: 'course-a', stepId: 'first' })

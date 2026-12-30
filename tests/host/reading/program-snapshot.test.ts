@@ -1,12 +1,16 @@
 import { expect, test, vi } from 'vitest'
 
 import type { parseCourseRecord } from '../../../packages/learn/src/host/library/index.ts'
+import { createProgramService } from '../../../packages/learn/src/host/reading/index.ts'
+import type { StepFact } from '../../../packages/learn/src/host/reading/service/program.ts'
 import { bindProgramSnapshot } from '../../../packages/learn/src/host/reading/storage/program-snapshot.ts'
 import { publication } from '../../fixtures/storage/course-crash-profile.ts'
 
 const courseId = '93e371c6-5518-4d58-bf62-3b3667e2a41f'
 const prepared = '54cfe53b-2f4d-40ec-823b-655be1ee38bf'
 const planned = '1c2aefe4-a427-4bfc-b158-10d8295b4dea'
+const movedFirst = 'e09a06aa-2be8-4273-972b-b3e8ecbda95c'
+const wasFirst = '56992f3f-64d1-4ead-acea-f18ec4bf6c1a'
 const { plan, createdAt, preferences } = publication('Fixture', 'Unused text', 0)
 type CourseData = NonNullable<ReturnType<typeof parseCourseRecord>>
 const active = {
@@ -39,13 +43,15 @@ function fixture(data: CourseData = active, checkVersion: number | null = null) 
   const [baseModule] = plan.modules
   if (!baseModule) throw new Error('Expected the fixture plan module')
   const get = vi.fn((id: string) => (id === courseId ? { v: 1, owner: courseId, data } : undefined))
+  const marks = new Map<string, unknown>()
+  const getMark = vi.fn((key: string) => marks.get(key))
   const diagnostics = vi.fn<() => Iterable<[string, unknown]>>(() => [])
   const entries = vi.fn<() => Iterable<[string, unknown]>>()
   const write = vi.fn(() => {
     throw new Error('Program must not write')
   })
   const table = vi.fn<Parameters<typeof bindProgramSnapshot>[0]['table']>((name) => ({
-    get,
+    get: name === 'studied_marks' ? getMark : get,
     entries: name === 'diagnostics' ? diagnostics : entries,
     put: write,
     delete: write,
@@ -90,14 +96,14 @@ function fixture(data: CourseData = active, checkVersion: number | null = null) 
               title: 'Right angles',
               steps: [
                 {
-                  stepId: 'moved-first',
+                  stepId: movedFirst,
                   stepVersion: 2,
                   presentationRevision: 0,
                   checkVersion: null,
                   learnerActions: [],
                 },
                 {
-                  stepId: 'was-first',
+                  stepId: wasFirst,
                   stepVersion: 1,
                   presentationRevision: 0,
                   checkVersion,
@@ -117,6 +123,8 @@ function fixture(data: CourseData = active, checkVersion: number | null = null) 
     table,
     write,
     get,
+    getMark,
+    marks,
     report,
     diagnostics,
   }
@@ -142,7 +150,7 @@ test('reads only exact publication pointers without looking up bodies or writing
               title: 'Right angles',
               steps: [
                 {
-                  stepId: 'moved-first',
+                  stepId: movedFirst,
                   kind: 'text',
                   exerciseType: null,
                   completed: false,
@@ -150,7 +158,7 @@ test('reads only exact publication pointers without looking up bodies or writing
                   maxPoints: 0,
                 },
                 {
-                  stepId: 'was-first',
+                  stepId: wasFirst,
                   kind: 'text',
                   exerciseType: null,
                   completed: false,
@@ -168,9 +176,154 @@ test('reads only exact publication pointers without looking up bodies or writing
   expect(readers.composition.mock.calls).toEqual([
     [expect.any(Function), courseId, { moduleId: prepared, compositionNumber: 2 }],
   ])
-  expect(table.mock.calls).toEqual([['courses']])
+  expect(table.mock.calls).toEqual([['courses'], ['studied_marks'], ['studied_marks']])
   expect(write).not.toHaveBeenCalled()
 })
+
+// Failure changes program-snapshot.ts: project only current identities and distinguish an unknown read.
+test('counts a confirmed first mark at its current position and no removed or unreadable mark', async () => {
+  const { read, getMark, marks, report, write } = fixture()
+  const mark = (stepId: string) => ({
+    v: 1,
+    owner: courseId,
+    data: {
+      courseId,
+      stepId,
+      stepVersion: 1,
+      studiedAt: createdAt,
+    },
+  })
+  marks.set(`${courseId}/${movedFirst}`, mark(movedFirst))
+  marks.set(`${courseId}/removed`, mark('removed'))
+  marks.set(`${courseId}/${wasFirst}`, { ...mark(wasFirst), v: 2 })
+  const program = createProgramService(read)
+  await expect(program.getProgram({ courseId })).resolves.toMatchObject({
+    kind: 'program',
+    program: {
+      metrics: { progressPercent: 30, score: 0 },
+      modules: [
+        { progressPercent: 0, lessons: [] },
+        {
+          progressPercent: 50,
+          lessons: [
+            {
+              completedSteps: 1,
+              totalSteps: 2,
+              steps: [
+                { stepId: movedFirst, completed: true },
+                { stepId: wasFirst, completed: false },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  })
+  expect(getMark.mock.calls).toEqual([[`${courseId}/${movedFirst}`], [`${courseId}/${wasFirst}`]])
+  expect(report).toHaveBeenCalledExactlyOnceWith({
+    table: 'studied_marks',
+    key: `${courseId}/${wasFirst}`,
+    problem: 'newer-version',
+  })
+  report.mockClear()
+  marks.set(`${courseId}/${wasFirst}`, { ...mark(wasFirst), owner: planned })
+  await expect(program.getProgram({ courseId })).resolves.toMatchObject({
+    program: { metrics: { progressPercent: 30 } },
+  })
+  expect(report).not.toHaveBeenCalled()
+  getMark.mockImplementationOnce(() => {
+    throw new Error('test mark lookup failure')
+  })
+  await expect(read(courseId)).resolves.toStrictEqual({
+    kind: 'storage-unavailable',
+    reason: 'read-failed',
+  })
+  expect(write).not.toHaveBeenCalled()
+})
+
+// Failure changes the program read model's use of the typed practice success fact, not native storage.
+test.each([
+  [false, 36, 2],
+  [true, 45, 3],
+] as const)(
+  'keeps 4/6 practice points when the addressed theory step is studied: %s',
+  async (completed, progressPercent, completedSteps) => {
+    const text = (stepId: string, studied: boolean): StepFact => ({
+      stepId,
+      kind: 'text',
+      exerciseType: null,
+      completed: studied,
+      score: 0,
+      maxPoints: 0,
+    })
+    const exercise = (
+      stepId: string,
+      success: boolean,
+      score: number,
+      maxPoints: number,
+    ): StepFact => ({
+      stepId,
+      kind: 'exercise',
+      exerciseType: 'single-choice',
+      completed: success,
+      score,
+      maxPoints,
+    })
+    const current = [
+      text('theory', completed),
+      text('remainder', false),
+      exercise('scored-success', true, 3, 3),
+      exercise('zero-point-success', true, 0, 0),
+      exercise('partial', false, 1, 2),
+      exercise('incorrect', false, 0, 1),
+    ]
+    const module = {
+      moduleId: 'mixed',
+      title: 'Mixed',
+      weightPercent: 50,
+      maxPoints: 6,
+      lessons: [{ lessonId: 'mixed', title: 'Mixed', steps: current }],
+    }
+    const first = {
+      moduleId: 'first',
+      title: 'First',
+      weightPercent: 20,
+      maxPoints: 0,
+      lessons: [{ lessonId: 'first', title: 'First', steps: [text('first', true)] }],
+    }
+    const unprepared = {
+      moduleId: 'unprepared',
+      title: 'Unprepared',
+      weightPercent: 30,
+      maxPoints: 0,
+      lessons: null,
+    }
+    const program = createProgramService(() =>
+      Promise.resolve({
+        kind: 'snapshot',
+        course: {
+          courseId,
+          title: 'Geometry',
+          changeNumber: 1,
+          awaitingDiagnostic: false,
+          passThreshold: 5,
+          modules: [first, module, unprepared],
+        },
+      }),
+    )
+    await expect(program.getProgram({ courseId })).resolves.toMatchObject({
+      kind: 'program',
+      program: {
+        metrics: { progressPercent, score: 4, maxScore: 6, preparedMaxScore: 6, passed: false },
+        modules: [
+          { completed: true },
+          { lessons: [{ completedSteps, totalSteps: 6, score: 4, maxPoints: 6 }] },
+          { readiness: 'not-prepared' },
+        ],
+      },
+    })
+  },
+)
 
 // Failure changes reading/storage/program-snapshot.ts: only native I/O gives a retryable failure.
 test('preserves unexpected authority reader and diagnostic failures', async () => {

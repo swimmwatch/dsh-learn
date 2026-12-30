@@ -35,6 +35,20 @@ export interface ActiveCourseFacts extends ActiveCourseListFacts {
 export type CourseListFacts =
   ActiveCourseListFacts | { state: 'draft' | 'deleting'; courseId: string }
 
+// An unsettled capture has no percentage. It is an error only on the requested page.
+export type ActiveCourseCandidate =
+  | ActiveCourseListFacts
+  | (Omit<ActiveCourseListFacts, 'progressPercent'> & { progressPercent: null })
+
+export const courseProgressUnavailable = {
+  kind: 'storage-unavailable',
+  reason: 'read-failed',
+} as const
+
+export const hasConfirmedProgress = (
+  course: ActiveCourseCandidate,
+): course is ActiveCourseListFacts => course.progressPercent !== null
+
 export interface UnreadableCourse {
   courseId: string
   title: string | null
@@ -53,7 +67,7 @@ export type RecipientDiagnosticFact =
 export type CourseListRead =
   | {
       kind: 'snapshot'
-      courses: readonly CourseListFacts[]
+      courses: readonly (ActiveCourseCandidate | Exclude<CourseListFacts, { state: 'active' }>)[]
       unreadable: readonly UnreadableCourse[]
     }
   | { kind: 'storage-unavailable'; reason: StorageUnavailableReason }

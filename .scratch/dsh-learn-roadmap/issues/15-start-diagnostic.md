@@ -654,3 +654,15 @@ The summary, its confirmation and the support for unverified prerequisites in th
   exited 0. Final whole-Task Standards/Spec and the later stand safety review were closed;
   the two combined guards remain. This resolve commit adds only the Task status and PR-numbered
   changelog. Hosted checks on the resolved head are separate; no merge or deployment performed.
+- **PR #192 refresh after PR #194.** Merged base `8ef4b89a0f9c5913de93cf4c0615e3b862d2cc7d` into
+  the Task branch, preserving the upstream Windows worker limit and deletion fixture verbatim,
+  without duplicating the fix. Kept the prior DSL-85 fixture and disposable namespace admission.
+  Shared DSL-11/DSL-15 conflicts preserve both unsettled record families: a studied mark follows
+  its own acknowledgement and recovery path; diagnostic reads and writes keep their slot and
+  course-wide fences. The active projection collects mark diagnostics; draft readiness captures
+  the diagnostic without changing study progress. Both ADR paragraphs and test witnesses remain.
+  Focused review covers these shared lines, not a second feature review. The previous paid Terra
+  pass stays pinned to its built candidate; refresh verification covers the affected installed
+  panel and the native storage/projection seams without another paid diagnostic. Receipts under
+  `.local/task-runs/dsh-learn-roadmap-15/pr194-refresh-*`. No merge of PR #192 or deployment before
+  the owner verifies the exact base/head pair, checks, and merge queue.

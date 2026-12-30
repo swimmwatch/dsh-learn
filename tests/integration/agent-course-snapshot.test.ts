@@ -186,7 +186,9 @@ const storeFixture = (
       | 'compositions'
       | 'last_places'
       | 'course_changes'
-      | 'diagnostics',
+      | 'diagnostics'
+      | 'studied_marks'
+      | 'set_aside_records',
       Map<string, unknown>
     >
   > = {},
@@ -1060,6 +1062,8 @@ test('projects addressed active and draft detail from one acknowledged temporary
               'last_places',
               'course_changes',
               'diagnostics',
+              'studied_marks',
+              'set_aside_records',
             ]).toContain(name)
             return store.table(name)
           },

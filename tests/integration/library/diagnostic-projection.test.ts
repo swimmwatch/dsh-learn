@@ -153,7 +153,8 @@ test('keeps an installed course with no diagnostic in the library without contin
   expect(snapshot).toMatchObject({ kind: 'snapshot', unreadable: [] })
   if (snapshot.kind !== 'snapshot') throw new Error('Expected the profile snapshot')
   const [facts] = snapshot.courses
-  if (facts?.state !== 'active') throw new Error('Expected the installed course')
+  if (facts?.state !== 'active' || facts.progressPercent === null)
+    throw new Error('Expected the installed course')
   expect(facts).toHaveProperty('awaitingDiagnostic', true)
   expect(projectCourseListItem(facts)).toMatchObject({
     courseId,
@@ -205,7 +206,8 @@ test('reads finished required diagnosis with a do-not-know answer through the na
       expect(snapshot).toMatchObject({ kind: 'snapshot', unreadable: [] })
       if (snapshot.kind !== 'snapshot') throw new Error('Expected the profile snapshot')
       const [facts] = snapshot.courses
-      if (facts?.state !== 'active') throw new Error('Expected the installed course')
+      if (facts?.state !== 'active' || facts.progressPercent === null)
+        throw new Error('Expected the installed course')
       expect(projectCourseListItem(facts)).toMatchObject({
         courseId,
         awaitingDiagnostic: false,

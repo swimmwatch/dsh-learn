@@ -14,6 +14,10 @@ export const envelopeSchema = z.strictObject({
   data: z.unknown().refine((value) => value !== undefined),
 })
 
+// Inspect ownership hints in damaged records without trusting inherited properties or getters.
+export const ownRecordField = (raw: unknown, key: string): unknown =>
+  Object.getOwnPropertyDescriptor(Object(raw), key)?.value
+
 export interface RecordContract<T> {
   version: number
   parse: (key: string, data: unknown) => T | undefined

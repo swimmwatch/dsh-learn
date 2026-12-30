@@ -2,6 +2,7 @@ import { RECORD_READ_REASON } from '../../../shared/course-read-errors.ts'
 import type { parseCourseRecord, projectCourseListItem } from '../../library/index.ts'
 import type { MaterialSnapshot } from '../../materials/index.ts'
 import {
+  type ModuleOverviewFacts,
   type ProgramModuleFacts,
   projectModuleItem,
   type TextLessonFacts,
@@ -47,11 +48,15 @@ export interface AgentCourseSnapshot {
     | { kind: 'unreadable'; record: AgentCourseSnapshot['unreadable'][number] }
     | null
   metrics: ReturnType<typeof projectCourseListItem>['metrics'] | null
-  modules: readonly ProgramModuleFacts[]
-  selectedLessons: readonly TextLessonFacts[]
+  modules: readonly ModuleOverviewFacts[]
+  selectedLessons: readonly StudiedLessonFacts[]
   links: readonly { sessionId: string; linkedAt: string; otherCourseTitles: readonly string[] }[]
   callingConversationMainElsewhere: boolean
   unreadable: readonly { table: string; key: string; problem: 'damaged' | 'newer-version' }[]
+}
+
+type StudiedLessonFacts = Omit<TextLessonFacts, 'steps'> & {
+  steps: readonly (TextLessonFacts['steps'][number] & { completed?: boolean })[]
 }
 
 export type AgentCourseReadFailure =
@@ -91,18 +96,18 @@ export interface ReadPorts {
 export function projectModuleView(
   facts: ProgramModuleFacts,
   index: number,
-  lessons: readonly TextLessonFacts[],
+  lessons: readonly StudiedLessonFacts[],
 ) {
   const { prepared, ...planned } = facts
   const published = prepared
     ? lessons.map(({ lessonId, title, steps }) => ({
         lessonId,
         title,
-        steps: steps.map<StepFact>(({ stepId }) => ({
+        steps: steps.map<StepFact>(({ stepId, completed = false }) => ({
           stepId,
           kind: 'text',
           exerciseType: null,
-          completed: false,
+          completed,
           score: 0,
           maxPoints: 0,
         })),

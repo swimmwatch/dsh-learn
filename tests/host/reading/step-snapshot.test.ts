@@ -3,14 +3,18 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 
 import { readPlanVersion } from '../../../packages/learn/src/host/authoring/index.ts'
 import { createStepService } from '../../../packages/learn/src/host/reading/service/step.ts'
 import { readModuleComposition } from '../../../packages/learn/src/host/reading/storage/course-inventory.ts'
 import { bindStepSnapshot } from '../../../packages/learn/src/host/reading/storage/step-snapshot.ts'
+import { putStudiedMark } from '../../../packages/learn/src/host/reading/storage/studied-mark-record.ts'
 import { courseFileError } from '../../../packages/learn/src/host/storage/course-file-errors.ts'
+import { createGenerationFence } from '../../../packages/learn/src/host/storage/generation-fence.ts'
 import { nativeDomain } from '../../../packages/learn/src/host/storage/native-domain.ts'
+import type { RecordDiagnosticSink } from '../../../packages/learn/src/host/storage/record-reader.ts'
+import { createRecordWriter } from '../../../packages/learn/src/host/storage/record-writer.ts'
 import { courseId, publication, stepId } from '../../fixtures/storage/course-crash-profile.ts'
 import { withNativeStore } from '../../integration/fixtures/native-store.ts'
 
@@ -25,6 +29,12 @@ const final = uuid(7)
 const removed = uuid(8)
 const otherCourse = uuid(9)
 const { plan, createdAt, preferences, basis } = publication('Geometry', 'Unused', 0)
+const studiedAt = '2026-03-05T13:00:00.000Z'
+const mark = (stepId: string) => ({
+  v: 1,
+  owner: courseId,
+  data: { courseId, stepId, stepVersion: 1, studiedAt },
+})
 const active = {
   courseId,
   title: 'Geometry',
@@ -181,10 +191,10 @@ async function seed(store: Store) {
   await composition(moduleId, 1, [
     lesson(lessonId, selected(stepId), selected(removed), selected(within)),
   ])
-  await composition(moduleId, 2, [lesson(lessonId, selected(stepId, 1, 2))])
+  await composition(moduleId, 2, [lesson(uuid(20), selected(stepId, 1, 2), selected(afterLesson))])
   await composition(moduleId, 3, [
     lesson(lessonId, selected(stepId, 2, 1), selected(within)),
-    lesson(uuid(11), selected(afterLesson)),
+    lesson(uuid(11), selected(afterLesson, 1, 1)),
   ])
   await composition(moduleId, 4, [lesson(lessonId, selected(stepId, 1, 9))])
   await composition(moduleId, 1, [lesson(lessonId, selected(stepId, 9, 0))], otherCourse)
@@ -201,6 +211,7 @@ async function seed(store: Store) {
     content(stepId, 1, 9, 'Uncommitted'),
     content(stepId, 9, 0, 'Other course'),
     content(removed, 1, 0, 'Removed history'),
+    content(afterLesson, 1, 1, 'Reformatted step'),
     ...[within, afterLesson, final].map((id) => content(id, 1, 0, 'Another step')),
   ]) {
     const owner = `${courseId}/${data.stepId}`
@@ -252,7 +263,8 @@ test('proves structured images only from acting or committed content of the same
     const owner = `${courseId}/${stepId}`
     await table.put(`${owner}/1/2`, { v: 99, owner, data: null })
     const brokenOwner = `${courseId}/${afterLesson}`
-    await table.put(`${brokenOwner}/1/0`, { v: 99, owner: brokenOwner, data: null })
+    // The active composition now names this step's reformatted edition.
+    await table.put(`${brokenOwner}/1/1`, { v: 99, owner: brokenOwner, data: null })
     const full = content(within, 1, 0, 'Some text')
     const fullOwner = `${courseId}/${within}`
     await table.put(`${fullOwner}/1/0`, {
@@ -304,6 +316,9 @@ test('reads only acting and committed revisions and follows the current publishe
 }) => {
   await withStepStore(onTestFinished, async (store) => {
     await seed(store)
+    const marks = store.table('studied_marks')
+    await marks.put(`${courseId}/${removed}`, mark(removed))
+    await marks.put(`${courseId}/${afterLesson}`, mark(afterLesson))
     const { readStep, findPublishedSource } = bindStepSnapshot(
       store,
       (problem) => {
@@ -322,23 +337,42 @@ test('reads only acting and committed revisions and follows the current publishe
     })
     const request = { courseId, stepId }
     await expect(getStep(request)).resolves.toMatchObject({
+      step: { completed: false, studied: null },
+    })
+    await marks.put(`${courseId}/${stepId}`, mark(stepId))
+    await expect(getStep(request)).resolves.toMatchObject({
       kind: 'step',
       step: {
         stepVersion: 2,
         presentationRevision: 1,
         isCurrentVersion: true,
+        completed: true,
+        studied: { stepVersion: 1, studiedAt: '2026-03-05T13:00:00.000Z' },
         position: 1,
-        lesson: { number: '1.1', title: 'Triangles' },
+        lesson: { lessonId, number: '1.1', title: 'Triangles' },
         next: { kind: 'step', stepId: within, skippedModuleTitles: [] },
         blocks: [{ markdown: 'Current text' }],
       },
     })
     await expect(getStep({ courseId, stepId: within })).resolves.toMatchObject({
-      step: { next: { kind: 'step', stepId: afterLesson, skippedModuleTitles: [] } },
+      step: {
+        completed: false,
+        studied: null,
+        next: { kind: 'step', stepId: afterLesson, skippedModuleTitles: [] },
+      },
     })
-    await expect(getStep({ courseId, stepId: afterLesson })).resolves.toMatchObject({
-      step: { next: { kind: 'step', stepId: final, skippedModuleTitles: ['Polygons'] } },
+    const reformatted = { courseId, stepId: afterLesson }
+    await expect(getStep(reformatted)).resolves.toMatchObject({
+      step: {
+        presentationRevision: 1,
+        completed: true,
+        studied: { stepVersion: 1, studiedAt: '2026-03-05T13:00:00.000Z' },
+        next: { kind: 'step', stepId: final, skippedModuleTitles: ['Polygons'] },
+      },
     })
+    await expect(
+      getStep({ ...reformatted, stepVersion: 1, presentationRevision: 0 }),
+    ).resolves.toMatchObject({ step: { isCurrentVersion: true, completed: false, studied: null } })
     await expect(getStep({ courseId, stepId: final })).resolves.toMatchObject({
       step: { next: { kind: 'program' } },
     })
@@ -346,6 +380,8 @@ test('reads only acting and committed revisions and follows the current publishe
       step: {
         presentationRevision: 2,
         isCurrentVersion: false,
+        completed: false,
+        studied: null,
         blocks: [{ markdown: 'Last published layout' }],
       },
     })
@@ -366,6 +402,8 @@ test('reads only acting and committed revisions and follows the current publishe
     })
     await expect(getStep({ courseId, stepId: removed, stepVersion: 1 })).resolves.toMatchObject({
       step: {
+        completed: false,
+        studied: null,
         lesson: null,
         position: null,
         next: { kind: 'program' },
@@ -395,8 +433,94 @@ test('reads only acting and committed revisions and follows the current publishe
       }),
     ).resolves.toEqual({ kind: 'unmatched' })
     expect(checked).toEqual([1])
+    expect(marks.get(`${courseId}/${stepId}`)).toEqual(mark(stepId))
+    expect(marks.get(`${courseId}/${removed}`)).toEqual(mark(removed))
     expect(Array.from(store.table('last_places').entries())).toEqual([])
     expect(store.table('courses').get(courseId)).toEqual({ v: 1, owner: courseId, data: active })
+  })
+})
+
+// Failure changes reading/storage/step-snapshot.ts: only damage is noncounting with a usable body.
+test('reports damaged and newer marks without rewriting them or blocking history', async ({
+  onTestFinished,
+}) => {
+  await withStepStore(onTestFinished, async (store) => {
+    await seed(store)
+    const marks = store.table('studied_marks')
+    const key = `${courseId}/${stepId}`
+    const report = vi.fn<RecordDiagnosticSink>()
+    const { readStep } = bindStepSnapshot(store, report, readers, (_, text) => {
+      assert(text.kind === 'inline')
+      return Promise.resolve(text.text)
+    })
+    const request = { courseId, stepId }
+    const damaged = { ...mark(stepId), data: { ...mark(stepId).data, stepId: within } }
+    await marks.put(key, damaged)
+    await expect(readStep(request)).resolves.toMatchObject({ kind: 'snapshot', studied: null })
+    expect(report).toHaveBeenLastCalledWith({ table: 'studied_marks', key, problem: 'damaged' })
+    expect(marks.get(key)).toStrictEqual(damaged)
+
+    const newer = { v: 2, owner: courseId, data: { opaque: true } }
+    await marks.put(key, newer)
+    await expect(readStep(request)).resolves.toEqual({
+      kind: 'content-unavailable',
+      entity: 'step-version',
+      id: `${stepId}/2`,
+      reason: 'record-newer',
+    })
+    expect(report).toHaveBeenLastCalledWith({
+      table: 'studied_marks',
+      key,
+      problem: 'newer-version',
+    })
+    report.mockClear()
+    await expect(readStep({ ...request, stepVersion: 1 })).resolves.toMatchObject({
+      kind: 'snapshot',
+      studied: null,
+      blocks: [{ markdown: 'Last published layout' }],
+    })
+    expect(report).not.toHaveBeenCalled()
+    expect(marks.get(key)).toStrictEqual(newer)
+  })
+})
+
+// Failure changes reading/storage/step-snapshot.ts: a point read must share the mark writer's opening.
+test('ordinary recheck refuses a visibly persisted mark with an unsettled acknowledgement', async ({
+  onTestFinished,
+}) => {
+  await withStepStore(onTestFinished, async (store) => {
+    await seed(store)
+    const rows = store.table('studied_marks')
+    const persist = rows.put.bind(rows)
+    const pending = Promise.withResolvers<undefined>()
+    const release = Promise.withResolvers<undefined>()
+    vi.spyOn(rows, 'put').mockImplementationOnce(async (key, value) => {
+      await persist(key, value)
+      pending.resolve(undefined)
+      await release.promise
+      throw Object.assign(new Error('Fixture acknowledgement loss'), { code: 'unknown-state' })
+    })
+    const writer = createRecordWriter(store, createGenerationFence({ kind: 'current' }), () => [])
+    const { readStep } = bindStepSnapshot(
+      store,
+      () => {},
+      readers,
+      () => {
+        throw new Error('Unsettled mark should refuse the step')
+      },
+    )
+    const writing = putStudiedMark(writer, mark(stepId).data)
+    const writeFailure = writing.catch((error: unknown) => error)
+    const request = { courseId, stepId }
+    const refusal = { kind: 'storage-unavailable', reason: 'read-failed' }
+    try {
+      await Promise.race([pending.promise, writing])
+      await expect(readStep(request)).resolves.toEqual(refusal)
+    } finally {
+      release.resolve(undefined)
+      await expect(writeFailure).resolves.toBeInstanceOf(Error)
+    }
+    await expect(readStep(request)).resolves.toEqual(refusal)
   })
 })
 

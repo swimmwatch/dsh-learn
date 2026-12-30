@@ -1,5 +1,12 @@
 import type { CourseListPage } from 'dsh-learn/types'
-import { type RefObject, useLayoutEffect, useRef, useSyncExternalStore } from 'react'
+import {
+  type RefObject,
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react'
 
 import { courseSearch } from '../shared/course-search.ts'
 import type { LocaleService, SourceRemote, Translate } from './host-types.ts'
@@ -410,6 +417,8 @@ export function createPanel(
       programNotice,
       outline,
       step,
+      study,
+      studyBusy,
       stepRetrying,
       primaryCopy,
       primaryMaterialCopy,
@@ -422,6 +431,14 @@ export function createPanel(
     const location = panelLocation(panel)
     const { route, programKey, surface, libraryKey } = location
     const { pane, rememberScroll } = usePanelScroll(route, surface, libraryKey, programKey)
+    const [studyPane, setStudyPane] = useState<HTMLElement | null>(null)
+    const attachPane = useCallback(
+      (element: HTMLElement | null) => {
+        pane.current = element
+        setStudyPane(element)
+      },
+      [pane],
+    )
     const source = useRef<{
       row: RowAnchor
       about: NonNullable<typeof aboutRow>
@@ -521,6 +538,24 @@ export function createPanel(
       }
       library.returnToLibrary()
     }
+    function studyControls() {
+      if (study === undefined || studyPane === null) return
+      return {
+        panel: studyPane,
+        state: study,
+        primary: primaryMaterialCopy,
+        mark: (origin: HTMLButtonElement) => {
+          void library.markStep(step, origin)
+        },
+        dismissFailure: () => {
+          library.dismissStudyFailure()
+        },
+        dismissStatus: () => library.dismissStudyStatus(),
+        recheck: () => {
+          library.recheckStudy()
+        },
+      }
+    }
     /**
      * Keep a ready lesson frame during outline refresh; material has its own pending state.
      * An already-rendered destination can take focus immediately; otherwise hand focus to its render.
@@ -545,6 +580,8 @@ export function createPanel(
               <StepMaterial
                 t={t}
                 step={step}
+                study={studyControls()}
+                studyBusy={studyBusy}
                 getSource={visible ? getSource : undefined}
                 sourceRecovery={{
                   returnToLibrary: returnToLearning,
@@ -661,7 +698,7 @@ export function createPanel(
     }
     return (
       <section
-        ref={pane}
+        ref={attachPane}
         className="dsh-learn-library"
         style={panelStyle}
         aria-label={t('libraryTitle')}
