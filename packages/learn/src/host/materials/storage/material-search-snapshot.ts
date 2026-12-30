@@ -113,34 +113,25 @@ function verifiedText(candidate: Candidate, content: Content, materialId?: strin
 }
 
 /**
- * Retain original positions and actual image/processor provenance even under a kind filter.
+ * Retain every original position for search ranking, exact provenance and build ranges.
  * @param content The decoded fragments in stored read order.
- * @param kind An optional requested fragment kind.
  * @returns Exact response fragments, excluding the private content and file metadata.
  */
-function projectFragments(
-  content: ReadFragments,
-  kind: Parameters<ReadEligibleMaterials>[0]['fragmentKind'],
-) {
-  return content.flatMap(
+function projectFragments(content: ReadFragments) {
+  return content.map(
     (
       { locator, fragmentKind, processingKind, recognised, checkOriginal, text, imageFileId },
       position,
-    ) => {
-      if (kind !== undefined && fragmentKind !== kind) return []
-      return [
-        {
-          locator,
-          fragmentKind,
-          processingKind,
-          recognised,
-          checkOriginal,
-          text,
-          imageId: imageFileId,
-          position,
-        },
-      ]
-    },
+    ) => ({
+      locator,
+      fragmentKind,
+      processingKind,
+      recognised,
+      checkOriginal,
+      text,
+      imageId: imageFileId,
+      position,
+    }),
   )
 }
 
@@ -157,7 +148,7 @@ async function loadScope(
   choices: ReturnType<typeof readConfirmedMaterialGapDecisions>,
   read: (pin: ReturnType<typeof resultPin>) => Promise<Content>,
 ) {
-  const { materialId, fragmentKind } = scope
+  const { materialId } = scope
   const addressable = candidates.filter(hasReadContent)
   const selected =
     materialId === undefined
@@ -208,7 +199,7 @@ async function loadScope(
           title,
           resultNumber,
           fragmentCount: content.length,
-          fragments: projectFragments(content, fragmentKind),
+          fragments: projectFragments(content),
         })
     }
     gaps.push(...projectMaterialEntry({ ...entry, current: materialVersion }, choices).gaps)
@@ -248,7 +239,7 @@ export function bindMaterialSearchSnapshot(
   }
   /**
    * Use the caller's existing course scope; do not enter the queue again during admission.
-   * @param scope The already ordered course and optional material/kind restrictions.
+   * @param scope The already ordered course and optional material restriction.
    * @param active Cancellation while holding that exact course scope.
    * @returns Verified source content and its original placement guard.
    */

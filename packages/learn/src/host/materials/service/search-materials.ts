@@ -51,7 +51,7 @@ export type SearchReadFailure =
       reason: RecordReadReason | 'erased' | 'missing'
     }
 export type ReadEligibleMaterials = (
-  scope: Scope,
+  scope: Pick<Scope, 'courseId' | 'materialId'>,
   signal: AbortSignal,
 ) => Promise<
   | SearchReadFailure
