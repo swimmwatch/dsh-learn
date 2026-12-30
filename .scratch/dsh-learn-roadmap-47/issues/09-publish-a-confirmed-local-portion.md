@@ -220,3 +220,28 @@ of one unused `export` keyword only; `knip-clean` checks the resulting tree.
 No live model, vendor, Shell/OS transport, aggregate, stand, gate change or 10/11/13 work ran.
 The coordinator retains the product-bound decision and keeps the integration gate open for the
 remaining branch coverage; these checks do not authorize a full locked run or closure.
+
+### G8 exact replay after Bash cancellation — 2026-12-30
+
+Checked source `7734832a1c4e8d907bc01982aabc75edc2f5e90a`, tree
+`dc945262a85dff5f0102fe97844caafe8bbafd32`, exact reviewed parent
+`d7a049dc5c24ea54fa0fa41488fdcbf839ad537d`. Status is unchanged.
+
+| Rule / remaining finding | Owner and witness |
+| --- | --- |
+| AC 4 / D5: cancelling only Bash before an upsert must not strand the original live operation | [Portion receipt](../../../packages/learn/src/host/materials/tools/local-search-results.ts) exposes only an acknowledged restoration. [Native continuation](../../../packages/learn/src/host/materials/tools/native-local-search.ts) leaves the old work item and its result captures closed, and allows only an explicit exact replay under the same live admission to prepare a replacement for that unwritten portion. The [existing mounted cancellation case](../../../tests/integration/knowledge-base-native-command.test.ts) verifies the same operation ID, unchanged durable operation/base and no extra Bash launch before replay, then finishes that same operation. |
+| D5/D6: no new admission, automatic retry or stale/uncertain result authority | The original capture stays closed even after restoration; installation still requires the exact current admission and original qualified scope. Without the restoration ACK this exception cannot apply. Mounted stop cases replay with no handoff; the uncertain-upsert case still retains `processing` after stop. The existing native preview and operation cases remain green. |
+
+Receipts use `PATH=/home/harness/.local/bin:$PATH`. Suffixes are under
+`.local/task-runs/dsh-learn-roadmap-47/g8-cancel-replay-` with separate `.stdout`, `.stderr`, `.exit`.
+`paths` is the three changed TypeScript source/test files in the checked source.
+
+| Exact command and scope | Actual outcome and receipt suffix |
+| --- | --- |
+| `pnpm exec vitest run --project node tests/integration/knowledge-base-native-command.test.ts -t 'cancellation after the embedding body starts'` | `red` exit 1 on the reviewed code plus the extended witness: `already-applied` had no `localPortion`. |
+| Same command with `-t 'cancellation after the embedding body starts\|learner stop\|unknown upsert'` (regex alternation) | `native` exit 0, four cases passed and 11 outside the filter. |
+| `pnpm exec vitest run --project node --coverage --coverage.include 'packages/learn/src/host/materials/{tools/{native-local-search,native-local-search-command,local-search-results},service/publish-knowledge-base-portion}.ts' --coverage.reportsDirectory .local/task-runs/dsh-learn-roadmap-47/g8-cancel-replay-coverage.report tests/integration/knowledge-base-{native-command,operations,preview}.test.ts` | `coverage` exit 1: **54 tests passed**; statements 675/766 (88.12%, passes 87.5%), branches 489/589 (83.02%, fails unchanged 100%), functions 134/141, lines 593/609. |
+| `pnpm run typecheck`; `pnpm exec eslint --max-warnings 0 paths`; `pnpm exec prettier --check paths`; `pnpm exec markdownlint-cli2 .scratch/dsh-learn-roadmap-47/issues/09-publish-a-confirmed-local-portion.md`; staged `git diff --check`; both names through `pnpm run lint:commit` | Checks pass; receipts `types`, `lint`, `format`, `markdown`, `commit-source`, `commit-receipt`. |
+
+The 16 MiB product decision, unchanged branch floor and group closure remain with the coordinator.
+No aggregate, stand, vendor, model or deferred 10/11/13 work ran.
