@@ -202,3 +202,25 @@ Commands use `PATH=/home/harness/.local/bin:$PATH`; Vitest uses `VITEST_MAX_WORK
 
 No actual DELETE, vendor or model call, stand or aggregate was run in this repair. The coordinator
 owns the final delta recheck and unchanged aggregate rerun. Ticket status is unchanged.
+
+### Published dependency maintenance merge
+
+`a545c8f6a6b1bfc99adec645e99b1ab614f12ce5` merges `e5350076f9f79edf0c63f5070008db23f65eb061`
+and the exact published pin `8ef4b89a0f9c5913de93cf4c0615e3b862d2cc7d` with no conflicts or
+rewrites. The only overlap retained both the published in-memory acknowledgement witness and
+the independent generation 15 expectations. Reopen cases still use real temporary SQLite files.
+The published manifests, lockfile, CI and client change are byte-for-byte unchanged; no generation,
+fingerprint or previously verified G9 source changed.
+
+Receipts live under `.local/task-runs/dsh-learn-roadmap-47/`, prefix `g9-maintenance`:
+
+| Check on `a545c8f6` | Actual outcome |
+| --- | --- |
+| `pnpm install --offline --frozen-lockfile` | `install-offline`: exit 0, no downloads or lockfile rewrite. |
+| `pnpm run build` | `build`: exit 0 with the refreshed locked dependencies. |
+| `pnpm exec vitest run --project node tests/integration/course-deletion-decision.test.ts` | `decision`: 24 passed, exit 0. |
+| `pnpm exec vitest run --project client tests/client/library/watch-changes.test.tsx` | `watch`: 29 passed, exit 0. |
+| `pnpm exec eslint --max-warnings 0 paths` | `lint`: exit 0 over the TypeScript files in `e7f45785..e5350076` plus the two affected published watch/decision files. |
+
+No additional compatibility edits, aggregate or stand. The coordinator owns the unchanged full
+gate against this pin; no push or status change.
