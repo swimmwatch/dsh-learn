@@ -783,12 +783,16 @@ test('the mounted tools publish one decision, archive only the chosen chat, and 
             value: { topic: 'course', courseId, changeNumber: 2 },
           })
           modelReadFails = true
+          // A failed optional response must not make the deciding ACK look retryable.
           expect(
             await call(ctx, agent, 'learn_course_write', {
               ...update,
               title: 'Saved without readback',
             }),
-          ).toMatchObject({ isError: true })
+          ).toMatchObject({
+            isError: false,
+            value: { answer: { truncated: true }, nextCursor: null },
+          })
           modelReadFails = false
           expect(await stream.next()).toMatchObject({
             value: { topic: 'course', courseId, changeNumber: 3 },

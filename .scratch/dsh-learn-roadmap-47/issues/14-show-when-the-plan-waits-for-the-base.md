@@ -86,3 +86,17 @@ Host wiring suite for synchronous refusal of known unsettled course/profile deci
 `commit-expanded` adds the changed Library, Reading and native command owners. Scope and branch
 evidence are in their LCOV reports.
 No aggregate, activation, real model, stand, vendor or UI run was performed here. Status unchanged.
+
+Standards recheck, addressed write readbacks, based on `c081e140570bc89b78a8fd0f043506b0b8fb4db7`:
+
+| Rechecked release rule | Owned proof |
+| --- | --- |
+| A repeated create can return the existing draft and its newly admitted operations; retaining an overflow response does not retain course authority | [Native repeated create](../../../tests/integration/course-agent-create.test.ts) admits a real operation through the mounted material/preview/start path, creates a bounded readback from the same claimed opener, finds a continuation containing the operation before deletion, confirms discard, and refuses that exact same-chat continuation afterward. [Course write framing](../../../packages/learn/src/host/library/tools/course-tool-answer.ts) uses the existing operation release scope; a create cursor without operations still uses ordinary conversation-bound continuation. |
+| Create and update can release operation-bearing course views only under the existing addressed release fence; optional readback refusal cannot turn a deciding ACK into a failed write | [Native write registration](../../../packages/learn/src/host/library/tools/register-course-tools.ts) reuses the addressed fence and returns only the established bounded acknowledgement when a readback is missing or revoked, without retaining its bytes. The native create fixture withdraws metadata after deciding admission; [native active update](../../../tests/integration/course-agent-host.test.ts) keeps the persisted title and exactly one invalidation despite the failed optional projection, and [framing](../../../tests/host/library/course-tool-visibility.test.ts) proves that neither write leaks an operation or issues a cursor after release is refused. No Host entry, request, schema or unrelated cursor change. |
+
+Separate private receipts: `.local/task-runs/dsh-learn-roadmap-47/g12-ticket-14-write-release/`.
+`red-create-exact` exited 1 at the post-deletion continuation assertion on the stated parent;
+`green-create-exact` passed it. `commit-coverage` covers the four affected owners and their native
+and bounded readbacks; each `commit-*` receipt records the exact head, tree, command and actual
+exit, with separate stdout/stderr and the LCOV report. No scope or gate changed, and ticket status
+remains unchanged.

@@ -267,9 +267,10 @@ export class CourseToolAnswers {
    * Confirm the address and link decision even when the canonical draft exceeds the first frame.
    * @param conversation The only conversation allowed to continue the captured readback.
    * @param answer The existing addressed course view of the confirmed draft.
+   * @param operationCourseId The release address if the view exposes course operations.
    * @returns A complete view or its short acknowledgement and read-only continuation.
    */
-  create<T extends CreatedDraft>(conversation: string, answer: T) {
+  create<T extends CreatedDraft>(conversation: string, answer: T, operationCourseId?: string) {
     const lead = outcome(WRITE_TOOL.create, NOTHING_REQUIRED)
     const json = jsonLine(answer)
     if (frame(lead, sampleMarker, json, null).length <= MAX_ANSWER) {
@@ -281,7 +282,8 @@ export class CourseToolAnswers {
       WRITE_TOOL.create,
       'read the complete draft with learn_course_read:more',
     )
-    const next = this.#snapshots.save(conversation, splitAnswer(answer), false)
+    const scope = { kind: 'ordinary', operationCourseId } as const
+    const next = this.#snapshots.save(conversation, splitAnswer(answer), false, scope)
     return this.#result(summary, jsonLine(summary), readback, next)
   }
 
@@ -291,7 +293,19 @@ export class CourseToolAnswers {
     if (frame(lead, sampleMarker, json, null).length <= MAX_ANSWER) {
       return this.#result(answer, json, lead, null)
     }
-    const summary = { truncated: true }
+    return this.writeAcknowledged(variant)
+  }
+
+  /**
+   * @param variant The completed write, not a request that needs retrying.
+   * @param acknowledgement The confirmed address and link decision for a create.
+   * @returns The existing bounded summary without retaining a withdrawn view.
+   */
+  writeAcknowledged(
+    variant: 'create' | 'update' | 'link-conversation',
+    acknowledgement?: CreatedDraft,
+  ) {
+    const summary = { ...acknowledgement, truncated: true }
     const readback = outcome(WRITE_TOOL[variant], 'read the course with learn_course_read:course')
     return this.#result(summary, jsonLine(summary), readback, null)
   }

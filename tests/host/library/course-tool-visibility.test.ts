@@ -191,7 +191,10 @@ async function exercise(
       stopBuild: () => {
         throw new Error('Unexpected stop in visibility fixture')
       },
-      create: ({ title }) => view(title),
+      create: ({ title }) => ({
+        acknowledgement: { courseId, needsOwnConversation: false },
+        view: view(title),
+      }),
       update: ({ title }) => view(title ?? 'Concurrency'),
       link: ({ role }, { agent }) => conversation(agent.session.id, role),
       discard: () => declined,
@@ -905,9 +908,83 @@ test('keeps the confirmed draft address and link decision when the canonical cre
       expect(JSON.parse(parts.join('')) as unknown).toEqual(canonical)
     },
     [caller],
-    { create: () => canonical },
+    {
+      create: () => ({
+        acknowledgement: { courseId, needsOwnConversation: true },
+        view: canonical,
+      }),
+    },
   )
 })
+
+// Failure changes the write framing, not the underlying deciding acknowledgement.
+test.each(['missing', 'revoked'] as const)(
+  'keeps only acknowledged writes when their readback is %s',
+  async (readback) => {
+    const caller = agent('write-readback')
+    const operationId = '242390ba-6d87-474c-9c2a-a812cd547940'
+    const canonical: ReturnType<typeof view> = {
+      ...view('Withdrawn draft'),
+      operations: [
+        {
+          courseId,
+          operationId,
+          title: 'Withdrawn draft',
+          kind: 'knowledge-base',
+          state: 'running',
+          executor: 'this-conversation',
+          allowedActions: ['stop'],
+          stopReason: null,
+          failureReason: null,
+          closeReason: null,
+          updatedAt: createdAt,
+          partCounts: { ready: 0, unfinished: 1, total: 1, outcomeUnknown: 0 },
+        },
+      ],
+    }
+    const snapshot = readback === 'missing' ? null : canonical
+    const checkCourse = vi.fn<Operations['checkCourse']>(() => () => {
+      throw new CourseToolError({ kind: 'course-deleting', courseId, lastFailure: null })
+    })
+    await exercise(
+      async (ctx) => {
+        await call(ctx, caller, read, { request: { view: 'list' } })
+        const created = await call(ctx, caller, write, {
+          request: { kind: 'create', title: 'Requested title' },
+        })
+        expect(created).toMatchObject({
+          isError: false,
+          value: {
+            answer: { courseId, needsOwnConversation: true, truncated: true },
+            nextCursor: null,
+          },
+        })
+        const updated = await call(ctx, caller, write, {
+          request: { kind: 'update', courseId, title: 'Requested update' },
+        })
+        expect(updated).toMatchObject({
+          isError: false,
+          value: { answer: { truncated: true }, nextCursor: null },
+        })
+        for (const result of [created, updated]) {
+          expect(text(result)).not.toContain(operationId)
+          expect(text(result)).not.toContain('Withdrawn draft')
+          expect(text(result)).toContain('read the course with learn_course_read:course')
+        }
+        expect(checkCourse).toHaveBeenCalledTimes(readback === 'revoked' ? 2 : 0)
+      },
+      [caller],
+      {
+        checkCourse,
+        create: () => ({
+          acknowledgement: { courseId, needsOwnConversation: true },
+          view: snapshot,
+        }),
+        update: () => snapshot,
+      },
+    )
+  },
+)
 
 test.each([skillName, onboardingName])('%s: exact loads stage only the caller', async (name) => {
   await exercise(async (ctx) => {

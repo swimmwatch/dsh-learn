@@ -59,6 +59,12 @@ type Operation<Request, Result> = (
 type Read<View> = Extract<CourseRequest<'read'>, { view: View }>
 type Write<Kind> = Extract<CourseRequest<'write'>, { kind: Kind }>
 type CourseView = Extract<Awaited<ReturnType<typeof readAgentCourse>>, { kind: 'course' }>['view']
+type Created = {
+  acknowledgement: Pick<CourseView, 'courseId' | 'needsOwnConversation'>
+  view: CourseView | null
+}
+const operationAddress = (view: CourseView) =>
+  view.operations.length > 0 ? view.courseId : undefined
 type ListPage = Extract<Awaited<ReturnType<typeof listAgentCourses>>, { kind: 'page' }>['page']
 type History = Extract<ReturnType<typeof readDiagnosticHistory>, { kind: 'history' }>['history']
 type OperationsPage = Extract<
@@ -79,8 +85,8 @@ export interface CourseOperations {
   readOperations: Operation<Read<'operations'>, () => OperationsPage>
   checkOperations: Operation<string, () => void>
   stopBuild: Operation<KnowledgeBaseStopRequest, StopResult>
-  create: Operation<Write<'create'>, CourseView>
-  update: Operation<Write<'update'>, CourseView>
+  create: Operation<Write<'create'>, Created>
+  update: Operation<Write<'update'>, CourseView | null>
   link: Operation<
     Write<'link-conversation'>,
     {
@@ -360,14 +366,48 @@ export async function registerCourseTools(
     ? createCourseSidebarNotices(readSidebarAvailability, signal)
     : undefined
   const logger = ctx.logger('dsh-learn')
+  const admitCourse = async (course: CourseView, caller: CourseToolCaller) => {
+    const release = await operations.checkCourse(course, caller)
+    return () => {
+      caller.signal.throwIfAborted()
+      release()
+    }
+  }
   const addressed = async (request: Read<'course'>, caller: CourseToolCaller) => {
     const { session } = caller.agent
     const course = await operations.course(request, caller)
-    const release = await operations.checkCourse(course, caller)
-    caller.signal.throwIfAborted()
+    const release = await admitCourse(course, caller)
     release()
-    const operationCourseId = course.operations.length > 0 ? course.courseId : undefined
-    return answers.course(session.id, course, operationCourseId)
+    return answers.course(session.id, course, operationAddress(course))
+  }
+  /**
+   * @param view A separate readback of an already acknowledged course write, if available.
+   * @param caller The same native invocation that owns the write and optional view.
+   * @param acknowledge Frames only the deciding acknowledgement; it retains no cursor.
+   * @param render Frames the released view and scopes any operation-bearing overflow.
+   * @returns The released view, or only the already acknowledged write outcome.
+   */
+  const written = async (
+    view: CourseView | null,
+    caller: CourseToolCaller,
+    acknowledge: () => Answer,
+    render: (view: CourseView, operationCourseId: string | undefined) => Answer,
+  ) => {
+    signal.throwIfAborted()
+    if (!view) return acknowledge()
+    const operationCourseId = operationAddress(view)
+    try {
+      caller.signal.throwIfAborted()
+      if (operationCourseId) {
+        const release = await admitCourse(view, caller)
+        release()
+      }
+    } catch {
+      // Only readback authority was withdrawn. Do not lose or retry the deciding write.
+      signal.throwIfAborted()
+      return acknowledge()
+    }
+    return render(view, operationCourseId)
   }
   const read = tool(
     logger,
@@ -523,12 +563,24 @@ export async function registerCourseTools(
       signal,
       async (request, caller) => {
         if (request.kind === 'create') {
-          const created = await operations.create(request, caller)
-          caller.signal.throwIfAborted()
-          return answers.create(caller.agent.session.id, created)
+          const { view, acknowledgement } = await operations.create(request, caller)
+          return written(
+            view,
+            caller,
+            () => answers.writeAcknowledged('create', acknowledgement),
+            (course, operationCourseId) =>
+              answers.create(caller.agent.session.id, course, operationCourseId),
+          )
         }
-        if (request.kind === 'update')
-          return answers.write(request.kind, await operations.update(request, caller))
+        if (request.kind === 'update') {
+          const view = await operations.update(request, caller)
+          return written(
+            view,
+            caller,
+            () => answers.writeAcknowledged('update'),
+            (course) => answers.write('update', course),
+          )
+        }
         const linked = await operations.link(request, caller)
         // The workflow returns the acknowledged target, never the unverified input.
         const target = ctx.agents.list().find(({ session }) => session.id === linked.sessionId)

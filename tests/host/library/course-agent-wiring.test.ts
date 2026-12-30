@@ -667,10 +667,13 @@ test('a lost practice acknowledgement blocks read and replay but leaves acknowle
     await expect(
       operations.create({ kind: 'create', title: 'Topology' }, caller),
     ).resolves.toMatchObject({
-      state: 'draft',
-      texts: { title: 'Topology' },
-      conversations: [{ sessionId: 'fixture-caller', role: 'main' }],
-      missingForPlan: ['goal', 'materials', 'diagnostic'],
+      acknowledgement: { needsOwnConversation: false },
+      view: {
+        state: 'draft',
+        texts: { title: 'Topology' },
+        conversations: [{ sessionId: 'fixture-caller', role: 'main' }],
+        missingForPlan: ['goal', 'materials', 'diagnostic'],
+      },
     })
     expect(writeDraft.mock.calls.map(([table]) => table)).toEqual([
       'learner_profiles',
@@ -2406,61 +2409,71 @@ test.each(['course_changes', 'courses'] as const)(
 )
 
 // Failure changes the notification boundary, not the queue or stream's vendor behavior.
-test.each(['late cancellation', 'unreadable readback', 'update observer failure'] as const)(
-  'attempts exactly one invalidation outside the scope after %s',
-  (failure) =>
-    fixture(async (mounted) => {
-      const { caller, operations, queue, records, writeDraft } = mounted
-      const { write, read } = learnerTools(mounted)
-      seedSavedCourse(records, courseId, 'Active course', 'ja')
-      const controller = new AbortController()
-      writeDraft.mockImplementation((table, key, value) => {
-        records(table).set(key, value)
-        if (table === 'courses' && failure === 'late cancellation') controller.abort()
-        if (table === 'courses' && failure === 'unreadable readback')
-          records('learner_context').set('profile', { v: 2, owner: '', data: {} })
-        return Promise.resolve()
-      })
-      let courseReleased = false
-      const within = queue.within.bind(queue)
-      const scope = vi.spyOn(queue, 'within').mockImplementation(async (id, work, active) => {
-        const result = await within(id, work, active)
-        if (id === courseId) courseReleased = true
-        return result
-      })
-      const invalidations: unknown[] = []
-      const observer = vi
-        .spyOn(LibraryChanges.prototype, 'publish')
-        .mockImplementation((change) => {
-          invalidations.push({ change, courseReleased })
-          throw new Error('Unavailable invalidation observer')
-        })
-      try {
-        const profile = { exampleContext: 'Geometry diagrams' }
-        if (failure === 'update observer failure')
-          await expect(
-            operations.update({ kind: 'update', courseId, language: 'es' }, caller),
-          ).resolves.toMatchObject({ changeNumber: 2, preferences: { language: 'es' } })
-        else if (failure === 'unreadable readback')
-          await expect(write({ courseId, profile })).rejects.toMatchObject(
-            code('dsh-learn/content-unavailable'),
-          )
-        else
-          await expect(
-            write({ courseId, profile }, { ...caller, signal: controller.signal }),
-          ).resolves.toMatchObject({ preferences: profile })
-        expect(invalidations).toEqual([
-          { change: { topic: 'course', courseId, changeNumber: 2 }, courseReleased: true },
-        ])
-        if (failure === 'unreadable readback') records('learner_context').delete('profile')
-        const preferences = failure === 'update observer failure' ? { language: 'es' } : profile
-        await expect(read(courseId)).resolves.toMatchObject({ preferences })
-        expect(writeDraft.mock.calls.map(([table]) => table)).toEqual(['course_changes', 'courses'])
-      } finally {
-        observer.mockRestore()
-        scope.mockRestore()
-      }
-    }),
+test.each([
+  'late cancellation',
+  'unreadable readback',
+  'update observer failure',
+  'late update readback cancellation',
+] as const)('attempts exactly one invalidation outside the scope after %s', (failure) =>
+  fixture(async (mounted) => {
+    const { caller, operations, queue, records, writeDraft } = mounted
+    const { write, read } = learnerTools(mounted)
+    seedSavedCourse(records, courseId, 'Active course', 'ja')
+    const controller = new AbortController()
+    const lateUpdate = failure === 'late update readback cancellation'
+    writeDraft.mockImplementation((table, key, value) => {
+      records(table).set(key, value)
+      if (table === 'courses' && (failure === 'late cancellation' || lateUpdate)) controller.abort()
+      if (table === 'courses' && failure === 'unreadable readback')
+        records('learner_context').set('profile', { v: 2, owner: '', data: {} })
+      return Promise.resolve()
+    })
+    let courseReleased = false
+    const within = queue.within.bind(queue)
+    const scope = vi.spyOn(queue, 'within').mockImplementation(async (id, work, active) => {
+      const result = await within(id, work, active)
+      if (id === courseId) courseReleased = true
+      return result
+    })
+    const invalidations: unknown[] = []
+    const observer = vi.spyOn(LibraryChanges.prototype, 'publish').mockImplementation((change) => {
+      invalidations.push({ change, courseReleased })
+      throw new Error('Unavailable invalidation observer')
+    })
+    try {
+      const profile = { exampleContext: 'Geometry diagrams' }
+      if (failure === 'update observer failure')
+        await expect(
+          operations.update({ kind: 'update', courseId, language: 'es' }, caller),
+        ).resolves.toMatchObject({ changeNumber: 2, preferences: { language: 'es' } })
+      else if (lateUpdate)
+        await expect(
+          operations.update(
+            { kind: 'update', courseId, language: 'es' },
+            { ...caller, signal: controller.signal },
+          ),
+        ).resolves.toBeNull()
+      else if (failure === 'unreadable readback')
+        await expect(write({ courseId, profile })).rejects.toMatchObject(
+          code('dsh-learn/content-unavailable'),
+        )
+      else
+        await expect(
+          write({ courseId, profile }, { ...caller, signal: controller.signal }),
+        ).resolves.toMatchObject({ preferences: profile })
+      expect(invalidations).toEqual([
+        { change: { topic: 'course', courseId, changeNumber: 2 }, courseReleased: true },
+      ])
+      if (failure === 'unreadable readback') records('learner_context').delete('profile')
+      const updated = failure === 'update observer failure' || lateUpdate
+      const preferences = updated ? { language: 'es' } : profile
+      await expect(read(courseId)).resolves.toMatchObject({ preferences })
+      expect(writeDraft.mock.calls.map(([table]) => table)).toEqual(['course_changes', 'courses'])
+    } finally {
+      observer.mockRestore()
+      scope.mockRestore()
+    }
+  }),
 )
 
 /**

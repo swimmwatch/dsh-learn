@@ -48,7 +48,7 @@ export function bindCourseUpdateTool(
         // The metadata decision is already durable, including preference-only updates.
       }
     }
-    return outcome.readback
+    return outcome
   }
 }
 

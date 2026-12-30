@@ -203,12 +203,15 @@ export function bindCourseToolOperations(ports: ReadyCoursePorts): CourseOperati
       const turn = openingMessageId ? { sessionId, openingMessageId } : undefined
       const outcome = await ports.create(request, turn, active.signal)
       if (outcome.kind !== 'confirmed') throw new CourseToolError(outcome)
-      return detail({ courseId: outcome.courseId }, active)
+      const { courseId, needsOwnConversation } = outcome
+      // The persisted acknowledgement is independent of the later optional view.
+      const view = await detail({ courseId }, active).catch(() => null)
+      return { acknowledgement: { courseId, needsOwnConversation }, view }
     },
     async update(request, caller) {
       const outcome = await ports.update(request, live(caller))
-      if (outcome.kind !== 'course') throw new CourseToolError(outcome)
-      return outcome.view
+      if (outcome.kind !== 'readback') throw new CourseToolError(outcome)
+      return outcome.readback.kind === 'course' ? outcome.readback.view : null
     },
     async link(request, caller) {
       const outcome = await ports.link(request, live(caller))
