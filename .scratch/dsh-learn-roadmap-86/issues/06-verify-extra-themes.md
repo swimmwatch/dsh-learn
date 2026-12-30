@@ -29,3 +29,22 @@ precise record of why one cannot be exercised, without delaying Base and Claude 
 - [ ] Pass the eligible exact cases and source evidence to 08 for later scoped checks, including
   glass against the actual composited background. Unknown or unapproved cases are not counted
   as accepted, and no package is added or installed here.
+
+## Comments
+
+- 2026-12-30 UTC — G2 source-only receipt: `g2-source-research.md` under the [Task evidence directory](../map.md#shared-run-and-evidence).
+  The pinned DSH `0.3.0-rc.4` loader's `includePrerelease: true` rule includes that runtime in all
+  three declared ranges. Source-level API checks do not prove archive parity, runtime load or
+  effective appearance.
+
+| Witness | Exact registry release and source revision | Source result and open inputs |
+| --- | --- | --- |
+| Palette | [`dsh-theme-gruvbox@0.2.0`](https://registry.npmjs.org/dsh-theme-gruvbox/0.2.0), `a7935b9ed50a4b2e9e1bc0ec4e255dbdddb487f1` | Four dark variants, no Light. Project and palette are documented as MIT; individual icon/screenshot provenance not verified. |
+| Hard angles | [`dsh-theme-brutal-garden@1.3.0`](https://registry.npmjs.org/dsh-theme-brutal-garden/1.3.0), `300dccb79ff0b8165badfc21ba13d6eae5802ead` | Light/Dark. Port and upstream MIT notices both apply to their respective material. Source reports testing on `0.4.0-rc.2`, not this runtime. |
+| Glass | [`dsh-skin-liquid-pistachio@3.0.2`](https://registry.npmjs.org/dsh-skin-liquid-pistachio/3.0.2), `213df669da94523532b5d175cd900b2c354555fa` | Light/Dark; crystal and frost variants. Repository MIT; source wallpapers are outside the package's `files` list. Exact wallpaper choice, packaged contents and asset rights remain unverified. |
+
+**Disposition: all three not run; no eligible approved case for 08.** No approval was requested,
+and no archive, install, execution or browser observation was made for these candidates. A future
+run needs archive/source verification, relevant asset and compatibility evidence, explicit approval
+of the same release/source before install, and an exact state and width. Measure glass against the
+actual composited background. This disposition does not hold Base/Claude.
