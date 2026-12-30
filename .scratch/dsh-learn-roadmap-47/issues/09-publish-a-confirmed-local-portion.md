@@ -487,3 +487,38 @@ gate now passes; the coordinator owns targeted recheck and any subsequent locked
   per-process OS attestation was superseded; no additional grant or proof service was introduced.
   Host wiring changed, but no live stand activation was run at the owner's instruction. The
   controlled native evidence is not a stand activation receipt or a T4 vendor/quality result.
+
+### First locked aggregate and exact global coverage delta — 2026-12-30
+
+The coordinator's first two-worker `pnpm run check` on the tested G8 tree before bookkeeping
+`edc51259591efa79e17d0a322995bc20e4128bef` passed typecheck, lint, formatting and build.
+All 154 test files passed (3,299 tests passed, 3 skipped); the unchanged global branch floor alone
+failed, 11,384/11,408 (99.78%), exit 1. The offline stand test stage was not reached. Original
+`aggregate.stdout`, `aggregate.stderr`, `aggregate.exit`, `aggregate-uncovered.lcov` remain in the
+coordinator's `.local/task-runs/dsh-learn-roadmap-47/group-8/` directory.
+
+Checked correction source `9b7cc3abf23eee22c4eb7fccdd7c8e5798c13348`, tree
+`64eaac433086898a5d0259d207791f9be2c3a1dd`, exact integrated parent
+`edc51259591efa79e17d0a322995bc20e4128bef`. Status, public wire, generation, DSL-11/15,
+pinned 32 MiB request, and all test/coverage floors remain unchanged.
+
+| Original aggregate misses | Bounded correction or evidence |
+| --- | --- |
+| Host `index.ts:713` | [Native adapter](../../../packages/learn/src/host/materials/tools/native-local-search.ts) now carries the already checked direct Bash agent in its private typed capture; composition no longer checks that impossible missing agent twice. The direct-source gate's measured arms remain covered. |
+| `course-tool-answer.ts:192,194`; material facade `:171` | [Answer owner](../../../packages/learn/src/host/library/tools/course-tool-answer.ts) checks the total original-plus-supplemental frame once before creating it. A mounted canonical reply admits 16 escaped passages but reduces the first untouched supplemental window to four; the complete original-plus-supplemental frame remains below 40,000 characters. Existing plain and larger cases still complete. |
+| Material facade `:158,184,277,312` | The [mounted route](../../../tests/integration/knowledge-base-native-command.test.ts) distinguishes no workspace at native dispatch or preview, registry authority loss after the result read and the two native turn checks, and caller cancellation before delivery. No stale evidence is released; the lost registry branch is directly measured with one positive and one negative final lookup. |
+| `local-portion.ts:35` (four arms), `:41,58,90,98,123` | [Unicode preparation](../../../packages/learn/src/host/materials/model/local-portion.ts) checks the actual adjacent punctuation and whitespace as one pair; the caller enters this search only with both character positions present. The [existing portion fixture](../../../tests/integration/knowledge-base-operations.test.ts) checks Unicode spans and rejects absent source, empty verified text, and a wrong result position. The whole code-fragment native witness continues to cover newline splitting. A validated portion range contains a fragment; each empty or inconsistent fragment is refused earlier, so the redundant final empty-plan guard is gone. |
+| Start `:316`; stop/executor `:266,267,270,271,380`; records `:459` | Fresh Start after a stopped, uncertain upsert refuses without retry. Actual observed native records cannot restore a mark after a replacement executor, withdrawn course, newer acknowledged attempt, or changed joined result pins. The existing per-course queue fixture also loses the original admission basis after an acknowledged part; later base/operation writes do not occur. An unchanged partial projection writes no duplicate base record. |
+
+Correction receipts use `PATH=/home/harness/.local/bin:$PATH`. Suffixes are under
+`.local/task-runs/dsh-learn-roadmap-47/g8-global-pins-`; stdout, stderr and exit status are separate.
+
+| Exact command and scope | Actual outcome and receipt suffix |
+| --- | --- |
+| `pnpm exec vitest run --project node --coverage --coverage.include 'packages/learn/src/host/{index,library/tools/course-tool-answer,materials/{index,model/local-portion,tools/native-local-search,service/{start-knowledge-base,stop-knowledge-base},storage/knowledge-base-records}}.ts' --coverage.reportsDirectory .local/task-runs/dsh-learn-roadmap-47/g8-global-pins-scoped-second.report tests/integration/knowledge-base-{native-command,operations}.test.ts` | `scoped-second`: 81 passed, 730/858 branches across these shared owners, exit 1 on unselected existing branches. `scoped-first` records two corrected fixture expectations (four escaped spans fit, and the partial base was not yet synchronized). |
+| `pnpm exec vitest run --project node --coverage --coverage.include 'packages/learn/src/host/materials/index.ts' --coverage.reportsDirectory .local/task-runs/dsh-learn-roadmap-47/g8-global-pins-timing.report tests/integration/knowledge-base-native-command.test.ts -t 'registry loss before installed handoff'` | `timing`: one passed; standalone threshold exit 1, but the exact previously missed `materials/index.ts:158` reaches both arms. `registry-trace` distinguishes the earlier native executor admission checks from the final release-side lookup. |
+| Merge the above two LCOV results for only the original miss positions, mapping changed lines to replacement predicates | `exact-24` exit 0: **24/24 accounted for**, 16 directly hit, seven replaced by measured guards, one proved redundant by the earlier validated range/text checks. Both arms of the combined frame bound and the Unicode punctuation predicate are independently observed. This is not a second aggregate result. |
+| `pnpm run typecheck`; `pnpm exec eslint --max-warnings 0 paths`; `pnpm exec prettier --check paths`; `pnpm exec knip`; `pnpm exec markdownlint-cli2 .scratch/dsh-learn-roadmap-47/issues/09-publish-a-confirmed-local-portion.md`; staged `git diff --check`; both names through `pnpm run lint:commit` | Checks pass: `timing-types`, `lint-final`, `format-final`, `knip-final`, `markdown-final`, `commit-source`, `commit-receipt`. `paths` is the seven corrected TypeScript source/test paths. |
+
+The same reviewers should check this delta. The coordinator alone reruns the locked aggregate;
+this correction ran no aggregate, stand, Bash OS execution, vendor, live model, push, or G9 work.
