@@ -21,6 +21,16 @@ test('includes the single correct ID in a restricted subset and preserves author
   expect(selectShownChoiceIds({ ...fixedSingle, shownCount: 2 }, [0, 0.9, 0.3])).toEqual(['c', 'b'])
 })
 
+test('never shows an all-wrong subset for exact multiple choice', () => {
+  const input = {
+    ...fixedSingle,
+    kind: 'multiple-choice',
+    correctIds: ['c', 'd'],
+    shownCount: 2,
+  } as const
+  expect(selectShownChoiceIds(input, [0.9, 0.9, 0.9])).toEqual(['a', 'c'])
+})
+
 test('allows more than one correct option in an exact multiple-choice subset', () => {
   const input = {
     ...fixedSingle,
