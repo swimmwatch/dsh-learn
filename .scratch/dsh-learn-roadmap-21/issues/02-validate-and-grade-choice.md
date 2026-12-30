@@ -27,4 +27,17 @@ Use an ordinary pure Host model, with the shown IDs, kind, submitted IDs, privat
 
 ## Evidence
 
-Follow the [direct Host model precedent](../../../tests/host/practice/python-typescript-reports.test.ts#L4-L6). The owned grader test covers single-choice valid/invalid outcomes, every subset of A/B/C for exact and per-part (empty is a refusal), applicable literal reason/path, order, shown subset and zero maximum. Native outcome shape and key non-disclosure are tested at 04/05, not by a mock RPC here. Status: planned, not run.
+Follow the [direct Host model precedent](../../../tests/host/practice/python-typescript-reports.test.ts#L4-L6). The owned grader test covers single-choice valid/invalid outcomes, every subset of A/B/C for exact and per-part (empty is a refusal), applicable literal reason/path, order, shown subset and zero maximum. Native outcome shape and key non-disclosure are tested at 04/05, not by a mock RPC here.
+
+## Comments
+
+### G1 implementation evidence
+
+| Rule | Owner and witness |
+| --- | --- |
+| CHOICE-03/04, EX-10–13: kind before empty, size, duplicate and unshown refusal | [Validation](../../../packages/learn/src/host/practice/model/choice-grade.ts#L30-L60), [literal reasons and paths](../../../tests/host/practice/choice-grade.test.ts#L62-L118) and [multiple empty](../../../tests/host/practice/choice-grade.test.ts#L164-L172). |
+| CHOICE-06/07/09/11/16: exact shown set, zero maximum and result semantics | [Outcome](../../../packages/learn/src/host/practice/model/choice-grade.ts#L72-L95), [valid single and zero-point cases](../../../tests/host/practice/choice-grade.test.ts#L26-L60) and [exact subsets](../../../tests/host/practice/choice-grade.test.ts#L120-L162). |
+| CHOICE-08/14/17: part scoring, extra choice, no option IDs in feedback | [Part scoring](../../../packages/learn/src/host/practice/model/choice-grade.ts#L78-L95), [part cases, order and shown subset](../../../tests/host/practice/choice-grade.test.ts#L174-L267). |
+
+- `pnpm exec vitest run --project node tests/host/practice/choice-grade.test.ts` on `63cb9ba650ff9a66e1f66d48afcb73c7eb162472`, task base `2cee120d703f77ac6af992dfe1121f66ab0428fc`: 27/27, exit 0. No I/O, attempts, RPC or cross-ticket import.
+- Retained `.local/task-runs/dsh-learn-roadmap-21/g1/02/green-final.{meta,stdout,stderr}`. Red runs for missing implementation, validation and per-part (`red-first`, `red-validation`, `red-per-part`) exited 1; corrected ESLint, formatting, Host `tsc`, diff and commit checks exited 0.

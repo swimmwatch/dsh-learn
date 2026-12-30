@@ -26,4 +26,17 @@ The model receives the authored IDs, private key, count/rule and explicit random
 
 ## Evidence
 
-Use the existing [direct Host model seam](../../../tests/host/practice/python-typescript-reports.test.ts#L4-L6) with deterministic input to witness count, inclusion, fixed/shuffled ordering and invalid configuration. Test the owned selection rule, not the platform RNG or persistence. Status: planned, not run.
+Use the existing [direct Host model seam](../../../tests/host/practice/python-typescript-reports.test.ts#L4-L6) with deterministic input to witness count, inclusion, fixed/shuffled ordering and invalid configuration. Test the owned selection rule, not the platform RNG or persistence.
+
+## Comments
+
+### G1 implementation evidence
+
+| Rule | Owner and witness |
+| --- | --- |
+| CHOICE-01/05/16: authored list, restricted count and correct-option inclusion | [Selection](../../../packages/learn/src/host/practice/model/choice-variant.ts#L97-L126), [inclusion and count](../../../tests/host/practice/choice-variant.test.ts#L16-L42) and [invalid inputs](../../../tests/host/practice/choice-variant.test.ts#L87-L96). |
+| CHOICE-08 and GradingRule: exact per-part quota | [Quota](../../../packages/learn/src/host/practice/model/choice-variant.ts#L45-L55), [part subset](../../../tests/host/practice/choice-variant.test.ts#L44-L55) and [invalid rule](../../../tests/host/practice/choice-variant.test.ts#L96-L113). |
+| CHOICE-10/15: fixed vs shuffled order, explicit entropy and IDs only | [Selection order](../../../packages/learn/src/host/practice/model/choice-variant.ts#L115-L126), [order](../../../tests/host/practice/choice-variant.test.ts#L58-L81) and [entropy inputs](../../../tests/host/practice/choice-variant.test.ts#L118-L127). No variant record or I/O. |
+
+- `pnpm exec vitest run --project node --coverage.enabled --coverage.include=packages/learn/src/host/practice/model/choice-variant.ts --coverage.reportsDirectory="$logs/coverage-handoff" tests/host/practice/choice-variant.test.ts` with `logs=.local/task-runs/dsh-learn-roadmap-21/g1-03`, on `9e86611c6675dae301c028d7fdc3eafe73cc4126`, task base `2cee120d703f77ac6af992dfe1121f66ab0428fc`: 28/28, 100% in the owned model, exit 0.
+- Retained `.local/task-runs/dsh-learn-roadmap-21/g1/03/coverage-handoff.{head,stdout,stderr,exit}`. Red runs exited 1; corrected ESLint, formatting, type check, scope, diff and commit checks exited 0. First ESLint and formatting checks exited 1 before correction.

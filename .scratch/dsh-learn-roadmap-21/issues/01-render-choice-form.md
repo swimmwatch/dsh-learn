@@ -28,4 +28,18 @@ Public display inputs and caller-owned callbacks only. Use existing safe Markdow
 
 ## Evidence
 
-Use the direct [component precedent](../../../tests/client/library/course-items.test.tsx#L4-L7) for this form's rendered names, input, actions and ordered/retained selections. The owned form is the failure boundary; mounted interaction, exact visual pairs and theme contrast remain 06/07. Status: planned, not run.
+Use the direct [component precedent](../../../tests/client/library/course-items.test.tsx#L4-L7) for this form's rendered names, input, actions and ordered/retained selections. The owned form is the failure boundary; mounted interaction, exact visual pairs and theme contrast remain 06/07.
+
+## Comments
+
+### G1 implementation evidence
+
+| Rule | Owner and witness |
+| --- | --- |
+| CHOICE-01/02: native controls, ordered and retained IDs, formatted labels and separate link actions | [Form](../../../packages/learn/src/client/practice/choice-form.tsx#L49-L153), [selection, order and Markdown tests](../../../tests/client/practice/choice-form.test.tsx#L180-L253). |
+| EX-01/02/09, C-13/C-16: maximum, scoring and success condition before Send | [Placement](../../../packages/learn/src/client/practice/choice-form.tsx#L161-L173), [zero-point display and order](../../../tests/client/practice/choice-form.test.tsx#L40-L67). |
+| CHOICE-03/04, EX-10/24: empty single vs multiple and disabled dispatch | [Actions and field state](../../../packages/learn/src/client/practice/choice-form.tsx#L88-L173), [required and disabled tests](../../../tests/client/practice/choice-form.test.tsx#L69-L178). Single required passed the isolated axe check (no contrast measurement). |
+| C-03 and S5/S6: multiline layout and semantic DSH styling | [Styles](../../../packages/learn/src/client/practice/choice-form-styles.ts); reviewed archived normal/required 300/480/640/1440 and retained 640. No mounted or theme comparison in G1. |
+
+- `pnpm exec vitest run --project client tests/client/practice/choice-form.test.tsx` on `ceefd2a1681437ce9738beeeaac7e0cc783c3693`, task base `2cee120d703f77ac6af992dfe1121f66ab0428fc`: 6/6, exit 0.
+- Retained `.local/task-runs/dsh-learn-roadmap-21/g1/01/final.{head,stdout,stderr,exit}`. Red component runs and first ESLint exited 1; corrected focused tests, ESLint, formatting, diff and commit checks exited 0. No panel, Host, storage or RPC wiring.
