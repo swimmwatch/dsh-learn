@@ -54,7 +54,10 @@ function exactSource(snapshot: Snapshot, pin: BuildSource, signal: AbortSignal) 
 
 function guardFrozenSource(snapshot: Snapshot, build: KnowledgeBaseBuild) {
   const basis = buildBasis(build.base)
-  if (snapshot.buildCurrent) return () => snapshot.buildCurrent?.(basis.sources) === true
+  if (snapshot.buildCurrent) {
+    const buildCurrent = snapshot.buildCurrent.bind(snapshot)
+    return () => buildCurrent(basis.sources)
+  }
   const { courseId } = build.base
   const current = knowledgeBaseBasis(
     { courseId, generation: snapshot.previewBasis.generation },

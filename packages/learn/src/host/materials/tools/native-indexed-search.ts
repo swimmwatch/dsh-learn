@@ -61,7 +61,7 @@ type Work = Scope & {
   key: string
   current(): boolean
   project(points: ObservedPoints): Coverage | undefined
-  cutoff: FittingCutoff
+  cutoff: FittingCutoff | undefined
   lookup: Lookup
   ids: string[]
   actual: Coverage | undefined
@@ -283,17 +283,19 @@ function acceptGroups(
  * @returns An exact response consumer, or nothing to observe.
  */
 function captureRank(work: Work, step: Step, command: Command) {
-  const actual = work.actual
+  const { actual, cutoff } = work
   if (step.kind !== 'query' || !actual?.indexed) return
   const index = actual.indexed
   const path = `/collections/${index.collection}/points/query/groups`
   const expected = { query: step.vector, ...grouped(index, step.earlier) }
   const matches = isDeepStrictEqual(command.body, expected)
   if (command.path !== path || !matches || !work.pair.matchesStore(command)) return
+  // Only a ranked observation can project an index and reach a query step.
+  assert(cutoff, 'A verified rank request requires its original response budget')
   return (reply: Reply) =>
     acceptGroups(
       index,
-      (passages, partial) => work.cutoff(actual.view(false), passages, index.covered, partial),
+      (passages, partial) => cutoff(actual.view(false), passages, index.covered, partial),
       step,
       reply,
     )
@@ -423,7 +425,7 @@ export function bindIndexedMaterialSearch(readHistory: (courseId: string) => Bui
       ids: [...lookup.expected.keys()],
       actual: undefined,
       input,
-      cutoff: ranking ?? (() => undefined),
+      cutoff: ranking,
       project: (observed) =>
         ranking
           ? prepareIndexedSearch(history, snapshot.value, input.scope.fragmentKind, observed)

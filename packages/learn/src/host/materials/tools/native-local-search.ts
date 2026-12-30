@@ -750,7 +750,9 @@ async function scopedUpsert(
   build: Build,
   command: Command,
   caller: MaterialCaller,
-  lifecycle: Pick<Capture, 'workspace' | 'current' | 'original' | 'claim' | 'release'>,
+  lifecycle: Pick<Capture, 'workspace' | 'current' | 'claim' | 'release'> & {
+    original: () => boolean
+  },
 ): Promise<Capture> {
   const { workspace, current } = lifecycle
   if (!fitsLocalSearchBody(build.bodyBytes)) {
@@ -758,7 +760,7 @@ async function scopedUpsert(
       ...lifecycle,
       async rejectBeforeLaunch(signal) {
         if (build.started || (await markPortion(build, current, signal)))
-          await failBuild(build, OVERSIZE_PORTION, signal, lifecycle.original ?? current)
+          await failBuild(build, OVERSIZE_PORTION, signal, lifecycle.original)
       },
     }
   }

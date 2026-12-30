@@ -190,15 +190,20 @@ test.each([
   'exclude the admitted material before a late portion returns',
   'finish verified repair after an unknown base write',
   'do not finish verified repair when workspace is lost during the start acknowledgement',
+  'keep the deciding publication when workspace is lost on its acknowledgement',
   'refuse a shortened deciding readback for inherited points',
+  'refuse a same-size deciding readback with a foreign point',
   'reuse an unchanged passage when a saved result moves it',
+  'keep an incomplete mixed mutation unsettled',
   'delete only the exact disappeared passage on a deliberate same-base repair',
   'continue the original numbered result after a newer saved result arrives',
+  'rebuild from the current result when the earlier saved result is unreadable',
   'settle a lagging terminal mark before replacing the answering base',
   'revoke the old portion after exclusion and restoration between samples',
   'refuse a stale empty-coverage display in a second native chat',
   'fail a mixed payload that exceeds the REST ceiling only with its metadata',
   'remove an indexed subtitle when confirmed video speech carries its exact cues',
+  'revoke an admitted subtitle when confirmed video speech supersedes its cues',
   'retry an interrupted first portion only after exact observation',
   'resume an unchanged stopped first build without a replacement operation',
   'rebuild a missing collection with the original point identity',
@@ -1629,7 +1634,8 @@ test.each([
         )
         const finalPoints = [point, ...preparedPoints]
         expect(handoffOf(afterWrite)).toMatchObject({ coverageBody: coverageFor(finalPoints) })
-        if (scenario === 'refuse a shortened deciding readback for inherited points') {
+        const shortened = scenario === 'refuse a shortened deciding readback for inherited points'
+        if (shortened || scenario === 'refuse a same-size deciding readback with a foreign point') {
           await run(curl('POST', storePort, `${indexed}/points`, 'store', coverageFor([point])), {
             result: [point],
           })
@@ -1641,9 +1647,10 @@ test.each([
             true,
           )
           expect(handoffOf(stillPending)).toMatchObject({ coverageBody: coverageFor(finalPoints) })
+          const foreign = { id: 'foreign-point-id', payload: field(original, 'payload') }
           await run(
             curl('POST', storePort, `${indexed}/points`, 'store', coverageFor(finalPoints)),
-            { result: [point] },
+            { result: shortened ? [point] : [point, foreign] },
           )
           const refused = await call(
             ctx,
@@ -1659,70 +1666,13 @@ test.each([
           })
           return
         }
-        const losesFinish =
-          scenario ===
-          'do not finish verified repair when workspace is lost during the start acknowledgement'
-        if (scenario === 'finish verified repair after an unknown base write' || losesFinish) {
-          using unknown = vi.spyOn(baseTable, 'put').mockRejectedValueOnce(
-            Object.assign(new Error('Synthetic loss before final base acknowledgement'), {
-              code: 'unknown-state',
-            }),
-          )
-          await run(
-            curl('POST', storePort, `${indexed}/points`, 'store', coverageFor(finalPoints)),
-            { result: finalPoints },
-          )
-          await vi.waitFor(() => {
-            expect(unknown).toHaveBeenCalledOnce()
-          })
-          expect(baseTable.get(`${courseId}/1`)).toEqual(old)
-          const reopened = await reopen()
-          await call(ctx, agent, 'learn_course_read', { view: 'course', courseId })
-          const reopenedBase = reopened.table('knowledge_bases')
-          const reopenedOps = reopened.table('operations')
-          expect(reopenedBase.get(`${courseId}/1`)).toEqual(old)
-          expect(reopenedOps.get(repaired)).toMatchObject({ data: { state: 'stopped' } })
-          await qualify()
-          const all = [...preparedPoints, point]
-          await run(curl('POST', storePort, `${indexed}/points`, 'store', coverageFor(all)), {
-            result: all,
-          })
-          await count(indexed, all)
-          const finishPreview = valueOf(await show()).answer
-          expect(finishPreview).toMatchObject({ materials: [], failedChecks: [] })
-          const realPut = reopenedOps.put.bind(reopenedOps)
-          using startAck = vi.spyOn(reopenedOps, 'put').mockImplementationOnce(async (key, row) => {
-            await realPut(key, row)
-            if (losesFinish) workspace = join(home, 'elsewhere')
-          })
-          const finish = await call(
-            ctx,
-            agent,
-            'learn_work_start',
-            { kind: 'knowledge-base', courseId, previewId: textField(finishPreview, 'previewId') },
-            true,
-          )
-          expect(startAck).toHaveBeenCalled()
-          expect(valueOf(finish).answer).toMatchObject({
-            result: 'applied',
-            operation: { operationId: repaired, state: losesFinish ? 'stopped' : 'done' },
-          })
-          expect(handoffOf(finish)).toBeUndefined()
-          if (losesFinish) {
-            expect(reopenedBase.get(`${courseId}/1`)).toEqual(old)
-            expect(reopenedOps.get(repaired)).toMatchObject({
-              data: { state: 'stopped', stopReason: 'executor-lost' },
-            })
-            return
-          }
-          expect(reopenedBase.get(`${courseId}/1`)).toMatchObject({
-            data: {
-              operationId: repaired,
-              completedAt: firstAt,
-              sources: [{ indexedCount: 1 }, { indexedCount: 1 }],
-            },
-          })
-          expect([...reopenedOps.entries()]).toHaveLength(2)
+        const unknownPublicationCases: readonly string[] = [
+          'finish verified repair after an unknown base write',
+          'do not finish verified repair when workspace is lost during the start acknowledgement',
+          'keep the deciding publication when workspace is lost on its acknowledgement',
+        ]
+        if (unknownPublicationCases.includes(scenario)) {
+          await finishReopenedRepair()
           return
         }
         await run(curl('POST', storePort, `${indexed}/points`, 'store', coverageFor(finalPoints)), {
@@ -1796,6 +1746,7 @@ test.each([
           [parts, newPartKey, { fragmentRange: { resultNumber: 1, first: 0, last: 1 } }],
           [parts, newPartKey, { processorId: 'foreign-processor' }],
           [parts, newPartKey, { state: 'processing' }],
+          [table, repaired, { reconciliationSources: pins.toReversed() }],
           [table, operationId, technicalMarkPending],
           [table, repaired, { ...technicalMarkPending, state: 'stopped', stopReason: 'learner' }],
           [table, repaired, { reconciliationSources: gap }],
@@ -1828,6 +1779,21 @@ test.each([
             await target.put(key, saved)
           }
         }
+        // Even self-consistent persisted counts cannot make an unfinished operation terminal.
+        const newPart = parts.get(newPartKey)
+        await parts.put(newPartKey, replaceData(newPart, { state: 'processing' }))
+        await table.put(
+          repaired,
+          replaceData(decided, {
+            processingCounts: { ready: 0, unfinished: 1, total: 1, outcomeUnknown: 0 },
+          }),
+        )
+        try {
+          expect(await historic(repaired)).toMatchObject(refusal)
+        } finally {
+          await table.put(repaired, decided)
+          await parts.put(newPartKey, newPart)
+        }
         await table.delete(operationId)
         expect(await historic(repaired)).toMatchObject(refusal)
         await table.put(operationId, archived)
@@ -1838,6 +1804,87 @@ test.each([
         await baseTable.put(`${courseId}/2`, replaceData(pointer, { baseNumber: 2 }))
         expect(await historic(repaired)).toMatchObject(refusal)
         expect(table.get(operationId)).toEqual(archived)
+
+        /** Drive the exact zero-work retry after the first deciding acknowledgement was unknown. */
+        async function finishReopenedRepair() {
+          const losesFinish =
+            scenario ===
+            'do not finish verified repair when workspace is lost during the start acknowledgement'
+          const losesAfterPublication =
+            scenario ===
+            'keep the deciding publication when workspace is lost on its acknowledgement'
+          using unknown = vi.spyOn(baseTable, 'put').mockRejectedValueOnce(
+            Object.assign(new Error('Synthetic loss before final base acknowledgement'), {
+              code: 'unknown-state',
+            }),
+          )
+          await run(
+            curl('POST', storePort, `${indexed}/points`, 'store', coverageFor(finalPoints)),
+            { result: finalPoints },
+          )
+          await vi.waitFor(() => {
+            expect(unknown).toHaveBeenCalledOnce()
+          })
+          expect(baseTable.get(`${courseId}/1`)).toEqual(old)
+          const reopened = await reopen()
+          await call(ctx, agent, 'learn_course_read', { view: 'course', courseId })
+          const reopenedBase = reopened.table('knowledge_bases')
+          const reopenedOps = reopened.table('operations')
+          expect(reopenedBase.get(`${courseId}/1`)).toEqual(old)
+          expect(reopenedOps.get(repaired)).toMatchObject({ data: { state: 'stopped' } })
+          await qualify()
+          const all = [...preparedPoints, point]
+          await run(curl('POST', storePort, `${indexed}/points`, 'store', coverageFor(all)), {
+            result: all,
+          })
+          await count(indexed, all)
+          const finishPreview = valueOf(await show()).answer
+          expect(finishPreview).toMatchObject({ materials: [], failedChecks: [] })
+          const realPut = reopenedOps.put.bind(reopenedOps)
+          using startAck = vi.spyOn(reopenedOps, 'put').mockImplementationOnce(async (key, row) => {
+            await realPut(key, row)
+            if (losesFinish) workspace = join(home, 'elsewhere')
+          })
+          const putBase = reopenedBase.put.bind(reopenedBase)
+          using baseAck = vi.spyOn(reopenedBase, 'put').mockImplementationOnce(async (key, row) => {
+            await putBase(key, row)
+            if (losesAfterPublication) workspace = join(home, 'elsewhere')
+          })
+          const finish = await call(
+            ctx,
+            agent,
+            'learn_work_start',
+            { kind: 'knowledge-base', courseId, previewId: textField(finishPreview, 'previewId') },
+            true,
+          )
+          expect(startAck).toHaveBeenCalled()
+          expect(valueOf(finish).answer).toMatchObject({
+            result: 'applied',
+            operation: { operationId: repaired, state: losesFinish ? 'stopped' : 'done' },
+          })
+          expect(handoffOf(finish)).toBeUndefined()
+          if (losesFinish) {
+            expect(baseAck).not.toHaveBeenCalled()
+            expect(reopenedBase.get(`${courseId}/1`)).toEqual(old)
+            expect(reopenedOps.get(repaired)).toMatchObject({
+              data: { state: 'stopped', stopReason: 'executor-lost' },
+            })
+            return
+          }
+          expect(baseAck).toHaveBeenCalledOnce()
+          if (losesAfterPublication) {
+            // The public result uses the deciding pointer; the separate technical mark did not run.
+            expect(reopenedOps.get(repaired)).toMatchObject({ data: { state: 'running' } })
+          }
+          expect(reopenedBase.get(`${courseId}/1`)).toMatchObject({
+            data: {
+              operationId: repaired,
+              completedAt: firstAt,
+              sources: [{ indexedCount: 1 }, { indexedCount: 1 }],
+            },
+          })
+          expect([...reopenedOps.entries()]).toHaveLength(2)
+        }
       }
 
       /**
@@ -1919,11 +1966,15 @@ test.each([
         const subtitleKey = `${courseId}/${subtitleId}`
         const results = store.table('processing_results')
         const original = results.get(`${subtitleKey}/1/1`)
-        await run(embed('Readable paragraph.'), embedded)
-        await upsertFile(preparedPoints)
-        await vi.waitFor(() => {
-          expect(table.get(operationId)).toMatchObject({ data: { state: 'done' } })
-        })
+        const duringAdmission =
+          scenario === 'revoke an admitted subtitle when confirmed video speech supersedes its cues'
+        if (!duringAdmission) {
+          await run(embed('Readable paragraph.'), embedded)
+          await upsertFile(preparedPoints)
+          await vi.waitFor(() => {
+            expect(table.get(operationId)).toMatchObject({ data: { state: 'done' } })
+          })
+        }
         const added = await call(ctx, agent, 'learn_material_write', {
           kind: 'add',
           courseId,
@@ -1958,6 +2009,33 @@ test.each([
           coveredParts: [],
           transcriptFrom: { materialId: subtitleId, materialVersion: 1 },
         })
+        if (duringAdmission) {
+          await run(embed('Readable paragraph.'), embedded)
+          expect(handoffOf(await startWork())).toBeUndefined()
+          expect(store.table('processing_parts').get(`${operationId}/p0001`)).toMatchObject({
+            data: { state: 'not-started' },
+          })
+          const current = valueOf(
+            await call(
+              ctx,
+              agent,
+              'learn_material_read',
+              {
+                view: 'search',
+                courseId,
+                query: 'Readable',
+              },
+              true,
+            ),
+          ).answer
+          expect(current).toMatchObject({
+            searchMode: 'words',
+            fragments: [{ resultNumber: 2, processingKind: 'speech' }],
+          })
+          expect(field(current, 'fragments')).toHaveLength(1)
+          expect(results.get(`${subtitleKey}/1/1`)).toEqual(original)
+          return
+        }
         await qualify()
         await run(
           curl('POST', storePort, `${indexed}/points`, 'store', coverageFor(preparedPoints)),
@@ -2015,6 +2093,8 @@ test.each([
           scenario === 'delete only the exact disappeared passage on a deliberate same-base repair'
         const frozen =
           scenario === 'continue the original numbered result after a newer saved result arrives'
+        const unreadable =
+          scenario === 'rebuild from the current result when the earlier saved result is unreadable'
         const oldPayload = field(original, 'payload')
         const materialId = textField(oldPayload, 'materialId')
         const results = store.table('processing_results')
@@ -2059,6 +2139,25 @@ test.each([
           return
         }
         await qualify()
+        if (unreadable) {
+          const previousFile = textField(field(originalResult, 'data'), 'contentFileId')
+          await store.table('course_files').delete(`${courseId}/${previousFile}`)
+          const waiting = await show()
+          expect(rendered(waiting)).not.toContain('localCoverage')
+          const request = {
+            kind: 'knowledge-base',
+            courseId,
+            previewId: textField(valueOf(waiting).answer, 'previewId'),
+          }
+          expect(
+            handoffOf(await call(ctx, agent, 'learn_work_start', request, true)),
+          ).toMatchObject({
+            total: 2,
+            inputs: ['Replacement passage.', 'Readable paragraph.'],
+          })
+          expect(results.get(`${id}/1`)).toEqual(originalResult)
+          return
+        }
         await run(
           curl('POST', storePort, `${indexed}/points`, 'store', coverageFor(preparedPoints)),
           { result: preparedPoints },
@@ -2104,49 +2203,87 @@ test.each([
           expect(results.get(`${id}/1`)).toEqual(originalResult)
           return
         }
-        const batchId = `${repaired}/p0001`
-        expect(field(handoff, 'reused')).toEqual({
-          resultNumber: 2,
-          batchId,
-          batchSize: 2,
-          points: [[textField(original, 'id'), 1, 'verbatim', null]],
-        })
-        const mutation = expectedMutation(original, {
-          resultNumber: 2,
-          batchId,
-          batchSize: 2,
-          position: 1,
-        })
-        const moved = {
-          id: textField(original, 'id'),
-          payload: field(field(mutation, 'set_payload'), 'payload'),
+        await completeMixedMutation(point)
+
+        /** @param replacementPoint The exact new point independent of the retained payload. */
+        async function completeMixedMutation(replacementPoint: object) {
+          const batchId = `${repaired}/p0001`
+          expect(field(handoff, 'reused')).toEqual({
+            resultNumber: 2,
+            batchId,
+            batchSize: 2,
+            points: [[textField(original, 'id'), 1, 'verbatim', null]],
+          })
+          const mutation = expectedMutation(original, {
+            resultNumber: 2,
+            batchId,
+            batchSize: 2,
+            position: 1,
+          })
+          const moved = {
+            id: textField(original, 'id'),
+            payload: field(field(mutation, 'set_payload'), 'payload'),
+          }
+          await prepareCollection(true)
+          await run(embed('Replacement passage.'), embedded)
+          const incomplete = scenario === 'keep an incomplete mixed mutation unsettled'
+          const bases = store.table('knowledge_bases')
+          const answering = bases.get(`${courseId}/1`)
+          await run(
+            curl('POST', storePort, `${indexed}/points/batch?wait=true`, 'store', {
+              operations: [{ upsert: { points: [{ ...replacementPoint, vector }] } }, mutation],
+            }),
+            {
+              result: incomplete
+                ? [{ status: 'completed' }]
+                : [{ status: 'completed' }, { status: 'completed' }],
+            },
+          )
+          expect(table.get(repaired)).toMatchObject({ data: { state: 'running' } })
+          const checked = handoffOf(await call(ctx, agent, 'learn_work_start', startRequest, true))
+          if (incomplete) {
+            expect(checked).toBeUndefined()
+            await run(
+              curl(
+                'POST',
+                storePort,
+                `${indexed}/points`,
+                'store',
+                coverageFor([replacementPoint, moved]),
+              ),
+              {
+                result: [replacementPoint, moved],
+              },
+            )
+            expect(bases.get(`${courseId}/1`)).toEqual(answering)
+            expect(store.table('processing_parts').get(`${repaired}/p0001`)).toMatchObject({
+              data: { state: 'processing' },
+            })
+            return
+          }
+          expect(checked).toMatchObject({ coverageBody: coverageFor([replacementPoint, moved]) })
+          await run(
+            curl(
+              'POST',
+              storePort,
+              `${indexed}/points`,
+              'store',
+              coverageFor([replacementPoint, moved]),
+            ),
+            { result: [replacementPoint, moved] },
+          )
+          await vi.waitFor(() => {
+            expect(table.get(repaired)).toMatchObject({ data: { state: 'done' } })
+          })
+          expect(store.table('knowledge_bases').get(`${courseId}/1`)).toMatchObject({
+            data: {
+              operationId: repaired,
+              sources: [{ resultNumber: 2, indexedCount: 2, fragmentCount: 2 }],
+            },
+          })
+          expect(results.get(`${id}/1`)).toEqual(originalResult)
+          expect(store.table('material_versions').get(id)).toEqual(originalVersion)
         }
-        await prepareCollection(true)
-        await run(embed('Replacement passage.'), embedded)
-        await run(
-          curl('POST', storePort, `${indexed}/points/batch?wait=true`, 'store', {
-            operations: [{ upsert: { points: [{ ...point, vector }] } }, mutation],
-          }),
-          { result: [{ status: 'completed' }, { status: 'completed' }] },
-        )
-        expect(table.get(repaired)).toMatchObject({ data: { state: 'running' } })
-        const checked = handoffOf(await call(ctx, agent, 'learn_work_start', startRequest, true))
-        expect(checked).toMatchObject({ coverageBody: coverageFor([point, moved]) })
-        await run(
-          curl('POST', storePort, `${indexed}/points`, 'store', coverageFor([point, moved])),
-          { result: [point, moved] },
-        )
-        await vi.waitFor(() => {
-          expect(table.get(repaired)).toMatchObject({ data: { state: 'done' } })
-        })
-        expect(store.table('knowledge_bases').get(`${courseId}/1`)).toMatchObject({
-          data: {
-            operationId: repaired,
-            sources: [{ resultNumber: 2, indexedCount: 2, fragmentCount: 2 }],
-          },
-        })
-        expect(results.get(`${id}/1`)).toEqual(originalResult)
-        expect(store.table('material_versions').get(id)).toEqual(originalVersion)
       }
 
       /**
@@ -2680,6 +2817,22 @@ test.each([
           return search(query)
         }
         const pending = await verifiedSearch()
+        const malformedCount = 'anchor with a malformed count'
+        await search(malformedCount)
+        await run(curl('POST', storePort, `${indexed}/points`, 'store', coverageFor([start])), {
+          result: preparedPoints,
+        })
+        expect(rendered(await search(malformedCount))).toContain('coverageBody')
+        await run(coverage, { result: preparedPoints })
+        await run(
+          curl('POST', storePort, `${indexed}/points/count`, 'store', countBodyFor(batchOf(start))),
+          {
+            result: { count: '4' },
+          },
+        )
+        const malformed = await search(malformedCount)
+        expect(rendered(malformed)).not.toContain('localMeaning')
+        expect(valueOf(malformed).answer).toMatchObject({ searchMode: 'words' })
         await search('unaccounted point in the owned batch')
         await run(coverage, { result: preparedPoints })
         const exactBatch = countBodyFor(batchOf(start))
@@ -3195,11 +3348,17 @@ test.each([
           'finish verified repair after an unknown base write': reconcileNewInput,
           'do not finish verified repair when workspace is lost during the start acknowledgement':
             reconcileNewInput,
+          'keep the deciding publication when workspace is lost on its acknowledgement':
+            reconcileNewInput,
           'refuse a shortened deciding readback for inherited points': reconcileNewInput,
+          'refuse a same-size deciding readback with a foreign point': reconcileNewInput,
           'reuse an unchanged passage when a saved result moves it': reconcileNewResult,
+          'keep an incomplete mixed mutation unsettled': reconcileNewResult,
           'delete only the exact disappeared passage on a deliberate same-base repair':
             reconcileNewResult,
           'continue the original numbered result after a newer saved result arrives':
+            reconcileNewResult,
+          'rebuild from the current result when the earlier saved result is unreadable':
             reconcileNewResult,
           'settle a lagging terminal mark before replacing the answering base': replaceLaggingOwner,
           'revoke the old portion after exclusion and restoration between samples':
@@ -3208,6 +3367,8 @@ test.each([
           'fail a mixed payload that exceeds the REST ceiling only with its metadata':
             reconcileNewResult,
           'remove an indexed subtitle when confirmed video speech carries its exact cues':
+            cleanupRedundantSubtitle,
+          'revoke an admitted subtitle when confirmed video speech supersedes its cues':
             cleanupRedundantSubtitle,
           'exclude the admitted material before a late portion returns': excludeActiveInput,
           'retry an interrupted first portion only after exact observation':
