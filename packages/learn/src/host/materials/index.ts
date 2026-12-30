@@ -110,9 +110,14 @@ function localWorkspace(agent: Agent): string | undefined {
   // The native registry already rejects remote dispatch for this non-host-bound tool.
   // A local preview must also refuse observations for a remote session workspace.
   const { ctx, session } = agent
-  const directory = ctx.get('workingDirectory') as WorkingDirectory | undefined
-  if (!directory || directory.host(session) !== undefined) return
-  return directory.get(session)
+  try {
+    const directory = ctx.get('workingDirectory') as WorkingDirectory | undefined
+    if (!directory || directory.host(session) !== undefined) return
+    return directory.get(session)
+  } catch {
+    // A native workspace failure withholds local work, not an already acknowledged reply.
+    return undefined
+  }
 }
 
 function confirmation(outcome: Awaited<ReturnType<typeof decideMaterialGaps>>) {

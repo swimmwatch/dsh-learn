@@ -18,6 +18,7 @@ import {
   completePortionWindow,
   portionUpdate,
   type Reused,
+  reusedHandoff,
   reusedPassages,
   verifyPortionWindow,
 } from './native-reconciled-portion.ts'
@@ -634,17 +635,17 @@ function verifiedUpsert(
 /**
  * A completed conditional metadata update does not guarantee that each target was present.
  * @param build The live portion after its one acknowledged store mutation.
+ * @param offset The pending readback window, already matched to this portion.
  * @param command The immutable exact ready-to-read native invocation.
  * @param lifecycle The active build's dispatch reservation.
  * @returns A consumer that verifies every span before the existing deciding write.
  */
 function captureUpdatedPoints(
   build: Build,
+  offset: number,
   command: Command,
   lifecycle: Pick<Capture, 'workspace' | 'current' | 'original' | 'claim' | 'release'>,
 ): Capture | undefined {
-  const offset = build.verifyOffset
-  if (offset === undefined) return
   const { collection } = build.work.handoff
   const points = build.verify
   const { expected, body } = verifyPortionWindow(points, offset)
@@ -825,7 +826,8 @@ async function buildCommand(
   }
   if (ownsUpsert) return scopedUpsert(build, command, caller, lifecycle)
   if (command.bodyFile) return
-  if (build.verifyOffset !== undefined) return captureUpdatedPoints(build, command, lifecycle)
+  if (build.verifyOffset !== undefined)
+    return captureUpdatedPoints(build, build.verifyOffset, command, lifecycle)
   const { collectionCheck } = build
   if (collectionCheck !== 'ready') {
     const check = prepareCollection(build, store, command, collectionCheck)
@@ -900,6 +902,7 @@ export function localSearchPreviews(opening: AbortSignal) {
     const { remaining, reused } = build
     const offset = build.points.length
     if (offset >= remaining.length && !reused.length) return
+    const changes = reusedHandoff(reused)
     return {
       current: () => !build.closed && build.upserts.size === 0 && currentBuild(build),
       page(limit: number) {
@@ -912,7 +915,7 @@ export function localSearchPreviews(opening: AbortSignal) {
           total: remaining.length,
           inputs: page.map(({ text }) => text),
           points: page.map(({ point }) => point),
-          ...(reused.length && { reused }),
+          ...(changes && { reused: changes }),
         }
       },
     }

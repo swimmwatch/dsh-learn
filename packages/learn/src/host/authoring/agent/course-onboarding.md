@@ -349,7 +349,8 @@ exact probe settings and response checks above. A successful preview is not a re
 
 When a preview returns `localCoverage`, POST its `coverageBody` unchanged to
 `/collections/{localCoverage.collection}/points` on the owned store. Repeat the preview in the same
-native turn for each bounded window. The preview does not start work. A lost or shortened index can
+native turn for each bounded window. Keep the exact returned metadata for any same-turn reuse; do
+not obtain vectors in these reads. The preview does not start work. A lost or shortened index can
 be rebuilt from confirmed saved results; an unknown observation authorizes no rebuild. Do not retry
 an uncertain command on this handoff. Leave the existing stopped or failed decision intact, and
 resume only on the learner's request with a fresh preview and verified local pair. New material does
@@ -388,7 +389,13 @@ do not infer a recorded portion from a short response, timeout or unknown acknow
 If `localPortion.reused` is present, instead POST `{"operations":[...]}` to
 `/collections/{localPortion.collection}/points/batch?wait=true`. Include the upsert as
 `{"upsert":{"points":[...]}}` first only if there are new vectors, then append the exact reusable
-`set_payload` operations unchanged. Every operation must report `completed`. Replay the same
+`set_payload` operations in the supplied order. Each tuple is `[id, position, fragmentKind,
+processingKind]`. Start with that ID's exact prior observed payload, replace those three payload
+fields (not `id`) and its `batchId`, `batchSize`, `resultNumber` with the handoff's values. In
+`set_payload.filter.must`, put `{"has_id":[id]}` first, then single-value matches against the
+**old** payload in this order: `courseId`, `baseNumber`, `versionKey`, `fragmentKey`, `textChecksum`,
+`textStart`, `textEnd`, `batchId`, `resultNumber`, `position`. Never invent a prior payload.
+Every operation must report `completed`. Replay the same
 start and, when `localPortion.coverageBody` is supplied, use that exact metadata-only `/points`
 lookup before reporting the portion confirmed. A completed conditional update is not evidence that
 its target remained present; only the full checked readback can acknowledge the portion.

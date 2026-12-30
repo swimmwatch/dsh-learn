@@ -138,6 +138,39 @@ function pointsOf(value: unknown): readonly unknown[] {
   return points
 }
 
+/**
+ * @param previous Independently saved fixture point, before importing the newer result.
+ * @param patch Literal changed provenance of the expected native metadata update.
+ * @param patch.resultNumber The exact result that now owns the reused vector.
+ * @param patch.position The whole fragment's current saved position.
+ * @param patch.batchId The new admitted operation/portion address.
+ * @param patch.batchSize The complete span count of the new portion.
+ * @returns The exact conditional Qdrant request, using the stable previous point identity.
+ */
+function expectedMutation(
+  previous: unknown,
+  patch: { resultNumber: number; position: number; batchId: string; batchSize: number },
+) {
+  const id = textField(previous, 'id')
+  const old = field(previous, 'payload')
+  assert(old && typeof old === 'object')
+  const proof = [
+    'courseId',
+    'baseNumber',
+    'versionKey',
+    'fragmentKey',
+    'textChecksum',
+    'textStart',
+    'textEnd',
+    'batchId',
+    'resultNumber',
+    'position',
+  ].map((key) => ({ key, match: { value: field(old, key) } }))
+  return {
+    set_payload: { filter: { must: [{ has_id: [id] }, ...proof] }, payload: { ...old, ...patch } },
+  }
+}
+
 const groupOf = (point: unknown, score: number) => {
   const payload = field(point, 'payload')
   return {
@@ -212,9 +245,11 @@ test.each([
       }),
     )
     let workspace = home
+    let workspaceUnavailable = false
     let onWorkspace: (() => void) | undefined
     const closeWorkspace = ctx.provide('workingDirectory', {
       get: () => {
+        if (workspaceUnavailable) throw new Error('Fixture workspace lookup failed')
         const notify = onWorkspace
         onWorkspace = undefined
         notify?.()
@@ -1791,12 +1826,18 @@ test.each([
         expect(handoff).toMatchObject({ collection, total: 1, inputs: ['Replacement passage.'] })
         const [point] = pointsOf(handoff)
         assert(point && typeof point === 'object')
-        const reused = field(handoff, 'reused')
-        assert(Array.isArray(reused))
-        const updates: readonly unknown[] = reused
-        const [mutation] = updates
-        expect(mutation).toMatchObject({
-          set_payload: { payload: { resultNumber: 2, position: 1 } },
+        const batchId = `${repaired}/p0001`
+        expect(field(handoff, 'reused')).toEqual({
+          resultNumber: 2,
+          batchId,
+          batchSize: 2,
+          points: [[textField(original, 'id'), 1, 'verbatim', null]],
+        })
+        const mutation = expectedMutation(original, {
+          resultNumber: 2,
+          batchId,
+          batchSize: 2,
+          position: 1,
         })
         const moved = {
           id: textField(original, 'id'),
@@ -1898,17 +1939,23 @@ test.each([
         const repaired = textField(field(valueOf(started).answer, 'operation'), 'operationId')
         const handoff = handoffOf(started)
         expect(handoff).toMatchObject({ inputs: [], total: 0, collection })
-        const reused = field(handoff, 'reused')
-        assert(Array.isArray(reused))
-        const updates: readonly unknown[] = reused
-        const [mutation] = updates
-        expect(mutation).toMatchObject({
-          set_payload: { payload: { resultNumber: 1, position: 0, batchId: `${repaired}/p0001` } },
+        const batchId = `${repaired}/p0001`
+        expect(field(handoff, 'reused')).toEqual({
+          resultNumber: 1,
+          batchId,
+          batchSize: 1,
+          points: [[textField(point, 'id'), 0, 'verbatim', null]],
+        })
+        const mutation = expectedMutation(point, {
+          resultNumber: 1,
+          position: 0,
+          batchId,
+          batchSize: 1,
         })
         await prepareCollection(true)
         await run(
           curl('POST', storePort, `${indexed}/points/batch?wait=true`, 'store', {
-            operations: reused,
+            operations: [mutation],
           }),
           { result: [{ status: 'completed' }] },
         )
@@ -1927,12 +1974,13 @@ test.each([
             sources: [{ resultNumber: 1, indexedCount: 1, fragmentCount: 1 }],
           },
         })
-        expect(
-          valueOf(await call(ctx, agent, 'learn_work_start', startRequest, true)).answer,
-        ).toMatchObject({
+        workspaceUnavailable = true
+        const replay = await call(ctx, agent, 'learn_work_start', startRequest, true)
+        expect(valueOf(replay).answer).toMatchObject({
           result: 'already-applied',
           operation: { operationId: repaired, state: 'done' },
         })
+        expect(handoffOf(replay)).toBeUndefined()
       }
 
       /** A proved missing collection permits an explicit same-slot rebuild, not a model change. */

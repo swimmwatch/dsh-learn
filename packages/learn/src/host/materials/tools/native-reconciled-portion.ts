@@ -37,7 +37,10 @@ function reusePayload(point: IndexPoint, observed: ObservedPoints | undefined) {
     match(key, value),
   )
   return {
-    set_payload: { filter: { must: [{ has_id: [point.id] }, ...proof] }, payload: point.payload },
+    id: point.id,
+    operation: {
+      set_payload: { filter: { must: [{ has_id: [point.id] }, ...proof] }, payload: point.payload },
+    },
   }
 }
 
@@ -60,13 +63,34 @@ export function reusedPassages(passages: Passage[], observed: ObservedPoints | u
 export type Reused = ReturnType<typeof reusedPassages>['reused']
 
 /**
+ * Old payloads have already been returned in bounded lookup windows; repeat only changed fields.
+ * @param reused The exact re-derived reused points of a single version/result and portion.
+ * @returns Compact working data, with no vectors or repeated full payloads.
+ */
+export function reusedHandoff(reused: Reused) {
+  const first = reused[0]
+  if (!first) return
+  const { batchId, batchSize, resultNumber } = first.operation.set_payload.payload
+  const points = reused.map(
+    ({
+      id,
+      operation: {
+        set_payload: { payload },
+      },
+    }) => [id, payload.position, payload.fragmentKind, payload.processingKind] as const,
+  )
+  return { batchId, batchSize, resultNumber, points }
+}
+
+/**
  * @param points Exact points populated by the observed model responses for this portion.
  * @param reused Conditional metadata changes to points whose vectors are already indexed.
  * @returns The existing upsert or one exact mixed update of the addressed portion.
  */
 export function portionUpdate(points: (IndexPoint & { vector: number[] })[], reused: Reused) {
   if (!reused.length) return { points }
-  return { operations: points.length ? [{ upsert: { points } }, ...reused] : reused }
+  const updates = reused.map(({ operation }) => operation)
+  return { operations: points.length ? [{ upsert: { points } }, ...updates] : updates }
 }
 
 /**
