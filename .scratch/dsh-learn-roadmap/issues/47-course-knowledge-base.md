@@ -261,6 +261,15 @@ Plugin installation and lifecycle management for material tools are out of scope
   estimate. Prove our arguments, isolation, races, decisions and readback with controlled failures
   and temporary stores, not vendor lifecycle matrices. Prove ordinary successful native reading
   and search with the configured provider, not a synthetic recipient port or historical denial.
+- 2026-12-30 — G9/ticket 13 may attach bounded agent-only working data to the existing
+  `learn_discard` response and consume its results through the existing G8 native handler. This
+  connects the independent Authoring receipt check to the ordinary route without changing the
+  public answer, existing confirmation, permissions, or storage generation 13. The basis is
+  [US-25](../../dsh-learn-roadmap-47/spec.md#L49), [D6](../../dsh-learn-roadmap-47/spec.md#L211-L215)
+  and [T2](../../dsh-learn-roadmap-47/spec.md#L230). Only the exact confirmed course's collection
+  may be retired. A bare `404` does not prove absence on the original owned store; unknown owner,
+  scope or effect leaves cleanup pending. No new tool, wrapper, additional consent, or real
+  deletion in development checks.
 
 ### Owner answers
 
