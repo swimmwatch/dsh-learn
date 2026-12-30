@@ -559,3 +559,20 @@ The summary, its confirmation and the support for unverified prerequisites in th
   witness passed. Neither explains the specific live frame after the fact. No product/shared code,
   additional model attempts, full check, PR or merge. Two existing roles resumed on `openai-codex`:
   one Luna `low` executor and one Sol `high` implementer. No new agents launched.
+- 2026-12-30 MSK — **Final authorized run failed; product check deferred until morning.** Reused
+  the verified cleared slot at `88ac96022772fb7ef502721c8fc14bb617478327`, port `43182`, with the
+  corrected private decoder and four passing native precondition fixtures. The pre-key discovery
+  found exactly one Playwright case; the single model-enabled activation returned HTTP 401 and the
+  native listener ownership proof passed. One synthetic setup message was attempted and accepted on
+  `dt-gateway/gpt-6.1-terra`, Medium, with retry/fallback off. Playwright exited 1 at the setup guard:
+  `Expected empty inventory, bounded setup writes and final draft read`. The observed call set had
+  eleven complete acknowledgements (including `learn_course_write:create` and
+  `learn_course_write:update`) and no error code. The additional course update is outside the
+  private witness's four allowed setup writes; the sanitized result does not prove a provider or
+  product refusal, nor that the draft baseline was verified. No diagnostic, restart, recovery or
+  final readback was attempted. No further model send or retry.
+- **Final cleanup verified.** Preserved sanitized per-call statuses, phase, stdout/stderr and exit
+  receipts in `.local/task-runs/dsh-learn-roadmap-15/live-product-final/`. Native stop/status and
+  `reset --discard-credentials` exited 0; the port was free, the retired namespace had no init and
+  the key file and disposable directories were absent. Earlier preserved homes were not touched.
+  Resumed one `openai-codex/gpt-6-luna` (`low`) executor, no new roles. No code change, PR or merge.
