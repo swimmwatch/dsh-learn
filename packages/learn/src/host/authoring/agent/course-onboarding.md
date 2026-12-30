@@ -304,13 +304,16 @@ repeating a command. An operation that is stopped, failed or done never supplies
 Call `learn_material_read:search` for the course and the actual question, optionally limiting the
 material, fragment kind and number of hits. The canonical answer uses the normal native route.
 An initial word result can carry separate `localMeaning` working data for the current turn. If
-there is confirmed coverage but no handoff, reuse an available, owned pair through the existing
+there is no handoff, reuse an available, owned pair through the existing
 `learn_preview:knowledge-base` qualification above, then repeat the exact search once. Do not start
 or resume a build just to answer a question. If the pair is not available or cannot be verified,
 keep the word result. Setup permissions do not gate returning already authorized material.
 
 1. Use the same direct foreground `curl` form, workspace, private header files and verified
-   loopback listeners as above. POST the `localMeaning.embedding` object unchanged to
+   loopback listeners as above. When given `localMeaning.coverageBody`, POST it unchanged to
+   `/collections/{localMeaning.collection}/points` on owned Qdrant. Repeat the exact search in the
+   same turn for the next window. Do not infer coverage from a count, a shortened command result,
+   or points outside the exact request. When given `localMeaning.embedding`, POST it unchanged to
    `/v1/embeddings` on the owned `llama-server`. The base alias pins Qwen3-Embedding-4B Q4_K_M,
    `last` pooling and the query-only instruction followed by `Query:`. Use the observed single
    index-0 vector of 2,560 finite values, not a vector from another request or model.

@@ -32,66 +32,83 @@ function coverageFilter(part: BuildPart, versionKey: string) {
   }
 }
 
+function meaningPoint(point: Point, source: SearchSource, kind: FragmentKind | undefined) {
+  if (kind !== undefined && kind !== point.payload.fragmentKind) return
+  const { version, resultNumber, title, fragments } = source
+  const fragment = fragments[point.payload.position]
+  assert(fragment, 'A prepared part must address one verified whole fragment')
+  const hit = { ...fragment, version, resultNumber, title, foundBy: 'meaning' } as const
+  return { point, hit }
+}
+
 /**
  * Verify coverage from acknowledged ranges, not approximate counts or returned payloads.
  * @param build The one answering base, never a union of different model generations.
  * @param source The verified current source, including original positions of all kinds.
  * @param kind The optional requested kind.
+ * @param observed Exact IDs proved by a completed native lookup, when required.
  * @returns Exact positions for coverage and searchable points for this source only.
  */
 function coveredSource(
   build: KnowledgeBaseBuild | undefined,
   source: SearchSource,
   kind: FragmentKind | undefined,
+  observed: ReadonlySet<string> | undefined,
 ) {
   const positions = new Set<number>()
   const points: SavedPoint[] = []
+  const expected: Point[] = []
   const confirmed: ReturnType<typeof coverageFilter>[] = []
-  const { version, resultNumber, title, fragments } = source
-  if (!build) return { positions, points, confirmed }
+  const { version } = source
+  if (!build) return { positions, points, expected, confirmed }
   for (const part of build.parts) {
     if (part.state !== 'read' || part.version.materialId !== version.materialId) continue
     const portion = prepareLocalPortion(build.base, part, source)
     if (!portion) continue
+    expected.push(...portion.passages.map(({ point }) => point))
+    // A hit from one surviving span cannot prove the rest of its acknowledged portion.
+    if (observed && !portion.passages.every(({ point }) => observed.has(point.id))) continue
     let versionKey: string | undefined
     for (const { point } of portion.passages) {
-      const { payload } = point
-      const fragment = fragments[payload.position]
-      assert(fragment, 'A prepared part must address one verified whole fragment')
-      positions.add(payload.position)
-      if (kind !== undefined && kind !== payload.fragmentKind) continue
-      versionKey = payload.versionKey
-      points.push({ point, hit: { ...fragment, version, resultNumber, title, foundBy: 'meaning' } })
+      positions.add(point.payload.position)
+      const saved = meaningPoint(point, source, kind)
+      if (!saved) continue
+      versionKey = point.payload.versionKey
+      points.push(saved)
     }
     if (versionKey) confirmed.push(coverageFilter(part, versionKey))
   }
-  return { positions, points, confirmed }
+  return { positions, points, expected, confirmed }
 }
 
 /**
- * Intersect the actual admitted material basis with acknowledged portions, not Qdrant's contents.
+ * Intersect current saved content, acknowledged portions, and exact observed point identities.
  * @param history Readable course build records from the same opening.
  * @param snapshot Verified full fragments, before the optional kind restriction.
  * @param kind Optional restriction on searchable fragment kind.
- * @returns Read-only status and the exact prefilter/point proof for the answering base.
+ * @param observed Exact point IDs whose full saved payloads were observed in the native store.
+ * @returns Current coverage, and a prefilter using only complete observed portions.
  */
 export function prepareIndexedSearch(
   history: BuildHistory,
   snapshot: EligibleMaterialSnapshot,
   kind: FragmentKind | undefined,
+  observed?: ReadonlySet<string>,
 ) {
   const build = answeringBuild(history)
   const answering = build?.answering
   const points = new Map<string, SavedPoint>()
+  const expected = new Map<string, Point['payload']>()
   const keys = new Set<string>()
   const confirmed: ReturnType<typeof coverageFilter>[] = []
   const coverage = new Map<string, Set<number>>()
   const sources = snapshot.sources.map((source) => {
     const { version, resultNumber, title, fragmentCount } = source
-    const saved = coveredSource(answering, source, kind)
+    const saved = coveredSource(answering, source, kind, observed)
     const { positions } = saved
     coverage.set(version.materialId, positions)
     confirmed.push(...saved.confirmed)
+    for (const point of saved.expected) expected.set(point.id, point.payload)
     for (const savedPoint of saved.points) {
       points.set(savedPoint.point.id, savedPoint)
       keys.add(savedPoint.point.payload.fragmentKey)
@@ -100,15 +117,18 @@ export function prepareIndexedSearch(
   })
   const status = { build, sources, hasGaps: snapshot.gaps.length > 0 }
   const view = (unavailable: boolean) => answeringView(status, unavailable)
-  if (!answering || confirmed.length === 0) return { view, indexed: undefined }
+  if (!answering) return { view, indexed: undefined, lookup: undefined }
   const { courseId, baseNumber, model } = answering.base
+  const collection = localCollection(answering.base)
+  const lookup = expected.size ? { courseId, model, collection, expected } : undefined
+  if (!confirmed.length) return { view, indexed: undefined, lookup }
   const must = [match('courseId', courseId), match('baseNumber', baseNumber), { should: confirmed }]
   if (kind !== undefined) must.push(match('fragmentKind', kind))
   return {
     view,
+    lookup,
     indexed: {
-      courseId,
-      collection: localCollection(answering.base),
+      collection,
       model,
       filter: { must },
       count: keys.size,

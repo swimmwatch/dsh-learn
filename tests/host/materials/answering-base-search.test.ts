@@ -189,6 +189,82 @@ const verified = {
   previewBasis: { generation: 1, isCurrent: () => true },
 } as const
 
+test('observes exact owned point IDs before reporting actual coverage', () => {
+  const recorded = build(1, 'done', 'read')
+  const search = bindIndexedMaterialSearch(() => ({ builds: [recorded], lastBaseNumber: 1 }))
+  const scope = {
+    session: {},
+    turn: { identity: new AbortController().signal, live: () => true },
+    pair: {
+      workspace: 'local',
+      courseId: 'course',
+      model,
+      current: () => true,
+      matchesModel: () => true,
+      matchesStore: () => true,
+    },
+  }
+  const request = { kind: 'valid', scope: { courseId: 'course' }, limit: 5, query: 'Read' } as const
+  const lookup = {
+    ids: ['889c38a6-b53a-87e5-8b1e-35a7d456aaef', 'ace07e7c-1f52-833c-8af6-254272d890fb'],
+    with_payload: true,
+    with_vector: false,
+  }
+  const observe = () => search.prepare(request, verified, scope, () => undefined)
+  expect(observe()).toMatchObject({
+    base: { state: 'none' },
+    localMeaning: { collection: 'dsh_learn__course__1', coverageBody: lookup },
+  })
+  const command = search.capture(
+    scope.session,
+    scope.turn,
+    'local',
+    {
+      method: 'POST',
+      path: '/collections/dsh_learn__course__1/points',
+      body: lookup,
+      bodyFile: undefined,
+      port: 8080,
+      header: 'fixture',
+      timeoutMs: 65_000,
+    },
+    () => true,
+  )
+  assert(command)
+  command.accept({
+    kind: 'response',
+    status: 200,
+    body: {
+      result: [
+        {
+          id: '889c38a6-b53a-87e5-8b1e-35a7d456aaef',
+          payload: {
+            courseId: 'course',
+            baseNumber: 1,
+            materialId: 'notebook',
+            materialVersion: 1,
+            versionKey: 'notebook/1',
+            resultNumber: 3,
+            position: 0,
+            fragmentKey: 'efff70005ab33046d8d1d9e71f4616fea0adeeb3034c274d848b54b017845136',
+            fragmentKind: 'verbatim',
+            processingKind: null,
+            textChecksum: 'sha256:91cecbb6c962db4af6c4257770dd64ad4d1a260c300e0479c36c19986577c72b',
+            batchId: 'operation-1/portion-0',
+            textStart: 0,
+            textEnd: 13,
+            batchSize: 1,
+          },
+        },
+      ],
+    },
+  })
+  expect(observe()).toMatchObject({
+    base: { state: 'partly-ready', sources: [{ indexedCount: 1, fragmentCount: 2 }] },
+    localMeaning: { groupBody: { limit: 1 } },
+  })
+})
+
 test.each(['course', 'model'] as const)(
   'does not prepare a query from a different qualified %s',
   (mismatch) => {
@@ -213,7 +289,7 @@ test.each(['course', 'model'] as const)(
       },
       () => undefined,
     )
-    expect(observation).toMatchObject({ base: { state: 'ready' } })
+    expect(observation).toMatchObject({ base: { state: 'none' } })
     expect(observation).not.toHaveProperty('localMeaning')
   },
 )
@@ -352,7 +428,15 @@ async function rankWindowFixture(texts: string[], limit: number, unindexed?: Sea
     assert(entry)
     return { id: entry.point.payload.fragmentKey, hits: [{ ...entry.point, score }] }
   }
-  await search()
+  for (let offset = 0; offset < points.length; offset += 32) {
+    await search()
+    const window = points.slice(offset, offset + 32).map(({ point }) => point)
+    dispatch(
+      '/collections/dsh_learn__course__1/points',
+      { ids: window.map(({ id }) => id), with_payload: true, with_vector: false },
+      { result: window },
+    )
+  }
   const vector = Array.from({ length: 2560 }, () => 0.125)
   dispatch(
     '/v1/embeddings',

@@ -1356,6 +1356,18 @@ test.each([
         }
         await checkFailed('Qdrant не подтвердил подготовку коллекции базы.')
       }
+      /**
+       * @param points The controlled store's ordered exact points.
+       * @returns A metadata-only read request for that window.
+       */
+      function coverageFor(points: readonly unknown[]) {
+        return {
+          ids: points.map((point) => textField(point, 'id')),
+          with_payload: true,
+          with_vector: false,
+        }
+      }
+
       /** Verify both observed commands and the native answer independently of the Qdrant substitute. */
       async function searchAfterPublication() {
         const request = {
@@ -1383,7 +1395,11 @@ test.each([
         })
         expect(valueOf(await search()).answer).toMatchObject({
           searchMode: 'words',
-          knowledgeBase: { state: 'ready', operationId: null, sources: [] },
+          knowledgeBase: {
+            state: 'none',
+            operationId: null,
+            sources: [{ fragmentCount: 3, indexedCount: 0 }],
+          },
         })
         const [start, tail, first, second] = preparedPoints
         const materialId = textField(field(tail, 'payload'), 'materialId')
@@ -1403,7 +1419,46 @@ test.each([
         const otherChat = await call(ctx, sibling, 'learn_material_read', request, true)
         expect(valueOf(otherChat).answer).toMatchObject({ searchMode: 'words' })
         expect(rendered(otherChat)).not.toContain('localMeaning')
-        const pending = await search()
+        const coverageBody = coverageFor(preparedPoints)
+        const coverage = curl('POST', storePort, `${indexed}/points`, 'store', coverageBody)
+        const initial = await search()
+        const initialData = rendered(initial).split('\n')[6]
+        assert(initialData)
+        expect(JSON.parse(initialData) as unknown).toEqual({
+          localMeaning: { collection: `dsh_learn__${courseId}__1`, coverageBody },
+        })
+        expect(coverageBody.ids).toHaveLength(4)
+        expect(new Set(coverageBody.ids).size).toBe(4)
+        const verifiedSearch = async (query = request.query) => {
+          await search(query)
+          await run(coverage, { result: preparedPoints })
+          return search(query)
+        }
+        const pending = await verifiedSearch()
+        for (const [query, result, status] of [
+          ['anchor lost span', [start, first, second], 200],
+          ['anchor unknown', preparedPoints, 500],
+          [
+            'anchor wrong identity',
+            [start, first, { payload: field(second, 'payload'), id: 'foreign-point-id' }, tail],
+            200,
+          ],
+        ] as const) {
+          await search(query)
+          await run(coverage, { result }, status)
+          const words = await search(query)
+          expect(rendered(words)).not.toContain('localMeaning')
+          expect(valueOf(words).answer).toMatchObject({
+            searchMode: 'words',
+            knowledgeBase: {
+              state: 'none',
+              sources: [
+                { fragmentCount: 3, indexedCount: 0 },
+                { fragmentCount: 1, indexedCount: 0 },
+              ],
+            },
+          })
+        }
         const fallback = valueOf(pending).answer
         expect(fallback).toMatchObject({
           searchMode: 'words',
@@ -1466,6 +1521,7 @@ test.each([
         const candidate = {
           result: { groups: [groupOf(tail, 0.9), groupOf(second, 0.7), groupOf(first, 0.7)] },
         }
+        await verifiedSearch()
         await run(curl('GET', modelPort, '/v1/models', 'model'), { data: [{ id: alias }] })
         await run(embed('anchor'), embedded)
         await run(embed(`${instruction}anchor`).replace(':19081/', ':19099/'), embedded)
@@ -1502,7 +1558,7 @@ test.each([
         expect(rendered(result)).not.toMatch(
           /localMeaning|127\.0\.0\.1|"score"|"vector"|"fragmentKey"/u,
         )
-        await search('foreign result')
+        await verifiedSearch('foreign result')
         await run(embed(`${instruction}foreign result`), embedded)
         const group = groupOf(tail, 0.9)
         const [hit] = group.hits
@@ -1515,10 +1571,10 @@ test.each([
           searchMode: 'words',
           fragments: [],
         })
-        await search('incomplete')
+        await verifiedSearch('incomplete')
         await run(embed(`${instruction}incomplete`), { model: alias, data: [] })
         expect(rendered(await search('incomplete'))).not.toContain('localMeaning')
-        await search('short index')
+        await verifiedSearch('short index')
         await run(embed(`${instruction}short index`), embedded)
         await run(curl('POST', storePort, path, 'store', { query: vector, ...grouped }), {
           result: { groups: [groupOf(tail, 0.9)] },
@@ -1548,7 +1604,7 @@ test.each([
           ['no more progress', []],
           ['too many groups', candidate.result.groups],
         ] as const) {
-          await search(query)
+          await verifiedSearch(query)
           await run(embed(`${instruction}${query}`), embedded)
           await run(curl('POST', storePort, path, 'store', { query: vector, ...grouped }), {
             result: { groups: [groupOf(tail, 0.9)] },
@@ -1563,7 +1619,7 @@ test.each([
             knowledgeBase: { reason: expect.stringContaining('не подтверждён') as unknown },
           })
         }
-        await search('foreign point')
+        await verifiedSearch('foreign point')
         await run(embed(`${instruction}foreign point`), embedded)
         await run(curl('POST', storePort, path, 'store', { query: vector, ...grouped }), {
           result: {
@@ -1575,14 +1631,14 @@ test.each([
           },
         })
         expect(valueOf(await search('foreign point')).answer).toMatchObject({ searchMode: 'words' })
-        await search('foreground rejected')
+        await verifiedSearch('foreground rejected')
         await run(embed(`${instruction}foreground rejected`), embedded, 401)
         expect(rendered(await search('foreground rejected'))).not.toContain('localMeaning')
         await run(curl('POST', storePort, path, 'store', { query: vector, ...grouped }), candidate)
         expect(valueOf(await search('foreground rejected')).answer).toMatchObject({
           searchMode: 'words',
         })
-        await search('cancelled')
+        await verifiedSearch('cancelled')
         const abortQuery = new AbortController()
         commandSignal = abortQuery.signal
         cancelBody = abortQuery
@@ -1594,6 +1650,7 @@ test.each([
         const lateQuery = new AbortController()
         const entered = Promise.withResolvers<undefined>()
         const release = Promise.withResolvers<undefined>()
+        await verifiedSearch('superseded query')
         const removeDelay = ctx.on('tools/execute', async (invocation, next) => {
           if (invocation.name === 'bash') {
             entered.resolve(undefined)
@@ -1601,7 +1658,6 @@ test.each([
           }
           return next()
         })
-        await search('superseded query')
         commandSignal = lateQuery.signal
         const cancelledReply = run(embed(`${instruction}superseded query`), embedded, 200, 0, true)
         try {
@@ -1614,6 +1670,7 @@ test.each([
           await cancelledReply
           commandSignal = new AbortController().signal
         }
+        await verifiedSearch('replacement query')
         await run(embed(`${instruction}replacement query`), embedded)
         await run(curl('POST', storePort, path, 'store', { query: vector, ...grouped }), candidate)
         expect(valueOf(await search('replacement query')).answer).toMatchObject({
@@ -1634,7 +1691,7 @@ test.each([
           })
           expect(unreadable).toHaveBeenCalled()
         }
-        await search('workspace')
+        await verifiedSearch('workspace')
         await run(embed(`${instruction}workspace`), embedded)
         workspace = join(home, 'elsewhere')
         await run(curl('POST', storePort, path, 'store', { query: vector, ...grouped }), candidate)
@@ -1687,7 +1744,16 @@ test.each([
           assert(data)
           return field(JSON.parse(data) as unknown, 'localMeaning')
         }
-        const waiting = await search()
+        const verifiedSearch = async (query = 'ties') => {
+          for (const points of [allPoints.slice(0, 32), allPoints.slice(32)]) {
+            await search(query)
+            await run(curl('POST', storePort, `${indexed}/points`, 'store', coverageFor(points)), {
+              result: points,
+            })
+          }
+          return search(query)
+        }
+        const waiting = await verifiedSearch()
         expect(valueOf(waiting).answer).toMatchObject({
           searchMode: 'words',
           knowledgeBase: {
@@ -1741,7 +1807,7 @@ test.each([
             .map((text, position) => ({ position, text, foundBy: 'meaning' })),
         })
         const nextQuery = 'ranked'
-        await search(nextQuery)
+        await verifiedSearch(nextQuery)
         await run(
           embed(
             `Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:${nextQuery}`,
@@ -1760,7 +1826,7 @@ test.each([
         })
 
         // Even positive progress cannot establish the rank forever on short windows.
-        await search('bounded')
+        await verifiedSearch('bounded')
         await run(
           embed(
             'Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:bounded',
