@@ -490,3 +490,8 @@ Plugin installation and lifecycle management for material tools are out of scope
   skipped, 13,699/13,699 branches, 174 offline stand tests). Model replacement switches only on the
   deciding acknowledgement; provisional 17 adds the exact superseded-base retirement receipt.
   The G11 scope used no live vendor or model, stand activation, T4 or Astra. Next: G12/ticket 14.
+- [G12 confirmed](../../dsh-learn-roadmap-47/map.md#group-12-check-receipts), 14/14. Ticket 14 is
+  resolved after both review axes and the full locked check at `d75fe3a1` (3,696 tests passed, 3
+  skipped, 13,842/13,842 branches, 174 offline stand tests). Corrected Host activation and isolated
+  shutdown passed without a model. The Task is not resolved: the whole-Task review is next, then
+  the scheduled product check with T4 and the owner's additional Astra review.

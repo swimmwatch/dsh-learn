@@ -551,3 +551,33 @@ unchanged complete command:
 
 The closing commit changes only Markdown status and receipts. Ticket 14 is next. No live provider,
 vendor, stand, T4 or Astra run was used for this group.
+
+### Group 12 check receipts
+
+- **G12 confirmed, 14/14.** [Ticket 14](issues/14-show-when-the-plan-waits-for-the-base.md#g12-resolution)
+  is resolved. Fixed G11 `f63b0163`, published main `6e768778`. The owner clarified that setup is
+  explained in chat, while the structured result reflects actual readiness and operation status.
+  No new approval, installation tracking, dependency, or storage generation was added.
+- Standards and Spec reviewed `bd420d26` and rechecked the corrections. The final Standards
+  subcase closed at `19b47f28`, preserving acknowledged writes while refusing withdrawn course
+  operations and continuations. Spec closed both findings at `c081e140`. Implementation and
+  corrections used `dt-gateway/gpt-6.2-sol high`; both review axes used the same route at `xhigh`.
+  The expanded focused run passed 913 tests and 1,796/1,796 branches; the write-release correction
+  passed 302 tests and 267/267 branches. All original failures are retained separately.
+- The initial no-model activation on `bd420d26` passed. After two Host wiring changes, stock
+  activation and namespace retirement passed on `c081e140`: HTTP 401, start and stop exit 0,
+  port 43184 free. Archive SHA-256 `bbe96fc5c76b8831ea1f5df63a26eb24e7f8ce5845bf7b26fcdcbc7a4eb0ecdb`.
+  The later corrections did not change the Host entry, manifests or lifecycle; old roots were
+  not touched.
+
+Private receipts: `.local/task-runs/dsh-learn-roadmap-47/group-12/`. Node 24.22.3, pnpm 11.9.0,
+unchanged complete command:
+`VITEST_MAX_WORKERS=2 flock --exclusive --close "$HOME/.local/state/dsh-learn/check.lock" pnpm run check`.
+
+| Head / receipt | Observed result |
+| --- | --- |
+| `19b47f28819c18876ef1130df590df02e483a760`, `aggregate` | Exit 1: types, lint, formatting and build passed; 3,695 tests passed, 3 skipped, 13,841/13,842 branches. Offline stand tests did not start. |
+| `d75fe3a132a0a8463df546df48a61c86dbb7b434`, `aggregate-branch-fix` | Exit 0: all stages passed; 3,696 tests passed, 3 skipped, 13,842/13,842 branches and 174 offline stand tests. The only change was a mounted regression for the missing Host exception arm. |
+
+This closes the implementation groups, not the whole-Task review or product check. No real model,
+T4 benchmark or additional Astra review was run in G12.

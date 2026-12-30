@@ -4,7 +4,7 @@
 
 **Blocked by:** 12.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Scope:** D2/D4/D5, US-01/03–06/14/18/20/28, T2/T3; KB-02/09/10/16, PLAN-49/50, OP-06, MENV-09. Reuse the admission, commands and projections; no plan proposal or `withoutFullBase` write.
 
@@ -22,9 +22,9 @@
 
 ## Acceptance criteria
 
-- [ ] In the existing course creation flow, whichever arrives last—read eligible input or a ready local pair—admits the first draft build without another learner request. For an active course with `withoutFullBase` and no earlier build, allow its eligible first build; otherwise offer a first build only on request. Content arriving after stop/failure cannot restart it. All starts use 06/08–09 rules, not a background trigger or readiness manager.
-- [ ] Material list and addressed course read show actual derived base and unfinished operation state. Retain the priority of `none`, `building`, `failed`, `outdated`, `partly-ready`, `ready`. `missingForPlan` names the base only while verified readiness lets the required build start or that build is underway. It must not hold for ready, stopped, failed, refused, missing or unusable tools or additions already covered by continuing without those places. It does not report installation.
-- [ ] Chat explains the wait once, including actual local setup under existing permissions. It gives observed loading volume during setup and an estimate only when supported, shows known counts without invented percentages and states that waiting is optional. An already qualified pair needs no separate check or approval. Not waiting uses available content/fallback and changes neither confirmed sources nor existing operation authority. No installation tracker, panel events or new approval on already-configured providers.
+- [x] In the existing course creation flow, whichever arrives last—read eligible input or a ready local pair—admits the first draft build without another learner request. For an active course with `withoutFullBase` and no earlier build, allow its eligible first build; otherwise offer a first build only on request. Content arriving after stop/failure cannot restart it. All starts use 06/08–09 rules, not a background trigger or readiness manager.
+- [x] Material list and addressed course read show actual derived base and unfinished operation state. Retain the priority of `none`, `building`, `failed`, `outdated`, `partly-ready`, `ready`. `missingForPlan` names the base only while verified readiness lets the required build start or that build is underway. It must not hold for ready, stopped, failed, refused, missing or unusable tools or additions already covered by continuing without those places. It does not report installation.
+- [x] Chat explains the wait once, including actual local setup under existing permissions. It gives observed loading volume during setup and an estimate only when supported, shows known counts without invented percentages and states that waiting is optional. An already qualified pair needs no separate check or approval. Not waiting uses available content/fallback and changes neither confirmed sources nor existing operation authority. No installation tracker, panel events or new approval on already-configured providers.
 
 **Smallest check:** observe the established `missingForPlan`, list and operation results on the native temporary-store flow; use controlled tool readiness/results for both input orders and the wait/choice cases. The native disposable-stand product scenario reuses these outcomes with one ordinary configured real model. No separate vendor or UI test.
 
@@ -100,3 +100,18 @@ Separate private receipts: `.local/task-runs/dsh-learn-roadmap-47/g12-ticket-14-
 and bounded readbacks; each `commit-*` receipt records the exact head, tree, command and actual
 exit, with separate stdout/stderr and the LCOV report. No scope or gate changed, and ticket status
 remains unchanged.
+
+### G12 resolution
+
+- Both native input orders use the ordinary first-build admission. An already qualified pair
+  requires no repeat probe or approval; its unchanged lease binds the refreshed exact content.
+  The first-plan choice is read but never written. Stop or failure does not revive work.
+- Addressed course reads and operation-bearing continuations and write readbacks retain their
+  release fence. Acknowledged writes remain acknowledged when optional readback is withdrawn.
+  Waiting uses exact eligible unfinished ranges; a stopped first build with confirmed indexed
+  remnants is `partly-ready`. Actual setup is explained only in the current chat.
+- Both independent review axes and targeted rechecks closed. The test-only final amendment
+  verifies that unexpected readback errors neither disclose private detail nor return course data.
+  The [full locked group gate](../map.md#group-12-check-receipts) passed at `d75fe3a1`: 3,696 tests
+  passed, 3 skipped, 13,842/13,842 branches and 174 offline stand tests. The corrected Host also
+  passed isolated no-model activation and retirement. T4 and its Astra review were not run.
