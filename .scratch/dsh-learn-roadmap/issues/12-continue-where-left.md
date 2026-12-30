@@ -6,7 +6,7 @@
 
 **Issue:** #20
 
-**Status:** needs-triage
+**Status:** claimed
 
 **Sources:** [PRD](../../dsh-learn/prd.md) §8.3, §8.4, §8.1; PRD §11 scenarios 10; [continuing](../../../docs/business-logic/library-and-navigation.md#4-продолжение-с-последнего-места): POS, with LIB-21, NAV-25, NAV-26, NAV-43, NAV-44; [exercises](../../../docs/business-logic/exercises.md): EX-14, EX-27, EX-40, EX-41; [conversations of a course](../../../docs/business-logic/teacher-help.md#беседы-курса): TEACH-40, TEACH-50, TEACH-52; contracts [place and preferences](../../../docs/contracts/reading.md#панель-место-и-настройки), [`saveDraft`](../../../docs/contracts/exercises.md#savedraft), [simultaneous changes](../../../docs/contracts/conventions.md#одновременные-изменения); [screens](../screens.md) of the groups below, [DESIGN.md](../../../DESIGN.md) tokens and components, [design package](../../design-remaining-2084/coding-agent-current/README.md)
 
@@ -175,3 +175,18 @@ Full descriptions, the source of truth: [`getResumeTarget`](../../../docs/contra
 ## Out of Scope
 
 «Начать сначала» and the submission of an answer belong to [Answer single and multiple choice exercises](21-choice-exercises.md), code by languages to [Run and submit code in the panel](32-run-submit-code.md), the attached file to [Answer open work with files](28-file-answers.md). The deletion of a course belongs to [Give the agent tools to read and change courses](13-agent-course-tools.md).
+
+## Comments
+
+- 2026-12-30 — Claim DSL-12 on `task-dsh-learn-roadmap-12` from `origin/main` at
+  `4ad684e882beb761fc29ab686df2264819b047e7`. Tasks 07 and 11 were resolved; no separate
+  `Starts when:` condition was present. GitHub issue #20 was open in `Очередь`, with no
+  duplicate claim found. Active runs before the claim: 3 of 5.
+- 2026-12-30 — `pnpm install --frozen-lockfile` and the worktree's own CodeGraph index
+  succeeded. No stand started or port reserved; reserve the run's own port before the first start.
+- 2026-12-30 — Owner instruction at 08:42:54 UTC: use Codex Connect temporarily until the
+  DT Gateway usage windows are verified. No change to the approved workflow.
+  - `ordinary` / `implementer`: `openai-codex/gpt-6.2-sol`, `high`; Dot confirmed `ordinary`.
+  - `complex` / `reviewer`: `openai-codex/gpt-6.2-sol`, `xhigh`.
+  - `researcher`: `openai-codex/gpt-6.1-terra`, `medium`.
+  - `simple`: `openai-codex/gpt-6-luna`, `low`.
