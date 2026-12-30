@@ -439,3 +439,10 @@ Plugin installation and lifecycle management for material tools are out of scope
   reserved 43184. Native startup exit 0 and HTTP 401; the two reviews and passing aggregate were
   reused. The launcher stopped and the port is free, but home ownership was not verified. Both
   stand roots remain intact; no reset, vendor/T4/Astra or G10 work.
+- 2026-12-30 — [G10 confirmed](../../dsh-learn-roadmap-47/map.md#group-10-check-receipts), 12/14.
+  [Ticket 11](../../dsh-learn-roadmap-47/issues/11-reconcile-current-index-coverage.md#g10-resolution)
+  closed after both review axes and the full locked gate at `1df1dba4` (3,574 tests passed, 3
+  skipped, 13,347/13,347 branches, 174 offline stand tests). The published DSL-15 lifecycle passed
+  no-model activation and verified namespace retirement on the reserved port; earlier roots were
+  not touched. Provisional generation 16 only adds the authorized immutable same-base pins. No
+  G11/G12, live vendor/model, T4 or Astra work.

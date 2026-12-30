@@ -4,7 +4,7 @@
 
 **Blocked by:** 10.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Scope:** D3–D6, US-10/20/22/24/26, T2/T3; KB-06/10/21, MAT-93/117, MENV-15. Reconcile one model; a different model is 12.
 
@@ -21,9 +21,9 @@
 
 ## Acceptance criteria
 
-- [ ] A new/changed eligible source adds only missing passages; adding content while a portion is active does not change that admission. Exclusion takes effect immediately in search and eligible scope. Reusing an unchanged eligible fragment or restored material does not recompute or double count it; original versions and published links remain untouched.
-- [ ] Compare actual index counts and complete owned portion identities to the settled record. A lost/shortened collection or an interruption after point storage but before publication cannot advertise stale completeness or include orphan hits. No duplicate on a later acknowledged retry; rebuild from the saved confirmed result, never from chat output or guessed proof.
-- [ ] Rebuild on the next appropriate use only under the existing start/resume rules. No hidden restart of stopped or failed builds, job on material arrival, namespace sweep, or launch from recovery. Report `none` or partial coverage and usable fallback when the pair cannot reconcile.
+- [x] A new/changed eligible source adds only missing passages; adding content while a portion is active does not change that admission. Exclusion takes effect immediately in search and eligible scope. Reusing an unchanged eligible fragment or restored material does not recompute or double count it; original versions and published links remain untouched.
+- [x] Compare actual index counts and complete owned portion identities to the settled record. A lost/shortened collection or an interruption after point storage but before publication cannot advertise stale completeness or include orphan hits. No duplicate on a later acknowledged retry; rebuild from the saved confirmed result, never from chat output or guessed proof.
+- [x] Rebuild on the next appropriate use only under the existing start/resume rules. No hidden restart of stopped or failed builds, job on material arrival, namespace sweep, or launch from recovery. Report `none` or partial coverage and usable fallback when the pair cannot reconcile.
 
 **Smallest check:** native temporary course store with controlled changed/removed/restored material and shortened or unknown local result, observing independent identities and counts through preview, publication and readback. The original source result/pin assertions remain intact; no second real vendor test.
 
@@ -89,3 +89,22 @@ The remaining 16 alternatives are the three exact build-binding release paths, s
 **Checks.** Runtime `7eb10be07b057ca0c89ae862221e89d37c400d3e`, tree `beadeadf4c27c548e5486411ed95062025d5e37d`, parent `6ece127449124d3f6a1b9cc9c7274840789c2942`; Node 24.22.3, pnpm 11.9.0. In the isolated ticket worktree, `.local/task-runs/dsh-learn-roadmap-47/g10-gate/coverage.commands` records the exact 18-suite serial Vitest command and unchanged 17-source-file scope. Separate `.stdout`, `.stderr`, `.exit`, and `coverage/lcov.info` show exit **0**, **582/582** tests and **1,632/1,632** branches (100%; zero uncovered in `residual-branches.tsv`). `witness-branches.tsv` gives exact new coordinates and hits; the inherited denominator was 1,638 before consolidating the duplicate lookup, size and mark decisions. Frozen offline install, typecheck (99.83% Host / 100% Client), scoped ESLint and Prettier, build, diff and commit-message checks passed. Editing-stage receipts remain separate, including the initial exact-pin assertion mismatch, the intentionally narrow run whose global coverage floors did not pass, and TypeScript/ESLint findings corrected in the checked runtime.
 
 Ticket status is unchanged. The coordinator branch is still at `34a0f12007610c5c09b5a242697edcdc0c3b6ce6`; the residual fixes have not been integrated into it. Next: coordinator inspects the isolated diff, integrates as appropriate, requests the targeted reviewer rechecks and owns the later group aggregate. No review or aggregate pass is claimed here.
+
+### G10 resolution
+
+- **AC24:** Same-base reconciliation freezes the acknowledged source pins. Unrelated saved content
+  does not revoke a portion or its addressed cleanup. Withdrawal revokes the exact source or speech
+  witness. The next eligible build can remove the formerly indexed speech of a verified empty
+  result without changing saved versions, links or results.
+- **AC25:** Exact owned IDs and payloads plus per-batch counts precede ranking. Shortened or unknown
+  results do not publish or rank orphan points. Incomplete mixed cleanup acknowledgement does not
+  permit a repeated delete after witness withdrawal. Mounted inline and scoped-file witnesses failed
+  before the correction and passed afterward; unrelated Bash remained available.
+- **AC26:** Only an explicit preview/start or resume can begin work. A replaced native pair before
+  zero-work publication retains the earlier pointer and settles executor loss. Search falls back to
+  words when coverage or the pair cannot be corroborated.
+- **Verification:** Independent Standards and Spec findings closed. The final focused run passed
+  588/588 tests and 1,697/1,697 branches. The full locked check passed at `1df1dba4`: 3,574 tests
+  passed, 3 skipped, 13,347/13,347 branches, and 174 offline stand tests passed. See the
+  [G10 receipts](../map.md#group-10-check-receipts) for exact revisions, the initial failed aggregate
+  and the separate native activation. No live vendor/model, G11, T4 or Astra work.

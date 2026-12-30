@@ -480,3 +480,45 @@ correction used `openai-codex/gpt-6.2-sol` / `high`, both reviewers reused their
 Receipts: `.local/task-runs/dsh-learn-roadmap-47/group-9/activation/`, with `activation.meta`,
 `verified-start.txt` and separate install, start, stop and status outputs and exit codes. The final
 commit changes only Markdown status and receipts; tested execution and package inputs are unchanged.
+
+### Group 10 check receipts
+
+- 2026-12-30 — **G10 confirmed, 12/14.** Only [ticket 11](issues/11-reconcile-current-index-coverage.md#g10-resolution)
+  closed. Scope is same-base, same-model reconciliation with exact coverage and deliberate retry.
+  Published generations 1–11 and cumulative generations 12–15 remain unchanged. The only new
+  persistence is provisional generation 16: optional immutable version/result/count pins on the
+  existing operation, as authorized in the [Task record](../dsh-learn-roadmap/issues/47-course-knowledge-base.md).
+- The G9 baseline was `2757e9fb83ae549a3842599c9d00c54eea9d691d`. Merge `0fe9d309`
+  incorporates published DSL-15 main `5cfbfdac`, keeping both native flows; 349 focused tests and
+  build passed. The subsequently published `6e768778` contains unrelated Penpot tooling with no
+  changed path in the G10 diff; it was not folded into this group.
+- Initial implementation and independent reviews used `openai-codex/gpt-6.2-sol`, `high` for
+  implementation and `xhigh` for both review axes. Following the owner's routing decision, new
+  implementation and targeted reviews used `dt-gateway/gpt-6.2-sol` with the same respective
+  efforts. Standards closed all six original findings, including the final exact repeat; Spec
+  closed its remaining three issues on `1d3656af`. The final targeted receipt is
+  `targeted-final-b9b49d1f.md`. The 18-suite serial focused gate passed on `ab7b81eb`:
+  588/588 tests and 1,697/1,697 branches. Its tree and parent match `456ba6c0`; the owner-authorized
+  message-only replacement passed full-message commit lint. The original ticket ref is retained.
+
+**Native activation:** Candidate `4d3411ad` was activated once on a fresh isolated stand at 43184.
+The stock lifecycle is byte-identical to published DSL-15. Frozen offline install and no-model
+startup exited 0; the native startup entries loaded and HTTP returned 401. Installed archive
+`dsh-learn-f2ef619ab7ce.tgz`, SHA-256
+`f2ef619ab7ceb6ab171714a52da3f3b99b58e9abf26e26fb9489ca9b727d0bf5`. Stock `stop` and subsequent
+`status` exited 0, the namespace retired and port 43184 was free. No old stand root was changed.
+Host entry, package manifests, dependencies, Cordis patch and stand lifecycle stayed unchanged
+through the later corrections; no additional activation was run.
+
+Private receipts: `.local/task-runs/dsh-learn-roadmap-47/group-10/`, including `activation/`,
+`focused-ab7b81eb/` and separate `.meta`, `.stdout`, `.stderr`, `.exit` for each aggregate.
+Node 24.22.3, pnpm 11.9.0, unchanged full command:
+`VITEST_MAX_WORKERS=2 flock --exclusive --close "$HOME/.local/state/dsh-learn/check.lock" pnpm run check`.
+
+| Head / receipt | Observed result |
+| --- | --- |
+| `b9b49d1f9063b8771b36d3d017785edf1c4d43ef`, `aggregate` | Exit 1: types passed; unused export `isObserved` failed lint. Build and tests did not start. |
+| `1df1dba4be20717f265f0385eaa88f5d840eef34`, `aggregate-export-fix` | Exit 0: the helper became file-private, then types, lint, formatting and build passed; 3,574 tests passed, 3 skipped, 13,347/13,347 branches, 174 offline stand tests passed. |
+
+The closing commit changes only Markdown status and receipts. No G11/G12, live vendor/model,
+T4, Astra or owner-host changes.
