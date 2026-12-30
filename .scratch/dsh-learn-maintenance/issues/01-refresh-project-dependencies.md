@@ -10,7 +10,7 @@
 
 **Issue:** #190
 
-**Status:** claimed
+**Status:** resolved
 
 **Route:** [Small Task](../../../WORKFLOW.md#route-small-task). The owner authorized normal automatic implementation and merge on 30 December 2026 at 02:48 MSK; no additional merge confirmation is required after the workflow gates pass. Dot starts the separate implementation Session. This planning change is not a claim.
 
@@ -273,3 +273,12 @@ A dependency bot or recurring schedule, broad major migration, new feature or ga
   first failures, corrected focus contract, Retry evidence and cleanup are retained in
   `.local/task-runs/dsh-learn-maintenance-01/reuse-lifecycle/final-witness/`. No shared
   lifecycle commit is in the published #190 branch. Proceed to the own PR, not merge.
+- 2026-12-30 07:13 UTC — [PR #194](https://github.com/swimmwatch/dsh-learn/pull/194) opened
+  against `main` at base `a8ad88a2e70790e7d2902bc9e8fa632fbe321597` after the scoped product
+  gate passed. The package changelog uses the allocated PR number. The final code remains
+  `b21df2c49e9231b7eaed0b15c19f3cbc36546afd` with record-only and changelog changes after that
+  check. Frozen install, locked aggregate, exact archive checks, Standards and Spec rechecks,
+  directed native and browser witnesses, and fresh profile cleanup are recorded above. The
+  residual registry advisories, earlier fenced homes and previously recorded SDK contrast
+  result are not claimed resolved. Hosted checks on the final PR head and the serialized
+  merge are still required; status is resolved on this branch for that workflow, not merged.
