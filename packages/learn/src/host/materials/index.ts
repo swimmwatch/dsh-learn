@@ -78,6 +78,11 @@ export { registerLocalSearchCommands } from './tools/native-local-search.ts'
 type Agent = MaterialCaller['agent']
 type Session = Agent['session']
 type WorkingDirectory = { get(session: Session): string; host(session: Session): unknown }
+type QualifiedLocalStore = {
+  readonly workspace: string
+  current(): boolean
+  matches(command: { readonly port: number; readonly header: string | undefined }): boolean
+}
 interface MaterialPorts {
   publication: MaterialPublication
   update: MaterialUpdate
@@ -174,6 +179,12 @@ export function bindMaterialOperations(ports: MaterialPorts) {
     }
     return { session, workspace, turn, authorized }
   }
+  async function localPairScope(caller: MaterialCaller) {
+    const scope = await localCommandScope(caller)
+    if (!scope) return
+    const { session, turn, workspace, authorized } = scope
+    return { session, turn, pair: nativeSearch.qualifiedPair(session, turn, workspace, authorized) }
+  }
   async function prepareBuildPortion(
     address: Parameters<typeof preparePortion>[0],
     caller: MaterialCaller,
@@ -200,6 +211,12 @@ export function bindMaterialOperations(ports: MaterialPorts) {
     return started
   }
   return {
+    async qualifiedLocalStore(caller: MaterialCaller): Promise<QualifiedLocalStore | undefined> {
+      const scope = await localPairScope(caller).catch(() => undefined)
+      const pair = scope?.pair
+      if (pair)
+        return { workspace: pair.workspace, current: pair.current, matches: pair.matchesStore }
+    },
     async captureLocalCommand(
       caller: MaterialCaller,
       command: Parameters<typeof nativeSearch.capture>[3],
@@ -251,16 +268,13 @@ export function bindMaterialOperations(ports: MaterialPorts) {
     },
     async search(request: MaterialSearchRequest, caller: MaterialCaller) {
       const signal = live(caller).signal
-      const scope = await localCommandScope(caller).catch(() => undefined)
-      const pair =
-        scope &&
-        nativeSearch.qualifiedPair(scope.session, scope.turn, scope.workspace, scope.authorized)
+      const scope = await localPairScope(caller).catch(() => undefined)
       return readMaterialSearch(
         ports.search,
         request,
         signal,
         () => live(caller),
-        (input, snapshot) => indexed.prepare(input, snapshot, scope && { ...scope, pair }),
+        (input, snapshot) => indexed.prepare(input, snapshot, scope),
       )
     },
     /**
