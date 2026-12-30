@@ -175,3 +175,30 @@ The second row is implemented at `df79b5c03636562cd5ba88afe7f69365036bd4c3`. Unk
 Receipts remain in the correction worktree under `.local/task-runs/dsh-learn-roadmap-47/`. No vendor,
 actual Bash DELETE, benchmark, stand or aggregate was run. The coordinator owns the final review
 and aggregate; neither ticket status was changed.
+
+### G9 aggregate coverage repair — native refusals and approved receipts
+
+Input `e7f457850e72bae7653733603a343277f1b3b0db`: the coordinator's aggregate passed all
+158 test files (3,438 passed, three skipped) and failed the unchanged global branch floor at
+12,393/12,402. Offline stand was not reached. The nine exact branch misses are in the
+coordinator's `group-9/aggregate-build-fix-uncovered.lcov`. Work below changes no deletion
+authority, generation 15 evidence or published history.
+
+| Original branch | Owner and focused proof |
+| --- | --- |
+| Host `774/16/0` | [Host composition](../../../packages/learn/src/host/index.ts) and [ordinary Bash without storage](../../../tests/host/library/course-agent-wiring.test.ts) exercise the existing dispatch hook with no store binding. The controlled ordinary result passes through once without entering readiness. LCOV hit: 1. |
+| Course record `56/0/0`; approved scope `74/2/0` | [Ordinary receipt parser witness](../../../tests/host/library/course-record.test.ts) retains an exact current receipt, rejects one with no deleting proof, and rejects one born at generation 14 even with matching target/checksum. Both preserved refusals have two hits. |
+| Discard `268/15/0`, `269/17/0`, `287/21/0` | [Native registry witness](../../../tests/host/library/course-tool-visibility.test.ts) suppresses index data on annotated content, a native policy block, or a retry's error replaced by apparent success. The original content/error/value remains unchanged; none notifies projection. LCOV hits: 1, 2 and 1. |
+| Discard `295/23/1`; material snapshot `130/23/0` and `130/24/1` | The [registry](../../../packages/learn/src/host/library/tools/register-course-tools.ts) relies on the native SDK's existing required outer `answer` field after success normalization, while retaining the nested applied-outcome, error, token, lifetime and content checks. The [search correction](10-search-meaning-in-the-published-base.md#g9-aggregate-coverage-repair--original-snapshot-positions) removes the two unused storage kind branches. No coverage exclusion was added. |
+
+Sources: `53c298dd1056e261dd1faa5faa528520773305c1`, `ec3c6789a30cd83afd11c7a472e633c746d2d9f0`.
+All evidence is under `.local/task-runs/dsh-learn-roadmap-47/`, prefix `g9-coverage-repair-`.
+Commands use `PATH=/home/harness/.local/bin:$PATH`; Vitest uses `VITEST_MAX_WORKERS=2`.
+
+| Command and scope | Actual outcome |
+| --- | --- |
+| `pnpm exec vitest run --project node --coverage --coverage.include 'packages/learn/src/host/{index,library/{storage/course-record,tools/register-course-tools},materials/storage/material-search-snapshot,storage/deletion-scope-evidence}.ts' --coverage.reportsDirectory .local/task-runs/dsh-learn-roadmap-47/g9-coverage-repair-focus-rerun.report tests/host/library/{course-agent-wiring,course-record,course-tool-visibility,rpc-errors}.test.ts tests/integration/{course-deletion-recovery,material-search,material-chat-workflow,course-index-native-cleanup,knowledge-base-preview,knowledge-base-start,knowledge-base-native-command,course-agent-host,course-publication-outcomes,host-service}.test.ts tests/integration/reading/native-course-file-http.test.ts` | `focus-rerun`: **464 passed in 15 suites; 283/283 branches, exit 0**. Initial `focus` had 395 functional passes and all nine target misses resolved, but failed coverage (277/283) on six previously gated Host/learner branches outside that narrower suite list. Including their existing witnesses passed. |
+| `pnpm run typecheck`; focused `pnpm exec eslint --max-warnings 0 paths` and `pnpm exec prettier --check paths`; `pnpm run build`; `pnpm exec vitest run --project node tests/tooling/storage-generation.test.ts` | All exit 0 (`static`, `build`, `generation` receipts). Host 99.82% and Client 100% type coverage. `paths` are the six changed TypeScript files. The generation gate and history files are unchanged from input. |
+
+No actual DELETE, vendor or model call, stand or aggregate was run in this repair. The coordinator
+owns the final delta recheck and unchanged aggregate rerun. Ticket status is unchanged.

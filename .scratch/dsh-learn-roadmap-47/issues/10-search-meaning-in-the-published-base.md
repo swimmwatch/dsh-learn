@@ -189,3 +189,19 @@ the corrected check asserts the known prefix and independent output bound. `g9-r
 reruns the eight suites and unchanged owner scope in the earlier committed coverage command:
 **179 passed, 675/675 branches, exit 0**. Scoped ESLint, Prettier, commit message and whitespace
 checks passed. No aggregate, actual model/store traffic, stand or T4 was run.
+
+### G9 aggregate coverage repair — original snapshot positions
+
+At the coordinator's integrated `e7f457850e72bae7653733603a343277f1b3b0db`, both unmeasured
+branches at `material-search-snapshot.ts:130` belonged to an unused storage kind filter. The
+[snapshot](../../../packages/learn/src/host/materials/storage/material-search-snapshot.ts) now
+accepts only course/material scope and always retains the verified original positions, which
+search and the build already required. The public kind is unchanged; meaning applies it in
+the exact native prefilter and word matching applies it in the ranking owner.
+
+`53c298dd1056e261dd1faa5faa528520773305c1` changes only that private scope and projection.
+The focused [material search witness](../../../tests/integration/material-search.test.ts)
+and the native mixed-kind, exact-scope and provenance controls pass without replacing public
+expectations. The [shared five-owner coverage receipt](13-clean-only-the-deleted-courses-index.md#g9-aggregate-coverage-repair--native-refusals-and-approved-receipts)
+passes 464 tests and 283/283 branches, including the snapshot without the obsolete branches.
+No gates, public schemas, live vendor checks or ticket status changed.
