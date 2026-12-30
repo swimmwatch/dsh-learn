@@ -29,6 +29,7 @@ Notable changes for learners and package users are recorded here. This changelog
 - Reuse the confirmed progress calculation without changing course program results (#160).
 - Guide the session agent to check and prepare only the dependencies a new course needs (#177).
 - Smooth transitions between library, course and lesson views while preserving focus and respecting reduced motion (#189).
+- Refresh HTML and Office reader dependencies without changing supported runtime versions (#194).
 
 ### Deprecated
 
