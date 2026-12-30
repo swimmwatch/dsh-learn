@@ -1,6 +1,6 @@
 export { COURSE_FILE_PLACEMENTS as managedFilePlacements } from './course-file-names.ts'
 
-export const storeGeneration = 11
+export const storeGeneration = 12
 
 const initialHistory = [
   {
@@ -122,11 +122,11 @@ const gapDecisionHistory = [
   },
 ] as const
 
-export const generationHistory = [
+const knowledgeBaseHistory = [
   ...gapDecisionHistory,
   {
     ...gapDecisionHistory[9],
-    generation: storeGeneration,
+    generation: 11,
     tables: {
       ...gapDecisionHistory[9].tables,
       operations: 1,
@@ -134,4 +134,10 @@ export const generationHistory = [
       knowledge_bases: 1,
     },
   },
+] as const
+
+export const generationHistory = [
+  ...knowledgeBaseHistory,
+  // The strict operation shape accepts a canonical restarted closure without new record versions.
+  { ...knowledgeBaseHistory[10], generation: storeGeneration },
 ] as const
