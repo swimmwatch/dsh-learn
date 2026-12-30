@@ -5,8 +5,11 @@ import type { PeerScope } from '@deepseek-ai/dsh-typert-protocol'
 
 import {
   type AuthoredCoursePort,
+  bindDiagnosticWrites,
   CourseOperationFailure,
   readPlanVersion,
+  startDiagnostic,
+  updateDiagnostic,
 } from './authoring/index.ts'
 import { createCourseLearnerProfile } from './authoring/service/course-learner-profile.ts'
 import { createCourseDraft } from './authoring/service/create-course-draft.ts'
@@ -56,8 +59,10 @@ import { LIBRARY_CHANGES, LibraryChanges } from './library/events/index.ts'
 import {
   bindAgentCourseListSnapshot,
   bindCourseSnapshots,
+  bindDiagnosticHistorySnapshot,
   bindSavedCoursePreferences,
   createLibraryService,
+  readDiagnosticHistory,
 } from './library/index.ts'
 import { CourseToolError } from './library/tools/course-tool-error.ts'
 import { bindCourseToolOperations } from './library/tools/course-tool-operations.ts'
@@ -513,9 +518,25 @@ function composeCourseAgent(
         readConversations: native.read,
       })
       const link = linkCourseConversation(links, native.read)
+      const readDiagnosticSnapshot = bindDiagnosticHistorySnapshot(
+        store,
+        report,
+        status.readPending,
+      )
+      const diagnosticWrites = bindDiagnosticWrites({
+        store,
+        writer,
+        queue,
+        readPending: status.readPending,
+        readMaterials: materialList,
+        report,
+      })
       return bindCourseToolOperations({
+        startDiagnostic: startDiagnostic(diagnosticWrites),
+        updateDiagnostic: updateDiagnostic(diagnosticWrites),
         list,
         detail,
+        diagnostic: (courseId) => readDiagnosticHistory(readDiagnosticSnapshot, courseId),
         buildOperations: bindReadBuildOperations(buildReads),
         stopBuild: bindStopKnowledgeBase(buildPorts, requireTranscriptSettled, execution.retire),
         create: createCourseDraft(bindCourseDraftWrites(store, writer, links, status)),
@@ -786,6 +807,9 @@ export async function apply(ctx: Context): Promise<void> {
     return registerCourseTools(scope, {
       list: (...args) => agentCall(({ agent }) => agent.list(...args)),
       course: (...args) => agentCall(({ agent }) => agent.course(...args)),
+      diagnostic: (...args) => agentCall(({ agent }) => agent.diagnostic(...args)),
+      readDiagnosticPage: (caller, render) =>
+        agentCall(({ agent }) => agent.readDiagnosticPage(caller, render)),
       readOperations: (...args) => agentRelease(({ agent }) => agent.readOperations(...args)),
       checkOperations: (...args) => agentRelease(({ agent }) => agent.checkOperations(...args)),
       stopBuild: (...args) => agentCall(({ agent }) => agent.stopBuild(...args)),

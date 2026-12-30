@@ -23,6 +23,7 @@ type ObservedTable =
   | 'course_changes'
   | 'course_files'
   | 'confirmations'
+  | 'diagnostics'
   | 'studied_marks'
   | MaterialTable
   | KnowledgeBaseTable
@@ -69,6 +70,7 @@ const tracksPut = (table: NativeTableName): table is Exclude<ObservedTable, 'stu
   table === 'course_changes' ||
   table === 'course_files' ||
   table === 'confirmations' ||
+  table === 'diagnostics' ||
   tracksMaterial(table) ||
   isKnowledgeBaseTable(table)
 
@@ -134,6 +136,26 @@ function unsettledPuts(store: object) {
   return observed ? [...observed.pending.values(), ...observed.unknown.values()] : []
 }
 
+/**
+ * Diagnostic IDs are opaque and a pending put may not appear in table entries yet.
+ * @param store The exact ready opening used by the writers.
+ * @returns Owners whose diagnostic facts cannot be classified until acknowledgement or reopen.
+ */
+export function unsettledDiagnosticCourses(store: object) {
+  return unsettledPuts(store)
+    .filter(({ table }) => table === 'diagnostics')
+    .map(({ courseId }) => courseId)
+}
+
+/**
+ * @param store The ready opening whose diagnostic slots may be provisional.
+ * @param courseId The addressed course, including the absence of a readable slot.
+ */
+export function requireSettledCourseDiagnostics(store: object, courseId: string) {
+  if (unsettledDiagnosticCourses(store).includes(courseId))
+    throw storageUnavailable('read-failed', 'Хранилище недоступно.')
+}
+
 function isMaterialPublicationSettled(store: object, courseId: string) {
   return !unsettledPuts(store).some((put) => put.materialPublication && put.courseId === courseId)
 }
@@ -165,7 +187,8 @@ export function isCourseHistorySettled(store: object, courseId: string) {
         table === 'course_files' ||
         table === 'course_changes' ||
         table === 'studied_marks' ||
-        table === 'confirmations'),
+        table === 'confirmations' ||
+        table === 'diagnostics'),
   )
 }
 
@@ -311,6 +334,7 @@ export function createRecordWriter(
       (table === 'learner_profiles' ||
         table === 'course_files' ||
         table === 'confirmations' ||
+        table === 'diagnostics' ||
         isKnowledgeBaseTable(table) ||
         table === 'studied_marks' ||
         tracksMaterial(table)) &&
@@ -397,8 +421,9 @@ export function createRecordWriter(
      * @returns Whether the native put was dispatched and acknowledged.
      */
     async write<T>(intent: Write<T>, replace?: PreservationTimeProvider) {
-      const { table, key, contract, signal = { aborted: false } } = intent
+      const { table, key, courseId, contract, signal = { aborted: false } } = intent
       requireConfirmedSlot(table, key)
+      if (table === 'diagnostics') requireSettledCourseDiagnostics(store, courseId)
       const { v, owner, data } = checkedValue(intent)
       const rows = store.table(table)
       const raw = readConfirmed(() => rows.get(key))

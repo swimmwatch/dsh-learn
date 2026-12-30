@@ -22,6 +22,7 @@ import {
 
 export const STOP_RUN_ENV = 'DSH_LEARN_STOP_RUN'
 const STOP_TIMEOUT_MS = 20_000
+const CHILD_DRAIN_MS = 1000
 
 /**
  * @param value Candidate launcher run identifier.
@@ -129,8 +130,8 @@ export function launcherStopOwner(run: string, terminateGroup: () => void): Stop
 async function listenForStop(directory: string, run: string) {
   if (!isStopRun(run)) throw new Error('Invalid disposable launcher run')
   const self = readLinuxStat(process.pid, readFileSync('/proc/self/stat', 'utf8'))
-  if (self?.group !== process.pid || self.session !== process.pid)
-    throw new Error('Disposable launcher is not the detached session leader')
+  if (process.pid !== 1 || self?.group !== 1 || self.session !== 1)
+    throw new Error('Disposable launcher is not PID namespace init and session leader')
   const owner = launcherStopOwner(run, () => {
     // Keep the launcher alive for child close and the reply; PID 0 is the caller's own group.
     process.on('SIGTERM', () => {})
@@ -221,7 +222,19 @@ function startChild(
   }
   child.stdout.setEncoding('utf8').on('data', write)
   child.stderr.setEncoding('utf8').on('data', write)
+  let drain: NodeJS.Timeout | undefined
+  if (closeStop !== undefined) {
+    child.once('exit', () => {
+      // An escaped descendant can inherit the pipes. Once the direct child has exited, give
+      // buffered output a bounded drain and close the streams so init can retire the namespace.
+      drain = setTimeout(() => {
+        child.stdout.destroy()
+        child.stderr.destroy()
+      }, CHILD_DRAIN_MS).unref()
+    })
+  }
   child.on('close', (code) => {
+    clearTimeout(drain)
     if (pending !== '') write('\n')
     process.exitCode = code ?? 1
     closeStop?.()

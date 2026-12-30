@@ -20,6 +20,7 @@ import {
   type SharedFactAction,
 } from '../../authoring/index.ts'
 import type { ValidationIssue, ValidationReason } from '../../types.ts'
+import { diagnosticAnswerOutcomes, diagnosticKinds } from '../model.ts'
 
 // Admit only an age or range; do not generalize this to detection of dates in arbitrary text.
 // This is an input rule only. Previously stored text still uses the shipped record parser.
@@ -119,9 +120,55 @@ export const profileReadBranches = [
   z.strictObject({ view: z.literal('practice') }),
   z.strictObject({ view: z.literal('learner'), courseId: courseToolId.optional() }),
 ] as const
+// Only decode the wire shape here. The diagnostic workflows own text and local-ID rules,
+// the meaning of an empty update, and whether a prior observation was eligible.
+const premise = z.strictObject({
+  premiseId: z.string(),
+  statement: z.string(),
+  interpretation: z.string().optional(),
+})
+const question = z.strictObject({ questionId: z.string(), premiseId: z.string(), text: z.string() })
+const clarification = z.strictObject({ questionId: z.string(), text: z.string() })
+export const diagnosticRows = {
+  premises: premise,
+  questions: question,
+  usedObservations: z.strictObject({
+    source: z.string(),
+    description: z.string(),
+    observedAt: z.string(),
+  }),
+  addPremises: premise,
+  addQuestions: question,
+  answers: clarification.extend({ outcome: z.enum(diagnosticAnswerOutcomes) }),
+  clarifications: clarification,
+  interpretations: z.strictObject({ premiseId: z.string(), interpretation: z.string().nullable() }),
+}
+const diagnosticStart = z.strictObject({
+  kind: z.literal('diagnostic-start'),
+  courseId: courseToolId,
+  diagnosticKind: z.enum(diagnosticKinds),
+  premises: z.array(diagnosticRows.premises),
+  questions: z.array(diagnosticRows.questions),
+  usedObservations: z.array(diagnosticRows.usedObservations),
+})
+const diagnosticUpdate = z.strictObject({
+  kind: z.literal('diagnostic-update'),
+  courseId: courseToolId,
+  diagnosticId: courseToolId,
+  answers: z.array(diagnosticRows.answers).optional(),
+  clarifications: z.array(diagnosticRows.clarifications).optional(),
+  addPremises: z.array(diagnosticRows.addPremises).optional(),
+  addQuestions: z.array(diagnosticRows.addQuestions).optional(),
+  withdrawQuestionIds: z.array(z.string()).optional(),
+  doubtfulPremiseIds: z.array(z.string()).optional(),
+  interpretations: z.array(diagnosticRows.interpretations).optional(),
+  finishOptional: z.boolean().optional(),
+})
 export const learnerWriteBranches = [
   z.strictObject({ kind: z.literal('practice'), choice: z.enum(PRACTICE_CHOICES) }),
   facts,
+  diagnosticStart,
+  diagnosticUpdate,
 ] as const
 export const factFields = Object.keys(fact.shape)
 export const profileFields = Object.keys(profile.shape)
@@ -323,10 +370,10 @@ function validateScope(
 /**
  * Admit the complete facts request before either scope can be dispatched.
  * @param request A closed, structurally checked learner write request.
- * @returns The practice reply or the validated shared and addressed parts of a facts write.
+ * @returns Diagnostic and practice requests unchanged, or validated facts actions.
  */
 export function prepareLearnerWrite(request: z.output<(typeof learnerWriteBranches)[number]>) {
-  if (request.kind === 'practice') return request
+  if (request.kind !== 'facts') return request
   const { courseId, facts, profile, clearProfile } = request
   const issues: ValidationIssue[] = []
   const report: Issue = (path, reason, limit) => {

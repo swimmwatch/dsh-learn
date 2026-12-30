@@ -403,6 +403,7 @@ test('excluding the last draft candidate requires a replacement without altering
             course: draft,
             draftFacts: { hasGoalAndScope: true, hasExplanationLanguage: true },
             draftMaterials: snapshot(),
+            draftDiagnostic: { kind: 'missing' },
             metrics: null,
             modules: [],
             selectedLessons: [],
@@ -413,7 +414,10 @@ test('excluding the last draft candidate requires a replacement without altering
           readConversations: () => Promise.resolve(new Map()),
         },
       )
-    expect(await readDraft()).toMatchObject({ kind: 'course', view: { missingForPlan: [] } })
+    expect(await readDraft()).toMatchObject({
+      kind: 'course',
+      view: { missingForPlan: ['diagnostic'] },
+    })
     const owner = `${courseId}/${stepId}`
     const stepKey = `${owner}/1/0`
     const prepared = {
@@ -461,7 +465,7 @@ test('excluding the last draft candidate requires a replacement without altering
     })
     expect(await readDraft()).toMatchObject({
       kind: 'course',
-      view: { missingForPlan: ['materials'], changeNumber: 0 },
+      view: { missingForPlan: ['materials', 'diagnostic'], changeNumber: 0 },
     })
     expect(await readPinnedText()).toMatchObject({
       kind: 'readable',
@@ -472,7 +476,10 @@ test('excluding the last draft candidate requires a replacement without altering
       kind: 'acknowledged',
       value: { state: 'candidate' },
     })
-    expect(await readDraft()).toMatchObject({ kind: 'course', view: { missingForPlan: [] } })
+    expect(await readDraft()).toMatchObject({
+      kind: 'course',
+      view: { missingForPlan: ['diagnostic'] },
+    })
     expect(sourceHistory()).toStrictEqual(history)
     expect(store.table('step_contents').get(stepKey)).toStrictEqual(prepared)
   })

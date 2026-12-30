@@ -12,6 +12,8 @@ export type MaterialAnswerAddress = Readonly<{
 
 export type AnswerScope =
   | { readonly kind: 'ordinary'; readonly operationCourseId?: string | undefined }
+  | { readonly kind: 'diagnostic' }
+  // Only the data address and read hint are retained, never recipient, consent or authority.
   | {
       readonly kind: 'material-text'
       readonly address: MaterialAnswerAddress

@@ -625,7 +625,9 @@ test('reads an owned partial PDF, records only the native choice and updates the
     const readDraft = () => call(ctx, agent, 'learn_course_read', { view: 'course', courseId })
     expect(await readDraft()).toMatchObject({
       isError: false,
-      value: { answer: { missingForPlan: ['goal', 'explanation-language', 'materials'] } },
+      value: {
+        answer: { missingForPlan: ['goal', 'explanation-language', 'materials', 'diagnostic'] },
+      },
     })
     using fixture = suppliedFile(ctx, agent, home, ownedPdf(1))
     const { location } = fixture
@@ -653,7 +655,9 @@ test('reads an owned partial PDF, records only the native choice and updates the
     expect(JSON.stringify(added)).not.toContain(pdfText)
     const materialId = materialIdFrom(added)
     expect(await readDraft()).toMatchObject({
-      value: { answer: { missingForPlan: ['goal', 'explanation-language', 'gap-decision'] } },
+      value: {
+        answer: { missingForPlan: ['goal', 'explanation-language', 'gap-decision', 'diagnostic'] },
+      },
     })
     const text = await call(ctx, agent, 'learn_material_read', {
       view: 'text',
@@ -712,7 +716,9 @@ test('reads an owned partial PDF, records only the native choice and updates the
       },
     })
     expect(await readDraft()).toMatchObject({
-      value: { answer: { missingForPlan: ['goal', 'explanation-language', 'gap-decision'] } },
+      value: {
+        answer: { missingForPlan: ['goal', 'explanation-language', 'gap-decision', 'diagnostic'] },
+      },
     })
     expect(await call(ctx, agent, 'learn_material_decide', decide)).toMatchObject({
       value: {
@@ -753,7 +759,9 @@ test('reads an owned partial PDF, records only the native choice and updates the
       },
     )
     expect(await readDraft()).toMatchObject({
-      value: { answer: { changeNumber: 0, missingForPlan: ['goal', 'explanation-language'] } },
+      value: {
+        answer: { changeNumber: 0, missingForPlan: ['goal', 'explanation-language', 'diagnostic'] },
+      },
     })
     // Lose the exact confirmed result file's placement, not the material or its version row.
     const result = store.table('processing_results').get(`${courseId}/${materialId}/1/1`)
@@ -825,7 +833,9 @@ test('fences list, draft, text and waiting gap choice after a partially applied 
       value: { answer: { fragments: [{ resultNumber: 2, text: 'Interrupted fixture caption.' }] } },
     })
     expect(await draft()).toMatchObject({
-      value: { answer: { missingForPlan: ['goal', 'explanation-language', 'gap-decision'] } },
+      value: {
+        answer: { missingForPlan: ['goal', 'explanation-language', 'gap-decision', 'diagnostic'] },
+      },
     })
     const { cursor } = await openOwnedMaterialCursor(ctx, agent, home)
 

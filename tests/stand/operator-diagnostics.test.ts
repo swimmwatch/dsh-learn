@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import type { SpawnSyncReturns } from 'node:child_process'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, readFileSync, writeFileSync } from 'node:fs'
+import { createServer, Server } from 'node:net'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 import { test, vi } from 'vitest'
 
@@ -13,6 +15,7 @@ import {
   packCandidate,
   prepareModel,
   standFailureMessage,
+  start,
   systemctlOrThrow,
   waitReady,
 } from '../../scripts/stand.ts'
@@ -20,12 +23,20 @@ import { copyGatewayKey } from '../../scripts/stand/model.ts'
 import { sampleCourseArguments } from '../../scripts/stand/sample-course.ts'
 import { changeSampleCourse } from '../../scripts/stand/sample-course-command.ts'
 
-const { childResult } = vi.hoisted(() => ({
-  childResult: vi.fn<() => SpawnSyncReturns<string>>(),
+const { childResult, missingFixturePath } = vi.hoisted(() => ({
+  childResult: vi.fn<(command: string, args: string[]) => SpawnSyncReturns<string>>(),
+  missingFixturePath: (): never => {
+    throw Object.assign(new Error('missing fixture path'), { code: 'ENOENT' })
+  },
 }))
 vi.mock('node:child_process', () => ({ spawnSync: childResult }))
+vi.mock('node:net', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:net')>()
+  return { ...actual, createServer: vi.fn(actual.createServer) }
+})
 vi.mock('node:fs', () => ({
   existsSync: vi.fn(() => false),
+  lstatSync: vi.fn(missingFixturePath),
   mkdirSync: vi.fn(),
   readFileSync: vi.fn(() => 'records: {dt-gateway/gateway-key: {kind: api-key, key: fake-key}}'),
   rmSync: vi.fn(),
@@ -129,6 +140,120 @@ const failedChild: SpawnSyncReturns<string> = {
   pid: 4321,
   output: [],
 }
+
+test(
+  'disposable start refuses unavailable namespace support before invoking DSH or reading model data',
+  {
+    skip: process.platform !== 'linux',
+  },
+  async () => {
+    childResult.mockClear().mockReturnValueOnce(failedChild)
+    const read = vi.mocked(readFileSync).mockClear()
+    try {
+      await assert.rejects(start(43182, true), {
+        message: 'the Linux disposable stand needs unprivileged Bubblewrap PID isolation',
+      })
+      assert.deepEqual(childResult.mock.calls, [])
+      assert.deepEqual(read.mock.calls, [])
+    } finally {
+      childResult.mockReset()
+    }
+  },
+)
+
+test.skipIf(process.platform !== 'linux').each([
+  { executable: '/usr/bin/setpriv', uid: 1201, mode: 0o100755 },
+  { executable: '/usr/bin/setpriv', uid: 0, mode: 0o104755 },
+  { executable: '/usr/bin/bwrap', uid: 1201, mode: 0o100755 },
+  { executable: '/usr/bin/bwrap', uid: 0, mode: 0o100775 },
+])(
+  'disposable start refuses an untrusted executable at $executable before dispatch',
+  async (entry) => {
+    const { statSync } = await vi.importActual<typeof import('node:fs')>('node:fs')
+    const info = statSync(fileURLToPath(import.meta.url))
+    const trusted = Object.assign(info, { uid: 0, mode: 0o100755 })
+    const untrusted = Object.assign(statSync(fileURLToPath(import.meta.url)), {
+      uid: entry.uid,
+      mode: entry.mode,
+    })
+    using uid = vi.spyOn(process, 'getuid').mockReturnValue(1201)
+    const stat = vi.mocked(lstatSync)
+    stat.mockImplementation((path) => {
+      if (path === entry.executable) return untrusted
+      if (path === '/usr/bin/bwrap' || path === '/usr/bin/setpriv') return trusted
+      return missingFixturePath()
+    })
+    childResult.mockClear()
+    try {
+      await assert.rejects(start(43182, true), {
+        message: 'the Linux disposable stand needs unprivileged Bubblewrap PID isolation',
+      })
+      assert.equal(uid.mock.calls.length, 1)
+      assert.deepEqual(childResult.mock.calls, [])
+    } finally {
+      stat.mockReset()
+    }
+  },
+)
+
+test(
+  'disposable start checks the reserved port before model setup or install',
+  {
+    skip: process.platform !== 'linux',
+  },
+  async () => {
+    const { statSync } = await vi.importActual<typeof import('node:fs')>('node:fs')
+    const executable = Object.assign(statSync(fileURLToPath(import.meta.url)), {
+      uid: 0,
+      mode: 0o100755,
+    })
+    using uid = vi.spyOn(process, 'getuid').mockReturnValue(1201)
+    const stat = vi.mocked(lstatSync)
+    stat.mockImplementation((path) => {
+      if (path === '/usr/bin/bwrap' || path === '/usr/bin/setpriv') return executable
+      return missingFixturePath()
+    })
+    childResult.mockClear().mockReturnValueOnce({
+      ...failedChild,
+      status: 0,
+      output: [null, null, '', '{"child-pid": 1202}'],
+    })
+    const share = new Server()
+    using listen = vi.spyOn(share, 'listen').mockImplementation(() => {
+      share.emit('error', writeError('EADDRINUSE'))
+      return share
+    })
+    vi.mocked(createServer).mockReturnValueOnce(share)
+    const read = vi.mocked(readFileSync).mockClear()
+    try {
+      await assert.rejects(start(43182, true), { message: 'port 43182 still in use' })
+      assert.equal(listen.mock.calls.length, 1)
+      const call = listen.mock.calls[0]
+      assert.ok(call)
+      assert.equal(call[0], 43182)
+      assert.equal(call[1], '127.0.0.1')
+      assert.equal(uid.mock.calls.length, 1)
+      assert.equal(childResult.mock.calls.length, 1, 'only the namespace capability probe can run')
+      const probe = childResult.mock.calls[0]
+      assert.ok(probe)
+      assert.equal(probe[0], '/usr/bin/setpriv')
+      assert.deepEqual(probe[1].slice(0, 8), [
+        '--no-new-privs',
+        '--',
+        '/usr/bin/bwrap',
+        '--unshare-pid',
+        '--as-pid-1',
+        '--new-session',
+        '--cap-drop',
+        'ALL',
+      ])
+      assert.deepEqual(read.mock.calls, [])
+    } finally {
+      stat.mockReset()
+      childResult.mockReset()
+    }
+  },
+)
 
 test.each<[string, SpawnSyncReturns<string>, string]>([
   ['stderr present', failedChild, 'exit 27'],

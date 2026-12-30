@@ -51,6 +51,17 @@ type ContentFailure = {
   requiredVersion?: string
   courseBlockAcknowledged?: boolean
 }
+const diagnosticCheckDetail = {
+  'goal-missing': 'Save the learner’s goal.',
+  'learner-material-missing': 'Read at least part of a learner-provided material.',
+} as const
+
+type PreconditionCode =
+  | keyof typeof diagnosticCheckDetail
+  | 'main-conversation-taken'
+  | 'material-in-plan'
+  | KnowledgeBaseCheckCode
+
 type CourseFailure =
   | ContentFailure
   | { kind: 'course-not-found'; courseId: string }
@@ -64,9 +75,7 @@ type CourseFailure =
     }
   | {
       kind: 'precondition-failed'
-      failedChecks: readonly {
-        code: 'main-conversation-taken' | 'material-in-plan' | KnowledgeBaseCheckCode
-      }[]
+      failedChecks: readonly { code: PreconditionCode }[]
     }
   | { kind: 'confirmation-unavailable'; reason: 'subagent' | 'no-live-agent' | 'no-answerer' }
 
@@ -102,6 +111,8 @@ type Failure =
 const safeId = (id: string) => (UUID.test(id) ? id : REDACTED)
 
 function safeEntityId(entity: EntityKind, id: string): string {
+  // Local diagnostic IDs can contain arbitrary input even when shaped like canonical IDs.
+  if (entity === 'question' || entity === 'premise') return REDACTED
   if (entity !== 'material-version') return safeId(id)
   const separator = id.indexOf('/')
   if (separator < 0) return REDACTED
@@ -202,6 +213,9 @@ const ENTITY_NEXT: Partial<Record<EntityKind, string>> = {
   'answer-page':
     'repeat the original read or read the confirmed course by ID; do not repeat a write',
   conversation: 'use an available chat in the current DSH profile',
+  diagnostic: 'read learn_course_read:diagnostic',
+  premise: 'read learn_course_read:diagnostic',
+  question: 'read learn_course_read:diagnostic',
   material: 'find the material with learn_material_read:list',
   'material-version': 'find the material version with learn_material_read:list',
   operation: 'read with learn_course_read:operations without operationId',
@@ -221,10 +235,10 @@ function acquisitionFailure(code: string, reason: MaterialUnavailableReason, mat
 }
 
 /**
- * Keep the two acting preconditions distinct without copying arbitrary exception detail.
+ * Keep operation-specific guidance without copying arbitrary exception detail.
  * @param code Stable precondition error identity.
- * @param failure The classified precondition failure from the course or material workflow.
- * @returns The relevant guidance and a safe failed check.
+ * @param failure Classified checks from the acting workflow.
+ * @returns Relevant guidance and safe failed checks.
  */
 function unmetPrecondition(
   code: string,
@@ -242,6 +256,19 @@ function unmetPrecondition(
       details: { failedChecks: knowledgeBaseChecks(codes) },
     }
   }
+  const diagnosticChecks = failure.failedChecks.flatMap(({ code: check }) => {
+    if (check !== 'goal-missing' && check !== 'learner-material-missing') return []
+    return [{ code: check, detail: diagnosticCheckDetail[check], moduleIds: [], stepIds: [] }]
+  })
+  if (diagnosticChecks.length)
+    return {
+      prefix: errorLine(
+        code,
+        'The draft is not ready to start a diagnostic',
+        'resolve the listed checks',
+      ),
+      details: { failedChecks: diagnosticChecks },
+    }
   const inPlan = first === 'material-in-plan'
   const check = inPlan ? 'material-in-plan' : 'main-conversation-taken'
   const detail = inPlan
