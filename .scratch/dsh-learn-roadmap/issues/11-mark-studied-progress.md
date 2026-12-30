@@ -6,7 +6,7 @@
 
 **Issue:** #19
 
-**Status:** claimed
+**Status:** resolved
 
 **Sources:** [PRD](../../dsh-learn/prd.md) §9.2, §9.5; PRD §11 scenarios 5, 14; [the mark](../../../docs/business-logic/attempts-scores-progress.md#отметка-изучено): STUDY; [progress](../../../docs/business-logic/attempts-scores-progress.md#прогресс): PROG, with [worked examples](../../../docs/business-logic/attempts-scores-progress.md#расчёты); [course structure](../../../docs/business-logic/course-structure.md): COURSE-28, COURSE-79, COURSE-83, COURSE-99; [lesson steps](../../../docs/business-logic/lesson-steps.md): STEP-06, STEP-22, STEP-31; contracts [`markStudied`](../../../docs/contracts/reading.md#markstudied), [repeat and unknown outcome](../../../docs/contracts/conventions.md#повтор-и-неизвестный-исход); [screens](../screens.md) of the groups below, [DESIGN.md](../../../DESIGN.md) tokens and components, [design package](../../design-remaining-2084/coding-agent-current/README.md)
 
@@ -477,3 +477,11 @@ Attempts belong to [Limit and count attempts](24-attempts-limits.md), passing to
   checked package used one fresh owned 43180 slot with the approved DSL-15 lifecycle; normal
   stop and status verified positive retirement. Old homes untouched, no reset, native replay,
   product delta, PR, or merge. Lifecycle and runner stayed local for this check.
+- 2026-12-30 UTC — Opened [PR #193](https://github.com/swimmwatch/dsh-learn/pull/193) against
+  `a8ad88a2e70790e7d2902bc9e8fa632fbe321597`. Dot confirmed the owner-required T5 scope is
+  complete after reading the published evidence at `18717c8d`; six tickets are resolved.
+  The checked build `a728b1cf` is unchanged. The locked check and retained package both passed;
+  the two-axis reviews and the scoped heading correction recheck are accepted. See the
+  [PR evidence record](../../dsh-learn-roadmap-11/map.md#pull-request-gate) for exact evidence
+  and limitations. No merge or lasting-stand update: required hosted CI and owner approval remain
+  merge gates.

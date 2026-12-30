@@ -585,3 +585,29 @@ invisible title is not a product instruction. Use the approved title/neutral bod
   merge; the launcher patches and runner remain local only. Dot coordinates shared lifecycle
   landing once via DSL-15 and the next Task gate. Roles: two implementers Sol `high`, one
   operator Terra `medium`, one independent design reviewer Sol `xhigh`, all `openai-codex`.
+
+## Pull request gate
+
+- 2026-12-30 UTC — Dot read the published Task and live receipt
+  `18717c8d03bcd91ab547c98bab25a7daec30e050` and confirmed the owner-required T5 is complete.
+  Opened ordinary [PR #193](https://github.com/swimmwatch/dsh-learn/pull/193), closing #19 upon
+  merge, against fetched and already integrated `origin/main`
+  `a8ad88a2e70790e7d2902bc9e8fa632fbe321597`. Local checked head
+  `a728b1cf7f32832be23a50f29152faebbf95d065`; all later changes are documentation or the PR's
+  `Unreleased` entry. Product, base, check configuration and packed files did not change; reused
+  the exact post-fix offline and packed-archive evidence. No stand restart or repeated suite.
+- **Local gates:** locked check exit 0 (3255 app passed, 3 skipped, 150 offline stand tests,
+  100% branches); archive checker exit 0, SHA-256
+  `85f586413ebbae800c1dbdf98759fd12d8231e8513309420bf2399bba6bcaf1c`. Original
+  metadata/stdout/stderr/status and archive: `.local/task-runs/dsh-learn-roadmap-11/t5-post-fix-offline/`.
+  Whole-Task Standards and Spec and the targeted heading recheck are accepted; no blocking
+  finding remains in the reviewed scope.
+- **T5 scope:** one genuine mark and native readback after the lost answer, unchanged points,
+  independent acceptance of four remaining Base Light comparisons, Next keyboard focus at
+  four widths, verified stop of the fresh slot. Prior homes remain fenced and untouched;
+  restart of the old marked profile and a new four-theme audit are not claimed. Existing
+  SDK/theme observations remain in [DSL-86](../dsh-learn-roadmap/issues/86-panel-theme-acceptance.md#task-85-transition-acceptance-handoff).
+  The DSL-15 lifecycle reuse and scoped test runner were local proof only; neither is in this PR.
+- **Hosted gate:** required Linux, macOS, Windows, `package` and `commits` on the resolved,
+  pushed head. Store exact CI receipts separately and link them in the PR comment. No merge
+  until the owner explicitly approves the verified head. Do not update the lasting stand.
