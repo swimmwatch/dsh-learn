@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 
@@ -9,13 +10,16 @@ import type {
   LearnMaterialWriteAddRequest,
   LearnMaterialWriteUpdateRequest,
 } from '../types.ts'
+import { currentBuild, type KnowledgeBaseBuild } from './model/knowledge-base.ts'
 import { answeringBuild } from './model/knowledge-base-view.ts'
 import { selectedLocalSearchModel, supportsHistoricalLocalSearch } from './model/local-portion.ts'
 import { addMaterial, type MaterialPublication } from './service/add-material.ts'
 import { decideMaterialGaps, type GapDecisionPorts } from './service/decide-material-gaps.ts'
 import { listMaterials, type MaterialListReader } from './service/list-materials.ts'
 import { knowledgeBaseBasis, KnowledgeBasePreviews } from './service/preview-knowledge-base.ts'
+import { unfinishedBuilds } from './service/read-build-operations.ts'
 import { inspectReconciliation } from './service/reconcile-knowledge-base.ts'
+import { prepareIndexedSearch } from './service/resolve-indexed-hits.ts'
 import type { MaterialSearchRequest, ReadEligibleMaterials } from './service/search-materials.ts'
 import type { BuildAdmissionPorts } from './service/start-knowledge-base.ts'
 import type { bindBuildExecutors, BuildTurn } from './service/stop-knowledge-base.ts'
@@ -26,6 +30,7 @@ import {
   type KnowledgeBasePreviewRequest,
   type KnowledgeBaseStartRequest,
   type LocalSearchObservationSource,
+  observePair,
   readKnowledgeBasePreview,
   startKnowledgeBaseTool,
 } from './tools/knowledge-base-requests.ts'
@@ -46,6 +51,7 @@ import {
 export { prepareLocalPortion } from './model/local-portion.ts'
 export type { MaterialSnapshot } from './service/material-ports.ts'
 export { bindReadBuildOperations } from './service/read-build-operations.ts'
+export type CourseBuildSummary = ReturnType<typeof unfinishedBuilds>[number]
 export { MATERIAL_SEARCH_HELP } from './service/search-materials.ts'
 export { createSourceService } from './service/source.ts'
 export {
@@ -94,6 +100,8 @@ type QualifiedLocalStore = {
   current(): boolean
   matches(command: { readonly port: number; readonly header: string | undefined }): boolean
 }
+type CourseAddress = { courseId: string; title: string; state: 'draft' | 'active' }
+type SearchSnapshot = Extract<Awaited<ReturnType<ReadEligibleMaterials>>, { kind: 'readable' }>
 interface MaterialPorts {
   publication: MaterialPublication
   update: MaterialUpdate
@@ -117,6 +125,34 @@ interface MaterialPorts {
   requireTranscriptSettled: (courseId: string) => void
   isLive(agent: Agent): boolean
   lifetime: AbortSignal
+}
+
+/**
+ * @param snapshot The verified current source and gap-choice basis.
+ * @param build The running build's frozen portions, when one has already started.
+ * @returns True only for still-needed content in the pending scope.
+ */
+function hasNeededFragments(snapshot: SearchSnapshot, build?: KnowledgeBaseBuild) {
+  const pending = build?.parts.filter(({ state }) => state !== 'read')
+  return snapshot.value.sources.some((source) => {
+    const ranges = pending?.filter(({ version, fragmentRange }) => {
+      const { materialId, materialVersion } = source.version
+      if (version.materialId !== materialId || version.materialVersion !== materialVersion)
+        return false
+      return fragmentRange.resultNumber === source.resultNumber
+    })
+    return source.fragments.some((fragment) => {
+      if (
+        ranges &&
+        !ranges.some(
+          ({ fragmentRange: { first, last } }) =>
+            first <= fragment.position && fragment.position <= last,
+        )
+      )
+        return false
+      return snapshot.planNeedsFragment?.(source, fragment) !== false
+    })
+  })
 }
 
 function localWorkspace(agent: Agent): string | undefined {
@@ -184,12 +220,12 @@ export function bindMaterialOperations(ports: MaterialPorts) {
     signal.throwIfAborted()
     return { ...caller, signal, conversation: caller.agent.session.id }
   }
-  const observation = (caller: MaterialCaller) => {
+  const observation = (agent: Agent) => {
     const source = ports.localSearchObservation()
     return {
       source,
       native: source ? undefined : nativeSearch,
-      workspace: () => localWorkspace(caller.agent),
+      workspace: () => localWorkspace(agent),
       opening: ports.lifetime,
     }
   }
@@ -225,7 +261,6 @@ export function bindMaterialOperations(ports: MaterialPorts) {
     return { ...scope, pair: nativeSearch.qualifiedPair(session, turn, workspace, authorized) }
   }
   type LocalPairScope = NonNullable<Awaited<ReturnType<typeof localPairScope>>>
-  type SearchSnapshot = Extract<Awaited<ReturnType<ReadEligibleMaterials>>, { kind: 'readable' }>
   /**
    * Bind only the already answering, supported preparation identity to a private native probe.
    * @param scope Original caller and workspace of the addressed search.
@@ -352,7 +387,59 @@ export function bindMaterialOperations(ports: MaterialPorts) {
       return false
     }
   }
+  async function waitsForFirstBuild(
+    courseId: string,
+    snapshot: SearchSnapshot,
+    agent: Agent,
+    signal: AbortSignal,
+  ) {
+    if (!hasNeededFragments(snapshot)) return false
+    const basis = knowledgeBaseBasis(
+      { courseId, generation: snapshot.previewBasis.generation },
+      snapshot.value,
+    )
+    const { session } = agent
+    const observationAtRelease = await observePair(observation(agent), session, basis, signal)
+    signal.throwIfAborted()
+    const facts = observationAtRelease?.()
+    if (!facts?.modelVerified || !facts.storeVerified) return false
+    if (!workspaceHeld(agent, session, facts.workspace)) return false
+    return snapshot.previewBasis.isCurrent() && !snapshot.checkCurrent()
+  }
+  async function courseBuildsInScope(
+    agent: Agent,
+    { courseId, title, state }: CourseAddress,
+    active: AbortSignal,
+  ) {
+    const history = ports.previewHistory(courseId)
+    const operations = unfinishedBuilds(history.builds, title, agent.session.id)
+    const latest = currentBuild(history)
+    if (state !== 'draft' || (latest && latest.operation.state !== 'running'))
+      return { operations, waitsForBase: false }
+    const snapshot = await ports.build.eligible({ courseId }, active)
+    const waitsForBase =
+      snapshot.kind === 'readable' &&
+      (latest
+        ? hasNeededFragments(snapshot, latest)
+        : await waitsForFirstBuild(courseId, snapshot, agent, active))
+    return { operations, waitsForBase }
+  }
   return {
+    /**
+     * @param agent The live chat, used only for the existing scoped readiness observation.
+     * @param course The admitted course snapshot facts.
+     * @param signal The calling tool's cancellation signal.
+     * @param inScope Metadata readback already holds this course's queue slot.
+     * @returns Acknowledged operations and whether the draft's plan needs indexing now.
+     */
+    courseBuilds(agent: Agent, course: CourseAddress, signal = ports.lifetime, inScope = false) {
+      if (inScope) return courseBuildsInScope(agent, course, signal)
+      return ports.build.within(
+        course.courseId,
+        (active) => courseBuildsInScope(agent, course, active),
+        signal,
+      )
+    },
     async qualifiedLocalStore(caller: MaterialCaller): Promise<QualifiedLocalStore | undefined> {
       const scope = await localPairScope(caller).catch(() => undefined)
       const pair = scope?.pair
@@ -403,8 +490,20 @@ export function bindMaterialOperations(ports: MaterialPorts) {
     },
     async list(request: LearnMaterialReadListRequest, caller: MaterialCaller) {
       const { signal } = live(caller)
-      const result = await listMaterials(ports.list, request)
+      const { courseId } = request
+      const result = await ports.build.within(
+        courseId,
+        (active) =>
+          listMaterials(ports.list, request, async () => {
+            const history = ports.previewHistory(courseId)
+            const snapshot = await ports.build.eligible({ courseId }, active)
+            if (snapshot.kind !== 'readable') throw new CourseToolError(snapshot)
+            return prepareIndexedSearch(history, snapshot.value, undefined).view(false, true)
+          }),
+        signal,
+      )
       signal.throwIfAborted()
+      assert(result, 'The same invocation and store lifetimes govern the scoped list read')
       if (result.kind !== 'page') throw new CourseToolError(result)
       return result.page
     },
@@ -481,7 +580,7 @@ export function bindMaterialOperations(ports: MaterialPorts) {
           ports: { ...ports.build, finalize: ports.build },
           previews,
           get observation() {
-            return observation(caller)
+            return observation(agent)
           },
           live: () => ({ session: live(caller).agent.session }),
           turn: turnPromise,
@@ -527,7 +626,7 @@ export function bindMaterialOperations(ports: MaterialPorts) {
           read: ports.search,
           previews,
           requireLive,
-          observation: observation(caller),
+          observation: observation(agent),
           history: ports.previewHistory,
           async reconcile(snapshot, history, basis) {
             // The readiness-only injection does not supply or impersonate native index evidence.
@@ -618,4 +717,4 @@ export function bindMaterialOperations(ports: MaterialPorts) {
   }
 }
 
-export type MaterialOperations = ReturnType<typeof bindMaterialOperations>
+export type MaterialOperations = Omit<ReturnType<typeof bindMaterialOperations>, 'courseBuilds'>

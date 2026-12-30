@@ -122,7 +122,8 @@ export function prepareIndexedSearch(
     return { version, resultNumber, title, fragmentCount, indexedCount: positions.size }
   })
   const status = { build, sources, hasGaps: snapshot.gaps.length > 0 }
-  const view = (unavailable: boolean) => answeringView(status, unavailable)
+  const view = (unavailable: boolean, allSources = false) =>
+    answeringView(status, unavailable, allSources)
   if (!answering) return { view, indexed: undefined, lookup: undefined }
   const { courseId, baseNumber, model } = answering.base
   const collection = localCollection(answering.base)

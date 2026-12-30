@@ -59,6 +59,8 @@ export type ReadEligibleMaterials = (
   | {
       kind: 'readable'
       value: EligibleMaterialSnapshot
+      firstBuildWithoutRequest?(): boolean
+      planNeedsFragment?(source: SearchSource, fragment: Fragment): boolean
       checkCurrent(): SearchReadFailure | undefined
       buildCurrent?(pins: readonly BuildSource[]): boolean
       cleanupCurrent?(pins: readonly (Version & { resultNumber: number })[]): boolean

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { Readable } from 'node:stream'
 import { ReadableStream } from 'node:stream/web'
 
 import { expect, test, vi } from 'vitest'
@@ -10,6 +11,11 @@ import { bindMaterialOperations } from '../../packages/learn/src/host/materials/
 import { acquireMaterialLink } from '../../packages/learn/src/host/materials/service/acquire-material-link.ts'
 import type { prepareMaterialGapQuestion } from '../../packages/learn/src/host/materials/tools/material-gap-question.ts'
 import * as links from '../../packages/learn/src/host/materials/tools/material-link-transport.ts'
+import { createCourseFileRepository } from '../../packages/learn/src/host/reading/index.ts'
+import { createGenerationFence } from '../../packages/learn/src/host/storage/generation-fence.ts'
+import { captureDirectory } from '../../packages/learn/src/host/storage/owned-directory-chain.ts'
+import { createRecordWriter } from '../../packages/learn/src/host/storage/record-writer.ts'
+import { stageCourseFile } from '../../packages/learn/src/host/storage/stage-course-file.ts'
 import { archive } from '../fixtures/materials/office-archive.ts'
 import { courseId } from '../fixtures/storage/course-crash-profile.ts'
 import {
@@ -784,8 +790,193 @@ test('reads an owned partial PDF, records only the native choice and updates the
     expect(lost).not.toHaveProperty('value')
     expect(rendered(lost)).not.toContain(pdfText)
     expect(rendered(lost)).not.toContain('Calculus notes')
+    expect(await call(ctx, agent, 'learn_material_read', { view: 'list', courseId })).toMatchObject(
+      {
+        error: { info: { code: 'dsh-learn/content-unavailable' } },
+      },
+    )
   })
 })
+
+/**
+ * @param store Mounted fixture's native profile store.
+ * @param home Profile root for the exact result's file.
+ * @param materialId The PDF whose earlier gap was confirmed.
+ * @param page The newly readable exact place.
+ */
+async function saveNewlyReadablePage(
+  store: OpenStore,
+  home: string,
+  materialId: string,
+  page: number,
+) {
+  const directory = captureDirectory(join(home, 'profiles', 'test-profile', 'dsh-learn'))
+  const source = {
+    fragments: [
+      {
+        locator: { kind: 'page', label: `Page ${String(page)}`, start: page, end: page },
+        fragmentKind: 'verbatim',
+        processingKind: null,
+        recognised: false,
+        checkOriginal: false,
+        text: 'Newly readable continuation.',
+        imageFileId: null,
+        area: null,
+      },
+    ],
+    frames: [],
+  }
+  const staged = await stageCourseFile(
+    directory,
+    courseId,
+    Readable.from([Buffer.from(JSON.stringify(source))]),
+    {
+      role: 'material-result',
+      audience: 'server',
+      fileName: 'result.json',
+      mediaType: 'application/json',
+    },
+  )
+  try {
+    const writer = createRecordWriter(store, createGenerationFence({ kind: 'current' }), () => [])
+    assert(await createCourseFileRepository(directory, writer, 'material').confirm(staged.file))
+    const key = `${courseId}/${materialId}/1`
+    const results = store.table('processing_results')
+    const original = results.get(`${key}/1`)
+    assert(original && typeof original === 'object' && 'data' in original)
+    assert(original.data && typeof original.data === 'object')
+    await results.put(`${key}/2`, {
+      v: 1,
+      owner: courseId,
+      data: {
+        ...original.data,
+        resultNumber: 2,
+        contentFileId: staged.file.fileId,
+        gaps: [],
+        includedPartCount: 1,
+      },
+    })
+  } finally {
+    staged.retire()
+  }
+}
+
+// Failure changes plan readiness for an exact previously declined wait, not the build authority.
+test.for([2, 1])(
+  'waits only for newly readable places outside the choice to continue: page %s',
+  async (page) => {
+    await mounted(async (ctx, agent, _sibling, home, store) => {
+      const read = () => call(ctx, agent, 'learn_course_read', { view: 'course', courseId })
+      valueOf(await read())
+      let materialId: string
+      {
+        using fixture = suppliedFile(ctx, agent, home, ownedPdf(1))
+        materialId = materialIdFrom(
+          await call(ctx, agent, 'learn_material_write', {
+            kind: 'add',
+            courseId,
+            source: { kind: 'file', location: fixture.location },
+            addedBy: 'learner',
+            purpose: 'basis',
+          }),
+        )
+      }
+      const ask: Questions['ask'] = ({ questions: [question] }) => {
+        assert(question)
+        return Promise.resolve({
+          answers: [{ id: question.id, selected: ['Продолжить с прочитанным'] }],
+        })
+      }
+      ctx.provide('userQuestions', { ask } satisfies Questions)
+      const choice = await call(ctx, agent, 'learn_material_decide', {
+        kind: 'gaps',
+        courseId,
+        materialIds: [materialId],
+      })
+      expect(valueOf(choice).answer).toMatchObject({ result: 'applied', gapChoice: 'continue' })
+      await saveNewlyReadablePage(store, home, materialId, page)
+      ctx.provide('workspaceRegistry', { archivedSessionIds: [] })
+      ctx.provide('workingDirectory', { get: () => home, host: () => undefined })
+      const pin = (id: string, resultNumber: number) => ({
+        version: { materialId: id, materialVersion: 1 },
+        resultNumber,
+        fragmentCount: 1,
+      })
+      const expected = new Set([pin(materialId, 2)])
+      ctx.provide('dshLearnLocalSearchObservation', {
+        read({ opening, basis }: { opening: unknown; basis: { sources: object[] } }) {
+          expect(new Set(basis.sources)).toEqual(expected)
+          return {
+            session: agent.session,
+            workspace: home,
+            opening,
+            basis,
+            observedAt: performance.now(),
+            modelVerified: true,
+            storeVerified: true,
+          }
+        },
+      })
+      const needs =
+        page === 2
+          ? ['goal', 'explanation-language', 'diagnostic']
+          : ['goal', 'explanation-language', 'knowledge-base', 'diagnostic']
+      expect(valueOf(await read()).answer).toMatchObject({ missingForPlan: needs, operations: [] })
+      const exclude = async (id: string, excluded: boolean) =>
+        valueOf(
+          await call(ctx, agent, 'learn_material_write', {
+            kind: 'update',
+            courseId,
+            materialId: id,
+            excluded,
+          }),
+        )
+      let independent: string | undefined
+      if (page === 2) {
+        independent = materialIdFrom(
+          await call(ctx, agent, 'learn_material_write', {
+            kind: 'add',
+            courseId,
+            source: { kind: 'chat-text', text: 'Independent saved material.' },
+            title: 'Independent',
+            addedBy: 'agent',
+            purpose: 'basis',
+          }),
+        )
+        const other = pin(independent, 1)
+        expected.add(other)
+        expect(valueOf(await read()).answer).toMatchObject({
+          missingForPlan: ['goal', 'explanation-language', 'knowledge-base', 'diagnostic'],
+        })
+        await exclude(independent, true)
+        expected.delete(other)
+      }
+      const preview = valueOf(
+        await call(ctx, agent, 'learn_preview', { view: 'knowledge-base', courseId }),
+      ).answer
+      expect(preview).toMatchObject({ failedChecks: [] })
+      assert(preview && typeof preview === 'object' && 'previewId' in preview)
+      const started = await call(ctx, agent, 'learn_work_start', {
+        kind: 'knowledge-base',
+        courseId,
+        previewId: preview.previewId,
+      })
+      expect(started).toMatchObject({ isError: false, value: { answer: { result: 'applied' } } })
+      expect(valueOf(await read()).answer).toMatchObject({
+        missingForPlan: needs,
+        operations: [{ state: 'running' }],
+      })
+      if (independent) {
+        await exclude(independent, false)
+        // The restored source is not in this running build's frozen portion.
+        expect(valueOf(await read()).answer).toMatchObject({
+          missingForPlan: needs,
+          operations: [{ state: 'running' }],
+        })
+      }
+    })
+  },
+)
 
 /**
  * @param ctx Mounted tool execution context.

@@ -324,6 +324,33 @@ fails, explain why the pair cannot be used and continue with word search. Do not
 up an endpoint whose ownership is uncertain. Keep keys, ports, paths, raw vectors and service
 responses out of course results.
 
+#### Start the first build in this course-creation flow
+
+Recheck the addressed course when the first eligible read result is saved or the local pair becomes
+usable, whichever happens last. Use `learn_material_read:list` for the whole course's base and
+`learn_course_read:course` for `missingForPlan` and unfinished operations. If a probe was done before
+the material changed, verify the newly addressed preview basis; the old probe is not a start receipt.
+Do this in the current flow, never by polling, leaving a detached job or starting work from a read.
+
+Use the preview's trusted next instruction. For an eligible first build in a draft, the existing
+course-creation request is enough; `learn_preview:knowledge-base` is a technical check, not a
+learner-visible proposal or another approval. For a created active course this also applies if its
+first approved plan recorded `withoutFullBase` and no build ever began. Otherwise offer the first
+build and start only on a deliberate request. Do not write the plan choice or infer it from chat.
+New material never revives a stopped or failed build; offer an explicit resume of the remainder.
+
+If the addressed course says `knowledge-base` is required, explain once what the plan is waiting
+for and that waiting is optional. While actively setting up required tools with consent in this
+chat, say the plan is waiting for setup, give only observed loading volume and no guessed time.
+Do not treat an unanswered approval, an attempted probe or a previous setup as current setup.
+For a build show known fragment or portion counts, not a made-up percentage. Use a measured
+`expectedSeconds` only for the corresponding work; otherwise say the time is not yet known.
+Do not wait for missing, unusable or refused tools, a stopped or failed build, ready work, or
+additions already covered by a saved choice to continue without those places. If the learner
+chooses not to wait, use the confirmed useful subset and word search over the rest of the readable
+text. Do not change confirmed sources or the authority of existing work, or continue it in the
+background. Do not propose or approve a plan in this workflow.
+
 #### Publish an admitted local portion
 
 Start with `learn_preview:knowledge-base` for the addressed course. In the same native turn and
@@ -358,7 +385,7 @@ not obtain vectors in these reads. The preview does not start work. A lost or sh
 be rebuilt from confirmed saved results; an unknown observation authorizes no rebuild. Do not retry
 an uncertain command on this handoff. Leave the existing stopped or failed decision intact, and
 resume only on the learner's request with a fresh preview and verified local pair. New material does
-not start a job or join an already admitted portion.
+not start a background job or join an already admitted portion.
 
 Start the verified preview normally. Use only its `localPortion` data; do not run the portion
 without that handoff. Before embedding check the exact admitted collection with
@@ -477,7 +504,8 @@ nothing. If materials is needed, ask for a learner source with readable content;
 candidate does not count. If gap-decision is needed, name each actual unread place and its reason,
 include a remedy when available, and explain which topics are affected without inventing content.
 Suggest another file, pasted text or a transcript. Do not offer to continue without the only learner
-material if it is wholly unread. Do not suggest installing an environment in this flow.
+material if it is wholly unread. Do not suggest installing an environment in this flow just to
+resolve these material gaps.
 
 ## Panel information, not navigation
 

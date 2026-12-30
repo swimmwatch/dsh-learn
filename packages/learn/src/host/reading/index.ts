@@ -49,19 +49,34 @@ export { bindStepSnapshot } from './storage/step-snapshot.ts'
 export { createStoredText } from './storage/stored-text.ts'
 export { storedText } from './storage/stored-text-schema.ts'
 
+type KnowledgeBaseRead = NonNullable<ReadPorts['readKnowledgeBase']>
+type Agent = CourseToolInvocation['agent']
+
 /**
  * @param ports Authoritative course snapshot and current-profile conversation metadata.
+ * @param readKnowledgeBase Addressed build history and the current chat's local observation.
  * @returns The course read scoped to the calling Agent's conversation and model provider.
  */
-export function bindAgentCourseReader(ports: ReadPorts) {
-  return (request: AgentCourseRequest, agent: CourseToolInvocation['agent'], signal: AbortSignal) =>
+export function bindAgentCourseReader(
+  ports: Omit<ReadPorts, 'readKnowledgeBase'>,
+  readKnowledgeBase: (
+    agent: Agent,
+    course: Parameters<KnowledgeBaseRead>[0],
+    signal: AbortSignal,
+    inScope: boolean,
+  ) => ReturnType<KnowledgeBaseRead>,
+) {
+  return (request: AgentCourseRequest, agent: Agent, signal: AbortSignal, inScope = false) =>
     readAgentCourse(
       request,
       {
         sessionId: agent.session.id,
         chatModelProvider: agent.model.current()?.provider ?? null,
       },
-      ports,
+      {
+        ...ports,
+        readKnowledgeBase: (course) => readKnowledgeBase(agent, course, signal, inScope),
+      },
       signal,
     )
 }

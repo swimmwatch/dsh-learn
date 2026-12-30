@@ -101,9 +101,14 @@ function searchReason(state: State, input: StatusInput, unavailable: boolean) {
  * Unread gaps and durable coverage are separate. A missing pair does not erase confirmed progress.
  * @param input The current sources, joined build records and unread gaps.
  * @param unavailable Whether the local pair could not serve the indexed subset.
- * @returns Search status with only the sources that did not enter the base in full.
+ * @param allSources Include the entire basis on the material list, not just search gaps.
+ * @returns The same derived state for both consumers.
  */
-export function answeringView(input: StatusInput, unavailable: boolean): AnsweringBaseView {
+export function answeringView(
+  input: StatusInput,
+  unavailable: boolean,
+  allSources = false,
+): AnsweringBaseView {
   const state = stateOf(input)
   const { build, sources } = input
   const operation = build?.latest.operation
@@ -115,7 +120,9 @@ export function answeringView(input: StatusInput, unavailable: boolean): Answeri
     expectedSeconds: null,
     reason: searchReason(state, input, unavailable),
     sources: sources.flatMap(({ version, title, indexedCount, fragmentCount }) =>
-      indexedCount < fragmentCount ? [{ version, title, indexedCount, fragmentCount }] : [],
+      allSources || indexedCount < fragmentCount
+        ? [{ version, title, indexedCount, fragmentCount }]
+        : [],
     ),
   }
 }

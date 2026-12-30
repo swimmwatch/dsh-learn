@@ -449,9 +449,13 @@ function composeCourseAgent(
      * Reuse one opening's conversation gate for reads, link changes and tool restoration;
      * otherwise a visible but unacknowledged draft could restore tool access too soon.
      * @param eligibility Course-write permissions settled by startup recovery.
+     * @param materials The same opening's material read and build facts.
      * @returns The agent operations for this ready store opening.
      */
-    operations: (eligibility: CourseChangeEligibility) => {
+    operations: (
+      eligibility: CourseChangeEligibility,
+      materials: ReturnType<typeof bindMaterialOperations>,
+    ) => {
       const metadata = bindCourseUpdate(writer, directory, eligibility, queue, status.readPending)
       const links = bindCourseConversationLinks(store, writer, queue, {
         readPending: status.readPending,
@@ -499,24 +503,34 @@ function composeCourseAgent(
         },
       )
       const update = updateCourse(metadata, queue, learner.readSharedDetail)
-      const detail = bindAgentCourseReader({
-        readSnapshot: bindAgentCourseSnapshot(store, {
-          readLinks,
-          readPendingDeletion: status.readPending,
-          captureUnconfirmedCourseIds: links.captureUnconfirmedCourseIds,
-          readDraftFacts: bindDraftLearnerFacts(
-            { get: (id) => writer.read('learner_profiles', id) },
-            () => learnerContext.read('draft-learner-facts'),
-          ),
-          readDraftMaterials: (id) => {
-            const snapshot = materialList(id)
-            return snapshot.kind === 'storage-unavailable'
-              ? { kind: 'unreadable', reason: 'record-damaged' }
-              : snapshot
-          },
-        }),
-        readConversations: native.read,
-      })
+      const detail = bindAgentCourseReader(
+        {
+          readSnapshot: bindAgentCourseSnapshot(store, {
+            readLinks,
+            readPendingDeletion: status.readPending,
+            captureUnconfirmedCourseIds: links.captureUnconfirmedCourseIds,
+            readDraftFacts: bindDraftLearnerFacts(
+              { get: (id) => writer.read('learner_profiles', id) },
+              () => learnerContext.read('draft-learner-facts'),
+            ),
+            readDraftMaterials: (id) => {
+              const snapshot = materialList(id)
+              return snapshot.kind === 'storage-unavailable'
+                ? { kind: 'unreadable', reason: 'record-damaged' }
+                : snapshot
+            },
+          }),
+          readConversations: native.read,
+        },
+        async (...args) => {
+          try {
+            return await materials.courseBuilds(...args)
+          } catch (error) {
+            if (!(error instanceof StoreError)) throw error
+            return 'unreadable'
+          }
+        },
+      )
       const link = linkCourseConversation(links, native.read)
       const readDiagnosticSnapshot = bindDiagnosticHistorySnapshot(
         store,
@@ -542,7 +556,11 @@ function composeCourseAgent(
         create: createCourseDraft(bindCourseDraftWrites(store, writer, links, status)),
         readOpening: opening.read,
         readConversations: native.read,
-        update: bindCourseUpdateTool(update, detail, changes.courseUpdated),
+        update: bindCourseUpdateTool(
+          update,
+          (request, agent, signal) => detail(request, agent, signal, true),
+          changes.courseUpdated,
+        ),
         link: bindCourseLinkTool(link),
         discard,
         practice,
@@ -650,6 +668,7 @@ const assembleStore =
             )
           },
         )
+        const materials = material(guarded)
         return Object.assign(reading, guarded, {
           publishCourseContent: publish,
           readAuthoredCourse: status.bindAuthoredReadback(readAuthoredCourse),
@@ -658,9 +677,9 @@ const assembleStore =
           ...published,
           markStudied,
           readProgramSnapshot,
-          agent: operations(eligibility),
+          agent: operations(eligibility, materials),
           indexCleanup,
-          material: material(guarded),
+          material: materials,
         } satisfies ReadyStore)
       },
     }

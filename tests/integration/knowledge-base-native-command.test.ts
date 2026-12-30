@@ -20,6 +20,7 @@ import {
   call,
   endBuildTurn,
   mounted,
+  type OpenStore,
   rendered,
   valueOf,
 } from './fixtures/material-chat.ts'
@@ -186,8 +187,52 @@ const groupOf = (point: unknown, score: number) => {
   }
 }
 
+/**
+ * @param store The temporary course opening.
+ * @param materialId The actual saved material adopted by this synthetic plan.
+ * @param optedOut The learner's existing choice on the first plan, never written by the tools.
+ */
+async function seedExistingPlan(store: OpenStore, materialId: string, optedOut: boolean) {
+  const { plan, createdAt, preferences } = publication('Fixture plan', 'Unrelated lesson', 0)
+  const first = {
+    ...plan,
+    courseId,
+    createdAt,
+    planVersion: 1,
+    withoutFullBase: optedOut,
+    materials: [{ materialId, materialVersion: 1 }],
+  }
+  const row = (data: object) => ({ v: 1, owner: courseId, data })
+  const plans = store.table('plan_versions')
+  await plans.put(`${courseId}/1`, row(first))
+  const currentPlanVersion = optedOut ? 2 : 1
+  if (optedOut)
+    await plans.put(`${courseId}/2`, row({ ...first, planVersion: 2, withoutFullBase: false }))
+  const courses = store.table('courses')
+  const previous = field(courses.get(courseId), 'data')
+  assert(previous && typeof previous === 'object')
+  await courses.put(
+    courseId,
+    row({
+      ...previous,
+      state: 'active',
+      currentPlanVersion,
+      preferences,
+      rules: plan.rules,
+      changeNumber: 1,
+    }),
+  )
+}
+
+const firstBuildScenarios = [
+  'admit the draft first build when the pair was ready first',
+  'admit the active first build after a plan without the full base',
+  'offer the active first build after an ordinary plan',
+] as const
+
 test.each([
   'one portion',
+  ...firstBuildScenarios,
   'meaning search after publication',
   'retire only the superseded model after switching',
   'retire an original model slot after returning to its alias',
@@ -275,21 +320,36 @@ test.each([
   'file scope changes during resolution',
 ] as const)('uses the exact scoped native command route: %s', async (scenario) => {
   await mounted(async (ctx, agent, sibling, home, store, _withdraw, reopen) => {
+    const pairFirst = scenario === 'admit the draft first build when the pair was ready first'
+    const optedOutPlan =
+      scenario === 'admit the active first build after a plan without the full base'
+    const ordinaryPlan = scenario === 'offer the active first build after an ordinary plan'
+    const firstAdmission = firstBuildScenarios.some((entry) => entry === scenario)
     await call(ctx, agent, 'learn_course_read', { view: 'course', courseId })
     const closeRegistry = ctx.provide('workspaceRegistry', { archivedSessionIds: [] })
     const successive = usesSuccessivePortions(scenario)
     const long = scenario === 'long stored fragment'
     const { saved, total, inputs: expectedInputs } = nativeMaterial(scenario)
-    valueOf(
-      await call(ctx, agent, 'learn_material_write', {
+    const addSaved = () =>
+      call(ctx, agent, 'learn_material_write', {
         kind: 'add',
         courseId,
         source: { kind: 'chat-text', text: saved },
         title: 'Source',
         addedBy: 'agent',
         purpose: 'basis',
-      }),
-    )
+      })
+    /** Save the only material before setup, except when the pair is intentionally ready first. */
+    async function saveInitialMaterial() {
+      if (pairFirst) return
+      const { answer } = valueOf(await addSaved())
+      if (optedOutPlan || ordinaryPlan) {
+        await seedExistingPlan(store, textField(answer, 'materialId'), optedOutPlan)
+        const addressed = await call(ctx, agent, 'learn_course_read', { view: 'course', courseId })
+        expect(valueOf(addressed).answer).toMatchObject({ state: 'active', missingForPlan: [] })
+      }
+    }
+    await saveInitialMaterial()
     let workspace = home
     let workspaceUnavailable = false
     let onWorkspace: (() => void) | undefined
@@ -609,8 +669,86 @@ test.each([
       expect(bodies).toBe(executed)
       expect(order).toEqual(['claim:/refused-claim', 'refusal', 'release', 'claim:/busy-claim'])
     }
+    /** Observe the current creation route without a new learner request or confirmation record. */
+    async function exerciseFirstAdmission() {
+      if (optedOutPlan) await verifyOfferWithoutAuthority()
+      const offered = await show()
+      expect(rendered(offered)).toContain(
+        ordinaryPlan
+          ? 'offer the first build; start it only on the learner’s request'
+          : 'admit the first build in the current course-creation flow without a second learner request',
+      )
+      expect([...store.table('operations').entries()]).toEqual([])
+      if (ordinaryPlan) return
+      const { answer } = valueOf(
+        await call(ctx, agent, 'learn_work_start', {
+          kind: 'knowledge-base',
+          courseId,
+          previewId: textField(valueOf(offered).answer, 'previewId'),
+        }),
+      )
+      expect(answer).toMatchObject({
+        result: 'applied',
+        confirmationId: null,
+        operation: { state: 'running' },
+      })
+      expect([...store.table('confirmations').entries()]).toEqual([])
+    }
+
+    /** A historical read failure or imported origin cannot authorize unrequested local work. */
+    async function verifyOfferWithoutAuthority() {
+      const offer = 'offer the first build; start it only on the learner’s request'
+      const plans = store.table('plan_versions')
+      const get = plans.get.bind(plans)
+      {
+        using failFirst = vi.spyOn(plans, 'get').mockImplementation((key) => {
+          if (key === `${courseId}/1`) throw new Error('Fixture historical plan read failure')
+          return get(key)
+        })
+        expect(rendered(await show())).toContain(offer)
+        expect(failFirst).toHaveBeenCalledWith(`${courseId}/1`)
+      }
+      const courses = store.table('courses')
+      const prior = courses.get(courseId)
+      const data = field(prior, 'data')
+      assert(data && typeof data === 'object')
+      await courses.put(courseId, {
+        v: 1,
+        owner: courseId,
+        data: {
+          ...data,
+          origin: {
+            kind: 'package',
+            packageTitle: 'Imported fixture',
+            package: {
+              packageId: stepId,
+              sourceCourseId: stepId,
+              packageVersion: 1,
+              checksum: `sha256:${'a'.repeat(64)}`,
+            },
+          },
+        },
+      })
+      await qualify()
+      expect(rendered(await show())).toContain(offer)
+      await courses.put(courseId, prior)
+      await qualify()
+    }
     /** @returns The exact native start for cases that reach an admitted handoff. */
     async function startScenario() {
+      if (pairFirst) {
+        const cold = valueOf(await show()).answer
+        await probe(textField(cold, 'previewId'), alias)
+        expect(valueOf(await show()).answer).toMatchObject({
+          failedChecks: [{ code: 'nothing-to-process' }],
+          expectedSeconds: null,
+        })
+        valueOf(await addSaved())
+        // The pair is available, but a new material basis still requires its own live receipt.
+        expect(valueOf(await show()).answer).toMatchObject({
+          failedChecks: [{ code: 'processor-not-ready' }],
+        })
+      }
       if (scenario === 'one portion') {
         workspace = ''
         expect(valueOf(await show()).answer).toMatchObject({
@@ -626,6 +764,7 @@ test.each([
         return
       }
       expect(ready).toMatchObject({ failedChecks: [] })
+      if (firstAdmission) return exerciseFirstAdmission()
       if (scenario === 'loss at authorized native entry') {
         await loseAuthorizedEntry()
         return
@@ -875,6 +1014,16 @@ test.each([
           [expect.any(String), { data: { state: 'not-started' } }],
         ])
         expect(handoffOf(await startWork())).toBeUndefined()
+        const addressed = await call(ctx, agent, 'learn_course_read', { view: 'course', courseId })
+        expect(valueOf(addressed).answer).toMatchObject({
+          operations: [{ operationId, state: 'failed', allowedActions: ['resume'] }],
+        })
+        const needs = field(valueOf(addressed).answer, 'missingForPlan')
+        expect(needs).not.toContain('knowledge-base')
+        const listed = await call(ctx, agent, 'learn_material_read', { view: 'list', courseId })
+        expect(valueOf(listed).answer).toMatchObject({
+          knowledgeBase: { state: 'none', operationId },
+        })
       }
       /** @param first The point confirming the original range before an independent saved result. */
       async function saveBeforeNextPortion(first: unknown) {
@@ -4041,6 +4190,36 @@ test.each([
         await vi.waitFor(() => {
           expect(table.get(operationId)).toMatchObject({ data: { state: 'done' } })
         })
+        const listed = await call(ctx, agent, 'learn_material_read', {
+          view: 'list',
+          courseId,
+          addedBy: 'learner',
+        })
+        const { answer: listing } = valueOf(listed)
+        expect(listing).toMatchObject({
+          items: [],
+          total: 0,
+          knowledgeBase: { state: 'outdated', operationId: null },
+        })
+        const sources = field(field(listing, 'knowledgeBase'), 'sources')
+        assert(Array.isArray(sources))
+        expect(sources).toHaveLength(2)
+        expect(sources).toContainEqual({
+          version: { materialId: unindexed, materialVersion: 1 },
+          title: 'Unindexed',
+          indexedCount: 0,
+          fragmentCount: 1,
+        })
+        const indexedId = textField(field(preparedPoints[0], 'payload'), 'materialId')
+        expect(sources).toContainEqual({
+          version: { materialId: indexedId, materialVersion: 1 },
+          title: 'Source',
+          indexedCount: 3,
+          fragmentCount: 3,
+        })
+        const addressed = await call(ctx, agent, 'learn_course_read', { view: 'course', courseId })
+        expect(valueOf(addressed).answer).toMatchObject({ operations: [] })
+        expect(field(valueOf(addressed).answer, 'missingForPlan')).not.toContain('knowledge-base')
         expect(valueOf(await search()).answer).toMatchObject({
           searchMode: 'words',
           knowledgeBase: {

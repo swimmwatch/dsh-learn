@@ -132,6 +132,24 @@ test.each([
     ],
   },
   {
+    scenario: 'explaining the optional plan wait and using the first-build authority',
+    controls: [
+      'whichever happens last',
+      'the old probe is not a start receipt',
+      'the existing course-creation request is enough',
+      'first approved plan recorded `withoutFullBase` and no build ever began',
+      'start only on a deliberate request',
+      'New material never revives a stopped or failed build',
+      'explain once what the plan is waiting for and that waiting is optional',
+      'actively setting up required tools with consent in this chat',
+      'observed loading volume and no guessed time',
+      'Use a measured `expectedSeconds` only for the corresponding work',
+      'additions already covered by a saved choice to continue without those places',
+      'use the confirmed useful subset and word search over the rest of the readable text',
+      'Do not change confirmed sources or the authority of existing work',
+    ],
+  },
+  {
     scenario: 'qualifying owned loopback services with one synthetic embedding and a scoped point',
     controls: [
       'through the existing native command tools, not a Learn plugin runner or supervisor',

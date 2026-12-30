@@ -100,6 +100,19 @@ function order({ operation: a }: KnowledgeBaseBuild, { operation: b }: Knowledge
   )
 }
 
+/**
+ * @param builds The same addressed history used by the operations tool.
+ * @param title Its current course title.
+ * @param sessionId The calling conversation for the relative executor.
+ * @returns Only unfinished, unclosed operation summaries for the course snapshot.
+ */
+export function unfinishedBuilds(builds: BuildHistory['builds'], title: string, sessionId: string) {
+  return builds
+    .filter(({ operation }) => operation.state !== 'done' && operation.closure === null)
+    .sort(order)
+    .map((build) => summary(build, title, sessionId))
+}
+
 const missing = (id: string): MissingOperation => ({
   kind: 'entity-not-found',
   entity: 'operation',

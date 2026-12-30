@@ -167,7 +167,14 @@ export function captureMaterialAuthority(
     if (live && !latestMaterialResult(entry, live)) throw unavailable()
     return entry
   })
-  return { courseId: course.courseId, state, entries }
+  return {
+    courseId: course.courseId,
+    state,
+    origin: course.origin.kind,
+    currentPlanVersion,
+    withoutFullBase: plan?.data.withoutFullBase === true,
+    entries,
+  }
 }
 
 /**

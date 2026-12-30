@@ -1,10 +1,13 @@
 import { isDeepStrictEqual } from 'node:util'
 
+import { readPlanVersion } from '../../authoring/index.ts'
 import type { PublishedCourseStore } from '../../library/index.ts'
 import type { CourseWriteQueue } from '../../storage/course-write-queue.ts'
 import { materialBasisGeneration } from '../../storage/record-writer.ts'
 import { StoreError } from '../../storage/store-error.ts'
+import { readConfirmed } from '../../storage/store-write-errors.ts'
 import type { BuildSource } from '../model/knowledge-base.ts'
+import { planNeedsFragment } from '../model/material-gap-decisions.ts'
 import type {
   EligibleMaterialSnapshot,
   ReadEligibleMaterials,
@@ -420,6 +423,26 @@ export function bindMaterialSearchSnapshot(
       return {
         kind: 'readable',
         value: { sources, gaps },
+        firstBuildWithoutRequest() {
+          const { origin, currentPlanVersion, withoutFullBase } = authority.value
+          if (state === 'draft') return true
+          if (origin !== 'created' || currentPlanVersion === null) return false
+          // Only the first approved plan owns this choice, even after a later plan supersedes it.
+          if (currentPlanVersion === 1) return withoutFullBase
+          try {
+            const first = readPlanVersion(
+              (table, key) => readConfirmed(() => store.table(table).get(key)),
+              courseId,
+              1,
+            ).record
+            return first.kind === 'readable' && first.data.withoutFullBase
+          } catch {
+            // Unavailable historical proof withholds unrequested work, not the ordinary offer.
+            return false
+          }
+        },
+        planNeedsFragment: (source, fragment) =>
+          planNeedsFragment(source.version, source.resultNumber, fragment.locator, choices),
         checkCurrent,
         buildCurrent,
         cleanupCurrent,

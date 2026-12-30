@@ -1,6 +1,6 @@
 import { RECORD_READ_REASON } from '../../../shared/course-read-errors.ts'
 import type { parseCourseRecord, projectCourseListItem } from '../../library/index.ts'
-import type { MaterialSnapshot } from '../../materials/index.ts'
+import type { CourseBuildSummary, MaterialSnapshot } from '../../materials/index.ts'
 import {
   type ModuleOverviewFacts,
   type ProgramModuleFacts,
@@ -77,6 +77,17 @@ interface ConversationContext {
 }
 
 export interface ReadPorts {
+  readKnowledgeBase?: (
+    course: CourseFacts,
+    signal?: AbortSignal,
+  ) => Promise<
+    | {
+        operations: CourseBuildSummary[]
+        waitsForBase: boolean
+      }
+    | 'unreadable'
+    | undefined
+  >
   readSnapshot(
     request: AgentCourseRequest,
     callingSessionId: string,
@@ -164,7 +175,9 @@ async function conversationPage(
  */
 function projectDraftReadiness(snapshot: AgentCourseSnapshot) {
   const { course, draftFacts, draftMaterials, unreadable } = snapshot
-  const missingForPlan: ('goal' | 'explanation-language' | 'materials' | 'gap-decision')[] = []
+  const missingForPlan: (
+    'goal' | 'explanation-language' | 'materials' | 'gap-decision' | 'knowledge-base'
+  )[] = []
   if (course.state !== 'draft') return { missingForPlan, unreadable }
   if (!draftFacts?.hasGoalAndScope) missingForPlan.push('goal')
   if (!draftFacts?.hasExplanationLanguage) missingForPlan.push('explanation-language')
@@ -185,6 +198,37 @@ function projectDraftReadiness(snapshot: AgentCourseSnapshot) {
   // The snapshot already resolves applicable choices; do not reinterpret individual gaps here.
   if (candidates.some(({ gapsDecided }) => !gapsDecided)) missingForPlan.push('gap-decision')
   return { missingForPlan, unreadable }
+}
+
+/**
+ * Preserve the existing material diagnostic when it already explains why builds were withheld.
+ * @param snapshot The admitted draft or active course snapshot.
+ * @param readKnowledgeBase Independently acknowledges build facts from this opening.
+ * @param signal The addressed call's lifetime, when there is a native caller.
+ * @returns Build summaries and existing readiness reasons in their contract order.
+ */
+async function readCourseBuilds(
+  snapshot: AgentCourseSnapshot,
+  readKnowledgeBase: ReadPorts['readKnowledgeBase'],
+  signal: AbortSignal | undefined,
+) {
+  const knowledge = await readKnowledgeBase?.(snapshot.course, signal)
+  signal?.throwIfAborted()
+  const readiness = projectDraftReadiness(snapshot)
+  const materials = snapshot.draftMaterials?.kind
+  if (knowledge === 'unreadable') {
+    if (materials !== 'unreadable') {
+      readiness.unreadable = [
+        ...readiness.unreadable,
+        { table: 'operations', key: '[knowledge-base-inventory]', problem: 'damaged' },
+      ]
+    }
+    return { readiness, operations: [] }
+  }
+  if (!knowledge) return { readiness, operations: [] }
+  if (materials === 'readable' && knowledge.waitsForBase)
+    readiness.missingForPlan.push('knowledge-base')
+  return { readiness, operations: knowledge.operations }
 }
 
 /**
@@ -209,13 +253,17 @@ export async function readAgentCourse(
   const facts = snapshot.modules[selected]
   const module =
     facts === undefined ? null : projectModuleView(facts, selected, snapshot.selectedLessons)
+  const { readiness, operations } = await readCourseBuilds(
+    snapshot,
+    ports.readKnowledgeBase,
+    signal,
+  )
   const conversations = await conversationPage(
     snapshot,
     request.conversationsOffset ?? 0,
     (sessionIds, signal) => ports.readConversations(sessionIds, signal),
     signal,
   )
-  const readiness = projectDraftReadiness(snapshot)
   return {
     kind: 'course' as const,
     view: {
@@ -231,7 +279,7 @@ export async function readAgentCourse(
       ...appendDiagnosticReadiness(readiness, snapshot.draftDiagnostic),
       currentPlanVersion: course.currentPlanVersion,
       proposals: [],
-      operations: [],
+      operations,
       queue: { items: [], removed: [] },
       moduleDrafts: [],
       conversations,

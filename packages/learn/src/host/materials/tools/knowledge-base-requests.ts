@@ -115,6 +115,7 @@ async function previewRemainder(
   const prior = opening.history?.(basis.courseId)
   if (!prior) return {}
   return {
+    first: prior.builds.length === 0,
     remainder: remainingBuild(prior, basis),
     reconciliation: await opening.reconcile?.(snapshot, prior, basis),
   }
@@ -129,6 +130,18 @@ function renderCoverage<T extends { text: string }>(frame: T, handoff: object | 
       'follow the existing local coverage lookup instructions before another preview',
     ) ?? frame
   )
+}
+
+/**
+ * @param snapshot The verified eligible material and existing plan authority.
+ * @param readyFirstBuild Whether this is an eligible preview and no build has begun.
+ * @returns An agent instruction, not a new request field or start authority.
+ */
+function firstBuildNext(snapshot: ReadSnapshot, readyFirstBuild: boolean) {
+  if (!readyFirstBuild) return
+  if (snapshot.firstBuildWithoutRequest?.())
+    return 'admit the first build in the current course-creation flow without a second learner request'
+  return 'offer the first build; start it only on the learner’s request'
 }
 
 const observation = z.strictObject({
@@ -173,7 +186,7 @@ function verifiedFacts(raw: unknown, scope: ObservationScope, port: ObservationP
  * @param signal The current invocation and store lifetime.
  * @returns A scoped release check for a read observation, never shell text or caller fields.
  */
-async function observePair(
+export async function observePair(
   port: ObservationPort | undefined,
   session: object,
   basis: KnowledgeBaseBasis,
@@ -243,7 +256,7 @@ export async function readKnowledgeBasePreview(
   signal.throwIfAborted()
   const current = sameConversation()
   requireCurrent()
-  const { remainder, reconciliation } = await previewRemainder(opening, snapshot, basis)
+  const { first, remainder, reconciliation } = await previewRemainder(opening, snapshot, basis)
   requireCurrent()
   const facts = observed?.()
   const preview = projectKnowledgeBasePreview(
@@ -254,7 +267,9 @@ export async function readKnowledgeBasePreview(
     remainder,
     reconciliation,
   )
-  const frame = boundedToolPage(`${LEARN_PREVIEW}:${view}`, preview.answer)
+  const readyFirstBuild = first === true && preview.answer.failedChecks.length === 0
+  const next = firstBuildNext(snapshot, readyFirstBuild)
+  const frame = boundedToolPage(`${LEARN_PREVIEW}:${view}`, preview.answer, next)
   if (!frame) throw new CourseToolError({ kind: 'output-too-large' })
   previews.remember(session, preview, facts?.workspace)
   opening.prepared?.(preview.answer.previewId, basis, requireCurrent)
