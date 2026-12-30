@@ -404,3 +404,51 @@ The exact remaining typed joins and pause seams would need a separate bounded de
 
 No aggregate, stand, Bash OS execution, vendor, real model, publish, or 10/11/13 work ran. G8 remains
 open; these receipts do not substitute for the unchanged 100% gate.
+
+### Typed native evidence and exact deciding join — 2026-12-30
+
+Checked source `daa44757632b51f579b78be0a9074e137cfe6a61`, tree
+`9d74191950a7357f1dea77641c80da0aa5724a54`, exact integrated parent
+`81eeb5d147152461111827581f24427f1914fcd3`. Status, public wire, storage generation, configured
+pair and request/coverage floors are unchanged.
+
+| Rule / ownership | Witness |
+| --- | --- |
+| AC 1–3 / exact native provenance and readiness | [Prepared passages](../../../packages/learn/src/host/materials/model/local-portion.ts) keep span and point in one internal record; the native decoder pairs the accepted index/vector with its original slot before accumulation. The supplemental model-facing `inputs` and `points` fields are unchanged. The native collection phase identifies its exact payload index, not a separate ordinal. A finished control probe carries both qualified endpoints, and the storage opening is bound by composition rather than supplied separately to the native producer. The mounted exact sequence, competing setup/embedding and the unchanged long-fragment/workspace witnesses pass. Wrong collection and wrong index phase pass through as ordinary Bash and do not advance the admitted recipe. |
+| AC 2, 4–5 / real corruption and deciding ownership | The [course-queue consumer](../../../packages/learn/src/host/materials/tools/local-search-results.ts) selects the exact joined pending or already confirmed part once before the [publication writer](../../../packages/learn/src/host/materials/service/publish-knowledge-base-portion.ts). Missing persisted part and an inconsistent fragment sequence fail before progress. The two queue witnesses hold a real stop ahead of publication/preparation: the native upsert was dispatched and its body was checked again, but the now-stopped admission cannot publish. Already confirmed part replay retains the existing separately acknowledged base update. Publisher coverage is 8/8 branches. |
+| AC 2, 4 / no manufactured write or handoff | The [mounted fixture](../../../tests/integration/knowledge-base-native-command.test.ts) sends malformed JSON in the actual indicated workspace file, and checks that holding all vectors before any upsert does not advance the handoff. A failed operation does not reacquire its old embedding. The [existing byte owner fixture](../../../tests/host/materials/scoped-material-file.test.ts) uses one sparse finite vector with a scientific-notation value to measure the last actual byte and one-byte refusal at 32 MiB without allocating a large request. |
+
+Receipts use `PATH=/home/harness/.local/bin:$PATH`. Suffixes are under
+`.local/task-runs/dsh-learn-roadmap-47/g8-own-final-`, with `.stdout`, `.stderr`, `.exit` stored separately.
+`paths` is the nine changed TypeScript source/test paths of the checked source.
+
+| Exact command and scope | Actual outcome and receipt suffix |
+| --- | --- |
+| `pnpm exec vitest run --project node tests/integration/knowledge-base-{native-command,operations}.test.ts -t 'overlapping embedding capture\|successive portions\|owned planned part missing\|without changing whole saved fragments\|handles exact internal'` | `refined` exit 0, 10 passed. `races` exit 0, six additional focused queue, wire and sparse-size witnesses. |
+| `pnpm exec vitest run --project node --coverage --coverage.include 'packages/learn/src/host/materials/{tools/{native-local-search,native-local-search-command,local-search-results,scoped-material-file},service/publish-knowledge-base-portion}.ts' --coverage.reportsDirectory .local/task-runs/dsh-learn-roadmap-47/g8-own-final-selected-coverage.report tests/integration/knowledge-base-{native-command,operations,preview}.test.ts tests/host/materials/{native-local-search-command,scoped-material-file}.test.ts` | `selected-coverage`: **162 tests passed; the gate failed, exit 1.** Statements 888/898 (98.88%), branches 666/678 (98.23%, unchanged 100% floor), functions 165/170 and lines 713/715. The same final source results were measured by `coverage-joined`. The experimental unified handoff closure was not retained: it made first/successive replay policy less direct and fell to 659/675 (`coverage-pinned`); no diagnostics or thresholds were changed. |
+| `pnpm run typecheck`; `pnpm exec eslint --max-warnings 0 paths`; `pnpm exec prettier --check paths`; `pnpm exec knip`; `pnpm exec markdownlint-cli2 .scratch/dsh-learn-roadmap-47/issues/09-publish-a-confirmed-local-portion.md`; staged `git diff --check`; both names through `pnpm run lint:commit` | Checks pass: `types-joined`, `selected-lint`, `selected-format`, `knip-joined`, `markdown-selected`, `commit-source`, `commit-receipt`. |
+
+**Remaining (12 arms).** Measured owner counts: native observer 356/367, command 57/57, prepared
+results 99/100, publisher 8/8, scoped file 146/146. The final LCOV distinguishes these boundaries:
+
+- `native-local-search.ts:425,527`: to enter the full mounted product failure, verified vectors
+  for valid admitted spans must cumulatively exceed 33,554,432 encoded bytes. The exact sparse
+  inline byte-budget arithmetic is independently covered, but cannot create that native failure
+  without substantial actual output or a synthetic prefilled Build and bypass of admission. This
+  pass neither lowers the bound, adds a test injection API, nor runs a huge transport fixture.
+- `native-local-search.ts:346` depends on incompatible private probe state: stage 4 requires the
+  earlier model ownership and vector callbacks to succeed. Its removal needs typing those earlier
+  phases together, not a mock store claiming a successful native probe with neither fact.
+- `native-local-search.ts:658,890,904,916,941`: refusal or handoff authority can disappear across
+  concurrent scope/turn changes or a distinct exact address. Existing positive and negative cases
+  cover single controlled waits; the residual arms require controlled competing G7 admissions or
+  liveness transitions during installation. A single pre-read continuation capture did not safely
+  simplify those distinctions without replacing several existing guards and was dropped.
+- `local-search-results.ts:140` is a closed last dispatch guard when the same exact prepared part
+  disappears from the current actionable join. A correctly tracked successful native result already
+  owns the marked part; persisted disappearance is independently refused in the records join. The
+  private last guard is retained; bypassing the producer with an unmarked success would not prove
+  the owned native contract.
+
+No aggregate, stand, Bash OS execution, vendor, real model, publish, or 10/11/13 work ran. G8 remains
+open; the exact branch floor is not replaced by these scoped results.
