@@ -7,6 +7,7 @@ import {
 import { recordReadReason } from '../../storage/record-read-errors.ts'
 import type { RecordDiagnosticSink } from '../../storage/record-reader.ts'
 import { StoreError } from '../../storage/store-error.ts'
+import type { CourseListPage } from '../../types.ts'
 import { calculateProgramProgress } from '../model/program-progress.ts'
 import type { ProgramRead, StepFact } from '../service/program.ts'
 import {
@@ -15,6 +16,7 @@ import {
   readCourseState,
   type ReadPendingCourseDeletion,
 } from './course-read-facts.ts'
+import { readPublishedActivity } from './step-snapshot.ts'
 import { readStudiedMark, studiedMarkKey } from './studied-mark-record.ts'
 
 type PublishedModules = Extract<
@@ -65,11 +67,78 @@ export function readPublishedStudy(
  * @param store The original opening used by the mark writer.
  * @returns A progress reader for consumers that already captured the effective publication.
  */
-export function bindPublishedProgress(store: Pick<PublishedCourseStore, 'table'>) {
-  return (courseId: string, modules: PublishedModules, report: RecordDiagnosticSink) => {
-    const facts = readPublishedStudy(store, courseId, modules, report)
-    return calculateProgramProgress(facts).progressPercent
+export function bindPublishedProgress(
+  store: Parameters<typeof readPublishedActivity>[0],
+): NonNullable<PublishedModuleReaders['readProgress']> {
+  return (courseId, modules, report, activity) => {
+    const place = activity
+      ? readPublishedActivity(
+          store,
+          activity.course,
+          modules,
+          activity.awaitingDiagnostic,
+          report,
+          activity.readers,
+        )
+      : { lastActivityAt: null, stepId: undefined }
+    const { lastActivityAt, stepId } = place
+    const progress = readProgress(store, courseId, modules, report)
+    if (!progress) return { lastActivityAt, progressPercent: null, currentLesson: null }
+    return {
+      lastActivityAt,
+      progressPercent: progress.progressPercent,
+      currentLesson: currentLesson(progress, stepId),
+    }
   }
+}
+
+function readProgress(
+  store: Pick<PublishedCourseStore, 'table'>,
+  courseId: string,
+  modules: PublishedModules,
+  report: RecordDiagnosticSink,
+) {
+  try {
+    const facts = readPublishedStudy(store, courseId, modules, report)
+    return calculateProgramProgress(facts)
+  } catch {
+    // A selected course can refuse metrics without losing its known place in the ordering.
+    return null
+  }
+}
+
+/**
+ * @param program The same ordered, weighted calculation that supplied the Library percentage.
+ * @param targetStepId The resolved Continue step, never a caption-driven next step.
+ * @returns The selected lesson's counts and the first strictly later prepared title, if eligible.
+ */
+function currentLesson(
+  program: NonNullable<ReturnType<typeof readProgress>>,
+  targetStepId?: string,
+): CourseListPage['items'][number]['currentLesson'] {
+  if (targetStepId === undefined) return null
+  let current: CourseListPage['items'][number]['currentLesson'] = null
+  for (const [moduleIndex, { module, progress }] of program.modules.entries()) {
+    for (const [lessonIndex, entry] of progress.lessons.entries()) {
+      const { lesson, completedSteps, totalSteps, completed } = entry
+      const { lessonId, title, steps } = lesson
+      if (current) return { ...current, nextLessonTitle: title }
+      if (!steps.some(({ stepId }) => stepId === targetStepId)) continue
+      current = {
+        lesson: {
+          moduleId: module.moduleId,
+          lessonId,
+          title,
+          number: `${String(moduleIndex + 1)}.${String(lessonIndex + 1)}`,
+        },
+        completedSteps,
+        totalSteps,
+        nextLessonTitle: null,
+      }
+      if (!completed) return current
+    }
+  }
+  return current
 }
 
 /**
