@@ -250,3 +250,11 @@ No unchanged milestone 1 surfaces except affected shared-style consumers, later 
   refreshed base `5cfbfdace7f059390b94c40eb14f8c448693a7e2`. Native `complex`
   `openai-codex/gpt-6.2-sol` / `xhigh` confirmed. No new seam, implementation, theme installation,
   port allocation or stand operation. Next: separate ticket planning after Dot reads the spec.
+- 2026-12-30 UTC — Dot accepted the [four groups and eight tickets](../../dsh-learn-roadmap-86/map.md#ticket-groups-and-dependencies)
+  at `5e365bbe1d5564b99bc85b52ed0c886e1d4b5d4c` and dispatched read-only G1/01–05 and
+  source-only G2/06. **Decided by Dot:** the Task's disposable root is absent, so start its
+  single canonical stand with the existing `russian-reading` fixture and no model. **Disposable
+  stand reservation: `43186` for DSL-86.** No listener and no other active reservation on
+  this port; exclude `43180` and `43184` (active Tasks) and `43182` (retained reservation and
+  unverified cleanup). Preserve other homes and keep this reservation when stopped. No change
+  to the final dependencies, visuals gate, or owner profile.
