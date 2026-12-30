@@ -364,3 +364,72 @@ invisible title is not a product instruction. Use the approved title/neutral bod
   are retained. The final correction changed no installation or mounting input; no second
   activation. Port 43180 remains free but home cleanup is unverified. Next: Dot routes T5
   separately and coordinates an eligible owned stand before that step.
+
+## T5 product and design check — not accepted
+
+- 2026-12-30 UTC — The owner authorized panel-only local PNGs, a narrow mark exercise in
+  the existing Playwright runner, and Claude Style 0.24.0 in the one existing clean
+  `ticket-dsh-learn-roadmap-11-final-review-fixes` slot, on the already reserved `43180`.
+  Published candidate `0221cbdd342949afdd535169fb398d3ea483f55b`; product sources match
+  checked `6fa115dca204f5a07a6183952d7f6f1414b953da`. The local test-only runner advanced
+  `2eccd927` → `886640f3` → `23d519e289b49e9dc1bb8675a3f91dad95612ed6`; no change to the
+  packaged product or old guarded test modes. Local checks included TypeScript, lint,
+  formatting and selected Playwright collection. The runner is retained on its own branch,
+  not presented as an accepted test or landed on the Task branch.
+- **Installation.** Canonical clean owned slot with no stand root, TCP port free, DSH
+  `0.3.0-rc.4`, Chromium sandbox enabled. First provisioning dispatch failed before execution
+  on a missing workdir; corrected dispatch installed the exact pinned Claude Style archive,
+  verified all 130 files. One ordinary `pnpm run stand start --port 43180 --with-sample-course=russian-reading`
+  exited 0, HTTP 401. Installed Learn archive SHA-256
+  `cd79eabca7beb28e2b2b42bd924a34a7c84126a2046d48f888dec765e1e3f7cc`. No model or stand
+  outside the one slot, no Penpot/export/laptop operation. Original stock browser check
+  exited 1 before axe: installed Claude was active while the Base check required it off.
+  Exact Base audit via the permitted native skin switch (`stock-base`, `886640f3`) exited 0:
+  Light/Dark accessibility, page and console errors empty, initial skin restored. This is
+  separate from the step/mark audits below.
+- **Live native witness, but exercise exit 1.** One explicit browser mark reached the Host on
+  synthetic Python lesson 1.1. The correlated native reply proves version 1 and first time
+  `2026-12-30T01:51:04.768Z`. The runner then dropped that response and refused the automatic
+  read synthetically; the status button performed the real unpinned `getStep` and matched
+  the first confirmed mark. No second write. Repeated reads preserved it, and delivery or
+  cancellation of a held step reply after a later selection did not restore the old route.
+  Step/lesson 0→1 of 6, module 0→16%, course 0→1%, points unchanged (course 0/100, lesson
+  0/0). The exercise saw saving with one indicator and disabled Next, then the saved action
+  and active Next; local mark-row geometry was preserved through recovery. No claim for
+  the design's synthetic 2→3/6 and 4/6 points from this actual course. The initial reruns
+  before the write stopped on a course-row locator and then a wrong 480 width expectation;
+  both held/failed without native forwarding. The latest exercise stopped **after** the
+  confirmed write at the Base Light Next focus assertion; cause not isolated as test or
+  product. Other three skin/scheme cells did not run. `pageErrors: []`; one console
+  `net::ERR_FAILED`, not attributed; skin restored. No attempt to repeat the mark.
+- **Synthetic refusal and independent design.** Final `visual` exit 1: the known-refusal
+  alert appears and was captured at 640, without an actual write. Scoped axe reports
+  `heading-order` on Learn step material (`incomplete: []`); the retained safe report does
+  not identify the node. Pending/saved match the local mark/Next composition at 300, in
+  one row at 480/640/1440 and with both 1440 outline states. Independent visual reviewer
+  opened all 16 originals and 14 current PNGs: 10 pending/saved, failed 640, REQ-STATUS 1440,
+  C-13 empty and partial represented by the native outline. The 440-card title and wording
+  follow exact accepted D5; the old raster does not override them. The 300/480/640 status
+  frames and full C-13 are missing. The first-lesson fixture differs from the reference
+  content, so only local controls, geometry in the frames and state distinctions were
+  compared; not long-page density, hover/focus contrast or independent live interaction.
+  Minor: indicator ring less visible; exact 3:1 evidence absent. Blocker: actual
+  `heading-order`; four-theme/keyboard/design proof remains incomplete. Neither scoped
+  visual comparison nor the passing library Base audit is a full design or product pass.
+- **Cleanup unresolved; restart not run.** Normal stop on this slot once exited 1 with
+  `stand launcher stopped; home ownership could not be verified; state preserved`.
+  Post-stop status exited 0 with cleanup unverified, not a fully verified stop; TCP and UDP
+  43180 had no listeners. No additional stop/start, replay, reset, deletion, or other slot.
+  All three stand states remain untouched after their refusals. The native first mark was
+  proved before shutdown, not after restart. Role calls: one `researcher` Terra `medium`,
+  one `simple` Luna `low`, one runner implementer Sol `high`, one fresh design reviewer Sol
+  `xhigh`, all `openai-codex`; exact follow-ups reused agents; no fallback.
+- Evidence in the owned slot: `.local/task-runs/dsh-learn-roadmap-11/product-check/` for
+  provisioning/start, first and corrected browser outputs and guarded stop/status;
+  `.local/stand/evidence/playwright-LbtOla/dsl11-native-mark.json` (SHA-256
+  `04145c17dce271657ff65208fb1d349d8b5ad47fb261b96b589a12cb69557ede`), its exercise PNGs,
+  and the failed 640 image in `playwright-a1GVsU`. No credential, launch URL or browser
+  error-context content copied. **Claim remains open.** No PR, merge, or product
+  acceptance. Next: Dot coordinates a verified supported lifecycle for replay and exact
+  axe/focus correction; the independent reviewer rechecks the affected and missing states
+  before the pull-request step.

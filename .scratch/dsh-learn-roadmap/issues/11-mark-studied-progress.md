@@ -451,3 +451,10 @@ Attempts belong to [Limit and count attempts](24-attempts-limits.md), passing to
   full check (3255 app tests, 3 skipped, 100% branches, 150 offline stand tests). Both held
   stand roots remain untouched with cleanup unverified, port 43180 free. T5, PR, and merge
   are not run; Dot routes the next step separately.
+- 2026-12-30 UTC — [T5 product and design check](../../dsh-learn-roadmap-11/map.md#t5-product-and-design-check--not-accepted):
+  actual packed no-model build made one confirmed mark; lost-ACK native readback, repeat
+  reads, delayed-step isolation and unchanged points were observed. Base library axe passed
+  after native skin selection. The step's scoped `heading-order`, the stopped Next-focus
+  audit and missing visual/theme cells prevent product/design acceptance. Guarded stop
+  did not verify home ownership; 43180 was free, all states and exact evidence kept, no
+  restart/replay or reset. No PR or merge; implementation remains 6/6, Task remains claimed.
