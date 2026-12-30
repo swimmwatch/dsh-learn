@@ -96,3 +96,11 @@ Additional receipts have prefix `g7-wider-inventory-` in the same directory, wit
 | `git -c core.hooksPath=/dev/null merge --no-edit "$tip"`; `git diff --cached --check`; both Conventional Commit messages on `pnpm run lint:commit` stdin | `stage`, `stage-final`, `code-message`, `evidence-message`: exit 0. Exact Task tip already an ancestor; final source tree above. |
 
 No aggregate, stand, vendor, build, later ticket or push. Coordinator owns the last targeted reviewer check and aggregate.
+
+- 2026-12-30 — Standards and Spec reviewed `00aa0230..f0439191`, then checked only their findings
+  at `215b0272` and the remaining recovery-scope fix at `62945071`. Both passed: the aborted
+  executor cannot regain an admission, start acknowledgement survives a separate stop refusal,
+  and startup keeps unrelated reads available without showing unproved work as active. The
+  shared observer name is unchanged; the unused type export was removed. Focused receipts: 77
+  tests and 470/470 branches, then 52 tests and 102/102 branches for the wider-inventory case.
+  No open findings. No 09 publisher, new storage generation or common stand lifecycle change.
