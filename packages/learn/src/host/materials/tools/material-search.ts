@@ -71,12 +71,21 @@ function initialDetails(ranked: Hit[], gaps: number, sources: number, fits: Fits
  * @param page Ranked whole hits with the complete source and gap metadata.
  * @param limit The maximum number of matches to include, not a limit on candidates considered.
  * @param localMeaning The optional native command handoff, counted in the same frame budget.
+ * @param lowerRanksUnchecked Whether only a verified prefix of the grouped rank is available.
  * @returns A bounded native frame without a cursor, or no room for the supplementary handoff.
  */
-function frameSearch(page: Page, limit: number, localMeaning?: object) {
+function frameSearch(
+  page: Page,
+  limit: number,
+  localMeaning?: object,
+  lowerRanksUnchecked = false,
+) {
   const { fragments: ranked, gaps, knowledgeBase } = page
   const { sources } = knowledgeBase
   const frame = (fragments: Hit[], gapCount: number, sourceCount: number, next: string) => {
+    const instructions = lowerRanksUnchecked
+      ? `lower-ranked meaning groups were not checked; ${next}`
+      : next
     const plain = boundedToolPage(
       `${MATERIAL_READ}:search`,
       {
@@ -85,7 +94,7 @@ function frameSearch(page: Page, limit: number, localMeaning?: object) {
         gaps: gaps.slice(0, gapCount),
         knowledgeBase: { ...knowledgeBase, sources: sources.slice(0, sourceCount) },
       },
-      next,
+      instructions,
     )
     return plain && localMeaning ? appendModelData(plain, { localMeaning }, MEANING_NEXT) : plain
   }
@@ -96,7 +105,7 @@ function frameSearch(page: Page, limit: number, localMeaning?: object) {
     sources.length,
     hint(0, 0, undefined, ranked.length > limit),
   )
-  if (full) return { result: full, hits: leading }
+  if (full) return { result: full, hits: leading, omittedForSize: false }
 
   // Reserve the longest possible omission hint before measuring candidate pages. The final hint
   // contains only exact counts and one validated address, never source text or a stored title.
@@ -133,7 +142,7 @@ function frameSearch(page: Page, limit: number, localMeaning?: object) {
   const result = frame(hits, gapCount, sourceCount, next)
   // The chosen page fit with the longest hint; its exact counts and address cannot be longer.
   assert(result, 'Measured search page exceeds its reserved frame')
-  return { result, hits }
+  return { result, hits, omittedForSize: skipped !== undefined }
 }
 
 /**
@@ -167,19 +176,26 @@ export async function readMaterialSearch(
   // The actual course queue may start a deciding write before the read returns to this handler.
   const failure = search.checkCurrent()
   if (failure) throw new CourseToolError(failure)
-  const { base, meaning, localMeaning } = indexed(input, search, (base, passages, covered) => {
-    const candidates = { hits: passages.map(({ hit }) => hit), covered }
-    const page = rankMaterialSearch(search.value, input.query, fragmentKind, base, candidates)
-    const framed = frameSearch(page, input.limit)
-    const last = framed?.hits[input.limit - 1]
-    return passages.find(({ hit }) => hit === last)?.score
-  })
+  const { base, meaning, localMeaning, lowerRanksUnchecked } = indexed(
+    input,
+    search,
+    (base, passages, covered, partial) => {
+      const candidates = { hits: passages.map(({ hit }) => hit), covered }
+      const page = rankMaterialSearch(search.value, input.query, fragmentKind, base, candidates)
+      const framed = frameSearch(page, input.limit, undefined, partial)
+      const last =
+        partial && framed?.omittedForSize
+          ? framed.hits.findLast(({ foundBy }) => foundBy === 'meaning')
+          : framed?.hits[input.limit - 1]
+      return passages.find(({ hit }) => hit === last)?.score
+    },
+  )
   const page = rankMaterialSearch(search.value, input.query, fragmentKind, base, meaning)
   if (localMeaning) {
     const prepared = frameSearch(page, input.limit, localMeaning)
     if (prepared) return prepared.result
   }
-  const framed = frameSearch(page, input.limit)
+  const framed = frameSearch(page, input.limit, undefined, lowerRanksUnchecked)
   assert(framed, 'A search without supplemental data must fit its reserved frame')
   return framed.result
 }

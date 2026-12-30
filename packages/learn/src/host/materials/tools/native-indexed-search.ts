@@ -30,16 +30,17 @@ type FittingCutoff = (
   base: AnsweringBaseView,
   passages: ScoredPassage[],
   covered: Indexed['covered'],
+  partial: boolean,
 ) => number | undefined
 type Step =
   | { kind: 'embed' }
   | { kind: 'query'; vector: number[]; earlier: ScoredPassage[]; windows: number }
-  | { kind: 'ready'; passages: ScoredPassage[] }
+  | { kind: 'ready'; passages: ScoredPassage[]; lowerRanksUnchecked?: true }
   | { kind: 'failed' }
 type Work = Scope & {
   key: string
   current(): boolean
-  cutoff(passages: ScoredPassage[]): number | undefined
+  cutoff(passages: ScoredPassage[], partial: boolean): number | undefined
   index: Indexed
   input: Search
   step: Step
@@ -104,6 +105,23 @@ function verifiedWindow(reply: Reply, limit: number) {
   if (groups?.length && groups.length <= limit) return groups
 }
 
+function alreadyProved(
+  work: Work,
+  passages: ScoredPassage[],
+  frontier: number,
+  lastWindow: boolean,
+) {
+  const cutoff = work.cutoff(passages, false)
+  // Do not turn a genuinely unresolved tie at a full cutoff into a shorter result by adding a hint.
+  if (cutoff !== undefined)
+    return cutoff > frontier ? ({ kind: 'ready', passages } as const) : undefined
+  if (!lastWindow) return
+  // A full exact window proves the prefix even when its whole hits occupy the frame before the requested count.
+  const partial = work.cutoff(passages, true)
+  if (partial !== undefined && partial > frontier)
+    return { kind: 'ready', passages, lowerRanksUnchecked: true } as const
+}
+
 /**
  * Exact point ranking does not guarantee a full grouped response: discovery has a finite budget.
  * Continue with only verified keys excluded, or fall back if coverage/rank cannot be proved.
@@ -119,13 +137,13 @@ function acceptGroups(work: Work, step: Extract<Step, { kind: 'query' }>, reply:
   const passages = work.index.resolve(groups, step.earlier)
   if (!passages) return failed
   if (passages.length === work.index.count) return { kind: 'ready', passages }
+  const windows = step.windows + 1
   if (groups.length === limit) {
     // Only this full window establishes a frontier; a prior short window cannot prove one.
     const frontier = Math.min(...groups.map(({ hits: [hit] }) => hit.score))
-    const cutoff = work.cutoff(passages)
-    if (cutoff !== undefined && cutoff > frontier) return { kind: 'ready', passages }
+    const proved = alreadyProved(work, passages, frontier, windows === MAX_GROUP_WINDOWS)
+    if (proved) return proved
   }
-  const windows = step.windows + 1
   return windows < MAX_GROUP_WINDOWS ? { ...step, earlier: passages, windows } : failed
 }
 
@@ -231,8 +249,8 @@ export function bindIndexedMaterialSearch(readHistory: (courseId: string) => Bui
       const qualified = queryScope(scope, indexed)
       if (!qualified) return { base: view(true) }
       const { session } = qualified
-      const work = workFor(input, snapshot, qualified, indexed, history, (passages) =>
-        cutoff(view(false), passages, indexed.covered),
+      const work = workFor(input, snapshot, qualified, indexed, history, (passages, partial) =>
+        cutoff(view(false), passages, indexed.covered, partial),
       )
       const { step } = work
       if (step.kind === 'ready') {
@@ -240,6 +258,7 @@ export function bindIndexedMaterialSearch(readHistory: (courseId: string) => Bui
         return {
           base: view(false),
           meaning: { hits: step.passages.map(({ hit }) => hit), covered: indexed.covered },
+          lowerRanksUnchecked: step.lowerRanksUnchecked,
         }
       }
       if (step.kind === 'failed') return { base: view(true) }

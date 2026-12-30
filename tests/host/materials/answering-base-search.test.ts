@@ -277,19 +277,26 @@ test.each([
   expect(framed.text.includes('localMeaning')).toBe(fits)
 })
 
-test.each([5, 50])('fills %i whole hits and breaks ties at the fitting cutoff', async (limit) => {
+/**
+ * @param texts Whole saved passages, in original source order.
+ * @param limit The independently requested maximum result count.
+ * @param unindexed One independent word-search source when available.
+ * @returns One controlled exact query and its visible native search continuation.
+ */
+async function rankWindowFixture(texts: string[], limit: number, unindexed?: SearchSource) {
   const starting = build(1, 'done', 'read')
   const [first] = starting.parts
   const [fragment] = source.fragments
   assert(first && fragment)
-  const fragments = Array.from({ length: 55 }, (_, position) => ({
+  const fragments = texts.map((text, position) => ({
     ...fragment,
     position,
-    text: position === 0 ? 'x'.repeat(40_000) : 'The same short passage.',
+    text,
   }))
-  const saved = { ...source, fragmentCount: 55, indexedCount: 55, fragments }
+  const saved = { ...source, fragmentCount: texts.length, indexedCount: texts.length, fragments }
   const base = { ...starting.base, sources: [saved] }
-  const part = { ...first, fragmentRange: { resultNumber: 3, first: 0, last: 54 } }
+  const last = texts.length - 1
+  const part = { ...first, fragmentRange: { resultNumber: 3, first: 0, last } }
   const indexed = bindIndexedMaterialSearch(() => ({
     builds: [{ ...starting, base, parts: [part] }],
     lastBaseNumber: 1,
@@ -309,7 +316,11 @@ test.each([5, 50])('fills %i whole hits and breaks ties at the fitting cutoff', 
   }
   const search = () =>
     readMaterialSearch(
-      () => Promise.resolve({ ...verified, value: { sources: [saved], gaps: [] } }),
+      () =>
+        Promise.resolve({
+          ...verified,
+          value: { sources: unindexed ? [saved, unindexed] : [saved], gaps: [] },
+        }),
       { view: 'search', courseId: 'course', query: 'example', limit },
       signal,
       () => {},
@@ -373,7 +384,7 @@ test.each([5, 50])('fills %i whole hits and breaks ties at the fitting cutoff', 
                 { key: 'versionKey', match: { value: 'notebook/1' } },
                 { key: 'resultNumber', match: { value: 3 } },
                 { key: 'batchId', match: { value: 'operation-1/portion-0' } },
-                { key: 'position', range: { gte: 0, lte: 54 } },
+                { key: 'position', range: { gte: 0, lte: last } },
               ],
             },
           ],
@@ -382,6 +393,14 @@ test.each([5, 50])('fills %i whole hits and breaks ties at the fitting cutoff', 
     },
   }
   const path = '/collections/dsh_learn__course__1/points/query/groups'
+  return { dispatch, group, path, request, search }
+}
+
+test.each([5, 50])('fills %i whole hits and breaks ties at the fitting cutoff', async (limit) => {
+  const texts = Array.from({ length: 55 }, (_, position) =>
+    position === 0 ? 'x'.repeat(40_000) : 'The same short passage.',
+  )
+  const { dispatch, group, path, request, search } = await rankWindowFixture(texts, limit)
   const firstWindow = [
     group(0, 1),
     group(1, 0.9),
@@ -415,3 +434,55 @@ test.each([5, 50])('fills %i whole hits and breaks ties at the fitting cutoff', 
   )
   expect(text).toContain('some whole hits did not fit')
 })
+
+test.each(['strict', 'tied'] as const)(
+  'handles a %s frontier after the eight exact group windows',
+  async (ranking) => {
+    const whole = 'x'.repeat(1_000)
+    const texts = Array.from({ length: 401 }, () => whole)
+    const [fragment] = source.fragments
+    assert(fragment)
+    const unindexed: SearchSource = {
+      ...source,
+      version: { materialId: 'unindexed', materialVersion: 1 },
+      fragmentCount: 1,
+      fragments: [{ ...fragment, text: 'An example.' }],
+    }
+    const { dispatch, group, path, request, search } = await rankWindowFixture(texts, 50, unindexed)
+    const excluded: string[] = []
+    for (let window = 0; window < 8; window++) {
+      const groups = Array.from({ length: 50 }, (_, index) => {
+        const position = window * 50 + index
+        return group(position, ranking === 'strict' ? 1 - position / 1_000 : 0.5)
+      })
+      const scoped =
+        window === 0
+          ? request
+          : {
+              ...request,
+              filter: {
+                ...request.filter,
+                must_not: [{ key: 'fragmentKey', match: { any: [...excluded] } }],
+              },
+            }
+      dispatch(path, scoped, { result: { groups } })
+      excluded.push(...groups.map(({ id }) => id))
+    }
+    const { answer, text } = await search()
+    if (ranking === 'tied') {
+      expect(answer.searchMode).toBe('words')
+      expect(text).not.toContain('lower-ranked meaning groups were not checked')
+      return
+    }
+    expect(answer.searchMode).toBe('meaning')
+    const semantic = answer.fragments.filter(({ foundBy }) => foundBy === 'meaning')
+    expect(semantic.length).toBeGreaterThanOrEqual(28)
+    expect(answer.fragments.length).toBeLessThan(50)
+    for (const [position, fragment] of semantic.entries())
+      expect(fragment).toMatchObject({ position, text: whole, foundBy: 'meaning' })
+    expect(answer.fragments.at(-1)).toMatchObject({ text: 'An example.', foundBy: 'words' })
+    expect(text.length).toBeLessThanOrEqual(40_000)
+    expect(answer.nextOffset).toBeNull()
+    expect(text).toContain('lower-ranked meaning groups were not checked')
+  },
+)
