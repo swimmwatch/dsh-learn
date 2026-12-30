@@ -45,6 +45,12 @@ test('allows one index request above 16 MiB up to the pinned REST ceiling', () =
   expect(extendLocalSearchBody(33_554_418, point)).toBeUndefined()
 })
 
+test('accounts for a sparse finite vector at the last available byte', () => {
+  const vector = Array.from({ length: 2560 }, (_, index) => (index === 0 ? -1.5e-100 : 0))
+  expect(extendLocalSearchBody(33_549_291, { vector })).toBe(33_554_432)
+  expect(extendLocalSearchBody(33_549_292, { vector })).toBeUndefined()
+})
+
 type Agent = NonNullable<Parameters<typeof withConversationFile>[1]['agent']>
 type Session = Agent['session']
 type Events = Awaited<ReturnType<Session['readEvents']>>

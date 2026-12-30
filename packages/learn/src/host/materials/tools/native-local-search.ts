@@ -76,7 +76,12 @@ const collectionConfig = {
   hnsw_config: { m: 0 },
   optimizers_config: { indexing_threshold: 0 },
 }
-const pointIndexes = ['versionKey', 'fragmentKind', 'batchId'] as const
+const afterIndex = {
+  versionKey: 'fragmentKind',
+  fragmentKind: 'batchId',
+  batchId: 'ready',
+} as const
+type CollectionStage = 'exists' | 'create' | 'inspect' | keyof typeof afterIndex | 'ready'
 const MAX_EMBEDDING_INPUTS = 64
 const buildInput = z.strictObject({
   model: z.string(),
@@ -232,6 +237,7 @@ export function registerLocalSearchCommands(ctx: Context, capture: Hooks) {
 }
 
 type Endpoint = { port: number; header: string }
+type LocalPair = { model: Endpoint; store: Endpoint }
 type Probes = {
   pin: Pin
   at: number
@@ -239,9 +245,9 @@ type Probes = {
   modelPort?: number
   storePort?: number
   model?: Endpoint
-  store?: Endpoint
+  pair?: LocalPair & { vector: number[] }
   vector?: number[]
-  observedAt?: number
+  observation?: LocalPair & { observedAt: number }
   invalidated?: boolean
 }
 
@@ -313,9 +319,9 @@ function modelStep(state: Probes, request: Command): ((reply: Response) => boole
   const payload = { model, input: [CONTROL], encoding_format: 'float' }
   if (state.stage === 2 && addressed(request, state.model, 'POST', '/v1/embeddings', payload))
     return (reply) => {
-      const vector = readEmbeddingReply(resultOf(reply), model, 1)?.[0]
-      if (!vector) return false
-      state.vector = vector
+      const control = readEmbeddingReply(resultOf(reply), model, [CONTROL])?.[0]
+      if (!control) return false
+      state.vector = control.vector
       return true
     }
 }
@@ -336,17 +342,28 @@ function storeAdmission(state: Probes, request: Command, probe: string) {
       const inventory = collections.safeParse(resultOf(reply)).data
       if (!inventory || inventory.result.collections.some(({ name }) => name === probe))
         return false
-      state.store = { port, header }
+      const { model, vector } = state
+      if (!model || !vector) return false
+      state.pair = { model, store: { port, header }, vector }
       return true
     }
 }
 
+/**
+ * Read the already owned store probe and qualify its pair only after cleanup is acknowledged.
+ * @param state The original captured preview and ordered probe steps.
+ * @param request The exact direct native invocation.
+ * @param probe The isolated collection reserved for this preview.
+ * @returns The validator for this stage, if the request belongs to it.
+ */
 function storeProbe(state: Probes, request: Command, probe: string) {
   const path = `/collections/${probe}`
-  const { store, stage, vector } = state
-  if (!vector || !store) return
+  const { pair, stage } = state
+  if (!pair) return
+  const { model, store, vector } = pair
   const created = { vectors: { size: DIMS, distance: 'Cosine' } }
-  if (stage === 5) return collectionChange(request, store, 'PUT', path, created)
+  if (stage === 5 && addressed(request, store, 'PUT', path, created))
+    return (reply: Response) => changed.safeParse(resultOf(reply)).success
   const point = { id: 1, vector, payload: controlPoint }
   if (
     stage === 6 &&
@@ -359,18 +376,13 @@ function storeProbe(state: Probes, request: Command, probe: string) {
       const agreed = found.safeParse(resultOf(reply)).data
       return isDeepStrictEqual(agreed?.result.points[0].payload, controlPoint)
     }
-  if (stage === 8) return collectionChange(request, store, 'DELETE', path)
-}
-
-function collectionChange(
-  request: Command,
-  store: Endpoint,
-  method: 'PUT' | 'DELETE',
-  path: string,
-  body?: unknown,
-) {
-  if (addressed(request, store, method, path, body))
-    return (reply: Response) => changed.safeParse(resultOf(reply)).success
+  if (stage === 8 && addressed(request, store, 'DELETE', path)) {
+    return (reply: Response) => {
+      if (!changed.safeParse(resultOf(reply)).success) return false
+      state.observation = { model, store, observedAt: performance.now() }
+      return true
+    }
+  }
 }
 
 function live(state: Probes) {
@@ -388,10 +400,10 @@ const fresh = (state: Probes, now: number) => now - state.at <= MAX_AGE && live(
 type Build = {
   work: Work
   qualified: Probes
+  pair: LocalPair
   bodyBytes: number
   maxBatch: number
-  collectionCheck: 'exists' | 'create' | 'inspect' | 'indexes' | 'ready'
-  indexes: number
+  collectionCheck: CollectionStage
   upserts: Set<symbol>
   closed?: boolean
   restored?: boolean
@@ -399,14 +411,16 @@ type Build = {
   started?: boolean
   busy?: boolean
   confirmed?: boolean
-  points: Array<Work['handoff']['points'][number] & { vector: number[] }>
+  points: Array<Point & { vector: number[] }>
 }
+type Point = Work['handoff']['passages'][number]['point']
 
-function appendPoints(build: Build, data: NonNullable<ReturnType<typeof readEmbeddingReply>>) {
-  for (const vector of data) {
-    const prepared = build.work.handoff.points[build.points.length]
-    if (!prepared) return false
-    const point = { ...prepared, vector }
+function appendPoints(
+  build: Build,
+  data: NonNullable<ReturnType<typeof readEmbeddingReply<Point>>>,
+) {
+  for (const { slot, vector } of data) {
+    const point = { ...slot, vector }
     const next = extendLocalSearchBody(build.bodyBytes, point)
     if (next === undefined) return false
     build.bodyBytes = next
@@ -415,47 +429,53 @@ function appendPoints(build: Build, data: NonNullable<ReturnType<typeof readEmbe
   return true
 }
 
-const completePoints = (build: Build) => build.points.length === build.work.handoff.points.length
+const completePoints = (build: Build) => build.points.length === build.work.handoff.passages.length
 
 /**
  * Check or create only this build's collection and confirm its indexes before indexing passages.
  * @param build The one admitted portion and current collection preparation stage.
  * @param store The previously qualified local store endpoint.
  * @param command The immutable request that the Session agent is about to execute.
+ * @param stage The captured collection step, before it has completed.
  * @returns The consumer for this stage's exact collection result.
  */
-function prepareCollection(build: Build, store: Endpoint, command: Command) {
+function prepareCollection(
+  build: Build,
+  store: Endpoint,
+  command: Command,
+  stage: Exclude<CollectionStage, 'ready'>,
+) {
   const path = `/collections/${build.work.handoff.collection}`
-  const { collectionCheck } = build
-  if (collectionCheck === 'exists' && addressed(command, store, 'GET', `${path}/exists`))
+  if (stage === 'exists') {
+    if (!addressed(command, store, 'GET', `${path}/exists`)) return
     return (reply: Response | undefined) => {
       const present = exists.safeParse(resultOf(reply)).data
       if (!present) return false
       build.collectionCheck = present.result.exists ? 'inspect' : 'create'
       return true
     }
-  if (collectionCheck === 'inspect' && addressed(command, store, 'GET', path))
+  }
+  if (stage === 'inspect') {
+    if (!addressed(command, store, 'GET', path)) return
     return (reply: Response | undefined) => {
       if (!collectionInfo.safeParse(resultOf(reply)).success) return false
-      build.collectionCheck = 'indexes'
+      build.collectionCheck = 'versionKey'
       return true
     }
-  if (collectionCheck === 'create' && addressed(command, store, 'PUT', path, collectionConfig))
+  }
+  if (stage === 'create') {
+    if (!addressed(command, store, 'PUT', path, collectionConfig)) return
     return (reply: Response | undefined) => {
       if (!changed.safeParse(resultOf(reply)).success) return false
-      build.collectionCheck = 'indexes'
+      build.collectionCheck = 'versionKey'
       return true
     }
-  const index = pointIndexes[build.indexes]
-  const params = { field_name: index, field_schema: 'keyword' }
-  if (
-    collectionCheck === 'indexes' &&
-    index &&
-    addressed(command, store, 'PUT', `${path}/index?wait=true`, params)
-  )
+  }
+  const params = { field_name: stage, field_schema: 'keyword' }
+  if (addressed(command, store, 'PUT', `${path}/index?wait=true`, params))
     return (reply: Response | undefined) => {
       if (!completed.safeParse(resultOf(reply)).success) return false
-      if (++build.indexes === pointIndexes.length) build.collectionCheck = 'ready'
+      build.collectionCheck = afterIndex[stage]
       return true
     }
 }
@@ -479,8 +499,14 @@ function captureEmbeddings(
   const { input } = body
   const first = build.points.length
   if (input.length > build.maxBatch) return
-  const expected = build.work.handoff.inputs.slice(first, first + input.length)
-  if (!isDeepStrictEqual(input, expected)) return
+  const expected = build.work.handoff.passages.slice(first, first + input.length)
+  if (
+    !isDeepStrictEqual(
+      input,
+      expected.map(({ text }) => text),
+    )
+  )
+    return
   if (!matchesTarget(command, model, 'POST', '/v1/embeddings')) return
   return {
     current: () => build.points.length === first && input.length <= build.maxBatch,
@@ -489,7 +515,11 @@ function captureEmbeddings(
         build.maxBatch = Math.floor(input.length / 2)
         return
       }
-      const response = readEmbeddingReply(resultOf(reply), body.model, input.length)
+      const response = readEmbeddingReply(
+        resultOf(reply),
+        body.model,
+        expected.map(({ point }) => point),
+      )
       if (!response) {
         await failBuild(build, embeddingFailure(reply), signal, current)
         return
@@ -550,7 +580,7 @@ function verifiedUpsert(
 ) {
   return async (reply: Response | undefined, signal: AbortSignal) => {
     if (!completed.safeParse(resultOf(reply)).success) return
-    if (sameFile && (!current() || !(await sameFile(signal)))) return
+    if (sameFile && !(await sameFile(signal))) return
     await confirmUpsert(build, signal, current)
   }
 }
@@ -655,7 +685,6 @@ function settlingFailure(
 /**
  * Correlate a build command before launch and consume its result only while the same work is live.
  * @param build The current captured portion of this Session.
- * @param state Its previously qualified model and store, not endpoints supplied by this call.
  * @param input The validated native command and original local caller.
  * @param input.command The immutable parsed direct call.
  * @param input.caller The original native Agent and cancellation scope.
@@ -664,19 +693,16 @@ function settlingFailure(
  */
 async function buildCommand(
   build: Build,
-  state: Probes,
   input: { command: Command; caller: MaterialCaller; current: () => boolean },
 ) {
-  const pair = readyPair(state)
-  if (!pair) return
-  const { model, store } = pair
+  const { model, store } = build.pair
   const { command, caller, current } = input
   const { collection } = build.work.handoff
-  const workspace = state.pin.workspace
+  const { workspace } = build.qualified.pin
   const active = () => !build.closed && !build.confirmed && current()
   const ownsUpsert = matchesUpsertAddress(command, store, collection)
   if (build.closed) return settlingFailure(build, model, command, workspace, current, ownsUpsert)
-  if (!active()) return
+  if (build.confirmed) return
   const lifecycle = {
     workspace,
     current: active,
@@ -692,14 +718,13 @@ async function buildCommand(
   }
   if (ownsUpsert) return scopedUpsert(build, command, caller, lifecycle)
   if (command.bodyFile) return
-  const { collectionCheck, indexes } = build
+  const { collectionCheck } = build
   if (collectionCheck !== 'ready') {
-    const check = prepareCollection(build, store, command)
+    const check = prepareCollection(build, store, command, collectionCheck)
     if (!check) return
     return {
       ...lifecycle,
-      current: () =>
-        active() && build.collectionCheck === collectionCheck && build.indexes === indexes,
+      current: () => active() && build.collectionCheck === collectionCheck,
       async accept(reply: Response | undefined, signal: AbortSignal) {
         if (!check(reply))
           await failBuild(build, 'Qdrant не подтвердил подготовку коллекции базы.', signal, current)
@@ -736,24 +761,20 @@ async function buildCommand(
   }
 }
 
-const readyPair = ({ model, store }: Probes) => (model && store ? { model, store } : undefined)
-
 /**
  * Correlate ordered local probe results to the exact preview of this opening. The agent runs all
  * commands and their ordinary approvals; the producer does not acquire credentials or launch tools.
+ * @param opening The one storage opening owning both verified previews and prepared work.
  * @returns The opening-local preview producer and the existing observation reader.
  */
-export function localSearchPreviews() {
+export function localSearchPreviews(opening: AbortSignal) {
   const pending = new WeakMap<object, Probes>()
   const working = new WeakMap<object, Build>()
   const currentBuild = (build: Build) => live(build.qualified) && build.work.current()
   function corroborated(work: Work, qualified: Probes) {
-    const { session, workspace, turn, basisKey, opening } = work.observationScope
+    const { workspace, turn, basisKey } = work.observationScope
     const { pin } = qualified
     return (
-      qualified.observedAt !== undefined &&
-      pin.session === session &&
-      opening === pin.opening &&
       pin.turn.identity === turn &&
       pin.workspace === workspace &&
       JSON.stringify(pin.basis) === basisKey
@@ -762,20 +783,21 @@ export function localSearchPreviews() {
   function handoff(build: Build) {
     const { work } = build
     if (build.closed || build.upserts.size > 0 || !currentBuild(build)) return
-    const { collection, model, inputs, points } = work.handoff
+    const { collection, model, passages } = work.handoff
     const offset = build.points.length
-    if (offset >= inputs.length) return
+    if (offset >= passages.length) return
     return {
       current: () => !build.closed && build.upserts.size === 0 && currentBuild(build),
       page(limit: number) {
+        const page = passages.slice(offset, offset + limit)
         return {
           collection,
           model,
           partId: work.observationScope.partId,
           offset,
-          total: inputs.length,
-          inputs: inputs.slice(offset, offset + limit),
-          points: points.slice(offset, offset + limit),
+          total: passages.length,
+          inputs: page.map(({ text }) => text),
+          points: page.map(({ point }) => point),
         }
       },
     }
@@ -816,7 +838,6 @@ export function localSearchPreviews() {
       accept(reply) {
         if (!reply || !accept(reply)) return
         state.stage++
-        if (stage === 8) state.observedAt = performance.now()
       },
     }
   }
@@ -825,13 +846,14 @@ export function localSearchPreviews() {
       const build = working.get(session)
       const state = build && currentBuild(build) ? build.qualified : pending.get(session)
       return (
-        state?.observedAt !== undefined && state.pin.turn.identity === turn.identity && live(state)
+        state?.observation !== undefined && state.pin.turn.identity === turn.identity && live(state)
       )
     },
-    prepare(pin: Pin) {
+    prepare(input: Omit<Pin, 'opening'>) {
+      const pin = { ...input, opening }
       const prior = pending.get(pin.session)
       const now = performance.now()
-      if (prior?.observedAt !== undefined && prior.pin.turn.identity === pin.turn.identity) {
+      if (prior?.observation && prior.pin.turn.identity === pin.turn.identity) {
         const same = current(pin, prior.pin)
         if (same && fresh(prior, now)) return
       }
@@ -841,15 +863,15 @@ export function localSearchPreviews() {
       const state = pending.get(scope.session)
       if (signal.aborted || !state || !current(scope, state.pin)) return
       if (!fresh(state, performance.now())) return
-      const { observedAt, pin } = state
-      if (observedAt === undefined) return
+      const { observation, pin } = state
+      if (!observation) return
       const { workspace, session, opening, basis } = pin
       return {
         workspace,
         session,
         opening,
         basis,
-        observedAt,
+        observedAt: observation.observedAt,
         modelVerified: true,
         storeVerified: true,
       }
@@ -879,15 +901,15 @@ export function localSearchPreviews() {
         prior?.work.observationScope.admission === admission
           ? prior.qualified
           : pending.get(session)
-      if (!qualified || !corroborated(work, qualified)) return
+      if (!qualified?.observation || !corroborated(work, qualified)) return
       const build: Build = {
         work,
         qualified,
+        pair: qualified.observation,
         bodyBytes: EMPTY_LOCAL_SEARCH_BODY_BYTES,
         points: [],
         maxBatch: MAX_EMBEDDING_INPUTS,
         collectionCheck: 'exists',
-        indexes: 0,
         upserts: new Set(),
       }
       const next = handoff(build)
@@ -917,7 +939,7 @@ export function localSearchPreviews() {
         const scope = build.work.observationScope
         const original = () => currentBuild(build) && authorized() && working.get(session) === build
         if (original() && scope.turn === turn.identity && scope.workspace === workspace) {
-          const capture = await buildCommand(build, build.qualified, {
+          const capture = await buildCommand(build, {
             command,
             caller,
             current: original,

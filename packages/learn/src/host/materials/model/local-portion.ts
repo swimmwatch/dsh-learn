@@ -83,9 +83,8 @@ export function prepareLocalPortion(
   const { materialId, materialVersion } = source.version
   const versionKey = `${materialId}/${String(materialVersion)}`
   const batchId = `${operationId}/${part.partId}`
-  const inputs: string[] = []
   const seen = new Map<string, number>()
-  const points = []
+  const passages = []
   for (const [position, fragment] of source.fragments.entries()) {
     if (position > last) break
     if (fragment.position !== position) return
@@ -112,20 +111,21 @@ export function prepareLocalPortion(
       batchId,
     }
     for (const { textStart, textEnd, text } of spans) {
-      inputs.push(text)
-      points.push({
-        id: pointId([courseId, baseNumber, fragmentKey, textStart]),
-        payload: { ...provenance, textStart, textEnd },
+      passages.push({
+        text,
+        point: {
+          id: pointId([courseId, baseNumber, fragmentKey, textStart]),
+          payload: { ...provenance, textStart, textEnd },
+        },
       })
     }
   }
-  if (!inputs.length) return
+  if (!passages.length) return
   return {
     collection: `dsh_learn__${courseId}__${String(baseNumber)}`,
-    inputs,
-    points: points.map(({ id, payload }) => ({
-      id,
-      payload: { ...payload, batchSize: points.length },
+    passages: passages.map(({ text, point }) => ({
+      text,
+      point: { id: point.id, payload: { ...point.payload, batchSize: passages.length } },
     })),
   }
 }

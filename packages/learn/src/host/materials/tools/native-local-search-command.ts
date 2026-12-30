@@ -48,15 +48,20 @@ const embeddingReply = z.object({ model: z.string(), data: z.array(vectorEntry) 
  * Read one response for exactly the requested inputs, in the model's declared index order.
  * @param raw The model's JSON result, not a model statement in chat.
  * @param model The admitted alias.
- * @param count The number of inputs in this exact request.
- * @returns One full finite vector per contiguous response index, or no usable result.
+ * @param expected The owned slots corresponding to the exact request.
+ * @returns The owned slot paired with each finite vector, or no usable result.
  */
-export function readEmbeddingReply(raw: unknown, model: string, count: number) {
+export function readEmbeddingReply<T>(raw: unknown, model: string, expected: readonly T[]) {
   const reply = embeddingReply.safeParse(raw).data
-  if (reply?.model !== model || reply.data.length !== count) return
+  if (reply?.model !== model || reply.data.length !== expected.length) return
   const data = reply.data.sort((left, right) => left.index - right.index)
-  if (!data.every(({ index }, position) => index === position)) return
-  return data.map(({ embedding }) => embedding)
+  const paired = []
+  for (const [index, slot] of expected.entries()) {
+    const entry = data[index]
+    if (entry?.index !== index) return
+    paired.push({ slot, vector: entry.embedding })
+  }
+  return paired
 }
 
 function parseJson(raw: string): unknown {

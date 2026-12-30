@@ -133,7 +133,7 @@ function confirmation(outcome: Awaited<ReturnType<typeof decideMaterialGaps>>) {
  */
 export function bindMaterialOperations(ports: MaterialPorts) {
   const previews = new KnowledgeBasePreviews()
-  const nativeSearch = localSearchPreviews()
+  const nativeSearch = localSearchPreviews(ports.lifetime)
   const preparePortion = bindBuildPortions(ports.build, ports.execution, ports.lifetime)
   function live(caller: MaterialCaller) {
     if (!ports.isLive(caller.agent))
@@ -317,7 +317,6 @@ export function bindMaterialOperations(ports: MaterialPorts) {
                 workspace,
                 turn,
                 session,
-                opening: ports.lifetime,
                 authorized() {
                   try {
                     requireCurrent()

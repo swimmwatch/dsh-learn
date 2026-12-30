@@ -12,9 +12,9 @@ import type { bindBuildExecutors, BuildTurn } from '../service/stop-knowledge-ba
 const unverified = { kind: 'unverified' } as const
 type Ports = Pick<BuildAdmissionPorts, 'eligible'> &
   Parameters<typeof publishKnowledgeBasePortion>[0]
-type PortionOutcome = Awaited<
-  ReturnType<typeof publishKnowledgeBasePortion | typeof failLocalPortion>
->
+type PortionOutcome =
+  | Awaited<ReturnType<typeof publishKnowledgeBasePortion | typeof failLocalPortion>>
+  | { kind: 'unexpected-portion' }
 type Executor = Pick<
   ReturnType<typeof bindBuildExecutors>,
   'capture' | 'commit' | 'settleUnwritten'
@@ -88,7 +88,6 @@ export function bindBuildPortions(ports: Ports, execution: Executor, opening: Ab
     const { data, partId, model, basis, isCurrent } = work
     const observationScope = Object.freeze({
       session,
-      opening,
       workspace: directory,
       turn: turn.identity,
       admission,
@@ -113,6 +112,13 @@ export function bindBuildPortions(ports: Ports, execution: Executor, opening: Ab
     }
     const current = () =>
       scopeCurrent() && execution.capture(address, turn, previewId) === admission
+    /**
+     * Join the exact part under admission order once and pass only that row to the writer.
+     * @param signal The current native result lifetime.
+     * @param authorized Recheck the native result beside each storage dispatch.
+     * @param detail An observed pre-upsert failure, if any.
+     * @returns The acknowledged policy result or the existing admission refusal.
+     */
     function decide(signal: AbortSignal, authorized: () => boolean, detail?: string) {
       return execution.commit<PortionOutcome>(
         address,
@@ -124,9 +130,17 @@ export function bindBuildPortions(ports: Ports, execution: Executor, opening: Ab
             if (!scopeCurrent() || !authorized())
               throw new Error('Local scope changed during publication')
           }
+          const next = build.parts.find(({ state }) => state !== 'read')
+          const pending = next?.partId === partId ? next : undefined
+          // A confirmed row may still need its separately acknowledged base update.
+          const part =
+            detail !== undefined || pending?.state === 'processing'
+              ? pending
+              : build.parts.find((part) => part.partId === partId && part.state === 'read')
+          if (!part) return Promise.resolve({ kind: 'unexpected-portion' } as const)
           return detail === undefined
-            ? publishKnowledgeBasePortion(ports, build, partId, active, requireCurrent)
-            : failLocalPortion(ports, build, partId, detail, active, requireCurrent)
+            ? publishKnowledgeBasePortion(ports, build, part, active, requireCurrent)
+            : failLocalPortion(ports, build, part, detail, active, requireCurrent)
         },
         signal,
       )

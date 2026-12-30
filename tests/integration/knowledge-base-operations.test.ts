@@ -502,12 +502,16 @@ test.for([
   'two active builds',
   'completed with unfinished portions',
   'completed after stop',
+  'owned planned part missing',
 ] as const)('refuses a contradictory publication: %s', async (contradiction) => {
   await mounted(async (ctx, agent, sibling, _home, store) => {
     ctx.provide('workspaceRegistry', { archivedSessionIds: [] })
     if (contradiction === 'two active builds') {
       await seed(store, agent.session.id)
       await seed(store, sibling.session.id, { number: 2 })
+    } else if (contradiction === 'owned planned part missing') {
+      await seed(store, agent.session.id)
+      await store.table('processing_parts').delete(`${id(1)}/p0002`)
     } else {
       const stopped = await seed(store, agent.session.id, { state: 'done' })
       if (contradiction === 'completed after stop') {
@@ -613,13 +617,20 @@ test('prepares local passage parts without changing whole saved fragments or cop
     assert(tail)
     expect(tail).toMatchObject({
       collection: `dsh_learn__${courseId}__1`,
-      inputs: ['😀'.repeat(700), 'Z'],
-      points: [
-        { payload: { textStart: 0, textEnd: 700, position: 64, batchSize: 2 } },
-        { payload: { textStart: 700, textEnd: 701, position: 64, batchSize: 2 } },
+      passages: [
+        {
+          text: '😀'.repeat(700),
+          point: { payload: { textStart: 0, textEnd: 700, position: 64, batchSize: 2 } },
+        },
+        {
+          text: 'Z',
+          point: { payload: { textStart: 700, textEnd: 701, position: 64, batchSize: 2 } },
+        },
       ],
     })
-    const [tailFirst, tailSecond] = tail.points
+    const tailPoints = tail.passages.map(({ point }) => point)
+    const initialPoints = initial.passages.map(({ point }) => point)
+    const [tailFirst, tailSecond] = tailPoints
     expect(tailFirst?.payload).toMatchObject({
       courseId,
       baseNumber: 1,
@@ -631,18 +642,20 @@ test('prepares local passage parts without changing whole saved fragments or cop
       processingKind: null,
       batchId: `${id(1)}/p0002`,
     })
-    expect(initial.inputs).toEqual(Array.from({ length: 64 }, () => 'Same paragraph.'))
-    expect(initial.points[0]?.id).not.toBe(initial.points[1]?.id)
-    expect(tail.points.map(({ payload }) => payload.fragmentKey)).toEqual([
+    expect(initial.passages.map(({ text }) => text)).toEqual(
+      Array.from({ length: 64 }, () => 'Same paragraph.'),
+    )
+    expect(initialPoints[0]?.id).not.toBe(initialPoints[1]?.id)
+    expect(tailPoints.map(({ payload }) => payload.fragmentKey)).toEqual([
       tailFirst?.payload.fragmentKey,
       tailFirst?.payload.fragmentKey,
     ])
     expect(tailFirst?.id).not.toBe(tailSecond?.id)
-    expect(JSON.stringify([...initial.points, ...tail.points])).not.toMatch(/Same paragraph|😀/u)
+    expect(JSON.stringify([...initialPoints, ...tailPoints])).not.toMatch(/Same paragraph|😀/u)
     expect(prepareLocalPortion(build.base, last, source)).toEqual(tail)
     const otherBase = prepareLocalPortion({ ...build.base, baseNumber: 2 }, last, source)
     assert(otherBase)
-    expect(otherBase.points.map(({ id: point }) => point)).not.toContain(tailFirst?.id)
+    expect(otherBase.passages.map(({ point }) => point.id)).not.toContain(tailFirst?.id)
     expect(fragments.at(-1)?.text).toBe(long)
   })
 })
@@ -734,6 +747,11 @@ test.for([
         await expect(currentPortion()).resolves.toEqual(damaged)
         eligible.mockResolvedValueOnce({
           ...snapshot,
+          value: { ...snapshot.value, sources: [{ ...source, fragments: fragments.slice(0, -1) }] },
+        })
+        await expect(currentPortion()).resolves.toEqual({ kind: 'unbounded-portion' })
+        eligible.mockResolvedValueOnce({
+          ...snapshot,
           value: { ...snapshot.value, sources: [{ ...source, resultNumber: 2 }] },
         })
         await expect(currentPortion()).resolves.toEqual({ kind: 'unverified' })
@@ -769,12 +787,14 @@ test.for([
       const pending = await currentPortion()
       assert(pending?.kind === 'prepared')
       await expect(pending.begin(queue.signal)).resolves.toBe(true)
-      expect(pending.handoff.inputs).toEqual(['Readable paragraph.'])
+      expect(pending.handoff.passages.map(({ text }) => text)).toEqual(['Readable paragraph.'])
       const partTable = store.table('processing_parts')
       const putPart = partTable.put.bind(partTable)
       using part = vi.spyOn(partTable, 'put')
       using base = vi.spyOn(store.table('knowledge_bases'), 'put')
-      using operation = vi.spyOn(store.table('operations'), 'put')
+      const operations = store.table('operations')
+      const putOperation = operations.put.bind(operations)
+      using operation = vi.spyOn(operations, 'put')
       const submit = () => pending.confirm(queue.signal)
       /** Observe only deciding writes after the original eligible scope has reserved its part. */
       const verifyDecision = async () => {
@@ -829,18 +849,32 @@ test.for([
             () => {},
             executors.retire,
           )
-          expect(
-            await stopBuild(address, {
-              sessionId: agent.session.id,
-              signal: queue.signal,
-              admitProfile: () => Promise.resolve(),
-              requireLive() {},
-            }),
-          ).toMatchObject({ kind: 'result' })
+          const entered = Promise.withResolvers<undefined>()
+          const release = Promise.withResolvers<undefined>()
+          operation.mockImplementationOnce(async (key, value) => {
+            entered.resolve(undefined)
+            await release.promise
+            await putOperation(key, value)
+          })
+          const stopping = stopBuild(address, {
+            sessionId: agent.session.id,
+            signal: queue.signal,
+            admitProfile: () => Promise.resolve(),
+            requireLive() {},
+          })
+          await entered.promise
+          const queued = currentPortion()
+          release.resolve(undefined)
+          await expect(stopping).resolves.toMatchObject({ kind: 'result' })
+          await expect(queued).resolves.toMatchObject({
+            kind: 'operation-state-conflict',
+            state: 'stopped',
+          })
           await expect(submit()).resolves.toMatchObject({
             kind: 'operation-state-conflict',
             state: 'stopped',
           })
+          await expect(currentPortion()).resolves.toEqual({ kind: 'unverified' })
           expect(part).not.toHaveBeenCalled()
           expect(base).not.toHaveBeenCalled()
           return

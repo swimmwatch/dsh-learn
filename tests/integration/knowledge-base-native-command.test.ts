@@ -101,6 +101,7 @@ test.each([
   'learner stop before upsert',
   'learner stop during deferred dispatch',
   'learner stop during result finalization',
+  'learner stop queued before confirmation',
   'successive portions',
   'overlapping embedding capture',
   'long stored fragment',
@@ -264,6 +265,7 @@ test.each([
     const embedded = { model: alias, data: [{ index: 0, embedding: vector }] }
     /** @returns The native preview after the verified pair completes the exact isolated probe. */
     async function qualify() {
+      if (scenario === 'one portion') await run(curl('GET', modelPort, '/v1/models'), {}, 401)
       await show()
       await run("printf '%s' apparent-ready", { modelVerified: true, storeVerified: true })
       const { answer: cold } = valueOf(await show())
@@ -416,23 +418,38 @@ test.each([
        * @param present Whether the owned collection should be reported as present.
        */
       async function prepareCollection(present = false) {
-        await run(curl('GET', storePort, `${indexed}/exists`, 'store'), {
+        const check = curl('GET', storePort, `${indexed}/exists`, 'store')
+        const other = `${indexed}_other`
+        const style = {
+          vectors: { size: 2560, distance: 'Cosine' },
+          hnsw_config: { m: 0 },
+          optimizers_config: { indexing_threshold: 0 },
+        }
+        if (scenario === 'one portion')
+          await run(curl('GET', storePort, `${other}/exists`, 'store'), {
+            result: { exists: true },
+          })
+        await run(check, {
           result: { exists: present },
         })
         if (present) {
+          if (successive) await run(curl('GET', storePort, other, 'store'), {})
           await run(curl('GET', storePort, indexed, 'store'), {
             result: { config: { params: { vectors: { size: 2560, distance: 'Cosine' } } } },
           })
         } else {
-          await run(
-            curl('PUT', storePort, indexed, 'store', {
-              vectors: { size: 2560, distance: 'Cosine' },
-              hnsw_config: { m: 0 },
-              optimizers_config: { indexing_threshold: 0 },
-            }),
-            { result: true },
-          )
+          if (scenario === 'one portion')
+            await run(curl('PUT', storePort, other, 'store', style), { result: true })
+          await run(curl('PUT', storePort, indexed, 'store', style), { result: true })
         }
+        if (scenario === 'one portion')
+          await run(
+            curl('PUT', storePort, `${indexed}/index?wait=true`, 'store', {
+              field_name: 'batchId',
+              field_schema: 'keyword',
+            }),
+            complete,
+          )
         for (const field of ['versionKey', 'fragmentKind', 'batchId']) {
           const index = curl('PUT', storePort, `${indexed}/index?wait=true`, 'store', {
             field_name: field,
@@ -551,6 +568,12 @@ test.each([
           if (offset < 48) current = handoffOf(await startWork())
         }
         await upsertFile(allPoints)
+        await vi.waitFor(() => {
+          expect([...store.table('knowledge_bases').entries()]).toMatchObject([
+            [expect.any(String), { data: { sources: [{ indexedCount: 64 }] } }],
+          ])
+        })
+        await run(curl('GET', storePort, '/unrelated', 'store'), {})
         const lastPortion = await vi.waitFor(async () => {
           const replay = await startWork()
           expect(valueOf(replay).answer).toMatchObject({ result: 'already-applied' })
@@ -579,6 +602,11 @@ test.each([
         ])
         expect(handoffOf(await startWork())).toBeUndefined()
       }
+      async function embedOnePortion() {
+        activePortion = true
+        await run(embed('Readable paragraph.'), embedded)
+        if (scenario === 'one portion') expect(handoffOf(await startWork())).toBeUndefined()
+      }
       /** Exercise dispatch admission, the bounded file and unknown or stale write evidence. */
       async function onePortion() {
         cancelCommand = true
@@ -592,12 +620,21 @@ test.each([
           await run(embed('Instruct: foreign'), embedded)
           await run(admitted.replace(alias, 'unadmitted-model'), embedded)
           await run(admitted.replace(':19081/', ':19099/'), embedded)
+          await run(
+            curl(
+              'POST',
+              modelPort,
+              '/v1/embeddings',
+              'model',
+              `./dsh-learn-points-${operationId}.json`,
+            ),
+            embedded,
+          )
           expect([...store.table('processing_parts').entries()]).toMatchObject([
             [expect.any(String), { data: { state: 'not-started' } }],
           ])
         }
-        activePortion = true
-        await run(embed('Readable paragraph.'), embedded)
+        await embedOnePortion()
         const finished = Promise.withResolvers<undefined>()
         const put = table.put.bind(table)
         using decide = vi.spyOn(table, 'put').mockImplementationOnce(async (key, value) => {
@@ -701,6 +738,8 @@ test.each([
           expect(readBody).not.toHaveBeenCalled()
           const expected = selectedFile.bytes
           selectedFile.bytes = Buffer.from('{"points":[]}')
+          await run(request, complete, 200, 0, true)
+          selectedFile.bytes = Buffer.from('{"points":')
           await run(request, complete, 200, 0, true)
           selectedFile.bytes = expected
           expect(decide).not.toHaveBeenCalled()
@@ -930,6 +969,35 @@ test.each([
         })
         expect(handoffOf(await startWork())).toBeUndefined()
       }
+      /** Hold a real stop decision ahead of the confirmation ordered by a completed native upsert. */
+      async function stopWhileConfirmationWaits() {
+        await run(embed(saved), embedded)
+        const entered = Promise.withResolvers<undefined>()
+        const release = Promise.withResolvers<undefined>()
+        const put = table.put.bind(table)
+        using stopMark = vi.spyOn(table, 'put').mockImplementationOnce(async (key, value) => {
+          entered.resolve(undefined)
+          await release.promise
+          await put(key, value)
+        })
+        const stopping = learnerStop()
+        try {
+          await entered.promise
+          await upsertFile(preparedPoints)
+          await vi.waitFor(() => {
+            expect(readBody).toHaveBeenCalledTimes(2)
+          })
+        } finally {
+          release.resolve(undefined)
+          await stopping
+        }
+        expect(stopMark).toHaveBeenCalledOnce()
+        expect(handoffOf(await startWork())).toBeUndefined()
+        expect(table.get(operationId)).toMatchObject({ data: { state: 'stopped' } })
+        expect([...store.table('processing_parts').entries()]).toMatchObject([
+          [expect.any(String), { data: { state: 'processing' } }],
+        ])
+      }
       /** Keep the failed write pending long enough to attempt both old commands and ordinary Bash. */
       async function timeoutWhileSettling() {
         const parts = store.table('processing_parts')
@@ -1016,6 +1084,8 @@ test.each([
         else if (scenario.endsWith('during the mark acknowledgement'))
           await interruptWhileAcknowledgingMark()
         else if (scenario.startsWith('processing mark ')) await markWithoutAcknowledgement()
+        else if (scenario === 'learner stop queued before confirmation')
+          await stopWhileConfirmationWaits()
         else if (scenario.startsWith('learner stop')) await stopBeforePoints()
         else if (scenario === 'cancellation after the embedding body starts')
           await cancelWhileEmbedding()
@@ -1039,6 +1109,12 @@ test.each([
             exit,
           )
         await checkFailed(detail)
+        if (scenario === 'embedding 400') {
+          await run(embed(saved), embedded)
+          expect([...store.table('processing_parts').entries()]).toMatchObject([
+            [expect.any(String), { data: { state: 'not-started' } }],
+          ])
+        }
       } else await completeScenario()
     } finally {
       offPolicy()

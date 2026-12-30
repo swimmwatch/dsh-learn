@@ -24,7 +24,7 @@ type PortionWrites = {
  * uncertain ACK and try the next write.
  * @param records The same opening's observed native puts.
  * @param build The exact build rejoined by the admission fence under the course queue.
- * @param partId The portion already verified by the internal result consumer.
+ * @param selected The exact joined marked or confirmed part selected by the deciding scope.
  * @param signal The captured admission's combined cancellation.
  * @param requireCurrent Recheck that admission immediately before each dispatch.
  * @returns Whether this result confirmed a portion, published the base, or was not applicable.
@@ -32,19 +32,15 @@ type PortionWrites = {
 export async function publishKnowledgeBasePortion(
   records: PortionWrites,
   build: KnowledgeBaseBuild,
-  partId: string,
+  selected: BuildPart,
   signal: AbortSignal,
   requireCurrent: () => void,
 ) {
   const { base, operation, parts } = build
-  const selected = parts.find((part) => part.partId === partId)
-  if (!selected) return { kind: 'unexpected-portion' } as const
-  const next = parts.find(({ state }) => state !== 'read')
+  const { partId } = selected
   const updatedAt = new Date().toISOString()
   let confirmed = parts
   if (selected.state !== 'read') {
-    if (selected !== next || selected.state !== 'processing')
-      return { kind: 'unexpected-portion' } as const
     const finished = { ...selected, state: 'read', updatedAt } as const
     requireCurrent()
     await records.recordPart(finished, signal)
@@ -73,7 +69,7 @@ export async function publishKnowledgeBasePortion(
  * Record a definite failure before the point write; retain all earlier confirmed portions.
  * @param records The same opening's observed deciding writer.
  * @param build The live joined operation; confirmed parts are never rewritten.
- * @param partId The exact unfinished portion.
+ * @param part The exact joined unfinished part selected by the deciding scope.
  * @param detail The observed pre-upsert failure, without raw response data.
  * @param signal The captured admission's combined cancellation.
  * @param requireCurrent Recheck before each of the separately acknowledged writes.
@@ -82,14 +78,13 @@ export async function publishKnowledgeBasePortion(
 export async function failLocalPortion(
   records: Pick<PortionWrites, 'decide' | 'recordPart'>,
   build: KnowledgeBaseBuild,
-  partId: string,
+  part: BuildPart,
   detail: string,
   signal: AbortSignal,
   requireCurrent: () => void,
 ) {
   const { operation, parts } = build
-  const part = parts.find(({ state }) => state !== 'read')
-  if (part?.partId !== partId) return { kind: 'unexpected-portion' } as const
+  const { partId } = part
   const updatedAt = new Date().toISOString()
   if (part.state === 'processing') {
     requireCurrent()
