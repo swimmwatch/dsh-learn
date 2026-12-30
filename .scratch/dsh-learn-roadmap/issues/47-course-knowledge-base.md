@@ -294,6 +294,16 @@ Plugin installation and lifecycle management for material tools are out of scope
   consent; retain actual paid-operation approvals, limits and unknown-outcome safeguards. This
   does not add a cloud processor to DSL-47 or change installation, export, deletion or open-work
   rules. No bypass of native permissions or cross-course, version or ownership checks.
+- 2026-12-30 10:58:21 MSK — Owner answer, verbatim: «Да, сохранять статус удаления».
+  This authorizes a narrow extension of the existing confirmed deletion record for ticket 13:
+  acknowledge the exact owned attempt before DELETE and the independently proved absence after it.
+  Use the existing durable scope identity. A restart must not turn an unknown effect into success
+  or authorize another DELETE. This decision follows [US-25](../../dsh-learn-roadmap-47/spec.md#L49),
+  [D6](../../dsh-learn-roadmap-47/spec.md#L211-L215), [T2](../../dsh-learn-roadmap-47/spec.md#L230)
+  and the [existing deletion order](../../../docs/contracts/entities/persistence.md#удаление-курса).
+  No new tool, consent, UI, process, dependency orchestration, or real deletion in development.
+  If the stable scope cannot identify the original search store, report that gap instead of
+  inferring authority from a port or a bare `404`.
 
 ## Comments
 
