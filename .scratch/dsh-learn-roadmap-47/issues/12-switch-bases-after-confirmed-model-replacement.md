@@ -66,3 +66,39 @@ Each directory contains `context` (exact command, base/head and input diff or fi
 - `12-lint-close`, `12-format-close`, `12-type-close`, `12-type-coverage-close` and `12-build-close`:
   scoped ESLint/Prettier, Host TypeScript, coverage floor and package build all exited 0.
   Actual Host type coverage was 99.83% at the unchanged 99.74% floor.
+
+### G11 correction self-check — 2026-12-30
+
+Correction parent: `2e624dbed76393dd7303f911e64f7acc0497d2eb`. This entry does not resolve the ticket.
+
+| Rule or review finding | Owner and smallest evidence |
+| --- | --- |
+| Standards 1 / D6 / KB-07: no repeat DELETE for the addressed `attempted` or `absent` slot after a reopen. No other course, arbitrary Bash, credential persistence, or store sweep. | [Native retirement](../../../packages/learn/src/host/materials/tools/native-base-retirement.ts) recognizes the exact managed collection slot even without an armed work item. The strict stored receipt is denial-only and grants neither a listener match nor absence. [Native command cases](../../../tests/integration/knowledge-base-native-command.test.ts) `do not repeat a superseded DELETE after reopen` and `retire only the superseded model after switching` check the original direct request before and after new qualification, pass through the peer's and unrelated addresses, and refuse a replay of an already-absent target. |
+| Standards 2 / D6 / Task 60: abort after inherited absence ACK stops file/record removal without discarding the committed proof. | [Deletion cleanup](../../../packages/learn/src/host/authoring/storage/cleanup-course-deletion.ts) rechecks the active signal before effects. The [temporary native deletion case](../../../tests/integration/course-deletion-recovery.test.ts) `cancelled during adoption` aborts after the real deciding-row put: proof, original file bytes, metadata and base row remain; a fresh opening removes them with their retained proof. |
+| Spec / AC24, AC26 / D2, D3 / KB-05, KB-07 / US-23 / 09–11: exact earlier model, current saved result, one collection per query and no cross-model comparison. | [Native qualification](../../../packages/learn/src/host/materials/tools/native-local-search.ts) uses the same isolated probe recipe for the exact already-answering supported preparation, separately from the build's captured pair. [Materials composition](../../../packages/learn/src/host/materials/index.ts) binds its course, answering slot, live turn, workspace and source authority; the original query adapter still verifies points, batch counts, exact grouped query and saved citation. `qualify and query the exact prior model during a replacement` uses real native observations for `/1` and a test-only alternate selected alias; deciding ACK-loss cases repeat the exact old and correct recovered paths. The unsupported synthetic `/0` stays word-only without a probe. No new public request, model setting, vendor or preparation recipe. |
+| Spec / AC25 / D6 / §209–211: independently prove the completing successor rather than inheriting absence from its pointer. | [Strict build records](../../../packages/learn/src/host/materials/storage/knowledge-base-records.ts) reuse the operation/parts join for the owned successor and original deciding operation. [Deletion cases](../../../tests/integration/course-deletion-recovery.test.ts) keep missing, malformed, foreign, incomplete and wrong-successor evidence pending without offering another DELETE. A valid persisted successor supplies absence; already-adopted G9 proof survives losing the old row removal ACK. |
+| Spec / AC25 / D6 / §209–211: a confirmed replacement decides publication before technical `done`; ordinary recovery settles only its exact existing operation. | [Recovery](../../../packages/learn/src/host/materials/service/stop-knowledge-base.ts) keeps synthetic `done` separate from stopping a genuinely interrupted executor. Native terminal scenarios prove raw `running` for no effect and raw `done` for an applied unknown ACK, and after reopen require `done` with the original outcome and no stop/closure. Existing first-build/reconciliation tests still pass. |
+| Spec / KB-07 / §3456: when A1 → B2 → A3 returns to A's alias, retire A1 only after exact B2 supersession, without mistaking A3 for A1. | [Native retirement](../../../packages/learn/src/host/materials/tools/native-base-retirement.ts) separates the exact earlier completed successor from the current answering lease. `retire an original model slot after returning to its alias` verifies A3's separate publication, A1's owned points and exact DELETE, and the persisted B2 slot/operation identity. |
+| Spec / AC26 / US-26 / KB-08: a switch and both deciding-ACK interruptions leave other courses and published history unchanged. | The [native replacement fixture](../../../tests/integration/knowledge-base-native-command.test.ts) reuses the established published course fixture, gives its real plan and lesson the exact versioned source reference, reads the actual Markdown quote and citation through the existing published-step API, and compares nonempty original rows on switch and reopen. Independent exact old/new native queries use the saved passage and literal preparation text. |
+| T2 / generation and release boundaries: same temporary native/tool route, immutable generation 1–16 and unchanged approved 17 receipt shape; no T4, stand, gate changes or aggregate claim. | The selected [generation tests](../../../tests/tooling/storage-generation.test.ts) pass on the unchanged record schemas; lint, format, type checking and build use the existing commands. [Onboarding guidance](../../../packages/learn/src/host/authoring/agent/course-onboarding.md#search-the-answering-base) reuses the original readiness sequence and forbids starting a service for the historical probe. |
+
+Private receipts: `.local/task-runs/dsh-learn-roadmap-47/group-11/review-fixes/` in the correction
+worktree. Each command receipt records the exact command, input patch and parent in `context`,
+with separate `stdout`, `stderr` and `exit`. The install was frozen and offline, exit 0.
+
+- `01-delete-red`, `02-cancel-red`, `03-historic-red`, `04-successor-red`, `05-terminal-red` and
+  `06-alias-red`: exit 1. Named failures respectively showed actual native dispatch after reopen,
+  premature file loss, no prior-model native probe, cleanup granted for missing/incomplete
+  successor facts, raw `running` after terminal no-effect recovery, and only B2 offered after the
+  third slot. `04-successor-red` also exposed invalid fixture setup for malformed/foreign rows;
+  those now exercise changes after a real approval. The corresponding green receipts exited 0.
+- `publication-fourth`: three native published-history/switch cases passed, exit 0. The preceding
+  `07-publication-first`, `07-publication-second` and `publication-third` fixture failures are
+  retained separately. Final `native-final`: 214 passed across seven files, exit 0;
+  `storage-boundaries`: 118 passed across three files (including generation tooling), exit 0.
+- `lint-final`, `unused-checked`, `markdown-checked`, `format-checked`, `type-final` and `build-final`:
+  exit 0. Unchanged Host and Client type coverage floors passed at 99.83% and 100.00% respectively.
+  `build-final` preceded a test-only edit; the package build inputs did not change.
+- `coverage-focused`: all 188 tests passed in the two selected files; this run **failed** the
+  unchanged global coverage floors (exit 1): statements 41.73%, branches 30.96%, functions 44.60%,
+  lines 44.91%. It is a selected diagnostic run, not the coordinator's aggregate coverage gate.

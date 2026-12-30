@@ -977,6 +977,9 @@ async function buildCommand(
  */
 export function localSearchPreviews(opening: AbortSignal) {
   const pending = new WeakMap<object, Probes>()
+  const answering = new WeakMap<object, Probes>()
+  // Anonymous challenges cannot identify a model. Only the last offered recipe consumes them.
+  const probing = new WeakMap<object, Probes>()
   const working = new WeakMap<object, Build>()
   // Readiness qualifies the pre-start request. A frozen admission supplies its own source guard.
   const liveBuildTurn = ({ pin }: Probes) =>
@@ -1048,11 +1051,11 @@ export function localSearchPreviews(opening: AbortSignal) {
     command: Command,
     authorized: () => boolean,
   ): Capture | undefined {
-    const state = pending.get(session)
+    const state = probing.get(session)
     if (!state || state.pin.turn.identity !== turn.identity) return
     const inScope = () => {
       const now = performance.now()
-      return fresh(state, now) && authorized() && pending.get(session) === state
+      return fresh(state, now) && authorized() && probing.get(session) === state
     }
     if (!inScope() || state.pin.workspace !== workspace || command.bodyFile) return
     const { step } = state
@@ -1077,22 +1080,31 @@ export function localSearchPreviews(opening: AbortSignal) {
      * @param turn The observed native turn of the command or request.
      * @param workspace The workspace derived from that caller, not an argument.
      * @param authorized Whether the original Agent and workspace still own the invocation.
+     * @param historical Whether to use the independently prepared answering pair.
      * @returns A fresh, revocable pair observation, private to this opening.
      */
-    qualifiedPair(session: object, turn: BuildTurn, workspace: string, authorized: () => boolean) {
-      const state = pending.get(session)
+    qualifiedPair(
+      session: object,
+      turn: BuildTurn,
+      workspace: string,
+      authorized: () => boolean,
+      historical = false,
+    ) {
+      const candidates = historical ? answering : pending
+      const state = candidates.get(session)
       if (state?.step.kind !== 'ready') return
       const { pair, observedAt } = state.step
       const same = () => {
         const age = performance.now() - observedAt
         return (
           !opening.aborted &&
-          pending.get(session) === state &&
+          candidates.get(session) === state &&
           state.pin.turn.identity === turn.identity &&
           state.pin.workspace === workspace &&
           age <= MAX_AGE &&
           turn.live() &&
-          authorized()
+          authorized() &&
+          (!historical || live(state))
         )
       }
       if (!same()) return
@@ -1124,7 +1136,26 @@ export function localSearchPreviews(opening: AbortSignal) {
         const same = current(pin, prior.pin)
         if (same && fresh(prior, now)) return
       }
-      pending.set(pin.session, { pin, at: now, step: { kind: 'model-anonymous' } })
+      const next: Probes = { pin, at: now, step: { kind: 'model-anonymous' } }
+      pending.set(pin.session, next)
+      probing.set(pin.session, next)
+    },
+    prepareAnswering(input: Omit<Pin, 'opening'>) {
+      const pin = { ...input, opening }
+      const prior = answering.get(pin.session)
+      const now = performance.now()
+      if (
+        prior?.pin.turn.identity === pin.turn.identity &&
+        current(pin, prior.pin) &&
+        fresh(prior, now)
+      ) {
+        probing.set(pin.session, prior)
+        return prior.pin.previewId
+      }
+      const next: Probes = { pin, at: now, step: { kind: 'model-anonymous' } }
+      answering.set(pin.session, next)
+      probing.set(pin.session, next)
+      return pin.previewId
     },
     read(scope: Scope, signal: AbortSignal) {
       const state = pending.get(scope.session)

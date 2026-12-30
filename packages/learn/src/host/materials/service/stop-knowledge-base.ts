@@ -142,17 +142,34 @@ export function bindInterruptedKnowledgeBases(
             (row) => row.operation.operationId === operation.operationId,
           )
           assert(build, 'The interrupted operation must resolve to its exact owned record')
-          if (!running(build)) return
           assert(
             exactAttempt(operation, build.operation),
             'The interrupted attempt changed before readiness',
           )
-          await acknowledgeStop(ports, build, 'host-restarted', active)
+          if (running(build)) {
+            await acknowledgeStop(ports, build, 'host-restarted', active)
+          } else if (finishedReplacement(build, history)) {
+            // The joined base already decided the switch. Recovery only settles its technical mark.
+            await ports.decide(build.operation, active)
+          }
         },
         signal,
       )
     }
   }
+}
+
+function finishedReplacement(build: KnowledgeBaseBuild, history: BuildHistory) {
+  if (build.operation.state !== 'done' || build.published === false || !build.base.completedAt)
+    return false
+  if (build.base.sources.some(({ indexedCount, fragmentCount }) => indexedCount !== fragmentCount))
+    return false
+  // Only the first finishing pointer of a new model slot changes answering authority.
+  if (build.operation.reconciliationSources) return false
+  return history.builds.some(({ base, published }) => {
+    if (published === false || base.baseNumber >= build.base.baseNumber) return false
+    return !isDeepStrictEqual(base.model, build.base.model)
+  })
 }
 
 function exactAttempt(prior: BuildOperation, current: BuildOperation) {

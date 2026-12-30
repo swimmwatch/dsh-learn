@@ -179,7 +179,8 @@ const part = z.strictObject({
   updatedAt: time,
 }) satisfies z.ZodType<BuildPart>
 
-const baseKey = ({ courseId, baseNumber }: KnowledgeBase) => `${courseId}/${String(baseNumber)}`
+const baseKey = ({ courseId, baseNumber }: Pick<KnowledgeBase, 'courseId' | 'baseNumber'>) =>
+  `${courseId}/${String(baseNumber)}`
 const operationKey = ({ operationId }: BuildOperation) => operationId
 const partKey = ({ operationId, partId }: BuildPart) => `${operationId}/${partId}`
 
@@ -543,9 +544,47 @@ function joinBuildHistory(
     if (!linked) assertArchive(value, target, operations, older)
     builds.push(joinReconciliation(value, target, operationParts(value, partRows), older))
   }
-  assertRetirements(bases, builds)
   return builds
 }
+
+/**
+ * Prove the original successor and its current published slot with the ordinary strict build join.
+ * The slot may now point to a completed same-base reconciliation, not to an unrelated build.
+ * @param inventory Readers for the deleting course's exact approved storage scope.
+ * @param old The retired collection's exact base.
+ * @param receipt The receipt to verify without treating a pointer alone as proof.
+ * @returns Whether this receipt can independently supply absent authority.
+ */
+export function hasCompletedRetirementSuccessor(
+  inventory: ReturnType<typeof inspectKnowledgeBaseInventory>,
+  old: KnowledgeBase,
+  receipt: BaseRetirement,
+) {
+  try {
+    const [operationRows, bases, partRows] = inventory
+    const { courseId } = old
+    const { replacementBaseNumber: baseNumber, replacementOperationId } = receipt
+    const slot = bases.read(baseKey({ courseId, baseNumber }))
+    if (slot.kind !== 'readable' || slot.owner !== courseId) return false
+    if (isDeepStrictEqual(slot.data.model, old.model)) return false
+    const operations = ownedRows(operationRows, courseId).filter(
+      (row) => row.baseNumber === baseNumber,
+    )
+    const builds = joinBuildHistory(operations, [slot.data], partRows)
+    const published = builds.find(({ published }) => published !== false)
+    const original = builds.find(
+      ({ operation }) => operation.operationId === replacementOperationId,
+    )
+    return completedAuthority(published) && completedAuthority(original)
+  } catch {
+    return false
+  }
+}
+
+const completedAuthority = (build: KnowledgeBaseBuild | undefined) =>
+  build?.operation.state === 'done' &&
+  build.base.completedAt !== null &&
+  build.base.sources.every(({ indexedCount, fragmentCount }) => indexedCount === fragmentCount)
 
 function assertRetirements(bases: KnowledgeBase[], builds: KnowledgeBaseBuild[]) {
   for (const slot of bases) {
@@ -555,7 +594,7 @@ function assertRetirements(bases: KnowledgeBase[], builds: KnowledgeBaseBuild[])
     const switchTo = builds.find(
       ({ operation }) => operation.operationId === receipt.replacementOperationId,
     )
-    if (!owner || !switchTo || switchTo.operation.state !== 'done') throw unavailable()
+    if (!owner || !switchTo || !completedAuthority(switchTo)) throw unavailable()
     if (switchTo.base.baseNumber !== receipt.replacementBaseNumber) throw unavailable()
     if (isDeepStrictEqual(slot.model, switchTo.base.model)) throw unavailable()
   }
@@ -568,7 +607,7 @@ function writableRetirement(history: BuildHistory, target: KnowledgeBase, receip
   )
   if (!owner || !replacement || replacement.published === false || owner.published === false) return
   if (
-    replacement.base.completedAt === null ||
+    !completedAuthority(replacement) ||
     replacement.base.baseNumber !== receipt.replacementBaseNumber
   )
     return
@@ -646,6 +685,7 @@ export function bindKnowledgeBaseRecords(
         const ownBases = ownedRows(baseRows, courseId)
         ownedRows(partRows, courseId)
         const builds = joinBuildHistory(ownedRows(operationRows, courseId), ownBases, partRows)
+        assertRetirements(ownBases, builds)
         if (builds.filter(({ operation }) => operation.state === 'running').length > 1)
           throw unavailable()
         if (
@@ -724,6 +764,11 @@ export function bindKnowledgeBaseRecords(
     readTitle,
     read,
     readUnsettledAnswering: (courseId: string) => answeringWhileUnsettled.get(courseId),
+    hasRetirement(address: Pick<KnowledgeBase, 'courseId' | 'baseNumber'>) {
+      // This exact slot can deny replay even when joined history cannot authorize effects.
+      const saved = bases.reader(store, ignoreDiagnostic).read(baseKey(address))
+      return saved.kind === 'readable' && saved.data.retirement !== undefined
+    },
     decide,
     async recordRetirement(target: KnowledgeBase, receipt: BaseRetirement, signal: AbortSignal) {
       if (readTitle(target.courseId).kind !== 'admitted') return false

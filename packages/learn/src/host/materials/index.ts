@@ -1,3 +1,6 @@
+import { randomUUID } from 'node:crypto'
+import { isDeepStrictEqual } from 'node:util'
+
 import { appendModelData, type CourseToolAnswers, CourseToolError } from '../library/index.ts'
 import type {
   LearnMaterialDecideGapsRequest,
@@ -6,10 +9,12 @@ import type {
   LearnMaterialWriteAddRequest,
   LearnMaterialWriteUpdateRequest,
 } from '../types.ts'
+import { answeringBuild } from './model/knowledge-base-view.ts'
+import { selectedLocalSearchModel, supportsHistoricalLocalSearch } from './model/local-portion.ts'
 import { addMaterial, type MaterialPublication } from './service/add-material.ts'
 import { decideMaterialGaps, type GapDecisionPorts } from './service/decide-material-gaps.ts'
 import { listMaterials, type MaterialListReader } from './service/list-materials.ts'
-import { KnowledgeBasePreviews } from './service/preview-knowledge-base.ts'
+import { knowledgeBaseBasis, KnowledgeBasePreviews } from './service/preview-knowledge-base.ts'
 import { inspectReconciliation } from './service/reconcile-knowledge-base.ts'
 import type { MaterialSearchRequest, ReadEligibleMaterials } from './service/search-materials.ts'
 import type { BuildAdmissionPorts } from './service/start-knowledge-base.ts'
@@ -50,6 +55,7 @@ export {
 } from './service/stop-knowledge-base.ts'
 export {
   bindKnowledgeBaseRecords,
+  hasCompletedRetirementSuccessor,
   inspectKnowledgeBaseInventory,
   scopeKnowledgeBaseOperationReads,
 } from './storage/knowledge-base-records.ts'
@@ -96,7 +102,10 @@ interface MaterialPorts {
   search: ReadEligibleMaterials
   build: BuildAdmissionPorts &
     Parameters<typeof bindBuildPortions>[0] &
-    Pick<ReturnType<typeof bindKnowledgeBaseRecords>, 'readUnsettledAnswering' | 'recordRetirement'>
+    Pick<
+      ReturnType<typeof bindKnowledgeBaseRecords>,
+      'readUnsettledAnswering' | 'recordRetirement' | 'hasRetirement'
+    >
   captureTurn(caller: MaterialCaller): Promise<BuildTurn | undefined>
   execution: Pick<
     ReturnType<typeof bindBuildExecutors>,
@@ -152,7 +161,7 @@ function confirmation(outcome: Awaited<ReturnType<typeof decideMaterialGaps>>) {
 export function bindMaterialOperations(ports: MaterialPorts) {
   const previews = new KnowledgeBasePreviews()
   const nativeSearch = localSearchPreviews(ports.lifetime)
-  const indexed = bindIndexedMaterialSearch((courseId) => {
+  function readAnsweringHistory(courseId: string) {
     try {
       return ports.previewHistory(courseId)
     } catch (error) {
@@ -161,7 +170,8 @@ export function bindMaterialOperations(ports: MaterialPorts) {
       if (prior && ports.execution.readable(courseId)) return prior
       throw error
     }
-  })
+  }
+  const indexed = bindIndexedMaterialSearch(readAnsweringHistory)
   const retirement = bindBaseRetirement({ ...ports.build, read: ports.previewHistory })
   const preparePortion = bindBuildPortions(ports.build, ports.execution, ports.lifetime)
   type Repair = NonNullable<Parameters<typeof preparePortion>[1]['repair']>
@@ -212,7 +222,62 @@ export function bindMaterialOperations(ports: MaterialPorts) {
     const scope = await localCommandScope(caller)
     if (!scope) return
     const { session, turn, workspace, authorized } = scope
-    return { session, turn, pair: nativeSearch.qualifiedPair(session, turn, workspace, authorized) }
+    return { ...scope, pair: nativeSearch.qualifiedPair(session, turn, workspace, authorized) }
+  }
+  type LocalPairScope = NonNullable<Awaited<ReturnType<typeof localPairScope>>>
+  type SearchSnapshot = Extract<Awaited<ReturnType<ReadEligibleMaterials>>, { kind: 'readable' }>
+  /**
+   * Bind only the already answering, supported preparation identity to a private native probe.
+   * @param scope Original caller and workspace of the addressed search.
+   * @param snapshot Eligible saved material and its release guards.
+   * @param courseId The independently admitted course of the search.
+   * @param agent The original native Agent owning that workspace.
+   * @returns An exact earlier pair or the model-only hint for qualifying that same pair.
+   */
+  function prepareAnswering(
+    scope: LocalPairScope,
+    snapshot: SearchSnapshot,
+    courseId: string,
+    agent: Agent,
+  ) {
+    const { session, turn, workspace, authorized } = scope
+    const answer = () => answeringBuild(readAnsweringHistory(courseId))?.answering.base
+    try {
+      const base = answer()
+      if (!base || !supportsHistoricalLocalSearch(base.model)) return
+      const { model, baseNumber } = base
+      const selected = selectedLocalSearchModel()
+      if (isDeepStrictEqual(model, selected)) return
+      const prior = nativeSearch.qualifiedPair(session, turn, workspace, authorized, true)
+      if (prior?.courseId === courseId && isDeepStrictEqual(prior.model, model))
+        return { pair: prior }
+      const basis = knowledgeBaseBasis(
+        { courseId, generation: snapshot.previewBasis.generation },
+        snapshot.value,
+      )
+      const boundWorkspace = () => workspaceHeld(agent, session, workspace)
+      const previewId = nativeSearch.prepareAnswering({
+        session,
+        turn,
+        workspace,
+        boundWorkspace,
+        previewId: randomUUID(),
+        basis: { ...basis, model },
+        authorized() {
+          try {
+            if (!boundWorkspace() || !snapshot.previewBasis.isCurrent() || snapshot.checkCurrent())
+              return false
+            const current = answer()
+            return current?.baseNumber === baseNumber && isDeepStrictEqual(current.model, model)
+          } catch {
+            return false
+          }
+        },
+      })
+      return { probe: { previewId, model: model.modelName } }
+    } catch {
+      // An unreadable answering base supplies neither native authority nor a guessed recipe.
+    }
   }
   async function prepareBuildPortion(
     address: Parameters<typeof preparePortion>[0],
@@ -306,7 +371,7 @@ export function bindMaterialOperations(ports: MaterialPorts) {
       const scope = await localCommandScope(caller)
       if (!scope) return
       const { session, workspace, turn, authorized } = scope
-      const retire = retirement.capture(session, turn.identity, command, authorized)
+      const retire = retirement.capture(session, turn.identity, workspace, command, authorized)
       if (retire) return retire
       const query = indexed.capture(session, turn, workspace, command, authorized)
       if (query) return query
@@ -361,6 +426,7 @@ export function bindMaterialOperations(ports: MaterialPorts) {
       const scope = await localPairScope(caller).catch(() => undefined)
       const pair = scope?.pair
       let work: Awaited<ReturnType<typeof retirement.prepare>>
+      let historic: ReturnType<typeof prepareAnswering>
       const searched = await readMaterialSearch(
         async (address, active) => {
           const snapshot = await ports.search(address, active)
@@ -375,8 +441,22 @@ export function bindMaterialOperations(ports: MaterialPorts) {
         request,
         signal,
         () => live(caller),
-        (input, snapshot, cutoff) => indexed.prepare(input, snapshot, scope, cutoff),
+        (input, snapshot, cutoff) => {
+          if (scope)
+            historic = prepareAnswering(scope, snapshot, input.scope.courseId, caller.agent)
+          const queryScope = historic?.pair && scope ? { ...scope, pair: historic.pair } : scope
+          return indexed.prepare(input, snapshot, queryScope, cutoff)
+        },
       )
+      if (historic?.probe) {
+        return (
+          appendModelData(
+            searched,
+            { localAnsweringProbe: historic.probe },
+            'qualify only the exact existing answering model as described in Search the answering base',
+          ) ?? searched
+        )
+      }
       if (!work) return searched
       const framed = appendModelData(
         searched,

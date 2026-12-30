@@ -6,14 +6,9 @@ import {
   knowledgeBaseChecks,
 } from '../../../shared/knowledge-base-checks.ts'
 import { MAX_PORTION_FRAGMENTS, SEARCH_DATA, type SearchModel } from '../model/knowledge-base.ts'
+import { selectedLocalSearchModel } from '../model/local-portion.ts'
 import type { ReconciliationPlan } from './reconcile-knowledge-base.ts'
 import type { EligibleMaterialSnapshot } from './search-materials.ts'
-
-const LOCAL_SEARCH = {
-  processorId: 'qwen-embedding',
-  location: 'local',
-  modelName: 'Qwen3-Embedding-4B-Q4_K_M/1',
-} as const
 
 const PREVIEW_LIFETIME_MS = 60 * 60 * 1_000
 const MAX_SAMPLE_SECONDS = 30
@@ -231,7 +226,7 @@ export function knowledgeBaseBasis(
 ): KnowledgeBaseBasis {
   return {
     ...scope,
-    model: selected ? LOCAL_SEARCH : null,
+    model: selected ? selectedLocalSearchModel() : null,
     sources: snapshot.sources.map(({ version, resultNumber, fragmentCount }) => ({
       version,
       resultNumber,

@@ -3,7 +3,10 @@ import { isDeepStrictEqual } from 'node:util'
 
 import { COURSE_CLEANUP_FAILURE } from '../../../shared/course-read-errors.ts'
 import { courseRecordContract } from '../../library/index.ts'
-import { inspectKnowledgeBaseInventory } from '../../materials/index.ts'
+import {
+  hasCompletedRetirementSuccessor,
+  inspectKnowledgeBaseInventory,
+} from '../../materials/index.ts'
 import {
   deletionEvidenceChecksum,
   type IndexRetirementEvidence,
@@ -186,30 +189,6 @@ const matchesIndex = (target: ApprovedIndexTarget, receipt: IndexRetirementEvide
   receipt.key === `${target.courseId}/${String(target.baseNumber)}` &&
   target.checksum === receipt.checksum
 
-type KnowledgeInventory = ReturnType<typeof inspectKnowledgeBaseInventory>
-type BaseRow = Extract<ReturnType<KnowledgeInventory[1]['read']>, { kind: 'readable' }>
-
-function exactSuccessor(
-  [operations, bases]: KnowledgeInventory,
-  old: BaseRow,
-  retirement: NonNullable<BaseRow['data']['retirement']>,
-) {
-  const { courseId, model } = old.data
-  const next = bases.read(`${courseId}/${String(retirement.replacementBaseNumber)}`)
-  if (next.kind !== 'readable' || next.owner !== courseId || !next.data.completedAt) return false
-  if (isDeepStrictEqual(next.data.model, model)) return false
-  if (next.data.operationId === retirement.replacementOperationId) return true
-  // A later same-base reconciliation can move the published pointer, not the original decision.
-  const original = operations.read(retirement.replacementOperationId)
-  if (original.kind !== 'readable' || original.owner !== courseId) return false
-  const { state, baseNumber, subject } = original.data
-  return (
-    state === 'done' &&
-    baseNumber === next.data.baseNumber &&
-    isDeepStrictEqual(subject.model, next.data.model)
-  )
-}
-
 /**
  * A superseded attempt cannot supply a new DELETE, even when its absence is unproved.
  * @param store Opening holding the exact approved inventory.
@@ -236,7 +215,10 @@ function inheritedRetirements(
     const raw = native.get(key)
     if (deletionEvidenceChecksum(raw) !== checksum) continue
     const { pointId, pointChecksum } = receipt
-    const phase = exactSuccessor(inventory, row, receipt) ? receipt.phase : 'attempted'
+    const phase =
+      receipt.phase === 'absent' && !hasCompletedRetirementSuccessor(inventory, row.data, receipt)
+        ? 'attempted'
+        : receipt.phase
     inherited.set(baseNumber, { phase, pointId, pointChecksum, key, checksum, confirmationId })
   }
   return inherited
@@ -367,6 +349,8 @@ function boundCleanup(
         if (!verify()) return scopeFailure
         // Retain original point provenance, including the verified source bytes, until readback.
         if (!(await adoptAbsence())) return COURSE_CLEANUP_FAILURE.record
+        // The adopted proof survives revocation, but this invocation's removal authority does not.
+        if (signal.aborted) return 'interrupted'
         const current = verify()
         if (!current) return scopeFailure
         const { rows, files } = current.inventory

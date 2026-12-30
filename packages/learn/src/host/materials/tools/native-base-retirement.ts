@@ -10,8 +10,13 @@ import type {
   KnowledgeBase,
   KnowledgeBaseBuild,
 } from '../model/knowledge-base.ts'
+import { compareBuildOrder } from '../model/knowledge-base.ts'
 import { answeringBuild } from '../model/knowledge-base-view.ts'
-import { localCollection, prepareLocalPortion } from '../model/local-portion.ts'
+import {
+  localCollection,
+  localCollectionSlot,
+  prepareLocalPortion,
+} from '../model/local-portion.ts'
 import { type IndexPoint, sameBaseBuilds } from '../service/resolve-indexed-hits.ts'
 import type { ReadEligibleMaterials } from '../service/search-materials.ts'
 import type { BuildAdmissionPorts } from '../service/start-knowledge-base.ts'
@@ -22,16 +27,18 @@ type Pair = NonNullable<ReturnType<ReturnType<typeof localSearchPreviews>['quali
 type Command = NonNullable<ReturnType<typeof localSearchCommand>>
 type Reply = ReturnType<typeof localSearchResponse>
 type Ports = Pick<BuildAdmissionPorts, 'within' | 'eligible' | 'read'> & {
+  hasRetirement(address: TargetSlot): boolean
   recordRetirement(
     target: KnowledgeBase,
     receipt: BaseRetirement,
     signal: AbortSignal,
   ): Promise<boolean>
 }
+type TargetSlot = Pick<KnowledgeBase, 'courseId' | 'baseNumber'>
 type Snapshot = Extract<Awaited<ReturnType<ReadEligibleMaterials>>, { kind: 'readable' }>
 type ReadPinned = NonNullable<Snapshot['readPinned']>
 type Expected = Map<string, IndexPoint['payload'][]>
-type Target = { old: KnowledgeBase; replacement: KnowledgeBase }
+type Target = { old: KnowledgeBase; replacement: KnowledgeBase; answering: KnowledgeBase }
 type Step = 'points' | 'count' | 'delete' | 'readback' | 'finished'
 type Work = Target & {
   pair: Pair
@@ -57,16 +64,24 @@ export const BASE_RETIREMENT_NEXT =
   'An older collection is superseded. Only in this already qualified local store, follow localBaseRetirement using the existing scoped curl form and authorization header file. Send its exact method, path and optional JSON body. Then repeat this search for the next step. Do not start a service, redirect, or repeat its DELETE. Do not show these working identifiers to the learner.'
 
 function nextTarget(history: BuildHistory): Target | undefined {
-  const replacement = answeringBuild(history)?.answering.base
-  if (!replacement?.completedAt) return
-  for (const { base, operation, published } of [...history.builds].reverse()) {
-    if (published === false || base.retirement || operation.state === 'running') continue
-    if (
-      base.baseNumber >= replacement.baseNumber ||
-      isDeepStrictEqual(base.model, replacement.model)
-    )
+  const answering = answeringBuild(history)?.answering.base
+  if (!answering?.completedAt) return
+  const published = history.builds
+    .filter(({ published }) => published !== false)
+    .sort(compareBuildOrder)
+  for (const { base, operation } of published) {
+    if (base.retirement || operation.state === 'running' || base.baseNumber >= answering.baseNumber)
       continue
-    return { old: base, replacement }
+    // A later return to the same exact model does not undo its original supersession.
+    const successor = published.find(
+      ({ base: next, operation: build }) =>
+        next.baseNumber > base.baseNumber &&
+        next.baseNumber <= answering.baseNumber &&
+        build.state === 'done' &&
+        next.completedAt !== null &&
+        !isDeepStrictEqual(next.model, base.model),
+    )
+    if (successor) return { old: base, replacement: successor.base, answering }
   }
 }
 
@@ -199,9 +214,17 @@ export function bindBaseRetirement(ports: Ports) {
     if (!work.pair.current()) return false
     try {
       const history = ports.read(work.old.courseId)
-      const replacement = answeringBuild(history)?.answering.base
+      const answering = answeringBuild(history)?.answering.base
+      const replacement = history.builds.find(
+        ({ base }) => base.operationId === work.replacement.operationId,
+      )?.base
       const old = history.builds.find(({ base }) => base.operationId === work.old.operationId)?.base
-      if (!old || !isDeepStrictEqual(replacement, work.replacement)) return false
+      if (
+        !old ||
+        !isDeepStrictEqual(answering, work.answering) ||
+        !isDeepStrictEqual(replacement, work.replacement)
+      )
+        return false
       const { retirement, ...pinned } = old
       return isDeepStrictEqual(pinned, work.old) && isDeepStrictEqual(retirement, work.attempted)
     } catch {
@@ -244,7 +267,7 @@ export function bindBaseRetirement(ports: Ports) {
       async (active) => {
         const history = ports.read(courseId)
         const target = nextTarget(history)
-        if (!target || !isDeepStrictEqual(target.replacement.model, pair.model)) return
+        if (!target || !isDeepStrictEqual(target.answering.model, pair.model)) return
         const expected = await expectedPoints(ports, history, target.old, active)
         if (!expected) return
         const work: Work = {
@@ -314,36 +337,24 @@ export function bindBaseRetirement(ports: Ports) {
     await change(work, { ...work.attempted, phase: 'absent' }, signal)
   }
 
+  const collectionPath = '/collections/'
   /**
-   * Keep recognition of an armed destructive request even after its proof is revoked.
-   * @param session Native author identity.
-   * @param turn Current native turn, independently captured at dispatch.
-   * @param command Exact decoded direct request.
-   * @param authorized Recheck of the current native caller and workspace.
-   * @returns Native hook only for the exact protocol or its refused destructive replay.
+   * @param work Previously armed work, which may have lost its authorization.
+   * @param command Literal direct native request.
+   * @param stillBound Recheck of captured caller identity, turn and workspace.
+   * @returns The exact protocol hook, retaining recognition of a revoked destructive request.
    */
-  function capture(
-    session: object,
-    turn: AbortSignal,
-    command: Command,
-    authorized: () => boolean,
-  ) {
-    const work = pending.get(session)
-    if (!work) return
-    const desired = commandFor(work)
+  function captureArmed(work: Work, command: Command, stillBound: () => boolean) {
     const destructive =
-      command.method === 'DELETE' && command.path === `/collections/${localCollection(work.old)}`
+      command.method === 'DELETE' &&
+      command.path === `${collectionPath}${localCollection(work.old)}`
+    const desired = commandFor(work)
     const matches =
       desired && isDeepStrictEqual([command.method, command.path], [desired.method, desired.path])
     if (!matches && !destructive) return
     const stage = work.step
     const allowed = matches && !command.bodyFile && isDeepStrictEqual(command.body, desired.body)
-    const stillCurrent = () =>
-      pending.get(session) === work &&
-      work.turn === turn &&
-      authorized() &&
-      work.pair.matchesStore(command) &&
-      current(work)
+    const stillCurrent = () => stillBound() && work.pair.matchesStore(command) && current(work)
     let claimed = false
     return {
       workspace: work.pair.workspace,
@@ -366,6 +377,28 @@ export function bindBaseRetirement(ports: Ports) {
         ? (reply: Reply, signal: AbortSignal) => accept(work, stage, reply, signal)
         : undefined,
     }
+  }
+  function capture(
+    session: object,
+    turn: AbortSignal,
+    workspace: string,
+    command: Command,
+    authorized: () => boolean,
+  ) {
+    const work = pending.get(session)
+    const armed =
+      work &&
+      captureArmed(
+        work,
+        command,
+        () => pending.get(session) === work && work.turn === turn && authorized(),
+      )
+    if (armed) return armed
+    if (command.method !== 'DELETE' || !command.path.startsWith(collectionPath)) return
+    const address = localCollectionSlot(command.path.slice(collectionPath.length))
+    // A receipt does not identify a listener or grant another command in this opening.
+    if (address && ports.hasRetirement(address))
+      return { workspace, current: () => false, original: () => true }
   }
   return { prepare, capture }
 }

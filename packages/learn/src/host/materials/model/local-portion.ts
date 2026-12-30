@@ -3,7 +3,7 @@ import { isDeepStrictEqual } from 'node:util'
 
 import type { FragmentKind } from '../../../shared/source-reference.ts'
 import type { SourceLocator } from '../../types.ts'
-import type { BuildPart, BuildSource, KnowledgeBase } from './knowledge-base.ts'
+import type { BuildPart, BuildSource, KnowledgeBase, SearchModel } from './knowledge-base.ts'
 
 type Fragment = {
   locator: SourceLocator
@@ -14,12 +14,34 @@ type Fragment = {
 }
 type Source = BuildSource & { fragments: readonly Fragment[] }
 const MAX_INDEX_CHARACTERS = 700
+const QWEN_PREPARATION_ONE = {
+  processorId: 'qwen-embedding',
+  location: 'local',
+  modelName: 'Qwen3-Embedding-4B-Q4_K_M/1',
+} as const
+export const selectedLocalSearchModel = (): SearchModel => QWEN_PREPARATION_ONE
+export const supportsHistoricalLocalSearch = (model: SearchModel) =>
+  isDeepStrictEqual(model, QWEN_PREPARATION_ONE)
 const hash = (value: string) => createHash('sha256').update(value).digest('hex')
+const collectionPrefix = 'dsh_learn__'
 export const localCollection = ({
   courseId,
   baseNumber,
 }: Pick<KnowledgeBase, 'courseId' | 'baseNumber'>) =>
-  `dsh_learn__${courseId}__${String(baseNumber)}`
+  `${collectionPrefix}${courseId}__${String(baseNumber)}`
+
+/**
+ * @param collection Name from a literal native collection address.
+ * @returns The exact candidate record slot when its name round-trips without aliases.
+ */
+export function localCollectionSlot(collection: string) {
+  if (!collection.startsWith(collectionPrefix)) return
+  const [courseId, ordinal] = collection.slice(collectionPrefix.length).split('__')
+  const baseNumber = Number(ordinal)
+  if (!courseId || !Number.isSafeInteger(baseNumber) || baseNumber < 1) return
+  const address = { courseId, baseNumber }
+  if (localCollection(address) === collection) return address
+}
 
 function pointId(identity: unknown) {
   // Hash-based UUIDv8: the variant/version digits are fixed, not part of the content hash.

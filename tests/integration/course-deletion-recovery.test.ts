@@ -296,7 +296,102 @@ const deletionBase = (id: string, baseNumber: number) => ({
   },
 })
 
-test.for(['attempted', 'absent', 'unproved absent'] as const)(
+const successorModel = { ...deletionBase(courseId, 4).data.model, modelName: 'replacement-model' }
+const successorVersion = { materialId: fileId, materialVersion: 1 }
+const successorOperation = {
+  kind: 'knowledge-base',
+  operationId: stageId,
+  courseId,
+  baseNumber: 4,
+  subject: {
+    kind: 'knowledge-base',
+    model: successorModel,
+    materials: [successorVersion],
+    scope: 'Replace the indexed source',
+  },
+  starts: [
+    {
+      sessionId: 'YQA',
+      previewId: singleId,
+      requestedAt: at,
+      planVersion: null,
+      shown: 'Replace',
+      estimate: null,
+    },
+  ],
+  state: 'done',
+  stopReason: null,
+  failure: null,
+  executorSessionId: null,
+  lessons: [],
+  processingCounts: { total: 1, ready: 1, unfinished: 0, outcomeUnknown: 0 },
+  repairs: [],
+  actualCost: null,
+  outcome: { kind: 'knowledge-base' },
+  closure: null,
+  createdAt: at,
+  updatedAt: at,
+  finishedAt: at,
+}
+const successorPart = {
+  operationId: stageId,
+  partId: 'p0001',
+  courseId,
+  version: successorVersion,
+  locator: { kind: 'unknown', label: 'unknown', start: null, end: null },
+  fragmentRange: { resultNumber: 1, first: 0, last: 0 },
+  processingKind: 'search-data',
+  processorId: successorModel.processorId,
+  state: 'read',
+  unreadReason: null,
+  sends: [],
+  repeatConfirmationId: null,
+  contentFileId: null,
+  imageFileIds: [],
+  innerGaps: [],
+  cost: null,
+  updatedAt: at,
+}
+
+/**
+ * Persist the independently described successor authority, with one defective input at a time.
+ * @param store Native store of this deletion fixture.
+ * @param defect One absent, malformed or foreign input, or a valid successor otherwise.
+ */
+async function saveSuccessor(store: Store, defect: string) {
+  if (defect !== 'missing operation') {
+    const owner = defect === 'foreign operation' ? otherId : courseId
+    const state = defect === 'malformed operation' ? 'unknown-variant' : successorOperation.state
+    await store.table('operations').put(stageId, {
+      v: 1,
+      owner,
+      data: { ...successorOperation, courseId: owner, state },
+    })
+  }
+  if (defect !== 'missing part') {
+    const owner = defect === 'foreign part' ? otherId : courseId
+    const state = defect === 'malformed part' ? 'unknown-variant' : successorPart.state
+    await store.table('processing_parts').put(`${stageId}/p0001`, {
+      v: 1,
+      owner,
+      data: { ...successorPart, courseId: owner, state },
+    })
+  }
+}
+
+test.for([
+  'attempted',
+  'absent',
+  'cancelled during adoption',
+  'unproved absent',
+  'missing operation',
+  'malformed operation',
+  'foreign operation',
+  'missing part',
+  'malformed part',
+  'foreign part',
+  'incomplete counts',
+] as const)(
   'does not issue a course DELETE for a superseded %s receipt',
   async (phase, { onTestFinished }) => {
     const root = await mkdtemp(join(tmpdir(), 'dsh-learn-retired-index-'))
@@ -304,6 +399,18 @@ test.for(['attempted', 'absent', 'unproved absent'] as const)(
     const old = deletionBase(courseId, 1)
     const current = deletionBase(courseId, 4)
     const key = `${courseId}/1`
+    const adoptionCancelled = phase === 'cancelled during adoption'
+    const proved = phase === 'absent' || adoptionCancelled
+    const changedAfterApproval = phase.startsWith('malformed ') || phase.startsWith('foreign ')
+    const folder = join(root, 'course-files', courseId)
+    const blob = join(folder, `${fileId}.blob`)
+    if (adoptionCancelled) {
+      await mkdir(folder, { recursive: true })
+      await writeFile(blob, 'abc')
+    }
+    const directory = captureDirectory(root)
+    const capture = bindCourseDeletionFiles(directory)
+    const removeFiles = bindCourseDeletionFileRemoval(directory)
     const inherited = {
       pointId: fileId,
       pointChecksum: file.data.checksum,
@@ -314,6 +421,7 @@ test.for(['attempted', 'absent', 'unproved absent'] as const)(
       await store.table('store_state').put('profile', stamp)
       await store.table('courses').put(courseId, draft(courseId))
       await store.table('conversation_links').put(`${courseId}/YQA`, link)
+      if (adoptionCancelled) await store.table('course_files').put(`${courseId}/${fileId}`, file)
       const bases = store.table('knowledge_bases')
       await bases.put(key, {
         ...old,
@@ -330,19 +438,23 @@ test.for(['attempted', 'absent', 'unproved absent'] as const)(
         ...current,
         data: {
           ...current.data,
-          model: { ...current.data.model, modelName: 'replacement-model' },
+          model: successorModel,
+          sources: [
+            {
+              version: successorVersion,
+              resultNumber: 1,
+              fragmentCount: 1,
+              indexedCount: phase === 'incomplete counts' ? 0 : 1,
+            },
+          ],
           completedAt: at,
         },
       })
+      await saveSuccessor(store, changedAfterApproval ? 'absent' : phase)
       const queue = new CourseWriteQueue()
-      await acknowledged(decisionsFor(store, () => [], queue).decide)
+      await acknowledged(decisionsFor(store, capture, queue).decide)
       const bind = (opened: Store, active: CourseWriteQueue) =>
-        bindCourseDeletionCleanup(
-          opened,
-          active,
-          () => [],
-          () => true,
-        )
+        bindCourseDeletionCleanup(opened, active, capture, removeFiles)
       const repository = bind(store, queue)
       const scope = repository.indexScope(courseId)
       assert(scope)
@@ -365,6 +477,9 @@ test.for(['attempted', 'absent', 'unproved absent'] as const)(
           clearLastSelectionIf: async () => {},
           archiveConversation: () => Promise.resolve({ kind: 'archived' }),
         })
+      if (adoptionCancelled) {
+        await cancelAdoption(store, repository, finish(repository).recover, blob, key)
+      }
       if (phase === 'absent') {
         const remove = bases.delete.bind(bases)
         using failAfterRemove = vi.spyOn(bases, 'delete').mockImplementationOnce(async (seen) => {
@@ -378,23 +493,81 @@ test.for(['attempted', 'absent', 'unproved absent'] as const)(
         expect(failAfterRemove).toHaveBeenCalledOnce()
         expect(bases.get(key)).toBeUndefined()
       }
+      if (changedAfterApproval) await saveSuccessor(store, phase)
       await store.close()
       const reopened = await openNativeDomain(facility, () => {})
       const resumed = bind(reopened, new CourseWriteQueue())
-      expect(resumed.indexScope(courseId)?.receipts.some((receipt) => receipt.key === key)).toBe(
-        phase === 'absent',
-      )
+      expectRetirementProof(resumed, key, changedAfterApproval, proved)
       await finish(resumed).recover(active())
       expect(resumed.read(courseId)).toMatchObject({
-        kind: phase === 'absent' ? 'course-not-found' : 'course-deleting',
+        kind: proved ? 'course-not-found' : 'course-deleting',
       })
       const remaining = reopened.table('knowledge_bases').get(key)
-      if (phase === 'absent') expect(remaining).toBeUndefined()
-      else expect(remaining).toMatchObject({ data: { retirement: inherited } })
+      await expectFinalRetirement(
+        remaining,
+        inherited,
+        proved,
+        adoptionCancelled ? blob : undefined,
+      )
       await reopened.close()
     })
   },
 )
+
+type CleanupRepository = ReturnType<typeof bindCourseDeletionCleanup>
+async function expectFinalRetirement(
+  row: unknown,
+  inherited: object,
+  proved: boolean,
+  blob: string | undefined,
+) {
+  if (proved) expect(row).toBeUndefined()
+  else expect(row).toMatchObject({ data: { retirement: inherited } })
+  if (blob) await expect(readFile(blob, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' })
+}
+function expectRetirementProof(
+  repository: CleanupRepository,
+  key: string,
+  damaged: boolean,
+  proved: boolean,
+) {
+  const scope = repository.indexScope(courseId)
+  if (damaged) expect(scope).toBeUndefined()
+  else expect(scope?.receipts.some((receipt) => receipt.key === key)).toBe(proved)
+}
+
+/**
+ * Revoke the queue invocation after the native put, but before removal can use that ACK.
+ * @param store Same opening that holds the original approved files and rows.
+ * @param repository The normal native cleanup repository.
+ * @param recover The original decision's ordinary recovery entry point.
+ * @param blob The real temporary owned file that may only be removed by a later invocation.
+ * @param key Address of the original proven absent collection.
+ */
+async function cancelAdoption(
+  store: Store,
+  repository: CleanupRepository,
+  recover: ReturnType<typeof finishCourseDeletion>['recover'],
+  blob: string,
+  key: string,
+) {
+  const courses = store.table('courses')
+  const put = courses.put.bind(courses)
+  const stop = new AbortController()
+  using inAck = vi.spyOn(courses, 'put').mockImplementationOnce(async (seen, record) => {
+    expect(seen).toBe(courseId)
+    await put(seen, record)
+    stop.abort()
+  })
+  await recover(stop.signal)
+  expect(inAck).toHaveBeenCalledOnce()
+  expect(repository.indexScope(courseId)?.receipts).toContainEqual(
+    expect.objectContaining({ key, phase: 'absent' }),
+  )
+  await expect(readFile(blob, 'utf8')).resolves.toBe('abc')
+  expect(store.table('course_files').get(`${courseId}/${fileId}`)).toEqual(file)
+  expect(store.table('knowledge_bases').get(key)).toBeDefined()
+}
 
 test('keeps a confirmed course hidden until its exact answering and replacement collections are independently absent', async ({
   onTestFinished,

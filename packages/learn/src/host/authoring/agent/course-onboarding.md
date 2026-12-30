@@ -421,8 +421,11 @@ repeating a command. An operation that is stopped, failed or done never supplies
 
 Call `learn_material_read:search` for the course and the actual question, optionally limiting the
 material, fragment kind and number of hits. The canonical answer uses the normal native route.
-An initial word result can carry separate `localMeaning` working data for the current turn. If
-there is no handoff, reuse an available, owned pair through the existing
+An initial word result can carry separate `localMeaning` working data for the current turn. If it
+supplies `localAnsweringProbe`, use the same readiness sequence above with that exact `model` and
+`previewId`, only against an already authorized local pair that still serves this model. Then repeat
+the exact search. Do not start a service, switch aliases, or infer preparation rules. If there is no
+handoff, reuse an available, owned pair through the existing
 `learn_preview:knowledge-base` qualification above, then repeat the exact search once. Do not start
 or resume a build just to answer a question. If the pair is not available or cannot be verified,
 keep the word result. Setup permissions do not gate returning already authorized material.

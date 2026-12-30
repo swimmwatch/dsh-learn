@@ -5,6 +5,7 @@ import { Readable } from 'node:stream'
 import { expect, test, vi } from 'vitest'
 
 import { inspectPublicationInventory } from '../../packages/learn/src/host/authoring/storage/publication-inventory.ts'
+import * as LocalPreparation from '../../packages/learn/src/host/materials/model/local-portion.ts'
 import { registerLocalSearchCommands } from '../../packages/learn/src/host/materials/tools/native-local-search.ts'
 import { createCourseFileRepository } from '../../packages/learn/src/host/reading/index.ts'
 import { createGenerationFence } from '../../packages/learn/src/host/storage/generation-fence.ts'
@@ -12,7 +13,8 @@ import { captureDirectory } from '../../packages/learn/src/host/storage/owned-di
 import { createRecordWriter } from '../../packages/learn/src/host/storage/record-writer.ts'
 import { stageCourseFile } from '../../packages/learn/src/host/storage/stage-course-file.ts'
 import { readStoreGeneration } from '../../packages/learn/src/host/storage/store-state.ts'
-import { courseId, stepId } from '../fixtures/storage/course-crash-profile.ts'
+import type { GetStepRequest } from '../../packages/learn/src/host/types.ts'
+import { courseId, publication, stepId } from '../fixtures/storage/course-crash-profile.ts'
 import {
   buildModelStep,
   call,
@@ -24,10 +26,12 @@ import {
 
 const preview = { view: 'knowledge-base', courseId }
 const alias = 'Qwen3-Embedding-4B-Q4_K_M/1'
+const alternate = 'fixture-selected-search-preparation'
 const text = 'DSH Learn local embedding control.'
 const vector = Array.from({ length: 2560 }, () => 0.125)
 const modelPort = 19081
 const storePort = 19082
+const alternateModelPort = 19083
 const failedProbes = [
   'different probe collection',
   'probe creation unacknowledged',
@@ -186,12 +190,15 @@ test.each([
   'one portion',
   'meaning search after publication',
   'retire only the superseded model after switching',
+  'retire an original model slot after returning to its alias',
   'do not repeat a superseded DELETE after reopen',
   'refuse superseded cleanup when an unowned point remains',
   'refuse superseded cleanup after an unknown retirement mark',
   'answer with the old model after an unknown deciding acknowledgement',
+  'qualify and query the exact prior model during a replacement',
   'keep the answering model when the unknown deciding acknowledgement had no effect',
   'answer with the new model after an unknown terminal mark',
+  'settle an unknown terminal mark that had no effect',
   'reconcile new saved input in the same base',
   'keep exact inherited proof after workspace loss on the start acknowledgement',
   'exclude the admitted material before a late portion returns',
@@ -406,12 +413,19 @@ test.each([
       if (denied !== null) expect(outcome?.result.isError).toBe(denied)
       return outcome?.result
     }
-    const embed = (...input: string[]) =>
-      curl('POST', modelPort, '/v1/embeddings', 'model', {
-        model: alias,
-        input,
-        encoding_format: 'float',
-      })
+    const embedWith = (model: string, ...input: string[]) =>
+      curl(
+        'POST',
+        model === alternate ? alternateModelPort : modelPort,
+        '/v1/embeddings',
+        'model',
+        {
+          model,
+          input,
+          encoding_format: 'float',
+        },
+      )
+    const embed = (...input: string[]) => embedWith(alias, ...input)
     const batchOf = (point: unknown) => textField(field(point, 'payload'), 'batchId')
     const countBodyFor = (batchId: string) => ({
       exact: true,
@@ -431,13 +445,27 @@ test.each([
       }
     }
     const embedded = { model: alias, data: [{ index: 0, embedding: vector }] }
-    /** @returns The native preview after the verified pair completes the exact isolated probe. */
-    async function qualify() {
+    /**
+     * @param model The exact selected alias for this fixture opening.
+     * @returns The native preview after the selected pair completes the exact isolated probe.
+     */
+    async function qualify(model = alias) {
       if (scenario === 'one portion') await run(curl('GET', modelPort, '/v1/models'), {}, 401)
       await show()
       await run("printf '%s' apparent-ready", { modelVerified: true, storeVerified: true })
       const { answer: cold } = valueOf(await show())
       expect(cold).toMatchObject({ failedChecks: [{ code: 'processor-not-ready' }] })
+      await probe(textField(cold, 'previewId'), model)
+      const { answer: ready } = valueOf(await show())
+      return ready
+    }
+    /**
+     * Exercise both endpoint challenges and the complete isolated control-collection lifecycle.
+     * @param previewId Identifier of the exact native probe collection.
+     * @param model Model that the controlled local endpoint actually serves.
+     */
+    async function probe(previewId: string, model: string) {
+      const port = model === alternate ? alternateModelPort : modelPort
       if (scenario === 'one portion') {
         const foreignPort = 19099
         const challenge = curl('GET', foreignPort, '/v1/models')
@@ -448,7 +476,7 @@ test.each([
         await run(challenge, {}, 401)
         truncated = false
       }
-      await run(curl('GET', modelPort, '/v1/models'), {}, 401)
+      await run(curl('GET', port, '/v1/models'), {}, 401)
       if (scenario === 'one portion') {
         await run(curl('GET', modelPort, '/v1/models'), { data: [{ id: alias }] })
         await run(curl('GET', modelPort + 1, '/v1/models', 'wrong'), { data: [{ id: alias }] })
@@ -456,18 +484,18 @@ test.each([
           data: [{ id: 'foreign-model' }],
         })
       }
-      await run(curl('GET', modelPort, '/v1/models', 'model'), { data: [{ id: alias }] })
+      await run(curl('GET', port, '/v1/models', 'model'), { data: [{ id: model }] })
       if (scenario === 'one portion') {
         await run(embed(text).replace('@./model.headers', '@./other.headers'), embedded)
         await run(embed(text), { model: alias, data: [] })
       }
-      await run(embed(text), embedded)
+      await run(embedWith(model, text), { ...embedded, model })
       if (scenario === 'one portion') {
         await run(curl('GET', modelPort, '/collections'), {}, 401)
         await run(curl('GET', storePort + 1, '/collections'), { result: { collections: [] } })
       }
       await run(curl('GET', storePort, '/collections'), {}, 401)
-      const probeName = `dsh_learn_probe__${textField(cold, 'previewId')}`
+      const probeName = `dsh_learn_probe__${previewId}`
       if (scenario === 'one portion') {
         await run(curl('GET', storePort + 1, '/collections', 'wrong'), {
           result: { collections: [] },
@@ -517,8 +545,6 @@ test.each([
       await run(curl('DELETE', storePort, probe, 'store'), {
         result: scenario !== 'probe cleanup unacknowledged',
       })
-      const { answer: ready } = valueOf(await show())
-      return ready
     }
     /** Revoke the scoped authorization in the microtask between the helper ACK and native entry. */
     async function loseAuthorizedEntry() {
@@ -3229,13 +3255,19 @@ test.each([
 
       /** Simulate a shipped preparation change; the native fixture never calls either vendor. */
       async function replaceModel() {
+        const returning = scenario === 'retire an original model slot after returning to its alias'
+        const deciding = scenario.includes('deciding acknowledgement')
+        const controlledSwitch =
+          deciding || scenario === 'qualify and query the exact prior model during a replacement'
+        using selectedModel = vi.spyOn(LocalPreparation, 'selectedLocalSearchModel')
         const oldModel = {
           processorId: 'qwen-embedding',
-          location: 'local',
-          modelName: 'Qwen3-Embedding-4B-Q4_K_M/0',
+          location: 'local' as const,
+          modelName: controlledSwitch ? alias : 'Qwen3-Embedding-4B-Q4_K_M/0',
         }
         const baseKey = `${courseId}/1`
-        const newKey = `${courseId}/2`
+        const newNumber = returning ? 3 : 2
+        const newKey = `${courseId}/${String(newNumber)}`
         await run(embed(saved), embedded)
         await upsertFile(preparedPoints)
         await vi.waitFor(() => {
@@ -3243,18 +3275,34 @@ test.each([
         })
         const priorBase = store.table('knowledge_bases').get(baseKey)
         const priorOperation = table.get(operationId)
-        const baseData = savedObject(priorBase, 'data')
-        const operationData = savedObject(priorOperation, 'data')
-        const subject = savedObject(operationData, 'subject')
-        const historical = {
-          v: 1,
-          owner: courseId,
-          data: { ...operationData, subject: { ...subject, model: oldModel } },
+        const published = controlledSwitch ? await publishProtectedHistory() : undefined
+        /** @returns The independently retained original operation envelope for the history check. */
+        async function preserveEarlierModel() {
+          if (controlledSwitch) {
+            selectedModel.mockReturnValue({ ...oldModel, modelName: alternate })
+            return priorOperation
+          }
+          const baseData = savedObject(priorBase, 'data')
+          const operationData = savedObject(priorOperation, 'data')
+          const subject = savedObject(operationData, 'subject')
+          const historical = {
+            v: 1,
+            owner: courseId,
+            data: { ...operationData, subject: { ...subject, model: oldModel } },
+          }
+          if (returning) {
+            await seedIntermediateModel(historical.data, baseData)
+            return priorOperation
+          }
+          await table.put(operationId, historical)
+          await store.table('knowledge_bases').put(baseKey, {
+            v: 1,
+            owner: courseId,
+            data: { ...baseData, model: oldModel },
+          })
+          return historical
         }
-        await table.put(operationId, historical)
-        await store
-          .table('knowledge_bases')
-          .put(baseKey, { v: 1, owner: courseId, data: { ...baseData, model: oldModel } })
+        const preserved = await preserveEarlierModel()
         const opened = await reopen()
         const keep = [
           'courses',
@@ -3264,10 +3312,17 @@ test.each([
           'processing_results',
           'material_versions',
         ] as const
-        const protectedRows = () => keep.map((name) => [...opened.table(name).entries()])
-        const before = protectedRows()
+        const protectedRows = (opening: typeof store) =>
+          keep.map((name) => [...opening.table(name).entries()])
+        const before = protectedRows(opened)
+        async function expectProtectedHistory(opening: typeof store) {
+          expect(protectedRows(opening)).toEqual(before)
+          await published?.()
+        }
+        await expectProtectedHistory(opened)
         await call(ctx, agent, 'learn_course_read', { view: 'course', courseId })
-        const selected = await qualify()
+        const newModel = controlledSwitch ? alternate : alias
+        const selected = await qualify(newModel)
         const request = {
           kind: 'knowledge-base',
           courseId,
@@ -3276,7 +3331,7 @@ test.each([
         const replacement = await call(ctx, agent, 'learn_work_start', request, true)
         const newHandoff = handoffOf(replacement)
         const newPoints = pointsOf(newHandoff)
-        const newCollection = `dsh_learn__${courseId}__2`
+        const newCollection = `dsh_learn__${courseId}__${String(newNumber)}`
         const newPath = `/collections/${newCollection}`
         expect(newHandoff).toMatchObject({
           collection: newCollection,
@@ -3290,24 +3345,32 @@ test.each([
             { view: 'search', courseId, query: 'Readable' },
             true,
           )
-        const earlier = await search()
-        expect(valueOf(earlier).answer).toMatchObject({
-          searchMode: 'words',
-          knowledgeBase: {
-            state: 'outdated',
-            model: oldModel,
-            reason:
-              'Локальная пара прежней модели недоступна или её ответ не подтверждён. Использован поиск по словам.',
-          },
-        })
-        expect(rendered(earlier)).not.toContain('localMeaning')
-        expect(rendered(earlier)).not.toContain('localBaseRetirement')
+        /** The old base alone may answer until the exact deciding record is confirmed. */
+        async function verifyEarlier() {
+          const earlier = await search()
+          expect(valueOf(earlier).answer).toMatchObject({
+            searchMode: 'words',
+            knowledgeBase: {
+              state: 'outdated',
+              model: oldModel,
+              reason:
+                'Локальная пара прежней модели недоступна или её ответ не подтверждён. Использован поиск по словам.',
+            },
+          })
+          expect(rendered(earlier)).not.toContain('localBaseRetirement')
+          if (controlledSwitch) {
+            await qualifyAnswering(earlier)
+            await exactReplacementQuery(search, indexed, alias, preparedPoints)
+          } else {
+            expect(rendered(earlier)).not.toContain('localMeaning')
+            expect(rendered(earlier)).not.toContain('localAnsweringProbe')
+          }
+        }
+        await verifyEarlier()
         await prepareOwnedCollection(false, newPath)
-        await run(embed(saved), embedded)
-        const target = scenario.includes('deciding acknowledgement')
-          ? 'knowledge_bases'
-          : 'operations'
-        const uncertain = scenario.includes('acknowledgement') || scenario.includes('terminal mark')
+        await run(embedWith(newModel, saved), { ...embedded, model: newModel })
+        const target = deciding ? 'knowledge_bases' : 'operations'
+        const uncertain = /acknowledgement|terminal mark/u.test(scenario)
         const noEffect = scenario.includes('had no effect')
         const writes = opened.table(target)
         const write = writes.put.bind(writes)
@@ -3333,37 +3396,246 @@ test.each([
         await vi.waitFor(() => {
           const base = opened.table('knowledge_bases').get(newKey)
           const completedAt = field(field(base, 'data'), 'completedAt')
-          if (noEffect) expect(completedAt).toBeNull()
+          if (noEffect && target === 'knowledge_bases') expect(completedAt).toBeNull()
           else expect(typeof completedAt).toBe('string')
           if (uncertain) expect(fault).toHaveBeenCalledTimes(1)
           else
             expect(opened.table('operations').get(newId)).toMatchObject({ data: { state: 'done' } })
         })
-        const switched = await search()
-        expect(protectedRows()).toEqual(before)
-        expect(opened.table('operations').get(operationId)).toEqual(historical)
-        if (target === 'knowledge_bases') {
+        async function verifyUnknownDecision(switched: Awaited<ReturnType<typeof search>>) {
           expect(valueOf(switched).answer).toMatchObject({ knowledgeBase: { model: oldModel } })
           expect(rendered(switched)).not.toContain('localBaseRetirement')
+          await exactReplacementQuery(search, indexed, alias, preparedPoints)
           fault.mockRestore()
-          await reopen()
+          const reopened = await reopen()
+          await expectProtectedHistory(reopened)
           await call(ctx, agent, 'learn_course_read', { view: 'course', courseId })
-          await qualify()
+          await qualify(newModel)
           const recovered = await search()
           if (noEffect) {
             expect(valueOf(recovered).answer).toMatchObject({ knowledgeBase: { model: oldModel } })
             expect(rendered(recovered)).not.toContain('localBaseRetirement')
-          } else expect(rendered(recovered)).toContain(newCollection)
-          return
+            await qualifyAnswering(recovered)
+            await exactReplacementQuery(search, indexed, alias, preparedPoints)
+          } else await exactReplacementQuery(search, newPath, alternate, newPoints)
         }
-        expect(valueOf(switched).answer).toMatchObject({ knowledgeBase: { operationId: null } })
-        expect(rendered(switched)).toContain(newCollection)
-        if (uncertain) {
-          expect(rendered(switched)).not.toContain('localBaseRetirement')
-          return
+        /** The terminal metadata can lag or be already applied, but never restarts the build. */
+        async function verifyTerminal() {
+          expect(opened.table('operations').get(newId)).toMatchObject({
+            data: { state: noEffect ? 'running' : 'done' },
+          })
+          fault.mockRestore()
+          const reopened = await reopen()
+          expect(reopened.table('operations').get(newId)).toMatchObject({
+            data: {
+              state: 'done',
+              outcome: { kind: 'knowledge-base' },
+              stopReason: null,
+              closure: null,
+            },
+          })
         }
-        expect(rendered(switched)).toContain('localBaseRetirement')
-        await exerciseRetirement(search, opened)
+        /**
+         * @param switched The public search after the replacement's deciding write.
+         * @returns Verification of the exact new search, operation settlement or retirement.
+         */
+        async function verifySwitch(switched: Awaited<ReturnType<typeof search>>) {
+          expect(valueOf(switched).answer).toMatchObject({ knowledgeBase: { operationId: null } })
+          expect(rendered(switched)).toContain(newCollection)
+          if (controlledSwitch) return exactReplacementQuery(search, newPath, alternate, newPoints)
+          if (uncertain) {
+            expect(rendered(switched)).not.toContain('localBaseRetirement')
+            return verifyTerminal()
+          }
+          expect(rendered(switched)).toContain('localBaseRetirement')
+          await exerciseRetirement(search, opened)
+        }
+        const switched = await search()
+        await expectProtectedHistory(opened)
+        expect(opened.table('operations').get(operationId)).toEqual(preserved)
+        if (deciding) await verifyUnknownDecision(switched)
+        else await verifySwitch(switched)
+      }
+
+      /**
+       * Reuse the native probe recipe with the answering slot's own model and isolated collection.
+       * @param reply Public search reply with a separate native qualification hint.
+       */
+      async function qualifyAnswering(reply: Awaited<ReturnType<typeof call>>) {
+        const suffix = rendered(reply).split('\n').at(-2)
+        assert(suffix)
+        const preparation = field(JSON.parse(suffix) as unknown, 'localAnsweringProbe')
+        expect(preparation).toMatchObject({ model: alias })
+        await probe(textField(preparation, 'previewId'), alias)
+      }
+
+      /** @returns A Reading check for the published quote and its exact original result link. */
+      async function publishProtectedHistory() {
+        const materialId = textField(field(preparedPoints[0], 'payload'), 'materialId')
+        const material = { materialId, materialVersion: 1 }
+        const ref = {
+          ...material,
+          resultNumber: 1,
+          fragmentKind: 'verbatim' as const,
+          locator: { kind: 'unknown' as const, label: 'unknown', start: null, end: null },
+        }
+        const quote = '> Readable paragraph.'
+        const first = publication('Published source lesson', quote, 0)
+        const authoring = ctx.get('dshLearnPrivateStore') as {
+          publishCourseContent(request: typeof first): Promise<unknown>
+        }
+        await expect(authoring.publishCourseContent(first)).resolves.toMatchObject({
+          kind: 'confirmed',
+        })
+        // The narrow authored fixture publishes text, not citations. Seed the link in its real records.
+        const plans = store.table('plan_versions')
+        const planKey = `${courseId}/1`
+        const plan = plans.get(planKey)
+        const planEnvelope = savedObject({ record: plan }, 'record')
+        const planData = savedObject(plan, 'data')
+        const [module] = first.plan.modules
+        assert(module)
+        await plans.put(planKey, {
+          ...planEnvelope,
+          data: {
+            ...planData,
+            materials: [material],
+            modules: [{ ...module, fromModelKnowledge: false, sources: [ref] }],
+          },
+        })
+        const contents = store.table('step_contents')
+        const [row] = [...contents.entries()]
+        assert(row)
+        const [key, record] = row
+        const envelope = savedObject({ record }, 'record')
+        const data = savedObject(record, 'data')
+        const blocks = field(data, 'blocks')
+        assert(Array.isArray(blocks))
+        const [block] = blocks as unknown[]
+        assert(block && typeof block === 'object')
+        await contents.put(key, {
+          ...envelope,
+          data: { ...data, blocks: [{ ...block, sources: [ref] }] },
+        })
+        return async () => {
+          const reading = ctx.get('dshLearn') as {
+            getStep(request: GetStepRequest): Promise<unknown>
+          }
+          expect(
+            await reading.getStep({ courseId, stepId, stepVersion: 1, presentationRevision: 0 }),
+          ).toMatchObject({
+            courseTitle: 'Published source lesson',
+            stepId,
+            stepVersion: 1,
+            lesson: { moduleId: stepId, lessonId: stepId },
+            blocks: [{ markdown: quote, sources: [{ ref }] }],
+          })
+        }
+      }
+
+      /**
+       * Verify exact coverage, query preparation, collection and saved citation through native dispatch.
+       * @param search The exact addressed native search replay.
+       * @param path Collection path expected independently of the handoff.
+       * @param model Exact expected embedding alias.
+       * @param points Controlled native store's original confirmed points.
+       */
+      async function exactReplacementQuery(
+        search: () => ReturnType<typeof call>,
+        path: string,
+        model: string,
+        points: readonly unknown[],
+      ) {
+        const prepared = field(
+          JSON.parse(rendered(await search()).split('\n')[6] ?? '{}') as unknown,
+          'localMeaning',
+        )
+        expect(prepared).toMatchObject({ collection: path.slice('/collections/'.length) })
+        await run(curl('POST', storePort, `${path}/points`, 'store', coverageFor(points)), {
+          result: points,
+        })
+        await count(path, points)
+        const expectedInput =
+          'Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:Readable'
+        const meaning = field(
+          JSON.parse(rendered(await search()).split('\n')[6] ?? '{}') as unknown,
+          'localMeaning',
+        )
+        expect(meaning).toMatchObject({
+          embedding: { model, input: [expectedInput], encoding_format: 'float' },
+        })
+        await run(embedWith(model, expectedInput), { ...embedded, model })
+        const groups = savedObject(meaning, 'groupBody')
+        await run(
+          curl('POST', storePort, `${path}/points/query/groups`, 'store', {
+            query: vector,
+            ...groups,
+          }),
+          {
+            result: { groups: points.map((point) => groupOf(point, 0.9)) },
+          },
+        )
+        expect(valueOf(await search()).answer).toMatchObject({
+          searchMode: 'meaning',
+          fragments: [
+            {
+              text: 'Readable paragraph.',
+              title: 'Source',
+              foundBy: 'meaning',
+              resultNumber: 1,
+              version: { materialVersion: 1 },
+              position: 0,
+              fragmentKind: 'verbatim',
+            },
+          ],
+        })
+      }
+
+      /**
+       * Seed an independently completed intermediate slot before the real return build.
+       * @param operation The first native operation's strict completed fields with the synthetic model.
+       * @param base The first native base's confirmed source pins.
+       */
+      async function seedIntermediateModel(operation: object, base: object) {
+        const intermediateId = 'c7967aba-0916-46ce-a29a-c3a20ede21a4'
+        const previewId = '357ac878-6491-4044-84b8-165389ec7cd0'
+        const at = new Date(Date.parse(textField(operation, 'updatedAt')) + 1).toISOString()
+        const starts = field(operation, 'starts')
+        assert(Array.isArray(starts))
+        const [start] = starts as unknown[]
+        assert(start && typeof start === 'object')
+        await table.put(intermediateId, {
+          v: 1,
+          owner: courseId,
+          data: {
+            ...operation,
+            baseNumber: 2,
+            operationId: intermediateId,
+            createdAt: at,
+            updatedAt: at,
+            finishedAt: at,
+            starts: [{ ...start, previewId, requestedAt: at }],
+          },
+        })
+        const parts = store.table('processing_parts')
+        const first = savedObject(parts.get(`${operationId}/p0001`), 'data')
+        await parts.put(`${intermediateId}/p0001`, {
+          v: 1,
+          owner: courseId,
+          data: { ...first, operationId: intermediateId, updatedAt: at },
+        })
+        await store.table('knowledge_bases').put(`${courseId}/2`, {
+          v: 1,
+          owner: courseId,
+          data: {
+            ...base,
+            baseNumber: 2,
+            operationId: intermediateId,
+            completedAt: at,
+            updatedAt: at,
+            model: field(field(operation, 'subject'), 'model'),
+          },
+        })
       }
 
       /**
@@ -3427,8 +3699,15 @@ test.each([
           return
         }
         await run(deletion, {}, 500)
+        const returning = scenario === 'retire an original model slot after returning to its alias'
         expect(bases.get(key)).toMatchObject({
-          data: { retirement: { phase: 'attempted', replacementBaseNumber: 2 } },
+          data: {
+            retirement: {
+              phase: 'attempted',
+              replacementBaseNumber: 2,
+              ...(returning && { replacementOperationId: 'c7967aba-0916-46ce-a29a-c3a20ede21a4' }),
+            },
+          },
         })
         const dispatched = bodies
         await run(deletion, { result: true }, 200, 0, true)
@@ -3436,11 +3715,22 @@ test.each([
         if (scenario.includes('after reopen')) {
           const reopened = await reopen()
           await call(ctx, agent, 'learn_course_read', { view: 'course', courseId })
+          const afterReopen = bodies
+          await run(deletion, { result: true }, 200, 0, true)
+          expect(bodies).toBe(afterReopen)
           await qualify()
           expect(rendered(await search())).not.toContain('localBaseRetirement')
           expect(reopened.table('knowledge_bases').get(key)).toMatchObject({
             data: { retirement: { phase: 'attempted' } },
           })
+          const afterQualification = bodies
+          await run(deletion, { result: true }, 200, 0, true)
+          expect(bodies).toBe(afterQualification)
+          await run(curl('DELETE', storePort, `/collections/dsh_learn__${stepId}__1`, 'store'), {
+            result: true,
+          })
+          await run(curl('DELETE', storePort, '/collections/unrelated', 'store'), { result: true })
+          expect(bodies).toBe(afterQualification + 2)
           return
         }
         expect(rendered(await search())).toContain(`${indexed}/exists`)
@@ -3450,7 +3740,16 @@ test.each([
         await vi.waitFor(() => {
           expect(bases.get(key)).toMatchObject({ data: { retirement: { phase: 'absent' } } })
         })
-        expect(rendered(await search())).not.toContain('localBaseRetirement')
+        const nextRetirement = await search()
+        if (returning)
+          expect(rendered(nextRetirement)).toContain(`dsh_learn__${courseId}__2/points`)
+        else {
+          expect(rendered(nextRetirement)).not.toContain('localBaseRetirement')
+          await reopen()
+          const afterAbsence = bodies
+          await run(deletion, { result: true }, 200, 0, true)
+          expect(bodies).toBe(afterAbsence)
+        }
       }
 
       /** Verify both observed commands and the native answer independently of the Qdrant substitute. */
@@ -4055,13 +4354,16 @@ test.each([
         const searches: Partial<Record<typeof scenario, () => Promise<void>>> = {
           'meaning search after publication': searchAfterPublication,
           'retire only the superseded model after switching': replaceModel,
+          'retire an original model slot after returning to its alias': replaceModel,
           'do not repeat a superseded DELETE after reopen': replaceModel,
           'refuse superseded cleanup when an unowned point remains': replaceModel,
           'refuse superseded cleanup after an unknown retirement mark': replaceModel,
           'answer with the old model after an unknown deciding acknowledgement': replaceModel,
+          'qualify and query the exact prior model during a replacement': replaceModel,
           'keep the answering model when the unknown deciding acknowledgement had no effect':
             replaceModel,
           'answer with the new model after an unknown terminal mark': replaceModel,
+          'settle an unknown terminal mark that had no effect': replaceModel,
           'reconcile new saved input in the same base': reconcileNewInput,
           'keep exact inherited proof after workspace loss on the start acknowledgement':
             reconcileNewInput,
