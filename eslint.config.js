@@ -285,6 +285,12 @@ export default tseslint.config(
     rules: { 'no-console': 'off' },
   },
   {
+    // The editor executes this raw script through the existing connector, outside the Node TS project.
+    files: ['scripts/penpot-export/browser.js'],
+    extends: [tseslint.configs.disableTypeChecked],
+    languageOptions: { globals: { window: 'readonly', location: 'readonly', btoa: 'readonly' } },
+  },
+  {
     files: ['eslint.*.js', 'commitlint.config.js'],
     extends: [tseslint.configs.disableTypeChecked],
     // AST selectors and messages look like high-entropy strings.

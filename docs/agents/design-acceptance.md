@@ -32,13 +32,28 @@ A jump is proved, not described: a Playwright test takes the positions of the sh
 
 ## Material
 
-- **Designs come from live Penpot.** The Light snapshots of revision 2295 are older than the file and lack states; use them to find a board quickly. A Session gets the boards of its Task once, during the preparation, into `.local/task-runs/<id>/design/<board ID>.png` and does not hold Penpot longer: all Sessions share one editor. Reading only; a design is changed only when the owner asks for it.
+- **Designs come from live Penpot.** The Light snapshots of revision 2295 are older than the file and lack states; use them to find a board quickly. A Session gets the boards of its Task once, during preparation. Use the [batch exporter](#export-board-originals) first. All Sessions share one editor; do not hold it longer than needed. Reading only; a design is changed only when the owner asks for it.
   1. On homelab-worker `~/.local/bin/penpot-connect`, then the rules of the kit that the Host's `AGENTS.md` names. If a tool says that the plugin is disconnected or suspended, run it again and repeat the call once.
-  2. `export_shape` with the board ID and without `filePath`, one board at a time; copy the file that the answer names. **Look at each picture: the first export of a board can lack all its text.** Export it again; if the text is still missing, export its sections.
+  2. Use `export_shape` with the board ID and without `filePath` only as a single-board fallback when the batch path is unavailable or a particular original cannot be used. Reconcile any pending submit first; do not re-export verified originals. **Look at each picture: a PNG can be structurally valid but lack text.** Record the failure and export the needed sections if the original remains unusable.
   3. Sizes, spacing, icons and roles in question are read from the board by `execute_code`, through `penpotUtils.getPageById(pageId).getShapeById(boardId)`: a search over all pages is slow and can break the connection.
   4. `~/.local/bin/penpot-connect stop` as soon as the pictures are there: its browser holds up to 1 GB of the memory that all Tasks share.
 - **The same content.** The stand shows a course with the texts, counts and states of the board, in Russian, at the widths of the boards. What the sample course lacks is added to the fixture. Without it only half of a board can be compared.
 - **Pairs.** One picture per state and width with the board on the left and the panel on the right, in base Light: the same view, the full height of the content, the pointer outside and no focus. Hover and focus get pictures of their own. Base Dark and `dsh-claude-style` are looked at without a board. States that are hard to reach, such as loading and errors, are produced by the fixture, not skipped.
+
+### Export board originals
+
+Use the [repository runner](../../scripts/penpot-export/run.py) with the standard authorized `penpot-editor` tab on the exact file and no concurrent editor use. Prepare a private `boards.json` with the editor `origin` (scheme and host, no path), `file` UUID, `boards` (objects with `page` UUID, `id` board UUID and optional pixel `width`) and `exclude` (UUIDs already exported or submitted with unknown outcome; `[]` only after reconciliation). Use the exact IDs from the Task and screen index. From the repository root, with the installed `agent-browser` on `PATH`:
+
+```sh
+python3 scripts/penpot-export/run.py plan "$manifest"
+python3 scripts/penpot-export/run.py run "$manifest" "$new_output"
+```
+
+`plan` is offline. Set `new_output` to a previously absent directory under the Task's private design evidence; its parent must exist. `run` submits at most four boards from one page at a time, saves each raw ZIP, and verifies PNGs, revision and readback. Inspect each verified image visually. `manifest.json` is the complete-run register; after an interruption, trust only `verified` ledger records, not the presence of files in `png/`. Do not retry an uncertain POST or reuse an output directory. Stop only the connector you opened. No new profile, credential readout or session save is needed.
+
+The existing worker-only Python runner is retained for its standard-library ZIP/PNG validation. Its offline checks run with `python3 -B -m unittest discover -s scripts/penpot-export -p test_run.py`; the browser payload tests run in the repository's standard suite.
+
+The async [route](https://github.com/penpot/penpot/blob/eaac3f58c42a56943c9e8e2ed4aedf580d4542dd/exporter/src/app/router.cljs#L18-L59) and [job handler](https://github.com/penpot/penpot/blob/eaac3f58c42a56943c9e8e2ed4aedf580d4542dd/exporter/src/app/handlers/jobs.cljs#L20-L60) are pinned to Penpot 2.19.5 as a protocol reference, not a claim about the deployed version. The runner does not use the synchronous export endpoint.
 
 ## Steps
 
