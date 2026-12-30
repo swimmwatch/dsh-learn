@@ -43,3 +43,14 @@ Use the direct [component precedent](../../../tests/client/library/course-items.
 
 - `pnpm exec vitest run --project client tests/client/practice/choice-form.test.tsx` on `ceefd2a1681437ce9738beeeaac7e0cc783c3693`, task base `2cee120d703f77ac6af992dfe1121f66ab0428fc`: 6/6, exit 0.
 - Retained `.local/task-runs/dsh-learn-roadmap-21/g1/01/final.{head,stdout,stderr,exit}`. Red component runs and first ESLint exited 1; corrected focused tests, ESLint, formatting, diff and commit checks exited 0. No panel, Host, storage or RPC wiring.
+
+### G1 review at `2ad105fb`
+
+- Spec, minor: use an associated native label, do not carry the required message across kinds, and apply the disabled tone to the option text as well as its control. The isolated evidence does not claim an actual keyboard or theme comparison.
+- Standards, minor: show pressed feedback for the selection area. Avoid styling an incidental child tag in `SafeMarkdown`; that part of the finding is a maintainability judgement. Coverage for an unused event guard was a risk noted in review, not a measured failure of the aggregate.
+
+### G1 corrections at `9e566db7`
+
+- Associated the native control with a real label while keeping block Markdown and its interactive content as siblings. Prevented required feedback from persisting across either switch of choice kind. Added pressed/disabled semantics via the owned wrapper and role tokens, not the Markdown renderer's child tag.
+- The targeted Vitest coverage run for both corrected tickets passed 39/39 (01: 9, 03: 30; 89/89 branches in the three changed source files), exit 0. Retained exact command, stdout, stderr and exit under `.local/task-runs/dsh-learn-roadmap-21/g1/corrections/g1-coverage-first.*`; checked source/test bytes match `9e566db7`. Initial label/required regressions each failed as expected, exit 1, retained separately. Live theme behavior remains for the composed product check.
+- The same Spec and Standards reviewers closed their respective findings on the corrected diff at `9e566db7` with the matching focused evidence. No repeat of the full review or of unchanged focused tests.

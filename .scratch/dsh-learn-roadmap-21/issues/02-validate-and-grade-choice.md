@@ -41,3 +41,7 @@ Follow the [direct Host model precedent](../../../tests/host/practice/python-typ
 
 - `pnpm exec vitest run --project node tests/host/practice/choice-grade.test.ts` on `63cb9ba650ff9a66e1f66d48afcb73c7eb162472`, task base `2cee120d703f77ac6af992dfe1121f66ab0428fc`: 27/27, exit 0. No I/O, attempts, RPC or cross-ticket import.
 - Retained `.local/task-runs/dsh-learn-roadmap-21/g1/02/green-final.{meta,stdout,stderr}`. Red runs for missing implementation, validation and per-part (`red-first`, `red-validation`, `red-per-part`) exited 1; corrected ESLint, formatting, Host `tsc`, diff and commit checks exited 0.
+
+### G1 review at `2ad105fb`
+
+- No findings for 02 in either axis. Both reused the matching focused evidence. Standards ran `pnpm exec knip` once for the integrated, intentionally unwired paths: exit 0, with two entry-pattern hints and no unused G1 files.

@@ -40,3 +40,12 @@ Use the existing [direct Host model seam](../../../tests/host/practice/python-ty
 
 - `pnpm exec vitest run --project node --coverage.enabled --coverage.include=packages/learn/src/host/practice/model/choice-variant.ts --coverage.reportsDirectory="$logs/coverage-handoff" tests/host/practice/choice-variant.test.ts` with `logs=.local/task-runs/dsh-learn-roadmap-21/g1-03`, on `9e86611c6675dae301c028d7fdc3eafe73cc4126`, task base `2cee120d703f77ac6af992dfe1121f66ab0428fc`: 28/28, 100% in the owned model, exit 0.
 - Retained `.local/task-runs/dsh-learn-roadmap-21/g1/03/coverage-handoff.{head,stdout,stderr,exit}`. Red runs exited 1; corrected ESLint, formatting, type check, scope, diff and commit checks exited 0. First ESLint and formatting checks exited 1 before correction.
+
+### G1 review at `2ad105fb`
+
+- Both axes, major (one underlying defect): a `shownCount` of one or a singleton authored list with default count could reveal the only correct choice. [The authoring contract](../../../docs/contracts/creation-course.md#L2098) requires at least two authored and shown options. The Spec review's direct negative probe exited 1 and returned a singleton in both cases; the original coverage result did not test these boundaries.
+
+### G1 correction at `ca57e447`
+
+- Rejected either path to a singleton shown set. Two exact-choice regressions previously failed, exit 1; the focused corrected run passed 30/30 for 03, with 51/51 branches on the owned model. The impossible per-part quota still has its separate witness with an allowed shown count. See [the common correction receipt](01-render-choice-form.md#g1-corrections-at-9e566db7).
+- Both original reviewers closed the major finding on the corrected diff. Applied the Standards follow-up minor as an identifier-only change (`MINIMUM_SHOWN_OPTIONS`, [style rule](../../../docs/ARCHITECTURE.md#L181)); no new review round or repeat of the focused coverage run.
