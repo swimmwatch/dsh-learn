@@ -89,7 +89,14 @@ async function withDecisionStore(
 ) {
   const root = await mkdtemp(join(tmpdir(), 'dsh-learn-decision-'))
   onTestFinished(() => rm(root, { force: true, recursive: true }))
-  await withNativeStore(join(root, 'fixture.sqlite'), async (facility) => {
+  await withStampedDecisionStore(join(root, 'fixture.sqlite'), exercise)
+}
+
+async function withStampedDecisionStore(
+  path: string,
+  exercise: (store: Store, reopen: () => Promise<Store>) => Promise<void>,
+) {
+  await withNativeStore(path, async (facility) => {
     const reopen = () => openNativeDomain(facility, () => {})
     const store = await reopen()
     await store.table('store_state').put('profile', stamp)
@@ -357,9 +364,10 @@ test.for([
   ['courses', 'unknown-state', 'storage-unavailable', 'read-failed', false],
   ['confirmations', 'unknown-state', 'storage-unavailable', 'read-failed', true],
 ] as const)(
-  'does not retry or publish from a failed acknowledgement: %j',
-  async ([table, code, kind, reason, damaged], { onTestFinished }) => {
-    await withDecisionStore(onTestFinished, async (store) => {
+  'does not retry or publish from a failed acknowledgement: %s %s %s %s damaged=%s',
+  async ([table, code, kind, reason, damaged]) => {
+    // These acknowledgements are injected and reread in the same store, never after reopening.
+    await withStampedDecisionStore(':memory:', async (store) => {
       const original = damaged ? damage : course
       await store.table('courses').put(courseId, original)
       const put = vi.spyOn(store.table(table), 'put').mockRejectedValueOnce({ code })
