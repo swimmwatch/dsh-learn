@@ -27,6 +27,7 @@ import { bindMaterialContinuation } from './tools/material-continuation.ts'
 import { prepareMaterialGapQuestion } from './tools/material-gap-question.ts'
 import { bindMaterialTextRead } from './tools/material-recipient.ts'
 import { readMaterialSearch } from './tools/material-search.ts'
+import { bindIndexedMaterialSearch } from './tools/native-indexed-search.ts'
 import { localSearchPreviews } from './tools/native-local-search.ts'
 import {
   learnerSupplied,
@@ -34,6 +35,7 @@ import {
   prepareMaterialSource,
 } from './tools/prepare-material-source.ts'
 
+export { prepareLocalPortion } from './model/local-portion.ts'
 export type { MaterialSnapshot } from './service/material-ports.ts'
 export { bindReadBuildOperations } from './service/read-build-operations.ts'
 export { MATERIAL_SEARCH_HELP } from './service/search-materials.ts'
@@ -77,6 +79,11 @@ export { registerLocalSearchCommands } from './tools/native-local-search.ts'
 type Agent = MaterialCaller['agent']
 type Session = Agent['session']
 type WorkingDirectory = { get(session: Session): string; host(session: Session): unknown }
+type QualifiedLocalStore = {
+  readonly workspace: string
+  current(): boolean
+  matches(command: { readonly port: number; readonly header: string | undefined }): boolean
+}
 interface MaterialPorts {
   publication: MaterialPublication
   update: MaterialUpdate
@@ -134,6 +141,7 @@ function confirmation(outcome: Awaited<ReturnType<typeof decideMaterialGaps>>) {
 export function bindMaterialOperations(ports: MaterialPorts) {
   const previews = new KnowledgeBasePreviews()
   const nativeSearch = localSearchPreviews(ports.lifetime)
+  const indexed = bindIndexedMaterialSearch(ports.previewHistory)
   const preparePortion = bindBuildPortions(ports.build, ports.execution, ports.lifetime)
   function live(caller: MaterialCaller) {
     if (!ports.isLive(caller.agent))
@@ -147,6 +155,37 @@ export function bindMaterialOperations(ports: MaterialPorts) {
     workspace: () => localWorkspace(caller.agent),
     opening: ports.lifetime,
   })
+  /**
+   * Capture the native Agent, Session, turn and workspace independently of command arguments.
+   * @param caller The current native command or read invocation.
+   * @returns The original identity and a revocable guard, never a new workspace from replay.
+   */
+  async function localCommandScope(caller: MaterialCaller) {
+    const { agent, signal } = live(caller)
+    const { session } = agent
+    const turn = caller.toolStep ? await ports.captureTurn(caller) : undefined
+    const workspace = localWorkspace(agent)
+    if (!turn || !workspace) return
+    const authorized = () => {
+      try {
+        return (
+          !signal.aborted &&
+          ports.isLive(agent) &&
+          agent.session === session &&
+          localWorkspace(agent) === workspace
+        )
+      } catch {
+        return false
+      }
+    }
+    return { session, workspace, turn, authorized }
+  }
+  async function localPairScope(caller: MaterialCaller) {
+    const scope = await localCommandScope(caller)
+    if (!scope) return
+    const { session, turn, workspace, authorized } = scope
+    return { session, turn, pair: nativeSearch.qualifiedPair(session, turn, workspace, authorized) }
+  }
   async function prepareBuildPortion(
     address: Parameters<typeof preparePortion>[0],
     caller: MaterialCaller,
@@ -173,27 +212,21 @@ export function bindMaterialOperations(ports: MaterialPorts) {
     return started
   }
   return {
+    async qualifiedLocalStore(caller: MaterialCaller): Promise<QualifiedLocalStore | undefined> {
+      const scope = await localPairScope(caller).catch(() => undefined)
+      const pair = scope?.pair
+      if (pair)
+        return { workspace: pair.workspace, current: pair.current, matches: pair.matchesStore }
+    },
     async captureLocalCommand(
       caller: MaterialCaller,
       command: Parameters<typeof nativeSearch.capture>[3],
     ) {
-      const { agent, signal } = live(caller)
-      const { session } = agent
-      const turn = await ports.captureTurn(caller)
-      const workspace = localWorkspace(agent)
-      if (!turn || !workspace) return
-      const authorized = () => {
-        try {
-          return (
-            !signal.aborted &&
-            ports.isLive(agent) &&
-            agent.session === session &&
-            localWorkspace(agent) === workspace
-          )
-        } catch {
-          return false
-        }
-      }
+      const scope = await localCommandScope(caller)
+      if (!scope) return
+      const { session, workspace, turn, authorized } = scope
+      const query = indexed.capture(session, turn, workspace, command, authorized)
+      if (query) return query
       return nativeSearch.capture(caller, turn, workspace, command, authorized)
     },
     async add(request: LearnMaterialWriteAddRequest, caller: MaterialCaller) {
@@ -234,8 +267,16 @@ export function bindMaterialOperations(ports: MaterialPorts) {
     ) {
       return bindMaterialTextRead(ports.text, answers)(request, live(caller))
     },
-    search(request: MaterialSearchRequest, caller: MaterialCaller) {
-      return readMaterialSearch(ports.search, request, live(caller).signal, () => live(caller))
+    async search(request: MaterialSearchRequest, caller: MaterialCaller) {
+      const signal = live(caller).signal
+      const scope = await localPairScope(caller).catch(() => undefined)
+      return readMaterialSearch(
+        ports.search,
+        request,
+        signal,
+        () => live(caller),
+        (input, snapshot) => indexed.prepare(input, snapshot, scope),
+      )
     },
     /**
      * Add the prepared data to the existing native frame without changing the confirmed start.

@@ -1,19 +1,27 @@
 import assert from 'node:assert/strict'
 
-import { boundedToolPage, CourseToolError, MATERIAL_TEXT } from '../../library/index.ts'
+import {
+  appendModelData,
+  boundedToolPage,
+  CourseToolError,
+  MATERIAL_TEXT,
+} from '../../library/index.ts'
 import {
   materialSearchInput,
   type MaterialSearchRequest,
+  rankMaterialSearch,
   type ReadEligibleMaterials,
-  searchMaterialWords,
 } from '../service/search-materials.ts'
 import { MATERIAL_READ } from './material-tool-requests.ts'
+import type { bindIndexedMaterialSearch } from './native-indexed-search.ts'
 
-type Page = ReturnType<typeof searchMaterialWords>
+type Page = ReturnType<typeof rankMaterialSearch>
 type Hit = Page['fragments'][number]
 type Address = Pick<Hit, 'version' | 'resultNumber' | 'position'>
 type Fits = (hits: Hit[], gapCount: number, sourceCount: number) => boolean
+type IndexedSearch = ReturnType<typeof bindIndexedMaterialSearch>['prepare']
 const NEXT = `explain the words fallback once, including why and what will help; before relying on a hit, read around its version and position with ${MATERIAL_TEXT} and check the result number; a missed hit does not prove absence, so try other words or read the section`
+const MEANING_NEXT = 'follow Search the answering base in the course onboarding skill'
 
 function hint(gaps: number, sources: number, skipped: Address | undefined, overLimit: boolean) {
   const steps = []
@@ -62,13 +70,14 @@ function initialDetails(ranked: Hit[], gaps: number, sources: number, fits: Fits
  * source if possible, and never let excess metadata starve an otherwise fitting leading match.
  * @param page Ranked whole hits with the complete source and gap metadata.
  * @param limit The maximum number of matches to include, not a limit on candidates considered.
- * @returns A native frame without a cursor, with any size omissions announced before the data.
+ * @param localMeaning The optional native command handoff, counted in the same frame budget.
+ * @returns A bounded native frame without a cursor, or no room for the supplementary handoff.
  */
-function frameSearch(page: Page, limit: number) {
+function frameSearch(page: Page, limit: number, localMeaning?: object) {
   const { fragments: ranked, gaps, knowledgeBase } = page
   const { sources } = knowledgeBase
-  const frame = (fragments: Hit[], gapCount: number, sourceCount: number, next: string) =>
-    boundedToolPage(
+  const frame = (fragments: Hit[], gapCount: number, sourceCount: number, next: string) => {
+    const plain = boundedToolPage(
       `${MATERIAL_READ}:search`,
       {
         ...page,
@@ -78,6 +87,8 @@ function frameSearch(page: Page, limit: number) {
       },
       next,
     )
+    return plain && localMeaning ? appendModelData(plain, { localMeaning }, MEANING_NEXT) : plain
+  }
   const full = frame(
     ranked.slice(0, limit),
     gaps.length,
@@ -98,6 +109,7 @@ function frameSearch(page: Page, limit: number) {
   const reserve = hint(gaps.length, sources.length, longest, ranked.length > limit)
   const fits = (hits: Hit[], gapCount: number, sourceCount: number) =>
     frame(hits, gapCount, sourceCount, reserve) !== null
+  if (localMeaning && !fits([], 0, 0)) return null
   let { gapCount, sourceCount } = initialDetails(ranked, gaps.length, sources.length, fits)
 
   const hits: Hit[] = []
@@ -129,22 +141,37 @@ function frameSearch(page: Page, limit: number) {
  * @param request Closed native search variant.
  * @param signal Invocation and store lifetime.
  * @param requireLive Final native caller check after the asynchronous read.
- * @returns A bounded native words response or a classified native error.
+ * @param indexed The same-opening answering-base consumer, including words-only outcomes.
+ * @returns A bounded native search response or a classified native error.
  */
 export async function readMaterialSearch(
   read: ReadEligibleMaterials,
   request: MaterialSearchRequest,
   signal: AbortSignal,
   requireLive: () => void,
+  indexed: (
+    input: Parameters<IndexedSearch>[0],
+    snapshot: Parameters<IndexedSearch>[1],
+  ) => ReturnType<IndexedSearch>,
 ) {
   const input = materialSearchInput(request)
   if (input.kind !== 'valid') throw new CourseToolError(input)
-  const search = await read(input.scope, signal)
+  // The verifier needs original positions, including unselected kinds, to prove occurrence IDs.
+  const { courseId, materialId, fragmentKind } = input.scope
+  const search = await read({ courseId, ...(materialId !== undefined && { materialId }) }, signal)
   signal.throwIfAborted()
   requireLive()
   if (search.kind !== 'readable') throw new CourseToolError(search)
   // The actual course queue may start a deciding write before the read returns to this handler.
   const failure = search.checkCurrent()
   if (failure) throw new CourseToolError(failure)
-  return frameSearch(searchMaterialWords(search.value, input.query), input.limit)
+  const { base, meaning, localMeaning } = indexed(input, search)
+  const page = rankMaterialSearch(search.value, input.query, fragmentKind, base, meaning)
+  if (localMeaning) {
+    const prepared = frameSearch(page, input.limit, localMeaning)
+    if (prepared) return prepared
+  }
+  const framed = frameSearch(page, input.limit)
+  assert(framed, 'A search without supplemental data must fit its reserved frame')
+  return framed
 }

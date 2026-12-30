@@ -1,0 +1,94 @@
+import type {
+  BuildHistory,
+  BuildSource,
+  KnowledgeBaseBuild,
+  SearchModel,
+} from './knowledge-base.ts'
+
+type State = 'none' | 'building' | 'ready' | 'partly-ready' | 'failed' | 'outdated'
+type Source = BuildSource & { title: string; indexedCount: number }
+export type AnsweringBaseView = {
+  state: State
+  model: SearchModel | null
+  operationId: string | null
+  expectedSeconds: null
+  reason: string | null
+  sources: Omit<Source, 'resultNumber'>[]
+}
+
+const reasons: Record<State, string | null> = {
+  none: 'База знаний ещё не построена. Постройте её для поиска по смыслу.',
+  building: 'База знаний строится; доступна только подтверждённая часть.',
+  ready: null,
+  'partly-ready': 'Часть материалов ещё не вошла в базу. Проверьте ход и пробелы.',
+  failed: 'Построение базы завершилось ошибкой. Проверьте операцию и оставшуюся часть.',
+  outdated: 'База знаний не соответствует всему текущему набору материалов. Проверьте остаток.',
+}
+
+/**
+ * A running or failed replacement cannot outrank the last published base.
+ * @param history Acknowledged, joined build records for one course.
+ * @returns The base that may answer, and the newest build for status.
+ */
+export function answeringBuild(history: BuildHistory) {
+  const builds = [...history.builds].sort((a, b) => b.base.baseNumber - a.base.baseNumber)
+  const latest = builds[0]
+  if (!latest) return
+  return { latest, answering: builds.find(({ base }) => base.completedAt !== null) ?? latest }
+}
+
+type StatusInput = {
+  build: ReturnType<typeof answeringBuild>
+  sources: Source[]
+  hasGaps: boolean
+}
+
+const basisChanged = (sources: Source[], pins: KnowledgeBaseBuild['base']['sources']) =>
+  sources.some(
+    ({ version, resultNumber }) =>
+      !pins.some(
+        (pin) =>
+          pin.version.materialId === version.materialId &&
+          pin.version.materialVersion === version.materialVersion &&
+          pin.resultNumber === resultNumber,
+      ),
+  )
+
+const incomplete = (sources: Source[], hasGaps: boolean) =>
+  hasGaps || sources.some(({ indexedCount, fragmentCount }) => indexedCount < fragmentCount)
+
+function stateOf({ build, sources, hasGaps }: StatusInput): State {
+  if (!build || sources.length === 0) return 'none'
+  const { latest, answering } = build
+  const operation = latest.operation.state
+  if (operation === 'running' && answering.base.completedAt === null) return 'building'
+  if (sources.every(({ indexedCount }) => indexedCount === 0)) return 'none'
+  if (operation === 'failed') return 'failed'
+  if (latest !== answering || basisChanged(sources, answering.base.sources)) return 'outdated'
+  return incomplete(sources, hasGaps) ? 'partly-ready' : 'ready'
+}
+
+/**
+ * Unread gaps and durable coverage are separate. A missing pair does not erase confirmed progress.
+ * @param input The current sources, joined build records and unread gaps.
+ * @param unavailable Whether the local pair could not serve the indexed subset.
+ * @returns Search status with only the sources that did not enter the base in full.
+ */
+export function answeringView(input: StatusInput, unavailable: boolean): AnsweringBaseView {
+  const state = stateOf(input)
+  const { build, sources } = input
+  const operation = build?.latest.operation
+  const model = build?.answering.base.model ?? null
+  return {
+    state,
+    model: state === 'none' ? null : model,
+    operationId: operation && operation.state !== 'done' ? operation.operationId : null,
+    expectedSeconds: null,
+    reason: unavailable
+      ? 'Локальная пара поиска недоступна или её ответ не подтверждён. Использован поиск по словам.'
+      : reasons[state],
+    sources: sources.flatMap(({ version, title, indexedCount, fragmentCount }) =>
+      indexedCount < fragmentCount ? [{ version, title, indexedCount, fragmentCount }] : [],
+    ),
+  }
+}

@@ -299,6 +299,39 @@ is confirmed, the same replay can hand off the next part of this still-live atte
 means there is no authorized work to send now; inspect the operation instead of inventing or
 repeating a command. An operation that is stopped, failed or done never supplies fresh work.
 
+#### Search the answering base
+
+Call `learn_material_read:search` for the course and the actual question, optionally limiting the
+material, fragment kind and number of hits. The canonical answer uses the normal native route.
+An initial word result can carry separate `localMeaning` working data for the current turn. If
+there is confirmed coverage but no handoff, reuse an available, owned pair through the existing
+`learn_preview:knowledge-base` qualification above, then repeat the exact search once. Do not start
+or resume a build just to answer a question. If the pair is not available or cannot be verified,
+keep the word result. Setup permissions do not gate returning already authorized material.
+
+1. Use the same direct foreground `curl` form, workspace, private header files and verified
+   loopback listeners as above. POST the `localMeaning.embedding` object unchanged to
+   `/v1/embeddings` on the owned `llama-server`. The base alias pins Qwen3-Embedding-4B Q4_K_M,
+   `last` pooling and the query-only instruction followed by `Query:`. Use the observed single
+   index-0 vector of 2,560 finite values, not a vector from another request or model.
+2. POST to `/collections/{localMeaning.collection}/points/query/groups` on owned Qdrant. The JSON
+   object is `localMeaning.groupBody` with the exact returned vector added as `query`. Keep the
+   Learn-supplied prefilter intact: course/base, current version and result, optional fragment kind,
+   and only confirmed batch/position ranges. Search cosine exactly, group by `fragmentKey`, and
+   request one best part per group with text-free provenance and no vectors in Qdrant's reply.
+   Do not substitute an unfiltered query, a point query, user-supplied IDs or a collection alias.
+3. Repeat the same `learn_material_read:search` in the same native turn to obtain the verified
+   whole passages. If it provides another `localMeaning.groupBody` without `embedding`, use the
+   same vector and that exact updated filter; this resolves tied groups across a rank boundary.
+   Do not replay old commands on a changed question, material, course, workspace or conversation.
+   A failed or incomplete local result is not proof of relevance; use the returned words and
+   explain the fallback once. Never send the query to another endpoint, print raw vectors, scores,
+   headers or service addresses, or use command stdout as the product answer.
+
+Meaning matches precede words from the unindexed read remainder; unread places are gaps, not
+search candidates. Read around the returned version/position with `learn_material_read:text` and
+check the result number before relying on a passage. A missed hit does not prove a topic absent.
+
 ## Materials in the same draft
 
 Text, material more, semantic search, word search and normal continuations use the normal DSH chat

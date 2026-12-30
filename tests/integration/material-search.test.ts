@@ -856,6 +856,7 @@ test.each(lateChanges)('releases no search snapshot after late %s', async (chang
       { ...query, view: 'search' },
       abort.signal,
       () => {},
+      () => assert.fail('Released search without its current snapshot'),
     ).catch((error: unknown) => error)
     try {
       await entered.promise
@@ -929,7 +930,14 @@ test('withholds old hits when a queued exclusion publishes before acknowledgemen
       () => {},
       () => undefined,
     )
-    const search = () => readMaterialSearch(read, { ...query, view: 'search' }, active, () => {})
+    const search = () =>
+      readMaterialSearch(
+        read,
+        { ...query, view: 'search' },
+        active,
+        () => {},
+        () => assert.fail('Released search during an unacknowledged exclusion'),
+      )
     const outcome = search().catch((error: unknown) => error)
     try {
       await fileRead.promise

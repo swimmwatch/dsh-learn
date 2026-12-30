@@ -29,3 +29,118 @@
 - [ ] For the existing product check, retain the exact candidate, benchmark/scorer revision, pinned corpus and distractors, fixed question list and independent answer mapping, ordered real Learn results and report. The [independent Astra review](../map.md#independent-t4-quality-review) checks the scoring and isolation against those artifacts, including actual edge cases. Record and correct in-scope findings and recheck narrowly with the same reviewer before accepting T4; evidence capture here does not add a separate benchmark run or hold the implementation group for product evidence.
 
 **Smallest check:** focused native search/command-result fixture for actual product selection and provenance; use the approved product-check step for the one real adapter path, quality and measurements. Reuse fixed corpus preparation; collect actual Learn hits, not a vendor-only relevance test or a parallel browser/command runner. If the required live path cannot run, report blocked with the concrete reason, not passed by the substitute.
+
+## Comments
+
+### T4 evidence recipe for the existing product check
+
+1. Use the approved [isolated live path](../../../docs/TEST-STAND.md#live-acceptance) with the exact
+   candidate, configured product-check chat model and pinned local Qwen3-Embedding-4B Q4_K_M,
+   llama.cpp b13683 and Qdrant 1.21.0. Follow the [shipped ordinary commands](../../../packages/learn/src/host/authoring/agent/course-onboarding.md#search-the-answering-base),
+   including one real embedding → acknowledged passage publication → retrieval through Learn.
+   With two synthetic course sources, also verify the pre-setup read/search, wait, learner stop from
+   the other authorized chat, surviving progress, and explicit resume of the remainder. In the
+   second isolated profile decline setup and witness word fallback; do not make a substitute route.
+2. Before retrieval, retain the exact [public inputs and licences](../../experiments/README.md#vectors):
+   the pinned `google/xquad` RU/EN questions/contexts and the fixed 2,000 Wikipedia distractors.
+   Prepare separate addressed RU and EN course material sets, fixing a manifest from each expected
+   passage to its course, material, version, result and place before running queries. Record the
+   candidate SHA/tree, corpus and question digests/order, preparation and scoring revision, fixed
+   independent mapping, source placements, and the exact run instructions. Use the
+   [trial scorer](../../experiments/vectors/quality.py#L5-L8) only as the reference for hit matching,
+   not for scoring saved trial vectors as a Learn result.
+3. Use only the original question text in the native search request, with limit five and the
+   admitted course. Do not send the gold answers, text or IDs, filter corpus using retrieved results,
+   replace distractors, substitute an answer, drop misses, hide retries or mix the language scores.
+   Retain each actual ordered Learn response and result place, including empties and failures. Count
+   one hit only when the independently expected passage and place are in the first five Learn
+   results for that course/version. Empty, invalid and wrong-source results are misses; a foreign
+   course/version is also an isolation finding. Report both counts over exactly 1,190 questions per
+   language: at least 1,071 hits (≥90%) separately for RU→RU and EN→EN.
+4. Report RU→EN and EN→RU and representative tables/formulas separately as non-gating samples.
+   Measure actual rate, duration, memory and disk on the ordinary path; label the 300-page time
+   separately as an extrapolation from that measurement, never a measured book or trial result.
+   Keep the exact sanitized outputs, manifests, scorer and report together under the approved
+   product evidence path, without credentials or raw vendor vectors.
+5. Before accepting T4, run the [independent review](../map.md#independent-t4-quality-review) on
+   those retained artifacts with `provider=openai-codex`, `model=gpt-6.3-astra`,
+   `reasoning_effort=xhigh`. The reviewer did not build the benchmark or run it. Record the exact
+   artifacts, actual model route, independence, scoring and isolation findings on concrete examples
+   (including near-cutoff results, misses and cross-course/version), disposition and the same
+   reviewer's targeted recheck of all corrected in-scope findings. No extra benchmark run without
+   a documented affected gap, no new model calls for review, and no new acceptance stage.
+
+This recipe does not authorize or pass the live product check in the implementation group.
+
+### G9 implementation self-check — 2026-12-30
+
+Candidate `e26e6ab03d34b273d3277d590d06c0d6601ab992`, tree
+`a8a83c5fb5813959fda833badf857f384e3c5362`, contains implementation
+`0e02fcb276926f2586ac65a0d6b145040e022bd9` and the late-cancellation witness. The exact Task parent
+`b8cadaa4c48a2f12f93a770ef6da6bec5928bcae` was merged as already up to date. Status stays unchanged.
+
+| Rule | Owner and smallest evidence |
+| --- | --- |
+| AC 1 / D2 and D6 / model calls: fixed model/preparation identity, `last`, exact query-only instruction, one full finite embedding | [Native query observer](../../../packages/learn/src/host/materials/tools/native-indexed-search.ts) uses G8's decoder and qualifies the model against the actual answering base. [Mounted native witness](../../../tests/integration/knowledge-base-native-command.test.ts) `meaning search after publication` asserts the literal alias and instruction (the fixed `/1` [reference prefix](../../experiments/vectors/qwen.mjs#L33-L34)), rejects passage-shaped, wrong-port, incomplete and HTTP-refused observations, and obtains a meaning response only after the actual matched native dispatches. [Onboarding controls](../../../tests/integration/course-onboarding-skill.test.ts) retain the pinned launch and pooling. |
+| AC 1 / D3 and D6 / published basis and prefilter: current versions/results, optional source/kind, confirmed coverage only, exact cosine with grouped fragment parts before ranking | [Index scope](../../../packages/learn/src/host/materials/service/resolve-indexed-hits.ts) uses the verified G3 snapshot and G8's joined `read` ranges. The native witness compares the exact collected body against independent literals for course/base, version/result, batch, position bounds, kind, exact parameters, `fragmentKey`, group size and vector suppression. The substitute returns the same unfiltered candidate for a wrong request; that request does not gain authority. [Answering-base cases](../../../tests/host/materials/answering-base-search.test.ts) separate an unfinished replacement, a stale result and an unconfirmed range. Existing native search cases preserve ineligible draft/active, other-course, subtitle and gap boundaries. Cosine geometry is the collection created/inspected under G8; the v1.21 [API reference](https://api.qdrant.tech/api-reference/search/query-points-groups.md) verifies request/group fields, not live vendor behavior. |
+| AC 1 and 3 / D1–D3 / T1–T3: exact native invocation, frozen result, original opening, Session, turn, workspace and basis; no after-filter promotion | [Materials facade](../../../packages/learn/src/host/materials/index.ts) and [G8 route](../../../packages/learn/src/host/materials/tools/native-local-search.ts) reuse the real dispatcher and its normalized/final result checks, with an opening-local read-only pair matcher. The native witnesses cover equal-text distinctions, wrong request, short/native failure, malformed/foreign provenance and point ID, cancellation, expiry, a sibling conversation, workspace loss followed by return, and unreadable base history. Wrong or short groups fail the whole meaning observation rather than allowing a bad group to displace a valid ranked one. A scope/model mismatch also fails before a command in the focused model/service control. No tool registration, Host-root entry, grant, transport, write or process runner was added. The internal pair matcher is retained for search; no unused 13-facing facade or deletion wiring is shipped here. |
+| AC 2 / D3 / result wire and provenance: whole fragments, independent equal occurrences, meaning before words, ties by material ID and position, no score/vector/endpoint or search cursor | [Resolver](../../../packages/learn/src/host/materials/service/resolve-indexed-hits.ts), [rank](../../../packages/learn/src/host/materials/service/search-materials.ts) and [native frame](../../../packages/learn/src/host/materials/tools/material-search.ts). Native `meaning search after publication` returns the complete long passage from its second span, exact saved place/version/result/kind, both equal passages in source order and the unindexed word hit. `stable ties across grouped rank windows` gives the substitute a boundary tie with the earliest occurrence outside the first 50 results and checks the final five. Only previously returned group keys are excluded from the next native rank window. |
+| AC 2–3 / D3 and D6 / fallback, status and output limit | The [answering view](../../../packages/learn/src/host/materials/model/knowledge-base-view.ts) keeps durable coverage apart from readiness for this request. Native controls show `building`, `ready`, `outdated`, a usable `failed` base, the unindexed word remainder, and the same words-only route on unavailable observations. Existing typed misses and unread gap/whole-page bounds stay intact. The focused frame test shows a working-data frame fits alongside the canonical page or is withheld without losing useful words when it cannot fit, using the existing native frame bound. A too-large grouped scope/tie window is not truncated or sent on another route. |
+| AC 4 and 5 / T4 / trial and product-stage sources | The [T4 evidence recipe](#t4-evidence-recipe-for-the-existing-product-check) retains pinned inputs/places, per-language fixed gates, ordinary integration and observed measurements, separately labelled samples/estimate and the exact independent Astra reviewer/recheck. T4 is not demonstrated by the fixture. The coordinator owns the deferred approved live product step once implementation is eligible. |
+
+The production consumer receives an exact replay of `learn_material_read:search`, not a new native
+variant or search continuation: canonical `MaterialTextPage` stays in the first frame; an optional
+bounded model-only `localMeaning` frame supplies the exact query/group request data without
+port, credential, numeric score or vector. Only the matching native commands can produce a Learn
+meaning result. Subsequent tied windows keep the original vector and basis and request only
+previously unseen groups; all exposed words/meaning text still comes from verified saved results.
+
+**Focused receipts.** Commands use `PATH=/home/harness/.local/bin:$PATH`. Each suffix below is under
+`.local/task-runs/dsh-learn-roadmap-47/g9-10-` in the exclusive ticket worktree, with separate
+sanitized `.stdout`, `.stderr`, `.exit`; LCOV is in the corresponding `.report/` directory.
+`paths` is the 11 TypeScript paths in the diff from the exact Task parent to `e26e6ab0`.
+`tests` is `tests/integration/{material-search,knowledge-base-native-command,knowledge-base-operations,knowledge-base-preview,knowledge-base-start,course-onboarding-skill,material-chat-workflow}.test.ts tests/host/materials/answering-base-search.test.ts`.
+
+| Exact command and scope | Actual outcome and receipt suffix |
+| --- | --- |
+| `pnpm install --frozen-lockfile` at the Task parent, Node 24.22.3 and pnpm 11.9.0 | `install`: exit 0. |
+| `pnpm exec vitest run --project node tests/integration/knowledge-base-native-command.test.ts -t 'meaning search after publication'` | `red`: exit 1, no working handoff at the original parent. `green`: initial native handoff passes. Intermediate `native-first` and `native-expanded` failed on fixture setup (missing material creator, then missing existing-collection check for the second build portion); the corrected cases pass. `race-native` passes the added late cancellation of an older query during a newer preparation. |
+| `pnpm exec vitest run --project node --coverage --coverage.include 'packages/learn/src/host/materials/{index,model/knowledge-base-view,service/{search-materials,resolve-indexed-hits},tools/{native-indexed-search,material-search,native-local-search}}.ts' --coverage.reportsDirectory .local/task-runs/dsh-learn-roadmap-47/g9-10-coverage-final.report tests` (expand `tests` as above) | `coverage-final`: **175 passed, 716/716 branches, 952/957 statements, 206/213 functions, 784/786 lines, exit 0**. At the same owner scope `coverage-committed` passed 175 tests but missed the one late-cancellation arm (715/716, exit 1), which the new native witness covers. Earlier `coverage-first` and `coverage-second` were also gate failures on smaller/earlier scope, not passes. No thresholds, timeouts, config or exclusions changed. |
+| `pnpm run typecheck`; `pnpm exec eslint --max-warnings 0 paths`; `pnpm exec prettier --check paths`; `pnpm exec knip` | `types-final`, `lint-final`, `format-final`, `knip-final`. Earlier type/lint failures at `types-first`, `lint-first`, `lint-second` and `lint-third` are retained; they preceded the final native composition and readability fixes. |
+| `pnpm exec markdownlint-cli2 packages/learn/src/host/authoring/agent/course-onboarding.md .scratch/dsh-learn-roadmap-47/issues/10-search-meaning-in-the-published-base.md`; messages on `pnpm run lint:commit` stdin; staged `git diff --check` | `markdown-final`, `commit-source`, `commit-race`, `commit-receipt`. No hooks. |
+
+No live model, Bash OS execution, vendor, benchmark, stand or aggregate was run during implementation.
+T4 and Astra remain unverified: the sanctioned product-check path, real isolated pair/model and
+the retained live Learn outputs are not available in this ticket implementation step. The Task
+coordinator owns the integrated review/check and the later authorized product witness.
+
+### Approved internal lease for ticket 13 — 2026-12-30
+
+Dot separately approved the mechanical connection for 13. The checked merge is
+`12738861a914d4a21193fe2789b7b3d1773f4c87`, tree `70513ead59a6f842c55bd59dad147064f44d0164`,
+with exact stable Task tip `03b719fdef9faabd25c182cc94a423fcf0085a78` and the two-file source change
+`d2412422`. This supersedes only the earlier note that no 13-facing facade existed. The status,
+search behavior, approvals, public request/result schema and storage generation are unchanged.
+
+| Rule | Owner and evidence |
+| --- | --- |
+| Reuse the same fresh, completed G8 observation under the original opening, Agent, Session, turn and workspace; never re-probe or invoke a command | [Materials facade](../../../packages/learn/src/host/materials/index.ts) gives both search and the internal lease the same scope resolution and [existing pair matcher](../../../packages/learn/src/host/materials/tools/native-local-search.ts). The targeted mounted search controls keep the accepted pair and refuse stale/workspace/Session observations. The lease exposes only workspace, current predicate and endpoint equality, not the endpoint or header filename itself. |
+| Keep the collaborator private to Host and leave deletion authority and live result verification with 13 | [Registry type](../../../packages/learn/src/host/library/tools/register-course-tools.ts) omits `qualifiedLocalStore` alongside `captureLocalCommand`; no registered variant or native hook was changed here. The exact mounted 13 consuming proof belongs to 13 after integration; the targeted checks below do not claim that consumer was mounted in 10. |
+| Reuse the existing point derivation for 13's Host composition | [Materials facade](../../../packages/learn/src/host/materials/index.ts) re-exports [the existing mapper](../../../packages/learn/src/host/materials/model/local-portion.ts) unchanged, with its inferred input and result types. This is a Host assembly import, not a package-root or native tool API. No new behavior or dependency is introduced. |
+
+Receipts share the same worktree's `.local/task-runs/dsh-learn-roadmap-47/`, with prefix
+`g9-10-lease-` and separate stdout, stderr and exit files. Commands use
+`PATH=/home/harness/.local/bin:$PATH`. The two changed binding paths are
+`packages/learn/src/host/materials/index.ts` and
+`packages/learn/src/host/library/tools/register-course-tools.ts`.
+
+| Checked revision and command | Actual result and receipt suffix |
+| --- | --- |
+| `12738861a914d4a21193fe2789b7b3d1773f4c87`: `pnpm exec vitest run --project node tests/integration/knowledge-base-native-command.test.ts -t 'route: (one portion\|meaning search after publication\|stable ties across grouped rank windows)$'` (the three names after the colon are regex alternatives) | `native`: 3 passed, 40 out of scope, exit 0. |
+| Same merged candidate: `pnpm exec tsc -p tsconfig.json`; `pnpm exec eslint --max-warnings 0` and `pnpm exec prettier --check`, each over the two paths above | `types`, `lint`, `format`: exit 0. |
+| `36794b995710693c5ef7c5470e3bf077766e96de` (only the unchanged mapper re-export added): `pnpm exec tsc -p tsconfig.json`; same lint and format commands for `packages/learn/src/host/materials/index.ts` | `mapper-types`, `mapper-lint`, `mapper-format`: exit 0. |
+| `pnpm exec markdownlint-cli2 .scratch/dsh-learn-roadmap-47/issues/10-search-meaning-in-the-published-base.md`; Conventional Commit messages via `pnpm run lint:commit` on stdin; staged `git diff --check` | `markdown`, `commit`, `mapper-commit`, `receipt-commit`. No hooks. |
+
+No live Bash/model/vendor/stand, new coverage measurement or aggregate was run for this mechanical
+follow-up. The 716/716 result above applies to the prior checked source. Ticket 13 and the
+coordinator own the integrated mounted proof and coverage of the lease's caller.

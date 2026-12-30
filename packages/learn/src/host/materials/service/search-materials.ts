@@ -6,6 +6,7 @@ import type {
   StorageUnavailableReason,
   ValidationIssue,
 } from '../../types.ts'
+import type { AnsweringBaseView } from '../model/knowledge-base-view.ts'
 
 type Version = { materialId: string; materialVersion: number }
 type Fragment = {
@@ -27,7 +28,7 @@ export type MaterialSearchRequest = {
   limit?: number
 }
 type Scope = Pick<MaterialSearchRequest, 'courseId' | 'materialId' | 'fragmentKind'>
-type SearchSource = {
+export type SearchSource = {
   version: Version
   resultNumber: number
   title: string
@@ -64,15 +65,18 @@ export type ReadEligibleMaterials = (
 
 const MAX_QUERY = 200
 const DEFAULT_LIMIT = 20
-const MAX_LIMIT = 50
-export const MATERIAL_SEARCH_HELP = `Search current read material in one course by query (1–${String(MAX_QUERY)} characters after trimming), optional materialId and fragmentKind, and limit (1–${String(MAX_LIMIT)}, default ${String(DEFAULT_LIMIT)}). Returns whole hits with provenance and unread gaps.`
-const REASON = 'База знаний ещё не построена. Постройте её для поиска по смыслу.'
+export const MAX_SEARCH_MATCHES = 50
+export const MATERIAL_SEARCH_HELP = `Search current read material in one course by query (1–${String(MAX_QUERY)} characters after trimming), optional materialId and fragmentKind, and limit (1–${String(MAX_SEARCH_MATCHES)}, default ${String(DEFAULT_LIMIT)}). Returns whole hits with provenance and unread gaps.`
 const tokenize = (text: string) =>
   text
     .normalize('NFC')
     .toLowerCase()
     .match(/[\p{L}\p{M}\p{N}]+/gu) ?? []
-const orderId = (left: string, right: string) => Number(left > right) - Number(left < right)
+type Hit = Fragment & Pick<SearchSource, 'version' | 'title' | 'resultNumber'>
+export type RankedHit = Hit & { foundBy: 'meaning' | 'words' }
+export const compareSearchPlaces = (left: Hit, right: Hit) =>
+  Number(left.version.materialId > right.version.materialId) -
+    Number(left.version.materialId < right.version.materialId) || left.position - right.position
 
 function invalid(field: string, reason: ValidationIssue['reason'], limit: number | null = null) {
   return { kind: 'invalid-input', issues: [{ path: `request.${field}`, reason, limit }] } as const
@@ -100,7 +104,7 @@ export function materialSearchInput(request: MaterialSearchRequest) {
   const limit = request.limit ?? DEFAULT_LIMIT
   if (!Number.isSafeInteger(limit)) return invalid('limit', 'format')
   if (limit < 1) return invalid('limit', 'too-small', 1)
-  if (limit > MAX_LIMIT) return invalid('limit', 'too-large', MAX_LIMIT)
+  if (limit > MAX_SEARCH_MATCHES) return invalid('limit', 'too-large', MAX_SEARCH_MATCHES)
   const { courseId, materialId, fragmentKind } = request
   const scope = {
     courseId,
@@ -115,52 +119,56 @@ export function materialSearchInput(request: MaterialSearchRequest) {
  * neither kind filtering nor omitting a nonfitting hit changes the address for a text read.
  * @param sources The confirmed read content, already restricted for this call.
  * @param query The normalized search query.
+ * @param accepts Whether this read fragment belongs to the word-search remainder.
  * @returns Ranked, whole fragments with no score in the product payload.
  */
-function matches(sources: EligibleMaterialSnapshot['sources'], query: string) {
+function matches(
+  sources: EligibleMaterialSnapshot['sources'],
+  query: string,
+  accepts: (hit: Hit) => boolean,
+) {
   const words = new Set(tokenize(query))
   return sources
     .flatMap(({ version, title, resultNumber, fragments }) =>
-      fragments.map((fragment) => {
+      fragments.flatMap((fragment) => {
+        const hit = { ...fragment, version, title, resultNumber, foundBy: 'words' as const }
+        if (!accepts(hit)) return []
         const terms = new Set(tokenize(fragment.text))
         const count = [...words].filter((word) => terms.has(word)).length
-        return {
-          count,
-          hit: { ...fragment, version, title, resultNumber, foundBy: 'words' as const },
-        }
+        return [{ count, hit }]
       }),
     )
     .filter(({ count }) => count > 0)
-    .sort((left, right) => {
-      const byId = orderId(left.hit.version.materialId, right.hit.version.materialId)
-      return right.count - left.count || byId || left.hit.position - right.hit.position
-    })
+    .sort((left, right) => right.count - left.count || compareSearchPlaces(left.hit, right.hit))
     .map(({ hit }) => hit)
 }
 
 /**
  * @param snapshot The current, verified search basis.
  * @param query The validated search query.
- * @returns Unframed word matches and metadata for all eligible read sources and unread gaps.
+ * @param kind The optional kind restriction, applied before word matching.
+ * @param knowledgeBase The current acknowledgment-derived status.
+ * @param meaning The verified semantic matches and their coverage, absent on fallback.
+ * @param meaning.hits Whole fragments in verified semantic rank order.
+ * @param meaning.covered Whether a whole passage participated in semantic search.
+ * @returns Whole semantic matches followed by words from the unindexed read remainder.
  */
-export function searchMaterialWords(snapshot: EligibleMaterialSnapshot, query: string) {
+export function rankMaterialSearch(
+  snapshot: EligibleMaterialSnapshot,
+  query: string,
+  kind: FragmentKind | undefined,
+  knowledgeBase: AnsweringBaseView,
+  meaning?: { hits: RankedHit[]; covered: (hit: Hit) => boolean },
+) {
   const { sources, gaps } = snapshot
+  const words = matches(sources, query, (hit) => {
+    if (kind !== undefined && hit.fragmentKind !== kind) return false
+    return !meaning?.covered(hit)
+  })
   return {
-    fragments: matches(sources, query),
-    searchMode: 'words',
-    knowledgeBase: {
-      state: 'none',
-      model: null,
-      operationId: null,
-      expectedSeconds: null,
-      reason: REASON,
-      sources: sources.map(({ version, title, fragmentCount }) => ({
-        version,
-        title,
-        indexedCount: 0,
-        fragmentCount,
-      })),
-    },
+    fragments: meaning ? [...meaning.hits, ...words] : words,
+    searchMode: meaning ? 'meaning' : 'words',
+    knowledgeBase,
     nextOffset: null,
     gaps,
   } as const

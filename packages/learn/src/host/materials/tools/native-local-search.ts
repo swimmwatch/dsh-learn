@@ -862,6 +862,43 @@ export function localSearchPreviews(opening: AbortSignal) {
     }
   }
   return {
+    /**
+     * Lend endpoint matching, not endpoint values. A query or deletion owns its separate course
+     * and record checks; the completed control probe proves only this local pair.
+     * @param session The original native Session object.
+     * @param turn The observed native turn of the command or request.
+     * @param workspace The workspace derived from that caller, not an argument.
+     * @param authorized Whether the original Agent and workspace still own the invocation.
+     * @returns A fresh, revocable pair observation, private to this opening.
+     */
+    qualifiedPair(session: object, turn: BuildTurn, workspace: string, authorized: () => boolean) {
+      const state = pending.get(session)
+      if (state?.step.kind !== 'ready') return
+      const { pair, observedAt } = state.step
+      const same = () => {
+        const age = performance.now() - observedAt
+        return (
+          !opening.aborted &&
+          pending.get(session) === state &&
+          state.pin.turn.identity === turn.identity &&
+          state.pin.workspace === workspace &&
+          age <= MAX_AGE &&
+          turn.live() &&
+          authorized()
+        )
+      }
+      if (!same()) return
+      const matches = (endpoint: Endpoint, command: Pick<Command, 'port' | 'header'>) =>
+        same() && endpoint.port === command.port && endpoint.header === command.header
+      return {
+        workspace,
+        courseId: state.pin.basis.courseId,
+        model: state.pin.basis.model,
+        current: same,
+        matchesModel: (command: Pick<Command, 'port' | 'header'>) => matches(pair.model, command),
+        matchesStore: (command: Pick<Command, 'port' | 'header'>) => matches(pair.store, command),
+      }
+    },
     canPrepare(session: object, turn: BuildTurn) {
       const build = working.get(session)
       const state = build && currentBuild(build) ? build.qualified : pending.get(session)
