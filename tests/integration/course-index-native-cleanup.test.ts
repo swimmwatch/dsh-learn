@@ -94,7 +94,8 @@ async function refusesForgedProvenance(store: OpenStore) {
     pending: () => undefined,
     canChange: () => false,
   })
-  const point = bindCourseIndexProvenance(read, readFragments)
+  let quiescent = true
+  const point = bindCourseIndexProvenance(read, readFragments, () => quiescent)
   expect(await point({ ...target, baseNumber: 9 }, signal)).toBeUndefined()
   const changes = [
     ['operations', operation, undefined],
@@ -158,7 +159,9 @@ async function refusesForgedProvenance(store: OpenStore) {
       finishedAt: null,
     }),
   )
+  quiescent = false
   expect(await point(target, signal)).toBeUndefined()
+  quiescent = true
   await store.table('operations').put(
     operation[0],
     patchedData(operation[1], {
@@ -184,8 +187,10 @@ async function refusesForgedProvenance(store: OpenStore) {
   await store.table('operations').put(operation[0], operation[1])
   await store.table('knowledge_bases').put(basis[0], basis[1])
   expect(readFragments).toHaveBeenCalledTimes(1)
-  const empty = bindCourseIndexProvenance(read, () =>
-    Promise.resolve({ kind: 'readable', value: [], frameIds: [] }),
+  const empty = bindCourseIndexProvenance(
+    read,
+    () => Promise.resolve({ kind: 'readable', value: [], frameIds: [] }),
+    () => true,
   )
   expect(await empty(target, signal)).toBeUndefined()
 }
@@ -401,6 +406,89 @@ async function qualify(ctx: Context, agent: Agent, id: string, io: ReturnType<ty
 }
 
 /**
+ * @param io Controlled native dispatch and final-result fixture, never a vendor connection.
+ * @param collection Address learned from the admitted base and asserted by the caller.
+ * @param point Exact point from the admitted portion.
+ * @param embedding Return the first portion's controlled embedding result.
+ */
+async function publishPoint(
+  io: ReturnType<typeof tap>,
+  collection: string,
+  point: ReturnType<typeof admittedPoint>,
+  embedding: () => Promise<unknown>,
+) {
+  const path = `/collections/${collection}`
+  await io.run('GET', storePort, `${path}/exists`, 'store', gone)
+  await io.run('PUT', storePort, path, 'store', yes, {
+    vectors: { size: 2560, distance: 'Cosine' },
+    hnsw_config: { m: 0 },
+    optimizers_config: { indexing_threshold: 0 },
+  })
+  for (const key of ['versionKey', 'fragmentKind', 'batchId'])
+    await io.run('PUT', storePort, `${path}/index?wait=true`, 'store', status, {
+      field_name: key,
+      field_schema: 'keyword',
+    })
+  await embedding()
+  await io.run('PUT', storePort, `${path}/points?wait=true`, 'store', status, {
+    points: [{ ...point, vector }],
+  })
+}
+
+/**
+ * @param ctx Mounted Learn Host and native tool registry.
+ * @param agent Original owning conversation.
+ * @param store Reopened private storage.
+ * @param io Controlled scoped command results.
+ * @returns The independently addressed confirmed point while the second part is not started.
+ */
+async function firstActivePoint(
+  ctx: Context,
+  agent: Agent,
+  store: OpenStore,
+  io: ReturnType<typeof tap>,
+) {
+  valueOf(await call(ctx, agent, 'learn_course_read', { view: 'course', courseId: peerId }))
+  const otherText = 'Another short paragraph.'
+  valueOf(
+    await call(ctx, agent, 'learn_material_write', {
+      kind: 'add',
+      courseId: peerId,
+      source: { kind: 'chat-text', text: otherText },
+      title: 'Second source',
+      addedBy: 'agent',
+      purpose: 'basis',
+    }),
+  )
+  const active = await qualify(ctx, agent, peerId, io)
+  const started = await call(ctx, agent, 'learn_work_start', {
+    kind: 'knowledge-base',
+    courseId: peerId,
+    previewId: active.previewId,
+  })
+  const point = admittedPoint(started)
+  const frame = parseFrame(started)
+  assert(frame && typeof frame === 'object' && 'localPortion' in frame)
+  const { localPortion } = frame
+  assert(localPortion && typeof localPortion === 'object' && 'inputs' in localPortion)
+  assert(Array.isArray(localPortion.inputs) && localPortion.inputs.length === 1)
+  const [input] = localPortion.inputs as unknown[]
+  assert(input === content || input === otherText)
+  const collection = `dsh_learn__${peerId}__1`
+  await publishPoint(io, collection, point, () => active.embed(input))
+  await vi.waitFor(() => {
+    expect([...store.table('operations').entries()]).toMatchObject([
+      [expect.any(String), { data: { courseId: peerId, state: 'running' } }],
+    ])
+    expect([...store.table('processing_parts').entries()]).toMatchObject([
+      [expect.any(String), { data: { state: 'read' } }],
+      [expect.any(String), { data: { state: 'not-started' } }],
+    ])
+  })
+  return { point, collection }
+}
+
+/**
  * @param phase The independently retained command outcome before the real SQLite reopen.
  * @returns The reopened course row, or its absence after local cleanup.
  */
@@ -449,21 +537,7 @@ async function verifyRetirement(phase: 'attempted' | 'absent') {
     })
     const collection = `dsh_learn__${courseId}__1`
     const path = `/collections/${collection}`
-    await io.run('GET', storePort, `${path}/exists`, 'store', gone)
-    await io.run('PUT', storePort, path, 'store', yes, {
-      vectors: { size: 2560, distance: 'Cosine' },
-      hnsw_config: { m: 0 },
-      optimizers_config: { indexing_threshold: 0 },
-    })
-    for (const key of ['versionKey', 'fragmentKind', 'batchId'])
-      await io.run('PUT', storePort, `${path}/index?wait=true`, 'store', status, {
-        field_name: key,
-        field_schema: 'keyword',
-      })
-    await embed(content)
-    await io.run('PUT', storePort, `${path}/points?wait=true`, 'store', status, {
-      points: [{ ...point, vector }],
-    })
+    await publishPoint(io, collection, point, () => embed(content))
     await vi.waitFor(() => {
       expect([...before.table('operations').entries()]).toMatchObject([
         [expect.any(String), { data: { state: 'done' } }],
@@ -637,24 +711,36 @@ async function verifyRetirement(phase: 'attempted' | 'absent') {
     expect(recovered.table('courses').get(peerId)).toStrictEqual(peer)
     expect(io.body).toHaveBeenCalledTimes(beforeReopen)
 
-    valueOf(await call(ctx, agent, 'learn_course_read', { view: 'course', courseId: peerId }))
-    const active = await qualify(ctx, agent, peerId, io)
-    const started = await call(ctx, agent, 'learn_work_start', {
-      kind: 'knowledge-base',
-      courseId: peerId,
-      previewId: active.previewId,
-    })
-    admittedPoint(started)
+    const active = await firstActivePoint(ctx, agent, recovered, io)
     const removedWithActiveBuild = await discard(ctx, agent, 4, peerId)
     expect(valueOf(removedWithActiveBuild).answer).toMatchObject({ result: 'applied' })
     expect(ask.mock.calls.at(-1)?.[0].questions[0]?.detail).toContain(
       'Активная работа остановится: Построение базы знаний.',
     )
-    expect(removedWithActiveBuild.content).toHaveLength(1)
+    expect(parseFrame(removedWithActiveBuild)).toStrictEqual({
+      localIndexCleanup: [
+        { collection: active.collection, pointId: active.point.id, phase: 'prove' },
+      ],
+    })
     expect(recovered.table('courses').get(peerId)).toMatchObject({ data: { state: 'deleting' } })
-    const pendingBuild = await discard(ctx, agent, 4, peerId)
-    expect(pendingBuild).toMatchObject(pendingError)
-    expect(pendingBuild.content).toHaveLength(1)
+    const activePath = `/collections/${active.collection}`
+    await io.run(
+      'POST',
+      storePort,
+      `${activePath}/points`,
+      'store',
+      { result: [active.point] },
+      {
+        ids: [active.point.id],
+        with_payload: true,
+        with_vector: false,
+      },
+    )
+    expect((await io.run('DELETE', storePort, activePath, 'store', yes)).isError).toBe(false)
+    await io.run('GET', storePort, `${activePath}/exists`, 'store', gone)
+    await vi.waitFor(() => {
+      expect(recovered.table('courses').get(peerId)).toBeUndefined()
+    })
   })
   return reopenedCourse
 }

@@ -1092,6 +1092,7 @@ test('fences exact current execution and denies its late dispatch after an ackno
       const ports = { ...records, within: queue.within.bind(queue) }
       const settled = () => {}
       const executors = bindBuildExecutors(ports, settled, active)
+      expect(executors.deletionQuiescent(courseId)).toBe(false)
       const executor = new AbortController()
       const turn = { identity: executor.signal, live: () => !executor.signal.aborted }
       let validBasis = true
@@ -1146,6 +1147,7 @@ test('fences exact current execution and denies its late dispatch after an ackno
         value: 'acknowledged',
       })
       deleting = true
+      expect(executors.deletionQuiescent(courseId)).toBe(false)
       expect(await stopBuild(address, caller)).toEqual({
         kind: 'course-deleting',
         courseId,
@@ -1179,6 +1181,8 @@ test('fences exact current execution and denies its late dispatch after an ackno
       })
       expect(dispatch).toHaveBeenCalledTimes(2)
       expect(intercepted).toHaveBeenCalledTimes(1)
+      deleting = true
+      expect(executors.deletionQuiescent(courseId)).toBe(true)
     } finally {
       await queue.dispose()
     }

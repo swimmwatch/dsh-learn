@@ -10,18 +10,18 @@ import type { ApprovedIndexTarget } from '../service/finish-course-deletion.ts'
 
 type ReadBuilds = ReturnType<typeof bindKnowledgeBaseRecords>['read']
 type ReadFragments = ReturnType<typeof bindSourceSnapshot>['readPinnedFragments']
+type DeletionQuiescent = (courseId: string) => boolean
 
-function settledBase(readBuilds: ReadBuilds, { courseId, baseNumber }: ApprovedIndexTarget) {
+function settledBase(
+  readBuilds: ReadBuilds,
+  quiescent: DeletionQuiescent,
+  { courseId, baseNumber }: ApprovedIndexTarget,
+) {
   try {
+    if (!quiescent(courseId)) return
     const { builds } = readBuilds(courseId)
-    // Neither an acknowledged running build nor an unresolved upsert permits index retirement.
-    if (
-      builds.some(
-        ({ operation, parts }) =>
-          operation.state === 'running' || parts.some(({ state }) => state === 'processing'),
-      )
-    )
-      return
+    // The tombstone and retired executor fence future native work, not an already uncertain upsert.
+    if (builds.some(({ parts }) => parts.some(({ state }) => state === 'processing'))) return
     return builds.find(({ base }) => base.baseNumber === baseNumber)
   } catch {
     // A structurally valid but unjoined or unsettled operation carries no destructive authority.
@@ -32,11 +32,16 @@ function settledBase(readBuilds: ReadBuilds, { courseId, baseNumber }: ApprovedI
  * Recover one exact positively known point from the same saved result and G8 point derivation.
  * @param readBuilds Materials' same-opening read of acknowledged, strictly joined build records.
  * @param readFragments The existing verified result reader, not a local service query.
+ * @param quiescent The existing executor and course gate prove no active native admission.
  * @returns Only an immutable witness for a proved populated collection, never its source text.
  */
-export function bindCourseIndexProvenance(readBuilds: ReadBuilds, readFragments: ReadFragments) {
+export function bindCourseIndexProvenance(
+  readBuilds: ReadBuilds,
+  readFragments: ReadFragments,
+  quiescent: DeletionQuiescent,
+) {
   return async (target: ApprovedIndexTarget, signal: AbortSignal) => {
-    const build = settledBase(readBuilds, target)
+    const build = settledBase(readBuilds, quiescent, target)
     if (!build) return
     const { base, parts } = build
     const part = parts.find(({ state }) => state === 'read')

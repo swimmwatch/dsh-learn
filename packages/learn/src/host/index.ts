@@ -318,9 +318,13 @@ function composeCourseAgent(
     pending: status.readPending,
     canChange: canChangeMaterial,
   })
-  const readIndexPoint = bindCourseIndexProvenance(buildRecords.read, readPinnedFragments)
   const buildPorts = { ...buildRecords, within: queue.within.bind(queue) }
   const execution = bindBuildExecutors(buildPorts, requireTranscriptSettled, queue.signal)
+  const readIndexPoint = bindCourseIndexProvenance(
+    buildRecords.read,
+    readPinnedFragments,
+    execution.deletionQuiescent,
+  )
   const activeIndexBuilds = (id: string) =>
     buildRecords
       .read(id)

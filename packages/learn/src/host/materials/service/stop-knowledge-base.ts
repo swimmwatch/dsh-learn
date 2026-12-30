@@ -234,8 +234,14 @@ export function bindBuildExecutors(
     const owner = owners.get(courseId)
     if (owner && !owner.live()) return owner
   }
+  function deletionQuiescent(courseId: string) {
+    // The confirmed tombstone prevents any new admission; the old stored state still binds approval.
+    if (owners.has(courseId)) return false
+    return ports.title(courseId).kind === 'course-deleting'
+  }
   return {
     retire,
+    deletionQuiescent,
     retireDeletingCourse(courseId: string) {
       // The confirmed deletion already owns the course and fenced ordinary writes under its queue.
       // Recovery can have removed build rows already; only this opening's live owner can be stopped.
