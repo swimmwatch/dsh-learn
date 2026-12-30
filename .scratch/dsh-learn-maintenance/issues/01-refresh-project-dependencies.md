@@ -175,3 +175,26 @@ A dependency bot or recurring schedule, broad major migration, new feature or ga
   reference to that port. No theme or model; use only the existing synthetic scenarios and
   prior evidence for checks already proved on the exact candidate. Keep both reservations
   until the outcome and cleanup are recorded.
+- 2026-12-30 01:22 UTC — Alternate disposable check at `ef9714516f8f649585acd4250209d541dcccba45`,
+  base `a8ad88a2e70790e7d2902bc9e8fa632fbe321597`; only the Task record differs from reviewed
+  source `b21df2c49e9231b7eaed0b15c19f3cbc36546afd`. The fresh researcher used `openai-codex`
+  / `gpt-6.1-terra` / `medium`, explicitly requested. Native start on `43188` exited 0 with
+  the exact previously checked archive SHA-256
+  `e589cb4f797b6f25e7f6ed45a875be667adecccb35c8ad0dd43cce760086e878`. No separate package,
+  aggregate, or base-library axe rerun. The limited native browser run exited 0 (2 passed,
+  4 skipped): All Courses page one with disabled Previous and the controlled native storage
+  refusal with Retry. The exact reading keyboard/inner-scroll witness passed separately.
+  The material witness exited 1: Base Light had 12 code-token contrast failures and two
+  incomplete nodes; the scoped Base Dark receipt was 0/0. This reproduces the recorded
+  [SDK signature from Task 82](../../dsh-learn-roadmap/issues/82-polish-text-lesson-outline.md#L539-L552),
+  already tracked by [Task 86](../../dsh-learn-roadmap/issues/86-panel-theme-acceptance.md#L90-L96).
+  No new candidate regression or whole-reading pass is inferred. Full reading/navigation,
+  unavailable source and chat/workspace switching are not proved. Existing ordinary change
+  requires the optional skin; its continuation is bound to another run's port. No bypass or
+  theme installation. Exact commands and sanitized evidence are in
+  `.local/task-runs/dsh-learn-maintenance-01/product-evidence.md` and `alternate-product-evidence/`.
+- 2026-12-30 01:22 UTC — The fresh fixture's one `change-sample` exited 0 and confirmed its
+  write. The owned stop on `43188` again exited 1 after launcher shutdown because home
+  ownership was not verified. Read-only status confirmed retained state; there was no
+  listener at the recheck. Restart, persisted readback and reset did not run. Preserve both
+  homes and both reservations. Product gate remains incomplete; no PR or merge.
