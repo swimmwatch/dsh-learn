@@ -206,6 +206,19 @@ No unchanged milestone 1 surfaces except affected shared-style consumers, later 
 - No extra theme approval has been recorded. The procedural decision about missing originals is
   recorded under Decided by Dot; it does not waive the owner's visual acceptance.
 
+## Specification
+
+- [Stage-2 panel theme acceptance](../../dsh-learn-roadmap-86/spec.md) maps the applicable
+  PRD scenarios, exact design groups and handoff witnesses to the independently auditable UI on
+  current `main` and the held DSL-12/21 states. Both actual merges are still required for final
+  integration, product checks and acceptance. No extra or substitute screen case is authorized.
+- Before a particular screen change, the agent verifies current visual input, a demonstrated
+  Learn-owned cause and disjoint production and test paths against fresh `main` and active
+  DSL-12/21/47. This is a technical check, not an additional owner approval and not a gate on
+  independent read-only checks. Missing originals use the accepted Worker batch only for the
+  affected cases. Extra themes still require exact candidate verification and the existing owner
+  approval before installation.
+
 ## Comments
 
 - 2026-12-30 10:26:54 UTC (13:26:54 MSK) — The owner confirmed starting both tasks in parallel,
@@ -232,3 +245,8 @@ No unchanged milestone 1 surfaces except affected shared-style consumers, later 
   as `openai-codex/gpt-6.1-terra` / `medium`. No implementer or reviewer called. Live board input
   incomplete; see the documented decision under Preparation. Dot reads the pushed plan before
   dispatching the separate `/to-spec` step. No change to blockers or acceptance criteria.
+- 2026-12-30 UTC — Dot accepted the full Preparation and matrix at
+  `abe4b04f81726087f3a88b09cdc489db3819a6eb`. Step 3 specifies the scope and existing seams on
+  refreshed base `5cfbfdace7f059390b94c40eb14f8c448693a7e2`. Native `complex`
+  `openai-codex/gpt-6.2-sol` / `xhigh` confirmed. No new seam, implementation, theme installation,
+  port allocation or stand operation. Next: separate ticket planning after Dot reads the spec.
