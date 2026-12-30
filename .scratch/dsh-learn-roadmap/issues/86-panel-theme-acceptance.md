@@ -316,3 +316,36 @@ No unchanged milestone 1 surfaces except affected shared-style consumers, later 
   - Next: Dot decides whether to dispatch a scoped witness with a runner and fixture known to
     match, before any new stand action. G2 and the outstanding visual input gaps are unchanged;
     no 07 or 08, no change to Task status or blockers.
+- 2026-12-30 UTC — **G1 compatible fixture: one partial browser witness; strict check failed.**
+  Dot directed the existing DSL-84 scenario and its unqualified fixture, no product or runner
+  changes. On `4a6d44008e570dc3d7441658ddcfc77092294ceb` (base `5cfbfdace7f059390b94c40eb14f8c448693a7e2`),
+  verified that the required legacy course would be displaced by newer rows in the retained
+  Russian design profile. Positively retired state was preserved whole under the ignored
+  `g1-compatible-fixture/retired-before-unqualified`. One start in the same canonical slot on
+  reserved `43186` with `--with-sample-course` exited `0`, HTTP `401`; Learn archive SHA-256
+  `f114f76a3916fe39a2a0de02f84934ff01ee83e3aff02719ea9b3b4e7b78a571`. The initial theme CLI call
+  exited `127` before pnpm, and a wrapper correction failed before DSH. The scoped CLI install
+  and 130-file verification then both exited `0` with the same Claude Style `0.24.0` pin. The
+  browser observed activation and restoration; no separate loaded SDK/Better Sidebar readback.
+  - One serial existing `russian-design-batch` / `dsl84-native-controls` pass, exit `1` (one failed,
+    one skipped; log sanitizer exit `0`). At actual width 640, all four Base/Claude Light/Dark
+    source-dialog close and focus-return checks completed. The reduced-motion held/released-read
+    step preserved the newer selection, focus and measured geometry after release; it does not
+    prove that a stale reply was applied. The only reported strict axe failure was Claude Light:
+    one saved-source download link at `4.09:1` as reported by axe (`#bf6446` on `#fff`, no incomplete
+    results). The recorded colors give `4.096297269479:1` by WCAG relative luminance, below `4.5:1`.
+    This reproduces the DSL-84 signature, not the winning CSS declaration, exact Russian accessible
+    name or defect owner. [03](../../dsh-learn-roadmap-86/issues/03-audit-text-and-sources.md#comments)
+    is partial/failed; 01 library/About, 02 program/outline, 04 native study/status and 05 native
+    launcher/tab still lack the required observations. No design capture or replay.
+  - Guarded stop and post-stop port check both exited `0`; no process or listener remains.
+    The reservation and all evidence are retained: `g1-compatible-fixture.md` (SHA-256
+    `535dfd4d59ab5d90d13cf1ba3266925e4227060b7d6782eff75aea608f51715e`) and the separate command
+    logs and exits in `g1-compatible-fixture/`. No other launch, browser replay, model call,
+    extra-theme installation or change to the product, tests or specification.
+  - `origin/main` advanced to `6e768778237332b002b53be9e52ad3632b7439da` with PR #195 only after the
+    checked base. DSL-12 and DSL-21 are still unmerged; dependent screens and final acceptance
+    remain held. Dot directed the canonical export route at the next ordinary main integration,
+    only for still-missing originals. No merge or export in this scoped run. G2 unchanged;
+    07 and 08 not started. Next: Dot coordinates the remaining independent witnesses and exact
+    design inputs without replaying the completed 640 controls.

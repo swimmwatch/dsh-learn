@@ -55,3 +55,15 @@ does not convert past installed cancellation into installed suppression proof.
   timeout is a runner/fixture mismatch, not a new text-step or theme finding. Claude installation
   verified package files only. The 640 source link, focus return, contrast and axe were not run;
   all earlier gaps remain open. See `g1-retry.md` and `g1-retry/browser.{log,exit}`. No replay.
+- 2026-12-30 UTC — **Partial; strict check failed.** The [compatible-fixture run](../../dsh-learn-roadmap/issues/86-panel-theme-acceptance.md#comments)
+  measured the native saved-source dialog on an actual 640 px pane in Base and Claude Light/Dark
+  on `4a6d44008e570dc3d7441658ddcfc77092294ceb`. The native skin activated and was restored.
+  The saved-copy and keyboard focus-return assertions completed in all four modes (Escape in
+  Light, close button in Dark); the reduced-motion held-read check preserved the newer input,
+  focus and geometry after release. Base Light/Dark and Claude Dark scoped checks reported no
+  failure. Claude Light axe reported one `color-contrast` violation for `Learn saved file download`,
+  no incomplete checks: `#bf6446` on `#fff`, `4.09:1` reported, `4.096297269479:1` independently
+  computed from the recorded pair, below `4.5:1`. The English specimen does not verify the exact
+  Russian name or the winning declarations. Ownership remains unresolved. Browser exit `1`;
+  `g1-compatible-fixture/browser.{stdout.log,stderr.log,exit}`. No full material/image or local
+  refusal/retry matrix, syntax, short-node, lazy-code, clipping or scroll-focus checks completed.
