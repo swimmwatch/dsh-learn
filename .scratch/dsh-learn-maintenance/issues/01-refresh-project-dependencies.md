@@ -10,7 +10,7 @@
 
 **Issue:** #190
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 **Route:** [Small Task](../../../WORKFLOW.md#route-small-task). The owner authorized normal automatic implementation and merge on 30 December 2026 at 02:48 MSK; no additional merge confirmation is required after the workflow gates pass. Dot starts the separate implementation Session. This planning change is not a claim.
 
@@ -63,3 +63,24 @@ Use the existing lockfile/install, dependency contract and package checks first.
 ## Out of Scope
 
 A dependency bot or recurring schedule, broad major migration, new feature or gate, working Host or profile updates, lasting/acceptance-stand updates, agent-installed vendor runtime updates, publication, version bump for a release, deployment, and changes to other Tasks or their order. The authorization is for the verified maintenance merge, not a bypass of existing security, compatibility or evidence gates.
+
+## Comments
+
+- 2026-12-30 00:15 UTC — Claim #190 on `task-dsh-learn-maintenance-01` from
+  `a8ad88a2e70790e7d2902bc9e8fa632fbe321597`. The clean main copy fast-forwarded to that base.
+  The task and workflow matched `origin/main`, no acceptance was active, and 3 of 5 slots were
+  in use before the claim. Published DSL-11, DSL-15 and DSL-47 plans and diffs showed no
+  shared package manifest or lockfile work to coordinate. `pnpm install --frozen-lockfile`
+  on the pinned base exited 0 in the task worktree. Only Claim; implementation not started.
+  Small Task scope: compatible minor/patch updates and only small, verifiably compatible
+  major migrations. Defer substantial migrations to separate larger work.
+- 2026-12-30 00:15 UTC — Owner-confirmed model routing for the temporary Codex Connect override:
+  ordinary `openai-codex/gpt-6.2-sol` `high` (confirmed);
+  complex `openai-codex/gpt-6.2-sol` `xhigh` (confirmed).
+  Subagent routing to request: implementer `openai-codex/gpt-6.2-sol` `high`;
+  reviewer `openai-codex/gpt-6.2-sol` `xhigh`;
+  researcher `openai-codex/gpt-6.1-terra` `medium`;
+  simple `openai-codex/gpt-6-luna` `low`.
+  Every subagent launch passes `provider`, `model` and `reasoning_effort` together and is
+  recorded as `requested`; no subagent launched in Claim. The override stays until the final
+  plugin is installed and verified.
