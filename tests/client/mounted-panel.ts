@@ -4,6 +4,7 @@ import type {
   ClientContext,
   LibraryRemote,
   ListReply,
+  PlaceRemote,
   ProgramReply,
   SourceRemote,
   StepRemote,
@@ -34,6 +35,7 @@ type MountOptions = {
   step?: StepRemote['getStep']
   source?: SourceRemote['getSource']
   mark?: (request: MarkStudiedRequest, signal: AbortSignal) => Promise<StudyReply>
+  savePlace?: PlaceRemote['saveLastPlace']
 }
 
 type StudyReply = { ok: true; value: StudiedResult } | { ok: false; error: { code: string } }
@@ -52,6 +54,7 @@ export type ProgramRead = (
  * @param step - Material substitute, optionally deferred past a frame delivery.
  * @param source - Optional source-detail substitute for the displayed pin.
  * @param mark - Optional mark substitute, independent of the installed Host writer.
+ * @param savePlace - Optional substitute for the place write.
  * @returns The injected remote, observed calls, and a frame publisher for the test.
  */
 function standInRemote(
@@ -61,6 +64,7 @@ function standInRemote(
   step: StepRemote['getStep'] | undefined,
   source: MountOptions['source'],
   mark: MountOptions['mark'],
+  savePlace: MountOptions['savePlace'],
 ) {
   const calls: string[] = []
   const descriptors: string[] = []
@@ -131,6 +135,7 @@ function standInRemote(
         }),
     ...(source === undefined ? {} : { getSource: source }),
     ...(mark === undefined ? {} : { markStudied: mark }),
+    ...(savePlace === undefined ? {} : { saveLastPlace: savePlace }),
     async *watchChanges(request: WatchChangesRequest) {
       rawRequests.push(request)
       let next = firstFrame.promise
@@ -208,6 +213,7 @@ export const noRecentItems: ListReply = {
  * @param options.step - Optional published step read at the same Remote seam.
  * @param options.source - Optional pinned source read at the same Remote seam.
  * @param options.mark - Optional explicit write at the same Remote seam.
+ * @param options.savePlace - Optional place write at the same Remote seam.
  * @returns The registered tab, observed requests and disposal controls.
  */
 export async function mountPlugin(
@@ -223,9 +229,10 @@ export async function mountPlugin(
     step,
     source,
     mark,
+    savePlace,
   }: MountOptions,
 ) {
-  const standIn = standInRemote(list, readCourse, program, step, source, mark)
+  const standIn = standInRemote(list, readCourse, program, step, source, mark, savePlace)
   const dictionaries = new Map<string, Dicts>()
   const listeners = new Set<() => void>()
   const tabs: Parameters<ClientContext['betterSidebar']['registerTab']>[0][] = []
@@ -265,6 +272,7 @@ export async function mountPlugin(
           'getStep',
           'listCourses',
           'markStudied',
+          'saveLastPlace',
           'watchChanges',
         ])
         tabs.push(tab)

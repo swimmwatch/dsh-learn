@@ -21,9 +21,11 @@ import type {
   GetProgramRequest,
   GetSourceRequest,
   GetStepRequest,
+  LastPlaceView,
   ListCoursesRequest,
   MarkStudiedRequest,
   ProgramView,
+  SaveLastPlaceRequest,
   SourceView,
   StepView,
   StorageUnavailableReason,
@@ -56,6 +58,7 @@ function courseDeleting(courseId: string, cleanupFailed: boolean, message: strin
 type ReadingFailure =
   | { kind: 'invalid-input'; issues: ValidationIssue[] }
   | { kind: 'storage-unavailable'; reason: StorageUnavailableReason }
+  | { kind: 'write-failed'; reason: 'disk-full' | 'backend-error' }
   | { kind: 'course-not-found' | 'diagnostic-required'; courseId: string }
   | { kind: 'course-deleting'; courseId: string; cleanupFailed: boolean }
   | { kind: 'module-not-prepared'; courseId: string; moduleId: string }
@@ -77,6 +80,7 @@ type Reading = {
     signal?: AbortSignal,
   ): Promise<{ kind: 'source'; source: SourceView } | ReadingFailure>
   markStudied: ReturnType<ReturnType<typeof createReading>['bindMarkStudied']>
+  saveLastPlace: ReturnType<ReturnType<typeof createReading>['bindSaveLastPlace']>
 }
 
 /**
@@ -93,6 +97,10 @@ function readingError(failure: ReadingFailure) {
       })
     case 'storage-unavailable':
       return storageUnavailable(failure.reason)
+    case 'write-failed':
+      return new RemoteError('dsh-learn/write-failed', 'Запись не сохранена.', {
+        reason: failure.reason,
+      })
     case 'course-not-found':
       return new RemoteError(COURSE_READ_ERROR.missing, 'Курс не найден или уже удалён.', {
         courseId: failure.courseId,
@@ -229,6 +237,19 @@ export class DshLearnService extends TypertRemoteService {
   }
 
   /**
+   * @param request The stable address supplied after current material is shown.
+   * @param signal The owner call's lifetime before native dispatch.
+   * @returns The confirmed place and server opening time, without an invalidation.
+   */
+  @Remote
+  async saveLastPlace(request: SaveLastPlaceRequest, signal?: AbortSignal): Promise<LastPlaceView> {
+    checkInputLimits(request)
+    const outcome = await this.reading.saveLastPlace(request, signal)
+    if (outcome.kind === 'saved') return outcome.value
+    throw readingError(outcome)
+  }
+
+  /**
    * @param request The exact stable step and displayed content version approved by the owner.
    * @param signal The owner call's lifetime before native dispatch.
    * @returns The first confirmed mark and current lesson and course metrics.
@@ -250,10 +271,6 @@ export class DshLearnService extends TypertRemoteService {
           stepId: outcome.stepId,
           requestedVersion: outcome.requestedVersion,
           currentVersion: outcome.currentVersion,
-        })
-      case 'write-failed':
-        throw new RemoteError('dsh-learn/write-failed', 'Запись не сохранена.', {
-          reason: outcome.reason,
         })
       default:
         throw readingError(outcome)

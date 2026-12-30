@@ -44,6 +44,15 @@ export interface GetStepRequest {
   presentationRevision?: number
 }
 
+export interface SaveLastPlaceRequest {
+  courseId: CourseId
+  stepId: string
+}
+
+export interface LastPlaceView extends SaveLastPlaceRequest {
+  openedAt: string
+}
+
 export interface MarkStudiedRequest {
   courseId: CourseId
   stepId: string

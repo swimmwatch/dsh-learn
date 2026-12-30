@@ -14,6 +14,7 @@ import { expect, test } from 'vitest'
 import manifest from '../../../packages/learn/package.json' with { type: 'json' }
 import type * as Host from '../../../packages/learn/src/host/index.ts'
 import type { DshLearnService } from '../../../packages/learn/src/host/rpc.ts'
+import { nativeDomain } from '../../../packages/learn/src/host/storage/native-domain.ts'
 import type {
   ChangeEvent,
   CourseListPage,
@@ -22,9 +23,11 @@ import type {
   GetProgramRequest,
   GetSourceRequest,
   GetStepRequest,
+  LastPlaceView,
   ListCoursesRequest,
   MarkStudiedRequest,
   ProgramView,
+  SaveLastPlaceRequest,
   SourceView,
   StepView,
   StudiedResult,
@@ -176,6 +179,7 @@ type ReadingClient = StepAndSource & {
   listCourses(request: ListCoursesRequest): Promise<RemoteResult<CourseListPage>>
   getCourse(request: GetCourseRequest): Promise<RemoteResult<CourseView>>
   markStudied(request: MarkStudiedRequest): Promise<RemoteResult<StudiedResult>>
+  saveLastPlace(request: SaveLastPlaceRequest): Promise<RemoteResult<LastPlaceView>>
   watchChanges(request: WatchChangesRequest): RemoteStreamHandle<ChangeEvent, never>
 }
 
@@ -331,6 +335,43 @@ async function expectMark(rpc: ReadingClient, store: Context['storageDomain']) {
   await expect(rpc.markStudied({ ...request, stepVersion: 2 })).resolves.toStrictEqual(result)
 }
 
+/**
+ * @param rpc The generated contribution using the native owner endpoint.
+ * @returns The last acknowledged opening, for the reopened native domain.
+ */
+async function expectLastPlace(rpc: ReadingClient) {
+  const place = { courseId, stepId }
+  // @ts-expect-error This intentionally exercises native wire decoding, not the typed service.
+  await expect(rpc.saveLastPlace({ ...place, stepId: 1 })).resolves.toMatchObject({
+    ok: false,
+    error: { code: 'gateway/input-invalid' },
+  })
+  await expect(rpc.saveLastPlace({ ...place, stepId: 'invalid' })).resolves.toMatchObject({
+    ok: false,
+    error: {
+      code: 'dsh-learn/invalid-input',
+      details: { issues: [{ path: 'stepId', reason: 'format', limit: null }] },
+    },
+  })
+  await expect(rpc.saveLastPlace({ ...place, stepId: draftCourseId })).resolves.toMatchObject({
+    ok: false,
+    error: { code: 'dsh-learn/entity-not-found', details: { entity: 'step', id: draftCourseId } },
+  })
+  const startedAt = Date.now()
+  const first = await rpc.saveLastPlace(place)
+  assert.ok(first.ok)
+  const { openedAt } = first.value
+  expect(new Date(openedAt).toISOString()).toBe(openedAt)
+  expect(Date.parse(openedAt)).toBeGreaterThanOrEqual(startedAt)
+  expect(Date.parse(openedAt)).toBeLessThanOrEqual(Date.now())
+  expect(first.value).toStrictEqual({ ...place, openedAt })
+  const repeat = await rpc.saveLastPlace(place)
+  assert.ok(repeat.ok)
+  expect(Date.parse(repeat.value.openedAt)).toBeGreaterThan(Date.parse(openedAt))
+  expect(repeat.value).toStrictEqual({ ...place, openedAt: repeat.value.openedAt })
+  return repeat.value
+}
+
 // Failure changes host/index.ts, host/rpc.ts, host/types.ts or the package's generated exports.
 test(`the generated Client receives the profile page, course, program, step, source and stream opening${entries ? '' : ' (requires the native DSH 0.3.0-rc.4 installation)'}`, async ({
   skip,
@@ -366,6 +407,7 @@ test(`the generated Client receives the profile page, course, program, step, sou
   try {
     await initializeProfile(home)
     await withNativeStore(join(dir, 'dsh-learn', 'courses.sqlite'), async (facility, ctx) => {
+      let savedPlace: LastPlaceView | undefined
       ctx.provide('profileContext', { home, name: 'test-profile', dir })
       const owner = ctx.plugin(async (hostCtx) => {
         await hostCtx.plugin(registry.default)
@@ -567,6 +609,15 @@ test(`the generated Client receives the profile page, course, program, step, sou
               },
             })
             await expectReading(rpc)
+            savedPlace = await expectLastPlace(rpc)
+            await expect(rpc.getStep({ courseId, stepId })).resolves.toMatchObject({
+              ok: true,
+              value: { studied: null, completed: false },
+            })
+            await expect(rpc.getProgram({ courseId })).resolves.toMatchObject({
+              ok: true,
+              value: { changeNumber: 1, metrics: { progressPercent: 0, score: 0 } },
+            })
             await expectMark(rpc, facility)
             await expect(events.next()).resolves.toStrictEqual({
               done: false,
@@ -588,6 +639,15 @@ test(`the generated Client receives the profile page, course, program, step, sou
         }
       } finally {
         await owner.dispose()
+      }
+      assert.ok(savedPlace)
+      const reopened = await facility.open(nativeDomain)
+      try {
+        expect([...reopened.table('last_places').entries()]).toStrictEqual([
+          [courseId, { v: 1, owner: courseId, data: savedPlace }],
+        ])
+      } finally {
+        await reopened.close()
       }
     })
   } finally {

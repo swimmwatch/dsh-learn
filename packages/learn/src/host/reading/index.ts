@@ -1,5 +1,5 @@
 import type { CourseToolInvocation } from '../authoring/index.ts'
-import { LastPlaceService } from './service/last-place.ts'
+import { LastPlaceService, type SaveLastPlacePorts } from './service/last-place.ts'
 import {
   createMarkStudied,
   type MarkStudiedPorts,
@@ -13,7 +13,7 @@ import {
 import type { ReadingStorage } from './storage/bind-course-leftovers.ts'
 import { createReadingWriter } from './storage/course-writer.ts'
 import { createLastPlaceRepository } from './storage/last-place-repository.ts'
-import { createLastPlaceTransactions } from './storage/last-place-write.ts'
+import { createLastPlaceTransactions, lastPlaceAdmission } from './storage/last-place-write.ts'
 import type { ReadingOpeningFields } from './storage/reading-opening.ts'
 import { bindStudiedMarkWrite, type CourseChangeEligibility } from './storage/studied-mark-write.ts'
 
@@ -87,6 +87,15 @@ export function createReading(storage: ReadingOpening) {
     createLastPlaceTransactions(writer, logger),
   )
   return Object.assign(lastPlace, {
+    bindSaveLastPlace(
+      queue: MarkStudiedQueue,
+      eligibility: CourseChangeEligibility,
+      ports: Omit<SaveLastPlacePorts, 'requireChange'>,
+    ) {
+      const { requireChange, failure } = lastPlaceAdmission(writer, eligibility)
+      const save = lastPlace.bindSave(queue, { ...ports, requireChange })
+      return (...args: Parameters<typeof save>) => save(...args).catch(failure)
+    },
     bindMarkStudied(
       queue: MarkStudiedQueue,
       eligibility: CourseChangeEligibility,

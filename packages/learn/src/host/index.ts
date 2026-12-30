@@ -142,6 +142,7 @@ type ReadyStore = AuthoredCoursePort &
     readProgramSnapshot: ReturnType<typeof bindProgramSnapshot>
     replace: ReturnType<typeof createReading>['replace']
     markStudied: ReturnType<ReturnType<typeof createReading>['bindMarkStudied']>
+    saveLastPlace: ReturnType<ReturnType<typeof createReading>['bindSaveLastPlace']>
     agent: CourseOperations
     material: MaterialOperations
   }
@@ -591,6 +592,10 @@ const assembleStore =
           ...courses,
           ...published,
           markStudied,
+          saveLastPlace: reading.bindSaveLastPlace(queue, guarded, {
+            subject: published.readStudiedSubject,
+            now: () => new Date().toISOString(),
+          }),
           readProgramSnapshot,
           agent: operations(eligibility),
           material: material(guarded),
@@ -671,6 +676,12 @@ export async function apply(ctx: Context): Promise<void> {
         const issues = stepRequestIssues(request)
         if (issues.length) return { kind: 'invalid-input', issues }
         return readReady(signal, (store) => store.markStudied(request, signal))
+      },
+      async saveLastPlace(request, signal) {
+        signal?.throwIfAborted()
+        const issues = publishedStepAddressIssues(request)
+        if (issues.length) return { kind: 'invalid-input', issues }
+        return readReady(signal, (store) => store.saveLastPlace(request, signal))
       },
     },
     readSidebarAvailability: sidebarAvailability,

@@ -11,6 +11,7 @@ import { exceedsRequestByteLimit } from '../../shared/input-limits.ts'
 import type {
   CourseHeader,
   LibraryRemote,
+  PlaceRemote,
   ProgramRemote,
   StepRemote,
   StudyRemote,
@@ -24,6 +25,7 @@ import {
   type ProgramNotice,
   type ProgramRoute,
   retainedStep,
+  savePlace,
   saveStudied,
   settleStep,
   type StepAddress,
@@ -88,6 +90,11 @@ type ProgramIntent = {
 }
 
 type ReadyStep = Extract<StepReadState, { kind: 'ready' }>
+const currentPlaceMaterial = (step: StepReadState | null) =>
+  step?.kind === 'ready' && step.notice === undefined && step.view.isCurrentVersion
+    ? step
+    : undefined
+
 type StudyPhase = 'saving' | 'checking' | 'unknown' | 'saved' | 'write-failed'
 export type StudyDisplay =
   | 'idle'
@@ -431,6 +438,11 @@ export class LibraryWindow {
   #stepDirty: false | { progressAttempt: StudyAttempt | undefined } = false
   readonly #studyAttempts = new Map<string, StudyAttempt>()
   #previousStepTarget: ProgramRoute['target'] = null
+  #placeIntent: Extract<StepReadState, { kind: 'loading' }> | undefined
+  #placeOpening: { address: StepAddress; shown: boolean } | undefined
+  #pendingPlace: StepAddress | undefined
+  readonly #placeLifetime = new AbortController()
+  #placeWriting = false
 
   constructor(
     {
@@ -439,8 +451,9 @@ export class LibraryWindow {
       getProgram,
       getStep,
       markStudied,
+      saveLastPlace,
     }: Pick<LibraryRemote, 'listCourses' | 'getCourse'> &
-      Partial<ProgramRemote & StepRemote & StudyRemote>,
+      Partial<ProgramRemote & StepRemote & StudyRemote & PlaceRemote>,
     page: Document,
   ) {
     this.#read = listCourses
@@ -449,6 +462,7 @@ export class LibraryWindow {
     this.#stepRead = getStep === undefined ? undefined : new StepRead(getStep)
     this.#getStep = getStep
     this.#markStudied = markStudied
+    this.#saveLastPlace = saveLastPlace
     this.#document = page
     this.#pageVisible = !page.hidden
     page.addEventListener('visibilitychange', this.#updatePageVisibility)
@@ -460,6 +474,7 @@ export class LibraryWindow {
   readonly #stepRead: StepRead | undefined
   readonly #getStep: StepRemote['getStep'] | undefined
   readonly #markStudied: StudyRemote['markStudied'] | undefined
+  readonly #saveLastPlace: PlaceRemote['saveLastPlace'] | undefined
   readonly #document: Document
 
   readonly getSnapshot = (): Snapshot => this.#snapshot
@@ -498,6 +513,68 @@ export class LibraryWindow {
     if (!this.#visibleCopies.has(copy)) return
     this.#visibleCopies.set(copy, visible)
     this.#updateLoadingCopy()
+  }
+
+  /**
+   * @param copy - The visible copy committing material, not a read callback.
+   * @param step - The exact material this copy rendered; settlement may have superseded it.
+   */
+  acknowledgeStepDisplay(copy: object | null, step: StepReadState | null): void {
+    const { materialLoadingCopy } = this.#snapshot
+    const opening = this.#placeOpening
+    if (!copy || copy !== materialLoadingCopy || !opening || opening.shown) return
+    if (step !== this.#snapshot.step || !this.#isCurrentPlace(opening.address)) return
+    const send = this.#saveLastPlace
+    if (!send) return
+    opening.shown = true
+    this.#pendingPlace = opening.address
+    if (!this.#placeWriting) void this.#flushPlaces(send)
+  }
+
+  #isCurrentPlace(address: StepAddress): boolean {
+    if (this.#placeOpening?.address !== address) return false
+    const { step, program } = this.#snapshot
+    const material = currentPlaceMaterial(step)
+    if (material?.address !== address || !isReadyProgram(program)) return false
+    const { target } = program
+    return (
+      target?.stepId === address.stepId &&
+      !target.removed &&
+      !program.result.program.awaitingDiagnostic
+    )
+  }
+
+  /**
+   * Taking the latest shown address consumes one opening, not every intermediate selection.
+   * @param send - The current window's scoped native writer.
+   */
+  async #flushPlaces(send: PlaceRemote['saveLastPlace']): Promise<void> {
+    this.#placeWriting = true
+    const { signal } = this.#placeLifetime
+    while (this.#pendingPlace && !signal.aborted) {
+      const address = this.#pendingPlace
+      this.#pendingPlace = undefined
+      let refusal = await savePlace(send, address, signal)
+      if (refusal?.kind === 'write-failed' && this.#mayRetryPlace(address)) {
+        refusal = await savePlace(send, address, signal)
+      }
+      if (this.#isCurrentPlace(address)) this.#recoverPlace(address, refusal)
+    }
+    this.#placeWriting = false
+  }
+
+  #mayRetryPlace(address: StepAddress): boolean {
+    if (this.#pendingPlace) return false
+    return this.#snapshot.materialLoadingCopy !== undefined && this.#isCurrentPlace(address)
+  }
+
+  #recoverPlace(address: StepAddress, refusal: Awaited<ReturnType<typeof savePlace>>): void {
+    if (refusal?.kind === 'gone') this.#refreshProgram(address.courseId)
+    if (refusal?.kind !== 'failed') return
+    if (refusal.reason === 'diagnostic-required') this.#invalidateStep()
+    if (refusal.reason === 'removed' || refusal.reason === 'not-prepared') {
+      this.#refreshProgram(address.courseId)
+    }
   }
 
   /** @param view - Library view intent. */
@@ -826,20 +903,19 @@ export class LibraryWindow {
       this.#publish(patch)
       return
     }
-    this.#stepDirty = false
     const previous = retainedStep(step)
     if (previous && previous.address.stepId === step?.address.stepId) {
       this.#previousStepTarget = priorTarget
     }
     const loading = { kind: 'loading', address: { courseId, stepId }, previous } as const
-    this.#loadStep(loading, patch)
+    this.#restartStep(loading, 'opening', patch)
   }
 
   replaceStep(): void {
     const { step } = this.#snapshot
     if (step?.kind !== 'ready' || (step.notice !== 'version' && step.notice !== 'presentation'))
       return
-    this.#restartStep({ kind: 'loading', address: { ...step.address }, previous: step })
+    this.#restartStep({ kind: 'loading', address: { ...step.address }, previous: step }, 'opening')
   }
 
   #studyPresentation({ step, program }: Snapshot): Pick<Snapshot, 'studyBusy' | 'study'> {
@@ -940,7 +1016,7 @@ export class LibraryWindow {
       this.#forgetRemovedCourse(address.courseId, reply.reason)
       this.#invalidateContents()
     } else if (reply.kind === 'version') {
-      this.#restartStep({ kind: 'loading', address, previous: step })
+      this.#restartStep({ kind: 'loading', address, previous: step }, 'refresh')
     } else if (reply.reason === 'removed') {
       this.#acceptMissingStep(step, settleStep(step, reply))
     } else {
@@ -1168,6 +1244,11 @@ export class LibraryWindow {
     )
   }
 
+  /**
+   * Retry can establish a new opening only after the current program admits the same address.
+   * @param program - A fresh program accepted for this course.
+   * @param step - The failed destination of the still-current explicit retry.
+   */
   #retryVerifiedStep(program: ProgramView, step: Extract<StepReadState, { kind: 'failed' }>): void {
     // Admission takes precedence over a missing step, as in the material read itself.
     if (program.awaitingDiagnostic) {
@@ -1188,7 +1269,10 @@ export class LibraryWindow {
       } else this.#reportUnavailableTarget(false)
       return
     }
-    this.#restartStep({ kind: 'loading', address: step.address, previous: step.previous })
+    this.#restartStep(
+      { kind: 'loading', address: step.address, previous: step.previous },
+      'opening',
+    )
   }
 
   /** @param shown - Material whose source asked for a fresh read, not a replacement. */
@@ -1211,14 +1295,20 @@ export class LibraryWindow {
     })
   }
 
-  #restartStep(loading: Extract<StepReadState, { kind: 'loading' }>): void {
+  #restartStep(
+    loading: Extract<StepReadState, { kind: 'loading' }>,
+    intent: 'opening' | 'refresh',
+    patch?: Partial<Snapshot>,
+  ): void {
     this.#stepDirty = false
-    this.#loadStep(loading)
+    this.#placeIntent = intent === 'opening' ? loading : undefined
+    this.#loadStep(loading, patch)
   }
 
   #loadStep(shown: StepReadState, patch?: Partial<Snapshot>, progressAttempt?: StudyAttempt): void {
     const { address } = shown
     if (shown.kind === 'loading') {
+      this.#placeOpening = undefined
       this.#stepDelay.start(this.#publishElapsedDelay)
       this.#publish({ ...patch, step: shown })
     }
@@ -1230,6 +1320,14 @@ export class LibraryWindow {
     void this.#stepRead?.load(address, (result) => {
       this.#acceptLoadedStep(shown, result, { pending, checksUnknown, surfacesInvalidated })
     })
+  }
+
+  #offerPlaceDisplay(shown: StepReadState, step: StepReadState): void {
+    // A pending opening can survive a repeated read, but loading alone can be automatic recovery.
+    if (this.#placeIntent !== shown) return
+    this.#placeIntent = undefined
+    if (currentPlaceMaterial(step)?.address !== shown.address) return
+    this.#placeOpening = { address: shown.address, shown: false }
   }
 
   /**
@@ -1246,6 +1344,7 @@ export class LibraryWindow {
       return
     }
     const step = settleStep(shown, result)
+    this.#offerPlaceDisplay(shown, step)
     // A regressing edition cannot settle status or replace a mark learned while it was in flight.
     if (result.kind === 'ready' && step === shown) {
       this.#publish({})
@@ -1338,6 +1437,8 @@ export class LibraryWindow {
   }
 
   #cancelStepRead(): void {
+    this.#placeIntent = undefined
+    this.#placeOpening = undefined
     this.#cancelStepAttempt()
     this.#stepDirty = false
     this.#previousStepTarget = null
@@ -1436,6 +1537,8 @@ export class LibraryWindow {
     this.#cancelProgramRead()
     for (const { abort } of this.#studyAttempts.values()) abort.abort()
     this.#studyAttempts.clear()
+    this.#placeLifetime.abort()
+    this.#pendingPlace = undefined
     this.#document.removeEventListener('visibilitychange', this.#updatePageVisibility)
     this.#listeners.clear()
     this.#visibleCopies.clear()

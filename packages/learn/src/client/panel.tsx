@@ -36,11 +36,12 @@ const panelStyle = {
 } as const
 
 // Select only mounted Learn content. The retained library loses its layout class under About.
+const stepMaterialRegion = '.dsh-learn-step-material'
 const arrivalRegions = [
   '.dsh-learn-layout [data-dsh-learn-list]',
   '.dsh-learn-about-body',
   '.dsh-learn-program-structure',
-  '.dsh-learn-step-material',
+  stepMaterialRegion,
 ].join(', ')
 
 function headingRoute({
@@ -258,22 +259,29 @@ function activeReadIdentity({
   return program?.result ?? result
 }
 
+function paintedStep(region: HTMLElement, step: PanelState['step']) {
+  return region.matches(stepMaterialRegion) ? step : null
+}
+
 /**
  * One effect per copy acknowledges either route arrival or the current read region's settlement.
  * @param pane - Learn's scrollport, which positions the painted region.
  * @param location - Existing route for arrivals and surface for same-lesson step changes.
  * @param panel - The read owner's snapshot used by this render.
  * @param visible - Whether this copy may acknowledge a change.
+ * @param library - The window owner that admits only the current foreground opening.
  */
 function usePanelArrival(
   pane: RefObject<HTMLElement | null>,
   location: Pick<ReturnType<typeof panelLocation>, 'route' | 'surface'>,
   panel: PanelState,
   visible: boolean,
+  library: LibraryWindow,
 ) {
   const { route, surface } = location
   const shown = useRef<CommittedReadPaint | null>(null)
-  const { selection, program, rowItems, recentItems } = panel
+  const { selection, program, step, rowItems, recentItems, activeCopy, primaryMaterialCopy } = panel
+  const placeCopy = primaryMaterialCopy ? activeCopy : null
   const { about } = selection
   const shownRead = activeReadIdentity(panel)
   const materialRemoved = program?.target?.removed
@@ -299,23 +307,28 @@ function usePanelArrival(
       retainedFailure,
     }
     shown.current = { ...current, localRead: pendingLocalRead(previous, current) }
-    if (exposed && previous && shouldAcknowledge(previous, current)) {
+    if (!exposed) return
+    library.acknowledgeStepDisplay(placeCopy, paintedStep(region, step))
+    if (previous && shouldAcknowledge(previous, current)) {
       return acknowledgeRegion(region, scrollport)
     }
   }, [
     about,
     delayed,
+    library,
     listSelection,
     listView,
     materialRemoved,
     pane,
     phase,
+    placeCopy,
     retainedFailure,
     retainedPending,
     route,
     shownRead,
     shownRecent,
     shownRows,
+    step,
     surface,
     visible,
   ])
@@ -479,7 +492,7 @@ export function createPanel(
         focusArrival(pane.current, requested.rowId, requested.requireVisibleHeading)
       }
     }, [pane, route, surface, visible])
-    usePanelArrival(pane, location, panel, visible)
+    usePanelArrival(pane, location, panel, visible, library)
     function focusHeading() {
       focusArrival(pane.current)
     }

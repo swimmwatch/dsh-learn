@@ -16,6 +16,7 @@ import {
 import { sameSource } from '../../shared/source-reference.ts'
 import {
   GATEWAY_INTERNAL,
+  type PlaceRemote,
   type PossibleCarrierFailure,
   type ProgramRemote,
   type SourceRemote,
@@ -123,6 +124,7 @@ export type StepResult =
   | { readonly kind: 'gone'; readonly reason: 'not-found' | 'deleting' }
 
 const stepUnavailable = { kind: 'failed', reason: 'unavailable' } as const
+const WRITE_FAILED = 'dsh-learn/write-failed'
 
 /**
  * @param error - Scoped reply error; only its public code and record reason affect recovery.
@@ -178,6 +180,28 @@ export async function loadStep(
 }
 
 /**
+ * @param remote - Scoped place writer.
+ * @param address - Actually displayed opening, not merely a read or a selection.
+ * @param signal - Window lifetime.
+ * @returns Only an actionable refusal; transport failure supplies no authority to retry.
+ */
+export async function savePlace(
+  remote: PlaceRemote['saveLastPlace'],
+  address: StepAddress,
+  signal: AbortSignal,
+) {
+  try {
+    const reply = await remote(address, signal)
+    if (reply.ok) return
+    if (reply.error.code === WRITE_FAILED) return { kind: 'write-failed' } as const
+    const refusal = stepRefusal(reply.error)
+    if (refusal !== stepUnavailable) return refusal
+  } catch {
+    // Transport rejection does not revoke a write already accepted by the Host.
+  }
+}
+
+/**
  * Separate a definite refusal from a lost acknowledgement. An unfamiliar error does not prove
  * that the durable write failed.
  * @param remote - Scoped native mark call.
@@ -198,7 +222,7 @@ export async function saveStudied(
         : ({ kind: 'unknown' } as const)
     }
     const { code } = reply.error
-    if (code === 'dsh-learn/write-failed') return { kind: 'write-failed' } as const
+    if (code === WRITE_FAILED) return { kind: 'write-failed' } as const
     if (code === 'dsh-learn/step-version-outdated') return { kind: 'version' } as const
     if (code === 'dsh-learn/wrong-step-kind')
       return { kind: 'failed', reason: 'content-unavailable' } as const

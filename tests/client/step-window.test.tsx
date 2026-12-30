@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 
 import type {
+  PlaceRemote,
   ProgramRemote,
   StepRemote,
   StepReply,
@@ -9,7 +10,11 @@ import type {
 } from '../../packages/learn/src/client/host-types.ts'
 import { apply } from '../../packages/learn/src/client/index.ts'
 import { LibraryWindow } from '../../packages/learn/src/client/library/window.ts'
-import type { ProgramView, StepView } from '../../packages/learn/src/host/types.ts'
+import type {
+  ProgramView,
+  SaveLastPlaceRequest,
+  StepView,
+} from '../../packages/learn/src/host/types.ts'
 import { mountPlugin, normalPage } from './mounted-panel.ts'
 
 vi.mock('@deepseek-ai/dsh-client-ui-primitives/client', async (importActual) => {
@@ -730,11 +735,19 @@ test('lesson and marker selection read exactly one request per window and abort 
     .fn<StepRemote['getStep']>()
     .mockReturnValueOnce(stalled.promise)
     .mockReturnValueOnce(selected.promise)
-  const left = await mountPlugin(apply, { language: 'en', program: () => ready(program), step })
+  const leftSave = vi.fn<PlaceRemote['saveLastPlace']>(confirmPlace)
+  const rightSave = vi.fn<PlaceRemote['saveLastPlace']>(confirmPlace)
+  const left = await mountPlugin(apply, {
+    language: 'en',
+    program: () => ready(program),
+    step,
+    savePlace: leftSave,
+  })
   const right = await mountPlugin(apply, {
     language: 'en',
     program: () => ready(program),
     step: () => Promise.resolve(ready(firstView)),
+    savePlace: rightSave,
   })
   disposals.push(left.dispose, right.dispose)
   const Left = left.tab.component
@@ -777,12 +790,152 @@ test('lesson and marker selection read exactly one request per window and abort 
   expect(copy.getByRole('button', { name: markerName })).toBe(marker)
   expect(a.queryByText('First material.')).toBeNull()
   expect(a.queryByText('Loading material…')).toBeNull()
+  expect(leftSave).not.toHaveBeenCalled()
   await act(() => {
     selected.resolve(ready(secondView))
     return selected.promise
   })
   expect(a.getByRole('button', { name: markerName })).toHaveProperty('ariaCurrent', 'step')
   expect(document.activeElement).toBe(marker)
+  expect(leftSave.mock.calls).toEqual([
+    [{ courseId: 'course-a', stepId: 'second' }, expect.any(AbortSignal)],
+  ])
+  expect(rightSave.mock.calls).toEqual([
+    [{ courseId: 'course-a', stepId: 'first' }, expect.any(AbortSignal)],
+  ])
+  expect(within(rightTab).getByText('First material.')).toBeDefined()
+})
+
+const confirmPlace = (place: SaveLastPlaceRequest) =>
+  Promise.resolve(ready({ ...place, openedAt: '2026-01-02T03:04:05.000Z' }))
+
+// Failure changes the window's shown intent, not the stream, native transport or markup.
+test.each([
+  {
+    error: { code: 'dsh-learn/write-failed', details: { reason: 'backend-error' } },
+    expected: ['first', 'second', 'second'],
+  },
+  {
+    error: { code: 'dsh-learn/storage-unavailable', details: { reason: 'read-failed' } },
+    expected: ['first', 'second'],
+  },
+  {
+    error: { code: 'dsh-learn/content-unavailable', details: { reason: 'record-newer' } },
+    expected: ['first', 'second'],
+  },
+] as const)(
+  'coalesces visible openings and handles $error.code without replaying old intents',
+  async ({ error, expected }) => {
+    const initial = Promise.withResolvers<StepReply>()
+    const slow = Promise.withResolvers<ReturnType<typeof refusal>>()
+    const retry = Promise.withResolvers<ReturnType<typeof refusal>>()
+    const savePlace = vi
+      .fn<PlaceRemote['saveLastPlace']>(confirmPlace)
+      .mockImplementationOnce(() => slow.promise)
+      .mockResolvedValueOnce({ ok: false, error })
+      .mockImplementationOnce(() => retry.promise)
+    const step = vi
+      .fn<StepRemote['getStep']>(({ stepId }) =>
+        Promise.resolve(ready(stepId === 'first' ? firstView : secondView)),
+      )
+      .mockReturnValueOnce(initial.promise)
+    const mounted = await mountPlugin(apply, {
+      language: 'en',
+      program: () => ready(program),
+      step,
+      savePlace,
+    })
+    disposals.push(mounted.dispose)
+    const Copy = mounted.tab.component
+    const tab = render(<Copy visible />)
+    const pane = within(tab.container)
+    await act(() => {
+      mounted.open({ topic: 'opened', cursor: { epoch: 'one', sequence: 0 }, resumed: false })
+      return Promise.resolve()
+    })
+    await openMountedLesson(tab.container)
+    const outline = pane.getByRole('button', { name: 'Course outline' })
+    fireEvent.click(outline)
+    tab.rerender(<Copy visible={false} />)
+    await act(() => {
+      initial.resolve(ready(firstView))
+      return initial.promise
+    })
+    expect(savePlace).not.toHaveBeenCalled()
+    tab.rerender(<Copy visible />)
+    expect(savePlace).not.toHaveBeenCalled()
+    fireEvent.click(outline)
+    expect(savePlace.mock.calls.map(([place]) => place.stepId)).toEqual(['first'])
+    const move = (position: number) =>
+      act(() => {
+        fireEvent.click(
+          pane.getByRole('button', { name: `Step ${String(position)} of 2, text, not completed` }),
+        )
+        return Promise.resolve()
+      })
+    await move(2)
+    await move(1)
+    await move(2)
+    expect(savePlace).toHaveBeenCalledTimes(1)
+    await act(() => {
+      slow.resolve(refusal('dsh-learn/write-failed'))
+      return slow.promise
+    })
+    expect(savePlace.mock.calls.map(([place]) => place.stepId)).toEqual(expected)
+    await act(() => {
+      retry.resolve(refusal('dsh-learn/write-failed'))
+      return retry.promise
+    })
+    expect(savePlace.mock.calls.map(([place]) => place.stepId)).toEqual(expected)
+    expect(
+      pane.getByRole('button', { name: 'Step 2 of 2, text, current, not completed' }),
+    ).toBeDefined()
+    expect(pane.getByText('First material.')).toBeDefined()
+  },
+)
+
+test('About and historic material do not save; a background reread does not make an opening', async () => {
+  const savePlace = vi.fn<PlaceRemote['saveLastPlace']>(confirmPlace)
+  const step = vi
+    .fn<StepRemote['getStep']>()
+    .mockResolvedValueOnce(ready({ ...firstView, isCurrentVersion: false }))
+    .mockResolvedValue(ready({ ...firstView, stepVersion: 2 }))
+  const mounted = await mountPlugin(apply, {
+    language: 'en',
+    program: () => ready(program),
+    step,
+    savePlace,
+    mark: () => Promise.resolve(refusal('dsh-learn/step-version-outdated')),
+  })
+  disposals.push(mounted.dispose)
+  const Copy = mounted.tab.component
+  const { container } = render(<Copy visible />)
+  await act(() => {
+    mounted.open({ topic: 'opened', cursor: { epoch: 'one', sequence: 0 }, resumed: false })
+    return Promise.resolve()
+  })
+  await openMountedLesson(container)
+  const pane = within(container)
+  await pane.findByText('First material.')
+  expect(savePlace).not.toHaveBeenCalled()
+  await act(() => {
+    mounted.open({ topic: 'course', cursor: { epoch: 'one', sequence: 1 }, courseId: 'course-a' })
+    return Promise.resolve()
+  })
+  expect(step).toHaveBeenCalledTimes(2)
+  expect(savePlace).not.toHaveBeenCalled()
+  await act(() => {
+    fireEvent.click(pane.getByRole('button', { name: 'Show updated step' }))
+    return Promise.resolve()
+  })
+  expect(savePlace.mock.calls.map(([place]) => place.stepId)).toEqual(['first'])
+  step.mockResolvedValueOnce(ready({ ...firstView, stepVersion: 3 }))
+  await act(() => {
+    fireEvent.click(pane.getByRole('button', { name: 'Mark as studied' }))
+    return Promise.resolve()
+  })
+  expect(step).toHaveBeenCalledTimes(4)
+  expect(savePlace.mock.calls.map(([place]) => place.stepId)).toEqual(['first'])
 })
 
 // Failure changes panel.tsx, reading/step-material.tsx or the window's step recovery intent.
@@ -795,7 +948,13 @@ test('a failed marker selection keeps lesson navigation and recovers the request
     .mockReturnValueOnce(selected.promise)
     .mockReturnValueOnce(retried.promise)
   const readProgram = vi.fn<ProgramRemote['getProgram']>().mockResolvedValue(ready(program))
-  const mounted = await mountPlugin(apply, { language: 'en', program: readProgram, step })
+  const savePlace = vi.fn<PlaceRemote['saveLastPlace']>(confirmPlace)
+  const mounted = await mountPlugin(apply, {
+    language: 'en',
+    program: readProgram,
+    step,
+    savePlace,
+  })
   disposals.push(mounted.dispose)
   const Copy = mounted.tab.component
   const { container } = render(<Copy visible />)
@@ -829,6 +988,7 @@ test('a failed marker selection keeps lesson navigation and recovers the request
     return selected.promise
   })
   const error = within(region.getByRole('alert'))
+  expect(savePlace.mock.calls.map(([place]) => place.stepId)).toEqual(['first'])
   expect(error.getByRole('heading', { name: 'Could not load the step' })).toBeDefined()
   expect(pane.getByRole('button', { name: selectedName, current: 'step' })).toBe(marker)
   expect(document.activeElement).toBe(marker)
@@ -878,6 +1038,7 @@ test('a failed marker selection keeps lesson navigation and recovers the request
     return retried.promise
   })
   expect(region.getByText('Second material.')).toBeDefined()
+  expect(savePlace.mock.calls.map(([place]) => place.stepId)).toEqual(['first', 'second'])
   expect(pane.queryByRole('alert')).toBeNull()
   expect(pane.queryByRole('status')).toBeNull()
   expect(pane.getByRole('button', { name: selectedName, current: 'step' })).toBe(marker)
