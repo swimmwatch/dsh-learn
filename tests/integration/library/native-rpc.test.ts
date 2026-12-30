@@ -443,6 +443,32 @@ async function expectResumeAfterMove(
     ok: true,
     value: { kind: 'step', reason: 'step-removed', stepId: draftCourseId },
   })
+  const changes = store.table('course_changes')
+  const moved = changes.get(`${courseId}/2`)
+  assert.ok(moved)
+  const place = store.table('last_places').get(courseId)
+  // Without change 2, the earlier composition can name the wrong lesson for this same step.
+  await changes.delete(`${courseId}/2`)
+  await expect(rpc.getResumeTarget({ courseId })).resolves.toMatchObject({
+    ok: false,
+    error: {
+      code: 'dsh-learn/content-unavailable',
+      details: { entity: 'course', id: courseId, reason: 'record-damaged' },
+    },
+  })
+  expect(changes.get(`${courseId}/2`)).toBeUndefined()
+  expect(store.table('last_places').get(courseId)).toStrictEqual(place)
+  await changes.put(`${courseId}/2`, moved)
+
+  const older = changes.get(`${courseId}/1`)
+  assert.ok(older)
+  await changes.delete(`${courseId}/1`)
+  // Change 2 already proves the latest ancestry. A gap below it is not consumed by this read.
+  await expect(rpc.getResumeTarget({ courseId })).resolves.toStrictEqual({
+    ok: true,
+    value: { kind: 'step', reason: 'step-removed', stepId: draftCourseId },
+  })
+  await changes.put(`${courseId}/1`, older)
 }
 
 /**

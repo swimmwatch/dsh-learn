@@ -58,7 +58,7 @@ async function withAdapter(
   getCourse: GetCourse = vi.fn<GetCourse>(),
   getProgram: Ports['program']['getProgram'] = vi.fn(),
   reading: Omit<Ports['reading'], 'getResumeTarget' | 'markStudied' | 'saveLastPlace'> &
-    Partial<Pick<Ports['reading'], 'markStudied'>> = {
+    Partial<Pick<Ports['reading'], 'getResumeTarget' | 'markStudied'>> = {
     getStep: vi.fn(),
     getSource: vi.fn(),
   },
@@ -98,6 +98,43 @@ test('the list adapter maps typed validation issues to a diagnostic error', asyn
 const courseId = '51673b19-052a-4b6a-9c25-000000000001'
 
 const stepId = '51673b19-052a-4b6a-9c25-000000000005'
+
+// Failure changes host/rpc.ts: operation validation precedes the narrow ready reader binding.
+test('resume refuses a bad course address before consulting readiness', async () => {
+  const getResumeTarget = vi.fn<Ports['reading']['getResumeTarget']>().mockResolvedValue({
+    kind: 'storage-unavailable',
+    reason: 'not-open',
+  })
+  getResumeTarget.mockResolvedValueOnce({ kind: 'module-not-prepared', courseId, moduleId: stepId })
+  await withAdapter(
+    vi.fn(),
+    vi.fn(),
+    async (rpc) => {
+      await expect(rpc.getResumeTarget({ courseId: 'invalid' })).rejects.toMatchObject({
+        code: 'dsh-learn/invalid-input',
+        details: { issues: [{ path: 'courseId', reason: 'format', limit: null }] },
+      })
+      expect(getResumeTarget).not.toHaveBeenCalled()
+      await expect(rpc.getResumeTarget({ courseId }, AbortSignal.abort())).rejects.toHaveProperty(
+        'name',
+        'AbortError',
+      )
+      expect(getResumeTarget).not.toHaveBeenCalled()
+      await expect(rpc.getResumeTarget({ courseId })).rejects.toMatchObject({
+        code: 'dsh-learn/module-not-prepared',
+        details: { courseId, moduleId: stepId },
+      })
+      await expect(rpc.getResumeTarget({ courseId })).rejects.toMatchObject({
+        code: 'dsh-learn/storage-unavailable',
+        details: { reason: 'not-open' },
+      })
+      expect(getResumeTarget).toHaveBeenCalledTimes(2)
+    },
+    undefined,
+    undefined,
+    { getStep: vi.fn(), getSource: vi.fn(), getResumeTarget },
+  )
+})
 
 // Failure changes host/rpc.ts: typed mark results and refusals cross the source adapter.
 test('mark-studied maps its typed refusals and unwraps a confirmed result', async () => {
@@ -928,6 +965,10 @@ test('keeps typed reading refusals through an in-flight store error and a draine
       details: { reason: 'read-failed' },
     })
     scope.mockRestore()
+    await expect(rpc.getResumeTarget({ courseId })).rejects.toMatchObject({
+      code: 'dsh-learn/course-not-found',
+      details: { courseId },
+    })
     await queue.dispose()
     await expect(rpc.getSource(sourceRequest)).rejects.toMatchObject({
       code: 'dsh-learn/storage-unavailable',

@@ -17,6 +17,7 @@ interface Props {
   route: ProgramRoute
   bookIcon: ReactNode
   loading: ReactNode
+  material?: ReactNode
   onReturn: () => void
   onLesson: (
     moduleId: string,
@@ -238,14 +239,25 @@ function ProgramModules({
  * @param props.route - The selected course, read result and optional lesson target.
  * @param props.bookIcon - The decorative book icon shown beside the course summary.
  * @param props.loading - Loading presentation, supplied by only one visible copy.
+ * @param props.material - Addressed material region when neither read confirmed a lesson frame.
  * @param props.onReturn - Return to My Learning.
  * @param props.onLesson - Select a lesson by module and lesson ID.
  * @param props.onRetry - Retry a transient program read failure.
  * @returns The course program in the mounted Learn tab.
  */
-export function ProgramPage({ t, route, bookIcon, loading, onReturn, onLesson, onRetry }: Props) {
+export function ProgramPage({
+  t,
+  route,
+  bookIcon,
+  loading,
+  material,
+  onReturn,
+  onLesson,
+  onRetry,
+}: Props) {
   const { course, result, pending, refreshFailure } = route
-  const failure = result.kind === 'ready' ? refreshFailure : result
+  const ready = result.kind === 'ready'
+  const failure = ready ? refreshFailure : result
   const { title, metrics } = result.kind === 'ready' ? result.program : course
   const metricsText = metrics
     ? t('programSummary')
@@ -253,6 +265,19 @@ export function ProgramPage({ t, route, bookIcon, loading, onReturn, onLesson, o
         .replace('{score}', String(metrics.score))
         .replace('{max}', String(metrics.maxScore))
     : null
+  const canShowFailure = ready || !pending
+  function renderFailure() {
+    if (!canShowFailure || !failure || failure.kind === 'loading') return null
+    return (
+      <ProgramFailure
+        t={t}
+        failure={failure}
+        pending={pending}
+        retained={ready}
+        onRetry={onRetry}
+      />
+    )
+  }
   return (
     <div className="dsh-learn-program">
       <style>{programStyles}</style>
@@ -288,18 +313,14 @@ export function ProgramPage({ t, route, bookIcon, loading, onReturn, onLesson, o
           className="dsh-learn-program-structure"
           data-unsettled={result.kind !== 'ready' || undefined}
         >
-          <div className="dsh-learn-program-placeholder">{loading}</div>
-          {result.kind === 'ready' && (
-            <ProgramModules t={t} program={result.program} onLesson={onLesson} />
-          )}
-          {failure && failure.kind !== 'loading' && (result.kind === 'ready' || !pending) && (
-            <ProgramFailure
-              t={t}
-              failure={failure}
-              pending={pending}
-              retained={result.kind === 'ready'}
-              onRetry={onRetry}
-            />
+          {material ?? (
+            <>
+              <div className="dsh-learn-program-placeholder">{loading}</div>
+              {result.kind === 'ready' && (
+                <ProgramModules t={t} program={result.program} onLesson={onLesson} />
+              )}
+              {renderFailure()}
+            </>
           )}
         </div>
       </div>

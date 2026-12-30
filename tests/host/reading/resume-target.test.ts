@@ -23,44 +23,41 @@ const modules = [
 ]
 
 test.each([
-  [[], undefined, undefined, { kind: 'program', reason: 'nothing-prepared' }],
-  [modules, undefined, undefined, { kind: 'step', stepId: 'start', reason: 'first-step' }],
-  [modules, 'saved', undefined, { kind: 'step', stepId: 'saved', reason: 'last-place' }],
+  [[], undefined, { kind: 'program', reason: 'nothing-prepared' }],
+  [modules, undefined, { kind: 'step', stepId: 'start', reason: 'first-step' }],
   [
     modules,
-    'gone',
-    { moduleId: 'gone', lessonId: 'moved-lesson' },
+    { kind: 'current', stepId: 'saved' },
+    { kind: 'step', stepId: 'saved', reason: 'last-place' },
+  ],
+  [
+    modules,
+    { kind: 'removed', ancestors: { moduleId: 'gone', lessonId: 'moved-lesson' } },
     { kind: 'step', stepId: 'saved', reason: 'step-removed' },
   ],
   [
     modules,
-    'gone',
-    { moduleId: 'module-two', lessonId: 'gone' },
+    { kind: 'removed', ancestors: { moduleId: 'module-two', lessonId: 'gone' } },
     { kind: 'step', stepId: 'second-start', reason: 'lesson-removed' },
   ],
   [
     modules,
-    'gone',
-    { moduleId: 'gone', lessonId: 'gone' },
+    { kind: 'removed', ancestors: { moduleId: 'gone', lessonId: 'gone' } },
     { kind: 'program', reason: 'module-removed' },
   ],
-  [modules, 'unproved', undefined, { kind: 'step', stepId: 'start', reason: 'first-step' }],
+  [modules, { kind: 'removed' }, { kind: 'step', stepId: 'start', reason: 'first-step' }],
   [
     modules,
-    'gone',
-    { moduleId: 'unprepared', lessonId: 'gone' },
-    { kind: 'step', stepId: 'start', reason: 'first-step' },
+    { kind: 'removed', ancestors: { moduleId: 'unprepared', lessonId: 'gone' } },
+    { kind: 'module-not-prepared', courseId: 'course-a', moduleId: 'unprepared' },
   ],
-] as const)(
-  'uses only supplied publication facts (%#)',
-  (current, savedStepId, prior, expected) => {
-    expect(
-      resolveResumeTarget({
-        awaitingDiagnostic: false,
-        modules: current,
-        savedStepId,
-        ancestors: () => prior,
-      }),
-    ).toEqual(expected)
-  },
-)
+] as const)('uses only supplied publication facts (%#)', (current, saved, expected) => {
+  expect(
+    resolveResumeTarget({
+      awaitingDiagnostic: false,
+      courseId: 'course-a',
+      modules: current,
+      saved,
+    }),
+  ).toEqual(expected)
+})

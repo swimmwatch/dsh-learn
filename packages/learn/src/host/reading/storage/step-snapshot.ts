@@ -105,17 +105,23 @@ function takeSnapshot(
   /**
    * Follow only pointers covered by the course's published change number and plan, not occupied slots.
    * @param course Active authority supplying the historical read limits.
+   * @param contiguous Whether every predecessor is evidence for the requested ancestry.
    * @yields {NonNullable<ReturnType<typeof compositionRecordContract.parse>> | StepUnavailable}
    * A usable composition or a classified proof failure.
    */
-  function* historyCompositions(course: ActiveCourse) {
+  function* historyCompositions(course: ActiveCourse, contiguous = false) {
     const { courseId, changeNumber, currentPlanVersion, currentCompositions } = course
     const visited = new Set(
       currentCompositions.map(({ moduleId, compositionNumber }) =>
         compositionKey(courseId, moduleId, compositionNumber),
       ),
     )
-    for (const { table, key, record: row } of readPublishedChanges(store, courseId, changeNumber)) {
+    for (const { table, key, record: row } of readPublishedChanges(
+      store,
+      courseId,
+      changeNumber,
+      contiguous,
+    )) {
       if (row.kind === 'unreadable') {
         report({ table, key, problem: row.problem })
         yield unavailable('course', courseId, recordReadReason(row.problem))
@@ -176,7 +182,7 @@ function takeSnapshot(
   }
 
   function lastPublishedAncestors(course: ActiveCourse, stepId: string) {
-    for (const composition of historyCompositions(course)) {
+    for (const composition of historyCompositions(course, true)) {
       // A broken newer pointer could conceal the last placement; never guess with an older one.
       if (composition instanceof StepUnavailable) throw composition
       const lesson = composition.lessons.find(({ steps }) =>
@@ -184,6 +190,11 @@ function takeSnapshot(
       )
       if (lesson) return { moduleId: composition.moduleId, lessonId: lesson.lessonId }
     }
+  }
+
+  function savedResumeFacts(course: ActiveCourse, modules: PublishedModules, stepId: string) {
+    if (locateStep(modules, stepId)) return { kind: 'current', stepId } as const
+    return { kind: 'removed', ancestors: lastPublishedAncestors(course, stepId) } as const
   }
 
   return {
@@ -204,9 +215,12 @@ function takeSnapshot(
       if (saved?.kind === 'unreadable') report({ table, key: courseId, problem: saved.problem })
       return resolveResumeTarget({
         awaitingDiagnostic: false,
+        courseId,
         modules,
-        savedStepId: saved?.kind === 'readable' ? saved.data.stepId : undefined,
-        ancestors: (id) => lastPublishedAncestors(course, id),
+        saved:
+          saved?.kind === 'readable'
+            ? savedResumeFacts(course, modules, saved.data.stepId)
+            : undefined,
       })
     },
     publication(courseId: string, stepId: string) {

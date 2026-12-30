@@ -28,7 +28,7 @@ type Remote = ClientContext['remote']
 
 type ListResponse = ListReply | Promise<ListReply>
 type ReadCourse = LibraryRemote['getCourse']
-type ChangeFrame = { value: unknown; next: Promise<ChangeFrame> }
+type ChangeFrame = { value: unknown; generation: number; next: Promise<ChangeFrame> }
 type MountOptions = {
   language: string
   list?: ListResponse | ((request: ListCoursesRequest) => ListResponse)
@@ -83,6 +83,8 @@ function standInRemote(
   const rawRequests: WatchChangesRequest[] = []
   const firstFrame = Promise.withResolvers<ChangeFrame>()
   let pendingFrame = firstFrame
+  let generation = 1
+  let deliveredGeneration = generation
   const end = Promise.withResolvers<undefined>()
   const remote: Remote = {
     $mount: (contribution) => {
@@ -96,7 +98,7 @@ function standInRemote(
         const signal = new AbortController().signal
         for await (const value of options.open(signal)) {
           yield {
-            generation: 1,
+            generation: deliveredGeneration,
             signal,
             value,
             accept: () => {
@@ -151,6 +153,7 @@ function standInRemote(
       for (;;) {
         const frame = await Promise.race([end.promise, next])
         if (!frame) return
+        deliveredGeneration = frame.generation
         yield frame.value
         next = frame.next
       }
@@ -158,7 +161,7 @@ function standInRemote(
   }
   function open(value: unknown) {
     const next = Promise.withResolvers<ChangeFrame>()
-    pendingFrame.resolve({ value, next: next.promise })
+    pendingFrame.resolve({ value, generation, next: next.promise })
     pendingFrame = next
   }
   return {
@@ -172,6 +175,10 @@ function standInRemote(
     rawRequests,
     methods,
     open,
+    reopen(value: unknown) {
+      generation++
+      open(value)
+    },
   }
 }
 

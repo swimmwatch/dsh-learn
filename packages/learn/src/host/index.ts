@@ -63,7 +63,6 @@ import {
   bindDiagnosticHistorySnapshot,
   bindSavedCoursePreferences,
   createLibraryService,
-  isCourseId,
   readDiagnosticHistory,
 } from './library/index.ts'
 import { CourseToolError } from './library/tools/course-tool-error.ts'
@@ -668,16 +667,8 @@ export async function apply(ctx: Context): Promise<void> {
     library,
     program,
     reading: {
-      async getResumeTarget(request, signal) {
-        signal?.throwIfAborted()
-        if (!isCourseId(request.courseId)) {
-          return {
-            kind: 'invalid-input',
-            issues: [{ path: 'courseId', reason: 'format', limit: null }],
-          }
-        }
-        return readReady(signal, (store) => store.getResumeTarget(request, signal))
-      },
+      getResumeTarget: (request, signal) =>
+        readReady(signal, (store) => store.getResumeTarget(request, signal)),
       async getStep(request, signal) {
         signal?.throwIfAborted()
         const issues = stepRequestIssues(request)

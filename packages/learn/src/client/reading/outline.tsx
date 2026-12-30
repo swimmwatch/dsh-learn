@@ -84,13 +84,13 @@ function OutlineModule({
   onLesson,
 }: Pick<OutlineProps, 't' | 'onLesson'> & {
   module: ModuleView
-  target: NonNullable<OutlineProps['target']>
+  target: OutlineProps['target']
 }) {
   const [expanded, setExpanded] = useState(true)
   const title = `${module.number}. ${module.title}`
   const prepared = module.readiness === 'prepared'
   const expandable = prepared && module.lessons.length > 0
-  const foldedCurrent = !expanded && target.moduleId === module.moduleId
+  const foldedCurrent = !expanded && target?.moduleId === module.moduleId
   return (
     <li className="dsh-learn-outline-module">
       <span
@@ -120,7 +120,7 @@ function OutlineModule({
         {expandable && (
           <ol role="list" className="dsh-learn-outline-lessons">
             {module.lessons.map((lesson) => {
-              const current = lesson.lessonId === target.lesson.lessonId
+              const current = lesson.lessonId === target?.lesson.lessonId
               return (
                 <li key={lesson.lessonId}>
                   <Button
@@ -201,8 +201,7 @@ export function Outline(props: OutlineProps) {
           onRetry={retry}
         />
       ) : (
-        modules &&
-        target && (
+        modules && (
           <ol role="list" className="dsh-learn-outline-modules">
             {modules.map((module) => (
               <OutlineModule

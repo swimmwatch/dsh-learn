@@ -35,6 +35,7 @@ export type ProgramLoadResult =
 
 type ProgramReadFailure =
   ProgramRefreshFailure | { readonly kind: 'missing' } | { readonly kind: 'deleting' }
+const MODULE_NOT_PREPARED = 'dsh-learn/module-not-prepared'
 
 function programRefusal({
   code,
@@ -88,7 +89,9 @@ export async function loadResumeTarget(
 ) {
   try {
     const reply = await remote({ courseId }, signal)
-    return reply.ok ? reply.value : programRefusal(reply.error)
+    if (reply.ok) return reply.value
+    if (reply.error.code === MODULE_NOT_PREPARED) return { kind: 'not-prepared' } as const
+    return programRefusal(reply.error)
   } catch {
     return { kind: 'retryable' } as const
   }
@@ -173,7 +176,7 @@ function stepRefusal(
       }
     case COURSE_READ_ERROR.diagnosticRequired:
       return { kind: 'failed', reason: 'diagnostic-required' }
-    case 'dsh-learn/module-not-prepared':
+    case MODULE_NOT_PREPARED:
       return { kind: 'failed', reason: 'not-prepared' }
     case COURSE_READ_ERROR.entityNotFound:
       return { kind: 'failed', reason: 'removed' }

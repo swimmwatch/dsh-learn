@@ -8,6 +8,7 @@ import { checkInputLimits } from './input-limits.ts'
 import {
   type createLibraryService,
   InvalidChangeCursor,
+  isCourseId,
   type LibraryChanges,
 } from './library/index.ts'
 import type { createProgramService, createReading } from './reading/index.ts'
@@ -232,6 +233,13 @@ export class DshLearnService extends TypertRemoteService {
     signal?: AbortSignal,
   ): Promise<ResumeTarget> {
     checkInputLimits(request)
+    signal?.throwIfAborted()
+    if (!isCourseId(request.courseId)) {
+      throw readingError({
+        kind: 'invalid-input',
+        issues: [{ path: 'courseId', reason: 'format', limit: null }],
+      })
+    }
     const outcome = await this.reading.getResumeTarget(request, signal)
     if (outcome.kind === 'step' || outcome.kind === 'program') return outcome
     throw readingError(outcome)

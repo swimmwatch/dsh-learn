@@ -224,6 +224,69 @@ async function seed(store: Store) {
   }
 }
 
+// Failure changes the feature reader's confirmed facts, not the native RPC adapter.
+test('resume proves the old module is still planned but no longer prepared', async ({
+  onTestFinished,
+}) => {
+  await withStepStore(onTestFinished, async (store) => {
+    await seed(store)
+    const report = vi.fn<RecordDiagnosticSink>()
+    const snapshot = bindStepSnapshot(store, report, readers, () =>
+      Promise.reject(new Error('Resume must not read text')),
+    )
+    const places = store.table('last_places')
+    const place = { v: 1, owner: courseId, data: { courseId, stepId, openedAt: studiedAt } }
+    await places.put(courseId, place)
+    const change = store.table('course_changes')
+    const newest = change.get(`${courseId}/3`)
+    assert.ok(newest)
+    // Current placement outranks history, even if a predecessor is damaged.
+    await change.delete(`${courseId}/3`)
+    expect(await snapshot.readResumeTarget({ courseId })).toStrictEqual({
+      kind: 'step',
+      reason: 'last-place',
+      stepId,
+    })
+    expect(report).not.toHaveBeenCalled()
+
+    // Keep the plan and a different prepared module, withdrawing only the saved module's composition.
+    const unprepared = {
+      ...active,
+      currentCompositions: [{ moduleId: finalModule, compositionNumber: 1 }],
+    }
+    await store.table('courses').put(courseId, { v: 1, owner: courseId, data: unprepared })
+    expect(await snapshot.readResumeTarget({ courseId })).toEqual({
+      kind: 'content-unavailable',
+      entity: 'course',
+      id: courseId,
+      reason: 'record-damaged',
+    })
+    expect(report).toHaveBeenCalledExactlyOnceWith({
+      table: 'course_changes',
+      key: `${courseId}/3`,
+      problem: 'damaged',
+    })
+    await change.put(`${courseId}/3`, newest)
+    expect(await snapshot.readResumeTarget({ courseId })).toStrictEqual({
+      kind: 'module-not-prepared',
+      courseId,
+      moduleId,
+    })
+    expect(places.get(courseId)).toStrictEqual(place)
+
+    // A readable place with no matching ancestry may fall back only after proving the whole chain.
+    const unknownPlace = { ...place, data: { ...place.data, stepId: uuid(99) } }
+    await places.put(courseId, unknownPlace)
+    expect(await snapshot.readResumeTarget({ courseId })).toStrictEqual({
+      kind: 'step',
+      reason: 'first-step',
+      stepId: final,
+    })
+    expect(report).toHaveBeenCalledTimes(1)
+    expect(places.get(courseId)).toStrictEqual(unknownPlace)
+  })
+})
+
 // Failure changes the published structured-image use proof in the Reading snapshot.
 test('proves structured images only from acting or committed content of the same course', async ({
   onTestFinished,
