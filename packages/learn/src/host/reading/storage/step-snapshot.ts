@@ -36,6 +36,10 @@ type Pair = NonNullable<Place>['step']
 type Content = NonNullable<ReturnType<typeof contents.parse>>
 type Ref = Content['blocks'][number]['sources'][number]
 type MatchSource = (candidate: Ref) => boolean
+type SavedResume = Extract<
+  Parameters<typeof resolveResumeTarget>[0],
+  { awaitingDiagnostic: false }
+>['saved']
 
 class StepUnavailable extends Error {
   readonly outcome: Extract<SnapshotFailure, { kind: 'content-unavailable' }>
@@ -184,7 +188,7 @@ function takeSnapshot(
   function lastPublishedAncestors(course: ActiveCourse, stepId: string) {
     for (const composition of historyCompositions(course, true)) {
       // A broken newer pointer could conceal the last placement; never guess with an older one.
-      if (composition instanceof StepUnavailable) throw composition
+      if (composition instanceof StepUnavailable) return composition
       const lesson = composition.lessons.find(({ steps }) =>
         steps.some((step) => step.stepId === stepId),
       )
@@ -192,9 +196,22 @@ function takeSnapshot(
     }
   }
 
-  function savedResumeFacts(course: ActiveCourse, modules: PublishedModules, stepId: string) {
-    if (locateStep(modules, stepId)) return { kind: 'current', stepId } as const
-    return { kind: 'removed', ancestors: lastPublishedAncestors(course, stepId) } as const
+  function resolvePlace(course: ActiveCourse, modules: PublishedModules, stepId?: string) {
+    let saved: SavedResume
+    if (stepId !== undefined) {
+      if (locateStep(modules, stepId)) saved = { kind: 'current', stepId }
+      else {
+        const ancestors = lastPublishedAncestors(course, stepId)
+        if (ancestors instanceof StepUnavailable) return ancestors
+        saved = { kind: 'removed', ancestors }
+      }
+    }
+    return resolveResumeTarget({
+      awaitingDiagnostic: false,
+      courseId: course.courseId,
+      modules,
+      saved,
+    })
   }
 
   return {
@@ -202,6 +219,7 @@ function takeSnapshot(
     published,
     readCourse,
     publishedSubject,
+    resolvePlace,
     resumeTarget(courseId: string) {
       const state = courseGate(opening, courseId, report, readCourse(courseId))
       if (state.kind === 'diagnostic-required')
@@ -209,19 +227,9 @@ function takeSnapshot(
       if (state.kind !== 'active') return state
       const { course } = state
       const { modules } = publishedAuthority(course)
-      const table = 'last_places'
-      const raw = readConfirmed(() => store.table(table).get(courseId))
-      const saved = raw === undefined ? undefined : classifyRecord(courseId, raw, lastPlaceContract)
-      if (saved?.kind === 'unreadable') report({ table, key: courseId, problem: saved.problem })
-      return resolveResumeTarget({
-        awaitingDiagnostic: false,
-        courseId,
-        modules,
-        saved:
-          saved?.kind === 'readable'
-            ? savedResumeFacts(course, modules, saved.data.stepId)
-            : undefined,
-      })
+      const saved = readPublishedPlace(store, courseId, report)
+      const target = resolvePlace(course, modules, saved?.stepId)
+      return target instanceof StepUnavailable ? target.outcome : target
     },
     publication(courseId: string, stepId: string) {
       const state = readCourse(courseId)
@@ -260,6 +268,46 @@ function takeSnapshot(
       return undefined
     },
   }
+}
+
+function readPublishedPlace(store: Store, courseId: string, report: RecordDiagnosticSink) {
+  const table = 'last_places'
+  // The native opening exposes the new row only after durability, and refuses reads on unknown state.
+  const raw = readConfirmed(() => store.table(table).get(courseId))
+  if (raw === undefined) return
+  const saved = classifyRecord(courseId, raw, lastPlaceContract)
+  if (saved.kind === 'unreadable') {
+    report({ table, key: courseId, problem: saved.problem })
+    return
+  }
+  return saved.data
+}
+
+/**
+ * @param store The original confirmed opening, shared with the publisher and mark reader.
+ * @param course Already-classified course authority, including its committed history bound.
+ * @param modules Already-captured ordered publication; do not reread it for the caption.
+ * @param awaitingDiagnostic The same capture's diagnostic gate.
+ * @param report Metadata-only diagnostics for broken place/history records.
+ * @param readers Feature owners of plan and composition classification.
+ * @returns The recorded opening time and, only when proved, its current Continue step.
+ */
+export function readPublishedActivity(
+  store: Store,
+  course: ActiveCourse,
+  modules: PublishedModules,
+  awaitingDiagnostic: boolean,
+  report: RecordDiagnosticSink,
+  readers: PublishedModuleReaders,
+): { lastActivityAt: string | null; stepId?: string } {
+  const saved = readPublishedPlace(store, course.courseId, report)
+  if (!saved) return { lastActivityAt: null }
+  const activity = { lastActivityAt: saved.openedAt }
+  if (awaitingDiagnostic) return activity
+  const target = takeSnapshot(store, report, readers).resolvePlace(course, modules, saved.stepId)
+  // Broken ancestry prevents a caption, not the known activity or readable course row.
+  if (target instanceof StepUnavailable) return activity
+  return target.kind === 'step' ? { ...activity, stepId: target.stepId } : activity
 }
 
 type Publication = Extract<
