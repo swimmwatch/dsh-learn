@@ -289,3 +289,30 @@ No unchanged milestone 1 surfaces except affected shared-style consumers, later 
     lifecycle and existing guarded browser routes before authorizing any follow-up, and obtains
     exact existing visual inputs for the affected pairs. No 07 or 08 execution. DSL-12 and DSL-21
     merges and the final product/design check still gate 08; parent and blocker list unchanged.
+- 2026-12-30 UTC — **Decided by Dot:** one corrected G1 attempt, same reserved `43186`, sole
+  canonical stand and named `russian-reading` fixture; initialize before provisioning Claude.
+  The first root was proved owned, unused and unlaunched (guarded status `0`, no process or
+  listener; same owner/device and no reference to data outside it). It was renamed atomically
+  without replacement to `g1-browser/failed-first-stand` in the ignored Task evidence directory;
+  the first receipt, logs and archive hashes remained unchanged. No reset or second active home.
+  - At `7d35cb77006d910f19575266b116305ddf013045` (same product/test files as the first attempt),
+    the one corrected start exited `0`, HTTP `401` on the owned port. The retained Learn archive
+    SHA-256 is `f114f76a3916fe39a2a0de02f84934ff01ee83e3aff02719ea9b3b4e7b78a571`. Post-start
+    native CLI install and file verification for the same Claude Style `0.24.0` pin both exited `0`
+    (130/130 files; peer warning retained). Effective Client theme/versions were not witnessed.
+  - One serial existing `russian-design-batch` / `dsl84-native-controls` pass exited `1`:
+    one failed, one skipped. `openReadingSample` timed out after 12 s waiting for the exact
+    «Маршрут по кварталу» button. [The runner](../../../tests/e2e/text-step-appearance.ts#L5-L13)
+    expects the legacy course and [the fixture](../../../tests/fixtures/sample-course/reading-fixture.ts#L883-L904)
+    seeds that course only for the unqualified sample, not the named Russian variant. The prior
+    [DSL-84 witness](84-native-panel-motion.md#comments) used that unqualified sample. This accounts
+    for the setup mismatch, not a confirmed product defect or reproduction of the historical link
+    finding. No required 01–05 cell completed; no new width, contrast, axe, source or focus result.
+  - Guarded stop and post-stop port check exited `0`; no surviving stand process or listener.
+    Both states and receipts are preserved; reservation stays with DSL-86. No other launch,
+    browser rerun, model call, extra-theme install or code change. See `g1-retry.md` (SHA-256
+    `fa60583616736cd5223d8a50fea08108784afa74b1cc2f7ae9128d53598d4fec`) and `g1-retry/` under the
+    same evidence directory for separate sanitized logs, exits and move proof.
+  - Next: Dot decides whether to dispatch a scoped witness with a runner and fixture known to
+    match, before any new stand action. G2 and the outstanding visual input gaps are unchanged;
+    no 07 or 08, no change to Task status or blockers.

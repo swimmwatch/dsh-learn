@@ -49,3 +49,9 @@ does not convert past installed cancellation into installed suppression proof.
 ## Comments
 
 - 2026-12-30 UTC — **Not run on the current build.** The [shared G1 start](../../dsh-learn-roadmap/issues/86-panel-theme-acceptance.md#comments) failed before the scoped controls check. The Claude Light 640 «Скачать» link's historical `4.09:1` and focus-return result are not a current measurement or proof of ownership. All material/image and read-recovery observations, Base Light/Dark syntax (including the shared DSL-82/85 Base Light 1440 specimen and both incomplete nodes), Claude Light 300 lazy `<pre>` and Light/Dark 480 clipping remain open. The six scroll-focus cells at 300/480 remain separate from the `<pre>` report until the actual node is identified. No current contrast, focus, axe or pair result; ownership unresolved. See `g1-handoff-index.md` for the exact historical signatures.
+- 2026-12-30 UTC — The [one corrected G1 attempt](../../dsh-learn-roadmap/issues/86-panel-theme-acceptance.md#comments)
+  reached the browser but failed before material: the native-controls runner expects the legacy
+  «Маршрут по кварталу» course, which the named `russian-reading` fixture does not seed. The
+  timeout is a runner/fixture mismatch, not a new text-step or theme finding. Claude installation
+  verified package files only. The 640 source link, focus return, contrast and axe were not run;
+  all earlier gaps remain open. See `g1-retry.md` and `g1-retry/browser.{log,exit}`. No replay.
