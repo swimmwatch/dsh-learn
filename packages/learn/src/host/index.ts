@@ -90,6 +90,7 @@ import {
   bindAgentCourseReader,
   bindAgentCourseSnapshot,
   bindCourseFileAccess,
+  bindPanelCourseAdmission,
   bindProgramSnapshot,
   bindPublishedProgress,
   bindStepSnapshot,
@@ -115,7 +116,7 @@ import {
 import { DshLearnService } from './rpc.ts'
 import { type BundleInventory, readSidebarAvailability } from './sidebar-availability.ts'
 import { createGenerationFence } from './storage/generation-fence.ts'
-import { bindPanelPreferences } from './storage/panel-preferences.ts'
+import { bindPanelPreferences, panelPreferenceUpdateIssues } from './storage/panel-preferences.ts'
 import { activatePrivateStore, type Assemble, type StoreAssembly } from './storage/private-store.ts'
 import { STORE_OPEN } from './storage/profile-store-lock.ts'
 import { attemptProfileStore } from './storage/profile-store-startup.ts'
@@ -568,6 +569,7 @@ const assembleStore =
           listPendingCourseIds: status.capturePendingIds,
           readPendingCourseDeletion: readPending,
         })
+        const readPanelCourse = bindPanelCourseAdmission(store, report, readers, readPending)
         const readProgramSnapshot = bindProgramSnapshot(store, report, readers, readPending)
         const available = () => !queue.signal.aborted
         const guarded = allowChanges(eligibility)
@@ -611,9 +613,9 @@ const assembleStore =
           ...courses,
           ...published,
           markStudied,
-          getPanelPreferences: (signal) => preferences.get(courses.readCourseSnapshot, signal),
+          getPanelPreferences: (signal) => preferences.get(readPanelCourse, signal),
           savePanelPreferences: (request, signal) =>
-            preferences.save(request, courses.readCourseSnapshot, signal),
+            preferences.save(request, readPanelCourse, signal),
           saveLastPlace: reading.bindSaveLastPlace(queue, guarded, {
             subject: published.readStudiedSubject,
             now: () => new Date().toISOString(),
@@ -682,8 +684,11 @@ export async function apply(ctx: Context): Promise<void> {
     program,
     preferences: {
       get: (signal) => readReady(signal, (store) => store.getPanelPreferences(signal)),
-      save: (request, signal) =>
-        readReady(signal, (store) => store.savePanelPreferences(request, signal)),
+      async save(request, signal) {
+        const issues = panelPreferenceUpdateIssues(request)
+        if (issues.length) return { kind: 'invalid-input', issues }
+        return readReady(signal, (store) => store.savePanelPreferences(request, signal))
+      },
     },
     reading: {
       getResumeTarget: (request, signal) =>

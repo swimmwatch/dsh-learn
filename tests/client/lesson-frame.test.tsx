@@ -534,6 +534,68 @@ test('opening the overlay, resizing and selecting another lesson preserve the re
   expect(pinned.hasAttribute('data-dsh-learn-arrival')).toBe(false)
   expect(nextLesson.getAttribute('aria-current')).toBe('page')
   expect(screen.getByRole('navigation', { name: 'Course outline' })).toBe(pinned)
+
+  const remoteVisibility = async (sequence: number, outlineVisible: boolean) => {
+    getPanelPreferences.mockResolvedValueOnce({
+      ok: true,
+      value: { lastCourseId: 'another-course', outlineVisible },
+    })
+    await act(() => {
+      mounted.open({ topic: 'preferences', cursor: { epoch: 'one', sequence } })
+      return Promise.resolve()
+    })
+  }
+  nextLesson.focus()
+  await remoteVisibility(2, false)
+  expect(screen.queryByRole('navigation')).toBeNull()
+  expect(document.activeElement).toBe(menu)
+  await remoteVisibility(3, true)
+  screen.getByRole('button', { name: 'Unpin course outline' }).focus()
+  await remoteVisibility(4, false)
+  expect(document.activeElement).toBe(menu)
+  await remoteVisibility(5, true)
+  const outside = render(<button>Outside Learn</button>).getByRole('button', {
+    name: 'Outside Learn',
+  })
+  screen.getByRole('button', { name: 'Unpin course outline' }).focus()
+  outside.focus()
+  await remoteVisibility(6, false)
+  expect(document.activeElement).toBe(outside)
+  resize(640)
+  fireEvent.click(menu, { detail: 0 })
+  const overlayLesson = screen.getByRole('button', { name: '1.1 Concurrency basics' })
+  expect(document.activeElement).toBe(overlayLesson)
+  await remoteVisibility(7, true)
+  await remoteVisibility(8, false)
+  expect(document.activeElement).toBe(overlayLesson)
+  fireEvent.keyDown(overlayLesson, { key: 'Escape' })
+
+  const held =
+    Promise.withResolvers<Awaited<ReturnType<PreferencesRemote['getPanelPreferences']>>>()
+  getPanelPreferences.mockReturnValueOnce(held.promise).mockResolvedValueOnce({
+    ok: true,
+    value: { lastCourseId: 'baseline-course', outlineVisible: true },
+  })
+  await act(() => {
+    mounted.open({ topic: 'preferences', cursor: { epoch: 'one', sequence: 9 } })
+    return Promise.resolve()
+  })
+  await act(() => {
+    mounted.reopen({ topic: 'opened', cursor: { epoch: 'two', sequence: 0 }, resumed: false })
+    return Promise.resolve()
+  })
+  expect(getPanelPreferences).toHaveBeenCalledTimes(10)
+  await act(() => {
+    held.resolve({ ok: true, value: { lastCourseId: 'held-course', outlineVisible: false } })
+    return Promise.resolve()
+  })
+  resize(1440)
+  expect(menu.getAttribute('aria-expanded')).toBe('true')
+  expect(mounted.windowOwner.getSnapshot().selection.courseId).toBe('course-a')
+  expect(screen.getByRole('button', { name: /^Step 1 of 3/u }).getAttribute('aria-current')).toBe(
+    'step',
+  )
+  expect(getPanelPreferences).toHaveBeenCalledTimes(11)
   expect(savePanelPreferences).toHaveBeenCalledTimes(3)
 })
 

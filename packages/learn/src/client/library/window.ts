@@ -1753,12 +1753,13 @@ export class LibraryWindow {
     const value = await loadPanelPreferences(remote, signal)
     if (signal.aborted) return
     this.#preferencesReading = false
+    const restore = this.#preferencesInitial && this.#mayRestoreCourse
+    // Retire bootstrap with its own reply, even if an invalidation superseded that reply.
+    this.#preferencesInitial = false
     if (this.#preferencesDirty) {
-      this.#readPreferencesIfVisible()
+      this.#readIfVisible()
       return
     }
-    const restore = this.#preferencesInitial && this.#mayRestoreCourse
-    this.#preferencesInitial = false
     if (value && this.#canApplyOutline(revision)) {
       this.#publish({ outline: { ...this.#snapshot.outline, beside: value.outlineVisible } })
     }

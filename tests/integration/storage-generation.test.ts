@@ -578,7 +578,9 @@ test('merges panel choices in profile order and only clears a matching selection
       )
     const readCourse = (id: string) =>
       Promise.resolve(
-        id === knownCourseId ? { kind: 'active' as const } : { kind: 'missing' as const },
+        id === knownCourseId
+          ? { kind: 'active' as const }
+          : { kind: 'course-not-found' as const, courseId: id },
       )
     const first = bind()
     const second = bind()
@@ -608,10 +610,9 @@ test('merges panel choices in profile order and only clears a matching selection
       lastCourseId: knownCourseId,
       outlineVisible: false,
     })
-    await expect(second.get(() => Promise.resolve({ kind: 'missing' }))).resolves.toStrictEqual({
-      lastCourseId: null,
-      outlineVisible: false,
-    })
+    await expect(
+      second.get((courseId) => Promise.resolve({ kind: 'course-not-found', courseId })),
+    ).resolves.toStrictEqual({ lastCourseId: null, outlineVisible: false })
     await first.clearLastSelectionIf(knownCourseId, queue.signal)
     expect(put).toHaveBeenCalledTimes(3)
     expect(changed).toHaveBeenCalledTimes(3)
@@ -638,6 +639,9 @@ test('refuses unproved courses and cannot dispatch after its scope closes', asyn
     const put = vi.spyOn(rows, 'put')
     const changed = vi.fn()
     const queue = new CourseWriteQueue()
+    const within = vi.spyOn(queue, 'within')
+    const withinProfile = vi.spyOn(queue, 'withinProfile')
+    const entriesSpy = vi.spyOn(rows, 'entries')
     const panel = bindPanelPreferences(
       store,
       createGenerationFence({ kind: 'current' }),
@@ -645,20 +649,43 @@ test('refuses unproved courses and cannot dispatch after its scope closes', asyn
       () => {},
       changed,
     )
-    const request = { lastCourseId: knownCourseId, outlineVisible: false }
-    const deletion = { kind: 'course-deleting', cleanupFailed: true } as const
-    await expect(panel.save(request, () => Promise.resolve(deletion))).resolves.toStrictEqual({
-      ...deletion,
-      courseId: knownCourseId,
+    const unusedProof = vi.fn(() => Promise.resolve({ kind: 'active' as const }))
+    await expect(panel.save({}, unusedProof)).resolves.toStrictEqual({
+      kind: 'invalid-input',
+      issues: [
+        { path: 'lastCourseId', reason: 'required', limit: null },
+        { path: 'outlineVisible', reason: 'required', limit: null },
+      ],
     })
     await expect(
-      panel.save(request, () => Promise.resolve({ kind: 'unreadable', problem: 'newer-version' })),
+      panel.save({ lastCourseId: 'not-an-id', outlineVisible: false }, unusedProof),
     ).resolves.toStrictEqual({
+      kind: 'invalid-input',
+      issues: [{ path: 'lastCourseId', reason: 'format', limit: null }],
+    })
+    expect(within).not.toHaveBeenCalled()
+    expect(withinProfile).not.toHaveBeenCalled()
+    expect(entriesSpy).not.toHaveBeenCalled()
+    expect(unusedProof).not.toHaveBeenCalled()
+    entriesSpy.mockRestore()
+    const request = { lastCourseId: knownCourseId, outlineVisible: false }
+    const deletion = {
+      kind: 'course-deleting',
+      cleanupFailed: true,
+      courseId: knownCourseId,
+    } as const
+    await expect(panel.save(request, () => Promise.resolve(deletion))).resolves.toStrictEqual(
+      deletion,
+    )
+    const unreadable = {
       kind: 'content-unavailable',
       entity: 'course',
       id: knownCourseId,
       reason: 'record-newer',
-    })
+    } as const
+    await expect(panel.save(request, () => Promise.resolve(unreadable))).resolves.toStrictEqual(
+      unreadable,
+    )
     const unavailable = { kind: 'storage-unavailable', reason: 'read-failed' } as const
     await expect(panel.save(request, () => Promise.resolve(unavailable))).resolves.toStrictEqual(
       unavailable,

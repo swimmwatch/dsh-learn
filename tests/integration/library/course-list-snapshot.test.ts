@@ -17,6 +17,7 @@ import {
   projectCourseListItem,
 } from '../../../packages/learn/src/host/library/index.ts'
 import {
+  bindPanelCourseAdmission,
   bindProgramSnapshot,
   bindPublishedProgress,
   bindStepSnapshot,
@@ -24,8 +25,10 @@ import {
   readModuleComposition,
 } from '../../../packages/learn/src/host/reading/index.ts'
 import { putStudiedMark } from '../../../packages/learn/src/host/reading/storage/studied-mark-record.ts'
+import { CourseWriteQueue } from '../../../packages/learn/src/host/storage/course-write-queue.ts'
 import { createGenerationFence } from '../../../packages/learn/src/host/storage/generation-fence.ts'
 import { nativeDomain } from '../../../packages/learn/src/host/storage/native-domain.ts'
+import { bindPanelPreferences } from '../../../packages/learn/src/host/storage/panel-preferences.ts'
 import { conversationLinkKey } from '../../../packages/learn/src/host/storage/record-formats.ts'
 import { createRecordWriter } from '../../../packages/learn/src/host/storage/record-writer.ts'
 import { publication } from '../../fixtures/storage/course-crash-profile.ts'
@@ -208,6 +211,7 @@ test('paired native library and program reads share weighted marks and refuse an
   onTestFinished(() => rm(home, { recursive: true, force: true }))
   await withNativeStore(join(home, 'courses.sqlite'), async (facility) => {
     const store = await facility.open(nativeDomain)
+    const queue = new CourseWriteQueue()
     try {
       const { marks, third, fourth, otherCourse } = await seedWeightedStudy(store)
       const pending = new Set<string>()
@@ -309,6 +313,17 @@ test('paired native library and program reads share weighted marks and refuse an
         },
       })
 
+      // Preferences need readable course authority, not the mark outcome that About needs.
+      const fence = createGenerationFence({ kind: 'current' })
+      const preferenceChanged = vi.fn()
+      const panel = bindPanelPreferences(store, fence, queue, ignore, preferenceChanged)
+      const readSelection = bindPanelCourseAdmission(store, ignore, authority, (id) =>
+        pending.has(id) ? { lastFailure: 'Fixture cleanup failure' } : undefined,
+      )
+      await expect(panel.save({ lastCourseId: courseId }, readSelection)).resolves.toStrictEqual({
+        lastCourseId: courseId,
+        outlineVisible: true,
+      })
       const put = marks.put.bind(marks)
       vi.spyOn(marks, 'put').mockImplementationOnce(async (key, value) => {
         await put(key, value)
@@ -318,6 +333,16 @@ test('paired native library and program reads share weighted marks and refuse an
       const readFailed = { kind: 'storage-unavailable', reason: 'read-failed' }
       await expect(putStudiedMark(writer, fourth)).rejects.toMatchObject({ outcome: readFailed })
       await expect(library.getCourse({ courseId })).resolves.toStrictEqual(readFailed)
+      const markRead = vi.spyOn(marks, 'get')
+      await expect(panel.get(readSelection)).resolves.toStrictEqual({
+        lastCourseId: courseId,
+        outlineVisible: true,
+      })
+      const edit = { lastCourseId: courseId, outlineVisible: false }
+      await expect(panel.save(edit, readSelection)).resolves.toStrictEqual(edit)
+      expect(markRead).not.toHaveBeenCalled()
+      markRead.mockRestore()
+      expect(preferenceChanged).toHaveBeenCalledTimes(2)
       await expect(program.getProgram({ courseId })).resolves.toStrictEqual(readFailed)
       await expect(library.listCourses({})).resolves.toStrictEqual(readFailed)
       await expect(library.listCourses({ hasActivity: true })).resolves.toStrictEqual(readFailed)
@@ -359,6 +384,14 @@ test('paired native library and program reads share weighted marks and refuse an
         page: { offset: 1, total: 2, hasMore: false, items: [unrelatedItem] },
       })
       pending.add(courseId)
+      await expect(panel.get(readSelection)).resolves.toStrictEqual({
+        lastCourseId: null,
+        outlineVisible: false,
+      })
+      await expect(
+        panel.save({ lastCourseId: courseId, outlineVisible: true }, readSelection),
+      ).resolves.toStrictEqual({ kind: 'course-deleting', courseId, cleanupFailed: true })
+      expect(preferenceChanged).toHaveBeenCalledTimes(2)
       await expect(library.listCourses({})).resolves.toMatchObject({
         kind: 'page',
         page: { total: 1, items: [{ courseId: otherCourse }] },
@@ -368,6 +401,7 @@ test('paired native library and program reads share weighted marks and refuse an
         page: { total: 1, items: [{ courseId: otherCourse }] },
       })
     } finally {
+      await queue.dispose()
       await store.close()
     }
   })
@@ -568,6 +602,19 @@ test('projects the proved fallback lesson and only a strictly later prepared tit
       await put('courses', courseId, awaiting)
       await expectItem(openedAt, null)
       expect(report).not.toHaveBeenCalled()
+      const readSelection = bindPanelCourseAdmission(store, report, authority, () => undefined)
+      await expect(readSelection(courseId)).resolves.toStrictEqual({ kind: 'active' })
+      await expect(resume.readResumeTarget({ courseId })).resolves.toStrictEqual({
+        kind: 'program',
+        reason: 'awaiting-diagnostic',
+      })
+      await put('courses', courseId, { ...awaiting, currentPlanVersion: 2 })
+      await expect(readSelection(courseId)).resolves.toStrictEqual({
+        kind: 'content-unavailable',
+        entity: 'course',
+        id: courseId,
+        reason: 'record-damaged',
+      })
 
       await put('courses', courseId, published)
       await put('last_places', courseId, place, 2)

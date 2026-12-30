@@ -100,21 +100,6 @@ type Preferences = {
   ): Promise<PanelPreferencesView | ReadingFailure>
 }
 
-function preferenceIssues({
-  lastCourseId,
-  outlineVisible,
-}: SavePanelPreferencesRequest): ValidationIssue[] {
-  if (lastCourseId === undefined && outlineVisible === undefined) {
-    return [
-      { path: 'lastCourseId', reason: 'required', limit: null },
-      { path: 'outlineVisible', reason: 'required', limit: null },
-    ]
-  }
-  if (lastCourseId !== undefined && !isCourseId(lastCourseId))
-    return [{ path: 'lastCourseId', reason: 'format', limit: null }]
-  return []
-}
-
 /**
  * Step and source reads share one error projection so callers can recover by code and details,
  * without interpreting localized prose.
@@ -319,11 +304,10 @@ export class DshLearnService extends TypertRemoteService {
   ): Promise<PanelPreferencesView> {
     checkInputLimits(request)
     signal?.throwIfAborted()
-    const issues = preferenceIssues(request)
-    if (issues.length) throw invalidInput(issues)
     const outcome = await this.preferences?.save(request, signal)
     if (!outcome) throw storageUnavailable('not-open')
     if ('outlineVisible' in outcome) return outcome
+    if (outcome.kind === 'invalid-input') throw invalidInput(outcome.issues)
     throw readingError(outcome)
   }
 

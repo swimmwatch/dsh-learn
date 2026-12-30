@@ -183,7 +183,7 @@ async function deletion(
   expect(archiveSession).not.toHaveBeenCalled()
   const opening = learn.watchChanges({ after: null })[Symbol.asyncIterator]()
   try {
-    expect(await opening.next()).toMatchObject({ value: { cursor: { sequence: 4 } } })
+    expect(await opening.next()).toMatchObject({ value: { cursor: { sequence: 5 } } })
   } finally {
     await opening.return?.()
   }
@@ -226,10 +226,10 @@ async function deletion(
   expect(archiveSession).toHaveBeenCalledExactlyOnceWith(archiveId)
   expect(workspace.archivedSessionIds).toEqual([archiveId])
   expect(await stream.next()).toMatchObject({
-    value: { topic: 'course-removed', courseId, cursor: { sequence: 5 } },
+    value: { topic: 'course-removed', courseId, cursor: { sequence: 6 } },
   })
   expect(await stream.next()).toMatchObject({
-    value: { topic: 'library', cursor: { sequence: 6 } },
+    value: { topic: 'library', cursor: { sequence: 7 } },
   })
   await expect(learn.getProgram({ courseId })).rejects.toMatchObject({
     code: 'dsh-learn/course-deleting',
@@ -827,7 +827,19 @@ test('the mounted tools publish one decision, archive only the chosen chat, and 
             ownPreferences: null,
             erasedStillUsedIn: [],
           }
+          const selection = { lastCourseId: courseId, outlineVisible: false }
+          await expect(learn.savePanelPreferences(selection)).resolves.toStrictEqual(selection)
+          await expect(stream.next()).resolves.toStrictEqual({
+            done: false,
+            value: {
+              topic: 'preferences',
+              cursor: { epoch: opening.value.cursor.epoch, sequence: 5 },
+            },
+          })
           await deletion(ctx, agent, sibling, learn, stream, archive)
+          expect(readyStore.table('panel_preferences').get('profile')).toMatchObject({
+            data: selection,
+          })
           const read = await call(ctx, sibling, 'learn_profile_read', { view: 'learner' })
           expect(read).toMatchObject({ isError: false, value: { answer, nextCursor: null } })
           const [frame] = read.content
@@ -860,6 +872,10 @@ test('the mounted tools publish one decision, archive only the chosen chat, and 
           const after = facility.get('dsh_learn')
           assert(after)
           expect([...after.table('courses').entries()]).toEqual([[retainedCourseId, retained]])
+          // A projected null can merely mask a deleted course. Assert the real cleanup's record.
+          expect([...after.table('panel_preferences').entries()]).toMatchObject([
+            ['profile', { v: 1, owner: '', data: { lastCourseId: null, outlineVisible: false } }],
+          ])
           expect([...after.table('conversation_links').entries()]).toEqual(keptLinks)
           expect(
             await call(ctx, sibling, 'learn_course_read', {

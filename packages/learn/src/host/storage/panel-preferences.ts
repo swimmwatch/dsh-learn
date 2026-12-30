@@ -1,8 +1,10 @@
-import { RECORD_READ_REASON, recordReadReason } from '../../shared/course-read-errors.ts'
+import { RECORD_READ_REASON, type RecordReadReason } from '../../shared/course-read-errors.ts'
+import { recordId } from '../../shared/record-id.ts'
 import type {
   PanelPreferencesView,
   SavePanelPreferencesRequest,
   StorageUnavailableReason,
+  ValidationIssue,
 } from '../types.ts'
 import type { CourseWriteQueue } from './course-write-queue.ts'
 import { bindProfileRecord, type ProfileRecordStore } from './profile-record-write.ts'
@@ -11,32 +13,34 @@ import { storageUnavailable, StoreError } from './store-error.ts'
 
 type CourseProof =
   | { kind: 'active' }
-  | { kind: 'missing' | 'draft' }
-  | { kind: 'course-deleting'; cleanupFailed: boolean }
-  | { kind: 'unreadable'; problem: 'damaged' | 'newer-version' }
+  | { kind: 'course-not-found'; courseId: string }
+  | { kind: 'course-deleting'; courseId: string; cleanupFailed: boolean }
+  | { kind: 'content-unavailable'; entity: 'course'; id: string; reason: RecordReadReason }
   | { kind: 'storage-unavailable'; reason: StorageUnavailableReason }
 type ReadCourse = (id: string) => Promise<CourseProof>
 const defaults: PanelPreferencesView = { lastCourseId: null, outlineVisible: true }
 const notOpen = { kind: 'storage-unavailable', reason: 'not-open' } as const
 const unreadable = () => storageUnavailable('read-failed', 'Настройки панели не читаются.')
 
-function courseRefusal(course: Exclude<CourseProof, { kind: 'active' }>, courseId: string) {
-  switch (course.kind) {
-    case 'missing':
-    case 'draft':
-      return { kind: 'course-not-found', courseId } as const
-    case 'course-deleting':
-      return { ...course, courseId }
-    case 'unreadable':
-      return {
-        kind: 'content-unavailable',
-        entity: 'course',
-        id: courseId,
-        reason: recordReadReason(course.problem),
-      } as const
-    case 'storage-unavailable':
-      return course
+/**
+ * @param request Supplied update fields after transport decoding, or directly from a typed caller.
+ * @returns Any operation refusal that must precede readiness, storage and queue admission.
+ */
+export function panelPreferenceUpdateIssues(
+  request: SavePanelPreferencesRequest,
+): ValidationIssue[] {
+  const { lastCourseId, outlineVisible } = request
+  if (lastCourseId === undefined && outlineVisible === undefined) {
+    return [
+      { path: 'lastCourseId', reason: 'required', limit: null },
+      { path: 'outlineVisible', reason: 'required', limit: null },
+    ]
   }
+  if (lastCourseId !== undefined) {
+    const course = recordId.safeParse(lastCourseId)
+    if (!course.success) return [{ path: 'lastCourseId', reason: 'format', limit: null }]
+  }
+  return []
 }
 
 /**
@@ -100,7 +104,7 @@ export function bindPanelPreferences(
   ) {
     if (request.lastCourseId !== undefined) {
       const course = await readCourse(request.lastCourseId)
-      if (course.kind !== 'active') return courseRefusal(course, request.lastCourseId)
+      if (course.kind !== 'active') return course
     }
     if (signal.aborted) return
     fence.requireProfileMutation()
@@ -114,6 +118,26 @@ export function bindPanelPreferences(
     if (next.lastCourseId === before.lastCourseId && next.outlineVisible === before.outlineVisible)
       return { value: before, changed: false }
     return (await write(next, signal)) ? { value: next, changed: true } : undefined
+  }
+
+  /**
+   * Deletion holds the course scope first, then clears the profile slot. A selection uses that
+   * same order so no late preference put can resurrect a deleted course's selection.
+   * @param request The validated update and its optional course address.
+   * @param readCourse The ready opening's proof of the addressed course.
+   * @param signal The owner request's cancellation signal.
+   * @returns The edit after releasing its ordered scopes.
+   */
+  function queueEdit(
+    request: SavePanelPreferencesRequest,
+    readCourse: ReadCourse,
+    signal?: AbortSignal,
+  ) {
+    const inProfile = (active: AbortSignal) =>
+      queue.withinProfile((profile) => edit(request, readCourse, profile), active)
+    return request.lastCourseId === undefined
+      ? inProfile(signal ?? queue.signal)
+      : queue.within(request.lastCourseId, inProfile, signal)
   }
 
   return {
@@ -133,21 +157,17 @@ export function bindPanelPreferences(
       }
     },
     /**
-     * Deletion holds the course scope first, then clears the profile slot. A selection uses that
-     * same order so no late preference put can resurrect a deleted course's selection.
-     * @param request Supplied preference fields, already validated at admission.
+     * @param request Supplied preference fields; refuse invalid edits before entering either queue.
      * @param readCourse The ready opening's proof of the addressed course.
      * @param signal The owner request's cancellation signal.
      * @returns The acknowledged choice or its typed refusal.
      */
     async save(request: SavePanelPreferencesRequest, readCourse: ReadCourse, signal?: AbortSignal) {
-      const inProfile = (active: AbortSignal) =>
-        queue.withinProfile((profile) => edit(request, readCourse, profile), active)
+      signal?.throwIfAborted()
+      const issues = panelPreferenceUpdateIssues(request)
+      if (issues.length) return { kind: 'invalid-input', issues } as const
       try {
-        const result =
-          request.lastCourseId === undefined
-            ? await inProfile(signal ?? queue.signal)
-            : await queue.within(request.lastCourseId, inProfile, signal)
+        const result = await queueEdit(request, readCourse, signal)
         if (!result) {
           signal?.throwIfAborted()
           return notOpen

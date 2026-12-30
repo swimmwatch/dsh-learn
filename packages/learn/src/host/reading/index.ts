@@ -43,6 +43,7 @@ export {
   bindReadingCourseRecords,
   readModuleComposition,
 } from './storage/course-inventory.ts'
+export { bindPanelCourseAdmission } from './storage/course-read-facts.ts'
 export { bindProgramSnapshot, bindPublishedProgress } from './storage/program-snapshot.ts'
 export { bindAuthoredModuleReadback } from './storage/read-authored-module.ts'
 export { bindStepSnapshot } from './storage/step-snapshot.ts'

@@ -7,7 +7,7 @@ import {
   StateDot,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ModuleView, ProgramView } from 'dsh-learn/types'
-import { type RefObject, useLayoutEffect, useRef, useState } from 'react'
+import { type RefCallback, useCallback, useLayoutEffect, useRef, useState } from 'react'
 
 import type { Translate } from '../host-types.ts'
 import type { ProgramRoute } from './index.ts'
@@ -19,7 +19,7 @@ interface OutlineProps {
   program: ProgramView | undefined
   title: string
   target: ProgramRoute['target']
-  outlineRef: RefObject<HTMLElement | null>
+  onOutlineRef: RefCallback<HTMLElement>
   onUnpin: (() => void) | undefined
   onLesson: (moduleId: string, lessonId: string) => void
   failure: OutlineRead | undefined
@@ -149,8 +149,16 @@ function OutlineModule({
  * @returns The same course outline in either layout.
  */
 export function Outline(props: OutlineProps) {
-  const { t, program, title, target, outlineRef, onUnpin, onLesson, failure, pending, onRetry } =
+  const { t, program, title, target, onOutlineRef, onUnpin, onLesson, failure, pending, onRetry } =
     props
+  const outlineRef = useRef<HTMLElement>(null)
+  const setOutlineRef = useCallback(
+    (node: HTMLElement | null) => {
+      outlineRef.current = node
+      onOutlineRef(node)
+    },
+    [onOutlineRef],
+  )
   const modules = program?.modules
   const overlay = !onUnpin
   // In the failed overlay the alert, not the retained course label, leads the hierarchy.
@@ -162,14 +170,14 @@ export function Outline(props: OutlineProps) {
     lastFocus.current = null
     const owner = former.ownerDocument
     if (owner.activeElement === owner.body) outlineRef.current?.focus()
-  }, [failure, modules, outlineRef])
+  }, [failure, modules])
   function retry(): void {
     outlineRef.current?.focus()
     onRetry()
   }
   return (
     <nav
-      ref={outlineRef}
+      ref={setOutlineRef}
       aria-label={t('outlineTitle')}
       className="dsh-learn-outline"
       tabIndex={-1}

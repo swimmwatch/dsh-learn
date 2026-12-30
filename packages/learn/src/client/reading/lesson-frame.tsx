@@ -43,6 +43,24 @@ const kindNames: Record<StepKind, string> = {
 // Leave space for a 240px outline and at least 592px of reading area.
 const BESIDE_MIN_WIDTH = 832
 
+/**
+ * @param previousLayout The layout before this commit, to leave resize to its existing fallback.
+ * @param layout The current layout in this copy.
+ * @param open Whether the active outline is still present.
+ * @param detached The focused element captured at outline detachment, if this copy owned it.
+ * @returns Whether focus fell back to the document rather than another live control.
+ */
+function lostBesideOutlineFocus(
+  previousLayout: OutlineLayout,
+  layout: OutlineLayout,
+  open: boolean,
+  detached: Element | null,
+): boolean {
+  if (previousLayout !== 'beside' || layout !== 'beside' || open || !detached) return false
+  const owner = detached.ownerDocument
+  return owner.activeElement === owner.body
+}
+
 function MenuIcon() {
   return (
     <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none">
@@ -172,11 +190,21 @@ export function LessonFrame(props: LessonFrameProps) {
   const outlineRef = useRef<HTMLElement>(null)
   const focusOnOpen = useRef(false)
   const resizeFocus = useRef<Element | null>(null)
+  const detachedFocus = useRef<Element | null>(null)
   const outlineId = useId()
   const open = outline[layout]
   const overlay = open && layout === 'overlay'
   const paintSurface = onOutlinePaint ? `${layout}:${String(stepId)}` : undefined
-  const previousOutline = useRef({ paintSurface, open, outlineRead })
+  const previousOutline = useRef({ layout, paintSurface, open, outlineRead })
+  const setOutlineRef = useCallback((node: HTMLElement | null) => {
+    const previous = outlineRef.current
+    if (!node && previous) {
+      // Capture ownership before React removes the focused control from this copy.
+      const active = previous.ownerDocument.activeElement
+      if (previous.contains(active)) detachedFocus.current = active
+    }
+    outlineRef.current = node
+  }, [])
   useLayoutEffect(() => {
     onMaterialVisibility(!overlay)
     return () => {
@@ -205,10 +233,21 @@ export function LessonFrame(props: LessonFrameProps) {
   useLayoutEffect(() => {
     const previous = resizeFocus.current
     resizeFocus.current = null
+    const detached = detachedFocus.current
+    detachedFocus.current = null
+    const lostOutlineFocus = lostBesideOutlineFocus(
+      previousOutline.current.layout,
+      layout,
+      open,
+      detached,
+    )
     // Keep live controls in place; only a control hidden by the new layout needs a fallback.
-    if (previous && (!previous.isConnected || previous.closest('[hidden]'))) {
+    const lostResizeFocus = previous && (!previous.isConnected || previous.closest('[hidden]'))
+    if (lostOutlineFocus || lostResizeFocus) {
       menu.current?.focus({ preventScroll: true })
     }
+  }, [layout, open])
+  useLayoutEffect(() => {
     if (open && focusOnOpen.current) {
       focusOnOpen.current = false
       const nav = outlineRef.current
@@ -220,7 +259,7 @@ export function LessonFrame(props: LessonFrameProps) {
   // A new read or destination can retire paint without changing the open outline's shape.
   useLayoutEffect(() => {
     const previous = previousOutline.current
-    previousOutline.current = { paintSurface, open, outlineRead }
+    previousOutline.current = { layout, paintSurface, open, outlineRead }
     // Keep observing while hidden, but acknowledge only changes on the same visible surface.
     const nav = outlineRef.current
     if (!nav || !onOutlinePaint || previous.paintSurface !== paintSurface) return
@@ -231,7 +270,7 @@ export function LessonFrame(props: LessonFrameProps) {
       : nav
     const scrollport = nav.closest<HTMLElement>('[data-dsh-learn-panel]')
     if (region && scrollport) return onOutlinePaint(region, scrollport)
-  }, [onOutlinePaint, open, outlineRead, paintSurface, pending, program])
+  }, [layout, onOutlinePaint, open, outlineRead, paintSurface, pending, program])
   function closeOutline(): void {
     menu.current?.focus()
     onOutline(layout, false)
@@ -304,7 +343,7 @@ export function LessonFrame(props: LessonFrameProps) {
           {open && (
             <Outline
               t={t}
-              outlineRef={outlineRef}
+              onOutlineRef={setOutlineRef}
               program={program}
               title={courseTitle}
               target={target}
