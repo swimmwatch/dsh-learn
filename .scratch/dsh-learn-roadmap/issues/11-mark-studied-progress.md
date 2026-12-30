@@ -471,3 +471,9 @@ Attempts belong to [Limit and count attempts](24-attempts-limits.md), passing to
   The checked archive SHA-256 is `85f586413ebbae800c1dbdf98759fd12d8231e8513309420bf2399bba6bcaf1c`.
   No eligible disposable port, so no targeted live recheck, stand operation, PR or merge.
   All retained homes and earlier evidence remain in place; T5 and the Task stay open.
+- 2026-12-30 UTC — [T5 targeted live follow-up](../../dsh-learn-roadmap-11/map.md#t5-targeted-live-follow-up):
+  all four missing Base Light visual comparisons accepted independently; Next reaches keyboard
+  focus at 300/480/640/1440, with a successful 1440-only recheck of the false witness. The same
+  checked package used one fresh owned 43180 slot with the approved DSL-15 lifecycle; normal
+  stop and status verified positive retirement. Old homes untouched, no reset, native replay,
+  product delta, PR, or merge. Lifecycle and runner stayed local for this check.

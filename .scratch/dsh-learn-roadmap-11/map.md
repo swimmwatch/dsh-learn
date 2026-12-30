@@ -527,3 +527,61 @@ invisible title is not a product instruction. Use the approved title/neutral bod
   No stand operation, browser, model, install, new environment, PR or merge. Preserve all
   existing homes and evidence; a free listener alone does not establish ownership. The
   targeted live witness remains unrun. Dot coordinates the next eligible disposable slot.
+
+## T5 targeted live follow-up
+
+- 2026-12-30 UTC — Used the existing clean, owned `ticket-dsh-learn-roadmap-11-05` worktree
+  for one new disposable home on this Task's already reserved `43180`. The slot had no
+  `.local/stand` (including symlinks); TCP and UDP were free. Retained homes were not
+  reused or inspected. The installed unprivileged namespace primitive proved PID 1, same UID,
+  no new privileges and no capabilities. Reused the exact DSL-15 lifecycle prerequisite
+  `a72f7f815b78ea67fdc1dec0f6905c038ba56531` and reviewed fix
+  `2b5589cce715f8a7a78c52f74ce421cbe613832c` (DSL-15 checked candidate `88ac9602`) locally only.
+  The transplant `bb2cad37` retains DSL-85's fresh-profile guard and diagnostic fixture;
+  namespace and launcher modules and their ownership tests match the reviewed blobs. Focused
+  lifecycle tests: 99/99, exit 0. No second mechanism, shared commit, or foreign change.
+- **Exact build.** Local combined runner and lifecycle head `11a69fd34001043756f27c2ac02a87ea8c74648c`
+  differs from Task `cb2aabc9` only in stand tooling, test runner and related documentation.
+  One normal `pnpm run stand start --port 43180 --with-sample-course=russian-reading` exited 0.
+  The installed Learn package matched the post-fix offline archive SHA-256
+  `85f586413ebbae800c1dbdf98759fd12d8231e8513309420bf2399bba6bcaf1c`. Synthetic fixture,
+  no model, no native mark, no repeat of the prior progress, activation or full check.
+- **Four remaining scoped visual comparisons: 4/4 accepted independently in Base Light.**
+
+  | State | Existing original | Current result |
+  | --- | --- | --- |
+  | REQ-STATUS 300 | `bb65c48f-7d07-8089-8008-f31d98d4454f` | 268 px card, icon/title/approved neutral copy/action visible without clipping; scoped axe passed. |
+  | REQ-STATUS 480 | `bb65c48f-7d07-8089-8008-f32c355de100` | 440 px card, same content; scoped axe passed. |
+  | REQ-STATUS 640 | `bb65c48f-7d07-8089-8008-f32f9f2711b8` | 440 px card, same content; scoped axe passed. |
+  | C-13 full | `e24280e9-9035-8039-8008-eaad05c12691` | One full bar, 100% materials and separate 18/20 points from the existing read-only visual projection. |
+
+  The three dialogs used synthetic dropped/rejected responses, with zero native mark forwards;
+  the fourth crop is a rendered synthetic projection, not a persistence result. Independent
+  review found no blocking visual difference: native icon/radii, slightly shorter card/padding
+  and different wrap at 300, and a darker full accent were minor. No prior comparison was repeated.
+- **Next focus: complete for the requested Base Light widths.** `missing-receipts` exited 1:
+  300/480/640 passed actual Tab, focus-visible, reading contrast and axe, but at 1440 the
+  receipt shows Next already focused (carried from 640), and the witness sent another Tab.
+  Next was enabled and focus-visible before that Tab. Corrected only the local test entry
+  (`52d551f9`, combined `b0be2206ccc1a34b965d5bd453d1c444f73008fc`); no product or shared
+  focus change. The one scoped `DSH_LEARN_DSL11_MARK_PHASE=next-1440 pnpm run stand:browser`
+  on the same live package exited 0: retained Next at 1440 → actual Shift+Tab to an in-pane
+  control → actual Tab back to focus-visible Next, with contrast and axe. The disabled
+  studied action was based only on the guarded read-only projection; no native write or
+  programmatic focus. The first run had `pageErrors: []` and three console `net::ERR_FAILED`
+  messages; their source was not individually attributed. The initial exit 1 is retained.
+- **Positive stop proof.** One guarded `stop` exited 0 (`stand stopped; no stand processes remain`);
+  normal `status` exited 0 (`stopped`, `stand namespace init: none`); 43180 had no TCP/UDP
+  listener. No reset, restart, deletion or commands against an older home. Both operator
+  logs (including early failure and scoped pass) and images stay in the owned slot:
+  `.local/task-runs/dsh-learn-roadmap-11/t5-targeted-live-20261230/`,
+  `.local/stand/evidence/playwright-IdGSCA/` and `.local/stand/evidence/playwright-MK9e32/`.
+  Exact four PNG and two focus receipt digests: Task
+  `.local/task-runs/dsh-learn-roadmap-11/t5-targeted-live/scoped-evidence.sha256`.
+- **Disposition.** The requested four remaining comparisons and Next focus are complete.
+  Reused existing native-mark/readback evidence and post-heading-fix offline check unchanged.
+  This does not claim a restart/readback of the old marked home, a fresh four-theme audit,
+  or global acceptance evidence outside the requested follow-up. No product delta, PR or
+  merge; the launcher patches and runner remain local only. Dot coordinates shared lifecycle
+  landing once via DSL-15 and the next Task gate. Roles: two implementers Sol `high`, one
+  operator Terra `medium`, one independent design reviewer Sol `xhigh`, all `openai-codex`.
