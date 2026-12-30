@@ -209,6 +209,138 @@ function seeds(store: OpenStore, home: string, owner = courseId) {
   }
 }
 
+// Storage owns numbered result continuity; preview and model availability are irrelevant here.
+test('reads only the exact frozen source and keeps redundant cues cleanup-only', async () => {
+  await withSearchStore(async (store, home) => {
+    const seed = seeds(store, home)
+    const video = id(21)
+    const subtitle = id(22)
+    const ordinary = id(23)
+    const cue = {
+      ...fragment('caption already copied'),
+      locator: { ...time, kind: 'time' as const },
+    }
+    const speech = { ...cue, processingKind: 'speech' as const }
+    const earlier = fragment('exact earlier text')
+    const later = fragment('different current text')
+    await seed.material(video)
+    await seed.material(subtitle, { transcriptOf: pin(video) })
+    await seed.material(ordinary)
+    await seed.result(video, [speech], { transcriptFrom: pin(subtitle) })
+    await seed.result(subtitle, [cue])
+    await seed.result(ordinary, [earlier])
+    await seed.result(ordinary, [later], { number: 2 })
+    const queue = new CourseWriteQueue()
+    let deleting = false
+    try {
+      const read = bindMaterialSearchSnapshot(
+        store,
+        queue,
+        (_course, { materialId, resultNumber }) => {
+          const value =
+            materialId === video
+              ? speech
+              : materialId === subtitle
+                ? cue
+                : resultNumber === 1
+                  ? earlier
+                  : later
+          return Promise.resolve({ kind: 'readable', value: [value], frameIds: [] })
+        },
+        () => {},
+        () => (deleting ? { lastFailure: null } : undefined),
+      )
+      const signal = queue.signal
+      const snapshot = await read({ courseId }, signal)
+      assert(snapshot.kind === 'readable')
+      assert(
+        typeof snapshot.readPinned === 'function' && typeof snapshot.buildCurrent === 'function',
+      )
+      const frozen = { version: pin(ordinary), resultNumber: 1, fragmentCount: 1 }
+      const current = { ...frozen, resultNumber: 2 }
+      const cleanup = { ...frozen, version: pin(subtitle) }
+      expect(snapshot.buildCurrent([frozen, current])).toBe(true)
+      expect(snapshot.buildCurrent([{ ...current, fragmentCount: 2 }])).toBe(false)
+      expect(snapshot.buildCurrent([cleanup])).toBe(false)
+      expect(await snapshot.readPinned(frozen, signal)).toMatchObject({
+        resultNumber: 1,
+        fragments: [{ text: 'exact earlier text', position: 0 }],
+      })
+      expect(await snapshot.readPinned({ ...frozen, fragmentCount: 2 }, signal)).toBeUndefined()
+      expect(await snapshot.readPinned(cleanup, signal)).toBeUndefined()
+      expect(await snapshot.readPinned(cleanup, signal, 'cleanup')).toMatchObject({
+        resultNumber: 1,
+        fragments: [{ text: 'caption already copied', position: 0 }],
+      })
+      expect(
+        await snapshot.readPinned({ ...cleanup, fragmentCount: 2 }, signal, 'cleanup'),
+      ).toBeUndefined()
+      await seed.material(ordinary, { storedState: 'excluded' })
+      expect(snapshot.buildCurrent([frozen])).toBe(false)
+      deleting = true
+      expect(snapshot.buildCurrent([frozen])).toBe(false)
+    } finally {
+      await queue.dispose()
+    }
+  })
+})
+
+test.for([
+  'unchanged',
+  'video result',
+  'cue result',
+  'both results',
+  'missing video placement',
+] as const)('rechecks a subtitle’s exact non-redundancy proof after %s', async (change) => {
+  await withSearchStore(async (store, home) => {
+    const seed = seeds(store, home)
+    const video = id(21)
+    const subtitle = id(22)
+    const locator = { ...time, kind: 'time' as const }
+    const cue = { ...fragment('distinct saved cue'), locator }
+    const speech = {
+      ...fragment('independent video speech'),
+      locator,
+      processingKind: 'speech' as const,
+    }
+    const transcriptFrom = pin(subtitle)
+    await seed.material(video)
+    await seed.material(subtitle, { transcriptOf: pin(video) })
+    const videoFile = await seed.result(video, [speech], { transcriptFrom })
+    assert(videoFile)
+    await seed.result(subtitle, [cue])
+    const queue = new CourseWriteQueue()
+    try {
+      const read = bindMaterialSearchSnapshot(
+        store,
+        queue,
+        (_course, { materialId }) =>
+          Promise.resolve({
+            kind: 'readable',
+            value: [materialId === video ? speech : cue],
+            frameIds: [],
+          }),
+        () => {},
+        () => undefined,
+      )
+      const snapshot = await read({ courseId }, queue.signal)
+      assert(snapshot.kind === 'readable')
+      assert(typeof snapshot.buildCurrent === 'function')
+      const frozen = { version: pin(subtitle), resultNumber: 1, fragmentCount: 1 }
+      expect(snapshot.buildCurrent([frozen])).toBe(true)
+      if (change === 'video result' || change === 'both results')
+        await seed.result(video, [speech], { number: 2, transcriptFrom })
+      if (change === 'cue result' || change === 'both results')
+        await seed.result(subtitle, [cue], { number: 2 })
+      if (change === 'missing video placement')
+        await store.table('course_files').delete(`${courseId}/${videoFile.fileId}`)
+      expect(snapshot.buildCurrent([frozen])).toBe(change === 'unchanged')
+    } finally {
+      await queue.dispose()
+    }
+  })
+})
+
 /**
  * Record an independent acting plan rather than deriving eligibility from the search result.
  * @param store The temporary native store.

@@ -189,6 +189,145 @@ async function seed(store: OpenStore, sessionId: string, overrides: Seeds = {}) 
   return decision
 }
 
+// Test the repository directly: no preview, tools or vector store can decide these writes.
+test.for([
+  'partial',
+  'missing base',
+  'missing owner',
+  'foreign owner',
+  'lost base after owner ack',
+] as const)('preserves the deciding publication on a %s reconciliation write', async (change) => {
+  await mounted(async (_ctx, agent, _sibling, _home, store) => {
+    const initial = await seed(store, agent.session.id, { state: 'done', indexedCount: 65 })
+    const writer = createRecordWriter(store, createGenerationFence({ kind: 'current' }), () => [])
+    const records = bindKnowledgeBaseRecords(store, writer, {
+      canChange: () => true,
+      pending: () => undefined,
+    })
+    const [old] = records.read(courseId).builds
+    assert(old)
+    const operationId = id(2)
+    const pins = [{ version, resultNumber: 2, fragmentCount: 65 }]
+    const target = {
+      ...old.base,
+      operationId,
+      completedAt: null,
+      sources: pins.map((pin) => ({ ...pin, indexedCount: 0 })),
+    }
+    const operation: BuildOperation = {
+      ...initial,
+      operationId,
+      reconciliationSources: pins,
+      state: 'running',
+      outcome: null,
+      finishedAt: null,
+    }
+    const parts = old.parts.map((part) => ({
+      ...part,
+      operationId,
+      state:
+        change === 'partial' && part.partId === 'p0002'
+          ? ('not-started' as const)
+          : ('read' as const),
+      fragmentRange: { ...part.fragmentRange, resultNumber: 2 },
+    }))
+    const key = `${courseId}/1`
+    const bases = store.table('knowledge_bases')
+    const operations = store.table('operations')
+    const original = bases.get(key)
+    const signal = new AbortController().signal
+    const requireCurrent = vi.fn()
+    const write = () =>
+      records.recordProgress(target, parts, day(9), signal, operation, requireCurrent)
+    if (change === 'missing base') await bases.delete(key)
+    if (change === 'missing owner') await operations.delete(id(1))
+    if (change === 'foreign owner' || change === 'lost base after owner ack') {
+      const owner = change === 'foreign owner' ? stepId : courseId
+      // A deciding base can be durable while its separately written terminal mark still lags.
+      await operations.put(id(1), {
+        v: 1,
+        owner,
+        data: { ...initial, courseId: owner, state: 'running', outcome: null, finishedAt: null },
+      })
+    }
+    const putOwner = operations.put.bind(operations)
+    using ownerWrite = vi.spyOn(operations, 'put').mockImplementation(async (address, value) => {
+      await putOwner(address, value)
+      if (change === 'lost base after owner ack') await bases.delete(key)
+    })
+    using baseWrite = vi.spyOn(bases, 'put')
+    if (change === 'partial') expect(await write()).toBe(target)
+    else
+      await expect(write()).rejects.toMatchObject({
+        outcome: { kind: 'storage-unavailable', reason: 'read-failed' },
+      })
+    expect(baseWrite).not.toHaveBeenCalled()
+    expect(requireCurrent).not.toHaveBeenCalled()
+    if (change === 'lost base after owner ack') {
+      expect(ownerWrite).toHaveBeenCalledTimes(1)
+      expect(operations.get(id(1))).toMatchObject({ data: { operationId: id(1), state: 'done' } })
+    } else expect(ownerWrite).not.toHaveBeenCalled()
+    if (change !== 'missing base' && change !== 'lost base after owner ack')
+      expect(bases.get(key)).toEqual(original)
+  })
+})
+
+test.for(['missing pointer owner', 'tied sparse starts'] as const)(
+  'refuses a history with %s without rewriting any record',
+  async (damage) => {
+    await mounted(async (_ctx, agent, _sibling, _home, store) => {
+      const initial = await seed(store, agent.session.id, { state: 'done', indexedCount: 65 })
+      const records = bindKnowledgeBaseRecords(
+        store,
+        createRecordWriter(store, createGenerationFence({ kind: 'current' }), () => []),
+        { canChange: () => true, pending: () => undefined },
+      )
+      const bases = store.table('knowledge_bases')
+      const operations = store.table('operations')
+      const [build] = records.read(courseId).builds
+      assert(build)
+      const address = `${courseId}/1`
+      const envelope = (data: object) => ({ v: 1, owner: courseId, data })
+      if (damage === 'missing pointer owner') {
+        await bases.put(address, envelope({ ...build.base, operationId: id(2) }))
+      } else {
+        const [start] = initial.starts
+        assert(start)
+        for (const ordinal of [2, 3]) {
+          const operationId = id(ordinal)
+          await operations.put(
+            operationId,
+            envelope({
+              ...initial,
+              operationId,
+              createdAt: day(2),
+              state: 'stopped',
+              stopReason: 'learner',
+              outcome: null,
+              finishedAt: null,
+              reconciliationSources: [{ version, resultNumber: 1, fragmentCount: 65 }],
+              starts: [{ ...start, previewId: id(100 + ordinal), requestedAt: day(2) }],
+              processingCounts: { ready: 1, unfinished: 0, outcomeUnknown: 0, total: 1 },
+            }),
+          )
+          const [part] = build.parts
+          assert(part)
+          await store
+            .table('processing_parts')
+            .put(`${operationId}/p0001`, envelope({ ...part, operationId }))
+        }
+      }
+      using writes = vi.spyOn(operations, 'put')
+      expect(() => records.read(courseId)).toThrow(
+        expect.objectContaining({
+          outcome: { kind: 'storage-unavailable', reason: 'read-failed' },
+        }),
+      )
+      expect(writes).not.toHaveBeenCalled()
+    })
+  },
+)
+
 // Owns the addressed stop decision, not a chat cancellation or the portion publisher.
 test('stops an addressed build from another authorized chat without discarding its work', async () => {
   await mounted(async (ctx, agent, sibling, _home, store) => {

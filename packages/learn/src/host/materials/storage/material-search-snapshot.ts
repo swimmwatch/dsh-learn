@@ -166,8 +166,9 @@ async function loadScope(
       ? candidates
       : addressable.filter(({ version }) => version.materialId === materialId)
   if (materialId !== undefined && !selected.length) return missingMaterial(materialId)
-  const sources: EligibleMaterialSnapshot['sources'][number][] = []
-  const redundantSources: typeof sources = []
+  type Source = EligibleMaterialSnapshot['sources'][number]
+  const confirmed: { candidate: Candidate; source: Source }[] = []
+  const redundantSources: Source[] = []
   const gaps: EligibleMaterialSnapshot['gaps'][number][] = []
   const reads = new Map<Candidate, Content>()
   async function load(candidate: Candidate) {
@@ -185,15 +186,17 @@ async function loadScope(
   }
   function recordSource(candidate: Candidate, content: ReadFragments, redundantSubtitle: boolean) {
     if (!content.length) return
-    const target = redundantSubtitle ? redundantSources : sources
     const { materialId, materialVersion } = candidate.version
-    target.push({
+    const source = {
       version: { materialId, materialVersion },
       title: candidate.entry.material.title,
       resultNumber: candidate.result.resultNumber,
       fragmentCount: content.length,
       fragments: projectFragments(content),
-    })
+    }
+    // Keep the exact originating candidate with the admitted source, not a second version lookup.
+    if (redundantSubtitle) redundantSources.push(source)
+    else confirmed.push({ candidate, source })
   }
   for (const candidate of selected) {
     const {
@@ -213,7 +216,7 @@ async function loadScope(
     }
     gaps.push(...projectMaterialEntry({ ...entry, current: materialVersion }, choices).gaps)
   }
-  return { kind: 'loaded', sources, redundantSources, gaps, reads } as const
+  return { kind: 'loaded', confirmed, redundantSources, gaps, reads } as const
 }
 
 /**
@@ -270,7 +273,8 @@ export function bindMaterialSearchSnapshot(
       const loaded = await loadScope(candidates, scope, choices, read)
       active.throwIfAborted()
       if (loaded.kind !== 'loaded') return loaded
-      const { sources, redundantSources, gaps, reads } = loaded
+      const { confirmed, redundantSources, gaps, reads } = loaded
+      const sources = confirmed.map(({ source }) => source)
       const eligibility = new Map(
         candidates.map(({ version: { materialId } }) => [
           materialId,
@@ -324,19 +328,15 @@ export function bindMaterialSearchSnapshot(
               eligibility.get(materialId) !== materialBasisGeneration(store, courseId, materialId)
             )
               return false
-            const source = sources.find((saved) => sameVersion(saved.version, version))
-            if (!source) return false
+            const retained = confirmed.find(({ source }) => sameVersion(source.version, version))
+            if (!retained) return false
+            const { candidate: original, source } = retained
             if (source.resultNumber === resultNumber && source.fragmentCount !== fragmentCount)
               return false
-            const original = candidates.find((candidate) => sameVersion(candidate.version, version))
             const currentCandidate = admitted.find((candidate) =>
               sameVersion(candidate.version, version),
             )
-            if (
-              !original ||
-              !currentCandidate ||
-              original.entry.planned !== currentCandidate.entry.planned
-            )
+            if (!currentCandidate || original.entry.planned !== currentCandidate.entry.planned)
               return false
             if (!subtitleProof(original, currentCandidate, admitted)) return false
             return hasPinnedMaterialText(store, courseId, { ...version, resultNumber })

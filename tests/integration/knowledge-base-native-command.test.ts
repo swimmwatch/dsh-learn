@@ -189,6 +189,8 @@ test.each([
   'keep exact inherited proof after workspace loss on the start acknowledgement',
   'exclude the admitted material before a late portion returns',
   'finish verified repair after an unknown base write',
+  'keep the base undecided when explicit retry loses its publication acknowledgement',
+  'do not dispatch the deciding retry after its final scope check loses the workspace',
   'do not finish verified repair when workspace is lost during the start acknowledgement',
   'keep the deciding publication when workspace is lost on its acknowledgement',
   'refuse a shortened deciding readback for inherited points',
@@ -535,6 +537,32 @@ test.each([
       expect(cancel).toHaveBeenCalledOnce()
       expect(release).toHaveBeenCalledOnce()
       expect(observe).not.toHaveBeenCalled()
+      // The registry must not settle or release a reservation owned by another in-flight call.
+      const order: string[] = []
+      registerLocalSearchCommands(ctx, (_execution, command) => {
+        const path = command?.path
+        if (path !== '/refused-claim' && path !== '/busy-claim') return Promise.resolve(undefined)
+        return Promise.resolve({
+          workspace: home,
+          claim() {
+            order.push(`claim:${path}`)
+            return path === '/refused-claim'
+          },
+          current: () => true,
+          rejectBeforeLaunch() {
+            order.push('refusal')
+            return Promise.resolve()
+          },
+          release() {
+            order.push('release')
+          },
+        })
+      })
+      const executed = bodies
+      await run(curl('GET', modelPort, '/refused-claim'), {}, 200, 0, true)
+      await run(curl('GET', modelPort, '/busy-claim'), {}, 200, 0, true)
+      expect(bodies).toBe(executed)
+      expect(order).toEqual(['claim:/refused-claim', 'refusal', 'release', 'claim:/busy-claim'])
     }
     /** @returns The exact native start for cases that reach an admitted handoff. */
     async function startScenario() {
@@ -1668,6 +1696,8 @@ test.each([
         }
         const unknownPublicationCases: readonly string[] = [
           'finish verified repair after an unknown base write',
+          'keep the base undecided when explicit retry loses its publication acknowledgement',
+          'do not dispatch the deciding retry after its final scope check loses the workspace',
           'do not finish verified repair when workspace is lost during the start acknowledgement',
           'keep the deciding publication when workspace is lost on its acknowledgement',
         ]
@@ -1810,6 +1840,12 @@ test.each([
           const losesFinish =
             scenario ===
             'do not finish verified repair when workspace is lost during the start acknowledgement'
+          const losesBeforePut =
+            scenario ===
+            'do not dispatch the deciding retry after its final scope check loses the workspace'
+          const losesAcknowledgement =
+            scenario ===
+            'keep the base undecided when explicit retry loses its publication acknowledgement'
           const losesAfterPublication =
             scenario ===
             'keep the deciding publication when workspace is lost on its acknowledgement'
@@ -1841,12 +1877,25 @@ test.each([
           const finishPreview = valueOf(await show()).answer
           expect(finishPreview).toMatchObject({ materials: [], failedChecks: [] })
           const realPut = reopenedOps.put.bind(reopenedOps)
+          let startAcknowledged = false
           using startAck = vi.spyOn(reopenedOps, 'put').mockImplementationOnce(async (key, row) => {
             await realPut(key, row)
+            startAcknowledged = true
             if (losesFinish) workspace = join(home, 'elsewhere')
+          })
+          const readBase = reopenedBase.entries.bind(reopenedBase)
+          using baseRead = vi.spyOn(reopenedBase, 'entries').mockImplementation(() => {
+            const saved = readBase()
+            if (losesBeforePut && startAcknowledged) workspace = join(home, 'elsewhere')
+            return saved
           })
           const putBase = reopenedBase.put.bind(reopenedBase)
           using baseAck = vi.spyOn(reopenedBase, 'put').mockImplementationOnce(async (key, row) => {
+            if (losesAcknowledgement) {
+              throw Object.assign(new Error('Retry acknowledgement is unknown'), {
+                code: 'unknown-state',
+              })
+            }
             await putBase(key, row)
             if (losesAfterPublication) workspace = join(home, 'elsewhere')
           })
@@ -1858,12 +1907,25 @@ test.each([
             true,
           )
           expect(startAck).toHaveBeenCalled()
+          if (losesAcknowledgement) {
+            expect(finish).toMatchObject({
+              error: { info: { code: 'TOOL_OUTCOME_UNKNOWN' } },
+            })
+            expect(baseAck).toHaveBeenCalledOnce()
+            expect(reopenedBase.get(`${courseId}/1`)).toEqual(old)
+            expect(reopenedOps.get(repaired)).toMatchObject({ data: { state: 'running' } })
+            return
+          }
           expect(valueOf(finish).answer).toMatchObject({
             result: 'applied',
-            operation: { operationId: repaired, state: losesFinish ? 'stopped' : 'done' },
+            operation: {
+              operationId: repaired,
+              state: losesFinish || losesBeforePut ? 'stopped' : 'done',
+            },
           })
           expect(handoffOf(finish)).toBeUndefined()
-          if (losesFinish) {
+          if (losesFinish || losesBeforePut) {
+            if (losesBeforePut) expect(baseRead).toHaveBeenCalled()
             expect(baseAck).not.toHaveBeenCalled()
             expect(reopenedBase.get(`${courseId}/1`)).toEqual(old)
             expect(reopenedOps.get(repaired)).toMatchObject({
@@ -3346,6 +3408,10 @@ test.each([
           'keep exact inherited proof after workspace loss on the start acknowledgement':
             reconcileNewInput,
           'finish verified repair after an unknown base write': reconcileNewInput,
+          'keep the base undecided when explicit retry loses its publication acknowledgement':
+            reconcileNewInput,
+          'do not dispatch the deciding retry after its final scope check loses the workspace':
+            reconcileNewInput,
           'do not finish verified repair when workspace is lost during the start acknowledgement':
             reconcileNewInput,
           'keep the deciding publication when workspace is lost on its acknowledgement':

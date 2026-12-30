@@ -7,10 +7,15 @@ import type {
   KnowledgeBaseBuild,
 } from '../../../packages/learn/src/host/materials/model/knowledge-base.ts'
 import { prepareLocalPortion } from '../../../packages/learn/src/host/materials/model/local-portion.ts'
+import {
+  exactRemaining,
+  inspectReconciliation,
+} from '../../../packages/learn/src/host/materials/service/reconcile-knowledge-base.ts'
 import { prepareIndexedSearch } from '../../../packages/learn/src/host/materials/service/resolve-indexed-hits.ts'
 import type { SearchSource } from '../../../packages/learn/src/host/materials/service/search-materials.ts'
 import { readMaterialSearch } from '../../../packages/learn/src/host/materials/tools/material-search.ts'
 import { bindIndexedMaterialSearch } from '../../../packages/learn/src/host/materials/tools/native-indexed-search.ts'
+import { reusedPassages } from '../../../packages/learn/src/host/materials/tools/native-reconciled-portion.ts'
 
 const at = '2026-01-01T10:00:00.000Z'
 const locator = { kind: 'page', label: 'Page 2', start: 2, end: 2 } as const
@@ -188,6 +193,98 @@ const verified = {
   checkCurrent: () => undefined,
   previewBasis: { generation: 1, isCurrent: () => true },
 } as const
+
+test('keeps exact payload alternatives and plans cleanup without embedding current text again', async () => {
+  const before = build(1, 'done', 'read')
+  const after = build(1, 'done', 'read')
+  const olderSource = { ...source, resultNumber: 2 }
+  const caption: SearchSource = {
+    ...source,
+    version: { materialId: 'caption', materialVersion: 1 },
+    fragmentCount: 1,
+    fragments: source.fragments.slice(0, 1),
+  }
+  const initialPins = [olderSource, caption].map(({ version, resultNumber, fragmentCount }) => ({
+    version,
+    resultNumber,
+    fragmentCount,
+    indexedCount: fragmentCount,
+  }))
+  const [first, second] = before.parts
+  assert(first && second)
+  const captionPart = { ...first, partId: 'portion-2', version: caption.version }
+  before.base.sources = initialPins
+  before.parts = [
+    ...before.parts.map((part) => ({
+      ...part,
+      fragmentRange: { ...part.fragmentRange, resultNumber: 2 },
+    })),
+    captionPart,
+  ]
+  const repaired = 'repair-1'
+  after.operation.operationId = repaired
+  after.base.operationId = repaired
+  after.parts = after.parts.map((part) => ({ ...part, operationId: repaired }))
+  const history = { builds: [before, after], lastBaseNumber: 1 }
+  const calls: object[] = []
+  const readSnapshot = {
+    ...verified,
+    readPinned: (
+      pin: { version: SearchSource['version']; resultNumber: number },
+      _signal: AbortSignal,
+      purpose?: 'cleanup',
+    ) => {
+      calls.push({ ...pin, purpose })
+      return Promise.resolve(purpose === 'cleanup' ? caption : olderSource)
+    },
+  }
+  const signal = new AbortController().signal
+  expect(
+    await inspectReconciliation(
+      history,
+      readSnapshot,
+      { ...model, modelName: 'release-2' },
+      signal,
+    ),
+  ).toBeUndefined()
+  expect(calls).toEqual([])
+  const repair = await inspectReconciliation(history, readSnapshot, model, signal)
+  assert(repair)
+  const firstId = '889c38a6-b53a-87e5-8b1e-35a7d456aaef'
+  expect(repair.lookup.expected.get(firstId)).toMatchObject([
+    { resultNumber: 2, position: 0, batchId: 'operation-1/portion-0' },
+    { resultNumber: 3, position: 0, batchId: 'repair-1/portion-0' },
+  ])
+  expect(calls).toMatchObject([
+    { version: { materialId: 'notebook' }, resultNumber: 2, purpose: undefined },
+    { version: { materialId: 'caption' }, resultNumber: 3, purpose: 'cleanup' },
+  ])
+  const removed = prepareLocalPortion(before.base, captionPart, caption)?.passages[0]?.point
+  const current = after.parts.flatMap(
+    (part) => prepareLocalPortion(after.base, part, source)?.passages ?? [],
+  )
+  assert(removed && current.length === 2)
+  const observed = new Map(current.map(({ point }) => [point.id, point.payload]))
+  observed.set(removed.id, removed.payload)
+  const plan = repair.plan(observed, () => true)
+  expect(plan.slots).toEqual([
+    { version: { materialId: 'notebook', materialVersion: 1 }, first: 0, last: 0 },
+  ])
+  expect(plan.retained.map(({ id }) => id)).toEqual([
+    firstId,
+    'ace07e7c-1f52-833c-8af6-254272d890fb',
+  ])
+  expect(plan.obsolete).toMatchObject([{ payload: { materialId: 'caption', resultNumber: 3 } }])
+  expect(exactRemaining([{ ...second, state: 'not-started' }], plan)).toBe(false)
+  const [firstPassage] = current
+  assert(firstPassage)
+  const mismatched = new Map([[firstId, { ...firstPassage.point.payload, textStart: 1 }]])
+  // An ID alone does not grant authorization to reuse a vector at a different text span.
+  expect(reusedPassages([firstPassage], mismatched)).toMatchObject({
+    reused: [],
+    remaining: [{ text: 'Read passage.' }],
+  })
+})
 
 test('observes exact owned point IDs before reporting actual coverage', () => {
   const recorded = build(1, 'done', 'read')
