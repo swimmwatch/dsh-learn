@@ -612,3 +612,24 @@ The summary, its confirmation and the support for unverified prerequisites in th
   `.local/task-runs/dsh-learn-roadmap-15/live-scenario-prep/` (`check-draft-preference.mjs`,
   `draft-preference-receipt/`). This is preparation for one future real pass, not product acceptance.
   No stand, model, full suite, product/API change, PR or merge.
+- 2026-12-30 MSK — **Morning live product check passed** on `88ac96022772fb7ef502721c8fc14bb617478327`
+  in the existing cleared DSL-15 slot at `43182`. Exactly one Playwright case, exit 0; six user
+  submissions accepted on `dt-gateway/gpt-6.1-terra`, Medium, with no retry or fallback. The
+  addressed `ru` preference update and canonical draft/material readiness passed. After the first
+  exact answer was saved, native stop/status/plain restart each exited 0; the new launch returned
+  HTTP 401. The same workspace and conversation reopened; the first answer was already present
+  and the next unanswered question was asked. The final read confirmed all three literal answers,
+  `do-not-know`, the corresponding `unverified` premise, one finished required block and no other
+  course observations. The diagnostic readiness reason cleared; draft change number, no modules
+  and no credited progress remained unchanged. Earlier failed passes remain failed evidence.
+  Final native stop/status/reset and post-reset status exited 0; key file and disposable data
+  directories absent, exact port free. Sanitized product and restart evidence:
+  `.local/task-runs/dsh-learn-roadmap-15/live-product-morning/`. One existing
+  `openai-codex/gpt-6-luna` (`low`) executor resumed; no extra smoke or paid probe.
+- **DSL-11 and maintenance handoff.** The reusable Linux disposable lifecycle is the consecutive
+  commits `a72f7f815b78ea67fdc1dec0f6905c038ba56531` and `2b5589cce715f8a7a78c52f74ce421cbe613832c`
+  (base `69b8773d9d78dc5805689c1378ab783f86d30e01`). Only stand launcher, namespace helper, stand
+  CLI, three offline test files and README; no Learn product/API or dependency change. Requires
+  unprivileged `setpriv`/`bwrap`, positively retires only new scoped runs and never adopts an old
+  retained home. Reuse via the shared implementation after reconciling overlapping fixture guards,
+  not by touching running stands. Do not copy a live-home credential or phase record between Tasks.
