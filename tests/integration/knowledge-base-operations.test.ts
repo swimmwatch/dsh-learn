@@ -86,6 +86,7 @@ type Seeds = {
   label?: string
   closed?: boolean
   model?: BuildOperation['subject']['model']
+  indexedCount?: number
 }
 
 /**
@@ -96,13 +97,14 @@ type Seeds = {
  * @returns The occupied operation payload for a controlled native acknowledgement.
  */
 async function seed(store: OpenStore, sessionId: string, overrides: Seeds = {}) {
-  const { number, state, createdAt, owner, label, closed, model } = {
+  const { number, state, createdAt, owner, label, closed, model, indexedCount } = {
     number: 1,
     state: 'running' as const,
     createdAt: day(1),
     owner: courseId,
     label: 'Fragment',
     model: safeModel,
+    indexedCount: 0,
     ...overrides,
   }
   const operationId = id(number)
@@ -118,7 +120,7 @@ async function seed(store: OpenStore, sessionId: string, overrides: Seeds = {}) 
     model,
     operationId,
     updatedAt: day(9),
-    sources: [{ version, resultNumber: 1, fragmentCount: 65, indexedCount: 0 }],
+    sources: [{ version, resultNumber: 1, fragmentCount: 65, indexedCount }],
     completedAt,
   }
   await store.table('knowledge_bases').put(`${owner}/${String(number)}`, envelope(base))
@@ -658,6 +660,112 @@ test('prepares local passage parts without changing whole saved fragments or cop
     assert(otherBase)
     expect(otherBase.passages.map(({ point }) => point.id)).not.toContain(tailFirst?.id)
     expect(fragments.at(-1)?.text).toBe(long)
+    /** Preserve character offsets at a Unicode sentence break and refuse inconsistent source pins. */
+    const verifySplitAndBadSource = () => {
+      const atEnd = (text: string, position = 64) => ({
+        ...source,
+        fragments: fragments.map((fragment) =>
+          fragment.position === 64 ? { ...fragment, text, position } : fragment,
+        ),
+      })
+      const clause = '😀'.repeat(650) + '。'
+      const remainder = ' ' + 'x'.repeat(70) + '！no spacing'
+      const split = prepareLocalPortion(build.base, last, atEnd(clause + remainder))
+      expect(
+        split?.passages.map(({ text, point }) => ({
+          text,
+          start: point.payload.textStart,
+          end: point.payload.textEnd,
+        })),
+      ).toEqual([
+        { text: clause, start: 0, end: 651 },
+        { text: remainder, start: 651, end: 733 },
+      ])
+      expect(prepareLocalPortion(build.base, last, undefined)).toBeUndefined()
+      expect(prepareLocalPortion(build.base, last, atEnd(''))).toBeUndefined()
+      expect(
+        prepareLocalPortion(build.base, last, atEnd('result at the wrong position', 63)),
+      ).toBeUndefined()
+    }
+    verifySplitAndBadSource()
+  })
+})
+
+test.for([
+  'replaced executor',
+  'course withdrawn',
+  'later decided attempt',
+  'changed joined result basis',
+] as const)('does not restore a known-unwritten mark after %s', async (change) => {
+  await mounted(async (_ctx, agent, sibling, _home, store) => {
+    await seed(store, agent.session.id)
+    const queue = new CourseWriteQueue()
+    try {
+      const writer = createRecordWriter(store, createGenerationFence({ kind: 'current' }), () => [])
+      const records = bindKnowledgeBaseRecords(store, writer, {
+        canChange: () => true,
+        pending: () => undefined,
+      })
+      const ports = { ...records, within: queue.within.bind(queue) }
+      const executors = bindBuildExecutors(ports, () => {}, queue.signal)
+      const [build] = records.read(courseId).builds
+      assert(build)
+      const turn = { identity: new AbortController().signal, live: () => true }
+      await executors.admit(build, turn, queue.signal, () => true)
+      const address = { courseId, operationId: id(1) }
+      const admission = executors.capture(address, turn, id(101))
+      const original = build.parts[1]
+      assert(admission && original)
+      const row = { ...original, state: 'processing' } as const
+      await records.recordPart(row, queue.signal)
+      if (change === 'course withdrawn') await store.table('courses').delete(courseId)
+      else if (change === 'changed joined result basis') {
+        const bases = store.table('knowledge_bases')
+        const originalBase = bases.get(`${courseId}/1`)
+        assert(originalBase && typeof originalBase === 'object')
+        await bases.put(`${courseId}/1`, {
+          ...originalBase,
+          data: {
+            ...build.base,
+            sources: build.base.sources.map((source) => ({ ...source, resultNumber: 2 })),
+          },
+        })
+        for (const part of [build.parts[0], row]) {
+          assert(part)
+          await records.recordPart(
+            { ...part, fragmentRange: { ...part.fragmentRange, resultNumber: 2 } },
+            queue.signal,
+          )
+        }
+      } else {
+        const stopBuild = bindStopKnowledgeBase(ports, () => {}, executors.retire)
+        const stopped = await stopBuild(address, {
+          sessionId: agent.session.id,
+          signal: queue.signal,
+          admitProfile: async () => {},
+          requireLive() {},
+        })
+        expect(stopped).toMatchObject({ kind: 'result' })
+        await seed(store, sibling.session.id, {
+          number: 2,
+          state: change === 'later decided attempt' ? 'stopped' : 'running',
+        })
+        if (change === 'replaced executor') {
+          const replacement = records
+            .read(courseId)
+            .builds.find(({ operation }) => operation.operationId === id(2))
+          assert(replacement)
+          await executors.admit(replacement, turn, queue.signal, () => true)
+        }
+      }
+      const restore = vi.fn((signal: AbortSignal) => records.recordPart(original, signal))
+      await expect(
+        executors.settleUnwritten({ admission, build, row, stillUnwritten: () => true }, restore),
+      ).resolves.toBe(false)
+      expect(restore).not.toHaveBeenCalled()
+    } finally {
+      await queue.dispose()
+    }
   })
 })
 
@@ -668,9 +776,11 @@ test.for([
   'acknowledged stop',
   'one passage timing out',
   'material authority lost after the part acknowledgement',
+  'admitted basis lost after the part acknowledgement',
 ] as const)('handles exact internal portion evidence and %s', async (scenario) => {
   await mounted(async (_ctx, agent, sibling, home, store) => {
     await seed(store, agent.session.id, {
+      indexedCount: scenario === 'publication' ? 64 : 0,
       model: {
         processorId: 'qwen-embedding',
         location: 'local',
@@ -692,7 +802,8 @@ test.for([
       const [build] = records.read(courseId).builds
       assert(build)
       const turn = { identity: new AbortController().signal, live: () => true }
-      await executors.admit(build, turn, queue.signal, () => true)
+      let admissionCurrent = true
+      await executors.admit(build, turn, queue.signal, () => admissionCurrent)
       const address = { courseId, operationId: id(1) }
       const fragments = Array.from({ length: 65 }, (_, position) => ({
         position,
@@ -800,6 +911,23 @@ test.for([
       const putOperation = operations.put.bind(operations)
       using operation = vi.spyOn(operations, 'put')
       const submit = () => pending.confirm(queue.signal)
+      async function loseAuthorityAfterPart() {
+        const losesAdmission = scenario === 'admitted basis lost after the part acknowledgement'
+        part.mockImplementationOnce(async (key, value) => {
+          await putPart(key, value)
+          if (losesAdmission) admissionCurrent = false
+          else materialCurrent = false
+        })
+        await expect(submit()).rejects.toThrow(
+          losesAdmission
+            ? 'Build execution is no longer current'
+            : 'Local scope changed during publication',
+        )
+        if (!losesAdmission) await expect(submit()).resolves.toEqual({ kind: 'unverified' })
+        expect(part).toHaveBeenCalledTimes(1)
+        expect(base).not.toHaveBeenCalled()
+        expect(operation).not.toHaveBeenCalled()
+      }
       /** Observe only deciding writes after the original eligible scope has reserved its part. */
       const verifyDecision = async () => {
         if (scenario === 'publication') {
@@ -808,6 +936,17 @@ test.for([
           await expect(competing.begin(queue.signal)).resolves.toBe(false)
           await expect(currentPortion()).resolves.toEqual({ kind: 'no-portion' })
           expect(part).not.toHaveBeenCalled()
+          const stored = records.read(courseId).builds[0]
+          assert(stored)
+          await expect(
+            records.recordProgress(
+              stored.base,
+              stored.parts,
+              '2026-12-30T00:00:00.000Z',
+              queue.signal,
+            ),
+          ).resolves.toEqual(stored.base)
+          expect(base).not.toHaveBeenCalled()
         }
         if (scenario === 'one passage timing out') {
           await expect(
@@ -900,16 +1039,8 @@ test.for([
           expect(operation).toHaveBeenCalledTimes(1)
           return
         }
-        if (scenario === 'material authority lost after the part acknowledgement') {
-          part.mockImplementationOnce(async (key, value) => {
-            await putPart(key, value)
-            materialCurrent = false
-          })
-          await expect(submit()).rejects.toThrow('Local scope changed during publication')
-          await expect(submit()).resolves.toEqual({ kind: 'unverified' })
-          expect(part).toHaveBeenCalledTimes(1)
-          expect(base).not.toHaveBeenCalled()
-          expect(operation).not.toHaveBeenCalled()
+        if (scenario.endsWith('lost after the part acknowledgement')) {
+          await loseAuthorityAfterPart()
           return
         }
         for (let replay = 0; replay < 2; replay++)

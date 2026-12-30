@@ -188,10 +188,12 @@ export function appendModelData<T extends { text: string }>(
   workingData: object,
   next: string,
 ) {
-  const supplemental = boundedToolPage('Prepared working data', workingData, next)
-  if (!supplemental) return null
-  const text = `${result.text}\n${supplemental.text}`
-  return text.length <= MAX_ANSWER ? { ...result, text } : null
+  const lead = outcome('Prepared working data', next)
+  const json = jsonLine(workingData)
+  const supplementalSize = frame(lead, sampleMarker, json, null).length
+  if (result.text.length + 1 + supplementalSize > MAX_ANSWER) return null
+  const supplemental = framedResult(workingData, json, lead, null, randomMarker)
+  return { ...result, text: `${result.text}\n${supplemental.text}` }
 }
 
 export class CourseToolAnswers {

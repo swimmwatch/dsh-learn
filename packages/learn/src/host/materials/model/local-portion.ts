@@ -32,7 +32,8 @@ function splitEnd(chars: string[], start: number) {
   for (let end = hardEnd; end > start; end--) {
     const last = chars[end - 1]
     if (last === '\n') return end
-    if (last && /[.!?…。！？]/u.test(last) && /^\s$/u.test(chars[end] ?? '')) return end
+    // hardEnd precedes the final character, so both sides of this break exist.
+    if (/^[.!?…。！？]\s$/u.test([last, chars[end]].join(''))) return end
   }
   return hardEnd
 }
@@ -120,7 +121,6 @@ export function prepareLocalPortion(
       })
     }
   }
-  if (!passages.length) return
   return {
     collection: `dsh_learn__${courseId}__${String(baseNumber)}`,
     passages: passages.map(({ text, point }) => ({

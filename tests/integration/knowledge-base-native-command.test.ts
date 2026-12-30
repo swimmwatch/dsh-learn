@@ -50,7 +50,18 @@ const wideCode = [
   wideCodeLine + '```',
 ]
 
+/**
+ * @param scenario The native route's exact stored material case.
+ * @returns Independent expected inputs and the complete unmodified pasted source.
+ */
 function nativeMaterial(scenario: string) {
+  if (scenario === 'escaped passage handoff needs a smaller frame') {
+    const passages = Array.from(
+      { length: 16 },
+      (_, index) => `${String(index).padStart(2, '0')}${String.fromCharCode(7).repeat(698)}`,
+    )
+    return { saved: passages.join('\n\n'), total: 16, inputs: passages.slice(0, 4) }
+  }
   if (scenario === 'complete points exceed the pinned REST ceiling') {
     return { saved: wideCode.join(''), total: 548, inputs: wideCode.slice(0, 16) }
   }
@@ -102,9 +113,12 @@ function pointsOf(value: unknown): readonly unknown[] {
 
 test.each([
   'one portion',
+  'escaped passage handoff needs a smaller frame',
   ...failedProbes,
   'loss at authorized native entry',
   'workspace loss before installed handoff',
+  'caller cancellation before installed handoff',
+  'registry loss before installed handoff',
   'cancellation during the mark acknowledgement',
   'cancellation after the embedding body starts',
   'workspace loss during the mark acknowledgement',
@@ -407,6 +421,14 @@ test.each([
     }
     /** @returns The exact native start for cases that reach an admitted handoff. */
     async function startScenario() {
+      if (scenario === 'one portion') {
+        workspace = ''
+        expect(valueOf(await show()).answer).toMatchObject({
+          failedChecks: [{ code: 'processor-not-ready' }],
+        })
+        await run(curl('GET', modelPort, '/v1/models'), {}, 401)
+        workspace = home
+      }
       const ready = await qualify()
       if (failedProbeCases.has(scenario)) {
         expect(ready).toMatchObject({ failedChecks: [{ code: 'processor-not-ready' }] })
@@ -418,21 +440,41 @@ test.each([
         await loseAuthorizedEntry()
         return
       }
-      const startWork = () =>
-        call(ctx, agent, 'learn_work_start', {
-          kind: 'knowledge-base',
-          courseId,
-          previewId: textField(ready, 'previewId'),
-        })
+      const startWork = (signal?: AbortSignal) =>
+        call(
+          ctx,
+          agent,
+          'learn_work_start',
+          {
+            kind: 'knowledge-base',
+            courseId,
+            previewId: textField(ready, 'previewId'),
+          },
+          true,
+          signal,
+        )
       /** Change the native workspace after the result read and before installing its handoff. */
       async function loseWorkspaceAtHandoff() {
+        const cancel = new AbortController()
+        const cancels = scenario === 'caller cancellation before installed handoff'
+        const losesRegistry = scenario === 'registry loss before installed handoff'
         const files = store.table('course_files')
         const lookup = files.get.bind(files)
         const operations = store.table('operations')
         let admissionChecked = false
         let handoffRead = false
+        using registry = vi.spyOn(ctx.agents, 'get')
         using read = vi.spyOn(files, 'get').mockImplementation((key) => {
           if (!handoffRead && [...operations.entries()].length > 0) {
+            if (admissionChecked && losesRegistry) {
+              handoffRead = true
+              // The native executor and invoking turn agree before the final release-side lookup.
+              registry
+                .mockReturnValueOnce(agent)
+                .mockReturnValueOnce(agent)
+                .mockReturnValueOnce(undefined)
+              return lookup(key)
+            }
             onWorkspace = () => {
               if (!admissionChecked) {
                 admissionChecked = true
@@ -440,27 +482,40 @@ test.each([
               }
               handoffRead = true
               queueMicrotask(() => {
-                workspace = join(home, 'elsewhere')
+                if (cancels) cancel.abort()
+                else workspace = join(home, 'elsewhere')
               })
             }
           }
           return lookup(key)
         })
-        const result = await startWork()
-        expect(valueOf(result).answer).toMatchObject({
-          result: 'applied',
-          operation: { state: 'running' },
-        })
+        const result = await startWork(cancel.signal)
+        if (cancels) expect(result).toMatchObject({ error: { info: { code: 'ABORTED' } } })
+        else
+          expect(valueOf(result).answer).toMatchObject({
+            result: 'applied',
+            operation: { state: 'running' },
+          })
         expect(rendered(result)).not.toContain('localPortion')
         expect(read).toHaveBeenCalled()
         expect(handoffRead).toBe(true)
-        expect(workspace).not.toBe(home)
+        if (!cancels && !losesRegistry) expect(workspace).not.toBe(home)
       }
-      if (scenario === 'workspace loss before installed handoff') {
+      if (scenario.endsWith('before installed handoff')) {
         await loseWorkspaceAtHandoff()
         return
       }
-      return { ready, startWork, start: await startWork() }
+      const start = await startWork()
+      if (scenario === 'escaped passage handoff needs a smaller frame') {
+        const body = rendered(start).split('\n')[6]
+        assert(body)
+        const handoff = field(JSON.parse(body) as unknown, 'localPortion')
+        expect(handoff).toMatchObject({ offset: 0, total, inputs: expectedInputs })
+        expect(rendered(start).length).toBeLessThanOrEqual(40_000)
+        expect(pointsOf(handoff)).toHaveLength(4)
+        return
+      }
+      return { ready, startWork, start }
     }
     try {
       const started = await startScenario()
@@ -882,6 +937,18 @@ test.each([
           expect(readBody).toHaveBeenCalledTimes(rechecked ? 2 : 1)
           expect(decide).not.toHaveBeenCalled()
           await learnerStop()
+          if (scenario === 'unknown upsert') {
+            const previewId = textField(valueOf(await show()).answer, 'previewId')
+            expect(
+              await call(ctx, agent, 'learn_work_start', {
+                kind: 'knowledge-base',
+                courseId,
+                previewId,
+              }),
+            ).toMatchObject({
+              error: { info: { code: 'dsh-learn/storage-unavailable' } },
+            })
+          }
           expect(handoffOf(await startWork())).toBeUndefined()
           expect([...store.table('processing_parts').entries()]).toMatchObject([
             [

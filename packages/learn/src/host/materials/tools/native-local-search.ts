@@ -44,7 +44,8 @@ type Capture = {
   accept?:
     ((response: Response | undefined, signal: AbortSignal) => void | Promise<void>) | undefined
 }
-type Hooks = (call: ToolExecution, command: Command) => Promise<Capture | undefined>
+type AgentBash = ToolExecution & { agent: NonNullable<ToolExecution['agent']> }
+type Hooks = (call: AgentBash, command: Command) => Promise<Capture | undefined>
 type Work = Extract<Awaited<ReturnType<ReturnType<typeof bindBuildPortions>>>, { kind: 'prepared' }>
 const OK = 200
 const BAD_REQUEST = 400
@@ -95,11 +96,11 @@ const current = (scope: Scope, pin: Pin) =>
   scope.workspace === pin.workspace &&
   isDeepStrictEqual(scope.basis, pin.basis)
 
-const directBash = (call: ToolExecution) =>
+const directBash = (call: ToolExecution): call is AgentBash =>
   call.name === 'bash' &&
-  call.definition &&
-  call.toolStep &&
-  call.agent &&
+  call.definition !== undefined &&
+  call.toolStep !== undefined &&
+  call.agent !== undefined &&
   !call.parent &&
   !call.host
 
@@ -135,7 +136,7 @@ async function authorizeDispatch(scope: Capture, call: ToolExecution) {
   return false
 }
 
-async function captureDispatch(capture: Hooks, call: ToolExecution) {
+async function captureDispatch(capture: Hooks, call: AgentBash) {
   const request = localSearchCommand(call.arguments)
   if (!request) return
   const scope = await capture(call, request).catch(() => undefined)

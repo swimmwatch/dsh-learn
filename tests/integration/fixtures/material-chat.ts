@@ -97,6 +97,7 @@ export function endBuildTurn(agent: Agent) {
  * @param name Native tool under test.
  * @param request The operation DTO, before wrapping in the native request envelope.
  * @param step Whether to dispatch inside the current observed native model step.
+ * @param signal The native caller's invocation lifetime.
  * @returns The first result of one native material-chat dispatch.
  */
 export async function call(
@@ -105,6 +106,7 @@ export async function call(
   name: string,
   request: object,
   step = name === 'learn_work_start',
+  signal = new AbortController().signal,
 ) {
   const modelStep = step ? { toolStep: buildModelStep(agent) } : {}
   const {
@@ -115,7 +117,7 @@ export async function call(
     calls: [
       { type: 'tool-call', id: name as Call['id'], name, arguments: JSON.stringify({ request }) },
     ],
-    signal: new AbortController().signal,
+    signal,
   })
   assert(first)
   return first.result

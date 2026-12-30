@@ -708,14 +708,12 @@ export async function apply(ctx: Context): Promise<void> {
   }
   ctx.inject(['tools', 'skills', 'systemPrompt', 'agents'], (scope) => {
     registerLocalSearchCommands(scope, (call, command) =>
-      agentCall(({ material }) => {
-        const { agent } = call
-        if (!agent) return
-        return material.captureLocalCommand(
-          { ...call, agent, parent: call.parent, toolStep: call.toolStep },
+      agentCall(({ material }) =>
+        material.captureLocalCommand(
+          { ...call, parent: call.parent, toolStep: call.toolStep },
           command,
-        )
-      }),
+        ),
+      ),
     )
     return registerCourseTools(scope, {
       list: (...args) => agentCall(({ agent }) => agent.list(...args)),
