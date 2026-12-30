@@ -12,7 +12,8 @@ interface ChoiceVariantInput {
 function shuffleIds(ids: readonly string[], entropy: readonly number[]): readonly string[] {
   const shuffled: string[] = []
   // Start from ID order so the same draws cannot carry authored positions into the result.
-  for (const [index, id] of ids.toSorted().entries()) {
+  const sortedIds = [...ids].sort()
+  for (const [index, id] of sortedIds.entries()) {
     if (index === 0) {
       shuffled.push(id)
       continue

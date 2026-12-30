@@ -49,3 +49,8 @@ Use the existing [direct Host model seam](../../../tests/host/practice/python-ty
 
 - Rejected either path to a singleton shown set. Two exact-choice regressions previously failed, exit 1; the focused corrected run passed 30/30 for 03, with 51/51 branches on the owned model. The impossible per-part quota still has its separate witness with an allowed shown count. See [the common correction receipt](01-render-choice-form.md#g1-corrections-at-9e566db7).
 - Both original reviewers closed the major finding on the corrected diff. Applied the Standards follow-up minor as an identifier-only change (`MINIMUM_SHOWN_OPTIONS`, [style rule](../../../docs/ARCHITECTURE.md#L181)); no new review round or repeat of the focused coverage run.
+
+### G1 aggregate build correction
+
+- The first locked `pnpm run check` at `e0804d5015039c7a46e37ff6636dc0523d532f00` exited 1 in the Host Typert build: TS2339 rejected `readonly string[].toSorted()` in the build's type context after typecheck, lint and format passed. Unit/component and offline stand helpers had not run. First logs remain under `.local/task-runs/dsh-learn-roadmap-21/g1/aggregate-first.*`.
+- Sort a fresh array copy instead; this keeps the same canonical ID order without mutating authored input. No build config, runtime, gate or interface change.
