@@ -70,28 +70,31 @@ export async function publishKnowledgeBasePortion(
 }
 
 /**
- * Only a proved embedding timeout before the external write is a known local failure.
+ * Record a definite failure before the point write; retain all earlier confirmed portions.
  * @param records The same opening's observed deciding writer.
  * @param build The live joined operation; confirmed parts are never rewritten.
- * @param partId The timed-out portion selected before any external work.
+ * @param partId The exact unfinished portion.
+ * @param detail The observed pre-upsert failure, without raw response data.
  * @param signal The captured admission's combined cancellation.
  * @param requireCurrent Recheck before each of the separately acknowledged writes.
  * @returns A terminal failure only after its native acknowledgement.
  */
-export async function failTimedOutPortion(
+export async function failLocalPortion(
   records: Pick<PortionWrites, 'decide' | 'recordPart'>,
   build: KnowledgeBaseBuild,
   partId: string,
+  detail: string,
   signal: AbortSignal,
   requireCurrent: () => void,
 ) {
   const { operation, parts } = build
   const part = parts.find(({ state }) => state !== 'read')
-  if (part?.partId !== partId || part.state !== 'processing')
-    return { kind: 'unexpected-portion' } as const
+  if (part?.partId !== partId) return { kind: 'unexpected-portion' } as const
   const updatedAt = new Date().toISOString()
-  requireCurrent()
-  await records.recordPart({ ...part, state: 'not-started', updatedAt }, signal)
+  if (part.state === 'processing') {
+    requireCurrent()
+    await records.recordPart({ ...part, state: 'not-started', updatedAt }, signal)
+  }
   requireCurrent()
   await records.decide(
     {
@@ -100,7 +103,7 @@ export async function failTimedOutPortion(
       processingCounts: countBuildParts(parts),
       failure: {
         reason: 'processor-unavailable',
-        detail: 'Локальная модель не успела обработать даже один фрагмент.',
+        detail,
         stepIds: [],
       },
       updatedAt,

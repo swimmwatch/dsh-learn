@@ -263,22 +263,29 @@ write, query and delete only `dsh_learn_probe__{previewId}`, using the first pre
 exact probe settings and response checks above. A successful preview is not a request for approval.
 
 Start the verified preview normally. Use only its `localPortion` data; do not run the portion
-without that handoff. Learn records the portion in progress before its first matched command.
-POST to the owned `llama-server` `/v1/embeddings` with the admitted model alias, `input` as a text array and
-`encoding_format: "float"`. Use the same `last` pooling as the control probe, never query instructions
-on passages. Use at most 64 inputs per call (aim for about 30 seconds if measured); the timeout is
-three times the expected duration, minimum 60 and maximum 290 seconds. On timeout halve the input
-batch down to one; if one still times out, report that the machine cannot complete the portion. Do
-not use truncated output: when necessary embed one prepared passage at a time. Do not publish a
-partial batch or start a replacement build. Preserve already confirmed portions.
-
-Check each returned index and all 2,560 finite numbers. Check the exact admitted collection with
+without that handoff. Before embedding check the exact admitted collection with
 `GET /collections/dsh_learn__{courseId}__{baseNumber}/exists`. Before the first write create only
 that collection if absent (`PUT /collections/{name}`, 2,560 dimensions, `Cosine`,
-`hnsw_config.m: 0`, `optimizers_config.indexing_threshold: 0`) and add the keyword indexes for
+`hnsw_config.m: 0`, `optimizers_config.indexing_threshold: 0`); if present inspect its vector
+settings with `GET /collections/{name}`. Then confirm the keyword indexes for
 `versionKey`, `fragmentKind` and `batchId` in that order with
 `PUT /collections/{name}/index?wait=true` and `{"field_name":"<field>","field_schema":"keyword"}`.
-If the collection already exists, first check its vector settings with `GET /collections/{name}`.
+If any setup response is rejected or incomplete, stop and read the addressed operation for the reason.
+
+After those checks, POST to the owned `llama-server` `/v1/embeddings` with the admitted model alias,
+`input` as a text array and `encoding_format: "float"`. Learn records the portion in progress at
+the first allowed matching embedding dispatch. Use the same `last` pooling as the control probe,
+never query instructions on passages. Use at most 64 inputs per call (aim for about 30 seconds if
+measured); the timeout is three times the expected duration, minimum 60 and maximum 290 seconds.
+Check each returned index and all 2,560 finite numbers. Use only complete output: size calls to
+fit the foreground result (one passage when necessary). On a curl timeout halve the input batch
+down to one; if one still times out, stop and read the addressed operation for the reason. Preserve
+already confirmed portions. Do not continue after a rejected or malformed model reply.
+
+When `offset + inputs.length` is below `total`, finish this handoff window and replay the **same**
+`learn_work_start:knowledge-base` request with the original `previewId`. The read-only
+`already-applied` replay can supply the next contiguous window for the same `partId`; it never
+starts another operation. Keep every window's vectors paired with its corresponding points.
 Only when the full portion is available, write its exact stable IDs, text-free provenance and vectors together using
 `PUT /collections/dsh_learn__{courseId}__{baseNumber}/points?wait=true` on the owned Qdrant. Use the
 same collection and IDs on an explicitly admitted continuation. Require HTTP `200` and `result.status: "completed"`;
@@ -287,7 +294,10 @@ large upsert body, use the normal workspace file tool to place its JSON in
 `./dsh-learn-points-{operationId}.json`; use `--data-binary '@./dsh-learn-points-{operationId}.json'`
 in place of `--data-raw '<single-line-json>'`. Do not change the file during the command. Do not
 resend an uncertain upsert. Learn must confirm the part before increasing counts or announcing
-that the base is ready; read the addressed operation to see the recorded outcome.
+that the base is ready; read the addressed operation to see the recorded outcome. After the part
+is confirmed, the same replay can hand off the next part of this still-live attempt. No handoff
+means there is no authorized work to send now; inspect the operation instead of inventing or
+repeating a command. An operation that is stopped, failed or done never supplies fresh work.
 
 ## Materials in the same draft
 

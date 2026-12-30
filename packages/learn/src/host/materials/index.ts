@@ -150,35 +150,51 @@ export function bindMaterialOperations(ports: MaterialPorts) {
   async function prepareBuildPortion(
     address: Parameters<typeof preparePortion>[0],
     caller: MaterialCaller,
+    turn: BuildTurn,
   ) {
     const { agent, signal } = live(caller)
     const { session } = agent
-    const turn = await ports.captureTurn(caller)
-    if (!turn) return
     const workspace = () => {
       if (ports.isLive(agent) && agent.session === session) return localWorkspace(agent)
     }
     return preparePortion(address, { session, workspace, turn, signal })
+  }
+  type Handoff = NonNullable<ReturnType<typeof nativeSearch.install>>
+  function renderPortion<T extends { text: string }>(started: T, next: Handoff | undefined) {
+    if (!next?.current()) return started
+    for (let limit = 16; limit >= 1; limit /= 2) {
+      const frame = appendModelData(
+        started,
+        { localPortion: next.page(limit) },
+        'follow the admitted local portion instructions in the course onboarding skill',
+      )
+      if (frame) return frame
+    }
+    return started
   }
   return {
     async captureLocalCommand(
       caller: MaterialCaller,
       command: Parameters<typeof nativeSearch.capture>[3],
     ) {
-      const { agent } = live(caller)
+      const { agent, signal } = live(caller)
+      const { session } = agent
       const turn = await ports.captureTurn(caller)
       const workspace = localWorkspace(agent)
       if (!turn || !workspace) return
-      const captured = await nativeSearch.capture(caller, turn, workspace, command)
-      if (!captured) return
-      return {
-        workspace,
-        before: captured.before,
-        accept(result: Parameters<typeof captured.accept>[0], signal: AbortSignal) {
-          if (ports.isLive(agent) && localWorkspace(agent) === workspace)
-            return captured.accept(result, signal)
-        },
+      const authorized = () => {
+        try {
+          return (
+            !signal.aborted &&
+            ports.isLive(agent) &&
+            agent.session === session &&
+            localWorkspace(agent) === workspace
+          )
+        } catch {
+          return false
+        }
       }
+      return nativeSearch.capture(caller, turn, workspace, command, authorized)
     },
     async add(request: LearnMaterialWriteAddRequest, caller: MaterialCaller) {
       const checked = live(caller)
@@ -228,6 +244,9 @@ export function bindMaterialOperations(ports: MaterialPorts) {
      * @returns The admitted result, with one bounded command handoff when available.
      */
     async start(request: KnowledgeBaseStartRequest, caller: MaterialCaller) {
+      const { agent, signal } = live(caller)
+      const { session } = agent
+      const turnPromise = ports.captureTurn(caller)
       const started = await startKnowledgeBaseTool(
         {
           ports: ports.build,
@@ -236,28 +255,26 @@ export function bindMaterialOperations(ports: MaterialPorts) {
             return observation(caller)
           },
           live: () => ({ session: live(caller).agent.session }),
-          turn: ports.captureTurn(caller),
+          turn: turnPromise,
           execution: ports.execution,
         },
         request,
-        live(caller).signal,
+        signal,
       )
-      // The confirmed start is independent of whether the current output can carry a whole handoff.
-      if (started.answer.result !== 'applied' || !nativeSearch.qualified(caller.agent.session))
-        return started
+      if (started.answer.operation.state !== 'running') return started
+      const turn = await turnPromise
+      const sameCaller = () => !signal.aborted && agent.session === session && ports.isLive(agent)
+      if (!turn || !sameCaller() || !nativeSearch.canPrepare(session, turn)) return started
       const { operationId } = started.answer.operation
       const { courseId, previewId } = request
-      const work = await prepareBuildPortion({ courseId, previewId, operationId }, caller).catch(
-        () => undefined,
-      )
-      if (work?.kind !== 'prepared') return started
-      const localPortion = { ...work.handoff, partId: work.observationScope.partId }
-      const frame = appendModelData(
-        started,
-        { localPortion },
-        'follow the admitted local portion instructions in the course onboarding skill',
-      )
-      return frame && nativeSearch.install(work) ? frame : started
+      const address = { courseId, previewId, operationId }
+      const use = nativeSearch.continuation(session, address, turn)
+      let next = use?.next
+      if (!use) {
+        const work = await prepareBuildPortion(address, caller, turn).catch(() => undefined)
+        if (work?.kind === 'prepared') next = nativeSearch.install(work)
+      }
+      return sameCaller() ? renderPortion(started, next) : started
     },
     /**
      * Publish no course data while collecting the exact local qualification scope.
@@ -282,18 +299,37 @@ export function bindMaterialOperations(ports: MaterialPorts) {
           requireLive,
           observation: observation(caller),
           history: ports.previewHistory,
-          prepared(previewId, basis) {
+          /**
+           * Capture workspace and result authority without changing the read-only preview.
+           * @param previewId The exact displayed preview.
+           * @param basis Its model and eligible material basis.
+           * @param requireCurrent Guard for that original basis, not a new preview.
+           */
+          prepared(previewId, basis, requireCurrent) {
             if (!turn?.live()) return
             try {
               const workspace = localWorkspace(agent)
               if (!workspace) return
+              const { session } = agent
               nativeSearch.prepare({
                 previewId,
                 basis,
                 workspace,
                 turn,
-                session: agent.session,
+                session,
                 opening: ports.lifetime,
+                authorized() {
+                  try {
+                    requireCurrent()
+                    return (
+                      ports.isLive(agent) &&
+                      agent.session === session &&
+                      localWorkspace(agent) === workspace
+                    )
+                  } catch {
+                    return false
+                  }
+                },
               })
             } catch {
               // Losing the workspace can withhold new authority, not turn a read-only preview into a failure.

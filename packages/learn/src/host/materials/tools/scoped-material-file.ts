@@ -129,6 +129,13 @@ async function copyAttachment(
   if (length !== ref.bytes) return changed()
 }
 
+async function resolveScoped(scope: Scope, location: string) {
+  if (scope.current()) return scope.fs.resolve(location, scope.options)
+}
+
+const validSize = (size: number | undefined): size is number =>
+  size !== undefined && Number.isSafeInteger(size) && size >= 0
+
 /**
  * Authorize using native canonical containment, not path spelling or OS read success.
  * @param scope Captured workspace and execution filesystem.
@@ -138,14 +145,16 @@ async function copyAttachment(
 async function workspaceTarget(scope: Scope, location: string) {
   const { fs, options } = scope
   const { cwd, signal } = options
-  const root = await fs.resolve(cwd, options)
-  const target = await fs.resolve(location, options)
+  const root = await resolveScoped(scope, cwd)
+  if (!root) return denied()
+  const target = await resolveScoped(scope, location)
+  if (!target) return denied()
   if (!fs.contains(root, target) || !scope.current()) return denied()
   const before = await fs.stat(target, signal)
   if (!before) return unavailable('not-found')
   if (before.type !== 'file') return unavailable('not-a-file')
   const { version, size } = before
-  if (!version || size === undefined || !Number.isSafeInteger(size) || size < 0) return denied()
+  if (!version || !validSize(size)) return denied()
   if (!scope.current()) return denied()
   return { target, root, size, version }
 }
@@ -161,17 +170,19 @@ async function workspaceTarget(scope: Scope, location: string) {
 async function recheckWorkspace(scope: Scope, location: string, before: StableFile) {
   const { fs, options } = scope
   const { cwd, signal } = options
-  if (!scope.current()) return denied()
-  const root = await fs.resolve(cwd, options)
-  if (root.targetKey !== before.root.targetKey) return denied()
-  const target = await fs.resolve(location, options)
+  const root = await resolveScoped(scope, cwd)
+  if (root?.targetKey !== before.root.targetKey) return denied()
+  const target = await resolveScoped(scope, location)
+  if (!target || !scope.current()) return denied()
   if (target.targetKey !== before.target.targetKey) return changed()
   const after = await fs.stat(target, signal)
   signal.throwIfAborted()
   if (!scope.current()) return denied()
-  if (after?.type !== 'file' || after.version !== before.version) return changed()
-  if (after.size !== before.size) return changed()
+  if (!isStableWorkspaceStat(after, before)) return changed()
 }
+
+const isStableWorkspaceStat = (after: Awaited<ReturnType<Files['stat']>>, before: StableFile) =>
+  after?.type === 'file' && after.version === before.version && after.size === before.size
 
 async function copyWorkspace(
   scope: Scope,
@@ -302,19 +313,33 @@ export async function acquireConversationFile<T>(
   return withAcquiredMaterialFile(proved, signal, (result) => consume(result, learnerAttachment))
 }
 
+export const MAX_LOCAL_SEARCH_BODY_BYTES = 16 * 1024 * 1024
+
 /**
  * Read the exact, bounded upsert body of an ordinary native command. The caller has already
  * matched the filename to the admitted operation. Do not follow aliases or read header files.
  * @param location The exact operation's relative JSON-body file.
  * @param agent The live caller in the local working directory.
- * @param signal The current native command lifetime.
+ * @param options The captured workspace and current native command lifetime.
+ * @param options.cwd The original authorized workspace; do not resolve a new working directory.
+ * @param options.signal The current native command lifetime.
+ * @param authorized Check the exact native build before each filesystem operation.
  * @returns Stable bytes and native file identity for the before/after command comparison.
  */
-export async function readLocalSearchBody(location: string, agent: Agent, signal: AbortSignal) {
-  const scope = await captureScope(agent, signal)
-  if (!scope) return
+export async function readLocalSearchBody(
+  location: string,
+  agent: Agent,
+  options: Scope['options'],
+  authorized: () => boolean,
+) {
+  const { ctx, session } = agent
+  const current = () => !options.signal.aborted && authorized()
+  if (!current()) return
+  const fs = ctx.get('fs') as Files | undefined
+  if (!fs) return
+  const scope = { fs, session, options, current }
   const before = await workspaceTarget(scope, location)
-  if ('kind' in before || before.size > 16 * 1024 * 1024) return
+  if ('kind' in before || before.size > MAX_LOCAL_SEARCH_BODY_BYTES) return
   if (scope.fs.processPath(before.target) !== resolve(scope.options.cwd, location)) return
   const pieces: Uint8Array[] = []
   const failed = await copyWorkspace(scope, before, (chunk) => {

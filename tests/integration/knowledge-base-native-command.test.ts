@@ -12,6 +12,34 @@ const text = 'DSH Learn local embedding control.'
 const vector = Array.from({ length: 2560 }, () => 0.125)
 const modelPort = 19081
 const storePort = 19082
+const embeddingFailures: Readonly<Record<string, readonly [number, number, string]>> = {
+  'embedding 400': [400, 0, 'Локальная модель отклонила запрос векторизации (HTTP 400).'],
+  'embedding 401': [401, 0, 'Локальная модель отклонила авторизацию.'],
+  'malformed embedding': [
+    200,
+    0,
+    'Локальная модель не вернула полный корректный ответ векторизации.',
+  ],
+  'single input timeout': [200, 28, 'Локальная модель не успела обработать даже один фрагмент.'],
+}
+const lines = Array.from(
+  { length: 64 },
+  (_, position) => String(position).padStart(3, '0') + 'x'.repeat(697),
+)
+const last = 'Last paragraph.'
+const longLine = 'x'.repeat(700)
+
+function nativeMaterial(scenario: string) {
+  if (scenario === 'successive portions')
+    return { saved: [...lines, last].join('\n\n'), total: 64, inputs: lines.slice(0, 16) }
+  if (scenario === 'long stored fragment')
+    return {
+      saved: longLine.repeat(258) + last,
+      total: 259,
+      inputs: Array.from({ length: 16 }, () => longLine),
+    }
+  return { saved: 'Readable paragraph.', total: 1, inputs: ['Readable paragraph.'] }
+}
 
 function curl(method: string, port: number, path: string, key?: string, body?: object | string) {
   const json =
@@ -44,35 +72,61 @@ function pointsOf(value: unknown): readonly unknown[] {
   return points
 }
 
-test('qualifies only the exact scoped direct commands and hands off an admitted one-point build', async () => {
+test.each([
+  'one portion',
+  'cancellation during the mark acknowledgement',
+  'successive portions',
+  'long stored fragment',
+  'embedding 400',
+  'embedding 401',
+  'malformed embedding',
+  'single input timeout',
+  'collection rejection',
+  'unknown upsert',
+  'file scope changes during resolution',
+] as const)('uses the exact scoped native command route: %s', async (scenario) => {
   await mounted(async (ctx, agent, _sibling, home, store) => {
     await call(ctx, agent, 'learn_course_read', { view: 'course', courseId })
+    const successive = scenario === 'successive portions'
+    const long = scenario === 'long stored fragment'
+    const { saved, total, inputs: expectedInputs } = nativeMaterial(scenario)
     valueOf(
       await call(ctx, agent, 'learn_material_write', {
         kind: 'add',
         courseId,
-        source: { kind: 'chat-text', text: 'Readable paragraph.' },
+        source: { kind: 'chat-text', text: saved },
         title: 'Source',
         addedBy: 'agent',
         purpose: 'basis',
       }),
     )
+    let workspace = home
     const closeWorkspace = ctx.provide('workingDirectory', {
-      get: () => home,
+      get: () => workspace,
       ensure: () => Promise.resolve(home),
       host: () => undefined,
     })
     let response: object = {}
     let status = 200
+    let exitCode = 0
     let activePortion = false
+    let cancelCommand = false
+    let commandSignal = new AbortController().signal
+    let workspaceChangesOnResolve = false
+    const offPolicy = ctx.on('tools/pre-execute', (execution, next) =>
+      cancelCommand && execution.name === 'bash' ? Promise.resolve({ kind: 'cancel' }) : next(),
+    )
     let bodyFile: { location: string; bytes: Buffer } | undefined
     const readBody = vi.fn(
       (_target: unknown, { offset, length }: { offset: number; length: number }) =>
         Promise.resolve(bodyFile?.bytes.subarray(offset, offset + length) ?? new Uint8Array()),
     )
+    const resolveBody = vi.fn((path: string) => {
+      if (workspaceChangesOnResolve) workspace = join(home, 'elsewhere')
+      return Promise.resolve({ targetKey: path === bodyFile?.location ? join(home, path) : path })
+    })
     const closeFs = ctx.provide('fs', {
-      resolve: (path: string) =>
-        Promise.resolve({ targetKey: path === bodyFile?.location ? join(home, path) : path }),
+      resolve: resolveBody,
       contains: (root: { targetKey: string }, target: { targetKey: string }) =>
         root.targetKey === home && target.targetKey === join(home, bodyFile?.location ?? ''),
       stat: () =>
@@ -97,7 +151,7 @@ test('qualifies only the exact scoped direct commands and hands off an admitted 
         return Promise.resolve({
           kind: 'foreground',
           cwd: home,
-          exitCode: 0,
+          exitCode,
           signal: null,
           timedOut: false,
           aborted: false,
@@ -112,15 +166,30 @@ test('qualifies only the exact scoped direct commands and hands off an admitted 
     })
     const show = () => call(ctx, agent, 'learn_preview', preview, true)
     let next = 0
-    async function run(command: string, reply: object, http = 200) {
+    /**
+     * Dispatch a literal call through the registry and verify its ordinary completion channel.
+     * @param command The model's actual Bash argument.
+     * @param reply Literal local response body, independent of the command parser.
+     * @param http The curl HTTP marker.
+     * @param exit The Bash process exit code.
+     * @param denied Whether native execution is expected to return an error.
+     */
+    async function run(
+      command: string,
+      reply: object,
+      http = 200,
+      exit = 0,
+      denied = cancelCommand,
+    ) {
       response = reply
       status = http
+      exitCode = exit
       const {
         results: [outcome],
       } = await ctx.tools.execute({
         agent,
         toolStep: buildModelStep(agent),
-        signal: new AbortController().signal,
+        signal: commandSignal,
         calls: [
           {
             type: 'tool-call',
@@ -132,7 +201,7 @@ test('qualifies only the exact scoped direct commands and hands off an admitted 
           },
         ],
       })
-      expect(outcome?.result.isError).toBe(false)
+      expect(outcome?.result.isError).toBe(denied)
     }
     try {
       await show()
@@ -141,10 +210,10 @@ test('qualifies only the exact scoped direct commands and hands off an admitted 
       expect(cold).toMatchObject({ failedChecks: [{ code: 'processor-not-ready' }] })
       await run(curl('GET', modelPort, '/v1/models'), {}, 401)
       await run(curl('GET', modelPort, '/v1/models', 'model'), { data: [{ id: alias }] })
-      const embed = (input: string) =>
+      const embed = (...input: string[]) =>
         curl('POST', modelPort, '/v1/embeddings', 'model', {
           model: alias,
-          input: [input],
+          input,
           encoding_format: 'float',
         })
       const embedded = { model: alias, data: [{ index: 0, embedding: vector }] }
@@ -174,83 +243,315 @@ test('qualifies only the exact scoped direct commands and hands off an admitted 
       await run(curl('DELETE', storePort, probe, 'store'), { result: true })
       const { answer: ready } = valueOf(await show())
       expect(ready).toMatchObject({ failedChecks: [] })
-      const start = await call(ctx, agent, 'learn_work_start', {
-        kind: 'knowledge-base',
-        courseId,
-        previewId: textField(ready, 'previewId'),
-      })
+      const startWork = () =>
+        call(ctx, agent, 'learn_work_start', {
+          kind: 'knowledge-base',
+          courseId,
+          previewId: textField(ready, 'previewId'),
+        })
+      const start = await startWork()
       const shown = rendered(start).split('\n')
       const canonical = shown[2]
       assert(canonical)
       expect(JSON.parse(canonical) as unknown).toEqual(valueOf(start).answer)
       expect(valueOf(start).answer).not.toHaveProperty('localPortion')
-      const body = shown[6]
-      assert(body)
-      const framed: unknown = JSON.parse(body)
-      const handoff = field(framed, 'localPortion')
+      function handoffOf(result: Awaited<ReturnType<typeof startWork>>) {
+        const body = rendered(result).split('\n')[6]
+        return body ? field(JSON.parse(body) as unknown, 'localPortion') : undefined
+      }
+      const handoff = handoffOf(start)
       const collection = textField(handoff, 'collection')
       const preparedPoints = pointsOf(handoff)
       expect(handoff).toMatchObject({
         collection: `dsh_learn__${courseId}__1`,
-        inputs: ['Readable paragraph.'],
+        offset: 0,
+        total,
+        inputs: expectedInputs,
       })
       const indexed = `/collections/${collection}`
-      activePortion = true
-      await run(curl('GET', storePort, `${indexed}/exists`, 'store'), { result: { exists: false } })
-      await run(
-        curl('PUT', storePort, indexed, 'store', {
-          vectors: { size: 2560, distance: 'Cosine' },
-          hnsw_config: { m: 0 },
-          optimizers_config: { indexing_threshold: 0 },
-        }),
-        { result: true },
-      )
       const complete = { result: { status: 'completed' } }
-      for (const field of ['versionKey', 'fragmentKind', 'batchId'])
+      /**
+       * Exercise the absent/create and existing/inspect routes before admitting any embedding.
+       * @param present Whether the owned collection should be reported as present.
+       */
+      async function prepareCollection(present = false) {
+        await run(curl('GET', storePort, `${indexed}/exists`, 'store'), {
+          result: { exists: present },
+        })
+        if (present) {
+          await run(curl('GET', storePort, indexed, 'store'), {
+            result: { config: { params: { vectors: { size: 2560, distance: 'Cosine' } } } },
+          })
+        } else {
+          await run(
+            curl('PUT', storePort, indexed, 'store', {
+              vectors: { size: 2560, distance: 'Cosine' },
+              hnsw_config: { m: 0 },
+              optimizers_config: { indexing_threshold: 0 },
+            }),
+            { result: true },
+          )
+        }
+        for (const field of ['versionKey', 'fragmentKind', 'batchId'])
+          await run(
+            curl('PUT', storePort, `${indexed}/index?wait=true`, 'store', {
+              field_name: field,
+              field_schema: 'keyword',
+            }),
+            complete,
+          )
+      }
+      const operation = field(valueOf(start).answer, 'operation')
+      const operationId = textField(operation, 'operationId')
+      const table = store.table('operations')
+      const upsertFile = (fragments: readonly unknown[]) => {
+        const points = fragments.map((point) => {
+          assert(point && typeof point === 'object')
+          return { ...point, vector }
+        })
+        bodyFile = {
+          location: `./dsh-learn-points-${operationId}.json`,
+          bytes: Buffer.from(JSON.stringify({ points })),
+        }
+        return run(
+          curl('PUT', storePort, `${indexed}/points?wait=true`, 'store', bodyFile.location),
+          complete,
+        )
+      }
+      const checkFailed = async (detail: string) => {
+        await vi.waitFor(() => {
+          expect(table.get(operationId)).toMatchObject({
+            data: { state: 'failed', failure: { reason: 'processor-unavailable', detail } },
+          })
+        })
+        expect([...store.table('processing_parts').entries()]).toMatchObject([
+          [expect.any(String), { data: { state: 'not-started' } }],
+        ])
+        expect(handoffOf(await startWork())).toBeUndefined()
+      }
+      /** Continue large handoffs without substituting a request, point, or durable portion. */
+      async function completeWindows() {
+        async function embedWindow(window: readonly string[]) {
+          for (let offset = 0; offset < window.length; offset += 4) {
+            const batch = window.slice(offset, offset + 4)
+            await run(embed(...batch), {
+              model: alias,
+              data: batch.map((_, index) => ({ index, embedding: vector })).reverse(),
+            })
+          }
+        }
+        await embedWindow(expectedInputs)
+        const replay = await startWork()
+        expect(valueOf(replay).answer).toMatchObject({ result: 'already-applied' })
+        const next = handoffOf(replay)
+        expect(next).toMatchObject({ offset: 16, partId: textField(handoff, 'partId') })
+        const allPoints = [...preparedPoints]
+        let current = next
+        if (long) {
+          expect(pointsOf(next)[0]).toMatchObject({
+            payload: { position: 0, textStart: 11200, textEnd: 11900, batchSize: 259 },
+          })
+          for (let offset = 16; offset < 259; offset += 16) {
+            const end = Math.min(offset + 16, 259)
+            const batch = Array.from({ length: end - offset }, (_, i) =>
+              offset + i === 258 ? last : longLine,
+            )
+            expect(current).toMatchObject({ offset, inputs: batch })
+            allPoints.push(...pointsOf(current))
+            await embedWindow(batch)
+            if (end < 259) current = handoffOf(await startWork())
+          }
+          expect(allPoints.at(-1)).toMatchObject({
+            payload: { position: 0, textStart: 180600, textEnd: 180615, batchSize: 259 },
+          })
+          await upsertFile(allPoints)
+          await vi.waitFor(() => {
+            expect(table.get(operationId)).toMatchObject({ data: { state: 'done' } })
+          })
+          expect([...store.table('knowledge_bases').entries()]).toMatchObject([
+            [expect.any(String), { data: { sources: [{ fragmentCount: 1, indexedCount: 1 }] } }],
+          ])
+          return
+        }
+        for (let offset = 16; offset < 64; offset += 16) {
+          const batch = lines.slice(offset, offset + 16)
+          expect(current).toMatchObject({ offset, inputs: batch })
+          allPoints.push(...pointsOf(current))
+          await embedWindow(batch)
+          if (offset < 48) current = handoffOf(await startWork())
+        }
+        await upsertFile(allPoints)
+        const lastPortion = await vi.waitFor(async () => {
+          const replay = await startWork()
+          expect(valueOf(replay).answer).toMatchObject({ result: 'already-applied' })
+          const next = handoffOf(replay)
+          expect(next).toMatchObject({ offset: 0, total: 1, inputs: [last] })
+          expect(textField(next, 'partId')).not.toBe(textField(handoff, 'partId'))
+          return next
+        })
+        await prepareCollection(true)
+        await run(embed(last), embedded)
+        const [point] = pointsOf(lastPortion)
+        assert(point && typeof point === 'object')
         await run(
-          curl('PUT', storePort, `${indexed}/index?wait=true`, 'store', {
-            field_name: field,
-            field_schema: 'keyword',
+          curl('PUT', storePort, `${indexed}/points?wait=true`, 'store', {
+            points: [{ ...point, vector }],
           }),
           complete,
         )
-      await run(embed('Readable paragraph.'), embedded)
-      const finished = Promise.withResolvers<undefined>()
-      const table = store.table('operations')
-      const put = table.put.bind(table)
-      using decide = vi.spyOn(table, 'put').mockImplementationOnce(async (key, value) => {
-        await put(key, value)
-        finished.resolve(undefined)
-      })
-      const points = {
-        points: preparedPoints.map((point) => {
-          assert(point && typeof point === 'object')
-          return { ...point, vector }
-        }),
+        await vi.waitFor(() => {
+          expect(table.get(operationId)).toMatchObject({
+            data: { state: 'done', processingCounts: { ready: 2, unfinished: 0 } },
+          })
+        })
+        expect([...store.table('knowledge_bases').entries()]).toMatchObject([
+          [expect.any(String), { data: { sources: [{ fragmentCount: 65, indexedCount: 65 }] } }],
+        ])
+        expect(handoffOf(await startWork())).toBeUndefined()
       }
-      await run(
-        curl('PUT', storePort, `${indexed}/points?wait=true`, 'store', points) + ' ; true',
-        complete,
-      )
-      expect(decide).not.toHaveBeenCalled()
-      const operation = field(valueOf(start).answer, 'operation')
-      bodyFile = {
-        location: `./dsh-learn-points-${textField(operation, 'operationId')}.json`,
-        bytes: Buffer.from(JSON.stringify(points) + ' '.repeat(64_000)),
+      /** Exercise dispatch admission, the bounded file and unknown or stale write evidence. */
+      async function onePortion() {
+        cancelCommand = true
+        await run(embed('Readable paragraph.'), embedded)
+        expect([...store.table('processing_parts').entries()]).toMatchObject([
+          [expect.any(String), { data: { state: 'not-started' } }],
+        ])
+        cancelCommand = false
+        activePortion = true
+        await run(embed('Readable paragraph.'), embedded)
+        const finished = Promise.withResolvers<undefined>()
+        const put = table.put.bind(table)
+        using decide = vi.spyOn(table, 'put').mockImplementationOnce(async (key, value) => {
+          await put(key, value)
+          finished.resolve(undefined)
+        })
+        const points = {
+          points: preparedPoints.map((point) => {
+            assert(point && typeof point === 'object')
+            return { ...point, vector }
+          }),
+        }
+        await run(
+          curl('PUT', storePort, `${indexed}/points?wait=true`, 'store', points) + ' ; true',
+          complete,
+        )
+        expect(decide).not.toHaveBeenCalled()
+        bodyFile = {
+          location: `./dsh-learn-points-${operationId}.json`,
+          bytes: Buffer.from(JSON.stringify(points) + ' '.repeat(64_000)),
+        }
+        workspaceChangesOnResolve = scenario === 'file scope changes during resolution'
+        await run(
+          curl('PUT', storePort, `${indexed}/points?wait=true`, 'store', bodyFile.location),
+          scenario === 'unknown upsert' ? {} : complete,
+        )
+        if (workspaceChangesOnResolve) {
+          expect(resolveBody).toHaveBeenCalledExactlyOnceWith(home, expect.anything())
+          expect(readBody).not.toHaveBeenCalled()
+          expect(decide).not.toHaveBeenCalled()
+          return
+        }
+        if (scenario === 'unknown upsert') {
+          await run(
+            curl('PUT', storePort, `${indexed}/points?wait=true`, 'store', bodyFile.location),
+            complete,
+            200,
+            0,
+            true,
+          )
+          expect(readBody).toHaveBeenCalledTimes(1)
+          expect(decide).not.toHaveBeenCalled()
+          expect(handoffOf(await startWork())).toBeUndefined()
+          return
+        }
+        await finished.promise
+        expect(readBody.mock.calls.length).toBeGreaterThanOrEqual(2)
+        expect(table.get(decide.mock.calls[0]?.[0] ?? '')).toMatchObject({
+          data: {
+            state: 'done',
+            processingCounts: { ready: 1, unfinished: 0 },
+          },
+        })
       }
-      await run(
-        curl('PUT', storePort, `${indexed}/points?wait=true`, 'store', bodyFile.location),
-        complete,
-      )
-      await finished.promise
-      expect(readBody.mock.calls.length).toBeGreaterThanOrEqual(2)
-      expect(table.get(decide.mock.calls[0]?.[0] ?? '')).toMatchObject({
-        data: {
-          state: 'done',
-          processingCounts: { ready: 1, unfinished: 0 },
-        },
-      })
+      async function cancelWhileAcknowledgingMark() {
+        const abort = new AbortController()
+        commandSignal = abort.signal
+        const parts = store.table('processing_parts')
+        const put = parts.put.bind(parts)
+        using mark = vi.spyOn(parts, 'put').mockImplementationOnce(async (key, value) => {
+          await put(key, value)
+          abort.abort()
+        })
+        activePortion = true
+        await run(embed(saved), embedded, 200, 0, true)
+        expect(mark).toHaveBeenCalledTimes(2)
+        expect([...parts.entries()]).toMatchObject([
+          [expect.any(String), { data: { state: 'not-started' } }],
+        ])
+        expect(table.get(operationId)).toMatchObject({ data: { state: 'running' } })
+      }
+      /** Keep the failed write pending long enough to attempt both old commands and ordinary Bash. */
+      async function timeoutWhileSettling() {
+        const parts = store.table('processing_parts')
+        const put = parts.put.bind(parts)
+        const pending = Promise.withResolvers<undefined>()
+        const release = Promise.withResolvers<undefined>()
+        using reset = vi
+          .spyOn(parts, 'put')
+          .mockImplementationOnce(put)
+          .mockImplementationOnce(async (key, value) => {
+            pending.resolve(undefined)
+            await release.promise
+            await put(key, value)
+          })
+        try {
+          await run(embed(saved), {}, 200, 28)
+          await pending.promise
+          await run(embed(saved), embedded, 200, 0, true)
+          await run(
+            curl(
+              'PUT',
+              storePort,
+              `${indexed}/points?wait=true`,
+              'store',
+              `./dsh-learn-points-${operationId}.json`,
+            ),
+            complete,
+            200,
+            0,
+            true,
+          )
+          expect(resolveBody).not.toHaveBeenCalled()
+          await run("printf '%s' ordinary", {})
+        } finally {
+          release.resolve(undefined)
+        }
+        expect(reset).toHaveBeenCalledTimes(2)
+      }
+      if (scenario === 'collection rejection') {
+        await run(curl('GET', storePort, `${indexed}/exists`, 'store'), {}, 401)
+        await checkFailed('Qdrant не подтвердил подготовку коллекции базы.')
+        return
+      }
+      await prepareCollection()
+      const failure = embeddingFailures[scenario]
+      if (failure) {
+        const [http, exit, detail] = failure
+        if (exit === 28) await timeoutWhileSettling()
+        else
+          await run(
+            embed(saved),
+            { model: alias, data: [{ index: 0, embedding: [0.125] }] },
+            http,
+            exit,
+          )
+        await checkFailed(detail)
+      } else if (successive || long) await completeWindows()
+      else if (scenario === 'cancellation during the mark acknowledgement')
+        await cancelWhileAcknowledgingMark()
+      else await onePortion()
     } finally {
+      offPolicy()
       closeCommand()
       closeFs()
       closeWorkspace()

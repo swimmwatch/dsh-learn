@@ -6,20 +6,20 @@ import { matchesBuildBasis, MAX_PORTION_FRAGMENTS } from '../model/knowledge-bas
 import { prepareLocalPortion } from '../model/local-portion.ts'
 import { knowledgeBaseBasis } from '../service/preview-knowledge-base.ts'
 import {
-  failTimedOutPortion,
+  failLocalPortion,
   publishKnowledgeBasePortion,
 } from '../service/publish-knowledge-base-portion.ts'
 import type { BuildAdmissionPorts } from '../service/start-knowledge-base.ts'
 import type { bindBuildExecutors, BuildTurn } from '../service/stop-knowledge-base.ts'
+import { readEmbeddingReply } from './native-local-search-command.ts'
 
-const EMBEDDING_DIMENSIONS = 2_560
 const HTTP_OK = 200
 const unverified = { kind: 'unverified' } as const
 type Data = NonNullable<ReturnType<typeof prepareLocalPortion>>
 type Ports = Pick<BuildAdmissionPorts, 'eligible'> &
   Parameters<typeof publishKnowledgeBasePortion>[0]
 type PortionOutcome = Awaited<
-  ReturnType<typeof publishKnowledgeBasePortion | typeof failTimedOutPortion>
+  ReturnType<typeof publishKnowledgeBasePortion | typeof failLocalPortion>
 >
 type Executor = Pick<ReturnType<typeof bindBuildExecutors>, 'capture' | 'commit'>
 type Address = { courseId: string; operationId: string; previewId: string }
@@ -37,7 +37,6 @@ const embeddingCall = z.strictObject({
   model: z.string(),
   data: z.unknown(),
 })
-const vectorEntry = z.strictObject({ index: z.number(), embedding: z.unknown() })
 const upsert = z.strictObject({
   method: z.literal('PUT'),
   collection: z.string(),
@@ -61,37 +60,14 @@ const passageRequest = (model: string, input: string[]) => ({
 const boundedArray = (raw: unknown, limit: number): readonly unknown[] | undefined =>
   Array.isArray(raw) && raw.length > 0 && raw.length <= limit ? raw : undefined
 
-function finiteVector(raw: unknown) {
-  const values = boundedArray(raw, EMBEDDING_DIMENSIONS)
-  if (values?.length !== EMBEDDING_DIMENSIONS) return
-  const vector: number[] = []
-  for (const value of values) {
-    if (typeof value !== 'number' || !Number.isFinite(value)) return
-    vector.push(value)
-  }
-  return vector
-}
-
-function responseIndex(raw: number, length: number, seen: ReadonlyMap<number, readonly number[]>) {
-  return Number.isSafeInteger(raw) && raw >= 0 && raw < length && !seen.has(raw)
-}
-
 function orderedVectors(raw: unknown, model: string, inputs: string[]) {
   const call = embeddingCall.safeParse(raw).data
-  if (call?.model !== model) return
+  if (!call) return
   const entries = boundedArray(call.data, inputs.length)
   if (!entries) return
   const input = inputs.slice(0, entries.length)
   if (!isDeepStrictEqual(call.request, passageRequest(model, input))) return
-  const vectors = new Map<number, number[]>()
-  for (const rawEntry of entries) {
-    const entry = vectorEntry.safeParse(rawEntry).data
-    if (!entry || !responseIndex(entry.index, input.length, vectors)) return
-    const vector = finiteVector(entry.embedding)
-    if (!vector) return
-    vectors.set(entry.index, vector)
-  }
-  return [...vectors].sort(([left], [right]) => left - right).map(([, vector]) => vector)
+  return readEmbeddingReply(call, model, input.length)?.data.map(({ embedding }) => embedding)
 }
 
 function confirmedUpsert(raw: unknown, data: Data, vectors: number[][]) {
@@ -144,6 +120,9 @@ function confirmsTimeout(raw: unknown, scope: object, model: string, data: Data)
   return isDeepStrictEqual(request, passageRequest(model, [text]))
 }
 
+const matchesVersion = (selected: { version: object }) => (source: { version: object }) =>
+  isDeepStrictEqual(source.version, selected.version)
+
 /**
  * Prepare from the original joined admission and reuse its fence when a verified result returns.
  * This Host-only consumer opens no result route and never invokes the agent or its local tools.
@@ -158,9 +137,10 @@ export function bindBuildPortions(ports: Ports, execution: Executor, opening: Ab
     const { courseId, previewId } = address
     const { session, workspace, turn, signal } = caller
     const directory = workspace()
-    const admission = execution.capture(address, turn, previewId)
-    if (!directory || !admission) return unverified
-    const staysLocal = () => !opening.aborted && workspace() === directory
+    const captured = execution.capture(address, turn, previewId)
+    if (!directory || !captured) return unverified
+    const admission = captured
+    const staysLocal = () => !opening.aborted && !signal.aborted && workspace() === directory
     const result = await execution.commit(
       address,
       turn,
@@ -168,8 +148,8 @@ export function bindBuildPortions(ports: Ports, execution: Executor, opening: Ab
       async (build, active, check) => {
         const { operation, base, parts } = build
         if (operation.starts.at(-1)?.sessionId !== session.id) return unverified
-        const selected = parts.find(({ state }) => state === 'not-started')
-        if (!selected) return { kind: 'no-portion' } as const
+        const selected = parts.find(({ state }) => state !== 'read')
+        if (selected?.state !== 'not-started') return { kind: 'no-portion' } as const
         const snapshot = await ports.eligible({ courseId }, active)
         if (snapshot.kind !== 'readable') return snapshot
         const basis = knowledgeBaseBasis(
@@ -180,10 +160,7 @@ export function bindBuildPortions(ports: Ports, execution: Executor, opening: Ab
         const failure = snapshot.checkCurrent()
         if (failure) return failure
         if (!staysLocal() || !matchesBuildBasis(build, basis)) return unverified
-        const source = snapshot.value.sources.find(({ version }) =>
-          isDeepStrictEqual(version, selected.version),
-        )
-        if (!source) return unverified
+        const source = snapshot.value.sources.find(matchesVersion(selected))
         const data = prepareLocalPortion(base, selected, source)
         if (!data) return { kind: 'unbounded-portion' } as const
         const currentBasis = () => snapshot.previewBasis.isCurrent() && !snapshot.checkCurrent()
@@ -213,21 +190,46 @@ export function bindBuildPortions(ports: Ports, execution: Executor, opening: Ab
       partId,
     })
     let revoked = false
-    let published = false
+    let published: { kind: 'committed'; value: { kind: 'published'; partId: string } } | undefined
     let marked = false
+    let failed = false
     const scopeCurrent = () => {
       if (!staysLocal() || !isCurrent()) revoked = true
       return !revoked
     }
     const current = () =>
       scopeCurrent() && execution.capture(address, turn, previewId) === admission
+    function decide(signal: AbortSignal, authorized: () => boolean, detail?: string) {
+      return execution.commit<PortionOutcome>(
+        address,
+        turn,
+        admission,
+        (build, active, check) => {
+          const requireCurrent = () => {
+            check()
+            if (!scopeCurrent() || !authorized())
+              throw new Error('Local scope changed during publication')
+          }
+          return detail === undefined
+            ? publishKnowledgeBasePortion(ports, build, partId, active, requireCurrent)
+            : failLocalPortion(ports, build, partId, detail, active, requireCurrent)
+        },
+        signal,
+      )
+    }
     return {
       kind: 'prepared',
       observationScope,
       handoff: { ...structuredClone(data), model },
       current,
-      async begin(signal: AbortSignal) {
-        if (!current()) return false
+      /**
+       * Mark only on allowed dispatch; roll back the exact original row for a known no-launch.
+       * @param signal The allowed command's native lifetime.
+       * @param authorized Whether the native dispatch still belongs to the qualified attempt.
+       * @returns True only after the current portion has a usable processing acknowledgement.
+       */
+      async begin(signal: AbortSignal, authorized = current) {
+        if (!authorized() || !current() || failed || signal.aborted) return false
         if (marked) return true
         const outcome = await execution.commit(
           address,
@@ -237,11 +239,19 @@ export function bindBuildPortions(ports: Ports, execution: Executor, opening: Ab
             const part = build.parts.find(({ state }) => state !== 'read')
             if (part?.partId !== partId || part.state !== 'not-started') return false
             check()
-            if (!scopeCurrent()) return false
-            await ports.recordPart(
-              { ...part, state: 'processing', updatedAt: new Date().toISOString() },
-              active,
-            )
+            if (!scopeCurrent() || !authorized()) return false
+            const started = {
+              ...part,
+              state: 'processing',
+              updatedAt: new Date().toISOString(),
+            } as const
+            await ports.recordPart(started, active)
+            // A late mark ACK is not launch authority. Restore only this known unwritten part
+            // while we still hold the course order, even when the command has been cancelled.
+            if (active.aborted || !authorized() || !current()) {
+              await ports.recordPart(part, opening)
+              return false
+            }
             return true
           },
           signal,
@@ -249,40 +259,61 @@ export function bindBuildPortions(ports: Ports, execution: Executor, opening: Ab
         marked = outcome?.kind === 'committed' && outcome.value
         return marked
       },
+      async noLaunch() {
+        if (!marked) return
+        await execution.commit(
+          address,
+          turn,
+          admission,
+          async (build, active, check) => {
+            const part = build.parts.find(({ state }) => state !== 'read')
+            if (part?.partId !== partId || part.state !== 'processing') return
+            check()
+            await ports.recordPart(
+              { ...part, state: 'not-started', updatedAt: new Date().toISOString() },
+              active,
+            )
+            marked = false
+          },
+          opening,
+        )
+      },
+      fail(detail: string, signal: AbortSignal, authorized = current) {
+        failed = true
+        return decide(signal, authorized, detail)
+      },
       /**
        * Confirm only the matched observation before requesting a deciding write.
        * @param observation Verified internal facts tied to this particular capture.
        * @param signal The current result delivery's cancellation in addition to the admission's.
+       * @param authorized Whether the native observation still belongs to the qualified attempt.
        * @returns The acknowledged result or a scoped refusal, never a new attempt.
        */
-      async consume(observation: unknown, signal: AbortSignal) {
-        if (!marked || !scopeCurrent()) return unverified
-        const timedOut = confirmsTimeout(observation, observationScope, model, data)
-        if (!timedOut && !confirmsPortion(observation, observationScope, model, data))
-          return unverified
-        // A replay of this confirmed result is not another guarded write on a now-done base.
+      async consume(observation: unknown, signal: AbortSignal, authorized = scopeCurrent) {
+        if (!marked || failed || !authorized()) return unverified
         signal.throwIfAborted()
-        if (!timedOut && published && execution.capture(address, turn, previewId) === admission)
-          return { kind: 'committed', value: { kind: 'published', partId } } as const
-        const outcome = await execution.commit<PortionOutcome>(
-          address,
-          turn,
-          admission,
-          (build, active, check) => {
-            const requireCurrent = () => {
-              check()
-              if (!scopeCurrent()) throw new Error('Local scope changed during publication')
-            }
-            if (timedOut) {
-              return failTimedOutPortion(ports, build, partId, active, requireCurrent)
-            }
-            return publishKnowledgeBasePortion(ports, build, partId, active, requireCurrent)
-          },
-          signal,
-        )
-        published = outcome?.kind === 'committed' && outcome.value.kind === 'published'
+        if (confirmsTimeout(observation, observationScope, model, data)) {
+          failed = true
+          return decide(
+            signal,
+            authorized,
+            'Локальная модель не успела обработать даже один фрагмент.',
+          )
+        }
+        if (!confirmsPortion(observation, observationScope, model, data)) return unverified
+        // A replay of this confirmed result is not another guarded write on a now-done base.
+        if (published) {
+          return execution.capture(address, turn, previewId) === admission ? published : unverified
+        }
+        const outcome = await decide(signal, authorized)
+        rememberPublication(outcome)
         return outcome
       },
     } as const
+    function rememberPublication(outcome: Awaited<ReturnType<typeof decide>>) {
+      if (outcome?.kind === 'committed' && outcome.value.kind === 'published') {
+        published = { kind: 'committed', value: outcome.value }
+      }
+    }
   }
 }

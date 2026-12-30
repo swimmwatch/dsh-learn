@@ -14,7 +14,6 @@ type Fragment = {
 }
 type Source = BuildSource & { fragments: readonly Fragment[] }
 const MAX_INDEX_CHARACTERS = 700
-const MAX_PORTION_POINTS = 256
 const hash = (value: string) => createHash('sha256').update(value).digest('hex')
 
 function pointId(identity: unknown) {
@@ -38,7 +37,8 @@ function splitEnd(chars: string[], start: number) {
   return hardEnd
 }
 
-function matches(part: BuildPart, source: Source) {
+function matches(part: BuildPart, source: Source | undefined): source is Source {
+  if (!source) return false
   const { resultNumber, last } = part.fragmentRange
   return (
     isDeepStrictEqual(source.version, part.version) &&
@@ -51,15 +51,13 @@ function matches(part: BuildPart, source: Source) {
 /**
  * Split on Unicode character offsets without changing or overlapping the stored fragment.
  * @param fragment The whole stored text.
- * @param remaining The remaining number of points this internal handoff can hold.
- * @returns Exact spans, or no spans when the material cannot fit this bounded handoff.
+ * @returns Exact nonoverlapping spans of the whole stored fragment.
  */
-function indexSpans(fragment: Fragment, remaining: number) {
+function indexSpans(fragment: Fragment) {
   const chars = Array.from(fragment.text)
   if (!chars.length) return
   const spans = []
   for (let textStart = 0; textStart < chars.length;) {
-    if (spans.length === remaining) return
     const textEnd = splitEnd(chars, textStart)
     spans.push({ textStart, textEnd, text: chars.slice(textStart, textEnd).join('') })
     textStart = textEnd
@@ -74,7 +72,11 @@ function indexSpans(fragment: Fragment, remaining: number) {
  * @param source Whole fragments in their original confirmed order.
  * @returns Exact passage inputs and text-free points, or no bounded portion for those pins.
  */
-export function prepareLocalPortion(base: KnowledgeBase, part: BuildPart, source: Source) {
+export function prepareLocalPortion(
+  base: KnowledgeBase,
+  part: BuildPart,
+  source: Source | undefined,
+) {
   const { courseId, baseNumber, operationId } = base
   if (!matches(part, source)) return
   const { first, last, resultNumber } = part.fragmentRange
@@ -93,7 +95,7 @@ export function prepareLocalPortion(base: KnowledgeBase, part: BuildPart, source
     seen.set(place, occurrence + 1)
     if (position < first) continue
     const fragmentKey = hash(JSON.stringify([versionKey, place, occurrence]))
-    const spans = indexSpans(fragment, MAX_PORTION_POINTS - points.length)
+    const spans = indexSpans(fragment)
     if (!spans) return
     const provenance = {
       courseId,

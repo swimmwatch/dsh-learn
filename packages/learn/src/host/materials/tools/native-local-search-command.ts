@@ -37,6 +37,27 @@ const args = z.strictObject({
 })
 
 const HTTP_TIMEOUT = 28
+export const EMBEDDING_DIMENSIONS = 2_560
+const vectorEntry = z.object({
+  index: z.number().int().min(0),
+  embedding: z.array(z.number()).length(EMBEDDING_DIMENSIONS),
+})
+const embeddingReply = z.object({ model: z.string(), data: z.array(vectorEntry) })
+
+/**
+ * Read one response for exactly the requested inputs, in the model's declared index order.
+ * @param raw The model's JSON result, not a model statement in chat.
+ * @param model The admitted alias.
+ * @param count The number of inputs in this exact request.
+ * @returns One full finite vector per contiguous response index, or no usable result.
+ */
+export function readEmbeddingReply(raw: unknown, model: string, count: number) {
+  const reply = embeddingReply.safeParse(raw).data
+  if (reply?.model !== model || reply.data.length !== count) return
+  const data = reply.data.slice().sort((left, right) => left.index - right.index)
+  if (!data.every(({ index }, position) => index === position)) return
+  return { model, data }
+}
 
 function parseJson(raw: string): unknown {
   try {
