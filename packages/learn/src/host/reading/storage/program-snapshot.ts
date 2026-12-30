@@ -80,14 +80,14 @@ export function bindPublishedProgress(
           report,
           activity.readers,
         )
-      : { lastActivityAt: null, stepId: undefined }
-    const { lastActivityAt, stepId } = place
+      : { lastActivityAt: null, lesson: undefined }
+    const { lastActivityAt, lesson } = place
     const progress = readProgress(store, courseId, modules, report)
     if (!progress) return { lastActivityAt, progressPercent: null, currentLesson: null }
     return {
       lastActivityAt,
       progressPercent: progress.progressPercent,
-      currentLesson: currentLesson(progress, stepId),
+      currentLesson: currentLesson(progress, lesson),
     }
   }
 }
@@ -109,28 +109,23 @@ function readProgress(
 
 /**
  * @param program The same ordered, weighted calculation that supplied the Library percentage.
- * @param targetStepId The resolved Continue step, never a caption-driven next step.
+ * @param targetLesson The canonical lesson reference of the resolved Continue step.
  * @returns The selected lesson's counts and the first strictly later prepared title, if eligible.
  */
 function currentLesson(
   program: NonNullable<ReturnType<typeof readProgress>>,
-  targetStepId?: string,
+  targetLesson?: ReturnType<typeof readPublishedActivity>['lesson'],
 ): CourseListPage['items'][number]['currentLesson'] {
-  if (targetStepId === undefined) return null
+  if (!targetLesson) return null
   let current: CourseListPage['items'][number]['currentLesson'] = null
-  for (const [moduleIndex, { module, progress }] of program.modules.entries()) {
-    for (const [lessonIndex, entry] of progress.lessons.entries()) {
+  for (const { module, progress } of program.modules) {
+    for (const entry of progress.lessons) {
       const { lesson, completedSteps, totalSteps, completed } = entry
-      const { lessonId, title, steps } = lesson
-      if (current) return { ...current, nextLessonTitle: title }
-      if (!steps.some(({ stepId }) => stepId === targetStepId)) continue
+      if (current) return { ...current, nextLessonTitle: lesson.title }
+      if (module.moduleId !== targetLesson.moduleId || lesson.lessonId !== targetLesson.lessonId)
+        continue
       current = {
-        lesson: {
-          moduleId: module.moduleId,
-          lessonId,
-          title,
-          number: `${String(moduleIndex + 1)}.${String(lessonIndex + 1)}`,
-        },
+        lesson: targetLesson,
         completedSteps,
         totalSteps,
         nextLessonTitle: null,

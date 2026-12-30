@@ -65,3 +65,12 @@ pnpm exec eslint --max-warnings 0 "${changed_ts_tsx[@]}"
 printf '%s\n' 'feat(library): show confirmed course activity' | pnpm run lint:commit
 git diff --check
 ```
+
+### G3/03 independent review correction
+
+| Rule / owner if it fails | Focused evidence |
+| --- | --- |
+| D2, T1, POS-14/18, `CurrentLesson` and DRY: the lesson reference and displayed ordinal come from the canonical step location. Counts and next caption still use the same progress calculation. | `host/reading/storage/step-snapshot.ts` uses the previously approved internal seam to pass `locateStep`'s lesson from the captured publication to `program-snapshot.ts`. No extra file beyond that seam, no change to Continue, reads, RPC or events. The paired native activity and fallback cases assert `2.1`, `1.2`, `3.1`, exact counts, a later prepared title, unchanged Continue target and no extra plan/course/mark lookup. |
+| D2/D7, T4 and LIB-34/41: keep the caption separate from Continue, no new refresh trigger. | The existing delayed-card mounted case still retains the controls, focus and list/pager DOM anchors. Reuse the earlier ticket evidence for ordering and layout. The agreed warm cache on return to the same My Learning view remains unchanged. |
+
+Base `34a264c1545942e65a2540c3487d2d844813fb09`. Receipts under `.local/task-runs/dsh-learn-roadmap-12/g3-corrections/`: `03-host` (2 tests, exit 0); `03-client` failed to resolve the generated Remote before the local build (exit 1), `03-build` generated it (exit 0), and `03-client-final` passed the mounted delayed activity case (1 test, exit 0). No new visual verification or T5 in this correction.

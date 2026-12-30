@@ -290,7 +290,7 @@ function readPublishedPlace(store: Store, courseId: string, report: RecordDiagno
  * @param awaitingDiagnostic The same capture's diagnostic gate.
  * @param report Metadata-only diagnostics for broken place/history records.
  * @param readers Feature owners of plan and composition classification.
- * @returns The recorded opening time and, only when proved, its current Continue step.
+ * @returns The recorded opening time and, only when proved, the current Continue step's lesson.
  */
 export function readPublishedActivity(
   store: Store,
@@ -299,15 +299,16 @@ export function readPublishedActivity(
   awaitingDiagnostic: boolean,
   report: RecordDiagnosticSink,
   readers: PublishedModuleReaders,
-): { lastActivityAt: string | null; stepId?: string } {
+): { lastActivityAt: string | null; lesson?: NonNullable<Place>['lesson'] } {
   const saved = readPublishedPlace(store, course.courseId, report)
   if (!saved) return { lastActivityAt: null }
   const activity = { lastActivityAt: saved.openedAt }
   if (awaitingDiagnostic) return activity
   const target = takeSnapshot(store, report, readers).resolvePlace(course, modules, saved.stepId)
   // Broken ancestry prevents a caption, not the known activity or readable course row.
-  if (target instanceof StepUnavailable) return activity
-  return target.kind === 'step' ? { ...activity, stepId: target.stepId } : activity
+  if (target instanceof StepUnavailable || target.kind !== 'step') return activity
+  const place = locateStep(modules, target.stepId)
+  return place ? { ...activity, lesson: place.lesson } : activity
 }
 
 type Publication = Extract<
