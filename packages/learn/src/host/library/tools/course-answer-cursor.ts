@@ -7,6 +7,7 @@ export type MaterialAnswerAnchor = Readonly<{ courseId: string; data: string }>
 
 export type AnswerScope =
   | { readonly kind: 'ordinary' }
+  | { readonly kind: 'diagnostic' }
   // Only the data anchor and read hint are retained, never recipient, consent or authority.
   | { readonly kind: 'material-text'; readonly anchor: MaterialAnswerAnchor; readonly next: string }
 

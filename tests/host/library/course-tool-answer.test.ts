@@ -337,6 +337,36 @@ test('denies foreign, expired, unknown and disposed answer pages', () => {
   expectDenied(conversation, cursor)
 })
 
+// Diagnostic admission may suspend; it cannot substitute for ownership or extend snapshot expiry.
+test('denies diagnostic pages without admission or at expiry during admission', async () => {
+  let now = 0
+  const replies = new CourseToolAnswers({ now: () => now })
+  try {
+    const first = replies.diagnostic(conversation, 'learn_course_read:diagnostic', {
+      diagnosticText: 'retained diagnostic evidence '.repeat(2_000),
+    })
+    const { nextCursor: cursor } = first
+    expect(cursor).not.toBeNull()
+    if (!cursor) throw new Error('Expected diagnostic continuation')
+    const missingPage = {
+      code: 'dsh-learn/entity-not-found',
+      details: { entity: 'answer-page', id: cursor },
+    }
+    expect(() => replies.more(conversation, cursor)).toThrow(expect.objectContaining(missingPage))
+    now = 3_599_999
+    await expect(
+      replies.more(conversation, cursor, (render) =>
+        Promise.resolve().then(() => {
+          now = 3_600_000
+          return render()
+        }),
+      ),
+    ).rejects.toMatchObject(missingPage)
+  } finally {
+    replies.dispose()
+  }
+})
+
 // T2 seam: model-facing error text and native metadata; failure changes course-tool-error.ts.
 test('projects field diagnostics as one bounded line without exposing supplied values', () => {
   const detail = 'fake credential /private/server/record\nprivate grading notes'

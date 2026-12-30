@@ -63,7 +63,7 @@ function isInvalidCursor(error: unknown): boolean {
     isRecord(details) &&
     isArray(details.issues) &&
     details.issues.some(
-      (issue: unknown) =>
+      (issue) =>
         isRecord(issue) &&
         (issue.path === CHANGE_CURSOR_FIELDS.epoch || issue.path === CHANGE_CURSOR_FIELDS.sequence),
     )

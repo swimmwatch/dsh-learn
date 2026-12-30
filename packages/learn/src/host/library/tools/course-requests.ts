@@ -12,6 +12,7 @@ import type { ValidationIssue, ValidationReason } from '../../types.ts'
 import {
   baselineFields,
   courseToolId as id,
+  diagnosticRows,
   factFields,
   factValueFields,
   learnerWriteBranches,
@@ -60,6 +61,7 @@ const course = z.strictObject({
   moduleId: id.optional(),
   conversationsOffset: offset,
 })
+const diagnostic = z.strictObject({ view: z.literal('diagnostic'), courseId: id })
 const more = z.strictObject({ view: z.literal('more'), cursor: nonblank })
 
 function exactText(maximum: number) {
@@ -107,7 +109,7 @@ const link = z.strictObject({
   role: z.enum(['main', 'additional']),
 })
 const discard = z.strictObject({ kind: z.literal('course'), courseId: id })
-const readBranches = [list, course, more] as const
+const readBranches = [list, course, diagnostic, more] as const
 const writeBranches = [update, link, create] as const
 const variants = {
   read: z.discriminatedUnion('view', readBranches),
@@ -138,6 +140,9 @@ const materialFields = [
   'gaps',
   'materialIds',
 ]
+const diagnosticRowFields = Object.entries(diagnosticRows).map(
+  ([name, schema]) => [`request.${name}.#`, fields([schema])] as const,
+)
 const containerFields = new Map<string, ReadonlySet<string>>([
   ['', new Set(['request'])],
   [
@@ -153,6 +158,7 @@ const containerFields = new Map<string, ReadonlySet<string>>([
   ['request.facts.#', new Set(factFields)],
   ['request.profile', new Set(profileFields)],
   ['request.baseline.#', new Set(baselineFields)],
+  ...diagnosticRowFields,
   ['request.source', new Set(['kind', 'location', 'text'])],
   ['request.gaps.#', new Set(['materialId', 'materialVersion', 'resultNumber', 'gapId'])],
 ])
@@ -163,10 +169,11 @@ const knownPaths = new Set(
     [...keys].map((key) => childPath(container, key)),
   ),
 )
-const nestedRowPath = /^(request\.(?:facts|baseline|gaps))\.\d{1,6}(?=\.|$)/u
+const rowNames = ['facts', 'baseline', 'gaps', ...Object.keys(diagnosticRows)].join('|')
+const nestedRowPath = new RegExp(`^(request\\.(?:${rowNames}))\\.\\d{1,6}(?=\\.|$)`, 'u')
 const factValuePath = new RegExp(`^(?:${factValueFields.join('|')})\\.\\d{1,6}$`, 'u')
-const profileItemPath =
-  /^request\.(?:materialIds|clearProfile|profile\.(?:readingLanguages|impossibleFormats|inconvenientFormats))\.\d{1,6}$/u
+const arrayItemPath =
+  /^request\.(?:materialIds|withdrawQuestionIds|doubtfulPremiseIds|clearProfile|profile\.(?:readingLanguages|impossibleFormats|inconvenientFormats))\.\d{1,6}$/u
 
 /**
  * @param path The path in a supplied tool validation issue.
@@ -183,7 +190,7 @@ export function safeCourseFieldPath(path: string): string {
     const known = knownPaths.has(`${container}.#.${field}`) || factItem
     return known ? path : `${row}.*`
   }
-  if (profileItemPath.test(path)) return path
+  if (arrayItemPath.test(path)) return path
   const container = ['request.profile', 'request.description', 'request.source', 'request'].find(
     (name) => path.startsWith(`${name}.`),
   )

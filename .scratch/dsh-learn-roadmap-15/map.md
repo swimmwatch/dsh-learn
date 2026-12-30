@@ -1,0 +1,36 @@
+# DSL-15 ticket map
+
+**Spec approval:** 2026-12-29 — Dot read [the specification](spec.md) at `2310cdad3a21ed4aa0000aeab968029c86a804ba` and approved it automatically. This map plans the work; it does not start implementation.
+
+## Groups and blocking edges
+
+| Group | Ticket | Owner lane | Blocked by | Observable result |
+| --- | --- | --- | --- | --- |
+| 1 | [01 Read diagnostic history](issues/01-read-diagnostic-history.md) | Library read and diagnostic view | — | On a stored course opening, read ordered records and bounded, profile-local prior evidence without writes. |
+| 1 | [02 Guide the diagnostic in chat](issues/02-guide-diagnostic-in-chat.md) | Onboarding skill and its fixture | — | The shipped instructions use the approved tool contract for exact learner replies, refusal and recovery. No dependency on an implemented handler for this fixture. |
+| 2 | [03 Start a durable diagnostic once](issues/03-start-diagnostic-once.md) | Authoring start and diagnostic store writes | 01 | An eligible draft receives one acknowledged start; an interrupted start does not create a second record. |
+| 2 | [04 Read a diagnostic through native tools](issues/04-read-diagnostic-through-native-tools.md) | Native tool composition, read slot | 01 | `learn_course_read:diagnostic` and ordinary `more` return the stored course view through the native tool path. |
+| 3 | [05 Finish and preserve a diagnostic](issues/05-finish-and-preserve-diagnostic.md) | Authoring update and durable lifecycle | 03 | Final answers and outcomes publish together; competing, late and replayed replies preserve evidence through reopen. |
+| 3 | [06 Project draft diagnostic readiness](issues/06-project-draft-diagnostic-readiness.md) | Reading snapshot and course projection | 03 | The existing course detail shows `diagnostic` only when the required block is known absent or open, using the start ticket's acknowledgement boundary. |
+| 4 | [07 Save a diagnostic through native chat tools](issues/07-save-diagnostic-through-native-chat.md) | Same native tool composition lane as 04, write slot | 04, 05, 06 | The existing learner-write tool starts and finishes the block, and existing course detail reflects the acknowledged result, without score or panel publication. |
+
+- Only direct prerequisites are listed. Run scoped tickets in each group in parallel and integrate them serially. 01 and 03/05 stop at independently verifiable existing service/store seams; 04 and 07 prove the native paths. The two native slices are separate because they reuse the same request dispatch, answer adapter and ready-opening composition; 07 extends rather than recreates 04's work. Only the complete Task is a product delivery.
+- Estimates in the tickets are guides: [about 40 KB of document inputs, 10 code inputs, and 300 lines / 6 changed files](../../docs/agents/task-size.md#size). A few one-line changes to existing consumers of a changed literal result may travel with its owner; do not make a separate test-only feature or weaken assertions. No prefactor is required.
+
+## Shared changes and parallel ownership
+
+- **Reserve with Dot before the shared edits.** In [the onboarding skill](../../packages/learn/src/host/authoring/agent/course-onboarding.md#L103-L124), 02 adds only the new diagnostic section between `Read and save one block at a time` and `Prepare only the dependencies this new course needs`. DSL-47 retains material/search and provider-release wording, including `Materials in the same draft`. Keep every other section and the existing loader. If an insertion point moved, Dot reconciles the two intended sections before editing the same lines; no broad rewrite.
+- In [the agent course projection](../../packages/learn/src/host/reading/service/read-agent-course.ts#L153-L178), 06 owns the classified diagnostic fact and the diagnostic-only suffix **after** the existing readiness result is built, at [view assembly](../../packages/learn/src/host/reading/service/read-agent-course.ts#L203-L222). Preserve the material/knowledge-base portion, ordering, fields and imports DSL-47 supplies; `diagnostic` stays last even on a material early return. Dot coordinates the hunk boundary and compatibility assertions, not a search prerequisite or a dependency on merging DSL-47. Agree the shared hunk handoff before either writer changes overlapping lines, then integrate and merge sequentially.
+- **Other shared code.** 03 alone extends the existing acknowledgement tracker for `diagnostics`, not the schema generation, global lock, or another record path. The same confirmed boundary protects current diagnostics, prior observations (01 → 04) and draft readiness (06): pending or unknown is not a saved answer, finished record or proof of absence. 04 stays a native adapter and 06 consumes the guard without changing it. 04 then 07 share one native wiring owner; add only diagnostic read/write slots in common registration and ready composition, preserving facts, practice, existing imports, and the DSL-47 material slots. Any file unavoidable for DSL-11, DSL-47 or this Task is reconciled by Dot before overlap, without copying a foreign change. DSL-84 and DSL-85 retain all motion code.
+
+## Coverage and checks
+
+- [Scenario 2 and no screen groups](spec.md#L39-L45): 02 owns the learner dialogue, 03/05 the durable `required`/`optional` lifecycle, 01/04 the current record and prior observations, 06 the plan-readiness projection, and 07 the native write-to-read path. No ticket has a screen/state ID from Penpot, board asset or component gap. The named states are contract states only.
+- [What to test](../../AGENTS.md#what-to-test): each ticket names its owned failure site and smallest existing test seam. Use independent expected values, one ordinary native path per changed adapter, existing temporary stores for durability, and focused regression tests for distinct failures. No new or duplicated first-use test, vendor test, browser test, or model probe during the groups. Do not remove the existing first-use coverage. The real-model restart case remains at product check on the Task's disposable stand; that check is not a ticket.
+- Run one [locked full check](../../docs/agents/task-runs.md#full-local-check) per corrected group, after review and any recheck. Keep focused checks in each ticket. No full check, code, or stand operation is part of publishing this map.
+
+## Not in this Task
+
+- First-use engine setup (DSL-14), material acquisition or gap choices (DSL-48), KB/search and material release/provider-consent correction (DSL-47), and any additional model/provider consent. Do not bypass refusal; the user-selected configured provider does not require another gate.
+- Plan construction, combined summary/approval and closure of a shown plan (DSL-16); plan adaptation (DSL-19), teacher help (DSL-20), and graded submissions (DSL-21). Consume confirmed exercise results only if their authoritative source exists; do not create a submissions substitute.
+- Import and recipient diagnostic entry, waiting-state panel, lesson access and `lessons-opened` (DSL-43), recipient questions/reminder (DSL-59), stored progress/marks (DSL-11), native control motion (DSL-84), shared view transitions and visual progress motion (DSL-85). No panel, Penpot, timer, score, attempt, vendor test, or framework added.

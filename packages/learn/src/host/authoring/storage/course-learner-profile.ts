@@ -13,7 +13,12 @@ import type { bindCourseUpdate } from './course-update.ts'
 const TABLE = 'learner_profiles'
 type Writer = ReturnType<typeof createRecordWriter>
 
-function readProfile(writer: Writer, courseId: string) {
+/**
+ * @param writer Guards the addressed profile slot against provisional puts.
+ * @param courseId The owning course of the learner's saved facts.
+ * @returns Classified profile data, absent only when no row has been saved.
+ */
+export function readSavedLearnerProfile(writer: Writer, courseId: string) {
   const raw = writer.read(TABLE, courseId)
   if (raw === undefined) return
   const row = classifyRecord(courseId, raw, learnerProfileContract)
@@ -49,13 +54,13 @@ export function bindCourseLearnerRecords(
       if (!course) return { kind: 'course-not-found', courseId }
       if (course.state === 'deleting')
         return { kind: 'course-deleting', courseId, lastFailure: course.deletion.lastFailure }
-      const profile = readProfile(writer, courseId) ?? {
+      const profile = readSavedLearnerProfile(writer, courseId) ?? {
         ...emptyLearnerProfile(courseId),
         updatedAt: course.createdAt,
       }
       return { kind: 'ready', course, profile, prepare: prepareCourse(course) }
     },
-    excludedFacts: (courseId) => readProfile(writer, courseId)?.excludedFacts ?? [],
+    excludedFacts: (courseId) => readSavedLearnerProfile(writer, courseId)?.excludedFacts ?? [],
     admit(courseId) {
       if (!canChangeCourse(courseId))
         throw storageUnavailable('read-failed', 'Хранилище недоступно.')
