@@ -535,13 +535,23 @@ async function closeUnwritten(build: Build) {
 
 const matchesUpsertBody = (build: Build, body: unknown) =>
   isDeepStrictEqual(body, { points: build.points })
-const completedUpsert = (reply: Response | undefined) =>
-  completed.safeParse(resultOf(reply)).success
 
 async function confirmUpsert(build: Build, signal: AbortSignal, current: () => boolean) {
   const outcome = await build.work.confirm(signal, current)
   if (outcome?.kind === 'committed') {
     build.confirmed = outcome.value.kind === 'confirmed' || outcome.value.kind === 'published'
+  }
+}
+
+function verifiedUpsert(
+  build: Build,
+  current: () => boolean,
+  sameFile?: (signal: AbortSignal) => Promise<boolean>,
+) {
+  return async (reply: Response | undefined, signal: AbortSignal) => {
+    if (!completed.safeParse(resultOf(reply)).success) return
+    if (sameFile && (!current() || !(await sameFile(signal)))) return
+    await confirmUpsert(build, signal, current)
   }
 }
 
@@ -574,18 +584,15 @@ async function captureFileUpsert(
   if (!before || !current()) return
   const body: unknown = JSON.parse(before.text)
   if (!matchesUpsertBody(build, body)) return
-  return async (reply: Response | undefined, signal: AbortSignal) => {
-    if (!completedUpsert(reply) || !current()) return
+  return verifiedUpsert(build, current, async (signal) => {
     const after = await readLocalSearchBody(location, caller.agent, { cwd, signal }, current)
-    if (isDeepStrictEqual(before, after)) await confirmUpsert(build, signal, current)
-  }
+    return isDeepStrictEqual(before, after)
+  })
 }
 
 function captureInlineUpsert(build: Build, body: unknown, current: () => boolean) {
   if (!matchesUpsertBody(build, body)) return
-  return async (reply: Response | undefined, signal: AbortSignal) => {
-    if (completedUpsert(reply)) await confirmUpsert(build, signal, current)
-  }
+  return verifiedUpsert(build, current)
 }
 
 /**

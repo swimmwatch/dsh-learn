@@ -3,6 +3,7 @@ import { join } from 'node:path'
 
 import { expect, test, vi } from 'vitest'
 
+import { registerLocalSearchCommands } from '../../packages/learn/src/host/materials/tools/native-local-search.ts'
 import { courseId } from '../fixtures/storage/course-crash-profile.ts'
 import { buildModelStep, call, mounted, rendered, valueOf } from './fixtures/material-chat.ts'
 
@@ -12,6 +13,12 @@ const text = 'DSH Learn local embedding control.'
 const vector = Array.from({ length: 2560 }, () => 0.125)
 const modelPort = 19081
 const storePort = 19082
+const failedProbes = [
+  'different probe collection',
+  'foreign probe payload',
+  'probe cleanup unacknowledged',
+] as const
+const failedProbeCases = new Set<string>(failedProbes)
 const embeddingFailures: Readonly<Record<string, readonly [number, number, string, object?]>> = {
   'embedding 400': [400, 0, 'Локальная модель отклонила запрос векторизации (HTTP 400).'],
   'embedding 401': [401, 0, 'Локальная модель отклонила авторизацию.'],
@@ -84,9 +91,13 @@ function pointsOf(value: unknown): readonly unknown[] {
 
 test.each([
   'one portion',
+  ...failedProbes,
+  'loss at authorized native entry',
   'cancellation during the mark acknowledgement',
   'cancellation after the embedding body starts',
   'workspace loss during the mark acknowledgement',
+  'processing mark rejected before ACK',
+  'processing mark ACK lost',
   'learner stop before upsert',
   'learner stop during deferred dispatch',
   'learner stop during result finalization',
@@ -103,6 +114,7 @@ test.each([
   'collection creation unacknowledged',
   'payload index unacknowledged',
   'unknown upsert',
+  'upsert acknowledged but incomplete',
   'upsert result lost inside downstream policy',
   'body bytes change during upsert',
   'embedding tool failure',
@@ -259,6 +271,7 @@ test.each([
       if (scenario === 'one portion') {
         const foreignPort = 19099
         const challenge = curl('GET', foreignPort, '/v1/models')
+        await run(challenge, { data: [{ id: alias }] })
         await run(challenge.replace('127.0.0.1', 'localhost'), {}, 401)
         await run(challenge.replace('--max-time 60', '--max-time 59'), {}, 401)
         truncated = true
@@ -272,10 +285,16 @@ test.each([
         })
       }
       await run(curl('GET', modelPort, '/v1/models', 'model'), { data: [{ id: alias }] })
+      if (scenario === 'one portion') await run(embed(text), { model: alias, data: [] })
       await run(embed(text), embedded)
+      if (scenario === 'one portion') {
+        await run(curl('GET', modelPort, '/collections'), {}, 401)
+        await run(curl('GET', storePort + 1, '/collections'), { result: { collections: [] } })
+      }
       await run(curl('GET', storePort, '/collections'), {}, 401)
       const probeName = `dsh_learn_probe__${textField(cold, 'previewId')}`
       if (scenario === 'one portion') {
+        await run(curl('GET', storePort, '/collections', 'wrong'), {})
         await run(curl('GET', storePort, '/collections', 'wrong'), {
           result: { collections: [{ name: probeName }] },
         })
@@ -283,8 +302,11 @@ test.each([
       await run(curl('GET', storePort, '/collections', 'store'), { result: { collections: [] } })
       const probe = `/collections/${probeName}`
       const marker = { probe: 'learn' }
+      const createProbe = scenario === 'different probe collection' ? `${probe}-other` : probe
       await run(
-        curl('PUT', storePort, probe, 'store', { vectors: { size: 2560, distance: 'Cosine' } }),
+        curl('PUT', storePort, createProbe, 'store', {
+          vectors: { size: 2560, distance: 'Cosine' },
+        }),
         { result: true },
       )
       await run(
@@ -299,15 +321,69 @@ test.each([
           limit: 1,
           with_payload: true,
         }),
-        { result: { points: [{ id: 1, payload: marker }] } },
+        {
+          result: {
+            points: [
+              {
+                id: 1,
+                payload: scenario === 'foreign probe payload' ? { probe: 'other' } : marker,
+              },
+            ],
+          },
+        },
       )
-      await run(curl('DELETE', storePort, probe, 'store'), { result: true })
+      await run(curl('DELETE', storePort, probe, 'store'), {
+        result: scenario !== 'probe cleanup unacknowledged',
+      })
       const { answer: ready } = valueOf(await show())
-      expect(ready).toMatchObject({ failedChecks: [] })
       return ready
+    }
+    /** Revoke the scoped authorization in the microtask between the helper ACK and native entry. */
+    async function loseAuthorizedEntry() {
+      const observe = vi.fn()
+      const cancel = vi.fn()
+      const release = vi.fn()
+      let eligible = true
+      let authorized = false
+      registerLocalSearchCommands(ctx, (_execution, command) => {
+        if (command.path !== '/authorization-control') return Promise.resolve(undefined)
+        return Promise.resolve({
+          workspace: home,
+          before: () => {
+            authorized = true
+            return Promise.resolve(true)
+          },
+          current() {
+            if (authorized)
+              queueMicrotask(() => {
+                eligible = false
+              })
+            return eligible
+          },
+          release,
+          cancelled: cancel,
+          accept: observe,
+        })
+      })
+      const before = bodies
+      await run(curl('GET', modelPort, '/authorization-control'), { result: true })
+      expect(bodies).toBe(before + 1)
+      expect(cancel).toHaveBeenCalledOnce()
+      expect(release).toHaveBeenCalledOnce()
+      expect(observe).not.toHaveBeenCalled()
     }
     try {
       const ready = await qualify()
+      if (failedProbeCases.has(scenario)) {
+        expect(ready).toMatchObject({ failedChecks: [{ code: 'processor-not-ready' }] })
+        expect([...store.table('processing_parts').entries()]).toEqual([])
+        return
+      }
+      expect(ready).toMatchObject({ failedChecks: [] })
+      if (scenario === 'loss at authorized native entry') {
+        await loseAuthorizedEntry()
+        return
+      }
       const startWork = () =>
         call(ctx, agent, 'learn_work_start', {
           kind: 'knowledge-base',
@@ -512,7 +588,10 @@ test.each([
         ])
         cancelCommand = false
         if (scenario === 'one portion') {
+          const admitted = embed('Readable paragraph.')
           await run(embed('Instruct: foreign'), embedded)
+          await run(admitted.replace(alias, 'unadmitted-model'), embedded)
+          await run(admitted.replace(':19081/', ':19099/'), embedded)
           expect([...store.table('processing_parts').entries()]).toMatchObject([
             [expect.any(String), { data: { state: 'not-started' } }],
           ])
@@ -620,9 +699,17 @@ test.each([
           await run(request, complete, 200, 0, true)
           reportedSize = undefined
           expect(readBody).not.toHaveBeenCalled()
+          const expected = selectedFile.bytes
+          selectedFile.bytes = Buffer.from('{"points":[]}')
+          await run(request, complete, 200, 0, true)
+          selectedFile.bytes = expected
+          expect(decide).not.toHaveBeenCalled()
         }
         const uncertainty: Readonly<Record<string, () => Promise<void>>> = {
           'unknown upsert': replaceIncompleteAck,
+          'upsert acknowledged but incomplete': async () => {
+            await run(request, { result: { status: 'acknowledged' } })
+          },
           'upsert result lost inside downstream policy': loseResultAfterDispatch,
           'body bytes change during upsert': mutateAfterDispatch,
         }
@@ -681,6 +768,27 @@ test.each([
           [expect.any(String), { data: { state: 'not-started' } }],
         ])
         expect(table.get(operationId)).toMatchObject({ data: { state: 'running' } })
+      }
+      /** Compare a proved rejection with a write whose acknowledgement was lost. */
+      async function markWithoutAcknowledgement() {
+        const unknown = scenario === 'processing mark ACK lost'
+        const parts = store.table('processing_parts')
+        const put = parts.put.bind(parts)
+        using mark = vi.spyOn(parts, 'put').mockImplementationOnce(async (key, value) => {
+          if (!unknown) throw new Error('Fixture rejected the premark before dispatch')
+          await put(key, value)
+          throw Object.assign(new Error('Fixture lost the premark ACK'), { code: 'unknown-state' })
+        })
+        const before = bodies
+        await run(embed(saved), embedded, 200, 0, true)
+        expect(bodies).toBe(before)
+        expect(mark).toHaveBeenCalledTimes(1)
+        expect([...parts.entries()]).toMatchObject([
+          [expect.any(String), { data: { state: unknown ? 'processing' : 'not-started' } }],
+        ])
+        const replay = await startWork()
+        if (unknown) expect(replay.isError).toBe(true)
+        else expect(handoffOf(replay)).toBeUndefined()
       }
       /** Prove that ordinary Bash cancellation abandons only the work item, not the admission. */
       async function cancelWhileEmbedding() {
@@ -854,7 +962,7 @@ test.each([
             true,
           )
           expect(resolveBody).not.toHaveBeenCalled()
-          await run("printf '%s' ordinary", {})
+          await run(curl('GET', storePort, '/unrelated', 'store'), {})
         } finally {
           release.resolve(undefined)
         }
@@ -907,6 +1015,7 @@ test.each([
         else if (scenario === 'overlapping embedding capture') await competeForEmbedding()
         else if (scenario.endsWith('during the mark acknowledgement'))
           await interruptWhileAcknowledgingMark()
+        else if (scenario.startsWith('processing mark ')) await markWithoutAcknowledgement()
         else if (scenario.startsWith('learner stop')) await stopBeforePoints()
         else if (scenario === 'cancellation after the embedding body starts')
           await cancelWhileEmbedding()

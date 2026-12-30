@@ -746,11 +746,26 @@ test.for([
         await refuseUnownedSource()
         const stale = await currentPortion()
         assert(stale?.kind === 'prepared')
+        const entered = Promise.withResolvers<undefined>()
+        const release = Promise.withResolvers<undefined>()
+        const held = queue.within(
+          courseId,
+          async () => {
+            entered.resolve(undefined)
+            await release.promise
+          },
+          queue.signal,
+        )
+        await entered.promise
+        const waiting = stale.begin(queue.signal)
         directory = `${home}/moved`
-        await expect(stale.begin(queue.signal)).resolves.toBe(false)
+        release.resolve(undefined)
+        await held
+        await expect(waiting).resolves.toBe(false)
         directory = home
         await expect(stale.begin(queue.signal)).resolves.toBe(false)
       }
+      const competing = scenario === 'publication' ? await currentPortion() : undefined
       const pending = await currentPortion()
       assert(pending?.kind === 'prepared')
       await expect(pending.begin(queue.signal)).resolves.toBe(true)
@@ -765,6 +780,8 @@ test.for([
       const verifyDecision = async () => {
         if (scenario === 'publication') {
           await expect(pending.begin(queue.signal)).resolves.toBe(true)
+          assert(competing?.kind === 'prepared')
+          await expect(competing.begin(queue.signal)).resolves.toBe(false)
           await expect(currentPortion()).resolves.toEqual({ kind: 'no-portion' })
           expect(part).not.toHaveBeenCalled()
         }

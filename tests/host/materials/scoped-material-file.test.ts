@@ -22,6 +22,7 @@ import {
 import {
   acquireConversationFile as withConversationFile,
   extendLocalSearchBody,
+  readLocalSearchBody,
 } from '../../../packages/learn/src/host/materials/tools/scoped-material-file.ts'
 import type { Context } from '../../integration/fixtures/native-store.ts'
 
@@ -111,6 +112,41 @@ function fixture() {
   const agent = { session, ctx: { get: (name: keyof typeof services) => services[name] } }
   return { caller: { agent, signal }, fs, services, workingDirectory, session, attachments }
 }
+
+test.each([
+  ['command authority lost', 0],
+  ['optional filesystem missing', 0],
+  ['canonical placement changed', 0],
+  ['authority lost between read windows', 1],
+  ['file root changed after reading', 1],
+  ['file version changed after reading', 1],
+] as const)('discards an ordinary upsert body when %s', async (phase, expectedReads) => {
+  const { caller, fs, services } = fixture()
+  let authorized = phase !== 'command authority lost'
+  if (phase === 'optional filesystem missing') delete services.fs
+  if (phase === 'canonical placement changed')
+    fs.processPath.mockReturnValue(resolve(cwd, 'other.json'))
+  if (phase === 'authority lost between read windows') {
+    fs.stat.mockResolvedValue({ ...file, size: 1_048_577 })
+    fs.readByteRange.mockImplementationOnce((_target, range) => {
+      authorized = false
+      return Promise.resolve(new Uint8Array(range.length))
+    })
+  }
+  if (phase === 'file root changed after reading') {
+    fs.resolve
+      .mockResolvedValueOnce({ targetKey: cwd })
+      .mockResolvedValueOnce({ targetKey: location })
+      .mockResolvedValueOnce({ targetKey: 'moved-workspace' })
+  }
+  if (phase === 'file version changed after reading') {
+    fs.stat.mockResolvedValueOnce(file).mockResolvedValueOnce({ ...file, version: 'v2' })
+  }
+  await expect(
+    readLocalSearchBody(location, caller.agent, { cwd, signal }, () => authorized),
+  ).resolves.toBeUndefined()
+  expect(fs.readByteRange).toHaveBeenCalledTimes(expectedReads)
+})
 
 async function opened(open: () => AsyncIterable<Uint8Array>) {
   const chunks: Uint8Array[] = []
@@ -249,6 +285,18 @@ test('denies a native target without a canonical absolute source location before
 test('denies a failed directory proof even when the native cause says not-found', async () => {
   const { caller, fs, workingDirectory } = fixture()
   workingDirectory.ensure.mockRejectedValue(nativeError('FS_NOT_FOUND'))
+  await expect(acquireConversationFile(location, caller)).resolves.toEqual(denied)
+  expect(fs.resolve).not.toHaveBeenCalled()
+})
+
+test('does not resolve a root after the workspace changes following capture', async () => {
+  const { caller, fs, workingDirectory } = fixture()
+  workingDirectory.get.mockImplementationOnce(() => {
+    queueMicrotask(() => {
+      workingDirectory.get.mockReturnValue('other-conversation')
+    })
+    return cwd
+  })
   await expect(acquireConversationFile(location, caller)).resolves.toEqual(denied)
   expect(fs.resolve).not.toHaveBeenCalled()
 })
