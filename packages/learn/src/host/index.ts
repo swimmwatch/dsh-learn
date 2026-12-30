@@ -117,11 +117,7 @@ import { createGenerationFence } from './storage/generation-fence.ts'
 import { activatePrivateStore, type Assemble, type StoreAssembly } from './storage/private-store.ts'
 import { STORE_OPEN } from './storage/profile-store-lock.ts'
 import { attemptProfileStore } from './storage/profile-store-startup.ts'
-import {
-  createRecordWriter,
-  isRecordPutSettled,
-  requireSettledKnowledgeBase,
-} from './storage/record-writer.ts'
+import { createRecordWriter, isRecordPutSettled } from './storage/record-writer.ts'
 import type { CourseChangeEligibility } from './storage/startup-recovery.ts'
 import { storageUnavailable, StoreError } from './storage/store-error.ts'
 import { STORE_READINESS, StoreReadiness } from './storage/store-readiness.ts'
@@ -470,21 +466,7 @@ function composeCourseAgent(
       return bindCourseToolOperations({
         list,
         detail,
-        readOperations: bindReadBuildOperations({
-          readTitle: buildRecords.readTitle,
-          read: (id) => {
-            requireTranscriptSettled(id)
-            return buildRecords.read(id)
-          },
-        }),
-        checkOperations(id) {
-          const authority = buildRecords.readTitle(id)
-          if (authority.kind === 'admitted') {
-            requireTranscriptSettled(id)
-            requireSettledKnowledgeBase(store, id)
-          }
-          return authority
-        },
+        buildOperations: bindReadBuildOperations(buildRecords, requireTranscriptSettled),
         create: createCourseDraft(bindCourseDraftWrites(store, writer, links, status)),
         readOpening,
         readConversations: native.read,

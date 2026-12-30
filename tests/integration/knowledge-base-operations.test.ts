@@ -20,15 +20,16 @@ import type { Context } from './fixtures/native-store.ts'
 const read = (ctx: Context, agent: Agent, request: object = {}) =>
   call(ctx, agent, 'learn_course_read', { view: 'operations', ...request })
 const emptyPage = { items: [], total: 0, offset: 0, limit: 10, hasMore: false, details: null }
+const emptyList = { ...emptyPage, nextOffset: null }
 
 // Owns the closed native request and absence of any unaddressed build read.
 test('validates exact filters without enumerating builds when the course is omitted', async () => {
   await mounted(async (ctx, agent, _sibling, _home, store) => {
     ctx.provide('workspaceRegistry', { archivedSessionIds: [] })
     using table = vi.spyOn(store, 'table')
-    expect(valueOf(await read(ctx, agent)).answer).toEqual(emptyPage)
+    expect(valueOf(await read(ctx, agent)).answer).toEqual(emptyList)
     expect(valueOf(await read(ctx, agent, { offset: 39, limit: 50 })).answer).toEqual({
-      ...emptyPage,
+      ...emptyList,
       offset: 39,
       limit: 50,
     })
@@ -205,12 +206,12 @@ test('projects acknowledged course builds in stable order without leaking list p
       items: [{ operationId: id(4), state: 'done', allowedActions: [], executor: 'none' }],
     })
     expect(valueOf(await read(ctx, sibling, { courseId, offset: 40 })).answer).toEqual({
-      ...emptyPage,
+      ...emptyList,
       total: 4,
       offset: 40,
     })
     expect(valueOf(await read(ctx, sibling, { courseId, moduleId: stepId })).answer).toEqual(
-      emptyPage,
+      emptyList,
     )
 
     const request = { courseId, operationId: id(1), offset: 2 }
@@ -249,14 +250,20 @@ test('projects acknowledged course builds in stable order without leaking list p
       ...detail,
       details: { ...detail.details, executor: 'other-conversation' },
     })
-    const failed = valueOf(await read(ctx, sibling, { courseId, operationId: id(3) })).answer
-    expect(failed).toMatchObject({
+    const failed = await read(ctx, sibling, { courseId, operationId: id(3) })
+    expect(valueOf(failed).answer).toMatchObject({
       details: {
         state: 'failed',
         allowedActions: ['resume'],
-        failure: { reason: 'storage-error', detail: '', stepIds: [] },
+        failure: {
+          reason: 'storage-error',
+          detail:
+            'The knowledge-base build did not finish. Unfinished parts for semantic search: 1.',
+          stepIds: [],
+        },
       },
     })
+    expect(rendered(failed)).not.toContain('private-storage-diagnostic')
     expect(JSON.stringify(otherDetail)).not.toMatch(
       /p0001|starts|fragmentRange|fixture-material-owner/u,
     )
@@ -281,6 +288,51 @@ test('projects acknowledged course builds in stable order without leaking list p
 
 const code = (code: string) => ({ isError: true, error: { info: { code } } })
 
+// Failure changes the ordinary answer owner: a character limit must leave whole operation rows.
+test('bounds an oversized operation list with a usable next offset, not a snapshot', async () => {
+  await mounted(async (ctx, agent, _sibling, _home, store) => {
+    ctx.provide('workspaceRegistry', { archivedSessionIds: [] })
+    const title = `A${'\u2028'.repeat(198)}Z`
+    const courses = store.table('courses')
+    const course = courses.get(courseId)
+    assert(course && typeof course === 'object' && 'data' in course)
+    assert(course.data && typeof course.data === 'object')
+    await courses.put(courseId, { ...course, data: { ...course.data, title } })
+    const expected = []
+    for (let number = 1; number <= 32; number++) {
+      await seed(store, agent.session.id, { number, state: 'stopped' })
+      if (number > 1) expected.push({ operationId: id(number), title, state: 'stopped' })
+    }
+
+    const request = { courseId, offset: 1, limit: 50 }
+    const result = await read(ctx, agent, request)
+    const { answer, nextCursor } = valueOf(result)
+    expect(nextCursor).toBeNull()
+    assert(answer && typeof answer === 'object' && 'items' in answer && 'nextOffset' in answer)
+    assert(Array.isArray(answer.items) && typeof answer.nextOffset === 'number')
+    const count = answer.items.length
+    expect(count).toBeGreaterThan(0)
+    expect(count).toBeLessThan(31)
+    expect(answer).toMatchObject({
+      total: 32,
+      offset: 1,
+      limit: 50,
+      hasMore: true,
+      nextOffset: 1 + count,
+      details: null,
+      items: expected.slice(0, count),
+    })
+    expect(rendered(result).length).toBeLessThanOrEqual(40_000)
+    expect(rendered(result)).toContain(`use offset ${String(answer.nextOffset)}`)
+
+    const rest = await read(ctx, agent, { ...request, offset: answer.nextOffset })
+    expect(valueOf(rest)).toMatchObject({
+      nextCursor: null,
+      answer: { total: 32, hasMore: false, items: expected.slice(count) },
+    })
+  })
+})
+
 async function markDeleting(store: OpenStore) {
   const courses = store.table('courses')
   const course = courses.get(courseId)
@@ -294,6 +346,42 @@ async function markDeleting(store: OpenStore) {
       deletion: { confirmedAt: day(9), sessionIds: [], lastFailure: null },
     },
   })
+}
+
+/**
+ * Change facts after the typed operation's preflight, before the native adapter emits bytes.
+ * @param ctx The native profile used for the pending session lookup.
+ * @param agent The real fixture chat to admit before the change.
+ * @param dispatch The public native tool invocation under test.
+ * @param change The late withdrawal or acknowledged deletion.
+ * @returns The native invocation outcome after the release boundary.
+ */
+async function afterProfile<T>(
+  ctx: Context,
+  agent: Agent,
+  dispatch: () => Promise<T>,
+  change: () => void | Promise<void>,
+) {
+  const query = ctx.get('sessionQuery') as {
+    listSessions(): Promise<{ header: Agent['session']['header'] }[]>
+  }
+  const reached = Promise.withResolvers<undefined>()
+  const ownership = Promise.withResolvers<Awaited<ReturnType<typeof query.listSessions>>>()
+  using profile = vi.spyOn(query, 'listSessions')
+  profile.mockImplementationOnce(() => {
+    reached.resolve(undefined)
+    return ownership.promise
+  })
+  const result = dispatch()
+  await reached.promise
+  ownership.resolve([{ header: agent.session.header }])
+  // Let native facts, profile admission, then the typed operation's preflight resume.
+  // The Host still has to hand its deferred release back to the native answer adapter.
+  await Promise.resolve()
+  await Promise.resolve()
+  await Promise.resolve()
+  await change()
+  return await result
 }
 
 // Failure changes the consumer guard, not the writer's already-proven ACK/recovery behavior.
@@ -356,38 +444,22 @@ test('requires a current profile conversation and rechecks deletion after admiss
     expect(rendered(denied)).toContain('"entity":"conversation"')
 
     archivedSessionIds.length = 0
-    const header = (actor: Agent) => ({ header: actor.session.header })
-    const query = ctx.get('sessionQuery') as {
-      listSessions(): Promise<ReturnType<typeof header>[]>
-    }
-    using profile = vi.spyOn(query, 'listSessions').mockImplementationOnce(() => {
-      withdraw()
-      return Promise.resolve([header(agent), header(sibling)])
-    })
-    expect(await read(ctx, agent, request)).toMatchObject(
-      code('dsh-learn/confirmation-unavailable'),
-    )
+    const withdrawn = await afterProfile(ctx, agent, () => read(ctx, agent, request), withdraw)
+    expect(withdrawn).toMatchObject(code('dsh-learn/confirmation-unavailable'))
 
-    const wentToProfile = Promise.withResolvers<undefined>()
-    const resumeProfile = Promise.withResolvers<ReturnType<typeof header>[]>()
-    profile.mockImplementationOnce(() => {
-      wentToProfile.resolve(undefined)
-      return resumeProfile.promise
-    })
-    const pending = read(ctx, sibling, request)
-    await wentToProfile.promise
-    try {
-      await markDeleting(store)
-    } finally {
-      resumeProfile.resolve([header(sibling)])
-    }
-    expect(await pending).toMatchObject(code('dsh-learn/course-deleting'))
+    const deleting = await afterProfile(
+      ctx,
+      sibling,
+      () => read(ctx, sibling, request),
+      () => markDeleting(store),
+    )
+    expect(deleting).toMatchObject(code('dsh-learn/course-deleting'))
   })
 })
 
 // The native response must continue the original operation page through the ordinary course cursor.
 test('continues a bounded operation detail only in the originating course conversation', async () => {
-  await mounted(async (ctx, agent, sibling, _home, store) => {
+  await mounted(async (ctx, agent, sibling, _home, store, withdraw) => {
     const archivedSessionIds: string[] = []
     ctx.provide('workspaceRegistry', { archivedSessionIds })
     const label = 'Fixture locator. '.repeat(3_000)
@@ -404,7 +476,8 @@ test('continues a bounded operation detail only in the originating course conver
       code('dsh-learn/entity-not-found'),
     )
 
-    await seed(store, agent.session.id, { label: 'New locator' })
+    // Recapturing the current history would fail: replay only checks release authority.
+    await store.table('operations').put(id(1), { v: 1, owner: courseId, data: {} })
     let json = ''
     for (let frame = 0; frame < 3; frame++) {
       expect(rendered(response).length).toBeLessThanOrEqual(40_000)
@@ -426,9 +499,19 @@ test('continues a bounded operation detail only in the originating course conver
     expect(archived).toMatchObject(code('dsh-learn/entity-not-found'))
     expect(rendered(archived)).toContain('"entity":"conversation"')
     archivedSessionIds.length = 0
-    await markDeleting(store)
-    expect(await call(ctx, agent, 'learn_course_read', more)).toMatchObject(
-      code('dsh-learn/course-deleting'),
+    const deleting = await afterProfile(
+      ctx,
+      agent,
+      () => call(ctx, agent, 'learn_course_read', more),
+      () => markDeleting(store),
     )
+    expect(deleting).toMatchObject(code('dsh-learn/course-deleting'))
+    const withdrawn = await afterProfile(
+      ctx,
+      agent,
+      () => call(ctx, agent, 'learn_course_read', more),
+      withdraw,
+    )
+    expect(withdrawn).toMatchObject(code('dsh-learn/confirmation-unavailable'))
   })
 })

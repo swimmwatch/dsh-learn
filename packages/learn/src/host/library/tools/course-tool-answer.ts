@@ -21,6 +21,7 @@ export const MATERIAL_TEXT = 'learn_material_read:text'
 const MATERIAL_MORE = 'learn_material_read:more'
 const CONTINUE_MATERIAL = `read the next part of this snapshot with ${MATERIAL_MORE}`
 const LIST = 'learn_course_read:list'
+const OPERATIONS = 'learn_course_read:operations'
 const MORE_LIST_ITEMS = 'use nextOffset, if present, with the original list filters'
 const WRITE_TOOL = {
   create: 'learn_course_write:create',
@@ -191,15 +192,15 @@ export class CourseToolAnswers {
     return this.#canonical(conversation, COURSE, answer)
   }
 
-  operations(conversation: string, answer: object, courseId: string | undefined) {
-    return this.#canonical(
-      conversation,
-      'learn_course_read:operations',
-      answer,
-      NOTHING_REQUIRED,
-      undefined,
-      { kind: 'ordinary', operationCourseId: courseId },
-    )
+  operations<T extends ListPage & { details: object | null }>(
+    conversation: string,
+    page: T,
+    courseId: string | undefined,
+  ) {
+    const scope = { kind: 'ordinary', operationCourseId: courseId } as const
+    return page.details === null
+      ? this.#list(conversation, page, { variant: OPERATIONS, scope })
+      : this.#canonical(conversation, OPERATIONS, page, NOTHING_REQUIRED, undefined, scope)
   }
 
   materialMetadata(conversation: string, variant: string, answer: object, leadContext?: string) {
@@ -207,6 +208,15 @@ export class CourseToolAnswers {
   }
 
   list<T extends ListPage>(conversation: string, page: T, leadContext?: string, variant = LIST) {
+    return this.#list(conversation, page, { leadContext, variant })
+  }
+
+  #list<T extends ListPage>(
+    conversation: string,
+    page: T,
+    options: { variant: string; leadContext?: string | undefined; scope?: AnswerScope },
+  ) {
+    const { variant, leadContext, scope } = options
     const minimum = Math.min(1, page.items.length)
     for (let count = page.items.length; count >= minimum; count--) {
       const answer = listPage(page, count)
@@ -220,7 +230,7 @@ export class CourseToolAnswers {
         return this.#result(answer, json, lead, null)
       }
     }
-    return this.#split(conversation, listPage(page, minimum), variant, true, leadContext)
+    return this.#split(conversation, listPage(page, minimum), variant, true, leadContext, scope)
   }
 
   /**
@@ -301,10 +311,9 @@ export class CourseToolAnswers {
   }
 
   more(conversation: string, cursor: string) {
-    const part = this.#snapshots.read(conversation, cursor)
-    if (part?.scope.kind !== 'ordinary') throw missingPage(cursor)
-    const next = part.list ? MORE_LIST_ITEMS : NOTHING_REQUIRED
-    return this.#fragment(part.fragment, MORE, part.nextCursor, next)
+    const { part, operationCourseId } = this.#ordinaryPart(conversation, cursor)
+    if (operationCourseId !== undefined) throw missingPage(cursor)
+    return this.#ordinaryFrame(part)
   }
 
   async resume(
@@ -312,12 +321,24 @@ export class CourseToolAnswers {
     cursor: string,
     authorize: (courseId: string) => Promise<() => void>,
   ) {
+    const { part, operationCourseId } = this.#ordinaryPart(conversation, cursor)
+    if (operationCourseId === undefined) return this.#ordinaryFrame(part)
+    const release = await authorize(operationCourseId)
+    // Admission may suspend past expiry or disposal. Recheck the retained cursor, not the history.
+    const current = this.#ordinaryPart(conversation, cursor)
+    release()
+    return this.#ordinaryFrame(current.part)
+  }
+
+  #ordinaryPart(conversation: string, cursor: string) {
     const part = this.#snapshots.read(conversation, cursor)
     if (part?.scope.kind !== 'ordinary') throw missingPage(cursor)
-    const { operationCourseId } = part.scope
-    // Recheck authority, not the current operation page. The cursor still returns its original bytes.
-    if (operationCourseId !== undefined) (await authorize(operationCourseId))()
-    return this.more(conversation, cursor)
+    return { part, operationCourseId: part.scope.operationCourseId }
+  }
+
+  #ordinaryFrame(part: { list: boolean; fragment: string; nextCursor: string | null }) {
+    const next = part.list ? MORE_LIST_ITEMS : NOTHING_REQUIRED
+    return this.#fragment(part.fragment, MORE, part.nextCursor, next)
   }
 
   /**

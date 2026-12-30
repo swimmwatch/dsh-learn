@@ -70,8 +70,7 @@ function profileTools(practice: ReturnType<typeof createPracticeChoice>, lifetim
   const tools = bindCourseToolOperations({
     list: unused,
     detail: unused,
-    readOperations: unused,
-    checkOperations: unused,
+    buildOperations: { read: unused, checkRelease: unused },
     create: unused,
     readOpening: unused,
     update: unused,

@@ -20,7 +20,7 @@ type MissingCourse = { kind: 'course-not-found'; courseId: string }
 type DeletingCourse = { kind: 'course-deleting'; courseId: string; lastFailure: string | null }
 type ReadPorts = {
   readTitle(courseId: string): { kind: 'admitted'; title: string } | MissingCourse | DeletingCourse
-  read(courseId: string): BuildHistory
+  admitRead(courseId: string): () => BuildHistory
 }
 type OperationPage = {
   items: ReturnType<typeof summary>[]
@@ -78,8 +78,15 @@ function details(build: KnowledgeBaseBuild, title: string, sessionId: string) {
     actualCost,
     createdAt,
     parts,
-    // The local failure reason is public; stored diagnostics are not learner-facing detail.
-    failure: failureReason === null ? null : { reason: failureReason, detail: '', stepIds: [] },
+    // Use confirmed counts for the explanation instead of the stored diagnostic.
+    failure:
+      failureReason === null
+        ? null
+        : {
+            reason: failureReason,
+            detail: `The knowledge-base build did not finish. Unfinished parts for semantic search: ${head.partCounts.unfinished.toString()}.`,
+            stepIds: [],
+          },
     exportedPackage: null,
   }
 }
@@ -132,22 +139,39 @@ function readPage(
 }
 
 /**
- * Capture the deciding facts synchronously after profile admission, then project only the filtered page.
+ * Gate build facts after profile admission and immediately before projecting or releasing an answer.
  * @param ports Same-opening course authority and acknowledged local build history.
- * @returns The closed operation read against this opening, never an unscoped history lookup.
+ * @param requireTranscriptSettled The opening's transcript authority check, before build settlement.
+ * @returns The scoped read and a release fence that does not read build history.
  */
-export function bindReadBuildOperations(ports: ReadPorts) {
-  return (filters: Filters, sessionId: string): Outcome => {
-    const { courseId, moduleId, operationId } = filters
-    if (courseId === undefined) return operationId ? missing(operationId) : pageOf(filters)
+export function bindReadBuildOperations(
+  ports: ReadPorts,
+  requireTranscriptSettled: (courseId: string) => void,
+) {
+  function admitHistory(courseId: string) {
+    requireTranscriptSettled(courseId)
+    return ports.admitRead(courseId)
+  }
+  return {
+    read(filters: Filters, sessionId: string): Outcome {
+      const { courseId, moduleId, operationId } = filters
+      if (courseId === undefined) return operationId ? missing(operationId) : pageOf(filters)
 
-    const course = ports.readTitle(courseId)
-    if (course.kind === 'course-not-found' && operationId) return missing(operationId)
-    if (course.kind !== 'admitted') return course
-    // A module selects preparation operations only; this opening has no such builds.
-    if (moduleId !== undefined) return operationId ? missing(operationId) : pageOf(filters)
+      const course = ports.readTitle(courseId)
+      if (course.kind === 'course-not-found' && operationId) return missing(operationId)
+      if (course.kind !== 'admitted') return course
+      // A module selects preparation operations only; this opening has no such builds.
+      if (moduleId !== undefined) return operationId ? missing(operationId) : pageOf(filters)
 
-    const { builds } = ports.read(courseId)
-    return readPage(builds, course.title, sessionId, filters)
+      const readHistory = admitHistory(courseId)
+      const { builds } = readHistory()
+      return readPage(builds, course.title, sessionId, filters)
+    },
+    checkRelease(courseId: string) {
+      const course = ports.readTitle(courseId)
+      // A retained answer needs current authority but never a replacement history snapshot.
+      if (course.kind === 'admitted') admitHistory(courseId)
+      return course
+    },
   }
 }

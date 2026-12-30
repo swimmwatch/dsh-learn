@@ -372,21 +372,15 @@ export function bindKnowledgeBaseRecords(
     if (!course) return { kind: 'course-not-found', courseId } as const
     return { kind: 'admitted', title: course.title } as const
   }
-  return {
-    readTitle,
-    title(courseId: string) {
-      const course = readTitle(courseId)
-      if (course.kind === 'admitted' && !check.canChange(courseId)) throw unavailable()
-      return course
-    },
-    /**
-     * Refuse unsettled slots even if the native table already exposes provisional bytes.
-     * @param courseId The addressed owner under its course queue.
-     * @returns Only strictly joined, acknowledged build decisions.
-     */
-    read(courseId: string): BuildHistory {
-      requireSettledKnowledgeBase(store, courseId)
-      return readConfirmed(() => {
+  /**
+   * Refuse unsettled slots even if the native table already exposes provisional bytes.
+   * @param courseId The addressed owner under its course queue or synchronous release.
+   * @returns A same-turn history read, left unused when releasing a retained answer.
+   */
+  function admitRead(courseId: string): () => BuildHistory {
+    requireSettledKnowledgeBase(store, courseId)
+    return () =>
+      readConfirmed(() => {
         const [operationRows, baseRows, partRows] = inspectKnowledgeBaseInventory(
           store,
           ignoreDiagnostic,
@@ -410,6 +404,18 @@ export function bindKnowledgeBaseRecords(
         )
         return { builds, lastBaseNumber }
       })
+  }
+  return {
+    readTitle,
+    title(courseId: string) {
+      const course = readTitle(courseId)
+      if (course.kind === 'admitted' && !check.canChange(courseId)) throw unavailable()
+      return course
+    },
+    admitRead,
+    read(courseId: string) {
+      const readHistory = admitRead(courseId)
+      return readHistory()
     },
     async prepare(admission: BuildAdmission, signal: AbortSignal) {
       if (admission.kind === 'resume') {

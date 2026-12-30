@@ -52,7 +52,7 @@ type Write<Kind> = Extract<CourseRequest<'write'>, { kind: Kind }>
 type CourseView = Extract<Awaited<ReturnType<typeof readAgentCourse>>, { kind: 'course' }>['view']
 type ListPage = Extract<Awaited<ReturnType<typeof listAgentCourses>>, { kind: 'page' }>['page']
 type OperationsPage = Extract<
-  ReturnType<ReturnType<typeof bindReadBuildOperations>>,
+  ReturnType<ReturnType<typeof bindReadBuildOperations>['read']>,
   { kind: 'page' }
 >['page']
 

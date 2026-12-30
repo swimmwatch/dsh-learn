@@ -50,8 +50,7 @@ function listLocale(ctx: Scope) {
 interface ReadyCoursePorts {
   list: Parameters<typeof listAgentCourses>[0]
   detail: ReturnType<typeof bindAgentCourseReader>
-  readOperations: ReturnType<typeof bindReadBuildOperations>
-  checkOperations: Parameters<typeof bindReadBuildOperations>[0]['readTitle']
+  buildOperations: ReturnType<typeof bindReadBuildOperations>
   create: ReturnType<typeof createCourseDraft>
   readOpening: ReadCourseOpeningMessage
   readConversations: CourseConversationFacts
@@ -129,7 +128,7 @@ export function bindCourseToolOperations(ports: ReadyCoursePorts): CourseOperati
       // Capture after the async dispatch handoff, in the same turn that frames the result.
       return () => {
         const { agent } = live(checked)
-        const outcome = ports.readOperations(request, agent.session.id)
+        const outcome = ports.buildOperations.read(request, agent.session.id)
         if (outcome.kind !== 'page') throw new CourseToolError(outcome)
         return outcome.page
       }
@@ -138,7 +137,7 @@ export function bindCourseToolOperations(ports: ReadyCoursePorts): CourseOperati
       const checked = await inProfile(caller)
       return () => {
         live(checked)
-        const authority = ports.checkOperations(courseId)
+        const authority = ports.buildOperations.checkRelease(courseId)
         if (authority.kind !== 'admitted') throw new CourseToolError(authority)
       }
     },

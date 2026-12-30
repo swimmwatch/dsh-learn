@@ -337,6 +337,42 @@ test('denies foreign, expired, unknown and disposed answer pages', () => {
   expectDenied(conversation, cursor)
 })
 
+// Failure changes the ordinary answer owner: operation scopes must be fenced even on replay.
+test('requires a release fence and refuses an operation cursor that expires during admission', async () => {
+  let now = 0
+  const replies = new CourseToolAnswers({ now: () => now })
+  const courseId = '3f0e5c1a-7b52-4d0e-9a41-2c8f6d1b7e90'
+  const page = {
+    items: [],
+    offset: 1,
+    limit: 10,
+    total: 1,
+    hasMore: false,
+    details: { parts: [{ locator: { label: 'Section. '.repeat(5_000) } }] },
+  }
+  const { nextCursor } = replies.operations(conversation, page, courseId)
+  if (nextCursor === null) throw new Error('Missing oversized operation cursor')
+  const missing = {
+    code: 'dsh-learn/entity-not-found',
+    details: { entity: 'answer-page', id: nextCursor },
+  }
+  try {
+    expect(() => replies.more(conversation, nextCursor)).toThrow(expect.objectContaining(missing))
+    const admitted = Promise.withResolvers<() => void>()
+    const pending = replies.resume(conversation, nextCursor, (retained) => {
+      expect(retained).toBe(courseId)
+      return admitted.promise
+    })
+    now = 3_600_000
+    admitted.resolve(() => {
+      throw new Error('Refuse an expired cursor before releasing it')
+    })
+    await expect(pending).rejects.toMatchObject(missing)
+  } finally {
+    replies.dispose()
+  }
+})
+
 // T2 seam: model-facing error text and native metadata; failure changes course-tool-error.ts.
 test('projects field diagnostics as one bounded line without exposing supplied values', () => {
   const detail = 'fake credential /private/server/record\nprivate grading notes'
