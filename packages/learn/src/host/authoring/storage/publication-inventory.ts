@@ -21,9 +21,6 @@ export function bindPublicationCourseRecords(
   return [
     bindCourseRecords(store, report),
     bindCourseChanges(store, report),
-    // The private store already reports preservation diagnostics. Keep the same ownership
-    // proof in both recovery and the mutation fence without reporting the row twice.
-    preservation.inspect(store.table('set_aside_records'), ignoreDiagnostic),
     bindPlanVersions(store, report),
     ...bindReadingCourseRecords(store, report),
     bindDiagnosticRecords(store, report),
@@ -37,10 +34,8 @@ export function bindPublicationCourseRecords(
  * @returns One classified inventory for numbered recovery and guarded authoring.
  */
 export function inspectPublicationInventory(store: Parameters<typeof createRecordWriter>[0]) {
-  const [courses, changes, saved, ...content] = bindPublicationCourseRecords(
-    store,
-    ignoreDiagnostic,
-  )
+  const [courses, changes, ...content] = bindPublicationCourseRecords(store, ignoreDiagnostic)
+  const saved = preservation.inspect(store.table('set_aside_records'), ignoreDiagnostic)
   const places = bindLastPlaces(store, ignoreDiagnostic)
   const readers = [courses, ...content, changes, places, saved]
   return {

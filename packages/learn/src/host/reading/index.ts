@@ -92,7 +92,12 @@ export function createReading(storage: ReadingOpening) {
       eligibility: CourseChangeEligibility,
       ports: Omit<MarkStudiedPorts, 'readMark' | 'put'>,
     ) {
-      const { failure, ...writes } = bindStudiedMarkWrite(store, writer, eligibility)
+      const { failure, ...writes } = bindStudiedMarkWrite(
+        store,
+        writer,
+        eligibility,
+        requiredVersion,
+      )
       const mark = createMarkStudied(queue, { ...ports, ...writes })
       return (...args: Parameters<typeof mark>) => mark(...args).catch(failure)
     },

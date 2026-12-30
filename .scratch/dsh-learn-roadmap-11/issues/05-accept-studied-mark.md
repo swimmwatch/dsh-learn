@@ -159,3 +159,24 @@ Status remains `resolved`; earlier receipts are unchanged. Checked the product/t
 236 selected tests but exited 1 on the unchanged branch floor; both the mark service and its storage
 adapter report 100% branches. Commands, diff identity, outputs and limits are in
 [06's final-review receipt](06-mark-and-recheck-in-panel.md#final-review-correction--2026-12-30-utc).
+
+### LastPlace compatibility after the final-review aggregate — 2026-12-30 UTC
+
+Status remains `resolved`. The coordinator's aggregate on
+`dc278040599b929483ea4d8aa08933fc43252052` failed (3252 passed, 2 failed, 3 skipped) after the shared
+inventory incorrectly extended the future-preservation fence to LastPlace. The earlier focused
+receipt still stands for its inputs; its broader placement of the guard is superseded here.
+Checked source/test diff fingerprint `33d353beacaa9cc695fed4c2df635dd119825ba6` against that tip.
+
+| Rule / owner if it fails | Independent evidence |
+| --- | --- |
+| D2 / COURSE-103: classify newer preserved originals for a first mark only. The [mark write adapter](../../../packages/learn/src/host/reading/storage/studied-mark-write.ts) reuses the established preservation classifier and typed course refusal. [Publication inventory](../../../packages/learn/src/host/authoring/storage/publication-inventory.ts) is restored byte-for-byte to the pre-final-review source, so LastPlace and Authoring keep their prior scopes and startup still classifies preservation rows. No raw public data or extra diagnostics. | [Native mark fixture](../../../tests/host/reading/mark-studied.test.ts) tests an owned future row present at startup or added later (exact refusal, no mark, no event) and an unaffected course whose mark succeeds. [Host-service](../../../tests/integration/host-service.test.ts) verifies the unchanged built/source LastPlace cases and native authored-publication drain/observe fixtures without weakening any expectation. |
+
+Exact receipts are under `.local/task-runs/dsh-learn-roadmap-11/final-review-last-place/`:
+`red-last-place` reproduced both failures; `red-mark` proved restoring the generic inventory alone
+would regress the owned future-slot error (both exit 1). `exact-last-place` and `exact-authored`
+each pass both selected Host-service cases, exit 0. `exact-mark-native` passes **20/20** tests
+including the generated Client round trip, exit 0. `exact-lcov` passes **19/19**, exit 0, with
+100% branches in the targeted files and **2/2** on modified production lines. Build, scoped lint,
+formatting, type coverage, whitespace and commit-message checks passed. No second aggregate,
+activation, stand or browser run; no storage generation, Host entry or RPC changes.

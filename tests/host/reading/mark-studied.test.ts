@@ -558,16 +558,20 @@ test('recovery cannot admit a first mark or hide a newer slot that the fence rec
     expect(publish).not.toHaveBeenCalled()
   }))
 
-// Failure changes publication-inventory.ts: startup and the mounted writer need the same owner proof.
-test.each([courseId, foreignCourse])(
-  'startup and the mark fence scope a future preservation record to its canonical owner (%s)',
-  (owner) =>
+// Failure changes studied-mark-write.ts: only the mark write adds the startup preservation proof.
+test.each([
+  { owner: courseId, atStartup: true },
+  { owner: foreignCourse, atStartup: true },
+  { owner: courseId, atStartup: false },
+])(
+  'the mark fence scopes a future preservation record to $owner (present at startup: $atStartup)',
+  ({ owner, atStartup }) =>
     withMarkStore(async (store) => {
       const { marks, put, publish, ports } = await boundMark(store)
       const preserved = store.table('set_aside_records')
       const key = '2e771293-3313-478e-a4d3-b9e560283420'
       const envelope = { v: 5, owner, data: { future: 'opaque' } }
-      await preserved.put(key, envelope)
+      if (atStartup) await preserved.put(key, envelope)
       const { eligibility } = await prepareStartupRecovery(
         {
           recoverNumberedPublications: {
@@ -578,7 +582,8 @@ test.each([courseId, foreignCourse])(
         'current',
         new AbortController().signal,
       )
-      expect(eligibility.canChangeCourse(owner)).toBe(false)
+      expect(eligibility.canChangeCourse(owner)).toBe(!atStartup)
+      if (!atStartup) await preserved.put(key, envelope)
       const mark = readingFor(store).bindMarkStudied(new CourseWriteQueue(), eligibility, ports)
       if (owner === courseId) {
         await expect(mark(request)).resolves.toStrictEqual({
