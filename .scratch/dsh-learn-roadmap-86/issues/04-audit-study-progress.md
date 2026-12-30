@@ -1,0 +1,42 @@
+# 04: Audit study acknowledgement and progress
+
+**What to build:** Evidence that a learner can distinguish saving, saved, refusal and an
+unknown study outcome and read course progress separately from points in the existing UI.
+
+**Blocked by:** None (can start immediately after Dot dispatches the audit group).
+
+**Status:** ready-for-agent
+
+## Inputs and exact states
+
+- [Spec D1–D3](../spec.md#L79-L129), [progress/overlay scope](../map.md#L21-L29),
+  [DSL-11 visual references](../../dsh-learn-roadmap/issues/11-mark-studied-progress.md#L269-L297)
+  and [native T5 study/check-status receipt](../../dsh-learn-roadmap/issues/11-mark-studied-progress.md#L454-L467).
+- `STUDIED`: `Pending / mark-studied`, `Saved / material studied`, `Error / text / mark-failed`.
+  `REQ-STATUS`: `Overlay / Request status unavailable` at panel 300/480/640/1440, overlay
+  268/440 px as indexed. The desktop raster's missing title is not a requirement. Use only the
+  study/progress parts of C-13 (`e24280e9-9035-8039-8008-eaad05c12691`) and the exact existing
+  marks on library, About, program and lesson. No new threshold, exercise feedback or result logic.
+
+## Files and existing seam
+
+Only this ticket and ignored receipts change. Reuse the existing Russian fixture and DSL-11
+native mark/lost-ack workflow, not an invented request responder. Read Learn's [study view](../../../packages/learn/src/client/reading/step-material.tsx#L152-L262)
+and [same-operation recheck](../../../packages/learn/src/client/library/window.ts#L970-L1007) only
+for attribution, with [mounted step consumer](../../../tests/client/step-material.test.tsx) if a
+later eligible fix changes visible output. The coordinator keeps native writes separate from
+synthetic presentation and the ordinary read baseline shared with 01–03.
+
+## Acceptance criteria
+
+- [ ] Record the applicable study/overlay states in Base/Claude Light/Dark, using existing
+  exact originals. Observe a genuine native mark and its progress effect with unchanged points;
+  synthetic projections do not prove that the mark was saved or counted.
+- [ ] On lost acknowledgement the existing dialog retains meaningful title, neutral text and
+  keyboard focus. «Проверить статус» checks the same operation without resending the mark. A read
+  refusal uses local Retry; record any scope not witnessed without claiming it.
+- [ ] Observe solid-track contrast, fill, readable metrics and stable placement on affected
+  consumers; reuse 01/02 captures on the same baseline where they already prove the presentation.
+  Do not repeat a whole host-restart or scoring check to certify a colour.
+- [ ] Preserve the actual outcome, unresolved axe or ownership and exact missing inputs. Keep
+  the confirmed native effect separate from composition evidence.

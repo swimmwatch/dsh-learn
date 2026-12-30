@@ -1,0 +1,47 @@
+# 03: Audit text-step readability and saved sources
+
+**What to build:** Evidence that the learner can read the existing text step, reach code and
+source controls by keyboard and recover from local read failures without losing the right material.
+
+**Blocked by:** None (can start immediately after Dot dispatches the audit group).
+
+**Status:** ready-for-agent
+
+## Inputs and exact states
+
+- [Spec D3–D4](../spec.md#L113-L155), [matrix and ready roots](../map.md#L25-L41),
+  [handoff evidence boundaries](../map.md#L75-L90).
+- `TEXT-STEP`: `Sidebar … / 03 text`, `S3 — Текстовый шаг` incl. `Программа скрыта` at 1440,
+  `Loading / text`, `Error / text / load` and `navigation-only` where indexed. Use the exact
+  [state roots](../../design-preparation-2026-11-17/handoff-state-index.json). Code overflow,
+  lazy highlighting, image delay/refusal and the saved-source dialog are separate installed
+  witnesses of the existing step, not extra boards. C-04/C-07/C-14 changed portions only.
+
+## Files and existing seam
+
+Only this ticket and ignored receipts change. Relevant read-only sources are the
+[Markdown boundary](../../../packages/learn/src/client/reading/safe-markdown.tsx#L33-L49),
+[saved-source dialog](../../../packages/learn/src/client/reading/step-source.tsx#L80-L100) and
+[link styling](../../../packages/learn/src/client/reading/lesson-styles.ts#L200-L206). Use the
+[existing installed text appearance](../../../tests/e2e/text-step-appearance.ts#L21-L73) and
+[source recovery/competing navigation](../../../tests/e2e/stand.spec.ts#L3552-L3578). The
+[mounted source seam](../../../tests/client/step-source-image.test.tsx#L203-L245) proves Learn's
+output, not computed paint; the [mounted stale reply](../../../tests/client/step-material.test.tsx#L628-L658)
+does not convert past installed cancellation into installed suppression proof.
+
+## Acceptance criteria
+
+- [ ] Compare the present material and outline surfaces, markers, Next, relevant controls and
+  local image states in the four applicable modes. Distinguish same-step reread or outline-only
+  failure from new target loading/refusal. Preserve locality, active focus and bounded image layout.
+- [ ] For DSL-82, measure native syntax in Base Light/Dark with the loaded SDK, actual colours,
+  type and axe counts; measure short tokens individually. Use one Base Light 1440 outline-beside-
+  material witness for the shared DSL-82/85 signature and account for both incomplete nodes.
+- [ ] Establish Tab/ArrowRight and real horizontal motion before/after lazy highlighting at Claude
+  Light 300, and clipped token readability/paint after scroll at Claude Light/Dark 480. At 300/480
+  Base Dark and Claude Light/Dark check the actual DSL-85 `scrollable-region-focusable` node and
+  continuity. Do not infer it is the earlier `pre` or count unresolved axe as passed.
+- [ ] For DSL-84 Claude Light 640, record the exact «Скачать» link, winning ink/background and
+  `4.5:1` threshold without rounding; confirm focus return. Do not attribute by matching alias alone.
+- [ ] Record Learn/SDK/theme/unresolved ownership and exact not-run cells. No replay of the 22
+  DSL-84 captures or DSL-85 pairs, no unsupported input substituting for a current visual pair.

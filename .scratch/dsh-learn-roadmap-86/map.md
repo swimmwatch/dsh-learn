@@ -141,3 +141,68 @@ where pixels or movement matter. No duplicate audit on the same DSL-82/85 signat
   specification step after reading this plan, without waiting for visuals of deferred screens.
   Fresh, verified visual evidence remains a prerequisite to changing any particular screen, and
   the final live comparison remains mandatory.
+
+## Ticket groups and dependencies
+
+**2026-12-30 11:03:54 UTC — Decided by Dot:** Eight local tickets and four groups deliver
+[the accepted specification](spec.md) (`c0da2d9d40a994003f5e7f4805d9d855237f9a2a`). The
+owner's limited parallel start at 13:26:54 MSK still applies. Independent means no dependency
+on another ticket, not five parallel stand runs. Start no ticket until Dot has read the
+published files and dispatched its step. The parent stays `claimed` and its `Blocked by` list
+is unchanged. The planning base is fresh `origin/main` at `5cfbfdace7f059390b94c40eb14f8c448693a7e2`;
+DSL-12 and DSL-21 are still unmerged. DSL-21 moved to `87f2f98025fd4b6547d5e56847ffcb0e02459699`
+since the preparation sample. Neither sample is a path reservation.
+
+| Group | Ticket | Entry edge and output |
+| --- | --- | --- |
+| G1 — independent audit | [01 Library and About](issues/01-audit-library-about.md) | None. Ready, loading, empty, retry and transition evidence for the changed library and About surfaces. |
+| G1 | [02 Program and outline](issues/02-audit-program-outline.md) | None. Prepared navigation, outline recovery and DSL-85 program metrics. |
+| G1 | [03 Text and saved sources](issues/03-audit-text-and-sources.md) | None. Current text states plus targeted DSL-82/84 and text-only DSL-85 witnesses. |
+| G1 | [04 Study and progress](issues/04-audit-study-progress.md) | None. Native mark, status recovery and distinct progress/points. |
+| G1 | [05 Launcher and open tab](issues/05-audit-sidebar-entry.md) | None. DSL-83 glyph, narrow entry, accessible names and focus. |
+| G2 — additional themes | [06 Verify candidates and approval](issues/06-verify-extra-themes.md) | None; may progress beside G1. Verified exact release/source/licence and compatible candidates, then existing explicit owner approval if needed, or `not run`. Not on the Base/Claude path. |
+| G3 — conditional correction | [07 Correct a proven Learn defect](issues/07-correct-proven-learn-defect.md) | 01–05 audit outcomes. One proven defect at its demonstrated disjoint owner, or a no-edit/deferred disposition. |
+| G4 — held integrated lane | [08 Check the consolidated stage-2 build](issues/08-verify-integrated-stage-two.md) | 07 (and thus 01–05), plus actual DSL-12 **and** DSL-21 merges. Run Base/Claude independently of 06; the extra-theme acceptance criterion still needs compatible approved releases and the representative checks. |
+
+### Shared run and evidence
+
+- The coordinator owns **one** existing disposable installation, the Russian fixture and ordinary
+  browser seam. A port is reserved by the existing rule only when the run is separately started.
+  Read back the packed Learn revision and effective DSH/SDK/Better Sidebar/Claude versions once per
+  actual combination; registry metadata is not installed evidence. Share the verified baseline
+  receipt across 01–05. Reuse an ordinary route traversal and each matched capture or measurement;
+  group by theme and width and serialize state-changing actions on that stand. Do not have tickets
+  independently start the stand, switch the shared theme or overwrite the native mark baseline.
+  Keep the existing native study witness separate from synthetic presentation data. No model calls.
+- G1 delivers evidence and attribution only: complete an audit record with its verified cases and
+  exact gaps, not a fictional pass. Every witness identifies the checked base/head, theme/mode,
+  panel width, state and exact board `rootId` or named contract, native or synthetic input, first
+  failure/scoped rerun, command and exit where applicable, sanitized artifact and outcome. Keep
+  durable results in the ticket and long evidence under ignored `.local/task-runs/dsh-learn-roadmap-86/`.
+  A shared audit cell is captured once, even if it satisfies two handoffs; a changed build must
+  satisfy the applicable checks under the normal pinned-head reuse rule.
+- Before any specific screen edit, obtain applicable verified originals by ID and revision. Dot
+  is obtaining the exact existing DSL-80 Worker batch path; that does not block ticketing or
+  other independent observations. Use its recorded read-only route only for genuinely missing
+  originals once the path is verified. Do not repeat the Penpot timeout, copy auth data, read
+  another worktree or waive a missing visual. Defer only affected cases. See the
+  [existing design input receipt](#paths-release-gate-and-evidence-limits).
+- G3 is not a refactor mandate. If more than one unrelated correction is proved, record separate
+  narrow slices with their own paths and criteria before executing them; do not broaden 07.
+  Refresh `main` and active DSL-12/21/47 production and test diffs plus planned/in-flight paths
+  before an edit and refresh again before integration. Hold unknown or overlapping edits without
+  holding ready observations. This is a technical check, not an owner approval gate.
+- Read-only evidence tickets do not create an extra code integration or redundant check. Apply
+  [the existing check and review gates](../../WORKFLOW.md#required-checks) to corrected code and the
+  integrated candidate when applicable. [The official product and design check](../../WORKFLOW.md#product-check)
+  is the final run for 08, not a second run required by the ticket. Open visual, SDK/theme, unresolved
+  or not-run cases are not accepted by bookkeeping; retain the ordinary strict review gate.
+
+### Not in this Task
+
+- Implementing DSL-12/21 features, changes for DSL-47, new screens or review outside the stage-2
+  delta (apart from touched legacy consumers), wider theme fixes or vendor workarounds.
+- A new fixture system, browser driver, environment, package, model run, edit to a Penpot board,
+  replay of the archived DSL-83/84/85 capture sets, owner-profile change or lasting-stand operation.
+- Installing an unapproved theme, opening a second copy of this Task or changing its GitHub issue,
+  dependencies, other cards, roadmap or rules. This plan is not a visual acceptance waiver.

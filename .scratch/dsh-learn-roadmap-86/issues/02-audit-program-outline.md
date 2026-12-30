@@ -1,0 +1,44 @@
+# 02: Audit program navigation and outline recovery
+
+**What to build:** Evidence that the learner can recognize the current lesson and navigate or
+retry the existing course outline while the prepared material stays usable.
+
+**Blocked by:** None (can start immediately after Dot dispatches the audit group).
+
+**Status:** ready-for-agent
+
+## Inputs and exact states
+
+- [Spec D3 and DSL-85](../spec.md#L113-L155), [matrix and program ready roots](../map.md#L21-L41),
+  [registry rules](../../dsh-learn-roadmap/screens.md#L28-L36).
+- `NAV-PROGRAM`: `Sidebar … / 02 syllabus`, `S2 — Программа курса`, `Program 2.1` and `Program 2.2`;
+  `NAV-LOAD`: `Loading / syllabus`; `NAV-ERROR`: `Error / syllabus / load` and
+  `Error / program21|program22 / navigation`; `NAV-RESTORE`: `Recovery / program21|program22 / navigation-restored`
+  at 300/480/640. Select exact [indexed roots](../../design-preparation-2026-11-17/handoff-state-index.json).
+  No invented 1440 recovery board or claim about the DSL-12 saved place. Applicable C-11 outline
+  controls and C-13 metric placement only; study writes/progress semantics belong to 04.
+
+## Files and existing seam
+
+Only this ticket and ignored evidence change. Read-only attribution owners are the
+[program styles](../../../packages/learn/src/client/reading/program-style.ts#L17-L25) and
+[program view](../../../packages/learn/src/client/reading/program-page.tsx). Reuse the existing
+[installed program → lesson read](../../../tests/e2e/stand.spec.ts#L1776-L1919) and
+[settled DSL-85 sampling](../../../tests/e2e/stand.spec.ts#L3220-L3262). Existing consumer seams:
+[program view](../../../tests/client/program-page.test.tsx) and [lesson frame](../../../tests/client/lesson-frame.test.tsx).
+No source or test change unless later issued as a precise eligible correction.
+
+## Acceptance criteria
+
+- [ ] Record ready, pending, target error and the distinct outline-only error/Retry at applicable
+  widths in Base/Claude Light/Dark. Verify retained step when only outline fails and readable
+  prepared/unprepared rows, selected/current lesson and focus against the indexed originals/contract.
+- [ ] Check the changed About↔program and program/outline→lesson transitions, including relevant
+  hover, keyboard focus, competing navigation and reduced motion. Reuse the shared traversal;
+  measure the frame before/during/after only for the changed region. Hand off material content
+  observations to 03 without replaying the transition.
+- [ ] At Claude Light 300/480/1440 remeasure the settled lesson metrics against `4.5:1` without
+  rounding. Record exact ink, background, respective winners and the actual settled region;
+  the historical `4.49156242:1` or an unchanged style is not proof of present ownership.
+- [ ] Classify each affected result and retain exact failures and missing pairs. No acceptance
+  of restore behavior or fixes in this audit.

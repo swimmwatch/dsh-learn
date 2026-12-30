@@ -1,0 +1,37 @@
+# 05: Audit the native launcher and open Learn tab
+
+**What to build:** Evidence that the learner can find and operate the approved Learn entry and
+open tab with a clear name and visible focus inside Better Sidebar.
+
+**Blocked by:** None (can start immediately after Dot dispatches the audit group).
+
+**Status:** ready-for-agent
+
+## Inputs and exact specimens
+
+- [Spec DSL-83 handoff](../spec.md#L139-L145), [Task 83 handoff and approved open-book A](../../dsh-learn-roadmap/issues/86-panel-theme-acceptance.md#L72-L80),
+  [prior installed matrix and frame identifiers](../../dsh-learn-roadmap-83/issues/03-approved-tab-glyph.md#installed-evidence).
+- Native launcher and open-tab specimens, **no Penpot group**. Target the four 320 px mode cells,
+  the eight historical observed open-tab cells and the four 640 px launcher cells, distinguishing
+  reachable entry from a missing visible guide. Use the common verified pin/readback; 320 px is
+  not a new sample elsewhere in the stage-2 matrix.
+
+## Files and existing seam
+
+Only this ticket and ignored receipts change. Read the [Learn descriptor](../../../packages/learn/src/client/index.ts#L43-L69)
+against the native rendered item. Existing [mounted descriptor assertion](../../../tests/client/panel.test.tsx#L77-L98)
+can prove Learn's label/icon output; installed Playwright observation proves the actual native
+name, focus paint and axe result. No edits to native sidebar or theme internals.
+
+## Acceptance criteria
+
+- [ ] Record native launcher reachability in Base/Claude Light/Dark at 320 without assuming
+  a 640 result. Confirm the approved Learn glyph/descriptor in the actual reachable surfaces.
+- [ ] Measure Claude Light open-tab focus at 320/640 and launcher focus at 640 in all four modes
+  against `3:1` without rounding; account for the historic `2.995346:1` case without treating it
+  as this run's result.
+- [ ] Revisit `nested-interactive` and `DSH Learn Close` vs `DSH Learn` in the eight observed
+  open-tab cells, name mismatch in four 640 launcher cells, and launcher `color-contrast` in
+  Base Light and Claude Light at 640. Do not treat DOM names as a speech test.
+- [ ] Separate Learn descriptor evidence from native/themed output; keep unproved causes and
+  missed cells explicit, not passed. Reuse, do not replay, the 24 historic crops.
