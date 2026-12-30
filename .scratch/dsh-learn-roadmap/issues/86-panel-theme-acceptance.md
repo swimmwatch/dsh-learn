@@ -523,3 +523,18 @@ No unchanged milestone 1 surfaces except affected shared-style consumers, later 
   Next: resume at the modal/sidebar setup only in a later scoped check, not an identical rerun.
   The single attempt is spent, 06 remains open, 03/05 failures and the one native 04 mark stand.
   Other themes, dependent DSL-12/21 integration, 08 and final acceptance remain held.
+- 2026-12-30 UTC — [Gruvbox Dark Medium actual result](../../dsh-learn-roadmap-86/issues/06-verify-extra-themes.md#dark-medium-result-at-640-css-px):
+  the known onboarding Close cleared the modal. The first corrected run then failed before
+  activation on the test-only System palette parse assumption; see `g2-gruvbox-640-onboarding.md`
+  (SHA-256 `fba600d7a602ad4211cfe8ae83f35180d506d021f28fc90a2eedbd6d43f5f6d3`). The next scoped
+  run on `f0227bc3` plus those test-only corrections reached the approved cell once.
+  Start and exact pinned install exited `0`; installed files matched 15/15. Active Dark Medium,
+  actual 640 CSS px ready All Courses, pages `1 → 2 → 1`, stable measured geometry and the five
+  scoped contrast samples were witnessed. Browser still exited `1` on the synthetic-content
+  screenshot guard: no PNG; no separate axe evidence retained. No capture bypass or replay.
+  System restored; native removal of only Gruvbox and guarded stop exited `0`; `43186` free.
+  Receipt `g2-gruvbox-640-system.md` (SHA-256
+  `49004f1ca6b8e4a77e7901d2e2f47c87491a7e738aa86d4b673ca270eb8f0520`) includes the safe JSON and
+  test hashes. No product, external theme, native 04 mark, or dependent changes. 06 remains open;
+  no new theme or duplicate witness. Exact safe visual evidence remains pending; DSL-12/21
+  still gate 08 and final acceptance.

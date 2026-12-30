@@ -3450,6 +3450,7 @@ if (auditGruvbox) {
     expect(process.env.DSH_LEARN_STEP6_CHANGE_SAMPLE).not.toBe('1')
     assertProduct2Stand(43186)
     await signIn(page, RUSSIAN_DESIGN_BATCH, '43186')
+    await closeDsl83GetStarted(page)
     // The retained fixture already has this workspace. Do not register another one.
     if ((await workspacePicker(page).textContent())?.trim() !== 'workspace')
       await selectWorkspace(page, 'workspace')

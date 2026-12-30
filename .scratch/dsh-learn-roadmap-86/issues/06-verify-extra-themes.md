@@ -125,3 +125,24 @@ Recommend Gruvbox first; do not ask for bundled approval or treat silence as per
   completed successfully. See `g2-gruvbox-640.md` and `g2-gruvbox-640/` in the Task evidence directory.
   No image, retry, extra candidate, or 08 handoff. Brutal Garden remains not run; Liquid Pistachio
   remains deferred. No runtime criterion closed.
+
+### Dark Medium result at 640 CSS px
+
+- 2026-12-30 UTC — The first correction reused the known onboarding Close action. That passed;
+  the browser still exited `1` before activation because the test expected the built-in System
+  palette token to have a specific parseable representation. No appearance change was made.
+  `g2-gruvbox-640-onboarding.md` preserves this result and the successful removal/stop.
+- After correcting only that test precondition, the single approved visual cell was reached on
+  the same stand. The exact archived package installed (exit `0`, 15/15 matched). Active
+  `gruvbox-dark` markers and `#282828` verified the Dark Medium palette. Ready All Courses
+  paged `1 → 2 → 1` at 640 CSS px, offsets `0/5/0`, 17 total; pane, header, pager and first
+  row geometry were unchanged in the retained samples. Observed contrast passed for the title
+  (`10.747:1`), caption (`5.304:1`), page number (`10.747:1`), Next arrow (`10.747:1`), and
+  keyboard focus (`7.526:1`). These are this cell's samples, not a full matrix pass.
+- **The browser command still failed (exit `1`)**: the capture guard could not verify that only
+  allowlisted fixture content was visible. It saved no screenshot. This guard failure does not
+  identify unsafe data or establish a product defect. No separate axe receipt was retained;
+  do not infer axe acceptance. No repeat or capture bypass. System restoration was verified;
+  removed only Gruvbox, verified it absent, and stopped the owned stand (both exit `0`, port free).
+  See `g2-gruvbox-640-system.md` and `g2-gruvbox-640-system/`. 06 remains open; other candidates
+  and final acceptance remain held.

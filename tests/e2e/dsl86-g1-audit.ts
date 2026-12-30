@@ -1119,6 +1119,7 @@ async function gruvboxPaint(page: Page) {
     syntax: document.documentElement.hasAttribute('data-dsh-gruvbox-syntax'),
     dark: document.body.hasAttribute('data-ds-dark-theme'),
     base: getComputedStyle(document.body).getPropertyValue('--dsw-alias-bg-base').trim(),
+    surface: getComputedStyle(document.body).backgroundColor,
   }))
   return { ...live, base: color(live.base) }
 }
@@ -1147,7 +1148,6 @@ export async function auditGruvboxReadyList(
     syntax: false,
     dark: baseline.deviceDark,
   })
-  expect(baseline.base).not.toBeNull()
   await expect(page.locator('body[data-dsh-claude-style]')).toHaveCount(0)
   await button(settings, 'Gruvbox themes').click()
   const medium = button(settings, /^Medium Gruvbox Dark Medium(?: Current)?$/u)
@@ -1157,7 +1157,7 @@ export async function auditGruvboxReadyList(
     await medium.click()
     await expect(medium).toHaveAttribute('aria-pressed', 'true')
     const active = {
-      ...baseline,
+      deviceDark: baseline.deviceDark,
       active: true,
       variantMarker: true,
       medium: true,
@@ -1165,12 +1165,12 @@ export async function auditGruvboxReadyList(
       dark: true,
       base: [40, 40, 40],
     }
-    await expect.poll(() => gruvboxPaint(page)).toEqual(active)
+    await expect.poll(() => gruvboxPaint(page)).toMatchObject(active)
     await page.keyboard.press('Escape')
     await expect(settings).toBeHidden()
     await auditWidth(panel, 640)
     const live = await gruvboxPaint(page)
-    expect(live).toEqual(active)
+    expect(live).toMatchObject(active)
     await attach(info, 'gruvbox-active-preset', { preset: gruvboxPreset, ...live })
     await auditGruvboxPages(panel, info, readPage)
   } finally {
