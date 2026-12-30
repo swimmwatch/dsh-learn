@@ -103,3 +103,45 @@ no tool output in these checks contains real credentials or learner data.
 
 The controlled native commands did not execute Bash in the operating system or call a real
 collection, model, vendor, stand or benchmark. No aggregate was run; the coordinator owns it.
+
+### G9 review correction — exact native arm and durable retirement
+
+The [owner's 30 December decision](../../dsh-learn-roadmap/issues/47-course-knowledge-base.md)
+authorizes persistent index retirement outcomes. The correction starts at `c19719bc`, with
+Task base `b8cadaa4`, and incorporates exact coordinator tip `425e6e97`. Status is unchanged.
+This supersedes the earlier opening-local outcome maps and the missing retry error frame.
+
+| Review and acceptance rule | Owner and smallest evidence |
+| --- | --- |
+| AC 1 and 3: join the exact approved operation, material pins, plan and counts; disclose and fence live work. | [Provenance](../../../packages/learn/src/host/authoring/storage/course-index-provenance.ts) uses the single strict Materials joined read and unchanged pinned result reader. [Mounted cleanup](../../../tests/integration/course-index-native-cleanup.test.ts) refuses altered subject materials, plan and counts before source read; an actual admitted active build is named before deletion, is fenced through the existing executor, and supplies no index handoff. No new manager or post-decision rewrite of approved build rows. |
+| AC 1 and 2: original native Session, turn, workspace, lifetime and actual reply. | [Discard](../../../packages/learn/src/host/authoring/tools/course-deletion-tool.ts) requires the existing committed native reply gate as well as a bounded content projection. The pinned rc.4 `ToolDefinition.finalizeContent` projects only a separate model-facing block for this token and the expected canonical outcome. The mounted witness proves an overflow followed by an authorized retry, unchanged `course-deleting` error metadata/message/first block, no arm for a foreign Session, and refusal of old commands on a new qualified turn. The controlled lease test loses a workspace/lease on unrelated Bash and cannot revive its original arm. |
+| AC 2 and 3: no repeated uncertain dispatch; acknowledge exact absence separately. | [Native command stages](../../../packages/learn/src/host/authoring/tools/course-index-cleanup.ts) and [acknowledged writes](../../../packages/learn/src/host/authoring/storage/cleanup-course-deletion.ts) retain `attempted` before any DELETE body, clear it only on definitive native no-launch, and write `absent` only for authoritative same-origin readback. The mounted temporary SQLite cases observe the marker at native entry, fail a premark without dispatch, prove native `ABORTED_BEFORE_DISPATCH`, and distinguish (1) an ambiguous dispatch that remains hidden and supplies no fresh DELETE after reopen and (2) a settled absence whose interrupted SQLite cleanup finishes after reopen without Bash. A bare 404, a peer address and foreign points remain insufficient. |
+| AC 3: immutable approved proof; no guessed generation, owner or outcome. | Generation 14 adds an optional strict receipt to the existing ordinary deletion or damaged confirmation; it adds no table or native permission. [Scope validator](../../../packages/learn/src/host/storage/deletion-scope-evidence.ts) rejects a foreign key, changed checksum, foreign confirmation, duplicate target or unsupported birth. [Recovery suite](../../../tests/integration/course-deletion-recovery.test.ts) verifies both approved targets are required, binds each update to exact acknowledged point evidence, fences a lost durable write ACK, and refuses pre-14 pending index promotion without any artifact or stamp change. [Generation gate](../../../tests/tooling/storage-generation.test.ts) retains prior hashes, including 13, and appends the measured schema/history evidence for 14. |
+
+Known limits: loss of the original live qualified lease after an uncertain DELETE leaves that
+attempt pending: no supported persistent physical store identity is available. The same listener
+address, an authenticated miss or a new turn is not proof of the old artifact's absence. A fresh
+generation 14 target without an attempt can proceed only with exact positive point provenance and
+the existing dedicated-store operating prerequisites. An empty replacement with no such witness
+and a running or unsettled build remain pending. The existing G7 stop command requires an admitted
+course; after the deletion decision it cannot write a new durable stop and thereby replace the
+approved checksums. The existing live executor is nevertheless cancelled before cleanup. A
+predecessor-13 approval with index targets and no receipt is preserved, not reset or promoted.
+
+**Correction receipts.** Checked durability source `144ebbdfce74e8ee5b3f65ec2905820e808228e1`
+and test witness follow-up `3af819ed97aabcbf3cd407592d4b8bd26aed5cc3`; Host-only follow-up
+`a919a653855500a48456c4b4146ffcfe812d6911`. Receipts are under
+`.local/task-runs/dsh-learn-roadmap-47/` in the correction worktree (prefix `g9-correct-13-`),
+with independent stdout, stderr and exit files. Commands use `PATH=/home/harness/.local/bin:$PATH`.
+
+| Check and scope | Actual result |
+| --- | --- |
+| `pnpm exec vitest run --project node tests/integration/course-index-native-cleanup.test.ts`; equivalent targeted native tests with `tests/integration/course-deletion-recovery.test.ts` and `tests/host/library/course-tool-visibility.test.ts` | `join-red`, `frame-red`, `scope-red`, `active-red` each exit 1 at the missing owned boundary; the corresponding green receipts pass. `overflow-consumer` initially failed by reusing the fixture's old native step; the fresh native turn in `overflow-consumer-second` passes. |
+| `VITEST_MAX_WORKERS=2 pnpm exec vitest run --project node --coverage --coverage.include 'packages/learn/src/host/authoring/{storage/{cleanup-course-deletion,course-index-provenance,pre-material-deletions},service/{finish-course-deletion,preview-course-deletion},tools/{course-deletion-tool,course-index-cleanup}}.ts' --coverage.reportsDirectory .local/task-runs/dsh-learn-roadmap-47/g9-correct-13-final.coverage-rerun.report -t '^(?!.*native composed built course list)' tests/integration/{course-index-native-cleanup,course-deletion-recovery,course-deletion-decision,course-deletion-inventory,course-agent-host,knowledge-base-start,knowledge-base-native-command,course-draft-publication,material-transcript-recovery,storage-generation}.test.ts tests/host/library/{course-agent-wiring,course-tool-visibility}.test.ts tests/host/authoring/{preview-course-deletion,finish-course-deletion,decide-course-deletion}.test.ts tests/tooling/storage-generation.test.ts` | `final.coverage-rerun`: 467 passed in 16 files, one built-only witness unselected, **428/428 branches**, exit 0. No floor changed. Earlier nonfinal coverage and fixture-only failures are retained; `durable-coverage-third` passed the 467 functional checks but failed the branch floor (426/428). |
+| `pnpm run typecheck`; `pnpm exec eslint --max-warnings 0 paths`; `pnpm exec prettier --check paths`; `pnpm exec knip` | Typecheck and type coverage (Host 99.82%, Client 100%), formatting and Knip pass. `final.eslint` failed on two test-only lint findings; `final.eslint-rerun` passes on the corrected witnesses. `paths` is the changed TypeScript in the durability slice from `58660b8d`. |
+| `pnpm exec vitest run --project node tests/integration/{course-index-native-cleanup,knowledge-base-native-command}.test.ts`; focused ESLint and Prettier on the Host composition | `ordinary-bash`: 45 passed in 2 files, exit 0. Unrelated Bash can observe loss of an existing arm but cannot start a Learn storage opening. |
+| `pnpm exec markdownlint-cli2 docs/ARCHITECTURE.md .scratch/dsh-learn-roadmap-47/issues/13-clean-only-the-deleted-courses-index.md`; source messages via `pnpm run lint:commit` stdin; staged `git diff --check` | Pass; no hooks. Private generation evidence is appended only, not a released stamp or a public schema change. |
+
+No live vendor, actual Bash DELETE, benchmark or stand ran. The coordinator owns the unchanged
+aggregate and the original reviewers' targeted recheck. The stated pending cases are not accepted
+as successful collection cleanup.
