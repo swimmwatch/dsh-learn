@@ -576,3 +576,23 @@ The summary, its confirmation and the support for unverified prerequisites in th
   `reset --discard-credentials` exited 0; the port was free, the retired namespace had no init and
   the key file and disposable directories were absent. Earlier preserved homes were not touched.
   Resumed one `openai-codex/gpt-6-luna` (`low`) executor, no new roles. No code change, PR or merge.
+- 2026-12-30 MSK — **Offline follow-up: the setup guard rejected a supported operation.** The
+  existing Luna executor had finished. Its sanitized `live-product-final/dsl15-readback.json`
+  has 11 acknowledged calls, no error code: six reads (course list twice, course detail once,
+  learner profile twice, practice once) and five writes (practice, create, facts, update, add once
+  each). The private `dsl15SetupOrder` required exactly four writes; the added
+  `learn_course_write:update` alone makes that condition false independently of row order or
+  the initial inventory. This is a scenario allowlist mismatch, not a native rejection or an
+  observed provider/product defect. The [onboarding sequence](../../../docs/contracts/creation-course.md#путь-создания-курса)
+  and [draft update contract](../../../docs/contracts/creation-course.md#learn_course_writeupdate)
+  allow storing an applicable language/detail preference on a draft. The sanitized receipt has
+  no arguments, addressed course or field readback; it does not establish that this specific
+  call set language, changed a value, or that the draft baseline would have passed.
+- **Still unverified live:** one addressed synthetic draft with acknowledged goal and readable
+  learner material; native short diagnostic start and verbatim answer acknowledgement; restart
+  after the first saved answer with same-conversation reopen and next unanswered question; final
+  literal answers including «не знаю», unchanged progress/attempts/points and independent history
+  and readiness readback. **Morning next step:** correct the private setup witness offline to
+  admit only the intended draft preference update and require its same-draft canonical readback;
+  take the baseline after setup, not before. Keep refusals, unrelated writes and failed readiness
+  fail-closed. No fresh agent, stand, paid input, test suite, product edit, PR or merge in this review.
