@@ -171,7 +171,7 @@ export function prepareIndexedSearch(
  * @param point The exact expected stable ID and payload.
  * @returns True only for a complete metadata match at that ID.
  */
-export function isObserved(observed: ObservedPoints, point: IndexPoint) {
+function isObserved(observed: ObservedPoints, point: IndexPoint) {
   return isDeepStrictEqual(observed.get(point.id), point.payload)
 }
 
