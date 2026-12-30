@@ -29,6 +29,12 @@
 
 ## Comments
 
+2026-12-30 14:13 MSK — The owner moved remaining G10 work to DT Gateway to preserve personal
+OpenAI Codex Connect limits. Completed implementation, review and check evidence stays valid for
+the exact revisions it covered; an in-flight step may finish on its original route. All new or
+restarted agent assignments use the explicit DT Gateway model and effort for their role. Scope,
+acceptance criteria, and workflow are unchanged.
+
 ### G10 implementation self-check
 
 | Rule | Owner and observed seam | Evidence |
