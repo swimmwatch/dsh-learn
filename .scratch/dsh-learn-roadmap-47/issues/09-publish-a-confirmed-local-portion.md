@@ -347,3 +347,60 @@ individually; this receipt does not claim that all 47 are impossible or that the
 
 No aggregate, stand, Bash OS execution, vendor, real model, publish, or 10/11/13 work ran. The
 coordinator keeps G8 open for the 100% floor and routes the contention delta for targeted review.
+
+### Bounded follow-up on the remaining branch gate — 2026-12-30
+
+Checked source `94c4ad6d8725952827c72f81d378d974ba55088d`, tree
+`5ea3a35e87bc036fc626ac362d2c0165e8eb16c1`, exact integrated parent
+`65a735561052e9143cd6a82e9a919bf742e8205a`. Status, product size, scope, generation and all
+coverage floors remain unchanged.
+
+| Rule / trust boundary | Owner and witness |
+| --- | --- |
+| AC 2 / native authorization lost after helper ACK | The [mounted dispatcher fixture](../../../tests/integration/knowledge-base-native-command.test.ts) lets the private scope change after the dispatch helper checks it and before native entry. The live Bash signal still allows the ordinary body, but the original result consumer is not called and its reservation is released. The mounted command also stays ordinary when another exact failed embedding is settling. |
+| AC 2–3 / independent probe evidence | The same sequence refuses anonymous success, a malformed control vector, a shared model/store port, a mismatch in admitted collection or point provenance, and unacknowledged cleanup. A wrong alias or destination cannot start a real portion. Failed probes leave preview unqualified and create no part rows. |
+| AC 4–5 / real premark and queued ownership | The mounted native cases distinguish a definitely rejected mark before launch from a visible mark with lost ACK. Neither invokes the Bash body or retries the mark; the uncertain row is preserved. The [exact course queue fixture](../../../tests/integration/knowledge-base-operations.test.ts) moves workspace authority while the mark is waiting for its course slot and then attempts a second prepared mark on the same live part. No stale or competing capture decides the row. |
+| AC 2, 4 / scoped file and bonded upsert ACK | The [scoped file fixture](../../../tests/host/materials/scoped-material-file.test.ts) proves no content escapes missing authority or service, canonical placement mismatch, loss between bounded windows, and root/version changes after read. A root changed after capture is not resolved at all. The mounted route additionally rejects wrong file point content and an `acknowledged` but not `completed` upsert. Inline and file results now share one completed-ACK predicate; the file still needs the exact scoped after-read evidence. |
+
+Receipts use `PATH=/home/harness/.local/bin:$PATH`. Suffixes are under
+`.local/task-runs/dsh-learn-roadmap-47/g8-gate-tail-`, with `.stdout`, `.stderr`, `.exit` stored separately.
+`paths` is the four changed TypeScript source/test paths of the checked source.
+
+| Exact command and scope | Actual outcome and receipt suffix |
+| --- | --- |
+| `pnpm exec vitest run --project node tests/integration/knowledge-base-native-command.test.ts tests/host/materials/scoped-material-file.test.ts -t 'probe\|authorized native entry\|processing mark\|discards an ordinary upsert body'` (regex alternation) | `selected` exit 0, 12 passed and 91 outside the filter. |
+| `pnpm exec vitest run --project node --coverage --coverage.include 'packages/learn/src/host/materials/{tools/{native-local-search,native-local-search-command,local-search-results,scoped-material-file},service/publish-knowledge-base-portion}.ts' --coverage.reportsDirectory .local/task-runs/dsh-learn-roadmap-47/g8-gate-tail-coverage-queued.report tests/integration/knowledge-base-{native-command,operations,preview}.test.ts tests/host/materials/{native-local-search-command,scoped-material-file}.test.ts` | `coverage-queued`: **159 tests passed; the gate failed, exit 1.** Statements 871/894 (97.42%), branches 663/690 (96.08%; unchanged 100% floor), functions 164/170 and lines 699/703. The earlier checkpoints were 657/691 (`coverage-final`) and 660/690 (`coverage-ack`). |
+| `pnpm run typecheck`; `pnpm exec eslint --max-warnings 0 paths`; `pnpm exec prettier --check paths`; `pnpm exec knip`; `pnpm exec markdownlint-cli2 .scratch/dsh-learn-roadmap-47/issues/09-publish-a-confirmed-local-portion.md`; staged `git diff --check`; both names through `pnpm run lint:commit` | Checks pass: `types-queued`, `lint-queued`, `format-queued`, `knip-queued`, `markdown-queued`, `commit-source`, `commit-receipt`. |
+
+**Remaining (27 arms).** Measured owner counts: native observer 359/381, command 57/57, prepared
+results 88/90, publisher 13/16, scoped file 146/146. Useful still-testable next work is specific:
+
+- Race the exact stopped/changed admission against a complete native reply between result capture
+  and the deciding queue, and race a fresh preview against handoff installation
+  (`native-local-search.ts:541,882–919`, `local-search-results.ts:85`). This requires an owned
+  boundary to pause a mounted observation there, not a pure parser variation.
+- Cover a failed hold becoming stale before refusal, and a second replay while an earlier
+  exact handoff has all vectors but no upsert (`native-local-search.ts:628,650–679,767,868`).
+  Also exercise bad file JSON versus a different live request during admission/probing
+  (`native-local-search.ts:587–621,687–691,793–805`).
+- The compact size witness proves the 32 MiB arithmetic; end-to-end entry into the over-limit
+  result path at `native-local-search.ts:411,497` needs a separately bounded fixture with enough
+  legitimate spans to exceed the limit. No oversized vendor fixture was allocated in this pass.
+
+Private impossible states in the supported path are distinct from those testable races. A prepared
+point is paired with each admitted input, and native capture validates the exact remaining input
+window and vector count before append (`native-local-search.ts:408,475–492`); the missing-point
+arm requires a contradictory Work object. An out-of-range index while the phase stays `indexes`
+(`native-local-search.ts:451–458`) requires altering the private phase/ordinal after each successful
+last index already selects `ready`. The established readiness sequence constructs both endpoints
+before it can set `observedAt` (`native-local-search.ts:297–362,739,819`). The same opening's
+composition binds the Session and opening checked at `native-local-search.ts:752–759`; unlike a
+legitimate turn/workspace/basis race, replacing that private authority would require bypassing
+composition. The record join checks all admitted numbered rows before calling the publisher
+(`knowledge-base-records.ts:263–305,337–348`); a missing row at
+`publish-knowledge-base-portion.ts:41` is not a normal joined input. Preserving the explicit
+refusals is safer than weakening the checks or constructing contradictory records to force counters.
+The exact remaining typed joins and pause seams would need a separate bounded design pass.
+
+No aggregate, stand, Bash OS execution, vendor, real model, publish, or 10/11/13 work ran. G8 remains
+open; these receipts do not substitute for the unchanged 100% gate.
