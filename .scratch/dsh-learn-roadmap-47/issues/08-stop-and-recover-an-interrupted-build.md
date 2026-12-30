@@ -4,7 +4,7 @@
 
 **Blocked by:** 07.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Scope:** D5/D6, US-19/20, T2; KB-10, OP-08–13/22/31; `learn_stop:operation`. 09 must use this same current-executor/admission fence before portion publication, not a second stop latch.
 
@@ -125,3 +125,8 @@ Receipts in the existing directory use `g7-closure-generation-` and separate std
 | `git -c core.hooksPath=/dev/null merge --ff-only "$tip"`; `git diff --cached --check`; both Conventional Commit messages on `pnpm run lint:commit` stdin | `task-tip`, `stage`, `code-message`, `evidence-message` exit 0. Exact Task tip and staged source tree above. |
 
 No new aggregate, stand, vendor, build, later ticket or push in this correction. The coordinator owns integration, the original-reviewer targeted check and the locked aggregate rerun.
+
+- 2026-12-30 — Resolved with G7. The same reviewers closed the append-only generation correction
+  at `4bf9a19b`. [The corrected locked check](../map.md#group-7-check-receipts) passed with unchanged
+  floors and offline stand checks. The group exposes one internal fence for ticket 09 without
+  implementing its publisher, vendor calls or live T4 evidence.

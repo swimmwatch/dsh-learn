@@ -388,3 +388,9 @@ Plugin installation and lifecycle management for material tools are out of scope
   closed and the corrected locked check passed at `da42a8fd`. No-model activation passed; the official
   stop could not verify cleanup and left the state intact, with 43184 free. The provisional storage
   generation and cumulative merge rule are unchanged. No G7 or T4/Astra work was started.
+- 2026-12-30 — [G7 confirmed](../../dsh-learn-roadmap-47/map.md#group-7-check-receipts), 8/14.
+  Authorized native stop and pre-ready recovery preserve confirmed work and fence late dispatch by
+  exact admission. Both review axes closed; the corrected locked check passed at `4bf9a19b`.
+  Provisional generation 12 records the strict closed-operation shape with unchanged table inventory
+  and the full 1–11 prefix. The serialized merge rule with DSL-11 remains. No-model activation
+  passed; cleanup was unverified, the port is free and the state retained. No G8 or T4/Astra work.

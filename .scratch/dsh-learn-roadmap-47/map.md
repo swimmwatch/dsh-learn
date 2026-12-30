@@ -333,3 +333,39 @@ run on `da42a8fd781f3373ef4382ae78d3e216c9c05aee` used
 Node 24.22.3 and pnpm 11.9.0. Exit 0: type coverage, lint, formatting and build passed; 3,200 tests
 passed, 3 skipped, 10,598/10,598 branches, and 150 offline stand tests passed. `aggregate` has
 separate `.meta`, `.stdout`, `.stderr`, `.exit`. The closing commit changes status and receipts only.
+
+### Group 7 check receipts
+
+- 2026-12-30 — G7 resolved, **8/14**. [Ticket 08](issues/08-stop-and-recover-an-interrupted-build.md#comments)
+  stops the addressed build from an authorized chat, preserves confirmed work, fences late results
+  by exact admission and recovers interrupted work before presenting it as active. No automatic
+  resume, installer, producer or port orchestration. G8 and the final T4/Astra review were not started.
+- Standards and Spec reviewed `00aa0230..f0439191`, then closed targeted fixes at `215b0272`,
+  `62945071` and the generation follow-up at `4bf9a19b`. Two implementer launches and one activation
+  operator requested `openai-codex/gpt-6.2-sol` / `high`; two reviewers requested the same model /
+  `xhigh`. The correction implementer and reviewers were reused for targeted follow-ups. No
+  additional researcher, simple role, provider switch, product/benchmark call or PR.
+- One fresh no-model activation at exact `f0439191`: `pnpm run stand start --port 43184` exited 0,
+  HTTP 401, and verified archive-to-install bytes and all entries. Official `stop` returned 1;
+  `status` reported unverified cleanup and retained state, with no listener at 43184. All prior and
+  current disposable state remains intact. No reset, reuse, guard bypass or common stop change;
+  the common mechanism stays with DSL-15.
+- **Parallel inventory:** main `a8ad88a2e70790e7d2902bc9e8fa632fbe321597` still has generation 10.
+  This Task preserves 1–11 and adds provisional 12 for the strict closed-operation shape. Tables,
+  record versions and prior digests are unchanged. Before the eventual serialized merges with
+  DSL-11, re-fetch main, keep the full published prefix and append the required later records or
+  shape entries cumulatively. If DSL-11 publishes its separate 11 first, append DSL-47's inventory
+  and closure entries at the next available numbers, not on top of its existing entry. No sibling
+  branch or stand was touched. The PR 187 reconciliation is unchanged.
+
+Private receipts: `.local/task-runs/dsh-learn-roadmap-47/group-7/`. Each aggregate stem has
+separate `.meta`, `.stdout`, `.stderr`, `.exit`. Both commands used Node 24.22.3 and pnpm 11.9.0:
+`VITEST_MAX_WORKERS=2 flock --exclusive --close "$HOME/.local/state/dsh-learn/check.lock" pnpm run check`.
+
+| Head / receipt | Observed result |
+| --- | --- |
+| `0e551620c6ae74f451dc1c476035ab51e109c4ce`, `aggregate` | Exit 1: types, lint, formatting and build passed; 3,226 passed, 3 skipped, two strict persisted-shape tooling failures. No coverage report was produced. |
+| `4bf9a19b8cdcb1ee4f15c8c521890d36371aea0f`, `aggregate-rerun` | Exit 0: types, lint, formatting, build, 3,228 passed, 3 skipped, branches 10,737/10,737, and 150 offline stand tests passed. |
+
+No floor, timeout, scheduler or common stand guard changed. The closing commit changes status and
+receipts only; the passing behavioral and test inputs are unchanged.
