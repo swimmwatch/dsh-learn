@@ -22,7 +22,10 @@ function settledBase(
     const { builds } = readBuilds(courseId)
     // The tombstone and retired executor fence future native work, not an already uncertain upsert.
     if (builds.some(({ parts }) => parts.some(({ state }) => state === 'processing'))) return
-    return builds.find(({ base }) => base.baseNumber === baseNumber)
+    // Same-model reconciliation retains prior operation history at the same collection number.
+    return builds.find(
+      ({ base, published }) => base.baseNumber === baseNumber && published !== false,
+    )
   } catch {
     // A structurally valid but unjoined or unsettled operation carries no destructive authority.
   }

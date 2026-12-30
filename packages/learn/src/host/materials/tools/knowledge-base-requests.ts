@@ -3,7 +3,12 @@ import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
 
 import { recordId } from '../../../shared/record-id.ts'
-import { boundedToolPage, CourseToolError, requestBoundary } from '../../library/index.ts'
+import {
+  appendModelData,
+  boundedToolPage,
+  CourseToolError,
+  requestBoundary,
+} from '../../library/index.ts'
 import {
   buildActivity,
   countBuildParts,
@@ -71,6 +76,7 @@ type ObservationPort = {
   workspace(): string | undefined
   opening: AbortSignal
 }
+type ReadSnapshot = Extract<Awaited<ReturnType<ReadEligibleMaterials>>, { kind: 'readable' }>
 
 type PreviewOpening = {
   read: ReadEligibleMaterials
@@ -78,11 +84,43 @@ type PreviewOpening = {
   requireLive: () => { session: object; chatModelProvider: string | null }
   observation?: ObservationPort
   history?: BuildAdmissionPorts['read']
+  reconcile?: (
+    snapshot: ReadSnapshot,
+    history: ReturnType<BuildAdmissionPorts['read']>,
+    basis: KnowledgeBaseBasis & { model: SearchModel },
+  ) => Promise<
+    | (NonNullable<Parameters<typeof projectKnowledgeBasePreview>[5]> & { handoff?: object })
+    | undefined
+  >
   prepared?: (
     previewId: string,
     basis: KnowledgeBaseBasis & { model: SearchModel },
     requireCurrent: () => void,
   ) => void
+}
+
+async function previewRemainder(
+  opening: PreviewOpening,
+  snapshot: ReadSnapshot,
+  basis: KnowledgeBaseBasis & { model: SearchModel },
+) {
+  const prior = opening.history?.(basis.courseId)
+  if (!prior) return {}
+  return {
+    remainder: remainingBuild(prior, basis),
+    reconciliation: await opening.reconcile?.(snapshot, prior, basis),
+  }
+}
+
+function renderCoverage<T extends { text: string }>(frame: T, handoff: object | undefined) {
+  if (!handoff) return frame
+  return (
+    appendModelData(
+      frame,
+      { localCoverage: handoff },
+      'follow the existing local coverage lookup instructions before another preview',
+    ) ?? frame
+  )
 }
 
 const observation = z.strictObject({
@@ -165,7 +203,7 @@ export async function readKnowledgeBasePreview(
   request: KnowledgeBasePreviewRequest,
   signal: AbortSignal,
 ) {
-  const { read, previews, requireLive, observation, history } = opening
+  const { read, previews, requireLive, observation } = opening
   const { view, courseId } = request
   const { session } = requireLive()
   const sameConversation = () => {
@@ -192,8 +230,8 @@ export async function readKnowledgeBasePreview(
   signal.throwIfAborted()
   const current = sameConversation()
   requireCurrent()
-  const prior = history?.(courseId)
-  const remainder = prior && remainingBuild(prior, basis)
+  const { remainder, reconciliation } = await previewRemainder(opening, snapshot, basis)
+  requireCurrent()
   const facts = observed?.()
   const preview = projectKnowledgeBasePreview(
     scope,
@@ -201,12 +239,13 @@ export async function readKnowledgeBasePreview(
     current.chatModelProvider,
     facts,
     remainder,
+    reconciliation,
   )
   const frame = boundedToolPage(`${LEARN_PREVIEW}:${view}`, preview.answer)
   if (!frame) throw new CourseToolError({ kind: 'output-too-large' })
   previews.remember(session, preview, facts?.workspace)
   opening.prepared?.(preview.answer.previewId, basis, requireCurrent)
-  return frame
+  return renderCoverage(frame, reconciliation?.handoff)
 }
 
 type Started = Extract<

@@ -4,6 +4,7 @@ import type { PublishedCourseStore } from '../../library/index.ts'
 import type { CourseWriteQueue } from '../../storage/course-write-queue.ts'
 import { materialBasisGeneration } from '../../storage/record-writer.ts'
 import { StoreError } from '../../storage/store-error.ts'
+import type { BuildSource } from '../model/knowledge-base.ts'
 import type {
   EligibleMaterialSnapshot,
   ReadEligibleMaterials,
@@ -279,10 +280,44 @@ export function bindMaterialSearchSnapshot(
           return readError(error)
         }
       }
+      // The admitted subset stays frozen when unrelated material arrives. Exclusion, version or
+      // result changes to its own sources still revoke it before any dispatch or deciding write.
+      function buildCurrent(pins: readonly BuildSource[]) {
+        try {
+          const current = capture(courseId)
+          if (current.kind !== 'captured' || current.value.state !== state) return false
+          const admitted = current.value.entries.flatMap((entry) => searchCandidates(entry, state))
+          return pins.every(({ version, resultNumber, fragmentCount }) => {
+            const source = sources.find((saved) => sameVersion(saved.version, version))
+            if (source?.resultNumber !== resultNumber || source.fragmentCount !== fragmentCount)
+              return false
+            const original = candidates.find((candidate) => sameVersion(candidate.version, version))
+            const currentCandidate = admitted.find((candidate) =>
+              sameVersion(candidate.version, version),
+            )
+            if (!original || !isDeepStrictEqual(original, currentCandidate)) return false
+            return hasPinnedMaterialText(store, courseId, resultPin(original))
+          })
+        } catch {
+          return false
+        }
+      }
       return {
         kind: 'readable',
         value: { sources, gaps },
         checkCurrent,
+        buildCurrent,
+        async readPinned(pin: BuildSource, signal: AbortSignal) {
+          const { version, resultNumber, fragmentCount } = pin
+          const source = sources.find((current) => sameVersion(current.version, version))
+          // Retained results supply reuse evidence only for a currently eligible version.
+          if (!source) return
+          if (source.resultNumber === resultNumber) return source
+          const content = await readFragments(courseId, { ...version, resultNumber }, signal)
+          signal.throwIfAborted()
+          if (content.kind !== 'readable' || content.value.length !== fragmentCount) return
+          return { ...pin, title: source.title, fragments: projectFragments(content.value) }
+        },
         // Only preview requires continuity across awaits, not just current search authority.
         previewBasis: {
           generation,

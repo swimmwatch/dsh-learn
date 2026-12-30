@@ -6,6 +6,7 @@ import type {
   StorageUnavailableReason,
   ValidationIssue,
 } from '../../types.ts'
+import type { BuildSource } from '../model/knowledge-base.ts'
 import type { AnsweringBaseView } from '../model/knowledge-base-view.ts'
 
 type Version = { materialId: string; materialVersion: number }
@@ -59,6 +60,8 @@ export type ReadEligibleMaterials = (
       kind: 'readable'
       value: EligibleMaterialSnapshot
       checkCurrent(): SearchReadFailure | undefined
+      buildCurrent?(pins: readonly BuildSource[]): boolean
+      readPinned?(pin: BuildSource, signal: AbortSignal): Promise<SearchSource | undefined>
       previewBasis: { generation: number; isCurrent(): boolean }
     }
 >

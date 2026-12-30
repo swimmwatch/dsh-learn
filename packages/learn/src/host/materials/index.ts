@@ -10,6 +10,7 @@ import { addMaterial, type MaterialPublication } from './service/add-material.ts
 import { decideMaterialGaps, type GapDecisionPorts } from './service/decide-material-gaps.ts'
 import { listMaterials, type MaterialListReader } from './service/list-materials.ts'
 import { KnowledgeBasePreviews } from './service/preview-knowledge-base.ts'
+import { inspectReconciliation } from './service/reconcile-knowledge-base.ts'
 import type { MaterialSearchRequest, ReadEligibleMaterials } from './service/search-materials.ts'
 import type { BuildAdmissionPorts } from './service/start-knowledge-base.ts'
 import type { bindBuildExecutors, BuildTurn } from './service/stop-knowledge-base.ts'
@@ -144,6 +145,11 @@ export function bindMaterialOperations(ports: MaterialPorts) {
   const nativeSearch = localSearchPreviews(ports.lifetime)
   const indexed = bindIndexedMaterialSearch(ports.previewHistory)
   const preparePortion = bindBuildPortions(ports.build, ports.execution, ports.lifetime)
+  type Repair = NonNullable<Parameters<typeof preparePortion>[1]['repair']>
+  const observedRepairs = new WeakMap<
+    object,
+    { operationId: string; previewId: string; repair: Repair }
+  >()
   function live(caller: MaterialCaller) {
     if (!ports.isLive(caller.agent))
       throw new CourseToolError({ kind: 'confirmation-unavailable', reason: 'no-live-agent' })
@@ -197,7 +203,16 @@ export function bindMaterialOperations(ports: MaterialPorts) {
     const workspace = () => {
       if (ports.isLive(agent) && agent.session === session) return localWorkspace(agent)
     }
-    return preparePortion(address, { session, workspace, turn, signal })
+    const receipt = observedRepairs.get(session)
+    const same =
+      receipt?.operationId === address.operationId && receipt.previewId === address.previewId
+    return preparePortion(address, {
+      session,
+      workspace,
+      turn,
+      signal,
+      repair: same ? receipt.repair : undefined,
+    })
   }
   type Handoff = NonNullable<ReturnType<typeof nativeSearch.install>>
   function renderPortion<T extends { text: string }>(started: T, next: Handoff | undefined) {
@@ -211,6 +226,39 @@ export function bindMaterialOperations(ports: MaterialPorts) {
       if (frame) return frame
     }
     return started
+  }
+  type RetainedPreview = ReturnType<KnowledgeBasePreviews['lookup']>
+  function rememberRepair(
+    session: object,
+    address: { operationId: string; previewId: string },
+    retained: RetainedPreview,
+  ) {
+    if (retained.kind !== 'retained') return
+    const repair = retained.value.reconciliation
+    if (repair)
+      observedRepairs.set(session, {
+        ...address,
+        repair: { observed: repair.observed, retained: repair.retained },
+      })
+    else observedRepairs.delete(session)
+  }
+  async function nextPortion(
+    session: Session,
+    address: Parameters<typeof preparePortion>[0],
+    caller: MaterialCaller,
+    turn: BuildTurn,
+  ) {
+    const already = nativeSearch.continuation(session, address, turn)
+    if (already) return already.next
+    const work = await prepareBuildPortion(address, caller, turn).catch(() => undefined)
+    if (work?.kind === 'prepared') return nativeSearch.install(work)
+  }
+  function workspaceHeld(agent: Agent, session: Session, workspace: string | undefined) {
+    try {
+      return ports.isLive(agent) && agent.session === session && localWorkspace(agent) === workspace
+    } catch {
+      return false
+    }
   }
   return {
     async qualifiedLocalStore(caller: MaterialCaller): Promise<QualifiedLocalStore | undefined> {
@@ -293,10 +341,13 @@ export function bindMaterialOperations(ports: MaterialPorts) {
     async start(request: KnowledgeBaseStartRequest, caller: MaterialCaller) {
       const { agent, signal } = live(caller)
       const { session } = agent
+      const workspace = localWorkspace(agent)
+      const { courseId, previewId } = request
+      const retained = previews.lookup(session, previewId, courseId)
       const turnPromise = ports.captureTurn(caller)
       const started = await startKnowledgeBaseTool(
         {
-          ports: ports.build,
+          ports: { ...ports.build, finalize: ports.build },
           previews,
           get observation() {
             return observation(caller)
@@ -310,18 +361,18 @@ export function bindMaterialOperations(ports: MaterialPorts) {
       )
       if (started.answer.operation.state !== 'running') return started
       const turn = await turnPromise
-      const sameCaller = () => !signal.aborted && agent.session === session && ports.isLive(agent)
+      const sameCaller = () => !signal.aborted && workspaceHeld(agent, session, workspace)
       if (!turn || !sameCaller() || !nativeSearch.canPrepare(session, turn)) return started
       const { operationId } = started.answer.operation
-      const { courseId, previewId } = request
+      if (started.answer.result === 'applied')
+        rememberRepair(session, { operationId, previewId }, retained)
       const address = { courseId, previewId, operationId }
-      const use = nativeSearch.continuation(session, address, turn)
-      let next = use?.next
-      if (!use) {
-        const work = await prepareBuildPortion(address, caller, turn).catch(() => undefined)
-        if (work?.kind === 'prepared') next = nativeSearch.install(work)
-      }
-      return sameCaller() ? renderPortion(started, next) : started
+      const next = await nextPortion(session, address, caller, turn)
+      const framed = renderPortion(started, next)
+      const eligible = sameCaller()
+      // Rendering rechecks the native workspace; let any withdrawal notified there settle.
+      await Promise.resolve()
+      return eligible && sameCaller() ? framed : started
     },
     /**
      * Publish no course data while collecting the exact local qualification scope.
@@ -346,6 +397,24 @@ export function bindMaterialOperations(ports: MaterialPorts) {
           requireLive,
           observation: observation(caller),
           history: ports.previewHistory,
+          async reconcile(snapshot, history, basis) {
+            // The readiness-only injection does not supply or impersonate native index evidence.
+            if (ports.localSearchObservation()) return
+            const inspection = await inspectReconciliation(
+              history,
+              snapshot,
+              basis.model,
+              caller.signal,
+            )
+            if (!inspection) return
+            const { lookup } = inspection
+            if (lookup.expected.size === 0) return { plan: inspection.plan(new Map(), () => true) }
+            const scope = await localPairScope(caller).catch(() => undefined)
+            const result = indexed.reconcile(lookup, snapshot, scope, history)
+            if (result.observed)
+              return { plan: inspection.plan(result.observed, () => result.current()) }
+            return result.handoff ? { blocked: true, handoff: result.handoff } : { blocked: true }
+          },
           /**
            * Capture workspace and result authority without changing the read-only preview.
            * @param previewId The exact displayed preview.
@@ -358,20 +427,18 @@ export function bindMaterialOperations(ports: MaterialPorts) {
               const workspace = localWorkspace(agent)
               if (!workspace) return
               const { session } = agent
+              const boundWorkspace = () => workspaceHeld(agent, session, workspace)
               nativeSearch.prepare({
                 previewId,
                 basis,
                 workspace,
                 turn,
                 session,
+                boundWorkspace,
                 authorized() {
                   try {
                     requireCurrent()
-                    return (
-                      ports.isLive(agent) &&
-                      agent.session === session &&
-                      localWorkspace(agent) === workspace
-                    )
+                    return boundWorkspace()
                   } catch {
                     return false
                   }

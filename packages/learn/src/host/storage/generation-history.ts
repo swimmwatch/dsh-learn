@@ -149,7 +149,8 @@ const indexRetirementInventory = {
   ...knowledgeBaseHistory[11],
   generation: indexRetirementGeneration,
 } as const
-export const storeGeneration = indexRetirementInventory.generation
+const reconciliationInventory = { ...indexRetirementInventory, generation: 16 } as const
+export const storeGeneration = reconciliationInventory.generation
 
 export const generationHistory = [
   ...knowledgeBaseHistory,
@@ -159,4 +160,6 @@ export const generationHistory = [
   { ...knowledgeBaseHistory[11], generation: 14 },
   // The existing deletion authorities retain attempted and independently settled index effects.
   indexRetirementInventory,
+  // Same-base operations can retain immutable source pins without adding a record family.
+  reconciliationInventory,
 ] as const

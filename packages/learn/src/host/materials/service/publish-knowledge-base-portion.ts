@@ -14,6 +14,7 @@ type PortionWrites = {
     rows: BuildPart[],
     updatedAt: string,
     signal: AbortSignal,
+    operation?: BuildOperation,
   ): Promise<KnowledgeBase>
   decide(operation: BuildOperation, signal: AbortSignal): Promise<void>
 }
@@ -47,7 +48,7 @@ export async function publishKnowledgeBasePortion(
     confirmed = parts.map((part) => (part === selected ? finished : part))
   }
   requireCurrent()
-  const progress = await records.recordProgress(base, confirmed, updatedAt, signal)
+  const progress = await records.recordProgress(base, confirmed, updatedAt, signal, operation)
   const { completedAt } = progress
   if (completedAt === null) return { kind: 'confirmed', partId } as const
   requireCurrent()
@@ -58,7 +59,7 @@ export async function publishKnowledgeBasePortion(
       processingCounts: countBuildParts(confirmed),
       outcome: { kind: KNOWLEDGE_BASE },
       updatedAt,
-      finishedAt: completedAt,
+      finishedAt: operation.reconciliationSources ? updatedAt : completedAt,
     },
     signal,
   )

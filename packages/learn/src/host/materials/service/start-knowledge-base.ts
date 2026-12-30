@@ -4,9 +4,11 @@ import { randomUUID } from 'node:crypto'
 import { numberedPartId } from '../../../shared/processing-part-id.ts'
 import {
   type BuildAdmission,
+  buildBasis,
   type BuildHistory,
   type BuildOperation,
   type BuildPart,
+  type BuildSource,
   type BuildStart,
   countBuildParts,
   currentBuild,
@@ -21,6 +23,8 @@ import {
   knowledgeBaseBasis,
   type KnowledgeBasePreviews,
 } from './preview-knowledge-base.ts'
+import { publishKnowledgeBasePortion } from './publish-knowledge-base-portion.ts'
+import { exactRemaining, type ReconciliationPlan } from './reconcile-knowledge-base.ts'
 import type {
   EligibleMaterialSnapshot,
   ReadEligibleMaterials,
@@ -60,9 +64,17 @@ export interface BuildAdmissionPorts {
   eligible: ReadEligibleMaterials
   prepare(admission: BuildAdmission, signal: AbortSignal): Promise<void>
   decide(operation: BuildOperation, signal: AbortSignal): Promise<void>
+  finalize?: Parameters<typeof publishKnowledgeBasePortion>[0]
 }
 const stale = (previewId: string, reason: 'missing' | 'other-conversation' | 'basis-changed') =>
   ({ kind: 'preview-outdated', previewId, reason }) as const
+type Snapshot = Extract<Awaited<ReturnType<ReadEligibleMaterials>>, { kind: 'readable' }>
+const frozenBasisCurrent = (snapshot: Snapshot, candidate: BuildAdmission) =>
+  snapshot.buildCurrent?.(buildBasis(candidate.base).sources) ?? snapshot.previewBasis.isCurrent()
+const afterPriorStart = (build: KnowledgeBaseBuild | undefined) =>
+  new Date(
+    Math.max(Date.now(), build ? Date.parse(build.operation.createdAt) + 1 : 0),
+  ).toISOString()
 const declinedPair = (pair: Pair) => {
   if (!pair.modelVerified && !pair.storeVerified) return 'local-pair-unverified'
   if (!pair.modelVerified) return 'search-model'
@@ -110,36 +122,43 @@ export function remainingBuild(history: BuildHistory, basis: KnowledgeBaseBasis)
  * @param operation.processorId The local processor selected for this build.
  * @param sources The same ordered, pinned results shown in the display.
  * @param at Timestamp shared by the new records.
+ * @param delta Only the observed missing/changed positions for a same-base continuation.
  * @returns Numbered ranges, never a copy of the input text.
  */
 function planParts(
   operation: { operationId: string; courseId: string; processorId: string },
   sources: EligibleMaterialSnapshot['sources'],
   at: string,
+  delta?: ReconciliationPlan,
 ) {
   const parts: BuildPart[] = []
   for (const { version, resultNumber, fragments } of sources) {
-    for (const [first, fragment] of fragments.entries()) {
-      if (first % MAX_PORTION_FRAGMENTS !== 0) continue
-      const last = Math.min(fragments.length, first + MAX_PORTION_FRAGMENTS) - 1
-      parts.push({
-        ...operation,
-        partId: numberedPartId(parts.length + 1),
-        version,
-        locator: fragment.locator,
-        fragmentRange: { resultNumber, first, last },
-        processingKind: SEARCH_DATA,
-        state: 'not-started',
-        unreadReason: null,
-        sends: [],
-        repeatConfirmationId: null,
-        contentFileId: null,
-        imageFileIds: [],
-        innerGaps: [],
-        cost: null,
-        updatedAt: at,
-      })
-    }
+    const ranges = delta
+      ? delta.slots.filter((slot) => slot.version.materialId === version.materialId)
+      : [{ first: 0, last: fragments.length - 1 }]
+    for (const { first: start, last: end } of ranges)
+      for (let first = start; first <= end; first += MAX_PORTION_FRAGMENTS) {
+        const last = Math.min(end, first + MAX_PORTION_FRAGMENTS - 1)
+        const fragment = fragments[first]
+        assert(fragment, 'A planned range addresses a saved source fragment')
+        parts.push({
+          ...operation,
+          partId: numberedPartId(parts.length + 1),
+          version,
+          locator: fragment.locator,
+          fragmentRange: { resultNumber, first, last },
+          processingKind: SEARCH_DATA,
+          state: 'not-started',
+          unreadReason: null,
+          sends: [],
+          repeatConfirmationId: null,
+          contentFileId: null,
+          imageFileIds: [],
+          innerGaps: [],
+          cost: null,
+          updatedAt: at,
+        })
+      }
   }
   return parts
 }
@@ -151,6 +170,9 @@ function planParts(
  * @param begin Exact acknowledged-request candidate.
  * @param basis The newly verified, selected model and source pins.
  * @param snapshot Verified full sources of this first build.
+ * @param reconcile Optional precise work admitted in the existing same-model base.
+ * @param reconcile.baseNumber The existing course/base slot, not a model replacement.
+ * @param reconcile.plan The checked missing or changed fragment positions.
  * @returns The unpublished local start candidate.
  */
 function newBuild(
@@ -159,17 +181,19 @@ function newBuild(
   begin: BuildStart,
   basis: KnowledgeBaseBasis & { model: NonNullable<KnowledgeBaseBasis['model']> },
   snapshot: EligibleMaterialSnapshot,
+  reconcile?: { baseNumber: number; plan: ReconciliationPlan },
 ): BuildAdmission {
   const { courseId, model } = basis
   const at = begin.requestedAt
   const operationId = randomUUID()
-  const baseNumber = history.lastBaseNumber + 1
+  const baseNumber = reconcile?.baseNumber ?? history.lastBaseNumber + 1
   const identity = { courseId, operationId, baseNumber }
   const sources = basis.sources.map((source) => ({ ...source, indexedCount: 0 }))
   const parts = planParts(
     { courseId, operationId, processorId: model.processorId },
     snapshot.sources,
     at,
+    reconcile?.plan,
   )
   return {
     kind: 'new',
@@ -178,6 +202,7 @@ function newBuild(
     operation: {
       ...identity,
       kind: KNOWLEDGE_BASE,
+      ...(reconcile && { reconciliationSources: [...basis.sources] satisfies BuildSource[] }),
       starts: [begin],
       subject: {
         kind: KNOWLEDGE_BASE,
@@ -310,29 +335,34 @@ async function admitNew(
   if (retained.kind !== 'retained') return retained
   const running = history.builds.find(({ operation }) => operation.state === 'running')
   if (running) return accepted('already-applied', running, title)
-  const unsettled = currentBuild(history)?.parts.some(({ state }) => state === 'processing')
+  const last = currentBuild(history)
+  const unsettled = last?.parts.some(({ state }) => state === 'processing')
+  const { failedChecks, shown, workspace, remainderKey, reconciliation } = retained.value
   // A prior interrupted portion may already have reached Qdrant. Reconciliation, not another
   // admission, must establish its state before issuing external work for that same slot.
-  if (unsettled) return { kind: 'storage-unavailable', reason: 'read-failed' } as const
-  const { failedChecks, shown, workspace, remainderKey } = retained.value
+  if (unsettled && !reconciliation)
+    return { kind: 'storage-unavailable', reason: 'read-failed' } as const
   if (failedChecks.length) return { kind: 'precondition-failed', failedChecks } as const
   const { model } = basis
   const begin = {
     sessionId: caller.sessionId,
     previewId,
-    requestedAt: new Date().toISOString(),
+    requestedAt: afterPriorStart(last),
     shown,
     planVersion: null,
     estimate: null,
   }
   const candidate = planAdmission(
     history,
-    { begin, remainderKey, scope: retained.value.scope },
+    { begin, remainderKey, scope: retained.value.scope, reconciliation },
     { ...basis, model },
     snapshot.value,
   )
   if (candidate.kind === 'preview-outdated') return candidate
-  const check = () => current() ?? refreshedDisplay(previews, caller, basis, previewId)
+  const check = () => {
+    if (reconciliation && !reconciliation.current()) return stale(previewId, 'basis-changed')
+    return current() ?? refreshedDisplay(previews, caller, basis, previewId)
+  }
   return confirmAdmission(ports, caller, candidate, {
     model,
     basis,
@@ -341,7 +371,8 @@ async function admitNew(
     title,
     check,
     signal,
-    basisCurrent: () => snapshot.previewBasis.isCurrent(),
+    basisCurrent: () => frozenBasisCurrent(snapshot, candidate),
+    finish: reconciliation?.finish === true,
   })
 }
 
@@ -352,20 +383,33 @@ async function admitNew(
  * @param display.begin The start history entry prepared for the latest request.
  * @param display.remainderKey Identity of the unfinished portions at preview time.
  * @param display.scope The original display scope.
+ * @param display.reconciliation Same-base scoped index evidence retained by this native preview.
  * @param basis Verified ordered model and source pins.
  * @param snapshot Exact verified fragments for a first build.
  * @returns A candidate that preserves any confirmed portions, or stale scope.
  */
 function planAdmission(
   history: BuildHistory,
-  display: { begin: BuildStart; remainderKey: string | undefined; scope: string },
+  display: {
+    begin: BuildStart
+    remainderKey: string | undefined
+    scope: string
+    reconciliation: ReconciliationPlan | undefined
+  },
   basis: KnowledgeBaseBasis & { model: NonNullable<KnowledgeBaseBasis['model']> },
   snapshot: EligibleMaterialSnapshot,
 ) {
   const last = currentBuild(history)
-  const { begin, remainderKey, scope } = display
+  const { begin, remainderKey, scope, reconciliation } = display
   if (!last) return newBuild(history, scope, begin, basis, snapshot)
   const remainder = remainingBuild(history, basis)
+  if (reconciliation) {
+    if (remainder && exactRemaining(last.parts, reconciliation)) return resume(last, begin)
+    return newBuild(history, scope, begin, basis, snapshot, {
+      baseNumber: last.base.baseNumber,
+      plan: reconciliation,
+    })
+  }
   return remainder && remainderKey === remainder.key
     ? resume(last, begin)
     : stale(begin.previewId, 'basis-changed')
@@ -390,6 +434,41 @@ type AdmissionCheck = {
   check: () => SearchReadFailure | ReturnType<typeof stale> | undefined
   signal: AbortSignal
   basisCurrent: () => boolean
+  finish: boolean
+}
+
+/**
+ * Finish an already acknowledged exact portion only on this deliberately admitted retry.
+ * @param ports Same-opening regular write and readback authority.
+ * @param candidate The exact re-admitted operation with complete observed points.
+ * @param admission The original scope, cancellation and response guards.
+ * @returns The acknowledged publication or the existing native write error.
+ */
+async function finishExisting(
+  ports: BuildAdmissionPorts,
+  candidate: BuildAdmission,
+  admission: AdmissionCheck,
+) {
+  const { courseId, operationId } = candidate.operation
+  const part = candidate.parts.at(-1)
+  const writer = ports.finalize
+  assert(
+    writer && part?.state === 'read',
+    'A publication retry needs its acknowledged exact portion',
+  )
+  const requireCurrent = () => {
+    admission.signal.throwIfAborted()
+    if (!admission.basisCurrent()) throw new Error('The saved publication basis changed')
+  }
+  await publishKnowledgeBasePortion(writer, candidate, part, admission.signal, requireCurrent)
+  const published = ports
+    .read(courseId)
+    .builds.find(({ operation }) => operation.operationId === operationId)
+  assert(
+    published?.operation.state === 'done',
+    'A successful publication must have its exact deciding record',
+  )
+  return accepted('applied', published, admission.title)
 }
 
 /**
@@ -444,6 +523,7 @@ async function confirmAdmission(
   if (beforeDeciding) return beforeDeciding
   if (!turn.live()) return noExecutor
   await ports.decide(candidate.operation, signal)
+  if (admission.finish) return finishExisting(ports, candidate, admission)
   // The start ACK is final even when the separate executor-loss stop cannot be acknowledged.
   const decided = await caller.execution.admit(candidate, turn, caller.signal, basisCurrent)
   const unavailable = !caller.execution.readable(basis.courseId)

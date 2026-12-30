@@ -22,6 +22,7 @@ import type {
   BuildOperation,
   BuildPart,
   KnowledgeBase,
+  KnowledgeBaseBuild,
 } from '../model/knowledge-base.ts'
 import {
   countBuildParts,
@@ -41,6 +42,11 @@ const model = z.strictObject({
   modelName: z.string().min(1),
 })
 const unique = (values: readonly string[]) => new Set(values).size === values.length
+const sourcePin = z.strictObject({
+  version: formats.materialVersionRef,
+  resultNumber: positive,
+  fragmentCount: positive,
+})
 const source = z
   .strictObject({
     version: formats.materialVersionRef,
@@ -78,6 +84,11 @@ const operation = z
     operationId: id,
     courseId: id,
     baseNumber: positive,
+    reconciliationSources: z
+      .array(sourcePin)
+      .min(1)
+      .refine((sources) => unique(sources.map(({ version }) => version.materialId)))
+      .optional(),
     subject: z.strictObject({
       kind: z.literal(KNOWLEDGE_BASE),
       model,
@@ -305,22 +316,6 @@ function indexedSources(rows: BuildPart[], target: KnowledgeBase) {
   return sources
 }
 
-function operationBase(value: BuildOperation, allBases: KnowledgeBase[]) {
-  const { operationId, baseNumber, subject } = value
-  const linked = allBases.filter((candidate) => candidate.operationId === operationId)
-  const [target] = linked
-  if (linked.length !== 1 || target?.baseNumber !== baseNumber) throw unavailable()
-  if (!isDeepStrictEqual(target.model, subject.model)) throw unavailable()
-  if (
-    !isDeepStrictEqual(
-      target.sources.map(({ version }) => version),
-      subject.materials,
-    )
-  )
-    throw unavailable()
-  return target
-}
-
 function operationParts(value: BuildOperation, partRows: ReturnType<typeof parts.reader>) {
   const { courseId, operationId } = value
   // The slot includes only the global operation ID. A well-formed foreign row using that ID
@@ -334,18 +329,203 @@ function operationParts(value: BuildOperation, partRows: ReturnType<typeof parts
   return rows
 }
 
-function join(
+function joinInitial(
   value: BuildOperation,
-  allBases: KnowledgeBase[],
+  target: KnowledgeBase,
   partRows: ReturnType<typeof parts.reader>,
 ) {
-  const target = operationBase(value, allBases)
+  const versions = target.sources.map(({ version }) => version)
+  if (!isDeepStrictEqual(versions, value.subject.materials)) throw unavailable()
   const rows = operationParts(value, partRows)
   indexedSources(rows, target)
   if (rows.length !== value.processingCounts.total) throw unavailable()
   const counts = countBuildParts(rows)
   if (counts.ready < value.processingCounts.ready) throw unavailable()
   return { operation: publishedOperation(value, target, counts), base: target, parts: rows }
+}
+
+/**
+ * Read the predecessor's immutable dense plan from its settled rows, not from the reused base slot.
+ * @param operation The original operation, which never persisted a separate pin list.
+ * @param rows The exact operation-owned parts in ordinal order.
+ * @returns The original dense source pins; a failed/empty join grants no coverage.
+ */
+function predecessorPins(operation: BuildOperation, rows: BuildPart[]) {
+  return operation.subject.materials.map((version) => {
+    const planned = rows.filter((part) => isDeepStrictEqual(part.version, version))
+    const first = planned[0]
+    const last = planned.at(-1)
+    if (!first || !last) throw unavailable()
+    return {
+      version,
+      resultNumber: first.fragmentRange.resultNumber,
+      fragmentCount: last.fragmentRange.last + 1,
+      indexedCount: 0,
+    }
+  })
+}
+
+function samePartSource(part: BuildPart, source: KnowledgeBase['sources'][number]) {
+  return (
+    isDeepStrictEqual(part.version, source.version) &&
+    part.fragmentRange.resultNumber === source.resultNumber
+  )
+}
+
+/**
+ * Each gap in a sparse plan must be covered by an earlier acknowledged portion of that same pin.
+ * @param source The candidate's frozen numbered source result.
+ * @param rows The candidate's strictly ordered sparse parts.
+ * @param retained Known read portions from same-base predecessor operations only.
+ * @returns A joined count; no unknown or unstarted row supplies inherited authority.
+ */
+function reconciledCount(
+  source: KnowledgeBase['sources'][number],
+  rows: BuildPart[],
+  retained: BuildPart[],
+) {
+  const positions = new Set<number>()
+  const mark = ({ fragmentRange: { first, last } }: BuildPart) => {
+    for (let position = first; position <= last; position++) positions.add(position)
+  }
+  retained.filter((row) => samePartSource(row, source)).forEach(mark)
+  let end = -1
+  for (const row of rows) {
+    const {
+      state,
+      fragmentRange: { first, last },
+    } = row
+    if (first <= end || last >= source.fragmentCount) throw unavailable()
+    end = last
+    if (state === 'read') mark(row)
+    else for (let position = first; position <= last; position++) positions.delete(position)
+  }
+  const pending = rows.reduce((count, row) => {
+    const { first, last } = row.fragmentRange
+    return row.state === 'read' ? count : count + last - first + 1
+  }, 0)
+  if (positions.size + pending !== source.fragmentCount) throw unavailable()
+  return positions.size
+}
+
+/**
+ * Use only exact earlier read ranges to account for gaps in this sparse plan.
+ * @param base The candidate and its frozen full source set.
+ * @param rows The exact owned rows of this operation.
+ * @param older Earlier joined operations for the same base with the same model.
+ * @returns Strict acknowledged per-source fragment counts for the candidate.
+ */
+function reconciliationCounts(base: KnowledgeBase, rows: BuildPart[], older: KnowledgeBaseBuild[]) {
+  if (!older.length) throw unavailable()
+  const retained = older.flatMap(({ parts }) => parts.filter(({ state }) => state === 'read'))
+  const sources = base.sources.map((source) => {
+    const selected = rows.filter((row) => samePartSource(row, source))
+    return { ...source, indexedCount: reconciledCount(source, selected, retained) }
+  })
+  for (const [ordinal, row] of rows.entries()) {
+    const source = sources.find((source) => samePartSource(row, source))
+    if (!source || !matchesPlannedPart(row, source, base.model.processorId, ordinal))
+      throw unavailable()
+  }
+  return sources
+}
+
+/**
+ * One base slot is reused only after the new deciding operation has acknowledged complete work.
+ * @param value Settled operation and its frozen scope.
+ * @param target The one durable, currently published course/base slot.
+ * @param rows This operation's exact own portion rows.
+ * @param older Earlier joined operations for this same course and base number only.
+ * @returns The exact candidate or archive; only the durable pointer can publish it.
+ */
+function joinReconciliation(
+  value: BuildOperation,
+  target: KnowledgeBase,
+  rows: BuildPart[],
+  older: KnowledgeBaseBuild[],
+): KnowledgeBaseBuild {
+  const { reconciliationSources, operationId, subject } = value
+  const linked = target.operationId === operationId
+  const pins = reconciliationSources ?? predecessorPins(value, rows)
+  if (
+    !isDeepStrictEqual(
+      pins.map(({ version }) => version),
+      subject.materials,
+    )
+  )
+    throw unavailable()
+  const counts = countBuildParts(rows)
+  if (rows.length !== value.processingCounts.total || counts.ready < value.processingCounts.ready)
+    throw unavailable()
+  if (value.state === 'done' && counts.unfinished) throw unavailable()
+  const base = {
+    ...target,
+    operationId,
+    sources: pins.map((pin) => ({ ...pin, indexedCount: 0 })),
+    completedAt: null,
+  }
+  const sources = reconciliationSources
+    ? reconciliationCounts(base, rows, older)
+    : indexedSources(rows, base)
+  if (!linked)
+    return {
+      operation: value,
+      base: { ...base, sources, completedAt: value.finishedAt },
+      parts: rows,
+      published: false,
+    }
+  if (!isDeepStrictEqual(target.sources, sources)) throw unavailable()
+  return { operation: publishedOperation(value, target, counts), base: target, parts: rows }
+}
+
+function operationSlot(bases: KnowledgeBase[], value: BuildOperation) {
+  const target = bases.find(({ baseNumber }) => baseNumber === value.baseNumber)
+  if (!target || !isDeepStrictEqual(target.model, value.subject.model)) throw unavailable()
+  if (bases.some((base) => base.operationId === value.operationId && base !== target))
+    throw unavailable()
+  return target
+}
+
+function assertArchive(
+  value: BuildOperation,
+  target: KnowledgeBase,
+  operations: BuildOperation[],
+  older: KnowledgeBaseBuild[],
+) {
+  if (value.reconciliationSources && value.state !== 'done') return
+  const owner = operations.find(({ operationId }) => operationId === target.operationId)
+  if (!owner?.reconciliationSources || owner.createdAt <= value.createdAt) throw unavailable()
+  if (!value.reconciliationSources && (older.length || value.state === 'running'))
+    throw unavailable()
+}
+
+/**
+ * @param operations Exact strict course operations; stray prerequisite rows never decide a start.
+ * @param bases The occupied course slots, including possible unwritten start prerequisites.
+ * @param partRows Reader used to fence mismatched owner, duplicate and unreadable part slots.
+ * @returns Joined current and archived operations in reservation order.
+ */
+function joinBuildHistory(
+  operations: BuildOperation[],
+  bases: KnowledgeBase[],
+  partRows: ReturnType<typeof parts.reader>,
+) {
+  const builds: KnowledgeBaseBuild[] = []
+  operations.sort((left, right) => left.createdAt.localeCompare(right.createdAt))
+  for (const value of operations) {
+    const target = operationSlot(bases, value)
+    const linked = target.operationId === value.operationId
+    const older = builds.filter(({ base }) => base.baseNumber === value.baseNumber)
+    if (older.some(({ operation }) => operation.createdAt === value.createdAt)) throw unavailable()
+    if (linked && !value.reconciliationSources) {
+      // An earlier same-slot operation cannot pass archive validation against this initial pointer.
+      builds.push(joinInitial(value, target, partRows))
+      continue
+    }
+    if (!linked) assertArchive(value, target, operations, older)
+    builds.push(joinReconciliation(value, target, operationParts(value, partRows), older))
+  }
+  return builds
 }
 
 function publishedOperation(
@@ -367,7 +547,7 @@ function publishedOperation(
     outcome: { kind: KNOWLEDGE_BASE },
     processingCounts: counts,
     updatedAt: target.updatedAt,
-    finishedAt: target.completedAt,
+    finishedAt: value.reconciliationSources ? target.updatedAt : target.completedAt,
   }
 }
 
@@ -412,9 +592,7 @@ export function bindKnowledgeBaseRecords(
         )
         const ownBases = ownedRows(baseRows, courseId)
         ownedRows(partRows, courseId)
-        const builds = ownedRows(operationRows, courseId).map((value) =>
-          join(value, ownBases, partRows),
-        )
+        const builds = joinBuildHistory(ownedRows(operationRows, courseId), ownBases, partRows)
         if (builds.filter(({ operation }) => operation.state === 'running').length > 1)
           throw unavailable()
         if (
@@ -445,12 +623,35 @@ export function bindKnowledgeBaseRecords(
     async recordPart(value: BuildPart, signal: AbortSignal) {
       await parts.write(writer, value, signal)
     },
+    /**
+     * A same-base rebuild leaves the previous pointer in place until the complete deciding write.
+     * @param target The candidate selected by the acknowledged operation.
+     * @param rows The exact settled own portions of this operation.
+     * @param updatedAt Timestamp of this publication attempt.
+     * @param signal The current ordered native write scope.
+     * @param operation The deciding operation (legacy first-build paths may omit it).
+     * @returns The acknowledged progress or the unmodified candidate until complete.
+     */
     async recordProgress(
       target: KnowledgeBase,
       rows: BuildPart[],
       updatedAt: string,
       signal: AbortSignal,
+      operation?: BuildOperation,
     ) {
+      if (operation?.reconciliationSources) {
+        if (rows.some(({ state }) => state !== 'read')) return target
+        const saved = bases.reader(store, ignoreDiagnostic).read(baseKey(target))
+        if (saved.kind !== 'readable') throw unavailable()
+        const sources = target.sources.map((source) => ({
+          ...source,
+          indexedCount: source.fragmentCount,
+        }))
+        const completedAt = saved.data.completedAt ?? updatedAt
+        const next = { ...target, sources, completedAt, updatedAt }
+        await bases.write(writer, next, signal)
+        return next
+      }
       const sources = indexedSources(rows, target)
       const complete = sources.every(
         ({ indexedCount, fragmentCount }) => indexedCount === fragmentCount,
@@ -491,6 +692,7 @@ export function bindKnowledgeBaseRecords(
     async prepare(admission: BuildAdmission, signal: AbortSignal) {
       if (admission.kind === 'resume') {
         const { base, parts, operation } = admission
+        if (operation.reconciliationSources) return
         const sources = indexedSources(parts, base)
         if (isDeepStrictEqual(sources, base.sources)) return
         // The parts already have ACKs; only the lagging base projection needs a write.
@@ -501,6 +703,7 @@ export function bindKnowledgeBaseRecords(
         signal.throwIfAborted()
         await parts.write(writer, row, signal)
       }
+      if (admission.operation.reconciliationSources) return
       signal.throwIfAborted()
       await bases.write(writer, admission.base, signal)
     },

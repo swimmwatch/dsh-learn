@@ -4,6 +4,7 @@ import type {
   KnowledgeBaseBuild,
   SearchModel,
 } from './knowledge-base.ts'
+import { compareBuildOrder } from './knowledge-base.ts'
 
 type State = 'none' | 'building' | 'ready' | 'partly-ready' | 'failed' | 'outdated'
 type Source = BuildSource & { title: string; indexedCount: number }
@@ -31,10 +32,12 @@ const reasons: Record<State, string | null> = {
  * @returns The base that may answer, and the newest build for status.
  */
 export function answeringBuild(history: BuildHistory) {
-  const builds = [...history.builds].sort((a, b) => b.base.baseNumber - a.base.baseNumber)
+  const builds = [...history.builds].sort((a, b) => compareBuildOrder(b, a))
   const latest = builds[0]
   if (!latest) return
-  return { latest, answering: builds.find(({ base }) => base.completedAt !== null) ?? latest }
+  const published = builds.filter((build) => build.published !== false)
+  const answering = published.find(({ base }) => base.completedAt !== null) ?? published[0]
+  if (answering) return { latest, answering }
 }
 
 type StatusInput = {

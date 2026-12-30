@@ -39,7 +39,7 @@ const stampMetadata = {
   updatedAt: '2026-01-02T03:04:05.000Z',
 }
 // Pin the persisted generation independently of the writer's default.
-const current = { ...stampMetadata, generation: 15 }
+const current = { ...stampMetadata, generation: 16 }
 const currentRow = { v: 1, owner: '', data: current }
 
 test('classifies persisted generation stamps without initialization', () => {
@@ -57,8 +57,9 @@ test('classifies persisted generation stamps without initialization', () => {
   expect(readStoreGeneration(stamp(12))).toStrictEqual({ kind: 'unreadable' })
   expect(readStoreGeneration(stamp(13))).toStrictEqual({ kind: 'unreadable' })
   expect(readStoreGeneration(stamp(14))).toStrictEqual({ kind: 'unreadable' })
-  expect(readStoreGeneration(stamp(15))).toStrictEqual({ kind: 'current' })
-  expect(readStoreGeneration(stamp(16, '2.0.0'))).toStrictEqual({
+  expect(readStoreGeneration(stamp(15))).toStrictEqual({ kind: 'unreadable' })
+  expect(readStoreGeneration(stamp(16))).toStrictEqual({ kind: 'current' })
+  expect(readStoreGeneration(stamp(17, '2.0.0'))).toStrictEqual({
     kind: 'newer',
     pluginVersion: '2.0.0',
   })
@@ -88,7 +89,7 @@ test('stamps confirmed locked creation before any product write', async ({ onTes
 })
 
 const newer = { v: 1, owner: '', data: { ...current, generation: 2, pluginVersion: '2.0.0' } }
-const future = { ...newer, data: { ...newer.data, generation: 16 } }
+const future = { ...newer, data: { ...newer.data, generation: 17 } }
 const damaged = { ...newer, data: { ...newer.data, generation: '2' } }
 const knownCourseId = '93e371c6-5518-4d58-bf62-3b3667e2a41f'
 const compatible = { v: 1, owner: knownCourseId, data: 'compatible fixture' }
@@ -161,7 +162,7 @@ test('reads exactly one gap choice only for the owning course and gap subject', 
   ).toBeUndefined()
 })
 
-test.for([8, 10, 11])(
+test.for([8, 10, 11, 15])(
   'admits a generation %s profile without rewriting its course or preserved original',
   async (generation, { onTestFinished }) => {
     const home = await realpath(await mkdtemp(join(tmpdir(), 'dsh-learn-generation-')))
@@ -187,8 +188,9 @@ test.for([8, 10, 11])(
             ] as const,
         ),
       )
-      const expectedMarks = generation === 11 ? [[studiedKey, studiedRow]] : []
-      if (generation === 11) expect(tables).toHaveProperty('studied_marks')
+      const hasStudiedMarks = generation >= 11
+      const expectedMarks = hasStudiedMarks ? [[studiedKey, studiedRow]] : []
+      if (hasStudiedMarks) expect(tables).toHaveProperty('studied_marks')
       else expect(tables).not.toHaveProperty('studied_marks')
       const seed = await facility.open({ ...nativeDomain, tables })
       const data = {
@@ -230,7 +232,7 @@ test.for([8, 10, 11])(
       })
       await seed.table('courses').put(knownCourseId, course)
       await seed.table('set_aside_records').put(preservedId, original)
-      if (generation === 11) await seed.table('studied_marks').put(studiedKey, studiedRow)
+      if (hasStudiedMarks) await seed.table('studied_marks').put(studiedKey, studiedRow)
       await seed.close()
 
       ctx.provide('profileContext', { home, name, dir })
@@ -242,7 +244,7 @@ test.for([8, 10, 11])(
         const upgraded = facility.get('dsh_learn')
         assert(upgraded)
         expect(upgraded.table('store_state').get('profile')).toMatchObject({
-          data: { generation: 15 },
+          data: { generation: 16 },
         })
         expect(upgraded.table('courses').get(knownCourseId)).toStrictEqual(course)
         expect([...upgraded.table('studied_marks').entries()]).toStrictEqual(expectedMarks)
@@ -351,7 +353,7 @@ test('recognizes the gap decision in the common course inventory after reopen', 
     expect(decisionScope?.records).toMatchObject([[gapDecisionId, { kind: 'readable' }]])
     const deletion = bindCourseDeletionInventory(reopened, () => [])
     expect(deletion.capture(knownCourseId)).toMatchObject({
-      generation: 15,
+      generation: 16,
       inventory: {
         rows: [
           { table: 'confirmations', key: confirmationId },
@@ -361,7 +363,7 @@ test('recognizes the gap decision in the common course inventory after reopen', 
     })
 
     const disputedCourseId = 'c17416dd-2dad-41ed-a16d-da3bed82b5df'
-    expect(deletion.capture(disputedCourseId)).toMatchObject({ generation: 15 })
+    expect(deletion.capture(disputedCourseId)).toMatchObject({ generation: 16 })
     const disputed = {
       ...gapConfirmationRow,
       data: {
@@ -688,7 +690,7 @@ test('replaces a damaged studied mark only after acknowledged preservation of th
     expect(await putStudiedMark(writerForMark(reopened), foreign)).toBe(true)
     const deletion = bindCourseDeletionInventory(reopened, () => [])
     expect(deletion.capture(knownCourseId)).toMatchObject({
-      generation: 15,
+      generation: 16,
       inventory: {
         rows: [
           { table: 'set_aside_records', key: setAsideId },

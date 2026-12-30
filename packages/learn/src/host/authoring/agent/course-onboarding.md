@@ -347,6 +347,14 @@ sequence: anonymous then authenticated `GET /v1/models`; embed the single contro
 write, query and delete only `dsh_learn_probe__{previewId}`, using the first preview's ID. Use the
 exact probe settings and response checks above. A successful preview is not a request for approval.
 
+When a preview returns `localCoverage`, POST its `coverageBody` unchanged to
+`/collections/{localCoverage.collection}/points` on the owned store. Repeat the preview in the same
+native turn for each bounded window. The preview does not start work. A lost or shortened index can
+be rebuilt from confirmed saved results; an unknown observation authorizes no rebuild. Do not retry
+an uncertain command on this handoff. Leave the existing stopped or failed decision intact, and
+resume only on the learner's request with a fresh preview and verified local pair. New material does
+not start a job or join an already admitted portion.
+
 Start the verified preview normally. Use only its `localPortion` data; do not run the portion
 without that handoff. Before embedding check the exact admitted collection with
 `GET /collections/dsh_learn__{courseId}__{baseNumber}/exists`. Before the first write create only
@@ -366,6 +374,7 @@ Check each returned index and all 2,560 finite numbers. Use only complete output
 fit the foreground result (one passage when necessary). On a curl timeout halve the input batch
 down to one; if one still times out, stop and read the addressed operation for the reason. Preserve
 already confirmed portions. Do not continue after a rejected or malformed model reply.
+If the handoff's `inputs` is empty and it carries `reused` updates, there is nothing to embed.
 
 When `offset + inputs.length` is below `total`, finish this handoff window and replay the **same**
 `learn_work_start:knowledge-base` request with the original `previewId`. The read-only
@@ -374,8 +383,17 @@ starts another operation. Keep every window's vectors paired with its correspond
 Only when the full portion is available, write its exact stable IDs, text-free provenance and vectors together using
 `PUT /collections/dsh_learn__{courseId}__{baseNumber}/points?wait=true` on the owned Qdrant. Use the
 same collection and IDs on an explicitly admitted continuation. Require HTTP `200` and `result.status: "completed"`;
-do not infer a recorded portion from a short response, timeout or unknown acknowledgment. For a
-large upsert body, use the normal workspace file tool to place its JSON in
+do not infer a recorded portion from a short response, timeout or unknown acknowledgment.
+
+If `localPortion.reused` is present, instead POST `{"operations":[...]}` to
+`/collections/{localPortion.collection}/points/batch?wait=true`. Include the upsert as
+`{"upsert":{"points":[...]}}` first only if there are new vectors, then append the exact reusable
+`set_payload` operations unchanged. Every operation must report `completed`. Replay the same
+start and, when `localPortion.coverageBody` is supplied, use that exact metadata-only `/points`
+lookup before reporting the portion confirmed. A completed conditional update is not evidence that
+its target remained present; only the full checked readback can acknowledge the portion.
+
+For a large upsert body, use the normal workspace file tool to place its JSON in
 `./dsh-learn-points-{operationId}.json`; use `--data-binary '@./dsh-learn-points-{operationId}.json'`
 in place of `--data-raw '<single-line-json>'`. Do not change the file during the command. Do not
 resend an uncertain upsert. Learn must confirm the part before increasing counts or announcing

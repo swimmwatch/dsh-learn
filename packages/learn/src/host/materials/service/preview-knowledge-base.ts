@@ -6,6 +6,7 @@ import {
   knowledgeBaseChecks,
 } from '../../../shared/knowledge-base-checks.ts'
 import { MAX_PORTION_FRAGMENTS, SEARCH_DATA, type SearchModel } from '../model/knowledge-base.ts'
+import type { ReconciliationPlan } from './reconcile-knowledge-base.ts'
 import type { EligibleMaterialSnapshot } from './search-materials.ts'
 
 const LOCAL_SEARCH = {
@@ -32,6 +33,7 @@ type Saved = {
   scope: string
   shown: string
   remainderKey: string | undefined
+  reconciliation: ReconciliationPlan | undefined
   workspace: string | undefined
   expiresAt: number
 }
@@ -66,7 +68,7 @@ export class KnowledgeBasePreviews {
     display: ReturnType<typeof projectKnowledgeBasePreview>,
     workspace?: string,
   ) {
-    const { answer, basis, remainderKey } = display
+    const { answer, basis, remainderKey, reconciliation } = display
     const now = this.#now()
     // The reverse lookup distinguishes a foreign current ID without retaining Sessions.
     for (const [id, ref] of this.#owner) {
@@ -82,6 +84,7 @@ export class KnowledgeBasePreviews {
       scope: answer.scope,
       shown: answer.shown,
       remainderKey,
+      reconciliation,
       workspace,
       expiresAt: now + PREVIEW_LIFETIME_MS,
     })
@@ -125,6 +128,7 @@ export class KnowledgeBasePreviews {
 }
 
 type Remainder = { count: number; materials: readonly Source['version'][]; key: string }
+type ReconciliationPreview = { plan?: ReconciliationPlan; blocked?: true }
 
 function displayedWork(
   sources: EligibleMaterialSnapshot['sources'],
@@ -159,6 +163,51 @@ function learnerSummary(
     seconds === null ? 'Оценка времени недоступна.' : `Оценка времени: ${String(seconds)} с.`,
   )
   return lines.join(' ')
+}
+
+function previewChecks(local: LocalFacts, ready: boolean, noWork: boolean) {
+  const checkCodes = new Set<KnowledgeBaseCheckCode>()
+  if (noWork) checkCodes.add('nothing-to-process')
+  if (!ready) checkCodes.add('processor-not-ready')
+  if (!local.selected) checkCodes.add('processor-not-selected')
+  return knowledgeBaseChecks(checkCodes)
+}
+
+/**
+ * Use no guessed count while the same-base index is still unobserved.
+ * @param sources The confirmed current eligible saved sources.
+ * @param local The scoped readiness facts, not tool claims in chat.
+ * @param remainder The existing first build's unfinished ranges, if any.
+ * @param reconciliation Observed repair work or an unresolved check.
+ * @returns The exact display text and start gates for this preview.
+ */
+function previewWork(
+  sources: EligibleMaterialSnapshot['sources'],
+  local: LocalFacts,
+  remainder: Remainder | undefined,
+  reconciliation: ReconciliationPreview | undefined,
+) {
+  const { blocked, plan } = reconciliation ?? {}
+  if (blocked)
+    return {
+      scope: 'Сначала нужно сверить остаток с локальной базой.',
+      ready: false,
+      materials: [],
+      failedChecks: previewChecks(local, false, false),
+      expectedSeconds: null,
+    }
+  const { count, materials, prefix } = displayedWork(sources, plan ?? remainder)
+  const scope = `${prefix} Фрагментов для построения: ${String(count)}.`
+  const ready = local.modelVerified && local.storeVerified
+  const noWork = count === 0 && !plan?.finish
+  const failedChecks = previewChecks(local, ready, noWork)
+  return {
+    scope,
+    ready,
+    materials,
+    failedChecks,
+    expectedSeconds: failedChecks.length ? null : estimateSeconds(count, local.measurement),
+  }
 }
 
 /**
@@ -198,6 +247,7 @@ export function knowledgeBaseBasis(
  * @param chatModelProvider Informational native provider label, never a gate.
  * @param local Verified local facts; absence leaves the default route unqualified.
  * @param remainder Acknowledged remaining work, when it exactly matches the current source basis.
+ * @param reconciliation Exact observed same-base remainder, or a missing/unknown observation.
  * @returns A new local preview, with timing only when measured for the verified pair.
  */
 export function projectKnowledgeBasePreview(
@@ -206,19 +256,16 @@ export function projectKnowledgeBasePreview(
   chatModelProvider: string | null,
   local = UNOBSERVED,
   remainder?: Remainder,
+  reconciliation?: ReconciliationPreview,
 ) {
   const { sources } = snapshot
-  const { count, materials, prefix } = displayedWork(sources, remainder)
-  const scope = `${prefix} Фрагментов для построения: ${String(count)}.`
-  const { modelVerified, storeVerified, selected, measurement } = local
-  const ready = modelVerified && storeVerified
-  const checkCodes = new Set<KnowledgeBaseCheckCode>()
-  if (count === 0) checkCodes.add('nothing-to-process')
-  if (!ready) checkCodes.add('processor-not-ready')
-  if (!selected) checkCodes.add('processor-not-selected')
-  const failedChecks = knowledgeBaseChecks(checkCodes)
-  const expectedSeconds = failedChecks.length ? null : estimateSeconds(count, measurement)
-  const basis = knowledgeBaseBasis(basisScope, snapshot, selected)
+  const { scope, materials, ready, failedChecks, expectedSeconds } = previewWork(
+    sources,
+    local,
+    remainder,
+    reconciliation,
+  )
+  const basis = knowledgeBaseBasis(basisScope, snapshot, local.selected)
   const { model } = basis
   const answer = {
     previewId: randomUUID(),
@@ -243,5 +290,5 @@ export function projectKnowledgeBasePreview(
     shown: learnerSummary(scope, model, ready, expectedSeconds),
     failedChecks,
   }
-  return { answer, basis, remainderKey: remainder?.key }
+  return { answer, basis, remainderKey: remainder?.key, reconciliation: reconciliation?.plan }
 }

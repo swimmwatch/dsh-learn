@@ -13,6 +13,14 @@ import {
   localSearchResponse,
   readEmbeddingReply,
 } from './native-local-search-command.ts'
+import {
+  completedUpdate,
+  completePortionWindow,
+  portionUpdate,
+  type Reused,
+  reusedPassages,
+  verifyPortionWindow,
+} from './native-reconciled-portion.ts'
 import type { MaterialCaller } from './prepare-material-source.ts'
 import {
   EMPTY_LOCAL_SEARCH_BODY_BYTES,
@@ -27,6 +35,7 @@ type Pin = Scope & {
   previewId: string
   turn: BuildTurn
   authorized(): boolean
+  boundWorkspace(): boolean
 }
 type Command = NonNullable<ReturnType<typeof localSearchCommand>>
 type Response = NonNullable<ReturnType<typeof localSearchResponse>>
@@ -433,8 +442,20 @@ type Build = {
   busy?: boolean
   confirmed?: boolean
   points: Array<Point & { vector: number[] }>
+  remaining: Work['handoff']['passages']
+  reused: Reused
+  verify: Point[]
+  verifyOffset?: number | undefined
 }
 type Point = Work['handoff']['passages'][number]['point']
+
+function buildReadback(work: Work, reused: Reused) {
+  const { passages, verify } = work.handoff
+  if (!verify.length && !reused.length) return []
+  const expected = new Map(passages.map(({ point }) => [point.id, point]))
+  for (const point of verify) if (!expected.has(point.id)) expected.set(point.id, point)
+  return [...expected.values()]
+}
 
 function appendPoints(
   build: Build,
@@ -450,7 +471,7 @@ function appendPoints(
   return true
 }
 
-const completePoints = (build: Build) => build.points.length === build.work.handoff.passages.length
+const completePoints = (build: Build) => build.points.length === build.remaining.length
 
 /**
  * Check or create only this build's collection and confirm its indexes before indexing passages.
@@ -520,7 +541,7 @@ function captureEmbeddings(
   const { input } = body
   const first = build.points.length
   if (input.length > build.maxBatch) return
-  const expected = build.work.handoff.passages.slice(first, first + input.length)
+  const expected = build.remaining.slice(first, first + input.length)
   if (
     !isDeepStrictEqual(
       input,
@@ -585,7 +606,7 @@ async function closeUnwritten(build: Build) {
 }
 
 const matchesUpsertBody = (build: Build, body: unknown) =>
-  isDeepStrictEqual(body, { points: build.points })
+  isDeepStrictEqual(body, portionUpdate(build.points, build.reused))
 
 async function confirmUpsert(build: Build, signal: AbortSignal, current: () => boolean) {
   const outcome = await build.work.confirm(signal, current)
@@ -600,9 +621,65 @@ function verifiedUpsert(
   sameFile?: (signal: AbortSignal) => Promise<boolean>,
 ) {
   return async (reply: Response | undefined, signal: AbortSignal) => {
-    if (!completed.safeParse(resultOf(reply)).success) return
+    if (!completedUpdate(resultOf(reply), build.points.length, build.reused.length)) return
     if (sameFile && !(await sameFile(signal))) return
+    if (build.verify.length) {
+      build.verifyOffset = 0
+      return
+    }
     await confirmUpsert(build, signal, current)
+  }
+}
+
+/**
+ * A completed conditional metadata update does not guarantee that each target was present.
+ * @param build The live portion after its one acknowledged store mutation.
+ * @param command The immutable exact ready-to-read native invocation.
+ * @param lifecycle The active build's dispatch reservation.
+ * @returns A consumer that verifies every span before the existing deciding write.
+ */
+function captureUpdatedPoints(
+  build: Build,
+  command: Command,
+  lifecycle: Pick<Capture, 'workspace' | 'current' | 'original' | 'claim' | 'release'>,
+): Capture | undefined {
+  const offset = build.verifyOffset
+  if (offset === undefined) return
+  const { collection } = build.work.handoff
+  const points = build.verify
+  const { expected, body } = verifyPortionWindow(points, offset)
+  if (!addressed(command, build.pair.store, 'POST', `/collections/${collection}/points`, body))
+    return
+  const current = () => build.verifyOffset === offset && lifecycle.current()
+  const close = () => {
+    build.closed = true
+  }
+  return {
+    ...lifecycle,
+    current,
+    noLaunch: close,
+    cancelled: close,
+    async accept(reply, signal) {
+      if (!completePortionWindow(resultOf(reply), expected)) {
+        close()
+        return
+      }
+      const next = offset + expected.length
+      if (next === points.length) await confirmUpsert(build, signal, current)
+      else build.verifyOffset = next
+    },
+  }
+}
+
+async function markPortion(build: Build, current: () => boolean, signal: AbortSignal) {
+  try {
+    return await build.work.begin(signal, current, () => {
+      void closeUnwritten(build).catch(() => {})
+    })
+  } catch {
+    // A rejected or unknown mark cannot authorize another command on this handoff.
+    build.closed = true
+    return false
   }
 }
 
@@ -661,7 +738,8 @@ async function scopedUpsert(
   lifecycle: Pick<Capture, 'workspace' | 'current' | 'original' | 'claim' | 'release'>,
 ): Promise<Capture> {
   const { workspace, current } = lifecycle
-  const mayAccept = build.upserts.size === 0 && completePoints(build)
+  const mayAccept =
+    build.upserts.size === 0 && build.collectionCheck === 'ready' && completePoints(build)
   const candidate = Symbol()
   // During a scoped file read the caller may lose its admission and continue as ordinary Bash.
   // Until the native route refuses it or proves no launch, that request could write its points.
@@ -674,6 +752,7 @@ async function scopedUpsert(
   return {
     ...lifecycle,
     accept,
+    before: build.started ? undefined : (signal) => markPortion(build, current, signal),
     refused() {
       build.upserts.delete(candidate)
       if (!current()) void closeUnwritten(build).catch(() => {})
@@ -685,8 +764,15 @@ async function scopedUpsert(
   }
 }
 
-const matchesUpsertAddress = (command: Command, store: Endpoint, collection: string) =>
-  matchesTarget(command, store, 'PUT', `/collections/${collection}/points?wait=true`)
+const matchesUpsertAddress = (
+  command: Command,
+  store: Endpoint,
+  collection: string,
+  reused: boolean,
+) =>
+  reused
+    ? matchesTarget(command, store, 'POST', `/collections/${collection}/points/batch?wait=true`)
+    : matchesTarget(command, store, 'PUT', `/collections/${collection}/points?wait=true`)
 
 function settlingFailure(
   build: Build,
@@ -721,7 +807,7 @@ async function buildCommand(
   const { collection } = build.work.handoff
   const { workspace } = build.qualified.pin
   const active = () => !build.closed && !build.confirmed && current()
-  const ownsUpsert = matchesUpsertAddress(command, store, collection)
+  const ownsUpsert = matchesUpsertAddress(command, store, collection, build.reused.length > 0)
   if (build.closed) return settlingFailure(build, model, command, workspace, current, ownsUpsert)
   if (build.confirmed) return
   const lifecycle = {
@@ -739,6 +825,7 @@ async function buildCommand(
   }
   if (ownsUpsert) return scopedUpsert(build, command, caller, lifecycle)
   if (command.bodyFile) return
+  if (build.verifyOffset !== undefined) return captureUpdatedPoints(build, command, lifecycle)
   const { collectionCheck } = build
   if (collectionCheck !== 'ready') {
     const check = prepareCollection(build, store, command, collectionCheck)
@@ -760,19 +847,7 @@ async function buildCommand(
   return {
     ...lifecycle,
     current: atCapturedStep,
-    before: first
-      ? async (signal: AbortSignal) => {
-          try {
-            return await build.work.begin(signal, atCapturedStep, () => {
-              void closeUnwritten(build).catch(() => {})
-            })
-          } catch {
-            // A rejected or unknown mark cannot authorize another command on this handoff.
-            build.closed = true
-            return false
-          }
-        }
-      : undefined,
+    before: first ? (signal: AbortSignal) => markPortion(build, atCapturedStep, signal) : undefined,
     dispatched() {
       build.started = true
     },
@@ -791,34 +866,53 @@ async function buildCommand(
 export function localSearchPreviews(opening: AbortSignal) {
   const pending = new WeakMap<object, Probes>()
   const working = new WeakMap<object, Build>()
-  const currentBuild = (build: Build) => live(build.qualified) && build.work.current()
+  // Readiness qualifies the pre-start request. A frozen admission supplies its own source guard.
+  const liveBuildTurn = ({ pin }: Probes) =>
+    !opening.aborted && pin.turn.live() && pin.boundWorkspace()
+  const currentBuild = (build: Build) => liveBuildTurn(build.qualified) && build.work.current()
   function corroborated(work: Work, qualified: Probes) {
     const { workspace, turn, basisKey } = work.observationScope
     const { pin } = qualified
+    const { courseId, model, sources } = pin.basis
     return (
       pin.turn.identity === turn &&
       pin.workspace === workspace &&
-      JSON.stringify(pin.basis) === basisKey
+      JSON.stringify({ courseId, model, sources }) === basisKey
     )
   }
+  /**
+   * @param build The one live native portion, including its original authorized scope.
+   * @returns Only the next confirmed offset or the next bounded native post-write check.
+   */
   function handoff(build: Build) {
     const { work } = build
-    if (build.closed || build.upserts.size > 0 || !currentBuild(build)) return
-    const { collection, model, passages } = work.handoff
+    if (build.closed || !currentBuild(build)) return
+    const { collection, model } = work.handoff
+    const { partId } = work.observationScope
+    if (build.verifyOffset !== undefined) {
+      const { body: coverageBody } = verifyPortionWindow(build.verify, build.verifyOffset)
+      return {
+        current: () => !build.closed && currentBuild(build),
+        page: () => ({ collection, partId, coverageBody }),
+      }
+    }
+    if (build.upserts.size > 0) return
+    const { remaining, reused } = build
     const offset = build.points.length
-    if (offset >= passages.length) return
+    if (offset >= remaining.length && !reused.length) return
     return {
       current: () => !build.closed && build.upserts.size === 0 && currentBuild(build),
       page(limit: number) {
-        const page = passages.slice(offset, offset + limit)
+        const page = remaining.slice(offset, offset + limit)
         return {
           collection,
           model,
-          partId: work.observationScope.partId,
+          partId,
           offset,
-          total: passages.length,
+          total: remaining.length,
           inputs: page.map(({ text }) => text),
           points: page.map(({ point }) => point),
+          ...(reused.length && { reused }),
         }
       },
     }
@@ -902,7 +996,9 @@ export function localSearchPreviews(opening: AbortSignal) {
       const build = working.get(session)
       const state = build && currentBuild(build) ? build.qualified : pending.get(session)
       return (
-        state?.step.kind === 'ready' && state.pin.turn.identity === turn.identity && live(state)
+        state?.step.kind === 'ready' &&
+        state.pin.turn.identity === turn.identity &&
+        liveBuildTurn(state)
       )
     },
     prepare(input: Omit<Pin, 'opening'>) {
@@ -958,12 +1054,17 @@ export function localSearchPreviews(opening: AbortSignal) {
           ? prior.qualified
           : pending.get(session)
       if (qualified?.step.kind !== 'ready' || !corroborated(work, qualified)) return
+      const { remaining, reused } = reusedPassages(work.handoff.passages, work.handoff.observed)
+      const verify = buildReadback(work, reused)
       const build: Build = {
         work,
         qualified,
         pair: qualified.step.pair,
         bodyBytes: EMPTY_LOCAL_SEARCH_BODY_BYTES,
         points: [],
+        remaining,
+        reused,
+        verify,
         maxBatch: MAX_EMBEDDING_INPUTS,
         collectionCheck: 'exists',
         upserts: new Set(),

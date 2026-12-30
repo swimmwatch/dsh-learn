@@ -12,7 +12,11 @@ import {
   type SearchSource,
 } from './search-materials.ts'
 
-type Point = NonNullable<ReturnType<typeof prepareLocalPortion>>['passages'][number]['point']
+export type IndexPoint = NonNullable<
+  ReturnType<typeof prepareLocalPortion>
+>['passages'][number]['point']
+type Point = IndexPoint
+export type ObservedPoints = ReadonlyMap<string, IndexPoint['payload']>
 type Group = { id: string; hits: [{ id: string; score: number; payload: unknown }] }
 type SavedPoint = { point: Point; hit: RankedHit }
 export type ScoredPassage = { key: string; score: number; hit: RankedHit }
@@ -43,31 +47,32 @@ function meaningPoint(point: Point, source: SearchSource, kind: FragmentKind | u
 
 /**
  * Verify coverage from acknowledged ranges, not approximate counts or returned payloads.
- * @param build The one answering base, never a union of different model generations.
+ * @param builds The acknowledged operations of one answering base and one model only.
  * @param source The verified current source, including original positions of all kinds.
  * @param kind The optional requested kind.
  * @param observed Exact IDs proved by a completed native lookup, when required.
  * @returns Exact positions for coverage and searchable points for this source only.
  */
-function coveredSource(
-  build: KnowledgeBaseBuild | undefined,
+export function coveredSource(
+  builds: readonly KnowledgeBaseBuild[],
   source: SearchSource,
   kind: FragmentKind | undefined,
-  observed: ReadonlySet<string> | undefined,
+  observed: ObservedPoints | undefined,
 ) {
   const positions = new Set<number>()
   const points: SavedPoint[] = []
   const expected: Point[] = []
   const confirmed: ReturnType<typeof coverageFilter>[] = []
   const { version } = source
-  if (!build) return { positions, points, expected, confirmed }
-  for (const part of build.parts) {
+  for (const [build, part] of builds.flatMap((build) =>
+    build.parts.map((part) => [build, part] as const),
+  )) {
     if (part.state !== 'read' || part.version.materialId !== version.materialId) continue
     const portion = prepareLocalPortion(build.base, part, source)
     if (!portion) continue
     expected.push(...portion.passages.map(({ point }) => point))
     // A hit from one surviving span cannot prove the rest of its acknowledged portion.
-    if (observed && !portion.passages.every(({ point }) => observed.has(point.id))) continue
+    if (observed && !portion.passages.every(({ point }) => isObserved(observed, point))) continue
     let versionKey: string | undefined
     for (const { point } of portion.passages) {
       positions.add(point.payload.position)
@@ -93,22 +98,23 @@ export function prepareIndexedSearch(
   history: BuildHistory,
   snapshot: EligibleMaterialSnapshot,
   kind: FragmentKind | undefined,
-  observed?: ReadonlySet<string>,
+  observed?: ObservedPoints,
 ) {
   const build = answeringBuild(history)
   const answering = build?.answering
   const points = new Map<string, SavedPoint>()
-  const expected = new Map<string, Point['payload']>()
+  const expected = new Map<string, Point['payload'][]>()
   const keys = new Set<string>()
   const confirmed: ReturnType<typeof coverageFilter>[] = []
   const coverage = new Map<string, Set<number>>()
+  const sameBase = answering ? sameBaseBuilds(history, answering.base) : []
   const sources = snapshot.sources.map((source) => {
     const { version, resultNumber, title, fragmentCount } = source
-    const saved = coveredSource(answering, source, kind, observed)
+    const saved = coveredSource(sameBase, source, kind, observed)
     const { positions } = saved
     coverage.set(version.materialId, positions)
     confirmed.push(...saved.confirmed)
-    for (const point of saved.expected) expected.set(point.id, point.payload)
+    for (const point of saved.expected) addExpectedPoint(expected, point)
     for (const savedPoint of saved.points) {
       points.set(savedPoint.point.id, savedPoint)
       keys.add(savedPoint.point.payload.fragmentKey)
@@ -158,4 +164,37 @@ export function prepareIndexedSearch(
       },
     },
   }
+}
+
+/**
+ * @param observed The completed scoped native read.
+ * @param point The exact expected stable ID and payload.
+ * @returns True only for a complete metadata match at that ID.
+ */
+export function isObserved(observed: ObservedPoints, point: IndexPoint) {
+  return isDeepStrictEqual(observed.get(point.id), point.payload)
+}
+
+/**
+ * @param history The acknowledged joined operations of one course.
+ * @param base The one addressed collection/model.
+ * @returns Acknowledged operations only, never another course, base slot or model.
+ */
+export function sameBaseBuilds(history: BuildHistory, base: KnowledgeBaseBuild['base']) {
+  return history.builds.filter(({ base: candidate }) => {
+    if (candidate.courseId !== base.courseId || candidate.baseNumber !== base.baseNumber)
+      return false
+    return isDeepStrictEqual(candidate.model, base.model)
+  })
+}
+
+/**
+ * Allow multiple historical payloads for a stable ID; only one can exist in the index.
+ * @param expected The exact alternatives from owned saved portions.
+ * @param point Another acknowledged point for the same collection, independently re-derived.
+ */
+export function addExpectedPoint(expected: Map<string, Point['payload'][]>, point: IndexPoint) {
+  const payloads = expected.get(point.id)
+  if (payloads) payloads.push(point.payload)
+  else expected.set(point.id, [point.payload])
 }

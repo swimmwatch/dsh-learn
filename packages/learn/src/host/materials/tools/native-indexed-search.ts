@@ -4,7 +4,11 @@ import { z } from 'zod'
 
 import type { BuildHistory } from '../model/knowledge-base.ts'
 import type { AnsweringBaseView } from '../model/knowledge-base-view.ts'
-import { prepareIndexedSearch, type ScoredPassage } from '../service/resolve-indexed-hits.ts'
+import {
+  type ObservedPoints,
+  prepareIndexedSearch,
+  type ScoredPassage,
+} from '../service/resolve-indexed-hits.ts'
 import {
   type materialSearchInput,
   MAX_SEARCH_MATCHES,
@@ -35,16 +39,21 @@ type FittingCutoff = (
   partial: boolean,
 ) => number | undefined
 type Step =
-  | { kind: 'coverage'; offset: number; matched: Set<string> }
+  | {
+      kind: 'coverage'
+      offset: number
+      matched: Map<string, NonNullable<ReturnType<ObservedPoints['get']>>>
+    }
   | { kind: 'embed' }
   | { kind: 'query'; vector: number[]; earlier: ScoredPassage[]; windows: number }
   | { kind: 'ready'; passages: ScoredPassage[]; lowerRanksUnchecked?: true }
-  | { kind: 'words' }
+  | { kind: 'words'; observed: ObservedPoints }
   | { kind: 'failed' }
 type Work = Scope & {
+  identity: symbol
   key: string
   current(): boolean
-  project(points: ReadonlySet<string>): Coverage
+  project(points: ObservedPoints): Coverage | undefined
   cutoff: FittingCutoff
   lookup: Lookup
   ids: string[]
@@ -70,6 +79,7 @@ const groupReply = z.object({
 const body = (reply: Reply): unknown =>
   reply?.kind === 'response' && reply.status === 200 ? reply.body : undefined
 const failed = { kind: 'failed' } as const
+const NOT_FOUND = 404
 const MAX_GROUP_WINDOWS = 8
 const POINT_WINDOW = 32
 const retrieved = z.object({
@@ -89,6 +99,25 @@ const coverageBody = (work: Work, offset: number) => ({
   with_vector: false,
 })
 
+const collectionMissing = (reply: Reply) => reply?.kind === 'response' && reply.status === NOT_FOUND
+
+function observeWindow(
+  work: Work,
+  ids: string[],
+  points: NonNullable<ReturnType<typeof retrieved.safeParse>['data']>['result'],
+  matched: Map<string, NonNullable<ReturnType<ObservedPoints['get']>>>,
+) {
+  const requested = new Set(ids)
+  for (const { id, payload } of points) {
+    if (!requested.delete(id)) return false
+    const expected = work.lookup.expected.get(id)
+    const witness = expected?.find((candidate) => isDeepStrictEqual(candidate, payload))
+    if (!witness) return false
+    matched.set(id, witness)
+  }
+  return true
+}
+
 /**
  * A completed native lookup proves presence only for the exact saved payload; an unknown reply
  * proves neither absence nor any acknowledged portion. Missing IDs in a complete reply are safe.
@@ -104,19 +133,20 @@ function acceptCoverage(
   ids: string[],
   reply: Reply,
 ): Step {
-  const points = retrieved.safeParse(body(reply)).data?.result
-  if (!points) return failed
-  const requested = new Set(ids)
-  for (const { id, payload } of points) {
-    if (!requested.delete(id)) return failed
-    const expected = work.lookup.expected.get(id)
-    if (!isDeepStrictEqual(expected, payload)) return failed
-    step.matched.add(id)
+  if (collectionMissing(reply)) {
+    // A missing collection proves no owned points; it must not preserve prior windows.
+    return completeCoverage(work, new Map())
   }
+  const points = retrieved.safeParse(body(reply)).data?.result
+  if (!points || !observeWindow(work, ids, points, step.matched)) return failed
   const offset = step.offset + ids.length
   if (offset < work.ids.length) return { ...step, offset }
-  work.actual = work.project(step.matched)
-  return work.actual.indexed ? { kind: 'embed' } : { kind: 'words' }
+  return completeCoverage(work, step.matched)
+}
+
+function completeCoverage(work: Work, observed: ObservedPoints): Step {
+  work.actual = work.project(observed)
+  return work.actual?.indexed ? { kind: 'embed' } : { kind: 'words', observed }
 }
 
 function embedding(work: Work) {
@@ -294,7 +324,7 @@ export function bindIndexedMaterialSearch(readHistory: (courseId: string) => Bui
    * @param scope The qualified native caller and pair.
    * @param lookup Exact IDs of the only admitted answering base and its acknowledged portions.
    * @param history The originally observed joined history.
-   * @param cutoff The same final page budget and ranking that the native answer will use.
+   * @param ranking Optional ranking budget; without it the same read protocol stops at coverage.
    * @returns The same authorized work or a new, empty native query observation.
    */
   function workFor(
@@ -303,24 +333,27 @@ export function bindIndexedMaterialSearch(readHistory: (courseId: string) => Bui
     scope: Scope,
     lookup: Lookup,
     history: BuildHistory,
-    cutoff: FittingCutoff,
+    ranking?: FittingCutoff,
   ): Work {
-    const key = JSON.stringify(input)
+    const key = JSON.stringify([input, ranking === undefined])
     const prior = pending.get(scope.session)
     if (prior?.key === key && prior.turn.identity === scope.turn.identity && prior.current())
       return prior
     let revoked = false
     return {
       ...scope,
+      identity: Symbol(),
       key,
       lookup,
       ids: [...lookup.expected.keys()],
       actual: undefined,
       input,
-      cutoff,
+      cutoff: ranking ?? (() => undefined),
       project: (observed) =>
-        prepareIndexedSearch(history, snapshot.value, input.scope.fragmentKind, observed),
-      step: { kind: 'coverage', offset: 0, matched: new Set<string>() },
+        ranking
+          ? prepareIndexedSearch(history, snapshot.value, input.scope.fragmentKind, observed)
+          : undefined,
+      step: { kind: 'coverage', offset: 0, matched: new Map() },
       current() {
         if (revoked) return false
         const { pair } = scope
@@ -347,7 +380,7 @@ export function bindIndexedMaterialSearch(readHistory: (courseId: string) => Bui
         history ?? { builds: [], lastBaseNumber: 0 },
         snapshot.value,
         input.scope.fragmentKind,
-        new Set(),
+        new Map(),
       )
       if (!history) return { base: view(true) }
       if (!lookup) return { base: view(false) }
@@ -358,6 +391,48 @@ export function bindIndexedMaterialSearch(readHistory: (courseId: string) => Bui
       if (work.step.kind === 'ready') pending.delete(session)
       else pending.set(session, work)
       return presentWork(work, view)
+    },
+    /**
+     * Use the same exact native observation for a read-only rebuild preview, without doing a query.
+     * @param lookup Previously verified saved identities for the selected same-model base.
+     * @param snapshot The current verified admitted material scope.
+     * @param scope The same native session, turn and owned local pair.
+     * @param history The acknowledged course history from that opening.
+     * @returns A bounded native handoff or a revocable verified receipt, never search hits.
+     */
+    reconcile(
+      lookup: Lookup,
+      snapshot: Snapshot,
+      scope: Context | undefined,
+      history: BuildHistory,
+    ) {
+      const qualified = queryScope(scope, lookup)
+      if (!qualified) return {}
+      const input = {
+        kind: 'valid',
+        scope: { courseId: lookup.courseId },
+        query: '',
+        limit: 1,
+      } as const
+      const work = workFor(input, snapshot, qualified, lookup, history)
+      const { session } = qualified
+      pending.set(session, work)
+      const { step } = work
+      if (step.kind === 'coverage')
+        return {
+          handoff: { collection: lookup.collection, coverageBody: coverageBody(work, step.offset) },
+        }
+      if (step.kind === 'words') {
+        const { identity } = work
+        return {
+          observed: step.observed,
+          current: () => {
+            const current = pending.get(session)
+            return current?.identity === identity && current.current()
+          },
+        }
+      }
+      return {}
     },
     /**
      * Attach one observer to G8's allowed native dispatch, without invoking Bash.

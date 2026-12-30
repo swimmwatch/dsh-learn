@@ -1,12 +1,18 @@
 import { isDeepStrictEqual } from 'node:util'
 
-import { matchesBuildBasis } from '../model/knowledge-base.ts'
+import {
+  buildBasis,
+  type BuildPart,
+  type KnowledgeBaseBuild,
+  matchesBuildBasis,
+} from '../model/knowledge-base.ts'
 import { prepareLocalPortion } from '../model/local-portion.ts'
 import { knowledgeBaseBasis } from '../service/preview-knowledge-base.ts'
 import {
   failLocalPortion,
   publishKnowledgeBasePortion,
 } from '../service/publish-knowledge-base-portion.ts'
+import type { IndexPoint, ObservedPoints } from '../service/resolve-indexed-hits.ts'
 import type { BuildAdmissionPorts } from '../service/start-knowledge-base.ts'
 import type { bindBuildExecutors, BuildTurn } from '../service/stop-knowledge-base.ts'
 const unverified = { kind: 'unverified' } as const
@@ -25,10 +31,71 @@ type Caller = {
   turn: BuildTurn
   workspace: () => string | undefined
   signal: AbortSignal
+  repair?: { observed: ObservedPoints; retained: IndexPoint[] } | undefined
 }
 
 const matchesVersion = (selected: { version: object }) => (source: { version: object }) =>
   isDeepStrictEqual(source.version, selected.version)
+
+type Snapshot = Extract<Awaited<ReturnType<Ports['eligible']>>, { kind: 'readable' }>
+function guardFrozenSource(snapshot: Snapshot, build: KnowledgeBaseBuild) {
+  const basis = buildBasis(build.base)
+  if (snapshot.buildCurrent) return () => snapshot.buildCurrent?.(basis.sources) === true
+  const { courseId } = build.base
+  const current = knowledgeBaseBasis(
+    { courseId, generation: snapshot.previewBasis.generation },
+    snapshot.value,
+  )
+  return () =>
+    matchesBuildBasis(build, current) &&
+    snapshot.previewBasis.isCurrent() &&
+    !snapshot.checkCurrent()
+}
+
+/**
+ * @param snapshot The verified live saved content, restricted to the current course.
+ * @param build The one acknowledged operation deciding this portion.
+ * @param repair Exact inherited index identities from the admitted preview.
+ * @returns Inherited and already acknowledged points for the final publication check.
+ */
+function finalProof(snapshot: Snapshot, build: KnowledgeBaseBuild, repair: Caller['repair']) {
+  if (!repair) return []
+  const unfinished = build.parts.filter(({ state }) => state !== 'read')
+  if (unfinished.length !== 1) return []
+  const expected = new Map(repair.retained.map((point) => [point.id, point]))
+  for (const part of build.parts) {
+    if (part.state !== 'read') continue
+    const source = snapshot.value.sources.find(matchesVersion(part))
+    const prepared = prepareLocalPortion(build.base, part, source)
+    if (!prepared) return
+    for (const { point } of prepared.passages) expected.set(point.id, point)
+  }
+  return [...expected.values()]
+}
+
+function prepareWork(
+  snapshot: Snapshot,
+  build: KnowledgeBaseBuild,
+  selected: BuildPart,
+  repair: Caller['repair'],
+  isCurrent: () => boolean,
+) {
+  const { base } = build
+  const source = snapshot.value.sources.find(matchesVersion(selected))
+  const data = prepareLocalPortion(base, selected, source)
+  if (!data) return { kind: 'unbounded-portion' } as const
+  const verify = finalProof(snapshot, build, repair)
+  if (!verify) return unverified
+  return {
+    kind: 'work',
+    partId: selected.partId,
+    model: base.model.modelName,
+    data,
+    verify,
+    basis: { courseId: base.courseId, ...buildBasis(base) },
+    isCurrent,
+  } as const
+}
 
 /**
  * Prepare from the original joined admission and reuse its fence when a verified result returns.
@@ -53,39 +120,26 @@ export function bindBuildPortions(ports: Ports, execution: Executor, opening: Ab
       turn,
       admission,
       async (build, active, check) => {
-        const { operation, base, parts } = build
+        const { operation, parts } = build
         if (operation.starts.at(-1)?.sessionId !== session.id) return unverified
         const selected = parts.find(({ state }) => state !== 'read')
         if (selected?.state !== 'not-started') return { kind: 'no-portion' } as const
         const snapshot = await ports.eligible({ courseId }, active)
         if (snapshot.kind !== 'readable') return snapshot
-        const basis = knowledgeBaseBasis(
-          { courseId, generation: snapshot.previewBasis.generation },
-          snapshot.value,
-        )
         check()
         const failure = snapshot.checkCurrent()
         if (failure) return failure
-        if (!staysLocal() || !matchesBuildBasis(build, basis)) return unverified
-        const source = snapshot.value.sources.find(matchesVersion(selected))
-        const data = prepareLocalPortion(base, selected, source)
-        if (!data) return { kind: 'unbounded-portion' } as const
-        const currentBasis = () => snapshot.previewBasis.isCurrent() && !snapshot.checkCurrent()
-        return {
-          kind: 'work',
-          partId: selected.partId,
-          model: base.model.modelName,
-          data,
-          basis,
-          isCurrent: currentBasis,
-        } as const
+        const currentBasis = guardFrozenSource(snapshot, build)
+        const admitted = currentBasis()
+        if (!staysLocal() || !admitted) return unverified
+        return prepareWork(snapshot, build, selected, caller.repair, currentBasis)
       },
       signal,
     )
     if (result?.kind !== 'committed') return result
     const work = result.value
     if (work.kind !== 'work') return work
-    const { data, partId, model, basis, isCurrent } = work
+    const { data, partId, model, basis, isCurrent, verify } = work
     const observationScope = Object.freeze({
       session,
       workspace: directory,
@@ -148,7 +202,7 @@ export function bindBuildPortions(ports: Ports, execution: Executor, opening: Ab
     return {
       kind: 'prepared',
       observationScope,
-      handoff: { ...structuredClone(data), model },
+      handoff: { ...structuredClone(data), model, observed: caller.repair?.observed, verify },
       current,
       /**
        * Mark only on allowed dispatch; roll back the exact original row for a known no-launch.

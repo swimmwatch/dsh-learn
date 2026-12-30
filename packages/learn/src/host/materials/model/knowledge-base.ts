@@ -34,6 +34,7 @@ export type BuildOperation = {
   operationId: string
   baseNumber: number
   subject: { kind: typeof KNOWLEDGE_BASE; model: SearchModel; materials: Version[]; scope: string }
+  reconciliationSources?: BuildSource[] | undefined
   starts: BuildStart[]
   state: 'running' | 'stopped' | 'failed' | 'done'
   stopReason:
@@ -82,6 +83,7 @@ export type KnowledgeBaseBuild = {
   operation: BuildOperation
   base: KnowledgeBase
   parts: BuildPart[]
+  published?: false
 }
 export type BuildHistory = { builds: KnowledgeBaseBuild[]; lastBaseNumber: number }
 export type BuildAdmission = KnowledgeBaseBuild & { kind: 'new' | 'resume' }
@@ -112,8 +114,12 @@ export function matchesBuildBasis(build: KnowledgeBaseBuild, basis: BuildBasis) 
   return isDeepStrictEqual(buildBasis(build.base), { model: basis.model, sources: basis.sources })
 }
 
+export const compareBuildOrder = (left: KnowledgeBaseBuild, right: KnowledgeBaseBuild) =>
+  left.base.baseNumber - right.base.baseNumber ||
+  left.operation.createdAt.localeCompare(right.operation.createdAt)
+
 export const currentBuild = (history: BuildHistory) =>
-  [...history.builds].sort((left, right) => left.base.baseNumber - right.base.baseNumber).at(-1)
+  [...history.builds].sort(compareBuildOrder).at(-1)
 
 const BUILD_ACTIONS = {
   running: ['stop'],
