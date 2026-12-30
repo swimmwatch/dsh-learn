@@ -191,6 +191,9 @@ test.each([
   'meaning search after publication',
   'retire only the superseded model after switching',
   'retire an original model slot after returning to its alias',
+  'retire the second slot after a missing first collection',
+  'retire the second slot after an unproved count across turns',
+  'retire the second slot after a missing first saved pin',
   'do not repeat a superseded DELETE after reopen',
   'refuse superseded cleanup when an unowned point remains',
   'refuse superseded cleanup after an unknown retirement mark',
@@ -3639,6 +3642,174 @@ test.each([
       }
 
       /**
+       * Publish a new collection using its genuine native portion and confirmed point metadata.
+       * @param model The exact fixture-selected alias that is qualified through the native probe.
+       * @param path The independently expected numbered collection path.
+       * @param input Exact text the model should receive from the latest saved result.
+       * @returns Only the points actually handed off and written in this build.
+       */
+      async function publishRotationSlot(model: string, path: string, input: string) {
+        const selected = await qualify(model)
+        const started = await call(
+          ctx,
+          agent,
+          'learn_work_start',
+          {
+            kind: 'knowledge-base',
+            courseId,
+            previewId: textField(selected, 'previewId'),
+          },
+          true,
+        )
+        const number = textField(field(valueOf(started).answer, 'operation'), 'operationId')
+        const next = handoffOf(started)
+        expect(next).toMatchObject({
+          collection: path.slice('/collections/'.length),
+          inputs: [input],
+        })
+        const points = pointsOf(next)
+        await prepareOwnedCollection(false, path)
+        await run(embedWith(model, input), { ...embedded, model })
+        await run(
+          curl('PUT', storePort, `${path}/points?wait=true`, 'store', {
+            points: points.map((point) => ({
+              id: textField(point, 'id'),
+              payload: field(point, 'payload'),
+              vector,
+            })),
+          }),
+          complete,
+        )
+        await vi.waitFor(() => {
+          expect(table.get(number)).toMatchObject({ data: { state: 'done' } })
+        })
+        return points
+      }
+
+      /** Three native publications leave two exact old slots; a refusal for one grants no authority. */
+      async function retireIndependentSecondSlot() {
+        await run(embed(saved), embedded)
+        await upsertFile(preparedPoints)
+        await vi.waitFor(() => {
+          expect(table.get(operationId)).toMatchObject({ data: { state: 'done' } })
+        })
+        const materialId = textField(field(preparedPoints[0], 'payload'), 'materialId')
+        const versionKey = `${courseId}/${materialId}/1`
+        const secondText = 'Saved second result.'
+        await saveSecondResult(versionKey, [
+          {
+            locator: { kind: 'unknown', label: 'unknown', start: null, end: null },
+            fragmentKind: 'verbatim',
+            processingKind: null,
+            recognised: false,
+            checkOriginal: false,
+            text: secondText,
+            imageFileId: null,
+            area: null,
+          },
+        ])
+        const second = `/collections/dsh_learn__${courseId}__2`
+        const third = `/collections/dsh_learn__${courseId}__3`
+        const selected = LocalPreparation.selectedLocalSearchModel()
+        using model = vi.spyOn(LocalPreparation, 'selectedLocalSearchModel')
+        model.mockReturnValue({ ...selected, modelName: alternate })
+        endBuildTurn(agent)
+        const secondPoints = await publishRotationSlot(alternate, second, secondText)
+        model.mockReturnValue(selected)
+        endBuildTurn(agent)
+        await publishRotationSlot(alias, third, secondText)
+        const lostPin = scenario === 'retire the second slot after a missing first saved pin'
+        if (lostPin) await store.table('processing_results').delete(`${versionKey}/1`)
+        const bases = store.table('knowledge_bases')
+        const firstKey = `${courseId}/1`
+        const first = bases.get(firstKey)
+        const newest = bases.get(`${courseId}/3`)
+        const search = () =>
+          call(
+            ctx,
+            agent,
+            'learn_material_read',
+            { view: 'search', courseId, query: 'Saved' },
+            true,
+          )
+        const hint = async () => {
+          const output = rendered(await search())
+            .split('\n')
+            .at(-2)
+          assert(output)
+          return field(JSON.parse(output) as unknown, 'localBaseRetirement')
+        }
+        if (!lostPin) {
+          expect(await hint()).toMatchObject({
+            path: `${indexed}/points`,
+            body: coverageFor(preparedPoints),
+          })
+          await refuseFirstObservation(hint)
+        } else await hint()
+        expect(await hint()).toMatchObject({
+          path: `${second}/points`,
+          body: coverageFor(secondPoints),
+        })
+        const beforeDelete = bodies
+        await run(curl('DELETE', storePort, indexed, 'store'), { result: true }, 200, 0, true)
+        expect(bodies).toBe(beforeDelete)
+        await run(curl('POST', storePort, `${second}/points`, 'store', coverageFor(secondPoints)), {
+          result: secondPoints,
+        })
+        await vi.waitFor(async () => {
+          expect(await hint()).toMatchObject({
+            path: `${second}/points/count`,
+            body: { exact: true },
+          })
+        })
+        await run(curl('POST', storePort, `${second}/points/count`, 'store', { exact: true }), {
+          result: { count: 1 },
+        })
+        await vi.waitFor(async () => {
+          expect(await hint()).toMatchObject({ method: 'DELETE', path: second })
+        })
+        await run(curl('DELETE', storePort, second, 'store'), { result: true })
+        expect(bases.get(`${courseId}/2`)).toMatchObject({
+          data: { retirement: { phase: 'attempted', replacementBaseNumber: 3 } },
+        })
+        await run(curl('GET', storePort, `${second}/exists`, 'store'), {
+          result: { exists: false },
+        })
+        await vi.waitFor(() => {
+          expect(bases.get(`${courseId}/2`)).toMatchObject({
+            data: { retirement: { phase: 'absent' } },
+          })
+        })
+        expect(bases.get(firstKey)).toEqual(first)
+        expect(field(first, 'data')).not.toHaveProperty('retirement')
+        expect(bases.get(`${courseId}/3`)).toEqual(newest)
+      }
+
+      /** @param hint The same current native retirement proposal, independent of the search data. */
+      async function refuseFirstObservation(hint: () => Promise<unknown>) {
+        const read = curl(
+          'POST',
+          storePort,
+          `${indexed}/points`,
+          'store',
+          coverageFor(preparedPoints),
+        )
+        if (scenario === 'retire the second slot after a missing first collection') {
+          await run(read, {}, 404)
+          return
+        }
+        await run(read, { result: preparedPoints })
+        await vi.waitFor(async () => {
+          expect(await hint()).toMatchObject({ path: `${indexed}/points/count` })
+        })
+        await run(curl('POST', storePort, `${indexed}/points/count`, 'store', { exact: true }), {
+          result: { count: 0 },
+        })
+        endBuildTurn(agent)
+        await qualify()
+      }
+
+      /**
        * Assert receipt order and the destination of every destructive command independently.
        * @param search The same public native search invocation.
        * @param opened The independently observed temporary store.
@@ -4355,6 +4526,10 @@ test.each([
           'meaning search after publication': searchAfterPublication,
           'retire only the superseded model after switching': replaceModel,
           'retire an original model slot after returning to its alias': replaceModel,
+          'retire the second slot after a missing first collection': retireIndependentSecondSlot,
+          'retire the second slot after an unproved count across turns':
+            retireIndependentSecondSlot,
+          'retire the second slot after a missing first saved pin': retireIndependentSecondSlot,
           'do not repeat a superseded DELETE after reopen': replaceModel,
           'refuse superseded cleanup when an unowned point remains': replaceModel,
           'refuse superseded cleanup after an unknown retirement mark': replaceModel,

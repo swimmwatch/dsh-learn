@@ -39,7 +39,8 @@ type Snapshot = Extract<Awaited<ReturnType<ReadEligibleMaterials>>, { kind: 'rea
 type ReadPinned = NonNullable<Snapshot['readPinned']>
 type Expected = Map<string, IndexPoint['payload'][]>
 type Target = { old: KnowledgeBase; replacement: KnowledgeBase; answering: KnowledgeBase }
-type Step = 'points' | 'count' | 'delete' | 'readback' | 'finished'
+type Deferred = { old: TargetSlot; answeringBaseNumber: number; turn: AbortSignal }
+type Step = 'points' | 'count' | 'delete' | 'readback' | 'finished' | 'unproved'
 type Work = Target & {
   pair: Pair
   turn: AbortSignal
@@ -63,9 +64,12 @@ const absent = z.object({ result: z.strictObject({ exists: z.literal(false) }) }
 export const BASE_RETIREMENT_NEXT =
   'An older collection is superseded. Only in this already qualified local store, follow localBaseRetirement using the existing scoped curl form and authorization header file. Send its exact method, path and optional JSON body. Then repeat this search for the next step. Do not start a service, redirect, or repeat its DELETE. Do not show these working identifiers to the learner.'
 
-function nextTarget(history: BuildHistory): Target | undefined {
-  const answering = answeringBuild(history)?.answering.base
-  if (!answering?.completedAt) return
+function continuationAfter(answering: KnowledgeBase, deferred: Deferred | undefined) {
+  if (deferred?.old.courseId !== answering.courseId) return
+  if (deferred.answeringBaseNumber === answering.baseNumber) return deferred
+}
+
+function* retirementTargets(history: BuildHistory, answering: KnowledgeBase) {
   const published = history.builds
     .filter(({ published }) => published !== false)
     .sort(compareBuildOrder)
@@ -81,8 +85,27 @@ function nextTarget(history: BuildHistory): Target | undefined {
         next.completedAt !== null &&
         !isDeepStrictEqual(next.model, base.model),
     )
-    if (successor) return { old: base, replacement: successor.base, answering }
+    if (successor) yield { old: base, replacement: successor.base, answering }
   }
+}
+
+/**
+ * Resume the ordinal scan after one deferred slot without treating it as absent.
+ * @param history Strict acknowledged course history.
+ * @param turn Current native turn; only a new turn may wrap the scan.
+ * @param deferred Last unproved slot of this Session, not a proof or listener identity.
+ * @returns One independently superseded candidate for this explicit search.
+ */
+function nextTarget(history: BuildHistory, turn: AbortSignal, deferred: Deferred | undefined) {
+  const answering = answeringBuild(history)?.answering.base
+  if (!answering?.completedAt) return
+  const after = continuationAfter(answering, deferred)
+  let first: Target | undefined
+  for (const target of retirementTargets(history, answering)) {
+    if (!after || target.old.baseNumber > after.old.baseNumber) return target
+    first ??= target
+  }
+  if (after?.turn !== turn) return first
 }
 
 /**
@@ -170,6 +193,7 @@ function commandFor(work: Work) {
     case 'readback':
       return { method: 'GET', path: `${path}/exists` }
     case 'finished':
+    case 'unproved':
       return
   }
 }
@@ -210,6 +234,16 @@ function retirementReceipt(work: Work): BaseRetirement | undefined {
  */
 export function bindBaseRetirement(ports: Ports) {
   const pending = new WeakMap<object, Work>()
+  // Keep one ordinal for this Session, across turns. It neither records absence nor grants DELETE.
+  const deferred = new WeakMap<object, Deferred>()
+  function defer(session: object, target: Target, turn: AbortSignal) {
+    const { courseId, baseNumber } = target.old
+    deferred.set(session, {
+      old: { courseId, baseNumber },
+      answeringBaseNumber: target.answering.baseNumber,
+      turn,
+    })
+  }
   function current(work: Work) {
     if (!work.pair.current()) return false
     try {
@@ -243,6 +277,11 @@ export function bindBaseRetirement(ports: Ports) {
       },
     }
   }
+  function continuing(session: object, turn: AbortSignal, courseId: string) {
+    const work = pending.get(session)
+    if (work?.old.courseId !== courseId || work.turn !== turn || work.step === 'unproved') return
+    if (current(work)) return work
+  }
   /**
    * Capture one exact retirement from an already qualified same-turn search.
    * @param session Native conversation identity.
@@ -260,16 +299,21 @@ export function bindBaseRetirement(ports: Ports) {
     signal: AbortSignal,
   ) {
     if (pair.courseId !== courseId || !pair.current()) return
-    const prior = pending.get(session)
-    if (prior && prior.turn === turn && current(prior)) return offer(session, prior)
+    const prior = continuing(session, turn, courseId)
+    if (prior) return offer(session, prior)
     return ports.within(
       courseId,
       async (active) => {
         const history = ports.read(courseId)
-        const target = nextTarget(history)
+        const target = nextTarget(history, turn, deferred.get(session))
         if (!target || !isDeepStrictEqual(target.answering.model, pair.model)) return
-        const expected = await expectedPoints(ports, history, target.old, active)
-        if (!expected) return
+        const expected = await expectedPoints(ports, history, target.old, active).catch(
+          () => undefined,
+        )
+        if (!expected) {
+          if (!active.aborted && pair.current()) defer(session, target, turn)
+          return
+        }
         const work: Work = {
           ...target,
           pair,
@@ -282,8 +326,8 @@ export function bindBaseRetirement(ports: Ports) {
           busy: false,
         }
         if (!current(work)) return
-        const existing = pending.get(session)
-        if (existing && existing.turn === turn && current(existing)) return offer(session, existing)
+        const existing = continuing(session, turn, courseId)
+        if (existing) return offer(session, existing)
         return offer(session, work)
       },
       signal,
@@ -315,19 +359,26 @@ export function bindBaseRetirement(ports: Ports) {
   function advanceProof(work: Work, stage: Step, body: unknown) {
     if (stage === 'points') {
       const ids = work.ids.slice(work.offset, work.offset + POINT_WINDOW)
-      if (!acceptPoints(work, ids, body)) work.step = 'finished'
+      if (!acceptPoints(work, ids, body)) work.step = 'unproved'
     }
     if (stage === 'count') {
       // The unfiltered exact count excludes any extra, unowned points from deletion authority.
       const count = counted.safeParse(body).data?.result.count
-      work.step = count && count === work.count ? 'delete' : 'finished'
+      work.step = count && count === work.count ? 'delete' : 'unproved'
     }
   }
 
-  async function accept(work: Work, stage: Step, reply: Reply, signal: AbortSignal) {
+  async function accept(
+    session: object,
+    work: Work,
+    stage: Step,
+    reply: Reply,
+    signal: AbortSignal,
+  ) {
     const body = reply?.kind === 'response' && reply.status === HTTP_OK ? reply.body : undefined
     if (stage !== 'readback') {
       advanceProof(work, stage, body)
+      if (work.step === 'unproved') defer(session, work, work.turn)
       return
     }
     if (!work.attempted) return
@@ -340,11 +391,12 @@ export function bindBaseRetirement(ports: Ports) {
   const collectionPath = '/collections/'
   /**
    * @param work Previously armed work, which may have lost its authorization.
+   * @param session Native conversation identity owning the bounded cursor.
    * @param command Literal direct native request.
    * @param stillBound Recheck of captured caller identity, turn and workspace.
    * @returns The exact protocol hook, retaining recognition of a revoked destructive request.
    */
-  function captureArmed(work: Work, command: Command, stillBound: () => boolean) {
+  function captureArmed(work: Work, session: object, command: Command, stillBound: () => boolean) {
     const destructive =
       command.method === 'DELETE' &&
       command.path === `${collectionPath}${localCollection(work.old)}`
@@ -374,10 +426,18 @@ export function bindBaseRetirement(ports: Ports) {
         if (destructive) work.step = 'readback'
       },
       accept: allowed
-        ? (reply: Reply, signal: AbortSignal) => accept(work, stage, reply, signal)
+        ? (reply: Reply, signal: AbortSignal) => accept(session, work, stage, reply, signal)
         : undefined,
     }
   }
+  /**
+   * @param session Native conversation identity owning the retirement progress.
+   * @param turn Current native turn independently captured at dispatch.
+   * @param workspace The current caller's native workspace.
+   * @param command Exact decoded direct invocation.
+   * @param authorized Recheck of the caller and workspace before using any native observation.
+   * @returns Only an armed stage or a denial for an exact previously known address.
+   */
   function capture(
     session: object,
     turn: AbortSignal,
@@ -390,6 +450,7 @@ export function bindBaseRetirement(ports: Ports) {
       work &&
       captureArmed(
         work,
+        session,
         command,
         () => pending.get(session) === work && work.turn === turn && authorized(),
       )
@@ -397,7 +458,9 @@ export function bindBaseRetirement(ports: Ports) {
     if (command.method !== 'DELETE' || !command.path.startsWith(collectionPath)) return
     const address = localCollectionSlot(command.path.slice(collectionPath.length))
     // A receipt does not identify a listener or grant another command in this opening.
-    if (address && ports.hasRetirement(address))
+    if (!address) return
+    const skipped = deferred.get(session)?.old
+    if (isDeepStrictEqual(address, skipped) || ports.hasRetirement(address))
       return { workspace, current: () => false, original: () => true }
   }
   return { prepare, capture }

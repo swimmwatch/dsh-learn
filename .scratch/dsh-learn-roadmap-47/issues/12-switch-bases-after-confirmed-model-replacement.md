@@ -102,3 +102,19 @@ with separate `stdout`, `stderr` and `exit`. The install was frozen and offline,
 - `coverage-focused`: all 188 tests passed in the two selected files; this run **failed** the
   unchanged global coverage floors (exit 1): statements 41.73%, branches 30.96%, functions 44.60%,
   lines 44.91%. It is a selected diagnostic run, not the coordinator's aggregate coverage gate.
+
+### G11 targeted Spec correction — 2026-12-30
+
+Correction parent: `61c7caa0aad2334143cb5546f614a34fc90f575c`. Ticket status remains unchanged.
+
+| Rule or review finding | Owner and smallest evidence |
+| --- | --- |
+| KB-07 / D6 / AC25: unproved A1 must not starve independently provable B2 after A1 → B2 → A3. | [Native retirement](../../../packages/learn/src/host/materials/tools/native-base-retirement.ts) remembers one deferred ordinal per Session and checks one candidate per explicit search, continuing past the deferred slot in the same or next turn. It may retry earlier candidates on a later turn, but writes no receipt or absence for a failed proof. The separate positive proof path is unchanged. |
+| Native owner and absence fences: a missing collection, contradictory exact count or unavailable saved pin authorizes no deletion. | Three [native rotation cases](../../../tests/integration/knowledge-base-native-command.test.ts) publish all three slots through actual native handoffs. A1 is compared byte-for-byte, its exact stale DELETE is refused, B2 uses its actual owned points and exact count before one attempted DELETE and independent absence, and A3's row is unchanged. Retained neighbors cover attempted/absent replay, a foreign point and unknown receipt ACK. |
+
+`08-retirement-rotation-red`: all three new cases failed at the missing or wrong B2 handoff,
+exit 1. `08-retirement-green-final`: 8 passed, 82 outside the selection, exit 0. `08-lint-final`,
+`08-format-final`, `08-type-final` (Host 99.83%, Client 100.00%) and `08-build-final`: exit 0.
+The initial lint failure is retained in `08-retirement-lint`. Exact commands, input patches,
+stdout, stderr and exits are under the same private `group-11/review-fixes` receipt directory.
+Unchanged checks and the aggregate were not repeated.
