@@ -145,3 +145,33 @@ with independent stdout, stderr and exit files. Commands use `PATH=/home/harness
 No live vendor, actual Bash DELETE, benchmark or stand ran. The coordinator owns the unchanged
 aggregate and the original reviewers' targeted recheck. The stated pending cases are not accepted
 as successful collection cleanup.
+
+### Published-main merge and quiescent partial build recheck
+
+The ordinary two-parent merge `65f6a9e553e006300835ddf69d1a67d9b867c53a` (tree
+`9b5e76afd1e857a8304b143d75f72dff65f8e9f8`) joins `fdb309075356b9d469585d6c8a6b03f1b9abb988`
+and the exact published main pin `4ad684e882beb761fc29ab686df2264819b047e7`. Published generations
+1–11 and their digests are unchanged. The cumulative append is 12 (knowledge-base tables), 13
+(restarted closure), 14 (processing mark), 15 (durable index retirement). The receipt birth fence
+uses the named effective generation 15. The previously noted predecessor 13 in the provisional
+line is now predecessor 14 in the cumulative inventory. The real published generation 11
+fixture upgrades with its studied mark and original records intact; the pending generation 14
+index deletion is preserved byte-for-byte, unstamped and without effects.
+
+| Rule | Owner and witness |
+| --- | --- |
+| Preserve both writer contracts across the merge. | [Record writer](../../../packages/learn/src/host/storage/record-writer.ts) retains the published studied-mark prior read and opaque preservation/acknowledgement ordering, and the G9 exact knowledge-base readback, material basis revision and unknown-write fences. Deletion retains both published studied-mark evidence and index ownership. [Generation gate](../../../tests/tooling/storage-generation.test.ts) checks the merged live shape and complete history. The `g9-main-shapes/measure` receipt verified the authoritative earlier hashes directly from their pinned source, checked that the two published parser changes were disjoint from provisional knowledge-base changes, and compared the newest cumulative schema against the actual merged parsers. |
+| AC 1–3: quiescent admitted work no longer blocks retirement solely because its approved record still says `running`. | [Existing executor](../../../packages/learn/src/host/materials/service/stop-knowledge-base.ts) proves that a confirmed deleting marker keeps admissions closed and no live owner remains. [Provenance](../../../packages/learn/src/host/authoring/storage/course-index-provenance.ts) still requires strictly joined, acknowledged records with no `processing` part, plus the independently verified original point. It changes no operation record or proof checksum. [Mounted case](../../../tests/integration/course-index-native-cleanup.test.ts) reaches `read` plus `not-started` while the build remains `running`, confirms the existing active-work disclosure, then proves and retires only that addressed collection. [Executor boundary](../../../tests/integration/knowledge-base-operations.test.ts) rejects ordinary and still-live admissions and accepts a quiescent confirmed deletion. |
+
+The second row is implemented at `df79b5c03636562cd5ba88afe7f69365036bd4c3`. Unknown writes,
+`processing` rows and lost original leases without confirmed readback still remain pending.
+
+| Check and scope | Actual outcome at named receipts |
+| --- | --- |
+| On `65f6a9e5`: `pnpm run build`, then `pnpm exec vitest run --project node tests/tooling/storage-generation.test.ts tests/integration/{storage-generation,course-deletion-decision,course-deletion-inventory,course-deletion-recovery,course-draft-publication,material-transcript-recovery,knowledge-base-start,knowledge-base-operations,knowledge-base-native-command,course-index-native-cleanup,storage-record-writes,course-agent-host,learner-record-generation,host-service}.test.ts tests/host/reading/mark-studied.test.ts` | `g9-main-selected` initially failed on the mismatched predecessor fixture and missing compiled Host. `g9-main-build` and `g9-main-selected-rerun` exit 0: **478 passed in 16 suites**, including the built Host. Merge-path lint, formatting, types and Knip exit 0. No automatic test was dropped. |
+| `pnpm exec vitest run --project node tests/integration/course-index-native-cleanup.test.ts -t 'absent receipt'` | `g9-residual-13-red` first showed a fixture reading lagging operation counts; `g9-residual-13-red-reached` reached the committed first part and then failed on the missing retirement frame. `g9-residual-13-green` passes both mounted outcomes. |
+| On `df79b5c0`: the focused authoring owner coverage command above, with `--coverage.include packages/learn/src/host/materials/service/stop-knowledge-base.ts` and `tests/integration/knowledge-base-operations.test.ts` also included; reports at `g9-residual-13-committed.report`. | `g9-residual-13-committed` exits 0: **529 passed in 17 suites, 533/533 branches**, with the one pre-existing built-only witness unselected in this source-only run. Scoped ESLint, formatting, type coverage, Knip and whitespace checks passed after the type and test lint reruns. |
+
+Receipts remain in the correction worktree under `.local/task-runs/dsh-learn-roadmap-47/`. No vendor,
+actual Bash DELETE, benchmark, stand or aggregate was run. The coordinator owns the final review
+and aggregate; neither ticket status was changed.

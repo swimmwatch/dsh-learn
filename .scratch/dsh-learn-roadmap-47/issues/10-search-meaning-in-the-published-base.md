@@ -169,3 +169,23 @@ Commands use `PATH=/home/harness/.local/bin:$PATH`; coverage uses `VITEST_MAX_WO
 
 No live model or vendor, benchmark, stand or aggregate was run. The coordinator owns the integrated
 gate and the authorized T4 product witness, followed by its independent review.
+
+### G9 targeted recheck — retain a proved bounded meaning prefix
+
+`2a89b1118d709b91962ecbfe917e7494bd69414a` follows the published-main merge `65f6a9e5`.
+AC 2: [the frame owner](../../../packages/learn/src/host/materials/tools/material-search.ts)
+measures actual whole-hit placements, including the independent word remainder. At the existing
+eight-window cap, [native acceptance](../../../packages/learn/src/host/materials/tools/native-indexed-search.ts)
+may keep that shorter meaning prefix only after a complete exact window establishes a frontier
+strictly below the last retained meaning hit. An unresolved full cutoff remains unresolved. Empty,
+short-unproved, truncated or foreign responses do not establish this frontier. The existing native
+frame says lower-ranked groups were not checked; no score, vector or cursor is added.
+
+[The 401-passage witness](../../../tests/host/materials/answering-base-search.test.ts) sends eight
+exact scoped windows and checks the whole strict prefix plus the word remainder, versus word
+fallback when the frontier ties. `g9-residual-10-red` exits 1 (`words` instead of `meaning`);
+`g9-residual-10-green-first` initially exposed an overprecise fixture expectation of 30 hits;
+the corrected check asserts the known prefix and independent output bound. `g9-residual-10-coverage`
+reruns the eight suites and unchanged owner scope in the earlier committed coverage command:
+**179 passed, 675/675 branches, exit 0**. Scoped ESLint, Prettier, commit message and whitespace
+checks passed. No aggregate, actual model/store traffic, stand or T4 was run.
