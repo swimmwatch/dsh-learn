@@ -4,6 +4,7 @@ export const programNoticeCopy: Record<ProgramNotice, string> = {
   missing: 'programCourseMissing',
   deleting: 'programCourseDeleting',
   'target-unavailable': 'lessonTargetUnavailable',
+  'not-prepared': 'programPreparationHint',
 }
 
 export const lessonDictionaries = {

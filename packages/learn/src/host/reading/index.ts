@@ -11,7 +11,7 @@ import {
   type ReadPorts,
 } from './service/read-agent-course.ts'
 import type { ReadingStorage } from './storage/bind-course-leftovers.ts'
-import { createReadingWriter } from './storage/course-writer.ts'
+import { createReadingWriter, readingWriteFailure } from './storage/course-writer.ts'
 import { createLastPlaceRepository } from './storage/last-place-repository.ts'
 import { createLastPlaceTransactions, lastPlaceAdmission } from './storage/last-place-write.ts'
 import type { ReadingOpeningFields } from './storage/reading-opening.ts'
@@ -92,23 +92,18 @@ export function createReading(storage: ReadingOpening) {
       eligibility: CourseChangeEligibility,
       ports: Omit<SaveLastPlacePorts, 'requireChange'>,
     ) {
-      const { requireChange, failure } = lastPlaceAdmission(writer, eligibility)
+      const requireChange = lastPlaceAdmission(writer, eligibility)
       const save = lastPlace.bindSave(queue, { ...ports, requireChange })
-      return (...args: Parameters<typeof save>) => save(...args).catch(failure)
+      return (...args: Parameters<typeof save>) => save(...args).catch(readingWriteFailure)
     },
     bindMarkStudied(
       queue: MarkStudiedQueue,
       eligibility: CourseChangeEligibility,
       ports: Omit<MarkStudiedPorts, 'readMark' | 'put'>,
     ) {
-      const { failure, ...writes } = bindStudiedMarkWrite(
-        store,
-        writer,
-        eligibility,
-        requiredVersion,
-      )
+      const writes = bindStudiedMarkWrite(store, writer, eligibility, requiredVersion)
       const mark = createMarkStudied(queue, { ...ports, ...writes })
-      return (...args: Parameters<typeof mark>) => mark(...args).catch(failure)
+      return (...args: Parameters<typeof mark>) => mark(...args).catch(readingWriteFailure)
     },
   })
 }

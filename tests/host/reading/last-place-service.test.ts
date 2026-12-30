@@ -45,18 +45,23 @@ test.each(unsuccessful)('preserves the $kind repository outcome', (outcome) => {
 test('prepares one whole replacement and waits for the injected scope outcome', async () => {
   const { signal } = new AbortController()
   const preserveAt = '2026-01-03T03:04:05.000Z'
+  const entered = Promise.withResolvers<undefined>()
   const ack = Promise.withResolvers<{ kind: 'confirmed' }>()
   const manager: TransactionManager = {
     within(prepare, supplied) {
       expect(supplied).toBe(signal)
       expect(prepare()).toStrictEqual({ value, preserveAt })
+      entered.resolve(undefined)
       return ack.promise
     },
   }
   const repository: LastPlaceRepository = { read: () => ({ kind: 'missing' }) }
   const service = new LastPlaceService(repository, manager)
-  const saving = service.replace(value, preserveAt, signal)
-  expect(await Promise.race([saving, Promise.resolve('pending')])).toBe('pending')
+  const settled = vi.fn()
+  const saving = service.replace(value, preserveAt, signal).finally(settled)
+  await entered.promise
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  expect(settled).not.toHaveBeenCalled()
   ack.resolve({ kind: 'confirmed' })
   await expect(saving).resolves.toStrictEqual({ kind: 'confirmed' })
   await expect(new LastPlaceService(repository, cancelled).replace(value)).resolves.toStrictEqual({
@@ -64,57 +69,73 @@ test('prepares one whole replacement and waits for the injected scope outcome', 
   })
 })
 
-test('admits a repeat opening inside the course scope and returns only the acknowledged later time', async () => {
-  const { courseId, stepId } = value
-  const order: string[] = []
-  const ack = Promise.withResolvers<{ kind: 'confirmed' }>()
-  const repository: LastPlaceRepository = {
-    read(id) {
-      expect(id).toBe(courseId)
-      order.push('prior')
-      return { kind: 'readable', value }
-    },
-  }
-  const service = new LastPlaceService(repository, {
-    within(prepare) {
-      order.push('write')
-      expect(prepare()).toStrictEqual({
-        value: { courseId, stepId, openedAt: '2026-01-02T03:04:05.001Z' },
-        preserveAt: undefined,
-      })
-      return ack.promise
-    },
-  })
-  const save = service.bindSave(
-    {
-      within(id, run) {
+test.each(['confirmed', 'rejected'] as const)(
+  'admits a repeat opening inside the course scope and waits for a %s acknowledgement',
+  async (acknowledgement) => {
+    const { courseId, stepId } = value
+    const order: string[] = []
+    const entered = Promise.withResolvers<undefined>()
+    const ack = Promise.withResolvers<{ kind: 'confirmed' }>()
+    const repository: LastPlaceRepository = {
+      read(id) {
         expect(id).toBe(courseId)
-        order.push('admitted')
-        return run(new AbortController().signal)
+        order.push('prior')
+        return { kind: 'readable', value }
       },
-    },
-    {
-      subject(request) {
-        expect(request).toStrictEqual({ courseId, stepId })
-        order.push('subject')
-        return Promise.resolve({
-          kind: 'current',
-          diagnostic: () => false,
+    }
+    const service = new LastPlaceService(repository, {
+      within(prepare) {
+        order.push('write')
+        expect(prepare()).toStrictEqual({
+          value: { courseId, stepId, openedAt: '2026-01-02T03:04:05.001Z' },
+          preserveAt: undefined,
         })
+        entered.resolve(undefined)
+        return ack.promise
       },
-      requireChange: () => {},
-      now: () => '2026-01-02T03:04:04.000Z',
-    },
-  )
-  const saving = save({ courseId, stepId })
-  expect(await Promise.race([saving, Promise.resolve('pending')])).toBe('pending')
-  expect(order).toStrictEqual(['admitted', 'subject', 'prior', 'write'])
-  ack.resolve({ kind: 'confirmed' })
-  await expect(saving).resolves.toStrictEqual({
-    kind: 'saved',
-    value: { courseId, stepId, openedAt: '2026-01-02T03:04:05.001Z' },
-  })
-})
+    })
+    const save = service.bindSave(
+      {
+        within(id, run) {
+          expect(id).toBe(courseId)
+          order.push('admitted')
+          return run(new AbortController().signal)
+        },
+      },
+      {
+        subject(request) {
+          expect(request).toStrictEqual({ courseId, stepId })
+          order.push('subject')
+          return Promise.resolve({
+            kind: 'current',
+            diagnostic: () => false,
+          })
+        },
+        requireChange: () => {},
+        now: () => '2026-01-02T03:04:04.000Z',
+      },
+    )
+    const saving = save({ courseId, stepId })
+    const settled = vi.fn()
+    void saving.then(settled, settled)
+    await entered.promise
+    expect(order).toStrictEqual(['admitted', 'subject', 'prior', 'write'])
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    expect(settled).not.toHaveBeenCalled()
+    if (acknowledgement === 'rejected') {
+      const failure = new Error('Deciding write rejected')
+      ack.reject(failure)
+      await expect(saving).rejects.toBe(failure)
+    } else {
+      ack.resolve({ kind: 'confirmed' })
+      await expect(saving).resolves.toStrictEqual({
+        kind: 'saved',
+        value: { courseId, stepId, openedAt: '2026-01-02T03:04:05.001Z' },
+      })
+    }
+    expect(order).toStrictEqual(['admitted', 'subject', 'prior', 'write'])
+  },
+)
 
 const withinCourse: Parameters<LastPlaceService['bindSave']>[0] = {
   within: (_id, run) => run(new AbortController().signal),

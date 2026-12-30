@@ -809,30 +809,124 @@ test('lesson and marker selection read exactly one request per window and abort 
 const confirmPlace = (place: SaveLastPlaceRequest) =>
   Promise.resolve(ready({ ...place, openedAt: '2026-01-02T03:04:05.000Z' }))
 
+// Failure changes the window's save refusal and program reread, not the outline markup.
+test('a refused place in an unprepared module explains chat preparation with the outline closed', async () => {
+  const ack = Promise.withResolvers<Awaited<ReturnType<PlaceRemote['saveLastPlace']>>>()
+  const savePlace = vi.fn<PlaceRemote['saveLastPlace']>(() => ack.promise)
+  const readProgram = vi
+    .fn<ProgramRemote['getProgram']>()
+    .mockResolvedValueOnce(ready(program))
+    .mockResolvedValueOnce(
+      ready({
+        ...program,
+        changeNumber: 2,
+        modules: [{ ...module, readiness: 'not-prepared', lessons: [] }],
+      }),
+    )
+  const mounted = await mountPlugin(apply, {
+    language: 'en',
+    program: readProgram,
+    step: () => Promise.resolve(ready(firstView)),
+    savePlace,
+  })
+  disposals.push(mounted.dispose)
+  const Copy = mounted.tab.component
+  const { container } = render(<Copy visible />)
+  const pane = within(container)
+  await act(() => {
+    mounted.open({ topic: 'opened', cursor: { epoch: 'one', sequence: 0 }, resumed: false })
+    return Promise.resolve()
+  })
+  await openMountedLesson(container)
+  await pane.findByText('First material.')
+  expect(savePlace).toHaveBeenCalledTimes(1)
+  expect(pane.getByRole('button', { name: 'Course outline', expanded: false })).toBeDefined()
+  await act(() => {
+    ack.resolve({
+      ok: false,
+      error: {
+        code: 'dsh-learn/module-not-prepared',
+        details: { courseId: 'course-a', moduleId: 'module' },
+      },
+    })
+    return ack.promise
+  })
+  expect(readProgram.mock.calls.map(([address]) => address)).toEqual([
+    { courseId: 'course-a' },
+    { courseId: 'course-a' },
+  ])
+  expect(savePlace).toHaveBeenCalledTimes(1)
+  expect(pane.getByText('First material.')).toBeDefined()
+  expect(pane.getByRole('alert').textContent).toBe('Start preparing lessons in the DSH chat.')
+})
+
+// Failure changes the window's retry eligibility when no replacement target has opened.
+test.each(['hide', 'exit'] as const)(
+  'does not retry a known refusal after %s',
+  async (departure) => {
+    const ack = Promise.withResolvers<ReturnType<typeof refusal>>()
+    const savePlace = vi
+      .fn<PlaceRemote['saveLastPlace']>(confirmPlace)
+      .mockReturnValueOnce(ack.promise)
+    const mounted = await mountPlugin(apply, {
+      language: 'en',
+      program: () => ready(program),
+      step: () => Promise.resolve(ready(firstView)),
+      savePlace,
+    })
+    disposals.push(mounted.dispose)
+    const Copy = mounted.tab.component
+    const tab = render(<Copy visible />)
+    const pane = within(tab.container)
+    await act(() => {
+      mounted.open({ topic: 'opened', cursor: { epoch: 'one', sequence: 0 }, resumed: false })
+      return Promise.resolve()
+    })
+    await openMountedLesson(tab.container)
+    await pane.findByText('First material.')
+    expect(savePlace.mock.calls.map(([place]) => place.stepId)).toEqual(['first'])
+    if (departure === 'hide') tab.rerender(<Copy visible={false} />)
+    else fireEvent.click(pane.getByRole('button', { name: 'My Learning' }))
+    await act(() => {
+      ack.resolve(refusal('dsh-learn/write-failed'))
+      return ack.promise
+    })
+    if (departure === 'hide') {
+      tab.rerender(<Copy visible />)
+      expect(pane.getByText('First material.')).toBeDefined()
+    } else expect(pane.queryByText('First material.')).toBeNull()
+    expect(savePlace.mock.calls.map(([place]) => place.stepId)).toEqual(['first'])
+  },
+)
+
 // Failure changes the window's shown intent, not the stream, native transport or markup.
 test.each([
   {
     error: { code: 'dsh-learn/write-failed', details: { reason: 'backend-error' } },
     expected: ['first', 'second', 'second'],
+    updateRequired: false,
   },
   {
     error: { code: 'dsh-learn/storage-unavailable', details: { reason: 'read-failed' } },
     expected: ['first', 'second'],
+    updateRequired: false,
   },
   {
     error: { code: 'dsh-learn/content-unavailable', details: { reason: 'record-newer' } },
     expected: ['first', 'second'],
+    updateRequired: true,
   },
 ] as const)(
   'coalesces visible openings and handles $error.code without replaying old intents',
-  async ({ error, expected }) => {
+  async ({ error, expected, updateRequired }) => {
     const initial = Promise.withResolvers<StepReply>()
-    const slow = Promise.withResolvers<ReturnType<typeof refusal>>()
+    const slow = Promise.withResolvers<Awaited<ReturnType<PlaceRemote['saveLastPlace']>>>()
+    const latest = Promise.withResolvers<Awaited<ReturnType<PlaceRemote['saveLastPlace']>>>()
     const retry = Promise.withResolvers<ReturnType<typeof refusal>>()
     const savePlace = vi
       .fn<PlaceRemote['saveLastPlace']>(confirmPlace)
       .mockImplementationOnce(() => slow.promise)
-      .mockResolvedValueOnce({ ok: false, error })
+      .mockImplementationOnce(() => latest.promise)
       .mockImplementationOnce(() => retry.promise)
     const step = vi
       .fn<StepRemote['getStep']>(({ stepId }) =>
@@ -878,8 +972,29 @@ test.each([
     await move(2)
     expect(savePlace).toHaveBeenCalledTimes(1)
     await act(() => {
-      slow.resolve(refusal('dsh-learn/write-failed'))
+      slow.resolve(updateRequired ? { ok: false, error } : refusal('dsh-learn/write-failed'))
       return slow.promise
+    })
+    expect(savePlace.mock.calls.map(([place]) => place.stepId)).toEqual(['first', 'second'])
+    const updateCopy = 'This course was changed by a newer version of DSH Learn. Update the plugin.'
+    expect(pane.queryByText(updateCopy)).toBeNull()
+    const reread = Promise.withResolvers<StepReply>()
+    if (updateRequired) {
+      step.mockReturnValueOnce(reread.promise)
+      await act(() => {
+        mounted.open({
+          topic: 'course',
+          cursor: { epoch: 'one', sequence: 1 },
+          courseId: 'course-a',
+        })
+        return Promise.resolve()
+      })
+      expect(step.mock.lastCall?.[0]).toEqual({ courseId: 'course-a', stepId: 'second' })
+      expect(step).toHaveBeenCalledTimes(5)
+    }
+    await act(() => {
+      latest.resolve({ ok: false, error })
+      return latest.promise
     })
     expect(savePlace.mock.calls.map(([place]) => place.stepId)).toEqual(expected)
     await act(() => {
@@ -891,6 +1006,19 @@ test.each([
       pane.getByRole('button', { name: 'Step 2 of 2, text, current, not completed' }),
     ).toBeDefined()
     expect(pane.getByText('First material.')).toBeDefined()
+    const warning = pane.queryByText(updateCopy)
+    if (updateRequired) {
+      expect(warning?.getAttribute('role')).toBe('alert')
+      expect(pane.queryByRole('button', { name: 'Mark as studied' })).toBeNull()
+      await act(() => {
+        reread.resolve(ready(secondView))
+        return reread.promise
+      })
+      expect(pane.getByText(updateCopy).getAttribute('role')).toBe('alert')
+      expect(pane.getByText('First material.')).toBeDefined()
+      expect(pane.queryByRole('button', { name: 'Mark as studied' })).toBeNull()
+      expect(savePlace.mock.calls.map(([place]) => place.stepId)).toEqual(expected)
+    } else expect(warning).toBeNull()
   },
 )
 

@@ -95,6 +95,17 @@ const currentPlaceMaterial = (step: StepReadState | null) =>
     ? step
     : undefined
 
+function stepReadBasis(shown: StepReadState, current: StepReadState | null): StepReadState {
+  // A read already in flight cannot erase a write refusal for this same opening.
+  if (current?.kind !== 'ready' || current.address !== shown.address) return shown
+  return current.notice === 'record-newer' ? current : shown
+}
+
+function unavailableProgramNotice(notice: ProgramNotice | undefined): ProgramNotice {
+  // A program reread can confirm absence; it cannot replace a more specific save refusal.
+  return notice === 'not-prepared' ? notice : 'target-unavailable'
+}
+
 type StudyPhase = 'saving' | 'checking' | 'unknown' | 'saved' | 'write-failed'
 export type StudyDisplay =
   | 'idle'
@@ -571,9 +582,23 @@ export class LibraryWindow {
   #recoverPlace(address: StepAddress, refusal: Awaited<ReturnType<typeof savePlace>>): void {
     if (refusal?.kind === 'gone') this.#refreshProgram(address.courseId)
     if (refusal?.kind !== 'failed') return
-    if (refusal.reason === 'diagnostic-required') this.#invalidateStep()
-    if (refusal.reason === 'removed' || refusal.reason === 'not-prepared') {
-      this.#refreshProgram(address.courseId)
+    switch (refusal.reason) {
+      case 'record-newer': {
+        const { step } = this.#snapshot
+        // The place can be newer even when the displayed material can still be read.
+        if (step) this.#publish({ step: settleStep(step, refusal) })
+        break
+      }
+      case 'diagnostic-required':
+        this.#invalidateStep()
+        break
+      case 'not-prepared':
+        this.#publish({ programNotice: 'not-prepared' })
+        this.#refreshProgram(address.courseId)
+        break
+      case 'removed':
+        this.#refreshProgram(address.courseId)
+        break
     }
   }
 
@@ -1343,10 +1368,11 @@ export class LibraryWindow {
       this.#invalidateContents()
       return
     }
-    const step = settleStep(shown, result)
+    const basis = stepReadBasis(shown, this.#snapshot.step)
+    const step = settleStep(basis, result)
     this.#offerPlaceDisplay(shown, step)
     // A regressing edition cannot settle status or replace a mark learned while it was in flight.
-    if (result.kind === 'ready' && step === shown) {
+    if (result.kind === 'ready' && step === basis) {
       this.#publish({})
       return
     }
@@ -1915,7 +1941,10 @@ export class LibraryWindow {
       target: removed ? { ...target, removed: true } : current,
     }
     if (removed && !intent?.retryStep) {
-      this.#publish({ program: accepted, programNotice: 'target-unavailable' })
+      this.#publish({
+        program: accepted,
+        programNotice: unavailableProgramNotice(this.#snapshot.programNotice),
+      })
     } else this.#publish({ program: accepted })
     // Consume before running: an unavailable click can trigger one confirming read, not a loop.
     intent?.accept(accepted)

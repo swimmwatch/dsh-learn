@@ -24,7 +24,7 @@ export type CourseSummary = Pick<ProgramView, 'courseId' | 'title'> & {
   metrics?: ProgramView['metrics'] | undefined
 }
 
-export type ProgramNotice = 'missing' | 'deleting' | 'target-unavailable'
+export type ProgramNotice = 'missing' | 'deleting' | 'target-unavailable' | 'not-prepared'
 
 export interface ProgramRoute {
   readonly course: Omit<CourseSummary, 'courseId'>

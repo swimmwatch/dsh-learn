@@ -265,19 +265,26 @@ function paintedStep(region: HTMLElement, step: PanelState['step']) {
 
 /**
  * One effect per copy acknowledges either route arrival or the current read region's settlement.
- * @param pane - Learn's scrollport, which positions the painted region.
- * @param location - Existing route for arrivals and surface for same-lesson step changes.
- * @param panel - The read owner's snapshot used by this render.
- * @param visible - Whether this copy may acknowledge a change.
- * @param library - The window owner that admits only the current foreground opening.
+ * @param copy - The rendered copy, its read snapshot and the window admitting the opening.
+ * @param copy.pane - Learn's scrollport, which positions the painted region.
+ * @param copy.location - Existing route for arrivals and surface for same-lesson step changes.
+ * @param copy.panel - The read owner's snapshot used by this render.
+ * @param copy.visible - Whether this copy may acknowledge a change.
+ * @param copy.library - The window owner that admits only the current foreground opening.
  */
-function usePanelArrival(
-  pane: RefObject<HTMLElement | null>,
-  location: Pick<ReturnType<typeof panelLocation>, 'route' | 'surface'>,
-  panel: PanelState,
-  visible: boolean,
-  library: LibraryWindow,
-) {
+function usePanelArrival({
+  pane,
+  location,
+  panel,
+  visible,
+  library,
+}: {
+  pane: RefObject<HTMLElement | null>
+  location: Pick<ReturnType<typeof panelLocation>, 'route' | 'surface'>
+  panel: PanelState
+  visible: boolean
+  library: LibraryWindow
+}) {
   const { route, surface } = location
   const shown = useRef<CommittedReadPaint | null>(null)
   const { selection, program, step, rowItems, recentItems, activeCopy, primaryMaterialCopy } = panel
@@ -492,7 +499,7 @@ export function createPanel(
         focusArrival(pane.current, requested.rowId, requested.requireVisibleHeading)
       }
     }, [pane, route, surface, visible])
-    usePanelArrival(pane, location, panel, visible, library)
+    usePanelArrival({ pane, location, panel, visible, library })
     function focusHeading() {
       focusArrival(pane.current)
     }

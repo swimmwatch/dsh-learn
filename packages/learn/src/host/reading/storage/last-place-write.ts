@@ -1,6 +1,6 @@
 import type { createRecordWriter } from '../../storage/record-writer.ts'
 import type { CourseChangeEligibility } from '../../storage/startup-recovery.ts'
-import { storageUnavailable, StoreError } from '../../storage/store-error.ts'
+import { storageUnavailable } from '../../storage/store-error.ts'
 import { isUnknownWriteFailure } from '../../storage/store-write-errors.ts'
 import type { TransactionManager } from '../service/last-place.ts'
 import { lastPlaceContract as contract } from './last-place-repository.ts'
@@ -12,22 +12,16 @@ type WriteLogger = { info(format: string, metadata: WriteDiagnostic): void }
 /**
  * @param writer The opening's writer, which classifies fenced courses.
  * @param eligibility Recovery's gate for new mutations.
- * @returns The existing storage refusal mapping and admission in the held course scope.
+ * @returns The admission check to run while the course scope is held.
  */
 export function lastPlaceAdmission(
   writer: Pick<ReturnType<typeof createRecordWriter>, 'requireCourseMutation'>,
   eligibility: CourseChangeEligibility,
 ) {
-  return {
-    requireChange: (courseId: string) => {
-      if (eligibility.canChangeCourse(courseId)) return
-      writer.requireCourseMutation(courseId)
-      throw storageUnavailable('not-open', 'Запись недоступна.')
-    },
-    failure: (error: unknown) => {
-      if (error instanceof StoreError) return error.outcome
-      throw error
-    },
+  return (courseId: string) => {
+    if (eligibility.canChangeCourse(courseId)) return
+    writer.requireCourseMutation(courseId)
+    throw storageUnavailable('not-open', 'Запись недоступна.')
   }
 }
 
