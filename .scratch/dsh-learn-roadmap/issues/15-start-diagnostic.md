@@ -538,3 +538,24 @@ The summary, its confirmation and the support for unverified prerequisites in th
   first-use question. The native diagnostic, restart and final readback still have no live result.
   Product code and shared scripts are unchanged; no full check, PR or merge. One existing
   `openai-codex/gpt-6.2-sol` (`high`) implementer resumed for the private witness; no new roles.
+- 2026-12-30 MSK — **One authorized corrected live run failed; product check remains open.**
+  The existing clean DSL-15 slot at `88ac96022772fb7ef502721c8fc14bb617478327`, port `43182`, listed
+  exactly one Playwright case before the single `--with-model` start. Activation / HTTP 401 and
+  the namespace-init/direct-child listener proof passed. The case exited 1 after one attempted
+  and accepted setup send on `dt-gateway/gpt-6.1-terra`, Medium, retry and fallback off. It stopped
+  before any confirmed setup step at `Complete acknowledged native Learn result`. The receipt did
+  not retain the failing tool or result class, so it cannot identify the live refusal. Diagnostics,
+  mid-block restart, verbatim readback and progress/readiness assertions were not reached. No retry.
+- Native stop and status exited 0 with `stopped`, `stand namespace init: none` and no listener;
+  `reset --discard-credentials` exited 0. The isolated data directories and key file were verified
+  absent by metadata only. The port remains free; earlier preserved homes were not touched. See
+  `.local/task-runs/dsh-learn-roadmap-15/live-product-corrected/` for the actual sanitized evidence.
+- **Correction without a model.** The private parser had conflated typed refusals, malformed
+  frames and truncation. It now preserves only allowlisted per-call tool/result classes and accepts
+  only complete acknowledgements. Separately, the pinned Host cannot release `learn_material_read:text`
+  without current recipient proof. The corrected setup checks native ingested learner/candidate/full
+  material from the exact synthetic user text, current version, and readiness, without asking for
+  protected redisclosure. Both existing material contract tests and the private synthetic decoder
+  witness passed. Neither explains the specific live frame after the fact. No product/shared code,
+  additional model attempts, full check, PR or merge. Two existing roles resumed on `openai-codex`:
+  one Luna `low` executor and one Sol `high` implementer. No new agents launched.
