@@ -35,6 +35,11 @@ the exact revisions it covered; an in-flight step may finish on its original rou
 restarted agent assignments use the explicit DT Gateway model and effort for their role. Scope,
 acceptance criteria, and workflow are unchanged.
 
+2026-12-30 — Dot authorized a message-only replacement of the unpublished Task commit `ab7b81eb`
+after repository commitlint rejected a body line over 100 characters. `456ba6c0` has the same
+parent and tree. The original remains in the local ticket branch; no published commit was changed,
+and the executable check evidence is unchanged. The full commit message passed before publication.
+
 ### G10 implementation self-check
 
 | Rule | Owner and observed seam | Evidence |
