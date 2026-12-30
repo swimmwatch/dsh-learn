@@ -89,13 +89,14 @@ function frameSearch(page: Page, limit: number, localMeaning?: object) {
     )
     return plain && localMeaning ? appendModelData(plain, { localMeaning }, MEANING_NEXT) : plain
   }
+  const leading = ranked.slice(0, limit)
   const full = frame(
-    ranked.slice(0, limit),
+    leading,
     gaps.length,
     sources.length,
     hint(0, 0, undefined, ranked.length > limit),
   )
-  if (full) return full
+  if (full) return { result: full, hits: leading }
 
   // Reserve the longest possible omission hint before measuring candidate pages. The final hint
   // contains only exact counts and one validated address, never source text or a stored title.
@@ -132,7 +133,7 @@ function frameSearch(page: Page, limit: number, localMeaning?: object) {
   const result = frame(hits, gapCount, sourceCount, next)
   // The chosen page fit with the longest hint; its exact counts and address cannot be longer.
   assert(result, 'Measured search page exceeds its reserved frame')
-  return result
+  return { result, hits }
 }
 
 /**
@@ -152,6 +153,7 @@ export async function readMaterialSearch(
   indexed: (
     input: Parameters<IndexedSearch>[0],
     snapshot: Parameters<IndexedSearch>[1],
+    cutoff: Parameters<IndexedSearch>[3],
   ) => ReturnType<IndexedSearch>,
 ) {
   const input = materialSearchInput(request)
@@ -165,13 +167,19 @@ export async function readMaterialSearch(
   // The actual course queue may start a deciding write before the read returns to this handler.
   const failure = search.checkCurrent()
   if (failure) throw new CourseToolError(failure)
-  const { base, meaning, localMeaning } = indexed(input, search)
+  const { base, meaning, localMeaning } = indexed(input, search, (base, passages, covered) => {
+    const candidates = { hits: passages.map(({ hit }) => hit), covered }
+    const page = rankMaterialSearch(search.value, input.query, fragmentKind, base, candidates)
+    const framed = frameSearch(page, input.limit)
+    const last = framed?.hits[input.limit - 1]
+    return passages.find(({ hit }) => hit === last)?.score
+  })
   const page = rankMaterialSearch(search.value, input.query, fragmentKind, base, meaning)
   if (localMeaning) {
     const prepared = frameSearch(page, input.limit, localMeaning)
-    if (prepared) return prepared
+    if (prepared) return prepared.result
   }
   const framed = frameSearch(page, input.limit)
   assert(framed, 'A search without supplemental data must fit its reserved frame')
-  return framed
+  return framed.result
 }

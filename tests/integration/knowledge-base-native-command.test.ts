@@ -1523,7 +1523,46 @@ test.each([
         await run(curl('POST', storePort, path, 'store', { query: vector, ...grouped }), {
           result: { groups: [groupOf(tail, 0.9)] },
         })
-        expect(valueOf(await search('short index')).answer).toMatchObject({ searchMode: 'words' })
+        const shortContinuation = await search('short index')
+        const remainder = {
+          ...grouped,
+          limit: 2,
+          filter: {
+            ...filter,
+            must_not: [{ key: 'fragmentKey', match: { any: [group.id] } }],
+          },
+        }
+        const shortData = rendered(shortContinuation).split('\n')[6]
+        assert(shortData)
+        expect(JSON.parse(shortData) as unknown).toEqual({
+          localMeaning: { collection: `dsh_learn__${courseId}__1`, groupBody: remainder },
+        })
+        await run(curl('POST', storePort, path, 'store', { query: vector, ...remainder }), {
+          result: { groups: [groupOf(second, 0.7), groupOf(first, 0.7)] },
+        })
+        expect(valueOf(await search('short index')).answer).toMatchObject({
+          searchMode: 'meaning',
+          fragments: [{ position: 0 }, { position: 1 }, { position: 2 }],
+        })
+        for (const [query, groups] of [
+          ['no more progress', []],
+          ['too many groups', candidate.result.groups],
+        ] as const) {
+          await search(query)
+          await run(embed(`${instruction}${query}`), embedded)
+          await run(curl('POST', storePort, path, 'store', { query: vector, ...grouped }), {
+            result: { groups: [groupOf(tail, 0.9)] },
+          })
+          await run(curl('POST', storePort, path, 'store', { query: vector, ...remainder }), {
+            result: { groups },
+          })
+          const fallback = await search(query)
+          expect(rendered(fallback)).not.toContain('localMeaning')
+          expect(valueOf(fallback).answer).toMatchObject({
+            searchMode: 'words',
+            knowledgeBase: { reason: expect.stringContaining('не подтверждён') as unknown },
+          })
+        }
         await search('foreign point')
         await run(embed(`${instruction}foreign point`), embedded)
         await run(curl('POST', storePort, path, 'store', { query: vector, ...grouped }), {
@@ -1719,6 +1758,25 @@ test.each([
           searchMode: 'meaning',
           fragments: lines.slice(0, 5).map((text, position) => ({ position, text })),
         })
+
+        // Even positive progress cannot establish the rank forever on short windows.
+        await search('bounded')
+        await run(
+          embed(
+            'Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:bounded',
+          ),
+          embedded,
+        )
+        for (let window = 0; window < 8; window++) {
+          const next = field(prepared(await search('bounded')), 'groupBody')
+          assert(next && typeof next === 'object')
+          await run(curl('POST', storePort, path, 'store', { query: vector, ...next }), {
+            result: { groups: [groupOf(allPoints[window], 0.55)] },
+          })
+        }
+        const bounded = await search('bounded')
+        expect(rendered(bounded)).not.toContain('localMeaning')
+        expect(valueOf(bounded).answer).toMatchObject({ searchMode: 'words' })
       }
       /** Exercise the remaining native route after the preliminary qualification and setup. */
       async function completeScenario() {

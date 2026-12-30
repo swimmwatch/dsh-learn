@@ -322,7 +322,8 @@ keep the word result. Setup permissions do not gate returning already authorized
    Do not substitute an unfiltered query, a point query, user-supplied IDs or a collection alias.
 3. Repeat the same `learn_material_read:search` in the same native turn to obtain the verified
    whole passages. If it provides another `localMeaning.groupBody` without `embedding`, use the
-   same vector and that exact updated filter; this resolves tied groups across a rank boundary.
+   same vector and that exact updated filter. This fills short group windows and resolves ties at
+   the last whole hit that fits. Continue only while Learn supplies another bounded request.
    Do not replay old commands on a changed question, material, course, workspace or conversation.
    A failed or incomplete local result is not proof of relevance; use the returned words and
    explain the fallback once. Never send the query to another endpoint, print raw vectors, scores,

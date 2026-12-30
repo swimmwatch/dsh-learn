@@ -4,7 +4,7 @@ import { isDeepStrictEqual } from 'node:util'
 import type { FragmentKind } from '../../../shared/source-reference.ts'
 import type { BuildHistory, BuildPart, KnowledgeBaseBuild } from '../model/knowledge-base.ts'
 import { answeringBuild, answeringView } from '../model/knowledge-base-view.ts'
-import { prepareLocalPortion } from '../model/local-portion.ts'
+import { localCollection, prepareLocalPortion } from '../model/local-portion.ts'
 import {
   compareSearchPlaces,
   type EligibleMaterialSnapshot,
@@ -108,7 +108,7 @@ export function prepareIndexedSearch(
     view,
     indexed: {
       courseId,
-      collection: `dsh_learn__${courseId}__${String(baseNumber)}`,
+      collection: localCollection(answering.base),
       model,
       filter: { must },
       count: keys.size,

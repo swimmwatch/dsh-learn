@@ -1,9 +1,12 @@
+import assert from 'node:assert/strict'
+
 import { expect, test } from 'vitest'
 
 import type {
   BuildPart,
   KnowledgeBaseBuild,
 } from '../../../packages/learn/src/host/materials/model/knowledge-base.ts'
+import { prepareLocalPortion } from '../../../packages/learn/src/host/materials/model/local-portion.ts'
 import { prepareIndexedSearch } from '../../../packages/learn/src/host/materials/service/resolve-indexed-hits.ts'
 import type { SearchSource } from '../../../packages/learn/src/host/materials/service/search-materials.ts'
 import { readMaterialSearch } from '../../../packages/learn/src/host/materials/tools/material-search.ts'
@@ -208,6 +211,7 @@ test.each(['course', 'model'] as const)(
           matchesStore: () => true,
         },
       },
+      () => undefined,
     )
     expect(observation).toMatchObject({ base: { state: 'ready' } })
     expect(observation).not.toHaveProperty('localMeaning')
@@ -271,4 +275,143 @@ test.each([
   expect(framed.answer.fragments.length).toBeGreaterThan(0)
   expect(framed.text.length).toBeLessThanOrEqual(40_000)
   expect(framed.text.includes('localMeaning')).toBe(fits)
+})
+
+test.each([5, 50])('fills %i whole hits and breaks ties at the fitting cutoff', async (limit) => {
+  const starting = build(1, 'done', 'read')
+  const [first] = starting.parts
+  const [fragment] = source.fragments
+  assert(first && fragment)
+  const fragments = Array.from({ length: 55 }, (_, position) => ({
+    ...fragment,
+    position,
+    text: position === 0 ? 'x'.repeat(40_000) : 'The same short passage.',
+  }))
+  const saved = { ...source, fragmentCount: 55, indexedCount: 55, fragments }
+  const base = { ...starting.base, sources: [saved] }
+  const part = { ...first, fragmentRange: { resultNumber: 3, first: 0, last: 54 } }
+  const indexed = bindIndexedMaterialSearch(() => ({
+    builds: [{ ...starting, base, parts: [part] }],
+    lastBaseNumber: 1,
+  }))
+  const signal = new AbortController().signal
+  const scope = {
+    session: {},
+    turn: { identity: signal, live: () => true },
+    pair: {
+      workspace: 'local',
+      courseId: 'course',
+      model,
+      current: () => true,
+      matchesStore: () => true,
+      matchesModel: () => true,
+    },
+  }
+  const search = () =>
+    readMaterialSearch(
+      () => Promise.resolve({ ...verified, value: { sources: [saved], gaps: [] } }),
+      { view: 'search', courseId: 'course', query: 'example', limit },
+      signal,
+      () => {},
+      (input, content, cutoff) => indexed.prepare(input, content, scope, cutoff),
+    )
+  const dispatch = (path: string, request: object, body: object) => {
+    const observation = indexed.capture(
+      scope.session,
+      scope.turn,
+      'local',
+      {
+        method: 'POST',
+        path,
+        body: request,
+        bodyFile: undefined,
+        port: 8080,
+        header: 'fixture',
+        timeoutMs: 65_000,
+      },
+      () => true,
+    )
+    assert(observation)
+    observation.accept({ kind: 'response', status: 200, body })
+  }
+  const points = prepareLocalPortion(base, part, saved)?.passages
+  assert(points)
+  const group = (position: number, score: number) => {
+    const entry = points.find(({ point }) => point.payload.position === position)
+    assert(entry)
+    return { id: entry.point.payload.fragmentKey, hits: [{ ...entry.point, score }] }
+  }
+  await search()
+  const vector = Array.from({ length: 2560 }, () => 0.125)
+  dispatch(
+    '/v1/embeddings',
+    {
+      model: 'release-1',
+      input: [
+        'Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:example',
+      ],
+      encoding_format: 'float',
+    },
+    { model: 'release-1', data: [{ index: 0, embedding: vector }] },
+  )
+  const request = {
+    query: vector,
+    group_by: 'fragmentKey',
+    group_size: 1,
+    limit: 50,
+    with_payload: true,
+    with_vector: false,
+    params: { exact: true },
+    filter: {
+      must: [
+        { key: 'courseId', match: { value: 'course' } },
+        { key: 'baseNumber', match: { value: 1 } },
+        {
+          should: [
+            {
+              must: [
+                { key: 'versionKey', match: { value: 'notebook/1' } },
+                { key: 'resultNumber', match: { value: 3 } },
+                { key: 'batchId', match: { value: 'operation-1/portion-0' } },
+                { key: 'position', range: { gte: 0, lte: 54 } },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  }
+  const path = '/collections/dsh_learn__course__1/points/query/groups'
+  const firstWindow = [
+    group(0, 1),
+    group(1, 0.9),
+    group(2, 0.8),
+    group(3, 0.7),
+    group(4, 0.6),
+    ...Array.from({ length: 45 }, (_, index) => group(54 - index, 0.5)),
+  ]
+  dispatch(path, request, { result: { groups: firstWindow } })
+  expect((await search()).text).toContain('localMeaning')
+  const excluded = [...firstWindow.slice(0, 5), ...firstWindow.slice(5).reverse()].map(
+    ({ id }) => id,
+  )
+  dispatch(
+    path,
+    {
+      ...request,
+      limit: 5,
+      filter: { ...request.filter, must_not: [{ key: 'fragmentKey', match: { any: excluded } }] },
+    },
+    {
+      result: {
+        groups: [group(9, 0.5), group(8, 0.5), group(7, 0.5), group(6, 0.5), group(5, 0.5)],
+      },
+    },
+  )
+  const { answer, text } = await search()
+  expect(answer.searchMode).toBe('meaning')
+  expect(answer.fragments.map(({ position, text }) => [position, text])).toEqual(
+    Array.from({ length: limit }, (_, index) => [index + 1, 'The same short passage.']),
+  )
+  expect(text).toContain('some whole hits did not fit')
 })

@@ -15,6 +15,11 @@ type Fragment = {
 type Source = BuildSource & { fragments: readonly Fragment[] }
 const MAX_INDEX_CHARACTERS = 700
 const hash = (value: string) => createHash('sha256').update(value).digest('hex')
+export const localCollection = ({
+  courseId,
+  baseNumber,
+}: Pick<KnowledgeBase, 'courseId' | 'baseNumber'>) =>
+  `dsh_learn__${courseId}__${String(baseNumber)}`
 
 function pointId(identity: unknown) {
   // Hash-based UUIDv8: the variant/version digits are fixed, not part of the content hash.
@@ -122,7 +127,7 @@ export function prepareLocalPortion(
     }
   }
   return {
-    collection: `dsh_learn__${courseId}__${String(baseNumber)}`,
+    collection: localCollection(base),
     passages: passages.map(({ text, point }) => ({
       text,
       point: { id: point.id, payload: { ...point.payload, batchSize: passages.length } },

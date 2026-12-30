@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
 
 import type { BuildHistory } from '../model/knowledge-base.ts'
+import type { AnsweringBaseView } from '../model/knowledge-base-view.ts'
 import { prepareIndexedSearch, type ScoredPassage } from '../service/resolve-indexed-hits.ts'
 import {
   type materialSearchInput,
@@ -25,14 +26,20 @@ type Reply = ReturnType<typeof localSearchResponse>
 type Indexed = NonNullable<ReturnType<typeof prepareIndexedSearch>['indexed']>
 type Scope = { session: object; turn: BuildTurn; pair: Pair }
 type Context = Omit<Scope, 'pair'> & { pair: Pair | undefined }
+type FittingCutoff = (
+  base: AnsweringBaseView,
+  passages: ScoredPassage[],
+  covered: Indexed['covered'],
+) => number | undefined
 type Step =
   | { kind: 'embed' }
-  | { kind: 'query'; vector: number[]; earlier: ScoredPassage[] }
+  | { kind: 'query'; vector: number[]; earlier: ScoredPassage[]; windows: number }
   | { kind: 'ready'; passages: ScoredPassage[] }
   | { kind: 'failed' }
 type Work = Scope & {
   key: string
   current(): boolean
+  cutoff(passages: ScoredPassage[]): number | undefined
   index: Indexed
   input: Search
   step: Step
@@ -55,6 +62,7 @@ const groupReply = z.object({
 const body = (reply: Reply): unknown =>
   reply?.kind === 'response' && reply.status === 200 ? reply.body : undefined
 const failed = { kind: 'failed' } as const
+const MAX_GROUP_WINDOWS = 8
 
 function queryScope(scope: Context | undefined, index: Indexed): Scope | undefined {
   if (!scope?.pair) return
@@ -91,27 +99,34 @@ function grouped(work: Work, earlier: ScoredPassage[]) {
   }
 }
 
+function verifiedWindow(reply: Reply, limit: number) {
+  const groups = groupReply.safeParse(body(reply)).data?.result.groups
+  if (groups?.length && groups.length <= limit) return groups
+}
+
 /**
- * If the last returned group ties the cutoff, get the other tied groups before breaking the tie
- * by the durable source address. A bounded native failure yields words, not an arbitrary tie.
+ * Exact point ranking does not guarantee a full grouped response: discovery has a finite budget.
+ * Continue with only verified keys excluded, or fall back if coverage/rank cannot be proved.
  * @param work The same originally authorized index and query.
  * @param step The query vector and previously ranked groups.
  * @param reply The normalized foreground result of this command only.
  * @returns The next tie window, a complete ranked set, or a failed observation.
  */
 function acceptGroups(work: Work, step: Extract<Step, { kind: 'query' }>, reply: Reply): Step {
-  const groups = groupReply.safeParse(body(reply)).data?.result.groups
   const { limit } = grouped(work, step.earlier)
-  // An exact unthresholded query must fill its window when all confirmed points are present.
-  if (!groups || groups.length !== limit) return failed
+  const groups = verifiedWindow(reply, limit)
+  if (!groups) return failed
   const passages = work.index.resolve(groups, step.earlier)
   if (!passages) return failed
-  if (passages.length < work.index.count) {
-    const afterCutoff = passages[work.input.limit - 1]
-    if (passages.at(-1)?.score === afterCutoff?.score)
-      return { kind: 'query', vector: step.vector, earlier: passages }
+  if (passages.length === work.index.count) return { kind: 'ready', passages }
+  if (groups.length === limit) {
+    // Only this full window establishes a frontier; a prior short window cannot prove one.
+    const frontier = Math.min(...groups.map(({ hits: [hit] }) => hit.score))
+    const cutoff = work.cutoff(passages)
+    if (cutoff !== undefined && cutoff > frontier) return { kind: 'ready', passages }
   }
-  return { kind: 'ready', passages }
+  const windows = step.windows + 1
+  return windows < MAX_GROUP_WINDOWS ? { ...step, earlier: passages, windows } : failed
 }
 
 /**
@@ -129,7 +144,7 @@ function responseFor(work: Work, step: Step, command: Command) {
     if (command.path !== '/v1/embeddings' || !matches || !work.pair.matchesModel(command)) return
     return (reply: Reply): Step => {
       const [entry] = readEmbeddingReply(body(reply), expected.model, expected.input) ?? []
-      return entry ? { kind: 'query', vector: entry.vector, earlier: [] } : failed
+      return entry ? { kind: 'query', vector: entry.vector, earlier: [], windows: 0 } : failed
     }
   }
   if (step.kind !== 'query') return
@@ -161,6 +176,7 @@ export function bindIndexedMaterialSearch(readHistory: (courseId: string) => Bui
    * @param scope The qualified native caller and pair.
    * @param index The only admitted answering base and confirmed coverage.
    * @param history The originally observed joined history.
+   * @param cutoff The same final page budget and ranking that the native answer will use.
    * @returns The same authorized work or a new, empty native query observation.
    */
   function workFor(
@@ -169,6 +185,7 @@ export function bindIndexedMaterialSearch(readHistory: (courseId: string) => Bui
     scope: Scope,
     index: Indexed,
     history: BuildHistory,
+    cutoff: Work['cutoff'],
   ): Work {
     const key = JSON.stringify(input)
     const prior = pending.get(scope.session)
@@ -180,6 +197,7 @@ export function bindIndexedMaterialSearch(readHistory: (courseId: string) => Bui
       key,
       index,
       input,
+      cutoff,
       step: { kind: 'embed' },
       current() {
         if (revoked) return false
@@ -198,9 +216,10 @@ export function bindIndexedMaterialSearch(readHistory: (courseId: string) => Bui
      * @param input The validated native search request.
      * @param snapshot The current verified saved fragments.
      * @param scope The original native turn's qualified pair, if available.
+     * @param cutoff Measures the last fitting meaning hit of a full page, without exposing scores.
      * @returns Answering-base status and optional model-only work or verified rank.
      */
-    prepare(input: Search, snapshot: Snapshot, scope: Context | undefined) {
+    prepare(input: Search, snapshot: Snapshot, scope: Context | undefined, cutoff: FittingCutoff) {
       const history = historyFor(input.scope.courseId)
       const { view, indexed } = prepareIndexedSearch(
         history ?? { builds: [], lastBaseNumber: 0 },
@@ -212,7 +231,9 @@ export function bindIndexedMaterialSearch(readHistory: (courseId: string) => Bui
       const qualified = queryScope(scope, indexed)
       if (!qualified) return { base: view(true) }
       const { session } = qualified
-      const work = workFor(input, snapshot, qualified, indexed, history)
+      const work = workFor(input, snapshot, qualified, indexed, history, (passages) =>
+        cutoff(view(false), passages, indexed.covered),
+      )
       const { step } = work
       if (step.kind === 'ready') {
         pending.delete(session)

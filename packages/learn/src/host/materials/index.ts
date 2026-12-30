@@ -275,7 +275,7 @@ export function bindMaterialOperations(ports: MaterialPorts) {
         request,
         signal,
         () => live(caller),
-        (input, snapshot) => indexed.prepare(input, snapshot, scope),
+        (input, snapshot, cutoff) => indexed.prepare(input, snapshot, scope, cutoff),
       )
     },
     /**
