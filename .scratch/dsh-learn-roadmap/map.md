@@ -37,6 +37,10 @@ The six product milestones each end with [owner acceptance](../../docs/agents/ac
 - Tasks 23 and 58 build their forms from the sheets C-16 and C-12 and everything around them from the full boards of the numeric and matching exercises. No boards are drawn before (owner, 2026-12-26, instead of his decision of 2026-12-24).
 - Task 55 connects MinerU Cloud, Deepgram and OpenAI Embeddings (owner, 2026-12-24), only when a learner asks for it. Everything works locally without it.
 
+### Maintenance beside milestone 2
+
+- [Refresh DSH Learn project dependencies](../dsh-learn-maintenance/issues/01-refresh-project-dependencies.md) ([#190](https://github.com/swimmwatch/dsh-learn/issues/190)) is a separate, bounded maintenance Task under the [small-Task route](../../WORKFLOW.md#route-small-task). It uses the current milestone 2 product as its integration baseline, counts against the normal Task limit, and does not add a milestone gate or change the order of existing cards. Dot coordinates overlapping manifest and lockfile work before claiming it.
+
 ## Panel platform
 
 What the panel is built on, in one place; panel Tasks link here and name only what they add. Sources: [verified host interfaces](../../README.md#verified-host-interfaces), `src/client/index.ts`, and the declarations, code and README files of `dsh-better-sidebar` `0.36.0` and DSH `0.3.0-rc.4` as installed. *Seen* was observed on the stand. *Read* stands in declarations or code and was not seen working; the Task that needs it first proves it on the stand.
