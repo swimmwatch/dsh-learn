@@ -155,6 +155,49 @@ Use the [disposable stand](../../../docs/TEST-STAND.md) and the [Task 79 fixture
 
 No unchanged milestone 1 surfaces except affected shared-style consumers, later exercise/media screens, Penpot edits, new themes, vendor patches or workarounds, learner profile changes, or model keys. This does not replace the owner's milestone acceptance or the separate milestone refactoring Task.
 
+## Preparation
+
+### Facts from the project
+
+- Fresh `origin/main` is `5cfbfdace7f059390b94c40eb14f8c448693a7e2`; DSL-11 and DSL-79–85
+  are resolved there, DSL-12 and DSL-21 are not. The [stage-2 matrix and evidence plan](../../dsh-learn-roadmap-86/map.md)
+  separates the shipped delta, the four handoffs, the disjoint-path gate and the held integrated lane.
+  It identifies the original board roots without treating an indexed state as a runtime result.
+- [PRD §8.1](../../dsh-learn/prd.md#81-библиотека-и-беседа), [responsive DESIGN](../../../DESIGN.md#responsive-behavior)
+  and the [panel platform](../map.md#panel-platform) keep this a theme/interaction review of Learn
+  output. No change to a learner operation, score, storage, route contract, vendor or host profile.
+  `NAV-RESTORE` is outline retry; DSL-12's saved-place restoration has no own board, per the
+  [existing source resolution](../../../docs/business-logic/library-and-navigation.md#6-противоречия-источников).
+- The [DSL-79 fixture receipt](../../dsh-learn-roadmap-79/issues/01-russian-reading-fixture.md#g1-completion-receipt)
+  separates the Russian native seed from controlled visual values. Reuse its input and changed
+  consumers; the DSL-11 mark and lost-ack path are native evidence, not synthetic response proof.
+- [Pinned sources and versions](../../dsh-learn-roadmap-86/map.md#baselines-and-approval):
+  Base DSH and public UI SDK `0.3.0-rc.4`, Better Sidebar `0.36.0`, Claude Style `0.24.0` as the
+  highest applicable stable candidate (registry latest `0.25.0` targets DSH/SDK `0.4.0-rc.2` or later).
+  Loaded versions and extra-theme compatibility are not confirmed in this Task. No extras approved.
+- [Handoff witnesses](../../dsh-learn-roadmap-86/map.md#existing-handoffs-and-attribution) keep
+  native rendering, theme and Learn attribution separate. No cause or new fix is declared on the
+  historical reports alone. Branch and path samples are in the [disjointness gate](../../dsh-learn-roadmap-86/map.md#paths-release-gate-and-evidence-limits).
+- [Live design input](../../../docs/agents/design-acceptance.md#material): the Penpot page list
+  answered, the C-13 PNG export timed out, and a bounded identity read after one reconnect timed
+  out. No fresh boards were visually inspected; the editor was released. The previous approved
+  pager and study receipts are usable as recorded evidence, not new live readback or acceptance.
+
+### Decided by Dot
+
+- No new product or domain decision taken. Existing requirements set the panel widths, evidence
+  rules, owner-only extra-theme approval and gates for replacement themes. No Glossary or ADR change.
+- Keep the live visual preparation gap open. The matrix is published for Dot's review; it does not
+  release `/to-spec` or any implementation. No implementation, product checks, port allocation,
+  theme installation or stand work in step 2.
+
+### Owner answers
+
+- 2026-12-30 10:26:54 UTC (13:26:54 MSK) — «Да, давай запусти, начни делать то, что ты можешь делать».
+  Apply only the independent lane recorded under Comments. Wait for actual merges of DSL-12 and
+  DSL-21 for their new states and consolidated integration, product check and acceptance.
+- No extra theme approval or decision to defer live visual inputs has been recorded.
+
 ## Comments
 
 - 2026-12-30 10:26:54 UTC (13:26:54 MSK) — The owner confirmed starting both tasks in parallel,
@@ -176,3 +219,7 @@ No unchanged milestone 1 surfaces except affected shared-style consumers, later 
     `gpt-6.2-sol` / `xhigh`, `implementer` `gpt-6.2-sol` / `high`, `researcher`
     `gpt-6.1-terra` / `medium`, `simple` `gpt-6-luna` / `low`.
   - Claim only: no implementation or stand start. No disposable port reserved.
+- 2026-12-30 UTC — Step 2 preparation plan on the fresh claim base, limited as above. Native
+  `complex` `openai-codex/gpt-6.2-sol` / `xhigh` confirmed; two read-only researcher calls requested
+  as `openai-codex/gpt-6.1-terra` / `medium`. No implementer or reviewer called. Live board input
+  incomplete, not cleared for specification. Dot to read the plan and the pending input decision.
