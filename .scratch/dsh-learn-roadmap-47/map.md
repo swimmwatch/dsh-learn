@@ -369,3 +369,43 @@ separate `.meta`, `.stdout`, `.stderr`, `.exit`. Both commands used Node 24.22.3
 
 No floor, timeout, scheduler or common stand guard changed. The closing commit changes status and
 receipts only; the passing behavioral and test inputs are unchanged.
+
+### Group 8 check receipts
+
+- 2026-12-30 — G8 resolved, **9/14**. [Ticket 09](issues/09-publish-a-confirmed-local-portion.md#comments)
+  observes exact allowed native commands through the existing dispatcher, qualifies the pinned pair
+  for preview, and records only acknowledged portions for the exact live admission. Successive
+  portions and explicit replay keep the existing response contract; cancellation of a proven
+  unwritten portion can be retried under the same live admission, but an uncertain upsert cannot.
+  The agent runs the commands. No vendor wrapper, installer, endpoint or additional approval.
+- The sizing decision removes the arbitrary 16 MiB ceiling. The [pinned Qdrant REST ceiling](https://github.com/qdrant/qdrant/blob/v1.21.0/config/config.yaml)
+  is 32 MiB for one complete upsert; an oversized request fails before writing points and is not
+  split. Prior progress is preserved. No new public contract or vendor configuration.
+- Standards and Spec reviewed `cd200767..b3711de7`, then checked their findings on the successive
+  corrections and the final aggregate repair at `93c5f942`. No open findings. Two implementer
+  launches requested `openai-codex/gpt-6.2-sol` / `high`, both reviewers requested that model /
+  `xhigh`, and two narrow independent research launches requested `openai-codex/gpt-6.1-terra` /
+  `medium` (initial API survey and native-result sufficiency follow-up). The same implementers and
+  reviewers were reused. No provider switch or additional reviewer for T4.
+- Host entry changed; no live activation was run at the owner's instruction. The qualification,
+  dispatch and failure receipts use the real native registry with controlled foreground tool
+  results and a temporary store. They do not prove execution of the installed Bash body or live
+  vendors. No stand restart, model call, deployment, G9, live T4 or Astra check. Retained stands
+  were not reused or reset.
+- **Parallel inventory:** main `a8ad88a2` remains at generation 10. Provisional generation 13
+  accepts the canonical `processing` part state, keeping 1–12, all tables and record versions.
+  Serialize the eventual main merges with DSL-11; keep the actual published prefix and append the
+  cumulative inventory/shape changes additively. No sibling branch or stand was touched.
+
+Private receipts: `.local/task-runs/dsh-learn-roadmap-47/group-8/`. Aggregate stems have separate
+`.meta`, `.stdout`, `.stderr`, `.exit`; `last/` holds the 168-pass focused receipt (681/681 branches),
+and `aggregate-repair/` maps the exact 24 earlier global misses. The full command for both runs:
+`VITEST_MAX_WORKERS=2 flock --exclusive --close "$HOME/.local/state/dsh-learn/check.lock" pnpm run check`,
+Node 24.22.3, pnpm 11.9.0, base `a8ad88a2e70790e7d2902bc9e8fa632fbe321597`.
+
+| Head / receipt | Observed result |
+| --- | --- |
+| `edc51259591efa79e17d0a322995bc20e4128bef`, `aggregate` | Exit 1: types, lint, formatting and build passed; 3,299 tests passed, 3 skipped, branches 11,384/11,408. Offline stand tests did not start. |
+| `93c5f942699a6be95171023f0e1d559c63df1076`, `aggregate-rerun` | Exit 0: types, lint, formatting, build, 3,307 passed, 3 skipped, branches 11,397/11,397, and 150 offline stand tests passed. |
+
+No floor, timeout or test exclusion changed. The closing commit changes status and receipts only.

@@ -394,3 +394,8 @@ Plugin installation and lifecycle management for material tools are out of scope
   Provisional generation 12 records the strict closed-operation shape with unchanged table inventory
   and the full 1–11 prefix. The serialized merge rule with DSL-11 remains. No-model activation
   passed; cleanup was unverified, the port is free and the state retained. No G8 or T4/Astra work.
+- 2026-12-30 — [G8 confirmed](../../dsh-learn-roadmap-47/map.md#group-8-check-receipts), 9/14.
+  The ordinary native command observation qualifies previews and publishes exact acknowledged
+  portions without an extra consent, wrapper or transport. Both reviews closed; the corrected locked
+  check passed at `93c5f942` with 100% branches. Generation 13 is provisional; DSL-11 merge order
+  and older history are preserved. No live stand, vendor, T4/Astra or G9 work was run.

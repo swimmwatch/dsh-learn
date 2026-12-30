@@ -4,7 +4,7 @@
 
 **Blocked by:** 08.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Scope:** D2/D5/D6, US-01/13/19/20, T2/T3. First one-model build path, with completion of the last portion. 10 adds meaning retrieval, 11 adds reconciliation and 12 model replacement.
 
@@ -522,3 +522,8 @@ Correction receipts use `PATH=/home/harness/.local/bin:$PATH`. Suffixes are unde
 
 The same reviewers should check this delta. The coordinator alone reruns the locked aggregate;
 this correction ran no aggregate, stand, Bash OS execution, vendor, live model, push, or G9 work.
+
+- 2026-12-30 — Resolved with G8. Standards and Spec closed the aggregate repair on `93c5f942`;
+  the [corrected locked check](../map.md#group-8-check-receipts) passed with unchanged floors.
+  Controlled native execution proves the ordinary producer and exact publication path; the
+  installed Bash body and live vendor/T4 benchmark were not run. No G9 work or live activation.
