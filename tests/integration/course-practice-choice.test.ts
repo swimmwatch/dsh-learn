@@ -1,5 +1,6 @@
 import { expect, test, vi } from 'vitest'
 
+import { startDiagnostic, updateDiagnostic } from '../../packages/learn/src/host/authoring/index.ts'
 import { bindCourseToolOperations } from '../../packages/learn/src/host/library/tools/course-tool-operations.ts'
 import type { CourseToolCaller } from '../../packages/learn/src/host/library/tools/register-course-tools.ts'
 import { createPracticeChoice } from '../../packages/learn/src/host/practice/index.ts'
@@ -14,6 +15,10 @@ const signal = new AbortController().signal
 const read = { view: 'practice' } as const
 const enabled = { kind: 'practice', choice: 'enabled' } as const
 const unreadable = { code: 'dsh-learn/content-unavailable' }
+type Ports = Parameters<typeof bindCourseToolOperations>[0]
+type DiagnosticRepository = Parameters<typeof startDiagnostic>[0] &
+  Parameters<typeof updateDiagnostic>[0]
+type DiagnosticSnapshot = Extract<ReturnType<DiagnosticRepository['read']>, { kind: 'snapshot' }>
 
 /**
  * Hold only acknowledged data and let each test replace the affected repository or event boundary.
@@ -61,15 +66,20 @@ function profileTools(practice: ReturnType<typeof createPracticeChoice>, lifetim
   const primary = caller('synthetic-primary')
   const other = caller('synthetic-other')
   const isLive = vi.fn<(agent: Agent) => boolean>().mockReturnValue(true)
-  const readConversations = vi.fn<
-    Parameters<typeof bindCourseToolOperations>[0]['readConversations']
-  >((ids) => Promise.resolve(new Map(ids.map((id) => [id, { available: true, title: null }]))))
+  const readConversations = vi.fn<Ports['readConversations']>((ids) =>
+    Promise.resolve(new Map(ids.map((id) => [id, { available: true, title: null }]))),
+  )
   const unused = () => {
-    throw new Error('Practice must not access the course workflow')
+    throw new Error('Unexpected course workflow call')
   }
+  const startDiagnostic = vi.fn<Ports['startDiagnostic']>(unused)
+  const updateDiagnostic = vi.fn<Ports['updateDiagnostic']>(unused)
   const tools = bindCourseToolOperations({
+    startDiagnostic,
+    updateDiagnostic,
     list: unused,
     detail: unused,
+    diagnostic: unused,
     buildOperations: { read: unused, checkRelease: unused },
     stopBuild: unused,
     create: unused,
@@ -84,8 +94,137 @@ function profileTools(practice: ReturnType<typeof createPracticeChoice>, lifetim
     readConversations,
     lifetime,
   })
-  return { tools, primary, other, isLive, readConversations }
+  return { tools, primary, other, isLive, readConversations, startDiagnostic, updateDiagnostic }
 }
+
+// Failure changes course-tool-operations.ts: the diagnostic write must use live profile admission.
+test('admits no diagnostic write from a withdrawn Agent or unknown profile conversation', async () => {
+  const { practice } = fixture()
+  const { tools, primary, isLive, readConversations, startDiagnostic, updateDiagnostic } =
+    profileTools(practice)
+  const courseId = '93e371c6-5518-4d58-bf62-3b3667e2a41f'
+  const diagnosticId = '51673b19-052a-4b6a-9c25-000000000001'
+  isLive.mockReturnValueOnce(false)
+  await expect(
+    tools.learnerWrite({ kind: 'diagnostic-update', courseId, diagnosticId }, primary),
+  ).rejects.toMatchObject({
+    code: 'dsh-learn/confirmation-unavailable',
+    details: { reason: 'no-live-agent' },
+  })
+  readConversations.mockResolvedValueOnce(new Map())
+  const request = {
+    kind: 'diagnostic-start',
+    courseId,
+    diagnosticKind: 'required',
+    premises: [{ premiseId: 'p', statement: 'Angles' }],
+    questions: [{ premiseId: 'p', questionId: 'q', text: 'Is 30° acute?' }],
+    usedObservations: [],
+  } satisfies Parameters<typeof tools.learnerWrite>[0]
+  await expect(tools.learnerWrite(request, primary)).rejects.toMatchObject({
+    code: 'dsh-learn/entity-not-found',
+    details: { entity: 'conversation', id: '[redacted]' },
+  })
+  expect(startDiagnostic).not.toHaveBeenCalled()
+  expect(updateDiagnostic).not.toHaveBeenCalled()
+})
+
+// Failure changes diagnostic dispatch or queued service admission, not the common queue.
+test.each(['diagnostic-start', 'diagnostic-update'] as const)(
+  'refuses a queued %s from an Agent replaced under the same conversation ID',
+  async (kind) => {
+    const { practice, queue } = fixture()
+    const mounted = profileTools(practice)
+    const { tools, primary, isLive } = mounted
+    const courseId = '93e371c6-5518-4d58-bf62-3b3667e2a41f'
+    const diagnosticId = '51673b19-052a-4b6a-9c25-000000000001'
+    const premise = { premiseId: 'p', statement: 'Angles' }
+    const question = { premiseId: 'p', questionId: 'q', text: 'Is 30° acute?' }
+    const original = primary.agent
+    let registered = original
+    isLive.mockImplementation((agent) => agent === registered)
+    const release = Promise.withResolvers<undefined>()
+    const queued = Promise.withResolvers<undefined>()
+    const blocker = queue.within(courseId, () => release.promise)
+    const record = {
+      courseId,
+      diagnosticId,
+      kind: 'required',
+      state: 'in-progress',
+      startedAt: first,
+      finishedAt: null,
+      premises: [{ ...premise, doubtful: false, interpretation: null, outcome: null }],
+      questions: [{ ...question, answer: null, clarifications: [] }],
+      usedObservations: [],
+    } satisfies DiagnosticSnapshot['diagnostics'][number]
+    const snapshot: Omit<DiagnosticSnapshot, 'history' | 'packageOrigin'> = {
+      kind: 'snapshot',
+      courseState: 'draft',
+      prior: [],
+      diagnostics: kind === 'diagnostic-start' ? [] : [record],
+    }
+    const read = vi.fn(() => ({ ...snapshot, packageOrigin: false, history: () => snapshot }))
+    const insert = vi.fn(() => Promise.resolve(false as const))
+    const replace = vi.fn(() => Promise.resolve(false as const))
+    const repository: DiagnosticRepository = {
+      within(id, work, active) {
+        const result = queue.within(id, work, active)
+        queued.resolve(undefined)
+        return result
+      },
+      read,
+      goalSaved: () => true,
+      learnerMaterialRead: () => true,
+      insert,
+      replace,
+    }
+    mounted.startDiagnostic.mockImplementation(startDiagnostic(repository))
+    mounted.updateDiagnostic.mockImplementation(updateDiagnostic(repository))
+    const request =
+      kind === 'diagnostic-start'
+        ? {
+            kind,
+            courseId,
+            diagnosticKind: 'required' as const,
+            premises: [premise],
+            questions: [question],
+            usedObservations: [],
+          }
+        : {
+            kind,
+            courseId,
+            diagnosticId,
+            answers: [{ questionId: 'q', text: 'Yes', outcome: 'correct' as const }],
+          }
+    const write = tools.learnerWrite(request, primary)
+    await queued.promise
+    registered = { ...original }
+    release.resolve(undefined)
+    await blocker
+    await expect(write).rejects.toMatchObject({
+      code: 'dsh-learn/confirmation-unavailable',
+      details: { reason: 'no-live-agent' },
+    })
+    expect(primary.signal.aborted).toBe(false)
+    expect(read).not.toHaveBeenCalled()
+    expect(insert).not.toHaveBeenCalled()
+    expect(replace).not.toHaveBeenCalled()
+  },
+)
+
+// Failure changes course-tool-operations.ts: cancellation is not a confirmed DiagnosticView.
+test('does not present a cancelled diagnostic write as saved', async () => {
+  const { practice } = fixture()
+  const { tools, primary, updateDiagnostic } = profileTools(practice)
+  const request = {
+    kind: 'diagnostic-update',
+    courseId: '93e371c6-5518-4d58-bf62-3b3667e2a41f',
+    diagnosticId: '51673b19-052a-4b6a-9c25-000000000001',
+    finishOptional: true,
+  } as const
+  updateDiagnostic.mockResolvedValueOnce({ kind: 'ABORTED' })
+  await expect(tools.learnerWrite(request, primary)).rejects.toMatchObject({ code: 'ABORTED' })
+  expect(updateDiagnostic).toHaveBeenCalledTimes(1)
+})
 
 // Failure changes practice-choice.ts: silence and equal choices never rewrite dates or invalidate.
 test('marks a question as asked across chats without erasing a yes or no or changing its date', async () => {

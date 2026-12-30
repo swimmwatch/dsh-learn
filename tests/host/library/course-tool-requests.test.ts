@@ -55,6 +55,19 @@ test('discards neither a course nor a conversation when the request includes for
   expect(dispatch).not.toHaveBeenCalled()
 })
 
+test.each([
+  [{ view: 'diagnostic' }, [['request.courseId', 'required']]],
+  [{ view: 'diagnostic', courseId: 'other-chat' }, [['request.courseId', 'format']]],
+  [{ view: 'diagnostic', courseId, moduleId }, [['request.moduleId', 'unknown-value']]],
+] satisfies [object, Issue[]][])(
+  'requires only the canonical diagnostic course address: %j',
+  (request, issues) => {
+    const { dispatch, run } = invocation('read', { request })
+    expect(run).toThrow(invalidInput(issues))
+    expect(dispatch).not.toHaveBeenCalled()
+  },
+)
+
 test('aggregates wrong list filters without normalizing or dispatching invalid input', () => {
   const { dispatch, run } = invocation('read', {
     request: {
@@ -353,9 +366,16 @@ test('advertises only the closed course read and write branches', () => {
   expect(readKeys).toEqual([
     ['view', 'state', 'search', 'sort', 'offset', 'limit'],
     ['view', 'courseId', 'moduleId', 'conversationsOffset'],
+    ['view', 'courseId'],
     ['view', 'cursor'],
     ['view', 'courseId', 'moduleId', 'operationId', 'offset', 'limit'],
   ])
+  expect(typeof reads === 'object' && reads.oneOf?.[2]).toMatchObject({
+    type: 'object',
+    additionalProperties: false,
+    required: ['view', 'courseId'],
+    properties: { view: { const: 'diagnostic', type: 'string' }, courseId: { type: 'string' } },
+  })
   expect(writeKeys).toEqual([
     [
       'kind',
@@ -397,7 +417,6 @@ const addressedSchemas = [
 
 test('advertises closed facts and learner branches including only supported course fields', () => {
   const reads = courseRequests.profileRead.parameters.properties?.request
-  const writes = courseRequests.learnerWrite.parameters.properties?.request
   expect(typeof reads === 'object' && reads.oneOf).toEqual([
     {
       type: 'object',
@@ -412,8 +431,8 @@ test('advertises closed facts and learner branches including only supported cour
       properties: { view: { type: 'string', const: 'learner' }, courseId: { type: 'string' } },
     },
   ])
+  const writes = courseRequests.learnerWrite.parameters.properties?.request
   const branches = typeof writes === 'object' ? writes.oneOf : undefined
-  expect(branches).toHaveLength(2)
   expect(branches?.[0]).toEqual({
     type: 'object',
     additionalProperties: false,
@@ -475,6 +494,35 @@ test('advertises closed facts and learner branches including only supported cour
               properties: { scope: { const: 'exclusion' }, value: { type: 'boolean' } },
             },
           ],
+        },
+      },
+    },
+  })
+})
+
+// Failure changes the two diagnostic branches of the existing learner-write DTO.
+test('advertises closed diagnostic start and update variants without changing facts or practice', () => {
+  const writes = courseRequests.learnerWrite.parameters.properties?.request
+  const branches = typeof writes === 'object' ? writes.oneOf : undefined
+  expect(branches).toHaveLength(4)
+  expect(branches?.[2]).toMatchObject({
+    additionalProperties: false,
+    required: ['kind', 'courseId', 'diagnosticKind', 'premises', 'questions', 'usedObservations'],
+    properties: {
+      kind: { const: 'diagnostic-start' },
+      diagnosticKind: { enum: ['required', 'optional'] },
+      usedObservations: { items: { required: ['source', 'description', 'observedAt'] } },
+    },
+  })
+  expect(branches?.[3]).toMatchObject({
+    additionalProperties: false,
+    required: ['kind', 'courseId', 'diagnosticId'],
+    properties: {
+      kind: { const: 'diagnostic-update' },
+      answers: {
+        items: {
+          additionalProperties: false,
+          properties: { outcome: { enum: ['correct', 'with-error', 'do-not-know'] } },
         },
       },
     },

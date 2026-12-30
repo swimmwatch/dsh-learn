@@ -142,6 +142,10 @@ function splitAnswer(
 
 export const renderCourseToolAnswer = ({ text }: { text: string }) => text
 
+type MoreAnswer = ReturnType<typeof framedResult<{ fragment: string }>>
+type AdmitDiagnosticPage = (render: () => MoreAnswer) => Promise<MoreAnswer>
+type AuthorizeOperationPage = (courseId: string) => Promise<() => void>
+
 function framedResult<T extends object>(
   answer: T,
   json: string,
@@ -299,6 +303,12 @@ export class CourseToolAnswers {
     return this.#canonical(conversation, variant, answer, next)
   }
 
+  diagnostic(conversation: string, variant: string, answer: object) {
+    return this.#canonical(conversation, variant, answer, NOTHING_REQUIRED, undefined, {
+      kind: 'diagnostic',
+    })
+  }
+
   /**
    * Preserve the outcome in the first bounded reply even when the archive report needs another page.
    * @param conversation The only conversation allowed to read any retained outcome fragments.
@@ -335,33 +345,58 @@ export class CourseToolAnswers {
     return this.#result(applied, jsonLine(applied), next, nextCursor)
   }
 
-  more(conversation: string, cursor: string) {
-    const { part, operationCourseId } = this.#ordinaryPart(conversation, cursor)
-    if (operationCourseId !== undefined) throw missingPage(cursor)
-    return this.#ordinaryFrame(part)
+  /** Apply only the admission required by the retained scope before releasing a fragment. */
+  more(conversation: string, cursor: string): MoreAnswer
+  more(
+    conversation: string,
+    cursor: string,
+    admit: AdmitDiagnosticPage | undefined,
+    authorize?: AuthorizeOperationPage,
+  ): MoreAnswer | Promise<MoreAnswer>
+  more(
+    conversation: string,
+    cursor: string,
+    admit?: AdmitDiagnosticPage,
+    authorize?: AuthorizeOperationPage,
+  ) {
+    const part = this.#readPart(conversation, cursor)
+    if (part.scope.kind === 'material-text') throw missingPage(cursor)
+    if (part.scope.kind === 'diagnostic') {
+      if (!admit) throw missingPage(cursor)
+      return admit(() => this.#renderMore(this.#readPart(conversation, cursor)))
+    }
+    const { operationCourseId } = part.scope
+    if (operationCourseId !== undefined) {
+      if (!authorize) throw missingPage(cursor)
+      return this.#resumeOperation(conversation, cursor, authorize(operationCourseId))
+    }
+    return this.#renderMore(part)
   }
 
   async resume(
     conversation: string,
     cursor: string,
-    authorize: (courseId: string) => Promise<() => void>,
+    authorize: AuthorizeOperationPage,
+    admit?: AdmitDiagnosticPage,
   ) {
-    const { part, operationCourseId } = this.#ordinaryPart(conversation, cursor)
-    if (operationCourseId === undefined) return this.#ordinaryFrame(part)
-    const release = await authorize(operationCourseId)
+    return this.more(conversation, cursor, admit, authorize)
+  }
+
+  async #resumeOperation(conversation: string, cursor: string, admitted: Promise<() => void>) {
+    const release = await admitted
     // Admission may suspend past expiry or disposal. Recheck the retained cursor, not the history.
-    const current = this.#ordinaryPart(conversation, cursor)
+    const current = this.#readPart(conversation, cursor)
     release()
-    return this.#ordinaryFrame(current.part)
+    return this.#renderMore(current)
   }
 
-  #ordinaryPart(conversation: string, cursor: string) {
+  #readPart(conversation: string, cursor: string) {
     const part = this.#snapshots.read(conversation, cursor)
-    if (part?.scope.kind !== 'ordinary') throw missingPage(cursor)
-    return { part, operationCourseId: part.scope.operationCourseId }
+    if (!part) throw missingPage(cursor)
+    return part
   }
 
-  #ordinaryFrame(part: { list: boolean; fragment: string; nextCursor: string | null }) {
+  #renderMore(part: NonNullable<ReturnType<CourseAnswerSnapshots['read']>>) {
     const next = part.list ? MORE_LIST_ITEMS : NOTHING_REQUIRED
     return this.#fragment(part.fragment, MORE, part.nextCursor, next)
   }
@@ -415,7 +450,7 @@ export class CourseToolAnswers {
     answer: T,
     next = NOTHING_REQUIRED,
     leadContext?: string,
-    scope?: AnswerScope,
+    scope?: Exclude<AnswerScope, { kind: 'material-text' }>,
   ) {
     const lead = outcome(variant, next, undefined, leadContext)
     const json = jsonLine(answer)

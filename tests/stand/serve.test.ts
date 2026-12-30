@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url'
 
 import { afterAll, test } from 'vitest'
 
+import { isNamespaceInit } from '../../scripts/stand/disposable-namespace.ts'
 import { SAMPLE_RUN_FLAG, SAMPLE_VARIANT_ENV, standLayout } from '../../scripts/stand/layout.ts'
 import { launcherStopOwner, readStopFrame } from '../../scripts/stand/serve.ts'
 
@@ -84,6 +85,15 @@ test('serve exits with the exit code of dsh', unix, () => {
 
 const currentRun = '580d7196-dd2d-4ed8-9887-2cc918e88ac6'
 const otherRun = '0239323c-385d-42b9-9f4f-878212f317bd'
+
+test('namespace proof requires the exact owner and caller-visible PID mapped to nested init', () => {
+  const owned = 'Uid:\t1201\t1201\t1201\t1201\n'
+  assert.equal(isNamespaceInit(`${owned}NSpid:\t51234\t1\n`, 51234, 1201), true)
+  assert.equal(isNamespaceInit(`${owned}NSpid:\t51234\n`, 51234, 1201), false)
+  assert.equal(isNamespaceInit(`${owned}NSpid:\t51234\t2\n`, 51234, 1201), false)
+  assert.equal(isNamespaceInit(`${owned}NSpid:\t51235\t1\n`, 51234, 1201), false)
+  assert.equal(isNamespaceInit(`${owned}NSpid:\t51234\t1\n`, 51234, 1202), false)
+})
 
 test('only the live launcher accepts its own stop request and acknowledges child close', async () => {
   const receipts: string[] = []

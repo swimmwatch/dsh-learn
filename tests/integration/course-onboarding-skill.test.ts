@@ -230,6 +230,98 @@ test.each([
       'If history cannot establish that the notice or directions are new, omit them',
     ],
   },
+  {
+    scenario: 'starting and finishing a text-only diagnostic for a programming course',
+    controls: [
+      'in the addressed draft’s current chat, before plan approval',
+      'Wait for a saved goal and learner material that has actually been read at least in part',
+      'report the unavailable text rather than treating it as read',
+      'Use authorized text and honor any saved material-gap decisions',
+      'Do not require search, knowledge-base readiness or another provider consent',
+      'a few key prerequisites that could change the plan',
+      'Keep the questions text-only, even for code',
+      'Give no hints during the block',
+      '5–10 minutes is a guide to size, not a time limit',
+      'With the first question, use learn_learner_write:diagnostic-start',
+      'For either kind, wait for the start write to be acknowledged before announcing the start and saying that «не знаю» is a valid answer',
+      'once the acknowledged required record is finished, even if prerequisites remain unverified',
+      'Do not start a second required block after one has finished',
+      'Do not ask for separate diagnostic confirmation or speak of scores, grades, levels, marks or credit',
+    ],
+  },
+  {
+    scenario: 'verbatim answers and explicit all-question uncertainty in a history course',
+    controls: [
+      'save the exact text with learn_learner_write:diagnostic-update',
+      'continue a longer answer verbatim in dated clarifications rather than truncating it',
+      'In one update, put the first fragment in answers and the remaining fragments in clarifications for the same question',
+      'Keep their order, repeated text and whitespace exactly as entered',
+      '«не знаю» to one question is an answer to that question only',
+      'only if all current questions were shown and the learner explicitly answers all of them',
+      'copy the learner’s actual words only to remaining unanswered questions',
+    ],
+  },
+  {
+    scenario: 'unseen questions, vague replies or self-description in a diagnostic',
+    controls: [
+      'If a question has not been shown or the reply is ambiguous about which questions it answers, ask for the remaining answers separately',
+      'Never synthesize an answer or infer one for unseen or unaddressed questions',
+      'Being a beginner is self-description, not a diagnostic answer',
+    ],
+  },
+  {
+    scenario: 'requests to skip or stop and refusal or pause in a required diagnostic',
+    controls: [
+      'On «пропусти», ask whether to record «не знаю», but write nothing unless the learner supplies the answer',
+      'On «хватит» in a required block, say how many questions remain and that «не знаю» is allowed',
+      'Refusal, «позже» and silence are not answers and do not start a record before the first question',
+      'None of these choices closes an open required block; keep the draft and its saved answers',
+      'On refusal, explain the purpose, length and allowance for «не знаю» once, without persuasion',
+    ],
+  },
+  {
+    scenario: 'returning from an interrupted diagnostic write and discussing questions afterwards',
+    controls: [
+      'Read learn_course_read:diagnostic with courseId before starting, on return in any chat and before discussing a question after the block on request',
+      'Resume only an in-progress block of the intended kind, from the first unanswered question in saved order using unansweredQuestionIds',
+      'read the authoritative diagnostic again before retrying, waiting for reopen if needed',
+      'Reapply only a missing reply still available in this chat',
+      'Ask again only if the reply is absent both from the record and from this chat',
+      'A model or transport failure is not an answer',
+      'Report a save or completion only after acknowledgement',
+      'Identify reused observations by date and course context, without credit',
+      'Recheck the key prerequisites; do not search transcripts for evidence',
+    ],
+  },
+  {
+    scenario: 'a diagnostic answer creates doubt or contradicts another chat',
+    controls: [
+      'send a short follow-up question and/or doubt in the same update as the answer that caused it',
+      'Changing doubtfulPremiseIds replaces the whole list',
+      'Keep the first answer and settled outcomes; save a different later answer as a dated clarification',
+      'If the answers conflict, show both and ask which to use',
+    ],
+  },
+  {
+    scenario: 'new diagnostic prerequisites before or after required completion',
+    controls: [
+      'withdraw only obsolete unanswered questions and add questions for newly relevant prerequisites',
+      'keep answers even if a material was removed',
+      'After required completion and before plan approval, ask about new prerequisites in chat',
+      'save the learner’s exact words in course facts without reopening the diagnostic or delaying the plan',
+    ],
+  },
+  {
+    scenario: 'learner intent to start or stop optional depth',
+    controls: [
+      'After required completion in a draft, or for an active course in this creation flow, offer optional depth separately',
+      'A finished optional block stays finished even if unansweredQuestionIds is nonempty',
+      'Start a separate optional block only on the learner’s agreement or request',
+      'stop the optional block with finishOptional: true, even without any answers',
+      'Announce the optional end after the finish is acknowledged, including after a stop request',
+      'An optional block never delays or closes the plan or replaces required evidence',
+    ],
+  },
 ])('ships the required controls for $scenario', ({ controls }) => {
   for (const control of controls) expect(instructions).toContain(control)
 })
