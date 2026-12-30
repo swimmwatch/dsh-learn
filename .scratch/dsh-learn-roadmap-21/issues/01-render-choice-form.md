@@ -4,7 +4,7 @@
 
 **Blocked by:** None (group 1; apply the shared [pre-dispatch path check](../map.md#independent-group-write-sets)).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 ## Inputs and boards
 
@@ -21,10 +21,10 @@ Public display inputs and caller-owned callbacks only. Use existing safe Markdow
 
 ## Acceptance criteria
 
-- [ ] One choice uses a named radio group, replacing the previous selection; multiple choices toggle independently. Native semantics expose checked, disabled and keyboard-focus states, and preserve formatted labels without making a link act as a choice.
-- [ ] Show the supplied ordered IDs and exactly the supplied selections, including retained selection. Multiline labels and meaningful states follow the C-03 and S5/S6 references; use DSH controls where semantics and formatted content permit, otherwise native HTML with DSH roles.
-- [ ] Three separate lines for maximum, scoring and success condition sit inside the card after the options and before Send; the form neither grades nor derives success from points.
-- [ ] Empty single keeps Send disabled and uses the prescribed required feedback on leaving the group; empty multiple can show its own required feedback on Send without emitting a submission. A valid selection forwards only the intended action.
+- [x] One choice uses a named radio group, replacing the previous selection; multiple choices toggle independently. Native semantics expose checked, disabled and keyboard-focus states, and preserve formatted labels without making a link act as a choice.
+- [x] Show the supplied ordered IDs and exactly the supplied selections, including retained selection. Multiline labels and meaningful states follow the C-03 and S5/S6 references; use DSH controls where semantics and formatted content permit, otherwise native HTML with DSH roles.
+- [x] Three separate lines for maximum, scoring and success condition sit inside the card after the options and before Send; the form neither grades nor derives success from points.
+- [x] Empty single keeps Send disabled and uses the prescribed required feedback on leaving the group; empty multiple can show its own required feedback on Send without emitting a submission. A valid selection forwards only the intended action.
 
 ## Evidence
 
@@ -54,3 +54,4 @@ Use the direct [component precedent](../../../tests/client/library/course-items.
 - Associated the native control with a real label while keeping block Markdown and its interactive content as siblings. Prevented required feedback from persisting across either switch of choice kind. Added pressed/disabled semantics via the owned wrapper and role tokens, not the Markdown renderer's child tag.
 - The targeted Vitest coverage run for both corrected tickets passed 39/39 (01: 9, 03: 30; 89/89 branches in the three changed source files), exit 0. Retained exact command, stdout, stderr and exit under `.local/task-runs/dsh-learn-roadmap-21/g1/corrections/g1-coverage-first.*`; checked source/test bytes match `9e566db7`. Initial label/required regressions each failed as expected, exit 1, retained separately. Live theme behavior remains for the composed product check.
 - The same Spec and Standards reviewers closed their respective findings on the corrected diff at `9e566db7` with the matching focused evidence. No repeat of the full review or of unchanged focused tests.
+- Resolved after the [locked group aggregate](../../dsh-learn-roadmap/issues/21-choice-exercises.md#comments) at `f278ca54`: all 9 component cases passed. No mounted or product design comparison in this group.

@@ -4,7 +4,7 @@
 
 **Blocked by:** None (group 1; apply the shared [pre-dispatch path check](../map.md#independent-group-write-sets)).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 ## Inputs and boards
 
@@ -20,9 +20,9 @@ The model receives the authored IDs, private key, count/rule and explicit random
 
 ## Acceptance criteria
 
-- [ ] All authored options are available by default; a configured subset has the declared size without duplicate or foreign IDs. Impossible configurations are not treated as valid lists.
-- [ ] Shown choices include exactly one correct option for single choice and at least one for multiple choice. A per-part subset has exactly `maxPoints / pointsPerPart` correct options.
-- [ ] Fixed order preserves authored relative order; when shuffling, the chosen display order does not encode correctness or the author order. The only output is the ordered list of shown IDs.
+- [x] All authored options are available by default; a configured subset has the declared size without duplicate or foreign IDs. Impossible configurations are not treated as valid lists.
+- [x] Shown choices include exactly one correct option for single choice and at least one for multiple choice. A per-part subset has exactly `maxPoints / pointsPerPart` correct options.
+- [x] Fixed order preserves authored relative order; when shuffling, the chosen display order does not encode correctness or the author order. The only output is the ordered list of shown IDs.
 
 ## Evidence
 
@@ -54,3 +54,4 @@ Use the existing [direct Host model seam](../../../tests/host/practice/python-ty
 
 - The first locked `pnpm run check` at `e0804d5015039c7a46e37ff6636dc0523d532f00` exited 1 in the Host Typert build: TS2339 rejected `readonly string[].toSorted()` in the build's type context after typecheck, lint and format passed. Unit/component and offline stand helpers had not run. First logs remain under `.local/task-runs/dsh-learn-roadmap-21/g1/aggregate-first.*`.
 - Sort a fresh array copy instead; this keeps the same canonical ID order without mutating authored input. No build config, runtime, gate or interface change.
+- Resolved after the [locked group aggregate](../../dsh-learn-roadmap/issues/21-choice-exercises.md#comments) at `f278ca54`: Host build and all 30 variant cases passed. No record or lifecycle introduced.

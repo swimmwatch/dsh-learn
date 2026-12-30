@@ -4,7 +4,7 @@
 
 **Blocked by:** None (group 1; apply the shared [pre-dispatch path check](../map.md#independent-group-write-sets)).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 ## Inputs and boards
 
@@ -20,10 +20,10 @@ Use an ordinary pure Host model, with the shown IDs, kind, submitted IDs, privat
 
 ## Acceptance criteria
 
-- [ ] Refuse matching-kind empty input as `answer-empty` and wrong kind, repeated/unshown ID or extra single choice as `answer-format`, with the defined reason/path. A valid wrong answer grades normally.
-- [ ] For both choice types with `exact`, success equals the correct shown set; points are the maximum or zero, `correctParts` is null, and unshown correct IDs cannot make a valid shown answer wrong.
-- [ ] For `per-part` multiple choice, A/B correct and C extra: AB scores 2 and succeeds; A scores 1 without success; AC scores 0 with 1 of 2 and «верно 1 из 2, есть лишний вариант»; ABC scores 0 with 2 of 2. Feedback identifies no correct option, position or extra ID. The result is order-independent.
-- [ ] At zero maximum the valid exact answer succeeds and the wrong one does not. Text is explanatory only; valid formal outcomes map to `correct`, `partial` or `incorrect` by the agreed result semantics, not by a client-side guess.
+- [x] Refuse matching-kind empty input as `answer-empty` and wrong kind, repeated/unshown ID or extra single choice as `answer-format`, with the defined reason/path. A valid wrong answer grades normally.
+- [x] For both choice types with `exact`, success equals the correct shown set; points are the maximum or zero, `correctParts` is null, and unshown correct IDs cannot make a valid shown answer wrong.
+- [x] For `per-part` multiple choice, A/B correct and C extra: AB scores 2 and succeeds; A scores 1 without success; AC scores 0 with 1 of 2 and «верно 1 из 2, есть лишний вариант»; ABC scores 0 with 2 of 2. Feedback identifies no correct option, position or extra ID. The result is order-independent.
+- [x] At zero maximum the valid exact answer succeeds and the wrong one does not. Text is explanatory only; valid formal outcomes map to `correct`, `partial` or `incorrect` by the agreed result semantics, not by a client-side guess.
 
 ## Evidence
 
@@ -45,3 +45,4 @@ Follow the [direct Host model precedent](../../../tests/host/practice/python-typ
 ### G1 review at `2ad105fb`
 
 - No findings for 02 in either axis. Both reused the matching focused evidence. Standards ran `pnpm exec knip` once for the integrated, intentionally unwired paths: exit 0, with two entry-pattern hints and no unused G1 files.
+- Resolved after the [locked group aggregate](../../dsh-learn-roadmap/issues/21-choice-exercises.md#comments) at `f278ca54`: all 27 grading cases passed. Native projection and submission remain gated.

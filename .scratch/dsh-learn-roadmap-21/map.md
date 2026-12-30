@@ -1,6 +1,6 @@
 # DSL-21 implementation map
 
-The [accepted specification](spec.md) at `c63ebe811dc401b932ed9bdaf91205842288e243` and [Task 21's limited-start decision](../dsh-learn-roadmap/issues/21-choice-exercises.md#preparation) govern this map. **Progress: 0/7 resolved; 3 independent tickets in the first group, 4 gated by DSL-12.** Publication creates the plan only; no implementation or dispatch has started. `Blocked by: 12` remains on the Task. DSL-47 is a file-overlap constraint only.
+The [accepted specification](spec.md) at `c63ebe811dc401b932ed9bdaf91205842288e243` and [Task 21's limited-start decision](../dsh-learn-roadmap/issues/21-choice-exercises.md#preparation) govern this map. **Progress: 3/7 resolved; group 1 complete, tickets 04–07 still gated by DSL-12.** `Blocked by: 12` remains on the Task. DSL-47 is a file-overlap constraint only.
 
 ## Ticket groups and blockers
 
@@ -82,3 +82,5 @@ Other exercise types, generation of teaching material (17), attempts/limits (24)
 ## Comments
 
 - 2026-12-30 — Published a seven-ticket plan from the accepted spec, **0/7 resolved**. At ticketing, `origin/main` was `5cfbfdace7f059390b94c40eb14f8c448693a7e2`; the DSL-12 and DSL-47 remote branches were `ade5edf6ac88272b0d5c4526ef1817865b76afd8` and `2757e9fb83ae549a3842599c9d00c54eea9d691d`. `git ls-tree` and `git diff --name-only` returned zero matches for the seven distinct early paths on those three refs; no existing early path in this worktree. This is planning evidence only. Recheck before dispatch; no code, product tests, exports, stand or port reservation in this step.
+- 2026-12-30 — Before dispatch, fetched `origin/main` (`5cfbfdace7f059390b94c40eb14f8c448693a7e2`), DSL-12 (`ade5edf6ac88272b0d5c4526ef1817865b76afd8`) and DSL-47 (`4d3411ad86caa7edb3df366944834da7d494f9be`). The seven exact paths, including optional styles, had no duplicate, tree occupant or change-set overlap on the checked refs and no occupant in any of the four owned worktrees. Retained `.local/task-runs/dsh-learn-roadmap-21/g1/dispatch.txt`.
+- 2026-12-30 — Group 1 complete, **3/7 resolved**. [The Task receipt](../dsh-learn-roadmap/issues/21-choice-exercises.md#comments) records the first two failed attempts, passed locked aggregate and both reviews. No shared wiring, storage, schema, RPC, fixtures, running stand or original retrieval. The next group waits for the confirmed DSL-12 result on fresh main; the four originals remain in 07.
