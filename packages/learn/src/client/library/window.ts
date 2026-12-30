@@ -534,7 +534,7 @@ export class LibraryWindow {
     const { materialLoadingCopy } = this.#snapshot
     const opening = this.#placeOpening
     if (!copy || copy !== materialLoadingCopy || !opening || opening.shown) return
-    if (step !== this.#snapshot.step || !this.#isCurrentPlace(opening.address)) return
+    if (step !== this.#snapshot.step || !this.#currentPlace(opening.address)) return
     const send = this.#saveLastPlace
     if (!send) return
     opening.shown = true
@@ -542,17 +542,18 @@ export class LibraryWindow {
     if (!this.#placeWriting) void this.#flushPlaces(send)
   }
 
-  #isCurrentPlace(address: StepAddress): boolean {
-    if (this.#placeOpening?.address !== address) return false
+  #currentPlace(address: StepAddress): ReadyStep | undefined {
+    if (this.#placeOpening?.address !== address) return
     const { step, program } = this.#snapshot
     const material = currentPlaceMaterial(step)
-    if (material?.address !== address || !isReadyProgram(program)) return false
+    if (material?.address !== address || !isReadyProgram(program)) return
     const { target } = program
-    return (
+    if (
       target?.stepId === address.stepId &&
       !target.removed &&
       !program.result.program.awaitingDiagnostic
     )
+      return material
   }
 
   /**
@@ -569,35 +570,37 @@ export class LibraryWindow {
       if (refusal?.kind === 'write-failed' && this.#mayRetryPlace(address)) {
         refusal = await savePlace(send, address, signal)
       }
-      if (this.#isCurrentPlace(address)) this.#recoverPlace(address, refusal)
+      const step = this.#currentPlace(address)
+      if (step) this.#recoverPlace(step, refusal)
     }
     this.#placeWriting = false
   }
 
   #mayRetryPlace(address: StepAddress): boolean {
     if (this.#pendingPlace) return false
-    return this.#snapshot.materialLoadingCopy !== undefined && this.#isCurrentPlace(address)
+    return (
+      this.#snapshot.materialLoadingCopy !== undefined && this.#currentPlace(address) !== undefined
+    )
   }
 
-  #recoverPlace(address: StepAddress, refusal: Awaited<ReturnType<typeof savePlace>>): void {
-    if (refusal?.kind === 'gone') this.#refreshProgram(address.courseId)
+  #recoverPlace(step: ReadyStep, refusal: Awaited<ReturnType<typeof savePlace>>): void {
+    const { courseId } = step.address
+    if (refusal?.kind === 'gone') this.#refreshProgram(courseId)
     if (refusal?.kind !== 'failed') return
     switch (refusal.reason) {
-      case 'record-newer': {
-        const { step } = this.#snapshot
+      case 'record-newer':
         // The place can be newer even when the displayed material can still be read.
-        if (step) this.#publish({ step: settleStep(step, refusal) })
+        this.#publish({ step: settleStep(step, refusal) })
         break
-      }
       case 'diagnostic-required':
         this.#invalidateStep()
         break
       case 'not-prepared':
         this.#publish({ programNotice: 'not-prepared' })
-        this.#refreshProgram(address.courseId)
+        this.#refreshProgram(courseId)
         break
       case 'removed':
-        this.#refreshProgram(address.courseId)
+        this.#refreshProgram(courseId)
         break
     }
   }

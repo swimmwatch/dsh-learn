@@ -118,3 +118,31 @@ each with separate stdout, stderr and actual exit status. First red checked
 
 No build, stand, aggregate rerun, profile or remote operation in this ticket. The coordinator owns
 the affected review recheck and corrected integration gate.
+
+### G1/01 coverage correction — 2026-12-30
+
+The acceptance and design rows above still apply. The only production change passes the ready
+material already admitted by the window into refusal recovery, instead of checking again whether
+it exists. The mounted copy check, arrival animation, known retry, unknown acknowledgement, wire
+validation, diagnostic order, native fence, slot layout and publication are unchanged.
+
+| Rule / owner if it fails | Independent evidence and focused LCOV |
+| --- | --- |
+| D2 / POS-21, POS-24, `TEXT-READY-HIDDEN`: do not save hidden material despite an active copy. [Panel](../../../packages/learn/src/client/panel.tsx#L334). | [Mounted native slot](../../../tests/client/step-window.test.tsx#L819): hold the first read, commit it under a hidden ancestor, then open a second step in the exposed slot. The first call is absent and the second address is exact. `338:73/0` hit once. Temporarily removing only the hidden check allowed the first write and failed this witness. |
+| D2 / POS-23, `TEXT-REFUSAL`: recovery respects currently readable material and rechecks the right boundary. [Window](../../../packages/learn/src/client/library/window.ts#L545). | [Mounted refusals](../../../tests/client/step-window.test.tsx#L874): missing course and missing step reread the program, while diagnostic refusal rereads the addressed step. Only the authoritative missing-course read returns to the library; removed step stays readable. These exercise former `583:72/0`, `585:74/1` and `/3` (now `588:73/0`, `590:75/1` and `/3`, each one hit). The impossible second missing-step check (`589:75/1`) is gone; the existing newer-record test still checks retained, read-only material. [Withdrawal during the write](../../../tests/client/step-window.test.tsx#L978) proves a newly removed target cannot retry (false branch at `551:65/1`, two hits). Existing paint and coalescing tests passed. |
+| D4 / `saveLastPlace`: invalid input is rejected before readiness; a valid request cannot enter an unopened store; when admitted, forward the caller signal and return the confirmed view. [Host composition](../../../packages/learn/src/host/index.ts#L680) and [RPC adapter](../../../packages/learn/src/host/rpc.ts#L244). | [Direct mounted Host](../../../tests/host/library/rpc-errors.test.ts#L686) checks independent wire error literals and the exact addressed result. Both arms at `683:11` and `248:9` hit. The existing generated Gateway test still owns native decoding, repeat, no event or metric mutation, and native reopen; it was not rerun here. |
+| D4 / native scope and preservation: unreadable diagnosis is not permission to read or replace the place; cancelling before acknowledgement is not success. [Typed last-place service](../../../packages/learn/src/host/reading/service/last-place.ts#L70). | [Typed diagnostic and cancellation witnesses](../../../tests/host/reading/last-place-service.test.ts#L165): damaged diagnostic gives the exact refusal without a repository read; cancelled native write and closed queue return unavailable, and a caller abort retains the original reason. `83:4/0`, `97:9/1` and `101:10/1` hit. Existing ordered preservation and held/rejected acknowledgement witnesses passed. |
+| D4 / native fence: recovery refusal protects a readable slot; permission allows only a confirmed replacement. [Last-place admission](../../../packages/learn/src/host/reading/storage/last-place-write.ts#L17). | [Native slot](../../../tests/integration/storage-last-place.test.ts#L97) checks `not-open`, exact old bytes, no preservation row, and the new confirmed bytes after SQLite reopen. Both outcomes at `22:0` hit. Existing unknown-outcome and diagnostic witnesses passed. |
+
+Checked base `1bf211fe86c1f373f7f87e2409c747e415d5483b` plus this correction, with the locked
+dependencies and generated distribution. Under `.local/task-runs/dsh-learn-roadmap-12/g1-01-coverage/`
+in the standalone ticket worktree, `commands.txt` gives the exact commands; stdout, stderr and
+exit codes are separate. The first `witness` run exited 1 (145 pass, 1 fail due to a wrong expected
+English notice; fixed). `hidden-mutation` exited 1 for the unintended place save; mutation reverted.
+`owners` ran 146 assertions successfully, but exited 1 on scoped coverage floors. `owners-final`
+ran 147 assertions successfully, but exited 1 on unchanged repository-wide floors applied to this
+subset (73.97% branches); `final-owner-coverage/lcov.info` closes all 14 original zero-hit entries
+(13 hit, one removed), with no new uncovered decision in the edited place flow. `build`,
+`format-final`, `lint-final`, `whitespace-final` and `commit-message` exited 0.
+Context7 could not retrieve documentation (quota); the installed Vitest help supplies the CLI flags.
+No aggregate, stand, profile or remote operation; the coordinator owns the review recheck and gate.

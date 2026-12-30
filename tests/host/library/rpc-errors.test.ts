@@ -682,6 +682,40 @@ test('mark readiness does not admit malformed input, a cancelled call, or a clos
   }
 })
 
+// Failure changes host/index.ts or host/rpc.ts: validate before readiness; expose only confirmed place.
+test('save-last-place validates without a ready store and forwards only an admitted opening', async () => {
+  const host = new Context()
+  const mount = host.plugin(composition)
+  try {
+    await mount
+    const rpc = host.get('dshLearn') as DshLearnService
+    const readiness = host.get(STORE_READINESS) as StoreReadiness
+    const request = { courseId, stepId }
+    const value = { courseId, stepId, openedAt: '2026-01-02T03:04:05.000Z' }
+    const saveLastPlace = vi.fn<Ports['reading']['saveLastPlace']>()
+    host.provide(STORE_OPEN, { saveLastPlace })
+    readiness.report('route-missing')
+    await expect(rpc.saveLastPlace({ ...request, courseId: 'invalid' })).rejects.toMatchObject({
+      code: 'dsh-learn/invalid-input',
+      details: { issues: [{ path: 'courseId', reason: 'format', limit: null }] },
+    })
+    await expect(rpc.saveLastPlace(request)).rejects.toMatchObject({
+      code: 'dsh-learn/storage-unavailable',
+      details: { reason: 'route-missing' },
+    })
+    expect(saveLastPlace).not.toHaveBeenCalled()
+
+    readiness.gateActive = () => true
+    readiness.opened()
+    const { signal } = new AbortController()
+    saveLastPlace.mockResolvedValueOnce({ kind: 'saved', value })
+    await expect(rpc.saveLastPlace(request, signal)).resolves.toStrictEqual(value)
+    expect(saveLastPlace).toHaveBeenCalledExactlyOnceWith(request, signal)
+  } finally {
+    await mount.dispose()
+  }
+})
+
 // Failure changes host/index.ts or host/rpc.ts: reuse readiness and return the view only when ready.
 test('program readiness preserves refusal, cancellation and the ready view', async () => {
   const host = new Context()

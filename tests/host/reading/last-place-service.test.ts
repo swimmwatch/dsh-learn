@@ -169,6 +169,16 @@ test.each([
     refusal: { kind: 'diagnostic-required', courseId },
   },
   {
+    prior: { kind: 'missing' },
+    diagnostic: 'record-damaged',
+    refusal: {
+      kind: 'content-unavailable',
+      entity: 'course',
+      id: courseId,
+      reason: 'record-damaged',
+    },
+  },
+  {
     prior: { kind: 'record-newer', version: 2, message: 'Update' },
     diagnostic: false,
     refusal: {
@@ -182,13 +192,15 @@ test.each([
 ] as const)(
   'refuses $refusal.kind without entering the deciding write',
   async ({ prior, diagnostic, refusal }) => {
+    const read = vi.fn<LastPlaceRepository['read']>().mockReturnValue(prior)
     const within = vi.fn<TransactionManager['within']>()
-    const save = new LastPlaceService({ read: () => prior }, { within }).bindSave(withinCourse, {
+    const save = new LastPlaceService({ read }, { within }).bindSave(withinCourse, {
       subject: () => Promise.resolve({ kind: 'current', diagnostic: () => diagnostic }),
       requireChange: () => {},
       now: () => value.openedAt,
     })
     await expect(save(request)).resolves.toStrictEqual(refusal)
+    if (diagnostic) expect(read).not.toHaveBeenCalled()
     expect(within).not.toHaveBeenCalled()
   },
 )
@@ -218,4 +230,20 @@ test('validates the typed address before admission and preserves a damaged place
   })
   expect(subject).not.toHaveBeenCalled()
   await expect(save(request)).resolves.toStrictEqual({ kind: 'saved', value })
+})
+
+// Failure changes last-place.ts: cancellation at either scope is not a deciding acknowledgement.
+test('a cancelled write or closed course queue cannot confirm the opening', async () => {
+  const subject = vi.fn<SaveLastPlacePorts['subject']>().mockResolvedValue(current)
+  const service = new LastPlaceService({ read: () => ({ kind: 'missing' }) }, cancelled)
+  const ports = { subject, requireChange: () => {}, now: () => value.openedAt }
+  await expect(service.bindSave(withinCourse, ports)(request)).resolves.toStrictEqual(closed)
+  expect(subject).toHaveBeenCalledExactlyOnceWith(request, expect.any(AbortSignal))
+  subject.mockClear()
+
+  const stopped = service.bindSave({ within: () => Promise.resolve(undefined) }, ports)
+  await expect(stopped(request)).resolves.toStrictEqual(closed)
+  const reason = new Error('Caller left before course admission')
+  await expect(stopped(request, AbortSignal.abort(reason))).rejects.toBe(reason)
+  expect(subject).not.toHaveBeenCalled()
 })
