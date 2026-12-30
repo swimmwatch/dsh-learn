@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import {
+  DSL85_READING_SAMPLE,
   RUSSIAN_READING_SAMPLE,
   SAMPLE_RUN_ENV,
   SAMPLE_VARIANT_ENV,
@@ -88,24 +89,32 @@ async function initializeForActivation(
  * @param lifetime The fixture activation and socket lifetime.
  * @param profile The verified native context, required for this variant.
  * @param endpoint The socket belonging to the verified disposable run.
+ * @param currentOnly The DSL-85 case only recovers the currently shown edition.
  */
 async function activateReread(
   learn: Learn,
   lifetime: AbortController,
   profile: FixtureProfile | undefined,
   endpoint: string | undefined,
+  currentOnly = false,
 ): Promise<void> {
   if (!profile || endpoint === undefined)
     throw new Error('Sample variant requires an owned disposable profile')
   if (process.platform !== 'linux') throw new Error('Sample variant requires Linux')
   const { signal } = lifetime
+  if (currentOnly) {
+    await initializeReadingFixture(profile.get, profile.dir, signal, learn)
+    if (signal.aborted) return
+  }
   const writers = await initializeRereadFixture(profile.get, profile.dir, signal, learn)
   if (signal.aborted) return
   await listenSampleCommand(
     endpoint,
     {
       [sampleRequest.retireSource]: (active) => writers.retireSource(active),
-      [sampleRequest.publishEdition]: (active) => writers.publishEdition(active),
+      ...(currentOnly
+        ? {}
+        : { [sampleRequest.publishEdition]: writers.publishEdition.bind(writers) }),
     },
     lifetime,
   )
@@ -126,8 +135,14 @@ export async function apply(ctx: Context): Promise<void> {
   ctx.effect(() => () => {
     lifetime.abort()
   })
-  if (variant === SOURCE_REREAD_SAMPLE)
-    return activateReread(ctx.dshLearn, lifetime, profile, endpoint)
+  if (variant === SOURCE_REREAD_SAMPLE || variant === DSL85_READING_SAMPLE)
+    return activateReread(
+      ctx.dshLearn,
+      lifetime,
+      profile,
+      endpoint,
+      variant === DSL85_READING_SAMPLE,
+    )
   const state = await initializeForActivation(ctx.dshLearn, lifetime.signal, variant, run, profile)
   if (lifetime.signal.aborted) return
   process.stdout.write(`dsh-learn sample readback: ${state}\n`)

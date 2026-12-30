@@ -103,7 +103,7 @@ Rules of the group in other Tasks: ADAPT-33 and ADAPT-34 (a new version of a sou
 
 | Name | Fields that matter here | Stored or derived |
 | --- | --- | --- |
-| [PlanVersionRecord](../../../docs/contracts/entities/course.md#planversionrecord) | the whole new plan, `reason` | Stored with the proposal, unchangeable; it is active only when the course points to it |
+| [PlanVersionRecord](../../../docs/contracts/entities/course.md#planversionrecord) | the whole new plan | Stored with the proposal, unchangeable; it is active only when the course points to it. For an earlier change the reason comes from its proposal and the time from `createdAt` of the CourseChangeRecord |
 | [ProposalRecord](../../../docs/contracts/entities/changes.md#proposalrecord) with [ProposalPart](../../../docs/contracts/entities/changes.md#proposalpart) | parts `plan` and `content` (`compositions`, `removedModuleIds`, `exerciseChanges`), `reason`, `comparison`, `basis`, `closure` | Stored. The state is derived |
 | [Consequences](../../../docs/contracts/entities/common.md#consequences) | `before`, `after`, `modules`, `steps`, `affectedAttempts`, `operationsToStop`, `replacementsToClose`, `unchanged` | Derived, counted again before the question and before the write; the shown value is kept with the proposal |
 | [ModuleCompositionRecord](../../../docs/contracts/entities/course.md#modulecompositionrecord) | next `compositionNumber`, `reason`, `operationId` | Stored before the decision; numbers only grow and a refused one is not used again |

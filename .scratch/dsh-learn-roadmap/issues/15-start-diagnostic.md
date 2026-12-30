@@ -633,3 +633,12 @@ The summary, its confirmation and the support for unverified prerequisites in th
   unprivileged `setpriv`/`bwrap`, positively retires only new scoped runs and never adopts an old
   retained home. Reuse via the shared implementation after reconciling overlapping fixture guards,
   not by touching running stands. Do not copy a live-home credential or phase record between Tasks.
+- **Current-main reconciliation.** Base `a8ad88a2e70790e7d2902bc9e8fa632fbe321597`. The two
+  conflicts in `scripts/stand.ts` and `tests/stand/operator-diagnostics.test.ts` keep both sides:
+  DSL-85's exact no-model fixture and pre-setup credential/Gateway presence refusal run unchanged
+  before the Linux disposable namespace is prepared. The distinct namespace and DSL-85 tests
+  both remain. No prior stand or foreign branch was used. The live proof above remains pinned
+  to its actual built candidate, not claimed on the combined tree. The changed-base pre-PR
+  check uses `final-main-check.*`, `final-main-package.*` and `final-main-commitlint.*`; the
+  earlier successful smoke and paid scenario are not repeated. In Learn chat, start the short
+  diagnostic on a draft, answer a question and reopen the same chat to continue without a score.

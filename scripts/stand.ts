@@ -46,6 +46,7 @@ import {
   assertIsolated,
   BETTER_SIDEBAR_SPEC,
   DSH_VERSION,
+  DSL85_READING_SAMPLE,
   findForbiddenReferences,
   forbiddenRoots,
   installedMismatches,
@@ -670,6 +671,21 @@ export function installGateway(archive: string, standCommand = run): void {
 }
 
 /**
+ * Preclude previously configured model access before packing or installing the combined fixture.
+ * @param home - The canonical disposable home; this check reads no file contents.
+ * @param present - Presence of the exact paths, including symlinks; replaceable in offline checks.
+ */
+export function assertDsl85FreshProfile(
+  home: string,
+  present = (path: string) => ownPathInfo(path) !== undefined,
+): void {
+  const credentials = join(home, '.credentials.yaml')
+  const gateway = join(home, 'profiles', STAND_PROFILE, 'node_modules', GATEWAY_PACKAGE)
+  if (present(credentials) || present(gateway))
+    throw new StandOperatorError('The DSL-85 sample requires a fresh disposable profile')
+}
+
+/**
  * The disposable stand installs the build just made; the lasting one restarts what it has.
  * @param port Reserved listener port.
  * @param withModel Whether the disposable start may copy the Gateway key.
@@ -686,6 +702,7 @@ export async function start(
     )
   }
   ensureStopped()
+  if (sample?.variant === DSL85_READING_SAMPLE) assertDsl85FreshProfile(layout.home)
   const standCommand = isLinuxDisposable ? await prepareDisposableNamespace(port) : run
   prepare(standCommand)
   if (instance.resettable) {
@@ -1721,7 +1738,7 @@ if (isMain) {
       console.log(await runSampleCommand(command, options))
     } else
       throw new StandOperatorError(
-        'usage: node scripts/stand.ts start [--port N] [--with-model] [--with-sample-course[=russian-reading|=source-reread]] | stop | reset [--discard-credentials] | status | change-sample | retire-reread-source | publish-reread-edition\n' +
+        'usage: node scripts/stand.ts start [--port N] [--with-model] [--with-sample-course[=russian-reading|=source-reread|=russian-reading-with-reread]] | stop | reset [--discard-credentials] | status | change-sample | retire-reread-source | publish-reread-edition\n' +
           '       node scripts/stand.ts --lasting start | stop | status | update [archive.tgz]',
       )
   } catch (error) {

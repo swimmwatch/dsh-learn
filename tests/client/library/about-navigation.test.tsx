@@ -92,6 +92,8 @@ test('one addressed read replaces the row facts in every copy without changing r
   })
   const Copy = mounted.tab.component
   const main = render(<Copy visible />)
+  // This mounted read must also work without a native motion-preference query.
+  vi.stubGlobal('matchMedia', undefined)
   try {
     await ready(mounted)
     const first = within(main.container)
@@ -99,6 +101,8 @@ test('one addressed read replaces the row facts in every copy without changing r
     const priorCalls = [...mounted.calls]
     fireEvent.click(source)
     expect(first.getByRole('heading', { name: row.title })).toBeDefined()
+    const body = main.container.querySelector('.dsh-learn-about-body[data-dsh-learn-arrival]')
+    expect(body).not.toBeNull()
     const oldCopy = render(<Copy visible />)
     oldCopy.unmount()
     const peer = render(<Copy visible />)
@@ -117,6 +121,8 @@ test('one addressed read replaces the row facts in every copy without changing r
       expect(panel.getByText('Подготовлено 0 из 3 модулей')).toBeDefined()
       expect(panel.getByText('Порог зачёта: 40 / 90 баллов')).toBeDefined()
     }
+    expect(main.container.querySelector('.dsh-learn-about-body')).toBe(body)
+    expect(main.container.querySelector('[data-dsh-learn-arrival]')).toBeNull()
     const peerPane = second.getByRole('region', { name: 'Курсы' })
     const peerHeading = second.getByText('Моё обучение', { selector: 'h2' })
     vi.spyOn(peerPane, 'getBoundingClientRect').mockReturnValue(
@@ -132,6 +138,91 @@ test('one addressed read replaces the row facts in every copy without changing r
     expect(mounted.courseRequests).toStrictEqual([{ courseId: row.courseId }])
     expect(mounted.calls).toStrictEqual(priorCalls)
   } finally {
+    vi.unstubAllGlobals()
+    await mounted.dispose()
+  }
+})
+
+// Failure changes library/panel-motion.ts: preference and animation signals own paint only.
+test('retires arrival paint on reduced motion and animation cancellation without replay or navigation', async () => {
+  const held = Promise.withResolvers<CourseReply>()
+  const mounted = await mountPlugin(apply, {
+    language: 'en',
+    list: (request) =>
+      request.hasActivity ? noRecentItems : { ok: true, value: { ...normalPage, items: [row] } },
+    readCourse: () => held.promise,
+  })
+  const preference = Object.assign(new EventTarget(), { matches: false })
+  const setReducedMotion = (matches: boolean) => {
+    preference.matches = matches
+    preference.dispatchEvent(new Event('change'))
+  }
+  const arrival = Promise.withResolvers<undefined>()
+  const other = Promise.withResolvers<undefined>()
+  class ObservedAnimation {
+    readonly animationName: string
+    readonly finished: Promise<undefined>
+
+    constructor(name: string, finished: Promise<undefined>) {
+      this.animationName = name
+      this.finished = finished
+    }
+  }
+  vi.stubGlobal('matchMedia', () => preference)
+  vi.stubGlobal('CSSAnimation', ObservedAnimation)
+  const Copy = mounted.tab.component
+  const { container, unmount } = render(<Copy visible />)
+  const panel = within(container)
+  const painted = () => container.querySelector('[data-dsh-learn-arrival]')
+  try {
+    await ready(mounted)
+    const source = panel.getByRole('button', { name: row.title })
+    const list = source.closest('[data-dsh-learn-list]')
+    if (!list) throw new Error('Missing course list region')
+    Object.defineProperty(list, 'getAnimations', {
+      value: () => [
+        new ObservedAnimation('native-control-effect', other.promise),
+        new ObservedAnimation('dsh-learn-region-arrival', arrival.promise),
+      ],
+    })
+    const pane = panel.getByRole('region', { name: 'Courses' })
+    pane.scrollTop = 137
+    fireEvent.click(source, { detail: 0 })
+    const back = panel.getByRole('button', { name: 'Back to Courses' })
+    expect(painted()).toBe(container.querySelector('.dsh-learn-about-body'))
+    expect(painted()).not.toBeNull()
+    expect(document.activeElement).toBe(back)
+
+    setReducedMotion(true)
+    expect(painted()).toBeNull()
+    setReducedMotion(false)
+    expect(painted()).toBeNull()
+    expect(document.activeElement).toBe(back)
+    setReducedMotion(true)
+    fireEvent.click(back, { detail: 0 })
+    expect(painted()).toBeNull()
+    expect(document.activeElement).toBe(source)
+    expect(pane.scrollTop).toBe(137)
+
+    setReducedMotion(false)
+    fireEvent.click(source, { detail: 0 })
+    fireEvent.click(panel.getByRole('button', { name: 'Back to Courses' }), { detail: 0 })
+    expect(painted()).toBe(list)
+    await act(async () => {
+      other.resolve(undefined)
+      await other.promise
+    })
+    expect(painted()).toBe(list)
+    await act(async () => {
+      arrival.reject(new DOMException('Canceled', 'AbortError'))
+      await Promise.resolve()
+    })
+    expect(painted()).toBeNull()
+    expect(document.activeElement).toBe(source)
+    expect(pane.scrollTop).toBe(137)
+  } finally {
+    unmount()
+    vi.unstubAllGlobals()
     await mounted.dispose()
   }
 })
@@ -476,6 +567,8 @@ test('preserves the filtered page and copy-local scroll, restoring focus only in
     const source = panel.getByRole('button', { name: 'About the Course: Параллельные вычисления' })
     const scrollPane = panel.getByRole('region', { name: 'Courses' })
     const peerScrollPane = peerPanel.getByRole('region', { name: 'Courses' })
+    const arriving = '[data-dsh-learn-arrival]'
+    expect(scrollPane.querySelector(arriving)).toBeNull()
     scrollPane.scrollTop = 137
     peerScrollPane.scrollTop = 68
     fireEvent.scroll(peerScrollPane)
@@ -484,6 +577,10 @@ test('preserves the filtered page and copy-local scroll, restoring focus only in
     fireEvent.click(source)
     expect(scrollPane.scrollTop).toBe(0)
     expect(peerScrollPane.scrollTop).toBe(0)
+    const about = panel.getByRole('region', { name: 'About the Course' })
+    const description = about.querySelector('.dsh-learn-about-body')
+    expect(description).not.toBeNull()
+    expect([...scrollPane.querySelectorAll(arriving)]).toEqual([description])
     scrollPane.scrollTop = 245
     fireEvent.scroll(scrollPane)
     const otherList = within(otherPanel.getByRole('list', { name: 'Learning now' }))
@@ -505,8 +602,13 @@ test('preserves the filtered page and copy-local scroll, restoring focus only in
       </>,
     )
     expect(document.activeElement).toBe(chat)
+    expect(scrollPane.querySelector(arriving)).toBeNull()
     fireEvent.click(peerPanel.getByRole('button', { name: 'Back to Courses' }), { detail: 1 })
     expect(document.activeElement).toBe(chat)
+    expect([...scrollPane.querySelectorAll(arriving)]).toEqual([
+      source.closest('[data-dsh-learn-list]'),
+    ])
+    expect(about.querySelector(arriving)).toBeNull()
     expect(scrollPane.scrollTop).toBe(137)
     expect(peerScrollPane.scrollTop).toBe(68)
     expect(panel.getByRole('heading', { name: 'All Courses' })).toBeDefined()
@@ -546,6 +648,10 @@ test('preserves the filtered page and copy-local scroll, restoring focus only in
     expect(source.isConnected).toBe(false)
     expect(document.activeElement).toBe(panel.getByRole('heading', { name: 'All Courses' }))
     expect(scrollPane.scrollTop).toBe(0)
+    search.focus()
+    fireEvent.change(search, { target: { value: 'another course' } })
+    expect(scrollPane.querySelector(arriving)).toBeNull()
+    expect(document.activeElement).toBe(search)
   } finally {
     main.unmount()
     peer.unmount()

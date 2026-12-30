@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import type { SpawnSyncReturns } from 'node:child_process'
 import { existsSync, lstatSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer, Server } from 'node:net'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { test, vi } from 'vitest'
@@ -9,6 +10,7 @@ import { test, vi } from 'vitest'
 import { packageProblems, readArchive } from '../../scripts/package-check/archive.ts'
 import {
   assertComposedConfig,
+  assertDsl85FreshProfile,
   installGateway,
   packCandidate,
   prepareModel,
@@ -50,6 +52,24 @@ const writeError = (code: string) => Object.assign(new Error(`EEXIST: ${privateP
 
 const writeRefusal =
   'could not create the stand credentials file; check that the stand can write to its home'
+
+test('the DSL-85 fixture refuses prior credential or model installation metadata', () => {
+  const home = join('fixture', 'dsl85', 'dsh-home')
+  for (const entry of [
+    join(home, '.credentials.yaml'),
+    join(home, 'profiles', 'web', 'node_modules', '@doubletapp', 'dsh-dt-gateway'),
+  ]) {
+    assert.throws(
+      () => {
+        assertDsl85FreshProfile(home, (path) => path === entry)
+      },
+      { message: 'The DSL-85 sample requires a fresh disposable profile' },
+    )
+  }
+  assert.doesNotThrow(() => {
+    assertDsl85FreshProfile(home, () => false)
+  })
+})
 
 test.each<[string, Error, string]>([
   ['access denied', writeError('EACCES'), writeRefusal],

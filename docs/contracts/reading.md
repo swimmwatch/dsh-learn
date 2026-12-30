@@ -1872,6 +1872,7 @@ Error: dsh-learn/invalid-input: 1 field is wrong. Next: fix the named fields and
 | Код | Когда | `details` | Что дальше |
 | --- | --- | --- | --- |
 | `dsh-learn/entity-not-found` | Пакета нет или его удалили, пока ученик отвечал | `entity: 'package'`, `id` | Сказать «Пакет не найден». После потери ответа это и есть успех |
+| `dsh-learn/content-unavailable` | Состав данных пакета или их владелец неизвестны, [правило](entities/persistence.md#удаление-по-просьбе-в-более-новой-базе). Вопроса и удаления нет | `entity: 'package'`, `id`, `reason: 'record-damaged' \| 'record-newer'` | Назвать причину и нужную версию плагина, если она известна |
 | `dsh-learn/confirmation-unavailable` | Вопрос задать нельзя | `reason` | По причине, [ошибки инструмента](tools.md#ошибка-инструмента) |
 | `dsh-learn/write-failed` | Удаление записи не подтверждено | `reason` | `learn_profile_read:packages`, затем повтор |
 
@@ -2043,7 +2044,7 @@ Error: dsh-learn/material-unavailable: the file does not exist. Next: ask for an
 
 | `result` | `operation` | Что дальше |
 | --- | --- | --- |
-| `applied` | Операция `package-install` в состоянии `running`. `courseId` — идентификатор будущего курса, до `done` его не принимает ни одна операция, кроме чтения операций | Назвать ход, дождаться `done` через `learn_course_read:operations` |
+| `applied` | Операция `package-install` в состоянии `running`. `courseId` — идентификатор будущего курса, до записи `courses` его принимают только чтение операций и `learn_stop:operation` | Назвать ход, дождаться `done` через `learn_course_read:operations` |
 | `already-applied` | Операция, которую этот показ уже запустил. Вопроса нет | Назвать состояние |
 | `declined`, `no-answer` | `null` | Курса нет, файл не изменён |
 | `consequences-changed` | `null`. Пока получатель отвечал, изменился файл, появился курс из того же исходного или началась другая установка | Новый показ |
@@ -2087,7 +2088,7 @@ Error: dsh-learn/material-unavailable: the file does not exist. Next: ask for an
 2. если `needsOwnConversation` в `learn_course_read:course` равно `true`, предлагает новый чат для занятий и называет причину, TEACH-69. Диагностику можно пройти и здесь;
 3. если в курсе есть программные задания, а выбора практики нет, спрашивает о нём, IMP-22;
 4. задаёт вопросы автора, а после них проводит диагностику, RCPT-17, DIAG-39;
-5. если среды обработки нет, а в пакете есть источники, один раз говорит, что поиск идёт по словам. Иначе о базе знаний говорить не нужно: сервер строит её сам, KB-19.
+5. если среды обработки нет, а в пакете есть источники, один раз говорит, что поиск идёт по словам. Иначе агент строит базу знаний без отдельного вопроса, KB-19.
 
 Файл пакета после установки можно удалить, IMP-30. База знаний курса уроков и диагностики не задерживает, IMP-37.
 
@@ -2185,6 +2186,7 @@ Error: dsh-learn/preview-outdated: the package file changed after the preview. N
 | Код | Когда | `details` | Что дальше |
 | --- | --- | --- | --- |
 | `dsh-learn/entity-not-found` | Операции нет или это не установка | `entity: 'operation'`, `id` | `learn_course_read:operations` без `courseId` |
+| `dsh-learn/content-unavailable` | Состав записанного установкой или его владелец неизвестны, [правило](entities/persistence.md#удаление-по-просьбе-в-более-новой-базе). Вопроса и очистки нет | `entity: 'operation'`, `id`, `reason: 'record-damaged' \| 'record-newer'` | Назвать причину и нужную версию плагина, если она известна |
 | `dsh-learn/operation-state-conflict` | Установка идёт — сначала остановить. Закончена — курс уже есть, его удаляет `learn_discard:course` | `operationId`, `state`, `executor`, `allowedActions` | `learn_stop:operation` или удаление курса |
 | `dsh-learn/confirmation-unavailable` | Вопрос задать нельзя | `reason` | По причине, [ошибки инструмента](tools.md#ошибка-инструмента) |
 | `dsh-learn/write-failed` | Закрытие не записано | `reason` | Прочитать операцию, затем повторить |

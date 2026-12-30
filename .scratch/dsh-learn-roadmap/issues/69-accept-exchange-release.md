@@ -2,7 +2,7 @@
 
 **Stage:** Milestone 6: acceptance by the owner
 
-**Blocked by:** 34, 35, 37, 41, 42, 43, 44, 51, 52, 59, 62, 70
+**Blocked by:** 34, 35, 37, 41, 42, 43, 44, 51, 52, 59, 62, 70, 97
 
 **Issue:** #105
 
@@ -16,7 +16,7 @@
 
 **Owns:**
 
-**Tickets:** none planned; one per confirmed correction.
+**Tickets:** none planned; confirmed corrections are later Tasks.
 
 ## Context
 
@@ -65,6 +65,8 @@ This Task owns no operation.
 
 ## Dependencies
 
+- [97: Accept milestone 6 UI across DSH themes](97-milestone-6-theme-acceptance.md) finishes the milestone's scoped theme review before owner acceptance.
+
 - Blocking: every Task of milestone 6; the stand shows them only together.
 - Consumer: [the final documentation site](92-final-documentation-site.md) waits for this acceptance, Task 76 and any required final product corrections. The release is the decision of the owner.
 
@@ -73,7 +75,7 @@ This Task owns no operation.
 - [ ] Before the invitation a Session passed every step of the script on the acceptance stand.
 - [ ] The owner got one message in the form of the [invitation](../../../docs/agents/acceptance.md#invitation), with what works, where to go and what to check.
 - [ ] Between the invitation and his confirmed list no Task except the refactoring, no correction and no change of the plan was carried out, and the stand kept its build.
-- [ ] Every remark has a decision that he confirmed. The record lists required post-close product corrections or explicitly says there are none. Task 92 waits for the checked final build by the [final product baseline rule](../../../docs/agents/acceptance.md#final-documentation-acceptance); the changed plan is merged with its sources, and the roadmap test passes.
+- [ ] Every remark has a decision that he confirmed. Every open Task has its line in the [reconciliation](../../../.agents/skills/reconcile-tasks/SKILL.md#record). The record lists required post-close product corrections or explicitly says there are none. Task 92 waits for the checked final build by the [final product baseline rule](../../../docs/agents/acceptance.md#final-documentation-acceptance); the changed plan is merged with its sources, and the roadmap test passes.
 - [ ] The owner wrote «принято» or confirmed the list of his remarks, and the entry quotes him with the time. The refactoring is merged, and the script passed again on that build.
 
 ## Testing

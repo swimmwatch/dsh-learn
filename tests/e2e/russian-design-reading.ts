@@ -6,11 +6,12 @@ import {
   type Page,
   type Request,
   type Route,
+  test,
   type TestInfo,
 } from '@playwright/test'
 import axe from 'axe-core'
 
-import { RUSSIAN_DESIGN_BATCH } from '../../scripts/stand/browser-safety.ts'
+import { RUSSIAN_DESIGN_BATCH, russianReadingPort } from '../../scripts/stand/browser-safety.ts'
 import {
   readingCourseKeys,
   readingCourseSlot,
@@ -18,12 +19,20 @@ import {
   readingModuleSlot,
   readingRecordId,
 } from '../fixtures/sample-course/russian-reading-data.ts'
-import { checkAxe, checkContrast, resizePane } from './library-appearance.ts'
+import {
+  checkAxe,
+  checkContrast,
+  cssDurationMs,
+  resizePane,
+  transitionFrame,
+} from './library-appearance.ts'
 import type { DesignCell, DesignContext } from './russian-design-batch.ts'
 import { NARROW_OUTLINE_RECOVERY } from './russian-design-cells.ts'
 import {
   armRussianDesignRead,
+  controlNextRead,
   exactRussianReadAddress,
+  projectRussianLibraryTrack,
   projectRussianOutline,
   unaryAddress,
 } from './russian-reading-route.ts'
@@ -49,7 +58,6 @@ const wide = 1440
 const wideBesideReady = '01 Normal / S3 — Текстовый шаг / Full content'
 const wideHiddenReady = '01 Normal / S3 — Текстовый шаг — Программа скрыта / Full content'
 const wideHiddenError = `02 Errors / Error / text / load / ${String(wide)} / program hidden / Full content`
-const imageOrigin = 'http://127.0.0.1:43182'
 const theoryLabel = /^(Теория · 0 баллов|Theory · 0 points)$/u
 export const LEGACY_IMAGE_WITNESS = 'legacy-image'
 export const POPULATED_OUTLINE_ONLY = 'populated-outline-only'
@@ -169,11 +177,18 @@ async function readyHeading(panel: Locator, name: string) {
   ).toBeVisible()
 }
 
+/** @returns The same validated loopback origin as the batch sign-in and unary reads. */
+function imageOrigin() {
+  return `http://127.0.0.1:${String(russianReadingPort(process.env))}`
+}
+
 function ownsImageFixture(page: Page) {
   const url = new URL(page.url())
   return (
     process.env.DSH_LEARN_STEP6_CONTINUE_READING === RUSSIAN_DESIGN_BATCH &&
-    url.origin === imageOrigin &&
+    url.origin === imageOrigin() &&
+    !url.username &&
+    !url.password &&
     !url.search &&
     !url.hash
   )
@@ -191,10 +206,17 @@ function matchesIssuedImage(page: Page, issued: URL, request: Request) {
   )
 }
 
-function fixtureFile(src: string | null, fixture: FixtureImage) {
+/**
+ * @param src - The image source issued in the exact fixture's native document.
+ * @param fixture - The expected course owner of the file.
+ * @returns The exact same-origin course file address, if accepted.
+ */
+export function fixtureFile(src: string | null, fixture: Pick<FixtureImage, 'courseId'>) {
   if (!src) return undefined
-  const url = new URL(src, imageOrigin)
-  if (url.origin !== imageOrigin || url.search || url.hash) return undefined
+  const origin = imageOrigin()
+  const url = new URL(src, origin)
+  if (url.origin !== origin || url.username || url.password || url.search || url.hash)
+    return undefined
   const prefix = `/dsh-learn/files/${fixture.courseId}/`
   const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u
   if (!url.pathname.startsWith(prefix)) return undefined
@@ -910,26 +932,617 @@ async function selectNativePythonStep(panel: Locator) {
 }
 
 /**
- * Reopen only this native program after all ordinary captures. The synthetic screenshot and
- * receipt are separate from the verified original's native zero board pair.
+ * Sample the already-mounted fills on the accepted read, not on a remount or injected style.
+ * @param outline - The open beside outline, where Next can refresh the same program.
+ * @returns Geometry and the actual fill transitions on the next change of the course meter.
+ */
+async function observeOutlineFills(outline: Locator) {
+  return await outline.evaluateHandle((nav) => {
+    const course = nav.querySelector('.dsh-learn-outline-progress')
+    const horizontal = nav.querySelector('.dsh-learn-outline-progress > span')
+    const vertical = nav.querySelector('.dsh-learn-module-progress')
+    const across = horizontal?.firstElementChild
+    const down = vertical?.firstElementChild
+    const copy = nav.querySelector('.dsh-learn-outline-progress-copy')
+    const selected = nav.querySelector('[aria-current="page"]')
+    if (!course || !horizontal || !vertical || !across || !down || !copy || !selected)
+      throw new Error('Expected the mounted outline scales, label and current lesson')
+    const stableNodes = [horizontal, vertical, copy, selected]
+    const fills = [across, down]
+    const trackedNodes = [course, ...stableNodes, ...fills]
+    const activeFills = () => fills.flatMap((fill) => fill.getAnimations())
+    const snapshot = () => {
+      const { x, y } = nav.getBoundingClientRect()
+      return {
+        sameNodes: nav.isConnected && trackedNodes.every((node) => nav.contains(node)),
+        stable: stableNodes.map((node) => {
+          const box = node.getBoundingClientRect()
+          return [box.x - x, box.y - y, box.width, box.height]
+        }),
+        trackPaint: [horizontal, vertical].map((node) => getComputedStyle(node).backgroundColor),
+        ratios: [
+          across.getBoundingClientRect().width / horizontal.getBoundingClientRect().width,
+          down.getBoundingClientRect().height / vertical.getBoundingClientRect().height,
+        ],
+        values: [course.getAttribute('aria-valuenow'), vertical.getAttribute('aria-valuenow')],
+        label: copy.textContent,
+        reduced: matchMedia('(prefers-reduced-motion: reduce)').matches,
+        active: activeFills().length,
+      }
+    }
+    const before = snapshot()
+    let midway: ReturnType<typeof snapshot> | undefined
+    const observer = new MutationObserver(() => {
+      if (course.getAttribute('aria-valuenow') === before.values[0]) return
+      observer.disconnect()
+      // Seek the real CSS transitions to a common sample time without changing their targets.
+      for (const effect of activeFills()) {
+        const duration = effect.effect?.getTiming().duration
+        if (!(effect instanceof CSSTransition) || typeof duration !== 'number') continue
+        effect.pause()
+        effect.currentTime = duration / 2
+      }
+      midway = snapshot()
+    })
+    observer.observe(course, { attributes: true, attributeFilter: ['aria-valuenow'] })
+    return {
+      before,
+      midway: () => midway,
+      snapshot,
+      stop() {
+        observer.disconnect()
+        for (const effect of activeFills()) {
+          if (effect.playState === 'paused') effect.play()
+        }
+      },
+    }
+  })
+}
+
+/**
+ * Keep the mounted tracks and label geometry fixed while Next verifies the program.
+ * @param ctx - The owned page with the ready first step and its adjacent outline.
+ * @param reduced - Switch motion off while the decrease is still in flight.
+ * @returns The before, intermediate and current samples for the owned fill rule.
+ */
+async function witnessOutlineFillUpdate(ctx: DesignContext, reduced: boolean) {
+  const { material, outline } = readingLocators(ctx.panel)
+  const next = material.getByRole('button', { name: /^(Следующий шаг|Next step)$/u, exact: true })
+  const expected = reduced
+    ? { before: ['5', '50'], after: ['0', '0'], from: 0.5, to: 0, label: 'Прогресс по курсу: 0%' }
+    : { before: ['0', '0'], after: ['5', '50'], from: 0, to: 0.5, label: 'Прогресс по курсу: 5%' }
+  const observation = await observeOutlineFills(outline)
+  try {
+    const before = await observation.evaluate((sample) => sample.before)
+    expect(before.active).toBe(0)
+    expect(before.values).toEqual(expected.before)
+    for (const ratio of before.ratios) expect(ratio).toBeCloseTo(expected.from, 2)
+    await next.click()
+    await expect.poll(() => observation.evaluate((sample) => sample.midway())).toBeDefined()
+    const midway = await observation.evaluate((sample) => sample.midway())
+    if (!midway) throw new Error('No accepted update reached the original outline fills')
+    expect(midway.sameNodes).toBe(true)
+    expect(midway.stable).toEqual(before.stable)
+    expect(midway.trackPaint).toEqual(before.trackPaint)
+    expect(midway.values).toEqual(expected.after)
+    expect(midway.label).toBe(expected.label)
+    for (const ratio of midway.ratios) {
+      expect(ratio).toBeGreaterThan(0)
+      expect(ratio).toBeLessThan(0.5)
+    }
+    if (reduced) await ctx.page.emulateMedia({ reducedMotion: 'reduce' })
+    else {
+      await observation.evaluate((sample) => {
+        sample.stop()
+      })
+      const active = () => observation.evaluate((sample) => sample.snapshot().active)
+      await expect.poll(active).toBe(0)
+    }
+    const after = await observation.evaluate((sample) => sample.snapshot())
+    if (reduced) {
+      await readingReceipt(ctx.info, 'russian-outline-reduced-motion-samples', {
+        before,
+        midway,
+        after,
+      })
+      expect(after.reduced).toBe(true)
+    }
+    expect(after.sameNodes).toBe(true)
+    expect(after.stable).toEqual(before.stable)
+    expect(after.trackPaint).toEqual(before.trackPaint)
+    expect(after.active).toBe(0)
+    expect(after.values).toEqual(midway.values)
+    for (const ratio of after.ratios) expect(ratio).toBeCloseTo(expected.to, 2)
+    return { before, midway, after }
+  } finally {
+    try {
+      await observation.evaluate((sample) => {
+        sample.stop()
+      })
+    } finally {
+      await observation.dispose()
+    }
+  }
+}
+
+/**
+ * Read the native library fill's computed transition on the existing path to the populated outline.
+ * @param ctx - The same authenticated phase, with no outline projection installed yet.
+ * @param fromLibrary - Start directly on the native library in the board-free retry.
+ */
+async function witnessLibraryFillBinding(ctx: DesignContext, fromLibrary: boolean) {
+  const { page, panel, info } = ctx
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  const probe = await panel.evaluateHandle((pane, courseTitle) => {
+    function measure() {
+      const row = Array.from(pane.querySelectorAll('.dsh-learn-course-row--full')).find((card) => {
+        const title = card.querySelector('.dsh-learn-course-title-action')
+        return title?.textContent.trim() === courseTitle
+      })
+      const track = row?.querySelector('.dsh-learn-course-progress')
+      const fill = track?.firstElementChild
+      const labels = row?.querySelectorAll('.dsh-learn-course-facts > span')
+      if (!track || !fill || !labels?.length) return
+      const style = getComputedStyle(fill)
+      return {
+        property: style.transitionProperty,
+        duration: style.transitionDuration,
+        themeDuration: style.getPropertyValue('--ds-transition-duration').trim(),
+        otherDurations: [track, ...labels].map((node) => getComputedStyle(node).transitionDuration),
+        active: fill.getAnimations().length,
+      }
+    }
+    let sample = measure()
+    const observer = new MutationObserver(() => {
+      sample ??= measure()
+      if (sample) observer.disconnect()
+    })
+    if (!sample) observer.observe(pane, { childList: true, subtree: true })
+    return {
+      sample: () => sample,
+      stop() {
+        observer.disconnect()
+      },
+    }
+  }, russianImage.course)
+  try {
+    if (fromLibrary) await selectNativePythonStep(panel)
+    else await reopenNativePythonStep(ctx)
+    const sample = await probe.evaluate((frame) => frame.sample())
+    if (!sample) throw new Error('Expected to measure the native library fill before opening About')
+    await readingReceipt(info, 'russian-library-fill-binding-native', sample)
+    expect(sample.property).toBe('inline-size')
+    const duration = cssDurationMs(sample.duration)
+    expect(duration).toBeGreaterThan(0)
+    expect(duration).toBe(cssDurationMs(sample.themeDuration))
+    expect(sample.otherDurations.every((duration) => duration === '0s')).toBe(true)
+    expect(sample.active).toBe(0)
+  } finally {
+    try {
+      await probe.evaluate((frame) => {
+        frame.stop()
+      })
+    } finally {
+      await probe.dispose()
+      await page.emulateMedia({ reducedMotion: null })
+    }
+  }
+}
+
+/**
+ * Retain the actual list, row and fill. Seek only the CSS transitions created by an accepted
+ * response so the runner cannot miss their midpoint; do not alter any styles or DOM targets.
+ * @param list - The single native All Courses result, before installing projected metrics.
+ * @returns Browser-local samples and controls for only the effects this probe paused.
+ */
+function observeLibraryTrack(list: Locator) {
+  return list.evaluateHandle((node) => {
+    function requireNode(parent: Element, selector: string) {
+      const selected = parent.querySelector(selector)
+      if (!selected) throw new Error('Expected the mounted library row and progress nodes')
+      return selected
+    }
+    const pane = node.closest('[data-dsh-learn-panel]')
+    if (!pane) throw new Error('Expected the mounted Learn pane')
+    const row = requireNode(node, '.dsh-learn-course-row--full')
+    const track = requireNode(row, '.dsh-learn-course-progress')
+    const fill = track.firstElementChild
+    if (!(fill instanceof HTMLElement)) throw new Error('Expected the mounted library fill')
+    const facts = requireNode(row, '.dsh-learn-course-facts')
+    const materials = requireNode(facts, '.dsh-learn-course-materials')
+    const stable = [
+      node,
+      row,
+      track,
+      facts,
+      ...row.querySelectorAll('h3, button, .dsh-learn-course-facts > span'),
+    ]
+    const retained = [...stable, fill]
+    let target = fill.style.inlineSize
+    let removed = false
+    let held: CSSTransition | undefined
+    /** @returns The original row's current geometry, text, and fill CSS before any later paint. */
+    const snapshot = () => {
+      const bounds = node.getBoundingClientRect()
+      const paneBox = pane.getBoundingClientRect()
+      const css = getComputedStyle(fill)
+      const active = fill.getAnimations()
+      const trackBox = track.getBoundingClientRect()
+      const fillBox = fill.getBoundingClientRect()
+      return {
+        sameNodes:
+          !removed && pane.isConnected && retained.every((element) => pane.contains(element)),
+        listPosition: [
+          bounds.x - paneBox.x + pane.scrollLeft,
+          bounds.y - paneBox.y + pane.scrollTop,
+        ],
+        scroll: [pane.scrollLeft, pane.scrollTop],
+        geometry: stable.map((element) => {
+          const box = element.getBoundingClientRect()
+          // The text's own intrinsic width may differ between 0% and 16%, not its baseline or row.
+          return [
+            box.x - bounds.x,
+            box.y - bounds.y,
+            element === materials ? null : box.width,
+            box.height,
+          ]
+        }),
+        labels: [...facts.querySelectorAll(':scope > span')].map((element) => element.textContent),
+        labelsVisible: materials.checkVisibility({
+          opacityProperty: true,
+          visibilityProperty: true,
+        }),
+        trackPaint: getComputedStyle(track).backgroundColor,
+        hiddenTrack: track.getAttribute('aria-hidden'),
+        trackWidth: trackBox.width,
+        fillWidth: fillBox.width,
+        ratio: fillBox.width / trackBox.width,
+        target: fill.style.inlineSize,
+        property: css.transitionProperty,
+        duration: css.transitionDuration,
+        themeDuration: css.getPropertyValue('--ds-transition-duration').trim(),
+        otherDurations: [node, row, track, facts, ...facts.children].map(
+          (element) => getComputedStyle(element).transitionDuration,
+        ),
+        reduced: matchMedia('(prefers-reduced-motion: reduce)').matches,
+        active: active.length,
+        heldState: held?.playState,
+      }
+    }
+    const before = snapshot()
+    const updates: {
+      frame: ReturnType<typeof snapshot>
+      animating: string | null
+      midpoint: number | null
+      duration: number | null
+    }[] = []
+    /** Read actual timing on this commit, while the newest accepted CSS target is still fresh. */
+    const captureUpdate = () => {
+      const effect = fill.getAnimations().find((animation): animation is CSSTransition => {
+        if (!(animation instanceof CSSTransition)) return false
+        // Chromium can name the physical longhand of a logical property in this API.
+        return ['inline-size', 'width'].includes(animation.transitionProperty)
+      })
+      const timing = effect?.effect?.getTiming().duration
+      const duration = typeof timing === 'number' ? timing : null
+      const midpoint = duration === null ? null : duration / 2
+      if (effect && midpoint !== null) {
+        held = effect
+        held.pause()
+        held.currentTime = midpoint
+      }
+      updates.push({
+        frame: snapshot(),
+        animating: effect?.transitionProperty ?? null,
+        midpoint,
+        duration,
+      })
+    }
+    const observer = new MutationObserver((records) => {
+      for (const { removedNodes } of records) {
+        for (const gone of removedNodes) {
+          if (retained.some((element) => gone.contains(element))) removed = true
+        }
+      }
+      if (target === fill.style.inlineSize) return
+      target = fill.style.inlineSize
+      captureUpdate()
+    })
+    observer.observe(pane, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ['style'],
+    })
+    const resume = () => {
+      if (held?.playState === 'paused') held.play()
+    }
+    return {
+      before,
+      snapshot,
+      updates,
+      resume,
+      stop() {
+        observer.disconnect()
+        resume()
+      },
+    }
+  })
+}
+
+type LibraryTrackProbe = Awaited<ReturnType<typeof observeLibraryTrack>>
+type LibraryTrackFrame = Awaited<ReturnType<LibraryTrackProbe['jsonValue']>>['before']
+
+function expectLibraryTrackFrame(
+  frame: LibraryTrackFrame,
+  before: LibraryTrackFrame,
+  value: 0 | 16,
+) {
+  expect(frame.sameNodes, 'The same mounted list, row, track, fill and label nodes').toBe(true)
+  expect(frame.listPosition).toEqual(before.listPosition)
+  expect(frame.scroll).toEqual(before.scroll)
+  expect(frame.geometry).toEqual(before.geometry)
+  expect(frame.trackPaint).toBe(before.trackPaint)
+  expect(frame.hiddenTrack).toBe('true')
+  expect(frame.labelsVisible).toBe(true)
+  const [materials, points, section] = frame.labels
+  expect(materials).toMatch(new RegExp(`^(Materials|Материалы): ${String(value)}%$`, 'u'))
+  expect(points).toMatch(/^(Points: 0 of 100|Баллы: 0 из 100)$/u)
+  expect(section).toMatch(/^(In progress|Прохожу)$/u)
+  expect(frame.labels.slice(1)).toEqual(before.labels.slice(1))
+  expect(frame.target).toBe(`${String(value)}%`)
+  expect(frame.otherDurations.every((duration) => duration === '0s')).toBe(true)
+}
+
+/**
+ * Submit same-view searches through the visible UI. Reverse an active transition with an accepted
+ * reply, then cancel a separate in-flight decrease with reduced motion.
+ * @param ctx - Board-free authenticated phase with no other library reply projection active.
+ */
+export async function witnessLibraryTrackUpdate(ctx: DesignContext) {
+  const { page, panel, info } = ctx
+  if (ctx.cells.length !== 0) throw new Error('Library track motion is separate from design boards')
+  const all = panel.getByRole('button', { name: /^(All Courses|Все курсы)$/u, exact: true })
+  const search = panel.getByRole('textbox', {
+    name: /^(Search by course title|Поиск по названию курса)$/u,
+  })
+  await all.click()
+  await expect(all).toHaveAttribute('aria-current', 'page')
+  await expect(search).toHaveValue('')
+  expect(await resizePane(panel, page.locator('div[data-side="rightbar"]:visible'), 640)).toBe(640)
+  const result = panel.locator('[data-dsh-learn-list]')
+  await expect(result).toHaveAttribute('data-dsh-learn-list', 'ready')
+  const projection = await projectRussianLibraryTrack(page)
+  const submit = async (value: string) => {
+    await search.fill(value)
+    await search.press('Enter')
+  }
+  let probe: LibraryTrackProbe | undefined
+  let samples: Awaited<ReturnType<typeof measureLibraryTrackChanges>> | undefined
+  let incomplete: unknown
+  let failure: { error: unknown } | undefined
+  let cleanupFailed = false
+  try {
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await submit(projection.searches.baseline)
+    await expect.poll(() => projection.native.map(({ stage }) => stage)).toEqual(['baseline'])
+    await expect(result).toHaveAttribute('data-dsh-learn-list', 'ready')
+    const list = result.locator('.dsh-learn-course-rows:has(> .dsh-learn-course-row--full)')
+    const title = list.getByRole('button', { name: russianImage.course, exact: true })
+    await expect(list.getByRole('listitem')).toHaveCount(1)
+    await expect(title).toHaveAttribute(
+      'data-dsh-learn-return-row',
+      JSON.stringify([courseAddress.courseId, false, true]),
+    )
+    probe = await observeLibraryTrack(list)
+    samples = await measureLibraryTrackChanges(page, probe, projection, submit)
+  } catch (error) {
+    failure = { error }
+    incomplete = await probe
+      ?.evaluate(({ before, updates, snapshot }) => ({ before, updates, last: snapshot() }))
+      .catch(() => undefined)
+  }
+  try {
+    try {
+      await projection.close()
+    } finally {
+      try {
+        await probe?.evaluate((sample) => {
+          sample.stop()
+        })
+      } finally {
+        await probe?.dispose()
+        await page.emulateMedia({ reducedMotion: null })
+      }
+    }
+  } catch (error) {
+    cleanupFailed = true
+    failure ??= { error }
+  }
+  await readingReceipt(info, 'russian-library-track-native', {
+    source: 'native',
+    acknowledged: projection.native,
+    cleanupFailed,
+  })
+  await readingReceipt(info, 'russian-library-track-projected', {
+    source: 'page-local reply projection only',
+    projected: projection.projected,
+    samples,
+    incomplete,
+    cleanupFailed,
+  })
+  if (failure) throw failure.error
+  const stages = ['baseline', 'increase', 'decrease', 'competing', 'cancel', 'reduced']
+  expect(projection.native).toEqual(
+    stages.map((stage) => ({
+      stage,
+      courseId: courseAddress.courseId,
+      offset: 0,
+      total: 1,
+      progress: 0,
+    })),
+  )
+  expect(projection.projected).toEqual(
+    ['increase', 'competing', 'reduced'].map((stage) => ({
+      stage,
+      courseId: courseAddress.courseId,
+      progress: 16,
+    })),
+  )
+}
+
+/**
+ * Compare the two complementary directions at the same timeline sample. This checks proportions
+ * without assuming the installed theme's easing is linear or symmetric at half the duration.
+ * @param page - Owned page supplying the actual reduced-motion preference.
+ * @param probe - The original list and its real fill transitions.
+ * @param projection - Acknowledged reads and the exact competing delivery gate.
+ * @param submit - Real title search input and Enter.
+ * @returns Measured frames from the native baseline through the reduced-motion acceptance.
+ */
+async function measureLibraryTrackChanges(
+  page: Page,
+  probe: LibraryTrackProbe,
+  projection: Awaited<ReturnType<typeof projectRussianLibraryTrack>>,
+  submit: (value: string) => Promise<void>,
+) {
+  const sample = () => probe.evaluate((state) => state.snapshot())
+  const updates = () => probe.evaluate((state) => state.updates)
+  const before = await probe.evaluate((state) => state.before)
+  expectLibraryTrackFrame(before, before, 0)
+  expect(before.reduced).toBe(false)
+  expect(before.property).toBe('inline-size')
+  const duration = cssDurationMs(before.duration)
+  expect(duration).toBeGreaterThan(0)
+  expect(duration).toBe(cssDurationMs(before.themeDuration))
+  expect(before.trackWidth).toBeGreaterThan(0)
+  expect(before.active).toBe(0)
+  expect(before.ratio).toBe(0)
+
+  await submit(projection.searches.increase)
+  await expect.poll(updates).toHaveLength(1)
+  const [increase] = await updates()
+  if (!increase) throw new Error('Missing the motion sample of the accepted increase')
+  expectLibraryTrackFrame(increase.frame, before, 16)
+  expect(increase.duration).toBe(duration)
+  expect(increase.midpoint).toBe(duration / 2)
+  expect(increase.frame.property).toBe('inline-size')
+  expect(increase.frame.active).toBe(1)
+  expect(['inline-size', 'width']).toContain(increase.animating)
+  expect(increase.frame.ratio).toBeGreaterThan(0)
+  expect(increase.frame.ratio).toBeLessThan(0.16)
+  await probe.evaluate((state) => {
+    state.resume()
+  })
+  await expect.poll(async () => (await sample()).active).toBe(0)
+  const settled = await sample()
+  expectLibraryTrackFrame(settled, before, 16)
+  expect(settled.fillWidth).toBeCloseTo(settled.trackWidth * 0.16, 1)
+
+  await submit(projection.searches.decrease)
+  await expect.poll(updates).toHaveLength(2)
+  const [, decrease] = await updates()
+  if (!decrease) throw new Error('Missing the motion sample of the accepted decrease')
+  expectLibraryTrackFrame(decrease.frame, before, 0)
+  expect(decrease.duration).toBe(duration)
+  expect(decrease.midpoint).toBe(increase.midpoint)
+  expect(decrease.animating).toBe(increase.animating)
+  expect(decrease.frame.active).toBe(1)
+  expect(decrease.frame.ratio).toBeGreaterThan(0)
+  expect(decrease.frame.ratio).toBeLessThan(0.16)
+  expect(increase.frame.ratio + decrease.frame.ratio).toBeCloseTo(0.16, 3)
+
+  await submit(projection.searches.competing)
+  await expect.poll(() => projection.native.at(-1)?.stage).toBe('competing')
+  expect(projection.projected.map(({ stage }) => stage)).toEqual(['increase'])
+  const pending = await sample()
+  expectLibraryTrackFrame(pending, before, 0)
+  expect(pending.active).toBe(1)
+  expect(pending.ratio).toBe(decrease.frame.ratio)
+  expect(pending.heldState).toBe('paused')
+
+  projection.release()
+  await expect.poll(updates).toHaveLength(3)
+  const [, , competing] = await updates()
+  if (!competing) throw new Error('Missing the accepted reversal before switching motion off')
+  expectLibraryTrackFrame(competing.frame, before, 16)
+  expect(competing.frame.reduced).toBe(false)
+  expect(competing.animating).toBe(decrease.animating)
+  expect(competing.frame.active).toBe(1)
+  expect(competing.frame.ratio).toBeGreaterThan(pending.ratio)
+  expect(competing.frame.ratio).toBeLessThan(0.16)
+  await probe.evaluate((state) => {
+    state.resume()
+  })
+  await expect.poll(async () => (await sample()).active).toBe(0)
+  const latest = await sample()
+  expectLibraryTrackFrame(latest, before, 16)
+  expect(latest.fillWidth).toBeCloseTo(latest.trackWidth * 0.16, 1)
+
+  await submit(projection.searches.cancel)
+  await expect.poll(updates).toHaveLength(4)
+  const [, , , inFlight] = await updates()
+  if (!inFlight) throw new Error('Missing the in-flight fill to cancel')
+  expectLibraryTrackFrame(inFlight.frame, before, 0)
+  expect(inFlight.frame.active).toBe(1)
+  expect(inFlight.frame.ratio).toBeGreaterThan(0)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const cancelled = await sample()
+  expectLibraryTrackFrame(cancelled, before, 0)
+  expect(cancelled.reduced).toBe(true)
+  expect(cancelled.property).toBe('none')
+  expect(cancelled.heldState).toBe('idle')
+  expect(cancelled.active).toBe(0)
+  expect(cancelled.ratio).toBe(0)
+
+  await submit(projection.searches.reduced)
+  await expect.poll(updates).toHaveLength(5)
+  const reduced = (await updates()).at(-1)
+  if (!reduced) throw new Error('Missing the first reply accepted in reduced motion')
+  expectLibraryTrackFrame(reduced.frame, before, 16)
+  expect(reduced.frame.reduced).toBe(true)
+  expect(reduced.frame.active).toBe(0)
+  expect(reduced.animating).toBeNull()
+  expect(reduced.frame.fillWidth).toBeCloseTo(reduced.frame.trackWidth * 0.16, 1)
+  const final = await sample()
+  expectLibraryTrackFrame(final, before, 16)
+  expect(final.active).toBe(0)
+  expect(final.fillWidth).toBeCloseTo(final.trackWidth * 0.16, 1)
+  return {
+    before,
+    increase,
+    settled,
+    decrease,
+    pending,
+    competing,
+    latest,
+    inFlight,
+    cancelled,
+    reduced,
+    final,
+  }
+}
+
+/**
+ * Use a guarded projection on Next's same-course verification after the native zero capture.
+ * Keep the existing 640 px raster and separate native/synthetic receipts.
  * @param ctx - Same authenticated reading phase that captured the normal 640 px outline.
  * @param fromLibrary - Start directly on the native library in the board-free retry.
  */
 async function witnessPopulatedOutline(ctx: DesignContext, fromLibrary: boolean) {
   const { page, panel, info } = ctx
-  const { bar, outline } = readingLocators(panel)
-  if (fromLibrary) await selectNativePythonStep(panel)
-  else await reopenNativePythonStep(ctx)
+  const { outline } = readingLocators(panel)
+  await witnessLibraryFillBinding(ctx, fromLibrary)
   await setOutline(ctx, 640, 'overlay')
   await selectedOutlineLesson(outline, firstLesson)
   await recordReadyOutline(ctx, { width: 640, id: 'witness-640' }, firstLesson)
-  await bar.getByRole('button', { name: /^(Моё обучение|My Learning)$/u }).click()
+  await setOutline(ctx, wide, 'beside')
+  await readyHeading(panel, firstMaterial)
   const firstModuleId = readingRecordId(readingModuleSlot(pythonSlot, 1))
   const projection = await projectRussianOutline(page, courseAddress.courseId, firstModuleId)
   try {
-    const open = await openFixtureProgram(panel)
-    await open.click()
-    await readyHeading(panel, firstMaterial)
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    const increase = await witnessOutlineFillUpdate(ctx, false)
     await setOutline(ctx, 640, 'overlay')
     // Measure the neutral scale rather than the native splitter's hover after resizing.
     await page.mouse.move(0, 0)
@@ -967,9 +1580,32 @@ async function witnessPopulatedOutline(ctx: DesignContext, fromLibrary: boolean)
       horizontal,
       vertical,
       contrast,
+      increase,
     })
   } finally {
-    await projection.close()
+    try {
+      await projection.close()
+    } finally {
+      await page.emulateMedia({ reducedMotion: null })
+    }
+  }
+  await setOutline(ctx, wide, 'beside')
+  // Return to the same starting step without reloading the already accepted program.
+  await outline.getByRole('button', { name: firstLesson, exact: true }).click()
+  await readyHeading(panel, firstMaterial)
+  try {
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    const decrease = await witnessOutlineFillUpdate(ctx, true)
+    await readingReceipt(info, 'russian-outline-native-zero-restored', {
+      source: 'native',
+      progress: decrease.after.values,
+    })
+    await readingReceipt(info, 'russian-outline-reduced-motion-decrease', {
+      source: 'synthetic-to-native-zero',
+      decrease,
+    })
+  } finally {
+    await page.emulateMedia({ reducedMotion: null })
   }
 }
 
@@ -1750,6 +2386,129 @@ async function captureStepError(
 }
 
 /**
+ * Record actual CSS starts before the test runner can miss a short frame.
+ * @param panel - The pane containing the current lesson and outline.
+ * @returns A scoped probe that must be released before leaving the lesson.
+ */
+function watchOutlinePaint(panel: Locator) {
+  return panel.locator('.dsh-learn-outline-pane').evaluateHandle((pane) => {
+    const targets: string[] = []
+    const observe = (event: Event) => {
+      const { target } = event
+      if (!(event instanceof AnimationEvent) || !(target instanceof HTMLElement)) return
+      if (event.animationName !== 'dsh-learn-region-arrival') return
+      targets.push(target.className)
+      if (target.matches('.dsh-learn-outline')) {
+        // Hold the real frame until user input or resize interrupts it; local read paint settles.
+        for (const effect of target.getAnimations()) {
+          if (effect instanceof CSSAnimation && effect.animationName === event.animationName) {
+            effect.pause()
+          }
+        }
+      }
+    }
+    pane.addEventListener('animationstart', observe)
+    return {
+      targets,
+      release: () => {
+        pane.removeEventListener('animationstart', observe)
+        for (const effect of pane.getAnimations({ subtree: true })) {
+          if (!(effect instanceof CSSAnimation)) continue
+          if (
+            effect.animationName === 'dsh-learn-region-arrival' &&
+            effect.playState === 'paused'
+          ) {
+            effect.play()
+          }
+        }
+      },
+    }
+  })
+}
+
+/**
+ * Hold only outline arrival frames so real keyboard input and resize can interrupt one.
+ * @param ctx - Owned reading pane already showing the accepted first step.
+ */
+async function observeOutlineToggle(ctx: DesignContext) {
+  const { page, panel, info } = ctx
+  const { bar, lesson, material, menu, outline } = readingLocators(panel)
+  const current = outline.getByRole('button', { name: firstLesson, exact: true })
+  const painted = panel.locator('.dsh-learn-reading [data-dsh-learn-arrival]')
+  const splitter = page.locator('div[data-side="rightbar"]:visible')
+  await setOutline(ctx, wide, 'beside')
+  await expect(outline).not.toHaveAttribute('data-dsh-learn-arrival', '')
+  await setOutline(ctx, 640, 'closed')
+  const before = await wideMaterialGeometry(material)
+  const strip = () =>
+    bar.evaluate((node) => {
+      const { x, y, width } = node.getBoundingClientRect()
+      const controls = [...node.querySelectorAll(':scope > button')].map((control) => {
+        const bounds = control.getBoundingClientRect()
+        return { x: bounds.x - x, y: bounds.y - y, width: bounds.width, height: bounds.height }
+      })
+      return { width, controls }
+    })
+  const beforeStrip = await strip()
+  const held = await watchOutlinePaint(panel)
+  const observed = () => held.evaluate(({ targets }) => targets)
+  const open = async () => {
+    await menu.press('Enter')
+    await expect(current).toBeFocused()
+    await expect(current).toHaveAttribute('aria-current', 'page')
+    await expect(lesson).toBeHidden()
+    expect(await strip()).toEqual(beforeStrip)
+  }
+  const close = async () => {
+    await current.press('Escape')
+    await expect(menu).toBeFocused()
+    await expect(outline).toHaveCount(0)
+    await expect(painted).toHaveCount(0)
+    await firstStepSelected(panel)
+    await readyHeading(panel, firstMaterial)
+    expect(await wideMaterialGeometry(material)).toEqual(before)
+    expect(await strip()).toEqual(beforeStrip)
+  }
+  try {
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await open()
+    const name = 'dsh-learn-region-arrival'
+    await expect(outline).toHaveCSS('animation-name', name)
+    await expect.poll(observed).toEqual(['dsh-learn-outline'])
+    await expect(painted).toHaveCount(1)
+    await close()
+    await open()
+    await expect.poll(observed).toEqual(['dsh-learn-outline', 'dsh-learn-outline'])
+    expect(await resizePane(panel, splitter, wide)).toBe(wide)
+    await expect(panel.locator('.dsh-learn-reading[data-beside]')).toHaveCount(1)
+    await expect(painted).toHaveCount(0)
+    await selectedOutlineLesson(outline, firstLesson)
+    await firstStepSelected(panel)
+
+    await setOutline(ctx, 640, 'closed')
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await open()
+    await expect(outline).toHaveCSS('animation-name', 'none')
+    await expect(painted).toHaveCount(0)
+    await close()
+    expect(await observed()).toEqual(['dsh-learn-outline', 'dsh-learn-outline'])
+    await readingReceipt(info, 'russian-design-outline-toggle-motion', {
+      closedMaterialGeometry: before,
+      stableStripControls: beforeStrip,
+      openPaint: name,
+      resizePaint: false,
+      reducedMotionPaint: false,
+    })
+  } finally {
+    await held.evaluate((probe) => {
+      probe.release()
+    })
+    await held.dispose()
+    await page.emulateMedia({ reducedMotion: null })
+  }
+}
+
+/**
  * Check the outline's own retry, not the failed material's retry or another Next action.
  * Keep the original material and Next while the exact successful outline reply is held.
  * @param ctx - Owned page on the captured wide outline-only error.
@@ -1762,6 +2521,7 @@ async function retryOutline(ctx: DesignContext) {
   const next = material.getByRole('button', { name: /^(Следующий шаг|Next step)$/u, exact: true })
   const completed = panel.getByText(/^Шаги: 0\/6$/u)
   const points = panel.getByText(/^Баллы: 0\/0$/u)
+  const before = await wideMaterialGeometry(material)
   const retained = await next.evaluateHandle((button) => {
     const body = button.closest('.dsh-learn-step-material')?.querySelector('.dsh-learn-step-blocks')
     if (!body) throw new Error('Expected the original material beside the outline failure')
@@ -1773,6 +2533,7 @@ async function retryOutline(ctx: DesignContext) {
     await expect(next).toBeVisible()
     await expect(next).toBeEnabled()
     expect(await next.evaluate((node, retained) => retained(node), retained)).toBe(true)
+    expect(await wideMaterialGeometry(material)).toEqual(before)
   }
   try {
     const hold = await armRussianDesignRead(
@@ -1793,11 +2554,14 @@ async function retryOutline(ctx: DesignContext) {
       await retry.click()
       await expect.poll(hold.seen, { message: 'Native outline Retry response was held' }).toBe(true)
       await expect(retry).toBeDisabled()
+      await expect(outline).toBeFocused()
+      await expect(outline.locator('[data-dsh-learn-arrival], [role="status"]')).toHaveCount(0)
       await firstStepSelected(panel)
       await expectRetained()
       hold.release()
       await expect(failed).toHaveCount(0)
       await selectedOutlineLesson(outline, firstLesson)
+      await expect(outline).toBeFocused()
       await firstStepSelected(panel)
       await readyHeading(panel, firstMaterial)
       await expectRetained()
@@ -1827,13 +2591,18 @@ async function retryOutline(ctx: DesignContext) {
  * accepted step visible and fail only its adjacent outline, as on the navigation-only original.
  * @param ctx - Capture scope with the verified navigation-only original.
  * @param cell - The wide outline error board, not the initial program-load board.
+ * @param observed - The arrival targets observed in this run's outline.
  */
-async function captureNavigationError(ctx: DesignContext, cell: DesignCell) {
+async function captureOutlineRefusal(
+  ctx: DesignContext,
+  cell: DesignCell,
+  observed: () => Promise<string[]>,
+) {
   const { panel, page } = ctx
-  await setOutline(ctx, cell.width, 'beside')
   await readyHeading(panel, firstMaterial)
   const { material, outline, stepFailure } = readingLocators(panel)
   await selectedOutlineLesson(outline, firstLesson)
+  const before = await wideMaterialGeometry(material)
   const refusal = await armRussianDesignRead(
     page,
     'getProgram',
@@ -1855,6 +2624,9 @@ async function captureNavigationError(ctx: DesignContext, cell: DesignCell) {
     await expect(stepFailure).toHaveCount(0)
     await firstStepSelected(panel)
     await readyHeading(panel, firstMaterial)
+    expect(await wideMaterialGeometry(material)).toEqual(before)
+    await expect.poll(observed).toEqual(['dsh-learn-outline-failure'])
+    await expect(failed).not.toHaveAttribute('data-dsh-learn-arrival', '')
     await ctx.capture(cell, {
       state: 'outline-only error beside retained 2.1 step 1 material',
       source: 'synthetic',
@@ -1864,7 +2636,32 @@ async function captureNavigationError(ctx: DesignContext, cell: DesignCell) {
   } finally {
     await refusal.close()
   }
-  await retryOutline(ctx)
+}
+
+/**
+ * Extend the existing wide refusal scenario, without adding another fixture or capture phase.
+ * @param ctx - The active outline and material design batch.
+ * @param cell - The existing wide outline-only error capture.
+ */
+async function captureNavigationError(ctx: DesignContext, cell: DesignCell) {
+  const { panel, page } = ctx
+  await observeOutlineToggle(ctx)
+  await setOutline(ctx, cell.width, 'beside')
+  const paint = await watchOutlinePaint(panel)
+  const observed = () => paint.evaluate(({ targets }) => targets)
+  try {
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await captureOutlineRefusal(ctx, cell, observed)
+    await retryOutline(ctx)
+    await expect.poll(observed).toEqual(['dsh-learn-outline-failure', 'dsh-learn-outline-modules'])
+    await readingReceipt(ctx.info, 'russian-design-outline-read-paint', await observed())
+  } finally {
+    await paint.evaluate((probe) => {
+      probe.release()
+    })
+    await paint.dispose()
+    await page.emulateMedia({ reducedMotion: null })
+  }
 }
 
 function narrowOutlinePairs(ctx: DesignContext, program: 'program21' | 'program22') {
@@ -2077,6 +2874,261 @@ async function captureNarrowOutlineRecovery(ctx: DesignContext) {
   const { outline } = readingLocators(ctx.panel)
   await outline.getByRole('button', { name: secondLesson, exact: true }).click()
   for (const pair of second) await captureNarrowOutlinePair(ctx, pair, secondLesson, secondMaterial)
+}
+
+type InterruptionContext = Pick<DesignContext, 'page' | 'panel' | 'info'>
+type InterruptionMotion = 'normal' | 'reduced'
+type InterruptionFrame = Awaited<ReturnType<typeof transitionFrame>>
+
+function competingMarker(panel: Locator, ordinal: number) {
+  const { bar } = readingLocators(panel)
+  return bar.getByRole('button', { name: new RegExp(`^Step ${String(ordinal)} of 6, `, 'u') })
+}
+
+function addressedPythonStep(ordinal: number) {
+  return { ...courseAddress, stepId: readingRecordId(readingLessonSlot(pythonModule, 1) + ordinal) }
+}
+
+async function observeReleasedStep(
+  panel: Locator,
+  control: Awaited<ReturnType<typeof controlNextRead>>,
+) {
+  await control.release()
+  await panel.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            resolve()
+          })
+        })
+      }),
+  )
+  expect(control.state).toMatchObject({ held: 1, refused: 0, released: 1 })
+}
+
+/**
+ * Retain independently measured geometry and current CSS state at each reduced-motion checkpoint.
+ * @param ctx - The visible Learn pane and its private evidence location.
+ * @param label - The precise phase before or after a native action.
+ * @param motion - The opt-in mode; the prior normal witness retains its original outputs.
+ * @returns The frame used for within-width comparisons.
+ */
+async function interruptionFrame(
+  ctx: InterruptionContext,
+  label: string,
+  motion: InterruptionMotion,
+) {
+  const { panel, info } = ctx
+  if (motion === 'normal') return transitionFrame(panel, info, label)
+  const name = `${label}-reduced`
+  const frame = await transitionFrame(panel, info, name)
+  const paint = await panel.evaluate((node) => ({
+    reduced: matchMedia('(prefers-reduced-motion: reduce)').matches,
+    arrivalMarkers: node.querySelectorAll('[data-dsh-learn-arrival]').length,
+    animations: node.getAnimations({ subtree: true }).flatMap((effect) => {
+      if (!(effect instanceof CSSAnimation)) return []
+      const name = effect.animationName
+      return name === 'dsh-learn-region-arrival' || name === 'dsh-learn-skeleton-shimmer'
+        ? [name]
+        : []
+    }),
+    shimmer: [...node.querySelectorAll('[data-dsh-learn-skeleton="material"] span')].map(
+      (bar) => getComputedStyle(bar).animationName,
+    ),
+  }))
+  await readingReceipt(info, `${name}-metrics`, { frame, paint })
+  expect(paint).toMatchObject({ reduced: true, arrivalMarkers: 0, animations: [] })
+  for (const name of paint.shimmer) expect(name).toBe('none')
+  return frame
+}
+
+/**
+ * New step selections deliberately return to the top. With both samples at that origin, the
+ * geometry does not need scroll compensation; the skeleton itself can change body height.
+ * @param initial - The previously ready lesson at its top.
+ * @param pending - The held request at the same width, before starting the next action.
+ */
+function expectStablePendingFrame(initial: InterruptionFrame, pending: InterruptionFrame) {
+  expect(initial.width).toBe(480)
+  expect(initial.scroll).toBe(0)
+  expect(pending).toMatchObject({ width: initial.width, scroll: initial.scroll })
+  for (const region of ['header', 'rail', 'content'] as const) {
+    expect(initial[region], `${region} in the ready lesson`).not.toBeNull()
+    expect(pending[region], `${region} during the same-width read`).toEqual(initial[region])
+  }
+}
+
+/**
+ * A marker must be accepted while the preceding Next is still waiting, with no outgoing material
+ * under the pending target and no replay after native browser settlement of the older carrier.
+ * @param ctx - The installed English Learn pane with the native Python step 1 open.
+ * @param motion - The explicit installed preference being witnessed.
+ */
+async function observeCompetingStep(ctx: InterruptionContext, motion: InterruptionMotion) {
+  const { page, panel, info } = ctx
+  const next = panel.getByRole('button', { name: 'Next step', exact: true })
+  const { ready, skeleton, stepFailure } = readingLocators(panel)
+  const second = competingMarker(panel, 2)
+  const third = competingMarker(panel, 3)
+  const control = await controlNextRead(page, addressedPythonStep(2))
+  const label = 'dsl85-competing-step'
+  try {
+    const initial = await interruptionFrame(ctx, `${label}-initial`, motion)
+    await next.click()
+    await expect.poll(() => control.state.held).toBe(1)
+    await expect(second).toHaveAttribute('aria-current', 'step')
+    await expect(skeleton).toBeVisible()
+    await expect(ready).toHaveCount(0)
+    const pending = await interruptionFrame(ctx, `${label}-next-held`, motion)
+    if (motion === 'reduced') expectStablePendingFrame(initial, pending)
+    await third.press('Enter')
+    await readyHeading(panel, 'Порядок результатов')
+    await expect(third).toBeFocused()
+    await expect(third).toHaveAttribute('aria-current', 'step')
+    const accepted = await interruptionFrame(ctx, `${label}-new-target`, motion)
+    await observeReleasedStep(panel, control)
+    if (motion === 'reduced') {
+      await readingReceipt(info, `${label}-settlement-reduced`, control.state)
+      await expect(second).not.toHaveAttribute('aria-current', 'step')
+    }
+    await readyHeading(panel, 'Порядок результатов')
+    await expect(third).toBeFocused()
+    await expect(third).toHaveAttribute('aria-current', 'step')
+    await expect(skeleton).toHaveCount(0)
+    await expect(stepFailure).toHaveCount(0)
+    expect(await interruptionFrame(ctx, `${label}-late-settled`, motion)).toEqual(accepted)
+    if (motion === 'normal') await readingReceipt(info, `${label}-settlement`, control.state)
+  } finally {
+    await control.close()
+  }
+}
+
+/**
+ * Resize a still-pending material target rather than repeating the earlier outline-only resize.
+ * Then leave through the actual lesson return and verify that the late reply never leaves My Learning.
+ * @param ctx - The installed pane on the accepted step 3 at 480 CSS px.
+ * @param motion - The explicit installed preference being witnessed.
+ */
+async function observePendingStepReturn(ctx: InterruptionContext, motion: InterruptionMotion) {
+  const { page, panel, info } = ctx
+  const { bar, outline, ready, skeleton } = readingLocators(panel)
+  const back = bar.getByRole('button', { name: 'My Learning', exact: true })
+  const home = panel.getByRole('heading', { name: 'My Learning', exact: true })
+  const fourth = competingMarker(panel, 4)
+  const splitter = page.locator('div[data-side="rightbar"]:visible')
+  const control = await controlNextRead(page, addressedPythonStep(4))
+  const label = 'dsl85-pending-step-return'
+  try {
+    const initial =
+      motion === 'reduced' ? await interruptionFrame(ctx, `${label}-initial`, motion) : undefined
+    await fourth.press('Enter')
+    await expect.poll(() => control.state.held).toBe(1)
+    await expect(fourth).toBeFocused()
+    await expect(fourth).toHaveAttribute('aria-current', 'step')
+    await expect(skeleton).toBeVisible()
+    await expect(outline).toBeHidden()
+    const pending = await interruptionFrame(ctx, `${label}-pending-480`, motion)
+    expect(pending.width).toBe(480)
+    if (initial) expectStablePendingFrame(initial, pending)
+    expect(await resizePane(panel, splitter, wide)).toBe(wide)
+    await expect(panel.locator('.dsh-learn-reading[data-beside]')).toBeVisible()
+    await expect(outline.getByRole('button', { name: firstLesson, exact: true })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+    await expect(fourth).toBeFocused()
+    await expect(fourth).toHaveAttribute('aria-current', 'step')
+    await expect(skeleton).toBeVisible()
+    await expect(ready).toHaveCount(0)
+    const resized = await interruptionFrame(ctx, `${label}-pending-1440`, motion)
+    if (motion === 'reduced') {
+      // The beside outline changes the column edges and can reflow the strip; compare only the scroll origin across widths.
+      expect(resized).toMatchObject({ width: wide, scroll: pending.scroll })
+    }
+    await back.press('Enter')
+    await expect(home).toBeVisible()
+    await expect(home).toBeFocused()
+    await expect(panel.locator('[data-dsh-learn-list="ready"]')).toBeVisible()
+    await expect(panel.locator('.dsh-learn-reading')).toHaveCount(0)
+    const returned = await interruptionFrame(ctx, `${label}-back-before-release`, motion)
+    await observeReleasedStep(panel, control)
+    if (motion === 'reduced')
+      await readingReceipt(info, `${label}-settlement-reduced`, control.state)
+    await expect(home).toBeVisible()
+    await expect(home).toBeFocused()
+    await expect(panel.locator('.dsh-learn-reading')).toHaveCount(0)
+    expect(await interruptionFrame(ctx, `${label}-back-after-release`, motion)).toEqual(returned)
+    if (motion === 'normal') await readingReceipt(info, `${label}-settlement`, control.state)
+  } finally {
+    await control.close()
+  }
+}
+
+/**
+ * Catch brief region starts between screenshots without holding or modifying the actual CSS.
+ * @param ctx - The installed pane, before opening the lesson.
+ * @param run - The same interruption sequence, under the explicit reduced-motion preference.
+ */
+async function withReducedReadingMotion(ctx: InterruptionContext, run: () => Promise<void>) {
+  const { page, panel, info } = ctx
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  try {
+    const probe = await panel.evaluateHandle((node) => {
+      const starts: string[] = []
+      const observe = (event: Event) => {
+        if (!(event instanceof AnimationEvent)) return
+        const { animationName } = event
+        if (
+          animationName === 'dsh-learn-region-arrival' ||
+          animationName === 'dsh-learn-skeleton-shimmer'
+        ) {
+          starts.push(animationName)
+        }
+      }
+      node.addEventListener('animationstart', observe)
+      return () => {
+        node.removeEventListener('animationstart', observe)
+        return starts
+      }
+    })
+    let starts: string[]
+    try {
+      await run()
+    } finally {
+      try {
+        starts = await probe.evaluate((stop) => stop())
+        await readingReceipt(info, 'dsl85-reduced-reading-animation-starts', starts)
+      } finally {
+        await probe.dispose()
+      }
+    }
+    expect(starts).toEqual([])
+  } finally {
+    await page.emulateMedia({ reducedMotion: null })
+  }
+}
+
+/**
+ * @param ctx - The authenticated DSL-85 completion pane on My Learning.
+ * @param motion - Normal keeps the original witness; reduced also measures the matching frames.
+ */
+export async function witnessMissingReadingInterruptions(
+  ctx: InterruptionContext,
+  motion: InterruptionMotion = 'normal',
+) {
+  const { page, panel } = ctx
+  const splitter = page.locator('div[data-side="rightbar"]:visible')
+  expect(await resizePane(panel, splitter, 480)).toBe(480)
+  const run = async () => {
+    await selectNativePythonStep(panel)
+    await test.step('Accept a competing marker before the held Next settles', () =>
+      observeCompetingStep(ctx, motion))
+    await test.step('Resize during a held material read and return before the late reply', () =>
+      observePendingStepReturn(ctx, motion))
+  }
+  if (motion === 'reduced') await withReducedReadingMotion(ctx, run)
+  else await run()
 }
 
 /**
