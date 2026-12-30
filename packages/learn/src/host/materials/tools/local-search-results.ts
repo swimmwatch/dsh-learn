@@ -196,6 +196,7 @@ export function bindBuildPortions(ports: Ports, execution: Executor, opening: Ab
     let published: { kind: 'committed'; value: { kind: 'published'; partId: string } } | undefined
     let marked = false
     let failed = false
+    let restored = false
     let unwritten:
       | (Omit<Parameters<Executor['settleUnwritten']>[0], 'stillUnwritten'> & {
           restore: (signal: AbortSignal) => Promise<void>
@@ -260,6 +261,7 @@ export function bindBuildPortions(ports: Ports, execution: Executor, opening: Ab
             // while we still hold the course order, even when the command has been cancelled.
             if (active.aborted || !authorized() || !current()) {
               await ports.recordPart(part, opening)
+              restored = true
               return false
             }
             if (retired) attempt.addEventListener('abort', retired, { once: true })
@@ -281,19 +283,21 @@ export function bindBuildPortions(ports: Ports, execution: Executor, opening: Ab
       },
       async noLaunch(stillUnwritten: () => boolean) {
         const original = unwritten
-        if (!original) return
-        const restored = await execution.settleUnwritten(
+        if (!original) return restored
+        const acknowledged = await execution.settleUnwritten(
           {
             ...original,
             stillUnwritten: () => unwritten === original && stillUnwritten(),
           },
           original.restore,
         )
-        if (restored) {
+        if (acknowledged) {
           marked = false
           original.release()
           unwritten = undefined
+          restored = true
         }
+        return restored
       },
       fail(detail: string, signal: AbortSignal, authorized = current) {
         failed = true

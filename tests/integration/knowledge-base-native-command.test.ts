@@ -114,6 +114,7 @@ test.each([
     let response: object = {}
     let status = 200
     let exitCode = 0
+    let bodies = 0
     let activePortion = false
     let cancelCommand = false
     let commandSignal = new AbortController().signal
@@ -150,6 +151,7 @@ test.each([
       parameters: { command: { type: 'string' }, timeoutMs: { type: 'number' } },
       output: { schema: { type: 'object' }, render: () => [] },
       execute: () => {
+        bodies++
         if (activePortion)
           expect([...store.table('processing_parts').entries()]).toMatchObject([
             [expect.any(String), { data: { state: 'processing' } }],
@@ -523,7 +525,11 @@ test.each([
         ])
         expect(table.get(operationId)).toMatchObject({ data: { state: 'running' } })
       }
+      /** Prove that ordinary Bash cancellation abandons only the work item, not the admission. */
       async function cancelWhileEmbedding() {
+        const originalOperation = structuredClone(table.get(operationId))
+        const originalBases = structuredClone([...store.table('knowledge_bases').entries()])
+        const originalBodies = bodies
         cancelBody = new AbortController()
         commandSignal = cancelBody.signal
         activePortion = true
@@ -535,7 +541,28 @@ test.each([
             [expect.any(String), { data: { state: 'not-started' } }],
           ])
         })
-        expect(table.get(operationId)).toMatchObject({ data: { state: 'running' } })
+        expect(originalOperation).toMatchObject({ data: { state: 'running' } })
+        cancelBody = undefined
+        commandSignal = new AbortController().signal
+        activePortion = false
+        const replay = await startWork()
+        expect(valueOf(replay).answer).toMatchObject({
+          result: 'already-applied',
+          operation: { operationId, state: 'running' },
+        })
+        const nextPortion = handoffOf(replay)
+        expect(nextPortion).toMatchObject({ offset: 0, total: 1, inputs: ['Readable paragraph.'] })
+        expect(pointsOf(nextPortion)).toEqual(preparedPoints)
+        expect(table.get(operationId)).toEqual(originalOperation)
+        expect([...store.table('knowledge_bases').entries()]).toEqual(originalBases)
+        expect(bodies).toBe(originalBodies + 1)
+        await prepareCollection(true)
+        activePortion = true
+        await run(embed(saved), embedded)
+        await upsertFile(pointsOf(nextPortion))
+        await vi.waitFor(() => {
+          expect(table.get(operationId)).toMatchObject({ data: { state: 'done' } })
+        })
       }
       /** Stop both without a point dispatch and while its native wrapper has not started the body. */
       async function stopBeforePoints() {
@@ -578,6 +605,7 @@ test.each([
         expect(table.get(operationId)).toMatchObject({
           data: { state: 'stopped', processingCounts: { ready: 0 } },
         })
+        expect(handoffOf(await startWork())).toBeUndefined()
       }
       /** Keep the failed write pending long enough to attempt both old commands and ordinary Bash. */
       async function timeoutWhileSettling() {

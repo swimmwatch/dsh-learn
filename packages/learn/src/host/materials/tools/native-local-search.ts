@@ -390,6 +390,7 @@ type Build = {
   indexes: number
   upserts: Set<symbol>
   closed?: boolean
+  restored?: boolean
   settlingFailure?: boolean
   started?: boolean
   busy?: boolean
@@ -525,9 +526,9 @@ async function failBuild(
   }
 }
 
-function closeUnwritten(build: Build) {
+async function closeUnwritten(build: Build) {
   build.closed = true
-  return build.work.noLaunch(() => build.upserts.size === 0)
+  if (await build.work.noLaunch(() => build.upserts.size === 0)) build.restored = true
 }
 
 /**
@@ -878,7 +879,11 @@ export function localSearchPreviews() {
       if (build.confirmed) return
       const scope = build.work.observationScope
       const ours = scope.turn === turn.identity && isDeepStrictEqual(address, scope.address)
-      if (ours) return { next: handoff(build) }
+      if (ours) {
+        // Keep old captures closed. Only explicit replay can prepare a new handoff from the ACK.
+        if (build.restored && currentBuild(build)) return
+        return { next: handoff(build) }
+      }
       if (!build.closed && currentBuild(build)) return { next: undefined }
     },
     /**
