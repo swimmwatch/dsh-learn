@@ -40,3 +40,7 @@ synthetic presentation and the ordinary read baseline shared with 01–03.
   Do not repeat a whole host-restart or scoring check to certify a colour.
 - [ ] Preserve the actual outcome, unresolved axe or ownership and exact missing inputs. Keep
   the confirmed native effect separate from composition evidence.
+
+## Comments
+
+- 2026-12-30 UTC — **Not run on the current build.** The [shared G1 start](../../dsh-learn-roadmap/issues/86-panel-theme-acceptance.md#comments) failed before the browser. The prior [DSL-11 native mark and lost-acknowledgement receipt](../../dsh-learn-roadmap-11/map.md#t5-product-and-design-check--not-accepted) is historical: its dedicated product runner stayed local. No native mark, same-operation lookup, refusal/Retry, unchanged-points readback or study/progress paint observed here. All applicable widths and modes remain open. The five rev 2351 desktop study/status originals and exact C-13 rev 2351 have no independently verified permitted paths here; the older C-13 is not a substitute. See `g1-visual-inputs.md`. No synthetic write or replay.

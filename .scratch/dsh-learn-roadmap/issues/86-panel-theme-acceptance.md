@@ -258,3 +258,34 @@ No unchanged milestone 1 surfaces except affected shared-style consumers, later 
   this port; exclude `43180` and `43184` (active Tasks) and `43182` (retained reservation and
   unverified cleanup). Preserve other homes and keep this reservation when stopped. No change
   to the final dependencies, visuals gate, or owner profile.
+- 2026-12-30 UTC — **G1 blocked at first start; 01–05 not run in the browser.** Checked head
+  `bb1461b3ebfaade05336b76720da058d6ea31c80`, base `5cfbfdace7f059390b94c40eb14f8c448693a7e2`;
+  Node `24.22.3`, pnpm `11.9.0`, DSH CLI `0.3.0-rc.4`. No product or test changes against that
+  base. Native Claude Style `0.24.0` provisioning with scripts ignored exited `0`; 130/130
+  installed files matched its archive (SHA-256
+  `e98ec4a9baf98aba7a8682a30cbc477a5b90551c799bf71db82678baa576f16e`). This is installed-file
+  evidence only; a peer warning was retained and no active Client skin was observed.
+  - The sole `pnpm run stand start --port 43186 --with-sample-course=russian-reading` exited `1`:
+    `stand home is not a fresh or verified retired PID namespace; refusing to reuse it`.
+    The historical provisioning procedure creates stand data directories before the current
+    [namespace guard](../../../scripts/stand.ts#L930-L950), which refuses unrecorded non-fresh data
+    before packing or launch. No current Learn archive or loaded SDK/Better Sidebar/Claude receipt;
+    zero product observations or matching captures. The guarded status exited `0` with `stopped`,
+    `stand processes: none`; no TCP listener on `43186`. No stop, reset, retry or workaround.
+    Provisioned state, evidence and reservation retained. No model call.
+  - Evidence in `.local/task-runs/dsh-learn-roadmap-86/`: `g1-browser.md` (SHA-256
+    `2933716e1c316cd0d520e16358a58f64fc82edccabf71b4e47a429344028526c`),
+    `g1-browser/{provision,start,status}.{log,exit}`, `g1-handoff-index.md` and `g1-visual-inputs.md`.
+    The visual inventory identified and hashed 126 indexed Light 2295 PNGs and 10 component sheets
+    by permitted path. It does not establish a current comparison. Exact permitted paths were not
+    established for the eight rev 2350 pager files, five rev 2351 desktop study/status files, or
+    C-13 rev 2351. No Penpot export or visual waiver. Ticket comments retain the missed observations
+    without clearing historical contrast, axe or ownership findings.
+  - [G2/06](../../dsh-learn-roadmap-86/issues/06-verify-extra-themes.md#comments) is source-only:
+    the three recorded releases match the pinned loader's declared range semantics, but archive
+    parity, runtime load/effect, applicable asset rights and exact approval are open. All three are
+    `not run`; no extras installed or approval requested. See `g2-source-research.md`.
+  - Next: Dot coordinates a supported provisioning path compatible with the current namespace
+    lifecycle and existing guarded browser routes before authorizing any follow-up, and obtains
+    exact existing visual inputs for the affected pairs. No 07 or 08 execution. DSL-12 and DSL-21
+    merges and the final product/design check still gate 08; parent and blocker list unchanged.

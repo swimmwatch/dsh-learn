@@ -41,3 +41,7 @@ or [About read states](../../../tests/client/library/about-read-states.test.tsx)
   reduced-motion outcomes without replaying prior captures or the program/material transition.
 - [ ] Record actual geometry/contrast/axe results and attribute any failure, or keep the exact case
   unverified. Missing original input defers that pair only and does not become a pass.
+
+## Comments
+
+- 2026-12-30 UTC — **Not run on the current build.** The [shared G1 start](../../dsh-learn-roadmap/issues/86-panel-theme-acceptance.md#comments) failed before the browser. All four modes at the applicable 300/480/640/1440 widths remain open for the list states, requested page 2 and Retry, About and Back, focus/scroll, contrast and axe. The existing ordinary Russian route also guards port `43182`, not this Task's `43186`; no override or replay. `g1-visual-inputs.md` inventories historical Light references only. The eight approved rev 2350 pager originals have prior receipts but no independently readable permitted paths established here. Older pager images cannot substitute; no new pair was compared.

@@ -45,3 +45,7 @@ does not convert past installed cancellation into installed suppression proof.
   `4.5:1` threshold without rounding; confirm focus return. Do not attribute by matching alias alone.
 - [ ] Record Learn/SDK/theme/unresolved ownership and exact not-run cells. No replay of the 22
   DSL-84 captures or DSL-85 pairs, no unsupported input substituting for a current visual pair.
+
+## Comments
+
+- 2026-12-30 UTC — **Not run on the current build.** The [shared G1 start](../../dsh-learn-roadmap/issues/86-panel-theme-acceptance.md#comments) failed before the scoped controls check. The Claude Light 640 «Скачать» link's historical `4.09:1` and focus-return result are not a current measurement or proof of ownership. All material/image and read-recovery observations, Base Light/Dark syntax (including the shared DSL-82/85 Base Light 1440 specimen and both incomplete nodes), Claude Light 300 lazy `<pre>` and Light/Dark 480 clipping remain open. The six scroll-focus cells at 300/480 remain separate from the `<pre>` report until the actual node is identified. No current contrast, focus, axe or pair result; ownership unresolved. See `g1-handoff-index.md` for the exact historical signatures.

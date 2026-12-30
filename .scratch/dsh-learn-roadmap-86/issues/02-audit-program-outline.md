@@ -42,3 +42,7 @@ No source or test change unless later issued as a precise eligible correction.
   the historical `4.49156242:1` or an unchanged style is not proof of present ownership.
 - [ ] Classify each affected result and retain exact failures and missing pairs. No acceptance
   of restore behavior or fixes in this audit.
+
+## Comments
+
+- 2026-12-30 UTC — **Not run on the current build.** The [shared G1 start](../../dsh-learn-roadmap/issues/86-panel-theme-acceptance.md#comments) failed before the browser. Ready/pending/error/Retry, retained material, current lesson, reduced motion and transition geometry remain unwitnessed in all four applicable modes. `g1-handoff-index.md` preserves the historical Claude Light `4.49156242:1` against `4.5:1`; no current settled measurements at 300/480/1440 or verified winning styles/owner. The existing DSL-85 completion sampler is bound to `43188`; no bypass, replay or new comparison.
