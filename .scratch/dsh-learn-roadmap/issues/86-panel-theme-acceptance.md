@@ -538,3 +538,12 @@ No unchanged milestone 1 surfaces except affected shared-style consumers, later 
   test hashes. No product, external theme, native 04 mark, or dependent changes. 06 remains open;
   no new theme or duplicate witness. Exact safe visual evidence remains pending; DSL-12/21
   still gate 08 and final acceptance.
+- 2026-12-30 UTC — [G2/06 capture disposition](../../dsh-learn-roadmap-86/issues/06-verify-extra-themes.md#capture-refusal-disposition-and-08-handoff):
+  safe retained metadata proves rejection before `screenshot`, not which individual guard failed.
+  No exact ownership of the historical crop could be confirmed. Screenshot and standalone axe
+  evidence are not separate 06 criteria; no new run, guard change, image or unknown-content read.
+  Hand off the exact approved Gruvbox Dark Medium ready All Courses 640 cell and its verified
+  functional subset for later 08, with the original exit `1` and visual/accessibility gaps intact.
+  Only the approval/disposition criterion is checked; 06 and the Task stay open. Brutal Garden
+  remains not run; Liquid Pistachio remains deferred. No theme or profile change, and no 08 work
+  before both DSL-12 and DSL-21 actually merge.

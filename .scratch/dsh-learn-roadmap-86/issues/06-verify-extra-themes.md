@@ -23,7 +23,7 @@ precise record of why one cannot be exercised, without delaying Base and Claude 
 - [ ] For each representative type, verify exact release/source, compatible load contract for the
   pinned DSH/SDK (including prerelease semantics), modes and applicable licences for assets and
   wallpaper. Declared range and registry `latest` alone are not verified compatibility.
-- [ ] Reuse approval only for the same compatible release/source; otherwise ask the owner only
+- [x] Reuse approval only for the same compatible release/source; otherwise ask the owner only
   after verification and record the precise approval or exact incompatibility/missing approval.
   Silence is not permission. Record unresolved conditions as `not run` and let Base/Claude proceed.
 - [ ] Pass the eligible exact cases and source evidence to 08 for later scoped checks, including
@@ -146,3 +146,25 @@ Recommend Gruvbox first; do not ask for bundled approval or treat silence as per
   removed only Gruvbox, verified it absent, and stopped the owned stand (both exit `0`, port free).
   See `g2-gruvbox-640-system.md` and `g2-gruvbox-640-system/`. 06 remains open; other candidates
   and final acceptance remain held.
+
+### Capture refusal disposition and 08 handoff
+
+- The saved browser log identifies the **pre-capture** `safe()` rejection, not a failed screenshot
+  call or the post-capture mutation check. [The guard](../../../tests/e2e/dsl86-g1-audit.ts#L1289-L1371)
+  combines viewport/pane identity, forbidden elements, fixture text/search, and ancestor/descendant
+  paint into one boolean. No per-condition evidence was stored. The previously retained dimensions
+  and pagination verify the ready pane but do not distinguish these conditions. The known source
+  fixture does not establish that the entire historical crop belonged to it. Refusal cause beyond
+  that boolean is **unresolved**; no unknown content was inspected and the guard was not changed.
+- 06 requires exact source, applicable rights, compatible load, explicit approval and an eligible
+  case handoff. It does not require a separate screenshot or axe replay. **Handoff candidate for
+  08 only:** the exact approved Gruvbox `0.2.0` archive from the source above, Dark Medium, ready
+  All Courses, actual 640 CSS px. Effective activation, native `0/5/0` pagination, stable measured
+  geometry, the five contrast samples and System restoration are supported by the retained JSON.
+  The command's exit `1` and missing screenshot/standalone axe receipt remain unchanged. The
+  prior audit is not final visual or accessibility acceptance; any applicable missing evidence
+  belongs to the single integrated check after DSL-12 and DSL-21, subject to safe capture.
+- The approval decision is recorded: Gruvbox only. Brutal Garden remains `not run` (runtime
+  applicability and same-release approval not established); Liquid Pistachio remains deferred
+  (exact licensed wallpaper and effective glass background not established). These representative
+  type gaps remain open, do not hold Base/Claude, and are not passed by the Gruvbox result.
