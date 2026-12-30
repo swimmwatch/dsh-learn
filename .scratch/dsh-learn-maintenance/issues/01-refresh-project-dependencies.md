@@ -223,3 +223,30 @@ A dependency bot or recurring schedule, broad major migration, new feature or ga
   product gate still has the existing SDK contrast failure and unproved scenarios, including
   post-restart readback; cleanup is not proved. No code change, stand operation, test rerun,
   PR or merge in this diagnosis; status remains claimed.
+- 2026-12-30 06:53 UTC — The owner superseded the separate-repair proposal: reuse the
+  approved DSL-15 lifecycle only. `a72f7f81` and `2b5589cce715f8a7a78c52f74ce421cbe613832c`
+  were checked at `88ac96022772fb7ef502721c8fc14bb617478327`. The unpublished local proof
+  `544b0f7bcd92df4097919a0cfc6051e4679044ce`, based on `2e8c852b`, used only those runtime
+  stand changes, preserving the merged DSL-85 fresh-profile guard before setup. No Learn code,
+  dependencies, fixture or browser test changed. The shared lifecycle is still owned by DSL-15
+  for merging and was not pushed from this Task. No separate repair Task was created.
+- 2026-12-30 06:53 UTC — With a fresh owned profile on the verified reserved `43186`, both
+  no-model starts used the previously checked archive SHA-256
+  `e589cb4f797b6f25e7f6ed45a875be667adecccb35c8ad0dd43cce760086e878`. Native readback was
+  `initial`; one fixture change was acknowledged; owned stop and status exited 0 with no
+  namespace init and no listener; a restart in the same profile confirmed exact `changed`
+  readback. Final owned stop, status and reset all exited 0; fresh disposable data directories
+  are absent and `43186` is free. The earlier retained homes on `43186` and `43188` were not
+  operated on or retrofitted. No repeat of the aggregate, standalone package check, proven
+  library path, base axe, or known SDK contrast audit. See `reuse-lifecycle/native/` in the
+  Task's evidence directory for the exact archive, readback, lifecycle and cleanup receipts.
+- 2026-12-30 06:53 UTC — One existing no-theme `legacy-image` Playwright witness, executed
+  by the same `openai-codex/gpt-6-luna` (`low`) browser executor, exited 1 (one failed, one
+  skipped). It opened All Courses but timed out on the exact `Маршрут по кварталу` button
+  ([locator](../../../tests/e2e/russian-design-reading.ts#L149-L151)); it did not reach
+  source/media or Retry assertions. No repeat or interpretation as a Learn regression. The
+  ordinary chat/workspace witness in `change` remains coupled to the optional theme; the
+  stock `continue` reading mode is bound to another run's port. Those live product scenarios
+  remain unproved.
+  Native restart/cleanup are now proved for the fresh home only; the full product gate is
+  not a pass. No PR or merge; status remains claimed.
