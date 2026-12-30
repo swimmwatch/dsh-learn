@@ -455,3 +455,17 @@ Plugin installation and lifecycle management for material tools are out of scope
   no-model activation and verified namespace retirement on the reserved port; earlier roots were
   not touched. Provisional generation 16 only adds the authorized immutable same-base pins. No
   G11/G12, live vendor/model, T4 or Astra work.
+- 2026-12-30 17:39 MSK — **Paused by the owner for Worker shutdown.** Resume only on the owner's
+  next instruction. Confirmed progress remains 12/14 at published `04caf5378d8f173bb2160e8f06407e3f8ec99f26`;
+  G11/ticket 12 is not resolved. The local Task base immediately before this note is
+  `aa007250ecbdec79bd9d5e977d53746667802b25` (published main `6e768778` merged and Dot's retirement
+  decision recorded). Ticket work stays unmerged and unpublished on `ticket-dsh-learn-roadmap-47-12`,
+  HEAD `bd066151137fb831eeb93981164350f5ab411fd8`, in the existing ticket worktree.
+- The ticket worktree retains 13 tracked edits and one new source file. Private recovery copies
+  and hashes are in `.local/task-runs/dsh-learn-roadmap-47/group-11/shutdown-ticket.*` and
+  `shutdown-native-base-retirement.ts`; the ticket worktree retains `12-focused-native-2`
+  (6/6 on an earlier diff), and failed `12-type-1`/`12-lint-1`. The latest edits are unverified.
+  Open work: connect `work.command` and `work.release()`, finish G9 `absent`/`attempted` handling,
+  verify the append-only generation 17 digest and current-generation fixtures, then check the
+  exact candidate, merge the pinned Task tip, and finish self-check before review and aggregate.
+  No G11 review, aggregate, activation or live service; earlier stand roots and CI were untouched.
