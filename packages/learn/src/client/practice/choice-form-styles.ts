@@ -1,3 +1,5 @@
+export const markdownOptionControls = 'a[href], button, input, select, textarea, summary'
+
 export const choiceFormStyles = `
 .dsh-learn-choice-form {
   display: grid;
@@ -31,20 +33,34 @@ export const choiceFormStyles = `
   grid-template-columns: auto minmax(0, 1fr);
   align-items: start;
   gap: 8px;
+  --dsh-learn-choice-label-tone: var(--dsw-alias-label-secondary);
 }
-.dsh-learn-choice-row > input {
+.dsh-learn-choice-marker { display: flex; }
+.dsh-learn-choice-marker > input {
   inline-size: 16px;
   block-size: 16px;
   margin: 5px 0 0;
+  cursor: inherit;
   accent-color: var(--dsh-learn-selection, var(--dsw-alias-state-business-primary));
 }
-.dsh-learn-choice-label { color: var(--dsw-alias-label-secondary); }
-.dsh-learn-choice-row > input:checked + .dsh-learn-choice-label { color: inherit; }
-.dsh-learn-choice-row > input:enabled,
-.dsh-learn-choice-row > input:enabled + .dsh-learn-choice-label { cursor: pointer; }
-.dsh-learn-choice-label .dsh-learn-safe-markdown > div { font: inherit; color: inherit; }
-.dsh-learn-choice-label .dsh-learn-safe-markdown > div > :first-child { margin-block-start: 0; }
-.dsh-learn-choice-label .dsh-learn-safe-markdown > div > :last-child { margin-block-end: 0; }
+.dsh-learn-choice-row:has(> .dsh-learn-choice-marker > input:checked) {
+  --dsh-learn-choice-label-tone: var(--dsw-alias-label-primary);
+}
+.dsh-learn-choice-row:has(> .dsh-learn-choice-marker > input:disabled) {
+  --dsh-learn-choice-label-tone: var(--dsw-alias-label-tertiary);
+}
+.dsh-learn-choice-marker > input:disabled { accent-color: var(--dsh-learn-choice-label-tone); }
+.dsh-learn-choice-label {
+  /* The native Markdown renderer consumes the theme role; leave its layout and links intact. */
+  --dsw-alias-label-primary: var(--dsh-learn-choice-label-tone);
+  color: var(--dsh-learn-choice-label-tone);
+  border-radius: 4px;
+}
+.dsh-learn-choice-marker:has(> input:enabled),
+.dsh-learn-choice-marker:has(> input:enabled) + .dsh-learn-choice-label { cursor: pointer; }
+.dsh-learn-choice-marker:has(> input:enabled) + .dsh-learn-choice-label:active:not(:has(:is(${markdownOptionControls}):active)) {
+  background: color-mix(in srgb, var(--dsh-learn-selection-pressed, var(--dsw-alias-state-business-primary)) 16%, transparent);
+}
 .dsh-learn-choice-form :is(input, button, a):focus-visible {
   outline: var(--dsw-focus-ring-width, 2px) solid var(--dsh-learn-keyboard-ring, currentColor);
   outline-offset: 2px;

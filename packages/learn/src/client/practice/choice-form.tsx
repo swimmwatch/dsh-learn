@@ -6,7 +6,7 @@ import {
 import { useId, useRef, useState } from 'react'
 
 import { SafeMarkdown } from '../reading/index.ts'
-import { choiceFormStyles } from './choice-form-styles.ts'
+import { choiceFormStyles, markdownOptionControls } from './choice-form-styles.ts'
 
 interface ChoiceOption {
   readonly itemId: string
@@ -42,7 +42,8 @@ interface ChoiceRowProps {
 }
 
 /**
- * Keep the block Markdown outside a native label so links and code controls work independently.
+ * Associate the native marker with a label that references the formatted option. The block
+ * Markdown must be a sibling so it can contain paragraphs and independent controls.
  * @param props - The presented option and the caller-owned input state and action.
  * @returns One native input named by its formatted option text.
  */
@@ -52,24 +53,27 @@ function ChoiceRow(props: ChoiceRowProps) {
   const input = useRef<HTMLInputElement>(null)
   return (
     <div className="dsh-learn-choice-row">
-      <input
-        ref={input}
-        type={type}
-        name={name}
-        value={option.itemId}
-        aria-labelledby={labelId}
-        checked={checked}
-        disabled={disabled}
-        onChange={onChange}
-      />
+      <label className="dsh-learn-choice-marker" aria-labelledby={labelId}>
+        <input
+          ref={input}
+          type={type}
+          name={name}
+          value={option.itemId}
+          aria-labelledby={labelId}
+          checked={checked}
+          disabled={disabled}
+          onChange={onChange}
+        />
+      </label>
       <div
         id={labelId}
         className="dsh-learn-choice-label"
         onClick={(event) => {
           if (disabled) return
-          const target = event.target
-          if (!(target instanceof Element)) return
-          if (target.closest('a[href], button, input, select, textarea, summary')) return
+          const path = event.nativeEvent.composedPath()
+          // Only controls in the option text can claim its click, not ancestors of the form.
+          const controls = event.currentTarget.querySelectorAll(markdownOptionControls)
+          if (Array.from(controls).some((control) => path.includes(control))) return
           input.current?.focus()
           input.current?.click()
         }}
@@ -88,14 +92,14 @@ function ChoiceRow(props: ChoiceRowProps) {
 export function ChoiceForm(props: ChoiceFormProps) {
   const groupId = useId()
   const requiredId = useId()
-  const [requiredRequested, setRequiredRequested] = useState(false)
+  const [requiredFor, setRequiredFor] = useState<ChoiceFormProps['kind'] | null>(null)
   const single = props.kind === 'single-choice'
   const empty = props.selectedItemIds.length === 0
   const disabled = props.disabled ?? false
   const sendDisabled = disabled || (single && empty)
-  const showRequired = empty && requiredRequested
-  // A confirmed selection closes this validation interval, including caller-driven changes.
-  if (!empty && requiredRequested) setRequiredRequested(false)
+  const showRequired = empty && requiredFor === props.kind
+  // Neither a different form kind nor a confirmed selection continues an empty interval.
+  if (requiredFor !== null && !showRequired) setRequiredFor(null)
 
   function changeSelection(itemId: string, checked: boolean) {
     if (single) {
@@ -115,7 +119,7 @@ export function ChoiceForm(props: ChoiceFormProps) {
         event.preventDefault()
         if (sendDisabled) return
         if (empty) {
-          setRequiredRequested(true)
+          setRequiredFor(props.kind)
           return
         }
         props.onSend(props.selectedItemIds)
@@ -129,7 +133,7 @@ export function ChoiceForm(props: ChoiceFormProps) {
         onBlur={(event) => {
           if (disabled) return
           if (single && empty && !event.currentTarget.contains(event.relatedTarget)) {
-            setRequiredRequested(true)
+            setRequiredFor(props.kind)
           }
         }}
       >

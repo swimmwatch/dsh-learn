@@ -102,6 +102,31 @@ test('a disabled form retains visible checked states without changing focus, sel
   expect(onSend).not.toHaveBeenCalled()
 })
 
+// choice-form.tsx owns suppressing empty-single feedback while caller-disabled.
+test('leaving a disabled empty single choice does not prompt for an answer', () => {
+  render(
+    <>
+      <ChoiceForm
+        disabled
+        kind="single-choice"
+        options={options}
+        selectedItemIds={[]}
+        instruction="Choose one option"
+        markdownLabels={markdownLabels}
+        sendLabel={sendLabel}
+        requiredMessage={singleRequired}
+        facts={facts}
+        onSelectionChange={vi.fn()}
+        onSend={vi.fn()}
+      />
+      <button type="button">Outside</button>
+    </>,
+  )
+  focus(screen.getByRole('link', { name: 'guide' }))
+  focus(screen.getByRole('button', { name: 'Outside' }))
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
 // choice-form.tsx owns when empty single-choice feedback appears and clears.
 test('an empty single choice prompts only after focus leaves its group', async () => {
   const onSend = vi.fn()
@@ -177,6 +202,49 @@ test('an empty multiple choice keeps Send available but prompts without submitti
   expect(screen.queryByRole('alert')).toBeNull()
 })
 
+// choice-form.tsx owns a separate validation interval for each rendered form kind.
+test.each([
+  ['single-choice', singleRequired, 'multiple-choice', multipleRequired],
+  ['multiple-choice', multipleRequired, 'single-choice', singleRequired],
+] as const)(
+  'does not carry required feedback from %s to a different form kind',
+  (kind, requiredMessage, nextKind, nextMessage) => {
+    const onSend = vi.fn()
+    const props = {
+      options,
+      instruction: 'Choose an answer',
+      markdownLabels,
+      sendLabel,
+      facts,
+      selectedItemIds: [],
+      onSelectionChange: vi.fn(),
+      onSend,
+    }
+    const { rerender } = render(
+      <>
+        <ChoiceForm {...props} kind={kind} requiredMessage={requiredMessage} />
+        <button type="button">Outside</button>
+      </>,
+    )
+    if (kind === 'single-choice') {
+      focus(screen.getByRole('radio', { name: 'First option.' }))
+      focus(screen.getByRole('button', { name: 'Outside' }))
+    } else {
+      fireEvent.click(screen.getByRole('button', { name: 'Send for checking' }))
+    }
+    expect(screen.getByRole('alert').textContent).toContain(requiredMessage)
+
+    rerender(
+      <>
+        <ChoiceForm {...props} kind={nextKind} requiredMessage={nextMessage} />
+        <button type="button">Outside</button>
+      </>,
+    )
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(onSend).not.toHaveBeenCalled()
+  },
+)
+
 // choice-form.tsx owns the named native radio group, rich labels, and selection intent.
 test('one choice follows the supplied order and selection, and selecting text replaces it without sending', () => {
   const onSelectionChange = vi.fn()
@@ -198,6 +266,9 @@ test('one choice follows the supplied order and selection, and selecting text re
   const firstOption = group.getByRole('radio', { name: 'First option.' })
   const thirdOption = group.getByRole('radio', { name: 'Third option.' })
   expect(group.getAllByRole('radio')).toEqual([richOption, firstOption, thirdOption])
+  for (const option of [richOption, firstOption, thirdOption]) {
+    expect(option).toHaveProperty('labels[0].control', option)
+  }
   expect(richOption.getAttribute('name')).toBeTruthy()
   expect(firstOption.getAttribute('name')).toBe(richOption.getAttribute('name'))
   expect(thirdOption.getAttribute('name')).toBe(richOption.getAttribute('name'))
@@ -208,6 +279,7 @@ test('one choice follows the supplied order and selection, and selecting text re
   expect(onSelectionChange).not.toHaveBeenCalled()
 
   const formattedText = group.getByText('Second', { selector: 'strong' })
+  expect(formattedText.closest('label')).toBeNull()
   fireEvent.click(formattedText)
   expect(onSelectionChange).toHaveBeenCalledExactlyOnceWith(['item-b'])
   expect(onSend).not.toHaveBeenCalled()
@@ -237,6 +309,7 @@ test('multiple choices retain supplied selection and toggle independently before
   const first = group.getByRole('checkbox', { name: 'First option.' })
   const third = group.getByRole('checkbox', { name: 'Third option.' })
   expect(group.getAllByRole('checkbox', { checked: true })).toEqual([second, third])
+  expect(second).toHaveProperty('labels[0].control', second)
 
   fireEvent.click(first)
   expect(onSelectionChange).toHaveBeenLastCalledWith(['item-c', 'item-b', 'item-a'])
