@@ -1,0 +1,121 @@
+import { z } from 'zod'
+
+const MAX_INLINE = 64_000
+const MAX_ARGUMENT = 96_000
+const COMMAND_PREFIX = "curl --disable --silent --show-error --noproxy '*' --max-time "
+const WRITE_STATUS = " --write-out '\\nLEARN_HTTP:%{http_code}\\n' "
+const bodyType = " --header 'Content-Type: application/json' --data-raw "
+const bodyFilePattern =
+  /^ --header 'Content-Type: application\/json' --data-binary '@(\.\/dsh-learn-points-[a-f0-9-]+\.json)'$/u
+const headerPattern = /^ --header '@\.\/([\w.-]+\.headers)'/u
+const methodPattern = /^([1-9]\d{0,2}) --request (GET|POST|PUT|DELETE)/u
+const loopbackPattern = /^'http:\/\/127\.0\.0\.1:([1-9]\d{0,4})(\/[\w./-]+(?:\?wait=true)?)'$/u
+const statusPattern = /\nLEARN_HTTP:([1-5]\d\d)\n$/u
+const stream = z.strictObject({ text: z.string(), truncated: z.literal(false) })
+const foreground = z.strictObject({
+  kind: z.literal('foreground'),
+  cwd: z.string(),
+  exitCode: z.number(),
+  signal: z.null(),
+  timedOut: z.literal(false),
+  aborted: z.literal(false),
+  timeoutMs: z.number(),
+  stdout: stream,
+  stderr: stream,
+  sandbox: z
+    .object({
+      denied: z.literal(false),
+      runnerFailed: z.literal(false).optional(),
+      remote: z.literal(false).optional(),
+    })
+    .optional(),
+})
+const args = z.strictObject({
+  description: z.string().optional(),
+  command: z.string(),
+  timeoutMs: z.number().optional(),
+})
+
+const HTTP_TIMEOUT = 28
+
+function parseJson(raw: string): unknown {
+  try {
+    return JSON.parse(raw) as unknown
+  } catch {
+    return undefined
+  }
+}
+
+function parseBody(tail: string) {
+  if (!tail.startsWith(bodyType)) return
+  const raw = tail.slice(bodyType.length)
+  if (!/^'[^'\r\n]+'$/u.test(raw)) return
+  return parseJson(raw.slice(1, -1))
+}
+
+function parsePayload(bodyArg: string): { body?: unknown; bodyFile?: string } | undefined {
+  if (bodyArg === '') return {}
+  const bodyFile = bodyFilePattern.exec(bodyArg)?.[1]
+  if (bodyFile) return { bodyFile }
+  const body = parseBody(bodyArg)
+  if (body) return { body }
+}
+
+function parseTarget(tail: string) {
+  const statusAt = tail.lastIndexOf(WRITE_STATUS)
+  if (statusAt < 0) return
+  const url = loopbackPattern.exec(tail.slice(statusAt + WRITE_STATUS.length))
+  if (!url?.[2]) return
+  const port = Number(url[1])
+  if (port > 65_535) return
+  const header = headerPattern.exec(tail)
+  const bodyArg = tail.slice(header?.[0].length ?? 0, statusAt)
+  const payload = parsePayload(bodyArg)
+  if (!payload) return
+  return { port, path: url[2], header: header?.[1], body: payload.body, bodyFile: payload.bodyFile }
+}
+
+/**
+ * Recognize one literal, direct curl invocation, not general shell syntax. The body is a single
+ * quoted JSON argument; no shell expansion, wrapper, redirects or additional option is allowed.
+ * @param input The native Bash invocation's registry-frozen arguments.
+ * @returns The request that this one invocation addresses, without reading any credentials.
+ */
+export function localSearchCommand(input: unknown) {
+  const parsed = args.safeParse(input).data
+  if (!parsed) return
+  const { command, timeoutMs } = parsed
+  if (Buffer.byteLength(command) > MAX_ARGUMENT || !command.startsWith(COMMAND_PREFIX)) return
+  const remainder = command.slice(COMMAND_PREFIX.length)
+  const method = methodPattern.exec(remainder)
+  if (!method) return
+  const seconds = Number(method[1])
+  if (seconds < 60 || seconds > 290 || timeoutMs !== (seconds + 5) * 1_000) return
+  const target = parseTarget(remainder.slice(method[0].length))
+  if (!target) return
+  return { ...target, method: method[2], timeoutMs }
+}
+
+/**
+ * Accept the exact native settled foreground DTO and decode its bounded HTTP response.
+ * @param value The actual native result value, never Session text or a separate stdout claim.
+ * @param workspace The current command's captured workspace (no workdir override is admitted).
+ * @param timeoutMs The enclosing native wait, deliberately longer than curl's own deadline.
+ * @returns A complete HTTP reply, a known direct curl timeout, or no usable result.
+ */
+export function localSearchResponse(value: unknown, workspace: string, timeoutMs: number) {
+  const result = foreground.safeParse(value).data
+  if (result?.cwd !== workspace || result.timeoutMs !== timeoutMs) return
+  const { stdout, stderr, exitCode } = result
+  if (Buffer.byteLength(stdout.text) > MAX_INLINE || Buffer.byteLength(stderr.text) > MAX_INLINE)
+    return
+  if (exitCode === HTTP_TIMEOUT) return { kind: 'timeout' } as const
+  if (exitCode !== 0 || stderr.text !== '') return
+  const status = statusPattern.exec(stdout.text)
+  if (!status) return
+  return {
+    kind: 'response',
+    status: Number(status[1]),
+    body: parseJson(stdout.text.slice(0, status.index)),
+  } as const
+}

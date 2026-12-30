@@ -139,7 +139,7 @@ const part = z.strictObject({
     .refine(({ first, last }) => last >= first && last - first < MAX_PORTION_FRAGMENTS),
   processingKind: z.literal(SEARCH_DATA),
   processorId: z.string().min(1),
-  state: z.enum(['not-started', 'read']),
+  state: z.enum(['not-started', 'processing', 'read']),
   unreadReason: z.null(),
   sends: z.tuple([]),
   repeatConfirmationId: z.null(),

@@ -214,14 +214,41 @@ export function bindBuildPortions(ports: Ports, execution: Executor, opening: Ab
     })
     let revoked = false
     let published = false
+    let marked = false
     const scopeCurrent = () => {
       if (!staysLocal() || !isCurrent()) revoked = true
       return !revoked
     }
+    const current = () =>
+      scopeCurrent() && execution.capture(address, turn, previewId) === admission
     return {
       kind: 'prepared',
       observationScope,
       handoff: { ...structuredClone(data), model },
+      current,
+      async begin(signal: AbortSignal) {
+        if (!current()) return false
+        if (marked) return true
+        const outcome = await execution.commit(
+          address,
+          turn,
+          admission,
+          async (build, active, check) => {
+            const part = build.parts.find(({ state }) => state !== 'read')
+            if (part?.partId !== partId || part.state !== 'not-started') return false
+            check()
+            if (!scopeCurrent()) return false
+            await ports.recordPart(
+              { ...part, state: 'processing', updatedAt: new Date().toISOString() },
+              active,
+            )
+            return true
+          },
+          signal,
+        )
+        marked = outcome?.kind === 'committed' && outcome.value
+        return marked
+      },
       /**
        * Confirm only the matched observation before requesting a deciding write.
        * @param observation Verified internal facts tied to this particular capture.
@@ -229,7 +256,7 @@ export function bindBuildPortions(ports: Ports, execution: Executor, opening: Ab
        * @returns The acknowledged result or a scoped refusal, never a new attempt.
        */
       async consume(observation: unknown, signal: AbortSignal) {
-        if (!scopeCurrent()) return unverified
+        if (!marked || !scopeCurrent()) return unverified
         const timedOut = confirmsTimeout(observation, observationScope, model, data)
         if (!timedOut && !confirmsPortion(observation, observationScope, model, data))
           return unverified
@@ -247,8 +274,7 @@ export function bindBuildPortions(ports: Ports, execution: Executor, opening: Ab
               if (!scopeCurrent()) throw new Error('Local scope changed during publication')
             }
             if (timedOut) {
-              requireCurrent()
-              return failTimedOutPortion(ports, build, partId, active)
+              return failTimedOutPortion(ports, build, partId, active, requireCurrent)
             }
             return publishKnowledgeBasePortion(ports, build, partId, active, requireCurrent)
           },

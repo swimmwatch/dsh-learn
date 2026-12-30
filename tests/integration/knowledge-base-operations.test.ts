@@ -714,8 +714,15 @@ test.for([
           { ...address, previewId: id(101) },
           { session: agent.session, turn, workspace: () => directory, signal: queue.signal },
         )
+      const stale = await currentPortion()
+      assert(stale?.kind === 'prepared')
+      directory = `${home}/moved`
+      await expect(stale.begin(queue.signal)).resolves.toBe(false)
+      directory = home
+      await expect(stale.begin(queue.signal)).resolves.toBe(false)
       const pending = await currentPortion()
       assert(pending?.kind === 'prepared')
+      await expect(pending.begin(queue.signal)).resolves.toBe(true)
       const { observationScope, handoff } = pending
       expect(handoff.inputs).toEqual(['Readable paragraph.'])
       const vector = Array.from({ length: 2_560 }, () => 0.125)
@@ -776,7 +783,10 @@ test.for([
             },
           },
         ])
-        expect(part).not.toHaveBeenCalled()
+        expect(part.mock.calls[0]).toMatchObject([
+          `${id(1)}/p0002`,
+          { data: { state: 'not-started' } },
+        ])
         expect(base).not.toHaveBeenCalled()
         return
       }
@@ -863,16 +873,11 @@ test.for([
         await expect(pending.consume(result, queue.signal)).resolves.toEqual({ kind: 'unverified' })
         expect(part).not.toHaveBeenCalled()
       }
-      directory = `${home}/moved`
-      await expect(submit()).resolves.toEqual({ kind: 'unverified' })
-      directory = home
-      await expect(submit()).resolves.toEqual({ kind: 'unverified' })
-      const refreshed = await currentPortion()
-      assert(refreshed?.kind === 'prepared')
       for (let replay = 0; replay < 2; replay++)
-        await expect(
-          refreshed.consume({ ...successful, scope: refreshed.observationScope }, queue.signal),
-        ).resolves.toMatchObject({ kind: 'committed', value: { kind: 'published' } })
+        await expect(submit()).resolves.toMatchObject({
+          kind: 'committed',
+          value: { kind: 'published' },
+        })
       expect(part).toHaveBeenCalledTimes(1)
       expect(base).toHaveBeenCalledTimes(1)
       expect(operation).toHaveBeenCalledTimes(1)

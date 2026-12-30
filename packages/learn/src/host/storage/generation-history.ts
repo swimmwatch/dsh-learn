@@ -1,6 +1,6 @@
 export { COURSE_FILE_PLACEMENTS as managedFilePlacements } from './course-file-names.ts'
 
-export const storeGeneration = 12
+export const storeGeneration = 13
 
 const initialHistory = [
   {
@@ -139,5 +139,7 @@ const knowledgeBaseHistory = [
 export const generationHistory = [
   ...knowledgeBaseHistory,
   // The strict operation shape accepts a canonical restarted closure without new record versions.
+  { ...knowledgeBaseHistory[10], generation: 12 },
+  // An admitted local portion may record processing before the agent calls the local pair.
   { ...knowledgeBaseHistory[10], generation: storeGeneration },
 ] as const

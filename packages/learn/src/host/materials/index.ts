@@ -1,4 +1,4 @@
-import { type CourseToolAnswers, CourseToolError } from '../library/index.ts'
+import { appendModelData, type CourseToolAnswers, CourseToolError } from '../library/index.ts'
 import type {
   LearnMaterialDecideGapsRequest,
   LearnMaterialReadListRequest,
@@ -27,6 +27,7 @@ import { bindMaterialContinuation } from './tools/material-continuation.ts'
 import { prepareMaterialGapQuestion } from './tools/material-gap-question.ts'
 import { bindMaterialTextRead } from './tools/material-recipient.ts'
 import { readMaterialSearch } from './tools/material-search.ts'
+import { localSearchPreviews } from './tools/native-local-search.ts'
 import {
   learnerSupplied,
   type MaterialCaller,
@@ -71,6 +72,7 @@ export {
   MATERIAL_WRITE,
   materialRequests,
 } from './tools/material-tool-requests.ts'
+export { registerLocalSearchCommands } from './tools/native-local-search.ts'
 
 type Agent = MaterialCaller['agent']
 type Session = Agent['session']
@@ -131,6 +133,7 @@ function confirmation(outcome: Awaited<ReturnType<typeof decideMaterialGaps>>) {
  */
 export function bindMaterialOperations(ports: MaterialPorts) {
   const previews = new KnowledgeBasePreviews()
+  const nativeSearch = localSearchPreviews()
   const preparePortion = bindBuildPortions(ports.build, ports.execution, ports.lifetime)
   function live(caller: MaterialCaller) {
     if (!ports.isLive(caller.agent))
@@ -140,24 +143,42 @@ export function bindMaterialOperations(ports: MaterialPorts) {
     return { ...caller, signal, conversation: caller.agent.session.id }
   }
   const observation = (caller: MaterialCaller) => ({
-    source: ports.localSearchObservation(),
+    source: ports.localSearchObservation() ?? nativeSearch,
     workspace: () => localWorkspace(caller.agent),
     opening: ports.lifetime,
   })
+  async function prepareBuildPortion(
+    address: Parameters<typeof preparePortion>[0],
+    caller: MaterialCaller,
+  ) {
+    const { agent, signal } = live(caller)
+    const { session } = agent
+    const turn = await ports.captureTurn(caller)
+    if (!turn) return
+    const workspace = () => {
+      if (ports.isLive(agent) && agent.session === session) return localWorkspace(agent)
+    }
+    return preparePortion(address, { session, workspace, turn, signal })
+  }
   return {
-    // Not a public tool: only an internal producer with trustworthy local command facts can use it.
-    async prepareBuildPortion(
-      address: Parameters<typeof preparePortion>[0],
+    async captureLocalCommand(
       caller: MaterialCaller,
+      command: Parameters<typeof nativeSearch.capture>[3],
     ) {
-      const { agent, signal } = live(caller)
-      const { session } = agent
+      const { agent } = live(caller)
       const turn = await ports.captureTurn(caller)
-      if (!turn) return
-      const workspace = () => {
-        if (ports.isLive(agent) && agent.session === session) return localWorkspace(agent)
+      const workspace = localWorkspace(agent)
+      if (!turn || !workspace) return
+      const captured = await nativeSearch.capture(caller, turn, workspace, command)
+      if (!captured) return
+      return {
+        workspace,
+        before: captured.before,
+        accept(result: Parameters<typeof captured.accept>[0], signal: AbortSignal) {
+          if (ports.isLive(agent) && localWorkspace(agent) === workspace)
+            return captured.accept(result, signal)
+        },
       }
-      return preparePortion(address, { session, workspace, turn, signal })
     },
     async add(request: LearnMaterialWriteAddRequest, caller: MaterialCaller) {
       const checked = live(caller)
@@ -200,8 +221,14 @@ export function bindMaterialOperations(ports: MaterialPorts) {
     search(request: MaterialSearchRequest, caller: MaterialCaller) {
       return readMaterialSearch(ports.search, request, live(caller).signal, () => live(caller))
     },
-    start(request: KnowledgeBaseStartRequest, caller: MaterialCaller) {
-      return startKnowledgeBaseTool(
+    /**
+     * Add the prepared data to the existing native frame without changing the confirmed start.
+     * @param request The exact displayed build request.
+     * @param caller The current native conversation and observed invocation.
+     * @returns The admitted result, with one bounded command handoff when available.
+     */
+    async start(request: KnowledgeBaseStartRequest, caller: MaterialCaller) {
+      const started = await startKnowledgeBaseTool(
         {
           ports: ports.build,
           previews,
@@ -215,8 +242,30 @@ export function bindMaterialOperations(ports: MaterialPorts) {
         request,
         live(caller).signal,
       )
+      // The confirmed start is independent of whether the current output can carry a whole handoff.
+      if (started.answer.result !== 'applied' || !nativeSearch.qualified(caller.agent.session))
+        return started
+      const { operationId } = started.answer.operation
+      const { courseId, previewId } = request
+      const work = await prepareBuildPortion({ courseId, previewId, operationId }, caller).catch(
+        () => undefined,
+      )
+      if (work?.kind !== 'prepared') return started
+      const localPortion = { ...work.handoff, partId: work.observationScope.partId }
+      const frame = appendModelData(
+        started,
+        { localPortion },
+        'follow the admitted local portion instructions in the course onboarding skill',
+      )
+      return frame && nativeSearch.install(work) ? frame : started
     },
-    preview(request: KnowledgeBasePreviewRequest, caller: MaterialCaller) {
+    /**
+     * Publish no course data while collecting the exact local qualification scope.
+     * @param request The existing addressed preview request.
+     * @param caller The native conversation's current observed invocation.
+     * @returns The normal preview frame, including only qualified readiness facts.
+     */
+    async preview(request: KnowledgeBasePreviewRequest, caller: MaterialCaller) {
       const requireLive = () => {
         const { agent } = live(caller)
         return {
@@ -224,6 +273,8 @@ export function bindMaterialOperations(ports: MaterialPorts) {
           chatModelProvider: agent.model.current()?.provider ?? null,
         }
       }
+      const turn = caller.toolStep ? await ports.captureTurn(caller) : undefined
+      const { agent } = live(caller)
       return readKnowledgeBasePreview(
         {
           read: ports.search,
@@ -231,6 +282,23 @@ export function bindMaterialOperations(ports: MaterialPorts) {
           requireLive,
           observation: observation(caller),
           history: ports.previewHistory,
+          prepared(previewId, basis) {
+            if (!turn?.live()) return
+            try {
+              const workspace = localWorkspace(agent)
+              if (!workspace) return
+              nativeSearch.prepare({
+                previewId,
+                basis,
+                workspace,
+                turn,
+                session: agent.session,
+                opening: ports.lifetime,
+              })
+            } catch {
+              // Losing the workspace can withhold new authority, not turn a read-only preview into a failure.
+            }
+          },
         },
         request,
         live(caller).signal,

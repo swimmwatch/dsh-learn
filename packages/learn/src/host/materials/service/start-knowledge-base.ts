@@ -310,6 +310,10 @@ async function admitNew(
   if (retained.kind !== 'retained') return retained
   const running = history.builds.find(({ operation }) => operation.state === 'running')
   if (running) return accepted('already-applied', running, title)
+  const unsettled = currentBuild(history)?.parts.some(({ state }) => state === 'processing')
+  // A prior interrupted portion may already have reached Qdrant. Reconciliation, not another
+  // admission, must establish its state before issuing external work for that same slot.
+  if (unsettled) return { kind: 'storage-unavailable', reason: 'read-failed' } as const
   const { failedChecks, shown, workspace, remainderKey } = retained.value
   if (failedChecks.length) return { kind: 'precondition-failed', failedChecks } as const
   const { model } = basis

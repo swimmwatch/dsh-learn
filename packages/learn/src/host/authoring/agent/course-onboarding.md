@@ -241,31 +241,53 @@ responses out of course results.
 
 #### Publish an admitted local portion
 
-The checks above are not an acknowledgment from Learn. Do not start a build using a pin, an agent
-assertion, shell output or a workspace file as proof. If Learn's addressed preview cannot confirm
-the pair, leave the base unchanged, explain that the result cannot be verified, and use word search.
-Do not run a course portion unless Learn has admitted this course, operation and portion and has a
-verified way to receive the actual command result. The ordinary shell and workspace-file tools in
-this release do not establish that result. Do not offer a substitute route.
+Start with `learn_preview:knowledge-base` for the addressed course. In the same native turn and
+workspace, run the qualification commands below in sequence, then preview again. A pin, agent
+assertion, generic shell output or a workspace file as proof is insufficient. If the second preview
+still cannot confirm the pair, explain that it cannot be verified and use word search.
 
-With a supported result route, wait for Learn to acknowledge the portion in progress before using
-its exact prepared passages. POST to the owned `llama-server` `/v1/embeddings` with the admitted model alias, `input` as a text array and
+Use the native Bash tool for one direct `curl` command at a time, with no workdir override, extra
+options, pipelines, shell redirection or background run. Set its `timeoutMs` to 5,000 more than
+curl's deadline in milliseconds. Use this literal option order (fill the placeholders and remove
+the optional header/body segments when absent):
+
+```text
+curl --disable --silent --show-error --noproxy '*' --max-time <seconds> --request <method> --header '@./<owner-only-filename>.headers' --header 'Content-Type: application/json' --data-raw '<single-line-json>' --write-out '\nLEARN_HTTP:%{http_code}\n' 'http://127.0.0.1:<port>/<path>'
+```
+
+Only the process reads the permitted owner-only header files; do not print their contents. In
+single-quoted JSON, represent a text apostrophe as `\u0027`, not a shell escape. For the readiness
+sequence: anonymous then authenticated `GET /v1/models`; embed the single control passage
+`DSH Learn local embedding control.`; anonymous then authenticated `GET /collections`; create,
+write, query and delete only `dsh_learn_probe__{previewId}`, using the first preview's ID. Use the
+exact probe settings and response checks above. A successful preview is not a request for approval.
+
+Start the verified preview normally. Use only its `localPortion` data; do not run the portion
+without that handoff. Learn records the portion in progress before its first matched command.
+POST to the owned `llama-server` `/v1/embeddings` with the admitted model alias, `input` as a text array and
 `encoding_format: "float"`. Use the same `last` pooling as the control probe, never query instructions
 on passages. Use at most 64 inputs per call (aim for about 30 seconds if measured); the timeout is
 three times the expected duration, minimum 60 and maximum 290 seconds. On timeout halve the input
 batch down to one; if one still times out, report that the machine cannot complete the portion. Do
-not publish a partial batch or start a replacement build. Preserve already confirmed portions.
+not use truncated output: when necessary embed one prepared passage at a time. Do not publish a
+partial batch or start a replacement build. Preserve already confirmed portions.
 
 Check each returned index and all 2,560 finite numbers. Check the exact admitted collection with
 `GET /collections/dsh_learn__{courseId}__{baseNumber}/exists`. Before the first write create only
 that collection if absent (`PUT /collections/{name}`, 2,560 dimensions, `Cosine`,
 `hnsw_config.m: 0`, `optimizers_config.indexing_threshold: 0`) and add the keyword indexes for
-`versionKey`, `fragmentKind` and `batchId` with `PUT /collections/{name}/index`.
+`versionKey`, `fragmentKind` and `batchId` in that order with
+`PUT /collections/{name}/index?wait=true` and `{"field_name":"<field>","field_schema":"keyword"}`.
+If the collection already exists, first check its vector settings with `GET /collections/{name}`.
 Only when the full portion is available, write its exact stable IDs, text-free provenance and vectors together using
 `PUT /collections/dsh_learn__{courseId}__{baseNumber}/points?wait=true` on the owned Qdrant. Use the
 same collection and IDs on an explicitly admitted continuation. Require HTTP `200` and `result.status: "completed"`;
-do not infer a recorded portion from a short response, timeout or unknown acknowledgment. Learn
-must confirm the part before increasing counts or announcing that the base is ready.
+do not infer a recorded portion from a short response, timeout or unknown acknowledgment. For a
+large upsert body, use the normal workspace file tool to place its JSON in
+`./dsh-learn-points-{operationId}.json`; use `--data-binary '@./dsh-learn-points-{operationId}.json'`
+in place of `--data-raw '<single-line-json>'`. Do not change the file during the command. Do not
+resend an uncertain upsert. Learn must confirm the part before increasing counts or announcing
+that the base is ready; read the addressed operation to see the recorded outcome.
 
 ## Materials in the same draft
 

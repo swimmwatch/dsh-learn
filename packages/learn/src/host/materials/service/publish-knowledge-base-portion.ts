@@ -39,11 +39,12 @@ export async function publishKnowledgeBasePortion(
   const { base, operation, parts } = build
   const selected = parts.find((part) => part.partId === partId)
   if (!selected) return { kind: 'unexpected-portion' } as const
-  const next = parts.find(({ state }) => state === 'not-started')
+  const next = parts.find(({ state }) => state !== 'read')
   const updatedAt = new Date().toISOString()
   let confirmed = parts
   if (selected.state !== 'read') {
-    if (selected !== next) return { kind: 'unexpected-portion' } as const
+    if (selected !== next || selected.state !== 'processing')
+      return { kind: 'unexpected-portion' } as const
     const finished = { ...selected, state: 'read', updatedAt } as const
     requireCurrent()
     await records.recordPart(finished, signal)
@@ -74,17 +75,24 @@ export async function publishKnowledgeBasePortion(
  * @param build The live joined operation; confirmed parts are never rewritten.
  * @param partId The timed-out portion selected before any external work.
  * @param signal The captured admission's combined cancellation.
+ * @param requireCurrent Recheck before each of the separately acknowledged writes.
  * @returns A terminal failure only after its native acknowledgement.
  */
 export async function failTimedOutPortion(
-  records: Pick<PortionWrites, 'decide'>,
+  records: Pick<PortionWrites, 'decide' | 'recordPart'>,
   build: KnowledgeBaseBuild,
   partId: string,
   signal: AbortSignal,
+  requireCurrent: () => void,
 ) {
   const { operation, parts } = build
-  if (parts.find(({ state }) => state === 'not-started')?.partId !== partId)
+  const part = parts.find(({ state }) => state !== 'read')
+  if (part?.partId !== partId || part.state !== 'processing')
     return { kind: 'unexpected-portion' } as const
+  const updatedAt = new Date().toISOString()
+  requireCurrent()
+  await records.recordPart({ ...part, state: 'not-started', updatedAt }, signal)
+  requireCurrent()
   await records.decide(
     {
       ...operation,
@@ -95,7 +103,7 @@ export async function failTimedOutPortion(
         detail: 'Локальная модель не успела обработать даже один фрагмент.',
         stepIds: [],
       },
-      updatedAt: new Date().toISOString(),
+      updatedAt,
     },
     signal,
   )

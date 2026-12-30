@@ -1,4 +1,4 @@
-import { basename, isAbsolute } from 'node:path'
+import { basename, isAbsolute, resolve } from 'node:path'
 
 import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 
@@ -300,4 +300,28 @@ export async function acquireConversationFile<T>(
   }
   if ('kind' in proved) return proved
   return withAcquiredMaterialFile(proved, signal, (result) => consume(result, learnerAttachment))
+}
+
+/**
+ * Read the exact, bounded upsert body of an ordinary native command. The caller has already
+ * matched the filename to the admitted operation. Do not follow aliases or read header files.
+ * @param location The exact operation's relative JSON-body file.
+ * @param agent The live caller in the local working directory.
+ * @param signal The current native command lifetime.
+ * @returns Stable bytes and native file identity for the before/after command comparison.
+ */
+export async function readLocalSearchBody(location: string, agent: Agent, signal: AbortSignal) {
+  const scope = await captureScope(agent, signal)
+  if (!scope) return
+  const before = await workspaceTarget(scope, location)
+  if ('kind' in before || before.size > 16 * 1024 * 1024) return
+  if (scope.fs.processPath(before.target) !== resolve(scope.options.cwd, location)) return
+  const pieces: Uint8Array[] = []
+  const failed = await copyWorkspace(scope, before, (chunk) => {
+    pieces.push(chunk)
+    return Promise.resolve()
+  })
+  if (failed || (await recheckWorkspace(scope, location, before))) return
+  const text = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(pieces, before.size))
+  return { text, target: before.target.targetKey, version: before.version }
 }

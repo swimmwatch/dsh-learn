@@ -83,6 +83,7 @@ import {
   type LocalSearchObservationSource,
   type MaterialOperations,
   readConfirmedMaterialGapDecisions,
+  registerLocalSearchCommands,
   scopeKnowledgeBaseOperationReads,
 } from './materials/index.ts'
 import { createPracticeChoice } from './practice/index.ts'
@@ -705,8 +706,18 @@ export async function apply(ctx: Context): Promise<void> {
       }
     }
   }
-  ctx.inject(['tools', 'skills', 'systemPrompt', 'agents'], (scope) =>
-    registerCourseTools(scope, {
+  ctx.inject(['tools', 'skills', 'systemPrompt', 'agents'], (scope) => {
+    registerLocalSearchCommands(scope, (call, command) =>
+      agentCall(({ material }) => {
+        const { agent } = call
+        if (!agent) return
+        return material.captureLocalCommand(
+          { ...call, agent, parent: call.parent, toolStep: call.toolStep },
+          command,
+        )
+      }),
+    )
+    return registerCourseTools(scope, {
       list: (...args) => agentCall(({ agent }) => agent.list(...args)),
       course: (...args) => agentCall(({ agent }) => agent.course(...args)),
       readOperations: (...args) => agentRelease(({ agent }) => agent.readOperations(...args)),
@@ -736,8 +747,8 @@ export async function apply(ctx: Context): Promise<void> {
         replies.prepareStep(session, step)
         opening.prepare(session, step)
       },
-    }),
-  )
+    })
+  })
   let startup: Promise<void> | undefined
   ctx.effect(() => async () => {
     changes.dispose()

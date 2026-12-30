@@ -22,7 +22,7 @@ const questionId = '347d9d19-1a73-4306-9fd8-3287bfd59319'
 const sessionId = 'synthetic-current'
 const callId = 'fixture-native-call'
 const at = '2026-01-02T03:04:05.000Z'
-const stamp = { v: 1, owner: '', data: { generation: 12, pluginVersion: '1.0.0', updatedAt: at } }
+const stamp = { v: 1, owner: '', data: { generation: 13, pluginVersion: '1.0.0', updatedAt: at } }
 const course = {
   v: 1,
   owner: courseId,
@@ -324,7 +324,7 @@ test.for([[], [archiveSession]])(
       })
       expect(store.table('courses').get(courseId)).toStrictEqual(damage)
       expect(store.table('confirmations').get(questionId)).toMatchObject({
-        data: { subject: { kind: 'delete-damaged-course', basis: { courseId, generation: 12 } } },
+        data: { subject: { kind: 'delete-damaged-course', basis: { courseId, generation: 13 } } },
       })
       await store.close()
       const reopened = await reopen()

@@ -68,7 +68,7 @@ export type BuildPart = {
   fragmentRange: { resultNumber: number; first: number; last: number }
   processingKind: typeof SEARCH_DATA
   processorId: string
-  state: 'not-started' | 'read'
+  state: 'not-started' | 'processing' | 'read'
   unreadReason: null
   sends: []
   repeatConfirmationId: null

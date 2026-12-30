@@ -176,6 +176,24 @@ export function boundedToolPage<T extends object>(
   return framedResult(answer, json, lead, null, randomMarker)
 }
 
+/**
+ * Append separate model-facing working data without changing the canonical answer or its frame.
+ * @param result The existing complete native answer.
+ * @param workingData The authorized temporary data for the caller's next step.
+ * @param next The trusted instruction presented before the separate data frame.
+ * @returns The same answer with an additional bounded data frame, or null if it does not fit.
+ */
+export function appendModelData<T extends { text: string }>(
+  result: T,
+  workingData: object,
+  next: string,
+) {
+  const supplemental = boundedToolPage('Prepared working data', workingData, next)
+  if (!supplemental) return null
+  const text = `${result.text}\n${supplemental.text}`
+  return text.length <= MAX_ANSWER ? { ...result, text } : null
+}
+
 export class CourseToolAnswers {
   readonly #marker: () => string
   readonly #snapshots: CourseAnswerSnapshots

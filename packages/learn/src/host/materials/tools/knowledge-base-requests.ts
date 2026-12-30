@@ -73,6 +73,7 @@ type PreviewOpening = {
   requireLive: () => { session: object; chatModelProvider: string | null }
   observation?: ObservationPort
   history?: BuildAdmissionPorts['read']
+  prepared?: (previewId: string, basis: KnowledgeBaseBasis) => void
 }
 
 const observation = z.strictObject({
@@ -195,6 +196,7 @@ export async function readKnowledgeBasePreview(
   const frame = boundedToolPage(`${LEARN_PREVIEW}:${view}`, preview.answer)
   if (!frame) throw new CourseToolError({ kind: 'output-too-large' })
   previews.remember(session, preview, facts?.workspace)
+  opening.prepared?.(preview.answer.previewId, basis)
   return frame
 }
 

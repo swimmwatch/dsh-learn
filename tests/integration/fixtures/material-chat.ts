@@ -96,10 +96,17 @@ export function endBuildTurn(agent: Agent) {
  * @param agent The live chat that supplies tool visibility and call authority.
  * @param name Native tool under test.
  * @param request The operation DTO, before wrapping in the native request envelope.
+ * @param step Whether to dispatch inside the current observed native model step.
  * @returns The first result of one native material-chat dispatch.
  */
-export async function call(ctx: Context, agent: Agent, name: string, request: object) {
-  const modelStep = name === 'learn_work_start' ? { toolStep: buildModelStep(agent) } : {}
+export async function call(
+  ctx: Context,
+  agent: Agent,
+  name: string,
+  request: object,
+  step = name === 'learn_work_start',
+) {
+  const modelStep = step ? { toolStep: buildModelStep(agent) } : {}
   const {
     results: [first],
   } = await ctx.tools.execute({
