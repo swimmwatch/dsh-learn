@@ -170,3 +170,20 @@ host=(tests/host/reading/step-snapshot.test.ts tests/host/library/rpc-errors.tes
 pnpm exec vitest run --project node "${host[@]}" -t 'resume starts at the first|resume proves the old module|bound resume lookup|before consulting readiness'
 pnpm exec vitest run --project node --coverage --coverage.reporter=lcov --coverage.reporter=text --coverage.include=packages/learn/src/host/reading/storage/step-snapshot.ts --coverage.reportsDirectory="$receipts/lcov-host" "${host[@]}"
 ```
+
+### G2 final material guard — 2026-12-30
+
+Base `ed0da35fb8c15de510be948b0ca6ff99fdc41e77`. The second locked gate at `9729625de806d85f08bc3490e0b84d0de68a32ba` ran 3443 tests successfully, skipped 3, and exited 1 at 99.99% branch coverage. The prior ten misses were gone; its only zero in `full-corrected.lcov` was `StepMaterial`'s null return (`517:43/0`). This full-gate red is separate from the focused checks below.
+
+**D7/T4, material admission:** CodeGraph and an independent source-tree search identify the sole JSX use in `renderMaterial`, whose `step` argument is already non-null. The lesson path requires `step && renderMaterial(...)`; the Program shell calls it only in the truthy arm of `step ? … : undefined`. The canonical `StepReadState` contains only ready, loading and failed addressed states. The renderer now takes that type and omits only the unreachable null return. The upstream guards, markers-only lesson, and wire contract remain unchanged. No test creates an impossible call.
+
+**Focused evidence:** `.local/task-runs/dsh-learn-roadmap-12/g2-02-final-guard/`. `mounted` exercised the existing markers-only lesson, ordinary material loading/refusal/recovery, Continue with outline refusal, and both exact Retry focus outcomes: six tests passed, exit 0. `type`, `lint`, `format`, `commit-message` and `diff` also exited 0 in separate receipts. No new LCOV measurement, aggregate, build, stand, browser or T5 in this correction.
+
+```bash
+pnpm exec vitest run --project client tests/client/lesson-frame.test.tsx tests/client/step-material.test.tsx tests/client/step-window.test.tsx -t 'lesson results and SVG|material loading preserves|keeps the centered material region|Continue uses exact material Retry|Continue shows a non-retryable'
+pnpm run typecheck
+pnpm exec eslint --max-warnings 0 packages/learn/src/client/reading/step-material.tsx
+pnpm exec prettier --check packages/learn/src/client/reading/step-material.tsx
+printf '%s\n' 'fix(reading): require an addressed material state' | pnpm run lint:commit
+git diff --check
+```

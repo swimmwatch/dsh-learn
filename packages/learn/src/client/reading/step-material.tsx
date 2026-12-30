@@ -29,7 +29,7 @@ import { useStepSource } from './use-step-source.ts'
 
 type Props = {
   t: Translate
-  step: StepReadState | null
+  step: StepReadState
   getSource: SourceRemote['getSource'] | undefined
   sourceRecovery: SourceRecovery
   removedFromProgram: boolean
@@ -514,7 +514,6 @@ export function StepMaterial(props: Props) {
     removedFromProgram,
     onFocusHeading,
   } = props
-  if (step === null) return null
   return (
     <div className="dsh-learn-step-material" data-unsettled={step.kind !== 'ready' || undefined}>
       {step.kind === 'ready' ? (
