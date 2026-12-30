@@ -18,6 +18,7 @@ import {
   type DiagnosticRecord,
   diagnosticRecordContract,
 } from '../../packages/learn/src/host/library/index.ts'
+import * as Materials from '../../packages/learn/src/host/materials/index.ts'
 import {
   bindAgentCourseSnapshot,
   readAgentCourse,
@@ -102,6 +103,44 @@ const composition = {
   operationId: null,
 }
 const row = (data: unknown, v = 1, owner = courseId) => ({ v, owner, data })
+
+// An unexpected failure during build readback is not proof of empty or unreadable inventory.
+test('masks an unexpected build readback failure without returning course data', async () => {
+  const bindMaterials = Materials.bindMaterialOperations
+  const observation = vi.fn<Parameters<typeof bindMaterials>[0]['localSearchObservation']>()
+  using binding = vi
+    .spyOn(Materials, 'bindMaterialOperations')
+    .mockImplementation((ports) => bindMaterials({ ...ports, localSearchObservation: observation }))
+  await mounted(async (ctx, agent, _sibling, home, store) => {
+    await store.table('courses').put(courseId, row(draft))
+    ctx.provide('workingDirectory', { get: () => home, host: () => undefined })
+    const read = () => call(ctx, agent, 'learn_course_read', { view: 'course', courseId })
+    expect(valueOf(await read()).answer).toMatchObject({ state: 'draft', operations: [] })
+    valueOf(
+      await call(ctx, agent, 'learn_material_write', {
+        kind: 'add',
+        courseId,
+        source: { kind: 'chat-text', text: 'Readable sample.' },
+        title: 'Source',
+        addedBy: 'agent',
+        purpose: 'basis',
+      }),
+    )
+    const privateText = 'Private observation lookup diagnostic'
+    observation.mockImplementationOnce(() => {
+      throw new Error(privateText)
+    })
+    const failed = await read()
+    expect(failed).toMatchObject({
+      isError: true,
+      error: { info: { code: 'TOOL_OUTCOME_UNKNOWN' } },
+    })
+    expect(failed).not.toHaveProperty('value')
+    expect(rendered(failed)).not.toContain(privateText)
+    expect(binding).toHaveBeenCalledOnce()
+    expect(observation).toHaveBeenCalledOnce()
+  })
+})
 
 // The mounted reads must agree with the confirmed admission, not infer a build from a preview.
 test('projects an admitted draft build and removes the plan wait on an addressed stop', async () => {
