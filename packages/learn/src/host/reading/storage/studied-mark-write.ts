@@ -1,10 +1,16 @@
 import type { createRecordWriter } from '../../storage/record-writer.ts'
 import type { CourseChangeEligibility } from '../../storage/startup-recovery.ts'
 import { storageUnavailable, StoreError } from '../../storage/store-error.ts'
-import type { createMarkStudied } from '../service/mark-studied.ts'
-import { putStudiedMark, readStudiedMark } from './studied-mark-record.ts'
+import type { MarkStudiedPorts } from '../service/mark-studied.ts'
+import { type MarkReadStore, putStudiedMark, readStudiedMark } from './studied-mark-record.ts'
 
-type Ports = Pick<Parameters<typeof createMarkStudied>[1], 'readMark' | 'put'>
+export type { CourseChangeEligibility } from '../../storage/startup-recovery.ts'
+
+type StudiedMarkWritePorts = Pick<MarkStudiedPorts, 'readMark' | 'put'>
+type StudiedMarkWriter = Pick<
+  ReturnType<typeof createRecordWriter>,
+  'requireCourseMutation' | 'write'
+>
 
 /**
  * @param store The original ready opening; slot uncertainty is scoped to its exact identity.
@@ -13,10 +19,10 @@ type Ports = Pick<Parameters<typeof createMarkStudied>[1], 'readMark' | 'put'>
  * @returns The service ports for classified mark reads and acknowledged writes.
  */
 export function bindStudiedMarkWrite(
-  store: Parameters<typeof readStudiedMark>[0],
-  writer: Pick<ReturnType<typeof createRecordWriter>, 'requireCourseMutation' | 'write'>,
+  store: MarkReadStore,
+  writer: StudiedMarkWriter,
   eligibility: CourseChangeEligibility,
-): Ports & { failure: (error: unknown) => StoreError['outcome'] } {
+): StudiedMarkWritePorts & { failure: (error: unknown) => StoreError['outcome'] } {
   return {
     readMark(courseId, stepId) {
       const mark = readStudiedMark(store, courseId, stepId)

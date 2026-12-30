@@ -142,3 +142,20 @@ change in this follow-up. Checked code `26243e0c7cbe4aa6a185e9865df92f61e6b6a081
 - 2026-12-29 UTC — Coordinator resolved 05 after the same reviewers accepted the post-ACK
   outcome distinction and the independent archive assertions. The first mark and exactly one
   scoped event remain decisive. See the [passing group gate](../map.md#group-3-receipt).
+
+### Final review correction — 2026-12-30 UTC
+
+Status remains `resolved`; earlier receipts are unchanged. Checked the product/test diff fingerprint
+`9d5a63aa839d60519835cf3278752e77a0b7ec41` over published base
+`40a4e639976666dec9f81f89515f83f9d48c28a0`, which contains pinned main `a0bac0ad`.
+
+| Rule / owner if it fails | Independent evidence |
+| --- | --- |
+| D2 / COURSE-103: an owned canonical future `set_aside_records` slot blocks the first mark with `content-unavailable` / `record-newer`, not `storage-unavailable` / `not-open`. The [classified publication inventory](../../../packages/learn/src/host/authoring/storage/publication-inventory.ts) supplies the same preservation proof to startup recovery and to the Reading write fence. No public raw data, new generation, slot compatibility or opening rule. | [Bound mark service](../../../tests/host/reading/mark-studied.test.ts) seeds a future envelope in real native storage and derives eligibility by actual startup recovery. The owner's mark refuses without a put or event and leaves the envelope intact. A different course's future envelope does not block a mark on the addressed course. [Storage generation](../../../tests/integration/storage-generation.test.ts) and the existing [generated Client round trip](../../../tests/integration/library/native-rpc.test.ts) passed unchanged. |
+| Narrow typed ports, no new binding boundary. [Reading entry](../../../packages/learn/src/host/reading/index.ts) and [write binding](../../../packages/learn/src/host/reading/storage/studied-mark-write.ts) name mark queue, service ports and storage ports. | Type check and the mounted native round trip passed. Host entry validation/topic wiring remains as reviewed: moving it would touch the excluded Host/RPC mounting boundary, not fix a behavior defect. No speculative diagnosis reread on repeat; D1 repeat order and the existing fence/reply contract remain unchanged. |
+
+`red-preservation` exited 1 on the actual owner case (`not-open`, not `record-newer`). The final
+`final-focused` run passed 273/273 across 11 selected suites, exit 0. `final-lcov` passed all
+236 selected tests but exited 1 on the unchanged branch floor; both the mark service and its storage
+adapter report 100% branches. Commands, diff identity, outputs and limits are in
+[06's final-review receipt](06-mark-and-recheck-in-panel.md#final-review-correction--2026-12-30-utc).

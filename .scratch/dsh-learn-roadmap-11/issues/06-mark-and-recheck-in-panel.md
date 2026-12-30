@@ -241,3 +241,35 @@ Final pinned receipts in the same local log directory:
   status and restored focus corrections. The [passing group gate](../map.md#group-3-receipt)
   covers the merged native and mounted outcomes. Installed appearance, contrast and restart
   readback remain T5; the activation smoke is not evidence for those checks.
+
+### Final review correction — 2026-12-30 UTC
+
+Status remains `resolved`; this is separate from the passing Group 3 gate. Checked the source/test
+diff fingerprint `9d5a63aa839d60519835cf3278752e77a0b7ec41` (`git diff --binary -- packages tests`
+piped to `git hash-object --stdin`) over published `40a4e639976666dec9f81f89515f83f9d48c28a0`,
+containing pinned main `a0bac0add708ed3106aa4cafbf004b387be5bb4b`.
+
+| Rule / owner if it fails | Independent evidence |
+| --- | --- |
+| D5/NAV-46: the displayed step's operation, not mark eligibility, controls both Next guards and the one saving indicator. A known outdated refusal refreshes retained material despite a version or presentation notice; other stale refusals remain suppressed. [Window](../../../packages/learn/src/client/library/window.ts), [material](../../../packages/learn/src/client/reading/step-material.tsx). | [Mounted edition cases](../../../tests/client/mark-studied.test.tsx) retain the same saving control and disable Next, then load the current heading on the outdated refusal without resending; a stale diagnostic refusal cannot replace the retained material. [Window port](../../../tests/client/step-window.test.tsx) makes a direct Next intent while a precheck read announces the new edition, and confirms no navigation read or callback. |
+| D4/D5: a delayed reply cannot reassert a mark after a fresher authoritative absence. The stream and plain read do not correlate a commit with the write response; a contradictory earlier absence warrants one scoped, unpinned read after the acknowledgement, not a resubmission. [Window](../../../packages/learn/src/client/library/window.ts). | The [mounted delayed acknowledgement](../../../tests/client/mark-studied.test.tsx) receives an addressed progress invalidation with a readable durable mark, then reads absence after simulated damage and receives the old acknowledgement. The scoped read leaves the action repairable. Its precommit-absence counterpart confirms the same mark instead. The unchanged immediate and A→B→A tests still adopt an acknowledgement with no intervening accepted absence (no extra step read); the [window port](../../../tests/client/step-window.test.tsx) separates retained material from superseded mark facts. |
+| D4: an authoritative course withdrawal releases that course's operation and invoking copy, not another course's mark or unresolved status. [Window](../../../packages/learn/src/client/library/window.ts). | The [two-course window port](../../../tests/client/step-window.test.tsx) shows a generic course event leaves the first write pending; only withdrawal aborts it; the other course retains its unresolved dialog anchor and the late result dispatches neither a read nor a write. |
+| D5/D6, LIB-29: native REQ-STATUS receives localized body and actions from the caller. [Status](../../../packages/learn/src/client/reading/studied-status.tsx), [material](../../../packages/learn/src/client/reading/step-material.tsx). | The unchanged [mounted dialog case](../../../tests/client/mark-studied.test.tsx) checks the literal neutral copy, native Escape, focus and single-flight Check. The retained saving board `bb65c48f-7d07-8089-8008-f3231163418b` and status board `bb65c48f-7d07-8089-8008-f32f9f2711b8` show the same action placement and status hierarchy; D5's approved neutral text takes precedence over the status raster. No geometry, DSL-85 motion, DSL-21/32 integration or new visual claim. |
+
+Focused receipts are in `.local/task-runs/dsh-learn-roadmap-11/final-review/`, with separate
+command/revision, stdout, stderr and exit files. Frozen offline install used the existing lock.
+`red-edition`, `red-delayed`, `red-removal` and `red-preservation` each exited 1 before the fix;
+`lint-first` also failed (complexity, void-return and import boundary), then passed on rerun.
+
+- `final-build`, `final-types`, `final-lint`, `final-format` and `final-commit-lint`: exit 0.
+- `final-focused`: `pnpm exec vitest run --project node --project client` on the mounted mark,
+  step, material, lesson frame, window and About suites, the mark/step/RPC source suites and two
+  native integration suites (`library/native-rpc`, `storage-generation`): **273/273 passed**, exit 0.
+- `final-lcov`: same scope without the integration suites, with LCOV for touched production
+  modules (exact include in `.meta`): **236/236 passed**, exit 1 only on the unchanged overall
+  branch floor (94.93% vs. 100%). `final-branch-delta.stdout`: **66/66** instrumented branches
+  on final-review changed lines; no measured changed-branch gaps.
+
+No aggregate, activation, browser, stand, capture, generation, registration or remote change.
+The coordinator retains the final-review recheck and aggregate; installed appearance and restart
+remain separate from this receipt.

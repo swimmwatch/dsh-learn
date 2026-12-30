@@ -14,7 +14,7 @@ type StudiedSubject =
       diagnostic: () => boolean | RecordReadReason
     }
 
-type Queue = {
+export type MarkStudiedQueue = {
   within<T>(
     courseId: string,
     operation: (signal: AbortSignal) => Promise<T>,
@@ -22,7 +22,7 @@ type Queue = {
   ): Promise<T | undefined>
 }
 
-type Ports = {
+export type MarkStudiedPorts = {
   subject: (request: MarkStudiedRequest, signal: AbortSignal) => Promise<StudiedSubject>
   readMark: (courseId: string, stepId: string) => StudiedView | null
   put: (mark: MarkStudiedRequest & StudiedView, signal: AbortSignal) => Promise<boolean>
@@ -59,7 +59,7 @@ function firstMarkRefusal(
  * @param ports Same-opening facts, deciding write, canonical projection and post-ack observer.
  * @returns The explicit mark operation, after transport and address validation.
  */
-export function createMarkStudied(queue: Queue, ports: Ports) {
+export function createMarkStudied(queue: MarkStudiedQueue, ports: MarkStudiedPorts) {
   return async (request: MarkStudiedRequest, signal?: AbortSignal) => {
     const { courseId, stepId, stepVersion } = request
     // Keep acknowledgement independent of the readback and of the caller's lifetime.

@@ -41,6 +41,7 @@ type Props = {
   onNext: () => void
   onReplace: () => void
   onFocusHeading: (() => void) | undefined
+  studyBusy?: boolean | undefined
   study?:
     | {
         state: StudyDisplay
@@ -144,20 +145,22 @@ type Study = NonNullable<Props['study']>
  * @param props - This copy's presentation and the window-owned intent.
  * @param props.t - Localized action names.
  * @param props.study - Confirmed study state and dispatch command.
+ * @param props.saving - The window is saving or automatically checking this step.
  * @param props.mark - Visible button used as the status dialog anchor.
  * @returns One mark action, not an additional waiting control.
  */
 function StudyButton({
   t,
   study,
+  saving,
   mark,
 }: {
   t: Translate
   study: Study
+  saving: boolean
   mark: Ref<HTMLButtonElement>
 }) {
   const { state, primary } = study
-  const saving = state === 'saving'
   const studied = state === 'studied' || state === 'saved'
   return (
     <Button
@@ -201,6 +204,7 @@ function replacementCopy(removed: boolean, notice: Ready['notice']): string | un
  * @param props.onNext - Window intent to follow the current successor.
  * @param props.actionRef - React ref that retains focus on removal.
  * @param props.study - Study actions only for current text material.
+ * @param props.studyBusy - Scoped operation blocks Next independently of eligibility.
  * @param props.mark - Mark control to which a dismissed dialog can return.
  * @returns The existing action row with stable study and Next placement.
  */
@@ -210,23 +214,18 @@ function StepActions({
   onNext,
   actionRef,
   study,
+  studyBusy = false,
   mark,
-}: Pick<Props, 't' | 'onNext' | 'study'> & {
+}: Pick<Props, 't' | 'onNext' | 'study' | 'studyBusy'> & {
   next: NextTarget
   actionRef: RefCallback<HTMLButtonElement>
   mark: Ref<HTMLButtonElement>
 }) {
-  const state = study?.state
+  const saving = studyBusy && study?.state === 'saving'
   return (
     <div className="dsh-learn-step-actions">
-      {study && <StudyButton t={t} study={study} mark={mark} />}
-      <NextStep
-        t={t}
-        next={next}
-        onNext={onNext}
-        actionRef={actionRef}
-        disabled={state === 'saving' || state === 'status-checking'}
-      />
+      {study && <StudyButton t={t} study={study} saving={saving} mark={mark} />}
+      <NextStep t={t} next={next} onNext={onNext} actionRef={actionRef} disabled={studyBusy} />
     </div>
   )
 }
@@ -295,7 +294,9 @@ function StudyFeedback({
       )}
       {status && (
         <StudiedStatus
-          t={t}
+          title={t('lessonStudyStatusTitle')}
+          body={t('lessonStudyStatusHint')}
+          checkLabel={t('lessonStudyStatusCheck')}
           panel={study.panel}
           checking={checking}
           onCheck={study.recheck}
@@ -379,6 +380,7 @@ function StepBody({
  * @param props.onReplace - Explicitly adopt the offered edition.
  * @param props.onFocusHeading - Recover focus in the visible copy.
  * @param props.study - Exact action and recovery owned by the window, not this render.
+ * @param props.studyBusy - Scoped Next fence and saving presentation.
  * @returns Retained material with the controls still valid for it.
  */
 function ReadyStep({
@@ -391,6 +393,7 @@ function ReadyStep({
   onReplace,
   onFocusHeading,
   study,
+  studyBusy,
 }: Pick<
   Props,
   | 't'
@@ -401,6 +404,7 @@ function ReadyStep({
   | 'onReplace'
   | 'onFocusHeading'
   | 'study'
+  | 'studyBusy'
 > & {
   step: Ready
 }) {
@@ -454,6 +458,7 @@ function ReadyStep({
           onNext={onNext}
           actionRef={actionRef}
           study={study}
+          studyBusy={studyBusy}
           mark={setMark}
         />
       )}
@@ -522,6 +527,7 @@ export function StepMaterial(props: Props) {
           onReplace={onReplace}
           onFocusHeading={onFocusHeading}
           study={props.study}
+          studyBusy={props.studyBusy}
         />
       ) : step.kind === 'loading' ? (
         loading

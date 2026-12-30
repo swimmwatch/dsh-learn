@@ -854,6 +854,63 @@ test('a later unmarked read clears the old receipt and allows an explicit repair
   expect(mark).toHaveBeenCalledTimes(2)
 })
 
+// Failure changes window.ts: a durable but delayed reply cannot resurrect a mark lost after commit.
+test.each(['post-commit absence', 'precommit absence'] as const)(
+  'a delayed successful reply respects %s before the reply arrives',
+  async (ordering) => {
+    const pending = Promise.withResolvers<ReturnType<typeof ready<StudiedResult>>>()
+    let durable = view
+    const reads: (StepView['studied'] | null)[] = []
+    const mark = vi.fn().mockReturnValueOnce(pending.promise).mockResolvedValueOnce(ready(result))
+    const step = vi.fn(() => {
+      reads.push(durable.studied)
+      return Promise.resolve(ready(durable))
+    })
+    const { pane, open } = await openMaterial({ mark, step })
+    fireEvent.click(pane.getByRole('button', { name: 'Отметить изученным' }))
+
+    let sequence = 0
+    async function readAfterChange(topic: 'progress' | 'course') {
+      await act(() => {
+        const change = { courseId: 'course-a', cursor: { epoch: 'one', sequence: ++sequence } }
+        if (topic === 'progress') open({ ...change, topic, stepId: 'text-a' })
+        else open({ ...change, topic })
+        return Promise.resolve()
+      })
+    }
+    if (ordering === 'post-commit absence') {
+      durable = confirmedView
+      await readAfterChange('progress')
+      expect(reads).toEqual([null, result.studied])
+    }
+    // The later successful reading sees the slot damaged (or still empty before the put).
+    durable = view
+    await readAfterChange('course')
+    expect(reads.at(-1)).toBeNull()
+    expect(pane.getByRole('button', { name: 'Сохраняем…' })).toBeTruthy()
+    if (ordering === 'precommit absence') durable = confirmedView
+    await act(() => {
+      pending.resolve(ready(result))
+      return pending.promise
+    })
+
+    // The transport can deliver a pre-damage reply after any of these reads. Read once after it.
+    expect(mark).toHaveBeenCalledTimes(1)
+    expect(step).toHaveBeenCalledTimes(ordering === 'post-commit absence' ? 4 : 3)
+    if (ordering === 'precommit absence') {
+      expect(pane.getByRole('button', { name: 'Изучено' })).toHaveProperty('disabled', true)
+      expect(pane.getByText('Отметка сохранена')).toBeTruthy()
+    } else {
+      expect(pane.queryByText('Отметка сохранена')).toBeNull()
+      const repair = pane.getByRole('button', { name: 'Отметить изученным' })
+      expect(repair).toHaveProperty('disabled', false)
+      fireEvent.click(repair)
+      expect(await pane.findByText('Отметка сохранена')).toBeTruthy()
+      expect(mark).toHaveBeenCalledTimes(2)
+    }
+  },
+)
+
 // Failure changes window.ts: disposing the window, unlike a tab remount, retires the captured write continuation.
 test('disposing the window aborts its pending intent and ignores a late unknown acknowledgement', async () => {
   const pending = Promise.withResolvers<ReturnType<typeof refusal>>()
@@ -888,6 +945,8 @@ test('a late refusal cannot replace newer accepted material at the same address'
     return Promise.resolve()
   })
   const replace = pane.getByRole('button', { name: 'Показать обновлённый шаг' })
+  expect(pane.getByRole('button', { name: 'Следующий шаг' })).toHaveProperty('disabled', true)
+  expect(pane.getByRole('button', { name: 'Сохраняем…' })).toBeTruthy()
   await act(() => {
     pending.resolve(refusal('dsh-learn/diagnostic-required'))
     return pending.promise
@@ -895,6 +954,47 @@ test('a late refusal cannot replace newer accepted material at the same address'
   expect(pane.getByRole('heading', { name: 'Материал' })).toBeTruthy()
   expect(pane.getByRole('button', { name: 'Показать обновлённый шаг' })).toBe(replace)
 })
+
+// Failure changes window.ts: the outdated refusal replaces retained material even after a notice.
+test.each(['version', 'presentation'])(
+  'a late outdated refusal loads the current content after a %s notice',
+  async (notice) => {
+    const pending = Promise.withResolvers<ReturnType<typeof refusal>>()
+    const mark = vi.fn(() => pending.promise)
+    const revised = { ...view, stepVersion: 4, blocks: [{ ...body, markdown: '# Новая версия' }] }
+    const announced = notice === 'version' ? revised : { ...view, presentationRevision: 2 }
+    const step = vi
+      .fn()
+      .mockResolvedValueOnce(ready(view))
+      .mockResolvedValueOnce(ready(announced))
+      .mockResolvedValueOnce(ready(revised))
+    const { pane, open, stepRequests } = await openMaterial({ mark, step })
+    const action = pane.getByRole('button', { name: 'Отметить изученным' })
+    fireEvent.click(action)
+    await act(() => {
+      open({ topic: 'course', courseId: 'course-a', cursor: { epoch: 'one', sequence: 1 } })
+      return Promise.resolve()
+    })
+    expect(pane.getByRole('heading', { name: 'Материал' })).toBeTruthy()
+    expect(pane.getByRole('button', { name: 'Показать обновлённый шаг' })).toBeTruthy()
+    expect(pane.getByRole('button', { name: 'Сохраняем…' })).toBe(action)
+    expect(pane.getByRole('button', { name: 'Следующий шаг' })).toHaveProperty('disabled', true)
+    await act(() => {
+      pending.resolve(
+        refusal('dsh-learn/step-version-outdated', {
+          stepId: 'text-a',
+          requestedVersion: 3,
+          currentVersion: 4,
+        }),
+      )
+      return pending.promise
+    })
+    expect(pane.getByRole('heading', { name: 'Новая версия' })).toBeTruthy()
+    expect(pane.getByRole('button', { name: 'Следующий шаг' })).toHaveProperty('disabled', false)
+    expect(stepRequests).toEqual(Array(3).fill({ courseId: 'course-a', stepId: 'text-a' }))
+    expect(mark).toHaveBeenCalledTimes(1)
+  },
+)
 
 // Failure changes window.ts: a read of the same unmarked edition cannot supersede a refusal.
 test.each(['dsh-learn/write-failed', 'dsh-learn/step-version-outdated'])(

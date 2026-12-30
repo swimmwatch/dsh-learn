@@ -68,7 +68,7 @@ const contract: RecordContract<StudiedMarkRecord> = {
 }
 
 type Store = Pick<Awaited<ReturnType<typeof openNativeDomain>>, 'table'>
-type MarkReadStore = { table(name: typeof table): Pick<ReturnType<Store['table']>, 'get'> }
+export type MarkReadStore = { table(name: typeof table): Pick<ReturnType<Store['table']>, 'get'> }
 type MarkInventoryStore = {
   table(name: typeof table): { entries(): Iterable<[string, unknown]> }
 }

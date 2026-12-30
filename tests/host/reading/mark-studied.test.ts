@@ -5,15 +5,23 @@ import { join } from 'node:path'
 import { expect, test, vi } from 'vitest'
 
 import { readPlanVersion } from '../../../packages/learn/src/host/authoring/index.ts'
+import {
+  bindPublicationCourseRecords,
+  inspectPublicationInventory,
+} from '../../../packages/learn/src/host/authoring/storage/publication-inventory.ts'
+import { recoverCourseChanges } from '../../../packages/learn/src/host/authoring/storage/recover-course-changes.ts'
 import { createReading } from '../../../packages/learn/src/host/reading/index.ts'
-import { createMarkStudied } from '../../../packages/learn/src/host/reading/service/mark-studied.ts'
+import {
+  createMarkStudied,
+  type MarkStudiedPorts as Ports,
+} from '../../../packages/learn/src/host/reading/service/mark-studied.ts'
 import { createProgramService } from '../../../packages/learn/src/host/reading/service/program.ts'
 import { readModuleComposition } from '../../../packages/learn/src/host/reading/storage/course-inventory.ts'
 import { bindProgramSnapshot } from '../../../packages/learn/src/host/reading/storage/program-snapshot.ts'
 import { bindStepSnapshot } from '../../../packages/learn/src/host/reading/storage/step-snapshot.ts'
-import { bindStudiedMarkRecords } from '../../../packages/learn/src/host/reading/storage/studied-mark-record.ts'
 import { CourseWriteQueue } from '../../../packages/learn/src/host/storage/course-write-queue.ts'
 import { nativeDomain } from '../../../packages/learn/src/host/storage/native-domain.ts'
+import { prepareStartupRecovery } from '../../../packages/learn/src/host/storage/startup-recovery.ts'
 import { StoreError } from '../../../packages/learn/src/host/storage/store-error.ts'
 import type { StepKind, StudiedView } from '../../../packages/learn/src/host/types.ts'
 import { publication } from '../../fixtures/storage/course-crash-profile.ts'
@@ -24,7 +32,6 @@ const stepId = '0eb337a4-d7da-4576-afc7-e090e6e5c7bf'
 const moduleId = '799f85d4-daec-4d51-8487-0c99a72672cb'
 const at = '2026-01-02T03:04:05.000Z'
 const request = { courseId, stepId, stepVersion: 2 }
-type Ports = Parameters<typeof createMarkStudied>[1]
 type Current = Extract<Awaited<ReturnType<Ports['subject']>>, { kind: 'current' }>
 
 /**
@@ -339,7 +346,7 @@ const readingFor = (store: Store) =>
     store,
     generation: { kind: 'current' },
     logger: { info: vi.fn(), warn: vi.fn() },
-    bindCourseInventory: (report) => [bindStudiedMarkRecords(store, report)],
+    bindCourseInventory: (report) => [...bindPublicationCourseRecords(store, report)],
   })
 
 /**
@@ -434,14 +441,15 @@ async function boundMark(store: Store, checkVersion: number | null = null) {
   const program = createProgramService(bindProgramSnapshot(store, report, readers, readPending))
   const publish = vi.fn<Ports['publish']>()
   const eligibility = { canChangeCourse: vi.fn(() => true) }
-  const mark = readingFor(store).bindMarkStudied(new CourseWriteQueue(), eligibility, {
+  const ports: Omit<Ports, 'readMark' | 'put'> = {
     subject,
     program: (request) => program.getProgram(request),
     publish,
     now: () => at,
-  })
+  }
+  const mark = readingFor(store).bindMarkStudied(new CourseWriteQueue(), eligibility, ports)
   const marks = store.table('studied_marks')
-  return { mark, marks, put: vi.spyOn(marks, 'put'), publish, readPending, eligibility }
+  return { mark, marks, put: vi.spyOn(marks, 'put'), publish, readPending, eligibility, ports }
 }
 
 // Failure changes reading/storage/step-snapshot.ts: only effective, owned pointers can actuate the write.
@@ -549,6 +557,51 @@ test('recovery cannot admit a first mark or hide a newer slot that the fence rec
     expect(put).not.toHaveBeenCalled()
     expect(publish).not.toHaveBeenCalled()
   }))
+
+// Failure changes publication-inventory.ts: startup and the mounted writer need the same owner proof.
+test.each([courseId, foreignCourse])(
+  'startup and the mark fence scope a future preservation record to its canonical owner (%s)',
+  (owner) =>
+    withMarkStore(async (store) => {
+      const { marks, put, publish, ports } = await boundMark(store)
+      const preserved = store.table('set_aside_records')
+      const key = '2e771293-3313-478e-a4d3-b9e560283420'
+      const envelope = { v: 5, owner, data: { future: 'opaque' } }
+      await preserved.put(key, envelope)
+      const { eligibility } = await prepareStartupRecovery(
+        {
+          recoverNumberedPublications: {
+            courses: () => inspectPublicationInventory(store).courseIds(),
+            recover: (id) => recoverCourseChanges(store, { kind: 'current' }, id),
+          },
+        },
+        'current',
+        new AbortController().signal,
+      )
+      expect(eligibility.canChangeCourse(owner)).toBe(false)
+      const mark = readingFor(store).bindMarkStudied(new CourseWriteQueue(), eligibility, ports)
+      if (owner === courseId) {
+        await expect(mark(request)).resolves.toStrictEqual({
+          kind: 'content-unavailable',
+          entity: 'course',
+          id: courseId,
+          reason: 'record-newer',
+        })
+        expect([...marks.entries()]).toEqual([])
+        expect(put).not.toHaveBeenCalled()
+        expect(publish).not.toHaveBeenCalled()
+      } else {
+        expect(eligibility.canChangeCourse(courseId)).toBe(true)
+        await expect(mark(request)).resolves.toMatchObject({
+          kind: 'studied',
+          value: { studied: { stepVersion: 2, studiedAt: '2026-01-02T03:04:05.000Z' } },
+        })
+        expect(put).toHaveBeenCalledTimes(1)
+        expect(publish).toHaveBeenCalledExactlyOnceWith(courseId, stepId)
+      }
+      expect([...preserved.entries()]).toStrictEqual([[key, envelope]])
+    }),
+)
 
 // Failure changes reading/storage/studied-mark-write.ts: keep unexpected pre-write failures unknown.
 test('an unexpected eligibility failure before the mark is written remains an exception', () =>

@@ -1,6 +1,10 @@
 import type { CourseToolInvocation } from '../authoring/index.ts'
 import { LastPlaceService } from './service/last-place.ts'
-import { createMarkStudied } from './service/mark-studied.ts'
+import {
+  createMarkStudied,
+  type MarkStudiedPorts,
+  type MarkStudiedQueue,
+} from './service/mark-studied.ts'
 import {
   type AgentCourseRequest,
   readAgentCourse,
@@ -11,7 +15,7 @@ import { createReadingWriter } from './storage/course-writer.ts'
 import { createLastPlaceRepository } from './storage/last-place-repository.ts'
 import { createLastPlaceTransactions } from './storage/last-place-write.ts'
 import type { ReadingOpeningFields } from './storage/reading-opening.ts'
-import { bindStudiedMarkWrite } from './storage/studied-mark-write.ts'
+import { bindStudiedMarkWrite, type CourseChangeEligibility } from './storage/studied-mark-write.ts'
 
 export { createCourseFileHandler } from './http/course-file.ts'
 export type { CourseFileUse } from './model/file-link.ts'
@@ -84,9 +88,9 @@ export function createReading(storage: ReadingOpening) {
   )
   return Object.assign(lastPlace, {
     bindMarkStudied(
-      queue: Parameters<typeof createMarkStudied>[0],
-      eligibility: Parameters<typeof bindStudiedMarkWrite>[2],
-      ports: Omit<Parameters<typeof createMarkStudied>[1], 'readMark' | 'put'>,
+      queue: MarkStudiedQueue,
+      eligibility: CourseChangeEligibility,
+      ports: Omit<MarkStudiedPorts, 'readMark' | 'put'>,
     ) {
       const { failure, ...writes } = bindStudiedMarkWrite(store, writer, eligibility)
       const mark = createMarkStudied(queue, { ...ports, ...writes })

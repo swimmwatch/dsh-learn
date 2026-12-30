@@ -418,6 +418,7 @@ export function createPanel(
       outline,
       step,
       study,
+      studyBusy,
       stepRetrying,
       primaryCopy,
       primaryMaterialCopy,
@@ -580,6 +581,7 @@ export function createPanel(
                 t={t}
                 step={step}
                 study={studyControls()}
+                studyBusy={studyBusy}
                 getSource={visible ? getSource : undefined}
                 sourceRecovery={{
                   returnToLibrary: returnToLearning,

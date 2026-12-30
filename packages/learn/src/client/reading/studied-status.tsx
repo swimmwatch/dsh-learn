@@ -6,12 +6,12 @@ import {
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { useLayoutEffect, useState } from 'react'
 
-import type { Translate } from '../host-types.ts'
-
 /**
  * Use native modal behavior without adding a close control or another action to the board.
  * @param props - Status dialog copy, anchored panel and single-flight action.
- * @param props.t - Localized labels and neutral status text.
+ * @param props.title - Localized request-status heading.
+ * @param props.body - The caller's localized, operation-specific status text.
+ * @param props.checkLabel - Localized label for the check action.
  * @param props.checking - Whether status is already being read.
  * @param props.onCheck - Check the same operation without marking again.
  * @param props.onClose - Native dismissal without clearing uncertainty.
@@ -19,19 +19,22 @@ import type { Translate } from '../host-types.ts'
  * @returns One native request-status dialog.
  */
 export function StudiedStatus({
-  t,
+  title,
+  body,
+  checkLabel,
   checking,
   onCheck,
   onClose,
   panel,
 }: {
-  t: Translate
+  title: string
+  body: string
+  checkLabel: string
   checking: boolean
   onCheck: () => void
   onClose: () => void
   panel: HTMLElement
 }) {
-  const title = t('lessonStudyStatusTitle')
   const [width, setWidth] = useState<number>()
   useLayoutEffect(() => {
     // The native dialog portals to the viewport, but its card follows this copy's panel width.
@@ -54,7 +57,7 @@ export function StudiedStatus({
           <IconWarningOutlineMedium size={20} aria-hidden="true" />
           {title}
         </h2>
-        <p>{t('lessonStudyStatusHint')}</p>
+        <p>{body}</p>
         <Button
           type="button"
           variant="outline"
@@ -63,7 +66,7 @@ export function StudiedStatus({
           onClick={onCheck}
         >
           {checking && <StateDot state="ongoing" />}
-          {t('lessonStudyStatusCheck')}
+          {checkLabel}
         </Button>
       </div>
     </Modal>
