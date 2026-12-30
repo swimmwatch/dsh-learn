@@ -36,6 +36,7 @@ import {
   assertIsolated,
   BETTER_SIDEBAR_SPEC,
   DSH_VERSION,
+  DSL85_READING_SAMPLE,
   findForbiddenReferences,
   forbiddenRoots,
   installedMismatches,
@@ -490,7 +491,8 @@ function warnAboutOwner(): void {
     console.log(`note: the stand belongs to ${unit} and stops when it restarts`)
 }
 
-function prepare(): void {
+function prepare(sample?: SampleCourseArguments): void {
+  if (sample?.variant === DSL85_READING_SAMPLE) assertDsl85FreshProfile(layout.home)
   for (const dir of Object.values(layout)) mkdirSync(dir, { recursive: true, mode: 0o700 })
   preflight()
 }
@@ -565,6 +567,21 @@ export function installGateway(archive: string): void {
   }
 }
 
+/**
+ * Preclude previously configured model access before packing or installing the combined fixture.
+ * @param home - The canonical disposable home; this check reads no file contents.
+ * @param present - Presence of the exact paths, including symlinks; replaceable in offline checks.
+ */
+export function assertDsl85FreshProfile(
+  home: string,
+  present = (path: string) => ownPathInfo(path) !== undefined,
+): void {
+  const credentials = join(home, '.credentials.yaml')
+  const gateway = join(home, 'profiles', STAND_PROFILE, 'node_modules', GATEWAY_PACKAGE)
+  if (present(credentials) || present(gateway))
+    throw new StandOperatorError('The DSL-85 sample requires a fresh disposable profile')
+}
+
 // The disposable stand installs the build just made; the lasting one restarts what it has.
 async function start(
   port: number,
@@ -577,7 +594,7 @@ async function start(
     )
   }
   ensureStopped()
-  prepare()
+  prepare(sample)
   if (instance.resettable) {
     installArchive(packCandidate(), withModel ? prepareModel() : undefined, sample)
   } else if (!existsSync(currentArchivePath))
@@ -1326,7 +1343,7 @@ if (isMain) {
       console.log(await runSampleCommand(command, options))
     } else
       throw new StandOperatorError(
-        'usage: node scripts/stand.ts start [--port N] [--with-model] [--with-sample-course[=russian-reading|=source-reread]] | stop | reset [--discard-credentials] | status | change-sample | retire-reread-source | publish-reread-edition\n' +
+        'usage: node scripts/stand.ts start [--port N] [--with-model] [--with-sample-course[=russian-reading|=source-reread|=russian-reading-with-reread]] | stop | reset [--discard-credentials] | status | change-sample | retire-reread-source | publish-reread-edition\n' +
           '       node scripts/stand.ts --lasting start | stop | status | update [archive.tgz]',
       )
   } catch (error) {

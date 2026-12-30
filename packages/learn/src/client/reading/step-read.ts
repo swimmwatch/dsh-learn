@@ -3,15 +3,20 @@ import type { StepView } from 'dsh-learn/types'
 import type { StepRemote } from '../host-types.ts'
 import { loadStep, type StepAddress, type StepFailure, type StepResult } from './api.ts'
 
+type PublishedNavigation = Pick<StepView, 'stepVersion' | 'presentationRevision' | 'next'>
 type ReadyStep = {
   readonly kind: 'ready'
   readonly address: StepAddress
   readonly view: StepView
 } & (
-  | { readonly notice?: 'presentation' | 'removed'; readonly publishedNavigation?: undefined }
+  | { readonly notice?: 'removed'; readonly publishedNavigation?: undefined }
   | {
-      readonly notice: 'version'
-      readonly publishedNavigation: Pick<StepView, 'stepVersion' | 'presentationRevision' | 'next'>
+      readonly notice: 'version' | 'presentation'
+      readonly publishedNavigation: PublishedNavigation
+    }
+  | {
+      readonly notice: 'record-newer'
+      readonly publishedNavigation?: PublishedNavigation | undefined
     }
 )
 type Foreground = { readonly previous?: ReadyStep | undefined }
@@ -21,31 +26,35 @@ export type StepReadState =
       ({ readonly kind: 'loading' } | { readonly kind: 'failed'; readonly reason: StepFailure }))
 
 /**
- * Diagnostic and preparation refusals need a course change, not another step request.
+ * Diagnostic, preparation and compatibility refusals cannot be retried as a step request.
  * @param reason - Failure of the addressed material read.
  * @returns Whether to offer manual retry and accept the corresponding intent.
  */
 export function canRetryStep(reason: StepFailure): boolean {
-  return reason !== 'diagnostic-required' && reason !== 'not-prepared'
+  return reason !== 'diagnostic-required' && reason !== 'not-prepared' && reason !== 'record-newer'
 }
 
 /**
- * Compare against the newest accepted navigation, not just the material on screen, so a late
- * reread cannot roll back an offer. Accept newer navigation without silently replacing material.
+ * @param shown - Displayed material and accepted navigation for this step, if it is still shown.
+ * @param view - Candidate from an addressed reread or status check.
+ * @returns Whether this reply can update the material's authority and its study facts.
+ */
+export function acceptsStepEdition(shown: ReadyStep | undefined, view: StepView): boolean {
+  if (!shown) return true
+  const published = shown.publishedNavigation ?? shown.view
+  if (view.stepVersion !== published.stepVersion) return view.stepVersion > published.stepVersion
+  return view.presentationRevision >= published.presentationRevision
+}
+
+/**
  * @param shown - Displayed material and any newer navigation already accepted.
  * @param view - Reply for the same step from the current reread.
  * @returns The retained or refreshed state and any offer to replace its edition.
  */
 function reconcileStep(shown: ReadyStep, view: StepView): ReadyStep {
+  if (!acceptsStepEdition(shown, view)) return shown
   const previous = shown.view
   const { stepVersion, presentationRevision, next } = view
-  const published = shown.publishedNavigation ?? previous
-  if (stepVersion < published.stepVersion) return shown
-  if (
-    stepVersion === published.stepVersion &&
-    presentationRevision < published.presentationRevision
-  )
-    return shown
   if (stepVersion > previous.stepVersion) {
     return {
       ...shown,
@@ -54,6 +63,8 @@ function reconcileStep(shown: ReadyStep, view: StepView): ReadyStep {
     }
   }
   if (presentationRevision === previous.presentationRevision) {
+    // Reading the same edition again does not prove that the profile can write to it.
+    if (shown.notice === 'record-newer') return { ...shown, view }
     return { kind: 'ready', address: shown.address, view }
   }
   const { courseTitle, lesson, position, completed } = view
@@ -62,6 +73,7 @@ function reconcileStep(shown: ReadyStep, view: StepView): ReadyStep {
     address: shown.address,
     view: { ...previous, courseTitle, lesson, position, next, completed },
     notice: 'presentation',
+    publishedNavigation: { stepVersion, presentationRevision, next },
   }
 }
 
@@ -86,17 +98,29 @@ export function settleStep(
   if (result.kind === 'ready') {
     return shown.kind === 'ready' ? reconcileStep(shown, result.view) : { address, ...result }
   }
+  return retainAfterRefusal(shown, result)
+}
+
+function retainAfterRefusal(
+  shown: StepReadState,
+  result: Extract<StepResult, { kind: 'failed' }>,
+): StepReadState {
+  const { address } = shown
   const previous = retainedStep(shown)
   if (previous && result.reason === 'removed') {
     return previous.address.stepId === address.stepId
       ? { kind: 'ready', view: previous.view, address, notice: 'removed' }
       : previous
   }
-  if (shown.kind === 'ready' && result.reason !== 'diagnostic-required') return shown
+  if (result.reason === 'record-newer' && previous?.address.stepId === address.stepId) {
+    return { ...previous, address, notice: 'record-newer' }
+  }
+  const suppressMaterial = result.reason === 'diagnostic-required'
+  if (shown.kind === 'ready' && !suppressMaterial) return shown
   return {
     address,
     ...result,
-    previous: result.reason === 'diagnostic-required' ? undefined : previous,
+    previous: suppressMaterial ? undefined : previous,
   }
 }
 

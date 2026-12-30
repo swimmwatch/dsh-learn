@@ -10,7 +10,11 @@ import { expect, test, vi } from 'vitest'
 import * as finishing from '../../packages/learn/src/host/authoring/service/finish-course-deletion.ts'
 import type { prepareCourseDeletionQuestion } from '../../packages/learn/src/host/authoring/tools/course-question.ts'
 import { apply } from '../../packages/learn/src/host/index.ts'
+import { readModuleComposition } from '../../packages/learn/src/host/reading/index.ts'
+import { putStudiedMark } from '../../packages/learn/src/host/reading/storage/studied-mark-record.ts'
 import type { DshLearnService } from '../../packages/learn/src/host/rpc.ts'
+import { createGenerationFence } from '../../packages/learn/src/host/storage/generation-fence.ts'
+import { createRecordWriter } from '../../packages/learn/src/host/storage/record-writer.ts'
 import type { StoreReadiness } from '../../packages/learn/src/host/storage/store-readiness.ts'
 import type { ChangeEvent } from '../../packages/learn/src/host/types.ts'
 import { pythonCourses } from '../fixtures/sample-course/sample.ts'
@@ -791,3 +795,212 @@ test.each(['source', 'built'] as const)(
     }
   },
 )
+
+// Failure changes the Host's ready progress binding or Reading's bounded agent projection.
+test('reports confirmed study progress to the existing agent and keeps unreadable marks metadata-only', async () => {
+  const home = await realpath(await mkdtemp(join(tmpdir(), 'Learn study agent ')))
+  const dir = join(home, 'profiles', 'test-profile')
+  try {
+    await initializeProfile(home)
+    await withNativeStore(join(dir, 'dsh-learn', 'courses.sqlite'), async (facility, ctx) => {
+      const [tools, skill, pipeline] = await Promise.all([
+        load<Plugin<Context['tools']>>('@deepseek-ai/dsh-tools'),
+        load<Plugin<Context['skills']>>('@deepseek-ai/dsh-skill'),
+        load<{ NativeToolRegistry: new () => Parameters<Context['tools']['setRoot']>[0] }>(
+          '@deepseek-ai/dsh-tools/pipeline',
+        ),
+      ])
+      const agent = {
+        ctx,
+        model: { current: () => undefined },
+        session: { id: 'course-study-reader', header: {}, requestHeader: () => undefined },
+      } as Agent
+      ctx.provide('systemPrompt', {
+        tools: () => () => undefined,
+        getSectionOrder: () => 0,
+        section: () => () => undefined,
+      })
+      ctx.provide('agents', { list: () => [agent], get: () => agent })
+      ctx.provide('profileContext', { home, name: 'test-profile', dir })
+      const infrastructure = ctx.plugin(async (scope) => {
+        await scope.plugin(tools.default)
+        await scope.plugin(skill.default)
+      })
+      await infrastructure
+      ctx.tools.setRoot(new pipeline.NativeToolRegistry())
+      const mount = ctx.plugin({ apply })
+      try {
+        await mount
+        const readiness = ctx.get('dshLearnStoreReadiness') as StoreReadiness
+        expect(await readiness.wait()).toBe('ready')
+        const learn = ctx.get('dshLearn') as DshLearnService
+        const input = publication('Study witness', 'A text step', 0)
+        expect(await learn.publishCourseContent(input)).toEqual({
+          kind: 'confirmed',
+          changeNumber: 1,
+        })
+        const store = facility.get('dsh_learn')
+        assert(store)
+        const stepId = retainedCourseId
+        const key = `${courseId}/${stepId}`
+        const marks = store.table('studied_marks')
+        await marks.put(key, { v: 2, owner: courseId, data: 'Private mark payload' })
+        const request = { view: 'course', courseId, moduleId: stepId }
+        const damaged = await call(ctx, agent, 'learn_course_read', request)
+        expect(damaged).toMatchObject({
+          isError: false,
+          value: {
+            answer: {
+              metrics: { progressPercent: 0, score: 0, maxScore: 1, passed: false },
+              unreadable: [{ table: 'studied_marks', key, problem: 'newer-version' }],
+            },
+          },
+        })
+        expect(JSON.stringify(damaged)).not.toContain('Private mark payload')
+        await marks.put(key, {
+          v: 1,
+          owner: courseId,
+          data: {
+            courseId,
+            stepId,
+            stepVersion: 1,
+            studiedAt: input.createdAt,
+          },
+        })
+        const secondStepId = 'c0d0e35d-6390-4617-9620-48b328448a39'
+        const compositions = store.table('compositions')
+        const composition = readModuleComposition(
+          (_table, key) => compositions.get(key),
+          courseId,
+          {
+            moduleId: stepId,
+            compositionNumber: 1,
+          },
+        )
+        assert(composition.record.kind === 'readable')
+        const { data } = composition.record
+        const [lesson] = data.lessons
+        assert(lesson?.steps[0])
+        await compositions.put(composition.key, {
+          v: 1,
+          owner: courseId,
+          data: {
+            ...data,
+            lessons: [
+              { ...lesson, steps: [...lesson.steps, { ...lesson.steps[0], stepId: secondStepId }] },
+            ],
+          },
+        })
+        const partial = { moduleId: stepId, progressPercent: 50, completed: false, score: 0 }
+        expect(await call(ctx, agent, 'learn_course_read', request)).toMatchObject({
+          isError: false,
+          value: {
+            answer: {
+              modules: [partial],
+              module: { ...partial, lessons: [{ completedSteps: 1, totalSteps: 2 }] },
+            },
+          },
+        })
+        await marks.put(`${courseId}/${secondStepId}`, {
+          v: 1,
+          owner: courseId,
+          data: { courseId, stepId: secondStepId, stepVersion: 1, studiedAt: input.createdAt },
+        })
+        const metrics = { progressPercent: 100, score: 0, maxScore: 1, passed: false }
+        const summary = { moduleId: stepId, progressPercent: 100, completed: true, score: 0 }
+        const module = { ...summary, lessons: [{ completedSteps: 2, totalSteps: 2 }] }
+        expect(await call(ctx, agent, 'learn_course_read', request)).toMatchObject({
+          isError: false,
+          value: { answer: { metrics, modules: [summary], module, unreadable: [] } },
+        })
+        expect(
+          await call(ctx, agent, 'learn_course_read', { view: 'course', courseId }),
+        ).toMatchObject({
+          isError: false,
+          value: { answer: { metrics, modules: [summary], module: null } },
+        })
+        expect(
+          await call(ctx, agent, 'learn_course_read', { view: 'list', state: 'active' }),
+        ).toMatchObject({
+          isError: false,
+          value: { answer: { items: [{ courseId, metrics }] } },
+        })
+        await expect(learn.getProgram({ courseId })).resolves.toMatchObject({
+          metrics,
+          modules: [module],
+        })
+        await expect(learn.getCourse({ courseId })).resolves.toMatchObject({
+          metrics,
+          section: 'in-progress',
+        })
+        await expect(learn.listCourses({})).resolves.toMatchObject({
+          items: [{ courseId, metrics, section: 'in-progress' }],
+        })
+
+        // Restore the one-step composition; neither the removed mark nor preservation is progress.
+        await compositions.put(composition.key, { v: 1, owner: courseId, data })
+        const removedKey = `${courseId}/${secondStepId}`
+        const privatePayload = 'Private damaged mark before replacement'
+        await marks.put(key, { v: 1, owner: courseId, data: privatePayload })
+        const writer = createRecordWriter(
+          store as Parameters<typeof createRecordWriter>[0],
+          createGenerationFence({ kind: 'current' }),
+          () => [],
+        )
+        expect(
+          await putStudiedMark(writer, {
+            courseId,
+            stepId,
+            stepVersion: 1,
+            studiedAt: input.createdAt,
+          }),
+        ).toBe(true)
+        await marks.put(removedKey, { v: 1, owner: courseId, data: 'Private removed mark' })
+        await marks.put(`${retainedCourseId}/${secondStepId}`, {
+          v: 1,
+          owner: retainedCourseId,
+          data: 'Private foreign mark',
+        })
+        const originals = store.table('set_aside_records')
+        for (const [v, table, setAsideId] of [
+          [1, 'last_places', 'c0d0e35d-6390-4617-9620-48b328448a40'],
+          [3, 'studied_marks', 'c0d0e35d-6390-4617-9620-48b328448a41'],
+          [5, 'studied_marks', 'c0d0e35d-6390-4617-9620-48b328448a42'],
+        ] as const) {
+          await originals.put(setAsideId, {
+            v,
+            owner: courseId,
+            data: {
+              setAsideId,
+              table,
+              key: table === 'last_places' ? courseId : `${courseId}/${setAsideId}`,
+              problem: 'damaged',
+              raw: 'Private unsupported preservation',
+              at: input.createdAt,
+            },
+          })
+        }
+        const retained = await call(ctx, agent, 'learn_course_read', request)
+        expect(retained).toMatchObject({
+          isError: false,
+          value: {
+            answer: {
+              metrics,
+              module: { ...summary, lessons: [{ completedSteps: 1, totalSteps: 1 }] },
+              unreadable: [
+                { table: 'studied_marks', key, problem: 'damaged' },
+                { table: 'studied_marks', key: removedKey, problem: 'damaged' },
+              ],
+            },
+          },
+        })
+        expect(JSON.stringify(retained)).not.toContain('Private')
+      } finally {
+        await mount.dispose()
+        await infrastructure.dispose()
+      }
+    })
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+})

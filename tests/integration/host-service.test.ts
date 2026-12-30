@@ -916,6 +916,7 @@ test.each<{
             'course_files',
             'course_changes',
             'last_places',
+            'studied_marks',
             'diagnostics',
             'conversation_links',
             'learner_profiles',

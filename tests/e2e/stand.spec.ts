@@ -49,7 +49,7 @@ import {
 import { confirmSampleChange } from './library-fixture-change.ts'
 import { captureAboutProgramDesign, isAboutProgramDesign } from './russian-design-about-program.ts'
 import { designCapture, type DesignCell, type DesignContext } from './russian-design-batch.ts'
-import { NARROW_OUTLINE_RECOVERY } from './russian-design-cells.ts'
+import { NARROW_OUTLINE_RECOVERY, russianDesignSupplementCells } from './russian-design-cells.ts'
 import {
   captureLibraryErrorDesign,
   captureLibraryPendingDesign,
@@ -59,6 +59,8 @@ import {
   LEGACY_IMAGE_WITNESS,
   NATIVE_MATERIAL_ONLY,
   POPULATED_OUTLINE_ONLY,
+  witnessLibraryTrackUpdate,
+  witnessMissingReadingInterruptions,
 } from './russian-design-reading.ts'
 import { captureReadyDesign } from './russian-design-ready.ts'
 import {
@@ -1462,6 +1464,14 @@ const russianCourseId = readingRecordId(russianCourseSlot)
 const russianNext = { courseId: russianCourseId, stepId: readingRecordId(russianLessonSlot + 2) }
 const russianTitle = 'Python: от основ к практике'
 const sqlTitle = 'SQL: выборка и анализ данных'
+const transitionClaude = 'dsl85-transition-claude'
+const completeDsl85Step6 = process.env.DSH_LEARN_DSL85_STEP6_COMPLETION === '1'
+const completionWidths = [300, 480, 1440] as const
+const requestedCompletionCells = process.env.DSH_LEARN_DSL85_THEME_CELLS?.split(',')
+const reducedCompletion = process.env.DSH_LEARN_DSL85_REDUCED_INTERRUPTION === '1'
+const outlineGeometryRecheck = process.env.DSH_LEARN_DSL85_OUTLINE_GEOMETRY === '1'
+const settledProgramRecheck = process.env.DSH_LEARN_DSL85_SETTLED_PROGRAM === '1'
+const recheckCompletion = requestedCompletionCells !== undefined || reducedCompletion
 
 function russianJourney(panel: Locator) {
   return {
@@ -2887,10 +2897,545 @@ async function checkRemainingNativeControls(ctx: DesignContext) {
   }
 }
 
-if (process.env.DSH_LEARN_STEP6_CONTINUE_READING === RUSSIAN_DESIGN_BATCH) {
+/**
+ * Sample the exact first painted outline frame before measuring the settled one.
+ * @param ctx - The owned reading pane with its narrow outline closed.
+ * @param ctx.panel - The installed Learn pane containing the outline.
+ * @param ctx.info - The private output paths for this case.
+ * @param name - Unique name for the current skin and color scheme.
+ * @param beside - Whether closing uses the beside toggle instead of the overlay's Escape.
+ */
+async function checkOutlineArrivalContrast(
+  { panel, info }: Pick<DesignContext, 'panel' | 'info'>,
+  name: string,
+  beside = false,
+) {
+  const outline = panel.getByRole('navigation', { name: 'Course outline', exact: true })
+  const pane = panel.locator('.dsh-learn-outline-pane')
+  const menu = panel.getByRole('button', { name: 'Course outline', exact: true })
+  // Cropping a tall outline scrolls it into view in either layout. Keep the pane as the crop.
+  const crop = panel
+  const effect = await pane.evaluateHandle((node) => {
+    let active: CSSAnimation | undefined
+    const hold = (event: Event) => {
+      if (!(event instanceof AnimationEvent) || !(event.target instanceof HTMLElement)) return
+      if (active || !event.target.matches('nav.dsh-learn-outline')) return
+      if (event.animationName !== 'dsh-learn-region-arrival') return
+      active = event.target
+        .getAnimations()
+        .find(
+          (animation): animation is CSSAnimation =>
+            animation instanceof CSSAnimation && animation.animationName === event.animationName,
+        )
+      if (!active) return
+      active.pause()
+      active.currentTime = 0
+    }
+    node.addEventListener('animationstart', hold)
+    return {
+      held: () => active?.playState === 'paused',
+      release() {
+        node.removeEventListener('animationstart', hold)
+        if (active?.playState === 'paused') active.play()
+      },
+    }
+  })
+  const sample = async () => ({
+    paint: await outline.evaluate((node) => {
+      const style = getComputedStyle(node)
+      return { backdrop: style.backgroundColor, inset: style.boxShadow }
+    }),
+    contrast: await checkContrast(panel, 'outline', expect.soft),
+    geometry: await outline.evaluate((node) => {
+      const { x, y, width, height } = node.getBoundingClientRect()
+      const pane = node.closest('[data-dsh-learn-panel]')
+      if (!pane) throw new Error('Missing opening outline pane')
+      const origin = pane.getBoundingClientRect()
+      const selected = node.querySelector('[aria-current="page"]')?.getBoundingClientRect()
+      return {
+        x: x - origin.x,
+        y: y - origin.y,
+        width,
+        height,
+        scrollTop: node.scrollTop,
+        paneScrollTop: pane.scrollTop,
+        current: selected && { x: selected.x - x, y: selected.y - y, width: selected.width },
+      }
+    }),
+  })
+
+  try {
+    await menu.press('Enter')
+    const currentLesson = outline.locator('[aria-current="page"]')
+    await expect(currentLesson).toContainText('Введение в асинхронность')
+    await expect(currentLesson).toBeFocused()
+    await expect(panel.locator('.dsh-learn-reading[data-beside]')).toHaveCount(beside ? 1 : 0)
+    const material = panel.locator('.dsh-learn-step-material')
+    if (beside) await expect(material).toBeVisible()
+    else await expect(material).toBeHidden()
+    await expect.poll(() => effect.evaluate((probe) => probe.held())).toBe(true)
+    const opening = await sample()
+    await crop.screenshot({ path: info.outputPath(`${name}-opening.png`), animations: 'allow' })
+    await effect.evaluate((probe) => {
+      probe.release()
+    })
+    await expect(outline).not.toHaveAttribute('data-dsh-learn-arrival', '')
+    const settled = await sample()
+    writeFileSync(info.outputPath(`${name}-contrast.json`), JSON.stringify({ opening, settled }), {
+      flag: 'wx',
+      mode: 0o600,
+    })
+    expect.soft(opening.paint.backdrop).toBe(settled.paint.backdrop)
+    expect.soft(opening.paint.inset).toContain('inset')
+    expect.soft(opening.paint.inset).not.toBe(settled.paint.inset)
+    expect.soft(opening.geometry).toEqual(settled.geometry)
+    await crop.screenshot({ path: info.outputPath(`${name}-settled.png`) })
+    // The beside layout also exposes material audited independently on entry. Keep the
+    // opening audit on the affected outline and diagnose the first whole-pane failure separately.
+    await checkAxe(beside ? outline : panel, { assert: expect.soft })
+    if (name === 'dsl85-base-light-1440') {
+      const diagnosis = await checkAxe(panel, {
+        reading: true,
+        readingContrastDetail: true,
+        assert: expect.soft,
+      })
+      writeFileSync(
+        info.outputPath(`${name}-beside-pane-audit.json`),
+        JSON.stringify({ nodeStyles: diagnosis?.nodeStyles ?? [] }),
+        { flag: 'wx', mode: 0o600 },
+      )
+    }
+    if (beside) await menu.press('Enter')
+    else await currentLesson.press('Escape')
+    await expect(outline).toHaveCount(0)
+    await expect(menu).toBeFocused()
+  } finally {
+    await effect.evaluate((probe) => {
+      probe.release()
+    })
+    await effect.dispose()
+  }
+}
+
+type TransitionContext = Pick<DesignContext, 'page' | 'panel' | 'info'>
+type ThemeSetup = (enabled: boolean, stage: string) => Promise<void>
+
+/**
+ * Use the native plugin switch, not a document skin override. The operation must leave the
+ * initial switch and effective skin in place, even when the proof of a cell fails.
+ * @param ctx - The authenticated page with its original native chat available.
+ * @param receipt - Distinct lifecycle artifact for the witness that uses the switch.
+ * @param run - The scoped native-skin operation; each selection returns to the original chat.
+ */
+async function withTransitionSkin(
+  ctx: TransitionContext,
+  receipt: string,
+  run: (select: ThemeSetup, setStage: (stage: string) => void) => Promise<void>,
+) {
+  const { page, panel, info } = ctx
+  const skin = page.locator('body[data-dsh-claude-style]')
+  const toggle = page.locator('[data-plugin-package="dsh-claude-style"]').getByRole('switch')
+  const privateValues = observations.get(page)?.privateValues ?? []
+  const setup = {
+    initial: null as boolean | null,
+    stage: 'read native switch',
+    primary: '',
+    restoration: '',
+    restored: false,
+  }
+  const showSwitch = async () => {
+    if (!(await toggle.isVisible()))
+      await page.getByRole('button', { name: /^(Plugins|Плагины)$/u }).click()
+    await expect(toggle).toBeEnabled()
+  }
+  const applySkin = async (enabled: boolean) => {
+    await showSwitch()
+    if ((await toggle.isChecked()) !== enabled) await toggle.click()
+    if (enabled) await expect(toggle).toBeChecked()
+    else await expect(toggle).not.toBeChecked()
+    await expect(skin).toHaveCount(enabled ? 1 : 0, { timeout: 10_000 })
+  }
+
+  const firstError = info.errors.length
+  let failure: { error: unknown } | undefined
+  try {
+    const { selectOriginalChat, originalScope } = await trackNativeChat(page)
+    await showSwitch()
+    setup.initial = await toggle.isChecked()
+    await run(
+      async (enabled, stage) => {
+        setup.stage = stage
+        await applySkin(enabled)
+        await selectOriginalChat()
+        await openLibrary(page)
+        expect(await originalScope(panel)).toBe(true)
+      },
+      (stage) => {
+        setup.stage = stage
+      },
+    )
+    setup.stage = 'complete'
+  } catch (error) {
+    setup.primary = redactStandEvidence(String(error), privateValues)
+    failure = { error }
+  }
+  const softFailures = info.errors
+    .slice(firstError)
+    .map(({ message }) => redactStandEvidence(message ?? 'Scoped assertion failed', privateValues))
+  setup.primary = [setup.primary, ...softFailures].filter(Boolean).join('\n')
+  try {
+    if (setup.initial !== null) {
+      await applySkin(setup.initial)
+      setup.restored = true
+    }
+  } catch (error) {
+    setup.restoration = redactStandEvidence(String(error), privateValues)
+    failure ??= { error }
+  } finally {
+    writeFileSync(info.outputPath(receipt), JSON.stringify(setup), {
+      flag: 'wx',
+      mode: 0o600,
+    })
+  }
+  if (failure) throw failure.error
+}
+
+/**
+ * Preserve the old 640 witness; the Step 6 continuation only runs the missing skin/width cells.
+ * @param ctx - The authenticated fixture pane, rendered with the existing English selectors.
+ * @param completion - Whether only the missing 300/480/1440 cases are selected.
+ */
+async function checkTransitionAppearance(ctx: TransitionContext, completion = false) {
+  const { page, panel, info } = ctx
+  const widths = completion ? completionWidths : [640]
+  const cellFailures: { key: string; error: string }[] = []
+  await withTransitionSkin(ctx, 'dsl85-theme-lifecycle.json', async (select, stage) => {
+    await select(false, 'establish Base')
+    if (completion || process.env.DSH_LEARN_DESIGN_READING_WITNESS !== transitionClaude)
+      await inspect('base', stage)
+    await select(true, 'enable Claude')
+    await inspect('claude', stage)
+  })
+  if (completion)
+    writeFileSync(
+      info.outputPath('dsl85-appearance-cell-failures.json'),
+      JSON.stringify(cellFailures),
+      {
+        flag: 'wx',
+        mode: 0o600,
+      },
+    )
+  expect(cellFailures, 'Requested appearance cells that could not be completed').toEqual([])
+
+  /**
+   * @param theme - The confirmed effective appearance after the native toggle.
+   * @param stage - Keep the current cell separate from any restoration error.
+   */
+  async function inspect(theme: 'base' | 'claude', stage: (value: string) => void) {
+    await page.addScriptTag({ content: axe.source })
+    const { all, course, home, lesson, program } = russianJourney(panel)
+    // Skin changes do not discard the course route in the original chat.
+    await home.click()
+    if (!completion && theme === 'base') {
+      stage('ordinary Base Light/Dark library smoke')
+      await checkInstalledAppearance(panel, info, 'base', 'default')
+    }
+    if (!completion) {
+      await all.click()
+      await course.click()
+      await program.click()
+      await lesson.click()
+    }
+    for (const scheme of ['light', 'dark'] as const) {
+      await setRussianAppearanceScheme(page, scheme)
+      for (const width of widths) {
+        const key = `${theme}-${scheme}-${String(width)}`
+        await inspectCell(key, width, theme === 'base', stage)
+      }
+    }
+  }
+
+  /**
+   * @param key - Scheme, skin and width of the one browser cell.
+   * @param width - The requested CSS-pixel width of the Learn pane.
+   * @param base - Whether earlier wide Base records can be reused.
+   * @param stage - Tracks the affected native route independently of restoration.
+   */
+  async function inspectCell(
+    key: string,
+    width: number,
+    base: boolean,
+    stage: (value: string) => void,
+  ) {
+    if (completion && requestedCompletionCells && !requestedCompletionCells.includes(key)) return
+    try {
+      await test.step(key, async () => {
+        if (completion) {
+          stage(`${key}: current course routes`)
+          await auditCompletionAppearanceRoutes(ctx, width, key, base && width === 1440)
+        }
+        stage(`${key}: opening and settled outline`)
+        if (!settledProgramRecheck && !(outlineGeometryRecheck && width === 1440))
+          await checkTransitionOutlineWidth(ctx, width, key)
+      })
+    } catch (error) {
+      if (!completion) throw error
+      cellFailures.push({
+        key,
+        error: redactStandEvidence(String(error), observations.get(page)?.privateValues ?? []),
+      })
+    }
+  }
+}
+
+/**
+ * Audit representative Learn-owned route regions, not the native control suite or DSL-86.
+ * Do not replay the prior wide Base About/Program audit; navigate through those regions unchanged.
+ * @param ctx - The installed pane on the original authenticated chat.
+ * @param width - The missing width in this theme/scheme.
+ * @param key - Evidence key for exactly one theme/scheme/width.
+ * @param reuseWideBase - Prior wide Base About and Program evidence covers those same regions.
+ */
+async function auditCompletionAppearanceRoutes(
+  ctx: TransitionContext,
+  width: number,
+  key: string,
+  reuseWideBase: boolean,
+) {
+  const { page, panel, info } = ctx
+  const { all, course, first, home, lesson, topics } = russianJourney(panel)
+  const splitter = page.locator('div[data-side="rightbar"]:visible')
+  const search = panel.getByRole('textbox', { name: 'Search by course title' })
+  const program = panel.getByRole('button', { name: 'Course Content', exact: true })
+  const menu = panel.getByRole('button', { name: 'Course outline', exact: true })
+  const next = panel.getByRole('button', { name: 'Next step', exact: true })
+  await home.click()
+  expect(await resizePane(panel, splitter, width)).toBe(width)
+  await all.click()
+  await all.press('Tab')
+  await expect(search).toBeFocused()
+  await expect(course).toBeVisible()
+  const library = outlineGeometryRecheck ? 'preserved' : await audit('library')
+  await course.click()
+  await expect(topics).toBeVisible()
+  const about =
+    reuseWideBase || outlineGeometryRecheck ? 'preserved' : await audit('about', program)
+  await program.press('Enter')
+  await expect(lesson).toBeVisible()
+  const programSurface = await programEvidence()
+  if (settledProgramRecheck) {
+    writeFileSync(
+      info.outputPath(`dsl85-${key}-settled-program.json`),
+      JSON.stringify(programSurface),
+      {
+        flag: 'wx',
+        mode: 0o600,
+      },
+    )
+    return
+  }
+  await lesson.press('Enter')
+  await expect(first).toBeVisible()
+  if ((await menu.getAttribute('aria-expanded')) === 'true') await menu.press('Enter')
+  // Sample the focus-visible paint after the real keyboard entry into the lesson. This audit
+  // does not prescribe a tab sequence across native material widgets at every width.
+  await expect(menu).toHaveAttribute('aria-expanded', 'false')
+  await next.focus()
+  await expect(next).toBeFocused()
+  expect(await next.evaluate((node) => node.matches(':focus-visible'))).toBe(true)
+  const material = outlineGeometryRecheck ? 'preserved' : await audit('reading')
+  const evidence = { width, library, about, programSurface, material }
+  writeFileSync(info.outputPath(`dsl85-${key}-routes.json`), JSON.stringify(evidence, null, 2), {
+    flag: 'wx',
+    mode: 0o600,
+  })
+
+  /** @returns The ready Program audit or a bounded classification of its outstanding finding. */
+  async function programEvidence() {
+    if (!outlineGeometryRecheck)
+      return reuseWideBase ? 'reused wide Base' : audit('program', lesson)
+    if (!key.startsWith('claude-light-')) return 'preserved'
+    await tabTo(panel, lesson)
+    const body = panel.locator('.dsh-learn-program-structure')
+    if (settledProgramRecheck) await expect(body).not.toHaveAttribute('data-dsh-learn-arrival', '')
+    const arrival = (await body.getAttribute('data-dsh-learn-arrival')) !== null
+    const result = await checkAxe(panel, {
+      reading: true,
+      readingContrastDetail: true,
+      assert: expect.soft,
+    })
+    return { arrival, diagnosis: result?.nodeStyles ?? [] }
+  }
+
+  /**
+   * @param view - Representative owned region whose focus, paint and geometry are inspected.
+   * @param target - Focus this control via actual keyboard navigation, when not already focused.
+   * @returns The measurements and the actual scoped axe result for this view.
+   */
+  async function audit(view: 'library' | 'about' | 'program' | 'reading', target?: Locator) {
+    if (target) await tabTo(panel, target)
+    const geometry = await transitionFrame(panel, info, `${key}-${view}`, false)
+    expect(geometry.width).toBe(width)
+    const contrast = await checkContrast(panel, view, expect.soft)
+    const before = info.errors.length
+    await checkAxe(panel, { reading: view === 'reading', assert: expect.soft })
+    return { geometry, contrast, axeClean: info.errors.length === before }
+  }
+}
+
+/**
+ * Revalidate the chosen material after a native skin switch and before/after each outline arrival.
+ * @param ctx - The live pane opened through the current skin's native reading route.
+ * @param width - The exact selected pane width.
+ * @param key - Theme, color scheme and width of this one scoped cell.
+ */
+async function checkTransitionOutlineWidth(ctx: TransitionContext, width: number, key: string) {
+  const { page, panel } = ctx
+  const splitter = page.locator('div[data-side="rightbar"]:visible')
+  expect(await resizePane(panel, splitter, width)).toBe(width)
+  const menu = panel.getByRole('button', { name: 'Course outline', exact: true })
+  if ((await menu.getAttribute('aria-expanded')) === 'true') await menu.press('Enter')
+  await expect(menu).toHaveAttribute('aria-expanded', 'false')
+  const { first } = russianJourney(panel)
+  const marker = panel.getByRole('button', { name: /^Step 1 of 6, text, current, not completed$/u })
+  await expect(first).toBeVisible()
+  await expect(marker).toHaveAttribute('aria-current', 'step')
+  await checkOutlineArrivalContrast(ctx, `dsl85-${key}`, width === 1440)
+  await expect(first).toBeVisible()
+  await expect(marker).toHaveAttribute('aria-current', 'step')
+}
+
+/**
+ * Prove the selected owned listener before reading any launch data or injecting clocks.
+ * @param page - The unopened browser page for this phase.
+ * @param run - The selected existing capture or interaction witness.
+ * @param narrowRecovery - Whether the batch resolves exact narrow recovery pairs.
+ * @returns The verified port for the native workspace selection.
+ */
+async function prepareDesignBatch(
+  page: Page,
+  run: (ctx: DesignContext) => Promise<void>,
+  narrowRecovery: boolean,
+) {
+  const port = russianReadingPort(process.env)
+  if (run === checkRemainingNativeControls) expect(port).toBe(43186)
+  if (run === checkTransitionAppearance || run === witnessLibraryTrackUpdate)
+    expect(port).toBe(43188)
+  if (narrowRecovery) expect(port).toBe(completeDsl85Step6 ? 43188 : RUSSIAN_READING_PORT)
+  assertProduct2Stand(port)
+  // Install before page scripts create timers; only the About arrival probe pauses it.
+  if (run === captureAboutProgramDesign) await page.clock.install()
+  return port
+}
+
+const completionOutlineBoards = russianDesignSupplementCells.filter(
+  ([, group]) => group === NARROW_OUTLINE_RECOVERY,
+)
+
+/** Fail before any phase can access the stand if the missing-only selection is not exact. */
+function assertCompletionSelection() {
+  const ids = (process.env.DSH_LEARN_DESIGN_FULL_IDS ?? '').split(',')
+  expect(process.env.DSH_LEARN_STEP6_CONTINUE_READING).toBe(RUSSIAN_DESIGN_BATCH)
+  expect(russianReadingPort(process.env)).toBe(43188)
+  expect(process.env.DSH_LEARN_DESIGN_READING_WITNESS).toBeFalsy()
+  expect(process.env.DSH_LEARN_DESIGN_CAPTURED_IDS).toBeFalsy()
+  expect(process.env.DSH_LEARN_STEP6_CHANGE_SAMPLE).not.toBe('1')
+  expect(completionOutlineBoards).toHaveLength(12)
+  expect(ids.toSorted()).toEqual(completionOutlineBoards.map(([id]) => id).toSorted())
+  if (requestedCompletionCells) {
+    expect(new Set(requestedCompletionCells).size).toBe(requestedCompletionCells.length)
+    for (const cell of requestedCompletionCells)
+      expect(cell).toMatch(/^(base|claude)-(light|dark)-(300|480|1440)$/u)
+  }
+  if (outlineGeometryRecheck) expect(requestedCompletionCells).toBeDefined()
+  if (settledProgramRecheck) {
+    expect(outlineGeometryRecheck).toBe(true)
+    expect(requestedCompletionCells).toEqual(['claude-light-300'])
+  }
+}
+
+/** @param ctx - The verified Russian pane already bound to the exact 12 board originals. */
+async function captureCompletionOutline(ctx: DesignContext) {
+  expect(ctx.narrowOutlineSelection).toBe('pairs')
+  expect(ctx.cells).toHaveLength(12)
+  const inventory = {
+    outlineBoards: ctx.cells,
+    nativeSourceReread: 'same step, same edition, retained confirmed material',
+    interruptions: [
+      'competing marker while Next is held',
+      'resize and Back while material is held',
+    ],
+    appearance: ['base', 'claude'].flatMap((skin) =>
+      ['light', 'dark'].flatMap((scheme) =>
+        completionWidths.map((width) => ({ skin, scheme, width })),
+      ),
+    ),
+    appearanceRegions: ['library', 'About', 'program', 'material', 'opening and settled outline'],
+    reused: [
+      '25 design pairs',
+      '640 px theme cells',
+      '1440 px Base About and Program',
+      'library and outline fill interpolation',
+    ],
+  }
+  writeFileSync(
+    ctx.info.outputPath('dsl85-step6-inventory.json'),
+    JSON.stringify(inventory, null, 2),
+    {
+      flag: 'wx',
+      mode: 0o600,
+    },
+  )
+  await withTransitionSkin(ctx, 'dsl85-outline-theme-lifecycle.json', async (select) => {
+    await select(false, 'establish Base for the exact pairs')
+    await setRussianAppearanceScheme(ctx.page, 'light')
+    await ctx.panel.getByRole('button', { name: 'Моё обучение', exact: true }).click()
+    await captureReadingDesign(ctx)
+  })
+}
+
+/**
+ * Sign in only after the fixed completion selection, runner and listener have been proved.
+ * @param ctx - The unopened Playwright page and its scoped Learn pane and evidence location.
+ * @returns The scoped native Learn activity observer for the authenticated page.
+ */
+async function prepareCompletionWitness(ctx: TransitionContext) {
+  const { page, panel } = ctx
+  assertCompletionSelection()
+  const port = russianReadingPort(process.env)
+  assertProduct2Stand(port)
+  await signIn(page, RUSSIAN_DESIGN_BATCH)
+  const activity = observeLearnActivity(page)
+  await clickIfVisible(page, /^(Continue|Продолжить)$/u)
+  await clickIfVisible(page, /^(Close|Закрыть)$/u)
+  await selectDesignWorkspace(page, {
+    legacyWitness: true,
+    narrowRecovery: false,
+    port,
+    libraryCapture: false,
+  })
+  await openLibrary(page)
+  await page.setViewportSize({ width: 2300, height: 900 })
+  await russianJourney(panel).home.click()
+  return activity
+}
+
+if (completeDsl85Step6) assertCompletionSelection()
+
+if (
+  process.env.DSH_LEARN_STEP6_CONTINUE_READING === RUSSIAN_DESIGN_BATCH &&
+  !(completeDsl85Step6 && recheckCompletion)
+) {
   const readingWitness = process.env.DSH_LEARN_DESIGN_READING_WITNESS
   const controlsWitness = readingWitness === 'dsl84-native-controls'
-  const legacyWitness = readingWitness === LEGACY_IMAGE_WITNESS || controlsWitness
+  const transitionAppearance =
+    readingWitness === 'dsl85-transition-appearance' || readingWitness === transitionClaude
+  const libraryTrack = readingWitness === 'dsl85-library-track'
+  const legacyWitness =
+    readingWitness === LEGACY_IMAGE_WITNESS ||
+    controlsWitness ||
+    transitionAppearance ||
+    libraryTrack
   const readingOnly =
     legacyWitness ||
     readingWitness === POPULATED_OUTLINE_ONLY ||
@@ -2917,8 +3462,12 @@ if (process.env.DSH_LEARN_STEP6_CONTINUE_READING === RUSSIAN_DESIGN_BATCH) {
     // The board-free legacy witness registers a fresh workspace through the exact English picker.
     test.use({ locale: legacyWitness ? 'en-US' : 'ru-RU' })
     for (const phase of phases) {
+      if (completeDsl85Step6 && phase.run !== captureReadingDesign) continue
       if (readingOnly && phase.run !== captureReadingDesign) continue
-      const run = controlsWitness ? checkRemainingNativeControls : phase.run
+      let run = phase.run
+      if (controlsWitness) run = checkRemainingNativeControls
+      if (transitionAppearance) run = checkTransitionAppearance
+      if (libraryTrack) run = witnessLibraryTrackUpdate
       test(phase.name, async ({ page }, info) => {
         test.setTimeout(240_000)
         const panel = page.locator(`${panelSelector}:visible`)
@@ -2948,13 +3497,10 @@ if (process.env.DSH_LEARN_STEP6_CONTINUE_READING === RUSSIAN_DESIGN_BATCH) {
         let unfinished = 'The phase did not obtain the exact fixture state'
         try {
           expect(process.env.DSH_LEARN_STEP6_CHANGE_SAMPLE).not.toBe('1')
-          const port = russianReadingPort(process.env)
-          if (controlsWitness) expect(port).toBe(43186)
           const narrowRecovery = capture.ctx.cells.some(
             (cell) => cell.group === NARROW_OUTLINE_RECOVERY,
           )
-          if (narrowRecovery) expect(port).toBe(RUSSIAN_READING_PORT)
-          assertProduct2Stand(port)
+          const port = await prepareDesignBatch(page, run, narrowRecovery)
           await signIn(page, RUSSIAN_DESIGN_BATCH)
           await clickIfVisible(page, /^(Continue|Продолжить)$/u)
           await clickIfVisible(page, /^(Close|Закрыть)$/u)
@@ -2987,7 +3533,8 @@ if (process.env.DSH_LEARN_STEP6_CONTINUE_READING === RUSSIAN_DESIGN_BATCH) {
               { mode: 0o600, flag: 'wx' },
             )
           }
-          await run(capture.ctx)
+          if (completeDsl85Step6) await captureCompletionOutline(capture.ctx)
+          else await run(capture.ctx)
           expect(nativeActivity.unexpectedOperations).toBe(0)
         } catch (error) {
           unfinished = browserErrorDetail(error, observations.get(page)?.privateValues ?? [])
@@ -2997,6 +3544,48 @@ if (process.env.DSH_LEARN_STEP6_CONTINUE_READING === RUSSIAN_DESIGN_BATCH) {
         }
       })
     }
+  })
+}
+
+if (completeDsl85Step6) {
+  test.describe('placeholder DSL85 missing Step 6 witnesses', () => {
+    test('retain the same installed edition during native source recovery', async ({
+      page,
+    }, info) => {
+      test.skip(recheckCompletion, 'The fixture source retirement already succeeded')
+      const panel = page.locator(`${panelSelector}:visible`)
+      const activity = await prepareCompletionWitness({ page, panel, info })
+      await proveNativeSourceReread(
+        { page, panel, info, privateValues: observations.get(page)?.privateValues ?? [] },
+        'same-step',
+      )
+      expect(activity.unexpectedOperations).toBe(0)
+    })
+    test('keep only the latest reading route through competing input, resize and Back', async ({
+      page,
+    }, info) => {
+      test.skip(recheckCompletion && !reducedCompletion, 'Only the requested pending theme cells')
+      const ctx = { page, panel: page.locator(`${panelSelector}:visible`), info }
+      const activity = await prepareCompletionWitness(ctx)
+      await withTransitionSkin(ctx, 'dsl85-interruption-theme-lifecycle.json', async (select) => {
+        await select(false, 'establish Base for interrupted reading')
+        await setRussianAppearanceScheme(page, 'light')
+        await russianJourney(ctx.panel).home.click()
+        await witnessMissingReadingInterruptions(ctx, reducedCompletion ? 'reduced' : 'normal')
+      })
+      expect(activity.unexpectedOperations).toBe(0)
+    })
+    test('audit only missing Base and Claude Light and Dark widths', async ({ page }, info) => {
+      test.skip(
+        recheckCompletion && !requestedCompletionCells,
+        'Only the missing reduced-motion reading path',
+      )
+      test.setTimeout(240_000)
+      const ctx = { page, panel: page.locator(`${panelSelector}:visible`), info }
+      const activity = await prepareCompletionWitness(ctx)
+      await checkTransitionAppearance(ctx, true)
+      expect(activity.unexpectedOperations).toBe(0)
+    })
   })
 }
 

@@ -31,6 +31,7 @@ export const nativeDomain = {
     course_files: rawRecord,
     course_changes: rawRecord,
     last_places: rawRecord,
+    studied_marks: rawRecord,
     diagnostics: rawRecord,
     conversation_links: rawRecord,
     learner_profiles: rawRecord,
@@ -41,7 +42,7 @@ export const nativeDomain = {
     gap_decisions: rawRecord,
     learner_context: rawRecord,
     practice_choice: rawRecord,
-    set_aside_records: { ...rawRecord, recordVersion: 3 },
+    set_aside_records: { ...rawRecord, recordVersion: 4 },
     store_state: { ...rawRecord, recordVersion: storeStateVersion },
   },
 } satisfies DomainSpec & { tables: Record<string, typeof rawRecord> }

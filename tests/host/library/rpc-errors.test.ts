@@ -57,7 +57,11 @@ async function withAdapter(
   use: (rpc: DshLearnService) => void | Promise<void>,
   getCourse: GetCourse = vi.fn<GetCourse>(),
   getProgram: Ports['program']['getProgram'] = vi.fn(),
-  reading: Ports['reading'] = { getStep: vi.fn(), getSource: vi.fn() },
+  reading: Omit<Ports['reading'], 'markStudied'> &
+    Partial<Pick<Ports['reading'], 'markStudied'>> = {
+    getStep: vi.fn(),
+    getSource: vi.fn(),
+  },
 ) {
   const host = new Context()
   const mount = host.plugin(DshLearnService, {
@@ -65,7 +69,7 @@ async function withAdapter(
     readSidebarAvailability: () => Promise.resolve({ kind: 'unknown' }),
     library: { listCourses, getCourse },
     program: { getProgram },
-    reading,
+    reading: { markStudied: vi.fn(), ...reading },
     changes: { watch },
   })
   try {
@@ -94,6 +98,78 @@ test('the list adapter maps typed validation issues to a diagnostic error', asyn
 const courseId = '51673b19-052a-4b6a-9c25-000000000001'
 
 const stepId = '51673b19-052a-4b6a-9c25-000000000005'
+
+// Failure changes host/rpc.ts: typed mark results and refusals cross the source adapter.
+test('mark-studied maps its typed refusals and unwraps a confirmed result', async () => {
+  const result = {
+    studied: { stepVersion: 1, studiedAt: '2026-01-02T03:04:05.000Z' },
+    lesson: {
+      lessonId: 'lesson',
+      number: '1.1',
+      title: 'Angles',
+      completedSteps: 1,
+      totalSteps: 1,
+      score: 0,
+      maxPoints: 0,
+      completed: true,
+      steps: [],
+    },
+    metrics: {
+      progressPercent: 100,
+      score: 0,
+      maxScore: 1,
+      preparedMaxScore: 1,
+      passThreshold: 1,
+      passed: false,
+      thresholdReachable: true,
+    },
+  }
+  const markStudied = vi
+    .fn<Ports['reading']['markStudied']>()
+    .mockResolvedValueOnce({ kind: 'wrong-step-kind', stepId, stepKind: 'exercise' })
+    .mockResolvedValueOnce({ kind: 'write-failed', reason: 'disk-full' })
+    .mockResolvedValueOnce({
+      kind: 'step-version-outdated',
+      stepId,
+      requestedVersion: 1,
+      currentVersion: 2,
+    })
+    .mockResolvedValueOnce({ kind: 'diagnostic-required', courseId })
+    .mockResolvedValueOnce({ kind: 'storage-unavailable', reason: 'read-failed' })
+    .mockResolvedValueOnce({ kind: 'studied', value: result })
+  await withAdapter(
+    vi.fn(),
+    vi.fn(),
+    async (rpc) => {
+      const request = { courseId, stepId, stepVersion: 1 }
+      await expect(rpc.markStudied(request)).rejects.toMatchObject({
+        code: 'dsh-learn/wrong-step-kind',
+        details: { stepId, kind: 'exercise' },
+      })
+      await expect(rpc.markStudied(request)).rejects.toMatchObject({
+        code: 'dsh-learn/write-failed',
+        details: { reason: 'disk-full' },
+      })
+      await expect(rpc.markStudied(request)).rejects.toMatchObject({
+        code: 'dsh-learn/step-version-outdated',
+        details: { stepId, requestedVersion: 1, currentVersion: 2 },
+      })
+      await expect(rpc.markStudied(request)).rejects.toMatchObject({
+        code: 'dsh-learn/diagnostic-required',
+        details: { courseId },
+      })
+      await expect(rpc.markStudied(request)).rejects.toMatchObject({
+        code: 'dsh-learn/storage-unavailable',
+        details: { reason: 'read-failed' },
+      })
+      await expect(rpc.markStudied(request)).resolves.toStrictEqual(result)
+    },
+    vi.fn(),
+    vi.fn(),
+    { getStep: vi.fn(), getSource: vi.fn(), markStudied },
+  )
+})
+
 const sourceRequest = {
   courseId,
   stepId,
@@ -564,6 +640,43 @@ test('validates step and source input before admitting the current opening', asy
     await expect(rpc.getStep({ courseId, stepId })).rejects.toMatchObject({
       code: 'dsh-learn/storage-unavailable',
     })
+  } finally {
+    await mount.dispose()
+  }
+})
+
+// Failure changes host/index.ts: semantic validation and caller lifetime precede store admission.
+test('mark readiness does not admit malformed input, a cancelled call, or a closing opening', async () => {
+  const host = new Context()
+  const mount = host.plugin(composition)
+  try {
+    await mount
+    const rpc = host.get('dshLearn') as DshLearnService
+    const readiness = host.get(STORE_READINESS) as StoreReadiness
+    readiness.report('route-missing')
+    const request = { courseId, stepId, stepVersion: 1 }
+    const observed = vi
+      .fn<Ports['reading']['markStudied']>()
+      .mockResolvedValue({ kind: 'course-not-found', courseId })
+    host.provide(STORE_OPEN, { markStudied: observed })
+    await expect(rpc.markStudied({ ...request, stepVersion: 0 })).rejects.toMatchObject({
+      code: 'dsh-learn/invalid-input',
+      details: { issues: [{ path: 'stepVersion', reason: 'too-small', limit: 1 }] },
+    })
+    await expect(rpc.markStudied(request, AbortSignal.abort())).rejects.toMatchObject({
+      name: 'AbortError',
+    })
+    await expect(rpc.markStudied(request)).rejects.toMatchObject({
+      code: 'dsh-learn/storage-unavailable',
+    })
+    expect(observed).not.toHaveBeenCalled()
+    readiness.gateActive = () => true
+    readiness.opened()
+    await expect(rpc.markStudied(request)).rejects.toMatchObject({
+      code: 'dsh-learn/course-not-found',
+      details: { courseId },
+    })
+    expect(observed).toHaveBeenCalledExactlyOnceWith(request, undefined)
   } finally {
     await mount.dispose()
   }

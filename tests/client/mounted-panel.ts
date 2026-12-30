@@ -15,6 +15,8 @@ import type {
   GetProgramRequest,
   GetStepRequest,
   ListCoursesRequest,
+  MarkStudiedRequest,
+  StudiedResult,
   WatchChangesRequest,
 } from '../../packages/learn/src/host/types.ts'
 
@@ -31,7 +33,10 @@ type MountOptions = {
   program?: ProgramRead | null
   step?: StepRemote['getStep']
   source?: SourceRemote['getSource']
+  mark?: (request: MarkStudiedRequest, signal: AbortSignal) => Promise<StudyReply>
 }
+
+type StudyReply = { ok: true; value: StudiedResult } | { ok: false; error: { code: string } }
 
 export type ProgramRead = (
   request: GetProgramRequest,
@@ -46,6 +51,7 @@ export type ProgramRead = (
  * @param program - Outline substitute, or null to leave the read unavailable.
  * @param step - Material substitute, optionally deferred past a frame delivery.
  * @param source - Optional source-detail substitute for the displayed pin.
+ * @param mark - Optional mark substitute, independent of the installed Host writer.
  * @returns The injected remote, observed calls, and a frame publisher for the test.
  */
 function standInRemote(
@@ -54,6 +60,7 @@ function standInRemote(
   program: ProgramRead | null,
   step: StepRemote['getStep'] | undefined,
   source: MountOptions['source'],
+  mark: MountOptions['mark'],
 ) {
   const calls: string[] = []
   const descriptors: string[] = []
@@ -123,6 +130,7 @@ function standInRemote(
           },
         }),
     ...(source === undefined ? {} : { getSource: source }),
+    ...(mark === undefined ? {} : { markStudied: mark }),
     async *watchChanges(request: WatchChangesRequest) {
       rawRequests.push(request)
       let next = firstFrame.promise
@@ -199,6 +207,7 @@ export const noRecentItems: ListReply = {
  * @param options.program - Program reply at the same Remote seam, or null when the destination is absent.
  * @param options.step - Optional published step read at the same Remote seam.
  * @param options.source - Optional pinned source read at the same Remote seam.
+ * @param options.mark - Optional explicit write at the same Remote seam.
  * @returns The registered tab, observed requests and disposal controls.
  */
 export async function mountPlugin(
@@ -213,9 +222,10 @@ export async function mountPlugin(
     },
     step,
     source,
+    mark,
   }: MountOptions,
 ) {
-  const standIn = standInRemote(list, readCourse, program, step, source)
+  const standIn = standInRemote(list, readCourse, program, step, source, mark)
   const dictionaries = new Map<string, Dicts>()
   const listeners = new Set<() => void>()
   const tabs: Parameters<ClientContext['betterSidebar']['registerTab']>[0][] = []
@@ -254,6 +264,7 @@ export async function mountPlugin(
           'getSource',
           'getStep',
           'listCourses',
+          'markStudied',
           'watchChanges',
         ])
         tabs.push(tab)

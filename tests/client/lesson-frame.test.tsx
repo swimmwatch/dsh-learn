@@ -5,7 +5,7 @@ import { apply } from '../../packages/learn/src/client/index.ts'
 import type { LibraryWindow } from '../../packages/learn/src/client/library/window.ts'
 import type { ModuleView, ProgramView } from '../../packages/learn/src/host/types.ts'
 import { accessibilityViolations } from './axe.ts'
-import { mountPlugin, normalPage } from './mounted-panel.ts'
+import { mountPlugin, normalPage, type ProgramRead } from './mounted-panel.ts'
 
 vi.mock('@deepseek-ai/dsh-client-ui-primitives/client', async (importActual) => {
   const { loadNativePrimitives } = await import('./native-primitives.ts')
@@ -38,6 +38,7 @@ afterEach(async () => {
   dispose = undefined
   projectedSnapshot = undefined
   windows.length = 0
+  vi.useRealTimers()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
@@ -110,15 +111,13 @@ const program: ProgramView = {
 
 /**
  * Accept the change stream before navigating so focus tests start from the real selection flow.
+ * @param readProgram - Initial and subsequent confirmed replies for the open course.
  * @returns The rendered copy and the window owner allocated by that mount.
  */
-async function openLesson() {
+async function openLesson(readProgram: ProgramRead = () => ({ ok: true, value: program })) {
   const mounted = await mountPlugin(apply, {
     language: 'en',
-    program: () => ({
-      ok: true,
-      value: program,
-    }),
+    program: readProgram,
   })
   dispose = mounted.dispose
   const Copy = mounted.tab.component
@@ -138,24 +137,34 @@ async function openLesson() {
   return { ...mounted, view, windowOwner }
 }
 
+/**
+ * Deliver the same width change to the frame's layout and current paint observers.
+ * @param initialWidth - The mounted pane width before the first gesture.
+ * @returns A resize operation that preserves each observer's own lifetime.
+ */
 function panelWidth(initialWidth: number) {
   let width = initialWidth
-  let measure: (() => void) | undefined
+  const measurements = new Set<() => void>()
   vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => width)
   vi.stubGlobal(
     'ResizeObserver',
     class {
+      readonly #onResize: () => void
       constructor(onResize: () => void) {
-        measure = onResize
+        this.#onResize = onResize
       }
-      observe() {}
-      disconnect() {}
+      observe() {
+        measurements.add(this.#onResize)
+      }
+      disconnect() {
+        measurements.delete(this.#onResize)
+      }
     },
   )
   return (next: number) => {
     width = next
     act(() => {
-      measure?.()
+      for (const measure of [...measurements]) measure()
     })
   }
 }
@@ -207,24 +216,153 @@ test('the narrow lesson strip offers My Learning before the step markers and ret
   expect(screen.queryByRole('group', { name: 'Lesson steps' })).toBeNull()
 })
 
-// Test-only percentages enter through the mounted program read, not the native zero fixture.
-test('outline progress displays the supplied filled and empty course segments and module scales', async () => {
+// Failure changes reading/outline.tsx (scales) or lesson-frame.tsx (retained summary and selection).
+test('a same-change-number progress reread updates the lesson and outline without replacing the reading surface', async () => {
   panelWidth(1440)
-  await openLesson()
-  const outline = within(screen.getByRole('navigation', { name: 'Course outline' }))
-  expect(outline.getByText('Course progress: 23%')).toBeDefined()
-  const courseScale = outline.getByRole('meter', { name: 'Course progress' })
-  expect(courseScale.getAttribute('aria-valuenow')).toBe('23')
-  const segments = courseScale.querySelectorAll<HTMLElement>(':scope > span > span')
-  expect([...segments].map((segment) => segment.style.inlineSize)).toEqual(['33%', '0%'])
-  const firstModule = outline.getByRole('meter', {
-    name: 'Module progress: 1. Asynchronous programming fundamentals',
+  const sixStepLesson: typeof lesson = {
+    ...lesson,
+    completedSteps: 2,
+    totalSteps: 6,
+    score: 4,
+    steps: [
+      ...lesson.steps,
+      { stepId: 'text-four', position: 4, kind: 'text', exerciseType: null, completed: true },
+      { stepId: 'text-five', position: 5, kind: 'text', exerciseType: null, completed: false },
+      { stepId: 'text-six', position: 6, kind: 'text', exerciseType: null, completed: false },
+    ],
+  }
+  const partial = { ...module, weightPercent: 12, score: 4, lessons: [sixStepLesson] }
+  const complete: ModuleView = {
+    ...module,
+    moduleId: 'module-three',
+    number: '3',
+    title: 'Review',
+    weightPercent: 68,
+    progressPercent: 100,
+    maxPoints: 0,
+    score: 0,
+    completed: true,
+    lessons: [
+      {
+        ...otherLesson,
+        number: '3.1',
+        completedSteps: 1,
+        totalSteps: 1,
+        score: 0,
+        maxPoints: 0,
+        completed: true,
+        steps: [
+          { stepId: 'review', position: 1, kind: 'text', exerciseType: null, completed: true },
+        ],
+      },
+    ],
+  }
+  const projects = program.modules[1]
+  if (!projects) throw new Error('Expected the mounted program to contain the unprepared module')
+  const unprepared = { ...projects, weightPercent: 20, score: 0 }
+  const before: ProgramView = {
+    ...program,
+    // The full module contributes 68; flooring the partial module first would display 71, not 72.
+    metrics: { ...program.metrics, progressPercent: 72 },
+    modules: [partial, unprepared, complete],
+  }
+  const refresh = Promise.withResolvers<{ ok: true; value: ProgramView }>()
+  const readProgram = vi.fn<ProgramRead>(() => refresh.promise)
+  readProgram.mockReturnValueOnce({ ok: true, value: before })
+  const mounted = await openLesson(readProgram)
+  const pane = screen.getByRole('region', { name: 'Courses' })
+  const heading = screen.getByRole('heading', { name: 'Concurrency basics' })
+  const markers = screen.getByRole('group', { name: 'Lesson steps' })
+  const marker = within(markers).getByRole('button', {
+    name: 'Step 1 of 6, text, current, not completed',
   })
-  const secondModule = outline.getByRole('meter', { name: 'Module progress: 2. Projects' })
-  expect(firstModule.getAttribute('aria-valuenow')).toBe('33')
-  expect(secondModule.getAttribute('aria-valuenow')).toBe('0')
-  expect(firstModule.querySelector('span')?.style.blockSize).toBe('33%')
-  expect(secondModule.querySelector('span')?.style.blockSize).toBe('0%')
+  const nav = screen.getByRole('navigation', { name: 'Course outline' })
+  const menu = screen.getByRole('button', { name: 'Course outline' })
+  const outline = within(nav)
+  const row = outline.getByRole('button', { name: '1.1 Concurrency basics', current: 'page' })
+  const points = screen.getByText('4 of 6 points earned', { exact: true })
+  expect(screen.getByText('2 of 6 steps completed', { exact: true })).toBeDefined()
+  expect(outline.getByText('Course progress: 72%')).toBeDefined()
+  const courseScale = outline.getByRole('meter', { name: 'Course progress' })
+  const segments = courseScale.querySelectorAll<HTMLElement>(':scope > span > span')
+  const moduleScales = [
+    outline.getByRole('meter', {
+      name: 'Module progress: 1. Asynchronous programming fundamentals',
+    }),
+    outline.getByRole('meter', { name: 'Module progress: 2. Projects' }),
+    outline.getByRole('meter', { name: 'Module progress: 3. Review' }),
+  ]
+  function expectScales(coursePercent: string, modulePercents: string[]) {
+    const fills = modulePercents.map((percent) => `${percent}%`)
+    expect(courseScale.getAttribute('aria-valuenow')).toBe(coursePercent)
+    expect([...segments].map((segment) => segment.style.inlineSize)).toEqual(fills)
+    expect(moduleScales.map((scale) => scale.getAttribute('aria-valuenow'))).toEqual(modulePercents)
+    expect(moduleScales.map((scale) => scale.querySelector('span')?.style.blockSize)).toEqual(fills)
+  }
+  expectScales('72', ['33', '0', '100'])
+
+  pane.scrollTop = 137
+  fireEvent.scroll(pane)
+  row.focus()
+  vi.useFakeTimers()
+  await act(() => {
+    mounted.open({
+      topic: 'progress',
+      cursor: { epoch: 'one', sequence: 1 },
+      courseId: 'course-a',
+      stepId: 'text-id',
+    })
+    return Promise.resolve()
+  })
+  expect(mounted.programRequests).toEqual([{ courseId: 'course-a' }, { courseId: 'course-a' }])
+  await act(() => vi.advanceTimersByTimeAsync(200))
+  expect(screen.getByText('2 of 6 steps completed', { exact: true })).toBeDefined()
+  expect(outline.getByText('Course progress: 72%')).toBeDefined()
+  expect(screen.queryByRole('status')).toBeNull()
+  expect(document.activeElement).toBe(row)
+
+  const updatedLesson = {
+    ...sixStepLesson,
+    completedSteps: 3,
+    steps: sixStepLesson.steps.map((step) =>
+      step.stepId === 'text-id' ? { ...step, completed: true } : step,
+    ),
+  }
+  await act(async () => {
+    refresh.resolve({
+      ok: true,
+      value: {
+        ...before,
+        metrics: { ...before.metrics, progressPercent: 74 },
+        modules: [
+          { ...partial, progressPercent: 50, lessons: [updatedLesson] },
+          unprepared,
+          complete,
+        ],
+      },
+    })
+    await refresh.promise
+  })
+
+  expect(screen.getByText('3 of 6 steps completed', { exact: true })).toBeDefined()
+  expect(screen.getByText('4 of 6 points earned', { exact: true })).toBe(points)
+  expect(
+    within(markers).getByRole('button', {
+      name: 'Step 1 of 6, text, current, completed',
+      current: 'step',
+    }),
+  ).toBe(marker)
+  expect(outline.getByText('Course progress: 74%')).toBeDefined()
+  expectScales('74', ['50', '0', '100'])
+  expect(screen.getByRole('region', { name: 'Courses' })).toBe(pane)
+  expect(screen.getByRole('heading', { name: 'Concurrency basics' })).toBe(heading)
+  expect(screen.getByRole('navigation', { name: 'Course outline' })).toBe(nav)
+  expect(screen.getByRole('button', { name: 'Course outline', expanded: true })).toBe(menu)
+  expect(outline.getByRole('button', { name: '1.1 Concurrency basics', current: 'page' })).toBe(row)
+  expect(document.activeElement).toBe(row)
+  expect(pane.scrollTop).toBe(137)
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(screen.queryByRole('status')).toBeNull()
 })
 
 // A failure changes reading/outline.tsx or lesson-frame.tsx: the pinned outline exposes only modules and lessons.
@@ -272,7 +410,7 @@ test('the beside-step outline exposes its heading, preserves the current module 
   expect(document.activeElement).toBe(currentLesson)
 })
 
-// A failure changes reading/lesson-frame.tsx or panel.tsx: the overlay is explicit and returns focus without pinning.
+// Failure changes reading/lesson-frame.tsx: only the current, explicitly opened outline paints.
 test('opening the overlay, resizing and selecting another lesson preserve the reading context and pin preference', async () => {
   const resize = panelWidth(300)
   await openLesson()
@@ -281,7 +419,18 @@ test('opening the overlay, resizing and selecting another lesson preserve the re
   fireEvent.click(video)
   expect(screen.queryByRole('navigation')).toBeNull()
   fireEvent.click(menu, { detail: 0 })
+  const firstOutline = screen.getByRole('navigation', { name: 'Course outline' })
+  expect(firstOutline.hasAttribute('data-dsh-learn-arrival')).toBe(true)
+  fireEvent.click(menu, { detail: 0 })
+  expect(screen.queryByRole('navigation')).toBeNull()
+  expect(firstOutline.hasAttribute('data-dsh-learn-arrival')).toBe(false)
+  expect(document.activeElement).toBe(menu)
+  expect(video.getAttribute('aria-current')).toBe('step')
+  fireEvent.click(menu, { detail: 0 })
   const navigation = screen.getByRole('navigation', { name: 'Course outline' })
+  expect(navigation).not.toBe(firstOutline)
+  expect(navigation.hasAttribute('data-dsh-learn-arrival')).toBe(true)
+  expect(menu.hasAttribute('data-dsh-learn-arrival')).toBe(false)
   const decorativePin = within(navigation).getByText('Concurrency in Python').nextElementSibling
   expect(decorativePin?.tagName).toBe('svg')
   expect(decorativePin?.getAttribute('aria-hidden')).toBe('true')
@@ -290,7 +439,10 @@ test('opening the overlay, resizing and selecting another lesson preserve the re
   expect(document.activeElement).toBe(current)
   expect(screen.queryByRole('group', { name: 'Lesson steps' })).toBeNull()
 
+  resize(480)
+  expect(navigation.hasAttribute('data-dsh-learn-arrival')).toBe(false)
   resize(1440)
+  expect(navigation.hasAttribute('data-dsh-learn-arrival')).toBe(false)
   expect(document.activeElement).toBe(current)
   resize(1440)
   expect(document.activeElement).toBe(current)
@@ -305,6 +457,7 @@ test('opening the overlay, resizing and selecting another lesson preserve the re
 
   resize(1440)
   const beside = screen.getByRole('navigation', { name: 'Course outline' })
+  expect(beside.hasAttribute('data-dsh-learn-arrival')).toBe(false)
   within(beside).getByRole('button', { name: '1.1 Concurrency basics' }).focus()
   resize(640)
   expect(screen.queryByRole('navigation')).toBeNull()
@@ -320,9 +473,19 @@ test('opening the overlay, resizing and selecting another lesson preserve the re
   expect(
     screen.getByRole('button', { name: '1.2 Running tasks' }).getAttribute('aria-current'),
   ).toBe('page')
+
+  fireEvent.click(menu)
+  fireEvent.click(menu)
+  const pinned = screen.getByRole('navigation', { name: 'Course outline' })
+  expect(pinned.hasAttribute('data-dsh-learn-arrival')).toBe(true)
+  const nextLesson = within(pinned).getByRole('button', { name: '1.1 Concurrency basics' })
+  fireEvent.click(nextLesson)
+  expect(pinned.hasAttribute('data-dsh-learn-arrival')).toBe(false)
+  expect(nextLesson.getAttribute('aria-current')).toBe('page')
+  expect(screen.getByRole('navigation', { name: 'Course outline' })).toBe(pinned)
 })
 
-// A failure changes reading/outline.tsx or panel.tsx: the existing window's read state affects only the outline.
+// Failure changes reading/lesson-frame.tsx: the read response paints only the failed or restored tree.
 test('outline retry and recovery keep the selected marker without a separate pending indicator', async () => {
   panelWidth(1440)
   const { tab, view, windowOwner } = await openLesson()
@@ -336,20 +499,27 @@ test('outline retry and recovery keep the selected marker without a separate pen
   const show = (
     refreshFailure?: NonNullable<Snapshot['program']>['refreshFailure'],
     pending = false,
+    visible = true,
   ) => {
     projectedSnapshot = {
       ...ready,
       program: refreshFailure ? { ...route, refreshFailure, pending } : route,
     }
-    view.rerender(<Copy visible />)
+    view.rerender(<Copy visible={visible} />)
   }
 
   const navigation = screen.getByRole('navigation', { name: 'Course outline' })
   const outline = within(navigation)
+  expect(navigation.closest('[data-dsh-learn-arrival]')).toBeNull()
   outline.getByRole('button', { name: '1.2 Running tasks' }).focus()
   outline.getByRole('button', { name: '1.1 Concurrency basics' }).focus()
   show({ kind: 'retryable' })
-  expect(outline.getByRole('alert').textContent).toContain('Could not load lessons')
+  const alert = outline.getByRole('alert')
+  expect(alert.textContent).toContain('Could not load lessons')
+  const failedRegion = alert.closest('.dsh-learn-outline-failure')
+  expect(alert.closest('[data-dsh-learn-arrival]')).toBe(failedRegion)
+  expect(failedRegion).not.toBeNull()
+  expect(navigation.closest('[data-dsh-learn-arrival]')).toBeNull()
   expect(outline.queryByRole('button', { name: '1.1 Concurrency basics' })).toBeNull()
   expect(document.activeElement).toBe(navigation)
   expect(marker.getAttribute('aria-current')).toBe('step')
@@ -361,13 +531,17 @@ test('outline retry and recovery keep the selected marker without a separate pen
   show({ kind: 'retryable' }, true)
   copy.rerender(<Copy visible />)
   expect(screen.queryByRole('status')).toBeNull()
+  expect(failedRegion?.hasAttribute('data-dsh-learn-arrival')).toBe(false)
   expect(outline.getByRole('button', { name: 'Retry loading' }).hasAttribute('disabled')).toBe(true)
   copy.unmount()
   show()
   expect(screen.queryByRole('status')).toBeNull()
-  expect(
-    outline.getByRole('button', { name: '1.1 Concurrency basics' }).getAttribute('aria-current'),
-  ).toBe('page')
+  const selected = outline.getByRole('button', { name: '1.1 Concurrency basics' })
+  expect(selected.getAttribute('aria-current')).toBe('page')
+  expect(selected.closest('[data-dsh-learn-arrival]')?.matches('.dsh-learn-outline-modules')).toBe(
+    true,
+  )
+  expect(navigation.closest('[data-dsh-learn-arrival]')).toBeNull()
   expect(document.activeElement).toBe(navigation)
   for (const failure of [{ kind: 'unreadable', reason: null }, { kind: 'failed' }] as const) {
     show(failure)
@@ -375,6 +549,17 @@ test('outline retry and recovery keep the selected marker without a separate pen
     expect(outline.queryByRole('button', { name: 'Retry loading' })).toBeNull()
     expect(marker.getAttribute('aria-current')).toBe('step')
   }
+  expect(navigation.querySelector('[data-dsh-learn-arrival]')).not.toBeNull()
+  show({ kind: 'failed' }, false, false)
+  expect(navigation.querySelector('[data-dsh-learn-arrival]')).toBeNull()
+  show(undefined, false, false)
+  expect(navigation.querySelector('.dsh-learn-outline-modules')).not.toBeNull()
+  expect(navigation.querySelector('[data-dsh-learn-arrival]')).toBeNull()
+  show()
+  expect(
+    outline.getByRole('button', { name: '1.1 Concurrency basics' }).getAttribute('aria-current'),
+  ).toBe('page')
+  expect(navigation.querySelector('[data-dsh-learn-arrival]')).toBeNull()
 })
 
 // Failure changes reading/lesson-frame.tsx or outline.tsx: focus must not be stolen from the reading pane.

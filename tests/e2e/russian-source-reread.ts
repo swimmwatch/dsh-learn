@@ -173,12 +173,23 @@ async function holdSameStep(ctx: Context, action: () => Promise<void>, label: st
  * Use the one-source fixture's normal native UI through its positive source lookup, real missing
  * response, explicit reread, later authored publication, and separately accepted new edition.
  * @param ctx - The authenticated fresh fixture pane and private evidence directory.
+ * @param scope - In the combined fixture, search for the course and verify only same-step recovery.
  */
-export async function proveNativeSourceReread(ctx: Context) {
-  const { page, panel, info, privateValues } = ctx
+export async function proveNativeSourceReread(
+  ctx: Context,
+  scope: 'same-step' | 'publication' = 'publication',
+) {
+  const { page, panel, info } = ctx
   const button = (name: string | RegExp) => panel.getByRole('button', { name })
   const material = (text: string) => panel.getByText(text, { exact: true })
   await button(/^(All Courses|Все курсы)$/u).click()
+  if (scope === 'same-step') {
+    const search = panel.getByRole('textbox', {
+      name: /^(Search by course title|Поиск по названию курса)$/u,
+    })
+    await search.fill('Reread fixture course')
+    await search.press('Enter')
+  }
   await button(/^Reread fixture course$/u).click()
   await button(/^(Content|Содержание)$/u).click()
   const lesson = panel
@@ -190,11 +201,40 @@ export async function proveNativeSourceReread(ctx: Context) {
   await expect(material(initialText)).toBeVisible()
   await panel.screenshot({ path: info.outputPath('reread-confirmed-before.png') })
   const recover = await openMissingSource(ctx)
-  const { version: same } = await holdSameStep(ctx, () => recover.click(), 'native-source-recovery')
+  const { version: same, placement } = await holdSameStep(
+    ctx,
+    () => recover.click(),
+    'native-source-recovery',
+  )
   expect(same).toBe(initial)
   await expect(material(initialText)).toBeVisible()
   await expect(button(new RegExp(`^${sourceTitle} · `, 'u'))).toHaveCount(0)
   await panel.screenshot({ path: info.outputPath('reread-confirmed-after.png') })
+  const recovered = {
+    sourceInitiallyAvailable: true,
+    nativeMissingCode: 'dsh-learn/entity-not-found',
+    recoveryTriggeredSameStep: true,
+    confirmedMaterialRetainedWhileHeld: true,
+    initial,
+    same,
+  }
+  if (scope === 'same-step') {
+    await saveRereadEvidence(info, { ...recovered, heldPlacement: placement })
+    return
+  }
+  await saveRereadEvidence(info, { ...recovered, ...(await proveNewEdition(ctx, same)) })
+}
+
+/**
+ * Keep later publication and explicit replacement in the independent source-fixture test only.
+ * @param ctx - The original one-course fixture context.
+ * @param same - The version confirmed by the same-step reread.
+ * @returns Evidence from the separate publication and explicit replacement.
+ */
+async function proveNewEdition(ctx: Context, same: number) {
+  const { page, panel, info, privateValues } = ctx
+  const material = (text: string) => panel.getByText(text, { exact: true })
+  const button = (name: RegExp) => panel.getByRole('button', { name })
   const next = button(/^(Next step|Следующий шаг)$/u)
   await next.focus()
   const { version: offered, placement: heldPlacement } = await holdSameStep(
@@ -237,23 +277,17 @@ export async function proveNativeSourceReread(ctx: Context) {
   await expect(material(nextText)).toBeVisible()
   await expect(material(initialText)).toHaveCount(0)
   await panel.screenshot({ path: info.outputPath('reread-new-edition-accepted.png') })
-  const body = JSON.stringify(
-    {
-      sourceInitiallyAvailable: true,
-      nativeMissingCode: 'dsh-learn/entity-not-found',
-      recoveryTriggeredSameStep: true,
-      confirmedMaterialRetainedWhileHeld: true,
-      initial,
-      same,
-      offered,
-      accepted,
-      replacedOnlyAfterExplicitAction: true,
-      placementUnchanged: true,
-      focusRetainedAndOfferReachableByKeyboard: true,
-    },
-    null,
-    2,
-  )
+  return {
+    offered,
+    accepted,
+    replacedOnlyAfterExplicitAction: true,
+    placementUnchanged: true,
+    focusRetainedAndOfferReachableByKeyboard: true,
+  }
+}
+
+async function saveRereadEvidence(info: TestInfo, value: unknown) {
+  const body = JSON.stringify(value, null, 2)
   writeFileSync(info.outputPath('native-same-step-reread.json'), body, { flag: 'wx', mode: 0o600 })
   await info.attach('native-same-step-reread', { contentType: 'application/json', body })
 }
