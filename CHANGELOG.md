@@ -17,6 +17,7 @@ Notable changes for learners and package users are recorded here. This changelog
 - Identify DSH Learn by an open book in the sidebar launcher and on the open tab (#154).
 - Start and resume course drafts in chat, and save practice choices and learner preferences for later use (#158).
 - Add course materials in chat, see what was read, and choose what to do with unread parts (#176).
+- Run a short diagnostic in chat, save the learner's exact answers and continue after reopening without awarding credit (#192).
 
 ### Changed
 

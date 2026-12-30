@@ -6,7 +6,7 @@
 
 **Issue:** #28
 
-**Status:** claimed
+**Status:** resolved
 
 **Sources:** [PRD](../../dsh-learn/prd.md) §4.3; PRD §11 scenarios 2; [diagnostic](../../../docs/business-logic/onboarding-and-diagnostic.md#стартовая-диагностика): DIAG, ONB-45, ONB-57, ONB-59, [its states](../../../docs/business-logic/onboarding-and-diagnostic.md#состояния-и-переходы); contracts: [`learn_course_read:diagnostic`](../../../docs/contracts/creation-course.md#learn_course_readdiagnostic), [`learn_learner_write:diagnostic-start`](../../../docs/contracts/creation-course.md#learn_learner_writediagnostic-start), [`learn_learner_write:diagnostic-update`](../../../docs/contracts/creation-course.md#learn_learner_writediagnostic-update), [learner data](../../../docs/contracts/entities/learner.md)
 
@@ -639,7 +639,7 @@ The summary, its confirmation and the support for unverified prerequisites in th
   before the Linux disposable namespace is prepared. The distinct namespace and DSL-85 tests
   both remain. No prior stand or foreign branch was used. The live proof above remains pinned
   to its actual built candidate, not claimed on the combined tree. The changed-base pre-PR
-  check uses `final-main-check.*`, `final-main-package.*` and `final-main-commitlint.*`; the
+  first check is retained separately; the
   earlier successful smoke and paid scenario are not repeated. In Learn chat, start the short
   diagnostic on a draft, answer a question and reopen the same chat to continue without a score.
 - The first combined aggregate stopped at ESLint: merging the existing DSL-85 guard into `start`
@@ -647,3 +647,10 @@ The summary, its confirmation and the support for unverified prerequisites in th
   start admission check, in the same order and before namespace setup. No stand policy or DSL-85
   behaviour changed. The original `final-main-check.*` stays failed; the corrected run and archive
   check have separate `final-main-corrected-check.*` and `final-main-corrected-package.*` receipts.
+- [PR #192](https://github.com/swimmwatch/dsh-learn/pull/192) opened after the live pass and combined
+  verification. On `79b8decda910e9c85a763f8c30444ba8eed19853` against base
+  `a8ad88a2e70790e7d2902bc9e8fa632fbe321597`, the locked full check exited 0: 3,226 passed,
+  3 skipped, 174 offline stand tests, 10,535/10,535 branches. Package check and commit/title lint
+  exited 0. Final whole-Task Standards/Spec and the later stand safety review were closed;
+  the two combined guards remain. This resolve commit adds only the Task status and PR-numbered
+  changelog. Hosted checks on the resolved head are separate; no merge or deployment performed.
