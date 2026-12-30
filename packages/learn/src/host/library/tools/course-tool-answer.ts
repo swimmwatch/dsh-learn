@@ -203,6 +203,11 @@ export class CourseToolAnswers {
       : this.#canonical(conversation, OPERATIONS, page, NOTHING_REQUIRED, undefined, scope)
   }
 
+  operationEnd(conversation: string, variant: string, answer: object, courseId: string) {
+    const scope = { kind: 'ordinary', operationCourseId: courseId } as const
+    return this.#canonical(conversation, variant, answer, NOTHING_REQUIRED, undefined, scope)
+  }
+
   materialMetadata(conversation: string, variant: string, answer: object, leadContext?: string) {
     return this.#canonical(conversation, variant, answer, NOTHING_REQUIRED, leadContext)
   }

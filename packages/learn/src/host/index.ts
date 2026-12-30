@@ -48,10 +48,7 @@ import {
   registerCourseDeletionReplies,
 } from './authoring/tools/course-deletion-reply.ts'
 import { bindCourseDiscard } from './authoring/tools/course-deletion-tool.ts'
-import {
-  type ReadCourseOpeningMessage,
-  registerCourseOpeningMessages,
-} from './authoring/tools/course-opening-message.ts'
+import { registerCourseOpeningMessages } from './authoring/tools/course-opening-message.ts'
 import { bindCourseLinkTool, bindCourseUpdateTool } from './authoring/tools/course-write-tools.ts'
 import { LIBRARY_CHANGES, LibraryChanges } from './library/events/index.ts'
 import {
@@ -68,6 +65,8 @@ import {
   registerCourseTools,
 } from './library/tools/register-course-tools.ts'
 import {
+  bindBuildExecutors,
+  bindInterruptedKnowledgeBases,
   bindKnowledgeBaseRecords,
   bindMaterialChatSnapshots,
   bindMaterialGapPublication,
@@ -78,6 +77,7 @@ import {
   bindMaterialUpdate,
   bindReadBuildOperations,
   bindSourceSnapshot,
+  bindStopKnowledgeBase,
   createSourceService,
   LOCAL_SEARCH_OBSERVATION,
   type LocalSearchObservationSource,
@@ -258,7 +258,7 @@ const courseDeletionEffects = (archiveConversation: ArchiveCourseConversation) =
  * @param ctx - Native context for conversation facts and live-agent lookup.
  * @param changes - Publisher for confirmed library invalidation.
  * @param afterReply - Handoff for cleanup that must follow the tool reply.
- * @param readOpening - Live claim evidence from the calling model step.
+ * @param opening - Native opening-message and execution-turn correlation.
  * @param store - Records of the same private opening used by recovery.
  * @param generation - Fence for writes in this opening.
  * @param report - Sink for bounded record diagnostics.
@@ -271,7 +271,7 @@ function composeCourseAgent(
   ctx: Context,
   changes: LibraryChanges,
   afterReply: CourseDeletionReplies,
-  readOpening: ReadCourseOpeningMessage,
+  opening: ReturnType<typeof registerCourseOpeningMessages>,
   store: StoreAssembly['store'],
   generation: StoreAssembly['generation'],
   report: Parameters<typeof bindCourseSnapshots>[1],
@@ -303,6 +303,8 @@ function composeCourseAgent(
     pending: status.readPending,
     canChange: canChangeMaterial,
   })
+  const buildPorts = { ...buildRecords, within: queue.within.bind(queue) }
+  const execution = bindBuildExecutors(buildPorts, requireTranscriptSettled, queue.signal)
   const materialList = bindMaterialListSnapshot(store, (opening, id) => {
     requireTranscriptSettled(id)
     return readConfirmedMaterialGapDecisions(opening, id)
@@ -346,6 +348,7 @@ function composeCourseAgent(
     status,
     recover: finish.recover,
     recoverMaterial: materialPublication.transcripts.recover,
+    recoverBuilds: bindInterruptedKnowledgeBases(buildPorts, requireTranscriptSettled),
     /**
      * @param eligibility The write admission settled for this same opening.
      * @returns The operations using the opening's shared transcript and decision gates.
@@ -372,11 +375,9 @@ function composeCourseAgent(
         list: materialList,
         text,
         search,
-        build: {
-          ...buildRecords,
-          within: queue.within.bind(queue),
-          eligible: search.inScope,
-        },
+        build: { ...buildPorts, eligible: search.inScope },
+        captureTurn: opening.captureTurn,
+        execution,
         localSearchObservation: () =>
           ctx.get(LOCAL_SEARCH_OBSERVATION) as LocalSearchObservationSource | undefined,
         requireTranscriptSettled,
@@ -466,9 +467,14 @@ function composeCourseAgent(
       return bindCourseToolOperations({
         list,
         detail,
-        buildOperations: bindReadBuildOperations(buildRecords, requireTranscriptSettled),
+        buildOperations: bindReadBuildOperations(buildRecords, (courseId) => {
+          requireTranscriptSettled(courseId)
+          if (generation.kind !== 'current' || !execution.readable(courseId))
+            throw storageUnavailable('read-failed', 'Хранилище недоступно.')
+        }),
+        stopBuild: bindStopKnowledgeBase(buildPorts, requireTranscriptSettled, execution.retire),
         create: createCourseDraft(bindCourseDraftWrites(store, writer, links, status)),
-        readOpening,
+        readOpening: opening.read,
         readConversations: native.read,
         update: bindCourseUpdateTool(update, detail, changes.courseUpdated),
         link: bindCourseLinkTool(link),
@@ -489,7 +495,7 @@ function composeCourseAgent(
  * @param ctx - Native context used by the assembled service.
  * @param changes - Publisher for confirmed library changes.
  * @param afterReply - Deferred deletion handoff shared with the tools.
- * @param readOpening - Read-only native opening-message correlation.
+ * @param opening - Native opening-message and execution-turn correlation.
  * @returns An assembler whose recovery and ready service describe one private opening.
  */
 const assembleStore =
@@ -497,7 +503,7 @@ const assembleStore =
     ctx: Context,
     changes: LibraryChanges,
     afterReply: CourseDeletionReplies,
-    readOpening: ReadCourseOpeningMessage,
+    opening: ReturnType<typeof registerCourseOpeningMessages>,
   ): Assemble =>
   (store, generation, logger, scope) => {
     const { directory, queue } = scope
@@ -509,16 +515,8 @@ const assembleStore =
     const report: Parameters<typeof bindCourseSnapshots>[1] = ({ table, problem }) => {
       logger.warn('Private store %o', { table, problem })
     }
-    const { status, recover, recoverMaterial, operations, material } = composeCourseAgent(
-      ctx,
-      changes,
-      afterReply,
-      readOpening,
-      store,
-      generation,
-      report,
-      scope,
-    )
+    const { status, recover, recoverMaterial, recoverBuilds, operations, material } =
+      composeCourseAgent(ctx, changes, afterReply, opening, store, generation, report, scope)
     const { readPending, allowChanges } = status
     const publication = authored.steps.recoverNumberedPublications
     const captureLeftovers = bindCourseLeftovers({ ...readingStorage, scope })
@@ -530,6 +528,7 @@ const assembleStore =
           courses: status.bindRecoveryCourses(publication.courses),
         },
         finishTechnicalWrites: recoverMaterial,
+        stopInterruptedOperations: recoverBuilds,
         captureLeftovers: (eligibility, signal) =>
           captureLeftovers(allowChanges(eligibility), signal),
       },
@@ -665,7 +664,7 @@ export async function apply(ctx: Context): Promise<void> {
   activatePrivateStore(
     ctx,
     readiness,
-    assembleStore(ctx, changes, replies.reserve, opening.read),
+    assembleStore(ctx, changes, replies.reserve, opening),
     (store, { directory, queue }, prior) =>
       finishPreMaterialDeletions(
         bindPriorDeletions(
@@ -709,6 +708,7 @@ export async function apply(ctx: Context): Promise<void> {
       course: (...args) => agentCall(({ agent }) => agent.course(...args)),
       readOperations: (...args) => agentRelease(({ agent }) => agent.readOperations(...args)),
       checkOperations: (...args) => agentRelease(({ agent }) => agent.checkOperations(...args)),
+      stopBuild: (...args) => agentCall(({ agent }) => agent.stopBuild(...args)),
       create: (...args) => agentCall(({ agent }) => agent.create(...args)),
       update: (...args) => agentCall(({ agent }) => agent.update(...args)),
       link: (...args) => agentCall(({ agent }) => agent.link(...args)),

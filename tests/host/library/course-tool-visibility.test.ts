@@ -184,6 +184,9 @@ async function exercise(
       checkOperations: () => {
         throw new Error('Unexpected operation continuation in visibility fixture')
       },
+      stopBuild: () => {
+        throw new Error('Unexpected stop in visibility fixture')
+      },
       create: ({ title }) => view(title),
       update: ({ title }) => view(title ?? 'Concurrency'),
       link: ({ role }, { agent }) => conversation(agent.session.id, role),

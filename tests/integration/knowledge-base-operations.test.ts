@@ -3,7 +3,12 @@ import assert from 'node:assert/strict'
 import { expect, test, vi } from 'vitest'
 
 import type { BuildOperation } from '../../packages/learn/src/host/materials/model/knowledge-base.ts'
+import {
+  bindBuildExecutors,
+  bindStopKnowledgeBase,
+} from '../../packages/learn/src/host/materials/service/stop-knowledge-base.ts'
 import { bindKnowledgeBaseRecords } from '../../packages/learn/src/host/materials/storage/knowledge-base-records.ts'
+import { CourseWriteQueue } from '../../packages/learn/src/host/storage/course-write-queue.ts'
 import { createGenerationFence } from '../../packages/learn/src/host/storage/generation-fence.ts'
 import { createRecordWriter } from '../../packages/learn/src/host/storage/record-writer.ts'
 import { courseId, stepId } from '../fixtures/storage/course-crash-profile.ts'
@@ -19,6 +24,8 @@ import type { Context } from './fixtures/native-store.ts'
 
 const read = (ctx: Context, agent: Agent, request: object = {}) =>
   call(ctx, agent, 'learn_course_read', { view: 'operations', ...request })
+const stop = (ctx: Context, agent: Agent, operationId: string, extra: object = {}) =>
+  call(ctx, agent, 'learn_stop', { kind: 'operation', courseId, operationId, ...extra })
 const emptyPage = { items: [], total: 0, offset: 0, limit: 10, hasMore: false, details: null }
 const emptyList = { ...emptyPage, nextOffset: null }
 
@@ -62,9 +69,18 @@ const safeModel: BuildOperation['subject']['model'] = {
   location: 'local',
   modelName: 'Fixture model',
 }
+const closureOf = (closed: boolean | undefined): BuildOperation['closure'] =>
+  closed ? { reason: 'restarted', at: day(9) } : null
 const version = { materialId: id(80), materialVersion: 1 }
 type State = 'running' | 'stopped' | 'failed' | 'done'
-type Seeds = { number?: number; state?: State; createdAt?: string; owner?: string; label?: string }
+type Seeds = {
+  number?: number
+  state?: State
+  createdAt?: string
+  owner?: string
+  label?: string
+  closed?: boolean
+}
 
 /**
  * Seed admitted decisions independently of preview, start, or any result producer.
@@ -74,7 +90,7 @@ type Seeds = { number?: number; state?: State; createdAt?: string; owner?: strin
  * @returns The occupied operation payload for a controlled native acknowledgement.
  */
 async function seed(store: OpenStore, sessionId: string, overrides: Seeds = {}) {
-  const { number, state, createdAt, owner, label } = {
+  const { number, state, createdAt, owner, label, closed } = {
     number: 1,
     state: 'running' as const,
     createdAt: day(1),
@@ -157,12 +173,403 @@ async function seed(store: OpenStore, sessionId: string, overrides: Seeds = {}) 
     processingCounts: { ready, unfinished: 2 - ready, outcomeUnknown: 0, total: 2 },
     actualCost: null,
     outcome: state === 'done' ? { kind: 'knowledge-base' } : null,
-    closure: null,
+    closure: closureOf(closed),
     finishedAt: completedAt,
   }
   await store.table('operations').put(operationId, envelope(decision))
   return decision
 }
+
+// Owns the addressed stop decision, not a chat cancellation or the portion publisher.
+test('stops an addressed build from another authorized chat without discarding its work', async () => {
+  await mounted(async (ctx, agent, sibling, _home, store) => {
+    ctx.provide('workspaceRegistry', { archivedSessionIds: [] })
+    const build = await seed(store, agent.session.id)
+    await seed(store, agent.session.id, { number: 2, state: 'failed' })
+    await seed(store, agent.session.id, { number: 3, state: 'done' })
+    await seed(store, sibling.session.id, { number: 4, owner: stepId })
+    await seed(store, agent.session.id, { number: 6, state: 'stopped', closed: true })
+    const parts = [...store.table('processing_parts').entries()]
+    const bases = [...store.table('knowledge_bases').entries()]
+    await read(ctx, sibling, { courseId })
+    expect(await stop(ctx, sibling, id(1), { reason: 'host-restarted' })).toMatchObject({
+      error: { info: { code: 'dsh-learn/invalid-input' } },
+    })
+    expect(await stop(ctx, sibling, id(1), { courseId: id(90) })).toMatchObject(
+      code('dsh-learn/entity-not-found'),
+    )
+    const reply = valueOf(await stop(ctx, sibling, id(1))).answer
+    expect(reply).toMatchObject({
+      queue: null,
+      operation: {
+        operationId: id(1),
+        state: 'stopped',
+        stopReason: 'learner',
+        executor: 'none',
+        allowedActions: ['resume'],
+        partCounts: { ready: 1, unfinished: 1, outcomeUnknown: 0, total: 2 },
+        parts: [{ partId: 'p0002', state: 'not-started' }],
+      },
+    })
+    expect(valueOf(await stop(ctx, sibling, id(1))).answer).toEqual(reply)
+    expect(valueOf(await read(ctx, agent, { courseId, operationId: id(1) })).answer).toMatchObject({
+      details: { state: 'stopped', stopReason: 'learner' },
+    })
+    const failed = store.table('operations').get(id(2))
+    expect(valueOf(await stop(ctx, sibling, id(2))).answer).toMatchObject({
+      queue: null,
+      operation: { state: 'failed', failure: { reason: 'storage-error' } },
+    })
+    expect(store.table('operations').get(id(2))).toEqual(failed)
+    const done = await stop(ctx, sibling, id(3))
+    expect(done).toMatchObject({ error: { info: { code: 'dsh-learn/operation-state-conflict' } } })
+    expect(rendered(done)).toContain(
+      JSON.stringify({ operationId: id(3), state: 'done', executor: 'none', allowedActions: [] }),
+    )
+    // Publication has decided; the subsequent technical operation mark has not arrived.
+    const operation = store.table('operations').get(id(3))
+    assert(operation && typeof operation === 'object' && 'data' in operation)
+    assert(operation.data && typeof operation.data === 'object')
+    await store.table('operations').put(id(3), {
+      ...operation,
+      data: { ...operation.data, state: 'running', finishedAt: null, outcome: null },
+    })
+    expect(await stop(ctx, sibling, id(3))).toEqual(done)
+    expect(
+      valueOf(await read(ctx, sibling, { courseId, operationId: id(3) })).answer,
+    ).toMatchObject({
+      details: { state: 'done', executor: 'none', partCounts: { ready: 2, unfinished: 0 } },
+    })
+    const closed = await stop(ctx, sibling, id(6))
+    expect(closed).toMatchObject({
+      error: { info: { code: 'dsh-learn/operation-state-conflict' } },
+    })
+    expect(rendered(closed)).toContain(
+      JSON.stringify({
+        operationId: id(6),
+        state: 'stopped',
+        executor: 'none',
+        allowedActions: [],
+      }),
+    )
+    for (const address of [id(4), id(5)]) {
+      const missing = await stop(ctx, sibling, address)
+      expect(missing).toMatchObject({ error: { info: { code: 'dsh-learn/entity-not-found' } } })
+      expect(rendered(missing)).toContain(JSON.stringify({ entity: 'operation', id: address }))
+    }
+    expect(store.table('operations').get(id(1))).toMatchObject({
+      owner: courseId,
+      data: { starts: build.starts, subject: build.subject, executorSessionId: null },
+    })
+    expect([...store.table('processing_parts').entries()]).toEqual(parts)
+    expect([...store.table('knowledge_bases').entries()]).toEqual(bases)
+    expect([...store.table('confirmations').entries()]).toEqual([])
+  })
+})
+
+// Unsupported store state and unproved row ownership cannot license recovery or tool writes.
+test.for(['owner', 'generation'] as const)(
+  'leaves interrupted bytes unchanged when %s is unproved',
+  async (refusal) => {
+    await mounted(async (ctx, agent, sibling, _home, store, _withdraw, reopen) => {
+      ctx.provide('workspaceRegistry', { archivedSessionIds: [] })
+      const decision = await seed(store, agent.session.id)
+      if (refusal === 'owner')
+        await store.table('operations').put(id(1), { v: 1, owner: stepId, data: decision })
+      else {
+        const state = store.table('store_state').get('profile')
+        assert(state && typeof state === 'object' && 'data' in state)
+        assert(state.data && typeof state.data === 'object')
+        await store
+          .table('store_state')
+          .put('profile', { ...state, data: { ...state.data, generation: 999 } })
+      }
+      const capture = (opening: OpenStore) => [
+        [...opening.table('operations').entries()],
+        [...opening.table('processing_parts').entries()],
+        [...opening.table('knowledge_bases').entries()],
+        [...opening.table('store_state').entries()],
+      ]
+      const before = capture(store)
+      const opened = await reopen()
+      const stopped = await read(ctx, sibling, { courseId, operationId: id(1) })
+      expect(stopped).toMatchObject(code('dsh-learn/storage-unavailable'))
+      // A general list still opens the native tool stage without granting ownership.
+      await read(ctx, sibling)
+      expect(await stop(ctx, sibling, id(1))).toMatchObject(code('dsh-learn/storage-unavailable'))
+      expect(capture(opened)).toEqual(before)
+    })
+  },
+)
+
+// Failure changes the pre-ready stop slot or its exact build-owner checks.
+test('recovers confirmed interrupted builds before ready without changing their portions or start history', async () => {
+  await mounted(async (ctx, agent, sibling, _home, store, _withdraw, reopen) => {
+    ctx.provide('workspaceRegistry', { archivedSessionIds: [] })
+    const prior = await seed(store, agent.session.id)
+    const orphan = await seed(store, sibling.session.id, { number: 2, owner: id(90) })
+    const completed = await seed(store, sibling.session.id, { number: 3, state: 'done' })
+    const published = { ...completed, state: 'running', finishedAt: null, outcome: null }
+    await store.table('operations').put(id(3), { v: 1, owner: courseId, data: published })
+    const parts = [...store.table('processing_parts').entries()]
+    const reopened = await reopen()
+    const outcome = await read(ctx, sibling, { courseId, operationId: id(1) })
+    expect(valueOf(outcome).answer).toMatchObject({
+      details: {
+        state: 'stopped',
+        stopReason: 'host-restarted',
+        executor: 'none',
+        allowedActions: ['resume'],
+        partCounts: { ready: 1, unfinished: 1, outcomeUnknown: 0, total: 2 },
+      },
+    })
+    expect(valueOf(await stop(ctx, sibling, id(1))).answer).toMatchObject({
+      queue: null,
+      operation: { state: 'stopped', stopReason: 'host-restarted' },
+    })
+    expect(reopened.table('operations').get(id(1))).toMatchObject({
+      data: { starts: prior.starts, subject: prior.subject, executorSessionId: null },
+    })
+    expect(reopened.table('operations').get(id(2))).toMatchObject({ data: orphan })
+    expect(reopened.table('operations').get(id(3))).toMatchObject({ data: published })
+    expect([...reopened.table('processing_parts').entries()]).toEqual(parts)
+  })
+})
+
+// Failure changes the acknowledged build join, not physical command or index behavior.
+test.for([
+  'two active builds',
+  'completed with unfinished portions',
+  'completed after stop',
+] as const)('refuses a contradictory publication: %s', async (contradiction) => {
+  await mounted(async (ctx, agent, sibling, _home, store) => {
+    ctx.provide('workspaceRegistry', { archivedSessionIds: [] })
+    if (contradiction === 'two active builds') {
+      await seed(store, agent.session.id)
+      await seed(store, sibling.session.id, { number: 2 })
+    } else {
+      const stopped = await seed(store, agent.session.id, { state: 'done' })
+      if (contradiction === 'completed after stop') {
+        const decision = {
+          ...stopped,
+          state: 'stopped',
+          stopReason: 'learner',
+          outcome: null,
+          finishedAt: null,
+          processingCounts: { ...stopped.processingCounts, ready: 1, unfinished: 1 },
+        }
+        await store.table('operations').put(id(1), { v: 1, owner: courseId, data: decision })
+      } else {
+        const part = store.table('processing_parts').get(`${id(1)}/p0002`)
+        assert(part && typeof part === 'object' && 'data' in part)
+        assert(part.data && typeof part.data === 'object')
+        await store
+          .table('processing_parts')
+          .put(`${id(1)}/p0002`, { ...part, data: { ...part.data, state: 'not-started' } })
+        const decision = {
+          ...stopped,
+          state: 'running',
+          outcome: null,
+          finishedAt: null,
+          processingCounts: { ...stopped.processingCounts, ready: 1, unfinished: 1 },
+        }
+        await store.table('operations').put(id(1), { v: 1, owner: courseId, data: decision })
+      }
+    }
+    await read(ctx, sibling)
+    using deciding = vi.spyOn(store.table('operations'), 'put')
+    expect(await stop(ctx, sibling, id(1))).toMatchObject(code('dsh-learn/storage-unavailable'))
+    expect(deciding).not.toHaveBeenCalled()
+  })
+})
+
+// Failure changes the ordered deciding ACK boundary and its same-opening unknown-outcome fence.
+test('withholds visible stopped bytes and refuses a repeat until an unknown stop is settled by reopen', async () => {
+  await mounted(async (ctx, agent, sibling, _home, store, _withdraw, reopen) => {
+    ctx.provide('workspaceRegistry', { archivedSessionIds: [] })
+    await seed(store, agent.session.id)
+    await read(ctx, sibling, { courseId })
+    const operations = store.table('operations')
+    const put = operations.put.bind(operations)
+    const visible = Promise.withResolvers<undefined>()
+    const ack = Promise.withResolvers<undefined>()
+    using intercepted = vi.spyOn(operations, 'put').mockImplementationOnce(async (key, value) => {
+      await put(key, value)
+      visible.resolve(undefined)
+      await ack.promise
+      throw Object.assign(new Error('Fixture lost stop acknowledgement'), { code: 'unknown-state' })
+    })
+    const initial = stop(ctx, sibling, id(1))
+    await visible.promise
+    const repeat = stop(ctx, sibling, id(1))
+    try {
+      expect(await read(ctx, agent, { courseId, operationId: id(1) })).toMatchObject(
+        code('dsh-learn/storage-unavailable'),
+      )
+    } finally {
+      ack.resolve(undefined)
+    }
+    expect(await initial).toMatchObject(code('TOOL_OUTCOME_UNKNOWN'))
+    expect(await repeat).toMatchObject(code('dsh-learn/storage-unavailable'))
+    expect(intercepted).toHaveBeenCalledTimes(1)
+    await reopen()
+    expect(
+      valueOf(await read(ctx, sibling, { courseId, operationId: id(1) })).answer,
+    ).toMatchObject({
+      details: { state: 'stopped', stopReason: 'learner', partCounts: { ready: 1, unfinished: 1 } },
+    })
+  })
+})
+
+// The future writer gets one guarded dispatch, not a second stop latch or a producer in the test.
+test('fences exact current execution and denies its late dispatch after an acknowledged stop', async () => {
+  await mounted(async (_ctx, agent, sibling, _home, store) => {
+    await seed(store, agent.session.id, { state: 'stopped' })
+    const operation = await seed(store, agent.session.id, { number: 2 })
+    const queue = new CourseWriteQueue()
+    try {
+      const active = queue.signal
+      const writer = createRecordWriter(store, createGenerationFence({ kind: 'current' }), () => [])
+      let deleting = false
+      const records = bindKnowledgeBaseRecords(store, writer, {
+        canChange: () => true,
+        pending: () => (deleting ? { lastFailure: null } : undefined),
+      })
+      const build = records.read(courseId).builds.find((row) => row.operation.operationId === id(2))
+      assert(build)
+      const ports = { ...records, within: queue.within.bind(queue) }
+      const settled = () => {}
+      const executors = bindBuildExecutors(ports, settled, active)
+      const executor = new AbortController()
+      const turn = { identity: executor.signal, live: () => !executor.signal.aborted }
+      let validBasis = true
+      await executors.admit(build, turn, active, () => validBasis)
+      const address = { courseId, operationId: operation.operationId }
+      const dispatch = vi.fn(() => Promise.resolve('acknowledged'))
+      const competing = { ...turn, identity: new AbortController().signal }
+      const conflict = { kind: 'operation-state-conflict', operationId: id(2), state: 'running' }
+      expect(await executors.commit(address, competing, dispatch, active)).toEqual(conflict)
+      expect(
+        await executors.commit({ ...address, courseId: id(90) }, turn, dispatch, active),
+      ).toEqual({ kind: 'course-not-found', courseId: id(90) })
+      expect(
+        await executors.commit({ ...address, operationId: id(90) }, turn, dispatch, active),
+      ).toEqual({ kind: 'entity-not-found', entity: 'operation', id: id(90) })
+      validBasis = false
+      expect(await executors.commit(address, turn, dispatch, active)).toEqual(conflict)
+      expect(dispatch).not.toHaveBeenCalled()
+      validBasis = true
+      expect(await executors.commit(address, turn, dispatch, active)).toEqual({
+        kind: 'committed',
+        value: 'acknowledged',
+      })
+      const stopBuild = bindStopKnowledgeBase(ports, settled, executors.retire)
+      const caller = {
+        sessionId: sibling.session.id,
+        signal: active,
+        admitProfile: async () => {},
+        requireLive() {},
+      }
+      expect(await stopBuild(address, { ...caller, signal: AbortSignal.abort() })).toEqual({
+        kind: 'ABORTED',
+      })
+      expect(await stopBuild({ courseId, operationId: id(1) }, caller)).toMatchObject({
+        kind: 'result',
+        answer: { operation: { state: 'stopped' } },
+      })
+      expect(await executors.commit(address, turn, dispatch, active)).toEqual({
+        kind: 'committed',
+        value: 'acknowledged',
+      })
+      deleting = true
+      expect(await stopBuild(address, caller)).toEqual({
+        kind: 'course-deleting',
+        courseId,
+        lastFailure: null,
+      })
+      deleting = false
+      const operations = store.table('operations')
+      const put = operations.put.bind(operations)
+      const dispatched = Promise.withResolvers<undefined>()
+      const ack = Promise.withResolvers<undefined>()
+      using intercepted = vi
+        .spyOn(operations, 'put')
+        .mockImplementationOnce(async (recordKey, value) => {
+          dispatched.resolve(undefined)
+          await ack.promise
+          await put(recordKey, value)
+        })
+      const stopPending = stopBuild(address, caller)
+      await dispatched.promise
+      try {
+        expect(executor.signal.aborted).toBe(false)
+        executor.abort()
+      } finally {
+        ack.resolve(undefined)
+      }
+      const stopped = await stopPending
+      expect(stopped).toMatchObject({ kind: 'result', answer: { operation: { state: 'stopped' } } })
+      expect(await executors.commit(address, turn, dispatch, active)).toEqual({
+        ...conflict,
+        state: 'stopped',
+      })
+      expect(dispatch).toHaveBeenCalledTimes(2)
+      expect(intercepted).toHaveBeenCalledTimes(1)
+    } finally {
+      await queue.dispose()
+    }
+  })
+})
+
+// Failure changes which earlier decision the real course order lets executor loss supersede.
+test.for(['deletion', 'publication'] as const)(
+  'does not rewrite an executor lost after %s won',
+  async (first) => {
+    await mounted(async (_ctx, agent, _sibling, _home, store) => {
+      await seed(store, agent.session.id)
+      const queue = new CourseWriteQueue()
+      try {
+        const writer = createRecordWriter(
+          store,
+          createGenerationFence({ kind: 'current' }),
+          () => [],
+        )
+        let deleting = false
+        const records = bindKnowledgeBaseRecords(store, writer, {
+          canChange: () => true,
+          pending: () => (deleting ? { lastFailure: null } : undefined),
+        })
+        const [build] = records.read(courseId).builds
+        assert(build)
+        const executions = bindBuildExecutors(
+          { ...records, within: queue.within.bind(queue) },
+          () => {},
+          queue.signal,
+        )
+        const executor = new AbortController()
+        const turn = { identity: executor.signal, live: () => !executor.signal.aborted }
+        await executions.admit(build, turn, queue.signal, () => true)
+        if (first === 'deletion') deleting = true
+        else await seed(store, agent.session.id, { state: 'done' })
+        using decide = vi.spyOn(store.table('operations'), 'put')
+        executor.abort()
+        expect(executions.readable(courseId)).toBe(false)
+        const dispatch = vi.fn(() => Promise.resolve('late'))
+        expect(
+          await executions.commit({ courseId, operationId: id(1) }, turn, dispatch, queue.signal),
+        ).toEqual(
+          first === 'deletion'
+            ? { kind: 'course-deleting', courseId, lastFailure: null }
+            : { kind: 'operation-state-conflict', operationId: id(1), state: 'done' },
+        )
+        expect(dispatch).not.toHaveBeenCalled()
+        expect(decide).not.toHaveBeenCalled()
+      } finally {
+        await queue.dispose()
+      }
+    })
+  },
+)
 
 // Owns the consumer's scoping, page order, truthful states and addressed-only part projection.
 test('projects acknowledged course builds in stable order without leaking list parts or foreign builds', async () => {

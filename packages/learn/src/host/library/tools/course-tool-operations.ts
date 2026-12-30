@@ -9,7 +9,7 @@ import type {
   createCourseLearnerProfile,
   ReadCourseOpeningMessage,
 } from '../../authoring/index.ts'
-import type { bindReadBuildOperations } from '../../materials/index.ts'
+import type { bindReadBuildOperations, bindStopKnowledgeBase } from '../../materials/index.ts'
 import type { createPracticeChoice } from '../../practice/index.ts'
 import type { bindAgentCourseReader } from '../../reading/index.ts'
 import { listAgentCourses } from '../service/list-agent-courses.ts'
@@ -51,6 +51,7 @@ interface ReadyCoursePorts {
   list: Parameters<typeof listAgentCourses>[0]
   detail: ReturnType<typeof bindAgentCourseReader>
   buildOperations: ReturnType<typeof bindReadBuildOperations>
+  stopBuild: ReturnType<typeof bindStopKnowledgeBase>
   create: ReturnType<typeof createCourseDraft>
   readOpening: ReadCourseOpeningMessage
   readConversations: CourseConversationFacts
@@ -140,6 +141,21 @@ export function bindCourseToolOperations(ports: ReadyCoursePorts): CourseOperati
         const authority = ports.buildOperations.checkRelease(courseId)
         if (authority.kind !== 'admitted') throw new CourseToolError(authority)
       }
+    },
+    async stopBuild(request, caller) {
+      const { agent, signal } = live(caller)
+      const result = await ports.stopBuild(request, {
+        sessionId: agent.session.id,
+        signal,
+        admitProfile: async () => {
+          await inProfile(caller)
+        },
+        requireLive: () => {
+          live(caller)
+        },
+      })
+      if (result.kind !== 'result') throw new CourseToolError(result)
+      return result.answer
     },
     async create(request, caller) {
       const checked = await inProfile(caller)

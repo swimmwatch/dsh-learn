@@ -28,7 +28,7 @@ type OperationPage = {
   offset: number
   limit: number
   hasMore: boolean
-  details: ReturnType<typeof details> | null
+  details: ReturnType<typeof buildOperationDetails> | null
 }
 type Outcome =
   { kind: 'page'; page: OperationPage } | MissingOperation | MissingCourse | DeletingCourse
@@ -43,7 +43,7 @@ function summary({ operation, parts }: KnowledgeBaseBuild, title: string, sessio
     state,
     stopReason,
     failureReason: failure?.reason ?? null,
-    closeReason: null,
+    closeReason: operation.closure?.reason ?? null,
     partCounts: countBuildParts(parts),
     ...buildActivity(operation, sessionId),
     updatedAt,
@@ -57,7 +57,7 @@ function summary({ operation, parts }: KnowledgeBaseBuild, title: string, sessio
  * @param sessionId The calling chat for the relative executor label.
  * @returns The public operation view.
  */
-function details(build: KnowledgeBaseBuild, title: string, sessionId: string) {
+export function buildOperationDetails(build: KnowledgeBaseBuild, title: string, sessionId: string) {
   const { failureReason, ...head } = summary(build, title, sessionId)
   const { subject, outcome, actualCost, createdAt } = build.operation
   const parts = build.parts
@@ -135,7 +135,7 @@ function readPage(
   const addressed = builds.find(({ operation }) => operation.operationId === operationId)
   if (!addressed) return missing(operationId)
   const items = offset === FIRST_OFFSET ? [summary(addressed, title, sessionId)] : []
-  return pageOf(filters, items, 1, details(addressed, title, sessionId))
+  return pageOf(filters, items, 1, buildOperationDetails(addressed, title, sessionId))
 }
 
 /**

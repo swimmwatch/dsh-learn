@@ -71,6 +71,7 @@ function profileTools(practice: ReturnType<typeof createPracticeChoice>, lifetim
     list: unused,
     detail: unused,
     buildOperations: { read: unused, checkRelease: unused },
+    stopBuild: unused,
     create: unused,
     readOpening: unused,
     update: unused,

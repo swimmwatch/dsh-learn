@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from 'node:util'
+
 import type { SourceLocator } from '../../types.ts'
 
 export const KNOWLEDGE_BASE = 'knowledge-base'
@@ -52,7 +54,7 @@ export type BuildOperation = {
   repairs: []
   actualCost: null
   outcome: { kind: typeof KNOWLEDGE_BASE } | null
-  closure: null
+  closure: { reason: 'restarted'; at: string } | null
   createdAt: string
   updatedAt: string
   finishedAt: string | null
@@ -83,6 +85,35 @@ export type KnowledgeBaseBuild = {
 }
 export type BuildHistory = { builds: KnowledgeBaseBuild[]; lastBaseNumber: number }
 export type BuildAdmission = KnowledgeBaseBuild & { kind: 'new' | 'resume' }
+export type BuildBasis = { model: SearchModel | null; sources: readonly BuildSource[] }
+
+/**
+ * @param base The numbered build whose immutable model and source parts define its basis.
+ * @returns Only the stable pins, independent of advancing progress.
+ */
+export function buildBasis(base: KnowledgeBase): BuildBasis {
+  const { model, sources } = base
+  return {
+    model,
+    sources: sources.map(({ version, resultNumber, fragmentCount }) => ({
+      version,
+      resultNumber,
+      fragmentCount,
+    })),
+  }
+}
+
+/**
+ * @param build The exact numbered base under the operation.
+ * @param basis The retained, ordered pins, without its mutable indexing counts.
+ * @returns Whether this is the same model and immutable source basis.
+ */
+export function matchesBuildBasis(build: KnowledgeBaseBuild, basis: BuildBasis) {
+  return isDeepStrictEqual(buildBasis(build.base), { model: basis.model, sources: basis.sources })
+}
+
+export const currentBuild = (history: BuildHistory) =>
+  [...history.builds].sort((left, right) => left.base.baseNumber - right.base.baseNumber).at(-1)
 
 const BUILD_ACTIONS = {
   running: ['stop'],
@@ -97,6 +128,7 @@ const BUILD_ACTIONS = {
  * @returns The relative executor and actions permitted by that state.
  */
 export function buildActivity(operation: BuildOperation, sessionId: string) {
+  if (operation.closure) return { executor: 'none', allowedActions: [] } as const
   const { state, starts } = operation
   const ownStart = starts.at(-1)?.sessionId === sessionId
   const conversation = ownStart ? 'this-conversation' : 'other-conversation'

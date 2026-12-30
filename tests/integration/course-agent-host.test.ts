@@ -283,6 +283,7 @@ async function checkWithdrawal(ctx: Context, agent: Agent, dispose: () => Promis
     'learn_material_write',
     'learn_preview',
     'learn_profile_read',
+    'learn_stop',
     'learn_work_start',
   ])
   expect(await ctx.skills.get(skillName)).toBeDefined()

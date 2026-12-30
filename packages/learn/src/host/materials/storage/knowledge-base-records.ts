@@ -113,17 +113,18 @@ const operation = z
     repairs: z.tuple([]),
     actualCost: z.null(),
     outcome: z.strictObject({ kind: z.literal(KNOWLEDGE_BASE) }).nullable(),
-    closure: z.null(),
+    closure: z.strictObject({ reason: z.literal('restarted'), at: time }).nullable(),
     createdAt: time,
     updatedAt: time,
     finishedAt: time.nullable(),
   })
-  .refine(({ state, stopReason, failure, outcome, finishedAt }) =>
+  .refine(({ state, stopReason, failure, outcome, finishedAt, closure }) =>
     [
       (state === 'stopped') === (stopReason !== null),
       (state === 'failed') === (failure !== null),
       (state === 'done') === (outcome !== null),
       (state === 'done') === (finishedAt !== null),
+      closure === null || state !== 'running',
     ].every(Boolean),
   ) satisfies z.ZodType<BuildOperation>
 const part = z.strictObject({
@@ -343,9 +344,30 @@ function join(
   if (rows.length !== value.processingCounts.total) throw unavailable()
   const counts = countBuildParts(rows)
   if (counts.ready < value.processingCounts.ready) throw unavailable()
-  if (value.state === 'done' && (counts.unfinished || target.completedAt === null))
-    throw unavailable()
-  return { operation: value, base: target, parts: rows }
+  return { operation: publishedOperation(value, target, counts), base: target, parts: rows }
+}
+
+function publishedOperation(
+  value: BuildOperation,
+  target: KnowledgeBase,
+  counts: BuildOperation['processingCounts'],
+): BuildOperation {
+  if (target.completedAt === null) {
+    if (value.state === 'done') throw unavailable()
+    return value
+  }
+  if (counts.unfinished) throw unavailable()
+  if (value.state === 'done') return value
+  if (value.state !== 'running') throw unavailable()
+  // The separately acknowledged base decides publication before the technical operation mark.
+  return {
+    ...value,
+    state: 'done',
+    outcome: { kind: KNOWLEDGE_BASE },
+    processingCounts: counts,
+    updatedAt: target.updatedAt,
+    finishedAt: target.completedAt,
+  }
 }
 
 type CourseCheck = {
@@ -407,6 +429,13 @@ export function bindKnowledgeBaseRecords(
   }
   return {
     readTitle,
+    *interrupted() {
+      // Candidates do not grant writes. Recovery rejoins acknowledged records in course order.
+      for (const [, row] of operations.reader(store, ignoreDiagnostic).entries()) {
+        if (row.kind !== 'readable' || row.data.state !== 'running') continue
+        yield row.data
+      }
+    },
     title(courseId: string) {
       const course = readTitle(courseId)
       if (course.kind === 'admitted' && !check.canChange(courseId)) throw unavailable()

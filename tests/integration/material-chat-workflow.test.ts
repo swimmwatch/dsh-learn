@@ -1261,6 +1261,8 @@ test.each(['returns oversized text', 'throws on abort'])(
           prepare: unused,
           decide: unused,
         },
+        captureTurn: unused,
+        execution: { admit: unused, commit: unused },
         localSearchObservation: unused,
         gaps: unused,
         requireTranscriptSettled: unused,

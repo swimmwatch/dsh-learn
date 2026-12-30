@@ -82,6 +82,8 @@ On an explicit request to start or continue, `learn_work_start:knowledge-base` u
 
 Ask for the build status of a named course from any available chat in the same profile. `learn_course_read:operations` reports acknowledged states, counts and available actions; include an `operationId` for its unfinished parts. A request without a course does not list builds. The read neither starts nor stops work.
 
+On request, `learn_stop:operation` takes the course and operation IDs from any available chat in the same profile. It stops only that local build, asks no confirmation, and keeps its confirmed portions. An interrupted build is stopped before the reopened store is ready. To resume, ask explicitly and use a fresh preview for the remaining work.
+
 To start or resume a course, ask in your chosen chat or load `dsh-learn-course-onboarding`. It guides first set-up, looks for a matching draft and saves your answers in short blocks. The same opening message and working title in a chat return the same draft. If the chat is already main for another course, the new link is additional; Learn offers a new chat without switching you. Drafts remain outside the sidebar library until their first plan is approved. Mounted discovery and loading are verified offline; installed activation and actual dialogue verification are pending.
 
 In a Learn conversation, ask the agent to read or change your choice about executable practice. `learn_profile_read:practice` reads the choice for your DSH profile; `learn_learner_write:practice` saves an explicit yes or no, or marks a question that was asked but not answered. The choice neither installs nor checks an execution environment. These registrations are verified offline; installed activation is pending.

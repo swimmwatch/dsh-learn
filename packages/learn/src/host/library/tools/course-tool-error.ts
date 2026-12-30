@@ -70,6 +70,12 @@ type CourseFailure =
     }
   | { kind: 'confirmation-unavailable'; reason: 'subagent' | 'no-live-agent' | 'no-answerer' }
 
+type OperationConflict = {
+  kind: 'operation-state-conflict'
+  operationId: string
+  state: 'running' | 'stopped' | 'failed' | 'done'
+}
+
 type BuildFailure =
   | {
       kind: 'preview-outdated'
@@ -304,6 +310,13 @@ function courseError(code: string, failure: CourseFailure) {
   }
 }
 
+function operationConflict(code: string, { operationId, state }: OperationConflict) {
+  return {
+    prefix: errorLine(code, 'The operation is no longer available for this action', READ_FIRST),
+    details: { operationId: safeId(operationId), state, executor: 'none', allowedActions: [] },
+  }
+}
+
 function buildError(code: string, failure: BuildFailure) {
   if (failure.kind === 'preview-outdated')
     return {
@@ -365,7 +378,7 @@ export class CourseToolError extends Error {
   readonly code: string
   readonly details: object
 
-  constructor(failure: Failure) {
+  constructor(failure: Failure | OperationConflict) {
     const { kind } = failure
     let code: string
     if (kind === 'invalid-input') code = LEARN_INVALID_INPUT_CODE
@@ -373,7 +386,10 @@ export class CourseToolError extends Error {
     else if (kind === 'output-too-large') code = 'TOOL_OUTCOME_UNKNOWN'
     else if (kind === 'ABORTED' || kind === 'TOOL_OUTCOME_UNKNOWN') code = kind
     else code = `dsh-learn/${kind}`
-    const { prefix, details } = describe(code, failure)
+    const { prefix, details } =
+      failure.kind === 'operation-state-conflict'
+        ? operationConflict(code, failure)
+        : describe(code, failure)
     super(`${prefix}${JSON.stringify(details)}`)
     this.name = 'CourseToolError'
     this.code = code

@@ -18,8 +18,11 @@ import {
 } from '../../authoring/index.ts'
 import {
   type bindReadBuildOperations,
+  type bindStopKnowledgeBase,
   knowledgeBaseRequests,
+  type KnowledgeBaseStopRequest,
   LEARN_PREVIEW,
+  LEARN_STOP,
   LEARN_WORK_START,
   MATERIAL_DECIDE,
   MATERIAL_READ,
@@ -55,12 +58,17 @@ type OperationsPage = Extract<
   ReturnType<ReturnType<typeof bindReadBuildOperations>['read']>,
   { kind: 'page' }
 >['page']
+type StopResult = Extract<
+  Awaited<ReturnType<ReturnType<typeof bindStopKnowledgeBase>>>,
+  { kind: 'result' }
+>['answer']
 
 export interface CourseOperations {
   list: Operation<Read<'list'>, ListPage>
   course: Operation<Read<'course'>, CourseView>
   readOperations: Operation<Read<'operations'>, () => OperationsPage>
   checkOperations: Operation<string, () => void>
+  stopBuild: Operation<KnowledgeBaseStopRequest, StopResult>
   create: Operation<Write<'create'>, CourseView>
   update: Operation<Write<'update'>, CourseView>
   link: Operation<
@@ -81,7 +89,7 @@ export interface CourseOperations {
   readSidebarAvailability?: () => Promise<SidebarAvailability>
   onStoreReady?: (restore: () => void) => () => void
   prepareReplyStep?: PrepareCourseReplyStep
-  material?: MaterialOperations
+  material?: Omit<MaterialOperations, 'commitBuild'>
 }
 
 const READ = 'learn_course_read'
@@ -96,6 +104,7 @@ const materialTools = [
   MATERIAL_DECIDE,
   LEARN_PREVIEW,
   LEARN_WORK_START,
+  LEARN_STOP,
 ] as const
 type ToolName = typeof READ | (typeof courseAware)[number] | (typeof materialTools)[number]
 
@@ -382,6 +391,25 @@ export async function registerCourseTools(
         knowledgeBaseRequests.start,
         signal,
         (request, caller) => material.start(request, caller),
+      ),
+    )
+    additional.register(
+      tool(
+        logger,
+        LEARN_STOP,
+        'On learner request, stop the addressed local knowledge-base build without discarding confirmed work.',
+        knowledgeBaseRequests.stop,
+        signal,
+        async (request, caller) => {
+          const result = await operations.stopBuild(request, caller)
+          signal.throwIfAborted()
+          return answers.operationEnd(
+            caller.agent.session.id,
+            `${LEARN_STOP}:${request.kind}`,
+            result,
+            request.courseId,
+          )
+        },
       ),
     )
   }

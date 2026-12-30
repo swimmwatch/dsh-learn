@@ -12,6 +12,7 @@ import { listMaterials, type MaterialListReader } from './service/list-materials
 import { KnowledgeBasePreviews } from './service/preview-knowledge-base.ts'
 import type { MaterialSearchRequest, ReadEligibleMaterials } from './service/search-materials.ts'
 import type { BuildAdmissionPorts } from './service/start-knowledge-base.ts'
+import type { bindBuildExecutors, BuildTurn } from './service/stop-knowledge-base.ts'
 import { type MaterialUpdate, updateMaterial } from './service/update-material.ts'
 import type { MaterialChatTextPorts } from './storage/material-chat-snapshot.ts'
 import {
@@ -36,6 +37,11 @@ export { bindReadBuildOperations } from './service/read-build-operations.ts'
 export { MATERIAL_SEARCH_HELP } from './service/search-materials.ts'
 export { createSourceService } from './service/source.ts'
 export {
+  bindBuildExecutors,
+  bindInterruptedKnowledgeBases,
+  bindStopKnowledgeBase,
+} from './service/stop-knowledge-base.ts'
+export {
   bindKnowledgeBaseRecords,
   inspectKnowledgeBaseInventory,
 } from './storage/knowledge-base-records.ts'
@@ -50,7 +56,9 @@ export { bindSourceSnapshot, inspectSourceInventory } from './storage/source-sna
 export { captureUnpublishedMaterials } from './storage/unpublished-material.ts'
 export {
   knowledgeBaseRequests,
+  type KnowledgeBaseStopRequest,
   LEARN_PREVIEW,
+  LEARN_STOP,
   LEARN_WORK_START,
   LOCAL_SEARCH_OBSERVATION,
   type LocalSearchObservationSource,
@@ -72,6 +80,8 @@ interface MaterialPorts {
   text: MaterialChatTextPorts
   search: ReadEligibleMaterials
   build: BuildAdmissionPorts
+  captureTurn(caller: MaterialCaller): Promise<BuildTurn | undefined>
+  execution: Pick<ReturnType<typeof bindBuildExecutors>, 'admit' | 'commit'>
   localSearchObservation: () => LocalSearchObservationSource | undefined
   gaps(callId: string): GapDecisionPorts
   requireTranscriptSettled: (courseId: string) => void
@@ -128,6 +138,7 @@ export function bindMaterialOperations(ports: MaterialPorts) {
     opening: ports.lifetime,
   })
   return {
+    commitBuild: ports.execution.commit,
     async add(request: LearnMaterialWriteAddRequest, caller: MaterialCaller) {
       const checked = live(caller)
       const supplied = await learnerSupplied(request, checked)
@@ -178,6 +189,8 @@ export function bindMaterialOperations(ports: MaterialPorts) {
             return observation(caller)
           },
           live: () => ({ session: live(caller).agent.session }),
+          turn: ports.captureTurn(caller),
+          admit: ports.execution.admit,
         },
         request,
         live(caller).signal,

@@ -20,6 +20,7 @@ import {
 
 export const LEARN_PREVIEW = 'learn_preview'
 export const LEARN_WORK_START = 'learn_work_start'
+export const LEARN_STOP = 'learn_stop'
 export const LOCAL_SEARCH_OBSERVATION = 'dshLearnLocalSearchObservation'
 const MAX_OBSERVATION_AGE_MS = 5 * 60 * 1_000
 const preview = z.strictObject({ view: z.literal(KNOWLEDGE_BASE), courseId: recordId })
@@ -28,14 +29,21 @@ const start = z.strictObject({
   courseId: recordId,
   previewId: recordId,
 })
+const stop = z.strictObject({
+  kind: z.literal('operation'),
+  courseId: recordId,
+  operationId: recordId,
+})
 export type KnowledgeBasePreviewRequest = z.infer<typeof preview>
 export type KnowledgeBaseStartRequest = z.infer<typeof start>
+export type KnowledgeBaseStopRequest = z.infer<typeof stop>
 export const knowledgeBaseRequests = {
   preview: requestBoundary(
     z.strictObject({ request: preview }),
     new Set(Object.keys(preview.shape)),
   ),
   start: requestBoundary(z.strictObject({ request: start }), new Set(Object.keys(start.shape))),
+  stop: requestBoundary(z.strictObject({ request: stop }), new Set(Object.keys(stop.shape))),
 }
 
 type ObservationScope = {
@@ -260,6 +268,8 @@ export async function startKnowledgeBaseTool(
   opening: Pick<PreviewOpening, 'previews' | 'observation'> & {
     ports: BuildAdmissionPorts
     live: () => { session: { id: string } }
+    turn: Parameters<typeof startKnowledgeBase>[3]['turn']
+    admit: Parameters<typeof startKnowledgeBase>[3]['admit']
   },
   request: KnowledgeBaseStartRequest,
   signal: AbortSignal,
@@ -272,6 +282,8 @@ export async function startKnowledgeBaseTool(
     sessionId,
     conversation: session,
     signal,
+    turn: opening.turn,
+    admit: opening.admit,
     requireLive() {
       if (opening.live().session !== session)
         throw new CourseToolError({ kind: 'confirmation-unavailable', reason: 'no-live-agent' })

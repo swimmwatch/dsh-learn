@@ -18,7 +18,14 @@ import { generationHistory } from '../../packages/learn/src/host/storage/generat
 import { createRecordWriter } from '../../packages/learn/src/host/storage/record-writer.ts'
 import { courseId, stepId } from '../fixtures/storage/course-crash-profile.ts'
 import type { OpenStore } from './fixtures/material-chat.ts'
-import { type Agent, call, mounted, valueOf } from './fixtures/material-chat.ts'
+import {
+  type Agent,
+  buildModelStep,
+  call,
+  endBuildTurn,
+  mounted,
+  valueOf,
+} from './fixtures/material-chat.ts'
 import type { Context } from './fixtures/native-store.ts'
 
 const preview = { view: 'knowledge-base', courseId }
@@ -55,14 +62,28 @@ async function showBuild(ctx: Context, agent: Agent, workspace: string, count = 
   let duringRead: (() => void) | undefined
   ctx.provide('dshLearnLocalSearchObservation', {
     read(scope: { opening: unknown }) {
-      opening ??= scope.opening
+      if (opening !== scope.opening) {
+        opening = scope.opening
+        receipt = undefined
+      }
       duringRead?.()
       return receipt
     },
   })
   await call(ctx, agent, 'learn_preview', preview)
   assert(opening instanceof AbortSignal)
-  const qualified = (session = agent.session, modelVerified = true, storeVerified = true) => {
+  /**
+   * @param session The actual chat to which the fixture observation applies.
+   * @param modelVerified Whether the local model observation qualified.
+   * @param storeVerified Whether the local store observation qualified.
+   * @param generation The independent material-basis revision for this opening.
+   */
+  const qualified = (
+    session = agent.session,
+    modelVerified = true,
+    storeVerified = true,
+    generation = 1,
+  ) => {
     receipt = {
       session,
       workspace: directory,
@@ -72,7 +93,7 @@ async function showBuild(ctx: Context, agent: Agent, workspace: string, count = 
       storeVerified,
       basis: {
         courseId,
-        generation: 1,
+        generation,
         model: {
           processorId: 'qwen-embedding',
           location: 'local',
@@ -228,9 +249,9 @@ test('admits one verified numbered build and replays its start without current o
     unobserve()
     const opened = await reopen()
     await call(ctx, agent, 'learn_course_read', { view: 'course', courseId })
-    expect(valueOf(await call(ctx, agent, 'learn_work_start', request)).answer).toEqual({
-      ...first,
+    expect(valueOf(await call(ctx, agent, 'learn_work_start', request)).answer).toMatchObject({
       result: 'already-applied',
+      operation: { operationId, state: 'stopped', stopReason: 'host-restarted', executor: 'none' },
     })
     expect([...opened.table('operations').entries()]).toHaveLength(1)
   })
@@ -302,12 +323,13 @@ test('returns the confirmed deciding acknowledgement despite cancellation after 
     type Execution = Parameters<typeof definition.execute>[1]
     const callId = 'synthetic-start-ack' as Execution['callId']
     const args = { request }
-    const execute = (signal: AbortSignal) =>
+    const execute = (signal: AbortSignal, withStep = true, caller = agent) =>
       definition.execute(args, {
         name,
         arguments: args,
-        agent,
+        agent: caller,
         signal,
+        ...(withStep ? { toolStep: buildModelStep(agent) } : {}),
         callId,
         rootCallId: callId,
         token: Symbol() as Execution['token'],
@@ -325,6 +347,18 @@ test('returns the confirmed deciding acknowledgement despite cancellation after 
     })
     const stopped = AbortSignal.abort()
     await expect(execute(stopped)).rejects.toBe(stopped.reason)
+    await expect(execute(new AbortController().signal, false)).rejects.toThrow(
+      'dsh-learn/confirmation-unavailable',
+    )
+    // A replacement Agent with the same Session cannot borrow the previous Agent's model step.
+    const replacement = { ...agent }
+    {
+      using registry = vi.spyOn(ctx.agents, 'get').mockReturnValue(replacement)
+      await expect(execute(new AbortController().signal, true, replacement)).rejects.toThrow(
+        'dsh-learn/confirmation-unavailable',
+      )
+      expect(registry).toHaveBeenCalledWith(agent.session.id)
+    }
     expect(intercepted).not.toHaveBeenCalled()
     expect([...store.table('processing_parts').entries()]).toEqual([])
 
@@ -335,17 +369,125 @@ test('returns the confirmed deciding acknowledgement despite cancellation after 
     ack.resolve(undefined)
     const result = await pending
     const { key: operationId } = onlyRow(store, 'operations')
-    expect(result).toMatchObject({ answer: { result: 'applied', operation: { operationId } } })
-    expect(intercepted).toHaveBeenCalledTimes(1)
+    expect(result).toMatchObject({
+      answer: {
+        result: 'applied',
+        operation: { operationId, state: 'stopped', stopReason: 'executor-lost' },
+      },
+    })
+    expect(intercepted).toHaveBeenCalledTimes(2)
     const opened = await reopen()
     await call(ctx, agent, 'learn_course_read', { view: 'course', courseId })
     expect(valueOf(await call(ctx, agent, name, request)).answer).toMatchObject({
       result: 'already-applied',
-      operation: { operationId, state: 'running' },
+      operation: { operationId, state: 'stopped', stopReason: 'executor-lost' },
     })
     expect([...opened.table('operations').entries()]).toHaveLength(1)
   })
 })
+
+// Failure changes the last native execution check before the operations deciding write.
+test('does not acknowledge start if its exact turn ends after preparing its numbered records', async () => {
+  using clock = vi.spyOn(performance, 'now')
+  clock.mockReturnValue(400_000)
+  await mounted(async (ctx, agent, _sibling, home, store) => {
+    const { onObserve } = await showBuild(ctx, agent, home)
+    const request = await buildRequest(ctx, agent)
+    let checks = 0
+    onObserve(() => {
+      checks++
+      if (checks === 2) endBuildTurn(agent)
+    })
+    const result = await call(ctx, agent, 'learn_work_start', request)
+    expect(result).toMatchObject({
+      error: { info: { code: 'dsh-learn/confirmation-unavailable' } },
+    })
+    expect([...store.table('operations').entries()]).toEqual([])
+    expect([...store.table('processing_parts').entries()]).toHaveLength(1)
+  })
+})
+
+// Failure changes the mounted turn-loss adapter and the explicitly resumed remainder after reopening.
+test.for(['turn-end', 'agent-disposed', 'idle', 'reopen'] as const)(
+  'keeps one confirmed portion after %s and only resumes when the second chat starts it',
+  async (interruption) => {
+    using clock = vi.spyOn(performance, 'now')
+    clock.mockReturnValue(400_000)
+    await mounted(async (ctx, agent, sibling, home, store, withdraw, reopen) => {
+      ctx.provide('workspaceRegistry', { archivedSessionIds: [] })
+      const { qualified } = await showBuild(ctx, agent, home, 65)
+      const request = await buildRequest(ctx, agent)
+      expect(await call(ctx, agent, 'learn_work_start', request)).toMatchObject({ isError: false })
+      const { key: operationId } = onlyRow(store, 'operations')
+      ctx.emit('agent/status', { agent: sibling, status: 'idle' })
+      const operations = { view: 'operations', courseId, operationId }
+      expect(
+        valueOf(await call(ctx, sibling, 'learn_course_read', operations)).answer,
+      ).toMatchObject({
+        details: { state: 'running', executor: 'other-conversation' },
+      })
+      const parts = store.table('processing_parts')
+      const key = `${operationId}/p0001`
+      const first = parts.get(key)
+      assert(first && typeof first === 'object' && 'data' in first)
+      const data = parseKnowledgeBasePartRecord(key, first.data)
+      assert(data)
+      const confirmed = { ...first, data: { ...data, state: 'read' } }
+      await parts.put(key, confirmed)
+      let after = store
+      if (interruption === 'reopen') after = await reopen()
+      else {
+        const table = store.table('operations')
+        const put = table.put.bind(table)
+        const decided = Promise.withResolvers<undefined>()
+        using write = vi.spyOn(table, 'put').mockImplementationOnce(async (recordKey, value) => {
+          await put(recordKey, value)
+          decided.resolve(undefined)
+        })
+        if (interruption === 'turn-end') endBuildTurn(agent)
+        else if (interruption === 'idle') ctx.emit('agent/status', { agent, status: 'idle' })
+        else withdraw()
+        await decided.promise
+        // The addressed repeat queues behind the automatic deciding ACK.
+        await call(ctx, sibling, 'learn_course_read', { view: 'course', courseId })
+        const stopped = await call(ctx, sibling, 'learn_stop', {
+          kind: 'operation',
+          courseId,
+          operationId,
+        })
+        expect(valueOf(stopped).answer).toMatchObject({
+          operation: { stopReason: 'executor-lost' },
+        })
+        expect(write).toHaveBeenCalledTimes(1)
+      }
+      const expected = interruption === 'reopen' ? 'host-restarted' : 'executor-lost'
+      const stopped = await call(ctx, sibling, 'learn_course_read', operations)
+      expect(valueOf(stopped).answer).toMatchObject({
+        details: {
+          state: 'stopped',
+          stopReason: expected,
+          partCounts: { ready: 1, unfinished: 1 },
+        },
+      })
+      await call(ctx, sibling, 'learn_preview', preview)
+      qualified(sibling.session, true, true, interruption === 'reopen' ? 0 : 1)
+      const continued = await buildRequest(ctx, sibling)
+      const resume = await call(ctx, sibling, 'learn_work_start', continued)
+      expect(valueOf(resume).answer).toMatchObject({
+        result: 'applied',
+        confirmationId: null,
+        operation: {
+          operationId,
+          executor: 'this-conversation',
+          state: 'running',
+          partCounts: { ready: 1, unfinished: 1 },
+        },
+      })
+      expect(after.table('processing_parts').get(key)).toEqual(confirmed)
+      expect([...after.table('operations').entries()]).toHaveLength(1)
+    })
+  },
+)
 
 // Failure changes retained scope matching or the fresh qualified pair check, not vendor behavior.
 test('refuses unmatched, expired, changed and no-longer-observed previews', async () => {

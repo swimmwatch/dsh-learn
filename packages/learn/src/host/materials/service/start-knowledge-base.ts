@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { isDeepStrictEqual } from 'node:util'
 
 import { numberedPartId } from '../../../shared/processing-part-id.ts'
 import {
@@ -10,8 +9,10 @@ import {
   type BuildPart,
   type BuildStart,
   countBuildParts,
+  currentBuild,
   KNOWLEDGE_BASE,
   type KnowledgeBaseBuild,
+  matchesBuildBasis,
   MAX_PORTION_FRAGMENTS,
   SEARCH_DATA,
 } from '../model/knowledge-base.ts'
@@ -25,6 +26,7 @@ import type {
   ReadEligibleMaterials,
   SearchReadFailure,
 } from './search-materials.ts'
+import type { bindBuildExecutors, BuildTurn } from './stop-knowledge-base.ts'
 
 type Address = { courseId: string; previewId: string }
 type Pair = { modelVerified: boolean; storeVerified: boolean; workspace: string }
@@ -38,6 +40,8 @@ type Caller = {
   requireLive(): void
   observe: Observe
   answerFits(started: ReturnType<typeof accepted>): boolean
+  turn: Promise<BuildTurn | undefined>
+  admit: ReturnType<typeof bindBuildExecutors>['admit']
   signal: AbortSignal
 }
 export interface BuildAdmissionPorts {
@@ -67,19 +71,6 @@ const declinedPair = (pair: Pair) => {
 const accepted = (kind: 'applied' | 'already-applied', build: KnowledgeBaseBuild, title: string) =>
   ({ kind, operation: build.operation, parts: build.parts, title }) as const
 
-const currentBuild = (history: BuildHistory) =>
-  [...history.builds].sort((left, right) => left.base.baseNumber - right.base.baseNumber).at(-1)
-
-function samePins(build: KnowledgeBaseBuild, basis: KnowledgeBaseBasis) {
-  const { model, sources } = build.base
-  const pins = sources.map(({ version, resultNumber, fragmentCount }) => ({
-    version,
-    resultNumber,
-    fragmentCount,
-  }))
-  return isDeepStrictEqual(model, basis.model) && isDeepStrictEqual(pins, basis.sources)
-}
-
 /**
  * @param history The acknowledged local builds of this course.
  * @param basis Its current verified model and numbered source pins.
@@ -87,7 +78,7 @@ function samePins(build: KnowledgeBaseBuild, basis: KnowledgeBaseBasis) {
  */
 export function remainingBuild(history: BuildHistory, basis: KnowledgeBaseBasis) {
   const current = currentBuild(history)
-  if (!current || !samePins(current, basis)) return
+  if (!current || current.operation.closure || !matchesBuildBasis(current, basis)) return
   const pending = current.parts.filter(({ state }) => state !== 'read')
   const unindexed = new Set(pending.map(({ version }) => version.materialId))
   const materials = basis.sources
@@ -334,6 +325,7 @@ async function admitNew(
     title,
     check,
     signal,
+    basisCurrent: () => snapshot.previewBasis.isCurrent(),
   })
 }
 
@@ -381,6 +373,7 @@ type AdmissionCheck = {
   title: string
   check: () => SearchReadFailure | ReturnType<typeof stale> | undefined
   signal: AbortSignal
+  basisCurrent: () => boolean
 }
 
 /**
@@ -405,6 +398,7 @@ async function confirmAdmission(
     title,
     check,
     signal,
+    basisCurrent,
   } = admission
   function failure(observation: Awaited<ReturnType<Observe>>) {
     const changed = check()
@@ -420,16 +414,22 @@ async function confirmAdmission(
     if (reason) return { kind: 'processor-unavailable', processorId, reason } as const
     if (pair.workspace !== workspace) return stale(previewId, 'basis-changed')
   }
+  const turn = await caller.turn
   const refusal = failure(await caller.observe(basis, signal))
   if (refusal) return refusal
   if (!caller.answerFits(accepted('applied', candidate, title)))
     return { kind: 'output-too-large' } as const
+  const noExecutor = { kind: 'confirmation-unavailable', reason: 'no-live-agent' } as const
+  if (!turn?.live()) return noExecutor
   await ports.prepare(candidate, signal)
   // Prerequisite ACKs may outlive the observed pair. Rebind it, then check release synchronously.
   signal.throwIfAborted()
   const beforeDeciding = failure(await caller.observe(basis, signal))
   if (beforeDeciding) return beforeDeciding
+  if (!turn.live()) return noExecutor
   await ports.decide(candidate.operation, signal)
+  // The ACK binds execution, not the success of its separate readback.
+  await caller.admit(candidate, turn, caller.signal, basisCurrent)
   const decided = ports
     .read(basis.courseId)
     .builds.find(({ operation }) => operation.operationId === candidate.operation.operationId)
