@@ -6,9 +6,11 @@
 
 ## Groups and blocking edges
 
-**Current progress: 1/7 resolved.** G1/01 is [resolved](issues/01-remember-shown-step.md#g1-resolved--2026-12-30)
-after independent Standards and Spec reviews and the passing locked gate on
-`af7a741c5cb6d78039f2e783f93e182e0d92cef3`. G2 and tickets 02–07 have not started.
+**Current progress: 2/7 resolved.** G1/01 is [resolved](issues/01-remember-shown-step.md#g1-resolved--2026-12-30)
+at checked `af7a741c5cb6d78039f2e783f93e182e0d92cef3`; G2/02 is
+[resolved](issues/02-continue-to-confirmed-target.md#g2-resolved--2026-12-30) at checked
+`f8a7b4604910b2515c7ff2a4c5c8a3c9bf9d15ce`. Both have independent Standards and Spec reviews and
+passing locked gates. G3 and tickets 03–07 have not started; wait for Dot.
 
 | Group | Ticket | Blocked by | Observable handoff | Target changed lines |
 | --- | --- | --- | --- | --- |

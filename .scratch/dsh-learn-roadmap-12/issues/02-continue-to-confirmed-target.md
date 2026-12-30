@@ -4,7 +4,7 @@
 
 **Blocked by:** [01 — Remember the step actually shown](01-remember-shown-step.md) (authoritative saved place and visible write boundary).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 ## Inputs and states
 
@@ -19,10 +19,10 @@
 
 ## Acceptance criteria
 
-- [ ] The actual lookup returns the first applicable reason/destination: `awaiting-diagnostic`, `nothing-prepared`, `first-step`, `last-place`, `step-removed`, `lesson-removed` or `module-removed`. Current moved/completed steps win by ID; a removed ancestor is proved by the last published composition. An unreadable place falls back without deletion; missing/deleting course returns to the library. Resolver reads never mutate state.
-- [ ] All eligible row/card and About actions share the same intent. A passed course with unfinished material remains eligible, a fully passed 100% course or waiting/unreadable course does not. About places the primary action before «Содержание курса» in «В курс входят» without replacing any program action. No chat switches, recreation or automatic preparation.
-- [ ] Program fallback and removal reason use existing regions; between lookup and `getStep` an invalidated target causes a fresh lookup for the current intent only. Superseded replies do not move focus, overwrite the new target or show prior material under the new header.
-- [ ] One visible wait for Continue across its required reads; failed material uses the ordinary exact-target retry, leaves the previous saved place untouched, and does not hide readable material for outline-only failure. Preserve applicable window/copy focus and no layout change beyond the owned action.
+- [x] The actual lookup returns the first applicable reason/destination: `awaiting-diagnostic`, `nothing-prepared`, `first-step`, `last-place`, `step-removed`, `lesson-removed` or `module-removed`. Current moved/completed steps win by ID; a removed ancestor is proved by the last published composition. An unreadable place falls back without deletion; missing/deleting course returns to the library. Resolver reads never mutate state.
+- [x] All eligible row/card and About actions share the same intent. A passed course with unfinished material remains eligible, a fully passed 100% course or waiting/unreadable course does not. About places the primary action before «Содержание курса» in «В курс входят» without replacing any program action. No chat switches, recreation or automatic preparation.
+- [x] Program fallback and removal reason use existing regions; between lookup and `getStep` an invalidated target causes a fresh lookup for the current intent only. Superseded replies do not move focus, overwrite the new target or show prior material under the new header.
+- [x] One visible wait for Continue across its required reads; failed material uses the ordinary exact-target retry, leaves the previous saved place untouched, and does not hide readable material for outline-only failure. Preserve applicable window/copy focus and no layout change beyond the owned action.
 
 | Rule / owner if it fails | Smallest focused evidence |
 | --- | --- |
@@ -187,3 +187,17 @@ pnpm exec prettier --check packages/learn/src/client/reading/step-material.tsx
 printf '%s\n' 'fix(reading): require an addressed material state' | pnpm run lint:commit
 git diff --check
 ```
+
+### G2 resolved — 2026-12-30
+
+- Standards and Spec signed off after targeted rechecks, including the final unreachable branch
+  on `15da51f9de59ad59b76d33695ce7fef10bd810c0`. The pre-review entry smoke on `0690722b` remains
+  the only G2 live run: no model or browser, HTTP 401, clean stop. No activation input changed later.
+- The coordinator ran the locked `pnpm run check` on integrated commit
+  `f8a7b4604910b2515c7ff2a4c5c8a3c9bf9d15ce`, based on `6e768778237332b002b53be9e52ad3632b7439da`
+  (13:50:47–13:54:27 UTC): exit 0. Typecheck, lint, formatting and build passed; 3,443 tests passed,
+  three skipped; branch coverage 100% (11,377/11,377); 174 offline stand tests passed. The Task
+  worktree retains stdout, stderr, exit, command and coverage for the two failed runs separately
+  from the passing `aggregate/full-final.*` under `.local/task-runs/dsh-learn-roadmap-12/g2/`.
+- Only closeout documentation follows the checked commit. Real recent projection, preferences,
+  browser/visual acceptance and T5 are not part of this receipt. G3 and tickets 03–07 were not started.
