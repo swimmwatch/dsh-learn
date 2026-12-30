@@ -4,7 +4,7 @@
 
 **Blocked by:** 09.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Scope:** D6, US-25/26, T2; KB-18, MENV-13 and existing course deletion policy. Do not add environment removal or new deletion/consent UI.
 
@@ -224,3 +224,8 @@ Receipts live under `.local/task-runs/dsh-learn-roadmap-47/`, prefix `g9-mainten
 
 No additional compatibility edits, aggregate or stand. The coordinator owns the unchanged full
 gate against this pin; no push or status change.
+
+- 2026-12-30 — Resolved with G9. Both reviews, the locked aggregate and the
+  [no-model Host activation](../map.md#group-9-native-activation) passed. This used neither real
+  collection deletion nor vendor traffic. Unknown deletion effects still remain pending; the
+  separate disposable-stand cleanup refusal was not treated as clean.

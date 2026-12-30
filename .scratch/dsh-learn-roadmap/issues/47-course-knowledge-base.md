@@ -423,3 +423,8 @@ Plugin installation and lifecycle management for material tools are out of scope
   mandatory and could not safely run against the retained disposable state. No alternative port,
   restart, cleanup, actual DELETE or live vendor/T4/Astra run. The published DSL-11 prefix through
   generation 11 is preserved, with cumulative provisional generations 12–15 above it. No G10 work.
+- 2026-12-30 — [G9 confirmed](../../dsh-learn-roadmap-47/map.md#group-9-native-activation), 11/14.
+  The exact published candidate `ac29b92e` activated on a fresh no-model disposable stand on
+  reserved 43184. Native startup exit 0 and HTTP 401; the two reviews and passing aggregate were
+  reused. The launcher stopped and the port is free, but home ownership was not verified. Both
+  stand roots remain intact; no reset, vendor/T4/Astra or G10 work.

@@ -428,15 +428,10 @@ No floor, timeout or test exclusion changed. The closing commit changes status a
   provisional numbering remains in history, not in the newly composed prefix. No sibling branch
   was read or modified. A prior pending deletion without an authorized index receipt is preserved,
   not reinterpreted as a successful cleanup or moved across an unsafe upgrade.
-- Mandatory activation applies because Host wiring changed. The reserved port 43184 has no TCP
-  listener, but the canonical disposable run still has retained state from the ownership failure.
-  Under the owner's instruction there was no takeover, alternate port, restart, stop or reset.
-  No new activation evidence exists; controlled native dispatch and offline stand tests are not
-  that evidence. No live vendor calls, actual deletes, T4 or Astra check. No G10 work.
-
-**G9 is not confirmed (9/14).** Both reviews and the full offline gate passed. Tickets 10 and 13
-remain open as a group until the mandatory activation can be observed on a safely owned disposable
-run. The publication of this candidate does not change task status or authorize a stand action.
+- At the first G9 checkpoint, progress remained 9/14: both reviews and the full offline gate
+  passed, but the canonical disposable run had retained state and no new activation evidence.
+  No takeover, alternate port, stop or reset was attempted there. The separate fresh-run evidence
+  below closes the activation requirement. No live vendor calls, actual deletes, T4 or Astra check.
 
 The newer published main `8ef4b89a` was folded in without rewriting history at `a545c8f6`.
 Dependencies and Windows CI are exactly the published maintenance versions; the one overlapping
@@ -460,3 +455,28 @@ exclusion changed; the receipt commit does not change the checked inputs. Implem
 correction used `openai-codex/gpt-6.2-sol` / `high`, both reviewers reused their independent
 `openai-codex/gpt-6.2-sol` / `xhigh` roles, and the scoped deletion feasibility check used
 `openai-codex/gpt-6.1-terra` / `medium`.
+
+### Group 9 native activation
+
+- 2026-12-30 — **G9 confirmed, 11/14.** The exact candidate `ac29b92ec1b08b9aa6f4516fca484d31f64f9312`
+  was checked in a fresh private worktree with its own `.local/stand/`, on this Task's verified
+  free reservation 43184. `pnpm install --offline --frozen-lockfile` and
+  `pnpm run stand start --port 43184` exited 0 without `--with-model`. The native startup gate
+  checked the installed archive bytes, isolated profile, all entries and HTTP health. The owned
+  run was verified running with HTTP 401. Archive `dsh-learn-08eed669b2be.tgz`, SHA-256
+  `08eed669b2becbb4a6c0e72c8932ccd8d96ce83df0b5258d8706dd95229d542b`. This closes the missing Host
+  activation only; the passing aggregate and both reviews were not repeated.
+- **Separate cleanup failed.** `pnpm run stand stop` exited 1: `stand launcher stopped; home
+  ownership could not be verified; state preserved`. The subsequent `status` exited 0 but named
+  unverified cleanup; port 43184 had no listener. No reset, retry, or manual cleanup. The fresh
+  activation worktree and its stand are retained; the earlier stand state is untouched.
+- The lifecycle script is byte-identical to published `8ef4b89a`. The
+  [maintenance receipt](../dsh-learn-maintenance/issues/01-refresh-project-dependencies.md#L226-L242)
+  used the separate DSL-15 PID-namespace revision `88ac9602`; neither of its two cited changes
+  is an ancestor of the pinned main. No private patch was substituted. The supported next use is
+  a fresh owned disposable root after the corrected lifecycle is published and integrated, not
+  retroactive reset of either retained root. No real model, vendor, deletion, T4, Astra or G10 run.
+
+Receipts: `.local/task-runs/dsh-learn-roadmap-47/group-9/activation/`, with `activation.meta`,
+`verified-start.txt` and separate install, start, stop and status outputs and exit codes. The final
+commit changes only Markdown status and receipts; tested execution and package inputs are unchanged.

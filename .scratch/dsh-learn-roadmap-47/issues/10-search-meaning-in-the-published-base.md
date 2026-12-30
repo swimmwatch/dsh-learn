@@ -4,7 +4,7 @@
 
 **Blocked by:** 09.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Scope:** D1–D3/D6, US-08–US-17/27/28, T1–T4. Covers actual meaning results and the ordinary end-to-end/quality acceptance recipe, not a benchmark-only ticket or stand authority during implementation.
 
@@ -205,3 +205,8 @@ and the native mixed-kind, exact-scope and provenance controls pass without repl
 expectations. The [shared five-owner coverage receipt](13-clean-only-the-deleted-courses-index.md#g9-aggregate-coverage-repair--native-refusals-and-approved-receipts)
 passes 464 tests and 283/283 branches, including the snapshot without the obsolete branches.
 No gates, public schemas, live vendor checks or ticket status changed.
+
+- 2026-12-30 — Resolved with G9. Both reviews and the locked aggregate passed; the
+  [exact archived candidate activated on the disposable stand](../map.md#group-9-native-activation).
+  The separate stand cleanup refusal is retained. The live Qwen/Qdrant benchmark and Astra review
+  remain product-check obligations; this no-model activation does not supply their evidence.
