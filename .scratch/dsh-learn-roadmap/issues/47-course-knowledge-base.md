@@ -324,6 +324,15 @@ Plugin installation and lifecycle management for material tools are out of scope
   No new tool, consent, UI, process, dependency orchestration, or real deletion in development.
   If the stable scope cannot identify the original search store, report that gap instead of
   inferring authority from a port or a bare `404`.
+- 2026-12-31 00:57:08 MSK — Owner answer, verbatim: «Ну да, всё правильно так и задумано.»
+  This confirms the G12 distinction in [D4](../../dsh-learn-roadmap-47/spec.md#d4-build-eligibility-progress-and-plan-readiness)
+  and [ticket 14](../../dsh-learn-roadmap-47/issues/14-show-when-the-plan-waits-for-the-base.md#acceptance-criteria).
+  When Qdrant and the embedding model are already ready, use their existing qualification without
+  a separate check or approval. When the agent is actually installing those local dependencies,
+  explain that wait in the current chat; `missingForPlan` reflects only verified readiness and the
+  acknowledged operation. The native command allowance or an unfinished probe does not establish
+  consented installation. No installation flag, tracker, orchestration, new consent or change to
+  ordinary native permission. The other G12 criteria stand.
 
 ## Comments
 

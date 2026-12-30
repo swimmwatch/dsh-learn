@@ -141,13 +141,16 @@ results to the provider the learner configured in DSH. Course and version access
   state and reason independently. The last published base may still answer during `outdated`.
 - Project actual base status in `learn_material_read:list` and unfinished operations and the normal
   `knowledge-base` reason in `learn_course_read:course`. `missingForPlan` includes the base while
-  the required build is underway, can start but has not, or the agent is setting up its required
-  tools with consent. It must not hold the plan for a ready base, a stopped/failed build, refused,
-  missing or unusable tools, or additions already covered by the learner's choice to continue without
-  those places. No invented persistent installation state. State once what the plan waits for and
-  that waiting is optional. During setup report known loading volume, not a guessed time. During a
-  build give an estimate when measured, otherwise say it is unavailable; show known counts, not
-  invented percentages. Not waiting does not stop existing work or create a background executor.
+  the required build is underway or verified readiness lets it start but it has not begun. It
+  must not hold the plan for a ready base, a stopped/failed build, refused, missing or unusable
+  tools, or additions already covered by the learner's choice to continue without those places.
+  If the agent is actually setting up required local tools under the existing permissions, it
+  explains the wait in the current chat, not through an installation flag in `missingForPlan`.
+  Reuse an already qualified pair without a separate check or approval; do not track installation.
+  State once what the plan waits for and that waiting is optional. During setup report known
+  loading volume, not a guessed time. During a build give an estimate when measured, otherwise say
+  it is unavailable; show known counts, not invented percentages. Not waiting does not stop
+  existing work or create a background executor.
 
 ### D5. Operation interface and stop/resume
 
