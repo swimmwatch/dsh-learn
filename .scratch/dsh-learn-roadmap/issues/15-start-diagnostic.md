@@ -642,3 +642,8 @@ The summary, its confirmation and the support for unverified prerequisites in th
   check uses `final-main-check.*`, `final-main-package.*` and `final-main-commitlint.*`; the
   earlier successful smoke and paid scenario are not repeated. In Learn chat, start the short
   diagnostic on a draft, answer a question and reopen the same chat to continue without a score.
+- The first combined aggregate stopped at ESLint: merging the existing DSL-85 guard into `start`
+  raised its complexity to 12, above the limit of 10. The guard now runs in the existing
+  start admission check, in the same order and before namespace setup. No stand policy or DSL-85
+  behaviour changed. The original `final-main-check.*` stays failed; the corrected run and archive
+  check have separate `final-main-corrected-check.*` and `final-main-corrected-package.*` receipts.

@@ -599,10 +599,11 @@ function prepare(standCommand = run): void {
   preflight(standCommand)
 }
 
-function ensureStopped(): void {
+function verifyStartAdmission(sample?: SampleCourseArguments): void {
   if (running())
     throw new StandOperatorError(`stand already running on port ${String(instance.port)}`)
   if (!lasting && process.platform === 'linux') requireRetiredDisposableRun()
+  if (sample?.variant === DSL85_READING_SAMPLE) assertDsl85FreshProfile(layout.home)
 }
 
 const ownerProfile = join(homedir(), '.dsh', 'profiles', 'web')
@@ -701,8 +702,7 @@ export async function start(
       '--with-model is for the disposable stand only; the key never goes elsewhere',
     )
   }
-  ensureStopped()
-  if (sample?.variant === DSL85_READING_SAMPLE) assertDsl85FreshProfile(layout.home)
+  verifyStartAdmission(sample)
   const standCommand = isLinuxDisposable ? await prepareDisposableNamespace(port) : run
   prepare(standCommand)
   if (instance.resettable) {
