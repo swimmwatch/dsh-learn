@@ -741,8 +741,10 @@ export async function apply(ctx: Context): Promise<void> {
     }
   }
   ctx.inject(['tools', 'skills', 'systemPrompt', 'agents'], (scope) => {
-    registerLocalSearchCommands(scope, (call, command) =>
-      agentCall(async ({ material, indexCleanup }) => {
+    registerLocalSearchCommands(scope, async (call, command) => {
+      // Unrelated Bash can revoke an existing arm, but does not open a Learn store.
+      if (!command && !ctx.get(STORE_OPEN)) return
+      return agentCall(async ({ material, indexCleanup }) => {
         const caller = { ...call, parent: call.parent, toolStep: call.toolStep }
         const { session } = call.agent
         if (indexCleanup.isArmed(session)) {
@@ -751,8 +753,8 @@ export async function apply(ctx: Context): Promise<void> {
           if (retirement) return retirement
         }
         if (command) return material.captureLocalCommand(caller, command)
-      }),
-    )
+      })
+    })
     return registerCourseTools(scope, {
       list: (...args) => agentCall(({ agent }) => agent.list(...args)),
       course: (...args) => agentCall(({ agent }) => agent.course(...args)),
