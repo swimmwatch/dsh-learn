@@ -714,62 +714,28 @@ test.for([
           { ...address, previewId: id(101) },
           { session: agent.session, turn, workspace: () => directory, signal: queue.signal },
         )
-      const stale = await currentPortion()
-      assert(stale?.kind === 'prepared')
-      directory = `${home}/moved`
-      await expect(stale.begin(queue.signal)).resolves.toBe(false)
-      directory = home
-      await expect(stale.begin(queue.signal)).resolves.toBe(false)
+      if (scenario === 'publication') {
+        const stale = await currentPortion()
+        assert(stale?.kind === 'prepared')
+        directory = `${home}/moved`
+        await expect(stale.begin(queue.signal)).resolves.toBe(false)
+        directory = home
+        await expect(stale.begin(queue.signal)).resolves.toBe(false)
+      }
       const pending = await currentPortion()
       assert(pending?.kind === 'prepared')
       await expect(pending.begin(queue.signal)).resolves.toBe(true)
-      const { observationScope, handoff } = pending
-      expect(handoff.inputs).toEqual(['Readable paragraph.'])
-      const vector = Array.from({ length: 2_560 }, () => 0.125)
-      const successful = {
-        scope: observationScope,
-        embeddings: [
-          {
-            request: {
-              method: 'POST',
-              path: '/v1/embeddings',
-              body: {
-                input: ['Readable paragraph.'],
-                model: 'Qwen3-Embedding-4B-Q4_K_M/1',
-                encoding_format: 'float',
-              },
-            },
-            statusCode: 200,
-            model: 'Qwen3-Embedding-4B-Q4_K_M/1',
-            data: [{ index: 0, embedding: vector }],
-          },
-        ],
-        upsert: {
-          method: 'PUT',
-          statusCode: 200,
-          collection: `dsh_learn__${courseId}__1`,
-          wait: true,
-          status: 'completed',
-          points: handoff.points.map((point) => ({ ...point, vector })),
-        },
-      }
+      expect(pending.handoff.inputs).toEqual(['Readable paragraph.'])
       const partTable = store.table('processing_parts')
       const putPart = partTable.put.bind(partTable)
       using part = vi.spyOn(partTable, 'put')
       using base = vi.spyOn(store.table('knowledge_bases'), 'put')
       using operation = vi.spyOn(store.table('operations'), 'put')
-      const submit = () => pending.consume(successful, queue.signal)
+      const submit = () => pending.confirm(queue.signal)
       if (scenario === 'one passage timing out') {
-        const [embed] = successful.embeddings
-        assert(embed)
-        const timeout = {
-          scope: observationScope,
-          singlePassageTimeout: { index: 0, request: embed.request },
-        }
         await expect(
-          pending.consume({ ...timeout, upsert: successful.upsert }, queue.signal),
-        ).resolves.toEqual({ kind: 'unverified' })
-        await expect(pending.consume(timeout, queue.signal)).resolves.toMatchObject({
+          pending.fail('Локальная модель не успела обработать даже один фрагмент.', queue.signal),
+        ).resolves.toMatchObject({
           kind: 'committed',
           value: { kind: 'failed' },
         })
@@ -842,36 +808,6 @@ test.for([
         expect(base).toHaveBeenCalledTimes(2)
         expect(operation).toHaveBeenCalledTimes(1)
         return
-      }
-      for (const result of [
-        JSON.stringify({ modelVerified: true, storeVerified: true }),
-        { ...successful, scope: { ...observationScope, workspace: 'foreign' } },
-        { ...successful, upsert: { ...successful.upsert, points: [] } },
-        { ...successful, upsert: { ...successful.upsert, collection: 'foreign' } },
-        {
-          ...successful,
-          embeddings: [{ ...successful.embeddings[0], data: [{ index: 0, embedding: [1] }] }],
-        },
-        {
-          ...successful,
-          embeddings: [
-            {
-              ...successful.embeddings[0],
-              data: [{ index: 0, embedding: [NaN, ...vector.slice(1)] }],
-            },
-          ],
-        },
-        {
-          ...successful,
-          embeddings: [{ ...successful.embeddings[0], data: [{ index: 1, embedding: vector }] }],
-        },
-        {
-          ...successful,
-          embeddings: [{ ...successful.embeddings[0], request: { input: ['Instruct: foreign'] } }],
-        },
-      ]) {
-        await expect(pending.consume(result, queue.signal)).resolves.toEqual({ kind: 'unverified' })
-        expect(part).not.toHaveBeenCalled()
       }
       for (let replay = 0; replay < 2; replay++)
         await expect(submit()).resolves.toMatchObject({

@@ -46,7 +46,7 @@ const UNAUTHORIZED = 401
 const CONTROL = 'DSH Learn local embedding control.'
 const controlPoint = { probe: 'learn' } as const
 const MAX_AGE = 5 * 60 * 1_000
-const models = z.object({ data: z.array(z.object({ id: z.string() })).length(1) })
+const models = z.object({ data: z.tuple([z.object({ id: z.string() })]) })
 const collections = z.object({
   result: z.object({ collections: z.array(z.object({ name: z.string() })) }),
 })
@@ -71,9 +71,10 @@ const collectionConfig = {
   optimizers_config: { indexing_threshold: 0 },
 }
 const pointIndexes = ['versionKey', 'fragmentKind', 'batchId'] as const
+const MAX_EMBEDDING_INPUTS = 64
 const buildInput = z.strictObject({
   model: z.string(),
-  input: z.array(z.string()).min(1).max(64),
+  input: z.array(z.string()).min(1).max(MAX_EMBEDDING_INPUTS),
   encoding_format: z.literal('float'),
 })
 
@@ -238,21 +239,27 @@ type Probes = {
   invalidated?: boolean
 }
 
-function addressed(
+function matchesTarget(
   command: Command,
   endpoint: Endpoint | undefined,
   method: string,
   path: string,
-  body?: unknown,
 ) {
   return (
     command.method === method &&
     command.path === path &&
     command.port === endpoint?.port &&
-    command.header === endpoint.header &&
-    isDeepStrictEqual(command.body, body)
+    command.header === endpoint.header
   )
 }
+
+const addressed = (
+  command: Command,
+  endpoint: Endpoint | undefined,
+  method: string,
+  path: string,
+  body?: unknown,
+) => matchesTarget(command, endpoint, method, path) && isDeepStrictEqual(command.body, body)
 
 function noHeader(command: Command, path: string) {
   return (
@@ -293,18 +300,17 @@ function modelStep(state: Probes, request: Command): ((reply: Response) => boole
   const { header, port } = request
   if (state.stage === 1 && header && withHeader(request, '/v1/models', state.modelPort))
     return (reply) => {
-      if (reply.kind !== 'response' || reply.status !== OK) return false
-      if (models.safeParse(reply.body).data?.data[0]?.id !== model) return false
+      const listing = models.safeParse(resultOf(reply)).data
+      if (listing?.data[0].id !== model) return false
       state.model = { port, header }
       return true
     }
   const payload = { model, input: [CONTROL], encoding_format: 'float' }
   if (state.stage === 2 && addressed(request, state.model, 'POST', '/v1/embeddings', payload))
     return (reply) => {
-      if (reply.kind !== 'response' || reply.status !== OK) return false
-      const item = readEmbeddingReply(reply.body, model, 1)?.data[0]
-      if (!item) return false
-      state.vector = item.embedding
+      const vector = readEmbeddingReply(resultOf(reply), model, 1)?.[0]
+      if (!vector) return false
+      state.vector = vector
       return true
     }
 }
@@ -374,16 +380,9 @@ function live(state: Probes) {
 
 const fresh = (state: Probes, now: number) => now - state.at <= MAX_AGE && live(state)
 
-type Embedding = {
-  request: { method: 'POST'; path: '/v1/embeddings'; body: z.infer<typeof buildInput> }
-  statusCode: number
-  model: string
-  data: NonNullable<ReturnType<typeof readEmbeddingReply>>['data']
-}
 type Build = {
   work: Work
   qualified: Probes
-  embeddings: Embedding[]
   bodyBytes: number
   maxBatch: number
   collectionCheck: 'exists' | 'create' | 'inspect' | 'indexes' | 'ready'
@@ -398,11 +397,11 @@ type Build = {
   points: Array<Work['handoff']['points'][number] & { vector: number[] }>
 }
 
-function appendPoints(build: Build, data: Embedding['data']) {
-  for (const { embedding } of data) {
+function appendPoints(build: Build, data: NonNullable<ReturnType<typeof readEmbeddingReply>>) {
+  for (const vector of data) {
     const prepared = build.work.handoff.points[build.points.length]
     if (!prepared) return false
-    const point = { ...prepared, vector: embedding }
+    const point = { ...prepared, vector }
     const next = extendLocalSearchBody(build.bodyBytes, point)
     if (next === undefined) return false
     build.bodyBytes = next
@@ -477,10 +476,8 @@ function captureEmbeddings(
   if (input.length > build.maxBatch) return
   const expected = build.work.handoff.inputs.slice(first, first + input.length)
   if (!isDeepStrictEqual(input, expected)) return
-  if (!addressed(command, model, 'POST', '/v1/embeddings', body)) return
-  const request = { method: 'POST', path: '/v1/embeddings', body } as const
+  if (!matchesTarget(command, model, 'POST', '/v1/embeddings')) return
   return async (reply: Response | undefined, signal: AbortSignal) => {
-    if (build.points.length !== first) return
     if (reply?.kind === 'timeout' && input.length > 1) {
       build.maxBatch = Math.floor(input.length / 2)
       return
@@ -490,7 +487,7 @@ function captureEmbeddings(
       await failBuild(build, embeddingFailure(reply), signal, current)
       return
     }
-    if (!appendPoints(build, response.data)) {
+    if (!appendPoints(build, response)) {
       await failBuild(
         build,
         'Порция не помещается в одну допустимую запись Qdrant.',
@@ -499,7 +496,6 @@ function captureEmbeddings(
       )
       return
     }
-    build.embeddings.push({ request, statusCode: OK, ...response })
   }
 }
 
@@ -531,52 +527,22 @@ async function closeUnwritten(build: Build) {
   if (await build.work.noLaunch(() => build.upserts.size === 0)) build.restored = true
 }
 
-/**
- * Match the complete admitted write before dispatch and preserve uncertainty if it loses its ACK.
- * @param build The portion and all its observed embeddings.
- * @param store The verified store endpoint, independent of the current request.
- * @param command The direct upsert with already verified inline or scoped file data.
- * @param current Whether the originally qualified work is still authorized.
- * @returns The deciding consumer for this one write, never a retry command.
- */
-function captureUpsert(build: Build, store: Endpoint, command: Command, current: () => boolean) {
-  const { work, points, embeddings } = build
-  const { collection } = work.handoff
-  if (
-    !addressed(command, store, 'PUT', `/collections/${collection}/points?wait=true`, {
-      points,
-    })
-  )
-    return
-  return async (reply: Response | undefined, signal: AbortSignal) => {
-    if (!completed.safeParse(resultOf(reply)).success) return
-    const outcome = await work.consume(
-      {
-        scope: work.observationScope,
-        embeddings,
-        upsert: {
-          method: 'PUT',
-          collection,
-          wait: true,
-          statusCode: OK,
-          status: 'completed',
-          points,
-        },
-      },
-      signal,
-      current,
-    )
-    if (outcome?.kind === 'committed') {
-      build.confirmed = outcome.value.kind === 'confirmed' || outcome.value.kind === 'published'
-    }
+const matchesUpsertBody = (build: Build, body: unknown) =>
+  isDeepStrictEqual(body, { points: build.points })
+const completedUpsert = (reply: Response | undefined) =>
+  completed.safeParse(resultOf(reply)).success
+
+async function confirmUpsert(build: Build, signal: AbortSignal, current: () => boolean) {
+  const outcome = await build.work.confirm(signal, current)
+  if (outcome?.kind === 'committed') {
+    build.confirmed = outcome.value.kind === 'confirmed' || outcome.value.kind === 'published'
   }
 }
 
 /**
  * The native Bash argv cannot carry a large batch. Use the ordinary scoped FS only for the exact
  * admitted upsert filename, and compare the same verified file before and after the command.
- * @param work The build held by this command's captured native turn.
- * @param store The verified Qdrant endpoint.
+ * @param build The build held by this command's captured native turn.
  * @param command The direct native command whose body refers to this workspace file.
  * @param caller The original native invocation, never an address supplied by the learner.
  * @param cwd The workspace bound to the exact admission.
@@ -584,18 +550,13 @@ function captureUpsert(build: Build, store: Endpoint, command: Command, current:
  * @returns The matched upsert candidate, or no proof for file presence or contents alone.
  */
 async function captureFileUpsert(
-  work: Build,
-  store: Endpoint,
+  build: Build,
   command: Command,
   caller: MaterialCaller,
   cwd: string,
   current: () => boolean,
 ) {
-  const {
-    work: { handoff, observationScope },
-  } = work
-  const path = `/collections/${handoff.collection}/points?wait=true`
-  if (!addressed(command, store, 'PUT', path)) return
+  const { observationScope } = build.work
   const location = `./dsh-learn-points-${observationScope.address.operationId}.json`
   if (command.bodyFile !== location) return
   const before = await readLocalSearchBody(
@@ -606,20 +567,24 @@ async function captureFileUpsert(
   )
   if (!before || !current()) return
   const body: unknown = JSON.parse(before.text)
-  const accept = captureUpsert(work, store, { ...command, body }, current)
-  if (!accept) return
+  if (!matchesUpsertBody(build, body)) return
   return async (reply: Response | undefined, signal: AbortSignal) => {
-    const acknowledged = completed.safeParse(resultOf(reply)).success
-    if (!acknowledged || !current()) return
+    if (!completedUpsert(reply) || !current()) return
     const after = await readLocalSearchBody(location, caller.agent, { cwd, signal }, current)
-    if (isDeepStrictEqual(before, after)) await accept(reply, signal)
+    if (isDeepStrictEqual(before, after)) await confirmUpsert(build, signal, current)
+  }
+}
+
+function captureInlineUpsert(build: Build, body: unknown, current: () => boolean) {
+  if (!matchesUpsertBody(build, body)) return
+  return async (reply: Response | undefined, signal: AbortSignal) => {
+    if (completedUpsert(reply)) await confirmUpsert(build, signal, current)
   }
 }
 
 /**
  * Match only this exact upsert; an unresolved earlier dispatch has no retry command.
  * @param build The one admitted portion and accepted vectors.
- * @param store Its originally qualified Qdrant endpoint.
  * @param command The immutable direct upsert request.
  * @param caller The original command caller for the optional workspace body.
  * @param lifecycle The active build's dispatch reservation.
@@ -627,11 +592,10 @@ async function captureFileUpsert(
  */
 async function scopedUpsert(
   build: Build,
-  store: Endpoint,
   command: Command,
   caller: MaterialCaller,
   lifecycle: Pick<Capture, 'workspace' | 'current' | 'original' | 'claim' | 'release'>,
-): Promise<Capture | undefined> {
+): Promise<Capture> {
   const { workspace, current } = lifecycle
   const mayAccept = build.upserts.size === 0 && completePoints(build)
   const candidate = Symbol()
@@ -641,10 +605,8 @@ async function scopedUpsert(
   const accept = !mayAccept
     ? undefined
     : command.bodyFile
-      ? await captureFileUpsert(build, store, command, caller, workspace, current).catch(
-          () => undefined,
-        )
-      : captureUpsert(build, store, command, current)
+      ? await captureFileUpsert(build, command, caller, workspace, current).catch(() => undefined)
+      : captureInlineUpsert(build, command.body, current)
   return {
     ...lifecycle,
     accept,
@@ -660,7 +622,7 @@ async function scopedUpsert(
 }
 
 const matchesUpsertAddress = (command: Command, store: Endpoint, collection: string) =>
-  addressed(command, store, 'PUT', `/collections/${collection}/points?wait=true`, command.body)
+  matchesTarget(command, store, 'PUT', `/collections/${collection}/points?wait=true`)
 
 function settlingFailure(
   build: Build,
@@ -715,7 +677,7 @@ async function buildCommand(
       build.busy = false
     },
   }
-  if (ownsUpsert) return scopedUpsert(build, store, command, caller, lifecycle)
+  if (ownsUpsert) return scopedUpsert(build, command, caller, lifecycle)
   if (command.bodyFile) return
   if (build.collectionCheck !== 'ready') {
     const check = prepareCollection(build, store, command)
@@ -902,10 +864,9 @@ export function localSearchPreviews() {
       const build: Build = {
         work,
         qualified,
-        embeddings: [],
         bodyBytes: EMPTY_LOCAL_SEARCH_BODY_BYTES,
         points: [],
-        maxBatch: 64,
+        maxBatch: MAX_EMBEDDING_INPUTS,
         collectionCheck: 'exists',
         indexes: 0,
         upserts: new Set(),

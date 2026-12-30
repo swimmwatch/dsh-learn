@@ -1,8 +1,6 @@
 import { isDeepStrictEqual } from 'node:util'
 
-import { z } from 'zod'
-
-import { matchesBuildBasis, MAX_PORTION_FRAGMENTS } from '../model/knowledge-base.ts'
+import { matchesBuildBasis } from '../model/knowledge-base.ts'
 import { prepareLocalPortion } from '../model/local-portion.ts'
 import { knowledgeBaseBasis } from '../service/preview-knowledge-base.ts'
 import {
@@ -11,11 +9,7 @@ import {
 } from '../service/publish-knowledge-base-portion.ts'
 import type { BuildAdmissionPorts } from '../service/start-knowledge-base.ts'
 import type { bindBuildExecutors, BuildTurn } from '../service/stop-knowledge-base.ts'
-import { readEmbeddingReply } from './native-local-search-command.ts'
-
-const HTTP_OK = 200
 const unverified = { kind: 'unverified' } as const
-type Data = NonNullable<ReturnType<typeof prepareLocalPortion>>
 type Ports = Pick<BuildAdmissionPorts, 'eligible'> &
   Parameters<typeof publishKnowledgeBasePortion>[0]
 type PortionOutcome = Awaited<
@@ -31,96 +25,6 @@ type Caller = {
   turn: BuildTurn
   workspace: () => string | undefined
   signal: AbortSignal
-}
-
-const receipt = z.strictObject({ scope: z.unknown(), embeddings: z.unknown(), upsert: z.unknown() })
-const embeddingCall = z.strictObject({
-  request: z.unknown(),
-  statusCode: z.literal(HTTP_OK),
-  model: z.string(),
-  data: z.unknown(),
-})
-const upsert = z.strictObject({
-  method: z.literal('PUT'),
-  collection: z.string(),
-  wait: z.literal(true),
-  statusCode: z.literal(HTTP_OK),
-  status: z.literal('completed'),
-  points: z.unknown(),
-})
-const pointEntry = z.strictObject({ id: z.string(), payload: z.unknown(), vector: z.unknown() })
-const timeout = z.strictObject({
-  scope: z.unknown(),
-  singlePassageTimeout: z.strictObject({ index: z.number(), request: z.unknown() }),
-})
-
-const passageRequest = (model: string, input: string[]) => ({
-  method: 'POST',
-  path: '/v1/embeddings',
-  body: { model, input, encoding_format: 'float' },
-})
-
-const boundedArray = (raw: unknown, limit: number): readonly unknown[] | undefined =>
-  Array.isArray(raw) && raw.length > 0 && raw.length <= limit ? raw : undefined
-
-function orderedVectors(raw: unknown, model: string, inputs: string[]) {
-  const call = embeddingCall.safeParse(raw).data
-  if (!call) return
-  const entries = boundedArray(call.data, inputs.length)
-  if (!entries) return
-  const input = inputs.slice(0, entries.length)
-  if (!isDeepStrictEqual(call.request, passageRequest(model, input))) return
-  return readEmbeddingReply(call, model, input.length)?.data.map(({ embedding }) => embedding)
-}
-
-function confirmedUpsert(raw: unknown, data: Data, vectors: number[][]) {
-  const result = upsert.safeParse(raw).data
-  if (result?.collection !== data.collection) return false
-  const points = boundedArray(result.points, data.points.length)
-  if (points?.length !== data.points.length) return false
-  return data.points.every(({ id, payload }, index) => {
-    const point = pointEntry.safeParse(points[index]).data
-    return (
-      point?.id === id &&
-      isDeepStrictEqual(point.payload, payload) &&
-      isDeepStrictEqual(point.vector, vectors[index])
-    )
-  })
-}
-
-/**
- * Read only qualified, internal command facts. Generic shell stdout and arbitrary file contents are
- * not a producer of these facts, even if they serialize an apparent successful response.
- * @param raw The internal observation, never agent input or an unqualified tool result.
- * @param scope Capture identity from before external work, not reconstructed from the result.
- * @param model The exact admitted alias for every model request and response.
- * @param data Exact ordered inputs and expected points prepared from verified stored text.
- * @returns Whether one complete write for this portion is proved by the supplied observation.
- */
-function confirmsPortion(raw: unknown, scope: object, model: string, data: Data) {
-  const result = receipt.safeParse(raw).data
-  if (result?.scope !== scope) return false
-  const calls = boundedArray(result.embeddings, data.inputs.length)
-  if (!calls) return false
-  const vectors: number[][] = []
-  for (const batch of calls) {
-    const remaining = data.inputs.slice(vectors.length, vectors.length + MAX_PORTION_FRAGMENTS)
-    const ordered = orderedVectors(batch, model, remaining)
-    if (!ordered) return false
-    vectors.push(...ordered)
-  }
-  if (vectors.length !== data.inputs.length) return false
-  return confirmedUpsert(result.upsert, data, vectors)
-}
-
-function confirmsTimeout(raw: unknown, scope: object, model: string, data: Data) {
-  const result = timeout.safeParse(raw).data
-  if (result?.scope !== scope) return false
-  const { index, request } = result.singlePassageTimeout
-  if (!Number.isSafeInteger(index) || index < 0) return false
-  const text = data.inputs[index]
-  if (text === undefined) return false
-  return isDeepStrictEqual(request, passageRequest(model, [text]))
 }
 
 const matchesVersion = (selected: { version: object }) => (source: { version: object }) =>
@@ -304,24 +208,15 @@ export function bindBuildPortions(ports: Ports, execution: Executor, opening: Ab
         return decide(signal, authorized, detail)
       },
       /**
-       * Confirm only the matched observation before requesting a deciding write.
-       * @param observation Verified internal facts tied to this particular capture.
+       * Confirm only this prepared portion. The native producer owns raw command/response
+       * validation; this private capability accepts no serialized observation or point data.
        * @param signal The current result delivery's cancellation in addition to the admission's.
        * @param authorized Whether the native observation still belongs to the qualified attempt.
        * @returns The acknowledged result or a scoped refusal, never a new attempt.
        */
-      async consume(observation: unknown, signal: AbortSignal, authorized = scopeCurrent) {
+      async confirm(signal: AbortSignal, authorized = scopeCurrent) {
         if (!marked || failed || !authorized()) return unverified
         signal.throwIfAborted()
-        if (confirmsTimeout(observation, observationScope, model, data)) {
-          failed = true
-          return decide(
-            signal,
-            authorized,
-            'Локальная модель не успела обработать даже один фрагмент.',
-          )
-        }
-        if (!confirmsPortion(observation, observationScope, model, data)) return unverified
         // A replay of this confirmed result is not another guarded write on a now-done base.
         if (published) {
           return execution.capture(address, turn, previewId) === admission ? published : unverified

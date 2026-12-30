@@ -36,11 +36,12 @@ const attachmentPath = resolve('fixture', 'objects', 'object.bin')
 const denied = { kind: 'material-unavailable', reason: 'access-denied' }
 const changed = { kind: 'material-unavailable', reason: 'changed-while-reading' }
 
-test('bounds one index request by bytes before retaining another point', () => {
+test('allows one index request above 16 MiB up to the pinned REST ceiling', () => {
   const point = { label: 'я' }
   expect(extendLocalSearchBody(13, point)).toBe(27)
-  expect(extendLocalSearchBody(16_777_201, point)).toBe(16_777_216)
-  expect(extendLocalSearchBody(16_777_202, point)).toBeUndefined()
+  expect(extendLocalSearchBody(16_777_202, point)).toBe(16_777_217)
+  expect(extendLocalSearchBody(33_554_417, point)).toBe(33_554_432)
+  expect(extendLocalSearchBody(33_554_418, point)).toBeUndefined()
 })
 
 type Agent = NonNullable<Parameters<typeof withConversationFile>[1]['agent']>
@@ -354,13 +355,43 @@ test('requires a content read even for an empty native file', async () => {
   })
 })
 
-test.each([1, 2, 3, 4, 5, 6])('denies a scope change at checkpoint %i', async (checkpoint) => {
+test.each([
+  ['workspace selection', 0],
+  ['root resolution', 0],
+  ['file resolution', 0],
+  ['initial metadata', 0],
+  ['root revalidation', 1],
+  ['final metadata', 1],
+] as const)('denies a scope change during %s', async (phase, expectedReads) => {
   const { caller, fs, workingDirectory } = fixture()
-  workingDirectory.get.mockImplementation(() =>
-    workingDirectory.get.mock.calls.length < checkpoint ? cwd : 'other-conversation',
-  )
+  const leave = () => {
+    workingDirectory.get.mockReturnValue('other-conversation')
+  }
+  const resolveWhileLeaving = (path: string) => {
+    leave()
+    return Promise.resolve({ targetKey: path })
+  }
+  const statWhileLeaving = () => {
+    leave()
+    return Promise.resolve(file)
+  }
+  if (phase === 'workspace selection') {
+    workingDirectory.ensure.mockImplementationOnce(() => {
+      leave()
+      return Promise.resolve(cwd)
+    })
+  } else if (phase === 'root resolution') fs.resolve.mockImplementationOnce(resolveWhileLeaving)
+  else if (phase === 'file resolution')
+    fs.resolve.mockResolvedValueOnce({ targetKey: cwd }).mockImplementationOnce(resolveWhileLeaving)
+  else if (phase === 'initial metadata') fs.stat.mockImplementationOnce(statWhileLeaving)
+  else if (phase === 'root revalidation')
+    fs.resolve
+      .mockResolvedValueOnce({ targetKey: cwd })
+      .mockResolvedValueOnce({ targetKey: location })
+      .mockImplementationOnce(resolveWhileLeaving)
+  else fs.stat.mockResolvedValueOnce(file).mockImplementationOnce(statWhileLeaving)
   await expect(acquireConversationFile(location, caller)).resolves.toEqual(denied)
-  expect(fs.readByteRange).toHaveBeenCalledTimes(checkpoint < 5 ? 0 : 1)
+  expect(fs.readByteRange).toHaveBeenCalledTimes(expectedReads)
 })
 
 test.each([

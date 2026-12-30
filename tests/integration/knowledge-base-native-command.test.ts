@@ -12,13 +12,19 @@ const text = 'DSH Learn local embedding control.'
 const vector = Array.from({ length: 2560 }, () => 0.125)
 const modelPort = 19081
 const storePort = 19082
-const embeddingFailures: Readonly<Record<string, readonly [number, number, string]>> = {
+const embeddingFailures: Readonly<Record<string, readonly [number, number, string, object?]>> = {
   'embedding 400': [400, 0, 'Локальная модель отклонила запрос векторизации (HTTP 400).'],
   'embedding 401': [401, 0, 'Локальная модель отклонила авторизацию.'],
   'malformed embedding': [
     200,
     0,
     'Локальная модель не вернула полный корректный ответ векторизации.',
+  ],
+  'embedding with a foreign index': [
+    200,
+    0,
+    'Локальная модель не вернула полный корректный ответ векторизации.',
+    { model: alias, data: [{ index: 1, embedding: vector }] },
   ],
   'single input timeout': [200, 28, 'Локальная модель не успела обработать даже один фрагмент.'],
 }
@@ -84,6 +90,7 @@ test.each([
   'embedding 400',
   'embedding 401',
   'malformed embedding',
+  'embedding with a foreign index',
   'single input timeout',
   'collection rejection',
   'unknown upsert',
@@ -114,6 +121,7 @@ test.each([
     let response: object = {}
     let status = 200
     let exitCode = 0
+    let truncated = false
     let bodies = 0
     let activePortion = false
     let cancelCommand = false
@@ -167,7 +175,7 @@ test.each([
           timeoutMs: 65_000,
           stdout: {
             text: `${JSON.stringify(response)}\nLEARN_HTTP:${String(status)}\n`,
-            truncated: false,
+            truncated,
           },
           stderr: { text: '', truncated: false },
         })
@@ -214,24 +222,45 @@ test.each([
       expect(outcome?.result.isError).toBe(denied)
       return outcome?.result
     }
-    try {
+    const embed = (...input: string[]) =>
+      curl('POST', modelPort, '/v1/embeddings', 'model', {
+        model: alias,
+        input,
+        encoding_format: 'float',
+      })
+    const embedded = { model: alias, data: [{ index: 0, embedding: vector }] }
+    /** @returns The native preview after the verified pair completes the exact isolated probe. */
+    async function qualify() {
       await show()
       await run("printf '%s' apparent-ready", { modelVerified: true, storeVerified: true })
       const { answer: cold } = valueOf(await show())
       expect(cold).toMatchObject({ failedChecks: [{ code: 'processor-not-ready' }] })
+      if (scenario === 'one portion') {
+        const foreignPort = 19099
+        const challenge = curl('GET', foreignPort, '/v1/models')
+        await run(challenge.replace('127.0.0.1', 'localhost'), {}, 401)
+        await run(challenge.replace('--max-time 60', '--max-time 59'), {}, 401)
+        truncated = true
+        await run(challenge, {}, 401)
+        truncated = false
+      }
       await run(curl('GET', modelPort, '/v1/models'), {}, 401)
-      await run(curl('GET', modelPort, '/v1/models', 'model'), { data: [{ id: alias }] })
-      const embed = (...input: string[]) =>
-        curl('POST', modelPort, '/v1/embeddings', 'model', {
-          model: alias,
-          input,
-          encoding_format: 'float',
+      if (scenario === 'one portion') {
+        await run(curl('GET', modelPort, '/v1/models', 'wrong'), {
+          data: [{ id: 'foreign-model' }],
         })
-      const embedded = { model: alias, data: [{ index: 0, embedding: vector }] }
+      }
+      await run(curl('GET', modelPort, '/v1/models', 'model'), { data: [{ id: alias }] })
       await run(embed(text), embedded)
       await run(curl('GET', storePort, '/collections'), {}, 401)
+      const probeName = `dsh_learn_probe__${textField(cold, 'previewId')}`
+      if (scenario === 'one portion') {
+        await run(curl('GET', storePort, '/collections', 'wrong'), {
+          result: { collections: [{ name: probeName }] },
+        })
+      }
       await run(curl('GET', storePort, '/collections', 'store'), { result: { collections: [] } })
-      const probe = `/collections/dsh_learn_probe__${textField(cold, 'previewId')}`
+      const probe = `/collections/${probeName}`
       const marker = { probe: 'learn' }
       await run(
         curl('PUT', storePort, probe, 'store', { vectors: { size: 2560, distance: 'Cosine' } }),
@@ -254,6 +283,10 @@ test.each([
       await run(curl('DELETE', storePort, probe, 'store'), { result: true })
       const { answer: ready } = valueOf(await show())
       expect(ready).toMatchObject({ failedChecks: [] })
+      return ready
+    }
+    try {
+      const ready = await qualify()
       const startWork = () =>
         call(ctx, agent, 'learn_work_start', {
           kind: 'knowledge-base',
@@ -354,14 +387,24 @@ test.each([
       /** Continue large handoffs without substituting a request, point, or durable portion. */
       async function completeWindows() {
         using clock = vi.spyOn(performance, 'now')
+        const batchSize = successive ? 2 : 4
         async function embedWindow(window: readonly string[]) {
-          for (let offset = 0; offset < window.length; offset += 4) {
-            const batch = window.slice(offset, offset + 4)
+          for (let offset = 0; offset < window.length; offset += batchSize) {
+            const batch = window.slice(offset, offset + batchSize)
             await run(embed(...batch), {
               model: alias,
               data: batch.map((_, index) => ({ index, embedding: vector })).reverse(),
             })
           }
+        }
+        if (successive) {
+          const batch = expectedInputs.slice(0, 4)
+          await run(embed(...batch), {}, 200, 28)
+          await run(embed(...batch), {
+            model: alias,
+            data: batch.map((_, index) => ({ index, embedding: vector })),
+          })
+          expect(handoffOf(await startWork())).toMatchObject({ offset: 0, total: 64 })
         }
         await embedWindow(expectedInputs)
         if (successive) {
@@ -446,6 +489,12 @@ test.each([
           [expect.any(String), { data: { state: 'not-started' } }],
         ])
         cancelCommand = false
+        if (scenario === 'one portion') {
+          await run(embed('Instruct: foreign'), embedded)
+          expect([...store.table('processing_parts').entries()]).toMatchObject([
+            [expect.any(String), { data: { state: 'not-started' } }],
+          ])
+        }
         activePortion = true
         await run(embed('Readable paragraph.'), embedded)
         const finished = Promise.withResolvers<undefined>()
@@ -464,6 +513,19 @@ test.each([
           curl('PUT', storePort, `${indexed}/points?wait=true`, 'store', points) + ' ; true',
           complete,
         )
+        if (scenario === 'one portion') {
+          await run(
+            curl('PUT', storePort, `${indexed}_other/points?wait=true`, 'store', points),
+            complete,
+          )
+          await run(
+            curl('PUT', storePort, `${indexed}/points?wait=true`, 'store', { points: [] }),
+            complete,
+            200,
+            0,
+            true,
+          )
+        }
         expect(decide).not.toHaveBeenCalled()
         bodyFile = {
           location: `./dsh-learn-points-${operationId}.json`,
@@ -653,12 +715,12 @@ test.each([
       await prepareCollection()
       const failure = embeddingFailures[scenario]
       if (failure) {
-        const [http, exit, detail] = failure
+        const [http, exit, detail, malformed] = failure
         if (exit === 28) await timeoutWhileSettling()
         else
           await run(
             embed(saved),
-            { model: alias, data: [{ index: 0, embedding: [0.125] }] },
+            malformed ?? { model: alias, data: [{ index: 0, embedding: [0.125] }] },
             http,
             exit,
           )

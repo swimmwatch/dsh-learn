@@ -39,7 +39,7 @@ const args = z.strictObject({
 const HTTP_TIMEOUT = 28
 export const EMBEDDING_DIMENSIONS = 2_560
 const vectorEntry = z.object({
-  index: z.number().int().min(0),
+  index: z.number(),
   embedding: z.array(z.number()).length(EMBEDDING_DIMENSIONS),
 })
 const embeddingReply = z.object({ model: z.string(), data: z.array(vectorEntry) })
@@ -54,9 +54,9 @@ const embeddingReply = z.object({ model: z.string(), data: z.array(vectorEntry) 
 export function readEmbeddingReply(raw: unknown, model: string, count: number) {
   const reply = embeddingReply.safeParse(raw).data
   if (reply?.model !== model || reply.data.length !== count) return
-  const data = reply.data.slice().sort((left, right) => left.index - right.index)
+  const data = reply.data.sort((left, right) => left.index - right.index)
   if (!data.every(({ index }, position) => index === position)) return
-  return { model, data }
+  return data.map(({ embedding }) => embedding)
 }
 
 function parseJson(raw: string): unknown {
