@@ -74,3 +74,10 @@ Separate `.stdout`, `.stderr`, `.exit` receipts are under `.local/task-runs/dsh-
 | `pnpm exec markdownlint-cli2 .scratch/dsh-learn-roadmap-47/issues/07-read-course-build-operations.md`; `printf '%s\n' 'docs: record build-operation review corrections' \| pnpm run lint:commit` | `g6-markdown-final` and `g6-commit-receipt`, exit 0. |
 
 No build, aggregate, stand, vendor, model or later ticket ran in the corrections. The coordinator integrates the stable descendant and requests the same reviewers' targeted recheck before the corrected aggregate.
+
+- 2026-12-30 — Standards and Spec reviewed `4d557fe0..40e998f2` (excluding the incoming DSL-85
+  changes). The same reviewers checked only `40e998f2..e04b2cbf`. Standards closed the ownership
+  and late-release witness majors and corrected the table-read claim; ordinary continuation now
+  enforces the existing asynchronous scope check. Spec closed the whole-row pagination and safe
+  failure-detail minors. No open findings. The checked receipts have 91 scoped passes and 184/184
+  measured branches. Generation and the 06 deferred work remain unchanged.
