@@ -270,6 +270,17 @@ Plugin installation and lifecycle management for material tools are out of scope
   may be retired. A bare `404` does not prove absence on the original owned store; unknown owner,
   scope or effect leaves cleanup pending. No new tool, wrapper, additional consent, or real
   deletion in development checks.
+- 2026-12-30 — G10/ticket 11 may retain one optional immutable set of exact material-version,
+  saved-result and fragment-count pins on the existing same-base build operation. The old
+  publication pointer cannot also describe the newer operation while it is being prepared or
+  while its deciding acknowledgement is unknown. The pins let recovery reconstruct that exact
+  plan without repointing the base, guessing a receipt, or changing prior published content.
+  Basis: [D6](../../dsh-learn-roadmap-47/spec.md#L195-L210),
+  [ticket 11 on G9](../../dsh-learn-roadmap-47/issues/11-reconcile-current-index-coverage.md#acceptance-criteria)
+  at `2757e9fb`, and [ordered publication](../../../docs/contracts/entities/persistence.md#L209-L211).
+  Append provisional generation 16 after checking the actual published history; keep generations
+  1–15 unchanged. No text, vectors, new table, API, dependency, consent, hidden restart or blind
+  retry. The ordinary agent route and settled native write order still apply.
 
 ### Owner answers
 
