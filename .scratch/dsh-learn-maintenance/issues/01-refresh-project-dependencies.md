@@ -301,3 +301,16 @@ A dependency bot or recurring schedule, broad major migration, new feature or ga
   equate them to the new integrated archive. Await all five fresh hosted checks and verify
   evidence applicability and merge order before merging. Sanitized first failures, timings,
   and corrected local receipts: `.local/task-runs/dsh-learn-maintenance-01/windows-ci-52701390781/`.
+- 2026-12-30 08:46 UTC — The first one-worker Windows matrix on `56c0db02` had one
+  5,000 ms timeout in the deletion acknowledgement matrix, 3,243 passed, 14 skipped, and
+  no SQLite cleanup errors. The isolated Windows file passed 24/24 before and after the
+  scoped fixture correction (diagnostic runs `52714139577` and `52714577799`). Distinct
+  phase markers measured native domain opening at 136–151 ms on disk and 1–2 ms in memory;
+  the four complete acknowledgement cases took 174–255 ms and 9–12 ms, respectively.
+  That measures avoidable disk setup, not the cause of the historical five-second outlier.
+  Only four injected-acknowledgement cases use a fresh in-memory native SQLite database;
+  all assertions, native storage code, and separate file/reopen cases are retained. The
+  local complete file passed 24/24, and scoped lint, format, and review passed. Keep one
+  Windows worker: these four cases do not prove that two workers are safe for the entire
+  matrix. No timeout or coverage change, no diagnostic workflow in PR #194. One fresh
+  required matrix on the corrected candidate before any merge.
