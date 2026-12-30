@@ -44,3 +44,16 @@ name, focus paint and axe result. No edits to native sidebar or theme internals.
   not evidence that the actual tab or launcher is absent. No focus, name, glyph or axe result was
   recorded. See `g1-operational/` for the first failure and successful theme restoration. Only a
   corrected, isolated sidebar test can provide the still-missing observations.
+- 2026-12-30 UTC — **Corrected browser witness ran; 05 failed.** The expected `16×16` book glyph
+  was present on the selected tab in all eight mode/width cells and on the launcher in all four
+  wide cells. At requested 320 no launcher was reached through the observed Guide or More path
+  in any mode; the closed native sidebar measured 321 px. This is not a claim that no other
+  entry exists. At requested 640 it measured 641 px closed; direct reopening succeeded at actual
+  640 in all four modes. The eight tab specimens exposed `DSH Learn Закрыть`, not `DSH Learn`,
+  with one `nested-interactive` violation and one `color-contrast` incomplete node each. The four
+  wide launcher specimens each showed one `label-content-name-mismatch` and two `color-contrast`
+  incomplete nodes. The Claude Light tab ring measured `2.9953461357088114:1` at both widths, below
+  `3:1`; wide launcher rings (Base Light/Dark, Claude Light/Dark) were `1.4534015443120838:1`,
+  `1.9170324613561143:1`, `1.4534015443120838:1`, and `1.9048673241435468:1`. These are native
+  rendered outcomes; no proven defect in Learn's decorative descriptor, no speech test or vendor
+  correction. See `g1-operational-followup-bare/05-native-sidebar/`. No crop replay.

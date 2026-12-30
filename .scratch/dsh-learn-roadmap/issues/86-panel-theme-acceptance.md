@@ -450,3 +450,25 @@ No unchanged milestone 1 surfaces except affected shared-style consumers, later 
   result exists. Continue only the first unrun 03/05 witness in the retained canonical `43186`
   stand with the unqualified sample. Preserve the native 04 mark and all prior results, with no
   replay, test expansion, extra theme, model call, reset, merge or dependent acceptance.
+- 2026-12-30 UTC — **First unrun 03/05 follow-up executed; strict check failed.** Tested head
+  `5bcf4cb9e0f7868d7aac7194cb3f7f61aaa32859` on the same retained `43186` profile, with the
+  reviewed test hashes unchanged. One start with the unqualified sample passed its health check
+  (exit `0`). The stock `dsl86-g1-unresolved` selection exited `1`: two failed, one stock skip.
+  It did not register 01/02/04. No second study write or replay of accepted witnesses.
+  - [03](../../dsh-learn-roadmap-86/issues/03-audit-text-and-sources.md#comments): Claude Style's
+    installed Light plain-anchor rule is the winning ink declaration; the native card's winning
+    background consumes the layer-2 alias, and its stylesheet package owner was not read back.
+    The Russian link remains below threshold (`4.0962972694792:1` vs `4.5:1`). No Learn fix.
+  - [05](../../dsh-learn-roadmap-86/issues/05-audit-sidebar-entry.md#comments): actual glyph and
+    wide reopening witnessed, but scoped tab name/axe, launcher name/focus, Claude Light tab focus
+    and narrow Guide/More reachability failed; exact counts, paint and closed widths recorded in
+    the ticket. No Learn-owned cause established from the native rendered specimens.
+  - Guarded stop and post-stop `43186` listener check exited `0`; no surviving process or listener.
+    `g1-operational-followup-bare.md` (SHA-256
+    `b8457fd7f38932ee22861f025537eb19ea7db16822e492fc1c744fe4b2d5f03e`) records separate sanitized
+    command receipts and 29 scoped JSON files; prior evidence and profile are retained. No test,
+    source or design changes, extra theme, model call, reset or merge in this dispatch.
+  - Progress stays `0/8`: passing subsets of 01/02/04 stand, 03/05 have open failures, and no new
+    visual pairs are accepted. Next: route the demonstrated contrast and native sidebar findings
+    for ownership/disposition, without another identical run or an external patch. Further
+    dependent work and final acceptance remain gated by both DSL-12 and DSL-21 merges.

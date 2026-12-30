@@ -89,3 +89,15 @@ does not convert past installed cancellation into installed suppression proof.
   the more specific matched ink candidate; duplicate protocol records left the exact foreground
   winner unset, and a background competitor remained unsupported. See `g1-operational/test-evidence/`
   and `claude-light-640-saved-link.json`. No repeat of focus, reduced-motion or image cases.
+- 2026-12-30 UTC — **Scoped follow-up confirms the cause of the ink; contrast still fails.** On
+  `5bcf4cb9e0f7868d7aac7194cb3f7f61aaa32859`, the retained profile and bare sample reproduced the
+  Russian download link in Claude Light at 640 px. The settled foreground winner was the matched
+  Claude Light plain-anchor rule from `dsh-claude-style-style` (`color: var(--dsw-alias-link)`),
+  outranking the Learn primary-label rule. The transparent link painted `#bf6446` on the first
+  opaque ancestor, the white modal card. The winning card declaration was
+  `background: var(--dsw-alias-bg-layer-2)`; the browser recorded the native dialog selector shape,
+  not the card stylesheet's package owner. Contrast was `4.0962972694792:1` against `4.5:1`.
+  This pins the failing ink to Claude Style, not to the Learn declaration, and does not justify a
+  Learn override. `g1-operational-followup-bare/03-saved-link/claude-light-640-saved-link.json`
+  records both winners and source coordinates. Browser exit `1`; 03 remains open. No repeat of
+  successful focus, reduced-motion or image checks; other material witnesses remain pending.
