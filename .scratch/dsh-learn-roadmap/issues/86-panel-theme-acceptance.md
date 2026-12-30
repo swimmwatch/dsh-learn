@@ -349,3 +349,38 @@ No unchanged milestone 1 surfaces except affected shared-style consumers, later 
     only for still-missing originals. No merge or export in this scoped run. G2 unchanged;
     07 and 08 not started. Next: Dot coordinates the remaining independent witnesses and exact
     design inputs without replaying the completed 640 controls.
+- 2026-12-30 UTC — **Remaining G1 dispatch: image check passed; G1 stays open.** Head
+  `d3105a56b40afbdf5567e38edb499ca5afaaf37b`, same packed Learn SHA-256
+  `f114f76a3916fe39a2a0de02f84934ff01ee83e3aff02719ea9b3b4e7b78a571`. Reused the verified retired
+  `.local/stand` on `43186` with the unqualified sample. The existing pinned Claude Style `0.24.0`
+  manifest was present; no installation. One standard start, one serial `russian-design-batch` /
+  `legacy-image` browser invocation and one guarded stop all exited `0`; one browser test passed,
+  one unrelated smoke test skipped. No remaining process or port listener. No reset, model call,
+  visual export, board replay or repeat of the 640 source-dialog case.
+
+| G1 | Passed, failed or pending |
+| --- | --- |
+| [01](../../dsh-learn-roadmap-86/issues/01-audit-library-about.md) | **Pending independently.** Current named-fixture list/About paging, loading/empty/refusal/Retry, Back and focus/geometry were not exercised on the retained legacy profile. The ordinary named-fixture product runner is port-bound to `43182`; indexed phases need matching fixture data and exact visual inputs for pairs. |
+| [02](../../dsh-learn-roadmap-86/issues/02-audit-program-outline.md) | **Pending independently.** Program/outline state, retained-step Retry and transitions not witnessed. Exact narrow recovery and settled Claude Light metrics rails are not available on the reserved `43186`; no historical measurement carried forward as a pass. |
+| [03](../../dsh-learn-roadmap-86/issues/03-audit-text-and-sources.md#comments) | **Partial, strict failure retained.** Passed one 640 CSS px light-scheme legacy image case: ordinary native GET and decoded 120×80 image, then controlled refusal/Retry with stable shared geometry. Skin identity not asserted; not a Base Light pair or contrast pass. Prior four-mode 640 dialog focus checks stand; Claude Light download-link contrast remains `4.09:1` against `4.5:1`. Syntax, short nodes, lazy scrolling, clipping, scroll-focus and other material states remain open. |
+| [04](../../dsh-learn-roadmap-86/issues/04-audit-study-progress.md) | **Pending independently.** No genuine native mark/progress or lost acknowledgement/status observation. Historical dedicated runner stayed local; the mounted contract is not an installed write or recovery witness. |
+| [05](../../dsh-learn-roadmap-86/issues/05-audit-sidebar-entry.md) | **Pending independently.** No native launcher/tab reachability, names, focus or axe at 320/640; the dedicated observation is bound to `43184` and does not provide the full sweep. |
+
+- The source-only cascade audit identifies a concrete theme candidate: Claude Style's global
+  plain-anchor `color: var(--dsw-alias-link)` selector is more specific than the Learn link rule if
+  both match. Learn supplies the anchor and requests primary label ink; the SDK modal owns the body
+  portal and consumes `--dsw-alias-bg-layer-2` for the card. The exact Claude Light palette provides
+  `#bf6446` link ink and a white layer. The browser receipt contains computed colors, not the matched
+  winning declarations or exact Russian accessible name. **Runtime owner unresolved; theme is the
+  strongest candidate.** No proven Learn/SDK defect, CSS change or vendor workaround.
+- Separate dependency hold: **DSL-12** new Continue, saved place/restore and draft states;
+  **DSL-21** choice selection/draft/submit/checking/feedback/recovery. The above shipped screens are
+  not held by either Task. Both merges remain necessary for new states and integrated acceptance.
+  No G2 change or 07/08 start. `origin/main` remains `6e768778237332b002b53be9e52ad3632b7439da`;
+  no ordinary main integration or export during this dispatch.
+- Task-local evidence: `g1-remaining.md` (SHA-256
+  `3f080beaa9d024be6c1df374c401d578d160ba38ac298dc32719dc236026dbd3`), stage logs/exits and
+  `legacy-image-t12.json` in `g1-remaining/`, and `g1-remaining-source-audit.md` (SHA-256
+  `81665728846b9453a2ff2f0be391b864900a1f37cca004d4fef43e9a211e49a7`). All five tickets remain
+  open. Next: Dot coordinates compatible guarded routes and still-missing exact originals, without
+  replaying the completed cases; capture matched-rule evidence only if a later scope calls for it.

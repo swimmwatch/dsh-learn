@@ -67,3 +67,18 @@ does not convert past installed cancellation into installed suppression proof.
   Russian name or the winning declarations. Ownership remains unresolved. Browser exit `1`;
   `g1-compatible-fixture/browser.{stdout.log,stderr.log,exit}`. No full material/image or local
   refusal/retry matrix, syntax, short-node, lazy-code, clipping or scroll-focus checks completed.
+- 2026-12-30 UTC — **Supplemental image witness passed; 03 remains partial/failed.** On
+  `d3105a56b40afbdf5567e38edb499ca5afaaf37b`, the [existing legacy image rail](../../../tests/e2e/russian-design-reading.ts#L540-L557)
+  passed once (browser exit `0`): 640 actual CSS px, light scheme, ordinary successful native GET
+  and decoded 120×80 image, followed by controlled local refusal and successful Retry. Shared
+  geometry, reading context and lower controls were retained. Native known-size loading and
+  Base skin identity were not asserted; no board pair or source dialog replay. See
+  `g1-remaining/legacy-image-t12.json` in the Task evidence directory.
+- Source-only attribution for the earlier strict failure: the exact Claude Style `0.24.0` archive
+  emits a global plain-anchor override using `--dsw-alias-link` (`#bf6446` in Claude Light), more
+  specific than [Learn's primary-label link rule](../../../packages/learn/src/client/reading/lesson-styles.ts#L200-L206)
+  when both match. The SDK modal supplies the body portal/card and consumes the layer-2 alias, white
+  in that palette. This explains the measured pair without proving the runtime CSS winners or the
+  Russian accessible name. Theme is the strongest candidate; **runtime ownership unresolved**.
+  No evidence of a Learn/SDK defect and no correction or criterion change. See
+  `g1-remaining-source-audit.md` for exact archive declarations and the open cases.
