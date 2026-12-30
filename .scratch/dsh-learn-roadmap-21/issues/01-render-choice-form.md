@@ -1,0 +1,31 @@
+# 01: Render the isolated choice form
+
+**What to build:** Let the learner select one or several presented options with the keyboard or pointer, see what counts as success, and correct an empty choice without losing the supplied selection or sending an answer. Verify the form on its own; this ticket does not mount it in the lesson.
+
+**Blocked by:** None (group 1; apply the shared [pre-dispatch path check](../map.md#independent-group-write-sets)).
+
+**Status:** ready-for-agent
+
+## Inputs and boards
+
+- [Spec A](../spec.md#L42-L46), [CHOICE-01–04](../../../docs/business-logic/exercises.md#L164-L175), [FormItem and ChoiceForm](../../../docs/contracts/entities/practice.md#L119-L140), [accepted placement and SDK limits](../../dsh-learn-roadmap/issues/21-choice-exercises.md#L197-L204).
+- [Exact archived matrix and source paths](../map.md#design-evidence): S5/S6 `normal` and `required` at 300, 480, 640 and 1440 (outline shown/hidden); reuse `selection-retained` at 640 as a local selection example. 640 anchors: normal `6355b972-e08b-8059-8008-f1051e895cfc` / `6355b972-e08b-8059-8008-f1051e8aa8c4`, required `6355b972-e08b-8059-8008-f1051e8aa719` / `6355b972-e08b-8059-8008-f1051e8ac17b`, retained `6355b972-e08b-8059-8008-f1051e8aa63b` / `6355b972-e08b-8059-8008-f1051e8ac08f`. C-03 radio/checkbox and C-16/C-13 placement are in the same archive. Keep a named group, multiline rows and option focus/disabled states; do not implement shell, result, skeleton or settings Switch here.
+
+## Expected file writes
+
+- `packages/learn/src/client/practice/choice-form.tsx`
+- `packages/learn/src/client/practice/choice-form-styles.ts` only if needed
+- `tests/client/practice/choice-form.test.tsx`
+
+Public display inputs and caller-owned callbacks only. Use existing safe Markdown without changing its owner. No storage, RPC, shared locale or composition, temporary production entry or test data in production. No import from 02/03.
+
+## Acceptance criteria
+
+- [ ] One choice uses a named radio group, replacing the previous selection; multiple choices toggle independently. Native semantics expose checked, disabled and keyboard-focus states, and preserve formatted labels without making a link act as a choice.
+- [ ] Show the supplied ordered IDs and exactly the supplied selections, including retained selection. Multiline labels and meaningful states follow the C-03 and S5/S6 references; use DSH controls where semantics and formatted content permit, otherwise native HTML with DSH roles.
+- [ ] Three separate lines for maximum, scoring and success condition sit inside the card after the options and before Send; the form neither grades nor derives success from points.
+- [ ] Empty single keeps Send disabled and uses the prescribed required feedback on leaving the group; empty multiple can show its own required feedback on Send without emitting a submission. A valid selection forwards only the intended action.
+
+## Evidence
+
+Use the direct [component precedent](../../../tests/client/library/course-items.test.tsx#L4-L7) for this form's rendered names, input, actions and ordered/retained selections. The owned form is the failure boundary; mounted interaction, exact visual pairs and theme contrast remain 06/07. Status: planned, not run.
