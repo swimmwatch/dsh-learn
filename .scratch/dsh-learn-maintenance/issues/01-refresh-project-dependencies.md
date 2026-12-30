@@ -110,3 +110,15 @@ A dependency bot or recurring schedule, broad major migration, new feature or ga
   [the Client stream](../../../packages/learn/src/client/watch-changes.ts); keep its guard,
   validation paths, test expectations and lint gates unchanged. Use the existing stream tests
   and compare actual Host/Web bundles before and after the source-only type edit.
+- 2026-12-30 00:50 UTC — Both original reviewers rechecked
+  `b21df2c49e9231b7eaed0b15c19f3cbc36546afd`: all three minor findings closed; no new findings.
+  Scoped lint, both typechecks, build and the 29 existing stream tests exited 0 (`annotation-*`).
+  Host and Web bundle blob IDs match before and after the annotation edit.
+  The corrected locked `pnpm run check` with `VITEST_MAX_WORKERS=1` exited 0 on that head and
+  base `a8ad88a2e70790e7d2902bc9e8fa632fbe321597` (`corrected-full-r2.*`): type coverage
+  99.81% Host and 100% Client; 3,148 tests passed and three skipped; all 150 offline stand
+  helper tests passed. Separately, `pnpm run check:package` exited 0 (`corrected-package-r2.*`).
+  The verified lockfile blob is `749a931b3846a65660305cc4ca1ebbea0eb9a29a`; this final entry
+  changes only the task record. `commit-policy.*` holds push-time lint receipts for every
+  non-merge commit in the current base-to-head range. Status stays claimed. No product check,
+  hosted CI, pull request, merge, or stand update was run in this implementation step.
