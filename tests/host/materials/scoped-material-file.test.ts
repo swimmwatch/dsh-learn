@@ -19,7 +19,10 @@ import {
   learnerSupplied,
   prepareMaterialSource,
 } from '../../../packages/learn/src/host/materials/tools/prepare-material-source.ts'
-import { acquireConversationFile as withConversationFile } from '../../../packages/learn/src/host/materials/tools/scoped-material-file.ts'
+import {
+  acquireConversationFile as withConversationFile,
+  extendLocalSearchBody,
+} from '../../../packages/learn/src/host/materials/tools/scoped-material-file.ts'
 import type { Context } from '../../integration/fixtures/native-store.ts'
 
 vi.mock('node:fs/promises', { spy: true })
@@ -32,6 +35,13 @@ const signal = new AbortController().signal
 const attachmentPath = resolve('fixture', 'objects', 'object.bin')
 const denied = { kind: 'material-unavailable', reason: 'access-denied' }
 const changed = { kind: 'material-unavailable', reason: 'changed-while-reading' }
+
+test('bounds one index request by bytes before retaining another point', () => {
+  const point = { label: 'я' }
+  expect(extendLocalSearchBody(13, point)).toBe(27)
+  expect(extendLocalSearchBody(16_777_201, point)).toBe(16_777_216)
+  expect(extendLocalSearchBody(16_777_202, point)).toBeUndefined()
+})
 
 type Agent = NonNullable<Parameters<typeof withConversationFile>[1]['agent']>
 type Session = Agent['session']

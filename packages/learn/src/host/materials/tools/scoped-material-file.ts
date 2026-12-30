@@ -313,7 +313,20 @@ export async function acquireConversationFile<T>(
   return withAcquiredMaterialFile(proved, signal, (result) => consume(result, learnerAttachment))
 }
 
-export const MAX_LOCAL_SEARCH_BODY_BYTES = 16 * 1024 * 1024
+const MAX_LOCAL_SEARCH_BODY_BYTES = 16 * 1024 * 1024
+export const EMPTY_LOCAL_SEARCH_BODY_BYTES = Buffer.byteLength('{"points":[]}')
+
+/**
+ * Count the compact request a point at a time, before allocating or retaining the whole body.
+ * @param used Bytes of the request envelope and previously accepted points.
+ * @param point The next complete JSON point.
+ * @returns The exact compact size including separators, or undefined above the current file bound.
+ */
+export function extendLocalSearchBody(used: number, point: object) {
+  const comma = used === EMPTY_LOCAL_SEARCH_BODY_BYTES ? 0 : 1
+  const next = used + comma + Buffer.byteLength(JSON.stringify(point))
+  if (next <= MAX_LOCAL_SEARCH_BODY_BYTES) return next
+}
 
 /**
  * Read the exact, bounded upsert body of an ordinary native command. The caller has already
@@ -341,12 +354,13 @@ export async function readLocalSearchBody(
   const before = await workspaceTarget(scope, location)
   if ('kind' in before || before.size > MAX_LOCAL_SEARCH_BODY_BYTES) return
   if (scope.fs.processPath(before.target) !== resolve(scope.options.cwd, location)) return
-  const pieces: Uint8Array[] = []
+  const decoder = new TextDecoder('utf-8', { fatal: true })
+  let text = ''
   const failed = await copyWorkspace(scope, before, (chunk) => {
-    pieces.push(chunk)
+    text += decoder.decode(chunk, { stream: true })
     return Promise.resolve()
   })
   if (failed || (await recheckWorkspace(scope, location, before))) return
-  const text = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(pieces, before.size))
+  text += decoder.decode()
   return { text, target: before.target.targetKey, version: before.version }
 }

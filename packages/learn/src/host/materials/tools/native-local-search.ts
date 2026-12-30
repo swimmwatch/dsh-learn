@@ -13,7 +13,11 @@ import {
   readEmbeddingReply,
 } from './native-local-search-command.ts'
 import type { MaterialCaller } from './prepare-material-source.ts'
-import { MAX_LOCAL_SEARCH_BODY_BYTES, readLocalSearchBody } from './scoped-material-file.ts'
+import {
+  EMPTY_LOCAL_SEARCH_BODY_BYTES,
+  extendLocalSearchBody,
+  readLocalSearchBody,
+} from './scoped-material-file.ts'
 
 type Context = ConstructorParameters<typeof ToolsService>[0]
 type Scope = Parameters<LocalSearchObservationSource['read']>[0]
@@ -22,12 +26,15 @@ type Command = NonNullable<ReturnType<typeof localSearchCommand>>
 type Response = NonNullable<ReturnType<typeof localSearchResponse>>
 type Capture = {
   workspace: string
-  current(): boolean
+  current: () => boolean
+  original?: () => boolean
   before?: ((signal: AbortSignal) => Promise<boolean>) | undefined
   dispatched?(): void
   claim?(): boolean
   release?(): void
+  refused?(): void
   noLaunch?(): void | Promise<void>
+  cancelled?(): void | Promise<void>
   accept?:
     ((response: Response | undefined, signal: AbortSignal) => void | Promise<void>) | undefined
 }
@@ -88,7 +95,7 @@ type SettledCommand = {
   scope: Capture
   accept: NonNullable<Capture['accept']>
   timeoutMs: number
-  dispatched: ToolExecutionResult
+  dispatched?: ToolExecutionResult
 }
 const cancelled = ({ signal }: ToolExecution) => signal.aborted
 const denied = (): ToolExecutionResult => {
@@ -100,7 +107,9 @@ const stillAllowed = (scope: Capture, call: ToolExecution) => scope.current() &&
 
 async function abandon(scope: Capture) {
   try {
-    await scope.noLaunch?.()
+    await scope.cancelled?.()
+  } catch {
+    // The existing writer fences an unacknowledged restoration. It cannot deny ordinary Bash.
   } finally {
     scope.release?.()
   }
@@ -114,22 +123,32 @@ async function authorizeDispatch(scope: Capture, call: ToolExecution) {
   return false
 }
 
-async function invokeNative(scope: Capture, next: () => Promise<ToolExecutionResult>) {
-  try {
-    const body = next()
-    scope.dispatched?.()
-    return await body
-  } catch (error) {
-    scope.release?.()
-    throw error
-  }
-}
-
 async function captureDispatch(capture: Hooks, call: ToolExecution) {
   const request = localSearchCommand(call.arguments)
   if (!request) return
   const scope = await capture(call, request).catch(() => undefined)
   if (scope) return { scope, timeoutMs: request.timeoutMs }
+}
+
+const errorCode = (outcome: ToolExecutionResult) =>
+  outcome.isError ? outcome.error.info?.code : undefined
+
+async function passThrough(scope: Capture, next: () => Promise<ToolExecutionResult>) {
+  const result = await next()
+  if (errorCode(result) === 'ABORTED_BEFORE_DISPATCH') {
+    void Promise.resolve(scope.noLaunch?.()).catch(() => {})
+  }
+  return result
+}
+
+function observeSettled(active: SettledCommand, call: ToolExecution, result: ToolExecutionResult) {
+  const { scope, dispatched, timeoutMs, accept } = active
+  if (!dispatched || !scope.current()) return
+  if (!isDeepStrictEqual(dispatched.value, result.value)) return
+  const response = result.isError
+    ? undefined
+    : localSearchResponse(result.value, scope.workspace, timeoutMs)
+  return accept(response, call.signal)
 }
 
 /**
@@ -143,18 +162,18 @@ async function settleDispatch(
   call: ToolExecution,
   result: ToolExecutionResult,
 ) {
-  const { scope, dispatched, timeoutMs, accept } = active
+  const { scope, dispatched } = active
   try {
-    if (dispatched.isError && dispatched.error.info?.code === 'ABORTED_BEFORE_DISPATCH') {
+    const code = errorCode(dispatched ?? result)
+    if (code === 'ABORTED_BEFORE_DISPATCH') {
       await scope.noLaunch?.()
       return
     }
-    if (!scope.current() || cancelled(call)) return
-    if (!isDeepStrictEqual(dispatched.value, result.value)) return
-    const response = result.isError
-      ? undefined
-      : localSearchResponse(result.value, scope.workspace, timeoutMs)
-    await accept(response, call.signal)
+    if (code === 'ABORTED' || cancelled(call)) {
+      await scope.cancelled?.()
+      return
+    }
+    await observeSettled(active, call, result)
   } finally {
     scope.release?.()
   }
@@ -173,19 +192,28 @@ export function registerLocalSearchCommands(ctx: Context, capture: Hooks) {
     const captured = await captureDispatch(capture, call)
     if (!captured) return next()
     const { scope, timeoutMs } = captured
-    if (!stillAllowed(scope, call)) return next()
+    const reject = () => {
+      scope.refused?.()
+      return denied()
+    }
+    const refuse = () => {
+      const original = scope.original ?? scope.current
+      return cancelled(call) || !original() ? passThrough(scope, next) : Promise.resolve(reject())
+    }
+    if (!stillAllowed(scope, call)) return refuse()
     const { accept } = scope
-    if (!accept) return denied()
-    const refuse = () => (cancelled(call) ? next() : Promise.resolve(denied()))
+    if (!accept) return reject()
     if (!(await authorizeDispatch(scope, call))) return refuse()
     // The authorization helper suspended even for a read-only step. Recheck at native entry.
     if (!stillAllowed(scope, call)) {
       await abandon(scope)
       return refuse()
     }
-    const dispatched = await invokeNative(scope, next)
-    pending.set(call, { scope, dispatched, timeoutMs, accept })
-    return dispatched
+    const active: SettledCommand = { scope, timeoutMs, accept }
+    pending.set(call, active)
+    scope.dispatched?.()
+    active.dispatched = await next()
+    return active.dispatched
   })
   ctx.on('tools/result', (call, result) => {
     const active = pending.get(call)
@@ -334,15 +362,17 @@ function collectionChange(
     return (reply: Response) => changed.safeParse(resultOf(reply)).success
 }
 
-function live(state: Probes, now: number) {
+function live(state: Probes) {
   if (state.invalidated) return false
   const { pin } = state
-  if (pin.opening.aborted || !pin.turn.live() || now - state.at > MAX_AGE || !pin.authorized()) {
+  if (pin.opening.aborted || !pin.turn.live() || !pin.authorized()) {
     state.invalidated = true
     return false
   }
   return true
 }
+
+const fresh = (state: Probes, now: number) => now - state.at <= MAX_AGE && live(state)
 
 type Embedding = {
   request: { method: 'POST'; path: '/v1/embeddings'; body: z.infer<typeof buildInput> }
@@ -352,19 +382,35 @@ type Embedding = {
 }
 type Build = {
   work: Work
+  qualified: Probes
   embeddings: Embedding[]
-  vectors: number[][]
+  bodyBytes: number
   maxBatch: number
   collectionCheck: 'exists' | 'create' | 'inspect' | 'indexes' | 'ready'
   indexes: number
-  dispatched: boolean
+  upserts: Set<symbol>
   closed?: boolean
   settlingFailure?: boolean
   started?: boolean
   busy?: boolean
   confirmed?: boolean
-  points?: Array<Work['handoff']['points'][number] & { vector: number[] | undefined }>
+  points: Array<Work['handoff']['points'][number] & { vector: number[] }>
 }
+
+function appendPoints(build: Build, data: Embedding['data']) {
+  for (const { embedding } of data) {
+    const prepared = build.work.handoff.points[build.points.length]
+    if (!prepared) return false
+    const point = { ...prepared, vector: embedding }
+    const next = extendLocalSearchBody(build.bodyBytes, point)
+    if (next === undefined) return false
+    build.bodyBytes = next
+    build.points.push(point)
+  }
+  return true
+}
+
+const completePoints = (build: Build) => build.points.length === build.work.handoff.points.length
 
 /**
  * Check or create only this build's collection and confirm its indexes before indexing passages.
@@ -426,14 +472,14 @@ function captureEmbeddings(
   const body = buildInput.safeParse(command.body).data
   if (!body || body.model !== build.work.handoff.model) return
   const { input } = body
-  const first = build.vectors.length
+  const first = build.points.length
   if (input.length > build.maxBatch) return
   const expected = build.work.handoff.inputs.slice(first, first + input.length)
   if (!isDeepStrictEqual(input, expected)) return
   if (!addressed(command, model, 'POST', '/v1/embeddings', body)) return
   const request = { method: 'POST', path: '/v1/embeddings', body } as const
   return async (reply: Response | undefined, signal: AbortSignal) => {
-    if (build.vectors.length !== first) return
+    if (build.points.length !== first) return
     if (reply?.kind === 'timeout' && input.length > 1) {
       build.maxBatch = Math.floor(input.length / 2)
       return
@@ -443,22 +489,16 @@ function captureEmbeddings(
       await failBuild(build, embeddingFailure(reply), signal, current)
       return
     }
-    build.embeddings.push({ request, statusCode: OK, ...response })
-    build.vectors.push(...response.data.map(({ embedding }) => embedding))
-    const points = build.work.handoff.points
-    if (build.vectors.length === points.length) {
-      const complete = points.map((point, index) => ({ ...point, vector: build.vectors[index] }))
-      if (Buffer.byteLength(JSON.stringify({ points: complete })) > MAX_LOCAL_SEARCH_BODY_BYTES) {
-        await failBuild(
-          build,
-          'Порция не помещается в одну допустимую запись Qdrant.',
-          signal,
-          current,
-        )
-        return
-      }
-      build.points = complete
+    if (!appendPoints(build, response.data)) {
+      await failBuild(
+        build,
+        'Порция не помещается в одну допустимую запись Qdrant.',
+        signal,
+        current,
+      )
+      return
     }
+    build.embeddings.push({ request, statusCode: OK, ...response })
   }
 }
 
@@ -479,10 +519,15 @@ async function failBuild(
   build.closed = true
   build.settlingFailure = true
   try {
-    await build.work.fail(detail, signal, current)
+    await build.work.fail(detail, signal, () => build.upserts.size === 0 && current())
   } finally {
     build.settlingFailure = false
   }
+}
+
+function closeUnwritten(build: Build) {
+  build.closed = true
+  return build.work.noLaunch(() => build.upserts.size === 0)
 }
 
 /**
@@ -496,7 +541,6 @@ async function failBuild(
 function captureUpsert(build: Build, store: Endpoint, command: Command, current: () => boolean) {
   const { work, points, embeddings } = build
   const { collection } = work.handoff
-  if (!points) return
   if (
     !addressed(command, store, 'PUT', `/collections/${collection}/points?wait=true`, {
       points,
@@ -585,24 +629,31 @@ async function scopedUpsert(
   store: Endpoint,
   command: Command,
   caller: MaterialCaller,
-  lifecycle: Pick<Capture, 'workspace' | 'current' | 'claim' | 'release'>,
+  lifecycle: Pick<Capture, 'workspace' | 'current' | 'original' | 'claim' | 'release'>,
 ): Promise<Capture | undefined> {
   const { workspace, current } = lifecycle
-  if (build.dispatched || !build.points) return lifecycle
-  const accept = command.bodyFile
-    ? await captureFileUpsert(build, store, command, caller, workspace, current).catch(
-        () => undefined,
-      )
-    : captureUpsert(build, store, command, current)
-  if (!current()) return
+  const mayAccept = build.upserts.size === 0 && completePoints(build)
+  const candidate = Symbol()
+  // During a scoped file read the caller may lose its admission and continue as ordinary Bash.
+  // Until the native route refuses it or proves no launch, that request could write its points.
+  build.upserts.add(candidate)
+  const accept = !mayAccept
+    ? undefined
+    : command.bodyFile
+      ? await captureFileUpsert(build, store, command, caller, workspace, current).catch(
+          () => undefined,
+        )
+      : captureUpsert(build, store, command, current)
   return {
     ...lifecycle,
     accept,
-    dispatched() {
-      build.dispatched = true
+    refused() {
+      build.upserts.delete(candidate)
+      if (!current()) void closeUnwritten(build).catch(() => {})
     },
     noLaunch() {
-      build.dispatched = false
+      build.upserts.delete(candidate)
+      return closeUnwritten(build)
     },
   }
 }
@@ -653,8 +704,9 @@ async function buildCommand(
   const lifecycle = {
     workspace,
     current: active,
+    original: current,
     claim() {
-      if (build.busy || build.dispatched) return false
+      if (build.busy) return false
       build.busy = true
       return true
     },
@@ -683,7 +735,9 @@ async function buildCommand(
     before: first
       ? async (signal: AbortSignal) => {
           try {
-            return await build.work.begin(signal, active)
+            return await build.work.begin(signal, active, () => {
+              void closeUnwritten(build).catch(() => {})
+            })
           } catch {
             // A rejected or unknown mark cannot authorize another command on this handoff.
             build.closed = true
@@ -694,11 +748,8 @@ async function buildCommand(
     dispatched() {
       build.started = true
     },
-    noLaunch() {
-      if (!first) return
-      build.started = false
-      return build.work.noLaunch()
-    },
+    noLaunch: () => closeUnwritten(build),
+    cancelled: () => closeUnwritten(build),
     accept: embed,
   }
 }
@@ -713,28 +764,27 @@ const readyPair = ({ model, store }: Probes) => (model && store ? { model, store
 export function localSearchPreviews() {
   const pending = new WeakMap<object, Probes>()
   const working = new WeakMap<object, Build>()
-  function currentBuild(build: Build, qualified: Probes) {
-    const { session, workspace, turn, basisKey, opening } = build.work.observationScope
-    const now = performance.now()
+  const currentBuild = (build: Build) => live(build.qualified) && build.work.current()
+  function corroborated(work: Work, qualified: Probes) {
+    const { session, workspace, turn, basisKey, opening } = work.observationScope
+    const { pin } = qualified
     return (
       qualified.observedAt !== undefined &&
-      live(qualified, now) &&
-      pending.get(session) === qualified &&
-      build.work.current() &&
-      opening === qualified.pin.opening &&
-      qualified.pin.turn.identity === turn &&
-      qualified.pin.workspace === workspace &&
-      JSON.stringify(qualified.pin.basis) === basisKey
+      pin.session === session &&
+      opening === pin.opening &&
+      pin.turn.identity === turn &&
+      pin.workspace === workspace &&
+      JSON.stringify(pin.basis) === basisKey
     )
   }
-  function handoff(build: Build, qualified: Probes) {
-    const { work, vectors } = build
-    if (build.closed || build.dispatched || !currentBuild(build, qualified)) return
+  function handoff(build: Build) {
+    const { work } = build
+    if (build.closed || build.upserts.size > 0 || !currentBuild(build)) return
     const { collection, model, inputs, points } = work.handoff
-    const offset = vectors.length
+    const offset = build.points.length
     if (offset >= inputs.length) return
     return {
-      current: () => !build.closed && !build.dispatched && currentBuild(build, qualified),
+      current: () => !build.closed && build.upserts.size === 0 && currentBuild(build),
       page(limit: number) {
         return {
           collection,
@@ -748,14 +798,52 @@ export function localSearchPreviews() {
       },
     }
   }
+  /**
+   * Bind an unfinished readiness probe, independently of any retained admitted build.
+   * @param session The live native session.
+   * @param turn The currently observed model turn.
+   * @param workspace Its current local working directory.
+   * @param command The immutable direct command.
+   * @param authorized Recheck the caller before accepting its observation.
+   * @returns Only the expected next probe in the fresh preview scope.
+   */
+  function probeCapture(
+    session: object,
+    turn: BuildTurn,
+    workspace: string,
+    command: Command,
+    authorized: () => boolean,
+  ): Capture | undefined {
+    const state = pending.get(session)
+    if (!state || state.pin.turn.identity !== turn.identity) return
+    const inScope = () => {
+      const now = performance.now()
+      return fresh(state, now) && authorized() && pending.get(session) === state
+    }
+    if (!inScope() || state.pin.workspace !== workspace || command.bodyFile) return
+    const { stage } = state
+    const probe = `dsh_learn_probe__${state.pin.previewId}`
+    const accept =
+      modelStep(state, command) ??
+      storeAdmission(state, command, probe) ??
+      storeProbe(state, command, probe)
+    if (!accept) return
+    return {
+      workspace,
+      current: () => inScope() && state.stage === stage,
+      accept(reply) {
+        if (!reply || !accept(reply)) return
+        state.stage++
+        if (stage === 8) state.observedAt = performance.now()
+      },
+    }
+  }
   return {
     canPrepare(session: object, turn: BuildTurn) {
-      const state = pending.get(session)
-      const now = performance.now()
+      const build = working.get(session)
+      const state = build && currentBuild(build) ? build.qualified : pending.get(session)
       return (
-        state?.observedAt !== undefined &&
-        state.pin.turn.identity === turn.identity &&
-        live(state, now)
+        state?.observedAt !== undefined && state.pin.turn.identity === turn.identity && live(state)
       )
     },
     prepare(pin: Pin) {
@@ -763,15 +851,14 @@ export function localSearchPreviews() {
       const now = performance.now()
       if (prior?.observedAt !== undefined && prior.pin.turn.identity === pin.turn.identity) {
         const same = current(pin, prior.pin)
-        if (same && live(prior, now)) return
+        if (same && fresh(prior, now)) return
       }
-      working.delete(pin.session)
       pending.set(pin.session, { pin, at: now, stage: 0 })
     },
     read(scope: Scope, signal: AbortSignal) {
       const state = pending.get(scope.session)
       if (signal.aborted || !state || !current(scope, state.pin)) return
-      if (!live(state, performance.now())) return
+      if (!fresh(state, performance.now())) return
       const { observedAt, pin } = state
       if (observedAt === undefined) return
       const { workspace, session, opening, basis } = pin
@@ -787,28 +874,38 @@ export function localSearchPreviews() {
     },
     continuation(session: object, address: Work['observationScope']['address'], turn: BuildTurn) {
       const build = working.get(session)
-      const qualified = pending.get(session)
-      if (!build || !qualified) return
+      if (!build) return
       if (build.confirmed) return
       const scope = build.work.observationScope
       const ours = scope.turn === turn.identity && isDeepStrictEqual(address, scope.address)
-      if (ours) return { next: handoff(build, qualified) }
-      if (!build.closed && currentBuild(build, qualified)) return { next: undefined }
+      if (ours) return { next: handoff(build) }
+      if (!build.closed && currentBuild(build)) return { next: undefined }
     },
+    /**
+     * Bind the original qualified pair once. Successive portions of the same admission reuse it.
+     * @param work The same-opening portion prepared under the existing deciding scope.
+     * @returns Only an authorized model-facing handoff.
+     */
     install(work: Work) {
-      const { session } = work.observationScope
-      const qualified = pending.get(session)
-      if (!qualified) return
+      const { session, admission } = work.observationScope
+      const prior = working.get(session)
+      const qualified =
+        prior?.work.observationScope.admission === admission
+          ? prior.qualified
+          : pending.get(session)
+      if (!qualified || !corroborated(work, qualified)) return
       const build: Build = {
         work,
+        qualified,
         embeddings: [],
-        vectors: [],
+        bodyBytes: EMPTY_LOCAL_SEARCH_BODY_BYTES,
+        points: [],
         maxBatch: 64,
         collectionCheck: 'exists',
         indexes: 0,
-        dispatched: false,
+        upserts: new Set(),
       }
-      const next = handoff(build, qualified)
+      const next = handoff(build)
       if (!next) return
       working.set(session, build)
       return next
@@ -830,37 +927,20 @@ export function localSearchPreviews() {
       authorized: () => boolean,
     ): Promise<Capture | undefined> {
       const { session } = caller.agent
-      const state = pending.get(session)
-      if (!state || state.pin.turn.identity !== turn.identity) return
-      const inScope = () => {
-        const now = performance.now()
-        return live(state, now) && authorized() && pending.get(session) === state
-      }
-      if (!inScope() || state.pin.workspace !== workspace) return
       const build = working.get(session)
-      if (build)
-        return buildCommand(build, state, {
-          command,
-          caller,
-          current: () => inScope() && working.get(session) === build && build.work.current(),
-        })
-      if (command.bodyFile) return
-      const { stage } = state
-      const probe = `dsh_learn_probe__${state.pin.previewId}`
-      const accept =
-        modelStep(state, command) ??
-        storeAdmission(state, command, probe) ??
-        storeProbe(state, command, probe)
-      if (!accept) return
-      return {
-        workspace,
-        current: () => inScope() && state.stage === stage,
-        accept(reply) {
-          if (!reply || !accept(reply)) return
-          state.stage++
-          if (stage === 8) state.observedAt = performance.now()
-        },
+      if (build) {
+        const scope = build.work.observationScope
+        const original = () => currentBuild(build) && authorized() && working.get(session) === build
+        if (original() && scope.turn === turn.identity && scope.workspace === workspace) {
+          const capture = await buildCommand(build, build.qualified, {
+            command,
+            caller,
+            current: original,
+          })
+          if (capture) return capture
+        }
       }
+      return probeCapture(session, turn, workspace, command, authorized)
     },
   }
 }

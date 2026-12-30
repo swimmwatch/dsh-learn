@@ -75,6 +75,10 @@ function pointsOf(value: unknown): readonly unknown[] {
 test.each([
   'one portion',
   'cancellation during the mark acknowledgement',
+  'cancellation after the embedding body starts',
+  'workspace loss during the mark acknowledgement',
+  'learner stop before upsert',
+  'learner stop during deferred dispatch',
   'successive portions',
   'long stored fragment',
   'embedding 400',
@@ -85,8 +89,9 @@ test.each([
   'unknown upsert',
   'file scope changes during resolution',
 ] as const)('uses the exact scoped native command route: %s', async (scenario) => {
-  await mounted(async (ctx, agent, _sibling, home, store) => {
+  await mounted(async (ctx, agent, sibling, home, store) => {
     await call(ctx, agent, 'learn_course_read', { view: 'course', courseId })
+    const closeRegistry = ctx.provide('workspaceRegistry', { archivedSessionIds: [] })
     const successive = scenario === 'successive portions'
     const long = scenario === 'long stored fragment'
     const { saved, total, inputs: expectedInputs } = nativeMaterial(scenario)
@@ -112,6 +117,7 @@ test.each([
     let activePortion = false
     let cancelCommand = false
     let commandSignal = new AbortController().signal
+    let cancelBody: AbortController | undefined
     let workspaceChangesOnResolve = false
     const offPolicy = ctx.on('tools/pre-execute', (execution, next) =>
       cancelCommand && execution.name === 'bash' ? Promise.resolve({ kind: 'cancel' }) : next(),
@@ -148,6 +154,7 @@ test.each([
           expect([...store.table('processing_parts').entries()]).toMatchObject([
             [expect.any(String), { data: { state: 'processing' } }],
           ])
+        cancelBody?.abort()
         return Promise.resolve({
           kind: 'foreground',
           cwd: home,
@@ -173,6 +180,7 @@ test.each([
      * @param http The curl HTTP marker.
      * @param exit The Bash process exit code.
      * @param denied Whether native execution is expected to return an error.
+     * @returns The registry result for assertions on native error identity.
      */
     async function run(
       command: string,
@@ -202,6 +210,7 @@ test.each([
         ],
       })
       expect(outcome?.result.isError).toBe(denied)
+      return outcome?.result
     }
     try {
       await show()
@@ -304,6 +313,17 @@ test.each([
       const operation = field(valueOf(start).answer, 'operation')
       const operationId = textField(operation, 'operationId')
       const table = store.table('operations')
+      async function learnerStop() {
+        valueOf(await call(ctx, sibling, 'learn_course_read', { view: 'course', courseId }))
+        const stopped = await call(ctx, sibling, 'learn_stop', {
+          kind: 'operation',
+          courseId,
+          operationId,
+        })
+        expect(valueOf(stopped).answer).toMatchObject({
+          operation: { state: 'stopped', stopReason: 'learner' },
+        })
+      }
       const upsertFile = (fragments: readonly unknown[]) => {
         const points = fragments.map((point) => {
           assert(point && typeof point === 'object')
@@ -331,6 +351,7 @@ test.each([
       }
       /** Continue large handoffs without substituting a request, point, or durable portion. */
       async function completeWindows() {
+        using clock = vi.spyOn(performance, 'now')
         async function embedWindow(window: readonly string[]) {
           for (let offset = 0; offset < window.length; offset += 4) {
             const batch = window.slice(offset, offset + 4)
@@ -341,6 +362,12 @@ test.each([
           }
         }
         await embedWindow(expectedInputs)
+        if (successive) {
+          clock.mockReturnValue(performance.now() + 300_001)
+          expect(valueOf(await show()).answer).toMatchObject({
+            failedChecks: [{ code: 'processor-not-ready' }],
+          })
+        }
         const replay = await startWork()
         expect(valueOf(replay).answer).toMatchObject({ result: 'already-applied' })
         const next = handoffOf(replay)
@@ -461,7 +488,11 @@ test.each([
           )
           expect(readBody).toHaveBeenCalledTimes(1)
           expect(decide).not.toHaveBeenCalled()
+          await learnerStop()
           expect(handoffOf(await startWork())).toBeUndefined()
+          expect([...store.table('processing_parts').entries()]).toMatchObject([
+            [expect.any(String), { data: { state: 'processing' } }],
+          ])
           return
         }
         await finished.promise
@@ -473,22 +504,80 @@ test.each([
           },
         })
       }
-      async function cancelWhileAcknowledgingMark() {
+      async function interruptWhileAcknowledgingMark() {
         const abort = new AbortController()
         commandSignal = abort.signal
+        const losesWorkspace = scenario === 'workspace loss during the mark acknowledgement'
         const parts = store.table('processing_parts')
         const put = parts.put.bind(parts)
         using mark = vi.spyOn(parts, 'put').mockImplementationOnce(async (key, value) => {
           await put(key, value)
-          abort.abort()
+          if (losesWorkspace) workspace = join(home, 'elsewhere')
+          else abort.abort()
         })
-        activePortion = true
-        await run(embed(saved), embedded, 200, 0, true)
+        activePortion = !losesWorkspace
+        await run(embed(saved), embedded, 200, 0, !losesWorkspace)
         expect(mark).toHaveBeenCalledTimes(2)
         expect([...parts.entries()]).toMatchObject([
           [expect.any(String), { data: { state: 'not-started' } }],
         ])
         expect(table.get(operationId)).toMatchObject({ data: { state: 'running' } })
+      }
+      async function cancelWhileEmbedding() {
+        cancelBody = new AbortController()
+        commandSignal = cancelBody.signal
+        activePortion = true
+        expect(await run(embed(saved), embedded, 200, 0, true)).toMatchObject({
+          error: { info: { code: 'ABORTED' } },
+        })
+        await vi.waitFor(() => {
+          expect([...store.table('processing_parts').entries()]).toMatchObject([
+            [expect.any(String), { data: { state: 'not-started' } }],
+          ])
+        })
+        expect(table.get(operationId)).toMatchObject({ data: { state: 'running' } })
+      }
+      /** Stop both without a point dispatch and while its native wrapper has not started the body. */
+      async function stopBeforePoints() {
+        await run(embed(saved), embedded)
+        if (scenario === 'learner stop during deferred dispatch') {
+          const waiting = Promise.withResolvers<undefined>()
+          const release = Promise.withResolvers<undefined>()
+          const abort = new AbortController()
+          commandSignal = abort.signal
+          const remove = ctx.on('tools/execute', async (call, next) => {
+            if (call.name === 'bash') {
+              waiting.resolve(undefined)
+              await release.promise
+            }
+            return next()
+          })
+          const [point] = preparedPoints
+          assert(point && typeof point === 'object')
+          const upsert = curl('PUT', storePort, `${indexed}/points?wait=true`, 'store', {
+            points: [{ ...point, vector }],
+          })
+          const dispatch = run(upsert, complete, 200, 0, true)
+          try {
+            await waiting.promise
+            await learnerStop()
+          } finally {
+            abort.abort()
+            release.resolve(undefined)
+            remove()
+            expect(await dispatch).toMatchObject({
+              error: { info: { code: 'ABORTED_BEFORE_DISPATCH' } },
+            })
+          }
+        } else await learnerStop()
+        await vi.waitFor(() => {
+          expect([...store.table('processing_parts').entries()]).toMatchObject([
+            [expect.any(String), { data: { state: 'not-started' } }],
+          ])
+        })
+        expect(table.get(operationId)).toMatchObject({
+          data: { state: 'stopped', processingCounts: { ready: 0 } },
+        })
       }
       /** Keep the failed write pending long enough to attempt both old commands and ordinary Bash. */
       async function timeoutWhileSettling() {
@@ -547,14 +636,18 @@ test.each([
           )
         await checkFailed(detail)
       } else if (successive || long) await completeWindows()
-      else if (scenario === 'cancellation during the mark acknowledgement')
-        await cancelWhileAcknowledgingMark()
+      else if (scenario.endsWith('during the mark acknowledgement'))
+        await interruptWhileAcknowledgingMark()
+      else if (scenario.startsWith('learner stop')) await stopBeforePoints()
+      else if (scenario === 'cancellation after the embedding body starts')
+        await cancelWhileEmbedding()
       else await onePortion()
     } finally {
       offPolicy()
       closeCommand()
       closeFs()
       closeWorkspace()
+      closeRegistry()
     }
   })
 })

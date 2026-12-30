@@ -6,6 +6,7 @@ import {
   buildBasis,
   type BuildHistory,
   type BuildOperation,
+  type BuildPart,
   countBuildParts,
   currentBuild,
   type KnowledgeBaseBuild,
@@ -33,6 +34,13 @@ type Execution = {
   accepted: KnowledgeBaseBuild
   admission: symbol
   basis: BuildBasis
+}
+
+type UnwrittenMark = {
+  admission: symbol
+  build: KnowledgeBaseBuild
+  row: BuildPart & { state: 'processing' }
+  stillUnwritten(): boolean
 }
 
 const missing = (id: string) => ({ kind: 'entity-not-found', entity: 'operation', id }) as const
@@ -241,6 +249,35 @@ export function bindBuildExecutors(
       return { receipt: ours ? accepted : undefined }
     },
     /**
+     * Restore only an acknowledged mark that the native producer still knows never reached upsert.
+     * Stop retires execution, not the proof of that exact row. A new attempt, an unreadable history,
+     * a changed row or an uncertain external write cannot use this path.
+     * @param mark The original admission, exact persisted row and still-unwritten observation.
+     * @param restore The ordinary acknowledged write of the premark row, not publication.
+     * @returns True only after that precise restoration was acknowledged in this opening.
+     */
+    async settleUnwritten(mark: UnwrittenMark, restore: (signal: AbortSignal) => Promise<void>) {
+      const { operation, base } = mark.build
+      const { courseId } = operation
+      return ports.within(
+        courseId,
+        async (active) => {
+          const owner = owners.get(courseId)
+          if (owner && owner.admission !== mark.admission) return false
+          if (ports.title(courseId).kind !== 'admitted') return false
+          requireTranscriptSettled(courseId)
+          const build = currentBuild(ports.read(courseId))
+          if (!build || !exactAttempt(operation, build.operation)) return false
+          if (!matchesBuildBasis(build, buildBasis(base))) return false
+          const recorded = build.parts.find(({ partId }) => partId === mark.row.partId)
+          if (!isDeepStrictEqual(recorded, mark.row) || !mark.stillUnwritten()) return false
+          await restore(active)
+          return true
+        },
+        lifetime,
+      )
+    },
+    /**
      * Take the exact admitted authority before doing local work, not when it returns.
      * @param address The addressed local build, from the acknowledged admission.
      * @param turn The original native turn.
@@ -318,6 +355,7 @@ export function bindBuildExecutors(
         build: KnowledgeBaseBuild,
         signal: AbortSignal,
         requireCurrent: () => void,
+        attempt: AbortSignal,
       ) => Promise<T>,
       signal: AbortSignal,
     ) => {
@@ -343,7 +381,10 @@ export function bindBuildExecutors(
               throw new Error('Build execution is no longer current')
           }
           requireCurrent()
-          return { kind: 'committed', value: await write(build, release, requireCurrent) } as const
+          return {
+            kind: 'committed',
+            value: await write(build, release, requireCurrent, owner.signal),
+          } as const
         },
         signal,
       )

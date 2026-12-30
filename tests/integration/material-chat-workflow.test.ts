@@ -1271,6 +1271,7 @@ test.each(['returns oversized text', 'throws on abort'])(
           commit: unused,
           readable: unused,
           interruptedStart: unused,
+          settleUnwritten: unused,
         },
         localSearchObservation: unused,
         gaps: unused,

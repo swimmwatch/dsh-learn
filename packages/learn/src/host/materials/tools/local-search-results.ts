@@ -21,7 +21,10 @@ type Ports = Pick<BuildAdmissionPorts, 'eligible'> &
 type PortionOutcome = Awaited<
   ReturnType<typeof publishKnowledgeBasePortion | typeof failLocalPortion>
 >
-type Executor = Pick<ReturnType<typeof bindBuildExecutors>, 'capture' | 'commit'>
+type Executor = Pick<
+  ReturnType<typeof bindBuildExecutors>,
+  'capture' | 'commit' | 'settleUnwritten'
+>
 type Address = { courseId: string; operationId: string; previewId: string }
 type Caller = {
   session: { id: string }
@@ -193,6 +196,12 @@ export function bindBuildPortions(ports: Ports, execution: Executor, opening: Ab
     let published: { kind: 'committed'; value: { kind: 'published'; partId: string } } | undefined
     let marked = false
     let failed = false
+    let unwritten:
+      | (Omit<Parameters<Executor['settleUnwritten']>[0], 'stillUnwritten'> & {
+          restore: (signal: AbortSignal) => Promise<void>
+          release(): void
+        })
+      | undefined
     const scopeCurrent = () => {
       if (!staysLocal() || !isCurrent()) revoked = true
       return !revoked
@@ -226,16 +235,17 @@ export function bindBuildPortions(ports: Ports, execution: Executor, opening: Ab
        * Mark only on allowed dispatch; roll back the exact original row for a known no-launch.
        * @param signal The allowed command's native lifetime.
        * @param authorized Whether the native dispatch still belongs to the qualified attempt.
+       * @param retired Notify the native producer when the marked attempt closes.
        * @returns True only after the current portion has a usable processing acknowledgement.
        */
-      async begin(signal: AbortSignal, authorized = current) {
+      async begin(signal: AbortSignal, authorized = current, retired?: () => void) {
         if (!authorized() || !current() || failed || signal.aborted) return false
         if (marked) return true
         const outcome = await execution.commit(
           address,
           turn,
           admission,
-          async (build, active, check) => {
+          async (build, active, check, attempt) => {
             const part = build.parts.find(({ state }) => state !== 'read')
             if (part?.partId !== partId || part.state !== 'not-started') return false
             check()
@@ -252,6 +262,16 @@ export function bindBuildPortions(ports: Ports, execution: Executor, opening: Ab
               await ports.recordPart(part, opening)
               return false
             }
+            if (retired) attempt.addEventListener('abort', retired, { once: true })
+            unwritten = {
+              admission,
+              build,
+              row: started,
+              restore: (signal) => ports.recordPart(part, signal),
+              release: () => {
+                if (retired) attempt.removeEventListener('abort', retired)
+              },
+            }
             return true
           },
           signal,
@@ -259,24 +279,21 @@ export function bindBuildPortions(ports: Ports, execution: Executor, opening: Ab
         marked = outcome?.kind === 'committed' && outcome.value
         return marked
       },
-      async noLaunch() {
-        if (!marked) return
-        await execution.commit(
-          address,
-          turn,
-          admission,
-          async (build, active, check) => {
-            const part = build.parts.find(({ state }) => state !== 'read')
-            if (part?.partId !== partId || part.state !== 'processing') return
-            check()
-            await ports.recordPart(
-              { ...part, state: 'not-started', updatedAt: new Date().toISOString() },
-              active,
-            )
-            marked = false
+      async noLaunch(stillUnwritten: () => boolean) {
+        const original = unwritten
+        if (!original) return
+        const restored = await execution.settleUnwritten(
+          {
+            ...original,
+            stillUnwritten: () => unwritten === original && stillUnwritten(),
           },
-          opening,
+          original.restore,
         )
+        if (restored) {
+          marked = false
+          original.release()
+          unwritten = undefined
+        }
       },
       fail(detail: string, signal: AbortSignal, authorized = current) {
         failed = true
@@ -311,7 +328,10 @@ export function bindBuildPortions(ports: Ports, execution: Executor, opening: Ab
       },
     } as const
     function rememberPublication(outcome: Awaited<ReturnType<typeof decide>>) {
-      if (outcome?.kind === 'committed' && outcome.value.kind === 'published') {
+      if (outcome?.kind !== 'committed' || outcome.value.kind === 'unexpected-portion') return
+      unwritten?.release()
+      unwritten = undefined
+      if (outcome.value.kind === 'published') {
         published = { kind: 'committed', value: outcome.value }
       }
     }

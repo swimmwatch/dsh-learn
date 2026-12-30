@@ -87,7 +87,7 @@ interface MaterialPorts {
   captureTurn(caller: MaterialCaller): Promise<BuildTurn | undefined>
   execution: Pick<
     ReturnType<typeof bindBuildExecutors>,
-    'admit' | 'capture' | 'commit' | 'interruptedStart' | 'readable'
+    'admit' | 'capture' | 'commit' | 'interruptedStart' | 'readable' | 'settleUnwritten'
   >
   previewHistory: BuildAdmissionPorts['read']
   localSearchObservation: () => LocalSearchObservationSource | undefined
