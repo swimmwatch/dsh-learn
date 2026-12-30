@@ -409,3 +409,27 @@ Node 24.22.3, pnpm 11.9.0, base `a8ad88a2e70790e7d2902bc9e8fa632fbe321597`.
 | `93c5f942699a6be95171023f0e1d559c63df1076`, `aggregate-rerun` | Exit 0: types, lint, formatting, build, 3,307 passed, 3 skipped, branches 11,397/11,397, and 150 offline stand tests passed. |
 
 No floor, timeout or test exclusion changed. The closing commit changes status and receipts only.
+
+### Group 9 implementation and review receipts
+
+- [Ticket 10](issues/10-search-meaning-in-the-published-base.md#comments) owns the native meaning
+  search, words fallback, answering-base projection and Markdown recipe. [Ticket 13](issues/13-clean-only-the-deleted-courses-index.md#comments)
+  owns confirmed deletion and deletion-specific Host wiring. The independent starting worktrees
+  shared no changed path. Dot later approved the narrow existing discard response handoff and
+  native observer; the owner then approved retaining the deletion attempt and its result.
+- Initial review: `b8cadaa4..c19719bc`, published on the Task branch. Standards and Spec found
+  gaps in grouped ranking, exact deletion ownership, reply delivery, and outcome after reopen.
+  Both original reviewers closed their findings on the targeted changes through `62852bd3`.
+  Final focused receipts: ticket 10, 179 tests and 675/675 branches; ticket 13, 529 selected tests
+  and 533/533 branches. The separately built merge witness ran 478 selected tests in 16 suites.
+- The ordinary merge `65f6a9e5` integrates published main `4ad684e8` after DSL-11. It preserves
+  published generations 1–11 and their digests, then adds cumulative provisional 12 (KB inventory),
+  13 (restart closure), 14 (processing), and 15 (retirement receipt) on top. Earlier DSL-47-only
+  provisional numbering remains in history, not in the newly composed prefix. No sibling branch
+  was read or modified. A prior pending deletion without an authorized index receipt is preserved,
+  not reinterpreted as a successful cleanup or moved across an unsafe upgrade.
+- Mandatory activation applies because Host wiring changed. The reserved port 43184 has no TCP
+  listener, but the canonical disposable run still has retained state from the ownership failure.
+  Under the owner's instruction there was no takeover, alternate port, restart, stop or reset.
+  No new activation evidence exists; controlled native dispatch and offline stand tests are not
+  that evidence. No live vendor calls, actual deletes, T4 or Astra check. No G10 work.
