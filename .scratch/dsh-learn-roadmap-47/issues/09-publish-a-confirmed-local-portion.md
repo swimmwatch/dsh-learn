@@ -478,3 +478,12 @@ Receipts use `PATH=/home/harness/.local/bin:$PATH`. Suffixes are under
 
 No aggregate, stand, Bash OS execution, vendor, real model, publish, or 10/11/13 work ran. The scoped
 gate now passes; the coordinator owns targeted recheck and any subsequent locked aggregate.
+
+- 2026-12-30 — Independent Standards and Spec reviewed `cd200767..b3711de7`, then checked their
+  findings on the successive corrections through `91d3ec31`. No open findings. Dot's request-size
+  decision removed the arbitrary 16 MiB ceiling without splitting the approved one-request upsert;
+  the last native test demonstrates the genuine pinned REST-limit refusal. Latest focused receipt:
+  168 passed, 681/681 branches, exit 0. The false premise that functional observation requires
+  per-process OS attestation was superseded; no additional grant or proof service was introduced.
+  Host wiring changed, but no live stand activation was run at the owner's instruction. The
+  controlled native evidence is not a stand activation receipt or a T4 vendor/quality result.
