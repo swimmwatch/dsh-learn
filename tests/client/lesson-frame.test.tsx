@@ -5,7 +5,7 @@ import { apply } from '../../packages/learn/src/client/index.ts'
 import type { LibraryWindow } from '../../packages/learn/src/client/library/window.ts'
 import type { ModuleView, ProgramView } from '../../packages/learn/src/host/types.ts'
 import { accessibilityViolations } from './axe.ts'
-import { mountPlugin, normalPage } from './mounted-panel.ts'
+import { mountPlugin, normalPage, type ProgramRead } from './mounted-panel.ts'
 
 vi.mock('@deepseek-ai/dsh-client-ui-primitives/client', async (importActual) => {
   const { loadNativePrimitives } = await import('./native-primitives.ts')
@@ -38,6 +38,7 @@ afterEach(async () => {
   dispose = undefined
   projectedSnapshot = undefined
   windows.length = 0
+  vi.useRealTimers()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
@@ -110,15 +111,13 @@ const program: ProgramView = {
 
 /**
  * Accept the change stream before navigating so focus tests start from the real selection flow.
+ * @param readProgram - Initial and subsequent confirmed replies for the open course.
  * @returns The rendered copy and the window owner allocated by that mount.
  */
-async function openLesson() {
+async function openLesson(readProgram: ProgramRead = () => ({ ok: true, value: program })) {
   const mounted = await mountPlugin(apply, {
     language: 'en',
-    program: () => ({
-      ok: true,
-      value: program,
-    }),
+    program: readProgram,
   })
   dispose = mounted.dispose
   const Copy = mounted.tab.component
@@ -217,24 +216,153 @@ test('the narrow lesson strip offers My Learning before the step markers and ret
   expect(screen.queryByRole('group', { name: 'Lesson steps' })).toBeNull()
 })
 
-// Test-only percentages enter through the mounted program read, not the native zero fixture.
-test('outline progress displays the supplied filled and empty course segments and module scales', async () => {
+// Failure changes reading/outline.tsx (scales) or lesson-frame.tsx (retained summary and selection).
+test('a same-change-number progress reread updates the lesson and outline without replacing the reading surface', async () => {
   panelWidth(1440)
-  await openLesson()
-  const outline = within(screen.getByRole('navigation', { name: 'Course outline' }))
-  expect(outline.getByText('Course progress: 23%')).toBeDefined()
-  const courseScale = outline.getByRole('meter', { name: 'Course progress' })
-  expect(courseScale.getAttribute('aria-valuenow')).toBe('23')
-  const segments = courseScale.querySelectorAll<HTMLElement>(':scope > span > span')
-  expect([...segments].map((segment) => segment.style.inlineSize)).toEqual(['33%', '0%'])
-  const firstModule = outline.getByRole('meter', {
-    name: 'Module progress: 1. Asynchronous programming fundamentals',
+  const sixStepLesson: typeof lesson = {
+    ...lesson,
+    completedSteps: 2,
+    totalSteps: 6,
+    score: 4,
+    steps: [
+      ...lesson.steps,
+      { stepId: 'text-four', position: 4, kind: 'text', exerciseType: null, completed: true },
+      { stepId: 'text-five', position: 5, kind: 'text', exerciseType: null, completed: false },
+      { stepId: 'text-six', position: 6, kind: 'text', exerciseType: null, completed: false },
+    ],
+  }
+  const partial = { ...module, weightPercent: 12, score: 4, lessons: [sixStepLesson] }
+  const complete: ModuleView = {
+    ...module,
+    moduleId: 'module-three',
+    number: '3',
+    title: 'Review',
+    weightPercent: 68,
+    progressPercent: 100,
+    maxPoints: 0,
+    score: 0,
+    completed: true,
+    lessons: [
+      {
+        ...otherLesson,
+        number: '3.1',
+        completedSteps: 1,
+        totalSteps: 1,
+        score: 0,
+        maxPoints: 0,
+        completed: true,
+        steps: [
+          { stepId: 'review', position: 1, kind: 'text', exerciseType: null, completed: true },
+        ],
+      },
+    ],
+  }
+  const projects = program.modules[1]
+  if (!projects) throw new Error('Expected the mounted program to contain the unprepared module')
+  const unprepared = { ...projects, weightPercent: 20, score: 0 }
+  const before: ProgramView = {
+    ...program,
+    // The full module contributes 68; flooring the partial module first would display 71, not 72.
+    metrics: { ...program.metrics, progressPercent: 72 },
+    modules: [partial, unprepared, complete],
+  }
+  const refresh = Promise.withResolvers<{ ok: true; value: ProgramView }>()
+  const readProgram = vi.fn<ProgramRead>(() => refresh.promise)
+  readProgram.mockReturnValueOnce({ ok: true, value: before })
+  const mounted = await openLesson(readProgram)
+  const pane = screen.getByRole('region', { name: 'Courses' })
+  const heading = screen.getByRole('heading', { name: 'Concurrency basics' })
+  const markers = screen.getByRole('group', { name: 'Lesson steps' })
+  const marker = within(markers).getByRole('button', {
+    name: 'Step 1 of 6, text, current, not completed',
   })
-  const secondModule = outline.getByRole('meter', { name: 'Module progress: 2. Projects' })
-  expect(firstModule.getAttribute('aria-valuenow')).toBe('33')
-  expect(secondModule.getAttribute('aria-valuenow')).toBe('0')
-  expect(firstModule.querySelector('span')?.style.blockSize).toBe('33%')
-  expect(secondModule.querySelector('span')?.style.blockSize).toBe('0%')
+  const nav = screen.getByRole('navigation', { name: 'Course outline' })
+  const menu = screen.getByRole('button', { name: 'Course outline' })
+  const outline = within(nav)
+  const row = outline.getByRole('button', { name: '1.1 Concurrency basics', current: 'page' })
+  const points = screen.getByText('4 of 6 points earned', { exact: true })
+  expect(screen.getByText('2 of 6 steps completed', { exact: true })).toBeDefined()
+  expect(outline.getByText('Course progress: 72%')).toBeDefined()
+  const courseScale = outline.getByRole('meter', { name: 'Course progress' })
+  const segments = courseScale.querySelectorAll<HTMLElement>(':scope > span > span')
+  const moduleScales = [
+    outline.getByRole('meter', {
+      name: 'Module progress: 1. Asynchronous programming fundamentals',
+    }),
+    outline.getByRole('meter', { name: 'Module progress: 2. Projects' }),
+    outline.getByRole('meter', { name: 'Module progress: 3. Review' }),
+  ]
+  function expectScales(coursePercent: string, modulePercents: string[]) {
+    const fills = modulePercents.map((percent) => `${percent}%`)
+    expect(courseScale.getAttribute('aria-valuenow')).toBe(coursePercent)
+    expect([...segments].map((segment) => segment.style.inlineSize)).toEqual(fills)
+    expect(moduleScales.map((scale) => scale.getAttribute('aria-valuenow'))).toEqual(modulePercents)
+    expect(moduleScales.map((scale) => scale.querySelector('span')?.style.blockSize)).toEqual(fills)
+  }
+  expectScales('72', ['33', '0', '100'])
+
+  pane.scrollTop = 137
+  fireEvent.scroll(pane)
+  row.focus()
+  vi.useFakeTimers()
+  await act(() => {
+    mounted.open({
+      topic: 'progress',
+      cursor: { epoch: 'one', sequence: 1 },
+      courseId: 'course-a',
+      stepId: 'text-id',
+    })
+    return Promise.resolve()
+  })
+  expect(mounted.programRequests).toEqual([{ courseId: 'course-a' }, { courseId: 'course-a' }])
+  await act(() => vi.advanceTimersByTimeAsync(200))
+  expect(screen.getByText('2 of 6 steps completed', { exact: true })).toBeDefined()
+  expect(outline.getByText('Course progress: 72%')).toBeDefined()
+  expect(screen.queryByRole('status')).toBeNull()
+  expect(document.activeElement).toBe(row)
+
+  const updatedLesson = {
+    ...sixStepLesson,
+    completedSteps: 3,
+    steps: sixStepLesson.steps.map((step) =>
+      step.stepId === 'text-id' ? { ...step, completed: true } : step,
+    ),
+  }
+  await act(async () => {
+    refresh.resolve({
+      ok: true,
+      value: {
+        ...before,
+        metrics: { ...before.metrics, progressPercent: 74 },
+        modules: [
+          { ...partial, progressPercent: 50, lessons: [updatedLesson] },
+          unprepared,
+          complete,
+        ],
+      },
+    })
+    await refresh.promise
+  })
+
+  expect(screen.getByText('3 of 6 steps completed', { exact: true })).toBeDefined()
+  expect(screen.getByText('4 of 6 points earned', { exact: true })).toBe(points)
+  expect(
+    within(markers).getByRole('button', {
+      name: 'Step 1 of 6, text, current, completed',
+      current: 'step',
+    }),
+  ).toBe(marker)
+  expect(outline.getByText('Course progress: 74%')).toBeDefined()
+  expectScales('74', ['50', '0', '100'])
+  expect(screen.getByRole('region', { name: 'Courses' })).toBe(pane)
+  expect(screen.getByRole('heading', { name: 'Concurrency basics' })).toBe(heading)
+  expect(screen.getByRole('navigation', { name: 'Course outline' })).toBe(nav)
+  expect(screen.getByRole('button', { name: 'Course outline', expanded: true })).toBe(menu)
+  expect(outline.getByRole('button', { name: '1.1 Concurrency basics', current: 'page' })).toBe(row)
+  expect(document.activeElement).toBe(row)
+  expect(pane.scrollTop).toBe(137)
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(screen.queryByRole('status')).toBeNull()
 })
 
 // A failure changes reading/outline.tsx or lesson-frame.tsx: the pinned outline exposes only modules and lessons.

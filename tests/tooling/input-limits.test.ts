@@ -19,6 +19,8 @@ expectTypeOf<LearnCode>().toEqualTypeOf<
   | 'dsh-learn/diagnostic-required'
   | 'dsh-learn/content-unavailable'
   | 'dsh-learn/storage-unavailable'
+  | 'dsh-learn/step-version-outdated'
+  | 'dsh-learn/wrong-step-kind'
   | 'dsh-learn/write-failed'
 >()
 

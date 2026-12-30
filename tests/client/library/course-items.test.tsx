@@ -70,6 +70,9 @@ test('section and formal passing are visible independently of materials and poin
   if (!facts) throw new Error('Missing course facts')
   expect(getComputedStyle(facts).display).toBe('grid')
   expect(screen.getByRole('listitem').querySelector('svg[aria-hidden=true]')).not.toBeNull()
+  const scale = screen.getByRole('listitem').querySelector('.dsh-learn-course-progress')
+  expect(scale?.getAttribute('aria-hidden')).toBe('true')
+  expect(scale?.querySelector('span')?.style.inlineSize).toBe('40%')
   expect(row().queryByText('Не показывается в библиотеке')).toBeNull()
   expect(row().queryByRole('link')).toBeNull()
   const title = within(row().getByRole('heading', { name: 'Синтаксис' })).getByRole('button')
@@ -88,6 +91,7 @@ test('section and formal passing are visible independently of materials and poin
   expect(row().getByText('Порог пока не достигнут')).toBeDefined()
   expect(row().getByText('Порог в баллах: 24')).toBeDefined()
   expect(row().queryByText('Формально пройден')).toBeNull()
+  expect(scale?.querySelector('span')?.style.inlineSize).toBe('100%')
 })
 
 // course-items.tsx and course-items-copy.ts own the read-only diagnostic guidance.
@@ -105,6 +109,10 @@ test('a course waiting for diagnosis names the exact chat instruction without a 
   expect(screen.getByText('Ждёт диагностики')).toBeDefined()
   expect(screen.getByText('Материалы: 0%')).toBeDefined()
   expect(screen.getByText('Баллы: 0 из 30')).toBeDefined()
+  const courseRow = screen.getByRole('listitem')
+  expect(
+    courseRow.querySelector<HTMLElement>('.dsh-learn-course-progress > span')?.style.inlineSize,
+  ).toBe('0%')
   expect(
     screen.getByText(
       'Чтобы открыть уроки, ответьте на короткие вопросы в чате DSH. „Не знаю“ — тоже ответ. Напишите агенту: „Продолжи диагностику курса Вычисления $&“',
@@ -157,10 +165,12 @@ test('damaged and newer courses remain separately readable without matching heal
 
 // course-items.tsx and course-items-copy.ts own the recent card facts and retained rows.
 test('supplied recent courses keep their ordered rows and show only supplied lesson hints', async () => {
-  const recent: Item = {
+  const recent = {
     ...course,
     courseId: 'syntax-recent',
     title: 'Порядок вычислений',
+    metrics: { ...course.metrics, progressPercent: 36 },
+    counts: { modules: 3, preparedModules: 2, preparedLessons: 2, preparedSteps: 12 },
     icon: {
       fileId: 'cover',
       url: '/dsh-learn/files/syntax-recent/cover',
@@ -176,7 +186,7 @@ test('supplied recent courses keep their ordered rows and show only supplied les
       totalSteps: 6,
       nextLessonTitle: null,
     },
-  }
+  } satisfies Item
   const recentWithoutLesson: Item = {
     ...course,
     courseId: 'sets',
@@ -209,7 +219,7 @@ test('supplied recent courses keep their ordered rows and show only supplied les
   expect(cards().getByText('Пройдено 2 из 6 шагов урока')).toBeDefined()
   const cardWithoutLesson = cards().getByText('Множества').closest('li')
   expect(cardWithoutLesson?.textContent).not.toMatch(/урок|2026-/)
-  expect(cards().getAllByText('Материалы: 100%')).toHaveLength(2)
+  expect(cards().getByText('Материалы: 36%')).toBeDefined()
   expect(cards().getAllByText('Баллы: 18 из 30')).toHaveLength(2)
   expect(
     cards()
@@ -225,6 +235,35 @@ test('supplied recent courses keep their ordered rows and show only supplied les
   expect(onOpenAbout).toHaveBeenLastCalledWith(recent, recentTitle, expect.any(String))
   expect(screen.queryByRole('link')).toBeNull()
   expect(await accessibilityViolations(container)).toEqual([])
+
+  const updated: Item = {
+    ...recent,
+    metrics: { ...recent.metrics, progressPercent: 45 },
+    currentLesson: { ...recent.currentLesson, completedSteps: 3 },
+  }
+  recentTitle.focus()
+  rerender(
+    <CourseItems
+      items={[course, recentWithoutLesson, updated]}
+      unreadable={[]}
+      recentItems={[updated, recentWithoutLesson]}
+      t={t('ru')}
+      onOpenAbout={onOpenAbout}
+    />,
+  )
+  const recentCard = recentTitle.closest('li')
+  if (!recentCard) throw new Error('Expected the course title inside its recent card')
+  const card = within(recentCard)
+  expect(card.getByText('Пройдено 3 из 6 шагов урока')).toBeDefined()
+  expect(card.getByText('Материалы: 45%')).toBeDefined()
+  expect(card.getByText('Баллы: 18 из 30')).toBeDefined()
+  expect(card.getByRole('button', { name: 'Порядок вычислений' })).toBe(recentTitle)
+  expect(document.activeElement).toBe(recentTitle)
+  expect(rows().getByText('Материалы: 45%')).toBeDefined()
+  expect(rows().getAllByText('Баллы: 18 из 30')).toHaveLength(3)
+  expect(container.querySelector('.dsh-learn-course-progress')).toBeNull()
+  expect(screen.queryByRole('meter')).toBeNull()
+  expect(screen.queryByRole('progressbar')).toBeNull()
 
   const next: Item = {
     ...recent,

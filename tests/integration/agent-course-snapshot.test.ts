@@ -140,7 +140,13 @@ const compositionKey = `${courseId}/${moduleId}/1`
 const storeFixture = (
   tables: Partial<
     Record<
-      'courses' | 'plan_versions' | 'compositions' | 'last_places' | 'course_changes',
+      | 'courses'
+      | 'plan_versions'
+      | 'compositions'
+      | 'last_places'
+      | 'course_changes'
+      | 'studied_marks'
+      | 'set_aside_records',
       Map<string, unknown>
     >
   > = {},
@@ -819,6 +825,8 @@ test('projects addressed active and draft detail from one acknowledged temporary
               'compositions',
               'last_places',
               'course_changes',
+              'studied_marks',
+              'set_aside_records',
             ]).toContain(name)
             return store.table(name)
           },

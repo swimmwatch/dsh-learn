@@ -23,15 +23,18 @@ import type {
   GetSourceRequest,
   GetStepRequest,
   ListCoursesRequest,
+  MarkStudiedRequest,
   ProgramView,
   SourceView,
   StepView,
+  StudiedResult,
   WatchChangesRequest,
 } from '../../../packages/learn/src/host/types.ts'
 import {
   courseId,
   initializeProfile,
   publication,
+  stepId as draftCourseId,
 } from '../../fixtures/storage/course-crash-profile.ts'
 import { type Context, withNativeStore } from '../fixtures/native-store.ts'
 
@@ -168,6 +171,14 @@ type StepAndSource = {
   getSource(request: GetSourceRequest): Promise<RemoteResult<SourceView>>
 }
 
+type ReadingClient = StepAndSource & {
+  getProgram(request: GetProgramRequest): Promise<RemoteResult<ProgramView>>
+  listCourses(request: ListCoursesRequest): Promise<RemoteResult<CourseListPage>>
+  getCourse(request: GetCourseRequest): Promise<RemoteResult<CourseView>>
+  markStudied(request: MarkStudiedRequest): Promise<RemoteResult<StudiedResult>>
+  watchChanges(request: WatchChangesRequest): RemoteStreamHandle<ChangeEvent, never>
+}
+
 // eslint-disable-next-line jsdoc-length/require-jsdoc -- Two independent literal wire expectations; neither reply drives the other.
 async function expectReading(rpc: StepAndSource) {
   await expect(rpc.getStep({ courseId, stepId })).resolves.toStrictEqual({
@@ -217,6 +228,107 @@ async function expectReading(rpc: StepAndSource) {
       readAt: at,
     },
   })
+}
+
+/**
+ * Check the confirmed mark against the deciding record and its independent consumers.
+ * @param rpc The generated contribution connected to the native owner endpoint.
+ * @param store The isolated profile's actual native domain.
+ */
+async function expectMark(rpc: ReadingClient, store: Context['storageDomain']) {
+  const marks = store.get('dsh_learn')?.table('studied_marks')
+  assert.ok(marks)
+  const request = { courseId, stepId, stepVersion: 1 }
+  for (const id of [draftCourseId, materialId]) {
+    await expect(rpc.markStudied({ ...request, courseId: id })).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'dsh-learn/course-not-found', details: { courseId: id } },
+    })
+  }
+  await expect(rpc.markStudied({ ...request, stepVersion: 0 })).resolves.toMatchObject({
+    ok: false,
+    error: {
+      code: 'dsh-learn/invalid-input',
+      details: { issues: [{ path: 'stepVersion', reason: 'too-small', limit: 1 }] },
+    },
+  })
+  await expect(rpc.markStudied({ ...request, stepVersion: 2 })).resolves.toMatchObject({
+    ok: false,
+    error: {
+      code: 'dsh-learn/step-version-outdated',
+      details: { stepId, requestedVersion: 2, currentVersion: 1 },
+    },
+  })
+  // @ts-expect-error A dynamic caller can send the wrong field type, but the Gateway must refuse it.
+  await expect(rpc.markStudied({ ...request, stepVersion: '1' })).resolves.toMatchObject({
+    ok: false,
+    error: { code: 'gateway/input-invalid' },
+  })
+  expect([...marks.entries()]).toEqual([])
+  const startedAt = Date.now()
+  const result = await rpc.markStudied(request)
+  assert.ok(result.ok)
+  const { studiedAt } = result.value.studied
+  expect(new Date(studiedAt).toISOString()).toBe(studiedAt)
+  expect(Date.parse(studiedAt)).toBeGreaterThanOrEqual(startedAt)
+  expect(Date.parse(studiedAt)).toBeLessThanOrEqual(Date.now())
+  const studied = { stepVersion: 1, studiedAt }
+  const metrics = {
+    progressPercent: 100,
+    score: 0,
+    maxScore: 1,
+    preparedMaxScore: 1,
+    passThreshold: 1,
+    passed: false,
+    thresholdReachable: true,
+  }
+  const lesson = {
+    lessonId: 'b98e60f6-c9ba-45cb-9f2d-2ae78cb48334',
+    number: '1.1',
+    title: 'Native geometry',
+    completedSteps: 1,
+    totalSteps: 1,
+    score: 0,
+    maxPoints: 0,
+    completed: true,
+    steps: [{ stepId, position: 1, kind: 'text', exerciseType: null, completed: true }],
+  }
+  expect(result.value).toStrictEqual({ studied, lesson, metrics })
+  expect([...marks.entries()]).toStrictEqual([
+    [
+      `${courseId}/${stepId}`,
+      {
+        v: 1,
+        owner: courseId,
+        data: { courseId, stepId, ...studied },
+      },
+    ],
+  ])
+  await expect(rpc.getStep({ courseId, stepId })).resolves.toMatchObject({
+    ok: true,
+    value: {
+      courseId,
+      stepId,
+      stepVersion: 1,
+      presentationRevision: 0,
+      position: 1,
+      completed: true,
+      studied,
+    },
+  })
+  await expect(rpc.getProgram({ courseId })).resolves.toMatchObject({
+    ok: true,
+    value: { changeNumber: 1, metrics, modules: [{ lessons: [lesson] }] },
+  })
+  await expect(rpc.getCourse({ courseId })).resolves.toMatchObject({
+    ok: true,
+    value: { changeNumber: 1, metrics, section: 'in-progress' },
+  })
+  await expect(rpc.listCourses({ search: 'geometry' })).resolves.toMatchObject({
+    ok: true,
+    value: { items: [{ courseId, metrics, section: 'in-progress' }] },
+  })
+  await expect(rpc.markStudied({ ...request, stepVersion: 2 })).resolves.toStrictEqual(result)
 }
 
 // Failure changes host/index.ts, host/rpc.ts, host/types.ts or the package's generated exports.
@@ -294,12 +406,7 @@ test(`the generated Client receives the profile page, course, program, step, sou
         })
         try {
           await clientMount
-          const rpc = client.get('remote.dsh-learn') as StepAndSource & {
-            getProgram(request: GetProgramRequest): Promise<RemoteResult<ProgramView>>
-            listCourses(request: ListCoursesRequest): Promise<RemoteResult<CourseListPage>>
-            getCourse(request: GetCourseRequest): Promise<RemoteResult<CourseView>>
-            watchChanges(request: WatchChangesRequest): RemoteStreamHandle<ChangeEvent, never>
-          }
+          const rpc = client.get('remote.dsh-learn') as ReadingClient
           assert.ok(rpc)
           const stream = rpc.watchChanges({ after: null })
           try {
@@ -460,6 +567,19 @@ test(`the generated Client receives the profile page, course, program, step, sou
               },
             })
             await expectReading(rpc)
+            await expectMark(rpc, facility)
+            await expect(events.next()).resolves.toStrictEqual({
+              done: false,
+              value: { topic: 'progress', courseId, stepId, cursor: { epoch, sequence: 2 } },
+            })
+            const afterRepeat = rpc.watchChanges({ after: null })
+            try {
+              await expect(afterRepeat[Symbol.asyncIterator]().next()).resolves.toMatchObject({
+                value: { topic: 'opened', cursor: { epoch, sequence: 2 } },
+              })
+            } finally {
+              afterRepeat.dispose()
+            }
           } finally {
             stream.dispose()
           }

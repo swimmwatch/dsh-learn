@@ -9,9 +9,11 @@ import type {
   ValidationIssue,
 } from '../types.ts'
 import {
-  type ActiveCourseListFacts,
+  type ActiveCourseCandidate,
   type CourseListRead,
+  courseProgressUnavailable,
   type CourseRead,
+  hasConfirmedProgress,
   projectCourseListItem,
   projectCourseView,
   sectionFor,
@@ -79,7 +81,7 @@ function selectCourses(
  * @returns A total order suitable for slicing into stable pages of this snapshot.
  */
 function orderCourses(
-  courses: readonly ActiveCourseListFacts[],
+  courses: readonly ActiveCourseCandidate[],
   { section, sort = LIBRARY_ORDER }: ListCoursesRequest,
 ) {
   const libraryOrder = sort === LIBRARY_ORDER
@@ -158,9 +160,11 @@ export function createLibraryService(
       const selected = orderCourses(selectCourses(snapshot.courses, request, search.value), request)
       const total = selected.length
       const offset = pageOffset(requestedOffset, total, limit)
-      const items = selected
-        .slice(offset, offset + limit)
-        .map(({ course }) => projectCourseListItem(course))
+      const items: CourseListPage['items'] = []
+      for (const { course } of selected.slice(offset, offset + limit)) {
+        if (!hasConfirmedProgress(course)) return courseProgressUnavailable
+        items.push(projectCourseListItem(course))
+      }
       return {
         kind: 'page',
         page: {

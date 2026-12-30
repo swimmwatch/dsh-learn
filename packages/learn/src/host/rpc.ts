@@ -10,7 +10,7 @@ import {
   InvalidChangeCursor,
   type LibraryChanges,
 } from './library/index.ts'
-import type { createProgramService } from './reading/index.ts'
+import type { createProgramService, createReading } from './reading/index.ts'
 import type { readSidebarAvailability as readAvailability } from './sidebar-availability.ts'
 import type {
   ChangeEvent,
@@ -22,10 +22,12 @@ import type {
   GetSourceRequest,
   GetStepRequest,
   ListCoursesRequest,
+  MarkStudiedRequest,
   ProgramView,
   SourceView,
   StepView,
   StorageUnavailableReason,
+  StudiedResult,
   ValidationIssue,
   WatchChangesRequest,
 } from './types.ts'
@@ -74,6 +76,7 @@ type Reading = {
     request: GetSourceRequest,
     signal?: AbortSignal,
   ): Promise<{ kind: 'source'; source: SourceView } | ReadingFailure>
+  markStudied: ReturnType<ReturnType<typeof createReading>['bindMarkStudied']>
 }
 
 /**
@@ -223,6 +226,38 @@ export class DshLearnService extends TypertRemoteService {
     const outcome = await this.reading.getSource(request, signal)
     if (outcome.kind === 'source') return outcome.source
     throw readingError(outcome)
+  }
+
+  /**
+   * @param request The exact stable step and displayed content version approved by the owner.
+   * @param signal The owner call's lifetime before native dispatch.
+   * @returns The first confirmed mark and current lesson and course metrics.
+   */
+  @Remote
+  async markStudied(request: MarkStudiedRequest, signal?: AbortSignal): Promise<StudiedResult> {
+    checkInputLimits(request)
+    const outcome = await this.reading.markStudied(request, signal)
+    switch (outcome.kind) {
+      case 'studied':
+        return outcome.value
+      case 'wrong-step-kind':
+        throw new RemoteError('dsh-learn/wrong-step-kind', 'Отметка доступна только для теории.', {
+          stepId: outcome.stepId,
+          kind: outcome.stepKind,
+        })
+      case 'step-version-outdated':
+        throw new RemoteError('dsh-learn/step-version-outdated', 'Версия шага изменилась.', {
+          stepId: outcome.stepId,
+          requestedVersion: outcome.requestedVersion,
+          currentVersion: outcome.currentVersion,
+        })
+      case 'write-failed':
+        throw new RemoteError('dsh-learn/write-failed', 'Запись не сохранена.', {
+          reason: outcome.reason,
+        })
+      default:
+        throw readingError(outcome)
+    }
   }
 
   /**

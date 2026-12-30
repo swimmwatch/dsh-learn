@@ -1,14 +1,17 @@
 import {
+  type ActiveCourseCandidate,
   type ActiveCourseListFacts,
   type CourseListRead,
+  courseProgressUnavailable,
+  hasConfirmedProgress,
   projectCourseListItem,
   type UnreadableCourse,
 } from '../model.ts'
 
 const DEFAULT_AGENT_PAGE_LIMIT = 20
 
-type VisibleCourse =
-  ActiveCourseListFacts | { state: 'draft'; courseId: string; title: string; createdAt: string }
+type DraftCourse = { state: 'draft'; courseId: string; title: string; createdAt: string }
+type VisibleCourse = ActiveCourseCandidate | DraftCourse
 type StorageUnavailable = Extract<CourseListRead, { kind: 'storage-unavailable' }>
 interface AgentCourseListQuery {
   state?: VisibleCourse['state'] | undefined
@@ -32,7 +35,7 @@ export type AgentCourseListRead =
     }
   | StorageUnavailable
 
-function projectAgentItem(course: VisibleCourse) {
+function projectAgentItem(course: ActiveCourseListFacts | DraftCourse) {
   const { courseId, title, state, createdAt } = course
   const active = state === 'active' ? projectCourseListItem(course) : null
   return {
@@ -106,7 +109,11 @@ export async function listAgentCourses(
       return title.includes(needle)
     })
     .sort(courseOrder(request.sort, locale))
-  const items = selected.slice(offset, offset + limit).map(projectAgentItem)
+  const items: AgentCoursePage['items'] = []
+  for (const course of selected.slice(offset, offset + limit)) {
+    if (course.state === 'active' && !hasConfirmedProgress(course)) return courseProgressUnavailable
+    items.push(projectAgentItem(course))
+  }
   return {
     kind: 'page',
     page: {

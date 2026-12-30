@@ -1,18 +1,35 @@
-import type { CourseListPage, CourseView, ListCoursesRequest, ProgramView } from 'dsh-learn/types'
+import type {
+  CourseListPage,
+  CourseView,
+  ListCoursesRequest,
+  ProgramView,
+  StudiedResult,
+} from 'dsh-learn/types'
 
 import { courseSearch } from '../../shared/course-search.ts'
 import { exceedsRequestByteLimit } from '../../shared/input-limits.ts'
-import type { CourseHeader, LibraryRemote, ProgramRemote, StepRemote } from '../host-types.ts'
+import type {
+  CourseHeader,
+  LibraryRemote,
+  ProgramRemote,
+  StepRemote,
+  StudyRemote,
+} from '../host-types.ts'
 import {
+  acceptsStepEdition,
   canRetryStep,
   type CourseSummary,
   loadProgram,
+  loadStep,
   type ProgramNotice,
   type ProgramRoute,
   retainedStep,
+  saveStudied,
   settleStep,
+  type StepAddress,
   StepRead,
   type StepReadState,
+  type StepResult,
 } from '../reading/index.ts'
 import type { ChangeNotice } from '../watch-changes.ts'
 import {
@@ -70,6 +87,122 @@ type ProgramIntent = {
   readonly retryStep: boolean
 }
 
+type ReadyStep = Extract<StepReadState, { kind: 'ready' }>
+type StudyPhase = 'saving' | 'checking' | 'unknown' | 'saved' | 'write-failed'
+export type StudyDisplay =
+  | 'idle'
+  | 'studied'
+  | 'saving'
+  | 'saved'
+  | 'write-failed'
+  | 'status'
+  | 'status-checking'
+  | 'read-only'
+type StudyAttempt = {
+  readonly shown: ReadyStep
+  readonly abort: AbortController
+  readonly read: StepRemote['getStep']
+  origin?: HTMLButtonElement
+  phase: StudyPhase
+  dialog: boolean
+  observedAbsence?: boolean
+  confirmed?: NonNullable<ReadyStep['view']['studied']>
+}
+type StudyReadContext = {
+  readonly pending: StudyAttempt | undefined
+  readonly checksUnknown: boolean
+  readonly surfacesInvalidated: boolean
+}
+
+function studyKey({ courseId, stepId }: StepAddress): string {
+  return JSON.stringify([courseId, stepId])
+}
+
+function studyDisplay(
+  attempt: StudyAttempt | undefined,
+  studied: ReadyStep['view']['studied'],
+  canOffer: boolean,
+): StudyDisplay | undefined {
+  if (attempt) {
+    const { phase, dialog } = attempt
+    if (phase === 'saving') return phase
+    if (phase === 'checking') return dialog ? 'status-checking' : 'saving'
+    if (dialog) return 'status'
+    // Keep the focus anchor after Escape without permitting a write on the retained edition.
+    if (!canOffer && phase === 'unknown') return 'read-only'
+  }
+  if (canOffer) return offeredStudyDisplay(attempt?.phase, studied)
+}
+
+function offeredStudyDisplay(
+  phase: StudyPhase | undefined,
+  studied: ReadyStep['view']['studied'],
+): StudyDisplay {
+  if (studied && phase === 'saved') return phase
+  if (!studied && phase === 'write-failed') return phase
+  return studied ? 'studied' : 'idle'
+}
+
+function isTextTarget(target: ProgramRoute['target'] | undefined, address: StepAddress): boolean {
+  if (target?.stepId !== address.stepId || target.removed) return false
+  return target.lesson.steps.find(({ stepId }) => stepId === address.stepId)?.kind === 'text'
+}
+
+function isUnmarkedEdition(step: ReadyStep, original: ReadyStep): boolean {
+  const { view } = step
+  return (
+    !view.studied &&
+    view.isCurrentVersion &&
+    view.stepVersion === original.view.stepVersion &&
+    view.presentationRevision === original.view.presentationRevision
+  )
+}
+
+function canApplyStudyRefusal(step: ReadyStep, versionRefusal: boolean): boolean {
+  if (step.notice === undefined) return true
+  if (!versionRefusal) return false
+  return step.notice === 'version' || step.notice === 'presentation'
+}
+
+function withStudied(
+  view: ReadyStep['view'],
+  studied: NonNullable<ReadyStep['view']['studied']>,
+): ReadyStep['view'] {
+  return { ...view, studied, completed: true }
+}
+
+function sameLessonSteps(
+  previous: StudiedResult['lesson'],
+  next: StudiedResult['lesson'],
+): boolean {
+  return (
+    previous.lessonId === next.lessonId &&
+    previous.number === next.number &&
+    previous.steps.length === next.steps.length &&
+    previous.steps.every(({ stepId }, index) => stepId === next.steps[index]?.stepId)
+  )
+}
+
+/**
+ * An older read can keep a mark learned while it was in flight, not one already known at dispatch.
+ * @param shown - Material snapshot held at ordinary read dispatch.
+ * @param selected - The matching ready step now, if still available.
+ * @param pending - Study attempt not yet confirmed when the read started.
+ * @returns Only a confirming fact learned after dispatch.
+ */
+function markConfirmedDuringRead(
+  shown: StepReadState,
+  selected: ReadyStep | undefined,
+  pending: StudyAttempt | undefined,
+): ReadyStep['view']['studied'] {
+  const live = selected?.view.studied
+  if (live) {
+    const previous = retainedStep(shown)?.view.studied
+    if (live !== previous) return live
+  }
+  return pending?.confirmed ?? null
+}
+
 type Snapshot = {
   readonly selection: Selection
   readonly program: ProgramRoute | null
@@ -77,6 +210,8 @@ type Snapshot = {
   readonly programAnnouncement: ReadDelay['takeAnnouncement']
   readonly stepAnnouncement: ReadDelay['takeAnnouncement']
   readonly stepRetrying: boolean
+  readonly studyBusy: boolean
+  readonly study?: StudyDisplay | undefined
   readonly programNotice?: ProgramNotice | undefined
   readonly outline: { readonly beside: boolean; readonly overlay: boolean }
   readonly result: ListResult | { readonly kind: 'watch-failed'; readonly previous: ListResult }
@@ -174,6 +309,31 @@ function isReadyProgram(route: ProgramRoute | null): route is ReadyProgramRoute 
   return route?.result.kind === 'ready'
 }
 
+/**
+ * Module facts still need a program read; the acknowledgement owns only two projections.
+ * @param route - Ready course program at dispatch.
+ * @param value - Scoped confirmed lesson and metrics.
+ * @returns The same route with only the supplied projections replaced.
+ */
+function studyProgram(route: ReadyProgramRoute, value: StudiedResult): ReadyProgramRoute {
+  const { lesson, metrics } = value
+  const { program } = route.result
+  const { target } = route
+  const modules = program.modules.map((module) => {
+    if (!module.lessons.some((entry) => entry.lessonId === lesson.lessonId)) return module
+    return {
+      ...module,
+      lessons: module.lessons.map((entry) => (entry.lessonId === lesson.lessonId ? lesson : entry)),
+    }
+  })
+  return {
+    ...route,
+    course: { ...route.course, metrics },
+    result: { kind: 'ready', program: { ...program, metrics, modules } },
+    target: target?.lesson.lessonId === lesson.lessonId ? { ...target, lesson } : target,
+  }
+}
+
 function locateStep(program: ProgramView, stepId: string): ProgramRoute['target'] {
   for (const module of program.modules) {
     const lesson = module.lessons.find((entry) =>
@@ -231,6 +391,7 @@ export class LibraryWindow {
     programAnnouncement: undefined,
     stepAnnouncement: undefined,
     stepRetrying: false,
+    studyBusy: false,
     outline: { beside: true, overlay: false },
     result: { kind: 'loading' },
     effectiveQuery: '',
@@ -253,6 +414,7 @@ export class LibraryWindow {
   #pageVisible: boolean
   #dirty = true
   #contentsDirty = false
+  #studyListDirty = false
   #revision = 0
   #pending: PendingRead | undefined
   #searchTimer: ReturnType<typeof setTimeout> | undefined
@@ -265,7 +427,9 @@ export class LibraryWindow {
   #programRead: CarrierRead | undefined
   #programRecovery: CarrierRecovery
   #programIntent: ProgramIntent | undefined
-  #stepDirty = false
+  #studyProgramDirty = false
+  #stepDirty: false | { progressAttempt: StudyAttempt | undefined } = false
+  readonly #studyAttempts = new Map<string, StudyAttempt>()
   #previousStepTarget: ProgramRoute['target'] = null
 
   constructor(
@@ -274,13 +438,17 @@ export class LibraryWindow {
       getCourse,
       getProgram,
       getStep,
-    }: Pick<LibraryRemote, 'listCourses' | 'getCourse'> & Partial<ProgramRemote & StepRemote>,
+      markStudied,
+    }: Pick<LibraryRemote, 'listCourses' | 'getCourse'> &
+      Partial<ProgramRemote & StepRemote & StudyRemote>,
     page: Document,
   ) {
     this.#read = listCourses
     this.#readCourse = getCourse
     this.#getProgram = getProgram
     this.#stepRead = getStep === undefined ? undefined : new StepRead(getStep)
+    this.#getStep = getStep
+    this.#markStudied = markStudied
     this.#document = page
     this.#pageVisible = !page.hidden
     page.addEventListener('visibilitychange', this.#updatePageVisibility)
@@ -290,6 +458,8 @@ export class LibraryWindow {
   readonly #readCourse: LibraryRemote['getCourse']
   readonly #getProgram: ProgramRemote['getProgram'] | undefined
   readonly #stepRead: StepRead | undefined
+  readonly #getStep: StepRemote['getStep'] | undefined
+  readonly #markStudied: StudyRemote['markStudied'] | undefined
   readonly #document: Document
 
   readonly getSnapshot = (): Snapshot => this.#snapshot
@@ -536,6 +706,7 @@ export class LibraryWindow {
       aboutPending: false,
       aboutError: null,
     })
+    this.#readIfVisible()
   }
 
   retryAbout(): void {
@@ -582,6 +753,7 @@ export class LibraryWindow {
   returnToLearning(): void {
     this.setCourse(null)
     this.setView(learningView)
+    this.#readIfVisible()
   }
 
   retryProgram(): void {
@@ -665,20 +837,273 @@ export class LibraryWindow {
 
   replaceStep(): void {
     const { step } = this.#snapshot
-    if (step?.kind !== 'ready' || step.notice === undefined || step.notice === 'removed') return
+    if (step?.kind !== 'ready' || (step.notice !== 'version' && step.notice !== 'presentation'))
+      return
     this.#restartStep({ kind: 'loading', address: { ...step.address }, previous: step })
+  }
+
+  #studyPresentation({ step, program }: Snapshot): Pick<Snapshot, 'studyBusy' | 'study'> {
+    if (step === null) return { studyBusy: false, study: undefined }
+    const attempt = this.#studyAttempts.get(studyKey(step.address))
+    const studyBusy = attempt?.phase === 'saving' || attempt?.phase === 'checking'
+    if (step.kind !== 'ready' || step.notice === 'removed') return { studyBusy, study: undefined }
+    // Eligibility may change while a scoped operation is still saving or checking.
+    const canOffer = this.#canOfferStudy(step, program?.target)
+    return { studyBusy, study: studyDisplay(attempt, step.view.studied, canOffer) }
+  }
+
+  #canOfferStudy(step: ReadyStep, target: ProgramRoute['target'] | undefined): boolean {
+    if (!this.#markStudied || step.notice !== undefined || !step.view.isCurrentVersion) return false
+    return isTextTarget(target, step.address)
+  }
+
+  /**
+   * @param shown - The still-current material whose explicit control was pressed.
+   * @param origin - Its invoking control, captured before the asynchronous status dialog.
+   */
+  async markStep(shown: StepReadState | null, origin: HTMLButtonElement): Promise<void> {
+    const send = this.#markStudied
+    const read = this.#getStep
+    const { step, program, study } = this.#snapshot
+    if (
+      !send ||
+      !read ||
+      step !== shown ||
+      shown?.kind !== 'ready' ||
+      !isReadyProgram(program) ||
+      (study !== 'idle' && study !== 'write-failed')
+    )
+      return
+    const { address, view } = shown
+    const key = studyKey(address)
+    const attempt: StudyAttempt = {
+      shown,
+      read,
+      origin,
+      abort: new AbortController(),
+      phase: 'saving',
+      dialog: false,
+    }
+    this.#studyAttempts.set(key, attempt)
+    this.#publish({})
+    const reply = await saveStudied(
+      send,
+      { ...address, stepVersion: view.stepVersion },
+      attempt.abort.signal,
+    )
+    if (this.#studyAttempts.get(key) !== attempt) return
+    await this.#finishStudy(attempt, reply, program.result.program)
+  }
+
+  async #finishStudy(
+    attempt: StudyAttempt,
+    result: Awaited<ReturnType<typeof saveStudied>>,
+    program: ProgramView,
+  ): Promise<void> {
+    if (result.kind === 'saved') {
+      // Neither a plain read nor the progress stream identifies this reply's commit. When
+      // absence arrived first, only a read sent after the reply can settle their ordering.
+      if (attempt.observedAbsence) await this.#checkStudy(attempt)
+      else this.#acceptStudy(attempt, result.value, program)
+    } else if (result.kind === 'unknown') await this.#checkStudy(attempt)
+    else this.#refuseStudy(attempt, result)
+  }
+
+  /**
+   * @param attempt - The original action, whose refusal only affects that still-open material.
+   * @param reply - A known refusal and the applicable recovery, never a repeated write.
+   */
+  #refuseStudy(
+    attempt: StudyAttempt,
+    reply: Exclude<Awaited<ReturnType<typeof saveStudied>>, { kind: 'saved' | 'unknown' }>,
+  ): void {
+    const { address } = attempt.shown
+    const key = studyKey(address)
+    const step = this.#selectedStudyStep(key)
+    // An edition notice retains the old body; only a version refusal should replace it.
+    if (
+      !step ||
+      !isUnmarkedEdition(step, attempt.shown) ||
+      !canApplyStudyRefusal(step, reply.kind === 'version')
+    ) {
+      this.#studyAttempts.delete(key)
+      this.#publish({})
+      return
+    }
+    if (reply.kind === 'write-failed') {
+      attempt.phase = 'write-failed'
+      this.#publish({})
+      return
+    }
+    this.#studyAttempts.delete(key)
+    if (reply.kind === 'gone') {
+      this.#forgetRemovedCourse(address.courseId, reply.reason)
+      this.#invalidateContents()
+    } else if (reply.kind === 'version') {
+      this.#restartStep({ kind: 'loading', address, previous: step })
+    } else if (reply.reason === 'removed') {
+      this.#acceptMissingStep(step, settleStep(step, reply))
+    } else {
+      this.#publish({
+        step: reply.reason === 'record-newer' ? settleStep(step, reply) : { ...reply, address },
+      })
+    }
+  }
+
+  dismissStudyFailure(): void {
+    const { step } = this.#snapshot
+    if (!step || this.#snapshot.study !== 'write-failed') return
+    this.#studyAttempts.delete(studyKey(step.address))
+    this.#publish({})
+  }
+
+  dismissStudyStatus(): HTMLButtonElement | undefined {
+    const { step } = this.#snapshot
+    if (!step) return
+    const attempt = this.#studyAttempts.get(studyKey(step.address))
+    if (!attempt?.dialog) return
+    attempt.dialog = false
+    this.#publish({})
+    return attempt.origin
+  }
+
+  recheckStudy(): void {
+    const { step } = this.#snapshot
+    if (!step) return
+    const attempt = this.#studyAttempts.get(studyKey(step.address))
+    if (attempt?.phase === 'unknown' && attempt.dialog) void this.#checkStudy(attempt)
+  }
+
+  /**
+   * Never pin the former edition when checking a durable step identity. A failure to read is not
+   * evidence of absence; a later accepted ordinary read can resolve the same uncertainty.
+   * @param attempt - The original scoped intent, even if another step is shown now.
+   */
+  async #checkStudy(attempt: StudyAttempt): Promise<void> {
+    const automatic = attempt.phase === 'saving'
+    const { address } = attempt.shown
+    const key = studyKey(address)
+    const before = this.#snapshot.step
+    attempt.phase = 'checking'
+    this.#publish({})
+    const result = await loadStep(attempt.read, address, attempt.abort.signal)
+    if (this.#studyAttempts.get(key) !== attempt || attempt.abort.signal.aborted) return
+    const current = this.#selectedStudyStep(key)
+    const accepted =
+      result.kind === 'ready' && acceptsStepEdition(current, result.view) ? result.view : undefined
+    if (!accepted && !current?.view.studied) {
+      attempt.phase = 'unknown'
+      if (automatic) attempt.dialog = true
+      this.#publish({})
+      return
+    }
+    this.#acceptStudyCheck(attempt, accepted, current, before)
+  }
+
+  #selectedStudyStep(key: string): ReadyStep | undefined {
+    const { step } = this.#snapshot
+    if (step?.kind === 'ready' && studyKey(step.address) === key) return step
+  }
+
+  /**
+   * Reconcile a check without replacing an intervening ordinary read's material or mark.
+   * @param attempt - The old action that this read checks.
+   * @param view - Non-regressing scoped readback, if one is available.
+   * @param current - Matching step, if it is still shown.
+   * @param before - Material snapshot at check dispatch.
+   */
+  #acceptStudyCheck(
+    attempt: StudyAttempt,
+    view: ReadyStep['view'] | undefined,
+    current: ReadyStep | undefined,
+    before: StepReadState | null,
+  ): void {
+    const observed = current?.view.studied ?? view?.studied ?? null
+    const studied = view && current === before ? view.studied : observed
+    this.#finishStudyFeedback(attempt, studied, current)
+    this.#applyStudyReadback(current, before, view, studied)
+    if (studied) this.#refreshStudySurfaces(attempt.shown.address.courseId)
+  }
+
+  #applyStudyReadback(
+    current: ReadyStep | undefined,
+    before: StepReadState | null,
+    view: ReadyStep['view'] | undefined,
+    studied: ReadyStep['view']['studied'],
+  ): void {
+    if (view && current && current === before) {
+      const step = settleStep(current, {
+        kind: 'ready',
+        view: studied ? withStudied(view, studied) : view,
+      })
+      // Reconciliation can retain the displayed edition but must also keep its new notice.
+      this.#publishStudyMark(retainedStep(step), studied, { step })
+    } else this.#publishStudyMark(current, studied)
+  }
+
+  #finishStudyFeedback(
+    attempt: StudyAttempt,
+    studied: ReadyStep['view']['studied'],
+    current: ReadyStep | undefined,
+  ): void {
+    const { address } = attempt.shown
+    if (studied) attempt.confirmed = studied
+    if (studied && current?.address === address) {
+      attempt.phase = 'saved'
+      attempt.dialog = false
+    } else this.#studyAttempts.delete(studyKey(address))
+  }
+
+  #publishStudyMark(
+    step: ReadyStep | undefined,
+    studied: ReadyStep['view']['studied'],
+    patch: Partial<Snapshot> = {},
+  ): void {
+    let updated = patch
+    if (step && step.notice !== 'removed') {
+      const { view } = step
+      if (studied && !view.studied)
+        updated = { ...patch, step: { ...step, view: withStudied(view, studied) } }
+      if (!studied && view.studied)
+        updated = { ...patch, step: { ...step, view: { ...view, studied, completed: false } } }
+    }
+    this.#publish(updated)
+  }
+
+  /**
+   * Accept the mark for its stable step, and replace only still-relevant lesson and metric facts.
+   * @param attempt - The writing intent and the edition originally shown.
+   * @param value - Confirmed native mark and resulting projections.
+   * @param before - Program read accepted at dispatch; an intervening read takes precedence.
+   */
+  #acceptStudy(attempt: StudyAttempt, value: StudiedResult, before: ProgramView): void {
+    const { address } = attempt.shown
+    const current = this.#selectedStudyStep(studyKey(address))
+    const { program } = this.#snapshot
+    this.#finishStudyFeedback(attempt, value.studied, current)
+    let updated = program
+    // The returned lesson can have moved; only a whole program read may update that placement.
+    if (isReadyProgram(program) && program.result.program === before) {
+      const previous = locateStep(before, address.stepId)
+      if (previous && sameLessonSteps(previous.lesson, value.lesson))
+        updated = studyProgram(program, value)
+    }
+    this.#publishStudyMark(current, value.studied, { program: updated })
+    this.#refreshStudySurfaces(address.courseId)
   }
 
   /** @param onAccepted - The initiating copy's destination lesson, or null for the program. */
   nextStep(onAccepted?: (lessonId: string | null) => void): void {
-    const { step, program } = this.#snapshot
+    const { step, program, studyBusy } = this.#snapshot
+    if (studyBusy) return
     if (step?.kind !== 'ready' || step.notice === 'removed' || !isReadyProgram(program)) return
     this.#navigateProgram(program, true, (current) => {
       const active = this.#snapshot.step
       if (
         active?.kind !== 'ready' ||
         active.address !== step.address ||
-        active.notice === 'removed'
+        active.notice === 'removed' ||
+        this.#snapshot.studyBusy
       )
         return
       this.#followNext(current, active, (target) => {
@@ -791,27 +1216,93 @@ export class LibraryWindow {
     this.#loadStep(loading)
   }
 
-  #loadStep(shown: StepReadState, patch?: Partial<Snapshot>): void {
+  #loadStep(shown: StepReadState, patch?: Partial<Snapshot>, progressAttempt?: StudyAttempt): void {
     const { address } = shown
     if (shown.kind === 'loading') {
       this.#stepDelay.start(this.#publishElapsedDelay)
       this.#publish({ ...patch, step: shown })
     }
+    const attempt = this.#studyAttempts.get(studyKey(address))
+    const pending = attempt?.confirmed ? undefined : attempt
+    const checksUnknown = pending?.phase === 'checking' || pending?.phase === 'unknown'
+    // A generic change can precede the write; only matching scoped progress proves ordering.
+    const surfacesInvalidated = pending !== undefined && pending === progressAttempt
     void this.#stepRead?.load(address, (result) => {
-      this.#stepDelay.cancel()
-      if (result.kind === 'gone') {
-        this.#forgetRemovedCourse(address.courseId, result.reason)
-        this.#invalidateContents()
-        return
-      }
-      const step = settleStep(shown, result)
-      if (result.kind === 'failed' && result.reason === 'removed') {
-        this.#acceptMissingStep(shown, step)
-        return
-      }
-      if (step.kind === 'ready' || step.previous === undefined) this.#previousStepTarget = null
-      this.#publish({ step })
+      this.#acceptLoadedStep(shown, result, { pending, checksUnknown, surfacesInvalidated })
     })
+  }
+
+  /**
+   * Accept only the ordinary read's own address and correlate it with the original study attempt.
+   * @param shown - Material or pending route whose read was started.
+   * @param result - The current ordinary read outcome, already gated by the read owner.
+   * @param study - Causal study and surface invalidation facts captured at dispatch.
+   */
+  #acceptLoadedStep(shown: StepReadState, result: StepResult, study: StudyReadContext): void {
+    this.#stepDelay.cancel()
+    if (result.kind === 'gone') {
+      this.#forgetRemovedCourse(shown.address.courseId, result.reason)
+      this.#invalidateContents()
+      return
+    }
+    const step = settleStep(shown, result)
+    // A regressing edition cannot settle status or replace a mark learned while it was in flight.
+    if (result.kind === 'ready' && step === shown) {
+      this.#publish({})
+      return
+    }
+    if (result.kind === 'failed' && result.reason === 'removed')
+      this.#acceptMissingStep(shown, step)
+    else {
+      if (step.kind === 'ready' || step.previous === undefined) this.#previousStepTarget = null
+      if (result.kind === 'ready') {
+        const studied = this.#acceptStudyFromRead(shown, result.view, study)
+        this.#publishStudyMark(retainedStep(step), studied, { step })
+      } else this.#publish({ step })
+    }
+  }
+
+  #acceptStudyFromRead(
+    shown: StepReadState,
+    view: ReadyStep['view'],
+    { pending, checksUnknown, surfacesInvalidated }: StudyReadContext,
+  ): ReadyStep['view']['studied'] {
+    const key = studyKey(shown.address)
+    const attempt = this.#studyAttempts.get(key)
+    if (attempt?.phase === 'saving' && view.isCurrentVersion) {
+      attempt.observedAbsence = view.studied === null
+    }
+    const selected = this.#selectedStudyStep(key)
+    // Capture the attempt with the read: an acknowledgement while A is loading on return from B
+    // retires its feedback, but a pre-acknowledgement load must still keep the durable fact.
+    const studied = view.studied ?? markConfirmedDuringRead(shown, selected, pending)
+    const confirmedUnknown = this.#resolveUncertainRead(
+      shown.address,
+      studied,
+      selected,
+      checksUnknown ? pending : undefined,
+    )
+    if (confirmedUnknown && !surfacesInvalidated) this.#refreshStudySurfaces(shown.address.courseId)
+    return studied
+  }
+
+  #resolveUncertainRead(
+    address: StepAddress,
+    studied: ReadyStep['view']['studied'],
+    current: ReadyStep | undefined,
+    checking: StudyAttempt | undefined,
+  ): boolean {
+    const key = studyKey(address)
+    const attempt = this.#studyAttempts.get(key)
+    // An older read can prove a durable mark, but its absence says nothing about this write.
+    const uncertain = attempt?.phase === 'checking' || attempt?.phase === 'unknown'
+    if (uncertain && (studied || attempt === checking)) {
+      this.#finishStudyFeedback(attempt, studied, current)
+      attempt.abort.abort()
+      return studied !== null
+    }
+    if (!studied && attempt?.phase === 'saved') this.#studyAttempts.delete(key)
+    return false
   }
 
   #acceptMissingStep(shown: StepReadState, step: StepReadState): void {
@@ -829,20 +1320,21 @@ export class LibraryWindow {
     } else this.#reportUnavailableTarget(confirm, { step })
   }
 
-  #invalidateStep(): void {
+  #invalidateStep(progressAttempt?: StudyAttempt): void {
     const { step, stepRetrying } = this.#snapshot
     // The queued retry reads the latest step only after fresh navigation has confirmed its ID.
     if (step === null || stepRetrying) return
     this.#cancelStepAttempt()
-    this.#stepDirty = true
+    this.#stepDirty = { progressAttempt }
     this.#readStepIfVisible()
   }
 
   #readStepIfVisible(): void {
     const { step, loadingCopy } = this.#snapshot
-    if (!this.#stepDirty || step === null || loadingCopy === undefined) return
+    const dirty = this.#stepDirty
+    if (!dirty || step === null || loadingCopy === undefined) return
     this.#stepDirty = false
-    this.#loadStep(step)
+    this.#loadStep(step, undefined, dirty.progressAttempt)
   }
 
   #cancelStepRead(): void {
@@ -942,6 +1434,8 @@ export class LibraryWindow {
     this.#cancelRecent()
     this.#cancelAbout()
     this.#cancelProgramRead()
+    for (const { abort } of this.#studyAttempts.values()) abort.abort()
+    this.#studyAttempts.clear()
     this.#document.removeEventListener('visibilitychange', this.#updatePageVisibility)
     this.#listeners.clear()
     this.#visibleCopies.clear()
@@ -1060,21 +1554,61 @@ export class LibraryWindow {
   }
 
   #invalidateContents(): void {
+    this.#flagContents()
+    this.#readIfVisible()
+  }
+
+  #flagContents(): void {
     this.#contentsDirty = true
     this.#cancelRecent()
     this.#recentDirty = true
-    this.#invalidate()
+    this.#dirty = true
+    this.#revision++
   }
 
   #onInvalidated(notice: Extract<ChangeNotice, { kind: 'invalidated' }>): void {
     const { removed, courseId, step: affected } = notice
     if (removed !== undefined) this.#forgetRemovedCourse(removed)
-    if (courseId !== undefined) this.#refreshSelectedCourse(courseId)
+    if (courseId !== undefined && affected && affected !== 'selected') {
+      this.#refreshStudySurfaces(courseId)
+      this.#invalidateAffectedStep(courseId, affected)
+      return
+    }
+    if (courseId !== undefined) {
+      this.#refreshSelectedCourse(courseId)
+    }
+    this.#invalidateAffectedStep(courseId, affected)
+    if (this.#snapshot.result.kind !== 'fatal') this.#invalidateContents()
+  }
+
+  #invalidateAffectedStep(
+    courseId: string | undefined,
+    affected: Extract<ChangeNotice, { kind: 'invalidated' }>['step'],
+  ): void {
     const selected = this.#snapshot.step?.address
     if (selected && affected && selected.courseId === courseId) {
-      if (affected === 'selected' || affected.stepId === selected.stepId) this.#invalidateStep()
+      if (affected === 'selected') this.#invalidateStep()
+      else if (affected.stepId === selected.stepId) {
+        this.#invalidateStep(this.#studyAttempts.get(studyKey(selected)))
+      }
     }
-    if (this.#snapshot.result.kind !== 'fatal') this.#invalidateContents()
+  }
+
+  #refreshStudySurfaces(courseId: string): void {
+    if (this.#snapshot.selection.about?.header.courseId === courseId) this.#invalidateAbout()
+    this.#invalidateStudyProgram(courseId)
+    this.#studyListDirty = true
+    this.#readIfVisible()
+  }
+
+  #retireCourseStudy(courseId: string): void {
+    for (const [key, attempt] of this.#studyAttempts) {
+      if (attempt.shown.address.courseId !== courseId) continue
+      this.#studyAttempts.delete(key)
+      // Transport may not settle on abort; do not retain its invoking panel meanwhile.
+      delete attempt.origin
+      attempt.abort.abort()
+    }
   }
 
   /**
@@ -1084,6 +1618,7 @@ export class LibraryWindow {
    * @param reason - Distinguishes deletion in progress from a course that is already absent.
    */
   #forgetRemovedCourse(courseId: string, reason: CourseGoneReason = 'not-found'): void {
+    this.#retireCourseStudy(courseId)
     const { selection, rowItems, recentItems, returnedAbout, program, outline } = this.#snapshot
     const keep = (item: CourseItem) => item.courseId !== courseId
     const rows = rowItems.filter(keep)
@@ -1141,6 +1676,7 @@ export class LibraryWindow {
     this.#programRead = undefined
     this.#programRecovery = undefined
     this.#programIntent = undefined
+    this.#studyProgramDirty = false
   }
 
   #navigateProgram(
@@ -1171,6 +1707,20 @@ export class LibraryWindow {
     this.#startProgram(courseId, { program: { ...program, pending: true } })
   }
 
+  #invalidateStudyProgram(courseId: string): void {
+    const { selection, program } = this.#snapshot
+    if (selection.courseId !== courseId || program === null) return
+    this.#studyProgramDirty = true
+    this.#readStudyProgramIfVisible()
+  }
+
+  #readStudyProgramIfVisible(): void {
+    const { loadingCopy, selection } = this.#snapshot
+    if (!this.#studyProgramDirty || loadingCopy === undefined) return
+    this.#studyProgramDirty = false
+    this.#refreshProgram(selection.courseId)
+  }
+
   #recoverProgram(): void {
     if (this.#watchState === 'opened' && this.#programRecovery === 'retry') {
       this.#refreshProgram(this.#snapshot.selection.courseId)
@@ -1184,6 +1734,7 @@ export class LibraryWindow {
       this.#cancelAbout()
       this.#cancelStepRead()
       this.#programIntent = undefined
+      this.#studyProgramDirty = false
     }
     this.#programRead?.abort.abort()
     const read = { abort: new AbortController(), interrupted: this.#watchState === 'waiting' }
@@ -1275,6 +1826,7 @@ export class LibraryWindow {
   #readIfVisible(): void {
     this.#readAboutIfVisible()
     this.#readStepIfVisible()
+    this.#readStudyProgramIfVisible()
     if (
       this.#watchState !== 'opened' ||
       this.#snapshot.loadingCopy === undefined ||
@@ -1282,6 +1834,7 @@ export class LibraryWindow {
       hasDifferentSearchDraft(this.#snapshot.selection)
     )
       return
+    this.#queueVisibleStudyList()
     const pending = this.#pending
     if (pending?.emptySection !== undefined) {
       if (pending.revision === this.#revision) {
@@ -1296,6 +1849,13 @@ export class LibraryWindow {
     if (this.#pending) return
     if (this.#dirty) this.#startRead()
     else this.#readRecentIfNeeded()
+  }
+
+  #queueVisibleStudyList(): void {
+    const { selection } = this.#snapshot
+    if (!this.#studyListDirty || selection.about || selection.courseId !== null) return
+    this.#studyListDirty = false
+    this.#flagContents()
   }
 
   #readRecentIfNeeded(): void {
@@ -1400,7 +1960,13 @@ export class LibraryWindow {
   }
 
   #publish(patch: Partial<Snapshot>): void {
-    this.#snapshot = {
+    const previous = this.#snapshot.step?.address
+    if (previous && patch.step !== undefined && patch.step?.address !== previous) {
+      const key = studyKey(previous)
+      const phase = this.#studyAttempts.get(key)?.phase
+      if (phase === 'saved' || phase === 'write-failed') this.#studyAttempts.delete(key)
+    }
+    const next = {
       ...this.#snapshot,
       ...patch,
       listAnnouncement: this.#listDelay.takeAnnouncement,
@@ -1410,6 +1976,7 @@ export class LibraryWindow {
       stepAnnouncement: this.#stepDelay.takeAnnouncement,
       stepRetrying: this.#programIntent?.retryStep === true,
     }
+    this.#snapshot = { ...next, ...this.#studyPresentation(next) }
     this.#listeners.forEach((listener) => {
       listener()
     })
