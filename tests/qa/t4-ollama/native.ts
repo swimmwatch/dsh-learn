@@ -28,7 +28,13 @@ const preview = z.object({
 const awaitingReconciliation = z.object({
   localCoverage: z.object({
     collection: z.string(),
-    coverageBody: z.object({ ids: z.array(z.string()).min(1) }).optional(),
+    coverageBody: z
+      .object({
+        ids: z.array(z.string()).min(1),
+        with_payload: z.literal(true),
+        with_vector: z.literal(false),
+      })
+      .optional(),
     countBody: z.object({ exact: z.literal(true), filter: json }).optional(),
   }),
 })
@@ -522,6 +528,94 @@ export async function build(
     elapsedMs: Math.round(performance.now() - first),
     nativeCurlCalls: native.calls(),
   }
+}
+
+/**
+ * @param native Fresh independently scoped native caller; no inherited build authority.
+ * @param courseId Exact synthetic published course.
+ * @param operationId Its deciding acknowledged native operation.
+ * @param fragments Exact frozen count, also an upper bound on reconciliation batches.
+ * @returns The verified collection suitable for a closed snapshot.
+ */
+export async function verifyPublished(
+  native: Native,
+  courseId: string,
+  operationId: string,
+  fragments: number,
+) {
+  const collection = `dsh_learn__${courseId}__1`
+  const path = collectionPath(collection, courseId)
+  await native.qualify(courseId, false, 'search')
+  for (let step = 0; step <= fragments * 2; step++) {
+    const result = await native.tool('learn_preview', { view: 'knowledge-base', courseId })
+    const coverage = awaitingReconciliation.safeParse(workingFrame(result)).data?.localCoverage
+    if (!coverage) {
+      assert.deepEqual(
+        preview.parse(answer(result)).failedChecks.map(({ code }) => code),
+        ['nothing-to-process'],
+      )
+      return verifyClosedIndex(native, path, collection, courseId, operationId, fragments)
+    }
+    assert.equal(coverage.collection, collection)
+    if (coverage.coverageBody) await native.store('POST', `${path}/points`, coverage.coverageBody)
+    else {
+      assert(coverage.countBody)
+      await native.store('POST', `${path}/points/count`, coverage.countBody)
+    }
+  }
+  throw Error('Published coverage did not settle')
+}
+
+/**
+ * Count the complete acknowledged set, not just its collection name, metadata or approximate size.
+ * @param native Fresh course caller with the authenticated index endpoint.
+ * @param path Already constrained Qdrant collection route.
+ * @param collection Exact expected collection name.
+ * @param courseId Synthetic course owning the collection.
+ * @param operationId Its deciding acknowledged native operation.
+ * @param fragments Exact frozen fragment count.
+ * @returns The verified synthetic collection name.
+ */
+async function verifyClosedIndex(
+  native: Native,
+  path: string,
+  collection: string,
+  courseId: string,
+  operationId: string,
+  fragments: number,
+) {
+  const { config, payload_schema: payload } = collectionInfo.parse(
+    await native.store('GET', path),
+  ).result
+  assert.deepEqual(config.metadata, { dsh_learn_setup: { courseId, baseNumber: 1, operationId } })
+  assert.notEqual(config.params.vectors.datatype, 'float16')
+  assert.deepEqual(Object.keys(payload).sort(), [...fields].sort())
+  for (const field of fields) assert.equal(payload[field]?.data_type, 'keyword')
+  const exactCount = z.object({ result: z.object({ count: z.number() }) })
+  assert.equal(
+    exactCount.parse(await native.store('POST', `${path}/points/count`, { exact: true })).result
+      .count,
+    fragments,
+  )
+  // Qdrant's default, unnamed dense vector has the empty name. A payload-only point must not count.
+  const vectors = await native.store('POST', `${path}/points/count`, {
+    exact: true,
+    filter: { must: [{ has_vector: '' }] },
+  })
+  assert.equal(exactCount.parse(vectors).result.count, fragments)
+  return collection
+}
+
+/**
+ * @param native Authenticated Qdrant fixture route.
+ * @param collection Already verified synthetic collection id.
+ * @returns A plain name of the synchronously finalized vendor snapshot.
+ */
+export async function snapshotCollection(native: Native, collection: string) {
+  const snapshot = z.object({ result: z.object({ name: z.string().regex(/^[\w-]+\.snapshot$/u) }) })
+  return snapshot.parse(
+    await native.store('POST', `/collections/${collection}/snapshots?wait=true`),
+  ).result.name
 }
 
 /**

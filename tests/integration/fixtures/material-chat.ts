@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
 import { mkdtemp, realpath, rm } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
@@ -10,7 +11,7 @@ import { expect } from 'vitest'
 import { apply } from '../../../packages/learn/src/host/index.ts'
 import {
   nativeDomain,
-  type openNativeDomain,
+  openNativeDomain,
 } from '../../../packages/learn/src/host/storage/native-domain.ts'
 import type { StoreReadiness } from '../../../packages/learn/src/host/storage/store-readiness.ts'
 import { initializeProfile } from '../../fixtures/storage/course-crash-profile.ts'
@@ -151,6 +152,7 @@ export function rendered(result: Awaited<ReturnType<typeof call>>) {
  * @param run Test body through native tool dispatch and the ordinary mounted Host.
  * @param beforeMount Optional native policy installed ahead of the Host's middleware.
  * @param installAnchor Explicit pinned installed CLI manifest for the opt-in live QA fixture.
+ * @param prepare Optional synthetic-only database population before Host mounts; chats are new.
  */
 export async function mounted(
   run: (
@@ -164,20 +166,29 @@ export async function mounted(
   ) => Promise<void>,
   beforeMount?: (ctx: Context, home: string) => void,
   installAnchor?: string,
+  prepare?: (home: string, store: OpenStore) => Promise<void>,
 ) {
   const home = await realpath(await mkdtemp(join(tmpdir(), 'learn-material-chat-')))
   const dir = join(home, 'profiles', 'test-profile')
   try {
     await initializeProfile(home)
     await withNativeStore(join(dir, 'dsh-learn', 'courses.sqlite'), async (facility, ctx) => {
+      if (prepare) {
+        const store = await openNativeDomain(facility, () => {})
+        try {
+          await prepare(home, store)
+        } finally {
+          await store.close()
+        }
+      }
       const tools = await load<Plugin<Context['tools']>>('@deepseek-ai/dsh-tools')
       const skills = await load<Plugin<Context['skills']>>('@deepseek-ai/dsh-skill')
       const { NativeToolRegistry, ToolStep: NativeStep } = await load<{
         NativeToolRegistry: new () => Parameters<Context['tools']['setRoot']>[0]
         ToolStep: { capture(tools: Context['tools'], agent: Agent): ToolStep }
       }>('@deepseek-ai/dsh-tools/pipeline')
-      const ownerChat = chat(ctx, 'fixture-material-owner')
-      const siblingChat = chat(ctx, 'fixture-material-sibling')
+      const ownerChat = chat(ctx, prepare ? randomUUID() : 'fixture-material-owner')
+      const siblingChat = chat(ctx, prepare ? randomUUID() : 'fixture-material-sibling')
       const { agent: owner } = ownerChat
       const { agent: sibling } = siblingChat
       const agents = [owner, sibling]

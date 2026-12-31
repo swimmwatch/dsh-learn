@@ -3,6 +3,7 @@ import { execFile } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import {
   appendFile,
+  copyFile,
   mkdir,
   mkdtemp,
   open,
@@ -18,9 +19,12 @@ import { promisify } from 'node:util'
 import { test, vi } from 'vitest'
 import { z } from 'zod'
 
+import { nativeDomain } from '../../../packages/learn/src/host/storage/native-domain.ts'
 import { courseId as fixtureCourse } from '../../fixtures/storage/course-crash-profile.ts'
 import { endBuildTurn, mounted } from '../../integration/fixtures/material-chat.ts'
-import { observeOllama, openOllamaBridge, wireAlias } from './bridge.ts'
+import { observeOllama, ollamaCorpusProvenance, openOllamaBridge, wireAlias } from './bridge.ts'
+import { type Access, withCorpusCache } from './cache.ts'
+import { captureLearn, readCachedLearn, restoreLearn } from './cached-learn.ts'
 import {
   cloneCourse,
   crossLanguageSamples,
@@ -39,6 +43,8 @@ import {
   saveMaterial,
   search,
   sha256,
+  snapshotCollection,
+  verifyPublished,
   withNativeBash,
 } from './native.ts'
 import { startQdrant, verifyQdrant } from './qdrant.ts'
@@ -329,6 +335,9 @@ type Full = {
   signal: AbortSignal
   ollama: OllamaTransport
   index: Awaited<ReturnType<typeof startQdrant>>
+  indexEvidence: string
+  cache: Access
+  restored?: Awaited<ReturnType<typeof readCachedLearn>>
   callers: readonly [{ agent: Agent; native: Native }, { agent: Agent; native: Native }]
 }
 
@@ -393,26 +402,33 @@ async function prepareTable(run: Full, agent: Agent, native: Native, courseId: s
 /**
  * @param run Full fixture instance without any existing CPU or GPU index state.
  * @param lang The independently addressed language corpus.
+ * @param restored Previously verified deciding record, never an authorization token.
  * @returns Frozen place evidence and a native query function for this index only.
  */
-async function buildLanguage(run: Full, lang: 'ru' | 'en') {
+async function buildLanguage(
+  run: Full,
+  lang: 'ru' | 'en',
+  restored?: Awaited<ReturnType<typeof readCachedLearn>>[Language],
+) {
   const { agent, native } = run.callers[lang === 'ru' ? 0 : 1]
-  const courseId = lang === 'ru' ? fixtureCourse : '859e4dd1-76c1-4daf-a45e-ea409cf6d44a'
-  if (lang === 'en') await cloneCourse(run.store, fixtureCourse, courseId)
+  const courseId = corpusCourses[lang]
+  if (lang === 'en' && !restored) await cloneCourse(run.store, fixtureCourse, courseId)
   await openCourse(native, courseId)
-  const materialId = await saveMaterial(
-    native,
-    courseId,
-    `T4 fixed ${lang.toUpperCase()} corpus`,
-    'T4 imported independent corpus manifest.',
-  )
+  const materialId =
+    restored?.materialId ??
+    (await saveMaterial(
+      native,
+      courseId,
+      `T4 fixed ${lang.toUpperCase()} corpus`,
+      'T4 imported independent corpus manifest.',
+    ))
   const address = { courseId, materialId }
   const language = run.frozen[lang]
   const texts = [
     ...language.passages.map(({ text }) => text),
     ...run.frozen.distractors.map(({ text }) => text),
   ]
-  await seedReadResult(run.store, run.home, courseId, materialId, texts)
+  if (!restored) await seedReadResult(run.store, run.home, courseId, materialId, texts)
   const mapping = await freezeMapping(
     language,
     address,
@@ -425,12 +441,11 @@ async function buildLanguage(run: Full, lang: 'ru' | 'en') {
     inputDigests: run.frozen.digests,
     mappingSha256: mapping.mappingSha256,
   })
-  const built = await build(native, run.workspace, courseId, 2240)
-  endBuildTurn(agent)
-  assert(built.created && built.reused)
-  await run.note('corpus-built', { lang, ...address, ...built })
+  const operationId =
+    restored?.operationId ?? (await buildFreshLanguage(run, { agent, native }, address, lang))
   return {
     address,
+    operationId,
     mapping,
     language,
     run: nativeRun(agent, native, courseId),
@@ -440,6 +455,62 @@ async function buildLanguage(run: Full, lang: 'ru' | 'en') {
       native.requireLive()
     },
   }
+}
+
+const corpusCourses = { ru: fixtureCourse, en: '859e4dd1-76c1-4daf-a45e-ea409cf6d44a' }
+
+async function buildFreshLanguage(
+  run: Full,
+  caller: Full['callers'][number],
+  address: Address,
+  lang: Language,
+) {
+  const built = await build(caller.native, run.workspace, address.courseId, 2240)
+  endBuildTurn(caller.agent)
+  assert(built.created && built.reused)
+  await run.note('corpus-built', { lang, ...address, ...built })
+  return built.operationId
+}
+
+type Published = Awaited<ReturnType<typeof buildLanguage>>
+const publishedAddress = ({ address, operationId }: Published) => ({ ...address, operationId })
+
+async function provePublished(
+  run: Full,
+  lang: Language,
+  address: ReturnType<typeof publishedAddress>,
+) {
+  const { agent, native } = run.callers[lang === 'ru' ? 0 : 1]
+  assert.equal(address.courseId, corpusCourses[lang])
+  await openCourse(native, address.courseId)
+  try {
+    return await verifyPublished(native, address.courseId, address.operationId, 2240)
+  } finally {
+    endBuildTurn(agent)
+  }
+}
+
+async function captureCorpora(run: Full, ru: Published, en: Published) {
+  const addresses = { ru: publishedAddress(ru), en: publishedAddress(en) }
+  const collections = {
+    ru: await provePublished(run, 'ru', addresses.ru),
+    en: await provePublished(run, 'en', addresses.en),
+  }
+  await run.cache.capture(async (staging) => {
+    await captureLearn(run.home, run.store, addresses, join(staging, 'learn'))
+    await mkdir(join(staging, 'index'), { mode: 0o700 })
+    for (const [ordinal, lang] of languages.entries()) {
+      const { agent, native } = run.callers[ordinal] ?? run.callers[0]
+      // Snapshot files are closed by Qdrant before an acknowledged synchronous reply.
+      const name = await snapshotCollection(native, collections[lang]).finally(() => {
+        endBuildTurn(agent)
+      })
+      const source = join(run.indexEvidence, 'qdrant-snapshots', collections[lang], name)
+      assert.equal(await realpath(source), source)
+      await copyFile(source, join(staging, 'index', `${lang}.snapshot`))
+    }
+  })
+  await run.note('corpus-cache', { decision: 'captured', addresses })
 }
 
 function observeWorker(signal: AbortSignal, record = false) {
@@ -653,11 +724,17 @@ function aggregateTimings(...blocks: Awaited<ReturnType<typeof timedBlock>>[]) {
   }
 }
 
+async function prepareCorpora(run: Full) {
+  await tableAndFormula(run)
+  const ru = await buildLanguage(run, 'ru', run.restored?.ru)
+  const en = await buildLanguage(run, 'en', run.restored?.en)
+  if (!run.restored) await captureCorpora(run, ru, en)
+  return { ru, en }
+}
+
 /** @param run Fresh fixture including the absolute deadline and fixed independent corpus. */
 async function full(run: Full) {
-  await tableAndFormula(run)
-  const ru = await buildLanguage(run, 'ru')
-  const en = await buildLanguage(run, 'en')
+  const { ru, en } = await prepareCorpora(run)
   const corpora = { ru, en }
   const cross = crossLanguageSamples({ ru: ru.mapping.mapped, en: en.mapping.mapped })
   await run.note('cross-language-plan', { samples: cross })
@@ -770,6 +847,146 @@ async function configuration(root: string, signal: AbortSignal) {
   return { source, anchor, runtime, binary, qdrant, ollama, installed, frozen }
 }
 
+type Inputs = Awaited<ReturnType<typeof configuration>>
+type CacheRun = { access: Access; restoredFrom?: string }
+class RejectedCache extends Error {}
+
+/**
+ * @param inputs Effective pinned services and frozen input identities.
+ * @returns A conservative complete identity; the exact source SHA fences preprocessing and ranking changes.
+ */
+function corpusIdentity(inputs: Inputs) {
+  return {
+    source: inputs.source,
+    dsh: inputs.runtime,
+    qdrant: inputs.qdrant,
+    installed: inputs.installed,
+    model: ollamaCorpusProvenance,
+    wireAlias,
+    files: inputs.frozen?.digests,
+    learn: {
+      domain: nativeDomain.version,
+      formats: Object.fromEntries(
+        Object.entries(nativeDomain.tables).map(([table, schema]) => [table, schema.recordVersion]),
+      ),
+    },
+    indexing: {
+      datatype: 'float32',
+      metric: 'Cosine',
+      hnsw: [16, 100, 10000],
+      optimizer: 10000,
+      quantization: null,
+      exactPaired: true,
+    },
+  }
+}
+
+/**
+ * Create new disposable endpoint keys, workspace and process for every materialized pair.
+ * @param inputs Validated pinned services and frozen data.
+ * @param evidence Private output, separate from restored state.
+ * @param note This run's evidence writer.
+ * @param began Start of the entire run budget.
+ * @param signal Absolute fixture deadline.
+ * @param cache Optional cache operation and verified private copy.
+ */
+async function attempt(
+  inputs: Inputs,
+  evidence: string,
+  note: Note,
+  began: number,
+  signal: AbortSignal,
+  cache?: CacheRun,
+) {
+  const instance = await mkdtemp(join(evidence, 'instance-'))
+  const workspace = join(instance, 'workspace')
+  await mkdir(workspace, { mode: 0o700 })
+  const close: (() => Promise<void>)[] = []
+  try {
+    const modelKey = randomBytes(32).toString('hex')
+    const storeKey = randomBytes(32).toString('hex')
+    await writePrivateHeaders(workspace, modelKey, storeKey)
+    const model = await openOllamaBridge(modelKey, inputs.ollama)
+    close.push(model.close)
+    const snapshots = cache?.restoredFrom
+      ? languages.map(
+          (lang) =>
+            `${join(cache.restoredFrom ?? '', 'index', `${lang}.snapshot`)}:dsh_learn__${corpusCourses[lang]}__1`,
+        )
+      : []
+    const index = await startQdrant(inputs.binary, storeKey, workspace, instance, signal, snapshots)
+    close.push(index.close)
+    await runMounted(
+      inputs,
+      { model, store: index },
+      workspace,
+      evidence,
+      instance,
+      note,
+      began,
+      signal,
+      cache,
+    )
+    await note('embedding-wire', model.measure())
+  } finally {
+    try {
+      const outcomes = await Promise.allSettled(close.reverse().map((stop) => stop()))
+      await note('lifecycle', {
+        stage: 'owned-listeners-closed',
+        outcomes: outcomes.map(({ status }) => status),
+      })
+      assert(
+        outcomes.every(({ status }) => status === 'fulfilled'),
+        'Owned listener cleanup failed',
+      )
+    } finally {
+      await clearPrivateFiles(workspace)
+    }
+  }
+}
+
+/**
+ * Try one whole restored pair, otherwise construct and publish one new pair.
+ * @param inputs Validated pinned services and frozen data.
+ * @param evidenceRoot Private QA-only parent that owns cache and run directories.
+ * @param evidence Private output directory for this one run.
+ * @param note This run's evidence writer.
+ * @param began Start of the entire run budget.
+ * @param signal Absolute fixture deadline.
+ * @returns Once the admitted fixture and its owned listeners have closed.
+ */
+async function withFixture(
+  inputs: Inputs,
+  evidenceRoot: string,
+  evidence: string,
+  note: Note,
+  began: number,
+  signal: AbortSignal,
+) {
+  if (!inputs.frozen) return attempt(inputs, evidence, note, began, signal)
+  return withCorpusCache(
+    join(evidenceRoot, 'corpus-cache'),
+    corpusIdentity(inputs),
+    signal,
+    async (access) => {
+      const restoredFrom = join(evidence, 'corpus-copy')
+      if (await access.restore(restoredFrom)) {
+        try {
+          await attempt(inputs, evidence, note, began, signal, { access, restoredFrom })
+          return
+        } catch (error) {
+          signal.throwIfAborted()
+          if (!(error instanceof RejectedCache)) throw error
+          await note('corpus-cache', { decision: 'rejected', failure: failureEvidence(error) })
+          await access.invalidate()
+        }
+      }
+      await note('corpus-cache', { decision: 'build-both' })
+      await attempt(inputs, evidence, note, began, signal, { access })
+    },
+  )
+}
+
 /**
  * @param root The committed source checkout.
  * @param began Start of the entire wall-clock budget, including initialization.
@@ -797,13 +1014,10 @@ async function lifecycle(root: string, began: number, signal: AbortSignal) {
     )
     return written
   }
-  const workspace = join(evidence, 'workspace')
   const scratch = join(evidence, 'fixture-tmp')
   const priorTmp = process.env.TMPDIR
-  const close: (() => Promise<void>)[] = []
   try {
     if (prebuild) await note('worker-prebuild', prebuild)
-    await mkdir(workspace, { mode: 0o700 })
     await mkdir(scratch, { mode: 0o700 })
     process.env.TMPDIR = scratch
     await note('identity', {
@@ -816,31 +1030,12 @@ async function lifecycle(root: string, began: number, signal: AbortSignal) {
       wireAlias,
       node: process.version,
     })
-    const modelKey = randomBytes(32).toString('hex')
-    const storeKey = randomBytes(32).toString('hex')
-    await writePrivateHeaders(workspace, modelKey, storeKey)
-    const model = await openOllamaBridge(modelKey, inputs.ollama)
-    close.push(model.close)
-    const index = await startQdrant(inputs.binary, storeKey, workspace, evidence, signal)
-    close.push(index.close)
-    await runMounted(inputs, { model, store: index }, workspace, evidence, note, began, signal)
-    await note('embedding-wire', model.measure())
+    await withFixture(inputs, evidenceRoot, evidence, note, began, signal)
     await note('lifecycle', { stage: 'completed' })
   } finally {
-    try {
-      const outcomes = await Promise.allSettled(close.reverse().map((stop) => stop()))
-      await note('lifecycle', {
-        stage: 'owned-listeners-closed',
-        outcomes: outcomes.map(({ status }) => status),
-      })
-      assert(
-        outcomes.every(({ status }) => status === 'fulfilled'),
-        'Owned listener cleanup failed',
-      )
-    } finally {
+    {
       if (priorTmp === undefined) delete process.env.TMPDIR
       else process.env.TMPDIR = priorTmp
-      await clearPrivateFiles(workspace)
       if (lock) {
         await lock.close()
         await unlink(lockPath)
@@ -877,9 +1072,11 @@ async function clearPrivateFiles(workspace: string) {
  * @param endpoints.store The disposable Qdrant process and its measured storage.
  * @param workspace Temporary native shell home.
  * @param evidence Private run output directory.
+ * @param indexEvidence Owned Qdrant process and snapshots for this attempt.
  * @param note Append-only receipt writer for this run.
  * @param began Start of the entire wall-clock budget.
  * @param signal Absolute native run deadline.
+ * @param cache Optional full-only capsule authority or private restored copy.
  */
 async function runMounted(
   inputs: Awaited<ReturnType<typeof configuration>>,
@@ -889,51 +1086,87 @@ async function runMounted(
   },
   workspace: string,
   evidence: string,
+  indexEvidence: string,
   note: Note,
   began: number,
   signal: AbortSignal,
+  cache?: CacheRun,
 ) {
+  const restoredFrom = cache?.restoredFrom
   await mounted(
     async (ctx, agent, sibling, home, store) => {
       await withNativeBash(ctx, workspace, inputs.anchor, async () => {
         const native = nativeCommands(ctx, agent, endpoints, signal)
+        const second = nativeCommands(ctx, sibling, endpoints, signal)
+        const fullRun =
+          inputs.frozen && cache
+            ? {
+                store,
+                home,
+                workspace,
+                evidence,
+                indexEvidence,
+                note,
+                began,
+                frozen: inputs.frozen,
+                signal,
+                ollama: inputs.ollama,
+                index: endpoints.store,
+                cache: cache.access,
+                callers: [
+                  { agent, native },
+                  { agent: sibling, native: second },
+                ] as const,
+              }
+            : undefined
+        const restored =
+          fullRun && restoredFrom ? await proveCachedPair(fullRun, restoredFrom) : undefined
         const before = await endpoints.store.measure(signal)
         const ordinaryCourse = inputs.frozen
           ? '6dfad8af-9fab-4bd9-bb82-511ead10e171'
           : fixtureCourse
         if (inputs.frozen) await cloneCourse(store, fixtureCourse, ordinaryCourse)
+        const acceptedBefore = endpoints.model.measure().accepted
         await shortNative(agent, native, ordinaryCourse, workspace, note, mode === 'probe')
         assert(
-          endpoints.model.measure().accepted >= 4,
+          endpoints.model.measure().accepted - acceptedBefore >= 4,
           'Probe did not observe real qualification, build and query vectors',
         )
         const after = await endpoints.store.measure(signal)
         const { gpu } = await collectBlockResources(signal, inputs.ollama, endpoints.store.snapshot)
         await note('ordinary-resources', { before, after, gpu })
-        if (inputs.frozen) {
-          const second = nativeCommands(ctx, sibling, endpoints, signal)
-          await full({
-            store,
-            home,
-            workspace,
-            evidence,
-            note,
-            began,
-            frozen: inputs.frozen,
-            signal,
-            ollama: inputs.ollama,
-            index: endpoints.store,
-            callers: [
-              { agent, native },
-              { agent: sibling, native: second },
-            ],
-          })
-        }
+        if (fullRun) await full(restored ? { ...fullRun, restored } : fullRun)
       })
     },
     undefined,
     inputs.anchor,
+    restoredFrom
+      ? async (home, store) => {
+          try {
+            await restoreLearn(home, store, join(restoredFrom, 'learn'))
+          } catch (cause) {
+            signal.throwIfAborted()
+            throw new RejectedCache('Learn capsule refused', { cause })
+          }
+        }
+      : undefined,
   )
+}
+
+async function proveCachedPair(run: Full, restoredFrom: string) {
+  let restored: Awaited<ReturnType<typeof readCachedLearn>>
+  try {
+    restored = await readCachedLearn(join(restoredFrom, 'learn'))
+    for (const lang of languages) await provePublished(run, lang, restored[lang])
+  } catch (cause) {
+    for (const { native } of run.callers) native.requireLive()
+    throw new RejectedCache('Native corpus proof refused', { cause })
+  }
+  await run.note('corpus-cache', {
+    decision: 'restored-and-proved',
+    addresses: { ru: restored.ru, en: restored.en },
+  })
+  return restored
 }
 
 test(
