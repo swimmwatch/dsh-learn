@@ -43,8 +43,8 @@
    second isolated profile decline setup and witness word fallback; do not make a substitute route.
    Keep this short pinned-pair witness distinct from the scored run. For scoring only, the owner
    also permits the [T4 GPU quality route](../spec.md#t4-gpu-quality-route-only): the same exact
-   candidate and Qdrant 1.21.0, with real laptop Ollama GPU embeddings behind the authenticated
-   one-shot QA fixture. Verify this route with short synthetic retrieval before replacing the
+   candidate and Qdrant 1.21.0 on the Worker, with real laptop Ollama GPU embeddings behind the
+   authenticated Worker loopback QA fixture. Verify it with short synthetic retrieval before replacing the
    running CPU benchmark; preserve that run's evidence and start scoring only in fresh indexes.
    Keep the 12-hour cap, every per-language threshold, and the independent review unchanged.
 2. Before retrieval, retain the exact [public inputs and licences](../../experiments/README.md#vectors):

@@ -571,3 +571,10 @@ Plugin installation and lifecycle management for material tools are out of scope
 - 2026-12-31 14:51:56 MSK — The owner specified the laptop hardware QA profile as the default in
   its launcher, without a manual provider switch. It uses only the laptop's existing loopback
   Ollama. Do not configure the Worker stand for the laptop or repeat the full pinned CPU run.
+- 2026-12-31 15:48:18 MSK — The owner authorized the laptop's private LAN Ollama endpoint and
+  moved the disposable Learn/Qdrant QA execution back to the Worker. No local or production
+  access rule changes. The first laptop attempt exited 1 in 18.53 s after backend qualification;
+  the final native search returned `processor-not-ready`, so do not count it or retry on laptop.
+  At 15:50 MSK the Worker reached Ollama 0.30.10 and verified the expected model digest. One
+  synthetic RU/EN API batch returned two 2,560-value vectors in 3.131 s; this is not a Learn pass.
+  Keep the CPU run until the relocated real native probe passes. All scored gates remain unchanged.
