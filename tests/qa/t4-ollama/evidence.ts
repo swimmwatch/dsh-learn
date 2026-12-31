@@ -48,13 +48,38 @@ const searchAnswer = z.object({
   gaps: z.array(gap),
 })
 
+const available = <T>(schema: z.ZodType<T>) =>
+  z.unknown().transform((value) => schema.safeParse(value).data)
+const publicHit = hit.extend({ foundBy: available(z.string()) }).partial()
+const publicFrame = z.object({
+  searchMode: available(z.string()),
+  fragments: available(z.array(available(publicHit))),
+  nextOffset: available(z.number().nullable()),
+  knowledgeBase: available(knowledgeBase),
+  gaps: available(z.array(available(gap))),
+})
+// Learn already frames answers to 40,000 characters; this absolute byte bound also applies
+// to malformed evidence without ever serializing fields outside the public allowlist.
+const maxPublicBytes = 160_000
+
+function capturePublicAnswer(value: unknown) {
+  const frame = publicFrame.safeParse(value).data ?? publicFrame.parse({})
+  if (Buffer.byteLength(JSON.stringify(frame)) <= maxPublicBytes) return frame
+  return { fragments: undefined, evidenceOmitted: 'public-frame-too-large' } as const
+}
+
 /**
  * @param value Only the native public answer, never its supplemental working frame.
  * @returns Complete allowlisted public evidence and a separate scoring projection.
  */
 export function searchEvidence(value: unknown) {
-  const publicAnswer = searchAnswer.parse(value)
-  const { searchMode, fragments } = publicAnswer
+  const publicAnswer = capturePublicAnswer(value)
+  const checked = searchAnswer.safeParse(value)
+  if (!checked.success) {
+    const validationIssues = checked.error.issues.map(({ code, path }) => ({ code, path }))
+    return { publicAnswer, answer: null, validationIssues }
+  }
+  const { searchMode, fragments } = checked.data
   const scoring = fragments.map(({ version: address, resultNumber, position, text, foundBy }) => ({
     version: address,
     resultNumber,
@@ -140,7 +165,8 @@ export async function nonGating<T>(run: () => Promise<T>, requireLive: () => voi
   try {
     return { status: 'observed' as const, result: await run() }
   } catch (error) {
-    requireLive()
     return { status: 'failed' as const, error: failureEvidence(error) }
+  } finally {
+    requireLive()
   }
 }
