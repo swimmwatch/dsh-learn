@@ -11,6 +11,7 @@ import { prepareLocalPortion } from '../model/local-portion.ts'
 import { knowledgeBaseBasis } from '../service/preview-knowledge-base.ts'
 import {
   failLocalPortion,
+  type LocalPortionFailure,
   publishKnowledgeBasePortion,
 } from '../service/publish-knowledge-base-portion.ts'
 import type { IndexPoint, ObservedPoints } from '../service/resolve-indexed-hits.ts'
@@ -223,10 +224,10 @@ export function bindBuildPortions(ports: Ports, execution: Executor, opening: Ab
      * Join the exact part under admission order once and pass only that row to the writer.
      * @param signal The current native result lifetime.
      * @param authorized Recheck the native result beside each storage dispatch.
-     * @param detail An observed pre-upsert failure, if any.
+     * @param failure An observed and classified failure, if any.
      * @returns The acknowledged policy result or the existing admission refusal.
      */
-    function decide(signal: AbortSignal, authorized: () => boolean, detail?: string) {
+    function decide(signal: AbortSignal, authorized: () => boolean, failure?: LocalPortionFailure) {
       return execution.commit<PortionOutcome>(
         address,
         turn,
@@ -241,16 +242,27 @@ export function bindBuildPortions(ports: Ports, execution: Executor, opening: Ab
           const pending = next?.partId === partId ? next : undefined
           // A confirmed row may still need its separately acknowledged base update.
           const part =
-            detail !== undefined || pending?.state === 'processing'
+            failure !== undefined || pending?.state === 'processing'
               ? pending
               : build.parts.find((part) => part.partId === partId && part.state === 'read')
           if (!part) return Promise.resolve({ kind: 'unexpected-portion' } as const)
-          return detail === undefined
-            ? publishKnowledgeBasePortion(ports, build, part, active, requireCurrent)
-            : failLocalPortion(ports, build, part, detail, active, requireCurrent)
+          if (!failure)
+            return publishKnowledgeBasePortion(ports, build, part, active, requireCurrent)
+          return settlePortionFailure(build, part, failure, active, requireCurrent)
         },
         signal,
       )
+    }
+    function settlePortionFailure(
+      build: KnowledgeBaseBuild,
+      part: BuildPart,
+      failure: LocalPortionFailure,
+      signal: AbortSignal,
+      requireCurrent: () => void,
+    ) {
+      if (failure.effect !== 'not-dispatched' && part.state !== 'processing')
+        return Promise.resolve({ kind: 'unexpected-portion' } as const)
+      return failLocalPortion(ports, build, part, failure, signal, requireCurrent)
     }
     return {
       kind: 'prepared',
@@ -330,9 +342,9 @@ export function bindBuildPortions(ports: Ports, execution: Executor, opening: Ab
         }
         return restored
       },
-      fail(detail: string, signal: AbortSignal, authorized = current) {
+      fail(failure: LocalPortionFailure, signal: AbortSignal, authorized = current) {
         failed = true
-        return decide(signal, authorized, detail)
+        return decide(signal, authorized, failure)
       },
       /**
        * Confirm only this prepared portion. The native producer owns raw command/response

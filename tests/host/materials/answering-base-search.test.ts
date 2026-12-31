@@ -435,7 +435,10 @@ test('uses the newest completed base alone until a newer base is completely publ
     operationId: 'operation-2',
     sources: [],
   })
-  expect(current.indexed).toMatchObject({ collection: 'dsh_learn__course__1', count: 1 })
+  expect(current.indexed).toMatchObject({
+    collection: 'dsh_learn__course__1',
+    scopes: [{ count: 1 }],
+  })
   const newer = build(2, 'done', 'read')
   const switched = prepareIndexedSearch(
     { builds: [newer, first], lastBaseNumber: 2 },
@@ -443,7 +446,10 @@ test('uses the newest completed base alone until a newer base is completely publ
     'derived',
   )
   expect(switched.view(false)).toMatchObject({ state: 'ready', operationId: null, reason: null })
-  expect(switched.indexed).toMatchObject({ collection: 'dsh_learn__course__2', count: 1 })
+  expect(switched.indexed).toMatchObject({
+    collection: 'dsh_learn__course__2',
+    scopes: [{ count: 1 }],
+  })
 })
 
 test('leaves a stopped portion unindexed and refuses saved content from another result', () => {
@@ -455,7 +461,7 @@ test('leaves a stopped portion unindexed and refuses saved content from another 
     operationId: 'operation-1',
     sources: [{ title: 'Notebook', indexedCount: 1, fragmentCount: 2 }],
   })
-  expect(partial.indexed?.filter.must).toContainEqual({
+  expect(partial.indexed?.scopes[0]?.filter.must).toContainEqual({
     should: [
       {
         must: [
@@ -1006,7 +1012,7 @@ test.each(['strict', 'tied'] as const)(
   'handles a %s frontier after the eight exact group windows',
   async (ranking) => {
     const whole = 'x'.repeat(1_000)
-    const texts = Array.from({ length: 401 }, () => whole)
+    const texts = Array.from({ length: 75 }, () => whole)
     const [fragment] = source.fragments
     assert(fragment)
     const unindexed: SearchSource = {
@@ -1018,8 +1024,9 @@ test.each(['strict', 'tied'] as const)(
     const { dispatch, group, path, request, search } = await rankWindowFixture(texts, 50, unindexed)
     const excluded: string[] = []
     for (let window = 0; window < 8; window++) {
-      const groups = Array.from({ length: 50 }, (_, index) => {
-        const position = window * 50 + index
+      // Seven short replies leave a full last reply, with four groups still unchecked.
+      const groups = Array.from({ length: window === 7 ? 50 : 3 }, (_, index) => {
+        const position = window * 3 + index
         return group(position, ranking === 'strict' ? 1 - position / 1_000 : 0.5)
       })
       const scoped =

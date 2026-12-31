@@ -7,6 +7,7 @@ import { expect, test, vi } from 'vitest'
 
 import { inspectPublicationInventory } from '../../packages/learn/src/host/authoring/storage/publication-inventory.ts'
 import * as LocalPreparation from '../../packages/learn/src/host/materials/model/local-portion.ts'
+import { bindKnowledgeBaseRecords } from '../../packages/learn/src/host/materials/storage/knowledge-base-records.ts'
 import { registerLocalSearchCommands } from '../../packages/learn/src/host/materials/tools/native-local-search.ts'
 import { createCourseFileRepository } from '../../packages/learn/src/host/reading/index.ts'
 import { createGenerationFence } from '../../packages/learn/src/host/storage/generation-fence.ts'
@@ -66,6 +67,22 @@ const last = 'Last paragraph.'
 const longLine = 'x'.repeat(700)
 const meaningTail = 'Tail of the whole passage.'
 const equalPassage = 'Anchor in two equal passages.'
+const corpusLines = Array.from({ length: 2_000 }, (_, position) =>
+  [49, 98].includes(position) ? `${longLine}${meaningTail}` : `Corpus passage ${String(position)}.`,
+)
+const corpusFragments = corpusLines.map(
+  (text) =>
+    ({
+      locator: { kind: 'unknown', label: 'unknown', start: null, end: null },
+      fragmentKind: 'verbatim',
+      processingKind: null,
+      recognised: false,
+      checkOriginal: false,
+      text,
+      imageFileId: null,
+      area: null,
+    }) as const,
+)
 const wideCodeLine = `${'x'.repeat(351)}\n`
 const wideCode = [
   '```\n' + wideCodeLine,
@@ -82,6 +99,8 @@ const usesSuccessivePortions = (scenario: string) =>
  * @returns Independent expected inputs and the complete unmodified pasted source.
  */
 function nativeMaterial(scenario: string) {
+  if (scenario === 'meaning ranks the full large corpus')
+    return { saved: 'Starter material.', total: 65, inputs: corpusLines.slice(0, 16) }
   if (scenario === 'stable ties across grouped rank windows') {
     return { saved: [...lines, last].join('\n\n'), total: 64, inputs: lines.slice(0, 16) }
   }
@@ -254,6 +273,9 @@ test.each([
   'answer with the new model after an unknown terminal mark',
   'settle an unknown terminal mark that had no effect',
   'reconcile new saved input in the same base',
+  'remove exact excluded points on the next admitted build',
+  'restore an excluded source before its admitted cleanup',
+  'refuse excluded cleanup when its exact historical result changes',
   'keep exact inherited proof after workspace loss on the start acknowledgement',
   'exclude the admitted material before a late portion returns',
   'finish verified repair after an unknown base write',
@@ -285,12 +307,14 @@ test.each([
   'resume an unchanged stopped first build without a replacement operation',
   'rebuild a missing collection with the original point identity',
   'stable ties across grouped rank windows',
+  'meaning ranks the full large corpus',
   'escaped passage handoff needs a smaller frame',
   ...failedProbes,
   'loss at authorized native entry',
   'workspace loss before installed handoff',
   'caller cancellation before installed handoff',
   'registry loss before installed handoff',
+  'turn ends during portion framing',
   'live session loss during qualified handoff installation',
   'turn loss during qualified handoff installation',
   'cancellation during the mark acknowledgement',
@@ -319,8 +343,15 @@ test.each([
   'collection creation unacknowledged',
   'payload index unacknowledged',
   'unknown upsert',
+  'upsert refused by authentication',
+  'upsert forbidden by authentication',
+  'upsert reports insufficient storage',
+  'upsert receives an unproved disk diagnostic',
+  'upsert receives a malformed storage error',
+  'upsert times out after dispatch',
   'upsert acknowledged but incomplete',
   'marked row rolled back before upsert result',
+  'marked row rolled back before upsert refusal',
   'upsert result lost inside downstream policy',
   'body bytes change during upsert',
   'embedding tool failure',
@@ -351,12 +382,58 @@ test.each([
     async function saveInitialMaterial() {
       if (pairFirst) return
       const { answer } = valueOf(await addSaved())
+      if (scenario === 'meaning ranks the full large corpus') {
+        const materialId = textField(answer, 'materialId')
+        await saveSecondResult(`${courseId}/${materialId}/1`, corpusFragments)
+      }
       if (optedOutPlan || ordinaryPlan) {
         await seedExistingPlan(store, textField(answer, 'materialId'), optedOutPlan)
         const addressed = await call(ctx, agent, 'learn_course_read', { view: 'course', courseId })
         expect(valueOf(addressed).answer).toMatchObject({ state: 'active', missingForPlan: [] })
       }
     }
+    /**
+     * Save the fixture's next numbered result with the ordinary owned native file repository.
+     * @param id The previous material/version row's exact course-scoped key.
+     * @param fragments The fixture's verified new text and provenance.
+     * @param manifest Optional confirmed transcript relationship for this result.
+     */
+    async function saveSecondResult(id: string, fragments: object[], manifest?: object) {
+      const results = store.table('processing_results')
+      const original = field(results.get(`${id}/1`), 'data')
+      assert(original && typeof original === 'object')
+      const directory = captureDirectory(join(home, 'profiles', 'test-profile', 'dsh-learn'))
+      const staged = await stageCourseFile(
+        directory,
+        courseId,
+        Readable.from([Buffer.from(JSON.stringify({ fragments, frames: [] }))]),
+        {
+          role: 'material-result',
+          audience: 'server',
+          fileName: 'result.json',
+          mediaType: 'application/json',
+        },
+      )
+      const fence = createGenerationFence(
+        readStoreGeneration(store.table('store_state').get('profile')),
+      )
+      const inventory = inspectPublicationInventory(store)
+      const writer = createRecordWriter(store, fence, (owner) => inventory.course(owner).scope)
+      assert(await createCourseFileRepository(directory, writer, 'material').confirm(staged.file))
+      await results.put(`${id}/2`, {
+        v: 1,
+        owner: courseId,
+        data: {
+          ...original,
+          resultNumber: 2,
+          contentFileId: staged.file.fileId,
+          includedPartCount: fragments.length,
+          ...(manifest && { manifest }),
+        },
+      })
+      staged.retire()
+    }
+
     await saveInitialMaterial()
     let workspace = home
     let workspaceUnavailable = false
@@ -372,7 +449,7 @@ test.each([
       ensure: () => Promise.resolve(home),
       host: () => undefined,
     })
-    let response: object = {}
+    let response: object | string = {}
     let responseJson = '{}'
     let status = 200
     let exitCode = 0
@@ -453,14 +530,14 @@ test.each([
      */
     async function run(
       command: string,
-      reply: object,
+      reply: object | string,
       http = 200,
       exit = 0,
       denied: boolean | null = cancelCommand,
     ) {
       if (response !== reply) {
         response = reply
-        responseJson = JSON.stringify(reply)
+        responseJson = typeof reply === 'string' ? reply : JSON.stringify(reply)
       }
       status = http
       exitCode = exit
@@ -856,6 +933,34 @@ test.each([
       }
       if (scenario.endsWith('before installed handoff')) {
         await loseWorkspaceAtHandoff()
+        return
+      }
+      if (scenario === 'turn ends during portion framing') {
+        const stringify = JSON.stringify
+        const session = agent.session
+        const signal = new AbortController().signal
+        let framed = false
+        using serialization = vi.spyOn(JSON, 'stringify').mockImplementation((...args) => {
+          const text = stringify(...args)
+          if (!framed && text.startsWith('{"localPortion":')) {
+            framed = true
+            queueMicrotask(() => {
+              endBuildTurn(agent)
+            })
+          }
+          return text
+        })
+        const result = await startWork(signal)
+        expect(serialization).toHaveBeenCalled()
+        expect(framed).toBe(true)
+        expect(agent.session).toBe(session)
+        expect(workspace).toBe(home)
+        expect(signal.aborted).toBe(false)
+        expect(valueOf(result).answer).toMatchObject({
+          result: 'applied',
+          operation: { state: 'running' },
+        })
+        expect(rendered(result)).not.toContain('localPortion')
         return
       }
       /** Withdraw live authority after preparation, at the qualified installation check. */
@@ -1418,7 +1523,9 @@ test.each([
             return next()
           })
           try {
-            await run(request, complete)
+            if (scenario === 'marked row rolled back before upsert refusal')
+              await run(request, 'Invalid API key or JWT', 401)
+            else await run(request, complete)
           } finally {
             remove()
           }
@@ -1447,13 +1554,54 @@ test.each([
         }
         const uncertainty: Readonly<Record<string, () => Promise<void>>> = {
           'unknown upsert': replaceIncompleteAck,
+          'upsert receives an unproved disk diagnostic': async () => {
+            await run(request, { status: { error: 'Could not query free disk space' } }, 500)
+          },
+          'upsert receives a malformed storage error': async () => {
+            await run(request, '{"status":{"error":"Insufficient storage:', 507)
+          },
+          'upsert times out after dispatch': async () => {
+            await run(request, {}, 200, 28)
+          },
           'upsert acknowledged but incomplete': async () => {
             await run(request, { result: { status: 'acknowledged' } })
           },
           'upsert result lost inside downstream policy': loseResultAfterDispatch,
           'body bytes change during upsert': mutateAfterDispatch,
           'marked row rolled back before upsert result': restoreEarlierMarkedRow,
+          'marked row rolled back before upsert refusal': restoreEarlierMarkedRow,
         }
+        const failures = {
+          'upsert refused by authentication': [401, 'Invalid API key or JWT'],
+          'upsert forbidden by authentication': [403, 'Invalid JWT, stateful validation failed'],
+          'upsert reports insufficient storage': [
+            507,
+            { status: { error: 'Insufficient storage: synthetic quota' }, time: 0.1 },
+          ],
+        } as const
+        /** @returns Whether this scenario checked a classified failure and exact part state. */
+        async function expectClassifiedFailure() {
+          const failure = Object.entries(failures).find(([name]) => name === scenario)
+          if (!failure) return false
+          const [, [http, reply]] = failure
+          await run(request, reply, http)
+          const storage = http === 507
+          const reason = storage ? 'storage-error' : 'processor-unavailable'
+          await vi.waitFor(() => {
+            expect(table.get(operationId)).toMatchObject({
+              data: { state: 'failed', failure: { reason } },
+            })
+          })
+          expect([...parts.entries()]).toMatchObject([
+            [expect.any(String), { data: { state: storage ? 'processing' : 'not-started' } }],
+          ])
+          const dispatched = bodies
+          expect((await run(request, complete, 200, 0, true))?.isError).toBe(true)
+          expect(bodies).toBe(dispatched)
+          expect(handoffOf(await startWork())).toBeUndefined()
+          return true
+        }
+        if (await expectClassifiedFailure()) return
         const unverified = uncertainty[scenario]
         if (unverified) await unverified()
         else await run(request, complete)
@@ -1471,7 +1619,7 @@ test.each([
           await run(request, complete, 200, 0, true)
           const rechecked =
             scenario === 'body bytes change during upsert' ||
-            scenario === 'marked row rolled back before upsert result'
+            scenario.startsWith('marked row rolled back before upsert')
           expect(readBody).toHaveBeenCalledTimes(rechecked ? 2 : 1)
           expect(decide).not.toHaveBeenCalled()
           await learnerStop()
@@ -1493,10 +1641,9 @@ test.each([
               expect.any(String),
               {
                 data: {
-                  state:
-                    scenario === 'marked row rolled back before upsert result'
-                      ? 'not-started'
-                      : 'processing',
+                  state: scenario.startsWith('marked row rolled back before upsert')
+                    ? 'not-started'
+                    : 'processing',
                 },
               },
             ],
@@ -1884,7 +2031,7 @@ test.each([
         }
       }
 
-      /** Keep the first published identity and process only the newly admitted saved passage. */
+      /** @returns A completed reconciliation witness with the original published identity intact. */
       async function reconcileNewInput() {
         await run(embed('Readable paragraph.'), embedded)
         await upsertFile(preparedPoints)
@@ -1896,6 +2043,11 @@ test.each([
         const firstAt = textField(field(old, 'data'), 'completedAt')
         const [original] = preparedPoints
         const originalId = textField(field(original, 'payload'), 'materialId')
+        const cleanup = [
+          'restore an excluded source before its admitted cleanup',
+          'remove exact excluded points on the next admitted build',
+          'refuse excluded cleanup when its exact historical result changes',
+        ].includes(scenario)
         const setExcluded = (excluded: boolean) =>
           call(ctx, agent, 'learn_material_write', {
             kind: 'update',
@@ -1928,6 +2080,7 @@ test.each([
           failedChecks: [{ code: 'nothing-to-process' }],
         })
         expect([...table.entries()]).toHaveLength(1)
+        if (cleanup) valueOf(await setExcluded(true))
         const added = await call(ctx, agent, 'learn_material_write', {
           kind: 'add',
           courseId,
@@ -1937,6 +2090,7 @@ test.each([
           purpose: 'basis',
         })
         const materialId = textField(valueOf(added).answer, 'materialId')
+        expect([...table.entries()]).toHaveLength(1)
         const waiting = await show()
         const data = rendered(waiting).split('\n')[6]
         assert(data)
@@ -1951,14 +2105,19 @@ test.each([
           { result: preparedPoints },
         )
         await count(indexed, preparedPoints)
-        let { answer } = valueOf(await show())
-        expect(answer).toMatchObject({
+        const { answer: preparedPreview } = valueOf(await show())
+        expect(preparedPreview).toMatchObject({
           scope: 'Продолжение построения. Фрагментов для построения: 1.',
           materials: [{ materialId, materialVersion: 1 }],
           failedChecks: [],
         })
-        if (scenario === 'reconcile new saved input in the same base') {
-          const expired = textField(answer, 'previewId')
+        /**
+         * @param previous The displayed preview, before changing its native lookup authority.
+         * @returns The only preview that can still admit the operation.
+         */
+        async function previewAfterSearch(previous: unknown) {
+          if (scenario !== 'reconcile new saved input in the same base') return previous
+          const expired = textField(previous, 'previewId')
           const query = await call(
             ctx,
             agent,
@@ -1982,8 +2141,9 @@ test.each([
             { result: preparedPoints },
           )
           await count(indexed, preparedPoints)
-          answer = valueOf(await show()).answer
+          return valueOf(await show()).answer
         }
+        const answer = await previewAfterSearch(preparedPreview)
         const losesHandoff =
           scenario ===
           'keep exact inherited proof after workspace loss on the start acknowledgement'
@@ -2018,6 +2178,118 @@ test.each([
         await run(embed('New independent passage.'), embedded)
         const [point] = pointsOf(handoffOf(started))
         assert(point && typeof point === 'object')
+        /** @param point The only new passage in the exact batch with the conditional delete. */
+        async function verifyExcludedMutation(point: object) {
+          expect(handoffOf(started)).toMatchObject({ obsolete: [textField(original, 'id')] })
+          const mutation = curl('POST', storePort, `${indexed}/points/batch?wait=true`, 'store', {
+            operations: [{ upsert: { points: [{ ...point, vector }] } }, expectedDelete(original)],
+          })
+          const reply = { result: [{ status: 'completed' }, { status: 'completed' }] }
+          if (scenario !== 'remove exact excluded points on the next admitted build') {
+            await revokeExcludedCleanup()
+            const dispatched = bodies
+            expect((await run(mutation, reply, 200, 0, true))?.isError).toBe(true)
+            expect(bodies).toBe(dispatched)
+            expect(baseTable.get(`${courseId}/1`)).toEqual(old)
+            return
+          }
+          valueOf(
+            await call(ctx, agent, 'learn_material_write', {
+              kind: 'add',
+              courseId,
+              source: { kind: 'chat-text', text: 'Unrelated arrival.' },
+              title: 'Unrelated',
+              addedBy: 'agent',
+              purpose: 'basis',
+            }),
+          )
+          expect([...table.entries()]).toHaveLength(2)
+          await run(mutation, reply)
+          expect(
+            handoffOf(await call(ctx, agent, 'learn_work_start', startRequest, true)),
+          ).toMatchObject({ coverageBody: coverageFor([point, original]) })
+          await run(
+            curl('POST', storePort, `${indexed}/points`, 'store', coverageFor([point, original])),
+            {
+              result: [point],
+            },
+          )
+          await vi.waitFor(() => {
+            expect(table.get(repaired)).toMatchObject({ data: { state: 'done' } })
+          })
+          valueOf(await setExcluded(false))
+          expect([...table.entries()]).toHaveLength(2)
+          await verifyRestoredRemainder(point)
+        }
+        async function revokeExcludedCleanup() {
+          if (scenario === 'restore an excluded source before its admitted cleanup') {
+            valueOf(await setExcluded(false))
+            return
+          }
+          const results = store.table('processing_results')
+          const key = `${courseId}/${originalId}/1/1`
+          const row = results.get(key)
+          const data = field(row, 'data')
+          assert(row && typeof row === 'object' && data && typeof data === 'object')
+          // A still readable but different immutable receipt cannot keep the old cleanup lease.
+          await results.put(key, {
+            ...row,
+            data: { ...data, createdAt: '2026-01-01T00:00:00.000Z' },
+          })
+        }
+        /** @param point The new exact retained point, not the restored and now missing one. */
+        async function verifyRestoredRemainder(point: object) {
+          endBuildTurn(agent)
+          await qualify()
+          const waiting = rendered(await show()).split('\n')[6]
+          assert(waiting)
+          const recipe = field(JSON.parse(waiting) as unknown, 'localCoverage')
+          const coverageBody = field(recipe, 'coverageBody')
+          expect(coverageBody).toMatchObject({
+            ids: expect.arrayContaining([
+              textField(original, 'id'),
+              textField(point, 'id'),
+            ]) as unknown,
+          })
+          assert(coverageBody && typeof coverageBody === 'object')
+          await run(curl('POST', storePort, `${indexed}/points`, 'store', coverageBody), {
+            result: [point],
+          })
+          const expected = new Map([
+            [batchOf(original), 0],
+            [batchOf(point), 1],
+          ])
+          for (let index = 0; index < 2; index++) {
+            const frame = rendered(await show()).split('\n')[6]
+            assert(frame)
+            const countBody = field(
+              field(JSON.parse(frame) as unknown, 'localCoverage'),
+              'countBody',
+            )
+            const matching = [...expected].find(
+              ([batch]) => JSON.stringify(countBodyFor(batch)) === JSON.stringify(countBody),
+            )
+            assert(matching, 'Count must address one exact original or retained batch')
+            const [batch, count] = matching
+            expected.delete(batch)
+            await run(
+              curl('POST', storePort, `${indexed}/points/count`, 'store', countBodyFor(batch)),
+              {
+                result: { count },
+              },
+            )
+          }
+          expect(valueOf(await show()).answer).toMatchObject({
+            materials: expect.arrayContaining([
+              { materialId: originalId, materialVersion: 1 },
+            ]) as unknown,
+          })
+          expect([...table.entries()]).toHaveLength(2)
+        }
+        if (cleanup) {
+          await verifyExcludedMutation(point)
+          return
+        }
         await run(
           curl('PUT', storePort, `${indexed}/points?wait=true`, 'store', {
             points: [{ ...point, vector }],
@@ -2352,48 +2624,6 @@ test.each([
           })
           expect([...reopenedOps.entries()]).toHaveLength(2)
         }
-      }
-
-      /**
-       * Save the fixture's next numbered result with the ordinary owned native file repository.
-       * @param id The previous material/version row's exact course-scoped key.
-       * @param fragments The fixture's verified new text and provenance.
-       * @param manifest Optional confirmed transcript relationship for this result.
-       */
-      async function saveSecondResult(id: string, fragments: object[], manifest?: object) {
-        const results = store.table('processing_results')
-        const original = field(results.get(`${id}/1`), 'data')
-        assert(original && typeof original === 'object')
-        const directory = captureDirectory(join(home, 'profiles', 'test-profile', 'dsh-learn'))
-        const staged = await stageCourseFile(
-          directory,
-          courseId,
-          Readable.from([Buffer.from(JSON.stringify({ fragments, frames: [] }))]),
-          {
-            role: 'material-result',
-            audience: 'server',
-            fileName: 'result.json',
-            mediaType: 'application/json',
-          },
-        )
-        const fence = createGenerationFence(
-          readStoreGeneration(store.table('store_state').get('profile')),
-        )
-        const inventory = inspectPublicationInventory(store)
-        const writer = createRecordWriter(store, fence, (owner) => inventory.course(owner).scope)
-        assert(await createCourseFileRepository(directory, writer, 'material').confirm(staged.file))
-        await results.put(`${id}/2`, {
-          v: 1,
-          owner: courseId,
-          data: {
-            ...original,
-            resultNumber: 2,
-            contentFileId: staged.file.fileId,
-            includedPartCount: fragments.length,
-            ...(manifest && { manifest }),
-          },
-        })
-        staged.retire()
       }
 
       /**
@@ -4832,6 +5062,158 @@ test.each([
         await resumeAfterRank(allPoints)
       }
 
+      /** Complete the native lookup, count, embedding and rank chain without a material filter. */
+      async function searchLargeCorpus() {
+        // Existing acknowledged record writer prepares the corpus; the test does not repeat
+        // hundreds of already tested upsert/embedding commands to set up a search regression.
+        const fence = createGenerationFence(
+          readStoreGeneration(store.table('store_state').get('profile')),
+        )
+        const inventory = inspectPublicationInventory(store)
+        const writer = createRecordWriter(store, fence, (owner) => inventory.course(owner).scope)
+        const records = bindKnowledgeBaseRecords(store, writer, {
+          pending: () => undefined,
+          canChange: () => true,
+        })
+        const admitted = records.read(courseId).builds[0]
+        assert(admitted)
+        const pin = admitted.base.sources[0]
+        assert(pin)
+        const source = {
+          ...pin,
+          title: 'Source',
+          fragments: corpusFragments.map((fragment, position) => ({
+            ...fragment,
+            imageId: null,
+            position,
+          })),
+        }
+        const all = admitted.parts.flatMap((part) => {
+          const prepared = LocalPreparation.prepareLocalPortion(admitted.base, part, source)
+          assert(prepared)
+          return prepared.passages.map(({ point }) => point)
+        })
+        const updatedAt = new Date().toISOString()
+        const rows = admitted.parts.map((part) => ({ ...part, state: 'read', updatedAt }) as const)
+        for (const part of rows) await records.recordPart(part, commandSignal)
+        await records.recordProgress(admitted.base, rows, updatedAt, commandSignal)
+        const completed = records.read(courseId).builds[0]?.operation
+        assert(completed?.state === 'done')
+        await records.decide(completed, commandSignal)
+        expect(all).toHaveLength(2_002)
+        expect(new Set(all.map(({ id }) => id)).size).toBe(2_002)
+        const search = () =>
+          call(
+            ctx,
+            agent,
+            'learn_material_read',
+            {
+              view: 'search',
+              courseId,
+              query: 'semantic-only',
+              limit: 5,
+            },
+            true,
+          )
+        const pending = async () => {
+          const result = await search()
+          const frames = rendered(result).split('\n')
+          const data = frames[6]
+          assert(data, 'The bounded native handoff must be visible')
+          return field(JSON.parse(data) as unknown, 'localMeaning')
+        }
+        expect(await pending()).toMatchObject({ coverageBody: coverageFor(all.slice(0, 32)) })
+        for (let offset = 0; offset < all.length; offset += 32) {
+          const window = all.slice(offset, offset + 32)
+          await run(curl('POST', storePort, `${indexed}/points`, 'store', coverageFor(window)), {
+            result: window,
+          })
+        }
+        await count(indexed, all)
+        expect(await pending()).toHaveProperty('embedding')
+        const query = Array.from({ length: 2560 }, (_, index) => Number(index === 0))
+        await run(
+          embed(
+            'Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:semantic-only',
+          ),
+          { model: alias, data: [{ index: 0, embedding: query }] },
+        )
+        const parts = new Map(
+          admitted.parts.map((part) => [`${operationId}/${part.partId}`, part.fragmentRange]),
+        )
+        function rankScore(position: number, textStart: number) {
+          if (position === 49) return textStart === 0 ? 0.8 : 0.99
+          if (position === 98) return textStart === 0 ? 0.7 : 0.1
+          return position === 51 || position === 1_999 ? 0.9 : 0.3
+        }
+        /**
+         * @param offset Start of the bounded exact command's ID partition.
+         * @param window The fixture's own points against which the native command is checked.
+         */
+        async function rankPartition(offset: number, window: typeof all) {
+          const groups = new Map<string, ReturnType<typeof groupOf>>()
+          const batches = new Map<string, string>()
+          for (const point of window) {
+            const { batchId, versionKey, position, textStart } = point.payload
+            batches.set(batchId, versionKey)
+            const score = rankScore(position, textStart)
+            const group = groupOf(point, score)
+            const prior = groups.get(group.id)
+            const priorScore = prior?.hits[0]?.score ?? 0
+            if (!prior || priorScore < score) groups.set(group.id, group)
+          }
+          const body = {
+            group_by: 'fragmentKey',
+            group_size: 1,
+            limit: groups.size,
+            with_payload: true,
+            with_vector: false,
+            params: { exact: true },
+            filter: {
+              must: [
+                { key: 'courseId', match: { value: courseId } },
+                { key: 'baseNumber', match: { value: 1 } },
+                {
+                  should: [...batches].map(([batchId, versionKey]) => {
+                    const range = parts.get(batchId)
+                    assert(range)
+                    return {
+                      must: [
+                        { key: 'versionKey', match: { value: versionKey } },
+                        { key: 'resultNumber', match: { value: 2 } },
+                        { key: 'batchId', match: { value: batchId } },
+                        { key: 'position', range: { gte: range.first, lte: range.last } },
+                      ],
+                    }
+                  }),
+                },
+                { has_id: window.map(({ id }) => id) },
+              ],
+            },
+          }
+          // Sample the published recipe across the chain; exact independent commands for the
+          // intermediate partitions must also be recognized for the final rank to surface.
+          if (offset === 0 || offset + window.length === all.length) {
+            expect(await pending()).toStrictEqual({ collection, groupBody: body })
+          }
+          const command = curl('POST', storePort, `${indexed}/points/query/groups`, 'store', {
+            query,
+            ...body,
+          })
+          expect(Buffer.byteLength(command)).toBeLessThan(96_000)
+          await run(command, { result: { groups: [...groups.values()].reverse() } })
+        }
+        for (let offset = 0; offset < all.length; offset += 50)
+          await rankPartition(offset, all.slice(offset, offset + 50))
+        expect(valueOf(await search()).answer).toMatchObject({
+          searchMode: 'meaning',
+          fragments: [49, 51, 1_999, 98, 0].map((position) => ({
+            position,
+            text: corpusLines[position],
+          })),
+        })
+      }
+
       /**
        * The next deliberate resume keeps the first confirmed portion and sends only the last.
        * @param allPoints The controlled index's 64 actual, distinct previously acknowledged points.
@@ -4921,6 +5303,9 @@ test.each([
           'answer with the new model after an unknown terminal mark': replaceModel,
           'settle an unknown terminal mark that had no effect': replaceModel,
           'reconcile new saved input in the same base': reconcileNewInput,
+          'remove exact excluded points on the next admitted build': reconcileNewInput,
+          'restore an excluded source before its admitted cleanup': reconcileNewInput,
+          'refuse excluded cleanup when its exact historical result changes': reconcileNewInput,
           'keep exact inherited proof after workspace loss on the start acknowledgement':
             reconcileNewInput,
           'finish verified repair after an unknown base write': reconcileNewInput,
@@ -4978,6 +5363,10 @@ test.each([
       }
       if (scenario.startsWith('collection ') || scenario === 'payload index unacknowledged') {
         await rejectCollectionSetup()
+        return
+      }
+      if (scenario === 'meaning ranks the full large corpus') {
+        await searchLargeCorpus()
         return
       }
       await prepareCollection()

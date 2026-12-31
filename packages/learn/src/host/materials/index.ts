@@ -53,7 +53,7 @@ import {
   prepareMaterialSource,
 } from './tools/prepare-material-source.ts'
 
-export { prepareLocalPortion } from './model/local-portion.ts'
+export { localCollectionSlot, prepareLocalPortion } from './model/local-portion.ts'
 export type { MaterialSnapshot } from './service/material-ports.ts'
 export { bindReadBuildOperations } from './service/read-build-operations.ts'
 export type CourseBuildSummary = ReturnType<typeof unfinishedBuilds>[number]
@@ -640,7 +640,7 @@ export function bindMaterialOperations(ports: MaterialPorts) {
       const eligible = sameCaller()
       // Rendering rechecks the native workspace; let any withdrawal notified there settle.
       await Promise.resolve()
-      return eligible && sameCaller() ? framed : started
+      return eligible && sameCaller() && next?.current() ? framed : started
     },
     /**
      * Publish no course data while collecting the exact local qualification scope.

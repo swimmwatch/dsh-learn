@@ -33,7 +33,10 @@ import {
 import { bindCourseDeletionDecision } from './authoring/storage/course-deletion-decision.ts'
 import { bindCourseDeletionStatus } from './authoring/storage/course-deletion-status.ts'
 import { bindCourseDraftWrites } from './authoring/storage/course-draft-writes.ts'
-import { bindCourseIndexProvenance } from './authoring/storage/course-index-provenance.ts'
+import {
+  activeCourseIndexWork,
+  bindCourseIndexProvenance,
+} from './authoring/storage/course-index-provenance.ts'
 import { bindCourseLearnerRecords } from './authoring/storage/course-learner-profile.ts'
 import { bindCourseUpdate, readSavedDraftPreferences } from './authoring/storage/course-update.ts'
 import { bindDraftLearnerFacts } from './authoring/storage/draft-learner-facts.ts'
@@ -87,6 +90,7 @@ import {
   bindStopKnowledgeBase,
   createSourceService,
   LOCAL_SEARCH_OBSERVATION,
+  localCollectionSlot,
   type LocalSearchObservationSource,
   type MaterialOperations,
   readConfirmedMaterialGapDecisions,
@@ -295,6 +299,7 @@ function composeCourseAgent(
   const remove = bindCourseDeletionFileRemoval(directory)
   const { readPinnedFragments } = bindSourceSnapshot(store, report, directory)
   const indexCleanup: ReturnType<typeof bindCourseIndexCleanup> = bindCourseIndexCleanup({
+    collectionSlot: localCollectionSlot,
     scope: (id) => cleanup.indexScope(id),
     change: (...args) => cleanup.changeIndexRetirement(...args),
     readPoint: (target, signal) => readIndexPoint(target, signal),
@@ -330,11 +335,6 @@ function composeCourseAgent(
     readPinnedFragments,
     execution.deletionQuiescent,
   )
-  const activeIndexBuilds = (id: string) =>
-    buildRecords
-      .read(id)
-      .builds.map(({ operation }) => operation)
-      .filter(({ state }) => state === 'running')
   const buildReads = scopeKnowledgeBaseOperationReads(buildRecords, {
     generation,
     executionReadable: execution.readable,
@@ -372,17 +372,9 @@ function composeCourseAgent(
   )
   const decide = decideCourseDeletion(
     { ...deciding, read: status.read },
-    describeCourseDeletion(native, otherCourseTitles, (id) => {
-      try {
-        return activeIndexBuilds(id).map(({ operationId }) => ({
-          operationId,
-          title: 'Построение базы знаний',
-        }))
-      } catch {
-        // An unreadable build does not block hiding the course, but cannot authorize any cleanup.
-        return []
-      }
-    }),
+    describeCourseDeletion(native, otherCourseTitles, (id) =>
+      activeCourseIndexWork(buildRecords.read, id),
+    ),
   )
   // Storage outlives tool registration and does not require the Agent registry.
   const isLive = (agent: CourseToolCaller['agent']) =>
@@ -816,10 +808,14 @@ export async function apply(ctx: Context): Promise<void> {
       return agentCall(async ({ material, indexCleanup }) => {
         const caller = { ...call, parent: call.parent, toolStep: call.toolStep }
         const { session } = call.agent
-        if (indexCleanup.isArmed(session)) {
+        if (indexCleanup.addresses(session, command)) {
           const lease = await material.qualifiedLocalStore(caller)
           const retirement = indexCleanup.capture(session, command, lease)
           if (retirement) return retirement
+          if (command) {
+            const denied = indexCleanup.recordedDelete(session, command, lease)
+            if (denied) return denied
+          }
         }
         if (command) return material.captureLocalCommand(caller, command)
       })

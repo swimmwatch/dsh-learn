@@ -6,6 +6,7 @@ import { z } from 'zod'
 import type { BuildHistory } from '../model/knowledge-base.ts'
 import type { AnsweringBaseView } from '../model/knowledge-base-view.ts'
 import {
+  mergeRankedPassages,
   type ObservedPoints,
   prepareIndexedSearch,
   type ScoredPassage,
@@ -30,6 +31,7 @@ type Command = NonNullable<ReturnType<typeof localSearchCommand>>
 type Reply = ReturnType<typeof localSearchResponse>
 type Coverage = ReturnType<typeof prepareIndexedSearch>
 type Indexed = NonNullable<Coverage['indexed']>
+type RankScope = Indexed['scopes'][number]
 type Lookup = NonNullable<Coverage['lookup']>
 type Scope = { session: object; turn: BuildTurn; pair: Pair }
 type Context = Omit<Scope, 'pair'> & { pair: Pair | undefined }
@@ -52,7 +54,14 @@ type Step =
       offset: number
       matched: ObservedPoints
     }
-  | { kind: 'query'; vector: number[]; earlier: ScoredPassage[]; windows: number }
+  | {
+      kind: 'query'
+      vector: number[]
+      earlier: ScoredPassage[]
+      windows: number
+      partition: number
+      ranked: ScoredPassage[]
+    }
   | { kind: 'ready'; passages: ScoredPassage[]; lowerRanksUnchecked?: true }
   | { kind: 'words'; observed: ObservedPoints }
   | { kind: 'failed' }
@@ -84,8 +93,9 @@ const groupReply = z.object({
   }),
 })
 const body = (reply: Reply): unknown =>
-  reply?.kind === 'response' && reply.status === 200 ? reply.body : undefined
+  reply?.kind === 'response' && reply.status === OK ? reply.body : undefined
 const failed = { kind: 'failed' } as const
+const OK = 200
 const NOT_FOUND = 404
 const MAX_GROUP_WINDOWS = 8
 const POINT_WINDOW = 32
@@ -202,20 +212,26 @@ function embedding(work: Work) {
   }
 }
 
-function grouped(index: Indexed, earlier: ScoredPassage[]) {
+function rankScope(index: Indexed, partition: number) {
+  const scope = index.scopes[partition]
+  assert(scope, 'A ranking handoff must address an exact partition')
+  return scope
+}
+
+function grouped(scope: RankScope, earlier: ScoredPassage[]) {
   const exclude = earlier.map(({ key }) => key)
   return {
     group_by: 'fragmentKey',
     group_size: 1,
-    limit: Math.min(MAX_SEARCH_MATCHES, index.count - exclude.length),
+    limit: Math.min(MAX_SEARCH_MATCHES, scope.count - exclude.length),
     with_payload: true,
     with_vector: false,
     params: { exact: true },
     filter:
       exclude.length === 0
-        ? index.filter
+        ? scope.filter
         : {
-            ...index.filter,
+            ...scope.filter,
             must_not: [{ key: 'fragmentKey', match: { any: exclude } }],
           },
   }
@@ -258,14 +274,24 @@ function acceptGroups(
   step: Extract<Step, { kind: 'query' }>,
   reply: Reply,
 ): Step {
-  const { limit } = grouped(index, step.earlier)
+  const scope = rankScope(index, step.partition)
+  const { limit } = grouped(scope, step.earlier)
   const groups = verifiedWindow(reply, limit)
   if (!groups) return failed
-  const passages = index.resolve(groups, step.earlier)
+  const passages = index.resolve(groups, step.earlier, scope.ids)
   if (!passages) return failed
-  if (passages.length === index.count) return { kind: 'ready', passages }
+  const split = index.scopes.length > 1
+  if (passages.length === scope.count) {
+    if (!split) return { kind: 'ready', passages }
+    // An exhausted partition has no unchecked frontier. Never publish from a prefix of the
+    // partitions, even when that prefix already contains enough hits for the answer frame.
+    const ranked = mergeRankedPassages(step.ranked, passages)
+    const partition = step.partition + 1
+    if (partition === index.scopes.length) return { kind: 'ready', passages: ranked }
+    return { ...step, partition, ranked, earlier: [], windows: 0 }
+  }
   const windows = step.windows + 1
-  if (groups.length === limit) {
+  if (!split && groups.length === limit) {
     // Only this full window establishes a frontier; a prior short window cannot prove one.
     const frontier = Math.min(...groups.map(({ hits: [hit] }) => hit.score))
     const fits = (partial: boolean) => cutoff(passages, partial)
@@ -287,7 +313,10 @@ function captureRank(work: Work, step: Step, command: Command) {
   if (step.kind !== 'query' || !actual?.indexed) return
   const index = actual.indexed
   const path = `/collections/${index.collection}/points/query/groups`
-  const expected = { query: step.vector, ...grouped(index, step.earlier) }
+  const expected = {
+    query: step.vector,
+    ...grouped(rankScope(index, step.partition), step.earlier),
+  }
   const matches = isDeepStrictEqual(command.body, expected)
   if (command.path !== path || !matches || !work.pair.matchesStore(command)) return
   // Only a ranked observation can project an index and reach a query step.
@@ -332,7 +361,9 @@ function responseFor(work: Work, step: Step, command: Command) {
   if (command.path !== '/v1/embeddings' || !matches || !work.pair.matchesModel(command)) return
   return (reply: Reply): Step => {
     const [entry] = readEmbeddingReply(body(reply), expected.model, expected.input) ?? []
-    return entry ? { kind: 'query', vector: entry.vector, earlier: [], windows: 0 } : failed
+    return entry
+      ? { kind: 'query', vector: entry.vector, earlier: [], windows: 0, partition: 0, ranked: [] }
+      : failed
   }
 }
 
@@ -368,10 +399,14 @@ function presentWork(work: Work, view: Coverage['view']) {
       meaning: { hits: step.passages.map(({ hit }) => hit), covered: index.covered },
       lowerRanksUnchecked: step.lowerRanksUnchecked,
     }
+  const groupBody =
+    step.kind === 'embed'
+      ? grouped(rankScope(index, 0), [])
+      : grouped(rankScope(index, step.partition), step.earlier)
   const localMeaning =
     step.kind === 'embed'
-      ? { collection, embedding: embedding(work), groupBody: grouped(index, []) }
-      : { collection, groupBody: grouped(index, step.earlier) }
+      ? { collection, embedding: embedding(work), groupBody }
+      : { collection, groupBody }
   return { base: actual.view(true), localMeaning }
 }
 

@@ -472,13 +472,15 @@ keep the word result. Setup permissions do not gate returning already authorized
 2. POST to `/collections/{localMeaning.collection}/points/query/groups` on owned Qdrant. The JSON
    object is `localMeaning.groupBody` with the exact returned vector added as `query`. Keep the
    Learn-supplied prefilter intact: course/base, current version and result, optional fragment kind,
-   and only confirmed batch/position ranges. Search cosine exactly, group by `fragmentKey`, and
+    and only confirmed batch/position ranges and exact point IDs. Search cosine exactly, group by `fragmentKey`, and
    request one best part per group with text-free provenance and no vectors in Qdrant's reply.
    Do not substitute an unfiltered query, a point query, user-supplied IDs or a collection alias.
 3. Repeat the same `learn_material_read:search` in the same native turn to obtain the verified
    whole passages. If it provides another `localMeaning.groupBody` without `embedding`, use the
-   same vector and that exact updated filter. This fills short group windows and resolves ties at
-   the last whole hit that fits. Continue only while Learn supplies another bounded request.
+    same vector and that exact updated filter, even if it gives a different set of point IDs. Learn
+    checks every partition of a large base before merging their best spans and resolving whole-hit
+    ties. This also fills short group windows; never combine or rank partial replies yourself.
+    Continue only while Learn supplies another bounded request.
    Do not replay old commands on a changed question, material, course, workspace or conversation.
    A failed or incomplete local result is not proof of relevance; use the returned words and
    explain the fallback once. Never send the query to another endpoint, print raw vectors, scores,

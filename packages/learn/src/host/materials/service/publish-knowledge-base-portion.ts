@@ -74,12 +74,18 @@ export async function publishKnowledgeBasePortion(
   return { kind: 'published', partId } as const
 }
 
+export type LocalPortionFailure = {
+  detail: string
+  reason: 'processor-unavailable' | 'storage-error'
+  effect: 'not-dispatched' | 'refused' | 'uncertain'
+}
+
 /**
- * Record a definite failure before the point write; retain all earlier confirmed portions.
+ * Record a proved failure, never clearing a possible point effect or rewriting confirmed portions.
  * @param records The same opening's observed deciding writer.
  * @param build The live joined operation; confirmed parts are never rewritten.
  * @param part The exact joined unfinished part selected by the deciding scope.
- * @param detail The observed pre-upsert failure, without raw response data.
+ * @param failure The classified failure and exact effect evidence, without raw response data.
  * @param signal The captured admission's combined cancellation.
  * @param requireCurrent Recheck before each of the separately acknowledged writes.
  * @returns A terminal failure only after its native acknowledgement.
@@ -88,14 +94,14 @@ export async function failLocalPortion(
   records: Pick<PortionWrites, 'decide' | 'recordPart'>,
   build: KnowledgeBaseBuild,
   part: BuildPart,
-  detail: string,
+  failure: LocalPortionFailure,
   signal: AbortSignal,
   requireCurrent: () => void,
 ) {
   const { operation, parts } = build
   const { partId } = part
   const updatedAt = new Date().toISOString()
-  if (part.state === 'processing') {
+  if (part.state === 'processing' && failure.effect !== 'uncertain') {
     requireCurrent()
     await records.recordPart({ ...part, state: 'not-started', updatedAt }, signal)
   }
@@ -106,8 +112,8 @@ export async function failLocalPortion(
       state: 'failed',
       processingCounts: countBuildParts(parts),
       failure: {
-        reason: 'processor-unavailable',
-        detail,
+        reason: failure.reason,
+        detail: failure.detail,
         stepIds: [],
       },
       updatedAt,

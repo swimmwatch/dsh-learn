@@ -4,6 +4,7 @@ import type { ToolExecution, ToolExecutionResult, ToolsService } from '@deepseek
 import { z } from 'zod'
 
 import type { SearchModel } from '../model/knowledge-base.ts'
+import type { LocalPortionFailure } from '../service/publish-knowledge-base-portion.ts'
 import type { BuildTurn } from '../service/stop-knowledge-base.ts'
 import type { LocalSearchObservationSource } from './knowledge-base-requests.ts'
 import type { bindBuildPortions } from './local-search-results.ts'
@@ -59,6 +60,8 @@ type Work = Extract<Awaited<ReturnType<ReturnType<typeof bindBuildPortions>>>, {
 const OK = 200
 const BAD_REQUEST = 400
 const UNAUTHORIZED = 401
+const FORBIDDEN = 403
+const INSUFFICIENT_STORAGE = 507
 const CONTROL = 'DSH Learn local embedding control.'
 const controlPoint = { probe: 'learn' } as const
 const MAX_AGE = 5 * 60 * 1_000
@@ -454,6 +457,7 @@ type Build = {
   closed?: boolean
   restored?: boolean
   settlingFailure?: boolean
+  storeRejected?: boolean
   started?: boolean
   busy?: boolean
   confirmed?: boolean
@@ -621,7 +625,11 @@ async function failBuild(
   build.closed = true
   build.settlingFailure = true
   try {
-    await build.work.fail(detail, signal, () => build.upserts.size === 0 && current())
+    await build.work.fail(
+      { reason: 'processor-unavailable', effect: 'not-dispatched', detail },
+      signal,
+      () => build.upserts.size === 0 && current(),
+    )
   } finally {
     build.settlingFailure = false
   }
@@ -644,6 +652,38 @@ async function confirmUpsert(build: Build, signal: AbortSignal, current: () => b
   }
 }
 
+const qdrantError = z.object({
+  result: z.undefined().optional(),
+  status: z.strictObject({ error: z.string() }),
+  time: z.number().nonnegative(),
+})
+const middlewareRefusals = new Map([
+  [UNAUTHORIZED, 'Invalid API key or JWT'],
+  [FORBIDDEN, 'Invalid JWT, stateful validation failed'],
+])
+
+function upsertFailure(reply: Response | undefined): LocalPortionFailure | undefined {
+  if (reply?.kind !== 'response') return
+  const { status, rawBody } = reply
+  // Qdrant 1.21 REST middleware sends these authentication failures before calling the handler.
+  const refusal = middlewareRefusals.get(status)
+  if (refusal !== undefined && rawBody === refusal)
+    return {
+      reason: 'processor-unavailable',
+      effect: 'refused',
+      detail: 'Qdrant отклонил авторизацию записи порции.',
+    }
+  if (status !== INSUFFICIENT_STORAGE) return
+  const error = qdrantError.safeParse(reply.body).data?.status.error
+  if (!error?.startsWith('Insufficient storage: ')) return
+  // The quota error can follow an applied shard or batch member. Preserve the processing mark.
+  return {
+    reason: 'storage-error',
+    effect: 'uncertain',
+    detail: 'Qdrant сообщил о нехватке места для записи порции.',
+  }
+}
+
 function verifiedUpsert(
   build: Build,
   current: () => boolean,
@@ -651,8 +691,15 @@ function verifiedUpsert(
 ) {
   return async (reply: Response | undefined, signal: AbortSignal) => {
     const metadata = build.reused.length + build.removed.length
-    if (!completedUpdate(resultOf(reply), build.points.length, metadata)) return
+    const failure = upsertFailure(reply)
+    const finished = completedUpdate(resultOf(reply), build.points.length, metadata)
+    if (!failure && !finished) return
     if (sameFile && !(await sameFile(signal))) return
+    if (failure) {
+      build.storeRejected = true
+      await build.work.fail(failure, signal, current)
+      return
+    }
     if (build.verify.length) {
       build.verifyOffset = 0
       return
@@ -864,7 +911,7 @@ const matchesUpsertAddress = (
 const usesMixedUpdate = ({ reused, removed }: Build) => reused.length + removed.length > 0
 
 /**
- * Refuse an exact previously bound cleanup, without claiming unrelated native commands.
+ * Refuse an exact previously bound cleanup or rejected write, without claiming ordinary Bash.
  * @param build The previous work in this Session, not a reconstruction from the command.
  * @param command The proposed direct write; address alone does not establish a match.
  * @param caller The original native invocation, used only for scoped body-file matching.
@@ -872,15 +919,16 @@ const usesMixedUpdate = ({ reused, removed }: Build) => reused.length + removed.
  * @param bound Whether the same native binding still owns the command.
  * @returns A refusal only for an exact match to the captured conditional operation.
  */
-async function staleCleanup(
+async function staleWrite(
   build: Build,
   command: Command,
   caller: MaterialCaller,
   workspace: string,
   bound: () => boolean,
 ): Promise<Capture | undefined> {
-  if (build.confirmed || build.removed.length === 0) return
-  if (!matchesUpsertAddress(command, build.pair.store, build.work.handoff.collection, true)) return
+  if (build.confirmed || (!build.storeRejected && build.removed.length === 0)) return
+  const { collection } = build.work.handoff
+  if (!matchesUpsertAddress(command, build.pair.store, collection, usesMixedUpdate(build))) return
   const exact = command.bodyFile
     ? await captureFileUpsert(build, command, caller, workspace, bound).catch(() => undefined)
     : matchesUpsertBody(build, command.body)
@@ -1288,9 +1336,10 @@ export function localSearchPreviews(opening: AbortSignal) {
           liveBuildTurn(build.qualified) && authorized() && working.get(session) === build
         const original = () => bound() && build.work.current()
         if (scope.turn === turn.identity && scope.workspace === workspace && bound()) {
-          captured = original()
-            ? await buildCommand(build, { command, caller, current: original, bound })
-            : await staleCleanup(build, command, caller, workspace, bound)
+          captured =
+            !build.storeRejected && original()
+              ? await buildCommand(build, { command, caller, current: original, bound })
+              : await staleWrite(build, command, caller, workspace, bound)
         }
       }
       return captured ?? probeCapture(session, turn, workspace, command, authorized)

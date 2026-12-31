@@ -1378,7 +1378,14 @@ test.for([
         }
         if (scenario === 'one passage timing out') {
           await expect(
-            pending.fail('Локальная модель не успела обработать даже один фрагмент.', queue.signal),
+            pending.fail(
+              {
+                detail: 'Локальная модель не успела обработать даже один фрагмент.',
+                effect: 'not-dispatched',
+                reason: 'processor-unavailable',
+              },
+              queue.signal,
+            ),
           ).resolves.toMatchObject({
             kind: 'committed',
             value: { kind: 'failed' },

@@ -31,6 +31,7 @@ import { inspectPublicationInventory } from '../../packages/learn/src/host/autho
 import { bindCourseIndexCleanup } from '../../packages/learn/src/host/authoring/tools/course-index-cleanup.ts'
 import { apply } from '../../packages/learn/src/host/index.ts'
 import { parseCourseRecord } from '../../packages/learn/src/host/library/storage/course-record.ts'
+import { localCollectionSlot } from '../../packages/learn/src/host/materials/model/local-portion.ts'
 import {
   bindCourseDeletionFileRemoval,
   bindCourseDeletionFiles,
@@ -933,6 +934,7 @@ test('requires a point from the same proved store before deletion and independen
   })
   const resume = vi.fn(async () => {})
   const cleanup = bindCourseIndexCleanup({
+    collectionSlot: localCollectionSlot,
     scope: () => (recorded ? scope() : undefined),
     change: (_course, receipt, effect) => {
       if (!writeAvailable) return Promise.resolve(false)

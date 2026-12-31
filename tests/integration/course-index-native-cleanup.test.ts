@@ -579,6 +579,10 @@ async function verifyRetirement(phase: 'attempted' | 'absent') {
     expect(plainPending).toMatchObject(pendingError)
     valueOf(await call(ctx, sibling, 'learn_course_read', { view: 'course', courseId: peerId }))
     expect(await discard(ctx, sibling, 1)).toMatchObject(pendingError)
+    // An addressed, approved slot without an effect receipt is not a recorded DELETE replay.
+    expect((await io.run('DELETE', storePort, path, 'store', {}, undefined, 500)).isError).toBe(
+      false,
+    )
     // The peer's ordinary use alone can obtain a qualified store, but not deletion authority.
     await io.run('POST', storePort, `${path}/points`, 'store', { result: [point] }, getPoint)
     const pending = await discard(ctx, agent, 2)
@@ -600,6 +604,7 @@ async function verifyRetirement(phase: 'attempted' | 'absent') {
       localIndexCleanup: [{ collection, pointId: point.id, phase: 'prove' }],
     })
     expect(ask).toHaveBeenCalledTimes(1)
+    expect((await io.run('DELETE', storePort, '/unrelated', 'store', yes)).isError).toBe(false)
     await io.run('POST', storePort, `${path}/points`, 'store', {}, getPoint, 404)
     const beforeRefusal = io.body.mock.calls.length
     expect((await io.run('DELETE', storePort, path, 'store', yes)).isError).toBe(true)
@@ -683,12 +688,25 @@ async function verifyRetirement(phase: 'attempted' | 'absent') {
         },
       })
       valueOf(await call(ctx, agent, 'learn_course_read', { view: 'course', courseId: peerId }))
+      expect((await io.run('DELETE', storePort + 1, path, 'store', yes)).isError).toBe(false)
       await qualify(ctx, agent, peerId, io)
       const commands = io.body.mock.calls.length
+      // Reissue the exact command that dispatched before reopen; no newly released handoff exists.
+      expect((await io.run('DELETE', storePort, path, 'store', {}, undefined, 500)).isError).toBe(
+        true,
+      )
+      expect(io.body).toHaveBeenCalledTimes(commands)
       const blocked = await discard(ctx, agent, 4)
       expect(blocked).toMatchObject(pendingError)
       expect(blocked.content).toHaveLength(1)
       expect(io.body).toHaveBeenCalledTimes(commands)
+      // The refusal is not a new Bash policy for another endpoint or collection slot.
+      expect((await io.run('DELETE', storePort + 1, path, 'store', yes)).isError).toBe(false)
+      expect(
+        (await io.run('DELETE', storePort, `/collections/dsh_learn__${courseId}__2`, 'store', yes))
+          .isError,
+      ).toBe(false)
+      expect(io.body).toHaveBeenCalledTimes(commands + 2)
       expect(restarted.table('courses').get(peerId)).toStrictEqual(peer)
       return
     }

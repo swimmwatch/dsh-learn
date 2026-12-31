@@ -37,6 +37,9 @@ const args = z.strictObject({
 })
 
 const HTTP_TIMEOUT = 28
+type NativeResponse =
+  | { kind: 'response'; status: number; body: unknown; rawBody?: string }
+  | { kind: 'timeout'; status?: never }
 export const EMBEDDING_DIMENSIONS = 2_560
 const vectorEntry = z.object({
   index: z.number(),
@@ -129,7 +132,11 @@ export function localSearchCommand(input: unknown) {
  * @param timeoutMs The enclosing native wait, deliberately longer than curl's own deadline.
  * @returns A complete HTTP reply, a known direct curl timeout, or no usable result.
  */
-export function localSearchResponse(value: unknown, workspace: string, timeoutMs: number) {
+export function localSearchResponse(
+  value: unknown,
+  workspace: string,
+  timeoutMs: number,
+): NativeResponse | undefined {
   const result = foreground.safeParse(value).data
   if (result?.cwd !== workspace || result.timeoutMs !== timeoutMs) return
   const { stdout, stderr, exitCode } = result
@@ -139,9 +146,11 @@ export function localSearchResponse(value: unknown, workspace: string, timeoutMs
   if (exitCode !== 0 || stderr.text !== '') return
   const status = statusPattern.exec(stdout.text)
   if (!status) return
+  const rawBody = stdout.text.slice(0, status.index)
   return {
     kind: 'response',
     status: Number(status[1]),
-    body: parseJson(stdout.text.slice(0, status.index)),
+    body: parseJson(rawBody),
+    rawBody,
   } as const
 }

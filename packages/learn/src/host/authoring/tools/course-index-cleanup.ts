@@ -44,6 +44,7 @@ type Scope = {
   stillVerified(): boolean
 }
 interface Ports {
+  collectionSlot: (collection: string) => Pick<Target, 'courseId' | 'baseNumber'> | undefined
   scope(courseId: string): Scope | undefined
   change: WriteIndexRetirement
   readPoint(
@@ -98,6 +99,12 @@ function commandStage(command: Command, { path }: Entry) {
   if (command.path === `${path}/points` && command.method === 'POST') return 'prove'
   if (command.path === path && command.method === 'DELETE') return 'delete'
   if (command.path === `${path}/exists` && command.method === 'GET') return 'readback'
+}
+
+function deleteAddress(command: Command | undefined, collectionSlot: Ports['collectionSlot']) {
+  if (command?.method !== 'DELETE' || command.body !== undefined || command.bodyFile) return
+  const prefix = '/collections/'
+  if (command.path.startsWith(prefix)) return collectionSlot(command.path.slice(prefix.length))
 }
 
 /**
@@ -205,6 +212,30 @@ export function bindCourseIndexCleanup(ports: Ports) {
   }
 
   /**
+   * @param session The actual native caller, never the ID supplied by the command.
+   * @param command The proposed direct collection DELETE.
+   * @param lease Current workspace and exact endpoint qualification.
+   * @returns A denial only; the durable receipt can never authorize a vendor effect.
+   */
+  function recordedDelete(session: Session, command: Command, lease?: QualifiedDeletionStore) {
+    const address = deleteAddress(command, ports.collectionSlot)
+    const { port, header } = command
+    if (!address || !lease?.current() || !lease.matches({ port, header })) return
+    const scope = ports.scope(address.courseId)
+    // The scope reader has already proved the exact deciding row in this synchronous section.
+    if (scope?.callingSessionId !== session.id) return
+    const target = scope.targets.find(({ baseNumber }) => baseNumber === address.baseNumber)
+    if (!target) return
+    const approval = [targetKey(target), target.confirmationId, target.checksum]
+    const recorded = scope.receipts.some(({ key, confirmationId, checksum }) =>
+      isDeepStrictEqual([key, confirmationId, checksum], approval),
+    )
+    // Durable evidence has no live origin/result consumer and can only prevent dispatch.
+    if (recorded)
+      return { workspace: lease.workspace, current: () => lease.current(), original: () => true }
+  }
+
+  /**
    * Bind one exact stage to the same qualified instance and the current acknowledged scope.
    * @param session The live native caller, not an address from the command.
    * @param command Decoded by the existing G8 direct command handler.
@@ -213,14 +244,15 @@ export function bindCourseIndexCleanup(ports: Ports) {
    */
   function capture(session: Session, command: Command | undefined, lease?: QualifiedDeletionStore) {
     const arm = armed.get(session)
-    if (!arm) return
-    const sameTurn = lease?.turn === arm.lease.turn && lease.workspace === arm.lease.workspace
-    if (!sameTurn || !arm.lease.current()) revoke(arm)
-    if (!command) return
-    for (const entry of arm.entries) {
-      const stage = commandStage(command, entry)
-      if (!stage) continue
-      return captureStage(session, arm, entry, stage, command)
+    if (arm) {
+      const sameTurn = lease?.turn === arm.lease.turn && lease.workspace === arm.lease.workspace
+      if (!sameTurn || !arm.lease.current()) revoke(arm)
+      if (!command) return
+      for (const entry of arm.entries) {
+        const stage = commandStage(command, entry)
+        if (!stage) continue
+        return captureStage(session, arm, entry, stage, command)
+      }
     }
   }
 
@@ -325,6 +357,8 @@ export function bindCourseIndexCleanup(ports: Ports) {
   return {
     prepare,
     capture,
-    isArmed: (session: Session) => armed.has(session),
+    recordedDelete,
+    addresses: (session: Session, command: Command | undefined) =>
+      armed.has(session) || deleteAddress(command, ports.collectionSlot) !== undefined,
   }
 }

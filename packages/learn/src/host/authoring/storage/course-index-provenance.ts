@@ -12,6 +12,24 @@ type ReadBuilds = ReturnType<typeof bindKnowledgeBaseRecords>['read']
 type ReadFragments = ReturnType<typeof bindSourceSnapshot>['readPinnedFragments']
 type DeletionQuiescent = (courseId: string) => boolean
 
+/**
+ * @param readBuilds The same-opening joined knowledge-base history.
+ * @param courseId The addressed deletion preview's owner.
+ * @returns Only active index work the preview can name without leaking a native read failure.
+ */
+export function activeCourseIndexWork(readBuilds: ReadBuilds, courseId: string) {
+  try {
+    return readBuilds(courseId).builds.flatMap(({ operation }) =>
+      operation.state === 'running'
+        ? [{ operationId: operation.operationId, title: 'Построение базы знаний' }]
+        : [],
+    )
+  } catch {
+    // Unreadable builds do not prevent hiding a course, and cannot authorize index cleanup.
+    return []
+  }
+}
+
 function settledBase(
   readBuilds: ReadBuilds,
   quiescent: DeletionQuiescent,

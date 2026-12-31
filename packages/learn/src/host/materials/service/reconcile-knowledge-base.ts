@@ -53,7 +53,7 @@ type PointEvidence = {
  * @param build The one acknowledged operation which prepared this exact part.
  * @param part A part dispatched or acknowledged in that operation.
  * @param source The verified historical result matching the part's pins.
- * @param current The eligible current text, absent only for a proved redundant or empty result.
+ * @param current The eligible current text, absent only with separate cleanup-only proof.
  * @param evidence Identity observations accumulated for one base.
  */
 function addPartEvidence(

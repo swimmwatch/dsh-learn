@@ -45,7 +45,7 @@ type VerifiedSource = {
   source: EligibleMaterialSnapshot['sources'][number]
   video?: Candidate
 }
-const exactResult = ({ entry }: Candidate, { materialVersion, resultNumber }: ResultPin) =>
+const exactResult = (entry: MaterialEntry, { materialVersion, resultNumber }: ResultPin) =>
   entry.results.find(
     (result) => result.materialVersion === materialVersion && result.resultNumber === resultNumber,
   )
@@ -303,8 +303,14 @@ export function bindMaterialSearchSnapshot(
       const cleanupSources = new Map(
         [...confirmed, ...cleanupOnly].map((proof) => [proof.source.version.materialId, proof]),
       )
+      const excluded = new Map(
+        entries.flatMap((entry) => {
+          const { storedState, materialId } = entry.material
+          return storedState === 'excluded' ? [[materialId, entry] as const] : []
+        }),
+      )
       const eligibility = new Map(
-        candidates.map(({ version: { materialId } }) => [
+        entries.map(({ material: { materialId } }) => [
           materialId,
           materialBasisGeneration(store, courseId, materialId),
         ]),
@@ -390,22 +396,40 @@ export function bindMaterialSearchSnapshot(
               ]),
             ),
           )
+          const liveEntries = new Map(
+            current.value.entries.map((entry) => [entry.material.materialId, entry]),
+          )
+          const exactHistory = (
+            prior: MaterialEntry,
+            live: MaterialEntry,
+            historical: ResultPin,
+          ) => {
+            const result = exactResult(prior, historical)
+            const currentResult = exactResult(live, historical)
+            if (!isDeepStrictEqual(result, currentResult)) return false
+            return hasPinnedMaterialText(store, courseId, historical)
+          }
+          const sameEligibility = (id: string) =>
+            eligibility.get(id) === materialBasisGeneration(store, courseId, id)
           function witnessCurrent(prior: Candidate, historical = resultPin(prior)) {
             const pin = resultPin(prior)
             const live = admitted.get(pin.materialId)
-            const before = eligibility.get(pin.materialId)
-            const after = materialBasisGeneration(store, courseId, pin.materialId)
-            if (!live || before !== after) return false
+            if (!live || !sameEligibility(pin.materialId)) return false
             const sameCandidate = isDeepStrictEqual(candidateFacts(live), candidateFacts(prior))
             if (!sameCandidate || !hasPinnedMaterialText(store, courseId, pin)) return false
-            const exact = isDeepStrictEqual(
-              exactResult(live, historical),
-              exactResult(prior, historical),
-            )
-            return exact && hasPinnedMaterialText(store, courseId, historical)
+            return exactHistory(prior.entry, live.entry, historical)
           }
           return pins.every((pin) => {
-            const proof = cleanupSources.get(pin.materialId)
+            const { materialId } = pin
+            const hidden = excluded.get(materialId)
+            if (hidden) {
+              const live = liveEntries.get(materialId)
+              // Restoring this source, even if excluded again between checks, ends its lease.
+              if (!live || live.material.storedState !== 'excluded' || !sameEligibility(materialId))
+                return false
+              return exactHistory(hidden, live, pin)
+            }
+            const proof = cleanupSources.get(materialId)
             if (!proof || !witnessCurrent(proof.candidate, pin)) return false
             return !proof.video || witnessCurrent(proof.video)
           })
@@ -419,6 +443,17 @@ export function bindMaterialSearchSnapshot(
         signal.throwIfAborted()
         if (content.kind !== 'readable' || content.value.length !== fragmentCount) return
         return { ...pin, title, fragments: projectFragments(content.value) }
+      }
+      function readCleanupSource(pin: BuildSource, signal: AbortSignal) {
+        const { version, resultNumber } = pin
+        const { materialId } = version
+        const replacement = cleanupSources.get(materialId)
+        const witness = excluded.get(materialId) ?? replacement?.candidate.entry
+        // The retiring version is not searchable; a captured exclusion or verified successor
+        // still needs this exact historical result, never merely an absent search candidate.
+        if (!witness || !exactResult(witness, { ...version, resultNumber }))
+          return Promise.resolve(undefined)
+        return exactHistorical(pin, signal, witness.material.title)
       }
       return {
         kind: 'readable',
@@ -447,15 +482,15 @@ export function bindMaterialSearchSnapshot(
         buildCurrent,
         cleanupCurrent,
         readPinned(pin: BuildSource, signal: AbortSignal, purpose?: 'cleanup' | 'retirement') {
-          const { version, resultNumber, fragmentCount } = pin
+          const { version } = pin
           // Retirement may use immutable results no longer eligible to search.
           if (purpose === 'retirement') return exactHistorical(pin, signal, '')
-          const current = purpose === 'cleanup' ? cleanupOnly : confirmed
-          const source = current.find(({ source }) => sameVersion(source.version, version))?.source
+          if (purpose === 'cleanup') return readCleanupSource(pin, signal)
+          const source = confirmed.find(({ source }) =>
+            sameVersion(source.version, version),
+          )?.source
           // Hidden results supply exact cleanup identities, never search or reuse evidence.
           if (!source) return Promise.resolve(undefined)
-          if (source.resultNumber === resultNumber)
-            return Promise.resolve(source.fragmentCount === fragmentCount ? source : undefined)
           return exactHistorical(pin, signal, source.title)
         },
         // Only preview requires continuity across awaits, not just current search authority.
