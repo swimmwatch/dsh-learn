@@ -12,7 +12,6 @@ import {
   unlink,
   writeFile,
 } from 'node:fs/promises'
-import { availableParallelism, loadavg, totalmem } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import { promisify } from 'node:util'
 
@@ -50,6 +49,7 @@ import {
   schedule,
   selectConcurrency,
 } from './schedule.ts'
+import { workerResources } from './worker-guard.ts'
 
 const paired = vi.hoisted(() => ({ exact: false }))
 vi.mock('../../../packages/learn/src/host/materials/tools/qdrant-vector-store.ts', async (load) => {
@@ -442,17 +442,6 @@ async function buildLanguage(run: Full, lang: 'ru' | 'en') {
   }
 }
 
-const workerResources = () => ({
-  freeBytes: process.availableMemory(),
-  totalBytes: process.constrainedMemory() || totalmem(),
-  cores: availableParallelism(),
-  load1: loadavg()[0] ?? Number.POSITIVE_INFINITY,
-  runnerRssBytes: process.memoryUsage.rss(),
-})
-const workerHasRoom = (sample: ReturnType<typeof workerResources>) =>
-  sample.freeBytes >= Math.max(2 * 1024 ** 3, 0.2 * sample.totalBytes) &&
-  sample.load1 <= sample.cores
-
 function observeWorker(signal: AbortSignal, record = false) {
   const samples: ReturnType<typeof workerResources>[] = []
   let lastAt = -Infinity
@@ -464,7 +453,7 @@ function observeWorker(signal: AbortSignal, record = false) {
       const current = workerResources()
       lastAt = now
       if (record) samples.push(current)
-      if (!workerHasRoom(current)) breach = current
+      if (!current.safe) breach = current
     }
     return !breach
   }
@@ -787,6 +776,11 @@ async function configuration(root: string, signal: AbortSignal) {
  * @param signal Absolute fixture deadline, also bound to native actions.
  */
 async function lifecycle(root: string, began: number, signal: AbortSignal) {
+  signal.throwIfAborted()
+  const prebuild = mode === 'full' ? workerResources() : undefined
+  if (prebuild) {
+    assert(prebuild.safe, `Worker resource guard refused setup: ${JSON.stringify(prebuild)}`)
+  }
   const inputs = await configuration(root, signal)
   const evidenceRoot = join(root, '.local', 't4-ollama-qa')
   await mkdir(evidenceRoot, { recursive: true, mode: 0o700 })
@@ -808,6 +802,7 @@ async function lifecycle(root: string, began: number, signal: AbortSignal) {
   const priorTmp = process.env.TMPDIR
   const close: (() => Promise<void>)[] = []
   try {
+    if (prebuild) await note('worker-prebuild', prebuild)
     await mkdir(workspace, { mode: 0o700 })
     await mkdir(scratch, { mode: 0o700 })
     process.env.TMPDIR = scratch

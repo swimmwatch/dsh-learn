@@ -6,6 +6,29 @@ import {
   schedule,
   selectConcurrency,
 } from '../qa/t4-ollama/schedule.ts'
+import { assessWorker } from '../qa/t4-ollama/worker-guard.ts'
+
+test('bounds an implausible Node constraint by physical memory without relaxing either guard', () => {
+  const worker = {
+    physicalBytes: 25_193_623_552,
+    constraintBytes: 18_446_744_073_709_552_000,
+    freeBytes: 20_000_000_000,
+    cores: 8,
+    load1: 0.8,
+  }
+  expect(assessWorker(worker)).toMatchObject({ totalBytes: 25_193_623_552, safe: true })
+  const gib = 1024 ** 3
+  const capped = { ...worker, constraintBytes: 16 * gib, freeBytes: 4 * gib }
+  expect(assessWorker(capped)).toMatchObject({ totalBytes: 16 * gib, safe: true })
+  expect(assessWorker({ ...capped, freeBytes: 3 * gib }).safe).toBe(false)
+  expect(assessWorker({ ...capped, constraintBytes: 4 * gib, freeBytes: 2 * gib - 1 }).safe).toBe(
+    false,
+  )
+  expect(assessWorker({ ...worker, load1: 8.1 }).safe).toBe(false)
+  for (const constraintBytes of [0, -1, Infinity, NaN]) {
+    expect(assessWorker({ ...worker, constraintBytes }).totalBytes).toBe(worker.physicalBytes)
+  }
+})
 
 test('deadline during residency aborts the HTTP lifetime and prevents the next metric', async () => {
   const deadline = new AbortController()
