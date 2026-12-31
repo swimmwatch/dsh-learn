@@ -4,7 +4,7 @@ import {
   localSearchCommand,
   localSearchResponse,
 } from '../../packages/learn/src/host/materials/tools/native-local-search-command.ts'
-import { openOllamaBridge } from '../qa/t4-ollama/bridge.ts'
+import { observeOllama, openOllamaBridge } from '../qa/t4-ollama/bridge.ts'
 import { crossLanguageSamples } from '../qa/t4-ollama/corpus.ts'
 import {
   LearnEvidenceFailure,
@@ -84,6 +84,7 @@ test('proxies only the exact authorized single-input request and preserves the r
     const result = await submit(input)
     expect(result.status).toBe(200)
     expect(await result.json()).toEqual({ model: alias, data: [{ index: 0, embedding: vector }] })
+    expect(bridge.measure()).toMatchObject({ accepted: 1, keepAlive: '30s' })
     expect(upstream).toHaveBeenCalledExactlyOnceWith(
       '/api/embed',
       expect.objectContaining({
@@ -94,6 +95,7 @@ test('proxies only the exact authorized single-input request and preserves the r
           input: [nativeQueryInput],
           truncate: false,
           dimensions: 2560,
+          keep_alive: '30s',
         }),
       }),
     )
@@ -108,6 +110,38 @@ test('proxies only the exact authorized single-input request and preserves the r
     await bridge.close()
   }
   await expect(fetch(`${url}/v1/models`, { headers: authorization })).rejects.toThrow()
+})
+
+test('requires a resident Ollama model with the exact digest and positive GPU allocation', async () => {
+  const digest = 'df5bd2e3c74cd8d069d21dc038f1b359fcdc9458fce1c99bd43c9eb1518ff907'
+  const model = { name: 'qwen3-embedding:4b', digest, size: 4000, size_vram: 3000 }
+  const upstream = vi.fn<Parameters<typeof observeOllama>[1]>()
+  upstream
+    .mockRejectedValueOnce(Error('Transport not available'))
+    .mockResolvedValueOnce(Response.json({ models: [] }))
+    .mockResolvedValueOnce(Response.json({ models: [{ ...model, digest: digest.slice(0, 12) }] }))
+    .mockResolvedValueOnce(Response.json({ models: [{ ...model, size_vram: 0 }] }))
+    .mockResolvedValueOnce(Response.json({ models: [model] }))
+
+  await expect(observeOllama('gpu', upstream)).rejects.toThrow('Ollama /api/ps unavailable')
+  await expect(observeOllama('gpu', upstream)).rejects.toThrow(
+    'Pinned Ollama model is not resident',
+  )
+  await expect(observeOllama('gpu', upstream)).rejects.toThrow(
+    'Resident Ollama model digest mismatch',
+  )
+  await expect(observeOllama('gpu', upstream)).rejects.toThrow(
+    'Pinned Ollama model has no positive VRAM allocation',
+  )
+  await expect(observeOllama('gpu', upstream)).resolves.toEqual({
+    model: 'qwen3-embedding:4b',
+    digest,
+    modelBytes: 4000,
+    vramBytes: 3000,
+  })
+  expect(upstream.mock.calls.map(([path]) => path)).toEqual(
+    Array.from({ length: 5 }, () => '/api/ps'),
+  )
 })
 
 test.each(['client cancellation', 'fixture close'] as const)(

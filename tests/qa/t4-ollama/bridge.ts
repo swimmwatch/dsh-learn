@@ -12,6 +12,8 @@ const ollamaModel = 'qwen3-embedding:4b'
 const ollamaDigest = 'df5bd2e3c74cd8d069d21dc038f1b359fcdc9458fce1c99bd43c9eb1518ff907'
 const dimensions = 2560
 const maxNativeResponse = 64_000
+// Give the post-embedding residency read a short window without changing the Ollama service.
+const embedKeepAlive = '30s'
 const embedRequest = z.strictObject({
   model: z.literal(wireAlias),
   input: z.tuple([z.string().min(1)]),
@@ -62,7 +64,13 @@ async function embed(
     redirect: 'error',
     headers: { 'content-type': 'application/json' },
     signal: AbortSignal.any([signal, AbortSignal.timeout(55_000)]),
-    body: JSON.stringify({ model: ollamaModel, input, truncate: false, dimensions }),
+    body: JSON.stringify({
+      model: ollamaModel,
+      input,
+      truncate: false,
+      dimensions,
+      keep_alive: embedKeepAlive,
+    }),
   })
   if (!result.ok || signal.aborted) return
   const parsed = embedReply.safeParse((await result.json()) as unknown).data
@@ -137,7 +145,13 @@ export async function openOllamaBridge(token: string, upstream: OllamaTransport)
   return {
     port: address.port,
     open: () => server.listening,
-    measure: () => ({ ...observed, dimensions, responseIndex: 0, inputBatchSize: 1 }),
+    measure: () => ({
+      ...observed,
+      dimensions,
+      responseIndex: 0,
+      inputBatchSize: 1,
+      keepAlive: embedKeepAlive,
+    }),
     close: () => (closing ??= finish()),
   }
 }
@@ -224,8 +238,16 @@ export async function observeOllama(stage: 'installed' | 'gpu', upstream: Ollama
     )
     return { ...identity, model: ollamaModel, digest: ollamaDigest }
   }
-  const observed = running.parse(await get('/api/ps')).models.find(matches)
-  assert(observed && observed.size_vram > 0, 'No GPU-resident pinned model observed')
+  const raw = await get('/api/ps').catch(() => {
+    throw Error('Ollama /api/ps unavailable')
+  })
+  const listing = running.safeParse(raw)
+  assert(listing.success, 'Ollama /api/ps returned invalid residency evidence')
+  const residents = listing.data.models.filter(({ name }) => name === ollamaModel)
+  assert(residents.length > 0, 'Pinned Ollama model is not resident')
+  const observed = residents.find(matches)
+  assert(observed, 'Resident Ollama model digest mismatch')
+  assert(observed.size_vram > 0, 'Pinned Ollama model has no positive VRAM allocation')
   return {
     model: ollamaModel,
     digest: ollamaDigest,
