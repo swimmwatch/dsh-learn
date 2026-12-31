@@ -5157,13 +5157,19 @@ test.each([
         const path = resultFilePath(pin.version.materialId, 2)
         const original = await readFile(path)
         const changed = Buffer.from(original)
-        changed[0] = 0x20
+        const textKey = '"text":"'
+        const fieldStart = original.indexOf(`${textKey}Corpus passage 0.`)
+        assert(fieldStart >= 0, 'The fixture result must contain the first corpus passage')
+        // Change just the first ASCII letter of the text, not its size or JSON structure.
+        changed[fieldStart + textKey.length] = 0x63
         await writeFile(path, changed)
         try {
-          expect(await search()).toMatchObject({
+          const failure = await search()
+          expect(failure).toMatchObject({
             isError: true,
             error: { info: { code: 'dsh-learn/content-unavailable' } },
           })
+          expect(rendered(failure)).toContain('"reason":"record-damaged"')
         } finally {
           await writeFile(path, original)
         }
