@@ -265,19 +265,21 @@ are replaced, not rerun as requirements. Keep unrelated checks and existing gate
 The owner approved using the existing laptop Ollama GPU backend for the heavy scored run on
 31 December 2026 at 14:31 and 14:46 MSK. This does not change D2, the shipped runtime, or the
 ordinary pinned `llama-server` b13683/Q4_K_M authentication and real short retrieval witness.
-Keep its evidence separate. Run the GPU witness locally on the laptop in a disposable QA checkout
-of the exact published Learn candidate, with Qdrant 1.21.0 and the existing loopback Ollama.
+Keep its evidence separate. The 15:48:18 MSK decision supersedes the earlier laptop-only launcher
+placement: run the exact published Learn candidate and pinned Qdrant 1.21.0 in a disposable QA
+checkout on the Worker. Only the installed Ollama GPU backend runs on the laptop. Select it from
+one explicit owner-approved private LAN origin held in the local ignored QA profile, not in Git.
 Use the real installed `qwen3-embedding:4b` for all document and query vectors in fresh owned
 indexes; do not mix vectors with the CPU run or reuse its live stores or scored rows.
-Owner clarification at 14:51:56 MSK: the opt-in laptop QA launcher selects this hardware profile
-automatically. Both its short check and full test use the existing `127.0.0.1:11434` Ollama and
-the pinned installed model; no per-run provider selection and no change to the Worker stand.
+Within this opt-in QA profile both modes choose the same hardware backend; no per-run provider
+menu and no changes to the regular Worker stand.
 
 The opt-in QA fixture alone may translate the native embedding request to Ollama. It must require
 a real ephemeral token, reject missing or wrong authorization, retain native invocation and scope
 checks, and report the exact backend/model digest separately from the required wire alias. No
-permanent listener, external endpoint, model pull, credentials in receipts, or product change.
-Prove readiness with short synthetic embedding and retrieval before stopping the CPU run, and
+permanent listener, arbitrary upstream origin, proxy, redirect, model pull, credentials in
+receipts, or product change. Only synthetic and fixed public test inputs cross this LAN path.
+Prove readiness with short real Learn embedding and retrieval on the Worker before stopping the CPU run, and
 preserve the stopped evidence. Use the same frozen inputs, mappings, paired preflight and full
 quality and isolation gates. Only one full run may be active; keep the 12-hour cap. Report the
 actual GPU measured results as Ollama, not as evidence of pinned llama.cpp quality or throughput.
