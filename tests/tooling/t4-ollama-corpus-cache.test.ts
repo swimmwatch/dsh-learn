@@ -5,11 +5,166 @@ import { join } from 'node:path'
 
 import { expect, test, vi } from 'vitest'
 
+import type {
+  BuildPart,
+  KnowledgeBase,
+} from '../../packages/learn/src/host/materials/model/knowledge-base.ts'
 import { courseId, stepId } from '../fixtures/storage/course-crash-profile.ts'
 import { call, mounted, valueOf } from '../integration/fixtures/material-chat.ts'
-import { withCorpusCache } from '../qa/t4-ollama/cache.ts'
-import { captureLearn, readCachedLearn, restoreLearn } from '../qa/t4-ollama/cached-learn.ts'
+import { runCorpusFixture, withCorpusCache } from '../qa/t4-ollama/cache.ts'
+import {
+  captureLearn,
+  expectedCorpusPoints,
+  readCachedLearn,
+  restoreLearn,
+} from '../qa/t4-ollama/cached-learn.ts'
 import { seedReadResult } from '../qa/t4-ollama/corpus.ts'
+import { rejectSnapshotStartup } from '../qa/t4-ollama/qdrant.ts'
+
+const collection = 'dsh_learn__93e371c6-5518-4d58-bf62-3b3667e2a41f__1'
+const snapshot = `/tmp/ru.snapshot:${collection}`
+const badTar = `Failed to recover snapshot ${collection}: Service internal error: File IO error: Failed to read tar archive, unable to read next entry: invalid data`
+
+test('one frozen whole fragment can map to two exact native spans, but never to the wrong material or result', () => {
+  const address = { courseId, materialId: randomUUID(), operationId: randomUUID() }
+  const version = { materialId: address.materialId, materialVersion: 1 }
+  const timestamp = '2026-01-02T03:04:05.000Z'
+  const base: KnowledgeBase = {
+    courseId,
+    baseNumber: 1,
+    operationId: address.operationId,
+    model: {
+      location: 'local',
+      processorId: 'qwen-embedding',
+      modelName: 'Qwen3-Embedding-4B-Q4_K_M/1',
+    },
+    sources: [{ version, resultNumber: 2, fragmentCount: 1, indexedCount: 1 }],
+    completedAt: timestamp,
+    updatedAt: timestamp,
+  }
+  const part: BuildPart = {
+    ...address,
+    version,
+    partId: '1',
+    locator: { kind: 'unknown', label: 'part', start: null, end: null },
+    fragmentRange: { first: 0, last: 0, resultNumber: 2 },
+    processingKind: 'search-data',
+    processorId: 'qwen-embedding',
+    state: 'read',
+    unreadReason: null,
+    updatedAt: timestamp,
+    sends: [],
+    repeatConfirmationId: null,
+    contentFileId: null,
+    imageFileIds: [],
+    innerGaps: [],
+    cost: null,
+  }
+  const texts = ['x'.repeat(701)]
+  const points = expectedCorpusPoints(address, texts, base, [part])
+  expect(points.size).toBe(2)
+  expect([...points.values()]).toMatchObject([
+    { ...version, resultNumber: 2, position: 0, textStart: 0, textEnd: 700 },
+    { ...version, resultNumber: 2, position: 0, textStart: 700, textEnd: 701 },
+  ])
+  expect(() =>
+    expectedCorpusPoints({ ...address, materialId: randomUUID() }, texts, base, [part]),
+  ).toThrow('source pin differs')
+  expect(() =>
+    expectedCorpusPoints(address, texts, base, [
+      { ...part, fragmentRange: { ...part.fragmentRange, resultNumber: 1 } },
+    ]),
+  ).toThrow('read range')
+})
+
+test.each(['SQLite ENOSPC', 'seal read EIO', 'temporary native HTTP 502'])(
+  'retains the capsule on operational failure: %s',
+  async (message) => {
+    const failure = Error(message)
+    const invalidate = vi.fn(() => Promise.resolve())
+    const attempt = vi.fn(() => Promise.reject(failure))
+    await expect(
+      runCorpusFixture(
+        { restore: () => Promise.resolve(true), invalidate },
+        '/tmp/private-copy',
+        attempt,
+        () => Promise.resolve(),
+        new AbortController().signal,
+      ),
+    ).rejects.toBe(failure)
+    expect(invalidate).not.toHaveBeenCalled()
+    expect(attempt).toHaveBeenCalledOnce()
+  },
+)
+
+test.each([
+  ['damaged archive', [snapshot], badTar, 101, false, true],
+  [
+    'incompatible archive',
+    [snapshot],
+    `Failed to recover snapshot ${collection}: Wrong input: Snapshot archive does not contain a collection config`,
+    101,
+    false,
+    true,
+  ],
+  ['wrong collection', [snapshot], badTar.replace(collection, 'other'), 101, false, false],
+  [
+    'permission denied',
+    [snapshot],
+    `Failed to recover snapshot ${collection}: Service internal error: IO Error: Permission denied (os error 13)`,
+    101,
+    false,
+    false,
+  ],
+  [
+    'disk failure',
+    [snapshot],
+    `Failed to recover snapshot ${collection}: Service internal error: IO Error: No space left on device (os error 28)`,
+    101,
+    false,
+    false,
+  ],
+  ['fresh startup', [], badTar, 101, false, false],
+  ['signal exit', [snapshot], badTar, null, false, false],
+  ['external deadline', [snapshot], badTar, 101, true, false],
+] as const)(
+  'only rebuilds once for a proved cached snapshot failure: %s',
+  async (_label, snapshots, stderr, exitCode, abort, rebuild) => {
+    const deadline = new AbortController()
+    const failure = Error('Owned Qdrant exited during startup')
+    const secondFailure = Error('Fresh fixture failed, no further rebuild')
+    const expired = new DOMException('Run expired', 'TimeoutError')
+    const calls: string[] = []
+    const attempt = vi.fn(async (restored?: string) => {
+      calls.push(restored ? 'cached' : 'fresh')
+      if (!restored) throw secondFailure
+      await Promise.resolve()
+      calls.push('child closed')
+      if (abort) deadline.abort(expired)
+      throw rejectSnapshotStartup(failure, { snapshots, exitCode, stderr }, deadline.signal)
+    })
+    const access = {
+      restore: vi.fn(() => Promise.resolve(true)),
+      invalidate: vi.fn(() => {
+        calls.push('invalidate')
+        return Promise.resolve()
+      }),
+    }
+    await expect(
+      runCorpusFixture(
+        access,
+        '/tmp/private-copy',
+        attempt,
+        () => Promise.resolve(),
+        deadline.signal,
+      ),
+    ).rejects.toBe(abort ? expired : rebuild ? secondFailure : failure)
+    expect(calls).toEqual(
+      rebuild ? ['cached', 'child closed', 'invalidate', 'fresh'] : ['cached', 'child closed'],
+    )
+    expect(attempt).toHaveBeenCalledTimes(rebuild ? 2 : 1)
+  },
+)
 
 test('only reuses the jointly sealed Learn and Qdrant capsule for the identical inputs', async () => {
   const tmp = await mkdtemp(join(tmpdir(), 't4-corpus-cache-'))
@@ -72,9 +227,22 @@ test('a fresh mount reads only restored synthetic material under new native Sess
       }
       const [ruAddress, enAddress] = addresses
       if (!ruAddress || !enAddress) throw Error('Expected two independently prepared courses')
+      const unrelated = join(
+        home,
+        'profiles',
+        'test-profile',
+        'dsh-learn',
+        'course-files',
+        courseId,
+        'unrelated.tmp',
+      )
+      await writeFile(unrelated, 'not a deciding blob')
       await captureLearn(home, store, { ru: ruAddress, en: enAddress }, archive)
     })
     const restored = await readCachedLearn(archive)
+    await expect(readFile(join(archive, courseId, 'unrelated.tmp'))).rejects.toMatchObject({
+      code: 'ENOENT',
+    })
     await mounted(
       async (ctx, ru, en) => {
         for (const [agent, address] of [

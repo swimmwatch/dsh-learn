@@ -23,8 +23,13 @@ import { nativeDomain } from '../../../packages/learn/src/host/storage/native-do
 import { courseId as fixtureCourse } from '../../fixtures/storage/course-crash-profile.ts'
 import { endBuildTurn, mounted } from '../../integration/fixtures/material-chat.ts'
 import { observeOllama, ollamaCorpusProvenance, openOllamaBridge, wireAlias } from './bridge.ts'
-import { type Access, withCorpusCache } from './cache.ts'
-import { captureLearn, readCachedLearn, restoreLearn } from './cached-learn.ts'
+import { type Access, RejectedCache, runCorpusFixture, withCorpusCache } from './cache.ts'
+import {
+  captureLearn,
+  publishedCorpusPoints,
+  readCachedLearn,
+  restoreLearn,
+} from './cached-learn.ts'
 import {
   cloneCourse,
   crossLanguageSamples,
@@ -475,16 +480,41 @@ async function buildFreshLanguage(
 type Published = Awaited<ReturnType<typeof buildLanguage>>
 const publishedAddress = ({ address, operationId }: Published) => ({ ...address, operationId })
 
+/**
+ * @param run Current private fixture with fresh native endpoint authority.
+ * @param lang The language that owns this expected corpus.
+ * @param address Exact synthetic material and deciding operation pins.
+ * @returns The verified synthetic collection name.
+ */
 async function provePublished(
   run: Full,
   lang: Language,
   address: ReturnType<typeof publishedAddress>,
 ) {
   const { agent, native } = run.callers[lang === 'ru' ? 0 : 1]
-  assert.equal(address.courseId, corpusCourses[lang])
+  if (address.courseId !== corpusCourses[lang])
+    throw new RejectedCache('Cached Learn course differs')
+  const texts = [...run.frozen[lang].passages, ...run.frozen.distractors].map(({ text }) => text)
+  const expected = await publishedCorpusPoints(run.home, run.store, address, texts)
   await openCourse(native, address.courseId)
   try {
-    return await verifyPublished(native, address.courseId, address.operationId, 2240)
+    const collection = await verifyPublished(
+      native,
+      address.courseId,
+      address.operationId,
+      expected,
+    )
+    await run.note('corpus-proof', {
+      lang,
+      ...address,
+      collection,
+      materialVersion: 1,
+      resultNumber: 2,
+      wholeFragments: texts.length,
+      exactPoints: expected.size,
+      vectorBearingPoints: expected.size,
+    })
+    return collection
   } finally {
     endBuildTurn(agent)
   }
@@ -849,7 +879,6 @@ async function configuration(root: string, signal: AbortSignal) {
 
 type Inputs = Awaited<ReturnType<typeof configuration>>
 type CacheRun = { access: Access; restoredFrom?: string }
-class RejectedCache extends Error {}
 
 /**
  * @param inputs Effective pinned services and frozen input identities.
@@ -968,22 +997,22 @@ async function withFixture(
     join(evidenceRoot, 'corpus-cache'),
     corpusIdentity(inputs),
     signal,
-    async (access) => {
-      const restoredFrom = join(evidence, 'corpus-copy')
-      if (await access.restore(restoredFrom)) {
-        try {
-          await attempt(inputs, evidence, note, began, signal, { access, restoredFrom })
-          return
-        } catch (error) {
-          signal.throwIfAborted()
-          if (!(error instanceof RejectedCache)) throw error
-          await note('corpus-cache', { decision: 'rejected', failure: failureEvidence(error) })
-          await access.invalidate()
-        }
-      }
-      await note('corpus-cache', { decision: 'build-both' })
-      await attempt(inputs, evidence, note, began, signal, { access })
-    },
+    (access) =>
+      runCorpusFixture(
+        access,
+        join(evidence, 'corpus-copy'),
+        (restoredFrom) =>
+          attempt(
+            inputs,
+            evidence,
+            note,
+            began,
+            signal,
+            restoredFrom ? { access, restoredFrom } : { access },
+          ),
+        (decision) => note('corpus-cache', decision),
+        signal,
+      ),
   )
 }
 
@@ -1141,27 +1170,14 @@ async function runMounted(
     undefined,
     inputs.anchor,
     restoredFrom
-      ? async (home, store) => {
-          try {
-            await restoreLearn(home, store, join(restoredFrom, 'learn'))
-          } catch (cause) {
-            signal.throwIfAborted()
-            throw new RejectedCache('Learn capsule refused', { cause })
-          }
-        }
+      ? (home, store) => restoreLearn(home, store, join(restoredFrom, 'learn'))
       : undefined,
   )
 }
 
 async function proveCachedPair(run: Full, restoredFrom: string) {
-  let restored: Awaited<ReturnType<typeof readCachedLearn>>
-  try {
-    restored = await readCachedLearn(join(restoredFrom, 'learn'))
-    for (const lang of languages) await provePublished(run, lang, restored[lang])
-  } catch (cause) {
-    for (const { native } of run.callers) native.requireLive()
-    throw new RejectedCache('Native corpus proof refused', { cause })
-  }
+  const restored = await readCachedLearn(join(restoredFrom, 'learn'))
+  for (const lang of languages) await provePublished(run, lang, restored[lang])
   await run.note('corpus-cache', {
     decision: 'restored-and-proved',
     addresses: { ru: restored.ru, en: restored.en },
