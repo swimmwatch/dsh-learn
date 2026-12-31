@@ -8,6 +8,7 @@ const languages = ['ru', 'en'] as const
  * @param rows The fixed ordered work of the independently authorized Sessions.
  * @param deadline Hard run deadline.
  * @param run One attempt including its awaited cleanup; ordinary row failures are values.
+ * @param admit A shared resource guard; false stops admission without cancelling active rows.
  * @returns Per-language ordered results.
  */
 export async function schedule<T, R>(
@@ -15,6 +16,7 @@ export async function schedule<T, R>(
   rows: ByLanguage<T>,
   deadline: AbortSignal,
   run: (language: Language, row: T, signal: AbortSignal) => Promise<R>,
+  admit: () => boolean = () => true,
 ) {
   const cancelled = new AbortController()
   const signal = AbortSignal.any([deadline, cancelled.signal])
@@ -22,23 +24,27 @@ export async function schedule<T, R>(
   const queue = (language: Language) => rows[language].entries()
   const execute = async (language: Language, row: T) => {
     signal.throwIfAborted()
+    if (!admit()) return false
     results[language].push(await run(language, row, signal))
     signal.throwIfAborted()
+    return true
   }
   if (level === 1) {
     const ru = queue('ru')
     const en = queue('en')
     for (let position = 0; position < Math.max(rows.ru.length, rows.en.length); position++) {
       const nextRu = ru.next()
-      if (!nextRu.done) await execute('ru', nextRu.value[1])
+      if (!nextRu.done && !(await execute('ru', nextRu.value[1]))) break
       const nextEn = en.next()
-      if (!nextEn.done) await execute('en', nextEn.value[1])
+      if (!nextEn.done && !(await execute('en', nextEn.value[1]))) break
     }
   } else {
     await Promise.all(
       languages.map(async (language) => {
         try {
-          for (const [, row] of queue(language)) await execute(language, row)
+          for (const [, row] of queue(language)) {
+            if (!(await execute(language, row))) break
+          }
         } catch (error) {
           cancelled.abort(error)
         }
@@ -57,6 +63,25 @@ export type Comparison = {
   resourcesSafe: boolean
   p95Ms: number
   wrongScope?: boolean
+}
+
+/**
+ * @param signal The shared benchmark and run deadline.
+ * @param ollama The already approved local adapter's upstream connector.
+ * @param snapshot A bounded Qdrant process snapshot, never a storage traversal.
+ * @returns Joined GPU and Qdrant observations following one timed block.
+ */
+export async function collectBlockResources<T>(
+  signal: AbortSignal,
+  ollama: OllamaTransport,
+  snapshot: () => T,
+) {
+  signal.throwIfAborted()
+  const gpu = await observeOllama('gpu', ollama, signal)
+  signal.throwIfAborted()
+  const index = snapshot()
+  signal.throwIfAborted()
+  return { gpu, index }
 }
 const limitMs = 11 * 60 * 60 * 1000
 const safe = (sample: Comparison) =>
@@ -99,3 +124,5 @@ export function selectConcurrency(
     admitted: baseline && isolated && timely,
   }
 }
+import { observeOllama } from './bridge.ts'
+import type { OllamaTransport } from './loopback.ts'
