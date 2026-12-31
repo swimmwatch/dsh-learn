@@ -402,6 +402,7 @@ indexed portion in that collection, absence is ordinary creation, not recovery. 
 was indexed, follow the learner's decision rule above before recreating the collection. When
 allowed, create only the absent admitted collection
 (`PUT /collections/{name}` with `{"vectors":{"size":2560,"distance":"Cosine"},"hnsw_config":{"m":16,"ef_construct":100,"full_scan_threshold":10000},"optimizers_config":{"indexing_threshold":10000}}`).
+Include `metadata: {"dsh_learn_setup":{"courseId":"<courseId>","baseNumber":<baseNumber>,"operationId":"<operationId>"}}` in that same body, using the exact admitted address and operation ID. The first and final readbacks of newly created collections must echo this marker in `result.config.metadata`.
 These are collection defaults for unknown volumes, not a document-count rule. They do not change
 the isolated qualification probe. After the creation acknowledgement, or immediately if the owned
 collection already exists, read `GET /collections/{name}`. Check `result.config.params.vectors`,
@@ -416,8 +417,13 @@ that the vector graph has already been built from this readback.
 For an existing owned collection, use the matching current profile or the observed legacy
 `m: 0`, `indexing_threshold: 0` profile with all three required keyword indexes already proved.
 Keep the legacy configuration unchanged and do not describe it as the new profile. Do not patch,
-recreate or add field indexes to an existing collection during this setup. If configuration,
-required indexes or any acknowledgement cannot be proved, stop and read the addressed operation.
+recreate or upgrade it. The only exception for missing indexes is explicit resume of the same
+unused new operation. The current profile, exact creation marker and existing keyword definitions
+must match. On that exact collection use `POST /collections/{name}/points/count` with `{"exact":true}`
+and no filter. Only an authenticated exact count of zero permits adding still-missing keyword
+indexes in the same order with final readback; `points_count` in collection info is approximate.
+If configuration, required indexes or any acknowledgement cannot be proved, stop and read the
+addressed operation.
 
 After those checks, POST to the owned `llama-server` `/v1/embeddings` with the admitted model alias,
 `input` as a text array and `encoding_format: "float"`. Learn records the portion in progress at

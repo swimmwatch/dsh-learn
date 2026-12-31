@@ -176,10 +176,16 @@ export async function readMaterialSearch(
   const { base, meaning, localMeaning, lowerRanksUnchecked, boundedRank } = indexed(
     input,
     search,
-    (base, passages, covered, partial) => {
+    (base, passages, covered, frame) => {
       const candidates = { hits: passages.map(({ hit }) => hit), covered }
       const page = rankMaterialSearch(search.value, input.query, fragmentKind, base, candidates)
-      const framed = frameSearch(page, input.limit, undefined, rankNote(false, partial))
+      const partial = frame === 'exact-partial'
+      const framed = frameSearch(
+        page,
+        input.limit,
+        undefined,
+        rankNote(frame === 'bounded', partial),
+      )
       const last =
         partial && framed?.omittedForSize
           ? framed.hits.filter(({ foundBy }) => foundBy === 'meaning').at(-1)

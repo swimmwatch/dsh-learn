@@ -8,12 +8,17 @@ export const keywordSchema = Object.fromEntries(
   indexFields.map((field) => [field, { data_type: 'keyword', points: 0 }]),
 )
 
+export const setupMarker = (courseId: string, baseNumber: number, operationId: string) => ({
+  dsh_learn_setup: { courseId, baseNumber, operationId },
+})
+
 /**
  * @param payloadSchema Fixture for the independently reported payload schema.
  * @param legacy Whether to report the previous unmodified exact setup.
+ * @param metadata The collection's independently reported creation marker, when present.
  * @returns A Qdrant collection-info reply, including config and keyword evidence.
  */
-export function indexInfo(payloadSchema = keywordSchema, legacy = false) {
+export function indexInfo(payloadSchema = keywordSchema, legacy = false, metadata?: object) {
   return {
     result: {
       config: {
@@ -22,6 +27,7 @@ export function indexInfo(payloadSchema = keywordSchema, legacy = false) {
           ? { m: 0, ef_construct: 100, full_scan_threshold: 10000 }
           : indexProfile.hnsw_config,
         optimizer_config: legacy ? { indexing_threshold: 0 } : indexProfile.optimizers_config,
+        ...(metadata && { metadata }),
       },
       payload_schema: payloadSchema,
     },

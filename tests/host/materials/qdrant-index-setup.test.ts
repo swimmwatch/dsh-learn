@@ -9,11 +9,15 @@ import {
   indexInfo,
   indexProfile,
   keywordSchema,
+  setupMarker,
 } from '../../fixtures/qdrant-index-setup.ts'
 
 const address = { courseId: 'course', baseNumber: 1 }
 const path = '/collections/dsh_learn__course__1'
-const initial = () => qdrantVectorStore().prepareIndex(address)
+const operationId = 'c444f372-fc40-4660-b433-90787bdbe6cc'
+const marker = setupMarker('course', 1, operationId)
+const initial = (mayResumeUnused = false) =>
+  qdrantVectorStore().prepareIndex(address, { operationId, mayResumeUnused })
 const reply = (body: object) => ({ kind: 'response', status: 200, body }) as const
 function step(state: IndexSetup | { kind: 'blocked' } | undefined) {
   assert(state?.kind === 'pending')
@@ -24,7 +28,11 @@ test('requires config and payload readback after confirmed creation of a real in
   const first = step(initial())
   expect(first.request).toEqual({ method: 'GET', path: `${path}/exists` })
   const create = step(first.observe(reply({ result: { exists: false } })))
-  expect(create.request).toEqual({ method: 'PUT', path, body: indexProfile })
+  expect(create.request).toEqual({
+    method: 'PUT',
+    path,
+    body: { ...indexProfile, metadata: marker },
+  })
   expect(create.observe(reply({ result: false }))).toBeUndefined()
   const inspect = step(create.observe(reply({ result: true })))
   expect(inspect.request).toEqual({ method: 'GET', path })
@@ -32,7 +40,7 @@ test('requires config and payload readback after confirmed creation of a real in
     kind: 'blocked',
     reason: 'config-conflict',
   })
-  let next = step(inspect.observe(reply(indexInfo({}))))
+  let next = step(inspect.observe(reply(indexInfo({}, false, marker))))
   for (const field of indexFields) {
     expect(next.request).toEqual({
       method: 'PUT',
@@ -43,8 +51,53 @@ test('requires config and payload readback after confirmed creation of a real in
     next = step(next.observe(reply({ result: { status: 'completed' } })))
   }
   expect(next.request).toEqual({ method: 'GET', path })
-  expect(next.observe(reply(indexInfo({})))).toEqual({ kind: 'blocked', reason: 'index-missing' })
-  expect(next.observe(reply(indexInfo()))).toEqual({ kind: 'ready', profile: 'configured' })
+  expect(next.observe(reply(indexInfo({}, false, marker)))).toEqual({
+    kind: 'blocked',
+    reason: 'index-missing',
+  })
+  expect(next.observe(reply(indexInfo(keywordSchema, false, marker)))).toEqual({
+    kind: 'ready',
+    profile: 'configured',
+  })
+})
+
+test('resumes only a known unused setup after an authenticated exact empty count', () => {
+  const present = reply({ result: { exists: true } })
+  const inspect = step(step(initial(true)).observe(present))
+  const onlyVersion = { versionKey: { data_type: 'keyword', points: 0 } }
+  const partial = reply({
+    ...indexInfo(onlyVersion, false, marker),
+    result: { ...indexInfo(onlyVersion, false, marker).result, points_count: 0 },
+  })
+  const count = step(inspect.observe(partial))
+  expect(count.request).toEqual({
+    method: 'POST',
+    path: `${path}/points/count`,
+    body: { exact: true },
+  })
+  expect(count.observe(reply({ result: { count: 1 } }))).toEqual({
+    kind: 'blocked',
+    reason: 'index-missing',
+  })
+  expect(count.observe(reply({ result: {} }))).toBeUndefined()
+  const kind = step(count.observe(reply({ result: { count: 0 } })))
+  expect(kind.request).toMatchObject({ method: 'PUT', body: { field_name: 'fragmentKind' } })
+  const batch = step(kind.observe(reply({ result: { status: 'completed' } })))
+  expect(batch.request).toMatchObject({ method: 'PUT', body: { field_name: 'batchId' } })
+  const verify = step(batch.observe(reply({ result: { status: 'completed' } })))
+  expect(verify.observe(reply(indexInfo(keywordSchema, false, marker)))).toEqual({
+    kind: 'ready',
+    profile: 'configured',
+  })
+  expect(inspect.observe(reply(indexInfo(onlyVersion, true, marker)))).toEqual({
+    kind: 'blocked',
+    reason: 'index-missing',
+  })
+  expect(
+    inspect.observe(reply(indexInfo(onlyVersion, false, setupMarker('course', 1, 'another')))),
+  ).toEqual({ kind: 'blocked', reason: 'index-missing' })
+  const notResumed = step(step(initial()).observe(present))
+  expect(notResumed.observe(partial)).toEqual({ kind: 'blocked', reason: 'index-missing' })
 })
 
 test('classifies existing config and required fields without offering any mutation', () => {

@@ -7,7 +7,13 @@ import type { prepareCourseDeletionQuestion } from '../../packages/learn/src/hos
 import { bindKnowledgeBaseRecords } from '../../packages/learn/src/host/materials/storage/knowledge-base-records.ts'
 import { createGenerationFence } from '../../packages/learn/src/host/storage/generation-fence.ts'
 import { createRecordWriter } from '../../packages/learn/src/host/storage/record-writer.ts'
-import { indexFields, indexInfo, indexProfile } from '../fixtures/qdrant-index-setup.ts'
+import {
+  indexFields,
+  indexInfo,
+  indexProfile,
+  keywordSchema,
+  setupMarker,
+} from '../fixtures/qdrant-index-setup.ts'
 import { courseId } from '../fixtures/storage/course-crash-profile.ts'
 import {
   type Agent,
@@ -431,15 +437,23 @@ async function publishPoint(
   embedding: () => Promise<unknown>,
 ) {
   const path = `/collections/${collection}`
+  assert('payload' in point && point.payload && typeof point.payload === 'object')
+  const payload = point.payload
+  assert('courseId' in payload && typeof payload.courseId === 'string')
+  assert('baseNumber' in payload && typeof payload.baseNumber === 'number')
+  assert('batchId' in payload && typeof payload.batchId === 'string')
+  const operationId = payload.batchId.split('/')[0]
+  assert(operationId)
+  const metadata = setupMarker(payload.courseId, payload.baseNumber, operationId)
   await io.run('GET', storePort, `${path}/exists`, 'store', gone)
-  await io.run('PUT', storePort, path, 'store', yes, indexProfile)
-  await io.run('GET', storePort, path, 'store', indexInfo({}))
+  await io.run('PUT', storePort, path, 'store', yes, { ...indexProfile, metadata })
+  await io.run('GET', storePort, path, 'store', indexInfo({}, false, metadata))
   for (const key of indexFields)
     await io.run('PUT', storePort, `${path}/index?wait=true`, 'store', status, {
       field_name: key,
       field_schema: 'keyword',
     })
-  await io.run('GET', storePort, path, 'store', indexInfo())
+  await io.run('GET', storePort, path, 'store', indexInfo(keywordSchema, false, metadata))
   await embedding()
   await io.run('PUT', storePort, `${path}/points?wait=true`, 'store', status, {
     points: [{ ...point, vector }],
