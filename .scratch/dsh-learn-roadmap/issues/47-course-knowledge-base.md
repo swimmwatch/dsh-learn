@@ -578,3 +578,19 @@ Plugin installation and lifecycle management for material tools are out of scope
   At 15:50 MSK the Worker reached Ollama 0.30.10 and verified the expected model digest. One
   synthetic RU/EN API batch returned two 2,560-value vectors in 3.131 s; this is not a Learn pass.
   Keep the CPU run until the relocated real native probe passes. All scored gates remain unchanged.
+- 2027-01-01 02:13 MSK — Owner clarified that Learn does not deliver or guarantee installation or
+  startup of a vendor embedding server. [T4](../../dsh-learn-roadmap-47/spec.md#testing-decisions) tests Learn
+  against a configured, available provider through its existing native contract. Do not repeat
+  vendor startup diagnostics or the scored GPU run. Keep the real pinned integration and
+  Astra-reviewed scored results separate from the real chat scenarios. Awaiting live evidence for
+  any remaining scenario is not a pass, and controlled substitutes are not live witnesses. No change
+  to public provider support, native permission, Task 46 or the merge requirements.
+- 2027-01-01 02:27 MSK (2026-12-31 23:27 UTC) — Owner decision: «Принять проверенную интеграцию и
+  завершать». The [accepted product evidence](../../dsh-learn-roadmap-47/map.md#accepted-product-evidence)
+  replaces only the remaining exact live-native witness. It combines native 64/65 stop and
+  same-operation last-passage resumption, foreign-scope rejection and unavailable handling,
+  real native access/indexing/semantic retrieval, real-chat reads/word search, and the scored
+  T4 with its independent Astra review. The live chat did not demonstrate stop/resume. The second
+  physical profile returned `forbidden` before login; its refusal and search were not executed.
+  These are not live passes. All 2,380 outcomes are retained (2,378 qualified, two invalid RU misses),
+  with RU 1,171/1,190, EN 1,183/1,190 and no wrong scope. Other product and merge checks remain.

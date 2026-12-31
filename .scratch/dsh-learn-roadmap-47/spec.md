@@ -260,6 +260,25 @@ are replaced, not rerun as requirements. Keep unrelated checks and existing gate
 | **T3 — Agent decisions and contract (D2, D4–D6)** | Check the existing skill/native tool flow with controlled command outputs: reusable pair, missing tools and refusal, order both ways (readiness and read input), time estimate unavailable, build/plan choice, `withoutFullBase`, another active course, partial results and timeout down to one fragment. Check local arguments, query-only instruction, `last`, exact prefilter/grouping and bounded portion order; prove no unsupported external route. Do not retest the vendor's lifecycle or resource internals. |
 | **T4 — Ordinary integration and quality (D1–D6)** | Embed a known passage, index it and find it through Learn on the pinned local pair. In the native product witness use a configured real chat model and two synthetic course sources, before local setup is ready; read and search in the normal route, observe the wait, stop from another authorized chat, read surviving progress and explicitly resume only the remainder. Decline setup in the second profile and show the word fallback. The scored quality run may use the owner-approved QA backend below. Keep the fixed public RU and EN XQuAD sets against the specified corpus and require hit@5 ≥90% **in each language**, with expected passage identity/place. Report cross-language and tables/formulas samples separately, not as gates. Record actual rate, duration, memory and disk on one ordinary material; label the 300-page time an extrapolation. Report a required live check not run as blocked, not replaced by a stub or the historical trial. |
 
+**Owner clarification, 1 January 2027, 02:13 MSK.** T4 verifies Learn's integration with an
+already configured, available embedding provider on the applicable native contract. It does not
+test or guarantee a vendor's installation, process startup, platform requirements, or internal
+behavior. Preserve the observed pinned integration and scored QA evidence separately. Native
+authorization, qualified output, indexing and retrieval, stop and explicit resumption of only
+unfinished work, and the separate profile's refusal and word fallback remain owned obligations.
+A substitute may show only the controlled boundary behavior specified in T1–T3; do not record
+it as an unperformed live T4 scenario. This clarification does not extend public provider
+support or change Task 46.
+
+**Owner decision, 1 January 2027, 02:27 MSK (31 December 2026, 23:27 UTC):**
+«Принять проверенную интеграцию и завершать». For DSL-47 only, replace the remaining exact
+live-native witness gate with the combined [accepted integration evidence](map.md#accepted-product-evidence):
+controlled native access, failure, stop and remainder-only resumption; real native access,
+indexing and semantic retrieval; real chat material reads and word search; and completed,
+independently reviewed scored T4. Live chat stop/resume and the second-profile refusal/word
+search were not demonstrated and are not passes. Preserve the observed limits, all product
+rules and every other required check. Do not repeat the unavailable witnesses or scored T4.
+
 ### T4 GPU quality route only
 
 The owner approved using the existing laptop Ollama GPU backend for the heavy scored run on

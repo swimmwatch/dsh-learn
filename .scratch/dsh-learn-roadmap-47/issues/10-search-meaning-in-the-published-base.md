@@ -34,6 +34,9 @@
 
 ### T4 evidence recipe for the existing product check
 
+For the remaining exact live-native witness only, apply the later
+[owner decision](../map.md#accepted-product-evidence) instead of repeating the historical recipe.
+
 1. Use the approved [isolated live path](../../../docs/TEST-STAND.md#live-acceptance) with the exact
    candidate, configured product-check chat model and pinned local Qwen3-Embedding-4B Q4_K_M,
    llama.cpp b13683 and Qdrant 1.21.0. Follow the [shipped ordinary commands](../../../packages/learn/src/host/authoring/agent/course-onboarding.md#search-the-answering-base),
@@ -228,3 +231,11 @@ No gates, public schemas, live vendor checks or ticket status changed.
 Private evidence: `.local/task-runs/dsh-learn-roadmap-47/final-review-fixes/`. `d3-red-confirmed`
 fails at the missing bounded embedding handoff with the original rank owners. `correction.md` and
 `candidate.meta` identify the observed chain, final candidate, exact focused commands and LCOV.
+
+- 2027-01-01 02:27 MSK — The owner accepted the
+  [combined integration evidence](../map.md#accepted-product-evidence), not vendor startup or a
+  real-model chat stop/resume pass. Real configured native CPU integration and real Ollama GPU
+  scoring are separate evidence. Exact scored `d2c8e29e`: 2,380 attempts and outcomes (2,378
+  qualified); RU 1,171/1,190 and EN 1,183/1,190, no outside-scope results. The two invalid RU
+  questions were not shortened or retried and count as misses. Independent Astra XHigh accepted
+  hit@5. No second scored run and no change to rank, corpus, product rules or thresholds.

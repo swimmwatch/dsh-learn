@@ -69,7 +69,7 @@ its two lanes must stay disjoint. The normal integrated check/review rule still 
 | D4 — US-01/03–06/14/18/20/28 | 02, 05–09, 14 | T2/T3: readiness both orders, initial/repeat and authorized wait/optional continuation; actual derived status, honest timing and known counts. |
 | D5 — US-18–21 | 05–09 | T2: scoped preview, one durable start, repeat on reopen, read from another authorized chat, deciding stop before late result, explicit resume only. |
 | D6 — US-13/19/20/22–26 | 06, 08–13 | T2/T3: exact portion and publication order, unchanged passages retained, unknown/stale results not published, model replacement and proved course-only cleanup. |
-| T4 — US-27/28, native product | 09–10 and 14; run at product check | One real owned path across both adapters and actual Learn retrieval, ordinary configured native chat read/search, wait and cross-chat stop/resume; separate RU/EN gates and observed rate. Ticket 10 supplies evidence for the [independent quality review](#independent-t4-quality-review). No parallel run that repeats the same vendor witness. |
+| T4 — US-27/28, native product | 09–10 and 14; run at product check | Real owned adapter integration, actual Learn retrieval, separate RU/EN gates and observed rate. See the [accepted product evidence](#accepted-product-evidence) for the owner's decision on the remaining exact live-native witness. Ticket 10 supplies evidence for the [independent quality review](#independent-t4-quality-review). No repeated vendor test. |
 
 [PRD §11 traceability](spec.md#prd-11-traceability) is unchanged. For scenarios 11–13 see D1/D3–D6;
 for 1, 2 and 22 see the search/source contribution only. No story creates a panel screen.
@@ -601,4 +601,33 @@ T4 benchmark or additional Astra review was run in G12.
 | `d87aa6ca`, `whole-task-aggregate-branch-fix` | Exit 1: 3,711 passed, 3 skipped, 13,918/13,919 branches; the Host arm was hit, but the cleanup arm without an origin was uncovered. Offline stand tests did not start. |
 | `971a1c1563f7d82f70a0fd0d3dcf639e3496087d`, `whole-task-aggregate-both-arms` | Exit 0: all stages passed; 3,711 tests passed, 3 skipped, 13,919/13,919 branches, 174 offline stand tests. |
 
-The product check is next. Neither real T4 evidence nor its independent Astra review is present.
+At that review boundary no scored T4 or additional Astra review had run. The later product
+check and owner decision are recorded separately below.
+
+### Accepted product evidence
+
+On 1 January 2027 at 02:27 MSK (31 December 2026 at 23:27 UTC) the owner chose
+«Принять проверенную интеграцию и завершать». The [testing decision](spec.md#testing-decisions)
+replaces only the outstanding exact live-native witness, not a product rule or other check.
+All 14 implementation tickets are resolved; original whole-Task findings and later affected
+review findings were closed. The product tree `955b3cd157a47c15526599015455e2140cf088ac` is identical
+at the ordinary pinned fixture head `da23e250`, scored head `d2c8e29e` and integrated head `1d192d0f`.
+
+| Obligation | Accepted evidence and limits |
+| --- | --- |
+| Read and search in native chat | Real configured chat read both synthetic texts attributed to the learner and found expected passages by words. Short material returned no cursor, so live `more` was not demonstrated. [Ticket 03](issues/03-continue-material-answers-natively.md) covers native replay, authority and refusal at the controlled boundary. |
+| Access, scoped writes and retrieval with a configured pair | Ordinary native fixture used the pinned real CPU model and Qdrant: failed anonymous authorization, verified scoped build, then retained whole `meaning` results. Ordinary one-fragment build was 1,107 ms; memory/disk and labelled 300-page extrapolation are retained. Table/formula samples returned their expected first passages and are non-gating. This does not guarantee vendor installation or startup. |
+| Authorization, unavailable pair, stop and resume | Installed native tool tests with controlled command responses reject a foreign course and do not infer readiness from unavailable evidence. An authorized second chat stops the operation with 64/65 confirmed; explicit resume issues the last passage only on the same operation and completes 65/65. This is not a real-model stop/resume pass. |
+| Fixed quality and isolation | Actual `d2c8e29e` scored run exited 0 with 2,380 attempts and 2,380 outcomes. 2,378 qualified; two invalid RU attempts remain misses. RU **1,171/1,190**, EN **1,183/1,190**, zero outside scope. Independent `openai-codex/gpt-6.3-astra`, effort `xhigh`, accepted hit@5 under the invalid-as-miss rule. Exact saved Learn results, frozen inputs and replay remain separate from the cache update. |
+| Exact live gaps | The positive real chat did not complete pair qualification, so live build/stop/resume and semantic search are not demonstrated. The separate physical profile started but its browser returned `forbidden` before login; no learner refusal or search was submitted. Both disposable stands were cleaned and their temporary credentials removed. These are retained limitations, not live passes. |
+| Integrated offline and package checks | Exact `1d192d0f` on `6e768778`: locked `check` exit 0, 3,772 tests passed, 3 skipped, 14,079/14,079 branches, 174 stand checks; `check:package` exit 0. Final PR checks are separate. |
+
+Private receipts: `.local/task-runs/dsh-learn-roadmap-47/product-check/` at
+`t4-stopped-for-gpu/`, `t4-ollama-final-d2c8e29e/` and `live-native-chat/`. No vendor
+startup check, second scored T4 or repeat of the unavailable live witnesses is required by
+this acceptance decision.
+
+Milestone 2 reconciliation: the change concerns only DSL-47 evidence, not the behavior that
+downstream Tasks consume. DSL-65 already uses an ordinarily configured provider; DSL-72 has
+no dependency on either unavailable live witness. No further affected unclaimed file or active
+Task was identified. The resolved Tasks 15, 46 and 48 are unchanged.
