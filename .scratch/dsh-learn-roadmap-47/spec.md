@@ -102,6 +102,17 @@ results to the provider the learner configured in DSH. Course and version access
   only implementation and retain the current agent skill, native commands and unconfigured-state
   behavior. Offering alternative setup during course creation is a future possibility, not work
   authorized by this decision. See [ADR 0002](../../docs/adr/0002-local-material-processing-and-rebuildable-search.md).
+- Owner clarification, 31 December 2026 at 12:21:23 MSK: use the approved Qdrant HNSW and optimizer
+  settings when creating a course index and verify the configured payload indexes before ingesting.
+  Do not enable quantization or automatically rewrite earlier collections. See the
+  [pinned collection contract](../../docs/contracts/creation-materials.md#хранилище-базы-знаний).
+- Owner clarification, 31 December 2026 at 12:23:59 MSK: use one general configuration for unknown
+  course sizes. Keep sizing and optimization with Qdrant's native optimizer and planner, not a
+  benchmark-specific point-count rule. No per-user controls or profiles.
+- Owner decision, 31 December 2026 at 12:30:18 MSK: use the automatic planner. The Qdrant adapter
+  permits approximate retrieval (`exact: false`, `hnsw_ef: 128` initially); it still allows a scan
+  when the planner chooses one. D3 defines when exact retrieval is required for proof. Do not select
+  a retrieval mode from a manually chosen number of points.
 
 ### D3. Eligible content and search contract
 
@@ -122,12 +133,18 @@ results to the provider the learner configured in DSH. Course and version access
   text read to inspect the surrounding passage. Meaning hits precede word hits; rank within each
   mode and break ties by `materialId` and `position`. Dedupe parts of one long fragment, not distinct
   equal paragraphs. Do not treat closeness as truth or claim absent material from a missed hit.
-- Semantic matching is against the valid indexed subset for the selected answering base, with
-  exact cosine retrieval and grouping of longer-fragment parts; search the rest of eligible read
-  text by words. If no semantic subset can be searched, use `words` for all eligible read text and
-  report why. A failed build can still yield meaning hits from confirmed portions if its index and
-  model remain usable. Unread places appear only as gaps, never as unindexed read text. Word search
-  is a fallback and complement, not a substitute delivery for semantic search or an external route.
+- Semantic matching uses cosine similarity and groups parts of the same fragment. Validate exact
+  course/base, point membership, payload and current version before using a candidate. The normal
+  route ranks the verified groups returned by bounded automatic retrieval across the eligible
+  partitions; ties within the returned set use saved place. An approximate window is not proof of
+  any global score cutoff, even if it happens to match a scan. If the required scope, result
+  completeness or cutoff cannot be established from the available evidence, retry that ranking
+  with exact retrieval where it can provide the needed proof; do not re-embed or relax the filter.
+  If no semantic subset can be searched, use `words` for all eligible read text and report why.
+  Search the rest of eligible read text by words. A failed build can still yield meaning hits from
+  confirmed portions if its index and model remain usable. Unread places appear only as gaps, never
+  as unindexed read text. Word search is a fallback and complement, not a substitute delivery for
+  semantic search or an external route.
 
 ### D4. Build eligibility, progress and plan readiness
 
@@ -244,6 +261,13 @@ are replaced, not rerun as requirements. Keep unrelated checks and existing gate
 | **T4 — Ordinary integration and quality (D1–D6)** | One ordinary real connection per owned adapter on one path: embed a known passage, index it and find it through Learn on the pinned local pair. In the native product witness use a configured real chat model and two synthetic course sources, before local setup is ready; read and search in the normal route, observe the wait, stop from another authorized chat, read surviving progress and explicitly resume only the remainder. Decline setup in the second profile and show the word fallback. Keep the fixed public RU and EN XQuAD sets against the specified corpus and require hit@5 ≥90% **in each language**, with expected passage identity/place. Report cross-language and tables/formulas samples separately, not as gates. Record actual rate, duration, memory and disk on one ordinary material; label the 300-page time an extrapolation. Report a required live check not run as blocked, not replaced by a stub or the historical trial. |
 
 ### T4 independent benchmark review
+
+Before the one scored run, use two fixed non-scored questions per language on the same owned
+disposable indexes. Compare automatic and exact using the same query vectors, frozen expected
+places, ordered whole hits and actual latencies. Confirm effective index settings before ingest
+and on ordinary same-collection reuse. Start scoring only if the automatic path preserves the
+sample quality and projects the full run, including setup, to less than 11 hours. The sample does
+not replace the 1,190 RU and 1,190 EN scored questions or the original per-language quality gate.
 
 At the existing product check, once the candidate and real T4 artifacts are available and before
 accepting the evidence, request one fresh independent reviewer with all three fields:
