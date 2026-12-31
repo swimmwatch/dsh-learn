@@ -550,3 +550,15 @@ Plugin installation and lifecycle management for material tools are out of scope
   the next full T4, use the fixed corpus for a small native RU/EN sample and require a projection
   below 11 hours; do not lower any acceptance criterion or restart the stopped run. The later
   explicit Astra route is `openai-codex/gpt-6.3-astra xhigh`, only on the complete real artifacts.
+- 2026-12-31 12:21:23 MSK — Owner answer: «давай включим необходимые параметры: индексы по payload и прочее ... проставим их, чтобы они сразу учитывались».
+  The Qdrant adapter sets the approved HNSW and optimizer defaults for new collections and verifies
+  the effective configuration and the three required payload indexes on the owned native path.
+  Reuse does not automatically alter or recreate existing collections. Exact cosine and its grouped
+  cutoff stay mandatory; ANN and `hnsw_ef` are not enabled. The next native sample also checks the
+  configuration and index readback. See the [collection contract](../../../docs/contracts/creation-materials.md#хранилище-базы-знаний).
+- 2026-12-31 12:30:18 MSK — Owner answer: «Ну давай использовать автоматический режим».
+  This supersedes the exact-only ranking decision above. Use the Qdrant planner with the same
+  exact scope and cosine measure; approximate results never prove a global cutoff. Use exact
+  ranking where proof is necessary. Keep fixed questions, placements, per-language quality gates
+  and independent review. The paired preflight uses the same query vectors and indexes, no new
+  paid calls and no second full run. See [D3](../../dsh-learn-roadmap-47/spec.md#d3-eligible-content-and-search-contract).
