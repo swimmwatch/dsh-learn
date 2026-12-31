@@ -4,83 +4,33 @@ import { isDeepStrictEqual } from 'node:util'
 import type { FragmentKind } from '../../../shared/source-reference.ts'
 import type { BuildHistory, BuildPart, KnowledgeBaseBuild } from '../model/knowledge-base.ts'
 import { answeringBuild, answeringView } from '../model/knowledge-base-view.ts'
-import {
-  bindLocalPortions,
-  localCollection,
-  type prepareLocalPortion,
-} from '../model/local-portion.ts'
+import { bindLocalPortions } from '../model/local-portion.ts'
+import type {
+  IndexedPortion,
+  IndexPoint,
+  ObservedPoints,
+  RankBasis,
+  RankedPoint,
+} from '../model/vector-store.ts'
 import {
   compareSearchPlaces,
   type EligibleMaterialSnapshot,
-  MAX_SEARCH_MATCHES,
   type RankedHit,
   type SearchSource,
 } from './search-materials.ts'
 
-export type IndexPoint = NonNullable<
-  ReturnType<typeof prepareLocalPortion>
->['passages'][number]['point']
+export type { IndexPoint, ObservedPoints } from '../model/vector-store.ts'
 type Point = IndexPoint
-export type ObservedPoints = ReadonlyMap<string, IndexPoint['payload']>
-type Group = { id: string; hits: [{ id: string; score: number; payload: unknown }] }
-type SavedPoint = { point: Point; hit: RankedHit; proof: ReturnType<typeof coverageFilter> }
+type SavedPoint = { point: Point; hit: RankedHit; portion: IndexedPortion }
 export type ScoredPassage = { key: string; score: number; hit: RankedHit }
-const match = (key: string, value: string | number) => ({ key, match: { value } })
 const byRank = (a: ScoredPassage, b: ScoredPassage) =>
   b.score - a.score || compareSearchPlaces(a.hit, b.hit)
 
-function coverageFilter(part: BuildPart, versionKey: string) {
-  const { resultNumber, first, last } = part.fragmentRange
-  const batchId = `${part.operationId}/${part.partId}`
-  return {
-    must: [
-      match('versionKey', versionKey),
-      match('resultNumber', resultNumber),
-      match('batchId', batchId),
-      { key: 'position', range: { gte: first, lte: last } },
-    ],
-  }
-}
-
-/**
- * Use disjoint point windows when the complete filter or the later exclusions would be too large.
- * @param common The exact course and base payload constraints.
- * @param points The verified and currently eligible point IDs with known fragment keys.
- * @param kind An optional caller-selected fragment kind.
- * @returns Bounded scopes using only each window's own points and covering portions.
- */
-function rankScopes(
-  common: ReturnType<typeof match>[],
-  points: ReadonlyMap<string, SavedPoint>,
-  kind: FragmentKind | undefined,
-) {
-  const entries = [...points.values()]
-  const batches = new Set(entries.map(({ proof }) => proof))
-  // Keep the existing single-stream rank/frontier path for small indexes. In a split index
-  // each window has at most one reply's worth of groups, independent of long fragment spans.
-  const fitsSingle = entries.length <= 3 * MAX_SEARCH_MATCHES && batches.size <= MAX_SEARCH_MATCHES
-  const size = fitsSingle ? entries.length : MAX_SEARCH_MATCHES
-  const scopes = []
-  for (let offset = 0; offset < entries.length; offset += size) {
-    const window = entries.slice(offset, offset + size)
-    const ids = window.map(({ point }) => point.id)
-    const keys = new Set(window.map(({ point }) => point.payload.fragmentKey))
-    const required = new Set(window.map(({ proof }) => proof))
-    scopes.push({
-      count: keys.size,
-      ids: new Set(ids),
-      filter: {
-        must: [
-          ...common,
-          { should: [...required] },
-          ...(kind === undefined ? [] : [match('fragmentKind', kind)]),
-          { has_id: ids },
-        ],
-      },
-    })
-  }
-  return scopes
-}
+const indexedPortion = (part: BuildPart, versionKey: string): IndexedPortion => ({
+  ...part.fragmentRange,
+  versionKey,
+  batchId: `${part.operationId}/${part.partId}`,
+})
 
 /**
  * Each completed partition supplies its maximum score per fragment; the maximum across disjoint
@@ -135,12 +85,15 @@ export function coveredSource(
     expected.push(...portion.passages.map(({ point }) => point))
     // A hit from one surviving span cannot prove the rest of its acknowledged portion.
     if (observed && !portion.passages.every(({ point }) => isObserved(observed, point))) continue
-    const proof = coverageFilter(part, `${version.materialId}/${String(version.materialVersion)}`)
+    const portionEvidence = indexedPortion(
+      part,
+      `${version.materialId}/${String(version.materialVersion)}`,
+    )
     for (const { point } of portion.passages) {
       positions.add(point.payload.position)
       const saved = meaningPoint(point, source, kind)
       if (!saved) continue
-      points.push({ ...saved, proof })
+      points.push({ ...saved, portion: portionEvidence })
     }
   }
   return { positions, points, expected }
@@ -182,17 +135,16 @@ export function prepareIndexedSearch(
     answeringView(status, unavailable, allSources)
   if (!answering) return { view, indexed: undefined, lookup: undefined }
   const { courseId, baseNumber, model } = answering.base
-  const collection = localCollection(answering.base)
-  const lookup = expected.size ? { courseId, model, collection, expected } : undefined
+  const address = { courseId, baseNumber }
+  const lookup = expected.size ? { address, model, expected } : undefined
   if (!points.size) return { view, indexed: undefined, lookup }
-  const common = [match('courseId', courseId), match('baseNumber', baseNumber)]
+  const ranking: RankBasis = { address, kind, candidates: [...points.values()] }
   return {
     view,
     lookup,
     indexed: {
-      collection,
+      ...ranking,
       model,
-      scopes: rankScopes(common, points, kind),
       covered: ({ version, position }: Pick<RankedHit, 'version' | 'position'>) =>
         coverage.get(version.materialId)?.has(position) === true,
       /**
@@ -202,13 +154,11 @@ export function prepareIndexedSearch(
        * @param ids The exact pre-rank set of this partition, not just the overall index set.
        * @returns Ranked verified complete fragments, or no usable observation.
        */
-      resolve(groups: Group[], earlier: ScoredPassage[], ids: ReadonlySet<string>) {
+      resolve(groups: RankedPoint[], earlier: ScoredPassage[], ids: ReadonlySet<string>) {
         const used = new Set(earlier.map(({ key }) => key))
         const accepted = [...earlier]
-        for (const {
-          id,
-          hits: [candidate],
-        } of groups) {
+        for (const candidate of groups) {
+          const id = candidate.key
           const saved = points.get(candidate.id)
           if (!saved || used.has(id) || !ids.has(candidate.id)) return
           const exact = isDeepStrictEqual(candidate.payload, saved.point.payload)

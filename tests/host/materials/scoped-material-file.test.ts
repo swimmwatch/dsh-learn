@@ -16,16 +16,12 @@ import { pathToFileURL } from 'node:url'
 import { expect, test, vi } from 'vitest'
 
 import {
-  deleteOperations,
-  portionEnvelopeBytes,
-} from '../../../packages/learn/src/host/materials/tools/native-reconciled-portion.ts'
-import {
   learnerSupplied,
   prepareMaterialSource,
 } from '../../../packages/learn/src/host/materials/tools/prepare-material-source.ts'
+import { qdrantVectorStore } from '../../../packages/learn/src/host/materials/tools/qdrant-vector-store.ts'
 import {
   acquireConversationFile as withConversationFile,
-  extendLocalSearchBody,
   readLocalSearchBody,
 } from '../../../packages/learn/src/host/materials/tools/scoped-material-file.ts'
 import type { Context } from '../../integration/fixtures/native-store.ts'
@@ -40,6 +36,8 @@ const signal = new AbortController().signal
 const attachmentPath = resolve('fixture', 'objects', 'object.bin')
 const denied = { kind: 'material-unavailable', reason: 'access-denied' }
 const changed = { kind: 'material-unavailable', reason: 'changed-while-reading' }
+const vectorStore = qdrantVectorStore()
+const extendLocalSearchBody = vectorStore.bodyBytes.bind(vectorStore)
 
 test('allows one index request above 16 MiB up to the pinned REST ceiling', () => {
   const point = { label: 'я' }
@@ -59,35 +57,34 @@ test('accounts for a sparse finite vector at the last available byte', () => {
 })
 
 test('accounts for a conditional delete in the same request as the vector array', () => {
-  const [remove] = deleteOperations([
-    {
-      id: '00000000-0000-8000-8000-000000000001',
-      payload: {
-        courseId: 'course',
-        baseNumber: 1,
-        materialId: 'material',
-        materialVersion: 1,
-        versionKey: 'material/1',
-        resultNumber: 1,
-        position: 0,
-        fragmentKey: 'fragment',
-        fragmentKind: 'verbatim',
-        processingKind: null,
-        textChecksum: 'checksum',
-        textStart: 0,
-        textEnd: 10,
-        batchId: 'operation/p0001',
-        batchSize: 1,
-      },
+  const removed = {
+    id: '00000000-0000-8000-8000-000000000001',
+    payload: {
+      courseId: 'course',
+      baseNumber: 1,
+      materialId: 'material',
+      materialVersion: 1,
+      versionKey: 'material/1',
+      resultNumber: 1,
+      position: 0,
+      fragmentKey: 'fragment',
+      fragmentKind: 'verbatim' as const,
+      processingKind: null,
+      textChecksum: 'checksum',
+      textStart: 0,
+      textEnd: 10,
+      batchId: 'operation/p0001',
+      batchSize: 1,
     },
-  ])
-  assert(remove)
-  const meta = portionEnvelopeBytes([], [remove], true)
-  expect(portionEnvelopeBytes([], [remove], false)).toBe(
-    Buffer.byteLength(JSON.stringify({ operations: [remove] })),
-  )
-  expect(meta).toBe(
-    Buffer.byteLength(JSON.stringify({ operations: [{ upsert: { points: [] } }, remove] })),
+  }
+  const address = { courseId: 'course', baseNumber: 1 }
+  const mutation = vectorStore.publication(address, [], [removed], true)
+  const removal = vectorStore.publication(address, [], [removed], false)
+  expect(removal.envelopeBytes).toBe(Buffer.byteLength(JSON.stringify(removal.body([]))))
+  const written = { ...removed, vector: [0.125] }
+  const meta = mutation.envelopeBytes
+  expect(meta + Buffer.byteLength(JSON.stringify(written))).toBe(
+    Buffer.byteLength(JSON.stringify(mutation.body([written]))),
   )
   const point = { vector: [0.125] }
   const one = Buffer.byteLength(JSON.stringify(point))
@@ -194,7 +191,12 @@ test.each([
     fs.stat.mockResolvedValueOnce(file).mockResolvedValueOnce({ ...file, version: 'v2' })
   }
   await expect(
-    readLocalSearchBody(location, caller.agent, { cwd, signal }, () => authorized),
+    readLocalSearchBody(
+      location,
+      caller.agent,
+      { cwd, signal, maxBytes: vectorStore.bodyLimit },
+      () => authorized,
+    ),
   ).resolves.toBeUndefined()
   expect(fs.readByteRange).toHaveBeenCalledTimes(expectedReads)
 })

@@ -52,8 +52,9 @@ import {
   type MaterialCaller,
   prepareMaterialSource,
 } from './tools/prepare-material-source.ts'
+import type { VectorStore } from './tools/vector-store.ts'
 
-export { localCollectionSlot, prepareLocalPortion } from './model/local-portion.ts'
+export { prepareLocalPortion } from './model/local-portion.ts'
 export type { MaterialSnapshot } from './service/material-ports.ts'
 export { bindReadBuildOperations } from './service/read-build-operations.ts'
 export type CourseBuildSummary = ReturnType<typeof unfinishedBuilds>[number]
@@ -95,6 +96,8 @@ export {
   materialRequests,
 } from './tools/material-tool-requests.ts'
 export { registerLocalSearchCommands } from './tools/native-local-search.ts'
+export { qdrantVectorStore } from './tools/qdrant-vector-store.ts'
+export type { IndexDeletionWire, IndexReply } from './tools/vector-store.ts'
 
 type Agent = MaterialCaller['agent']
 type Session = Agent['session']
@@ -108,6 +111,7 @@ type QualifiedLocalStore = {
 type CourseAddress = { courseId: string; title: string; state: 'draft' | 'active' }
 type SearchSnapshot = Extract<Awaited<ReturnType<ReadEligibleMaterials>>, { kind: 'readable' }>
 interface MaterialPorts {
+  vectorStore: VectorStore
   publication: MaterialPublication
   update: MaterialUpdate
   list: MaterialListReader
@@ -236,7 +240,7 @@ function confirmation(outcome: Awaited<ReturnType<typeof decideMaterialGaps>>) {
  */
 export function bindMaterialOperations(ports: MaterialPorts) {
   const previews = new KnowledgeBasePreviews()
-  const nativeSearch = localSearchPreviews(ports.lifetime)
+  const nativeSearch = localSearchPreviews(ports.lifetime, ports.vectorStore)
   function readAnsweringHistory(courseId: string) {
     try {
       return ports.previewHistory(courseId)
@@ -247,8 +251,11 @@ export function bindMaterialOperations(ports: MaterialPorts) {
       throw error
     }
   }
-  const indexed = bindIndexedMaterialSearch(readAnsweringHistory)
-  const retirement = bindBaseRetirement({ ...ports.build, read: ports.previewHistory })
+  const indexed = bindIndexedMaterialSearch(readAnsweringHistory, ports.vectorStore)
+  const retirement = bindBaseRetirement(
+    { ...ports.build, read: ports.previewHistory },
+    ports.vectorStore,
+  )
   const preparePortion = bindBuildPortions(ports.build, ports.execution, ports.lifetime)
   type Repair = NonNullable<Parameters<typeof preparePortion>[1]['repair']>
   type Receipt = { session: object; courseId: string; previewId: string; repair: Repair }
@@ -665,6 +672,12 @@ export function bindMaterialOperations(ports: MaterialPorts) {
           requireLive,
           observation: observation(agent, turn),
           history: ports.previewHistory,
+          /**
+           * @param snapshot Just-verified current and historical material authority.
+           * @param history Settled acknowledged history from the same opening.
+           * @param basis Exact model and source selection of the displayed preview.
+           * @returns A qualified reconciliation plan or its next bounded native handoff.
+           */
           async reconcile(snapshot, history, basis) {
             // The readiness-only injection does not supply or impersonate native index evidence.
             if (ports.localSearchObservation()) return
@@ -676,10 +689,11 @@ export function bindMaterialOperations(ports: MaterialPorts) {
             )
             if (!inspection) return
             const { lookup } = inspection
+            const { courseId } = lookup.address
             if (lookup.expected.size === 0) {
-              if (turn?.live()) indexed.discardReconciliation(agent.session, turn, lookup.courseId)
+              if (turn?.live()) indexed.discardReconciliation(agent.session, turn, courseId)
               return {
-                plan: inspection.plan(new Map(), indexed.historyGuard(lookup.courseId, history)),
+                plan: inspection.plan(new Map(), indexed.historyGuard(courseId, history)),
               }
             }
             const scope = await localPairScope(caller).catch(() => undefined)

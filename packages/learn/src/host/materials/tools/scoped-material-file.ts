@@ -313,23 +313,7 @@ export async function acquireConversationFile<T>(
   return withAcquiredMaterialFile(proved, signal, (result) => consume(result, learnerAttachment))
 }
 
-// Qdrant v1.21.0 service.max_request_size_mb is 32; its REST validator uses MiB.
 // Reuse that transport ceiling for the one complete upsert, not as a second product limit.
-const QDRANT_REST_REQUEST_BYTES = 32 * 1024 * 1024
-
-/**
- * Count the compact request a point at a time, before allocating or retaining the whole body.
- * @param used Bytes of the request envelope and previously accepted points.
- * @param point The next complete JSON point, omitted for an envelope-only check.
- * @param first Whether this is the first point in its array.
- * @returns The exact compact size including separators, or undefined above the pinned REST ceiling.
- */
-export function extendLocalSearchBody(used: number, point?: object, first = true) {
-  const comma = first ? 0 : 1
-  const next = point === undefined ? used : used + comma + Buffer.byteLength(JSON.stringify(point))
-  if (next <= QDRANT_REST_REQUEST_BYTES) return next
-}
-
 /**
  * Read the exact, bounded upsert body of an ordinary native command. The caller has already
  * matched the filename to the admitted operation. Do not follow aliases or read header files.
@@ -338,13 +322,14 @@ export function extendLocalSearchBody(used: number, point?: object, first = true
  * @param options The captured workspace and current native command lifetime.
  * @param options.cwd The original authorized workspace; do not resolve a new working directory.
  * @param options.signal The current native command lifetime.
+ * @param options.maxBytes The vector-store adapter's exact request byte budget.
  * @param authorized Check the exact native build before each filesystem operation.
  * @returns Stable bytes and native file identity for the before/after command comparison.
  */
 export async function readLocalSearchBody(
   location: string,
   agent: Agent,
-  options: Scope['options'],
+  options: Scope['options'] & { maxBytes: number },
   authorized: () => boolean,
 ) {
   const { ctx, session } = agent
@@ -354,7 +339,7 @@ export async function readLocalSearchBody(
   if (!fs) return
   const scope = { fs, session, options, current }
   const before = await workspaceTarget(scope, location)
-  if ('kind' in before || before.size > QDRANT_REST_REQUEST_BYTES) return
+  if ('kind' in before || before.size > options.maxBytes) return
   if (scope.fs.processPath(before.target) !== resolve(scope.options.cwd, location)) return
   const decoder = new TextDecoder('utf-8', { fatal: true })
   let text = ''

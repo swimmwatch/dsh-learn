@@ -90,9 +90,9 @@ import {
   bindStopKnowledgeBase,
   createSourceService,
   LOCAL_SEARCH_OBSERVATION,
-  localCollectionSlot,
   type LocalSearchObservationSource,
   type MaterialOperations,
+  qdrantVectorStore,
   readConfirmedMaterialGapDecisions,
   registerLocalSearchCommands,
   scopeKnowledgeBaseOperationReads,
@@ -298,8 +298,9 @@ function composeCourseAgent(
   const capture = bindCourseDeletionFiles(directory)
   const remove = bindCourseDeletionFileRemoval(directory)
   const { readPinnedFragments } = bindSourceSnapshot(store, report, directory)
+  const vectorStore = qdrantVectorStore()
   const indexCleanup: ReturnType<typeof bindCourseIndexCleanup> = bindCourseIndexCleanup({
-    collectionSlot: localCollectionSlot,
+    vectorStore,
     scope: (id) => cleanup.indexScope(id),
     change: (...args) => cleanup.changeIndexRetirement(...args),
     readPoint: (target, signal) => readIndexPoint(target, signal),
@@ -414,6 +415,7 @@ function composeCourseAgent(
         status.readPending,
       )
       return bindMaterialOperations({
+        vectorStore,
         publication: materialPublication,
         update: bindMaterialUpdate(writer, queue, canChangeMaterial, materialPublication),
         list: materialList,

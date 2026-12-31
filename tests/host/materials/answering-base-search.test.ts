@@ -6,10 +6,7 @@ import type {
   BuildPart,
   KnowledgeBaseBuild,
 } from '../../../packages/learn/src/host/materials/model/knowledge-base.ts'
-import {
-  localCollectionSlot,
-  prepareLocalPortion,
-} from '../../../packages/learn/src/host/materials/model/local-portion.ts'
+import { prepareLocalPortion } from '../../../packages/learn/src/host/materials/model/local-portion.ts'
 import {
   exactRemaining,
   inspectReconciliation,
@@ -23,9 +20,11 @@ import { readMaterialSearch } from '../../../packages/learn/src/host/materials/t
 import { bindBaseRetirement } from '../../../packages/learn/src/host/materials/tools/native-base-retirement.ts'
 import { bindIndexedMaterialSearch } from '../../../packages/learn/src/host/materials/tools/native-indexed-search.ts'
 import { reusedPassages } from '../../../packages/learn/src/host/materials/tools/native-reconciled-portion.ts'
+import { qdrantVectorStore } from '../../../packages/learn/src/host/materials/tools/qdrant-vector-store.ts'
 import { CourseWriteQueue } from '../../../packages/learn/src/host/storage/course-write-queue.ts'
 
 const at = '2026-01-01T10:00:00.000Z'
+const vectorStore = qdrantVectorStore()
 const locator = { kind: 'page', label: 'Page 2', start: 2, end: 2 } as const
 const model = { processorId: 'local-embedding', location: 'local', modelName: 'release-1' } as const
 const source: SearchSource = {
@@ -167,13 +166,16 @@ function retirementFixture() {
       return Promise.resolve(true)
     },
   )
-  const port = bindBaseRetirement({
-    read: () => history,
-    eligible,
-    recordRetirement,
-    within: queue.within.bind(queue),
-    hasRetirement: () => false,
-  })
+  const port = bindBaseRetirement(
+    {
+      read: () => history,
+      eligible,
+      recordRetirement,
+      within: queue.within.bind(queue),
+      hasRetirement: () => false,
+    },
+    vectorStore,
+  )
   const pair = {
     workspace: '/fixture',
     courseId: 'course',
@@ -273,8 +275,8 @@ test.for([
 })
 
 test('collection parsing refuses aliases and out-of-range ordinals', () => {
-  expect(localCollectionSlot('dsh_learn__course__0')).toBeUndefined()
-  expect(localCollectionSlot('dsh_learn__course__01')).toBeUndefined()
+  expect(vectorStore.indexPath('/collections/dsh_learn__course__0')).toBeUndefined()
+  expect(vectorStore.indexPath('/collections/dsh_learn__course__01')).toBeUndefined()
 })
 
 test('requires a distinct completed successor before offering an old collection', async () => {
@@ -436,8 +438,8 @@ test('uses the newest completed base alone until a newer base is completely publ
     sources: [],
   })
   expect(current.indexed).toMatchObject({
-    collection: 'dsh_learn__course__1',
-    scopes: [{ count: 1 }],
+    address: { courseId: 'course', baseNumber: 1 },
+    candidates: [{ portion: { resultNumber: 3, first: 0, last: 0 } }],
   })
   const newer = build(2, 'done', 'read')
   const switched = prepareIndexedSearch(
@@ -447,8 +449,8 @@ test('uses the newest completed base alone until a newer base is completely publ
   )
   expect(switched.view(false)).toMatchObject({ state: 'ready', operationId: null, reason: null })
   expect(switched.indexed).toMatchObject({
-    collection: 'dsh_learn__course__2',
-    scopes: [{ count: 1 }],
+    address: { courseId: 'course', baseNumber: 2 },
+    candidates: [{ portion: { resultNumber: 3, first: 1, last: 1 } }],
   })
 })
 
@@ -461,18 +463,18 @@ test('leaves a stopped portion unindexed and refuses saved content from another 
     operationId: 'operation-1',
     sources: [{ title: 'Notebook', indexedCount: 1, fragmentCount: 2 }],
   })
-  expect(partial.indexed?.scopes[0]?.filter.must).toContainEqual({
-    should: [
-      {
-        must: [
-          { key: 'versionKey', match: { value: 'notebook/1' } },
-          { key: 'resultNumber', match: { value: 3 } },
-          { key: 'batchId', match: { value: 'operation-1/portion-0' } },
-          { key: 'position', range: { gte: 0, lte: 0 } },
-        ],
+  expect(partial.indexed?.candidates).toMatchObject([
+    {
+      portion: {
+        versionKey: 'notebook/1',
+        resultNumber: 3,
+        batchId: 'operation-1/portion-0',
+        first: 0,
+        last: 0,
       },
-    ],
-  })
+    },
+  ])
+  expect(partial.indexed).not.toHaveProperty('scopes')
   const changed = prepareIndexedSearch(
     history,
     { sources: [{ ...source, resultNumber: 4 }], gaps: [] },
@@ -497,10 +499,13 @@ test.for(['running', 'stopped', 'failed'] as const)(
   (state) => {
     const earlier = build(1, 'done', 'read')
     let active = build(2, state, 'read')
-    const search = bindIndexedMaterialSearch(() => ({
-      builds: [earlier, active],
-      lastBaseNumber: 2,
-    }))
+    const search = bindIndexedMaterialSearch(
+      () => ({
+        builds: [earlier, active],
+        lastBaseNumber: 2,
+      }),
+      vectorStore,
+    )
     const lookup = (model: typeof earlier.base.model, saved = verified) =>
       search.prepare(
         { kind: 'valid', scope: { courseId: 'course' }, limit: 5, query: 'example' },
@@ -644,7 +649,10 @@ test('keeps exact payload alternatives and plans cleanup without embedding curre
 
 test('observes exact owned point IDs before reporting actual coverage', () => {
   const recorded = build(1, 'done', 'read')
-  const search = bindIndexedMaterialSearch(() => ({ builds: [recorded], lastBaseNumber: 1 }))
+  const search = bindIndexedMaterialSearch(
+    () => ({ builds: [recorded], lastBaseNumber: 1 }),
+    vectorStore,
+  )
   const scope = {
     session: {},
     turn: { identity: new AbortController().signal, live: () => true },
@@ -748,10 +756,13 @@ test('observes exact owned point IDs before reporting actual coverage', () => {
 test.each(['course', 'model'] as const)(
   'does not prepare a query from a different qualified %s',
   (mismatch) => {
-    const search = bindIndexedMaterialSearch(() => ({
-      builds: [build(1, 'done', 'read')],
-      lastBaseNumber: 1,
-    }))
+    const search = bindIndexedMaterialSearch(
+      () => ({
+        builds: [build(1, 'done', 'read')],
+        lastBaseNumber: 1,
+      }),
+      vectorStore,
+    )
     const observation = search.prepare(
       { kind: 'valid', scope: { courseId: 'course' }, limit: 5, query: 'Read' },
       verified,
@@ -853,10 +864,13 @@ async function rankWindowFixture(texts: string[], limit: number, unindexed?: Sea
   const base = { ...starting.base, sources: [saved] }
   const last = texts.length - 1
   const part = { ...first, fragmentRange: { resultNumber: 3, first: 0, last } }
-  const indexed = bindIndexedMaterialSearch(() => ({
-    builds: [{ ...starting, base, parts: [part] }],
-    lastBaseNumber: 1,
-  }))
+  const indexed = bindIndexedMaterialSearch(
+    () => ({
+      builds: [{ ...starting, base, parts: [part] }],
+      lastBaseNumber: 1,
+    }),
+    vectorStore,
+  )
   const signal = new AbortController().signal
   const scope = {
     session: {},

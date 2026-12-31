@@ -4,29 +4,20 @@ import type { ToolExecution, ToolExecutionResult, ToolsService } from '@deepseek
 import { z } from 'zod'
 
 import type { SearchModel } from '../model/knowledge-base.ts'
+import type { PointReadback, ReusedPoint } from '../model/vector-store.ts'
 import type { LocalPortionFailure } from '../service/publish-knowledge-base-portion.ts'
 import type { BuildTurn } from '../service/stop-knowledge-base.ts'
 import type { LocalSearchObservationSource } from './knowledge-base-requests.ts'
 import type { bindBuildPortions } from './local-search-results.ts'
 import {
-  EMBEDDING_DIMENSIONS as DIMS,
   localSearchCommand,
   localSearchResponse,
   readEmbeddingReply,
 } from './native-local-search-command.ts'
-import {
-  completedUpdate,
-  completePortionWindow,
-  deleteOperations,
-  portionEnvelopeBytes,
-  portionUpdate,
-  type Reused,
-  reusedHandoff,
-  reusedPassages,
-  verifyPortionWindow,
-} from './native-reconciled-portion.ts'
+import { reusedHandoff, reusedPassages } from './native-reconciled-portion.ts'
 import type { MaterialCaller } from './prepare-material-source.ts'
-import { extendLocalSearchBody, readLocalSearchBody } from './scoped-material-file.ts'
+import { readLocalSearchBody } from './scoped-material-file.ts'
+import type { IndexPublication, SetupStage, VectorStore, WriteEvidence } from './vector-store.ts'
 
 type Context = ConstructorParameters<typeof ToolsService>[0]
 type Scope = Parameters<LocalSearchObservationSource['read']>[0]
@@ -60,41 +51,16 @@ type Work = Extract<Awaited<ReturnType<ReturnType<typeof bindBuildPortions>>>, {
 const OK = 200
 const BAD_REQUEST = 400
 const UNAUTHORIZED = 401
-const FORBIDDEN = 403
-const INSUFFICIENT_STORAGE = 507
 const CONTROL = 'DSH Learn local embedding control.'
-const controlPoint = { probe: 'learn' } as const
 const MAX_AGE = 5 * 60 * 1_000
 const models = z.object({ data: z.tuple([z.object({ id: z.string() })]) })
-const collections = z.object({
-  result: z.object({ collections: z.array(z.object({ name: z.string() })) }),
-})
-const changed = z.object({ result: z.literal(true) })
-const completed = z.object({ result: z.object({ status: z.literal('completed') }) })
-const found = z.object({
-  result: z.object({ points: z.tuple([z.object({ id: z.literal(1), payload: z.unknown() })]) }),
-})
-const exists = z.object({ result: z.object({ exists: z.boolean() }) })
-const collectionInfo = z.object({
-  result: z.object({
-    config: z.object({
-      params: z.object({
-        vectors: z.object({ size: z.literal(DIMS), distance: z.literal('Cosine') }),
-      }),
-    }),
-  }),
-})
-const collectionConfig = {
-  vectors: { size: DIMS, distance: 'Cosine' },
-  hnsw_config: { m: 0 },
-  optimizers_config: { indexing_threshold: 0 },
-}
 const afterIndex = {
-  versionKey: 'fragmentKind',
-  fragmentKind: 'batchId',
-  batchId: 'ready',
+  inspect: 'source-index',
+  create: 'source-index',
+  'source-index': 'kind-index',
+  'kind-index': 'portion-index',
+  'portion-index': 'ready',
 } as const
-type CollectionStage = 'exists' | 'create' | 'inspect' | keyof typeof afterIndex | 'ready'
 const MAX_EMBEDDING_INPUTS = 64
 const buildInput = z.strictObject({
   model: z.string(),
@@ -361,20 +327,21 @@ function storeAdmission(
   step: StoreAdmission,
   request: Command,
   probe: string,
+  adapter: VectorStore,
 ): ProbeReply | undefined {
   const { model, vector } = step
+  const { path } = adapter.inventory()
   if (step.kind === 'store-anonymous') {
-    if (request.port === model.port || !noHeader(request, '/collections')) return
+    if (request.port === model.port || !noHeader(request, path)) return
     return (reply: Response) => {
-      if (challenge(reply))
+      if (adapter.anonymousRefused(reply))
         return { kind: 'store-authenticated', model, vector, port: request.port }
     }
   }
   const { header, port } = request
-  if (header && withHeader(request, '/collections', step.port))
+  if (header && withHeader(request, path, step.port))
     return (reply: Response) => {
-      const inventory = collections.safeParse(resultOf(reply)).data
-      if (!inventory || inventory.result.collections.some(({ name }) => name === probe)) return
+      if (!adapter.observeInventory(reply, probe)) return
       return { kind: 'create', control: { model, store: { port, header }, vector } }
     }
 }
@@ -384,34 +351,25 @@ function storeAdmission(
  * @param step The owned control vector and exact pending store probe step.
  * @param request The exact direct native invocation.
  * @param probe The isolated collection reserved for this preview.
+ * @param adapter The existing store's native qualification operations.
  * @returns The validator for this stage, if the request belongs to it.
  */
-function storeProbe(step: StoreProbe, request: Command, probe: string): ProbeReply | undefined {
-  const path = `/collections/${probe}`
+function storeProbe(
+  step: StoreProbe,
+  request: Command,
+  probe: string,
+  adapter: VectorStore,
+): ProbeReply | undefined {
   const { model, store, vector } = step.control
-  const created = { vectors: { size: DIMS, distance: 'Cosine' } }
-  if (step.kind === 'create' && addressed(request, store, 'PUT', path, created))
-    return (reply) =>
-      changed.safeParse(resultOf(reply)).success ? { ...step, kind: 'write' } : undefined
-  const point = { id: 1, vector, payload: controlPoint }
-  if (
-    step.kind === 'write' &&
-    addressed(request, store, 'PUT', `${path}/points?wait=true`, { points: [point] })
-  )
-    return (reply) =>
-      completed.safeParse(resultOf(reply)).success ? { ...step, kind: 'query' } : undefined
-  const query = { query: vector, limit: 1, with_payload: true }
-  if (step.kind === 'query' && addressed(request, store, 'POST', `${path}/points/query`, query))
-    return (reply: Response) => {
-      const agreed = found.safeParse(resultOf(reply)).data
-      if (isDeepStrictEqual(agreed?.result.points[0].payload, controlPoint))
-        return { ...step, kind: 'remove' }
-    }
-  if (step.kind === 'remove' && addressed(request, store, 'DELETE', path)) {
-    return (reply) => {
-      if (changed.safeParse(resultOf(reply)).success)
-        return { kind: 'ready', pair: { model, store }, observedAt: performance.now() }
-    }
+  const { kind } = step
+  const wire = adapter.probe(probe, kind, vector)
+  if (!addressed(request, store, wire.method, wire.path, wire.body)) return
+  return (reply) => {
+    if (!adapter.observeProbe(reply, kind)) return
+    if (kind === 'remove')
+      return { kind: 'ready', pair: { model, store }, observedAt: performance.now() }
+    const next = { create: 'write', write: 'query', query: 'remove' } as const
+    return { ...step, kind: next[kind] }
   }
 }
 
@@ -420,6 +378,7 @@ function probeStep(
   model: string,
   command: Command,
   probe: string,
+  adapter: VectorStore,
 ) {
   switch (step.kind) {
     case 'model-anonymous':
@@ -428,9 +387,9 @@ function probeStep(
       return modelStep(step, model, command)
     case 'store-anonymous':
     case 'store-authenticated':
-      return storeAdmission(step, command, probe)
+      return storeAdmission(step, command, probe, adapter)
     default:
-      return storeProbe(step, command, probe)
+      return storeProbe(step, command, probe, adapter)
   }
 }
 
@@ -448,11 +407,13 @@ const fresh = (state: Probes, now: number) => now - state.at <= MAX_AGE && live(
 
 type Build = {
   work: Work
+  adapter: VectorStore
+  publication: IndexPublication
   qualified: Probes
   pair: LocalPair
   bodyBytes: number
   maxBatch: number
-  collectionCheck: CollectionStage
+  collectionCheck: SetupStage | 'ready'
   upserts: Set<symbol>
   closed?: boolean
   restored?: boolean
@@ -463,14 +424,13 @@ type Build = {
   confirmed?: boolean
   points: Array<Point & { vector: number[] }>
   remaining: Work['handoff']['passages']
-  reused: Reused
-  removed: ReturnType<typeof deleteOperations>
-  verify: Parameters<typeof verifyPortionWindow>[0]
+  reused: ReusedPoint[]
+  verify: PointReadback[]
   verifyOffset?: number | undefined
 }
 type Point = Work['handoff']['passages'][number]['point']
 
-function buildReadback(work: Work, reused: Reused) {
+function buildReadback(work: Work, reused: ReusedPoint[]) {
   const { passages, verify, obsolete } = work.handoff
   if (!verify.length && !reused.length && !obsolete.length) return []
   const expected = new Map(passages.map(({ point }) => [point.id, point]))
@@ -493,7 +453,7 @@ function appendPoints(
 ) {
   for (const { slot, vector } of data) {
     const point = { ...slot, vector }
-    const next = extendLocalSearchBody(build.bodyBytes, point, build.points.length === 0)
+    const next = build.adapter.bodyBytes(build.bodyBytes, point, build.points.length === 0)
     const accepted = withinBodyBudget(
       next,
       (bytes) => {
@@ -518,45 +478,16 @@ const completePoints = (build: Build) => build.points.length === build.remaining
  * @param stage The captured collection step, before it has completed.
  * @returns The consumer for this stage's exact collection result.
  */
-function prepareCollection(
-  build: Build,
-  store: Endpoint,
-  command: Command,
-  stage: Exclude<CollectionStage, 'ready'>,
-) {
-  const path = `/collections/${build.work.handoff.collection}`
-  if (stage === 'exists') {
-    if (!addressed(command, store, 'GET', `${path}/exists`)) return
-    return (reply: Response | undefined) => {
-      const present = exists.safeParse(resultOf(reply)).data
-      if (!present) return false
-      build.collectionCheck = present.result.exists ? 'inspect' : 'create'
-      return true
-    }
+function prepareCollection(build: Build, store: Endpoint, command: Command, stage: SetupStage) {
+  const wire = build.adapter.setup(build.work.handoff.address, stage)
+  if (!addressed(command, store, wire.method, wire.path, wire.body)) return
+  return (reply: Response | undefined) => {
+    const evidence = build.adapter.observeSetup(reply, stage)
+    if (evidence === undefined) return false
+    if (stage === 'exists') build.collectionCheck = evidence ? 'inspect' : 'create'
+    else build.collectionCheck = afterIndex[stage]
+    return true
   }
-  if (stage === 'inspect') {
-    if (!addressed(command, store, 'GET', path)) return
-    return (reply: Response | undefined) => {
-      if (!collectionInfo.safeParse(resultOf(reply)).success) return false
-      build.collectionCheck = 'versionKey'
-      return true
-    }
-  }
-  if (stage === 'create') {
-    if (!addressed(command, store, 'PUT', path, collectionConfig)) return
-    return (reply: Response | undefined) => {
-      if (!changed.safeParse(resultOf(reply)).success) return false
-      build.collectionCheck = 'versionKey'
-      return true
-    }
-  }
-  const params = { field_name: stage, field_schema: 'keyword' }
-  if (addressed(command, store, 'PUT', `${path}/index?wait=true`, params))
-    return (reply: Response | undefined) => {
-      if (!completed.safeParse(resultOf(reply)).success) return false
-      build.collectionCheck = afterIndex[stage]
-      return true
-    }
 }
 
 /**
@@ -643,7 +574,7 @@ async function closeUnwritten(build: Build) {
 const OVERSIZE_PORTION = 'Порция не помещается в одну допустимую запись Qdrant.'
 
 const matchesUpsertBody = (build: Build, body: unknown) =>
-  isDeepStrictEqual(body, portionUpdate(build.points, build.reused, build.removed))
+  isDeepStrictEqual(body, build.publication.body(build.points))
 
 async function confirmUpsert(build: Build, signal: AbortSignal, current: () => boolean) {
   const outcome = await build.work.confirm(signal, current)
@@ -652,30 +583,14 @@ async function confirmUpsert(build: Build, signal: AbortSignal, current: () => b
   }
 }
 
-const qdrantError = z.object({
-  result: z.undefined().optional(),
-  status: z.strictObject({ error: z.string() }),
-  time: z.number().nonnegative(),
-})
-const middlewareRefusals = new Map([
-  [UNAUTHORIZED, 'Invalid API key or JWT'],
-  [FORBIDDEN, 'Invalid JWT, stateful validation failed'],
-])
-
-function upsertFailure(reply: Response | undefined): LocalPortionFailure | undefined {
-  if (reply?.kind !== 'response') return
-  const { status, rawBody } = reply
-  // Qdrant 1.21 REST middleware sends these authentication failures before calling the handler.
-  const refusal = middlewareRefusals.get(status)
-  if (refusal !== undefined && rawBody === refusal)
+function upsertFailure(evidence: WriteEvidence | undefined): LocalPortionFailure | undefined {
+  if (evidence === 'refused')
     return {
       reason: 'processor-unavailable',
       effect: 'refused',
       detail: 'Qdrant отклонил авторизацию записи порции.',
     }
-  if (status !== INSUFFICIENT_STORAGE) return
-  const error = qdrantError.safeParse(reply.body).data?.status.error
-  if (!error?.startsWith('Insufficient storage: ')) return
+  if (evidence !== 'insufficient-storage') return
   // The quota error can follow an applied shard or batch member. Preserve the processing mark.
   return {
     reason: 'storage-error',
@@ -690,10 +605,9 @@ function verifiedUpsert(
   sameFile?: (signal: AbortSignal) => Promise<boolean>,
 ) {
   return async (reply: Response | undefined, signal: AbortSignal) => {
-    const metadata = build.reused.length + build.removed.length
-    const failure = upsertFailure(reply)
-    const finished = completedUpdate(resultOf(reply), build.points.length, metadata)
-    if (!failure && !finished) return
+    const evidence = build.publication.observe(reply, build.points.length)
+    if (!evidence) return
+    const failure = upsertFailure(evidence)
     if (sameFile && !(await sameFile(signal))) return
     if (failure) {
       build.storeRejected = true
@@ -722,11 +636,14 @@ function captureUpdatedPoints(
   command: Command,
   lifecycle: Pick<Capture, 'workspace' | 'current' | 'original' | 'claim' | 'release'>,
 ): Capture | undefined {
-  const { collection } = build.work.handoff
+  const { address } = build.work.handoff
   const points = build.verify
-  const { expected, body } = verifyPortionWindow(points, offset)
-  if (!addressed(command, build.pair.store, 'POST', `/collections/${collection}/points`, body))
-    return
+  const expected = build.adapter.readbackWindow(points, offset)
+  const wire = build.adapter.membership(
+    address,
+    expected.map(({ id }) => id),
+  )
+  if (!addressed(command, build.pair.store, wire.method, wire.path, wire.body)) return
   const current = () => build.verifyOffset === offset && lifecycle.current()
   const close = () => {
     build.closed = true
@@ -737,7 +654,7 @@ function captureUpdatedPoints(
     noLaunch: close,
     cancelled: close,
     async accept(reply, signal) {
-      if (!completePortionWindow(resultOf(reply), expected)) {
+      if (!build.adapter.observeReadback(reply, expected)) {
         close()
         return
       }
@@ -799,17 +716,23 @@ async function captureFileUpsert(
   const { observationScope } = build.work
   const location = `./dsh-learn-points-${observationScope.address.operationId}.json`
   if (command.bodyFile !== location) return
+  const maxBytes = build.adapter.bodyLimit
   const before = await readLocalSearchBody(
     location,
     caller.agent,
-    { cwd, signal: caller.signal },
+    { cwd, signal: caller.signal, maxBytes },
     inspect,
   )
   if (!before || !inspect()) return
   const body: unknown = JSON.parse(before.text)
   if (!matchesUpsertBody(build, body)) return
   return verifiedUpsert(build, current, async (signal) => {
-    const after = await readLocalSearchBody(location, caller.agent, { cwd, signal }, current)
+    const after = await readLocalSearchBody(
+      location,
+      caller.agent,
+      { cwd, signal, maxBytes },
+      current,
+    )
     return isDeepStrictEqual(before, after)
   })
 }
@@ -834,7 +757,7 @@ function scopedUpsert(
   lifecycle: UpsertLifecycle,
 ) {
   return withinBodyBudget<Capture | Promise<Capture>>(
-    extendLocalSearchBody(build.bodyBytes),
+    build.adapter.bodyBytes(build.bodyBytes),
     () => captureUpsert(build, command, caller, lifecycle),
     () => ({
       ...lifecycle,
@@ -864,7 +787,7 @@ async function captureUpsert(
   lifecycle: UpsertLifecycle,
 ): Promise<Capture> {
   const { workspace, current } = lifecycle
-  const cleanup = build.removed.length > 0
+  const cleanup = build.work.handoff.obsolete.length > 0
   const inspect = cleanup ? lifecycle.bound : current
   const slotFree = build.upserts.size === 0
   const prepared = build.collectionCheck === 'ready' && completePoints(build)
@@ -898,17 +821,8 @@ async function captureUpsert(
   }
 }
 
-const matchesUpsertAddress = (
-  command: Command,
-  store: Endpoint,
-  collection: string,
-  reused: boolean,
-) =>
-  reused
-    ? matchesTarget(command, store, 'POST', `/collections/${collection}/points/batch?wait=true`)
-    : matchesTarget(command, store, 'PUT', `/collections/${collection}/points?wait=true`)
-
-const usesMixedUpdate = ({ reused, removed }: Build) => reused.length + removed.length > 0
+const matchesUpsertAddress = (command: Command, store: Endpoint, { request }: IndexPublication) =>
+  matchesTarget(command, store, request.method, request.path)
 
 /**
  * Refuse an exact previously bound cleanup or rejected write, without claiming ordinary Bash.
@@ -926,9 +840,8 @@ async function staleWrite(
   workspace: string,
   bound: () => boolean,
 ): Promise<Capture | undefined> {
-  if (build.confirmed || (!build.storeRejected && build.removed.length === 0)) return
-  const { collection } = build.work.handoff
-  if (!matchesUpsertAddress(command, build.pair.store, collection, usesMixedUpdate(build))) return
+  if (build.confirmed || (!build.storeRejected && build.work.handoff.obsolete.length === 0)) return
+  if (!matchesUpsertAddress(command, build.pair.store, build.publication)) return
   const exact = command.bodyFile
     ? await captureFileUpsert(build, command, caller, workspace, bound).catch(() => undefined)
     : matchesUpsertBody(build, command.body)
@@ -966,10 +879,9 @@ async function buildCommand(
 ) {
   const { model, store } = build.pair
   const { command, caller, current, bound } = input
-  const { collection } = build.work.handoff
   const { workspace } = build.qualified.pin
   const active = () => !build.closed && !build.confirmed && current()
-  const ownsUpsert = matchesUpsertAddress(command, store, collection, usesMixedUpdate(build))
+  const ownsUpsert = matchesUpsertAddress(command, store, build.publication)
   if (build.closed) return settlingFailure(build, model, command, workspace, current, ownsUpsert)
   if (build.confirmed) return
   const lifecycle = {
@@ -1024,9 +936,10 @@ async function buildCommand(
  * Correlate ordered local probe results to the exact preview of this opening. The agent runs all
  * commands and their ordinary approvals; the producer does not acquire credentials or launch tools.
  * @param opening The one storage opening owning both verified previews and prepared work.
+ * @param adapter Native vector diagnostics and exact request preparation for this opening.
  * @returns The opening-local preview producer and the existing observation reader.
  */
-export function localSearchPreviews(opening: AbortSignal) {
+export function localSearchPreviews(opening: AbortSignal, adapter: VectorStore) {
   const pending = new WeakMap<object, Probes>()
   const answering = new WeakMap<object, Probes>()
   // Anonymous challenges cannot identify a model. Only the last offered recipe consumes them.
@@ -1068,10 +981,12 @@ export function localSearchPreviews(opening: AbortSignal) {
   function handoff(build: Build) {
     const { work } = build
     if (build.closed || !currentBuild(build)) return
-    const { collection, model } = work.handoff
+    const { address, model } = work.handoff
+    const collection = adapter.collection(address)
     const { partId } = work.observationScope
     if (build.verifyOffset !== undefined) {
-      const { body: coverageBody } = verifyPortionWindow(build.verify, build.verifyOffset)
+      const ids = adapter.readbackWindow(build.verify, build.verifyOffset).map(({ id }) => id)
+      const { body: coverageBody } = adapter.membership(address, ids)
       return {
         current: () => !build.closed && currentBuild(build),
         page: () => ({ collection, partId, coverageBody }),
@@ -1126,8 +1041,8 @@ export function localSearchPreviews(opening: AbortSignal) {
       return fresh(state, now) && authorized() && probing.get(session) === state
     }
     if (!inScope() || state.pin.workspace !== workspace || command.bodyFile) return
-    const probe = `dsh_learn_probe__${state.pin.previewId}`
-    const accept = probeStep(step, state.pin.basis.model.modelName, command, probe)
+    const probe = adapter.probeName(state.pin.previewId)
+    const accept = probeStep(step, state.pin.basis.model.modelName, command, probe, adapter)
     if (!accept) return
     return {
       workspace,
@@ -1291,16 +1206,18 @@ export function localSearchPreviews(opening: AbortSignal) {
       if (qualified?.step.kind !== 'ready' || !corroborated(work, qualified)) return
       const { remaining, reused } = reusedPassages(work.handoff.passages, work.handoff.observed)
       const verify = buildReadback(work, reused)
-      const removed = deleteOperations(work.handoff.obsolete)
+      const { address, obsolete } = work.handoff
+      const publication = adapter.publication(address, reused, obsolete, remaining.length > 0)
       const build: Build = {
         work,
+        adapter,
+        publication,
         qualified,
         pair: qualified.step.pair,
-        bodyBytes: portionEnvelopeBytes(reused, removed, remaining.length > 0),
+        bodyBytes: publication.envelopeBytes,
         points: [],
         remaining,
         reused,
-        removed,
         verify,
         maxBatch: MAX_EMBEDDING_INPUTS,
         collectionCheck: 'exists',
