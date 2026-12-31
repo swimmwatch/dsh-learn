@@ -24,6 +24,7 @@ import {
   setupMarker,
 } from '../fixtures/qdrant-index-setup.ts'
 import { courseId, publication, stepId } from '../fixtures/storage/course-crash-profile.ts'
+import { checkedQualification } from '../qa/t4-ollama/native.ts'
 import {
   buildModelStep,
   call,
@@ -4890,6 +4891,16 @@ test.each([
         expect(groupOf(start, 0).id).toBe(groupOf(tail, 0).id)
         expect(groupOf(first, 0).id).not.toBe(groupOf(second, 0).id)
         await qualify()
+        const publishedPreview = await show()
+        expect(valueOf(publishedPreview).answer).toMatchObject({
+          failedChecks: [{ code: 'processor-not-ready' }],
+        })
+        expect(rendered(publishedPreview)).toContain('localCoverage')
+        expect(() => checkedQualification(publishedPreview, 'build', courseId)).toThrow()
+        expect(() => checkedQualification(publishedPreview, 'search', 'another-course')).toThrow()
+        expect(checkedQualification(publishedPreview, 'search', courseId)).toMatchObject({
+          failedChecks: [{ code: 'processor-not-ready' }],
+        })
         valueOf(await call(ctx, sibling, 'learn_course_read', { view: 'course', courseId }))
         const otherChat = await call(ctx, sibling, 'learn_material_read', request, true)
         expect(valueOf(otherChat).answer).toMatchObject({ searchMode: 'words' })

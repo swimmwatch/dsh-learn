@@ -21,7 +21,17 @@ import { LearnEvidenceFailure, searchEvidence } from './evidence.ts'
 
 const dimensions = 2560
 const json = z.record(z.string(), z.unknown())
-const preview = z.object({ previewId: z.string(), failedChecks: z.array(z.unknown()) })
+const preview = z.object({
+  previewId: z.string(),
+  failedChecks: z.array(z.looseObject({ code: z.string() })),
+})
+const awaitingReconciliation = z.object({
+  localCoverage: z.object({
+    collection: z.string(),
+    coverageBody: z.object({ ids: z.array(z.string()).min(1) }).optional(),
+    countBody: z.object({ exact: z.literal(true), filter: json }).optional(),
+  }),
+})
 const part = z.object({
   collection: z.string(),
   partId: z.string(),
@@ -93,8 +103,42 @@ const answer = (result: Awaited<ReturnType<typeof call>>) => {
 }
 const handoff = (result: Awaited<ReturnType<typeof call>>) => {
   answer(result)
+  return working.parse(workingFrame(result))
+}
+const workingFrame = (result: Awaited<ReturnType<typeof call>>) => {
   const supplemental = rendered(result).split('\n')[6]
-  return working.parse(supplemental ? (JSON.parse(supplemental) as unknown) : {})
+  return supplemental ? (JSON.parse(supplemental) as unknown) : {}
+}
+
+/**
+ * @param result The settled native preview from the same qualification turn.
+ * @param purpose Whether the caller will build or perform a read-only search.
+ * @param courseId Exact course whose pair is being qualified.
+ * @returns The native preview after applying the corresponding QA guard.
+ */
+export function checkedQualification(
+  result: Awaited<ReturnType<typeof call>>,
+  purpose: 'build' | 'search',
+  courseId: string,
+) {
+  const ready = preview.parse(answer(result))
+  const [check] = ready.failedChecks
+  if (
+    purpose === 'search' &&
+    ready.failedChecks.length === 1 &&
+    check?.code === 'processor-not-ready'
+  ) {
+    // Build preview may still need same-base reconciliation after a qualified pair. Only that
+    // native same-course handoff proves the pair; the subsequent search proves its own coverage.
+    const coverage = awaitingReconciliation.safeParse(workingFrame(result)).data?.localCoverage
+    if (
+      coverage?.collection === `dsh_learn__${courseId}__1` &&
+      (coverage.coverageBody || coverage.countBody)
+    )
+      return ready
+  }
+  assert.deepEqual(ready.failedChecks, [], `Native ${purpose} qualification failed for ${courseId}`)
+  return ready
 }
 const vectorFrom = (result: unknown) => embeddings.parse(result).data[0].embedding
 
@@ -258,19 +302,20 @@ export function nativeCommands(
     bash({ method, target: 'store', path, ...(body !== undefined && { body }) })
   const embed = (body: object) =>
     bash({ method: 'POST', target: 'model', path: '/v1/embeddings', body })
-  const previewOf = async (courseId: string) =>
-    preview.parse(
-      answer(
-        await call(ctx, agent, 'learn_preview', { view: 'knowledge-base', courseId }, true, signal),
-      ),
-    )
+  const previewOf = (courseId: string) =>
+    call(ctx, agent, 'learn_preview', { view: 'knowledge-base', courseId }, true, signal)
   /**
    * @param courseId Exact course to qualify in this turn.
    * @param checkWrong Whether to prove the native wrong-model-header refusal as well.
+   * @param purpose Build admission or read-only search authorization.
    * @returns Readiness on real model/store command evidence only.
    */
-  async function qualify(courseId: string, checkWrong = false) {
-    const cold = await previewOf(courseId)
+  async function qualify(
+    courseId: string,
+    checkWrong = false,
+    purpose: 'build' | 'search' = 'build',
+  ) {
+    const cold = preview.parse(answer(await previewOf(courseId)))
     const path = `/collections/dsh_learn_probe__${cold.previewId}`
     await bash({
       method: 'GET',
@@ -305,9 +350,7 @@ export function nativeCommands(
     })
     await store('POST', `${path}/points/query`, { query: vector, limit: 1, with_payload: true })
     await store('DELETE', path)
-    const ready = await previewOf(courseId)
-    assert.deepEqual(ready.failedChecks, [])
-    return ready
+    return checkedQualification(await previewOf(courseId), purpose, courseId)
   }
   const tool = (name: string, dto: object, observed = true) =>
     call(ctx, agent, name, dto, observed, signal)

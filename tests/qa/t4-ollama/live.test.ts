@@ -30,6 +30,7 @@ import {
   seedReadResult,
 } from './corpus.ts'
 import { failureEvidence, nonGating } from './evidence.ts'
+import { bindOllamaTransport, type OllamaTransport } from './loopback.ts'
 import {
   build,
   nativeCommands,
@@ -124,7 +125,7 @@ function nativeRun(agent: Agent, native: Native, courseId: string) {
     const priorCalls = native.calls()
     paired.exact = mode === 'exact'
     try {
-      await native.qualify(courseId)
+      await native.qualify(courseId, false, 'search')
       const qualificationMs = Math.round(performance.now() - began)
       const answer = await search(native, courseId, query)
       return {
@@ -336,7 +337,6 @@ async function shortNative(
     { ...hit.version, position: hit.position, resultNumber: hit.resultNumber, text: hit.text },
     { materialId, materialVersion: 1, position: 0, resultNumber: 1, text },
   )
-  await note('gpu', await observeOllama('gpu'))
 }
 
 type Full = {
@@ -348,6 +348,7 @@ type Full = {
   began: number
   frozen: Corpus
   signal: AbortSignal
+  ollama: OllamaTransport
   callers: readonly [{ agent: Agent; native: Native }, { agent: Agent; native: Native }]
 }
 
@@ -472,7 +473,7 @@ async function full(run: Full) {
     const corp = corpora[lang]
     sampleMs.push(...(await pilot(corp.address, corp.language, run.frozen, corp.run, run.note)))
   }
-  await run.note('gpu', await observeOllama('gpu'))
+  await run.note('gpu', await observeOllama('gpu', run.ollama))
   const setupMs = Math.round(performance.now() - run.began)
   const projectedMs = setupMs + 2380 * Math.max(...sampleMs)
   await run.note('throughput', {
@@ -547,10 +548,11 @@ async function configuration(root: string) {
     .parse(JSON.parse(await readFile(anchor, 'utf8')) as unknown)
   const binary = await readPath('LEARN_T4_QDRANT')
   const qdrant = await verifyQdrant(binary)
-  const installed = await observeOllama('installed')
+  const ollama = bindOllamaTransport(process.env.LEARN_T4_OLLAMA_ORIGIN)
+  const installed = await observeOllama('installed', ollama)
   const frozen =
     mode === 'full' ? await loadCorpus(root, await readPath('LEARN_T4_INPUTS')) : undefined
-  return { source, anchor, runtime, binary, qdrant, installed, frozen }
+  return { source, anchor, runtime, binary, qdrant, ollama, installed, frozen }
 }
 
 /**
@@ -583,7 +585,7 @@ async function lifecycle(root: string, began: number, signal: AbortSignal) {
       source: inputs.source,
       dsh: inputs.runtime,
       qdrant: inputs.qdrant,
-      backend: 'ollama-gpu-qa-only',
+      backend: 'ollama-private-lan-gpu-qa-only',
       ollama: inputs.installed,
       wireAlias,
       node: process.version,
@@ -591,7 +593,7 @@ async function lifecycle(root: string, began: number, signal: AbortSignal) {
     const modelKey = randomBytes(32).toString('hex')
     const storeKey = randomBytes(32).toString('hex')
     await writePrivateHeaders(workspace, modelKey, storeKey)
-    const model = await openOllamaBridge(modelKey)
+    const model = await openOllamaBridge(modelKey, inputs.ollama)
     close.push(model.close)
     const index = await startQdrant(inputs.binary, storeKey, workspace, evidence, signal)
     close.push(index.close)
@@ -682,7 +684,7 @@ async function runMounted(
         await note('ordinary-resources', {
           before,
           after: await endpoints.store.measure(),
-          gpu: await observeOllama('gpu'),
+          gpu: await observeOllama('gpu', inputs.ollama),
         })
         if (inputs.frozen) {
           const second = nativeCommands(ctx, sibling, endpoints, signal)
@@ -695,6 +697,7 @@ async function runMounted(
             began,
             frozen: inputs.frozen,
             signal,
+            ollama: inputs.ollama,
             callers: [
               { agent, native },
               { agent: sibling, native: second },
