@@ -907,8 +907,12 @@ async function buildCommand(
   if (collectionCheck.kind !== 'ready') {
     const check = prepareCollection(build, store, command, collectionCheck)
     if (!check) return
+    const release = setupRelease(build, collectionCheck, () => {
+      lifecycle.release()
+    })
     return {
       ...lifecycle,
+      ...release,
       current: () => active() && build.collectionCheck === collectionCheck,
       async accept(reply: Response | undefined, signal: AbortSignal) {
         const failure = check(reply)
@@ -930,6 +934,29 @@ async function buildCommand(
     noLaunch: () => closeUnwritten(build),
     cancelled: () => closeUnwritten(build),
     accept: embed.accept,
+  }
+}
+
+function setupRelease(
+  build: Build,
+  step: Extract<IndexSetup, { kind: 'pending' }>,
+  release: () => void,
+) {
+  const reobserve = step.reobserveAfterDispatch
+  if (!reobserve) return
+  let dispatched = false
+  return {
+    dispatched() {
+      dispatched = true
+    },
+    noLaunch() {
+      dispatched = false
+    },
+    release() {
+      // The registry releases even when cancellation or rewritten evidence suppresses acceptance.
+      if (dispatched && build.collectionCheck === step) build.collectionCheck = reobserve()
+      release()
+    },
   }
 }
 

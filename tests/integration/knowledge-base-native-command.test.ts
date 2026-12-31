@@ -97,6 +97,8 @@ const corpusFragments = corpusLines.map(
 const frameEdge = 'recheck the exact rank when the bounded note displaces a whole hit'
 const resumeSetupCase = 'collection setup resumes the same unused slot after interruption'
 const quantizationCase = 'disable inherited quantization only during an owned new setup'
+const quantizationCancellation =
+  'do not replay a dispatched quantization patch after call cancellation'
 const frameTexts = Array.from(
   { length: 60 },
   (_, position) => `Passage ${String(position)} ${position < 50 ? '\u0007'.repeat(1249) : 'short'}`,
@@ -292,6 +294,7 @@ test.each([
   'keep the verified legacy index configuration unchanged',
   resumeSetupCase,
   quantizationCase,
+  quantizationCancellation,
   ...firstBuildScenarios,
   'meaning search after publication',
   'retire only the superseded model after switching',
@@ -1149,7 +1152,7 @@ test.each([
       }
 
       const readCreatedIndex = (path: string, metadata: object) =>
-        scenario === quantizationCase
+        [quantizationCase, quantizationCancellation].includes(scenario)
           ? disableInheritedSetup(path, metadata)
           : run(curl('GET', storePort, path, 'store'), indexInfo({}, false, metadata))
 
@@ -1178,9 +1181,26 @@ test.each([
           result: { count: 0 },
         })
         await run(curl('PATCH', storePort, path, 'model', request), { result: true }, 200, 0, true)
-        await run(patch, { result: true })
+        if (scenario === quantizationCancellation) await cancelPatchCall(patch)
+        else await run(patch, { result: true })
         await run(patch, { result: true }, 200, 0, true)
         await run(read, info)
+      }
+
+      /** @param patch The already admitted native mutation to cancel after dispatch. */
+      async function cancelPatchCall(patch: string) {
+        const abort = new AbortController()
+        const prior = commandSignal
+        commandSignal = abort.signal
+        cancelBody = abort
+        const before = bodies
+        try {
+          await run(patch, { result: true }, 200, 0, true)
+        } finally {
+          cancelBody = undefined
+          commandSignal = prior
+        }
+        expect(bodies).toBe(before + 1)
       }
       const operation = field(valueOf(start).answer, 'operation')
       const operationId = textField(operation, 'operationId')
@@ -4380,6 +4400,7 @@ test.each([
           result: points,
         })
         await count(path, points)
+        await verifySearchVectors(path)
         const expectedInput =
           'Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:Readable'
         const meaning = field(
@@ -4843,7 +4864,7 @@ test.each([
         })
         expect(coverageBody.ids).toHaveLength(4)
         expect(new Set(coverageBody.ids).size).toBe(4)
-        const verifiedSearch = async (query = request.query) => {
+        const verifiedSearch = async (query = request.query, datatype = 'float32') => {
           await search(query)
           await run(coverage, { result: preparedPoints })
           const counted = rendered(await search(query)).split('\n')[6]
@@ -4852,9 +4873,22 @@ test.each([
             localMeaning: { collection, countBody: countBodyFor(batchOf(start)) },
           })
           await count(indexed, preparedPoints)
+          const compatibility = rendered(await search(query)).split('\n')[6]
+          assert(compatibility)
+          expect(JSON.parse(compatibility) as unknown).toEqual({
+            localMeaning: { collection, verifyVectors: true },
+          })
+          await verifySearchVectors(indexed, datatype)
           return search(query)
         }
         const pending = await verifiedSearch()
+        const incompatible = await verifiedSearch('unindexed', 'uint8')
+        expect(rendered(incompatible)).not.toContain('localMeaning')
+        expect(valueOf(incompatible).answer).toMatchObject({
+          searchMode: 'words',
+          fragments: [{ foundBy: 'words' }],
+        })
+        await verifiedSearch()
         const malformedCount = 'anchor with a malformed count'
         await search(malformedCount)
         await run(curl('POST', storePort, `${indexed}/points`, 'store', coverageFor([start])), {
@@ -5228,6 +5262,7 @@ test.each([
             })
           }
           await count(indexed, allPoints)
+          await verifySearchVectors(indexed)
           return search(query)
         }
         const waiting = await verifiedSearch()
@@ -5437,6 +5472,7 @@ test.each([
         }
         expect(derive).toHaveBeenCalledTimes(restoredDerivations)
         await count(indexed, all)
+        await verifySearchVectors(indexed)
         expect(await pending()).toHaveProperty('embedding')
         const query = Array.from({ length: 2560 }, (_, index) => Number(index === 0))
         await run(
@@ -5538,6 +5574,7 @@ test.each([
           })
         }
         await count(indexed, points)
+        await verifySearchVectors(indexed)
         await search()
         await run(
           embed(
@@ -5588,6 +5625,16 @@ test.each([
           })),
         })
         expect(rendered(result).length).toBeLessThanOrEqual(40_000)
+      }
+
+      /**
+       * @param path The collection whose exact point coverage and counts were just observed.
+       * @param datatype The reported original vector type, independently of rescoring.
+       */
+      async function verifySearchVectors(path: string, datatype = 'float32') {
+        await run(curl('GET', storePort, path, 'store'), {
+          result: { config: { params: { vectors: { size: 2560, distance: 'Cosine', datatype } } } },
+        })
       }
 
       /**

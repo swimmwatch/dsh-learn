@@ -429,6 +429,8 @@ unused new operation. The current profile, exact creation marker and existing ke
 must match. On that exact collection use `POST /collections/{name}/points/count` with `{"exact":true}`
 and no filter. Only an authenticated exact count of zero permits adding still-missing keyword
 indexes in the same order with final readback; `points_count` in collection info is approximate.
+Keep recognized inherited quantization unchanged on this resume path. After a dispatched PATCH
+with an unknown outcome, read back its config; do not repeat the PATCH from the earlier proof.
 If configuration, required indexes or any acknowledgement cannot be proved, stop and read the
 addressed operation.
 
@@ -500,6 +502,8 @@ If the ordinary search lookup confirms a previously indexed collection is absent
    same turn for the next window. POST `localMeaning.countBody`, when supplied, unchanged to
    `/collections/{localMeaning.collection}/points/count` and repeat the same search. Do not infer
    coverage from a count alone, a shortened command result, or points outside the exact request.
+   When `localMeaning.verifyVectors` is supplied, use authenticated `GET /collections/{localMeaning.collection}`
+   without a body on the same owned Qdrant. Repeat the same search before sending any embedding.
    Then POST the `localMeaning.embedding` object unchanged to
    `/v1/embeddings` on the owned `llama-server`. The base alias pins Qwen3-Embedding-4B Q4_K_M,
    `last` pooling and the query-only instruction followed by `Query:`. Use the observed single

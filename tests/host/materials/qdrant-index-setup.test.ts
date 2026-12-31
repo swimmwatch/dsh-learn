@@ -146,7 +146,44 @@ test('disables inherited quantization only on a just-created empty owned collect
 
   const reused = step(step(initial(true)).observe(reply({ result: { exists: true } })))
   expect(reused.observe(global(keywordSchema))).toEqual({ kind: 'ready', profile: 'configured' })
-  expect(reused.observe(global({}))).toEqual({ kind: 'blocked', reason: 'index-missing' })
+  const partial = { versionKey: { data_type: 'keyword', points: 0 } }
+  const empty = step(reused.observe(global(partial)))
+  expect(empty.request).toEqual({
+    method: 'POST',
+    path: `${path}/points/count`,
+    body: { exact: true },
+  })
+  expect(empty.observe(reply({ result: { count: 1 } }))).toEqual({
+    kind: 'blocked',
+    reason: 'index-missing',
+  })
+  let next = step(empty.observe(reply({ result: { count: 0 } })))
+  for (const field of ['fragmentKind', 'batchId']) {
+    expect(next.request).toEqual({
+      method: 'PUT',
+      path: `${path}/index?wait=true`,
+      body: { field_name: field, field_schema: 'keyword' },
+    })
+    next = step(next.observe(reply({ result: { status: 'completed' } })))
+  }
+  expect(next.request).toEqual({ method: 'GET', path })
+  expect(next.observe(global(keywordSchema))).toEqual({ kind: 'ready', profile: 'configured' })
+})
+
+test('does not use an unrecognized quantization tag as inherited configuration proof', () => {
+  const create = step(step(initial()).observe(reply({ result: { exists: false } })))
+  const inspect = step(create.observe(reply({ result: true })))
+  const observed = indexInfo({}, false, marker).result
+  expect(
+    inspect.observe(
+      reply({
+        result: {
+          ...observed,
+          config: { ...observed.config, quantization_config: { unexpected: true } },
+        },
+      }),
+    ),
+  ).toBeUndefined()
 })
 
 test('classifies existing config and required fields without offering any mutation', () => {
