@@ -5,6 +5,7 @@ import type {
   StorageUnavailableReason,
   ValidationIssue,
 } from '../../types.ts'
+import type { AnsweringBaseView } from '../model/knowledge-base-view.ts'
 import type { MaterialSnapshot } from './material-ports.ts'
 
 const DEFAULT_LIMIT = 20
@@ -56,32 +57,33 @@ function orderedItems(items: readonly MaterialView[], request: LearnMaterialRead
     })
 }
 
-function pageFor(items: MaterialView[], total: number, offset: number, limit: number) {
+function pageFor(
+  items: MaterialView[],
+  total: number,
+  offset: number,
+  limit: number,
+  knowledgeBase: AnsweringBaseView,
+) {
   return {
     items,
     total,
     offset,
     limit,
     hasMore: offset + items.length < total,
-    knowledgeBase: {
-      state: 'none',
-      model: null,
-      sources: [],
-      operationId: null,
-      expectedSeconds: null,
-      reason: null,
-    },
+    knowledgeBase,
   } as const
 }
 
 /**
  * @param read A metadata-only capture of one course.
  * @param request The addressed material page request.
- * @returns One page or a typed refusal, without retrieving the source contents.
+ * @param base The course-wide acknowledged base view, unaffected by paging and filters.
+ * @returns One page or a typed refusal, without exposing source contents.
  */
 export async function listMaterials(
   read: MaterialListReader,
   request: LearnMaterialReadListRequest,
+  base?: () => Promise<AnsweringBaseView>,
 ) {
   const { courseId, offset = 0, limit = DEFAULT_LIMIT } = request
   const issue = pageIssue(courseId, offset, limit)
@@ -95,5 +97,18 @@ export async function listMaterials(
   if (snapshot.courseId !== courseId) return unavailable
   const selected = orderedItems(snapshot.items, request)
   const items = selected.slice(offset, offset + limit).map(({ item }) => item)
-  return { kind: 'page', page: pageFor(items, selected.length, offset, limit) } as const
+  const knowledgeBase = base ? await base() : emptyBase
+  return {
+    kind: 'page',
+    page: pageFor(items, selected.length, offset, limit, knowledgeBase),
+  } as const
+}
+
+const emptyBase: AnsweringBaseView = {
+  state: 'none',
+  model: null,
+  sources: [],
+  operationId: null,
+  expectedSeconds: null,
+  reason: null,
 }

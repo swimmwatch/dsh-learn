@@ -548,8 +548,12 @@ test('classifies damaged, newer, missing and foreign records without changing th
       kind: 'missing',
     })
     const fence = createGenerationFence({ kind: 'current' })
-    const { courseIds, scope } = inspectSourceInventory(store, () => {})
+    const { courseIds, scope, readers } = inspectSourceInventory(store, () => {})
     expect(new Set(courseIds())).toEqual(new Set([courseId, foreignCourse]))
+    expect(readers.flatMap((reader) => [...reader.entries()])).toContainEqual([
+      `${versionKey}/1`,
+      expect.objectContaining({ kind: 'unreadable', problem: 'newer-version' }) as unknown,
+    ])
     expect(fence.cleanupBlock(scope(courseId))).toBe('unreadable-course-record')
     expect(fence.canMutate(true, courseId, scope(courseId))).toBe(false)
     await expect(recoverCourseChanges(store, { kind: 'current' }, courseId)).resolves.toBe(false)
@@ -682,12 +686,11 @@ test('retained, foreign, malformed and lost result bytes cannot furnish an excer
       }),
     )
     await expect(read()).resolves.toStrictEqual(damagedRead)
-    const slow = await seedBytes(
-      store,
-      directory,
-      JSON.stringify(processed('x'.repeat(256 * 1024))),
-    )
+    const text = 'x'.repeat(8 * 1024 * 1024 + 1)
+    const slow = await seedBytes(store, directory, JSON.stringify(processed(text)))
     await results.put(resultKey, envelope({ ...result, contentFileId: slow.fileId }))
+    const beforeErasure = await read()
+    expect(beforeErasure.kind).toBe('readable')
     const pending = read()
     await versions.put(versionKey, envelope({ ...version, erasedResultNumber: 1 }))
     await expect(pending).resolves.toStrictEqual(missingRead)

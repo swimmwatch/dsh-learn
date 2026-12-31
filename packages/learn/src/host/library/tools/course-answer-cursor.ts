@@ -3,13 +3,22 @@ import { randomUUID } from 'node:crypto'
 const SNAPSHOT_LIFETIME_MS = 60 * 60 * 1_000
 export const CURSOR_LENGTH = 36 // A server-generated UUID, never a record or conversation address.
 
-export type MaterialAnswerAnchor = Readonly<{ courseId: string; data: string }>
+export type MaterialAnswerAddress = Readonly<{
+  courseId: string
+  materialId: string
+  materialVersion: number
+  resultNumber: number
+}>
 
 export type AnswerScope =
-  | { readonly kind: 'ordinary' }
+  | { readonly kind: 'ordinary'; readonly operationCourseId?: string | undefined }
   | { readonly kind: 'diagnostic' }
-  // Only the data anchor and read hint are retained, never recipient, consent or authority.
-  | { readonly kind: 'material-text'; readonly anchor: MaterialAnswerAnchor; readonly next: string }
+  // Only the data address and read hint are retained, never recipient, consent or authority.
+  | {
+      readonly kind: 'material-text'
+      readonly address: MaterialAnswerAddress
+      readonly next: string
+    }
 
 type AnswerPart = {
   readonly fragment: string
@@ -33,7 +42,7 @@ export class CourseAnswerSnapshots {
    * @param conversation The only conversation allowed to address the parts.
    * @param fragments The original answer's serialized fragments, in reading order.
    * @param list Whether the terminal ordinary part should advise using list offsets.
-   * @param scope The route and data scope, not the proof needed to read the parts.
+   * @param scope The route and, for material text, the exact stored result and terminal read hint.
    * @returns The first cursor or null for an empty sequence.
    */
   save(

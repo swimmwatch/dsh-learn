@@ -1,31 +1,31 @@
-import { type CourseToolAnswers, CourseToolError } from '../../library/index.ts'
 import {
-  materialReleaseRefusal,
-  type MaterialTextCaller,
-  type ObserveMaterialEvidence,
-} from './material-recipient.ts'
+  type CourseToolAnswers,
+  CourseToolError,
+  type MaterialAnswerAddress,
+} from '../../library/index.ts'
+import type { MaterialTextCaller } from './material-recipient.ts'
 
 /**
- * Bind the unregistered material `more` adapter. Missing native evidence always refuses replay.
+ * Replay an admitted chat's material snapshot only while its exact stored result is readable.
  * @param answers The existing answer owner shared with the initial page and course handlers.
- * @param evidence The trusted native proof lookup for the current tool invocation, if available.
- * @param requireTranscriptSettled The native opening fence for the stored course, not a cursor argument.
+ * @param requireReplayAuthority The native opening fence for the address retained by the cursor.
  * @returns The handler for a material cursor, never a fallback to course continuation.
  */
-export function bindMaterialContinuation<C extends MaterialTextCaller>(
+export function bindMaterialContinuation(
   answers: Pick<CourseToolAnswers, 'materialMore'>,
-  evidence?: ObserveMaterialEvidence<C>,
-  requireTranscriptSettled?: (courseId: string) => void,
+  requireReplayAuthority: (address: MaterialAnswerAddress) => void,
 ) {
-  return (cursor: string, caller: C) =>
-    answers.materialMore(caller.conversation, cursor, ({ courseId, data }) => {
-      const refusal = materialReleaseRefusal(caller, evidence, () => data)
-      if (refusal) return refusal
+  return (cursor: string, caller: MaterialTextCaller) => {
+    caller.signal.throwIfAborted()
+    return answers.materialMore(caller.conversation, cursor, (address) => {
       try {
-        requireTranscriptSettled?.(courseId)
-        return null
+        requireReplayAuthority(address)
       } catch {
-        return new CourseToolError({ kind: 'storage-unavailable', reason: 'read-failed' })
+        throw new CourseToolError({ kind: 'storage-unavailable', reason: 'read-failed' })
+      } finally {
+        // Cancellation during the fence wins over both a late frame and a sanitized failure.
+        caller.signal.throwIfAborted()
       }
     })
+  }
 }

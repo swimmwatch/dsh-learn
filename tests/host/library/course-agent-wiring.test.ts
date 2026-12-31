@@ -26,6 +26,10 @@ import { STORE_OPEN } from '../../../packages/learn/src/host/storage/profile-sto
 import * as startup from '../../../packages/learn/src/host/storage/profile-store-startup.ts'
 import { conversationLinkKey } from '../../../packages/learn/src/host/storage/record-formats.ts'
 import { storageUnavailable } from '../../../packages/learn/src/host/storage/store-error.ts'
+import {
+  STORE_READINESS,
+  type StoreReadiness,
+} from '../../../packages/learn/src/host/storage/store-readiness.ts'
 import { publication } from '../../fixtures/storage/course-crash-profile.ts'
 
 type Context = Parameters<typeof apply>[0]
@@ -408,6 +412,8 @@ async function mountFixture() {
     signal: queue.signal,
     within: queue.within.bind(queue),
     readPending,
+    indexScope: () => undefined,
+    changeIndexRetirement: () => Promise.resolve(false),
     read: (id) =>
       state.confirm
         ? {
@@ -485,11 +491,15 @@ async function mountFixture() {
       }
     })
   let plan: ReturnType<privateStore.Assemble> | undefined
+  let withdrawStore: (() => void) | undefined
   const activate = vi
     .spyOn(privateStore, 'activatePrivateStore')
     .mockImplementation((scopeCtx, ready, assemble) => {
       plan = assemble(store, { kind: 'current' }, scopeCtx.logger('dsh-learn'), scope)
-      scopeCtx.provide(STORE_OPEN, plan.service({ canChangeCourse: () => state.eligible }))
+      withdrawStore = scopeCtx.provide(
+        STORE_OPEN,
+        plan.service({ canChangeCourse: () => state.eligible }),
+      )
       ready.gateActive = () => state.ready
       ready.opened()
     })
@@ -502,7 +512,7 @@ async function mountFixture() {
     })
   const mount = ctx.plugin({ apply })
   await mount
-  assert(operations && plan && archive)
+  assert(operations && plan && archive && withdrawStore)
   const learn = ctx.get('dshLearn') as DshLearnService
   const reading = ctx.get(STORE_OPEN) as ReturnType<typeof createReading>
   return {
@@ -531,6 +541,7 @@ async function mountFixture() {
       live = value
     },
     archive,
+    withdrawStore,
     async dispose() {
       await mount.dispose()
       await queue.dispose()
@@ -539,6 +550,41 @@ async function mountFixture() {
     },
   }
 }
+
+test('ordinary native Bash does not ask for storage when the Learn opening is absent', async () => {
+  await fixture(async ({ ctx, caller, modelStep, withdrawStore }) => {
+    withdrawStore()
+    expect(ctx.get(STORE_OPEN)).toBeUndefined()
+    const readiness = ctx.get(STORE_READINESS) as StoreReadiness | undefined
+    assert(readiness)
+    using wait = vi.spyOn(readiness, 'wait')
+    const { agent, signal, token, callId } = caller
+    const execution = {
+      name: 'bash',
+      agent,
+      signal,
+      token,
+      callId,
+      rootCallId: callId,
+      toolStep: modelStep(),
+      arguments: { command: "printf 'ordinary fixture'" },
+      definition: {
+        name: 'bash',
+        description: 'Controlled ordinary result',
+        parameters: {},
+        output: { schema: { type: 'string' as const }, render: () => [] },
+        execute: () => Promise.resolve('ordinary fixture'),
+      },
+    }
+    const delegated = vi.fn(() =>
+      Promise.resolve({ isError: false as const, value: 'ordinary fixture', content: [] }),
+    )
+    const result = await ctx.waterfall('tools/execute', execution, delegated)
+    expect(result).toMatchObject({ isError: false, value: 'ordinary fixture' })
+    expect(delegated).toHaveBeenCalledOnce()
+    expect(wait).not.toHaveBeenCalled()
+  })
+})
 
 function pendingCourse(id: string, lastFailure: string | null = null): Pending {
   return {
@@ -621,10 +667,13 @@ test('a lost practice acknowledgement blocks read and replay but leaves acknowle
     await expect(
       operations.create({ kind: 'create', title: 'Topology' }, caller),
     ).resolves.toMatchObject({
-      state: 'draft',
-      texts: { title: 'Topology' },
-      conversations: [{ sessionId: 'fixture-caller', role: 'main' }],
-      missingForPlan: ['goal', 'materials', 'diagnostic'],
+      acknowledgement: { needsOwnConversation: false },
+      view: {
+        state: 'draft',
+        texts: { title: 'Topology' },
+        conversations: [{ sessionId: 'fixture-caller', role: 'main' }],
+        missingForPlan: ['goal', 'materials', 'diagnostic'],
+      },
     })
     expect(writeDraft.mock.calls.map(([table]) => table)).toEqual([
       'learner_profiles',
@@ -2360,61 +2409,71 @@ test.each(['course_changes', 'courses'] as const)(
 )
 
 // Failure changes the notification boundary, not the queue or stream's vendor behavior.
-test.each(['late cancellation', 'unreadable readback', 'update observer failure'] as const)(
-  'attempts exactly one invalidation outside the scope after %s',
-  (failure) =>
-    fixture(async (mounted) => {
-      const { caller, operations, queue, records, writeDraft } = mounted
-      const { write, read } = learnerTools(mounted)
-      seedSavedCourse(records, courseId, 'Active course', 'ja')
-      const controller = new AbortController()
-      writeDraft.mockImplementation((table, key, value) => {
-        records(table).set(key, value)
-        if (table === 'courses' && failure === 'late cancellation') controller.abort()
-        if (table === 'courses' && failure === 'unreadable readback')
-          records('learner_context').set('profile', { v: 2, owner: '', data: {} })
-        return Promise.resolve()
-      })
-      let courseReleased = false
-      const within = queue.within.bind(queue)
-      const scope = vi.spyOn(queue, 'within').mockImplementation(async (id, work, active) => {
-        const result = await within(id, work, active)
-        if (id === courseId) courseReleased = true
-        return result
-      })
-      const invalidations: unknown[] = []
-      const observer = vi
-        .spyOn(LibraryChanges.prototype, 'publish')
-        .mockImplementation((change) => {
-          invalidations.push({ change, courseReleased })
-          throw new Error('Unavailable invalidation observer')
-        })
-      try {
-        const profile = { exampleContext: 'Geometry diagrams' }
-        if (failure === 'update observer failure')
-          await expect(
-            operations.update({ kind: 'update', courseId, language: 'es' }, caller),
-          ).resolves.toMatchObject({ changeNumber: 2, preferences: { language: 'es' } })
-        else if (failure === 'unreadable readback')
-          await expect(write({ courseId, profile })).rejects.toMatchObject(
-            code('dsh-learn/content-unavailable'),
-          )
-        else
-          await expect(
-            write({ courseId, profile }, { ...caller, signal: controller.signal }),
-          ).resolves.toMatchObject({ preferences: profile })
-        expect(invalidations).toEqual([
-          { change: { topic: 'course', courseId, changeNumber: 2 }, courseReleased: true },
-        ])
-        if (failure === 'unreadable readback') records('learner_context').delete('profile')
-        const preferences = failure === 'update observer failure' ? { language: 'es' } : profile
-        await expect(read(courseId)).resolves.toMatchObject({ preferences })
-        expect(writeDraft.mock.calls.map(([table]) => table)).toEqual(['course_changes', 'courses'])
-      } finally {
-        observer.mockRestore()
-        scope.mockRestore()
-      }
-    }),
+test.each([
+  'late cancellation',
+  'unreadable readback',
+  'update observer failure',
+  'late update readback cancellation',
+] as const)('attempts exactly one invalidation outside the scope after %s', (failure) =>
+  fixture(async (mounted) => {
+    const { caller, operations, queue, records, writeDraft } = mounted
+    const { write, read } = learnerTools(mounted)
+    seedSavedCourse(records, courseId, 'Active course', 'ja')
+    const controller = new AbortController()
+    const lateUpdate = failure === 'late update readback cancellation'
+    writeDraft.mockImplementation((table, key, value) => {
+      records(table).set(key, value)
+      if (table === 'courses' && (failure === 'late cancellation' || lateUpdate)) controller.abort()
+      if (table === 'courses' && failure === 'unreadable readback')
+        records('learner_context').set('profile', { v: 2, owner: '', data: {} })
+      return Promise.resolve()
+    })
+    let courseReleased = false
+    const within = queue.within.bind(queue)
+    const scope = vi.spyOn(queue, 'within').mockImplementation(async (id, work, active) => {
+      const result = await within(id, work, active)
+      if (id === courseId) courseReleased = true
+      return result
+    })
+    const invalidations: unknown[] = []
+    const observer = vi.spyOn(LibraryChanges.prototype, 'publish').mockImplementation((change) => {
+      invalidations.push({ change, courseReleased })
+      throw new Error('Unavailable invalidation observer')
+    })
+    try {
+      const profile = { exampleContext: 'Geometry diagrams' }
+      if (failure === 'update observer failure')
+        await expect(
+          operations.update({ kind: 'update', courseId, language: 'es' }, caller),
+        ).resolves.toMatchObject({ changeNumber: 2, preferences: { language: 'es' } })
+      else if (lateUpdate)
+        await expect(
+          operations.update(
+            { kind: 'update', courseId, language: 'es' },
+            { ...caller, signal: controller.signal },
+          ),
+        ).resolves.toBeNull()
+      else if (failure === 'unreadable readback')
+        await expect(write({ courseId, profile })).rejects.toMatchObject(
+          code('dsh-learn/content-unavailable'),
+        )
+      else
+        await expect(
+          write({ courseId, profile }, { ...caller, signal: controller.signal }),
+        ).resolves.toMatchObject({ preferences: profile })
+      expect(invalidations).toEqual([
+        { change: { topic: 'course', courseId, changeNumber: 2 }, courseReleased: true },
+      ])
+      if (failure === 'unreadable readback') records('learner_context').delete('profile')
+      const updated = failure === 'update observer failure' || lateUpdate
+      const preferences = updated ? { language: 'es' } : profile
+      await expect(read(courseId)).resolves.toMatchObject({ preferences })
+      expect(writeDraft.mock.calls.map(([table]) => table)).toEqual(['course_changes', 'courses'])
+    } finally {
+      observer.mockRestore()
+      scope.mockRestore()
+    }
+  }),
 )
 
 /**

@@ -4,7 +4,7 @@ import {
   type AnswerScope,
   CourseAnswerSnapshots,
   CURSOR_LENGTH,
-  type MaterialAnswerAnchor,
+  type MaterialAnswerAddress,
 } from './course-answer-cursor.ts'
 import { CourseToolError } from './course-tool-error.ts'
 import type { ProfileView } from './course-tool-operations.ts'
@@ -21,6 +21,7 @@ export const MATERIAL_TEXT = 'learn_material_read:text'
 const MATERIAL_MORE = 'learn_material_read:more'
 const CONTINUE_MATERIAL = `read the next part of this snapshot with ${MATERIAL_MORE}`
 const LIST = 'learn_course_read:list'
+const OPERATIONS = 'learn_course_read:operations'
 const MORE_LIST_ITEMS = 'use nextOffset, if present, with the original list filters'
 const WRITE_TOOL = {
   create: 'learn_course_write:create',
@@ -143,6 +144,7 @@ export const renderCourseToolAnswer = ({ text }: { text: string }) => text
 
 type MoreAnswer = ReturnType<typeof framedResult<{ fragment: string }>>
 type AdmitDiagnosticPage = (render: () => MoreAnswer) => Promise<MoreAnswer>
+type AuthorizeOperationPage = (courseId: string) => Promise<() => void>
 
 function framedResult<T extends object>(
   answer: T,
@@ -178,6 +180,26 @@ export function boundedToolPage<T extends object>(
   return framedResult(answer, json, lead, null, randomMarker)
 }
 
+/**
+ * Append separate model-facing working data without changing the canonical answer or its frame.
+ * @param result The existing complete native answer.
+ * @param workingData The authorized temporary data for the caller's next step.
+ * @param next The trusted instruction presented before the separate data frame.
+ * @returns The same answer with an additional bounded data frame, or null if it does not fit.
+ */
+export function appendModelData<T extends { text: string }>(
+  result: T,
+  workingData: object,
+  next: string,
+) {
+  const lead = outcome('Prepared working data', next)
+  const json = jsonLine(workingData)
+  const supplementalSize = frame(lead, sampleMarker, json, null).length
+  if (result.text.length + 1 + supplementalSize > MAX_ANSWER) return null
+  const supplemental = framedResult(workingData, json, lead, null, randomMarker)
+  return { ...result, text: `${result.text}\n${supplemental.text}` }
+}
+
 export class CourseToolAnswers {
   readonly #marker: () => string
   readonly #snapshots: CourseAnswerSnapshots
@@ -190,8 +212,25 @@ export class CourseToolAnswers {
     this.#snapshots = new CourseAnswerSnapshots(now)
   }
 
-  course<T extends object>(conversation: string, answer: T) {
-    return this.#canonical(conversation, COURSE, answer)
+  course<T extends object>(conversation: string, answer: T, operationCourseId?: string) {
+    const scope = { kind: 'ordinary', operationCourseId } as const
+    return this.#canonical(conversation, COURSE, answer, NOTHING_REQUIRED, undefined, scope)
+  }
+
+  operations<T extends ListPage & { details: object | null }>(
+    conversation: string,
+    page: T,
+    courseId: string | undefined,
+  ) {
+    const scope = { kind: 'ordinary', operationCourseId: courseId } as const
+    return page.details === null
+      ? this.#list(conversation, page, { variant: OPERATIONS, scope })
+      : this.#canonical(conversation, OPERATIONS, page, NOTHING_REQUIRED, undefined, scope)
+  }
+
+  operationEnd(conversation: string, variant: string, answer: object, courseId: string) {
+    const scope = { kind: 'ordinary', operationCourseId: courseId } as const
+    return this.#canonical(conversation, variant, answer, NOTHING_REQUIRED, undefined, scope)
   }
 
   materialMetadata(conversation: string, variant: string, answer: object, leadContext?: string) {
@@ -199,6 +238,15 @@ export class CourseToolAnswers {
   }
 
   list<T extends ListPage>(conversation: string, page: T, leadContext?: string, variant = LIST) {
+    return this.#list(conversation, page, { leadContext, variant })
+  }
+
+  #list<T extends ListPage>(
+    conversation: string,
+    page: T,
+    options: { variant: string; leadContext?: string | undefined; scope?: AnswerScope },
+  ) {
+    const { variant, leadContext, scope } = options
     const minimum = Math.min(1, page.items.length)
     for (let count = page.items.length; count >= minimum; count--) {
       const answer = listPage(page, count)
@@ -212,16 +260,17 @@ export class CourseToolAnswers {
         return this.#result(answer, json, lead, null)
       }
     }
-    return this.#split(conversation, listPage(page, minimum), variant, true, leadContext)
+    return this.#split(conversation, listPage(page, minimum), variant, true, leadContext, scope)
   }
 
   /**
    * Confirm the address and link decision even when the canonical draft exceeds the first frame.
    * @param conversation The only conversation allowed to continue the captured readback.
    * @param answer The existing addressed course view of the confirmed draft.
+   * @param operationCourseId The release address if the view exposes course operations.
    * @returns A complete view or its short acknowledgement and read-only continuation.
    */
-  create<T extends CreatedDraft>(conversation: string, answer: T) {
+  create<T extends CreatedDraft>(conversation: string, answer: T, operationCourseId?: string) {
     const lead = outcome(WRITE_TOOL.create, NOTHING_REQUIRED)
     const json = jsonLine(answer)
     if (frame(lead, sampleMarker, json, null).length <= MAX_ANSWER) {
@@ -233,7 +282,8 @@ export class CourseToolAnswers {
       WRITE_TOOL.create,
       'read the complete draft with learn_course_read:more',
     )
-    const next = this.#snapshots.save(conversation, splitAnswer(answer), false)
+    const scope = { kind: 'ordinary', operationCourseId } as const
+    const next = this.#snapshots.save(conversation, splitAnswer(answer), false, scope)
     return this.#result(summary, jsonLine(summary), readback, next)
   }
 
@@ -243,7 +293,19 @@ export class CourseToolAnswers {
     if (frame(lead, sampleMarker, json, null).length <= MAX_ANSWER) {
       return this.#result(answer, json, lead, null)
     }
-    const summary = { truncated: true }
+    return this.writeAcknowledged(variant)
+  }
+
+  /**
+   * @param variant The completed write, not a request that needs retrying.
+   * @param acknowledgement The confirmed address and link decision for a create.
+   * @returns The existing bounded summary without retaining a withdrawn view.
+   */
+  writeAcknowledged(
+    variant: 'create' | 'update' | 'link-conversation',
+    acknowledgement?: CreatedDraft,
+  ) {
+    const summary = { ...acknowledgement, truncated: true }
     const readback = outcome(WRITE_TOOL[variant], 'read the course with learn_course_read:course')
     return this.#result(summary, jsonLine(summary), readback, null)
   }
@@ -298,25 +360,54 @@ export class CourseToolAnswers {
     return this.#result(applied, jsonLine(applied), next, nextCursor)
   }
 
-  /** Recheck admission and expiry before releasing a diagnostic fragment, not ordinary ones. */
+  /** Apply only the admission required by the retained scope before releasing a fragment. */
   more(conversation: string, cursor: string): MoreAnswer
   more(
     conversation: string,
     cursor: string,
-    admit: AdmitDiagnosticPage,
+    admit: AdmitDiagnosticPage | undefined,
+    authorize?: AuthorizeOperationPage,
   ): MoreAnswer | Promise<MoreAnswer>
-  more(conversation: string, cursor: string, admit?: AdmitDiagnosticPage) {
-    const part = this.#coursePart(conversation, cursor)
+  more(
+    conversation: string,
+    cursor: string,
+    admit?: AdmitDiagnosticPage,
+    authorize?: AuthorizeOperationPage,
+  ) {
+    const part = this.#readPart(conversation, cursor)
+    if (part.scope.kind === 'material-text') throw missingPage(cursor)
     if (part.scope.kind === 'diagnostic') {
       if (!admit) throw missingPage(cursor)
-      return admit(() => this.#renderMore(this.#coursePart(conversation, cursor)))
+      return admit(() => this.#renderMore(this.#readPart(conversation, cursor)))
+    }
+    const { operationCourseId } = part.scope
+    if (operationCourseId !== undefined) {
+      if (!authorize) throw missingPage(cursor)
+      return this.#resumeOperation(conversation, cursor, authorize(operationCourseId))
     }
     return this.#renderMore(part)
   }
 
-  #coursePart(conversation: string, cursor: string) {
+  async resume(
+    conversation: string,
+    cursor: string,
+    authorize: AuthorizeOperationPage,
+    admit?: AdmitDiagnosticPage,
+  ) {
+    return this.more(conversation, cursor, admit, authorize)
+  }
+
+  async #resumeOperation(conversation: string, cursor: string, admitted: Promise<() => void>) {
+    const release = await admitted
+    // Admission may suspend past expiry or disposal. Recheck the retained cursor, not the history.
+    const current = this.#readPart(conversation, cursor)
+    release()
+    return this.#renderMore(current)
+  }
+
+  #readPart(conversation: string, cursor: string) {
     const part = this.#snapshots.read(conversation, cursor)
-    if (!part || part.scope.kind === 'material-text') throw missingPage(cursor)
+    if (!part) throw missingPage(cursor)
     return part
   }
 
@@ -326,42 +417,41 @@ export class CourseToolAnswers {
   }
 
   /**
-   * Cache only the exact authorized overflow and its data scope, never authority to replay it.
+   * Cache the verified overflow and the exact addressed result for the release fence.
    * @param conversation The live conversation of the authorized first call.
    * @param answer The smallest complete page, still too large for one frame.
-   * @param anchor The owning course and exact data scope of the published result.
+   * @param address The owning course and result already verified by the material handler.
    * @param next The trusted reading hint after the last stored part.
    * @returns The bounded initial frame with its material continuation cursor.
    */
   materialTextOverflow(
     conversation: string,
     answer: object,
-    anchor: MaterialAnswerAnchor,
+    address: MaterialAnswerAddress,
     next = NOTHING_REQUIRED,
   ) {
     return this.#split(conversation, answer, MATERIAL_TEXT, false, undefined, {
       kind: 'material-text',
-      anchor,
+      address,
       next,
     })
   }
 
   /**
-   * Only the material adapter provides a fresh synchronous guard for a scoped replay.
+   * Check the stored result at release; a caller cannot substitute an address for the fence.
    * @param conversation The current trusted conversation, not part of the tool input.
    * @param cursor The opaque cursor supplied by the tool caller.
-   * @param refusalFor The fresh check for the exact cached data scope.
-   * @returns A material frame only when currently authorized.
+   * @param requireRelease The material adapter's synchronous fence before emitting a frame.
+   * @returns A material frame only when the fence passes.
    */
   materialMore(
     conversation: string,
     cursor: string,
-    refusalFor: (anchor: MaterialAnswerAnchor) => CourseToolError | null,
+    requireRelease: (address: MaterialAnswerAddress) => void,
   ) {
     const part = this.#snapshots.read(conversation, cursor)
     if (part?.scope.kind !== 'material-text') throw missingPage(cursor)
-    const refusal = refusalFor(part.scope.anchor)
-    if (refusal !== null) throw refusal
+    requireRelease(part.scope.address)
     return this.#fragment(part.fragment, MATERIAL_MORE, part.nextCursor, part.scope.next)
   }
 
@@ -375,7 +465,7 @@ export class CourseToolAnswers {
     answer: T,
     next = NOTHING_REQUIRED,
     leadContext?: string,
-    scope?: Extract<AnswerScope, { kind: 'diagnostic' }>,
+    scope?: Exclude<AnswerScope, { kind: 'material-text' }>,
   ) {
     const lead = outcome(variant, next, undefined, leadContext)
     const json = jsonLine(answer)

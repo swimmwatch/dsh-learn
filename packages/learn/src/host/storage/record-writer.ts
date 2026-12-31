@@ -1,6 +1,9 @@
+import { isDeepStrictEqual } from 'node:util'
+
 import type { CourseRecordScope, createGenerationFence } from './generation-fence.ts'
 import type { nativeDomain, openNativeDomain } from './native-domain.ts'
 import { classifyRecord, type OccupiedRecord, type RecordContract } from './record-envelope.ts'
+import { isKnowledgeBaseTable, type KnowledgeBaseTable } from './record-formats.ts'
 import { preservation, type PreservationTimeProvider } from './set-aside-record.ts'
 import { storageUnavailable } from './store-error.ts'
 import {
@@ -23,15 +26,37 @@ type ObservedTable =
   | 'diagnostics'
   | 'studied_marks'
   | MaterialTable
+  | KnowledgeBaseTable
 type MainReservation = { before: string | null; proposed: string | null }
 type ObservedPut = {
   table: ObservedTable
   courseId: string
   materialPublication: boolean
+} & WriteAuthority
+type WriteAuthority = {
   relation?: MainReservation | undefined
+  materialBasisChanged: boolean
+}
+const unknownConfirmedPut = () =>
+  Object.assign(new Error('Knowledge-base write readback was unconfirmed'), {
+    code: 'unknown-state',
+  })
+
+/**
+ * Treat missing or unreadable immediate readback as unknown, even when native put resolved.
+ * @param read Immediate read of the written native slot.
+ * @param expected The acknowledged payload whose exact bytes are now expected.
+ */
+function verifyPut(read: () => unknown, expected: object) {
+  try {
+    if (isDeepStrictEqual(read(), expected)) return
+  } catch {
+    throw unknownConfirmedPut()
+  }
+  throw unknownConfirmedPut()
 }
 type PutSlots = Map<string, ObservedPut>
-type ObservedPuts = { pending: PutSlots; unknown: PutSlots }
+type ObservedPuts = { pending: PutSlots; unknown: PutSlots; materialBasis: Map<string, number> }
 const observedPuts = new WeakMap<object, ObservedPuts>()
 const recordSlot = (table: ObservedTable, key: string) => `${table}/${key}`
 const tracksMaterial = (table: NativeTableName): table is MaterialTable =>
@@ -46,12 +71,17 @@ const tracksPut = (table: NativeTableName): table is Exclude<ObservedTable, 'stu
   table === 'course_files' ||
   table === 'confirmations' ||
   table === 'diagnostics' ||
-  tracksMaterial(table)
+  tracksMaterial(table) ||
+  isKnowledgeBaseTable(table)
 
 function observePuts(store: object) {
   const existing = observedPuts.get(store)
   if (existing) return existing
-  const observed: ObservedPuts = { pending: new Map(), unknown: new Map() }
+  const observed: ObservedPuts = {
+    pending: new Map(),
+    unknown: new Map(),
+    materialBasis: new Map(),
+  }
   observedPuts.set(store, observed)
   return observed
 }
@@ -92,6 +122,18 @@ export function requireSettledMaterialPublication(store: object, courseId: strin
     throw storageUnavailable('read-failed', 'Хранилище недоступно.')
 }
 
+/**
+ * @param store The selected native opening; a new opening starts with no observed writes.
+ * @param courseId The exact owner of the material authority.
+ * @param materialId Restrict the revision to one published material's eligibility fields.
+ * @returns The revision of acknowledged mutable authority, not a substitute for settlement.
+ */
+export function materialBasisGeneration(store: object, courseId: string, materialId?: string) {
+  const key =
+    materialId === undefined ? courseId : recordSlot('materials', `${courseId}/${materialId}`)
+  return observedPuts.get(store)?.materialBasis.get(key) ?? 0
+}
+
 function unsettledPuts(store: object) {
   const observed = observedPuts.get(store)
   return observed ? [...observed.pending.values(), ...observed.unknown.values()] : []
@@ -122,6 +164,18 @@ function isMaterialPublicationSettled(store: object, courseId: string) {
 }
 
 /**
+ * Refuse an admission if an undisclosed prerequisite or deciding slot might still commit.
+ * @param store The selected native opening.
+ * @param courseId The owner of all observed build slots, including not-yet-visible puts.
+ */
+export function requireSettledKnowledgeBase(store: object, courseId: string) {
+  if (
+    unsettledPuts(store).some((put) => put.courseId === courseId && isKnowledgeBaseTable(put.table))
+  )
+    throw storageUnavailable('read-failed', 'Хранилище недоступно.')
+}
+
+/**
  * Deletion proves the whole owned history, including a dispatched slot not yet visible to reads.
  * @param store The exact ready native opening used by its writers.
  * @param courseId The owner of the affected course history.
@@ -132,6 +186,7 @@ export function isCourseHistorySettled(store: object, courseId: string) {
     ({ table, courseId: owner, materialPublication }) =>
       owner === courseId &&
       (materialPublication ||
+        isKnowledgeBaseTable(table) ||
         table === 'course_files' ||
         table === 'course_changes' ||
         table === 'studied_marks' ||
@@ -179,20 +234,28 @@ export function observedMainReservation(
  * @param observed Same-opening pending and unknown slots for guarded reads and publication.
  * @param observed.pending Slots with native writes still in flight.
  * @param observed.unknown Slots that can only be settled after reopening.
+ * @param observed.materialBasis Revisions of acknowledged mutable material authority.
  * @param slot The exact table and record key, without its value.
  * @param confirm Native effects that return only after acknowledgement.
  * @param intent Exact table and owner, and minimal course relation when relevant.
  * @returns The acknowledged result of the observed effects.
  */
 async function putObserved<T>(
-  { pending, unknown }: ObservedPuts,
+  { pending, unknown, materialBasis }: ObservedPuts,
   slot: string,
   confirm: () => Promise<T>,
   intent: ObservedPut,
 ) {
   pending.set(slot, intent)
   try {
-    return await confirm()
+    const result = await confirm()
+    // Record a confirmed change before readers can see the deciding slot as settled again.
+    if (intent.materialBasisChanged) {
+      const { courseId } = intent
+      materialBasis.set(courseId, (materialBasis.get(courseId) ?? 0) + 1)
+      materialBasis.set(slot, (materialBasis.get(slot) ?? 0) + 1)
+    }
+    return result
   } catch (error) {
     if (isUnknownWriteFailure(error)) unknown.set(slot, intent)
     throw error
@@ -204,7 +267,10 @@ type Write<T> = {
   key: string
   courseId: string
   value: { v: number; owner: string; data: unknown }
-  contract: RecordContract<T> & { mainReservation?: (data: T) => string | null }
+  contract: RecordContract<T> & {
+    mainReservation?: (data: T) => string | null
+    materialBasis?: (data: T) => object
+  }
   materialPublication?: true | undefined
   signal?: AbortSignal | undefined
 } & (
@@ -237,6 +303,16 @@ function mainReservation<T>(
   }
 }
 
+function materialBasisChanged<T>(
+  project: Write<T>['contract']['materialBasis'],
+  previous: ReturnType<typeof classifyRecord<T>> | undefined,
+  proposed: T,
+) {
+  if (!project) return false
+  if (previous?.kind !== 'readable') return true
+  return !isDeepStrictEqual(project(previous.data), project(proposed))
+}
+
 /**
  * @param store The opened native domain's table accessor.
  * @param fence The established generation and ownership policy.
@@ -263,6 +339,7 @@ export function createRecordWriter(
         table === 'course_files' ||
         table === 'confirmations' ||
         table === 'diagnostics' ||
+        isKnowledgeBaseTable(table) ||
         table === 'studied_marks' ||
         tracksMaterial(table)) &&
       !isRecordPutSettled(store, table, key)
@@ -287,11 +364,7 @@ export function createRecordWriter(
     return { previous, at, shouldWrite }
   }
 
-  function dispatch<T>(
-    intent: Write<T>,
-    put: () => Promise<void>,
-    relation: MainReservation | undefined,
-  ) {
+  function dispatch<T>(intent: Write<T>, put: () => Promise<void>, authority: WriteAuthority) {
     const { table, courseId, key } = intent
     if (!tracksPut(table)) return putConfirmed(put)
     // A material answer is preservation, not deciding authority. Observe its exact slot
@@ -304,7 +377,7 @@ export function createRecordWriter(
     return putObserved(observed, recordSlot(table, key), () => putConfirmed(put), {
       table,
       courseId,
-      relation,
+      ...authority,
       materialPublication,
     })
   }
@@ -328,7 +401,7 @@ export function createRecordWriter(
         await putConfirmed(put)
         return true
       },
-      { table, courseId, materialPublication: false },
+      { table, courseId, materialPublication: false, materialBasisChanged: false },
     )
   }
 
@@ -369,8 +442,18 @@ export function createRecordWriter(
       if (table === 'studied_marks') return writeStudiedMark(intent, put, save)
       if (save && !signal.aborted) await save()
       if (signal.aborted) return false
-      const relation = mainReservation(contract.mainReservation, previous, data)
-      await dispatch(intent, put, relation)
+      const expected = { v, owner, data }
+      await dispatch(
+        intent,
+        async () => {
+          await rows.put(key, expected)
+          if (isKnowledgeBaseTable(table)) verifyPut(() => rows.get(key), expected)
+        },
+        {
+          relation: mainReservation(contract.mainReservation, previous, data),
+          materialBasisChanged: materialBasisChanged(contract.materialBasis, previous, data),
+        },
+      )
       return true
     },
   }

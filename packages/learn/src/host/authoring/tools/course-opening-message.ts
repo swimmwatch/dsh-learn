@@ -18,15 +18,24 @@ type Opening = { agent: Agent; messageId: string }
 type Claims = { removed: number; claimed: number; queuedTurn: boolean; last?: Opening }
 type Turn = {
   number: number
+  lifetime: AbortController
   step: number
   stepOpen: boolean
   claims?: Claims
   opening?: Opening | undefined
+  executor?: Agent
   prepared?: ToolStep | null
   active?: ToolStep
 }
-type Observations = { next: number; pending: Promise<void>; turn?: Turn }
+type Observations = { next: number; pending: Promise<void>; unsettled: number; turn?: Turn }
 export type ReadCourseOpeningMessage = (caller: CourseToolInvocation) => Promise<string | undefined>
+type CaptureCourseTurn = (caller: CourseToolInvocation) => Promise<
+  | {
+      identity: AbortSignal
+      live(): boolean
+    }
+  | undefined
+>
 
 /**
  * Keep asynchronous verification in native occurrence order with claims and prompt preparation.
@@ -34,7 +43,10 @@ export type ReadCourseOpeningMessage = (caller: CourseToolInvocation) => Promise
  * @param observe Apply a verified boundary or its associated live notification.
  */
 function enqueue(observed: Observations, observe: () => void | Promise<void>) {
-  observed.pending = observed.pending.then(observe)
+  observed.unsettled++
+  observed.pending = observed.pending.then(observe).finally(() => {
+    observed.unsettled--
+  })
 }
 
 function isOpeningBoundary(event: SessionEvent): event is Event {
@@ -89,8 +101,10 @@ async function committedScalar(session: Session, event: Event) {
 function observeBoundary(observed: Observations, event: Event) {
   observed.next = event.seq + 1
   if (event.type === 'turn/start') {
+    observed.turn?.lifetime.abort()
     observed.turn = {
       number: event.data.turn,
+      lifetime: new AbortController(),
       step: 0,
       stepOpen: false,
       claims: { removed: 0, claimed: 0, queuedTurn: false },
@@ -99,8 +113,14 @@ function observeBoundary(observed: Observations, event: Event) {
   }
   const turn = observed.turn
   if (!turn) return
-  if (event.type === 'turn/end' && event.data.turn === turn.number) delete observed.turn
+  if (event.type === 'turn/end' && event.data.turn === turn.number) endTurn(observed)
   else observeTurn(turn, event)
+}
+
+function endTurn(observed: Observations) {
+  const turn = observed.turn
+  delete observed.turn
+  turn?.lifetime.abort()
 }
 
 /**
@@ -113,6 +133,7 @@ function observeBoundary(observed: Observations, event: Event) {
 export function registerCourseOpeningMessages(ctx: Context): {
   prepare: PrepareCourseReplyStep
   read: ReadCourseOpeningMessage
+  captureTurn: CaptureCourseTurn
 } {
   const sessions = new WeakMap<Session, Observations>()
   const usedModels = new WeakSet<ToolStep>()
@@ -120,14 +141,26 @@ export function registerCourseOpeningMessages(ctx: Context): {
     ctx.get('sessions')?.get(session.id) === session ? sessions.get(session) : undefined
   ctx.inject(['sessions'], (scope) => {
     const seed = (session: Session) => {
-      sessions.set(session, { next: session.seq, pending: Promise.resolve() })
+      sessions.set(session, { next: session.seq, pending: Promise.resolve(), unsettled: 0 })
     }
     // Neither pre-mount events nor the restored/rewound seed may begin an observed turn.
     for (const session of scope.sessions.list()) seed(session)
     scope.on('session/created', seed)
     scope.on('session/disposed', (session) => {
+      const observed = sessions.get(session)
       sessions.delete(session)
+      if (observed) endTurn(observed)
     })
+  })
+  const endAgentTurn = (agent: Agent) => {
+    const observed = sessions.get(agent.session)
+    if (observed?.turn?.executor === agent) endTurn(observed)
+  }
+  ctx.on('agent/disposed', ({ agent }) => {
+    endAgentTurn(agent)
+  })
+  ctx.on('agent/status', ({ agent, status }) => {
+    if (status === 'idle') endAgentTurn(agent)
   })
   ctx.on('agent/inbox/claimed', ({ agent, message, turn }) => {
     const observed = sessions.get(agent.session)
@@ -150,10 +183,23 @@ export function registerCourseOpeningMessages(ctx: Context): {
       if (proof === undefined) {
         // A missing proof may conceal a close; do not retain authority or admit its replay.
         observed.next = event.seq + 1
-        delete observed.turn
+        endTurn(observed)
       } else if (proof) observeBoundary(observed, event)
     })
   })
+  async function inCurrentStep<T>(
+    { agent, toolStep }: CourseToolInvocation,
+    use: (turn: Turn, observed: Observations) => T,
+  ) {
+    const { session } = agent
+    const observed = sessions.get(session)
+    if (!observed || !toolStep) return
+    const pending = observed.pending
+    await pending
+    if (observed.pending !== pending || liveObservations(session) !== observed) return
+    const turn = observed.turn
+    if (turn?.active === toolStep) return use(turn, observed)
+  }
   return {
     prepare(session, model) {
       const observed = sessions.get(session)
@@ -165,17 +211,26 @@ export function registerCourseOpeningMessages(ctx: Context): {
         turn.prepared = turn.prepared === undefined ? model : null
       })
     },
-    async read({ agent, toolStep }) {
+    read(caller) {
+      return inCurrentStep(caller, ({ opening }) => {
+        if (opening?.agent === caller.agent) return opening.messageId
+      })
+    },
+    captureTurn(caller) {
+      const { agent, signal } = caller
       const { session } = agent
-      const observed = sessions.get(session)
-      if (!observed || !toolStep) return
-      const pending = observed.pending
-      await pending
-      if (observed.pending !== pending || liveObservations(session) !== observed) return
-      const turn = observed.turn
-      if (turn?.active !== toolStep) return
-      const opening = turn.opening
-      if (opening?.agent === agent) return opening.messageId
+      return inCurrentStep(caller, (turn, observed) => {
+        if (turn.executor !== agent) return
+        return {
+          identity: turn.lifetime.signal,
+          live: () => {
+            const currentTurn = observed.unsettled === 0 && observed.turn === turn
+            if (signal.aborted || !currentTurn || liveObservations(session) !== observed)
+              return false
+            return ctx.get('agents')?.get(session.id) === agent
+          },
+        }
+      })
     },
   }
 }
@@ -217,6 +272,8 @@ function enterStep(turn: Turn, position: { turn: number; step: number }) {
   delete turn.claims
   const model = turn.prepared
   delete turn.prepared
-  if (model) turn.active = model
-  else delete turn.active
+  if (model) {
+    turn.active = model
+    turn.executor = model.agent
+  } else delete turn.active
 }

@@ -337,6 +337,42 @@ test('denies foreign, expired, unknown and disposed answer pages', () => {
   expectDenied(conversation, cursor)
 })
 
+// Failure changes the ordinary answer owner: operation scopes must be fenced even on replay.
+test('requires a release fence and refuses an operation cursor that expires during admission', async () => {
+  let now = 0
+  const replies = new CourseToolAnswers({ now: () => now })
+  const courseId = '3f0e5c1a-7b52-4d0e-9a41-2c8f6d1b7e90'
+  const page = {
+    items: [],
+    offset: 1,
+    limit: 10,
+    total: 1,
+    hasMore: false,
+    details: { parts: [{ locator: { label: 'Section. '.repeat(5_000) } }] },
+  }
+  const { nextCursor } = replies.operations(conversation, page, courseId)
+  if (nextCursor === null) throw new Error('Missing oversized operation cursor')
+  const missing = {
+    code: 'dsh-learn/entity-not-found',
+    details: { entity: 'answer-page', id: nextCursor },
+  }
+  try {
+    expect(() => replies.more(conversation, nextCursor)).toThrow(expect.objectContaining(missing))
+    const admitted = Promise.withResolvers<() => void>()
+    const pending = replies.resume(conversation, nextCursor, (retained) => {
+      expect(retained).toBe(courseId)
+      return admitted.promise
+    })
+    now = 3_600_000
+    admitted.resolve(() => {
+      throw new Error('Refuse an expired cursor before releasing it')
+    })
+    await expect(pending).rejects.toMatchObject(missing)
+  } finally {
+    replies.dispose()
+  }
+})
+
 // Diagnostic admission may suspend; it cannot substitute for ownership or extend snapshot expiry.
 test('denies diagnostic pages without admission or at expiry during admission', async () => {
   let now = 0
@@ -517,6 +553,56 @@ test('gives task-specific next steps with only allowlisted details', () => {
       /Bearer|synthetic|\/srv|grading|[\r\n]/u,
     )
   }
+})
+
+// Failure changes the shared tool error's knowledge-base allowlist, not the preview producer.
+test('maps knowledge-base prerequisite failures to fixed allowlisted details', () => {
+  const unsafe = 'Bearer synthetic /srv/internal.sqlite\nprivate grading notes'
+  const unavailable = {
+    code: 'processor-not-ready',
+    detail: unsafe,
+    moduleIds: [unsafe],
+    stepIds: [unsafe],
+    extra: unsafe,
+  } as const
+  const unrelated = { code: 'material-in-plan', detail: unsafe } as const
+  const blocked = new CourseToolError({
+    kind: 'precondition-failed',
+    failedChecks: [
+      unavailable,
+      { ...unavailable, code: 'nothing-to-process' },
+      { ...unavailable, code: 'processor-not-selected' },
+      unavailable,
+      unrelated,
+    ],
+  })
+  expect(blocked.code).toBe('dsh-learn/precondition-failed')
+  expect(blocked.message).toContain(
+    'The knowledge base cannot be built yet. Next: resolve the failed preview checks.',
+  )
+  expect(blocked.details).toStrictEqual({
+    failedChecks: [
+      {
+        code: 'nothing-to-process',
+        detail: 'There are no read fragments to build.',
+        moduleIds: [],
+        stepIds: [],
+      },
+      {
+        code: 'processor-not-ready',
+        detail: 'The local embedding model and vector store have not both been verified.',
+        moduleIds: [],
+        stepIds: [],
+      },
+      {
+        code: 'processor-not-selected',
+        detail: 'Semantic search is turned off.',
+        moduleIds: [],
+        stepIds: [],
+      },
+    ],
+  })
+  expect(blocked.message).not.toMatch(/Bearer|synthetic|\/srv|grading|[\r\n]/u)
 })
 
 test('reports sanitized, distinct reasons for pending deletion cleanup', () => {

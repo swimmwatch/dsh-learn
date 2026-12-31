@@ -19,7 +19,11 @@ import {
   learnerSupplied,
   prepareMaterialSource,
 } from '../../../packages/learn/src/host/materials/tools/prepare-material-source.ts'
-import { acquireConversationFile as withConversationFile } from '../../../packages/learn/src/host/materials/tools/scoped-material-file.ts'
+import { qdrantVectorStore } from '../../../packages/learn/src/host/materials/tools/qdrant-vector-store.ts'
+import {
+  acquireConversationFile as withConversationFile,
+  readLocalSearchBody,
+} from '../../../packages/learn/src/host/materials/tools/scoped-material-file.ts'
 import type { Context } from '../../integration/fixtures/native-store.ts'
 
 vi.mock('node:fs/promises', { spy: true })
@@ -32,6 +36,62 @@ const signal = new AbortController().signal
 const attachmentPath = resolve('fixture', 'objects', 'object.bin')
 const denied = { kind: 'material-unavailable', reason: 'access-denied' }
 const changed = { kind: 'material-unavailable', reason: 'changed-while-reading' }
+const vectorStore = qdrantVectorStore()
+const extendLocalSearchBody = vectorStore.bodyBytes.bind(vectorStore)
+
+test('allows one index request above 16 MiB up to the pinned REST ceiling', () => {
+  const point = { label: 'я' }
+  expect(extendLocalSearchBody(13, point, true)).toBe(27)
+  expect(extendLocalSearchBody(16_777_202, point, false)).toBe(16_777_217)
+  expect(extendLocalSearchBody(33_554_417, point, false)).toBe(33_554_432)
+  expect(extendLocalSearchBody(33_554_418, point, false)).toBeUndefined()
+  // The same shared byte decision also handles an envelope before any point is appended.
+  expect(extendLocalSearchBody(33_554_432)).toBe(33_554_432)
+  expect(extendLocalSearchBody(33_554_433)).toBeUndefined()
+})
+
+test('accounts for a sparse finite vector at the last available byte', () => {
+  const vector = Array.from({ length: 2560 }, (_, index) => (index === 0 ? -1.5e-100 : 0))
+  expect(extendLocalSearchBody(33_549_291, { vector }, false)).toBe(33_554_432)
+  expect(extendLocalSearchBody(33_549_292, { vector }, false)).toBeUndefined()
+})
+
+test('accounts for a conditional delete in the same request as the vector array', () => {
+  const removed = {
+    id: '00000000-0000-8000-8000-000000000001',
+    payload: {
+      courseId: 'course',
+      baseNumber: 1,
+      materialId: 'material',
+      materialVersion: 1,
+      versionKey: 'material/1',
+      resultNumber: 1,
+      position: 0,
+      fragmentKey: 'fragment',
+      fragmentKind: 'verbatim' as const,
+      processingKind: null,
+      textChecksum: 'checksum',
+      textStart: 0,
+      textEnd: 10,
+      batchId: 'operation/p0001',
+      batchSize: 1,
+    },
+  }
+  const address = { courseId: 'course', baseNumber: 1 }
+  const mutation = vectorStore.publication(address, [], [removed], true)
+  const removal = vectorStore.publication(address, [], [removed], false)
+  expect(removal.envelopeBytes).toBe(Buffer.byteLength(JSON.stringify(removal.body([]))))
+  const written = { ...removed, vector: [0.125] }
+  const meta = mutation.envelopeBytes
+  expect(meta + Buffer.byteLength(JSON.stringify(written))).toBe(
+    Buffer.byteLength(JSON.stringify(mutation.body([written]))),
+  )
+  const point = { vector: [0.125] }
+  const one = Buffer.byteLength(JSON.stringify(point))
+  const precedingBytes = 33_554_432 - meta - one
+  expect(extendLocalSearchBody(meta + precedingBytes, point, true)).toBe(33_554_432)
+  expect(extendLocalSearchBody(meta + precedingBytes, point, false)).toBeUndefined()
+})
 
 type Agent = NonNullable<Parameters<typeof withConversationFile>[1]['agent']>
 type Session = Agent['session']
@@ -100,6 +160,46 @@ function fixture() {
   const agent = { session, ctx: { get: (name: keyof typeof services) => services[name] } }
   return { caller: { agent, signal }, fs, services, workingDirectory, session, attachments }
 }
+
+test.each([
+  ['command authority lost', 0],
+  ['optional filesystem missing', 0],
+  ['canonical placement changed', 0],
+  ['authority lost between read windows', 1],
+  ['file root changed after reading', 1],
+  ['file version changed after reading', 1],
+] as const)('discards an ordinary upsert body when %s', async (phase, expectedReads) => {
+  const { caller, fs, services } = fixture()
+  let authorized = phase !== 'command authority lost'
+  if (phase === 'optional filesystem missing') delete services.fs
+  if (phase === 'canonical placement changed')
+    fs.processPath.mockReturnValue(resolve(cwd, 'other.json'))
+  if (phase === 'authority lost between read windows') {
+    fs.stat.mockResolvedValue({ ...file, size: 1_048_577 })
+    fs.readByteRange.mockImplementationOnce((_target, range) => {
+      authorized = false
+      return Promise.resolve(new Uint8Array(range.length))
+    })
+  }
+  if (phase === 'file root changed after reading') {
+    fs.resolve
+      .mockResolvedValueOnce({ targetKey: cwd })
+      .mockResolvedValueOnce({ targetKey: location })
+      .mockResolvedValueOnce({ targetKey: 'moved-workspace' })
+  }
+  if (phase === 'file version changed after reading') {
+    fs.stat.mockResolvedValueOnce(file).mockResolvedValueOnce({ ...file, version: 'v2' })
+  }
+  await expect(
+    readLocalSearchBody(
+      location,
+      caller.agent,
+      { cwd, signal, maxBytes: vectorStore.bodyLimit },
+      () => authorized,
+    ),
+  ).resolves.toBeUndefined()
+  expect(fs.readByteRange).toHaveBeenCalledTimes(expectedReads)
+})
 
 async function opened(open: () => AsyncIterable<Uint8Array>) {
   const chunks: Uint8Array[] = []
@@ -242,6 +342,18 @@ test('denies a failed directory proof even when the native cause says not-found'
   expect(fs.resolve).not.toHaveBeenCalled()
 })
 
+test('does not resolve a root after the workspace changes following capture', async () => {
+  const { caller, fs, workingDirectory } = fixture()
+  workingDirectory.get.mockImplementationOnce(() => {
+    queueMicrotask(() => {
+      workingDirectory.get.mockReturnValue('other-conversation')
+    })
+    return cwd
+  })
+  await expect(acquireConversationFile(location, caller)).resolves.toEqual(denied)
+  expect(fs.resolve).not.toHaveBeenCalled()
+})
+
 test('does not release staged bytes after the caller changes conversation', async () => {
   const { caller, fs } = fixture()
   fs.readByteRange.mockImplementation(() => {
@@ -344,13 +456,43 @@ test('requires a content read even for an empty native file', async () => {
   })
 })
 
-test.each([1, 2, 3, 4, 5, 6])('denies a scope change at checkpoint %i', async (checkpoint) => {
+test.each([
+  ['workspace selection', 0],
+  ['root resolution', 0],
+  ['file resolution', 0],
+  ['initial metadata', 0],
+  ['root revalidation', 1],
+  ['final metadata', 1],
+] as const)('denies a scope change during %s', async (phase, expectedReads) => {
   const { caller, fs, workingDirectory } = fixture()
-  workingDirectory.get.mockImplementation(() =>
-    workingDirectory.get.mock.calls.length < checkpoint ? cwd : 'other-conversation',
-  )
+  const leave = () => {
+    workingDirectory.get.mockReturnValue('other-conversation')
+  }
+  const resolveWhileLeaving = (path: string) => {
+    leave()
+    return Promise.resolve({ targetKey: path })
+  }
+  const statWhileLeaving = () => {
+    leave()
+    return Promise.resolve(file)
+  }
+  if (phase === 'workspace selection') {
+    workingDirectory.ensure.mockImplementationOnce(() => {
+      leave()
+      return Promise.resolve(cwd)
+    })
+  } else if (phase === 'root resolution') fs.resolve.mockImplementationOnce(resolveWhileLeaving)
+  else if (phase === 'file resolution')
+    fs.resolve.mockResolvedValueOnce({ targetKey: cwd }).mockImplementationOnce(resolveWhileLeaving)
+  else if (phase === 'initial metadata') fs.stat.mockImplementationOnce(statWhileLeaving)
+  else if (phase === 'root revalidation')
+    fs.resolve
+      .mockResolvedValueOnce({ targetKey: cwd })
+      .mockResolvedValueOnce({ targetKey: location })
+      .mockImplementationOnce(resolveWhileLeaving)
+  else fs.stat.mockResolvedValueOnce(file).mockImplementationOnce(statWhileLeaving)
   await expect(acquireConversationFile(location, caller)).resolves.toEqual(denied)
-  expect(fs.readByteRange).toHaveBeenCalledTimes(checkpoint < 5 ? 0 : 1)
+  expect(fs.readByteRange).toHaveBeenCalledTimes(expectedReads)
 })
 
 test.each([

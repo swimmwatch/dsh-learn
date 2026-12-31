@@ -368,6 +368,7 @@ test('advertises only the closed course read and write branches', () => {
     ['view', 'courseId', 'moduleId', 'conversationsOffset'],
     ['view', 'courseId'],
     ['view', 'cursor'],
+    ['view', 'courseId', 'moduleId', 'operationId', 'offset', 'limit'],
   ])
   expect(typeof reads === 'object' && reads.oneOf?.[2]).toMatchObject({
     type: 'object',
