@@ -71,6 +71,13 @@ fixture guarantee. See the [local runner and result precedence contract](contrac
 
 Within a Host feature, adapters call its workflow; the workflow depends on its storage interface and pure model, not the other way around. Storage can import the workflow's interface with `import type`. Only Host composition and feature storage use the common storage infrastructure; that infrastructure does not import feature code. A feature must not import Host composition or the root RPC adapter. Client components (`.tsx`) use hooks (`use-*.ts`), not `api.ts`; hooks can use `api.ts` but must not import `.tsx` components. The feature API uses the generated RPC contribution or the native authenticated file transport as appropriate. Cross-feature imports in either half go through the target's public module. Client imports only client, shared and its declared public dependencies, including the generated contribution and public types; it never imports Host source. Shared code imports neither half. Neither client nor shared imports Node APIs or uses Host environment or credentials.
 
+For replaceable external implementations, the feature owns a narrow interface in its own terms;
+composition supplies the concrete adapter. Workflow and model do not depend on vendor request
+types, response types or protocol details. An adapter translates and validates the operation's
+evidence; it does not decide feature authority. Define only the operations the current workflow
+uses. Do not copy a vendor SDK into an interface or add a provider registry or a second
+implementation just to demonstrate replaceability.
+
 ## Shared mechanisms
 
 Use these before writing anything similar. Each has one owner; the [refactoring after a milestone](agents/refactoring.md) keeps the table complete.

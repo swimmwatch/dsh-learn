@@ -101,7 +101,7 @@ for 1, 2 and 22 see the search/source contribution only. No story creates a pane
 ### Independent T4 quality review
 
 At the existing product check, before accepting T4, assign one independent reviewer who did not
-write the benchmark or produce its run. Launch with exactly `provider=dt-gateway`,
+write the benchmark or produce its run. Launch with exactly `provider=openai-codex`,
 `model=gpt-6.3-astra`, `reasoning_effort=xhigh`. Run the [T4 review in the spec](spec.md#t4-independent-benchmark-review)
 on ticket 10's exact candidate, benchmark/scorer code, pinned corpus and distractors, 1,190 fixed
 questions and independently expected passages per language, raw ordered Learn results and report.

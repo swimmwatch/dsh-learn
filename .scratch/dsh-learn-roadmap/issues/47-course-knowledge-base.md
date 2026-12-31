@@ -538,3 +538,15 @@ Plugin installation and lifecycle management for material tools are out of scope
   the owned product tree at `.local/t4-local-native/full-kTEKkj/whole-hits.jsonl`; launch receipt
   is `.local/task-runs/dsh-learn-roadmap-47/product-check/t4-full-tmpfs/` in the Task worktree.
   Leave the active run unchanged. Neither per-language Hit@5 gate, Astra, nor PR/CI is complete.
+- 2026-12-31 11:31 MSK — The owner stopped the original T4 to fix search performance first.
+  The stopped run retained 92 attempts and 91 complete RU hits, no tool errors; mean 69.63 s.
+  EN retrieval did not start. Owned processes and temporary state were retired; no live store
+  snapshot was taken. Keep the sealed partial result under `product-check/t4-stopped-owner-1131/`
+  in the private Task receipts. Do not count it towards T4 on the corrected candidate.
+- 2026-12-31 11:51:48 MSK — Owner answer, verbatim: «Нет, давай сразу сделаем нормальную архитектуру. Вот посмотри, как в проекте референсы, который я тебе скинул. Надо сделать примерно так же. И в целом нужно придерживаться этого в проекте, что у нас мы не должны зависеть от конкретной реализации, мы должны зависеть от абстракции».
+  [ADR 0002](../../../docs/adr/0002-local-material-processing-and-rebuildable-search.md) records
+  the narrow vector-store interface and the single Qdrant adapter. Keep agent-owned execution,
+  current data, exact authority and native results. No second database or new runtime. Before
+  the next full T4, use the fixed corpus for a small native RU/EN sample and require a projection
+  below 11 hours; do not lower any acceptance criterion or restart the stopped run. The later
+  explicit Astra route is `openai-codex/gpt-6.3-astra xhigh`, only on the complete real artifacts.

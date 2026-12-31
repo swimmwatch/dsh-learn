@@ -97,6 +97,11 @@ results to the provider the learner configured in DSH. Course and version access
   them. The agent does the local work; Learn owns records, eligible scope, validation and its public
   tool results. The old server-owned execution wording does not authorize an adapter that starts
   or runs either vendor or a second agent tool runner.
+- Owner clarification, 31 December 2026 at 11:54:56 MSK: establish the narrow, vendor-independent
+  vector-store interface now, so a later adapter need not change the domain. Keep Qdrant as the
+  only implementation and retain the current agent skill, native commands and unconfigured-state
+  behavior. Offering alternative setup during course creation is a future possibility, not work
+  authorized by this decision. See [ADR 0002](../../docs/adr/0002-local-material-processing-and-rebuildable-search.md).
 
 ### D3. Eligible content and search contract
 
@@ -242,9 +247,9 @@ are replaced, not rerun as requirements. Keep unrelated checks and existing gate
 
 At the existing product check, once the candidate and real T4 artifacts are available and before
 accepting the evidence, request one fresh independent reviewer with all three fields:
-`provider=dt-gateway`, `model=gpt-6.3-astra`, `reasoning_effort=xhigh`. The reviewer must not
-have built the benchmark or produced its run. This is the owner's additional review, using the
-later DT Gateway route decision. It does not replace the ordinary Sol reviews or the product model.
+`provider=openai-codex`, `model=gpt-6.3-astra`, `reasoning_effort=xhigh`. The reviewer must not
+have built the benchmark or produced its run. This is the owner's additional review, on the
+explicitly confirmed OpenAI Codex route. It does not replace the ordinary Sol reviews or product model.
 
 - Review the exact Learn candidate, benchmark and scoring code, pinned corpus and question
   manifests, distractors, fixed answer mappings, actual ordered Learn retrieval outputs, and the
@@ -282,6 +287,8 @@ later DT Gateway route decision. It does not replace the ordinary Sol reviews or
 - Plugin provisioning, process lifecycle, background builds, new permission or consent mechanisms,
   alternate transport/profile, cloud fallback and new publication or release work. No implementation
   or dependency setup in this specification step.
+- A vector-store choice UI or chat menu, configuration or installation of an alternative store,
+  a second adapter, provider switching, or an automatic fallback to another vector database.
 
 ## Further Notes
 
