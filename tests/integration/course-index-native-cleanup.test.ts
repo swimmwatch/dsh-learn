@@ -259,6 +259,9 @@ function tap(ctx: Context, agent: Agent, cwd: string) {
         : []),
       `--write-out '\\nLEARN_HTTP:%{http_code}\\n' 'http://127.0.0.1:${String(port)}${path}'`,
     ].join(' ')
+    return dispatch(command, signal, caller)
+  }
+  async function dispatch(command: string, signal: AbortSignal, caller: Agent) {
     const {
       results: [one],
     } = await ctx.tools.execute({
@@ -277,7 +280,14 @@ function tap(ctx: Context, agent: Agent, cwd: string) {
     assert(one)
     return one.result
   }
-  return { body, run }
+  return {
+    body,
+    run,
+    ordinary() {
+      response = 'Ordinary Bash result.\n'
+      return dispatch("printf 'Ordinary Bash result.\\n'", new AbortController().signal, agent)
+    },
+  }
 }
 
 /**
@@ -594,9 +604,20 @@ async function verifyRetirement(phase: 'attempted' | 'absent') {
     expect(parseFrame(pending)).toStrictEqual({
       localIndexCleanup: [{ collection, pointId: point.id, phase: 'prove' }],
     })
+    await io.run('POST', storePort, `${path}/points`, 'store', { result: [point] }, getPoint)
     endBuildTurn(agent)
+    // The failed match must revoke the old arm without intercepting unrelated Bash.
+    const beforeOrdinary = io.body.mock.calls.length
+    const beforeCleanup = store.table('courses').get(courseId)
+    expect(await io.ordinary()).toMatchObject({
+      isError: false,
+      value: { stdout: { text: 'Ordinary Bash result.\n' } },
+    })
+    expect(io.body).toHaveBeenCalledTimes(beforeOrdinary + 1)
+    expect(store.table('courses').get(courseId)).toEqual(beforeCleanup)
     await qualify(ctx, agent, peerId, io)
     const newTurn = io.body.mock.calls.length
+    expect((await io.run('DELETE', storePort, path, 'store', yes)).isError).toBe(true)
     expect(
       (await io.run('POST', storePort, `${path}/points`, 'store', { result: [point] }, getPoint))
         .isError,
