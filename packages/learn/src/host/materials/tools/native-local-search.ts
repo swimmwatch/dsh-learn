@@ -114,14 +114,16 @@ async function authorizeDispatch(scope: Capture, call: ToolExecution) {
   return false
 }
 
-async function captureDispatch(capture: Hooks, call: AgentBash) {
-  const request = localSearchCommand(call.arguments)
+async function captureDispatch(capture: Hooks, call: AgentBash, request: Command | undefined) {
   const scope = await capture(call, request).catch(() => undefined)
   if (request && scope) return { scope, timeoutMs: request.timeoutMs }
 }
 
 const errorCode = (outcome: ToolExecutionResult) =>
   outcome.isError ? outcome.error.info?.code : undefined
+
+const withoutCapture = (setupMutation: boolean, next: () => Promise<ToolExecutionResult>) =>
+  setupMutation ? denied() : next()
 
 async function passThrough(scope: Capture, next: () => Promise<ToolExecutionResult>) {
   const result = await next()
@@ -188,14 +190,17 @@ export function registerLocalSearchCommands(ctx: Context, capture: Hooks) {
   const pending = new WeakMap<ToolExecution, SettledCommand>()
   ctx.on('tools/execute', async (call, next) => {
     if (!directBash(call)) return next()
-    const captured = await captureDispatch(capture, call)
-    if (!captured) return next()
+    const request = localSearchCommand(call.arguments)
+    const ownedSetupMutation = request?.method === 'PATCH'
+    const captured = await captureDispatch(capture, call, request)
+    if (!captured) return withoutCapture(ownedSetupMutation, next)
     const { scope, timeoutMs } = captured
     const reject = () => {
       scope.refused?.()
       return denied()
     }
     const refuse = () => {
+      if (ownedSetupMutation) return Promise.resolve(reject())
       const original = scope.original ?? scope.current
       return cancelled(call) || !original() ? passThrough(scope, next) : Promise.resolve(reject())
     }

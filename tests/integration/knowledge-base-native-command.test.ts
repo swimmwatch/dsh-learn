@@ -96,6 +96,7 @@ const corpusFragments = corpusLines.map(
 )
 const frameEdge = 'recheck the exact rank when the bounded note displaces a whole hit'
 const resumeSetupCase = 'collection setup resumes the same unused slot after interruption'
+const quantizationCase = 'disable inherited quantization only during an owned new setup'
 const frameTexts = Array.from(
   { length: 60 },
   (_, position) => `Passage ${String(position)} ${position < 50 ? '\u0007'.repeat(1249) : 'short'}`,
@@ -290,6 +291,7 @@ test.each([
   'one portion',
   'keep the verified legacy index configuration unchanged',
   resumeSetupCase,
+  quantizationCase,
   ...firstBuildScenarios,
   'meaning search after publication',
   'retire only the superseded model after switching',
@@ -1125,7 +1127,7 @@ test.each([
         if (scenario === 'one portion')
           await run(curl('PUT', storePort, other, 'store', create), { result: true })
         await run(curl('PUT', storePort, path, 'store', create), { result: true })
-        await run(curl('GET', storePort, path, 'store'), indexInfo({}, false, metadata))
+        await readCreatedIndex(path, metadata)
         if (scenario === 'one portion')
           await run(
             curl('PUT', storePort, `${path}/index?wait=true`, 'store', {
@@ -1144,6 +1146,41 @@ test.each([
           else await run(index, complete)
         }
         await run(curl('GET', storePort, path, 'store'), indexInfo(keywordSchema, false, metadata))
+      }
+
+      const readCreatedIndex = (path: string, metadata: object) =>
+        scenario === quantizationCase
+          ? disableInheritedSetup(path, metadata)
+          : run(curl('GET', storePort, path, 'store'), indexInfo({}, false, metadata))
+
+      /**
+       * Exercise the reserved native command before and after the precise setup step.
+       * @param path The collection just confirmed created in the owning native turn.
+       * @param metadata The exact marker echoed in its config.
+       */
+      async function disableInheritedSetup(path: string, metadata: object) {
+        const request = { quantization_config: 'Disabled' }
+        const patch = curl('PATCH', storePort, path, 'store', request)
+        const read = curl('GET', storePort, path, 'store')
+        const info = indexInfo({}, false, metadata)
+        await run(patch, { result: true }, 200, 0, true)
+        await run(read, {
+          result: {
+            ...info.result,
+            config: {
+              ...info.result.config,
+              quantization_config: { scalar: { type: 'int8' } },
+            },
+          },
+        })
+        await run(patch, { result: true }, 200, 0, true)
+        await run(curl('POST', storePort, `${path}/points/count`, 'store', { exact: true }), {
+          result: { count: 0 },
+        })
+        await run(curl('PATCH', storePort, path, 'model', request), { result: true }, 200, 0, true)
+        await run(patch, { result: true })
+        await run(patch, { result: true }, 200, 0, true)
+        await run(read, info)
       }
       const operation = field(valueOf(start).answer, 'operation')
       const operationId = textField(operation, 'operationId')
@@ -4928,10 +4965,10 @@ test.each([
           limit: 3,
           with_payload: true,
           with_vector: false,
-          params: { exact: false, hnsw_ef: 128 },
+          params: { exact: false, hnsw_ef: 128, quantization: { ignore: true } },
           filter,
         }
-        const exactGroup = { ...grouped, params: { exact: true } }
+        const exactGroup = { ...grouped, params: { exact: true, quantization: { ignore: true } } }
         const instruction =
           'Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:'
         expect(JSON.parse(data) as unknown).toEqual({
@@ -5220,7 +5257,7 @@ test.each([
         await run(curl('POST', storePort, path, 'store', { query: vector, ...body }), {
           result: { groups: firstGroups },
         })
-        const exact = { ...body, params: { exact: true } }
+        const exact = { ...body, params: { exact: true, quantization: { ignore: true } } }
         expect(prepared(await search())).toEqual({ collection, groupBody: exact })
         await run(curl('POST', storePort, path, 'store', { query: vector, ...exact }), {
           result: { groups: firstGroups },
@@ -5437,7 +5474,7 @@ test.each([
             limit: groups.size,
             with_payload: true,
             with_vector: false,
-            params: { exact: false, hnsw_ef: 128 },
+            params: { exact: false, hnsw_ef: 128, quantization: { ignore: true } },
             filter: {
               must: [
                 { key: 'courseId', match: { value: courseId } },
@@ -5534,7 +5571,10 @@ test.each([
         const known = Array.from({ length: 50 }, (_, index) => index)
         await rank(known, planned)
         const exact = await groupBody()
-        expect(exact).toEqual({ ...planned, params: { exact: true } })
+        expect(exact).toEqual({
+          ...planned,
+          params: { exact: true, quantization: { ignore: true } },
+        })
         expect(rendered(await search())).not.toContain('bounded planner ranking')
         const selected = [0, 1, 2, 3, 50]
         await rank([...selected, ...known.slice(5)], exact)

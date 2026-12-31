@@ -414,6 +414,13 @@ collection again. Before any embedding or point write, all three entries must sh
 `data_type: "keyword"`; zero indexed payload points is valid for an empty collection. Do not infer
 that the vector graph has already been built from this readback.
 
+If the just-created, owned collection inherited non-null `result.config.quantization_config`, do
+not index or embed yet. With no fields indexed, verify a zero exact unfiltered point count on that
+same collection. Only then use `PATCH /collections/{name}` with exactly
+`{"quantization_config":"Disabled"}`. Require acknowledgement, and read the same config again to
+prove quantization is disabled before continuing. Never apply this patch to an existing collection,
+an uncertain creation, or the qualification probe. Do not change server defaults.
+
 For an existing owned collection, use the matching current profile or the observed legacy
 `m: 0`, `indexing_threshold: 0` profile with all three required keyword indexes already proved.
 Keep the legacy configuration unchanged and do not describe it as the new profile. Do not patch,
@@ -503,7 +510,8 @@ If the ordinary search lookup confirms a previously indexed collection is absent
    and only confirmed batch/position ranges and exact point IDs. Group by `fragmentKey` and request
    one best cosine-scored part per group with text-free provenance and no vectors in Qdrant's reply.
    Keep the supplied search parameters: the native planner normally uses `exact: false` and
-   `hnsw_ef: 128`; use `exact: true` only when Learn supplies that follow-up as a safeguard.
+   `hnsw_ef: 128`; use `exact: true` only when Learn supplies that follow-up as a safeguard. Both
+   modes keep `quantization.ignore: true` to score original vectors without changing the store.
    The bounded planner result ranks only returned groups and does not prove an exact cutoff.
    Do not substitute an unfiltered query, a point query, user-supplied IDs or a collection alias.
 3. Repeat the same `learn_material_read:search` in the same native turn to obtain the verified

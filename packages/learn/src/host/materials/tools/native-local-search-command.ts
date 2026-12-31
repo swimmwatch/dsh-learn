@@ -1,5 +1,7 @@
 import { z } from 'zod'
 
+import { matchesDisableQuantization } from './qdrant-wire.ts'
+
 const MAX_INLINE = 64_000
 const MAX_ARGUMENT = 96_000
 const COMMAND_PREFIX = "curl --disable --silent --show-error --noproxy '*' --max-time "
@@ -8,7 +10,7 @@ const bodyType = " --header 'Content-Type: application/json' --data-raw "
 const bodyFilePattern =
   /^ --header 'Content-Type: application\/json' --data-binary '@(\.\/dsh-learn-points-[a-f0-9-]+\.json)'$/u
 const headerPattern = /^ --header '@\.\/([\w.-]+\.headers)'/u
-const methodPattern = /^([1-9]\d{0,2}) --request (GET|POST|PUT|DELETE)/u
+const methodPattern = /^([1-9]\d{0,2}) --request (GET|POST|PUT|DELETE|PATCH)/u
 const loopbackPattern = /^'http:\/\/127\.0\.0\.1:([1-9]\d{0,4})(\/[\w./-]+(?:\?wait=true)?)'$/u
 const statusPattern = /\nLEARN_HTTP:([1-5]\d\d)\n$/u
 const stream = z.strictObject({ text: z.string(), truncated: z.literal(false) })
@@ -104,6 +106,13 @@ function parseTarget(tail: string) {
   return { port, path: url[2], header: header?.[1], body: payload.body, bodyFile: payload.bodyFile }
 }
 
+function observedTarget(method: string | undefined, target: ReturnType<typeof parseTarget>) {
+  if (!target) return
+  // Only this scoped setup mutation is part of the observed native PATCH dialect.
+  if (method === 'PATCH' && !matchesDisableQuantization(target.path, target.body)) return
+  return target
+}
+
 /**
  * Recognize one literal, direct curl invocation, not general shell syntax. The body is a single
  * quoted JSON argument; no shell expansion, wrapper, redirects or additional option is allowed.
@@ -120,7 +129,7 @@ export function localSearchCommand(input: unknown) {
   if (!method) return
   const seconds = Number(method[1])
   if (seconds < 60 || seconds > 290 || timeoutMs !== (seconds + 5) * 1_000) return
-  const target = parseTarget(remainder.slice(method[0].length))
+  const target = observedTarget(method[2], parseTarget(remainder.slice(method[0].length)))
   if (!target) return
   return { ...target, method: method[2], timeoutMs }
 }
