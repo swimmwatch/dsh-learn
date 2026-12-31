@@ -212,6 +212,7 @@ Check this pair only when the requested work needs semantic search or a knowledg
 Check permitted existing tools and resources first; reuse a verified pair without reinstalling it.
 Reuse checked artifacts and owned services that still pass the checks below. An executable or a
 published target alone is not readiness.
+Reuse Qdrant and the embedding model across the profile; only the collections are course-specific.
 
 - **Select the pair.** Use the official CPU `llama-server` b13683, Qdrant v1.21.0 and the official
   [Qwen3-Embedding-4B-Q4_K_M.gguf](https://huggingface.co/Qwen/Qwen3-Embedding-4B-GGUF/resolve/f4602530db1d980e16da9d7d3a70294cf5c190be/Qwen3-Embedding-4B-Q4_K_M.gguf).
@@ -382,17 +383,25 @@ native turn for each bounded window. When given `localCoverage.countBody`, POST 
 `/collections/{localCoverage.collection}/points/count`, then repeat the exact preview for each
 supplied batch. Each exact batch count must corroborate the verified point identities; neither
 check is sufficient alone.
-Keep the exact returned metadata for any same-turn reuse; do
-not obtain vectors in these reads. The preview does not start work. A lost or shortened index can
-be rebuilt from confirmed saved results; an unknown observation authorizes no rebuild. Do not retry
-an uncertain command on this handoff. Leave the existing stopped or failed decision intact, and
-resume only on the learner's request with a fresh preview and verified local pair. New material does
-not start a background job or join an already admitted portion.
+Keep the exact returned metadata for any same-turn reuse; do not obtain vectors in these reads.
+The preview does not start work. If an ordinary check confirms that a previously indexed course
+collection is absent, tell the learner the index is missing and offer recovery suited to the saved
+material, such as rebuilding from confirmed results. The existing `/exists` check before writing
+proves absence only with a complete successful `result.exists: false` response. Wait for the
+learner’s decision before starting the rebuild; then use the ordinary
+preview and start with the verified pair. An explicit request to restore is the decision; use no
+separate check or consent flow. A timeout, truncated result or unverified response is unknown, not
+absence; an unknown observation authorizes no rebuild. Leave an existing stopped or failed
+decision intact and resume only on request. New material does not start a background job or join
+an already admitted portion.
 
-Start the verified preview normally. Use only its `localPortion` data; do not run the portion
-without that handoff. Before embedding check the exact admitted collection with
-`GET /collections/dsh_learn__{courseId}__{baseNumber}/exists`. Before the first write create only
-that collection if absent (`PUT /collections/{name}`, 2,560 dimensions, `Cosine`,
+Start when the verified preview and the existing start rules allow it. Use only its `localPortion`
+data; do not run the portion without that handoff. Before embedding check the exact admitted
+collection with `GET /collections/dsh_learn__{courseId}__{baseNumber}/exists`. Before the first
+indexed portion in that collection, absence is ordinary creation, not recovery. Once a portion
+was indexed, follow the learner's decision rule above before recreating the collection. When
+allowed, create only the absent admitted collection
+(`PUT /collections/{name}`, 2,560 dimensions, `Cosine`,
 `hnsw_config.m: 0`, `optimizers_config.indexing_threshold: 0`); if present inspect its vector
 settings with `GET /collections/{name}`. Then confirm the keyword indexes for
 `versionKey`, `fragmentKind` and `batchId` in that order with
@@ -458,6 +467,8 @@ handoff, reuse an available, owned pair through the existing
 `learn_preview:knowledge-base` qualification above, then repeat the exact search once. Do not start
 or resume a build just to answer a question. If the pair is not available or cannot be verified,
 keep the word result. Setup permissions do not gate returning already authorized material.
+If the ordinary search lookup confirms a previously indexed collection is absent, follow the
+[recovery rule](#publish-an-admitted-local-portion); keep the word result in the meantime.
 
 1. Use the same direct foreground `curl` form, workspace, private header files and verified
    loopback listeners as above. When given `localMeaning.coverageBody`, POST it unchanged to

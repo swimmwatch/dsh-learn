@@ -241,3 +241,15 @@ gate against this pin; no push or status change.
 Private evidence: `.local/task-runs/dsh-learn-roadmap-47/final-review-fixes/`. `g9-red` fails on
 the actual original replay, and `g9-green2` verifies its refusal. `correction.md` and `candidate.meta`
 identify the final candidate, focused commands, output, exit and owner LCOV. No status change or push.
+
+### Whole-Task targeted recheck: denial no longer requires a qualified listener
+
+| Rule checked again | Owner and mounted native witness |
+| --- | --- |
+| Exact G9 replay after reopen or lease loss | [Recorded-refusal owner](../../../packages/learn/src/host/authoring/tools/course-index-cleanup.ts) uses the canonical bodyless DELETE slot, original Session and verified receipt. This is a refusal only, not server identity or absence evidence. The mounted exact replay fails on the original code before qualification; after correction it cannot enter Bash before qualification, after ending the qualified turn, or at another listener with the same slot and Session. |
+| No effect or general Bash policy | The same witness keeps ordinary commands for another caller, slot or course, and the absence test retains its independently confirmed cleanup. No new durable state, qualification, Host entry or mount change. |
+
+Private focused receipts: `.local/task-runs/dsh-learn-roadmap-47/final-review-fixes/g9-no-lease/`.
+`red` records exit 1 before the fix; `affected` records passing mounted witnesses. `candidate.meta`
+names the checked tree and exact output and LCOV. The earlier listener-dependent refusal above is
+superseded by the coordinator's decision for the same exact managed address.

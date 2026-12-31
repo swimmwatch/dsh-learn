@@ -214,13 +214,12 @@ export function bindCourseIndexCleanup(ports: Ports) {
   /**
    * @param session The actual native caller, never the ID supplied by the command.
    * @param command The proposed direct collection DELETE.
-   * @param lease Current workspace and exact endpoint qualification.
+   * @param lease Optional workspace context, not evidence for the refusal.
    * @returns A denial only; the durable receipt can never authorize a vendor effect.
    */
   function recordedDelete(session: Session, command: Command, lease?: QualifiedDeletionStore) {
     const address = deleteAddress(command, ports.collectionSlot)
-    const { port, header } = command
-    if (!address || !lease?.current() || !lease.matches({ port, header })) return
+    if (!address) return
     const scope = ports.scope(address.courseId)
     // The scope reader has already proved the exact deciding row in this synchronous section.
     if (scope?.callingSessionId !== session.id) return
@@ -230,9 +229,9 @@ export function bindCourseIndexCleanup(ports: Ports) {
     const recorded = scope.receipts.some(({ key, confirmationId, checksum }) =>
       isDeepStrictEqual([key, confirmationId, checksum], approval),
     )
-    // Durable evidence has no live origin/result consumer and can only prevent dispatch.
+    // The receipt fences this slot and Session, not a listener. This capture has no result reader.
     if (recorded)
-      return { workspace: lease.workspace, current: () => lease.current(), original: () => true }
+      return { workspace: lease?.workspace ?? '', current: () => false, original: () => true }
   }
 
   /**

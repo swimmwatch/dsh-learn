@@ -120,3 +120,14 @@ Ticket status is unchanged. The coordinator branch is still at `34a0f12007610c5c
 Private evidence: `.local/task-runs/dsh-learn-roadmap-47/final-review-fixes/`. `d6-red` fails
 at the absent exclusion coverage handoff; `d6-final` verifies removal and restoration, including
 the exact missing remainder. See `correction.md` and `candidate.meta` for the final scoped checks.
+
+### Confirmed collection loss and the learner's recovery decision
+
+| Rule checked again | Owner and smallest evidence |
+| --- | --- |
+| D6; known absence is not an unknown local result | [Native lookup](../../../packages/learn/src/host/materials/tools/native-indexed-search.ts) recognizes the exact addressed missing-collection response on the existing authenticated point lookup. Qdrant v1.21 resolves the exact [collection name](https://github.com/qdrant/qdrant/blob/v1.21.0/lib/storage/src/content_manager/toc/mod.rs), emits its [not-found detail](https://github.com/qdrant/qdrant/blob/v1.21.0/lib/storage/src/content_manager/collections_ops.rs), and maps it to the [REST error envelope](https://github.com/qdrant/qdrant/blob/v1.21.0/src/actix/helpers.rs). Mounted malformed and truncated responses leave recovery blocked and the original operation intact. |
+| D6; report loss and offer suitable recovery, wait for the user's choice | The [shipped agent instructions](../../../packages/learn/src/host/authoring/agent/course-onboarding.md#publish-an-admitted-local-portion) cover the ordinary search, preview and existing pre-write checks; no new probe, consent flow or first-build change. The instruction check distinguishes usual first creation from recovery. The mounted known-absence test shows only the existing read-only preview until explicit start, then rebuilds from the original saved result and stable point identity. This is an offline instruction and native boundary witness, not a live model trace. |
+
+Private focused receipts: `.local/task-runs/dsh-learn-roadmap-47/final-review-fixes/g9-no-lease/`.
+`recovery-red` retains the missing instruction and malformed-absence failures. `affected` and
+`candidate.meta` record the exact final scoped results, including the separately measured LCOV.

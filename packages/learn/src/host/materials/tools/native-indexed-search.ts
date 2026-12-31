@@ -117,7 +117,18 @@ const coverageBody = (work: Work, offset: number) => ({
   with_vector: false,
 })
 
-const collectionMissing = (reply: Reply) => reply?.kind === 'response' && reply.status === NOT_FOUND
+const lookupError = z.object({
+  result: z.undefined().optional(),
+  status: z.strictObject({ error: z.string() }),
+  time: z.number().nonnegative(),
+})
+
+function collectionMissing(reply: Reply, collection: string) {
+  if (reply?.kind !== 'response' || reply.status !== NOT_FOUND) return false
+  // Qdrant 1.21 resolves this exact collection before lookup. A bare 404 is not that proof.
+  const error = lookupError.safeParse(reply.body).data?.status.error
+  return error === `Not found: Collection \`${collection}\` doesn't exist!`
+}
 
 type CountStep = Extract<Step, { kind: 'count' }>
 function currentBatch(step: CountStep) {
@@ -188,7 +199,7 @@ function acceptCoverage(
   ids: string[],
   reply: Reply,
 ): Step {
-  if (collectionMissing(reply)) {
+  if (collectionMissing(reply, work.lookup.collection)) {
     // A missing collection proves no owned points; it must not preserve prior windows.
     return completeCoverage(work, new Map())
   }

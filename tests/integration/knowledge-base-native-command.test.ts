@@ -306,6 +306,8 @@ test.each([
   'retry an interrupted first portion only after exact observation',
   'resume an unchanged stopped first build without a replacement operation',
   'rebuild a missing collection with the original point identity',
+  'keep recovery blocked on a malformed missing-collection response',
+  'keep recovery blocked on a truncated missing-collection response',
   'stable ties across grouped rank windows',
   'meaning ranks the full large corpus',
   'escaped passage handoff needs a smaller frame',
@@ -3628,12 +3630,29 @@ test.each([
         })
         endBuildTurn(agent)
         await qualify()
+        const missing = {
+          status: { error: `Not found: Collection \`${collection}\` doesn't exist!` },
+          time: 0.1,
+        }
+        const malformed =
+          scenario === 'keep recovery blocked on a malformed missing-collection response'
+        truncated = scenario === 'keep recovery blocked on a truncated missing-collection response'
+        const incomplete = malformed || truncated
         await run(
           curl('POST', storePort, `${indexed}/points`, 'store', coverageFor(preparedPoints)),
-          { status: { error: 'Collection not found' } },
+          malformed ? '{"status":' : missing,
           404,
         )
+        truncated = false
         const { answer } = valueOf(await show())
+        expect([...table.entries()]).toHaveLength(1)
+        if (incomplete) {
+          expect(answer).toMatchObject({
+            materials: [],
+            failedChecks: [{ code: 'processor-not-ready' }],
+          })
+          return
+        }
         expect(answer).toMatchObject({
           scope: 'Продолжение построения. Фрагментов для построения: 1.',
           failedChecks: [],
@@ -5354,6 +5373,10 @@ test.each([
           'retry an interrupted first portion only after exact observation':
             retryInterruptedPortion,
           'rebuild a missing collection with the original point identity': rebuildMissingCollection,
+          'keep recovery blocked on a malformed missing-collection response':
+            rebuildMissingCollection,
+          'keep recovery blocked on a truncated missing-collection response':
+            rebuildMissingCollection,
           'resume an unchanged stopped first build without a replacement operation':
             resumeUnchanged,
           'stable ties across grouped rank windows': searchAcrossTieWindows,

@@ -236,6 +236,7 @@ function tap(ctx: Context, agent: Agent, cwd: string) {
    * @param data - Optional request body to be validated by Learn.
    * @param code - Independently controlled HTTP outcome code.
    * @param signal - Original invocation lifetime, used to prove definite no-launch.
+   * @param caller - Native Agent for a case that proves Session isolation.
    * @returns The actual native tool result seen by Learn.
    */
   async function run(
@@ -247,6 +248,7 @@ function tap(ctx: Context, agent: Agent, cwd: string) {
     data?: object,
     code = 200,
     signal = new AbortController().signal,
+    caller = agent,
   ) {
     response = `${JSON.stringify(reply)}\nLEARN_HTTP:${String(code)}\n`
     const command = [
@@ -260,8 +262,8 @@ function tap(ctx: Context, agent: Agent, cwd: string) {
     const {
       results: [one],
     } = await ctx.tools.execute({
-      agent,
-      toolStep: buildModelStep(agent),
+      agent: caller,
+      toolStep: buildModelStep(caller),
       signal,
       calls: [
         {
@@ -688,7 +690,14 @@ async function verifyRetirement(phase: 'attempted' | 'absent') {
         },
       })
       valueOf(await call(ctx, agent, 'learn_course_read', { view: 'course', courseId: peerId }))
-      expect((await io.run('DELETE', storePort + 1, path, 'store', yes)).isError).toBe(false)
+      const beforeQualification = io.body.mock.calls.length
+      // Replay the original direct request before any local-store qualification in this opening.
+      expect((await io.run('DELETE', storePort, path, 'store', {}, undefined, 500)).isError).toBe(
+        true,
+      )
+      expect(io.body).toHaveBeenCalledTimes(beforeQualification)
+      expect((await io.run('DELETE', storePort + 1, path, 'store', yes)).isError).toBe(true)
+      expect(io.body).toHaveBeenCalledTimes(beforeQualification)
       await qualify(ctx, agent, peerId, io)
       const commands = io.body.mock.calls.length
       // Reissue the exact command that dispatched before reopen; no newly released handoff exists.
@@ -700,13 +709,29 @@ async function verifyRetirement(phase: 'attempted' | 'absent') {
       expect(blocked).toMatchObject(pendingError)
       expect(blocked.content).toHaveLength(1)
       expect(io.body).toHaveBeenCalledTimes(commands)
-      // The refusal is not a new Bash policy for another endpoint or collection slot.
-      expect((await io.run('DELETE', storePort + 1, path, 'store', yes)).isError).toBe(false)
+      // Changing listeners cannot reauthorize this exact slot; a different slot stays ordinary.
+      expect((await io.run('DELETE', storePort + 1, path, 'store', yes)).isError).toBe(true)
+      expect(io.body).toHaveBeenCalledTimes(commands)
       expect(
         (await io.run('DELETE', storePort, `/collections/dsh_learn__${courseId}__2`, 'store', yes))
           .isError,
       ).toBe(false)
-      expect(io.body).toHaveBeenCalledTimes(commands + 2)
+      expect(io.body).toHaveBeenCalledTimes(commands + 1)
+      endBuildTurn(agent)
+      const afterQualificationLoss = io.body.mock.calls.length
+      expect((await io.run('DELETE', storePort, path, 'store', {}, undefined, 500)).isError).toBe(
+        true,
+      )
+      expect(io.body).toHaveBeenCalledTimes(afterQualificationLoss)
+      expect(
+        (await io.run('DELETE', storePort, path, 'store', {}, undefined, 500, undefined, sibling))
+          .isError,
+      ).toBe(false)
+      expect(
+        (await io.run('DELETE', storePort, `/collections/dsh_learn__${peerId}__1`, 'store', yes))
+          .isError,
+      ).toBe(false)
+      expect(io.body).toHaveBeenCalledTimes(afterQualificationLoss + 2)
       expect(restarted.table('courses').get(peerId)).toStrictEqual(peer)
       return
     }

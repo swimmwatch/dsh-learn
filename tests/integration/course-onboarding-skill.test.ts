@@ -204,6 +204,16 @@ test.each([
     ],
   },
   {
+    scenario:
+      'offering recovery only after confirmed loss of a previously indexed course collection',
+    controls: [
+      'tell the learner the index is missing and offer recovery suited to the saved material',
+      'Wait for the learner’s decision before starting the rebuild',
+      'A timeout, truncated result or unverified response is unknown, not absence',
+      'Before the first indexed portion in that collection, absence is ordinary creation, not recovery',
+    ],
+  },
+  {
     scenario: 'meaning search and the unindexed fallback through the same native search',
     controls: [
       'Call `learn_material_read:search` for the course and the actual question',
