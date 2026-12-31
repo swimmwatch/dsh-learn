@@ -19,9 +19,21 @@ export type IndexRequest = {
   body?: object
 }
 export type PointObservation = { kind: 'absent' } | { kind: 'present'; points: ObservedPoints }
-export type SetupStage =
-  'exists' | 'create' | 'inspect' | 'source-index' | 'kind-index' | 'portion-index'
-export type ProbeStage = 'create' | 'write' | 'query' | 'remove'
+export type IndexSetup =
+  | { kind: 'ready' }
+  | {
+      kind: 'pending'
+      request: IndexRequest
+      observe(reply: IndexReply): IndexSetup | undefined
+    }
+export type StoreQualification =
+  | { kind: 'ready' }
+  | {
+      kind: 'pending'
+      access: 'anonymous' | 'authenticated'
+      request: IndexRequest
+      observe(reply: IndexReply): StoreQualification | undefined
+    }
 export type WriteEvidence = 'completed' | 'refused' | 'insufficient-storage'
 export type IndexPublication = {
   request: IndexRequest
@@ -63,14 +75,11 @@ export interface VectorStore {
   ): IndexRequest & { body: object; limit: number }
   rankWindowLimit: number
   observeRank(reply: IndexReply, partition: RankPartition, limit: number): RankedPoint[] | undefined
-  setup(address: IndexAddress, stage: SetupStage): IndexRequest
-  observeSetup(reply: IndexReply, stage: SetupStage): boolean | undefined
-  inventory(): IndexRequest
-  probeName(previewId: string): string
-  anonymousRefused(reply: IndexReply): boolean
-  observeInventory(reply: IndexReply, probe: string): boolean
-  probe(name: string, stage: ProbeStage, vector: number[]): IndexRequest
-  observeProbe(reply: IndexReply, stage: ProbeStage): boolean
+  prepareIndex(address: IndexAddress): IndexSetup
+  qualify(
+    previewId: string,
+    controlVector: number[],
+  ): Extract<StoreQualification, { kind: 'pending' }>
   publication(
     address: IndexAddress,
     reused: ReusedPoint[],

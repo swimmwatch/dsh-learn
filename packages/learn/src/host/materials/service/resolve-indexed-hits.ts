@@ -138,12 +138,13 @@ export function prepareIndexedSearch(
   const address = { courseId, baseNumber }
   const lookup = expected.size ? { address, model, expected } : undefined
   if (!points.size) return { view, indexed: undefined, lookup }
-  const ranking: RankBasis = { address, kind, candidates: [...points.values()] }
+  const candidates = Array.from(points.values(), ({ point, portion }) => ({ point, portion }))
+  const ranking: RankBasis = { address, kind, candidates }
   return {
     view,
     lookup,
     indexed: {
-      ...ranking,
+      ranking,
       model,
       covered: ({ version, position }: Pick<RankedHit, 'version' | 'position'>) =>
         coverage.get(version.materialId)?.has(position) === true,

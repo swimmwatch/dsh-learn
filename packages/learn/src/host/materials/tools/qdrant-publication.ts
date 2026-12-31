@@ -1,6 +1,7 @@
 import { z } from 'zod'
 
 import type { IndexPoint, ReusedPoint, VectorPoint } from '../model/vector-store.ts'
+import { match, qdrantError } from './qdrant-wire.ts'
 import type { IndexPublication, IndexReply } from './vector-store.ts'
 
 // Qdrant v1.21.0 service.max_request_size_mb is 32; its REST validator uses MiB.
@@ -11,16 +12,10 @@ const HTTP_FORBIDDEN = 403
 const HTTP_INSUFFICIENT_STORAGE = 507
 const switched = z.object({ result: z.array(z.object({ status: z.literal('completed') })) })
 const ordinary = z.object({ result: z.object({ status: z.literal('completed') }) })
-const errorReply = z.object({
-  result: z.undefined().optional(),
-  status: z.strictObject({ error: z.string() }),
-  time: z.number().nonnegative(),
-})
 const middlewareRefusals = new Map([
   [HTTP_UNAUTHORIZED, 'Invalid API key or JWT'],
   [HTTP_FORBIDDEN, 'Invalid JWT, stateful validation failed'],
 ])
-const match = (key: string, value: string | number) => ({ key, match: { value } })
 
 /**
  * Match the original point in place without obtaining or changing the vector.
@@ -83,7 +78,7 @@ function completedWrite(body: unknown, written: number, metadata: number) {
 }
 
 function exhausted(body: unknown) {
-  const error = errorReply.safeParse(body).data?.status.error
+  const error = qdrantError.safeParse(body).data?.status.error
   return error?.startsWith('Insufficient storage: ') === true
 }
 

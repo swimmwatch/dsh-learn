@@ -159,7 +159,7 @@ function completeCoverage(work: Work, observed: ObservedPoints): Step {
   work.actual = work.project(observed)
   const indexed = work.actual?.indexed
   if (!indexed) return { kind: 'words', observed }
-  work.partitions = work.store.partitions(indexed)
+  work.partitions = work.store.partitions(indexed.ranking)
   return { kind: 'embed' }
 }
 
@@ -201,9 +201,10 @@ function alreadyProved(
  * @param partitions The adapter's bounded partitions of verified point IDs.
  * @param cutoff The fitting page's ranking boundary.
  * @param step The query vector and previously ranked groups.
- * @param groups Verified semantic rank evidence from this command only.
- * @param limit Exact group limit of the captured command.
- * @param windowLimit Maximum number of exact rank windows for one partition.
+ * @param evidence Exact proved groups and bounds from this command.
+ * @param evidence.groups Verified semantic rank evidence from this command only.
+ * @param evidence.limit Exact group limit of the captured command.
+ * @param evidence.windowLimit Maximum number of exact rank windows for one partition.
  * @returns The next tie window, a complete ranked set, or a failed observation.
  */
 function acceptGroups(
@@ -211,10 +212,13 @@ function acceptGroups(
   partitions: readonly RankPartition[],
   cutoff: (passages: ScoredPassage[], partial: boolean) => number | undefined,
   step: Extract<Step, { kind: 'query' }>,
-  groups: NonNullable<ReturnType<VectorStore['observeRank']>>,
-  limit: number,
-  windowLimit: number,
+  evidence: {
+    groups: NonNullable<ReturnType<VectorStore['observeRank']>>
+    limit: number
+    windowLimit: number
+  },
 ): Step {
+  const { groups, limit, windowLimit } = evidence
   const scope = partitions[step.partition]
   assert(scope, 'The consumed rank partition was captured before dispatch')
   const passages = index.resolve(groups, step.earlier, scope.ids)
@@ -265,9 +269,7 @@ function captureRank(work: Work, step: Step, command: Command) {
       work.partitions,
       (passages, partial) => cutoff(actual.view(false), passages, index.covered, partial),
       step,
-      groups,
-      request.limit,
-      work.store.rankWindowLimit,
+      { groups, limit: request.limit, windowLimit: work.store.rankWindowLimit },
     )
   }
 }

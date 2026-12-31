@@ -17,7 +17,14 @@ import {
 import { reusedHandoff, reusedPassages } from './native-reconciled-portion.ts'
 import type { MaterialCaller } from './prepare-material-source.ts'
 import { readLocalSearchBody } from './scoped-material-file.ts'
-import type { IndexPublication, SetupStage, VectorStore, WriteEvidence } from './vector-store.ts'
+import type {
+  IndexPublication,
+  IndexRequest,
+  IndexSetup,
+  StoreQualification,
+  VectorStore,
+  WriteEvidence,
+} from './vector-store.ts'
 
 type Context = ConstructorParameters<typeof ToolsService>[0]
 type Scope = Parameters<LocalSearchObservationSource['read']>[0]
@@ -54,13 +61,6 @@ const UNAUTHORIZED = 401
 const CONTROL = 'DSH Learn local embedding control.'
 const MAX_AGE = 5 * 60 * 1_000
 const models = z.object({ data: z.tuple([z.object({ id: z.string() })]) })
-const afterIndex = {
-  inspect: 'source-index',
-  create: 'source-index',
-  'source-index': 'kind-index',
-  'kind-index': 'portion-index',
-  'portion-index': 'ready',
-} as const
 const MAX_EMBEDDING_INPUTS = 64
 const buildInput = z.strictObject({
   model: z.string(),
@@ -229,17 +229,19 @@ export function registerLocalSearchCommands(ctx: Context, capture: Hooks) {
 
 type Endpoint = { port: number; header: string }
 type LocalPair = { model: Endpoint; store: Endpoint }
-type ProbePoint = LocalPair & { vector: number[] }
 type ModelProbe =
   | { kind: 'model-anonymous' }
   | { kind: 'model-authenticated'; port: number }
   | { kind: 'model-vector'; model: Endpoint }
-type StoreAdmission =
-  | { kind: 'store-anonymous'; model: Endpoint; vector: number[] }
-  | { kind: 'store-authenticated'; model: Endpoint; vector: number[]; port: number }
-type StoreProbe = { kind: 'create' | 'write' | 'query' | 'remove'; control: ProbePoint }
+type StoreProbe = {
+  kind: 'store'
+  model: Endpoint
+  port?: number
+  store?: Endpoint | undefined
+  check: Extract<StoreQualification, { kind: 'pending' }>
+}
 type ReadyProbe = { kind: 'ready'; pair: LocalPair; observedAt: number }
-type ProbeStep = ModelProbe | StoreAdmission | StoreProbe | ReadyProbe
+type ProbeStep = ModelProbe | StoreProbe | ReadyProbe
 type ProbeReply = (reply: Response) => ProbeStep | undefined
 type Probes = {
   pin: Pin
@@ -296,9 +298,15 @@ const challenge = (response: Response) =>
  * @param step The pending model command with the authority supplied by its previous step.
  * @param model The captured expected alias.
  * @param request The exact direct native invocation before dispatch.
+ * @param qualify Builds the adapter's initial store challenge using the verified model vector.
  * @returns A validator for this one expected model response, if addressed.
  */
-function modelStep(step: ModelProbe, model: string, request: Command): ProbeReply | undefined {
+function modelStep(
+  step: ModelProbe,
+  model: string,
+  request: Command,
+  qualify: (vector: number[]) => StoreProbe['check'],
+): ProbeReply | undefined {
   if (step.kind === 'model-anonymous') {
     if (!noHeader(request, '/v1/models')) return
     return (reply) =>
@@ -316,60 +324,41 @@ function modelStep(step: ModelProbe, model: string, request: Command): ProbeRepl
   if (addressed(request, step.model, 'POST', '/v1/embeddings', payload))
     return (reply) => {
       const control = readEmbeddingReply(resultOf(reply), model, [CONTROL])?.[0]
-      if (control) return { kind: 'store-anonymous', model: step.model, vector: control.vector }
+      if (control) return { kind: 'store', model: step.model, check: qualify(control.vector) }
     }
 }
 
 const resultOf = (reply: Response | undefined) =>
   reply?.kind === 'response' && reply.status === OK ? reply.body : undefined
 
-function storeAdmission(
-  step: StoreAdmission,
-  request: Command,
-  probe: string,
-  adapter: VectorStore,
-): ProbeReply | undefined {
-  const { model, vector } = step
-  const { path } = adapter.inventory()
-  if (step.kind === 'store-anonymous') {
-    if (request.port === model.port || !noHeader(request, path)) return
-    return (reply: Response) => {
-      if (adapter.anonymousRefused(reply))
-        return { kind: 'store-authenticated', model, vector, port: request.port }
-    }
-  }
+const matchesWire = (command: Command, wire: IndexRequest) =>
+  command.method === wire.method &&
+  command.path === wire.path &&
+  isDeepStrictEqual(command.body, wire.body)
+
+function acceptedEndpoint(step: StoreProbe, request: Command) {
   const { header, port } = request
-  if (header && withHeader(request, path, step.port))
-    return (reply: Response) => {
-      if (!adapter.observeInventory(reply, probe)) return
-      return { kind: 'create', control: { model, store: { port, header }, vector } }
-    }
+  if (port === step.model.port || (step.port !== undefined && port !== step.port)) return false
+  if (step.check.access === 'anonymous') return header === undefined
+  return Boolean(header && (!step.store || step.store.header === header))
 }
 
 /**
  * Read the already owned store probe and qualify its pair only after cleanup is acknowledged.
- * @param step The owned control vector and exact pending store probe step.
+ * @param step The exact next adapter probe and any already bound listener identity.
  * @param request The exact direct native invocation.
- * @param probe The isolated collection reserved for this preview.
- * @param adapter The existing store's native qualification operations.
  * @returns The validator for this stage, if the request belongs to it.
  */
-function storeProbe(
-  step: StoreProbe,
-  request: Command,
-  probe: string,
-  adapter: VectorStore,
-): ProbeReply | undefined {
-  const { model, store, vector } = step.control
-  const { kind } = step
-  const wire = adapter.probe(probe, kind, vector)
-  if (!addressed(request, store, wire.method, wire.path, wire.body)) return
+function storeProbe(step: StoreProbe, request: Command): ProbeReply | undefined {
+  if (!acceptedEndpoint(step, request) || !matchesWire(request, step.check.request)) return
+  const { header, port } = request
   return (reply) => {
-    if (!adapter.observeProbe(reply, kind)) return
-    if (kind === 'remove')
-      return { kind: 'ready', pair: { model, store }, observedAt: performance.now() }
-    const next = { create: 'write', write: 'query', query: 'remove' } as const
-    return { ...step, kind: next[kind] }
+    const check = step.check.observe(reply)
+    if (!check) return
+    const store = step.store ?? (header ? { port, header } : undefined)
+    if (check.kind !== 'ready') return { ...step, port, store, check }
+    if (store)
+      return { kind: 'ready', pair: { model: step.model, store }, observedAt: performance.now() }
   }
 }
 
@@ -377,19 +366,16 @@ function probeStep(
   step: Exclude<ProbeStep, { kind: 'ready' }>,
   model: string,
   command: Command,
-  probe: string,
+  previewId: string,
   adapter: VectorStore,
 ) {
   switch (step.kind) {
     case 'model-anonymous':
     case 'model-authenticated':
     case 'model-vector':
-      return modelStep(step, model, command)
-    case 'store-anonymous':
-    case 'store-authenticated':
-      return storeAdmission(step, command, probe, adapter)
+      return modelStep(step, model, command, (vector) => adapter.qualify(previewId, vector))
     default:
-      return storeProbe(step, command, probe, adapter)
+      return storeProbe(step, command)
   }
 }
 
@@ -413,7 +399,7 @@ type Build = {
   pair: LocalPair
   bodyBytes: number
   maxBatch: number
-  collectionCheck: SetupStage | 'ready'
+  collectionCheck: IndexSetup
   upserts: Set<symbol>
   closed?: boolean
   restored?: boolean
@@ -478,14 +464,18 @@ const completePoints = (build: Build) => build.points.length === build.remaining
  * @param stage The captured collection step, before it has completed.
  * @returns The consumer for this stage's exact collection result.
  */
-function prepareCollection(build: Build, store: Endpoint, command: Command, stage: SetupStage) {
-  const wire = build.adapter.setup(build.work.handoff.address, stage)
+function prepareCollection(
+  build: Build,
+  store: Endpoint,
+  command: Command,
+  stage: Extract<IndexSetup, { kind: 'pending' }>,
+) {
+  const wire = stage.request
   if (!addressed(command, store, wire.method, wire.path, wire.body)) return
   return (reply: Response | undefined) => {
-    const evidence = build.adapter.observeSetup(reply, stage)
-    if (evidence === undefined) return false
-    if (stage === 'exists') build.collectionCheck = evidence ? 'inspect' : 'create'
-    else build.collectionCheck = afterIndex[stage]
+    const evidence = stage.observe(reply)
+    if (!evidence) return false
+    build.collectionCheck = evidence
     return true
   }
 }
@@ -790,7 +780,7 @@ async function captureUpsert(
   const cleanup = build.work.handoff.obsolete.length > 0
   const inspect = cleanup ? lifecycle.bound : current
   const slotFree = build.upserts.size === 0
-  const prepared = build.collectionCheck === 'ready' && completePoints(build)
+  const prepared = build.collectionCheck.kind === 'ready' && completePoints(build)
   // An unresolved dispatch prevents acceptance, not recognition of its exact cleanup body.
   const inspectBody = prepared && (slotFree || cleanup)
   const candidate = Symbol()
@@ -903,7 +893,7 @@ async function buildCommand(
   if (build.verifyOffset !== undefined)
     return captureUpdatedPoints(build, build.verifyOffset, command, lifecycle)
   const { collectionCheck } = build
-  if (collectionCheck !== 'ready') {
+  if (collectionCheck.kind !== 'ready') {
     const check = prepareCollection(build, store, command, collectionCheck)
     if (!check) return
     return {
@@ -1041,8 +1031,13 @@ export function localSearchPreviews(opening: AbortSignal, adapter: VectorStore) 
       return fresh(state, now) && authorized() && probing.get(session) === state
     }
     if (!inScope() || state.pin.workspace !== workspace || command.bodyFile) return
-    const probe = adapter.probeName(state.pin.previewId)
-    const accept = probeStep(step, state.pin.basis.model.modelName, command, probe, adapter)
+    const accept = probeStep(
+      step,
+      state.pin.basis.model.modelName,
+      command,
+      state.pin.previewId,
+      adapter,
+    )
     if (!accept) return
     return {
       workspace,
@@ -1220,7 +1215,7 @@ export function localSearchPreviews(opening: AbortSignal, adapter: VectorStore) 
         reused,
         verify,
         maxBatch: MAX_EMBEDDING_INPUTS,
-        collectionCheck: 'exists',
+        collectionCheck: adapter.prepareIndex(address),
         upserts: new Set(),
       }
       const next = handoff(build)
