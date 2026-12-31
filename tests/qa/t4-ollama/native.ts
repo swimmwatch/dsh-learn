@@ -1,0 +1,565 @@
+import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { unlink, writeFile } from 'node:fs/promises'
+import { createRequire } from 'node:module'
+import { join } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
+import { pathToFileURL } from 'node:url'
+
+import { z } from 'zod'
+
+import {
+  type Agent,
+  buildModelStep,
+  call,
+  rendered,
+  valueOf,
+} from '../../integration/fixtures/material-chat.ts'
+import type { Context } from '../../integration/fixtures/native-store.ts'
+import { wireAlias } from './bridge.ts'
+
+const dimensions = 2560
+const json = z.record(z.string(), z.unknown())
+const version = z.object({ materialId: z.string(), materialVersion: z.number() })
+const hit = z
+  .object({
+    version,
+    resultNumber: z.number(),
+    position: z.number(),
+    text: z.string(),
+    foundBy: z.string(),
+  })
+  .loose()
+const searchAnswer = z.object({
+  searchMode: z.enum(['meaning', 'words']),
+  fragments: z.array(hit).max(5),
+  nextOffset: z.null(),
+})
+const preview = z.object({ previewId: z.string(), failedChecks: z.array(z.unknown()) })
+const part = z.object({
+  collection: z.string(),
+  partId: z.string(),
+  offset: z.number(),
+  total: z.number(),
+  inputs: z.array(z.string()),
+  points: z.array(
+    z.object({ id: z.string(), payload: z.looseObject({ fragmentKey: z.string() }) }),
+  ),
+})
+const meaning = z.object({
+  collection: z.string(),
+  coverageBody: json.optional(),
+  countBody: json.optional(),
+  verifyVectors: z.literal(true).optional(),
+  embedding: json.optional(),
+  groupBody: z
+    .object({
+      params: z.object({
+        exact: z.boolean(),
+        hnsw_ef: z.number().optional(),
+        quantization: z.object({ ignore: z.literal(true) }),
+      }),
+    })
+    .loose()
+    .optional(),
+})
+const working = z.object({ localPortion: part.optional(), localMeaning: meaning.optional() })
+const operation = z.object({ operation: z.object({ operationId: z.string(), state: z.string() }) })
+const embeddings = z.object({
+  model: z.literal(wireAlias),
+  data: z.tuple([
+    z.object({ index: z.literal(0), embedding: z.array(z.number()).length(dimensions) }),
+  ]),
+})
+const geometry = z.object({
+  size: z.literal(dimensions),
+  distance: z.literal('Cosine'),
+  datatype: z.enum(['float32', 'float16']).nullish(),
+})
+const addressShape = z.object({
+  result: z.object({ config: z.object({ params: z.object({ vectors: geometry }) }) }),
+})
+const collectionInfo = z.object({
+  result: z.object({
+    config: z.object({
+      params: z.object({ vectors: geometry }),
+      hnsw_config: z.object({
+        m: z.literal(16),
+        ef_construct: z.literal(100),
+        full_scan_threshold: z.literal(10000),
+      }),
+      optimizer_config: z.object({ indexing_threshold: z.literal(10000) }),
+      quantization_config: z.null().optional(),
+      metadata: json,
+    }),
+    payload_schema: z.record(z.string(), z.object({ data_type: z.string() })),
+    points_count: z.number().nullish(),
+    indexed_vectors_count: z.number().nullish(),
+  }),
+})
+const fields = ['versionKey', 'fragmentKind', 'batchId'] as const
+const control = 'DSH Learn local embedding control.'
+export const sha256 = (value: string | Buffer) => createHash('sha256').update(value).digest('hex')
+
+const answer = (result: Awaited<ReturnType<typeof call>>) => {
+  if (result.isError) throw Error(`Learn refused ${result.error.info?.code ?? 'native tool call'}`)
+  return valueOf(result).answer
+}
+const handoff = (result: Awaited<ReturnType<typeof call>>) => {
+  answer(result)
+  const supplemental = rendered(result).split('\n')[6]
+  return working.parse(supplemental ? (JSON.parse(supplemental) as unknown) : {})
+}
+const vectorFrom = (result: unknown) => embeddings.parse(result).data[0].embedding
+
+type Plugin = Parameters<Context['plugin']>[0]
+type InstalledPlugin = { default: Plugin }
+
+/**
+ * @param ctx Mounted Learn fixture.
+ * @param workspace New private curl workspace and shell home, not an installed profile.
+ * @param anchor Manifest of the pinned installed DSH CLI.
+ * @param run Work for the lifetime of these real native Bash and filesystem services.
+ */
+export async function withNativeBash(
+  ctx: Context,
+  workspace: string,
+  anchor: string,
+  run: () => Promise<void>,
+) {
+  const resolve = createRequire(anchor).resolve
+  const installed = async <T>(name: string) =>
+    (await import(pathToFileURL(resolve(`@deepseek-ai/dsh-${name}`)).href)) as T
+  const [subprocess, shell, env, fs, bash] = await Promise.all([
+    installed<InstalledPlugin>('subprocess-local'),
+    installed<InstalledPlugin>('bash-local'),
+    installed<Plugin>('shell-env'),
+    installed<InstalledPlugin>('fs-local'),
+    installed<Plugin>('tool-bash'),
+  ])
+  const workingDirectory = ctx.provide('workingDirectory', {
+    get: () => workspace,
+    ensure: () => Promise.resolve(workspace),
+    host: () => undefined,
+  })
+  const scope = ctx.plugin(async (child) => {
+    await child.plugin(subprocess.default)
+    await child.plugin(shell.default, {})
+    await child.plugin(env, { dshHome: workspace })
+    await child.plugin(fs.default, { cwd: workspace })
+    await child.plugin(bash, { enableRunInBackground: false })
+  })
+  try {
+    await scope
+    await run()
+  } finally {
+    await scope.dispose()
+    workingDirectory()
+  }
+}
+
+type Endpoint = { port: number; open(): boolean }
+type Target = 'store' | 'model'
+type Method = 'GET' | 'POST' | 'PUT' | 'DELETE'
+type Request = {
+  method: Method
+  target: Target
+  path: string
+  body?: object | string
+  authorization?: 'none' | 'wrong'
+  status?: number
+}
+const foreground = z.object({
+  kind: z.literal('foreground'),
+  exitCode: z.literal(0),
+  stdout: z.object({ text: z.string(), truncated: z.literal(false) }),
+  stderr: z.object({ text: z.literal(''), truncated: z.literal(false) }),
+})
+
+function commandFor(request: Request, port: number) {
+  const { method, target, path, body, authorization } = request
+  assert(/^\/[\w/?.=&-]+$/u.test(path), 'Invalid native QA address')
+  const header =
+    authorization === 'none'
+      ? ''
+      : ` --header '@./${authorization === 'wrong' ? 'wrong' : target}.headers'`
+  const data =
+    typeof body === 'string'
+      ? `--data-binary '@${body}'`
+      : `--data-raw '${JSON.stringify(body).replaceAll("'", '\\u0027')}'`
+  if (typeof body === 'string') assert(/^\.\/points-[\w-]+\.json$/u.test(body))
+  const entity = body === undefined ? '' : ` --header 'Content-Type: application/json' ${data}`
+  return `curl --disable --silent --show-error --noproxy '*' --max-time 60 --request ${method}${header}${entity} --write-out '\nLEARN_HTTP:%{http_code}\n' 'http://127.0.0.1:${String(port)}${path}'`
+}
+
+function decodeNative(value: unknown, request: Request) {
+  const result = foreground.safeParse(value)
+  assert(result.success, `Unusable native foreground result: ${request.method} ${request.path}`)
+  const { text } = result.data.stdout
+  assert(Buffer.byteLength(text) <= 64_000, 'Native result exceeds inline budget')
+  const status = /\nLEARN_HTTP:([1-5]\d\d)\n$/u.exec(text)
+  assert(
+    status && Number(status[1]) === (request.status ?? 200),
+    `Unexpected local HTTP status for ${request.path}`,
+  )
+  return request.authorization ? undefined : (JSON.parse(text.slice(0, status.index)) as unknown)
+}
+
+/**
+ * @param ctx Live native registry.
+ * @param agent Original scoped course caller.
+ * @param endpoints Two fixture-owned listener identities.
+ * @param signal Hard deadline for native invocations.
+ * @returns Native command execution without altering command bytes or results.
+ */
+export function nativeCommands(
+  ctx: Context,
+  agent: Agent,
+  endpoints: Record<Target, Endpoint>,
+  signal: AbortSignal,
+) {
+  let calls = 0
+  /**
+   * @param request Exact existing native Bash request, never a subprocess substitute.
+   * @returns Parsed unmodified native success body after verifying the original envelope.
+   */
+  async function bash(request: Request) {
+    signal.throwIfAborted()
+    const endpoint = endpoints[request.target]
+    assert(endpoint.open(), `${request.target}: lost verified listener`)
+    const command = commandFor(request, endpoint.port)
+    const id = `t4-bash-${String(++calls)}`
+    const {
+      results: [one],
+    } = await ctx.tools.execute({
+      agent,
+      toolStep: buildModelStep(agent),
+      signal,
+      calls: [
+        {
+          type: 'tool-call',
+          name: 'bash',
+          id: id as never,
+          arguments: JSON.stringify({
+            description: 'Run the admitted local T4 step',
+            command,
+            timeoutMs: 65_000,
+          }),
+        },
+      ],
+    })
+    assert(one && !one.result.isError, `Native Bash refused ${request.method} ${request.path}`)
+    return decodeNative(one.result.value, request)
+  }
+  const store = (method: Method, path: string, body?: object | string) =>
+    bash({ method, target: 'store', path, ...(body !== undefined && { body }) })
+  const embed = (body: object) =>
+    bash({ method: 'POST', target: 'model', path: '/v1/embeddings', body })
+  const previewOf = async (courseId: string) =>
+    preview.parse(
+      answer(
+        await call(ctx, agent, 'learn_preview', { view: 'knowledge-base', courseId }, true, signal),
+      ),
+    )
+  /**
+   * @param courseId Exact course to qualify in this turn.
+   * @param checkWrong Whether to prove the native wrong-model-header refusal as well.
+   * @returns Readiness on real model/store command evidence only.
+   */
+  async function qualify(courseId: string, checkWrong = false) {
+    const cold = await previewOf(courseId)
+    const path = `/collections/dsh_learn_probe__${cold.previewId}`
+    await bash({
+      method: 'GET',
+      target: 'model',
+      path: '/v1/models',
+      authorization: 'none',
+      status: 401,
+    })
+    if (checkWrong)
+      await bash({
+        method: 'GET',
+        target: 'model',
+        path: '/v1/models',
+        authorization: 'wrong',
+        status: 401,
+      })
+    await bash({ method: 'GET', target: 'model', path: '/v1/models' })
+    const vector = vectorFrom(
+      await embed({ model: wireAlias, input: [control], encoding_format: 'float' }),
+    )
+    await bash({
+      method: 'GET',
+      target: 'store',
+      path: '/collections',
+      authorization: 'none',
+      status: 401,
+    })
+    await store('GET', '/collections')
+    await store('PUT', path, { vectors: { size: dimensions, distance: 'Cosine' } })
+    await store('PUT', `${path}/points?wait=true`, {
+      points: [{ id: 1, vector, payload: { probe: 'learn' } }],
+    })
+    await store('POST', `${path}/points/query`, { query: vector, limit: 1, with_payload: true })
+    await store('DELETE', path)
+    const ready = await previewOf(courseId)
+    assert.deepEqual(ready.failedChecks, [])
+    return ready
+  }
+  const tool = (name: string, dto: object, observed = true) =>
+    call(ctx, agent, name, dto, observed, signal)
+  return {
+    store,
+    embed,
+    qualify,
+    tool,
+    calls: () => calls,
+    requireLive() {
+      signal.throwIfAborted()
+      assert(
+        endpoints.store.open() && endpoints.model.open(),
+        'A fixture-owned endpoint disappeared',
+      )
+    },
+  }
+}
+
+type Native = ReturnType<typeof nativeCommands>
+const collectionPath = (collection: string, courseId: string) => {
+  assert.equal(collection, `dsh_learn__${courseId}__1`)
+  return `/collections/${collection}`
+}
+
+/**
+ * @param native Exact course caller.
+ * @param courseId Course owning the index.
+ * @param operationId Its acknowledged creating operation.
+ * @param collection The addressed slot from native Learn.
+ * @returns Effective Qdrant configuration and exact admitted path.
+ */
+async function setup(native: Native, courseId: string, operationId: string, collection: string) {
+  const path = collectionPath(collection, courseId)
+  const metadata = { dsh_learn_setup: { courseId, baseNumber: 1, operationId } }
+  const {
+    result: { exists },
+  } = z
+    .object({ result: z.object({ exists: z.boolean() }) })
+    .parse(await native.store('GET', `${path}/exists`))
+  if (!exists)
+    await native.store('PUT', path, {
+      vectors: { size: dimensions, distance: 'Cosine' },
+      hnsw_config: { m: 16, ef_construct: 100, full_scan_threshold: 10000 },
+      optimizers_config: { indexing_threshold: 10000 },
+      metadata,
+    })
+  const read = async () => collectionInfo.parse(await native.store('GET', path)).result
+  let result = await read()
+  if (!exists) {
+    for (const field of fields) {
+      assert(!result.payload_schema[field], 'Fresh store unexpectedly has a payload index')
+      await native.store('PUT', `${path}/index?wait=true`, {
+        field_name: field,
+        field_schema: 'keyword',
+      })
+    }
+    result = await read()
+  }
+  assert.deepEqual(result.config.metadata, metadata)
+  for (const field of fields) assert.equal(result.payload_schema[field]?.data_type, 'keyword')
+  return { path, exists, result }
+}
+
+type Start = () => Promise<Awaited<ReturnType<Native['tool']>>>
+type Portion = z.infer<typeof part>
+async function embedPortion(native: Native, start: Start, initial: Portion) {
+  let portion = initial
+  const points = []
+  for (;;) {
+    assert.equal(portion.partId, initial.partId)
+    assert.equal(portion.offset, points.length)
+    assert.equal(portion.points.length, portion.inputs.length)
+    for (const [index, input] of portion.inputs.entries()) {
+      const point = portion.points[index]
+      assert(point)
+      // One real response per input avoids the native 64 KB inline ceiling; never trim/re-encode floats.
+      const vector = vectorFrom(
+        await native.embed({ model: wireAlias, input: [input], encoding_format: 'float' }),
+      )
+      points.push({ ...point, vector })
+    }
+    if (points.length === portion.total) return points
+    const next = handoff(await start()).localPortion
+    assert(next, 'Native embedding did not advance')
+    portion = next
+  }
+}
+
+async function nextPortion(start: Start) {
+  for (let attempt = 0; attempt < 20; attempt++) {
+    const result = await start()
+    const { state } = operation.parse(answer(result)).operation
+    assert(state !== 'failed' && state !== 'stopped', `Build became ${state}`)
+    const next = handoff(result).localPortion
+    if (next || state === 'done') return next
+    await delay(25)
+  }
+  throw Error('Learn did not acknowledge the native upsert')
+}
+
+/**
+ * @param native Exact course caller and real native commands.
+ * @param workspace Owned spill directory for the original upsert bytes.
+ * @param courseId Address of this one disposable course.
+ * @param fragmentCount Expected complete saved corpus size.
+ * @param checkWrong Whether to include the negative real bridge challenge in the probe.
+ * @returns Measurements and initial/reused configuration readbacks.
+ */
+export async function build(
+  native: Native,
+  workspace: string,
+  courseId: string,
+  fragmentCount: number,
+  checkWrong = false,
+) {
+  const first = performance.now()
+  const { previewId } = await native.qualify(courseId, checkWrong)
+  const start = () =>
+    native.tool('learn_work_start', { kind: 'knowledge-base', courseId, previewId })
+  const initial = await start()
+  const { operationId } = operation.parse(answer(initial)).operation
+  let portion = handoff(initial).localPortion
+  assert(portion)
+  let fragments = 0
+  let parts = 0
+  let created: z.infer<typeof collectionInfo>['result'] | undefined
+  let reused: typeof created
+  while (portion) {
+    const { path, exists, result } = await setup(native, courseId, operationId, portion.collection)
+    if (exists) reused ??= result
+    else created ??= result
+    const points = await embedPortion(native, start, portion)
+    const name = `points-${operationId}.json`
+    assert(/^points-[\w-]+\.json$/u.test(name))
+    const file = join(workspace, name)
+    await writeFile(file, JSON.stringify({ points }), { mode: 0o600, flag: 'wx' })
+    try {
+      await native.store('PUT', `${path}/points?wait=true`, `./${name}`)
+      portion = await nextPortion(start)
+    } finally {
+      await unlink(file)
+    }
+    fragments += new Set(points.map(({ payload }) => payload.fragmentKey)).size
+    parts++
+  }
+  const list = z.object({
+    knowledgeBase: z.object({
+      state: z.literal('ready'),
+      sources: z.array(z.object({ indexedCount: z.number() })),
+    }),
+  })
+  const { sources } = list.parse(
+    answer(await native.tool('learn_material_read', { view: 'list', courseId })),
+  ).knowledgeBase
+  assert.equal(
+    sources.reduce((sum, row) => sum + row.indexedCount, 0),
+    fragmentCount,
+  )
+  assert.equal(fragments, fragmentCount)
+  return {
+    operationId,
+    parts,
+    fragments,
+    created,
+    reused,
+    elapsedMs: Math.round(performance.now() - first),
+    nativeCurlCalls: native.calls(),
+  }
+}
+
+/**
+ * @param native Exact country/course caller qualified for one fresh question.
+ * @param courseId Only this course may contribute whole hits.
+ * @param query Exact unmodified question text supplied to Learn.
+ * @returns Whole results with exact vector identity and observed rank modes.
+ */
+export async function search(native: Native, courseId: string, query: string) {
+  const rankModes: ('exact' | 'auto')[] = []
+  const began = performance.now()
+  const calls = native.calls()
+  let vector: number[] | undefined
+  let verified = false
+  const read = () =>
+    native.tool('learn_material_read', { view: 'search', courseId, query, limit: 5 })
+  for (let step = 0; step < 512; step++) {
+    const outcome = await read()
+    const work = handoff(outcome).localMeaning
+    if (!work)
+      return {
+        answer: searchAnswer.parse(answer(outcome)),
+        rankModes,
+        vectorSha256: vector ? sha256(JSON.stringify(vector)) : undefined,
+        elapsedMs: Math.round(performance.now() - began),
+        nativeCurlCalls: native.calls() - calls,
+      }
+    const path = collectionPath(work.collection, courseId)
+    if (work.coverageBody) await native.store('POST', `${path}/points`, work.coverageBody)
+    else if (work.countBody) await native.store('POST', `${path}/points/count`, work.countBody)
+    else if (work.verifyVectors) {
+      assert(!verified && !vector)
+      addressShape.parse(await native.store('GET', path))
+      verified = true
+    } else {
+      if (work.embedding) {
+        assert(verified && !vector)
+        vector = vectorFrom(await native.embed(work.embedding))
+      }
+      assert(vector)
+      rankModes.push(await submitRank(native, path, vector, work.groupBody))
+    }
+  }
+  throw Error('Native continuation was not exhausted; no corpus was dropped')
+}
+
+async function submitRank(
+  native: Native,
+  path: string,
+  vector: number[],
+  groupBody: z.infer<typeof meaning>['groupBody'],
+) {
+  assert(groupBody)
+  const { exact, hnsw_ef: hnswEf } = groupBody.params
+  if (!exact) assert.equal(hnswEf, 128)
+  await native.store('POST', `${path}/points/query/groups`, { query: vector, ...groupBody })
+  return exact ? ('exact' as const) : ('auto' as const)
+}
+
+/**
+ * @param native Verified caller.
+ * @param courseId Address of the course.
+ */
+export async function openCourse(native: Native, courseId: string) {
+  answer(await native.tool('learn_course_read', { view: 'course', courseId }, false))
+}
+
+/**
+ * @param native Verified caller.
+ * @param courseId Address of the course.
+ * @param title The synthetic source title.
+ * @param text The literal fixture input.
+ * @returns The admitted material identity.
+ */
+export async function saveMaterial(native: Native, courseId: string, title: string, text: string) {
+  const result = await native.tool(
+    'learn_material_write',
+    {
+      kind: 'add',
+      courseId,
+      source: { kind: 'chat-text', text },
+      title,
+      addedBy: 'agent',
+      purpose: 'basis',
+    },
+    false,
+  )
+  return z.object({ materialId: z.string() }).parse(answer(result)).materialId
+}

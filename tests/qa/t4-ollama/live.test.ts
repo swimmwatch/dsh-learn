@@ -1,0 +1,644 @@
+import assert from 'node:assert/strict'
+import { execFile } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
+import {
+  appendFile,
+  mkdir,
+  mkdtemp,
+  open,
+  readFile,
+  realpath,
+  statfs,
+  unlink,
+  writeFile,
+} from 'node:fs/promises'
+import { isAbsolute, join } from 'node:path'
+import { promisify } from 'node:util'
+
+import { test, vi } from 'vitest'
+import { z } from 'zod'
+
+import { courseId as fixtureCourse } from '../../fixtures/storage/course-crash-profile.ts'
+import { endBuildTurn, mounted } from '../../integration/fixtures/material-chat.ts'
+import { observeOllama, openOllamaBridge, wireAlias } from './bridge.ts'
+import { cloneCourse, freezeMapping, languages, loadCorpus, seedReadResult } from './corpus.ts'
+import {
+  build,
+  nativeCommands,
+  openCourse,
+  saveMaterial,
+  search,
+  sha256,
+  withNativeBash,
+} from './native.ts'
+import { startQdrant, verifyQdrant } from './qdrant.ts'
+
+const paired = vi.hoisted(() => ({ exact: false }))
+vi.mock('../../../packages/learn/src/host/materials/tools/qdrant-vector-store.ts', async (load) => {
+  const actual =
+    await load<
+      typeof import('../../../packages/learn/src/host/materials/tools/qdrant-vector-store.ts')
+    >()
+  return {
+    ...actual,
+    qdrantVectorStore() {
+      const adapter = actual.qdrantVectorStore()
+      return {
+        ...adapter,
+        rank: (...args: Parameters<typeof adapter.rank>) =>
+          paired.exact
+            ? adapter.rank(args[0], args[1], args[2], 'require-exact')
+            : adapter.rank(...args),
+      }
+    },
+  }
+})
+
+const hour = 60 * 60 * 1000
+const mode = process.env.LEARN_T4_MODE
+type Native = ReturnType<typeof nativeCommands>
+type Agent = Parameters<typeof endBuildTurn>[0]
+type Note = (kind: string, value: object) => Promise<void>
+type Corpus = Awaited<ReturnType<typeof loadCorpus>>
+type Mount = Parameters<Parameters<typeof mounted>[0]>
+type Address = { courseId: string; materialId: string }
+type Found = Awaited<ReturnType<typeof search>>['answer']['fragments'][number]
+
+const owns = (hit: Found, address: Address) =>
+  hit.version.materialId === address.materialId &&
+  hit.version.materialVersion === 1 &&
+  hit.resultNumber === 2
+const received = (hit: Found, expected: { position: number; sourceTextSha256: string }) =>
+  hit.foundBy === 'meaning' &&
+  hit.position === expected.position &&
+  sha256(hit.text) === expected.sourceTextSha256
+
+/**
+ * @param agent Original committed native caller.
+ * @param native Wrapper for that caller's actual registry and current endpoints.
+ * @param courseId Exact corpus course to qualify, query, and release.
+ * @returns One non-retrying native turn per question and requested rank mode.
+ */
+function nativeRun(agent: Agent, native: Native, courseId: string) {
+  return async (query: string, mode: 'auto' | 'exact' = 'auto') => {
+    native.requireLive()
+    const began = performance.now()
+    const priorCalls = native.calls()
+    paired.exact = mode === 'exact'
+    try {
+      await native.qualify(courseId)
+      const qualificationMs = Math.round(performance.now() - began)
+      const answer = await search(native, courseId, query)
+      return {
+        ...answer,
+        qualificationMs,
+        totalMs: Math.round(performance.now() - began),
+        totalCurlCalls: native.calls() - priorCalls,
+      }
+    } catch (error) {
+      native.requireLive()
+      throw error
+    } finally {
+      paired.exact = false
+      endBuildTurn(agent)
+    }
+  }
+}
+
+type Run = ReturnType<typeof nativeRun>
+
+/**
+ * @param address The only admissible material/course for returned whole hits.
+ * @param language The current fixed language data and its independent timing questions.
+ * @param frozen The shared distractor corpus underlying the expected timing places.
+ * @param run One fresh native turn per automatic or exact attempt.
+ * @param note Private append-only evidence writer.
+ * @returns Wall durations for automatic ranks including qualification.
+ */
+async function pilot(
+  address: Address,
+  language: Corpus['ru'],
+  frozen: Corpus,
+  run: Run,
+  note: Note,
+) {
+  assert.equal(language.probes.length, 2)
+  const samples = []
+  for (const { q: query, gold } of language.probes) {
+    assert(
+      !language.queries.some((row) => row.query === query),
+      'Timing query overlaps scored corpus',
+    )
+    const expected = gold.map((index) => {
+      const row = frozen.distractors[index]
+      assert(row && row.id === index)
+      return { position: language.passages.length + index, sourceTextSha256: sha256(row.text) }
+    })
+    assert(expected.length > 0)
+    const automatic = await run(query, 'auto')
+    const exact = await run(query, 'exact')
+    await note('paired-preflight', {
+      ...address,
+      querySha256: sha256(query),
+      expected,
+      automatic,
+      exact,
+      orderedMatches:
+        JSON.stringify(automatic.answer.fragments) === JSON.stringify(exact.answer.fragments),
+    })
+    assert(
+      automatic.vectorSha256 && automatic.vectorSha256 === exact.vectorSha256,
+      'Paired vectors differ',
+    )
+    assert.equal(automatic.rankModes[0], 'auto')
+    assert.equal(exact.rankModes[0], 'exact')
+    assert(exact.rankModes.every((rank) => rank === 'exact'))
+    for (const result of [automatic, exact]) {
+      const { searchMode, fragments } = result.answer
+      assert.equal(searchMode, 'meaning')
+      assert(fragments.every((hit) => owns(hit, address)))
+      assert(
+        fragments.some((hit) => expected.some((place) => received(hit, place))),
+        'Expected fixed timing place not found',
+      )
+    }
+    samples.push(automatic.totalMs)
+  }
+  return samples
+}
+
+type Mapped = Awaited<ReturnType<typeof freezeMapping>>['mapped']
+
+/**
+ * @param lang The language being scored; its gate is independent of the other language.
+ * @param address Exact expected course and material scope.
+ * @param mapped Frozen ordered XQuAD questions and saved result coordinates.
+ * @param run Exactly one native turn per question.
+ * @param note Append-only evidence writer; failed rows are not retried.
+ * @param signal The hard run deadline.
+ * @param requireLive Reject further scoring if either fixture endpoint is gone.
+ * @returns Whether this language met both quality and isolation gates.
+ */
+async function score(
+  lang: 'ru' | 'en',
+  address: Address,
+  mapped: Mapped,
+  run: Run,
+  note: Note,
+  signal: AbortSignal,
+  requireLive: () => void,
+) {
+  let hits = 0
+  let isolationFindings = 0
+  let failures = 0
+  for (const row of mapped) {
+    signal.throwIfAborted()
+    requireLive()
+    const { query, text, mapping } = row
+    const { id, expected, sourceTextSha256, querySha256 } = mapping
+    await note('query-attempts', { lang, id, ...address, querySha256 })
+    try {
+      const result = await run(query)
+      const { fragments, searchMode } = result.answer
+      const wrongScope = fragments.some((hit) => !owns(hit, address))
+      const rank = fragments.findIndex(
+        (hit) => received(hit, { ...expected, sourceTextSha256 }) && hit.text === text,
+      )
+      const hit = searchMode === 'meaning' && !wrongScope && rank >= 0
+      if (wrongScope) isolationFindings++
+      if (hit) hits++
+      await note('whole-hits', {
+        lang,
+        id,
+        ...address,
+        expected,
+        rank: rank < 0 ? null : rank + 1,
+        hit,
+        wrongScope,
+        ...result,
+      })
+    } catch (error) {
+      failures++
+      await note('whole-hits', {
+        lang,
+        id,
+        ...address,
+        hit: false,
+        error: error instanceof Error ? error.message : 'untyped native failure',
+      })
+      signal.throwIfAborted()
+      requireLive()
+    }
+  }
+  const summary = {
+    lang,
+    questions: mapped.length,
+    hits,
+    failures,
+    isolationFindings,
+    metGate: hits >= 1071 && isolationFindings === 0,
+  }
+  await note('summary', summary)
+  return summary.metGate
+}
+
+/**
+ * @param agent Original qualified native Agent.
+ * @param native Same agent's registered Bash and Learn calls.
+ * @param courseId Exact ordinary control course, never a scored corpus.
+ * @param workspace New private workspace for model and store commands.
+ * @param note Private evidence writer.
+ * @param wrongKey Whether to prove wrong-header rejection in addition to the missing-header flow.
+ */
+async function shortNative(
+  agent: Agent,
+  native: Native,
+  courseId: string,
+  workspace: string,
+  note: Note,
+  wrongKey: boolean,
+) {
+  const text = 'Saturn has wide rings made of ice and rock.'
+  await openCourse(native, courseId)
+  const materialId = await saveMaterial(native, courseId, 'Rings of Saturn', text)
+  const measured = await build(native, workspace, courseId, 1, wrongKey)
+  endBuildTurn(agent)
+  const query = 'What is the composition of the rings around Saturn?'
+  const result = await nativeRun(agent, native, courseId)(query)
+  const [hit] = result.answer.fragments
+  assert(result.answer.searchMode === 'meaning' && hit)
+  assert.deepEqual(
+    { ...hit.version, position: hit.position, resultNumber: hit.resultNumber, text: hit.text },
+    { materialId, materialVersion: 1, position: 0, resultNumber: 1, text },
+  )
+  await note('probe', {
+    query,
+    courseId,
+    result,
+    measured,
+    sourceCharacters: text.length,
+    fragmentsPerSecond: measured.fragments / (measured.elapsedMs / 1000),
+    extrapolation: {
+      label: '300-page extrapolation, not a measured book',
+      assumedCharactersPerPage: 2000,
+      seconds: (measured.elapsedMs * 600_000) / (1000 * text.length),
+    },
+  })
+  await note('gpu', await observeOllama('gpu'))
+}
+
+type Full = {
+  store: Mount[4]
+  home: string
+  workspace: string
+  evidence: string
+  note: Note
+  began: number
+  frozen: Corpus
+  signal: AbortSignal
+  callers: readonly [{ agent: Agent; native: Native }, { agent: Agent; native: Native }]
+}
+
+/** @param run Full fixture; table/formula samples use a separate unscored course. */
+async function tableAndFormula(run: Full) {
+  const { agent, native } = run.callers[0]
+  const courseId = '74255199-d7e7-4e31-b8d9-8c515da024c2'
+  await cloneCourse(run.store, fixtureCourse, courseId)
+  await openCourse(native, courseId)
+  const materialId = await saveMaterial(
+    native,
+    courseId,
+    'Separate table and formula examples',
+    'T4 table and formula samples.',
+  )
+  await seedReadResult(run.store, run.home, courseId, materialId, [
+    '| Metal | Melting point |\n| Iron | 1538 °C |\n| Aluminium | 660 °C |',
+    'Kinetic energy equals one half mass times velocity squared: Eₖ = mv² / 2.',
+  ])
+  await build(native, run.workspace, courseId, 2)
+  endBuildTurn(agent)
+  const verify = nativeRun(agent, native, courseId)
+  for (const query of [
+    'What is the melting point of iron?',
+    'How does kinetic energy depend on velocity?',
+  ]) {
+    await run.note('non-gating', {
+      kind: 'table-or-formula',
+      courseId,
+      materialId,
+      query,
+      result: await verify(query),
+    })
+  }
+}
+
+/**
+ * @param run Full fixture instance without any existing CPU or GPU index state.
+ * @param lang The independently addressed language corpus.
+ * @returns Frozen place evidence and a native query function for this index only.
+ */
+async function buildLanguage(run: Full, lang: 'ru' | 'en') {
+  const { agent, native } = run.callers[lang === 'ru' ? 0 : 1]
+  const courseId = lang === 'ru' ? fixtureCourse : '859e4dd1-76c1-4daf-a45e-ea409cf6d44a'
+  if (lang === 'en') await cloneCourse(run.store, fixtureCourse, courseId)
+  await openCourse(native, courseId)
+  const materialId = await saveMaterial(
+    native,
+    courseId,
+    `T4 fixed ${lang.toUpperCase()} corpus`,
+    'T4 imported independent corpus manifest.',
+  )
+  const address = { courseId, materialId }
+  const language = run.frozen[lang]
+  const texts = [
+    ...language.passages.map(({ text }) => text),
+    ...run.frozen.distractors.map(({ text }) => text),
+  ]
+  await seedReadResult(run.store, run.home, courseId, materialId, texts)
+  const mapping = await freezeMapping(
+    language,
+    address,
+    join(run.evidence, `${lang}-mapping.jsonl`),
+  )
+  await run.note('manifest', {
+    lang,
+    ...address,
+    indexedPlaces: texts.length,
+    inputDigests: run.frozen.digests,
+    mappingSha256: mapping.mappingSha256,
+  })
+  const built = await build(native, run.workspace, courseId, 2240)
+  endBuildTurn(agent)
+  assert(built.created && built.reused)
+  await run.note('corpus-built', { lang, ...address, ...built })
+  return {
+    address,
+    mapping,
+    language,
+    run: nativeRun(agent, native, courseId),
+    requireLive: () => {
+      native.requireLive()
+    },
+  }
+}
+
+/** @param run Fresh fixture including the absolute deadline and fixed independent corpus. */
+async function full(run: Full) {
+  await tableAndFormula(run)
+  const ru = await buildLanguage(run, 'ru')
+  const en = await buildLanguage(run, 'en')
+  const corpora = { ru, en }
+  const sampleMs = []
+  for (const lang of languages) {
+    const corp = corpora[lang]
+    sampleMs.push(...(await pilot(corp.address, corp.language, run.frozen, corp.run, run.note)))
+  }
+  await run.note('gpu', await observeOllama('gpu'))
+  const setupMs = Math.round(performance.now() - run.began)
+  const projectedMs = setupMs + 2380 * Math.max(...sampleMs)
+  await run.note('throughput', {
+    sampleMs,
+    setupMs,
+    projectedMs,
+    accepted: projectedMs < 11 * hour,
+  })
+  assert(projectedMs < 11 * hour, 'Preflight projects at least 11 hours; no scored queries started')
+  const gates = []
+  for (const lang of languages) {
+    const corp = corpora[lang]
+    gates.push(
+      await score(
+        lang,
+        corp.address,
+        corp.mapping.mapped,
+        corp.run,
+        run.note,
+        run.signal,
+        corp.requireLive,
+      ),
+    )
+  }
+  for (const lang of languages) {
+    const target = lang === 'ru' ? 'en' : 'ru'
+    const source = corpora[lang].language.probes[0]
+    assert(source)
+    const result = await corpora[target].run(source.q)
+    await run.note('non-gating', {
+      kind: 'cross-language',
+      lang,
+      target,
+      querySha256: sha256(source.q),
+      result,
+    })
+  }
+  assert(
+    gates.every(Boolean),
+    'At least one language missed 1071/1190 or showed isolation findings',
+  )
+}
+
+const readPath = async (name: string) => {
+  const value = process.env[name]
+  assert(value && isAbsolute(value), `Supply absolute ${name}`)
+  return realpath(value)
+}
+
+async function cleanSource(root: string) {
+  const git = async (...args: string[]) =>
+    (await promisify(execFile)('git', args, { cwd: root, timeout: 5000 })).stdout.trim()
+  assert.equal(
+    await git('status', '--porcelain'),
+    '',
+    'Run QA on an exact clean published checkout',
+  )
+  const commit = await git('rev-parse', 'HEAD')
+  assert.equal(
+    commit,
+    process.env.LEARN_T4_SOURCE_SHA,
+    'Expected published source SHA does not match the checkout',
+  )
+  return { commit, tree: await git('rev-parse', 'HEAD^{tree}') }
+}
+
+async function configuration(root: string) {
+  assert.equal(process.platform, 'linux')
+  assert.equal(process.arch, 'x64')
+  assert(!process.env.NODE_USE_ENV_PROXY, 'Local QA does not allow Node environment proxies')
+  const source = await cleanSource(root)
+  const anchor = await readPath('LEARN_T4_DSH_MANIFEST')
+  const runtime = z
+    .object({ name: z.literal('@deepseek-ai/dsh'), version: z.literal('0.3.0-rc.4') })
+    .parse(JSON.parse(await readFile(anchor, 'utf8')) as unknown)
+  const binary = await readPath('LEARN_T4_QDRANT')
+  const qdrant = await verifyQdrant(binary)
+  const installed = await observeOllama('installed')
+  const frozen =
+    mode === 'full' ? await loadCorpus(root, await readPath('LEARN_T4_INPUTS')) : undefined
+  return { source, anchor, runtime, binary, qdrant, installed, frozen }
+}
+
+/**
+ * @param root The committed source checkout.
+ * @param began Start of the entire wall-clock budget, including initialization.
+ * @param signal Absolute fixture deadline, also bound to native actions.
+ */
+async function lifecycle(root: string, began: number, signal: AbortSignal) {
+  const inputs = await configuration(root)
+  const evidenceRoot = join(root, '.local', 't4-ollama-qa')
+  await mkdir(evidenceRoot, { recursive: true, mode: 0o700 })
+  assert.equal(await realpath(evidenceRoot), evidenceRoot)
+  const disk = await statfs(evidenceRoot)
+  assert(disk.bavail * disk.bsize >= 2_000_000_000, 'Insufficient space for isolated QA evidence')
+  const evidence = await mkdtemp(join(evidenceRoot, `${String(mode)}-`))
+  const lockPath = join(evidenceRoot, 'full-running')
+  const lock = mode === 'full' ? await open(lockPath, 'wx', 0o600) : undefined
+  const note: Note = (kind, value) =>
+    appendFile(join(evidence, `${kind}.jsonl`), `${JSON.stringify(value)}\n`, { mode: 0o600 })
+  const workspace = join(evidence, 'workspace')
+  const scratch = join(evidence, 'fixture-tmp')
+  const priorTmp = process.env.TMPDIR
+  const close: (() => Promise<void>)[] = []
+  try {
+    await mkdir(workspace, { mode: 0o700 })
+    await mkdir(scratch, { mode: 0o700 })
+    process.env.TMPDIR = scratch
+    await note('identity', {
+      mode,
+      source: inputs.source,
+      dsh: inputs.runtime,
+      qdrant: inputs.qdrant,
+      backend: 'ollama-gpu-qa-only',
+      ollama: inputs.installed,
+      wireAlias,
+      node: process.version,
+    })
+    const modelKey = randomBytes(32).toString('hex')
+    const storeKey = randomBytes(32).toString('hex')
+    await writePrivateHeaders(workspace, modelKey, storeKey)
+    const model = await openOllamaBridge(modelKey)
+    close.push(model.close)
+    const index = await startQdrant(inputs.binary, storeKey, workspace, evidence, signal)
+    close.push(index.close)
+    await runMounted(inputs, { model, store: index }, workspace, evidence, note, began, signal)
+    await note('embedding-wire', model.measure())
+    await note('lifecycle', { stage: 'completed' })
+  } finally {
+    try {
+      const outcomes = await Promise.allSettled(close.reverse().map((stop) => stop()))
+      await note('lifecycle', {
+        stage: 'owned-listeners-closed',
+        outcomes: outcomes.map(({ status }) => status),
+      })
+      assert(
+        outcomes.every(({ status }) => status === 'fulfilled'),
+        'Owned listener cleanup failed',
+      )
+    } finally {
+      if (priorTmp === undefined) delete process.env.TMPDIR
+      else process.env.TMPDIR = priorTmp
+      await clearPrivateFiles(workspace)
+      if (lock) {
+        await lock.close()
+        await unlink(lockPath)
+      }
+    }
+  }
+}
+
+async function writePrivateHeaders(workspace: string, modelKey: string, storeKey: string) {
+  const entries = {
+    'model.headers': `Authorization: Bearer ${modelKey}\n`,
+    'wrong.headers': `Authorization: Bearer ${randomBytes(32).toString('hex')}\n`,
+    'store.headers': `api-key: ${storeKey}\n`,
+  }
+  await Promise.all(
+    Object.entries(entries).map(([name, value]) =>
+      writeFile(join(workspace, name), value, { mode: 0o600, flag: 'wx' }),
+    ),
+  )
+}
+
+async function clearPrivateFiles(workspace: string) {
+  for (const name of ['model.headers', 'wrong.headers', 'store.headers', 'qdrant.yaml']) {
+    await unlink(join(workspace, name)).catch((error: unknown) => {
+      if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) throw error
+    })
+  }
+}
+
+/**
+ * @param inputs Validated pinned source, artifacts and optional full corpus.
+ * @param endpoints The two newly owned local endpoints.
+ * @param endpoints.model The ephemeral authenticated bridge to the pinned model.
+ * @param endpoints.store The disposable Qdrant process and its measured storage.
+ * @param workspace Temporary native shell home.
+ * @param evidence Private run output directory.
+ * @param note Append-only receipt writer for this run.
+ * @param began Start of the entire wall-clock budget.
+ * @param signal Absolute native run deadline.
+ */
+async function runMounted(
+  inputs: Awaited<ReturnType<typeof configuration>>,
+  endpoints: {
+    model: Awaited<ReturnType<typeof openOllamaBridge>>
+    store: Awaited<ReturnType<typeof startQdrant>>
+  },
+  workspace: string,
+  evidence: string,
+  note: Note,
+  began: number,
+  signal: AbortSignal,
+) {
+  await mounted(
+    async (ctx, agent, sibling, home, store) => {
+      await withNativeBash(ctx, workspace, inputs.anchor, async () => {
+        const native = nativeCommands(ctx, agent, endpoints, signal)
+        const before = await endpoints.store.measure()
+        const ordinaryCourse = inputs.frozen
+          ? '6dfad8af-9fab-4bd9-bb82-511ead10e171'
+          : fixtureCourse
+        if (inputs.frozen) await cloneCourse(store, fixtureCourse, ordinaryCourse)
+        await shortNative(agent, native, ordinaryCourse, workspace, note, mode === 'probe')
+        assert(
+          endpoints.model.measure().accepted >= 4,
+          'Probe did not observe real qualification, build and query vectors',
+        )
+        await note('ordinary-resources', {
+          before,
+          after: await endpoints.store.measure(),
+          gpu: await observeOllama('gpu'),
+        })
+        if (inputs.frozen) {
+          const second = nativeCommands(ctx, sibling, endpoints, signal)
+          await full({
+            store,
+            home,
+            workspace,
+            evidence,
+            note,
+            began,
+            frozen: inputs.frozen,
+            signal,
+            callers: [
+              { agent, native },
+              { agent: sibling, native: second },
+            ],
+          })
+        }
+      })
+    },
+    undefined,
+    inputs.anchor,
+  )
+}
+
+test(
+  'opt-in Ollama T4 QA through real native Learn Bash, SQLite and Qdrant',
+  async () => {
+    assert(mode === 'probe' || mode === 'full')
+    const budget = mode === 'probe' ? 5 * 60 * 1000 : 12 * hour
+    const began = performance.now()
+    await lifecycle(await realpath(process.cwd()), began, AbortSignal.timeout(budget - 15_000))
+  },
+  12 * hour,
+)
