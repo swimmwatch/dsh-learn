@@ -1,10 +1,11 @@
-import { constants } from 'node:fs'
-import { copyFile, lstat, mkdir, readFile, realpath, writeFile } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { lstat, mkdir, readdir, readFile, realpath, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 
 import { z } from 'zod'
 
+import { parseCourseRecord } from '../../../packages/learn/src/host/library/storage/course-record.ts'
 import type {
   BuildPart,
   KnowledgeBase,
@@ -19,11 +20,13 @@ import {
   parseKnowledgeBaseRecord,
 } from '../../../packages/learn/src/host/materials/storage/knowledge-base-records.ts'
 import {
+  parseMaterialRecord,
   parseMaterialVersionRecord,
   parseProcessingResultRecord,
 } from '../../../packages/learn/src/host/materials/storage/source-records.ts'
 import { parseCourseFileRecord } from '../../../packages/learn/src/host/reading/storage/course-file-record.ts'
 import { finalCourseFileName } from '../../../packages/learn/src/host/storage/course-file-names.ts'
+import { matchesChecksum } from '../../../packages/learn/src/host/storage/record-formats.ts'
 import type { OpenStore } from '../../integration/fixtures/material-chat.ts'
 import { RejectedCache } from './cache.ts'
 import { frozenResult } from './corpus.ts'
@@ -51,6 +54,10 @@ type Address = Addresses['ru']
 const root = (home: string) => join(home, 'profiles', 'test-profile', 'dsh-learn', 'course-files')
 
 type Row = z.infer<typeof row>
+const languages = ['ru', 'en'] as const
+type PublicationRows = {
+  table(name: Row['table']): { get(key: string): unknown; entries(): Iterable<[string, unknown]> }
+}
 
 function boundSource(address: Address, count: number, base: KnowledgeBase) {
   const { courseId, materialId, operationId } = address
@@ -117,7 +124,7 @@ export function expectedCorpusPoints(
   return points
 }
 
-function decidingOperation(store: OpenStore, { courseId, operationId, materialId }: Address) {
+function decidingOperation(store: PublicationRows, { courseId, operationId, materialId }: Address) {
   const operation = parseKnowledgeBaseOperationRecord(
     operationId,
     fromStore(store, 'operations', operationId, courseId),
@@ -129,7 +136,7 @@ function decidingOperation(store: OpenStore, { courseId, operationId, materialId
   return operation
 }
 
-function fromStore(store: OpenStore, table: Row['table'], key: string, courseId: string) {
+function fromStore(store: PublicationRows, table: Row['table'], key: string, courseId: string) {
   const { data } = envelope.safeParse(store.table(table).get(key))
   return data?.owner === courseId ? data.data : undefined
 }
@@ -147,13 +154,30 @@ export async function publishedCorpusPoints(
   address: Address,
   texts: readonly string[],
 ) {
+  return corpusPoints(root(home), store, address, texts)
+}
+
+/**
+ * Prove stored ranges and frozen source without requiring a running fixture.
+ * @param filesRoot The owned location of the deciding source file.
+ * @param store The mounted or serialized publication records, not an authorization source.
+ * @param address Exact expected course, material and operation.
+ * @param texts Independently frozen whole inputs.
+ * @returns The independently expected point set.
+ */
+async function corpusPoints(
+  filesRoot: string,
+  store: PublicationRows,
+  address: Address,
+  texts: readonly string[],
+) {
   const { courseId, operationId, materialId } = address
   const data = (table: Row['table'], key: string) => fromStore(store, table, key, courseId)
   const baseKey = `${courseId}/1`
   const base = parseKnowledgeBaseRecord(baseKey, data('knowledge_bases', baseKey))
   if (!base) throw new RejectedCache('Missing cached Learn published base')
   const operation = decidingOperation(store, address)
-  await checkFrozenResult(home, store, address, texts)
+  await checkFrozenResult(filesRoot, store, address, texts)
   const parts = []
   for (const [key] of store.table('processing_parts').entries()) {
     if (!key.startsWith(`${operationId}/`)) continue
@@ -169,14 +193,14 @@ export async function publishedCorpusPoints(
 
 /**
  * Prove the actual deciding file is the byte-identical frozen result, not a row with an equal count.
- * @param home Private native fixture home containing the deciding file.
+ * @param filesRoot Private root containing the deciding file.
  * @param store The fixture's currently mounted publication store.
  * @param address Expected course and material coordinates.
  * @param texts Independent frozen whole fragments in saved order.
  */
 async function checkFrozenResult(
-  home: string,
-  store: OpenStore,
+  filesRoot: string,
+  store: PublicationRows,
   address: Address,
   texts: readonly string[],
 ) {
@@ -192,7 +216,7 @@ async function checkFrozenResult(
   if (!file || file.role !== 'material-result')
     throw new RejectedCache('Missing cached Learn result file mapping')
   const content = await readFile(
-    join(root(home), courseId, finalCourseFileName(file.fileId)),
+    join(filesRoot, courseId, finalCourseFileName(file.fileId)),
     'utf8',
   )
   if (content !== JSON.stringify(frozenResult(texts)))
@@ -219,6 +243,13 @@ function fileReferences({ table, key, value }: Row) {
 const referencedKeys = (rows: readonly Row[]) =>
   new Set(rows.flatMap((row) => fileReferences(row).map((id) => `${row.value.owner}/${id}`)))
 
+function missingAsset(error: unknown): never {
+  if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+    throw new RejectedCache('Required cached Learn file is absent', { cause: error })
+  }
+  throw error
+}
+
 async function checkedBlob(
   from: string,
   file: NonNullable<ReturnType<typeof parseCourseFileRecord>>,
@@ -227,7 +258,7 @@ async function checkedBlob(
   if (file.relativePath !== name || !['material-original', 'material-result'].includes(file.role))
     throw new RejectedCache('Unexpected cached Learn file placement')
   const source = join(from, file.courseId, name)
-  const stat = await lstat(source)
+  const stat = await lstat(source).catch(missingAsset)
   if (
     !stat.isFile() ||
     stat.nlink !== 1 ||
@@ -235,10 +266,14 @@ async function checkedBlob(
     (await realpath(source)) !== source
   )
     throw new RejectedCache('Invalid cached Learn file identity')
-  return { name, source }
+  const bytes = await readFile(source).catch(missingAsset)
+  const checksum = createHash('sha256').update(bytes).digest('hex')
+  if (bytes.length !== file.byteSize || !matchesChecksum(checksum, file.checksum))
+    throw new RejectedCache('Cached Learn file checksum differs')
+  return { name, bytes }
 }
 
-async function copyMappedFiles(from: string, to: string, rows: readonly Row[]) {
+async function copyMappedFiles(from: string, to: string | undefined, rows: readonly Row[]) {
   const selected = referencedKeys(rows)
   const files = rows.filter(({ table }) => table === 'course_files')
   if (selected.size !== files.length)
@@ -247,10 +282,11 @@ async function copyMappedFiles(from: string, to: string, rows: readonly Row[]) {
     const file = parseCourseFileRecord(key, value.data)
     if (!selected.delete(key) || !file || file.courseId !== value.owner)
       throw new RejectedCache('Unexpected cached Learn file row')
-    const { name, source } = await checkedBlob(from, file)
+    const { name, bytes } = await checkedBlob(from, file)
+    if (to === undefined) continue
     const target = join(to, file.courseId)
     await mkdir(target, { recursive: true, mode: 0o700 })
-    await copyFile(source, join(target, name), constants.COPYFILE_EXCL)
+    await writeFile(join(target, name), bytes, { flag: 'wx', mode: 0o600 })
   }
 }
 
@@ -286,7 +322,7 @@ export async function captureLearn(
  * @returns Only supported published synthetic records.
  */
 export async function readCachedLearn(from: string) {
-  const raw = await readFile(join(from, 'published.json'), 'utf8')
+  const raw = await readFile(join(from, 'published.json'), 'utf8').catch(missingAsset)
   let value: z.infer<typeof manifest>
   try {
     value = manifest.parse(JSON.parse(raw) as unknown)
@@ -303,6 +339,75 @@ export async function readCachedLearn(from: string) {
     seen.add(slot)
   }
   return value
+}
+
+function manifestRows(rows: readonly Row[]): PublicationRows {
+  return {
+    table: (table) =>
+      new Map(rows.filter((row) => row.table === table).map(({ key, value }) => [key, value])),
+  }
+}
+
+function checkMaterialRows(store: PublicationRows, { courseId, materialId }: Address) {
+  const key = `${courseId}/${materialId}`
+  const version = `${key}/1`
+  const material = parseMaterialRecord(key, fromStore(store, 'materials', key, courseId))
+  const firstVersion = parseMaterialVersionRecord(
+    version,
+    fromStore(store, 'material_versions', version, courseId),
+  )
+  const firstResult = parseProcessingResultRecord(
+    `${version}/1`,
+    fromStore(store, 'processing_results', `${version}/1`, courseId),
+  )
+  if (!material || !firstVersion || !firstResult)
+    throw new RejectedCache('Incomplete cached Learn material rows')
+}
+
+/**
+ * @param copy Hash-verified disposable capsule copy, still unused by any service.
+ * @param courses Fixed independent synthetic course identities.
+ * @param texts Sealed frozen whole text for both languages.
+ */
+export async function validateCorpusCapsule(
+  copy: string,
+  courses: Record<(typeof languages)[number], string>,
+  texts: Record<(typeof languages)[number], readonly string[]>,
+) {
+  await checkIndexFiles(join(copy, 'index'))
+  const filesRoot = join(copy, 'learn')
+  const manifest = await readCachedLearn(filesRoot)
+  const store = manifestRows(manifest.rows)
+  for (const lang of languages) {
+    const courseId = courses[lang]
+    const owned = fromStore(store, 'courses', courseId, courseId)
+    const sameCourse = manifest[lang].courseId === courseId
+    if (!sameCourse || !owned) throw new RejectedCache('Missing cached Learn course row')
+  }
+  await copyMappedFiles(filesRoot, undefined, manifest.rows)
+  for (const lang of languages) {
+    const address = manifest[lang]
+    const { courseId } = address
+    if (!parseCourseRecord(courseId, fromStore(store, 'courses', courseId, courseId)))
+      throw new RejectedCache('Invalid cached Learn course row')
+    checkMaterialRows(store, address)
+    await corpusPoints(filesRoot, store, address, texts[lang])
+  }
+}
+
+async function checkIndexFiles(indexDir: string) {
+  const snapshots = await readdir(indexDir, { withFileTypes: true })
+  const names = snapshots
+    .filter((entry) => entry.isFile())
+    .map(({ name }) => name)
+    .sort()
+  if (snapshots.length !== 2 || !isDeepStrictEqual(names, ['en.snapshot', 'ru.snapshot']))
+    throw new RejectedCache('Expected exactly two cached Qdrant snapshots')
+  for (const name of names) {
+    const stat = await lstat(join(indexDir, name))
+    if (!stat.isFile() || !stat.size)
+      throw new RejectedCache('Expected exactly two cached Qdrant snapshots')
+  }
 }
 
 /**

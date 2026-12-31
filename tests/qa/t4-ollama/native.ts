@@ -9,6 +9,7 @@ import { isDeepStrictEqual } from 'node:util'
 
 import { z } from 'zod'
 
+import { qdrantVectorStore } from '../../../packages/learn/src/host/materials/tools/qdrant-vector-store.ts'
 import {
   type Agent,
   buildModelStep,
@@ -206,6 +207,7 @@ type Request = {
   body?: object | string
   authorization?: 'none' | 'wrong'
   status?: number
+  cachedCourse?: string
 }
 const foreground = z.object({
   kind: z.literal('foreground'),
@@ -247,12 +249,47 @@ export function pointSpillName(operationId: string) {
   return name
 }
 
+/**
+ * @param courseId Exact cache-owned course; this is never an ordinary lookup fallback.
+ * @param request Authenticated native request envelope.
+ * @param request.method Method actually sent by native Bash.
+ * @param request.path Exact addressed collection route.
+ * @param request.target The owned local store or model listener.
+ * @param request.authorization Explicit negative challenge, if any.
+ * @param status Actual HTTP status from the owned listener.
+ * @param body Untouched HTTP payload.
+ * @returns Whether the exact cached collection is demonstrably absent.
+ */
+export function cachedLookupAbsent(
+  courseId: string,
+  request: { method: string; path: string; target: string; authorization?: string },
+  status: number,
+  body: unknown,
+) {
+  if (request.method !== 'GET' || request.target !== 'store' || request.authorization) return false
+  if (request.path !== `/collections/dsh_learn__${courseId}__1` || status !== 404) return false
+  const address = { courseId, baseNumber: 1 }
+  return (
+    qdrantVectorStore().observeMembership(
+      { kind: 'response', status, body },
+      address,
+      [],
+      new Map(),
+    )?.kind === 'absent'
+  )
+}
+
 function decodeNative(value: unknown, request: Request) {
   const result = foreground.safeParse(value)
   assert(result.success, `Unusable native foreground result: ${request.method} ${request.path}`)
   const { text } = result.data.stdout
   assert(Buffer.byteLength(text) <= 64_000, 'Native result exceeds inline budget')
   const status = /\nLEARN_HTTP:([1-5]\d\d)\n$/u.exec(text)
+  if (status?.[1] === '404' && request.cachedCourse) {
+    const body: unknown = JSON.parse(text.slice(0, status.index))
+    if (cachedLookupAbsent(request.cachedCourse, request, 404, body))
+      throw new RejectedCache('Owned Qdrant cached collection is absent')
+  }
   assert(
     status && Number(status[1]) === (request.status ?? 200),
     `Unexpected local HTTP status for ${request.path}`,
@@ -310,6 +347,13 @@ export function nativeCommands(
   }
   const store = (method: Method, path: string, body?: object | string) =>
     bash({ method, target: 'store', path, ...(body !== undefined && { body }) })
+  const cachedCollection = (courseId: string) =>
+    bash({
+      method: 'GET',
+      target: 'store',
+      path: `/collections/dsh_learn__${courseId}__1`,
+      cachedCourse: courseId,
+    })
   const embed = (body: object) =>
     bash({ method: 'POST', target: 'model', path: '/v1/embeddings', body })
   const previewOf = (courseId: string) =>
@@ -366,6 +410,7 @@ export function nativeCommands(
     call(ctx, agent, name, dto, observed, signal, `t4-${randomUUID()}`)
   return {
     store,
+    cachedCollection,
     embed,
     qualify,
     tool,
@@ -547,6 +592,7 @@ export async function verifyPublished(
 ) {
   const collection = `dsh_learn__${courseId}__1`
   const path = collectionPath(collection, courseId)
+  const info = await native.cachedCollection(courseId)
   await native.qualify(courseId, false, 'search')
   const missing = new Map(expected)
   for (let step = 0; step <= expected.size * 2; step++) {
@@ -558,7 +604,7 @@ export async function verifyPublished(
       const completed = isDeepStrictEqual(checks, ['nothing-to-process'])
       if (!expected.size || missing.size || !completed)
         throw new RejectedCache('Cached Learn native coverage is incomplete')
-      return verifyClosedIndex(native, path, collection, courseId, operationId, expected.size)
+      return verifyClosedIndex(native, path, collection, courseId, operationId, expected.size, info)
     }
     if (coverage.collection !== collection) throw new RejectedCache('Cached Learn foreign coverage')
     if (coverage.coverageBody) {
@@ -598,6 +644,7 @@ function observeExpectedPoints(ids: readonly string[], raw: unknown, missing: Ma
  * @param courseId Synthetic course owning the collection.
  * @param operationId Its deciding acknowledged native operation.
  * @param fragments Exact frozen fragment count.
+ * @param raw Settled authenticated collection lookup, prior to reconciliation.
  * @returns The verified synthetic collection name.
  */
 async function verifyClosedIndex(
@@ -607,8 +654,8 @@ async function verifyClosedIndex(
   courseId: string,
   operationId: string,
   fragments: number,
+  raw: unknown,
 ) {
-  const raw = await native.store('GET', path)
   const info = collectionInfo.safeParse(raw).data?.result
   if (!info) throw new RejectedCache('Cached Qdrant collection shape differs')
   const { config, payload_schema: payload } = info

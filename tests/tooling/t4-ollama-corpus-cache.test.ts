@@ -9,6 +9,8 @@ import type {
   BuildPart,
   KnowledgeBase,
 } from '../../packages/learn/src/host/materials/model/knowledge-base.ts'
+import { parseProcessingResultRecord } from '../../packages/learn/src/host/materials/storage/source-records.ts'
+import { parseCourseFileRecord } from '../../packages/learn/src/host/reading/storage/course-file-record.ts'
 import { courseId, stepId } from '../fixtures/storage/course-crash-profile.ts'
 import { call, mounted, valueOf } from '../integration/fixtures/material-chat.ts'
 import { runCorpusFixture, withCorpusCache } from '../qa/t4-ollama/cache.ts'
@@ -17,13 +19,105 @@ import {
   expectedCorpusPoints,
   readCachedLearn,
   restoreLearn,
+  validateCorpusCapsule,
 } from '../qa/t4-ollama/cached-learn.ts'
 import { seedReadResult } from '../qa/t4-ollama/corpus.ts'
+import { cachedLookupAbsent } from '../qa/t4-ollama/native.ts'
 import { rejectSnapshotStartup } from '../qa/t4-ollama/qdrant.ts'
 
 const collection = 'dsh_learn__93e371c6-5518-4d58-bf62-3b3667e2a41f__1'
 const snapshot = `/tmp/ru.snapshot:${collection}`
 const badTar = `Failed to recover snapshot ${collection}: Service internal error: File IO error: Failed to read tar archive, unable to read next entry: invalid data`
+
+test('only the exact native authenticated collection GET identifies missing cached collection content', () => {
+  const path = `/collections/${collection}`
+  const body = {
+    status: { error: `Not found: Collection \`${collection}\` doesn't exist!` },
+    time: 0.001,
+  }
+  const request = { method: 'GET', path, target: 'store' }
+  expect(cachedLookupAbsent(courseId, request, 404, body)).toBe(true)
+  expect(cachedLookupAbsent(courseId, { ...request, method: 'POST' }, 404, body)).toBe(false)
+  expect(cachedLookupAbsent(courseId, { ...request, path: `${path}/exists` }, 404, body)).toBe(
+    false,
+  )
+  expect(cachedLookupAbsent(courseId, { ...request, authorization: 'wrong' }, 404, body)).toBe(
+    false,
+  )
+  for (const status of [401, 502])
+    expect(cachedLookupAbsent(courseId, request, status, body)).toBe(false)
+  for (const response of [
+    {},
+    { status: { error: 'Not Found' } },
+    { ...body, status: { error: body.status.error.replace(collection, 'other') } },
+  ])
+    expect(cachedLookupAbsent(courseId, request, 404, response)).toBe(false)
+})
+
+test.each(['missing index', 'missing EN publication'] as const)(
+  'rejects a correctly sealed partial capsule before launch: %s',
+  async (failure) => {
+    const tmp = await mkdtemp(join(tmpdir(), 't4-corpus-partial-'))
+    const root = join(tmp, 'cache')
+    const signal = new AbortController().signal
+    const ru = { courseId, materialId: randomUUID(), operationId: randomUUID() }
+    const en = { courseId: stepId, materialId: randomUUID(), operationId: randomUUID() }
+    const launch = vi.fn(() => Promise.resolve())
+    const notes: object[] = []
+    try {
+      await withCorpusCache(root, { test: failure }, signal, async (cache) => {
+        await cache.capture(async (staging) => {
+          const index = join(staging, 'index')
+          const learn = join(staging, 'learn')
+          await mkdir(index)
+          await mkdir(learn)
+          await writeFile(join(index, 'ru.snapshot'), 'closed RU')
+          if (failure === 'missing EN publication')
+            await writeFile(join(index, 'en.snapshot'), 'closed EN')
+          await writeFile(
+            join(learn, 'published.json'),
+            JSON.stringify({
+              ru,
+              en,
+              rows: [
+                {
+                  key: courseId,
+                  table: 'courses',
+                  value: { owner: courseId, v: 1, data: { courseId } },
+                },
+              ],
+            }),
+          )
+        })
+        await runCorpusFixture(
+          cache,
+          join(tmp, 'copy'),
+          launch,
+          (note) => {
+            notes.push(note)
+            return Promise.resolve()
+          },
+          signal,
+          (copy) =>
+            validateCorpusCapsule(copy, { ru: courseId, en: stepId }, { ru: ['ru'], en: ['en'] }),
+        )
+        expect(launch.mock.calls).toEqual([[]])
+        expect(notes).toEqual([
+          {
+            decision: 'rejected',
+            failure:
+              failure === 'missing index'
+                ? 'Expected exactly two cached Qdrant snapshots'
+                : 'Missing cached Learn course row',
+          },
+          { decision: 'build-both' },
+        ])
+      })
+    } finally {
+      await rm(tmp, { recursive: true, force: true })
+    }
+  },
+)
 
 test('one frozen whole fragment can map to two exact native spans, but never to the wrong material or result', () => {
   const address = { courseId, materialId: randomUUID(), operationId: randomUUID() }
@@ -272,6 +366,27 @@ test('a fresh mount reads only restored synthetic material under new native Sess
       undefined,
       (home, store) => restoreLearn(home, store, archive),
     )
+    const resultKey = `${courseId}/${restored.ru.materialId}/1/1`
+    const result = parseProcessingResultRecord(
+      resultKey,
+      restored.rows.find(({ key, table }) => key === resultKey && table === 'processing_results')
+        ?.value.data,
+    )
+    if (!result?.contentFileId) throw Error('Expected native result 1 content file')
+    const fileKey = `${courseId}/${result.contentFileId}`
+    const file = parseCourseFileRecord(
+      fileKey,
+      restored.rows.find(({ key, table }) => key === fileKey && table === 'course_files')?.value
+        .data,
+    )
+    if (!file) throw Error('Missing native selected file row')
+    const blob = join(archive, courseId, file.relativePath)
+    const bytes = await readFile(blob)
+    bytes[0] = (bytes[0] ?? 0) ^ 1
+    await writeFile(blob, bytes)
+    await expect(
+      mounted(vi.fn(), undefined, undefined, (home, store) => restoreLearn(home, store, archive)),
+    ).rejects.toThrow('Cached Learn file checksum differs')
   } finally {
     await rm(tmp, { recursive: true, force: true })
   }

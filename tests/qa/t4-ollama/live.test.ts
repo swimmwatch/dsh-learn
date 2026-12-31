@@ -29,6 +29,7 @@ import {
   publishedCorpusPoints,
   readCachedLearn,
   restoreLearn,
+  validateCorpusCapsule,
 } from './cached-learn.ts'
 import {
   cloneCourse,
@@ -992,7 +993,10 @@ async function withFixture(
   began: number,
   signal: AbortSignal,
 ) {
-  if (!inputs.frozen) return attempt(inputs, evidence, note, began, signal)
+  const { frozen } = inputs
+  if (!frozen) return attempt(inputs, evidence, note, began, signal)
+  const texts = (lang: Language) =>
+    [...frozen[lang].passages, ...frozen.distractors].map(({ text }) => text)
   return withCorpusCache(
     join(evidenceRoot, 'corpus-cache'),
     corpusIdentity(inputs),
@@ -1012,6 +1016,7 @@ async function withFixture(
           ),
         (decision) => note('corpus-cache', decision),
         signal,
+        (copy) => validateCorpusCapsule(copy, corpusCourses, { ru: texts('ru'), en: texts('en') }),
       ),
   )
 }
