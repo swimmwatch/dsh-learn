@@ -217,14 +217,22 @@ const running = z.object({
 /**
  * @param stage Check installed identity before use, or GPU residency after real native embedding.
  * @param upstream The same approved connector used by the authorized embedding bridge.
+ * @param deadline Optional enclosing QA run or benchmark deadline.
  * @returns Only public model identification and GPU allocation evidence.
  */
-export async function observeOllama(stage: 'installed' | 'gpu', upstream: OllamaTransport) {
+export async function observeOllama(
+  stage: 'installed' | 'gpu',
+  upstream: OllamaTransport,
+  deadline?: AbortSignal,
+) {
   const get = async (path: '/api/version' | '/api/tags' | '/api/ps'): Promise<unknown> => {
+    deadline?.throwIfAborted()
+    const timeout = AbortSignal.timeout(5000)
     const reply = await upstream(path, {
       redirect: 'error',
-      signal: AbortSignal.timeout(5000),
+      signal: deadline ? AbortSignal.any([deadline, timeout]) : timeout,
     })
+    deadline?.throwIfAborted()
     assert(reply.ok, `Ollama identity endpoint did not acknowledge ${path}`)
     return reply.json() as Promise<unknown>
   }
@@ -239,8 +247,10 @@ export async function observeOllama(stage: 'installed' | 'gpu', upstream: Ollama
     return { ...identity, model: ollamaModel, digest: ollamaDigest }
   }
   const raw = await get('/api/ps').catch(() => {
+    deadline?.throwIfAborted()
     throw Error('Ollama /api/ps unavailable')
   })
+  deadline?.throwIfAborted()
   const listing = running.safeParse(raw)
   assert(listing.success, 'Ollama /api/ps returned invalid residency evidence')
   const residents = listing.data.models.filter(({ name }) => name === ollamaModel)

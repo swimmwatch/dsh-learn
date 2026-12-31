@@ -1,6 +1,40 @@
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 
-import { type Comparison, schedule, selectConcurrency } from '../qa/t4-ollama/schedule.ts'
+import {
+  collectBlockResources,
+  type Comparison,
+  schedule,
+  selectConcurrency,
+} from '../qa/t4-ollama/schedule.ts'
+
+test('deadline during residency aborts the HTTP lifetime and prevents the next metric', async () => {
+  const deadline = new AbortController()
+  const expired = new DOMException('Benchmark deadline expired', 'TimeoutError')
+  const reply = Promise.withResolvers<Response>()
+  const index = vi.fn(() => ({ qdrantPeakRssKiB: 88 }))
+  const residency = vi.fn<Parameters<typeof collectBlockResources>[1]>(() => reply.promise)
+  const collect = () => collectBlockResources(deadline.signal, residency, index)
+
+  const pending = collect()
+  deadline.abort(expired)
+  reply.resolve(
+    Response.json({
+      models: [
+        {
+          name: 'qwen3-embedding:4b',
+          digest: 'df5bd2e3c74cd8d069d21dc038f1b359fcdc9458fce1c99bd43c9eb1518ff907',
+          size: 4000,
+          size_vram: 3000,
+        },
+      ],
+    }),
+  )
+  await expect(pending).rejects.toBe(expired)
+  expect(residency.mock.calls[0]?.[1].signal.aborted).toBe(true)
+  expect(index).not.toHaveBeenCalled()
+  await expect(collect()).rejects.toBe(expired)
+  expect(residency).toHaveBeenCalledOnce()
+})
 
 const comparison = (wallMs: number, patch: Partial<Comparison> = {}): Comparison => ({
   wallMs,
@@ -10,6 +44,39 @@ const comparison = (wallMs: number, patch: Partial<Comparison> = {}): Comparison
   resourcesSafe: true,
   p95Ms: 2000,
   ...patch,
+})
+
+test('a resource breach stops new admissions but joins both ordered in-flight outcomes', async () => {
+  const entered = Promise.withResolvers<undefined>()
+  const release = Promise.withResolvers<undefined>()
+  const started: string[] = []
+  let allowed = true
+  const pending = schedule(
+    2,
+    { ru: [1, 2], en: [1, 2] },
+    new AbortController().signal,
+    async (lang, id, signal) => {
+      started.push(`${lang}${String(id)}`)
+      if (started.length === 2) entered.resolve(undefined)
+      await release.promise
+      expect(signal.aborted).toBe(false)
+      return id
+    },
+    () => allowed,
+  )
+  await entered.promise
+  allowed = false
+  release.resolve(undefined)
+  await expect(pending).resolves.toEqual({ ru: [1], en: [1] })
+  expect(started).toEqual(['ru1', 'en1'])
+})
+
+test('a breached serial admission launches no scored question', async () => {
+  const run = vi.fn(() => Promise.resolve(0))
+  await expect(
+    schedule(1, { ru: [1], en: [1] }, new AbortController().signal, run, () => false),
+  ).resolves.toEqual({ ru: [], en: [] })
+  expect(run).not.toHaveBeenCalled()
 })
 
 test('chooses the smallest safe level near the measured best and requires both time gates', () => {

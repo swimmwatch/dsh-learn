@@ -43,7 +43,13 @@ import {
   withNativeBash,
 } from './native.ts'
 import { startQdrant, verifyQdrant } from './qdrant.ts'
-import { type Comparison, type Language, schedule, selectConcurrency } from './schedule.ts'
+import {
+  collectBlockResources,
+  type Comparison,
+  type Language,
+  schedule,
+  selectConcurrency,
+} from './schedule.ts'
 
 const paired = vi.hoisted(() => ({ exact: false }))
 vi.mock('../../../packages/learn/src/host/materials/tools/qdrant-vector-store.ts', async (load) => {
@@ -446,6 +452,24 @@ const workerResources = () => ({
 const workerHasRoom = (sample: ReturnType<typeof workerResources>) =>
   sample.freeBytes >= Math.max(2 * 1024 ** 3, 0.2 * sample.totalBytes) &&
   sample.load1 <= sample.cores
+
+function observeWorker(signal: AbortSignal, record = false) {
+  const samples: ReturnType<typeof workerResources>[] = []
+  let lastAt = -Infinity
+  let breach: ReturnType<typeof workerResources> | undefined
+  const sample = (force = false) => {
+    signal.throwIfAborted()
+    const now = performance.now()
+    if (!breach && (force || now - lastAt >= 1000)) {
+      const current = workerResources()
+      lastAt = now
+      if (record) samples.push(current)
+      if (!workerHasRoom(current)) breach = current
+    }
+    return !breach
+  }
+  return { sample, samples, breach: () => breach }
+}
 const percentile = (values: number[], fraction: number) =>
   [...values].sort((a, b) => a - b)[Math.ceil(values.length * fraction) - 1] ??
   Number.POSITIVE_INFINITY
@@ -501,20 +525,22 @@ async function timedBlock(
   run: Full,
   signal: AbortSignal,
 ) {
-  const worker = [workerResources()]
-  const sampler = setInterval(() => {
-    worker.push(workerResources())
-  }, 1000)
-  try {
+  const worker = observeWorker(signal, true)
+  {
     const began = performance.now()
-    const results = await schedule(level, rows, signal, (lang, row, scoped) =>
-      observeProbe(lanes[lang], row, scoped),
+    const results = await schedule(
+      level,
+      rows,
+      signal,
+      (lang, row, scoped) => observeProbe(lanes[lang], row, scoped),
+      worker.sample,
     )
     const wallMs = performance.now() - began
-    worker.push(workerResources())
-    const gpu = await observeOllama('gpu', run.ollama)
-    const index = await run.index.measure()
     signal.throwIfAborted()
+    const resourcesSafe = worker.sample(true)
+    const resources = resourcesSafe
+      ? await collectBlockResources(signal, run.ollama, run.index.snapshot)
+      : undefined
     const observed = [...results.ru, ...results.en]
     const elapsed = observed.map(({ elapsedMs }) => elapsedMs)
     const metrics = {
@@ -525,15 +551,15 @@ async function timedBlock(
       completedQueriesPerMinute: (observed.length * 60_000) / wallMs,
       p50Ms: percentile(elapsed, 0.5),
       p95Ms: percentile(elapsed, 0.95),
-      resourcesSafe: worker.every(workerHasRoom),
+      resourcesSafe,
     }
     await run.note('schedule-block', {
       level,
       block,
       ...metrics,
-      gpu,
-      index,
-      worker,
+      ...resources,
+      worker: worker.samples,
+      resourceBreach: worker.breach(),
       samples: Object.fromEntries(
         languages.map((lang) => [
           lang,
@@ -542,8 +568,6 @@ async function timedBlock(
       ),
     })
     return { ...metrics, results }
-  } finally {
-    clearInterval(sampler)
   }
 }
 
@@ -580,8 +604,16 @@ async function benchmark(
       'Not tested: exact GPU residency does not attest spare GPU capacity or safe four-agent headroom.',
   })
   const first = await timedBlock(1, 1, rows, lanes, run, signal)
+  assert(first.resourcesSafe, 'Worker resource guard blocked the serial benchmark')
   const second = await timedBlock(2, 1, rows, lanes, run, signal)
-  const third = await timedBlock(2, 2, rows, lanes, run, signal)
+  const third = second.resourcesSafe ? await timedBlock(2, 2, rows, lanes, run, signal) : undefined
+  if (!third)
+    await run.note('schedule-disqualified', {
+      level: 2,
+      blockedAfter: 1,
+      reason: 'worker-resource-guard',
+      completed: second.completed,
+    })
   const fourth = await timedBlock(1, 2, rows, lanes, run, signal)
   const combine = (a: typeof first, b: typeof first): Comparison => ({
     wallMs: Math.max(a.wallMs, b.wallMs),
@@ -597,7 +629,7 @@ async function benchmark(
     resourcesSafe: a.resourcesSafe && b.resourcesSafe,
   })
   const one = combine(first, fourth)
-  const two = combine(second, third)
+  const two = third ? combine(second, third) : { ...combine(second, second), resourcesSafe: false }
   const elapsedMs = Math.round(performance.now() - run.began)
   const decision = selectConcurrency(one, two, { elapsedMs, pairedProjectionMs, questions: 2380 })
   await run.note('schedule-decision', {
@@ -605,7 +637,10 @@ async function benchmark(
     two,
     elapsedMs,
     capMs: 12 * hour,
-    aggregate: { one: aggregateTimings(first, fourth), two: aggregateTimings(second, third) },
+    aggregate: {
+      one: aggregateTimings(first, fourth),
+      two: aggregateTimings(...(third ? [second, third] : [second])),
+    },
     benchmarkBudgetMs,
     benchmarkElapsedMs: Math.round(performance.now() - began),
     ...decision,
@@ -642,7 +677,7 @@ async function full(run: Full) {
     const corp = corpora[lang]
     sampleMs.push(...(await pilot(corp.address, corp.language, run.frozen, corp.run, run.note)))
   }
-  await run.note('gpu', await observeOllama('gpu', run.ollama))
+  await run.note('gpu', await observeOllama('gpu', run.ollama, run.signal))
   const setupMs = Math.round(performance.now() - run.began)
   const projectedMs = setupMs + 2380 * Math.max(...sampleMs)
   await run.note('throughput', {
@@ -654,19 +689,30 @@ async function full(run: Full) {
   assert(projectedMs < 11 * hour, 'Preflight projects at least 11 hours; no scored queries started')
   const decision = await benchmark(run, corpora, projectedMs)
   assert(decision.admitted, 'Measured schedule did not admit scored queries')
+  const worker = observeWorker(run.signal)
   const outcomes = await schedule(
     decision.concurrency,
     { ru: ru.mapping.mapped, en: en.mapping.mapped },
     run.signal,
     (lang, row, signal) => scoreRow(lang, corpora[lang], row, run.note, signal),
+    worker.sample,
   )
+  const resourcesSafe = worker.sample(true)
+  if (!resourcesSafe)
+    await run.note('score-disqualified', {
+      concurrency: decision.concurrency,
+      reason: 'worker-resource-guard',
+      breach: worker.breach(),
+      ru: outcomes.ru.length,
+      en: outcomes.en.length,
+    })
   const gates = []
   for (const lang of languages) {
     const rows = outcomes[lang]
     const hits = rows.filter(({ hit }) => hit).length
     const isolationFindings = rows.filter(({ wrongScope }) => wrongScope).length
     const failures = rows.filter(({ invalid }) => invalid).length
-    const metGate = rows.length === 1190 && hits >= 1071 && isolationFindings === 0
+    const metGate = resourcesSafe && rows.length === 1190 && hits >= 1071 && isolationFindings === 0
     await run.note('summary', {
       lang,
       questions: rows.length,
@@ -677,6 +723,7 @@ async function full(run: Full) {
     })
     gates.push(metGate)
   }
+  assert(resourcesSafe, 'Worker resource guard halted scoring without switching modes')
   for (const sample of cross) {
     const target = corpora[sample.target]
     const outcome = await nonGating(() => target.run(sample.query), target.requireLive)
@@ -717,7 +764,7 @@ async function cleanSource(root: string) {
   return { commit, tree: await git('rev-parse', 'HEAD^{tree}') }
 }
 
-async function configuration(root: string) {
+async function configuration(root: string, signal: AbortSignal) {
   assert.equal(process.platform, 'linux')
   assert.equal(process.arch, 'x64')
   const source = await cleanSource(root)
@@ -728,7 +775,7 @@ async function configuration(root: string) {
   const binary = await readPath('LEARN_T4_QDRANT')
   const qdrant = await verifyQdrant(binary)
   const ollama = bindOllamaTransport(process.env.LEARN_T4_OLLAMA_ORIGIN)
-  const installed = await observeOllama('installed', ollama)
+  const installed = await observeOllama('installed', ollama, signal)
   const frozen =
     mode === 'full' ? await loadCorpus(root, await readPath('LEARN_T4_INPUTS')) : undefined
   return { source, anchor, runtime, binary, qdrant, ollama, installed, frozen }
@@ -740,7 +787,7 @@ async function configuration(root: string) {
  * @param signal Absolute fixture deadline, also bound to native actions.
  */
 async function lifecycle(root: string, began: number, signal: AbortSignal) {
-  const inputs = await configuration(root)
+  const inputs = await configuration(root, signal)
   const evidenceRoot = join(root, '.local', 't4-ollama-qa')
   await mkdir(evidenceRoot, { recursive: true, mode: 0o700 })
   assert.equal(await realpath(evidenceRoot), evidenceRoot)
@@ -855,7 +902,7 @@ async function runMounted(
     async (ctx, agent, sibling, home, store) => {
       await withNativeBash(ctx, workspace, inputs.anchor, async () => {
         const native = nativeCommands(ctx, agent, endpoints, signal)
-        const before = await endpoints.store.measure()
+        const before = await endpoints.store.measure(signal)
         const ordinaryCourse = inputs.frozen
           ? '6dfad8af-9fab-4bd9-bb82-511ead10e171'
           : fixtureCourse
@@ -865,11 +912,9 @@ async function runMounted(
           endpoints.model.measure().accepted >= 4,
           'Probe did not observe real qualification, build and query vectors',
         )
-        await note('ordinary-resources', {
-          before,
-          after: await endpoints.store.measure(),
-          gpu: await observeOllama('gpu', inputs.ollama),
-        })
+        const after = await endpoints.store.measure(signal)
+        const { gpu } = await collectBlockResources(signal, inputs.ollama, endpoints.store.snapshot)
+        await note('ordinary-resources', { before, after, gpu })
         if (inputs.frozen) {
           const second = nativeCommands(ctx, sibling, endpoints, signal)
           await full({

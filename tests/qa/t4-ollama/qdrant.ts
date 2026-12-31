@@ -116,12 +116,16 @@ function spawnIndex(binary: string, file: string, evidence: string) {
   }
 }
 
-async function allocatedBytes(path: string): Promise<number> {
+async function allocatedBytes(path: string, signal: AbortSignal): Promise<number> {
+  signal.throwIfAborted()
   const entry = await lstat(path)
+  signal.throwIfAborted()
   if (!entry.isDirectory()) return entry.blocks * 512
   const children = await readdir(path)
-  const allocations = await Promise.all(children.map((child) => allocatedBytes(join(path, child))))
-  return entry.blocks * 512 + allocations.reduce((sum, size) => sum + size, 0)
+  let bytes = entry.blocks * 512
+  for (const child of children) bytes += await allocatedBytes(join(path, child), signal)
+  signal.throwIfAborted()
+  return bytes
 }
 
 function peakMemory(child: ChildProcess) {
@@ -189,10 +193,12 @@ export async function startQdrant(
       port,
       open,
       close,
-      measure: async () => ({
-        qdrantDiskBytes: await allocatedBytes(join(evidence, 'qdrant-data')),
-        qdrantPeakRssKiB: peakMemory(child),
-      }),
+      snapshot: () => ({ qdrantPeakRssKiB: peakMemory(child) }),
+      measure: async (deadline: AbortSignal) => {
+        const qdrantDiskBytes = await allocatedBytes(join(evidence, 'qdrant-data'), deadline)
+        deadline.throwIfAborted()
+        return { qdrantDiskBytes, qdrantPeakRssKiB: peakMemory(child) }
+      },
     }
   } catch (error) {
     await close()
