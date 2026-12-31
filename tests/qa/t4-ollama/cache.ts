@@ -76,6 +76,7 @@ export class RejectedCache extends Error {}
  * @param attempt Runs and closes one complete fixture; only a typed rejection permits a rebuild.
  * @param note This run's cache decision evidence.
  * @param signal Shared QA deadline, which never invalidates a capsule.
+ * @param validate Verify complete owned contents before starting a restored fixture.
  */
 export async function runCorpusFixture(
   access: Pick<Access, 'restore' | 'invalidate'>,
@@ -83,9 +84,12 @@ export async function runCorpusFixture(
   attempt: (restoredFrom?: string) => Promise<void>,
   note: (decision: object) => Promise<void>,
   signal: AbortSignal,
+  validate?: (copy: string) => Promise<void>,
 ) {
   if (await access.restore(copy)) {
     try {
+      await validate?.(copy)
+      signal.throwIfAborted()
       await attempt(copy)
       return
     } catch (error) {
