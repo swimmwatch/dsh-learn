@@ -78,6 +78,6 @@ export function bindCourseIndexProvenance(
     const derived = prepareLocalPortion(base, part, { ...source, fragments: positioned })
     if (!derived?.passages[0]) return
     const { point } = derived.passages[0]
-    return { collection: derived.collection, point, pointChecksum: deletionEvidenceChecksum(point) }
+    return { point, pointChecksum: deletionEvidenceChecksum(point) }
   }
 }

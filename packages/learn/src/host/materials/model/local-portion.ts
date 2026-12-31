@@ -23,25 +23,6 @@ export const selectedLocalSearchModel = (): SearchModel => QWEN_PREPARATION_ONE
 export const supportsHistoricalLocalSearch = (model: SearchModel) =>
   isDeepStrictEqual(model, QWEN_PREPARATION_ONE)
 const hash = (value: string) => createHash('sha256').update(value).digest('hex')
-const collectionPrefix = 'dsh_learn__'
-export const localCollection = ({
-  courseId,
-  baseNumber,
-}: Pick<KnowledgeBase, 'courseId' | 'baseNumber'>) =>
-  `${collectionPrefix}${courseId}__${String(baseNumber)}`
-
-/**
- * @param collection Name from a literal native collection address.
- * @returns The exact candidate record slot when its name round-trips without aliases.
- */
-export function localCollectionSlot(collection: string) {
-  if (!collection.startsWith(collectionPrefix)) return
-  const [courseId, ordinal] = collection.slice(collectionPrefix.length).split('__')
-  const baseNumber = Number(ordinal)
-  if (!courseId || !Number.isSafeInteger(baseNumber) || baseNumber < 1) return
-  const address = { courseId, baseNumber }
-  if (localCollection(address) === collection) return address
-}
 
 function pointId(identity: unknown) {
   // Hash-based UUIDv8: the variant/version digits are fixed, not part of the content hash.
@@ -163,7 +144,7 @@ export function bindLocalPortions(source: Source) {
       }
     }
     return {
-      collection: localCollection(base),
+      address: { courseId, baseNumber },
       passages: passages.map(({ text, point }) => ({
         text,
         point: { id: point.id, payload: { ...point.payload, batchSize: passages.length } },

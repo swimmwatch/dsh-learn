@@ -2,8 +2,6 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 
-import { z } from 'zod'
-
 import type {
   BaseRetirement,
   BuildHistory,
@@ -13,16 +11,13 @@ import type {
 } from '../model/knowledge-base.ts'
 import { compareBuildOrder } from '../model/knowledge-base.ts'
 import { answeringBuild } from '../model/knowledge-base-view.ts'
-import {
-  localCollection,
-  localCollectionSlot,
-  prepareLocalPortion,
-} from '../model/local-portion.ts'
+import { prepareLocalPortion } from '../model/local-portion.ts'
 import { type IndexPoint, sameBaseBuilds } from '../service/resolve-indexed-hits.ts'
 import type { ReadEligibleMaterials } from '../service/search-materials.ts'
 import type { BuildAdmissionPorts } from '../service/start-knowledge-base.ts'
 import type { localSearchPreviews } from './native-local-search.ts'
 import type { localSearchCommand, localSearchResponse } from './native-local-search-command.ts'
+import type { VectorStore } from './vector-store.ts'
 
 type Pair = NonNullable<ReturnType<ReturnType<typeof localSearchPreviews>['qualifiedPair']>>
 type Command = NonNullable<ReturnType<typeof localSearchCommand>>
@@ -43,6 +38,7 @@ type Target = { old: KnowledgeBase; replacement: KnowledgeBase; answering: Knowl
 type Deferred = { old: TargetSlot; answeringBaseNumber: number; turn: AbortSignal }
 type Step = 'points' | 'count' | 'delete' | 'readback' | 'finished' | 'unproved'
 type Work = Target & {
+  store: VectorStore
   pair: Pair
   turn: AbortSignal
   expected: Expected
@@ -54,13 +50,6 @@ type Work = Target & {
   attempted?: BaseRetirement
   busy: boolean
 }
-const POINT_WINDOW = 32
-const HTTP_OK = 200
-const points = z.object({
-  result: z.array(z.object({ id: z.string(), payload: z.unknown() })).max(POINT_WINDOW),
-})
-const counted = z.object({ result: z.object({ count: z.number().int().nonnegative() }) })
-const absent = z.object({ result: z.strictObject({ exists: z.literal(false) }) })
 
 export const BASE_RETIREMENT_NEXT =
   'An older collection is superseded. Only in this already qualified local store, follow localBaseRetirement using the existing scoped curl form and authorization header file. Send its exact method, path and optional JSON body. Then repeat this search for the next step. Do not start a service, redirect, or repeat its DELETE. Do not show these working identifiers to the learner.'
@@ -177,37 +166,30 @@ async function collectSource(
 }
 
 function commandFor(work: Work) {
-  const path = `/collections/${localCollection(work.old)}`
+  const { store, old } = work
   switch (work.step) {
     case 'points': {
-      const ids = work.ids.slice(work.offset, work.offset + POINT_WINDOW)
-      return {
-        method: 'POST',
-        path: `${path}/points`,
-        body: { ids, with_payload: true, with_vector: false },
-      }
+      const ids = store.membershipWindow(work.ids, work.offset)
+      return store.membership(old, ids)
     }
     case 'count':
-      return { method: 'POST', path: `${path}/points/count`, body: { exact: true } }
+      return store.count(old)
     case 'delete':
-      return { method: 'DELETE', path }
+      return store.deleteIndex(old)
     case 'readback':
-      return { method: 'GET', path: `${path}/exists` }
+      return store.absence(old)
     case 'finished':
     case 'unproved':
       return
   }
 }
 
-function acceptPoints(work: Work, ids: string[], body: unknown) {
-  const result = points.safeParse(body).data?.result
-  if (!result) return false
-  const requested = new Set(ids)
-  for (const { id, payload } of result) {
-    const known = work.expected.get(id)?.find((item) => isDeepStrictEqual(item, payload))
-    if (!known || !requested.delete(id)) return false
+function acceptPoints(work: Work, ids: string[], reply: Reply) {
+  const result = work.store.observeMembership(reply, work.old, ids, work.expected)
+  if (result?.kind !== 'present') return false
+  for (const [id, payload] of result.points) {
     work.count++
-    work.witness ??= { id, payload: known }
+    work.witness ??= { id, payload }
   }
   work.offset += ids.length
   if (work.offset === work.expected.size) work.step = 'count'
@@ -232,9 +214,10 @@ function retirementReceipt(work: Work): BaseRetirement {
  * Reserve exactly one destructive dispatch after every extant point has been proved owned.
  * Readback stays bound to its original lease; after a reopen an attempted receipt grants no effect.
  * @param ports Same-opening queue, approved records and verified historical text.
+ * @param store Adapter for bounded observations of the already owned store.
  * @returns A private handoff and consumer of the existing direct native command route.
  */
-export function bindBaseRetirement(ports: Ports) {
+export function bindBaseRetirement(ports: Ports, store: VectorStore) {
   const pending = new WeakMap<object, Work>()
   // Keep one ordinal for this Session, across turns. It neither records absence nor grants DELETE.
   const deferred = new WeakMap<object, Deferred>()
@@ -318,6 +301,7 @@ export function bindBaseRetirement(ports: Ports) {
         }
         const work: Work = {
           ...target,
+          store,
           pair,
           turn,
           expected,
@@ -357,14 +341,14 @@ export function bindBaseRetirement(ports: Ports) {
     return true
   }
 
-  function advanceProof(work: Work, stage: Step, body: unknown) {
+  function advanceProof(work: Work, stage: Step, reply: Reply) {
     if (stage === 'points') {
-      const ids = work.ids.slice(work.offset, work.offset + POINT_WINDOW)
-      if (!acceptPoints(work, ids, body)) work.step = 'unproved'
+      const ids = store.membershipWindow(work.ids, work.offset)
+      if (!acceptPoints(work, ids, reply)) work.step = 'unproved'
     }
     if (stage === 'count') {
       // The unfiltered exact count excludes any extra, unowned points from deletion authority.
-      const count = counted.safeParse(body).data?.result.count
+      const count = store.observeCount(reply)
       work.step = count && count === work.count ? 'delete' : 'unproved'
     }
   }
@@ -376,20 +360,18 @@ export function bindBaseRetirement(ports: Ports) {
     reply: Reply,
     signal: AbortSignal,
   ) {
-    const body = reply?.kind === 'response' && reply.status === HTTP_OK ? reply.body : undefined
     if (stage !== 'readback') {
-      advanceProof(work, stage, body)
+      advanceProof(work, stage, reply)
       if (work.step === 'unproved') defer(session, work, work.turn)
       return
     }
     assert(work.attempted, 'Readback follows an acknowledged retirement attempt')
-    const provedAbsent = absent.safeParse(body).success
+    const provedAbsent = store.observeAbsence(reply)
     if (!provedAbsent) return
     work.step = 'finished'
     await change(work, { ...work.attempted, phase: 'absent' }, signal)
   }
 
-  const collectionPath = '/collections/'
   /**
    * @param work Previously armed work, which may have lost its authorization.
    * @param session Native conversation identity owning the bounded cursor.
@@ -398,9 +380,8 @@ export function bindBaseRetirement(ports: Ports) {
    * @returns The exact protocol hook, retaining recognition of a revoked destructive request.
    */
   function captureArmed(work: Work, session: object, command: Command, stillBound: () => boolean) {
-    const destructive =
-      command.method === 'DELETE' &&
-      command.path === `${collectionPath}${localCollection(work.old)}`
+    const deletion = store.deleteIndex(work.old)
+    const destructive = command.method === deletion.method && command.path === deletion.path
     const desired = commandFor(work)
     const matches =
       desired && isDeepStrictEqual([command.method, command.path], [desired.method, desired.path])
@@ -455,8 +436,8 @@ export function bindBaseRetirement(ports: Ports) {
         () => pending.get(session) === work && work.turn === turn && authorized(),
       )
     if (armed) return armed
-    if (command.method !== 'DELETE' || !command.path.startsWith(collectionPath)) return
-    const address = localCollectionSlot(command.path.slice(collectionPath.length))
+    if (command.method !== 'DELETE') return
+    const address = store.indexPath(command.path)
     // A receipt does not identify a listener or grant another command in this opening.
     if (!address) return
     const skipped = deferred.get(session)?.old

@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict'
 import { isDeepStrictEqual } from 'node:util'
 
-import { z } from 'zod'
-
 import type { BuildHistory } from '../model/knowledge-base.ts'
 import type { AnsweringBaseView } from '../model/knowledge-base-view.ts'
+import type { RankPartition } from '../model/vector-store.ts'
 import {
   mergeRankedPassages,
   type ObservedPoints,
@@ -13,7 +12,6 @@ import {
 } from '../service/resolve-indexed-hits.ts'
 import {
   type materialSearchInput,
-  MAX_SEARCH_MATCHES,
   type ReadEligibleMaterials,
 } from '../service/search-materials.ts'
 import type { BuildTurn } from '../service/stop-knowledge-base.ts'
@@ -23,6 +21,7 @@ import {
   type localSearchResponse,
   readEmbeddingReply,
 } from './native-local-search-command.ts'
+import type { VectorStore } from './vector-store.ts'
 
 type Search = Extract<ReturnType<typeof materialSearchInput>, { kind: 'valid' }>
 type Snapshot = Extract<Awaited<ReturnType<ReadEligibleMaterials>>, { kind: 'readable' }>
@@ -31,7 +30,6 @@ type Command = NonNullable<ReturnType<typeof localSearchCommand>>
 type Reply = ReturnType<typeof localSearchResponse>
 type Coverage = ReturnType<typeof prepareIndexedSearch>
 type Indexed = NonNullable<Coverage['indexed']>
-type RankScope = Indexed['scopes'][number]
 type Lookup = NonNullable<Coverage['lookup']>
 type Scope = { session: object; turn: BuildTurn; pair: Pair }
 type Context = Omit<Scope, 'pair'> & { pair: Pair | undefined }
@@ -76,60 +74,24 @@ type Work = Scope & {
   lookup: Lookup
   ids: string[]
   actual: Coverage | undefined
+  partitions: RankPartition[]
+  store: VectorStore
   input: Search
   step: Step
 }
 
 const queryInput = (query: string) =>
   `Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:${query}`
-const groupReply = z.object({
-  result: z.object({
-    groups: z
-      .array(
-        z.object({
-          id: z.string(),
-          hits: z.tuple([z.object({ id: z.string(), score: z.number(), payload: z.unknown() })]),
-        }),
-      )
-      .max(MAX_SEARCH_MATCHES),
-  }),
-})
 const body = (reply: Reply): unknown =>
   reply?.kind === 'response' && reply.status === OK ? reply.body : undefined
 const failed = { kind: 'failed' } as const
 const OK = 200
-const NOT_FOUND = 404
-const MAX_GROUP_WINDOWS = 8
-const POINT_WINDOW = 32
-const retrieved = z.object({
-  result: z.array(z.object({ id: z.string(), payload: z.unknown() })).max(POINT_WINDOW),
-})
-const counted = z.object({ result: z.object({ count: z.number().int().nonnegative() }) })
 
 function queryScope(scope: Context | undefined, index: Lookup): Scope | undefined {
   if (!scope?.pair) return
   const { pair } = scope
-  if (pair.courseId === index.courseId && isDeepStrictEqual(pair.model, index.model))
+  if (pair.courseId === index.address.courseId && isDeepStrictEqual(pair.model, index.model))
     return { ...scope, pair }
-}
-
-const coverageBody = (work: Work, offset: number) => ({
-  ids: work.ids.slice(offset, offset + POINT_WINDOW),
-  with_payload: true,
-  with_vector: false,
-})
-
-const lookupError = z.object({
-  result: z.undefined().optional(),
-  status: z.strictObject({ error: z.string() }),
-  time: z.number().nonnegative(),
-})
-
-function collectionMissing(reply: Reply, collection: string) {
-  if (reply?.kind !== 'response' || reply.status !== NOT_FOUND) return false
-  // Qdrant 1.21 resolves this exact collection before lookup. A bare 404 is not that proof.
-  const error = lookupError.safeParse(reply.body).data?.status.error
-  return error === `Not found: Collection \`${collection}\` doesn't exist!`
 }
 
 type CountStep = Extract<Step, { kind: 'count' }>
@@ -137,14 +99,6 @@ function currentBatch(step: CountStep) {
   const batch = step.batches[step.offset]
   assert(batch, 'An exact count addresses one known batch')
   return batch
-}
-
-function exactCounts(step: CountStep) {
-  const [id] = currentBatch(step)
-  return {
-    exact: true,
-    filter: { must: [{ key: 'batchId', match: { value: id } }] },
-  }
 }
 
 function startCounts(work: Work, matched: ObservedPoints): CountStep {
@@ -163,27 +117,10 @@ function startCounts(work: Work, matched: ObservedPoints): CountStep {
 
 function acceptCounts(work: Work, step: CountStep, reply: Reply): Step {
   const [, expected] = currentBatch(step)
-  if (counted.safeParse(body(reply)).data?.result.count !== expected) return failed
+  if (work.store.observeCount(reply) !== expected) return failed
   const offset = step.offset + 1
   if (offset < step.batches.length) return { ...step, offset }
   return completeCoverage(work, step.matched)
-}
-
-function observeWindow(
-  work: Work,
-  ids: string[],
-  points: NonNullable<ReturnType<typeof retrieved.safeParse>['data']>['result'],
-  matched: Map<string, NonNullable<ReturnType<ObservedPoints['get']>>>,
-) {
-  const requested = new Set(ids)
-  for (const { id, payload } of points) {
-    if (!requested.delete(id)) return false
-    const expected = work.lookup.expected.get(id)
-    const witness = expected?.find((candidate) => isDeepStrictEqual(candidate, payload))
-    if (!witness) return false
-    matched.set(id, witness)
-  }
-  return true
 }
 
 /**
@@ -201,12 +138,18 @@ function acceptCoverage(
   ids: string[],
   reply: Reply,
 ): Step {
-  if (collectionMissing(reply, work.lookup.collection)) {
+  const observation = work.store.observeMembership(
+    reply,
+    work.lookup.address,
+    ids,
+    work.lookup.expected,
+  )
+  if (!observation) return failed
+  if (observation.kind === 'absent') {
     // A missing collection proves no owned points; it must not preserve prior windows.
     return completeCoverage(work, new Map())
   }
-  const points = retrieved.safeParse(body(reply)).data?.result
-  if (!points || !observeWindow(work, ids, points, step.matched)) return failed
+  for (const [id, point] of observation.points) step.matched.set(id, point)
   const offset = step.offset + ids.length
   if (offset < work.ids.length) return { ...step, offset }
   return startCounts(work, step.matched)
@@ -214,7 +157,10 @@ function acceptCoverage(
 
 function completeCoverage(work: Work, observed: ObservedPoints): Step {
   work.actual = work.project(observed)
-  return work.actual?.indexed ? { kind: 'embed' } : { kind: 'words', observed }
+  const indexed = work.actual?.indexed
+  if (!indexed) return { kind: 'words', observed }
+  work.partitions = work.store.partitions(indexed)
+  return { kind: 'embed' }
 }
 
 function embedding(work: Work) {
@@ -225,34 +171,10 @@ function embedding(work: Work) {
   }
 }
 
-function rankScope(index: Indexed, partition: number) {
-  const scope = index.scopes[partition]
+function rankScope(work: Work, partition: number) {
+  const scope = work.partitions[partition]
   assert(scope, 'A ranking handoff must address an exact partition')
   return scope
-}
-
-function grouped(scope: RankScope, earlier: ScoredPassage[]) {
-  const exclude = earlier.map(({ key }) => key)
-  return {
-    group_by: 'fragmentKey',
-    group_size: 1,
-    limit: Math.min(MAX_SEARCH_MATCHES, scope.count - exclude.length),
-    with_payload: true,
-    with_vector: false,
-    params: { exact: true },
-    filter:
-      exclude.length === 0
-        ? scope.filter
-        : {
-            ...scope.filter,
-            must_not: [{ key: 'fragmentKey', match: { any: exclude } }],
-          },
-  }
-}
-
-function verifiedWindow(reply: Reply, limit: number) {
-  const groups = groupReply.safeParse(body(reply)).data?.result.groups
-  if (groups?.length && groups.length <= limit) return groups
 }
 
 function alreadyProved(
@@ -276,42 +198,46 @@ function alreadyProved(
  * Exact point ranking does not guarantee a full grouped response: discovery has a finite budget.
  * Continue with only verified keys excluded, or fall back if coverage/rank cannot be proved.
  * @param index The same originally authorized index.
+ * @param partitions The adapter's bounded partitions of verified point IDs.
  * @param cutoff The fitting page's ranking boundary.
  * @param step The query vector and previously ranked groups.
- * @param reply The normalized foreground result of this command only.
+ * @param groups Verified semantic rank evidence from this command only.
+ * @param limit Exact group limit of the captured command.
+ * @param windowLimit Maximum number of exact rank windows for one partition.
  * @returns The next tie window, a complete ranked set, or a failed observation.
  */
 function acceptGroups(
   index: Indexed,
+  partitions: readonly RankPartition[],
   cutoff: (passages: ScoredPassage[], partial: boolean) => number | undefined,
   step: Extract<Step, { kind: 'query' }>,
-  reply: Reply,
+  groups: NonNullable<ReturnType<VectorStore['observeRank']>>,
+  limit: number,
+  windowLimit: number,
 ): Step {
-  const scope = rankScope(index, step.partition)
-  const { limit } = grouped(scope, step.earlier)
-  const groups = verifiedWindow(reply, limit)
-  if (!groups) return failed
+  const scope = partitions[step.partition]
+  assert(scope, 'The consumed rank partition was captured before dispatch')
   const passages = index.resolve(groups, step.earlier, scope.ids)
   if (!passages) return failed
-  const split = index.scopes.length > 1
+  const split = partitions.length > 1
   if (passages.length === scope.count) {
     if (!split) return { kind: 'ready', passages }
     // An exhausted partition has no unchecked frontier. Never publish from a prefix of the
     // partitions, even when that prefix already contains enough hits for the answer frame.
     const ranked = mergeRankedPassages(step.ranked, passages)
     const partition = step.partition + 1
-    if (partition === index.scopes.length) return { kind: 'ready', passages: ranked }
+    if (partition === partitions.length) return { kind: 'ready', passages: ranked }
     return { ...step, partition, ranked, earlier: [], windows: 0 }
   }
   const windows = step.windows + 1
   if (!split && groups.length === limit) {
     // Only this full window establishes a frontier; a prior short window cannot prove one.
-    const frontier = Math.min(...groups.map(({ hits: [hit] }) => hit.score))
+    const frontier = Math.min(...groups.map(({ score }) => score))
     const fits = (partial: boolean) => cutoff(passages, partial)
-    const proved = alreadyProved(fits, passages, frontier, windows === MAX_GROUP_WINDOWS)
+    const proved = alreadyProved(fits, passages, frontier, windows === windowLimit)
     if (proved) return proved
   }
-  return windows < MAX_GROUP_WINDOWS ? { ...step, earlier: passages, windows } : failed
+  return windows < windowLimit ? { ...step, earlier: passages, windows } : failed
 }
 
 /**
@@ -325,22 +251,39 @@ function captureRank(work: Work, step: Step, command: Command) {
   const { actual, cutoff } = work
   if (step.kind !== 'query' || !actual?.indexed) return
   const index = actual.indexed
-  const path = `/collections/${index.collection}/points/query/groups`
-  const expected = {
-    query: step.vector,
-    ...grouped(rankScope(index, step.partition), step.earlier),
-  }
-  const matches = isDeepStrictEqual(command.body, expected)
-  if (command.path !== path || !matches || !work.pair.matchesStore(command)) return
+  const partition = rankScope(work, step.partition)
+  const excluded = step.earlier.map(({ key }) => key)
+  const request = work.store.rank(partition, excluded, step.vector)
+  if (!matchesIndexRequest(work, command, request)) return
   // Only a ranked observation can project an index and reach a query step.
   assert(cutoff, 'A verified rank request requires its original response budget')
-  return (reply: Reply) =>
-    acceptGroups(
+  return (reply: Reply) => {
+    const groups = work.store.observeRank(reply, partition, request.limit)
+    if (!groups) return failed
+    return acceptGroups(
       index,
+      work.partitions,
       (passages, partial) => cutoff(actual.view(false), passages, index.covered, partial),
       step,
-      reply,
+      groups,
+      request.limit,
+      work.store.rankWindowLimit,
     )
+  }
+}
+
+function matchesIndexRequest(
+  work: Work,
+  command: Command,
+  request: { method: string; path: string; body: object },
+) {
+  const matches = isDeepStrictEqual(command.body, request.body)
+  return (
+    command.method === request.method &&
+    command.path === request.path &&
+    matches &&
+    work.pair.matchesStore(command)
+  )
 }
 
 function captureCoverage(
@@ -349,16 +292,15 @@ function captureCoverage(
   command: Command,
 ) {
   if (step.kind === 'count') {
-    const path = `/collections/${work.lookup.collection}/points/count`
-    const matches = isDeepStrictEqual(command.body, exactCounts(step))
-    if (command.path !== path || !matches || !work.pair.matchesStore(command)) return
+    const [batchId] = currentBatch(step)
+    const request = work.store.count(work.lookup.address, batchId)
+    if (!matchesIndexRequest(work, command, request)) return
     return (reply: Reply) => acceptCounts(work, step, reply)
   }
-  const path = `/collections/${work.lookup.collection}/points`
-  const expected = coverageBody(work, step.offset)
-  const matches = isDeepStrictEqual(command.body, expected)
-  if (command.path !== path || !matches || !work.pair.matchesStore(command)) return
-  return (reply: Reply) => acceptCoverage(work, step, expected.ids, reply)
+  const ids = work.store.membershipWindow(work.ids, step.offset)
+  const request = work.store.membership(work.lookup.address, ids)
+  if (!matchesIndexRequest(work, command, request)) return
+  return (reply: Reply) => acceptCoverage(work, step, ids, reply)
 }
 
 function isCoverage(step: Step) {
@@ -366,9 +308,9 @@ function isCoverage(step: Step) {
 }
 
 function responseFor(work: Work, step: Step, command: Command) {
-  if (command.method !== 'POST') return
   if (isCoverage(step)) return captureCoverage(work, step, command)
   if (step.kind !== 'embed') return captureRank(work, step, command)
+  if (command.method !== 'POST') return
   const expected = embedding(work)
   const matches = isDeepStrictEqual(command.body, expected)
   if (command.path !== '/v1/embeddings' || !matches || !work.pair.matchesModel(command)) return
@@ -381,10 +323,14 @@ function responseFor(work: Work, step: Step, command: Command) {
 }
 
 function coverageHandoff(work: Work, step: Extract<Step, { kind: 'coverage' | 'count' }>) {
-  const { collection } = work.lookup
-  return step.kind === 'count'
-    ? { collection, countBody: exactCounts(step) }
-    : { collection, coverageBody: coverageBody(work, step.offset) }
+  const { address } = work.lookup
+  const collection = work.store.collection(address)
+  if (step.kind === 'count') {
+    const [batch] = currentBatch(step)
+    return { collection, countBody: work.store.count(address, batch).body }
+  }
+  const ids = work.store.membershipWindow(work.ids, step.offset)
+  return { collection, coverageBody: work.store.membership(address, ids).body }
 }
 
 /**
@@ -394,7 +340,7 @@ function coverageHandoff(work: Work, step: Extract<Step, { kind: 'coverage' | 'c
  */
 function presentWork(work: Work, view: Coverage['view']) {
   const { step, actual } = work
-  const { collection } = work.lookup
+  const collection = work.store.collection(work.lookup.address)
   if (step.kind === 'failed') return { base: view(true) }
   if (isCoverage(step))
     return {
@@ -412,10 +358,9 @@ function presentWork(work: Work, view: Coverage['view']) {
       meaning: { hits: step.passages.map(({ hit }) => hit), covered: index.covered },
       lowerRanksUnchecked: step.lowerRanksUnchecked,
     }
-  const groupBody =
-    step.kind === 'embed'
-      ? grouped(rankScope(index, 0), [])
-      : grouped(rankScope(index, step.partition), step.earlier)
+  const partition = rankScope(work, step.kind === 'embed' ? 0 : step.partition)
+  const excluded = step.kind === 'embed' ? [] : step.earlier.map(({ key }) => key)
+  const groupBody = work.store.rank(partition, excluded).body
   const localMeaning =
     step.kind === 'embed'
       ? { collection, embedding: embedding(work), groupBody }
@@ -426,9 +371,13 @@ function presentWork(work: Work, view: Coverage['view']) {
 /**
  * Observe read-only agent commands through the existing native hook; never start any commands.
  * @param readHistory The same opening's acknowledged, scoped history reader.
+ * @param store Prepares and observes the index operations for the same native wire.
  * @returns A private preparation and result consumer, keyed by object identity of the Session.
  */
-export function bindIndexedMaterialSearch(readHistory: (courseId: string) => BuildHistory) {
+export function bindIndexedMaterialSearch(
+  readHistory: (courseId: string) => BuildHistory,
+  store: VectorStore,
+) {
   const pending = new WeakMap<object, Work>()
   function historyFor(courseId: string) {
     try {
@@ -473,7 +422,7 @@ export function bindIndexedMaterialSearch(readHistory: (courseId: string) => Bui
     view?: Coverage['view'],
   ): Work {
     let revoked = false
-    const historyCurrent = historyGuard(lookup.courseId, history)
+    const historyCurrent = historyGuard(lookup.address.courseId, history)
     return {
       ...scope,
       identity: Symbol(),
@@ -483,6 +432,8 @@ export function bindIndexedMaterialSearch(readHistory: (courseId: string) => Bui
       lookup,
       ids: [...lookup.expected.keys()],
       actual: undefined,
+      partitions: [],
+      store,
       input,
       cutoff: ranking,
       project: (observed) =>
@@ -506,7 +457,7 @@ export function bindIndexedMaterialSearch(readHistory: (courseId: string) => Bui
     discardReconciliation(session: object, turn: BuildTurn, courseId: string) {
       const prior = pending.get(session)
       if (prior?.cutoff !== undefined || prior?.turn.identity !== turn.identity) return
-      if (prior.lookup.courseId === courseId) pending.delete(session)
+      if (prior.lookup.address.courseId === courseId) pending.delete(session)
     },
     /**
      * Prepare the next native command or consume one verified set on exact search replay.
@@ -556,7 +507,7 @@ export function bindIndexedMaterialSearch(readHistory: (courseId: string) => Bui
       if (!qualified) return {}
       const input = {
         kind: 'valid',
-        scope: { courseId: lookup.courseId },
+        scope: { courseId: lookup.address.courseId },
         query: '',
         limit: 1,
       } as const

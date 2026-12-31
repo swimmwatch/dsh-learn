@@ -22,6 +22,7 @@ import {
 } from '../../packages/learn/src/host/materials/storage/knowledge-base-records.ts'
 import { bindBuildPortions } from '../../packages/learn/src/host/materials/tools/local-search-results.ts'
 import { localSearchPreviews } from '../../packages/learn/src/host/materials/tools/native-local-search.ts'
+import { qdrantVectorStore } from '../../packages/learn/src/host/materials/tools/qdrant-vector-store.ts'
 import { CourseWriteQueue } from '../../packages/learn/src/host/storage/course-write-queue.ts'
 import { createGenerationFence } from '../../packages/learn/src/host/storage/generation-fence.ts'
 import { nativeDomain } from '../../packages/learn/src/host/storage/native-domain.ts'
@@ -1047,7 +1048,7 @@ test('prepares local passage parts without changing whole saved fragments or cop
     assert(initial)
     assert(tail)
     expect(tail).toMatchObject({
-      collection: `dsh_learn__${courseId}__1`,
+      address: { courseId, baseNumber: 1 },
       passages: [
         {
           text: '😀'.repeat(700),
@@ -1305,7 +1306,7 @@ test.for([
         const stale = await currentPortion()
         assert(stale?.kind === 'prepared')
         // The real admission and material row alone cannot qualify an ordinary Bash listener.
-        const unqualified = localSearchPreviews(queue.signal)
+        const unqualified = localSearchPreviews(queue.signal, qdrantVectorStore())
         expect(unqualified.install(stale)).toBeUndefined()
         const entered = Promise.withResolvers<undefined>()
         const release = Promise.withResolvers<undefined>()

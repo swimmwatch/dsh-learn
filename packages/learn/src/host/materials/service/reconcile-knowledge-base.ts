@@ -9,7 +9,8 @@ import {
   matchesBuildBasis,
   type SearchModel,
 } from '../model/knowledge-base.ts'
-import { localCollection, prepareLocalPortion } from '../model/local-portion.ts'
+import { prepareLocalPortion } from '../model/local-portion.ts'
+import type { IndexAddress } from '../model/vector-store.ts'
 import {
   addExpectedPoint,
   coveredSource,
@@ -22,8 +23,7 @@ import type { ReadEligibleMaterials, SearchSource } from './search-materials.ts'
 type Snapshot = Extract<Awaited<ReturnType<ReadEligibleMaterials>>, { kind: 'readable' }>
 type Position = { version: BuildSource['version']; first: number; last: number }
 type Lookup = {
-  courseId: string
-  collection: string
+  address: IndexAddress
   model: SearchModel
   expected: Map<string, IndexPoint['payload'][]>
 }
@@ -157,7 +157,8 @@ export async function inspectReconciliation(
   const currentIds = new Map<SearchSource, ReadonlySet<string> | undefined>()
   for (const build of builds)
     await expectedPoints(build, snapshot, { expected, obsolete, currentIds }, signal)
-  const lookup = { courseId: base.courseId, model, collection: localCollection(base), expected }
+  const { courseId, baseNumber } = base
+  const lookup = { address: { courseId, baseNumber }, model, expected }
   return {
     lookup,
     /**

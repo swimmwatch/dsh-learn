@@ -1,9 +1,7 @@
 import assert from 'node:assert/strict'
 import { isDeepStrictEqual } from 'node:util'
 
-import { z } from 'zod'
-
-import type { MaterialOperations } from '../../materials/index.ts'
+import type { IndexDeletionWire, IndexReply, MaterialOperations } from '../../materials/index.ts'
 import type {
   ApprovedIndexTarget,
   IndexRetirementAttempt,
@@ -20,7 +18,6 @@ type Command = Endpoint & {
   body?: unknown
   bodyFile?: string | undefined
 }
-type Response = { kind: 'response'; status: number; body: unknown } | { kind: 'timeout' }
 export type QualifiedDeletionStore = NonNullable<
   Awaited<ReturnType<MaterialOperations['qualifiedLocalStore']>>
 >
@@ -44,7 +41,7 @@ type Scope = {
   stillVerified(): boolean
 }
 interface Ports {
-  collectionSlot: (collection: string) => Pick<Target, 'courseId' | 'baseNumber'> | undefined
+  vectorStore: IndexDeletionWire
   scope(courseId: string): Scope | undefined
   change: WriteIndexRetirement
   readPoint(
@@ -52,7 +49,6 @@ interface Ports {
     signal: AbortSignal,
   ): Promise<
     | {
-        collection: string
         point: OwnedPoint
         pointChecksum: string
       }
@@ -63,18 +59,13 @@ interface Ports {
 type Entry = {
   target: Target
   point: OwnedPoint
-  path: string
-  collection: string
+  commands: ReturnType<typeof indexCommands>
   phase: CourseIndexWork['phase']
   attempt: IndexRetirementAttempt
   origin?: { lease: QualifiedDeletionStore; revoked?: boolean }
   busy?: boolean
 }
 type Arm = { entries: readonly Entry[]; lease: QualifiedDeletionStore; revoked?: boolean }
-const HTTP_OK = 200
-const resultBody = z.object({ result: z.unknown() })
-const absent = z.strictObject({ exists: z.literal(false) })
-const pointRequest = (id: string) => ({ ids: [id], with_payload: true, with_vector: false })
 const identity = (target: Target) => JSON.stringify(target)
 function originCurrent(origin: NonNullable<Entry['origin']>) {
   if (!origin.lease.current()) origin.revoked = true
@@ -90,21 +81,25 @@ function canOffer(entry: Entry | undefined, receipt?: IndexRetirementEvidence): 
 
 const targetKey = ({ courseId, baseNumber }: Target) => `${courseId}/${String(baseNumber)}`
 
-function result(reply: Response | undefined) {
-  if (reply?.kind === 'response' && reply.status === HTTP_OK)
-    return resultBody.safeParse(reply.body).data?.result
+const phases = ['prove', 'delete', 'readback'] as const
+function indexCommands(store: IndexDeletionWire, target: Target, point: OwnedPoint) {
+  return {
+    prove: store.membership(target, [point.id]),
+    delete: store.deleteIndex(target),
+    readback: store.absence(target),
+  }
 }
 
-function commandStage(command: Command, { path }: Entry) {
-  if (command.path === `${path}/points` && command.method === 'POST') return 'prove'
-  if (command.path === path && command.method === 'DELETE') return 'delete'
-  if (command.path === `${path}/exists` && command.method === 'GET') return 'readback'
+function commandStage(command: Command, { commands }: Entry) {
+  return phases.find((phase) => {
+    const wire = commands[phase]
+    return wire.method === command.method && wire.path === command.path
+  })
 }
 
-function deleteAddress(command: Command | undefined, collectionSlot: Ports['collectionSlot']) {
+function deleteAddress(command: Command | undefined, store: IndexDeletionWire) {
   if (command?.method !== 'DELETE' || command.body !== undefined || command.bodyFile) return
-  const prefix = '/collections/'
-  if (command.path.startsWith(prefix)) return collectionSlot(command.path.slice(prefix.length))
+  return store.indexPath(command.path)
 }
 
 /**
@@ -138,13 +133,12 @@ export function bindCourseIndexCleanup(ports: Ports) {
     if (!canStart) return
     const evidence = await ports.readPoint(target, signal)
     if (!evidence) return
-    const { collection, point, pointChecksum } = evidence
+    const { point, pointChecksum } = evidence
     const { checksum, confirmationId } = target
     const entry: Entry = entries.get(key) ?? {
       target,
       point,
-      collection,
-      path: `/collections/${collection}`,
+      commands: indexCommands(ports.vectorStore, target, point),
       phase: 'prove',
       attempt: {
         confirmationId,
@@ -189,8 +183,8 @@ export function bindCourseIndexCleanup(ports: Ports) {
       if (!current()) return
       if (canOffer(entry, receipt)) selected.push(entry)
     }
-    const work = selected.map(({ collection, point, phase }) => ({
-      collection,
+    const work = selected.map(({ target, point, phase }) => ({
+      collection: ports.vectorStore.collection(target),
       pointId: point.id,
       phase,
     }))
@@ -218,7 +212,7 @@ export function bindCourseIndexCleanup(ports: Ports) {
    * @returns A denial only; the durable receipt can never authorize a vendor effect.
    */
   function recordedDelete(session: Session, command: Command, lease?: QualifiedDeletionStore) {
-    const address = deleteAddress(command, ports.collectionSlot)
+    const address = deleteAddress(command, ports.vectorStore)
     if (!address) return
     const scope = ports.scope(address.courseId)
     // The scope reader has already proved the exact deciding row in this synchronous section.
@@ -299,20 +293,19 @@ export function bindCourseIndexCleanup(ports: Ports) {
       marked = false
       if (await ports.change(target.courseId, attempt, 'no-launch')) entry.phase = 'delete'
     }
-    async function accept(reply: Response | undefined, signal: AbortSignal) {
+    async function accept(reply: IndexReply, signal: AbortSignal) {
       if (!current()) return
-      const value = result(reply)
-      if (stage === 'prove' && isDeepStrictEqual(value, [entry.point])) {
+      if (stage === 'prove' && ports.vectorStore.observeWitness(reply, entry.point)) {
         entry.origin = { lease }
         entry.phase = 'delete'
       }
       if (stage === 'readback') {
-        if (!absent.safeParse(value).success) return
+        if (!ports.vectorStore.observeAbsence(reply)) return
         if (!(await ports.change(target.courseId, attempt, 'settle', signal, current))) return
         await ports.resume(target.courseId)
       }
     }
-    const expectedBody = stage === 'prove' ? pointRequest(entry.point.id) : undefined
+    const expectedBody = entry.commands[stage].body
     const matchesBody = !command.bodyFile && isDeepStrictEqual(command.body, expectedBody)
     let claimed = false
     return {
@@ -358,6 +351,6 @@ export function bindCourseIndexCleanup(ports: Ports) {
     capture,
     recordedDelete,
     addresses: (session: Session, command: Command | undefined) =>
-      armed.has(session) || deleteAddress(command, ports.collectionSlot) !== undefined,
+      armed.has(session) || deleteAddress(command, ports.vectorStore) !== undefined,
   }
 }

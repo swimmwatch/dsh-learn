@@ -7,7 +7,10 @@ import { ReadableStream } from 'node:stream/web'
 import { expect, test, vi } from 'vitest'
 
 import { CourseToolAnswers } from '../../packages/learn/src/host/library/tools/course-tool-answer.ts'
-import { bindMaterialOperations } from '../../packages/learn/src/host/materials/index.ts'
+import {
+  bindMaterialOperations,
+  qdrantVectorStore,
+} from '../../packages/learn/src/host/materials/index.ts'
 import { acquireMaterialLink } from '../../packages/learn/src/host/materials/service/acquire-material-link.ts'
 import type { prepareMaterialGapQuestion } from '../../packages/learn/src/host/materials/tools/material-gap-question.ts'
 import * as links from '../../packages/learn/src/host/materials/tools/material-link-transport.ts'
@@ -1448,6 +1451,7 @@ test.each(['returns oversized text', 'throws on abort'])(
         throw new Error('Unexpected non-text operation')
       }
       const material = bindMaterialOperations({
+        vectorStore: qdrantVectorStore(),
         lifetime: new AbortController().signal,
         isLive: (current) => current === agent,
         publication: { within: unused },
