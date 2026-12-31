@@ -16,6 +16,12 @@ import { createRecordWriter } from '../../packages/learn/src/host/storage/record
 import { stageCourseFile } from '../../packages/learn/src/host/storage/stage-course-file.ts'
 import { readStoreGeneration } from '../../packages/learn/src/host/storage/store-state.ts'
 import type { GetStepRequest } from '../../packages/learn/src/host/types.ts'
+import {
+  indexFields,
+  indexInfo,
+  indexProfile,
+  keywordSchema,
+} from '../fixtures/qdrant-index-setup.ts'
 import { courseId, publication, stepId } from '../fixtures/storage/course-crash-profile.ts'
 import {
   buildModelStep,
@@ -261,6 +267,7 @@ const firstBuildScenarios = [
 
 test.each([
   'one portion',
+  'keep the verified legacy index configuration unchanged',
   ...firstBuildScenarios,
   'meaning search after publication',
   'retire only the superseded model after switching',
@@ -1072,11 +1079,6 @@ test.each([
       async function prepareOwnedCollection(present: boolean, path: string) {
         const check = curl('GET', storePort, `${path}/exists`, 'store')
         const other = `${path}_other`
-        const style = {
-          vectors: { size: 2560, distance: 'Cosine' },
-          hnsw_config: { m: 0 },
-          optimizers_config: { indexing_threshold: 0 },
-        }
         if (scenario === 'one portion')
           await run(curl('GET', storePort, `${other}/exists`, 'store'), {
             result: { exists: true },
@@ -1086,14 +1088,14 @@ test.each([
         })
         if (present) {
           if (successive) await run(curl('GET', storePort, other, 'store'), {})
-          await run(curl('GET', storePort, path, 'store'), {
-            result: { config: { params: { vectors: { size: 2560, distance: 'Cosine' } } } },
-          })
-        } else {
-          if (scenario === 'one portion')
-            await run(curl('PUT', storePort, other, 'store', style), { result: true })
-          await run(curl('PUT', storePort, path, 'store', style), { result: true })
+          const legacy = scenario === 'keep the verified legacy index configuration unchanged'
+          await run(curl('GET', storePort, path, 'store'), indexInfo(keywordSchema, legacy))
+          return
         }
+        if (scenario === 'one portion')
+          await run(curl('PUT', storePort, other, 'store', indexProfile), { result: true })
+        await run(curl('PUT', storePort, path, 'store', indexProfile), { result: true })
+        await run(curl('GET', storePort, path, 'store'), indexInfo({}))
         if (scenario === 'one portion')
           await run(
             curl('PUT', storePort, `${path}/index?wait=true`, 'store', {
@@ -1102,7 +1104,7 @@ test.each([
             }),
             complete,
           )
-        for (const field of ['versionKey', 'fragmentKind', 'batchId']) {
+        for (const field of indexFields) {
           const index = curl('PUT', storePort, `${path}/index?wait=true`, 'store', {
             field_name: field,
             field_schema: 'keyword',
@@ -1111,6 +1113,7 @@ test.each([
             await settleOneOverlap(index, complete)
           else await run(index, complete)
         }
+        await run(curl('GET', storePort, path, 'store'), indexInfo())
       }
       const operation = field(valueOf(start).answer, 'operation')
       const operationId = textField(operation, 'operationId')
@@ -2010,15 +2013,9 @@ test.each([
         } else {
           await run(probe, { result: { exists: false } })
           const created = scenario !== 'collection creation unacknowledged'
-          await run(
-            curl('PUT', storePort, indexed, 'store', {
-              vectors: { size: 2560, distance: 'Cosine' },
-              hnsw_config: { m: 0 },
-              optimizers_config: { indexing_threshold: 0 },
-            }),
-            { result: created },
-          )
+          await run(curl('PUT', storePort, indexed, 'store', indexProfile), { result: created })
           if (created) {
+            await run(curl('GET', storePort, indexed, 'store'), indexInfo({}))
             await run(
               curl('PUT', storePort, `${indexed}/index?wait=true`, 'store', {
                 field_name: 'versionKey',
@@ -5529,7 +5526,7 @@ test.each([
         await rejectCollectionSetup()
         return
       }
-      await prepareCollection()
+      await prepareCollection(scenario === 'keep the verified legacy index configuration unchanged')
       const failure = embeddingFailures[scenario]
       if (failure) {
         const [http, exit, detail, malformed] = failure

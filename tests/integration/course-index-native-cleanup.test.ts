@@ -7,6 +7,7 @@ import type { prepareCourseDeletionQuestion } from '../../packages/learn/src/hos
 import { bindKnowledgeBaseRecords } from '../../packages/learn/src/host/materials/storage/knowledge-base-records.ts'
 import { createGenerationFence } from '../../packages/learn/src/host/storage/generation-fence.ts'
 import { createRecordWriter } from '../../packages/learn/src/host/storage/record-writer.ts'
+import { indexFields, indexInfo, indexProfile } from '../fixtures/qdrant-index-setup.ts'
 import { courseId } from '../fixtures/storage/course-crash-profile.ts'
 import {
   type Agent,
@@ -431,16 +432,14 @@ async function publishPoint(
 ) {
   const path = `/collections/${collection}`
   await io.run('GET', storePort, `${path}/exists`, 'store', gone)
-  await io.run('PUT', storePort, path, 'store', yes, {
-    vectors: { size: 2560, distance: 'Cosine' },
-    hnsw_config: { m: 0 },
-    optimizers_config: { indexing_threshold: 0 },
-  })
-  for (const key of ['versionKey', 'fragmentKind', 'batchId'])
+  await io.run('PUT', storePort, path, 'store', yes, indexProfile)
+  await io.run('GET', storePort, path, 'store', indexInfo({}))
+  for (const key of indexFields)
     await io.run('PUT', storePort, `${path}/index?wait=true`, 'store', status, {
       field_name: key,
       field_schema: 'keyword',
     })
+  await io.run('GET', storePort, path, 'store', indexInfo())
   await embedding()
   await io.run('PUT', storePort, `${path}/points?wait=true`, 'store', status, {
     points: [{ ...point, vector }],

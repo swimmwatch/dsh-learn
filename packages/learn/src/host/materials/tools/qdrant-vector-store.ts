@@ -14,6 +14,7 @@ import { EMBEDDING_DIMENSIONS } from './native-local-search-command.ts'
 import { bodyBytes, publication, QDRANT_BODY_LIMIT } from './qdrant-publication.ts'
 import { match, qdrantError } from './qdrant-wire.ts'
 import type {
+  BlockedIndexSetup,
   IndexReply,
   IndexRequest,
   IndexSetup,
@@ -52,34 +53,33 @@ const exists = z.object({ result: z.object({ exists: z.boolean() }) })
 const absent = z.object({ result: z.strictObject({ exists: z.literal(false) }) })
 const resultValue = z.object({ result: z.unknown() })
 const vectors = { size: EMBEDDING_DIMENSIONS, distance: 'Cosine' }
+const hnsw = { m: 16, ef_construct: 100, full_scan_threshold: 10000 }
+const optimizers = { indexing_threshold: 10000 }
+const nonnegative = z.number().int().nonnegative()
 const config = z.object({
   result: z.object({
     config: z.object({
       params: z.object({
         vectors: z.object({ size: z.literal(EMBEDDING_DIMENSIONS), distance: z.literal('Cosine') }),
       }),
+      hnsw_config: z.object({
+        m: nonnegative,
+        ef_construct: nonnegative.nullish(),
+        full_scan_threshold: nonnegative,
+      }),
+      optimizer_config: z.object({ indexing_threshold: nonnegative }),
     }),
+    payload_schema: z.record(z.string(), z.object({ data_type: z.string(), points: nonnegative })),
   }),
 })
 const pointName = { probe: 'learn' } as const
 const found = z.object({
   result: z.object({ points: z.tuple([z.object({ id: z.literal(1), payload: z.unknown() })]) }),
 })
-const fields = {
-  'source-index': 'versionKey',
-  'kind-index': 'fragmentKind',
-  'portion-index': 'batchId',
-} as const
-type SetupStage = 'exists' | 'create' | 'inspect' | keyof typeof fields
+const fields = ['versionKey', 'fragmentKind', 'batchId'] as const
+type Field = (typeof fields)[number]
 type ProbeStage = 'create' | 'write' | 'query' | 'remove'
 const ready = { kind: 'ready' } as const
-const afterSetup = {
-  inspect: 'source-index',
-  create: 'source-index',
-  'source-index': 'kind-index',
-  'kind-index': 'portion-index',
-  'portion-index': 'ready',
-} as const
 const afterProbe = { create: 'write', write: 'query', query: 'remove' } as const
 const groupReply = z.object({
   result: z.object({
@@ -112,34 +112,66 @@ function portionFilter({ versionKey, resultNumber, batchId, first, last }: Index
   }
 }
 
-function setup(address: IndexAddress, stage: SetupStage): IndexRequest {
-  const path = pathFor(address)
-  switch (stage) {
-    case 'exists':
-      return { method: 'GET', path: `${path}/exists` }
-    case 'inspect':
-      return { method: 'GET', path }
-    case 'create':
-      return {
-        method: 'PUT',
-        path,
-        body: { vectors, hnsw_config: { m: 0 }, optimizers_config: { indexing_threshold: 0 } },
-      }
-    default:
-      return {
-        method: 'PUT',
-        path: `${path}/index?wait=true`,
-        body: { field_name: fields[stage], field_schema: 'keyword' },
-      }
+const blocked = (reason: BlockedIndexSetup['reason']): BlockedIndexSetup => ({
+  kind: 'blocked',
+  reason,
+})
+
+function observedProfile(observed: z.infer<typeof config>['result']['config'], existing: boolean) {
+  const { hnsw_config: graph, optimizer_config: optimizer } = observed
+  if (isDeepStrictEqual(graph, hnsw) && isDeepStrictEqual(optimizer, optimizers))
+    return 'configured'
+  if (existing && graph.m === 0 && optimizer.indexing_threshold === 0) return 'legacy-unchanged'
+}
+
+function addIndexes(path: string, missing: readonly Field[]): IndexSetup {
+  const [field, ...next] = missing
+  if (!field) return inspectIndex(path, 'verified')
+  return {
+    kind: 'pending',
+    request: {
+      method: 'PUT',
+      path: `${path}/index?wait=true`,
+      body: { field_name: field, field_schema: 'keyword' },
+    },
+    observe: (reply) =>
+      completed.safeParse(body(reply)).success ? addIndexes(path, next) : undefined,
   }
 }
 
-function observeSetup(reply: IndexReply, stage: SetupStage) {
-  const data = body(reply)
-  if (stage === 'exists') return exists.safeParse(data).data?.result.exists
-  const schema = stage === 'inspect' ? config : stage === 'create' ? changed : completed
-  const acknowledged = schema.safeParse(data).success
-  return acknowledged ? true : undefined
+function inspectIndex(path: string, phase: 'existing' | 'created' | 'verified'): IndexSetup {
+  return {
+    kind: 'pending',
+    request: { method: 'GET', path },
+    observe(reply) {
+      const observed = config.safeParse(body(reply)).data?.result
+      if (!observed) return
+      const profile = observedProfile(observed.config, phase === 'existing')
+      if (!profile) return blocked('config-conflict')
+      const schema = observed.payload_schema
+      const conflicting = fields.find((field) => {
+        const index = schema[field]
+        return index !== undefined && index.data_type !== 'keyword'
+      })
+      if (conflicting) return blocked('index-conflict')
+      const missing = fields.filter((field) => !schema[field])
+      if (!missing.length) return { kind: 'ready', profile }
+      return phase === 'created' ? addIndexes(path, missing) : blocked('index-missing')
+    },
+  }
+}
+
+function createIndex(path: string): IndexSetup {
+  return {
+    kind: 'pending',
+    request: {
+      method: 'PUT',
+      path,
+      body: { vectors, hnsw_config: hnsw, optimizers_config: optimizers },
+    },
+    observe: (reply) =>
+      changed.safeParse(body(reply)).success ? inspectIndex(path, 'created') : undefined,
+  }
 }
 
 function probe(name: string, stage: ProbeStage, vector: number[]): IndexRequest {
@@ -174,15 +206,15 @@ function observeProbe(reply: IndexReply, stage: ProbeStage) {
   return changed.safeParse(data).success
 }
 
-function prepareIndex(address: IndexAddress, stage: SetupStage = 'exists'): IndexSetup {
+function prepareIndex(address: IndexAddress): IndexSetup {
+  const path = pathFor(address)
   return {
     kind: 'pending',
-    request: setup(address, stage),
+    request: { method: 'GET', path: `${path}/exists` },
     observe(reply) {
-      const evidence = observeSetup(reply, stage)
-      if (evidence === undefined) return
-      const next = stage === 'exists' ? (evidence ? 'inspect' : 'create') : afterSetup[stage]
-      return next === 'ready' ? ready : prepareIndex(address, next)
+      const observed = exists.safeParse(body(reply)).data
+      if (!observed) return
+      return observed.result.exists ? inspectIndex(path, 'existing') : createIndex(path)
     },
   }
 }

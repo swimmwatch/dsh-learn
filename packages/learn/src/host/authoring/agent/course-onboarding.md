@@ -401,12 +401,23 @@ collection with `GET /collections/dsh_learn__{courseId}__{baseNumber}/exists`. B
 indexed portion in that collection, absence is ordinary creation, not recovery. Once a portion
 was indexed, follow the learner's decision rule above before recreating the collection. When
 allowed, create only the absent admitted collection
-(`PUT /collections/{name}`, 2,560 dimensions, `Cosine`,
-`hnsw_config.m: 0`, `optimizers_config.indexing_threshold: 0`); if present inspect its vector
-settings with `GET /collections/{name}`. Then confirm the keyword indexes for
-`versionKey`, `fragmentKind` and `batchId` in that order with
-`PUT /collections/{name}/index?wait=true` and `{"field_name":"<field>","field_schema":"keyword"}`.
-If any setup response is rejected or incomplete, stop and read the addressed operation for the reason.
+(`PUT /collections/{name}` with `{"vectors":{"size":2560,"distance":"Cosine"},"hnsw_config":{"m":16,"ef_construct":100,"full_scan_threshold":10000},"optimizers_config":{"indexing_threshold":10000}}`).
+These are collection defaults for unknown volumes, not a document-count rule. They do not change
+the isolated qualification probe. After the creation acknowledgement, or immediately if the owned
+collection already exists, read `GET /collections/{name}`. Check `result.config.params.vectors`,
+the actual `result.config.hnsw_config` and `result.config.optimizer_config`, and
+`result.payload_schema`. On a newly created collection, add only missing keyword indexes for
+`versionKey`, `fragmentKind` and `batchId` in that order with `PUT /collections/{name}/index?wait=true`
+and `{"field_name":"<field>","field_schema":"keyword"}`. After those acknowledgements, read the same
+collection again. Before any embedding or point write, all three entries must show
+`data_type: "keyword"`; zero indexed payload points is valid for an empty collection. Do not infer
+that the vector graph has already been built from this readback.
+
+For an existing owned collection, use the matching current profile or the observed legacy
+`m: 0`, `indexing_threshold: 0` profile with all three required keyword indexes already proved.
+Keep the legacy configuration unchanged and do not describe it as the new profile. Do not patch,
+recreate or add field indexes to an existing collection during this setup. If configuration,
+required indexes or any acknowledgement cannot be proved, stop and read the addressed operation.
 
 After those checks, POST to the owned `llama-server` `/v1/embeddings` with the admitted model alias,
 `input` as a text array and `encoding_format: "float"`. Learn records the portion in progress at
