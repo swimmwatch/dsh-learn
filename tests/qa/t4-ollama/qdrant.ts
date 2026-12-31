@@ -10,11 +10,13 @@ import {
   readFileSync,
   readlinkSync,
 } from 'node:fs'
-import { lstat, readdir, writeFile } from 'node:fs/promises'
+import { lstat, open as openFile, readdir, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { promisify } from 'node:util'
+
+import { RejectedCache } from './cache.ts'
 
 const binaryDigest = '699b23c516bc5660b4ded07882381e877c066a4c7ba7c7124a929f3cd2cb1dc9'
 
@@ -147,6 +149,59 @@ async function waitReady(open: () => boolean, signal: AbortSignal) {
   }
 }
 
+const archiveFailure =
+  /^(?:Wrong input: Snapshot archive does not contain (?:a collection config|shard \d+)|Service internal error: File IO error: (?:Failed to read tar archive, unable to read (?:entries|next entry): (?:invalid data|unexpected end of file)|Forbidden entry type in tar archive: [\w()]+))$/u
+
+/**
+ * @param failure Ordinary early-start failure, retained for ambiguous or external causes.
+ * @param exit The closed child and bounded diagnostic of this one owned snapshot launch.
+ * @param exit.snapshots Exact path:name pairs passed to the owned child.
+ * @param exit.exitCode Natural child exit code, never a signal or a launch error.
+ * @param exit.stderr Bounded stderr from that closed child only.
+ * @param signal Run deadline, independent of a content failure.
+ * @returns A narrow cache rejection only for a pinned, requested recovery-format failure.
+ */
+export function rejectSnapshotStartup(
+  failure: Error,
+  exit: {
+    snapshots: readonly string[]
+    exitCode: number | null
+    stderr: string
+  },
+  signal: AbortSignal,
+) {
+  signal.throwIfAborted()
+  if (!exit.exitCode || !exit.snapshots.length) return failure
+  // Qdrant 1.21.0 src/snapshots.rs wraps only recognized archive-content errors here.
+  const collections = exit.snapshots.map((snapshot) =>
+    snapshot.slice(snapshot.lastIndexOf(':') + 1),
+  )
+  for (const line of exit.stderr.split('\n')) {
+    for (const collection of collections) {
+      const prefix = `Failed to recover snapshot ${collection}: `
+      if (!line.startsWith(prefix)) continue
+      if (archiveFailure.test(line.slice(prefix.length).trimEnd())) {
+        return new RejectedCache('Owned Qdrant refused cached snapshot contents', {
+          cause: failure,
+        })
+      }
+    }
+  }
+  return failure
+}
+
+async function startupStderr(evidence: string) {
+  const log = await openFile(join(evidence, 'qdrant.stderr'), 'r')
+  try {
+    const { size } = await log.stat()
+    const buffer = Buffer.alloc(Math.min(size, 32_768))
+    const { bytesRead } = await log.read(buffer, 0, buffer.length, size - buffer.length)
+    return buffer.toString('utf8', 0, bytesRead)
+  } finally {
+    await log.close()
+  }
+}
+
 /**
  * @param binary Pinned executable and canonical path.
  * @param key Ephemeral fixture key written only inside the private workspace.
@@ -169,14 +224,13 @@ export async function startQdrant(
   const file = join(workspace, 'qdrant.yaml')
   await writeFile(file, config(port, key, evidence), { mode: 0o600, flag: 'wx' })
   const child = spawnIndex(binary, file, evidence, snapshots)
-  const ended = new Promise<void>((resolve) => {
-    child.once('error', () => {
-      resolve()
-    })
-    child.once('exit', () => {
-      resolve()
+  const ended = new Promise<number | null>((resolve) => {
+    child.on('error', () => {}) // Node emits close after exit or failure to spawn the owned child.
+    child.once('close', (code) => {
+      resolve(code)
     })
   })
+  const earlyExit = Error('Owned Qdrant exited during startup')
   const open = () => boundBy(child, binary, port)
   const close = async () => {
     child.kill('SIGTERM')
@@ -188,11 +242,12 @@ export async function startQdrant(
     if (!clean) child.kill('SIGKILL')
     await ended
   }
+  const startup = new AbortController()
   try {
     await Promise.race([
-      waitReady(open, signal),
+      waitReady(open, AbortSignal.any([signal, startup.signal])),
       ended.then(() => {
-        throw Error('Owned Qdrant exited during startup')
+        throw earlyExit
       }),
     ])
     return {
@@ -208,6 +263,16 @@ export async function startQdrant(
     }
   } catch (error) {
     await close()
+    signal.throwIfAborted()
+    if (error === earlyExit && snapshots.length > 0) {
+      const exitCode = await ended
+      if (exitCode && child.signalCode === null) {
+        const stderr = await startupStderr(evidence).catch(() => '')
+        throw rejectSnapshotStartup(earlyExit, { snapshots, exitCode, stderr }, signal)
+      }
+    }
     throw error
+  } finally {
+    startup.abort()
   }
 }

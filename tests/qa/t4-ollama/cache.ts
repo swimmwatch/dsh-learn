@@ -68,6 +68,40 @@ export type Access = {
   invalidate: () => Promise<void>
 }
 
+export class RejectedCache extends Error {}
+
+/**
+ * @param access The already locked cache slot.
+ * @param copy The disposable destination for a verified copy.
+ * @param attempt Runs and closes one complete fixture; only a typed rejection permits a rebuild.
+ * @param note This run's cache decision evidence.
+ * @param signal Shared QA deadline, which never invalidates a capsule.
+ */
+export async function runCorpusFixture(
+  access: Pick<Access, 'restore' | 'invalidate'>,
+  copy: string,
+  attempt: (restoredFrom?: string) => Promise<void>,
+  note: (decision: object) => Promise<void>,
+  signal: AbortSignal,
+) {
+  if (await access.restore(copy)) {
+    try {
+      await attempt(copy)
+      return
+    } catch (error) {
+      signal.throwIfAborted()
+      if (!(error instanceof RejectedCache)) throw error
+      await note({ decision: 'rejected', failure: error.message })
+      signal.throwIfAborted()
+      await access.invalidate()
+    }
+  }
+  signal.throwIfAborted()
+  await note({ decision: 'build-both' })
+  signal.throwIfAborted()
+  await attempt()
+}
+
 const missing = (error: unknown) =>
   error instanceof Error && 'code' in error && error.code === 'ENOENT'
 
@@ -156,8 +190,11 @@ export async function withCorpusCache<T>(
       let files: Inventory
       try {
         files = await checkedInventory(path, signal)
-      } catch {
+      } catch (error) {
         signal.throwIfAborted()
+        const damage =
+          error instanceof assert.AssertionError || error instanceof SyntaxError || missing(error)
+        if (!damage) throw error
         await invalidate()
         return false
       }

@@ -5,6 +5,7 @@ import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
+import { isDeepStrictEqual } from 'node:util'
 
 import { z } from 'zod'
 
@@ -17,6 +18,7 @@ import {
 } from '../../integration/fixtures/material-chat.ts'
 import type { Context } from '../../integration/fixtures/native-store.ts'
 import { wireAlias } from './bridge.ts'
+import { RejectedCache } from './cache.ts'
 import { LearnEvidenceFailure, searchEvidence } from './evidence.ts'
 
 const dimensions = 2560
@@ -534,36 +536,58 @@ export async function build(
  * @param native Fresh independently scoped native caller; no inherited build authority.
  * @param courseId Exact synthetic published course.
  * @param operationId Its deciding acknowledged native operation.
- * @param fragments Exact frozen count, also an upper bound on reconciliation batches.
+ * @param expected Independently reconstructed exact point identities and payloads.
  * @returns The verified collection suitable for a closed snapshot.
  */
 export async function verifyPublished(
   native: Native,
   courseId: string,
   operationId: string,
-  fragments: number,
+  expected: ReadonlyMap<string, object>,
 ) {
   const collection = `dsh_learn__${courseId}__1`
   const path = collectionPath(collection, courseId)
   await native.qualify(courseId, false, 'search')
-  for (let step = 0; step <= fragments * 2; step++) {
+  const missing = new Map(expected)
+  for (let step = 0; step <= expected.size * 2; step++) {
     const result = await native.tool('learn_preview', { view: 'knowledge-base', courseId })
+    const body = preview.parse(answer(result))
     const coverage = awaitingReconciliation.safeParse(workingFrame(result)).data?.localCoverage
     if (!coverage) {
-      assert.deepEqual(
-        preview.parse(answer(result)).failedChecks.map(({ code }) => code),
-        ['nothing-to-process'],
-      )
-      return verifyClosedIndex(native, path, collection, courseId, operationId, fragments)
+      const checks = body.failedChecks.map(({ code }) => code)
+      const completed = isDeepStrictEqual(checks, ['nothing-to-process'])
+      if (!expected.size || missing.size || !completed)
+        throw new RejectedCache('Cached Learn native coverage is incomplete')
+      return verifyClosedIndex(native, path, collection, courseId, operationId, expected.size)
     }
-    assert.equal(coverage.collection, collection)
-    if (coverage.coverageBody) await native.store('POST', `${path}/points`, coverage.coverageBody)
-    else {
+    if (coverage.collection !== collection) throw new RejectedCache('Cached Learn foreign coverage')
+    if (coverage.coverageBody) {
+      const points = await native.store('POST', `${path}/points`, coverage.coverageBody)
+      observeExpectedPoints(coverage.coverageBody.ids, points, missing)
+    } else {
       assert(coverage.countBody)
       await native.store('POST', `${path}/points/count`, coverage.countBody)
     }
   }
-  throw Error('Published coverage did not settle')
+  throw new RejectedCache('Published coverage did not settle')
+}
+
+const coveragePoints = z.object({
+  result: z.array(z.object({ id: z.string(), payload: z.unknown() })),
+})
+
+function observeExpectedPoints(ids: readonly string[], raw: unknown, missing: Map<string, object>) {
+  const points = coveragePoints.safeParse(raw).data?.result
+  if (!points || points.length !== ids.length)
+    throw new RejectedCache('Missing cached Qdrant points')
+  const requested = new Set(ids)
+  for (const { id, payload } of points) {
+    const expected = missing.get(id)
+    const samePayload = isDeepStrictEqual(payload, expected)
+    if (!requested.delete(id) || !expected || !samePayload)
+      throw new RejectedCache('Cached Qdrant point differs from frozen source')
+    missing.delete(id)
+  }
 }
 
 /**
@@ -584,27 +608,30 @@ async function verifyClosedIndex(
   operationId: string,
   fragments: number,
 ) {
-  const { config, payload_schema: payload } = collectionInfo.parse(
-    await native.store('GET', path),
-  ).result
-  assert.deepEqual(config.metadata, { dsh_learn_setup: { courseId, baseNumber: 1, operationId } })
-  assert.notEqual(config.params.vectors.datatype, 'float16')
-  assert.deepEqual(Object.keys(payload).sort(), [...fields].sort())
-  for (const field of fields) assert.equal(payload[field]?.data_type, 'keyword')
-  const exactCount = z.object({ result: z.object({ count: z.number() }) })
-  assert.equal(
-    exactCount.parse(await native.store('POST', `${path}/points/count`, { exact: true })).result
-      .count,
-    fragments,
-  )
+  const raw = await native.store('GET', path)
+  const info = collectionInfo.safeParse(raw).data?.result
+  if (!info) throw new RejectedCache('Cached Qdrant collection shape differs')
+  const { config, payload_schema: payload } = info
+  const sameMetadata = isDeepStrictEqual(config.metadata, {
+    dsh_learn_setup: { courseId, baseNumber: 1, operationId },
+  })
+  const sameFields = isDeepStrictEqual(Object.keys(payload).sort(), [...fields].sort())
+  const keyword = fields.every((field) => payload[field]?.data_type === 'keyword')
+  if (!sameMetadata || !sameFields || !keyword || config.params.vectors.datatype === 'float16')
+    throw new RejectedCache('Cached Qdrant collection pins differ')
+  const total = await native.store('POST', `${path}/points/count`, { exact: true })
   // Qdrant's default, unnamed dense vector has the empty name. A payload-only point must not count.
   const vectors = await native.store('POST', `${path}/points/count`, {
     exact: true,
     filter: { must: [{ has_vector: '' }] },
   })
-  assert.equal(exactCount.parse(vectors).result.count, fragments)
+  if (readCount(total) !== fragments || readCount(vectors) !== fragments)
+    throw new RejectedCache('Cached Qdrant exact point or vector count differs')
   return collection
 }
+
+const exactCount = z.object({ result: z.object({ count: z.number() }) })
+const readCount = (value: unknown) => exactCount.safeParse(value).data?.result.count
 
 /**
  * @param native Authenticated Qdrant fixture route.

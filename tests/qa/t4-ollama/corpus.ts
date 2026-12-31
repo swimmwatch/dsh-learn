@@ -165,17 +165,7 @@ export async function seedReadResult(
   const key = `${courseId}/${materialId}/1`
   const prior = record.parse(results.get(`${key}/1`))
   const directory = captureDirectory(join(home, 'profiles', 'test-profile', 'dsh-learn'))
-  const fragments = texts.map((text, position) => ({
-    locator: { kind: 'unknown', label: `T4 passage ${String(position)}`, start: null, end: null },
-    fragmentKind: 'verbatim',
-    processingKind: null,
-    recognised: false,
-    checkOriginal: false,
-    text,
-    imageFileId: null,
-    area: null,
-  }))
-  const data = Buffer.from(JSON.stringify({ fragments, frames: [] }))
+  const data = Buffer.from(JSON.stringify(frozenResult(texts)))
   const staged = await stageCourseFile(directory, courseId, Readable.from([data]), {
     role: 'material-result',
     audience: 'server',
@@ -200,6 +190,34 @@ export async function seedReadResult(
     })
   } finally {
     staged.retire()
+  }
+}
+
+/**
+ * @param texts Whole frozen fragments in fixture order.
+ * @returns The native saved result contents.
+ */
+export function frozenResult(texts: readonly string[]) {
+  return {
+    fragments: texts.map(
+      (text, position) =>
+        ({
+          locator: {
+            kind: 'unknown',
+            label: `T4 passage ${String(position)}`,
+            start: null,
+            end: null,
+          },
+          fragmentKind: 'verbatim',
+          processingKind: null,
+          recognised: false,
+          checkOriginal: false,
+          text,
+          imageFileId: null,
+          area: null,
+        }) as const,
+    ),
+    frames: [],
   }
 }
 
