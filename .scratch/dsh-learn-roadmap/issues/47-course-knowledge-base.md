@@ -6,7 +6,7 @@
 
 **Issue:** #27
 
-**Status:** claimed
+**Status:** resolved
 
 **Sources:** [PRD](../../dsh-learn/prd.md) §5.4, §7.4; [course knowledge base](../../../docs/business-logic/materials.md#база-знаний-курса): rules KB; [plan and modules](../../../docs/business-logic/plan-and-modules.md): PLAN-49, PLAN-50, MOD-47, OP; [teacher help](../../../docs/business-logic/teacher-help.md): TEACH-70; contracts [`learn_material_read:search`](../../../docs/contracts/creation-materials.md#learn_material_readsearch), [`learn_preview:knowledge-base`](../../../docs/contracts/creation-materials.md#learn_previewknowledge-base), [`learn_work_start:knowledge-base`](../../../docs/contracts/creation-materials.md#learn_work_startknowledge-base), [`learn_course_read:operations`](../../../docs/contracts/creation-course.md#learn_course_readoperations), [`learn_stop:operation`](../../../docs/contracts/creation-course.md#learn_stopoperation); [store](../../../docs/contracts/creation-materials.md#хранилище-базы-знаний), [how a base is built](../../../docs/contracts/entities/materials.md#как-строится-база); [trial of the search](../../../docs/research/knowledge-base-search.md)
 
@@ -351,6 +351,20 @@ Plugin installation and lifecycle management for material tools are out of scope
   acknowledged operation. The native command allowance or an unfinished probe does not establish
   consented installation. No installation flag, tracker, orchestration, new consent or change to
   ordinary native permission. The other G12 criteria stand.
+
+## Outcome
+
+[PR #196](https://github.com/swimmwatch/dsh-learn/pull/196) targets base
+`6e768778237332b002b53be9e52ad3632b7439da`. [All 14 tickets and review closures](../../dsh-learn-roadmap-47/map.md#whole-task-review-and-locked-checks)
+are retained. The [accepted product evidence](../../dsh-learn-roadmap-47/map.md#accepted-product-evidence)
+records the owner's 02:27 MSK decision and the two live scenarios that were not demonstrated.
+It also records the exact scored run, independent Astra review and passing integrated local
+and package checks. Verify the final PR checks on the pushed resolved head separately before
+merge; this entry is not approval to merge or deploy.
+
+In a course chat, add readable material and search it by words or by meaning with a qualified
+local pair. Stop an active course build in another authorized chat; on explicit continuation,
+Learn keeps confirmed progress and offers only the unfinished work.
 
 ## Comments
 
