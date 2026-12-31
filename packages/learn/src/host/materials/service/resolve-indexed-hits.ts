@@ -4,7 +4,11 @@ import { isDeepStrictEqual } from 'node:util'
 import type { FragmentKind } from '../../../shared/source-reference.ts'
 import type { BuildHistory, BuildPart, KnowledgeBaseBuild } from '../model/knowledge-base.ts'
 import { answeringBuild, answeringView } from '../model/knowledge-base-view.ts'
-import { localCollection, prepareLocalPortion } from '../model/local-portion.ts'
+import {
+  bindLocalPortions,
+  localCollection,
+  type prepareLocalPortion,
+} from '../model/local-portion.ts'
 import {
   compareSearchPlaces,
   type EligibleMaterialSnapshot,
@@ -121,11 +125,12 @@ export function coveredSource(
   const points: SavedPoint[] = []
   const expected: Point[] = []
   const { version } = source
+  const preparePortion = bindLocalPortions(source)
   for (const [build, part] of builds.flatMap((build) =>
     build.parts.map((part) => [build, part] as const),
   )) {
     if (part.state !== 'read' || part.version.materialId !== version.materialId) continue
-    const portion = prepareLocalPortion(build.base, part, source)
+    const portion = preparePortion(build.base, part)
     if (!portion) continue
     expected.push(...portion.passages.map(({ point }) => point))
     // A hit from one surviving span cannot prove the rest of its acknowledged portion.

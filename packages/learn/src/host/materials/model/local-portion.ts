@@ -65,8 +65,7 @@ function splitEnd(chars: string[], start: number) {
   return hardEnd
 }
 
-function matches(part: BuildPart, source: Source | undefined): source is Source {
-  if (!source) return false
+function matches(part: BuildPart, source: Source) {
   const { resultNumber, last } = part.fragmentRange
   return (
     isDeepStrictEqual(source.version, part.version) &&
@@ -94,7 +93,86 @@ function indexSpans(fragment: Fragment) {
 }
 
 /**
- * Derive a portion from a whole verified stored result without copying text into the index.
+ * Number occurrences across the original result, including fragments before a requested range.
+ * @param source The verified result for this synchronous projection only.
+ * @returns A reusable prefix reader that never lets a damaged later position invalidate an earlier range.
+ */
+function bindFragmentIdentities(source: Source) {
+  const seen = new Map<string, number>()
+  const prefix: { fragment: Fragment; textHash: string; place: string; occurrence: number }[] = []
+  return (last: number) => {
+    while (prefix.length <= last) {
+      const position = prefix.length
+      const fragment = source.fragments[position]
+      if (fragment?.position !== position) return
+      const textHash = hash(fragment.text)
+      const place = fragmentIdentity(fragment, textHash)
+      const occurrence = seen.get(place) ?? 0
+      seen.set(place, occurrence + 1)
+      prefix.push({ fragment, textHash, place, occurrence })
+    }
+    return prefix
+  }
+}
+
+/**
+ * Share only the pure identity prefix among ranges of this exact verified result, never authority.
+ * @param source Whole fragments in original confirmed order for one synchronous projection.
+ * @returns A portion preparer that still checks each admitted version and range.
+ */
+export function bindLocalPortions(source: Source) {
+  const identities = bindFragmentIdentities(source)
+  const { materialId, materialVersion } = source.version
+  const versionKey = `${materialId}/${String(materialVersion)}`
+  return (base: KnowledgeBase, part: BuildPart) => {
+    if (!matches(part, source)) return
+    const { courseId, baseNumber, operationId } = base
+    const { first, last, resultNumber } = part.fragmentRange
+    const prefix = identities(last)
+    if (!prefix) return
+    const batchId = `${operationId}/${part.partId}`
+    const passages = []
+    const range = prefix.slice(Math.max(0, Math.ceil(first)), Math.max(0, last + 1))
+    for (const { fragment, textHash, place, occurrence } of range) {
+      const { position } = fragment
+      const fragmentKey = hash(JSON.stringify([versionKey, place, occurrence]))
+      const spans = indexSpans(fragment)
+      if (!spans) return
+      const provenance = {
+        courseId,
+        baseNumber,
+        materialId,
+        materialVersion,
+        versionKey,
+        resultNumber,
+        position,
+        fragmentKey,
+        fragmentKind: fragment.fragmentKind,
+        processingKind: fragment.processingKind,
+        textChecksum: `sha256:${textHash}`,
+        batchId,
+      }
+      for (const { textStart, textEnd, text } of spans) {
+        passages.push({
+          text,
+          point: {
+            id: pointId([courseId, baseNumber, fragmentKey, textStart]),
+            payload: { ...provenance, textStart, textEnd },
+          },
+        })
+      }
+    }
+    return {
+      collection: localCollection(base),
+      passages: passages.map(({ text, point }) => ({
+        text,
+        point: { id: point.id, payload: { ...point.payload, batchSize: passages.length } },
+      })),
+    }
+  }
+}
+
+/**
  * @param base The admitted course/base, not a caller-supplied collection name.
  * @param part Exact numbered range of the admitted build.
  * @param source Whole fragments in their original confirmed order.
@@ -105,54 +183,5 @@ export function prepareLocalPortion(
   part: BuildPart,
   source: Source | undefined,
 ) {
-  const { courseId, baseNumber, operationId } = base
-  if (!matches(part, source)) return
-  const { first, last, resultNumber } = part.fragmentRange
-  const { materialId, materialVersion } = source.version
-  const versionKey = `${materialId}/${String(materialVersion)}`
-  const batchId = `${operationId}/${part.partId}`
-  const seen = new Map<string, number>()
-  const passages = []
-  for (const [position, fragment] of source.fragments.entries()) {
-    if (position > last) break
-    if (fragment.position !== position) return
-    const textHash = hash(fragment.text)
-    const place = fragmentIdentity(fragment, textHash)
-    const occurrence = seen.get(place) ?? 0
-    seen.set(place, occurrence + 1)
-    if (position < first) continue
-    const fragmentKey = hash(JSON.stringify([versionKey, place, occurrence]))
-    const spans = indexSpans(fragment)
-    if (!spans) return
-    const provenance = {
-      courseId,
-      baseNumber,
-      materialId,
-      materialVersion,
-      versionKey,
-      resultNumber,
-      position,
-      fragmentKey,
-      fragmentKind: fragment.fragmentKind,
-      processingKind: fragment.processingKind,
-      textChecksum: `sha256:${textHash}`,
-      batchId,
-    }
-    for (const { textStart, textEnd, text } of spans) {
-      passages.push({
-        text,
-        point: {
-          id: pointId([courseId, baseNumber, fragmentKey, textStart]),
-          payload: { ...provenance, textStart, textEnd },
-        },
-      })
-    }
-  }
-  return {
-    collection: localCollection(base),
-    passages: passages.map(({ text, point }) => ({
-      text,
-      point: { id: point.id, payload: { ...point.payload, batchSize: passages.length } },
-    })),
-  }
+  if (source) return bindLocalPortions(source)(base, part)
 }
