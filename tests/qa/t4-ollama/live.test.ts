@@ -70,7 +70,8 @@ type Note = (kind: string, value: object) => Promise<void>
 type Corpus = Awaited<ReturnType<typeof loadCorpus>>
 type Mount = Parameters<Parameters<typeof mounted>[0]>
 type Address = { courseId: string; materialId: string }
-type Found = Awaited<ReturnType<typeof search>>['answer']['fragments'][number]
+type SearchResult = Awaited<ReturnType<typeof search>>
+type Found = NonNullable<SearchResult['answer']>['fragments'][number]
 
 const owns = (hit: Found, address: Address) =>
   hit.version.materialId === address.materialId &&
@@ -80,6 +81,35 @@ const received = (hit: Found, expected: { position: number; sourceTextSha256: st
   hit.foundBy === 'meaning' &&
   hit.position === expected.position &&
   sha256(hit.text) === expected.sourceTextSha256
+
+function wrongScopeOf(result: SearchResult, address: Address) {
+  if (result.answer) return result.answer.fragments.some((hit) => !owns(hit, address))
+  return (
+    result.publicAnswer.fragments?.some((hit) => {
+      const version = hit?.version
+      if (version && (version.materialId !== address.materialId || version.materialVersion !== 1))
+        return true
+      return hit?.resultNumber !== undefined && hit.resultNumber !== 2
+    }) ?? false
+  )
+}
+
+type CrossSample = ReturnType<typeof crossLanguageSamples>[number]
+
+function crossMatch(result: SearchResult | undefined, sample: CrossSample) {
+  if (!result) return { wrongScope: false, match: false, rank: null }
+  const wrongScope = wrongScopeOf(result, sample.expected)
+  const fragments = result.answer?.fragments ?? []
+  const index = fragments.findIndex(
+    (hit) =>
+      owns(hit, sample.expected) &&
+      received(hit, {
+        position: sample.expected.position,
+        sourceTextSha256: sample.sourceTextSha256,
+      }),
+  )
+  return { wrongScope, match: !wrongScope && index >= 0, rank: index < 0 ? null : index + 1 }
+}
 
 /**
  * @param agent Original committed native caller.
@@ -163,6 +193,7 @@ async function pilot(
     assert.equal(exact.rankModes[0], 'exact')
     assert(exact.rankModes.every((rank) => rank === 'exact'))
     for (const result of [automatic, exact]) {
+      assert(result.answer, 'Malformed Learn response during paired preflight')
       const { searchMode, fragments } = result.answer
       assert.equal(searchMode, 'meaning')
       assert(fragments.every((hit) => owns(hit, address)))
@@ -177,6 +208,22 @@ async function pilot(
 }
 
 type Mapped = Awaited<ReturnType<typeof freezeMapping>>['mapped']
+
+function scoredMatch(result: SearchResult, address: Address, row: Mapped[number]) {
+  const wrongScope = wrongScopeOf(result, address)
+  const { answer } = result
+  if (!answer) return { rank: -1, hit: false, wrongScope, invalid: true }
+  const { expected, sourceTextSha256 } = row.mapping
+  const rank = answer.fragments.findIndex(
+    (hit) => received(hit, { ...expected, sourceTextSha256 }) && hit.text === row.text,
+  )
+  return {
+    rank,
+    hit: answer.searchMode === 'meaning' && !wrongScope && rank >= 0,
+    wrongScope,
+    invalid: false,
+  }
+}
 
 /**
  * @param lang The language being scored; its gate is independent of the other language.
@@ -203,19 +250,15 @@ async function score(
   for (const row of mapped) {
     signal.throwIfAborted()
     requireLive()
-    const { query, text, mapping } = row
-    const { id, expected, sourceTextSha256, querySha256 } = mapping
+    const { query, mapping } = row
+    const { id, expected, querySha256 } = mapping
     await note('query-attempts', { lang, id, ...address, querySha256 })
     try {
       const result = await run(query)
-      const { fragments, searchMode } = result.answer
-      const wrongScope = fragments.some((hit) => !owns(hit, address))
-      const rank = fragments.findIndex(
-        (hit) => received(hit, { ...expected, sourceTextSha256 }) && hit.text === text,
-      )
-      const hit = searchMode === 'meaning' && !wrongScope && rank >= 0
+      const { rank, hit, wrongScope, invalid } = scoredMatch(result, address, row)
       if (wrongScope) isolationFindings++
       if (hit) hits++
+      if (invalid) failures++
       await note('whole-hits', {
         lang,
         id,
@@ -274,12 +317,6 @@ async function shortNative(
   endBuildTurn(agent)
   const query = 'What is the composition of the rings around Saturn?'
   const result = await nativeRun(agent, native, courseId)(query)
-  const [hit] = result.answer.fragments
-  assert(result.answer.searchMode === 'meaning' && hit)
-  assert.deepEqual(
-    { ...hit.version, position: hit.position, resultNumber: hit.resultNumber, text: hit.text },
-    { materialId, materialVersion: 1, position: 0, resultNumber: 1, text },
-  )
   await note('probe', {
     query,
     courseId,
@@ -293,6 +330,12 @@ async function shortNative(
       seconds: (measured.elapsedMs * 600_000) / (1000 * text.length),
     },
   })
+  const hit = result.answer?.fragments[0]
+  assert(result.answer?.searchMode === 'meaning' && hit)
+  assert.deepEqual(
+    { ...hit.version, position: hit.position, resultNumber: hit.resultNumber, text: hit.text },
+    { materialId, materialVersion: 1, position: 0, resultNumber: 1, text },
+  )
   await note('gpu', await observeOllama('gpu'))
 }
 
@@ -333,8 +376,7 @@ async function tableAndFormula(run: Full) {
   ]) {
     const outcome = await nonGating(() => verify(query), requireLive)
     const wrongScope =
-      outcome.status === 'observed' &&
-      outcome.result.answer.fragments.some((hit) => !owns(hit, { courseId, materialId }))
+      outcome.status === 'observed' && wrongScopeOf(outcome.result, { courseId, materialId })
     await run.note('non-gating', {
       kind: 'table-or-formula',
       courseId,
@@ -458,22 +500,11 @@ async function full(run: Full) {
   for (const sample of cross) {
     const target = corpora[sample.target]
     const outcome = await nonGating(() => target.run(sample.query), target.requireLive)
-    const fragments = outcome.status === 'observed' ? outcome.result.answer.fragments : []
-    const wrongScope = fragments.some((hit) => !owns(hit, sample.expected))
-    const index = fragments.findIndex(
-      (hit) =>
-        owns(hit, sample.expected) &&
-        received(hit, {
-          position: sample.expected.position,
-          sourceTextSha256: sample.sourceTextSha256,
-        }),
-    )
+    const result = outcome.status === 'observed' ? outcome.result : undefined
     await run.note('non-gating', {
       kind: 'cross-language',
       ...sample,
-      wrongScope,
-      match: !wrongScope && index >= 0,
-      rank: index < 0 ? null : index + 1,
+      ...crossMatch(result, sample),
       ...outcome,
     })
   }

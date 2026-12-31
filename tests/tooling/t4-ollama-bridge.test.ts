@@ -274,6 +274,28 @@ test('preserves public search status and gaps without recording native work or v
       { version, position: 0, resultNumber: 2, text: 'Complete passage', foundBy: 'meaning' },
     ],
   })
+  const [first] = fragments
+  assert(first)
+  const unsupported = { ...first, foundBy: 'unverified', vector: [1] }
+  const invalid = searchEvidence({ ...raw, fragments: [unsupported, { ...first, position: 1 }] })
+  expect(invalid.answer).toBeNull()
+  expect(invalid.publicAnswer).toMatchObject({
+    ...raw,
+    fragments: [
+      { ...first, foundBy: 'unverified' },
+      { ...first, position: 1 },
+    ],
+  })
+  expect(invalid.publicAnswer.fragments?.[0]).not.toHaveProperty('vector')
+  expect(invalid.validationIssues).toContainEqual({
+    code: 'invalid_value',
+    path: ['fragments', 0, 'foundBy'],
+  })
+  const six = [4, 0, 3, 5, 1, 2].map((position) => ({ ...first, position }))
+  const overLimit = searchEvidence({ ...raw, fragments: six })
+  expect(overLimit.answer).toBeNull()
+  expect(overLimit.publicAnswer.fragments).toEqual(six)
+  expect(overLimit.validationIssues).toContainEqual({ code: 'too_big', path: ['fragments'] })
 })
 
 test('isolates supplementary failures but does not hide a lost fixture or deadline', async () => {
@@ -300,6 +322,36 @@ test('isolates supplementary failures but does not hide a lost fixture or deadli
       throw Error('owned endpoint lost')
     })
   await expect(nonGating(run, revoked)).rejects.toThrow('owned endpoint lost')
+})
+
+test('rejects a resolved supplementary sample when the owned endpoint was lost', async () => {
+  const sample = Promise.withResolvers<string>()
+  const lost = new Error('Owned endpoint lost')
+  let owned = true
+  const pending = nonGating(
+    () => sample.promise,
+    () => {
+      if (!owned) throw lost
+    },
+  )
+  owned = false
+  sample.resolve('Late whole hit')
+  await expect(pending).rejects.toBe(lost)
+})
+
+test('rejects a resolved supplementary sample after its run deadline aborts', async () => {
+  const sample = Promise.withResolvers<string>()
+  const deadline = new AbortController()
+  const expired = new DOMException('Run deadline expired', 'TimeoutError')
+  const pending = nonGating(
+    () => sample.promise,
+    () => {
+      deadline.signal.throwIfAborted()
+    },
+  )
+  deadline.abort(expired)
+  sample.resolve('Late whole hit')
+  await expect(pending).rejects.toBe(expired)
 })
 
 test('declares both cross-language questions against the opposite gold location and text', () => {
