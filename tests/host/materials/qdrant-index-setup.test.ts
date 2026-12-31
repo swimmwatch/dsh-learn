@@ -42,6 +42,10 @@ test('requires config and payload readback after confirmed creation of a real in
     ),
   ).toBeUndefined()
   expect(inspect.request).toEqual({ method: 'GET', path })
+  expect(inspect.observe(reply(indexInfo({})))).toEqual({
+    kind: 'blocked',
+    reason: 'config-conflict',
+  })
   expect(inspect.observe(reply(indexInfo({}, true)))).toEqual({
     kind: 'blocked',
     reason: 'config-conflict',
@@ -120,6 +124,10 @@ test('disables inherited quantization only on a just-created empty owned collect
     })
   }
   const count = step(inspect.observe(global({})))
+  expect(inspect.observe(global({ versionKey: { data_type: 'keyword', points: 0 } }))).toEqual({
+    kind: 'blocked',
+    reason: 'config-conflict',
+  })
   expect(count.request).toEqual({
     method: 'POST',
     path: `${path}/points/count`,
@@ -130,6 +138,7 @@ test('disables inherited quantization only on a just-created empty owned collect
     reason: 'config-conflict',
   })
   const disable = step(count.observe(reply({ result: { count: 0 } })))
+  expect(count.observe(reply({ result: { count: '0' } }))).toBeUndefined()
   expect(disable.request).toEqual({
     method: 'PATCH',
     path,
@@ -190,6 +199,14 @@ test('classifies existing config and required fields without offering any mutati
   const inspect = step(step(initial()).observe(reply({ result: { exists: true } })))
   expect(inspect.request).toEqual({ method: 'GET', path })
   expect(inspect.observe(reply(indexInfo()))).toEqual({ kind: 'ready', profile: 'configured' })
+  const configured = indexInfo().result
+  const { config } = configured
+  const vectors = { ...config.params.vectors, datatype: 'uint8' }
+  expect(
+    inspect.observe(
+      reply({ result: { ...configured, config: { ...config, params: { vectors } } } }),
+    ),
+  ).toEqual({ kind: 'blocked', reason: 'config-conflict' })
   expect(inspect.observe(reply(indexInfo(keywordSchema, true)))).toEqual({
     kind: 'ready',
     profile: 'legacy-unchanged',

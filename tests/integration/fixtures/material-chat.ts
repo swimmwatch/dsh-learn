@@ -145,7 +145,10 @@ export function rendered(result: Awaited<ReturnType<typeof call>>) {
   return block.text
 }
 
-/** @param run Test body through native tool dispatch and the ordinary mounted Host. */
+/**
+ * @param run Test body through native tool dispatch and the ordinary mounted Host.
+ * @param beforeMount Optional native policy installed ahead of the Host's middleware.
+ */
 export async function mounted(
   run: (
     ctx: Context,
@@ -156,6 +159,7 @@ export async function mounted(
     withdrawOwner: () => void,
     reopen: () => Promise<OpenStore>,
   ) => Promise<void>,
+  beforeMount?: (ctx: Context, home: string) => void,
 ) {
   const home = await realpath(await mkdtemp(join(tmpdir(), 'learn-material-chat-')))
   const dir = join(home, 'profiles', 'test-profile')
@@ -228,6 +232,7 @@ export async function mounted(
       })
       await infrastructure
       ctx.tools.setRoot(new NativeToolRegistry())
+      beforeMount?.(ctx, home)
       let mount = ctx.plugin({ apply })
       async function opened() {
         await mount

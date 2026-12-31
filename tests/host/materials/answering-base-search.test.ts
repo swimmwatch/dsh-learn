@@ -627,6 +627,7 @@ test('keeps exact payload alternatives and plans cleanup without embedding curre
     { version: { materialId: 'notebook' }, resultNumber: 2, purpose: undefined },
     { version: { materialId: 'caption' }, resultNumber: 3, purpose: 'cleanup' },
   ])
+  expectReconciliationDiscardScope(history, repair.lookup, readSnapshot, signal)
   const removed = prepareLocalPortion(before.base, captionPart, caption)?.passages[0]?.point
   const current = after.parts.flatMap(
     (part) => prepareLocalPortion(after.base, part, source)?.passages ?? [],
@@ -659,6 +660,56 @@ test('keeps exact payload alternatives and plans cleanup without embedding curre
     remaining: [{ text: 'Read passage.' }],
   })
 })
+
+/**
+ * @param history The acknowledged same-slot operation history.
+ * @param lookup Exact current and historical point IDs retained in the preview.
+ * @param snapshot The verified material snapshot.
+ * @param signal The native turn identity.
+ */
+function expectReconciliationDiscardScope(
+  history: Parameters<ReturnType<typeof bindIndexedMaterialSearch>['reconcile']>[3],
+  lookup: Parameters<ReturnType<typeof bindIndexedMaterialSearch>['reconcile']>[0],
+  snapshot: Parameters<ReturnType<typeof bindIndexedMaterialSearch>['reconcile']>[1],
+  signal: AbortSignal,
+) {
+  const search = bindIndexedMaterialSearch(() => history, vectorStore)
+  const turn = { identity: signal, live: () => true }
+  const session = {}
+  const scope = {
+    session,
+    turn,
+    pair: {
+      workspace: 'local',
+      courseId: 'course',
+      model,
+      current: () => true,
+      matchesStore: () => true,
+      matchesModel: () => true,
+    },
+  }
+  const matchingRead = () =>
+    search.capture(
+      session,
+      turn,
+      'local',
+      {
+        method: 'POST',
+        path: '/collections/dsh_learn__course__1/points',
+        body: { ids: [...lookup.expected.keys()], with_payload: true, with_vector: false },
+        bodyFile: undefined,
+        port: 8080,
+        header: 'fixture',
+        timeoutMs: 65_000,
+      },
+      () => true,
+    )
+  expect(search.reconcile(lookup, snapshot, scope, history)).toHaveProperty('handoff')
+  search.discardReconciliation(session, turn, 'another-course')
+  expect(matchingRead()).toBeDefined()
+  search.discardReconciliation(session, turn, 'course')
+  expect(matchingRead()).toBeUndefined()
+}
 
 test('observes exact owned point IDs before reporting actual coverage', () => {
   const recorded = build(1, 'done', 'read')
@@ -862,6 +913,7 @@ test.each([
  * @param limit The independently requested maximum result count.
  * @param unindexed One independent word-search source when available.
  * @param store The planner mode under test; the exact reference uses the same adapter.
+ * @param verify Whether to finish compatibility inspection and embedding before returning.
  * @returns One controlled exact query and its visible native search continuation.
  */
 async function rankWindowFixture(
@@ -869,6 +921,7 @@ async function rankWindowFixture(
   limit: number,
   unindexed?: SearchSource,
   store = exactReference,
+  verify = true,
 ) {
   const starting = build(1, 'done', 'read')
   const [first] = starting.parts
@@ -903,7 +956,7 @@ async function rankWindowFixture(
       matchesModel: () => true,
     },
   }
-  const search = () =>
+  const search = (active = scope) =>
     readMaterialSearch(
       () =>
         Promise.resolve({
@@ -913,10 +966,10 @@ async function rankWindowFixture(
       { view: 'search', courseId: 'course', query: 'example', limit },
       signal,
       () => {},
-      (input, content, cutoff) => indexed.prepare(input, content, scope, cutoff),
+      (input, content, cutoff) => indexed.prepare(input, content, active, cutoff),
     )
-  const dispatch = (path: string, request: object | undefined, body: object) => {
-    const observation = indexed.capture(
+  const capture = (path: string, request: object | undefined, bodyFile?: string) =>
+    indexed.capture(
       scope.session,
       scope.turn,
       'local',
@@ -924,13 +977,15 @@ async function rankWindowFixture(
         method: request === undefined ? 'GET' : 'POST',
         path,
         body: request,
-        bodyFile: undefined,
+        bodyFile,
         port: 8080,
         header: 'fixture',
         timeoutMs: 65_000,
       },
       () => true,
     )
+  const dispatch = (path: string, request: object | undefined, body: object) => {
+    const observation = capture(path, request)
     assert(observation)
     observation.accept({ kind: 'response', status: 200, body })
   }
@@ -958,21 +1013,28 @@ async function rankWindowFixture(
     },
     { result: { count: points.length } },
   )
-  dispatch('/collections/dsh_learn__course__1', undefined, {
+  const vectorsPath = '/collections/dsh_learn__course__1'
+  const geometry = {
     result: { config: { params: { vectors: { size: 2560, distance: 'Cosine' } } } },
-  })
+  }
   const vector = Array.from({ length: 2560 }, () => 0.125)
-  dispatch(
-    '/v1/embeddings',
-    {
-      model: 'release-1',
-      input: [
-        'Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:example',
-      ],
-      encoding_format: 'float',
-    },
-    { model: 'release-1', data: [{ index: 0, embedding: vector }] },
-  )
+  const embed = () => {
+    dispatch(
+      '/v1/embeddings',
+      {
+        model: 'release-1',
+        input: [
+          'Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:example',
+        ],
+        encoding_format: 'float',
+      },
+      { model: 'release-1', data: [{ index: 0, embedding: vector }] },
+    )
+  }
+  if (verify) {
+    dispatch(vectorsPath, undefined, geometry)
+    embed()
+  }
   const request = {
     query: vector,
     group_by: 'fragmentKey',
@@ -1002,8 +1064,84 @@ async function rankWindowFixture(
     },
   }
   const path = '/collections/dsh_learn__course__1/points/query/groups'
-  return { dispatch, group, path, request, search }
+  return { capture, dispatch, group, path, request, search, scope, vectorsPath }
 }
+
+test('requires a bodyless vector inspection and refuses missing geometry', async () => {
+  const f = await rankWindowFixture(['one'], 1, undefined, vectorStore, false)
+  expect(f.capture(f.vectorsPath, undefined, 'foreign.json')).toBeUndefined()
+  expect((await f.search()).text).toContain('"verifyVectors":true')
+  f.dispatch(f.vectorsPath, undefined, { result: {} })
+  expect((await f.search()).answer).toMatchObject({ searchMode: 'words', fragments: [] })
+})
+
+test.each(['duplicate group', 'wrong group key'] as const)(
+  'rechecks then rejects a %s in a full window',
+  async (damage) => {
+    const f = await rankWindowFixture(['one', 'two'], 2, undefined, vectorStore)
+    const first = f.group(0, 0.9)
+    const second = f.group(1, 0.8)
+    const bad =
+      damage === 'duplicate group'
+        ? { ...second, id: first.id }
+        : { ...first, id: 'foreign-fragment' }
+    const request = { ...f.request, limit: 2 }
+    const response = { result: { groups: [first, bad] } }
+    f.dispatch(
+      f.path,
+      { ...request, params: { exact: false, hnsw_ef: 128, quantization: { ignore: true } } },
+      response,
+    )
+    expect((await f.search()).text).toContain('"exact":true')
+    f.dispatch(f.path, request, response)
+    expect((await f.search()).answer).toMatchObject({ searchMode: 'words' })
+  },
+)
+
+test('does not reuse captured coverage across native turns or a revoked pair', async () => {
+  for (const change of ['turn', 'pair'] as const) {
+    const f = await rankWindowFixture(['one'], 1, undefined, vectorStore, false)
+    expect((await f.search()).text).toContain('"verifyVectors":true')
+    const scope =
+      change === 'turn'
+        ? { ...f.scope, turn: { ...f.scope.turn, identity: new AbortController().signal } }
+        : { ...f.scope, pair: { ...f.scope.pair, current: () => false } }
+    const result = await f.search(scope)
+    expect(result.text).not.toContain('"verifyVectors":true')
+    expect(result.text).toContain('"coverageBody"')
+  }
+})
+
+test('requires a provable exact retry for a nonexhaustive split rank window', async () => {
+  // An adapter with an independent partition limit can supply only a bounded window even on retry.
+  const adapter = {
+    ...vectorStore,
+    partitions: (basis: Parameters<typeof vectorStore.partitions>[0]) => [
+      ...vectorStore.partitions({ ...basis, candidates: basis.candidates.slice(0, 60) }),
+      ...vectorStore.partitions({ ...basis, candidates: basis.candidates.slice(60) }),
+    ],
+    rank: (
+      partition: Parameters<typeof vectorStore.rank>[0],
+      excluded: string[],
+      vector?: number[],
+    ) => vectorStore.rank(partition, excluded, vector, 'planned'),
+  }
+  const f = await rankWindowFixture(
+    Array.from({ length: 61 }, (_, index) => `Passage ${String(index)}`),
+    5,
+    undefined,
+    adapter,
+  )
+  const frame = (await f.search()).text.split('\n')[6]
+  assert(frame)
+  const { localMeaning } = JSON.parse(frame) as { localMeaning: { groupBody: object } }
+  const request = { ...localMeaning.groupBody, query: f.request.query }
+  f.dispatch(f.path, request, {
+    result: { groups: Array.from({ length: 50 }, (_, index) => f.group(index, 1 - index / 100)) },
+  })
+  expect(f.capture(f.path, request)).toBeUndefined()
+  expect((await f.search()).answer).toMatchObject({ searchMode: 'words' })
+})
 
 test('labels a full planner window as bounded even with a high fitting score', async () => {
   const texts = Array.from({ length: 60 }, (_, index) => `Passage ${String(index)}.`)

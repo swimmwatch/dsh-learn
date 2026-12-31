@@ -26,6 +26,7 @@ import {
 import { bindBuildPortions } from '../../packages/learn/src/host/materials/tools/local-search-results.ts'
 import { localSearchPreviews } from '../../packages/learn/src/host/materials/tools/native-local-search.ts'
 import { qdrantVectorStore } from '../../packages/learn/src/host/materials/tools/qdrant-vector-store.ts'
+import type { VectorStore } from '../../packages/learn/src/host/materials/tools/vector-store.ts'
 import { CourseWriteQueue } from '../../packages/learn/src/host/storage/course-write-queue.ts'
 import { createGenerationFence } from '../../packages/learn/src/host/storage/generation-fence.ts'
 import { nativeDomain } from '../../packages/learn/src/host/storage/native-domain.ts'
@@ -1564,7 +1565,8 @@ async function verifyAdapterProgression(
         kind: 'pending',
         access: 'anonymous',
         request: anonymous,
-        observe: () => authenticatedStep,
+        observe: (reply: Parameters<VectorStore['observeCount']>[0]) =>
+          reply?.kind === 'response' && reply.status === 200 ? ready : authenticatedStep,
       }) as const,
     prepareIndex: () => pending,
   }
@@ -1631,6 +1633,12 @@ async function verifyAdapterProgression(
   expect(
     await capture(anonymous.method, anonymous.path, 19081, undefined, anonymous.body),
   ).toBeUndefined()
+  await settle(
+    await capture(anonymous.method, anonymous.path, 19082, undefined, anonymous.body),
+    200,
+    {},
+  )
+  expect(observer.qualifiedPair(agent.session, turn, home, () => true)).toBeUndefined()
   await settle(
     await capture(anonymous.method, anonymous.path, 19082, undefined, anonymous.body),
     401,
