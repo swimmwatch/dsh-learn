@@ -4848,9 +4848,10 @@ test.each([
           limit: 3,
           with_payload: true,
           with_vector: false,
-          params: { exact: true },
+          params: { exact: false, hnsw_ef: 128 },
           filter,
         }
+        const exactGroup = { ...grouped, params: { exact: true } }
         const instruction =
           'Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:'
         expect(JSON.parse(data) as unknown).toEqual({
@@ -4907,9 +4908,17 @@ test.each([
         const [hit] = group.hits
         assert(hit)
         const foreign = { ...group, hits: [{ ...hit, payload: { resultNumber: 2 } }] }
-        await run(curl('POST', storePort, path, 'store', { query: vector, ...grouped }), {
+        const invalidResult = {
           result: { groups: [foreign, groupOf(second, 0.7), groupOf(first, 0.7)] },
-        })
+        }
+        await run(
+          curl('POST', storePort, path, 'store', { query: vector, ...grouped }),
+          invalidResult,
+        )
+        await run(
+          curl('POST', storePort, path, 'store', { query: vector, ...exactGroup }),
+          invalidResult,
+        )
         expect(valueOf(await search('foreign result')).answer).toMatchObject({
           searchMode: 'words',
           fragments: [],
@@ -4919,12 +4928,12 @@ test.each([
         expect(rendered(await search('incomplete'))).not.toContain('localMeaning')
         await verifiedSearch('short index')
         await run(embed(`${instruction}short index`), embedded)
-        await run(curl('POST', storePort, path, 'store', { query: vector, ...grouped }), {
-          result: { groups: [groupOf(tail, 0.9)] },
-        })
+        const short = { result: { groups: [groupOf(tail, 0.9)] } }
+        await run(curl('POST', storePort, path, 'store', { query: vector, ...grouped }), short)
+        await run(curl('POST', storePort, path, 'store', { query: vector, ...exactGroup }), short)
         const shortContinuation = await search('short index')
         const remainder = {
-          ...grouped,
+          ...exactGroup,
           limit: 2,
           filter: {
             ...filter,
@@ -4949,9 +4958,8 @@ test.each([
         ] as const) {
           await verifiedSearch(query)
           await run(embed(`${instruction}${query}`), embedded)
-          await run(curl('POST', storePort, path, 'store', { query: vector, ...grouped }), {
-            result: { groups: [groupOf(tail, 0.9)] },
-          })
+          await run(curl('POST', storePort, path, 'store', { query: vector, ...grouped }), short)
+          await run(curl('POST', storePort, path, 'store', { query: vector, ...exactGroup }), short)
           await run(curl('POST', storePort, path, 'store', { query: vector, ...remainder }), {
             result: { groups },
           })
@@ -4964,7 +4972,7 @@ test.each([
         }
         await verifiedSearch('foreign point')
         await run(embed(`${instruction}foreign point`), embedded)
-        await run(curl('POST', storePort, path, 'store', { query: vector, ...grouped }), {
+        const invalidPoint = {
           result: {
             groups: [
               { ...group, hits: [{ ...hit, id: 'foreign-point-id' }] },
@@ -4972,7 +4980,15 @@ test.each([
               groupOf(first, 0.7),
             ],
           },
-        })
+        }
+        await run(
+          curl('POST', storePort, path, 'store', { query: vector, ...grouped }),
+          invalidPoint,
+        )
+        await run(
+          curl('POST', storePort, path, 'store', { query: vector, ...exactGroup }),
+          invalidPoint,
+        )
         expect(valueOf(await search('foreign point')).answer).toMatchObject({ searchMode: 'words' })
         await verifiedSearch('foreground rejected')
         await run(embed(`${instruction}foreground rejected`), embedded, 401)
@@ -5124,6 +5140,11 @@ test.each([
         await run(curl('POST', storePort, path, 'store', { query: vector, ...body }), {
           result: { groups: firstGroups },
         })
+        const exact = { ...body, params: { exact: true } }
+        expect(prepared(await search())).toEqual({ collection, groupBody: exact })
+        await run(curl('POST', storePort, path, 'store', { query: vector, ...exact }), {
+          result: { groups: firstGroups },
+        })
         const continuation = prepared(await search())
         expect(continuation).not.toHaveProperty('embedding')
         const lastBody = field(continuation, 'groupBody')
@@ -5164,7 +5185,9 @@ test.each([
         await run(curl('POST', storePort, path, 'store', { query: vector, ...body }), {
           result: { groups: nonTied },
         })
-        expect(valueOf(await search(nextQuery)).answer).toMatchObject({
+        const boundedRank = await search(nextQuery)
+        expect(rendered(boundedRank)).toContain('bounded planner ranking, not an exact cutoff')
+        expect(valueOf(boundedRank).answer).toMatchObject({
           searchMode: 'meaning',
           fragments: lines.slice(0, 5).map((text, position) => ({ position, text })),
         })
@@ -5177,6 +5200,9 @@ test.each([
           ),
           embedded,
         )
+        await run(curl('POST', storePort, path, 'store', { query: vector, ...body }), {
+          result: { groups: [groupOf(allPoints[0], 0.55)] },
+        })
         for (let window = 0; window < 8; window++) {
           const next = field(prepared(await search('bounded')), 'groupBody')
           assert(next && typeof next === 'object')
@@ -5326,7 +5352,7 @@ test.each([
             limit: groups.size,
             with_payload: true,
             with_vector: false,
-            params: { exact: true },
+            params: { exact: false, hnsw_ef: 128 },
             filter: {
               must: [
                 { key: 'courseId', match: { value: courseId } },

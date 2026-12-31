@@ -21,7 +21,7 @@ import {
   type localSearchResponse,
   readEmbeddingReply,
 } from './native-local-search-command.ts'
-import type { VectorStore } from './vector-store.ts'
+import type { RankStrategy, VectorStore } from './vector-store.ts'
 
 type Search = Extract<ReturnType<typeof materialSearchInput>, { kind: 'valid' }>
 type Snapshot = Extract<Awaited<ReturnType<ReadEligibleMaterials>>, { kind: 'readable' }>
@@ -59,8 +59,10 @@ type Step =
       windows: number
       partition: number
       ranked: ScoredPassage[]
+      strategy: RankStrategy
+      boundedRank?: true
     }
-  | { kind: 'ready'; passages: ScoredPassage[]; lowerRanksUnchecked?: true }
+  | { kind: 'ready'; passages: ScoredPassage[]; lowerRanksUnchecked?: true; boundedRank?: true }
   | { kind: 'words'; observed: ObservedPoints }
   | { kind: 'failed' }
 type Work = Scope & {
@@ -194,6 +196,67 @@ function alreadyProved(
     return { kind: 'ready', passages, lowerRanksUnchecked: true } as const
 }
 
+type QueryStep = Extract<Step, { kind: 'query' }>
+type Cutoff = (passages: ScoredPassage[], partial: boolean) => number | undefined
+type Groups = NonNullable<ReturnType<VectorStore['observeRank']>>
+
+function finishPartition(
+  step: QueryStep,
+  passages: ScoredPassage[],
+  partitions: number,
+  boundedRank = step.boundedRank,
+): Step {
+  if (partitions === 1) return { kind: 'ready', passages, ...(boundedRank && { boundedRank }) }
+  // An exhausted partition has no unchecked group keys. Every partition of the admitted set
+  // still needs its own observation before publishing an aggregate rank.
+  const ranked = mergeRankedPassages(step.ranked, passages)
+  const partition = step.partition + 1
+  if (partition === partitions)
+    return { kind: 'ready', passages: ranked, ...(boundedRank && { boundedRank }) }
+  return {
+    ...step,
+    partition,
+    ranked,
+    earlier: [],
+    windows: 0,
+    strategy: 'planned',
+    ...(boundedRank && { boundedRank }),
+  }
+}
+
+/**
+ * A planner result can rank only its returned groups, never bound an unseen exact score.
+ * @param index The same verified index used for ranking.
+ * @param partitions Exhaustive disjoint partitions of its admitted points.
+ * @param cutoff The fitting page's ranking boundary among the returned groups.
+ * @param step The query with its original vector and current partition.
+ * @param groups Verified-shaped groups, missing on invalid or uncertain responses.
+ * @param limit The exact limit of this planner request.
+ * @returns A bounded rank, the next partition, or no usable planner evidence.
+ */
+function acceptPlannerWindow(
+  index: Indexed,
+  partitions: readonly RankPartition[],
+  cutoff: Cutoff,
+  step: QueryStep,
+  groups: Groups | undefined,
+  limit: number,
+): Step | undefined {
+  if (groups?.length !== limit) return
+  const scope = partitions[step.partition]
+  assert(scope, 'The consumed rank partition was captured before dispatch')
+  const passages = index.resolve(groups, [], scope.ids)
+  if (!passages) return
+  if (passages.length === scope.count)
+    return finishPartition(step, passages, partitions.length, true)
+  if (partitions.length !== 1) return
+  const fitting = cutoff(passages, false)
+  const lastSeen = Math.min(...groups.map(({ score }) => score))
+  // Refuse a tie at the edge of this window. A gap is enough for the returned set only.
+  if (fitting !== undefined && fitting > lastSeen)
+    return { kind: 'ready', passages, boundedRank: true }
+}
+
 /**
  * Exact point ranking does not guarantee a full grouped response: discovery has a finite budget.
  * Continue with only verified keys excluded, or fall back if coverage/rank cannot be proved.
@@ -210,8 +273,8 @@ function alreadyProved(
 function acceptGroups(
   index: Indexed,
   partitions: readonly RankPartition[],
-  cutoff: (passages: ScoredPassage[], partial: boolean) => number | undefined,
-  step: Extract<Step, { kind: 'query' }>,
+  cutoff: Cutoff,
+  step: QueryStep,
   evidence: {
     groups: NonNullable<ReturnType<VectorStore['observeRank']>>
     limit: number
@@ -224,15 +287,7 @@ function acceptGroups(
   const passages = index.resolve(groups, step.earlier, scope.ids)
   if (!passages) return failed
   const split = partitions.length > 1
-  if (passages.length === scope.count) {
-    if (!split) return { kind: 'ready', passages }
-    // An exhausted partition has no unchecked frontier. Never publish from a prefix of the
-    // partitions, even when that prefix already contains enough hits for the answer frame.
-    const ranked = mergeRankedPassages(step.ranked, passages)
-    const partition = step.partition + 1
-    if (partition === partitions.length) return { kind: 'ready', passages: ranked }
-    return { ...step, partition, ranked, earlier: [], windows: 0 }
-  }
+  if (passages.length === scope.count) return finishPartition(step, passages, partitions.length)
   const windows = step.windows + 1
   if (!split && groups.length === limit) {
     // Only this full window establishes a frontier; a prior short window cannot prove one.
@@ -257,20 +312,33 @@ function captureRank(work: Work, step: Step, command: Command) {
   const index = actual.indexed
   const partition = rankScope(work, step.partition)
   const excluded = step.earlier.map(({ key }) => key)
-  const request = work.store.rank(partition, excluded, step.vector)
+  const request = work.store.rank(partition, excluded, step.vector, step.strategy)
+  if (step.strategy === 'require-exact' && request.proof !== 'exact') return
   if (!matchesIndexRequest(work, command, request)) return
   // Only a ranked observation can project an index and reach a query step.
   assert(cutoff, 'A verified rank request requires its original response budget')
   return (reply: Reply) => {
     const groups = work.store.observeRank(reply, partition, request.limit)
+    const fitting: Cutoff = (passages, partial) =>
+      cutoff(actual.view(false), passages, index.covered, partial)
+    if (request.proof === 'bounded') {
+      const observed = acceptPlannerWindow(
+        index,
+        work.partitions,
+        fitting,
+        step,
+        groups,
+        request.limit,
+      )
+      // Re-read this exact partition without a second embedding or any exclusions from ANN.
+      return observed ?? { ...step, strategy: 'require-exact', earlier: [], windows: 0 }
+    }
     if (!groups) return failed
-    return acceptGroups(
-      index,
-      work.partitions,
-      (passages, partial) => cutoff(actual.view(false), passages, index.covered, partial),
-      step,
-      { groups, limit: request.limit, windowLimit: work.store.rankWindowLimit },
-    )
+    return acceptGroups(index, work.partitions, fitting, step, {
+      groups,
+      limit: request.limit,
+      windowLimit: work.store.rankWindowLimit,
+    })
   }
 }
 
@@ -319,7 +387,15 @@ function responseFor(work: Work, step: Step, command: Command) {
   return (reply: Reply): Step => {
     const [entry] = readEmbeddingReply(body(reply), expected.model, expected.input) ?? []
     return entry
-      ? { kind: 'query', vector: entry.vector, earlier: [], windows: 0, partition: 0, ranked: [] }
+      ? {
+          kind: 'query',
+          vector: entry.vector,
+          earlier: [],
+          windows: 0,
+          partition: 0,
+          ranked: [],
+          strategy: 'planned',
+        }
       : failed
   }
 }
@@ -359,10 +435,16 @@ function presentWork(work: Work, view: Coverage['view']) {
       base: actual.view(false),
       meaning: { hits: step.passages.map(({ hit }) => hit), covered: index.covered },
       lowerRanksUnchecked: step.lowerRanksUnchecked,
+      boundedRank: step.boundedRank,
     }
   const partition = rankScope(work, step.kind === 'embed' ? 0 : step.partition)
   const excluded = step.kind === 'embed' ? [] : step.earlier.map(({ key }) => key)
-  const groupBody = work.store.rank(partition, excluded).body
+  const groupBody = work.store.rank(
+    partition,
+    excluded,
+    undefined,
+    step.kind === 'embed' ? 'planned' : step.strategy,
+  ).body
   const localMeaning =
     step.kind === 'embed'
       ? { collection, embedding: embedding(work), groupBody }

@@ -360,9 +360,10 @@ export function qdrantVectorStore(): VectorStore {
      * @param partition Exact already-admitted partition.
      * @param excluded Groups already proved by preceding requests in this partition.
      * @param vector Verified query vector, omitted from the agent's structural handoff.
+     * @param strategy Whether Learn needs an exact safety check rather than planner ranking.
      * @returns The existing bounded exact grouped command.
      */
-    rank(partition, excluded, vector) {
+    rank(partition, excluded, vector, strategy = 'planned') {
       const { address, candidates, ids, count, kind } = partition
       const required = new Set(candidates.map(({ portion }) => portion))
       const must = [
@@ -373,10 +374,12 @@ export function qdrantVectorStore(): VectorStore {
         { has_id: [...ids] },
       ]
       const limit = Math.min(MAX_SEARCH_MATCHES, count - excluded.length)
+      const exact = strategy === 'require-exact'
       return {
         method: 'POST',
         path: `${pathFor(address)}/points/query/groups`,
         limit,
+        proof: exact ? 'exact' : 'bounded',
         body: {
           ...(vector && { query: vector }),
           group_by: 'fragmentKey',
@@ -384,7 +387,7 @@ export function qdrantVectorStore(): VectorStore {
           limit,
           with_payload: true,
           with_vector: false,
-          params: { exact: true },
+          params: exact ? { exact: true } : { exact: false, hnsw_ef: 128 },
           filter: {
             must,
             ...(excluded.length > 0 && {

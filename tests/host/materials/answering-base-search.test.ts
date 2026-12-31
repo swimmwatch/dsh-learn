@@ -25,6 +25,11 @@ import { CourseWriteQueue } from '../../../packages/learn/src/host/storage/cours
 
 const at = '2026-01-01T10:00:00.000Z'
 const vectorStore = qdrantVectorStore()
+const exactReference: typeof vectorStore = {
+  ...vectorStore,
+  rank: (partition, excluded, vector) =>
+    vectorStore.rank(partition, excluded, vector, 'require-exact'),
+}
 const locator = { kind: 'page', label: 'Page 2', start: 2, end: 2 } as const
 const model = { processorId: 'local-embedding', location: 'local', modelName: 'release-1' } as const
 const source: SearchSource = {
@@ -856,9 +861,15 @@ test.each([
  * @param texts Whole saved passages, in original source order.
  * @param limit The independently requested maximum result count.
  * @param unindexed One independent word-search source when available.
+ * @param store The planner mode under test; the exact reference uses the same adapter.
  * @returns One controlled exact query and its visible native search continuation.
  */
-async function rankWindowFixture(texts: string[], limit: number, unindexed?: SearchSource) {
+async function rankWindowFixture(
+  texts: string[],
+  limit: number,
+  unindexed?: SearchSource,
+  store = exactReference,
+) {
   const starting = build(1, 'done', 'read')
   const [first] = starting.parts
   const [fragment] = source.fragments
@@ -877,7 +888,7 @@ async function rankWindowFixture(texts: string[], limit: number, unindexed?: Sea
       builds: [{ ...starting, base, parts: [part] }],
       lastBaseNumber: 1,
     }),
-    vectorStore,
+    store,
   )
   const signal = new AbortController().signal
   const scope = {
@@ -990,6 +1001,54 @@ async function rankWindowFixture(texts: string[], limit: number, unindexed?: Sea
   const path = '/collections/dsh_learn__course__1/points/query/groups'
   return { dispatch, group, path, request, search }
 }
+
+test('labels a full planner window as bounded even with a high fitting score', async () => {
+  const texts = Array.from({ length: 60 }, (_, index) => `Passage ${String(index)}.`)
+  const { dispatch, group, path, request, search } = await rankWindowFixture(
+    texts,
+    5,
+    undefined,
+    vectorStore,
+  )
+  const planned = { ...request, params: { exact: false, hnsw_ef: 128 } }
+  const groups = Array.from({ length: 50 }, (_, index) => group(index + 10, 1 - index * 0.01))
+  dispatch(path, planned, { result: { groups } })
+  const result = await search()
+  expect(result.answer).toMatchObject({
+    searchMode: 'meaning',
+    fragments: [10, 11, 12, 13, 14].map((position) => ({ position })),
+  })
+  expect(result.text).toContain('bounded planner ranking, not an exact cutoff')
+})
+
+test.each(['short', 'tie'] as const)(
+  'restarts a %s planner window in exact mode without excluding sampled groups',
+  async (kind) => {
+    const texts = Array.from({ length: 60 }, (_, index) => `Passage ${String(index)}.`)
+    const { dispatch, group, path, request, search } = await rankWindowFixture(
+      texts,
+      5,
+      undefined,
+      vectorStore,
+    )
+    const groups = Array.from({ length: kind === 'short' ? 5 : 50 }, (_, index) =>
+      group(index + 10, 0.5),
+    )
+    dispatch(path, { ...request, params: { exact: false, hnsw_ef: 128 } }, { result: { groups } })
+    const continuation = await search()
+    expect(continuation.text).toContain('"exact":true')
+    expect(continuation.text).not.toContain('"embedding"')
+    expect(continuation.text).not.toContain('"must_not"')
+    const exact = Array.from({ length: 50 }, (_, index) => group(index, 1 - index * 0.01))
+    dispatch(path, request, { result: { groups: exact } })
+    const { answer, text } = await search()
+    expect(answer).toMatchObject({
+      searchMode: 'meaning',
+      fragments: [0, 1, 2, 3, 4].map((position) => ({ position })),
+    })
+    expect(text).not.toContain('bounded planner ranking')
+  },
+)
 
 test.each([5, 50])('fills %i whole hits and breaks ties at the fitting cutoff', async (limit) => {
   const texts = Array.from({ length: 55 }, (_, position) =>

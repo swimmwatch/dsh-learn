@@ -494,15 +494,19 @@ If the ordinary search lookup confirms a previously indexed collection is absent
 2. POST to `/collections/{localMeaning.collection}/points/query/groups` on owned Qdrant. The JSON
    object is `localMeaning.groupBody` with the exact returned vector added as `query`. Keep the
    Learn-supplied prefilter intact: course/base, current version and result, optional fragment kind,
-    and only confirmed batch/position ranges and exact point IDs. Search cosine exactly, group by `fragmentKey`, and
-   request one best part per group with text-free provenance and no vectors in Qdrant's reply.
+   and only confirmed batch/position ranges and exact point IDs. Group by `fragmentKey` and request
+   one best cosine-scored part per group with text-free provenance and no vectors in Qdrant's reply.
+   Keep the supplied search parameters: the native planner normally uses `exact: false` and
+   `hnsw_ef: 128`; use `exact: true` only when Learn supplies that follow-up as a safeguard.
+   The bounded planner result ranks only returned groups and does not prove an exact cutoff.
    Do not substitute an unfiltered query, a point query, user-supplied IDs or a collection alias.
 3. Repeat the same `learn_material_read:search` in the same native turn to obtain the verified
    whole passages. If it provides another `localMeaning.groupBody` without `embedding`, use the
-    same vector and that exact updated filter, even if it gives a different set of point IDs. Learn
-    checks every partition of a large base before merging their best spans and resolving whole-hit
-    ties. This also fills short group windows; never combine or rank partial replies yourself.
-    Continue only while Learn supplies another bounded request.
+   same vector and that exact updated request, even if it changes the mode or the set of point IDs.
+   Learn checks every partition before merging their best spans and resolving whole-hit ties. A short,
+   unusable or boundary-tied planner window can trigger an exact check of the same partition. Never
+   repeat embedding, combine replies or rank partial results yourself. Continue only while Learn
+   supplies another bounded request.
    Do not replay old commands on a changed question, material, course, workspace or conversation.
    A failed or incomplete local result is not proof of relevance; use the returned words and
    explain the fallback once. Never send the query to another endpoint, print raw vectors, scores,
