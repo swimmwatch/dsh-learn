@@ -222,3 +222,29 @@ export async function freezeMapping(
   await writeFile(destination, data, { mode: 0o400, flag: 'wx' })
   return { mapped, mappingSha256: sha256(data) }
 }
+
+type Mapped = Awaited<ReturnType<typeof freezeMapping>>['mapped']
+
+/**
+ * @param corpora Both own-language gold mappings, frozen before the paired or scored queries.
+ * @returns The two fixed cross-language requests with independent gold from the destination corpus.
+ */
+export function crossLanguageSamples(corpora: Record<Lang, Mapped>) {
+  const qid = '56beb4343aeaaa14008c925b'
+  return languages.map((source) => {
+    const target: Lang = source === 'ru' ? 'en' : 'ru'
+    const query = corpora[source].find(({ mapping }) => mapping.id === qid)
+    const gold = corpora[target].find(({ mapping }) => mapping.id === qid)
+    assert(query && gold, 'The predeclared bilingual XQuAD ID is not in both frozen mappings')
+    return {
+      source,
+      target,
+      qid,
+      query: query.query,
+      querySha256: query.mapping.querySha256,
+      expected: gold.mapping.expected,
+      sourcePassage: gold.mapping.sourcePassage,
+      sourceTextSha256: gold.mapping.sourceTextSha256,
+    }
+  })
+}
