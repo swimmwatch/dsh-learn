@@ -568,3 +568,6 @@ Plugin installation and lifecycle management for material tools are out of scope
   short retrieval evidence separate. Stop and seal only the owned CPU benchmark after the GPU
   fixture passes its short readiness witness; never overlap full runs or mix vectors. Both counts
   remain 1,190, each needs at least 1,071 hits, and the cap, independent Astra and CI are unchanged.
+- 2026-12-31 14:51:56 MSK — The owner specified the laptop hardware QA profile as the default in
+  its launcher, without a manual provider switch. It uses only the laptop's existing loopback
+  Ollama. Do not configure the Worker stand for the laptop or repeat the full pinned CPU run.
