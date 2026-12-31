@@ -3,7 +3,10 @@ import assert from 'node:assert/strict'
 import { expect, test, vi } from 'vitest'
 
 import type { prepareCourseDeletionQuestion } from '../../packages/learn/src/host/authoring/tools/course-question.ts'
-import type { BuildOperation } from '../../packages/learn/src/host/materials/model/knowledge-base.ts'
+import {
+  buildBasis,
+  type BuildOperation,
+} from '../../packages/learn/src/host/materials/model/knowledge-base.ts'
 import { prepareLocalPortion } from '../../packages/learn/src/host/materials/model/local-portion.ts'
 import {
   KnowledgeBasePreviews,
@@ -1206,6 +1209,7 @@ test.for([
   'one passage timing out',
   'material authority lost after the part acknowledgement',
   'admitted basis lost after the part acknowledgement',
+  'adapter-owned setup and qualification progression',
 ] as const)('handles exact internal portion evidence and %s', async (scenario) => {
   await mounted(async (_ctx, agent, sibling, home, store) => {
     await seed(store, agent.session.id, {
@@ -1330,6 +1334,10 @@ test.for([
       const competing = scenario === 'publication' ? await currentPortion() : undefined
       const pending = await currentPortion()
       assert(pending?.kind === 'prepared')
+      if (scenario === 'adapter-owned setup and qualification progression') {
+        await verifyAdapterProgression(agent, home, turn, queue.signal, build.base, pending)
+        return
+      }
       await expect(pending.begin(queue.signal)).resolves.toBe(true)
       expect(pending.handoff.passages.map(({ text }) => text)).toEqual(['Readable paragraph.'])
       const partTable = store.table('processing_parts')
@@ -1508,6 +1516,162 @@ test.for([
     }
   })
 })
+
+/**
+ * Exercise the existing native observer with a differing recipe, not an alternative store.
+ * @param agent Mounted caller.
+ * @param home Original authorized workspace.
+ * @param turn Original committed turn.
+ * @param signal Opening lifetime.
+ * @param base Original acknowledged base.
+ * @param work Live prepared Learn portion.
+ */
+async function verifyAdapterProgression(
+  agent: Agent,
+  home: string,
+  turn: Parameters<ReturnType<typeof localSearchPreviews>['capture']>[1],
+  signal: AbortSignal,
+  base: Parameters<typeof buildBasis>[0],
+  work: Parameters<ReturnType<typeof localSearchPreviews>['install']>[0],
+) {
+  const ready = { kind: 'ready' } as const
+  const testRequest = {
+    method: 'PUT',
+    path: '/verify-owned-index',
+    body: { proof: 'setup' },
+  } as const
+  const pending = { kind: 'pending', request: testRequest, observe: () => ready } as const
+  const authenticated = {
+    method: 'PUT',
+    path: '/confirm-index-endpoint',
+    body: { proof: 'owner' },
+  } as const
+  const anonymous = {
+    method: 'POST',
+    path: '/request-index-challenge',
+    body: { proof: 'challenge' },
+  } as const
+  const authenticatedStep = {
+    kind: 'pending',
+    access: 'authenticated',
+    request: authenticated,
+    observe: () => ready,
+  } as const
+  const adapter = {
+    ...qdrantVectorStore(),
+    qualify: () =>
+      ({
+        kind: 'pending',
+        access: 'anonymous',
+        request: anonymous,
+        observe: () => authenticatedStep,
+      }) as const,
+    prepareIndex: () => pending,
+  }
+  const observer = localSearchPreviews(signal, adapter)
+  const basis = { courseId, generation: 1, ...buildBasis(base), model: base.model }
+  const caller = { agent, signal, parent: undefined, toolStep: undefined } as Parameters<
+    typeof observer.capture
+  >[0]
+  observer.prepare({
+    session: agent.session,
+    workspace: home,
+    turn,
+    basis,
+    previewId: id(101),
+    authorized: () => true,
+    boundWorkspace: () => true,
+  })
+  const capture = (
+    method: 'GET' | 'PUT' | 'POST',
+    path: string,
+    port: number,
+    header?: string,
+    body?: object,
+  ) =>
+    observer.capture(
+      caller,
+      turn,
+      home,
+      { method, path, port, header, body, bodyFile: undefined, timeoutMs: 65_000 },
+      () => true,
+    )
+  const settle = async (
+    step: Awaited<ReturnType<typeof capture>>,
+    status: number,
+    body: object,
+  ) => {
+    assert(step?.accept)
+    await step.accept({ kind: 'response', status, body }, signal)
+  }
+  await settle(await capture('GET', '/v1/models', 19081), 401, {})
+  await settle(await capture('GET', '/v1/models', 19081, 'model.headers'), 200, {
+    data: [{ id: base.model.modelName }],
+  })
+  const embedding = (input: string) => ({
+    model: base.model.modelName,
+    input: [input],
+    encoding_format: 'float',
+  })
+  await settle(
+    await capture(
+      'POST',
+      '/v1/embeddings',
+      19081,
+      'model.headers',
+      embedding('DSH Learn local embedding control.'),
+    ),
+    200,
+    {
+      model: base.model.modelName,
+      data: [{ index: 0, embedding: Array.from({ length: 2560 }, () => 1) }],
+    },
+  )
+  expect(await capture('GET', anonymous.path, 19082)).toBeUndefined()
+  expect(
+    await capture(anonymous.method, anonymous.path, 19081, undefined, anonymous.body),
+  ).toBeUndefined()
+  await settle(
+    await capture(anonymous.method, anonymous.path, 19082, undefined, anonymous.body),
+    401,
+    {},
+  )
+  expect(
+    await capture(
+      authenticated.method,
+      authenticated.path,
+      19083,
+      'store.headers',
+      authenticated.body,
+    ),
+  ).toBeUndefined()
+  await settle(
+    await capture(
+      authenticated.method,
+      authenticated.path,
+      19082,
+      'store.headers',
+      authenticated.body,
+    ),
+    200,
+    {},
+  )
+  assert(observer.install(work))
+  const input = work.handoff.passages[0]?.text
+  assert(input)
+  const captureEmbedding = () =>
+    capture('POST', '/v1/embeddings', 19081, 'model.headers', embedding(input))
+  expect(await captureEmbedding()).toBeUndefined()
+  expect(
+    await capture(testRequest.method, testRequest.path, 19082, 'other.headers', testRequest.body),
+  ).toBeUndefined()
+  await settle(
+    await capture(testRequest.method, testRequest.path, 19082, 'store.headers', testRequest.body),
+    200,
+    {},
+  )
+  expect((await captureEmbedding())?.before).toBeTypeOf('function')
+}
 
 // A guarded decision uses the established executor, not a second stop latch.
 test('fences exact current execution and denies its late dispatch after an acknowledged stop', async () => {

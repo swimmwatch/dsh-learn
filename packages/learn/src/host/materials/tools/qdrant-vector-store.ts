@@ -12,11 +12,12 @@ import type {
 import { MAX_SEARCH_MATCHES } from '../service/search-materials.ts'
 import { EMBEDDING_DIMENSIONS } from './native-local-search-command.ts'
 import { bodyBytes, publication, QDRANT_BODY_LIMIT } from './qdrant-publication.ts'
+import { match, qdrantError } from './qdrant-wire.ts'
 import type {
   IndexReply,
   IndexRequest,
-  ProbeStage,
-  SetupStage,
+  IndexSetup,
+  StoreQualification,
   VectorStore,
 } from './vector-store.ts'
 
@@ -25,7 +26,6 @@ const collectionPath = '/collections/'
 const pointWindow = 32
 const ok = 200
 const notFound = 404
-const match = (key: string, value: string | number) => ({ key, match: { value } })
 const collection = ({ courseId, baseNumber }: IndexAddress) =>
   `${collectionPrefix}${courseId}__${String(baseNumber)}`
 const pathFor = (address: IndexAddress) => `${collectionPath}${collection(address)}`
@@ -39,11 +39,6 @@ function collectionSlot(name: string) {
 }
 const body = (reply: IndexReply): unknown =>
   reply?.kind === 'response' && reply.status === ok ? reply.body : undefined
-const lookupError = z.object({
-  result: z.undefined().optional(),
-  status: z.strictObject({ error: z.string() }),
-  time: z.number().nonnegative(),
-})
 const retrieved = z.object({
   result: z.array(z.object({ id: z.string(), payload: z.unknown() })).max(pointWindow),
 })
@@ -75,6 +70,17 @@ const fields = {
   'kind-index': 'fragmentKind',
   'portion-index': 'batchId',
 } as const
+type SetupStage = 'exists' | 'create' | 'inspect' | keyof typeof fields
+type ProbeStage = 'create' | 'write' | 'query' | 'remove'
+const ready = { kind: 'ready' } as const
+const afterSetup = {
+  inspect: 'source-index',
+  create: 'source-index',
+  'source-index': 'kind-index',
+  'kind-index': 'portion-index',
+  'portion-index': 'ready',
+} as const
+const afterProbe = { create: 'write', write: 'query', query: 'remove' } as const
 const groupReply = z.object({
   result: z.object({
     groups: z
@@ -91,7 +97,7 @@ const groupReply = z.object({
 function missingCollection(reply: IndexReply, address: IndexAddress) {
   if (reply?.kind !== 'response' || reply.status !== notFound) return false
   // Qdrant 1.21 resolves this exact collection before lookup. A bare 404 is not that proof.
-  const error = lookupError.safeParse(reply.body).data?.status.error
+  const error = qdrantError.safeParse(reply.body).data?.status.error
   return error === `Not found: Collection \`${collection(address)}\` doesn't exist!`
 }
 
@@ -168,6 +174,67 @@ function observeProbe(reply: IndexReply, stage: ProbeStage) {
   return changed.safeParse(data).success
 }
 
+function prepareIndex(address: IndexAddress, stage: SetupStage = 'exists'): IndexSetup {
+  return {
+    kind: 'pending',
+    request: setup(address, stage),
+    observe(reply) {
+      const evidence = observeSetup(reply, stage)
+      if (evidence === undefined) return
+      const next = stage === 'exists' ? (evidence ? 'inspect' : 'create') : afterSetup[stage]
+      return next === 'ready' ? ready : prepareIndex(address, next)
+    },
+  }
+}
+
+function probeControl(name: string, vector: number[], stage: ProbeStage): StoreQualification {
+  return {
+    kind: 'pending',
+    access: 'authenticated',
+    request: probe(name, stage, vector),
+    observe(reply) {
+      if (!observeProbe(reply, stage)) return
+      return stage === 'remove' ? ready : probeControl(name, vector, afterProbe[stage])
+    },
+  }
+}
+
+/**
+ * Require anonymous refusal, an authenticated free probe slot and a full control round trip.
+ * @param previewId The native authority already assigned to this probe.
+ * @param vector Verified control embedding from the same authorized model probe.
+ * @returns Only the first request; each matching response supplies the next observation.
+ */
+function qualify(
+  previewId: string,
+  vector: number[],
+): Extract<StoreQualification, { kind: 'pending' }> {
+  const name = `dsh_learn_probe__${previewId}`
+  const request = { method: 'GET', path: '/collections' } as const
+  return {
+    kind: 'pending',
+    access: 'anonymous',
+    request,
+    observe(reply) {
+      if (reply?.kind !== 'response' || reply.status !== 401) return
+      return {
+        kind: 'pending',
+        access: 'authenticated',
+        request,
+        observe(authenticated) {
+          const observed = inventory.safeParse(body(authenticated)).data
+          if (
+            !observed ||
+            observed.result.collections.some(({ name: occupied }) => occupied === name)
+          )
+            return
+          return probeControl(name, vector, 'create')
+        },
+      }
+    },
+  }
+}
+
 /**
  * Split the exact admitted point set before a Qdrant filter or its exclusion window grows too large.
  * @param basis The feature-owned scope and points verified against whole saved fragments.
@@ -207,20 +274,8 @@ export function qdrantVectorStore(): VectorStore {
     observeAbsence: (reply) => absent.safeParse(body(reply)).success,
     observeWitness: (reply, point) =>
       isDeepStrictEqual(resultValue.safeParse(body(reply)).data?.result, [point]),
-    setup,
-    observeSetup,
-    inventory: () => ({ method: 'GET', path: '/collections' }),
-    probeName: (previewId) => `dsh_learn_probe__${previewId}`,
-    anonymousRefused: (reply) => reply?.kind === 'response' && reply.status === 401,
-    observeInventory(reply, name) {
-      const observed = inventory.safeParse(body(reply)).data
-      return (
-        observed !== undefined &&
-        !observed.result.collections.some(({ name: occupied }) => occupied === name)
-      )
-    },
-    probe,
-    observeProbe,
+    prepareIndex,
+    qualify,
     publication: (address, reused, obsolete, newVectors) =>
       publication(pathFor(address), reused, obsolete, newVectors),
     bodyBytes,

@@ -438,8 +438,10 @@ test('uses the newest completed base alone until a newer base is completely publ
     sources: [],
   })
   expect(current.indexed).toMatchObject({
-    address: { courseId: 'course', baseNumber: 1 },
-    candidates: [{ portion: { resultNumber: 3, first: 0, last: 0 } }],
+    ranking: {
+      address: { courseId: 'course', baseNumber: 1 },
+      candidates: [{ portion: { resultNumber: 3, first: 0, last: 0 } }],
+    },
   })
   const newer = build(2, 'done', 'read')
   const switched = prepareIndexedSearch(
@@ -449,8 +451,10 @@ test('uses the newest completed base alone until a newer base is completely publ
   )
   expect(switched.view(false)).toMatchObject({ state: 'ready', operationId: null, reason: null })
   expect(switched.indexed).toMatchObject({
-    address: { courseId: 'course', baseNumber: 2 },
-    candidates: [{ portion: { resultNumber: 3, first: 1, last: 1 } }],
+    ranking: {
+      address: { courseId: 'course', baseNumber: 2 },
+      candidates: [{ portion: { resultNumber: 3, first: 1, last: 1 } }],
+    },
   })
 })
 
@@ -463,7 +467,7 @@ test('leaves a stopped portion unindexed and refuses saved content from another 
     operationId: 'operation-1',
     sources: [{ title: 'Notebook', indexedCount: 1, fragmentCount: 2 }],
   })
-  expect(partial.indexed?.candidates).toMatchObject([
+  expect(partial.indexed?.ranking.candidates).toMatchObject([
     {
       portion: {
         versionKey: 'notebook/1',
@@ -473,6 +477,10 @@ test('leaves a stopped portion unindexed and refuses saved content from another 
         last: 0,
       },
     },
+  ])
+  expect(Object.keys(partial.indexed?.ranking.candidates[0] ?? {}).sort()).toEqual([
+    'point',
+    'portion',
   ])
   expect(partial.indexed).not.toHaveProperty('scopes')
   const changed = prepareIndexedSearch(
