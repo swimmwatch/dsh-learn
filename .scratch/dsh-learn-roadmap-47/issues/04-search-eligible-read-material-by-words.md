@@ -125,3 +125,9 @@ pnpm exec vitest run --project node --coverage \
 - 2026-12-29 — Resolved with G3. [Activation, review and group check](../map.md#group-3-check-receipts)
   are recorded. The single corrected locked `check` passed on `cf8cdaef`, including full branch
   coverage and the offline stand tests. No meaning search, external processing or G4 work.
+
+- 2027-01-01 02:27 MSK — The owner accepted the
+  [combined integration evidence](../map.md#accepted-product-evidence). The first real chat found
+  the expected passages by words, and controlled native tests prove fallback and scope. The
+  physically separate profile returned `forbidden` before login; no live refusal or search there
+  is claimed. No word-search rule changed.

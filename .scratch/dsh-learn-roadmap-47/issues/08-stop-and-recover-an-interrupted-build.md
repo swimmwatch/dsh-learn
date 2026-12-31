@@ -130,3 +130,10 @@ No new aggregate, stand, vendor, build, later ticket or push in this correction.
   at `4bf9a19b`. [The corrected locked check](../map.md#group-7-check-receipts) passed with unchanged
   floors and offline stand checks. The group exposes one internal fence for ticket 09 without
   implementing its publisher, vendor calls or live T4 evidence.
+
+- 2027-01-01 02:27 MSK — The owner accepted the
+  [combined integration evidence](../map.md#accepted-product-evidence) instead of repeating the
+  uncompleted live scenario. Controlled native stop from an authorized second chat preserved
+  64/65 confirmed fragments; explicit resume kept the same operation and sent only the final
+  fragment. Foreign-course stop remains refused. Live real-model chat stop/resume was not
+  demonstrated. No recovery or authorization rule changed.

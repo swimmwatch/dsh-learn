@@ -113,3 +113,8 @@ Receipts use the same runtime and native temporary-store fixture as above. Separ
   `91de5e0d`; no open critical or major findings. The [locked group check](../map.md#group-2-check-receipts)
   passed unchanged after the targeted test additions. Normal course continuation and the diagnostic
   sibling slots are unchanged. No stand, real model, search or follow-on ticket was started.
+
+- 2027-01-01 02:27 MSK — The owner accepted the
+  [combined integration evidence](../map.md#accepted-product-evidence) for T4. Native cursor
+  replay and refusal are proved by the mounted cases above. Real-chat text reads did not need
+  pagination and did not demonstrate `more`; do not record a live continuation pass.
