@@ -28,6 +28,7 @@ export type IndexSetup =
       request: IndexRequest
       observe(reply: IndexReply): IndexSetup | BlockedIndexSetup | undefined
     }
+export type IndexSetupAdmission = { operationId: string; mayResumeUnused: boolean }
 export type BlockedIndexSetup = {
   kind: 'blocked'
   reason: 'config-conflict' | 'index-missing' | 'index-conflict'
@@ -82,7 +83,7 @@ export interface VectorStore {
   ): IndexRequest & { body: object; limit: number; proof: RankProof }
   rankWindowLimit: number
   observeRank(reply: IndexReply, partition: RankPartition, limit: number): RankedPoint[] | undefined
-  prepareIndex(address: IndexAddress): IndexSetup
+  prepareIndex(address: IndexAddress, admission: IndexSetupAdmission): IndexSetup
   qualify(
     previewId: string,
     controlVector: number[],

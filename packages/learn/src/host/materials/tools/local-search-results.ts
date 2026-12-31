@@ -142,9 +142,23 @@ async function prepareWork(
     data,
     verify,
     obsolete,
+    setupAdmission: setupAdmission(build),
     basis: { courseId: base.courseId, ...buildBasis(base) },
     isCurrent: () => isCurrent() && (!obsolete.length || repair?.cleanupCurrent() === true),
   } as const
+}
+
+function setupAdmission({ base, operation, parts }: KnowledgeBaseBuild) {
+  // Only an explicit continuation of the original unused reservation can finish its setup.
+  const unused =
+    base.completedAt === null && base.sources.every(({ indexedCount }) => indexedCount === 0)
+  const mayResumeUnused =
+    unused &&
+    operation.starts.length > 1 &&
+    operation.reconciliationSources === undefined &&
+    operation.outcome === null &&
+    parts.every(({ state }) => state === 'not-started')
+  return { operationId: operation.operationId, mayResumeUnused }
 }
 
 const ownsRepair = (operation: KnowledgeBaseBuild['operation'], repair: Caller['repair']) =>
@@ -193,7 +207,7 @@ export function bindBuildPortions(ports: Ports, execution: Executor, opening: Ab
     if (result?.kind !== 'committed') return result
     const work = result.value
     if (work.kind !== 'work') return work
-    const { data, partId, model, basis, isCurrent, verify, obsolete } = work
+    const { data, partId, model, basis, isCurrent, verify, obsolete, setupAdmission } = work
     const observationScope = Object.freeze({
       session,
       workspace: directory,
@@ -273,6 +287,7 @@ export function bindBuildPortions(ports: Ports, execution: Executor, opening: Ab
         observed: caller.repair?.observed,
         verify,
         obsolete,
+        setupAdmission,
       },
       current,
       /**

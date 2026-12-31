@@ -33,11 +33,12 @@ type Indexed = NonNullable<Coverage['indexed']>
 type Lookup = NonNullable<Coverage['lookup']>
 type Scope = { session: object; turn: BuildTurn; pair: Pair }
 type Context = Omit<Scope, 'pair'> & { pair: Pair | undefined }
+type RankFrame = 'plain' | 'exact-partial' | 'bounded'
 type FittingCutoff = (
   base: AnsweringBaseView,
   passages: ScoredPassage[],
   covered: Indexed['covered'],
-  partial: boolean,
+  frame: RankFrame,
 ) => number | undefined
 type Step =
   | {
@@ -197,7 +198,7 @@ function alreadyProved(
 }
 
 type QueryStep = Extract<Step, { kind: 'query' }>
-type Cutoff = (passages: ScoredPassage[], partial: boolean) => number | undefined
+type Cutoff = (passages: ScoredPassage[], frame: RankFrame) => number | undefined
 type Groups = NonNullable<ReturnType<VectorStore['observeRank']>>
 
 function finishPartition(
@@ -250,7 +251,7 @@ function acceptPlannerWindow(
   if (passages.length === scope.count)
     return finishPartition(step, passages, partitions.length, true)
   if (partitions.length !== 1) return
-  const fitting = cutoff(passages, false)
+  const fitting = cutoff(passages, 'bounded')
   const lastSeen = Math.min(...groups.map(({ score }) => score))
   // Refuse a tie at the edge of this window. A gap is enough for the returned set only.
   if (fitting !== undefined && fitting > lastSeen)
@@ -292,7 +293,7 @@ function acceptGroups(
   if (!split && groups.length === limit) {
     // Only this full window establishes a frontier; a prior short window cannot prove one.
     const frontier = Math.min(...groups.map(({ score }) => score))
-    const fits = (partial: boolean) => cutoff(passages, partial)
+    const fits = (partial: boolean) => cutoff(passages, partial ? 'exact-partial' : 'plain')
     const proved = alreadyProved(fits, passages, frontier, windows === windowLimit)
     if (proved) return proved
   }
@@ -319,8 +320,8 @@ function captureRank(work: Work, step: Step, command: Command) {
   assert(cutoff, 'A verified rank request requires its original response budget')
   return (reply: Reply) => {
     const groups = work.store.observeRank(reply, partition, request.limit)
-    const fitting: Cutoff = (passages, partial) =>
-      cutoff(actual.view(false), passages, index.covered, partial)
+    const fitting: Cutoff = (passages, frame) =>
+      cutoff(actual.view(false), passages, index.covered, frame)
     if (request.proof === 'bounded') {
       const observed = acceptPlannerWindow(
         index,

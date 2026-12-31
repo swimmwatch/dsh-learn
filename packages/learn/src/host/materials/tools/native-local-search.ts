@@ -1207,7 +1207,7 @@ export function localSearchPreviews(opening: AbortSignal, adapter: VectorStore) 
       if (qualified?.step.kind !== 'ready' || !corroborated(work, qualified)) return
       const { remaining, reused } = reusedPassages(work.handoff.passages, work.handoff.observed)
       const verify = buildReadback(work, reused)
-      const { address, obsolete } = work.handoff
+      const { address, obsolete, setupAdmission } = work.handoff
       const publication = adapter.publication(address, reused, obsolete, remaining.length > 0)
       const build: Build = {
         work,
@@ -1221,7 +1221,7 @@ export function localSearchPreviews(opening: AbortSignal, adapter: VectorStore) 
         reused,
         verify,
         maxBatch: MAX_EMBEDDING_INPUTS,
-        collectionCheck: adapter.prepareIndex(address),
+        collectionCheck: adapter.prepareIndex(address, setupAdmission),
         upserts: new Set(),
       }
       const next = handoff(build)

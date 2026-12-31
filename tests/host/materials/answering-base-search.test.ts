@@ -1021,6 +1021,29 @@ test('labels a full planner window as bounded even with a high fitting score', a
   expect(result.text).toContain('bounded planner ranking, not an exact cutoff')
 })
 
+test('requires an exact repeat when the bounded label displaces the fifth whole hit', async () => {
+  const texts = Array.from({ length: 60 }, (_, index) => {
+    const fill = index < 50 ? '\u0007'.repeat(1272) : 'short'
+    return `Passage ${String(index)} ${fill}`
+  })
+  const { dispatch, group, path, request, search } = await rankWindowFixture(
+    texts,
+    5,
+    undefined,
+    vectorStore,
+  )
+  const groups = Array.from({ length: 50 }, (_, index) => group(index, 1 - index * 0.01))
+  dispatch(path, { ...request, params: { exact: false, hnsw_ef: 128 } }, { result: { groups } })
+  expect((await search()).text).toContain('"exact":true')
+  const exact = [0, 1, 2, 3, 50, ...Array.from({ length: 45 }, (_, index) => index + 5)].map(
+    (position, index) => group(position, 1 - index * 0.01),
+  )
+  dispatch(path, request, { result: { groups: exact } })
+  expect((await search()).answer.fragments.map(({ position, text }) => [position, text])).toEqual(
+    [0, 1, 2, 3, 50].map((position) => [position, texts[position]]),
+  )
+})
+
 test.each(['short', 'tie'] as const)(
   'restarts a %s planner window in exact mode without excluding sampled groups',
   async (kind) => {

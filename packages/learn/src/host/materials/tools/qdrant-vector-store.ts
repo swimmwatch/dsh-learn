@@ -18,6 +18,7 @@ import type {
   IndexReply,
   IndexRequest,
   IndexSetup,
+  IndexSetupAdmission,
   StoreQualification,
   VectorStore,
 } from './vector-store.ts'
@@ -68,6 +69,7 @@ const config = z.object({
         full_scan_threshold: nonnegative,
       }),
       optimizer_config: z.object({ indexing_threshold: nonnegative }),
+      metadata: z.unknown().optional(),
     }),
     payload_schema: z.record(z.string(), z.object({ data_type: z.string(), points: nonnegative })),
   }),
@@ -124,30 +126,63 @@ function observedProfile(observed: z.infer<typeof config>['result']['config'], e
   if (existing && graph.m === 0 && optimizer.indexing_threshold === 0) return 'legacy-unchanged'
 }
 
-function addIndexes(path: string, missing: readonly Field[]): IndexSetup {
+type SetupMarker = { dsh_learn_setup: IndexAddress & { operationId: string } }
+type SetupBasis = { path: string; marker: SetupMarker; mayResumeUnused: boolean }
+
+function addIndexes(basis: SetupBasis, missing: readonly Field[]): IndexSetup {
   const [field, ...next] = missing
-  if (!field) return inspectIndex(path, 'verified')
+  if (!field) return inspectIndex(basis, 'verified')
   return {
     kind: 'pending',
     request: {
       method: 'PUT',
-      path: `${path}/index?wait=true`,
+      path: `${basis.path}/index?wait=true`,
       body: { field_name: field, field_schema: 'keyword' },
     },
     observe: (reply) =>
-      completed.safeParse(body(reply)).success ? addIndexes(path, next) : undefined,
+      completed.safeParse(body(reply)).success ? addIndexes(basis, next) : undefined,
   }
 }
 
-function inspectIndex(path: string, phase: 'existing' | 'created' | 'verified'): IndexSetup {
+function confirmEmpty(basis: SetupBasis, missing: readonly Field[]): IndexSetup {
   return {
     kind: 'pending',
-    request: { method: 'GET', path },
+    request: { method: 'POST', path: `${basis.path}/points/count`, body: { exact: true } },
+    observe(reply) {
+      const count = counted.safeParse(body(reply)).data?.result.count
+      if (count === undefined) return
+      return count === 0 ? addIndexes(basis, missing) : blocked('index-missing')
+    },
+  }
+}
+
+function sameSetup(observed: unknown, marker: SetupMarker) {
+  return isDeepStrictEqual(observed, marker)
+}
+
+function resumeSetup(basis: SetupBasis, profile: string, ownedSetup: boolean, missing: Field[]) {
+  if (profile === 'configured' && basis.mayResumeUnused && ownedSetup)
+    return confirmEmpty(basis, missing)
+  return blocked('index-missing')
+}
+
+/**
+ * Read config and payload evidence before admitting any setup mutation or vector work.
+ * @param basis The exact admitted index path and creation marker.
+ * @param phase Whether this turn checks a reused slot, a new creation, or final verification.
+ * @returns One exact pending readback.
+ */
+function inspectIndex(basis: SetupBasis, phase: 'existing' | 'created' | 'verified'): IndexSetup {
+  return {
+    kind: 'pending',
+    request: { method: 'GET', path: basis.path },
     observe(reply) {
       const observed = config.safeParse(body(reply)).data?.result
       if (!observed) return
       const profile = observedProfile(observed.config, phase === 'existing')
       if (!profile) return blocked('config-conflict')
+      const ownedSetup = sameSetup(observed.config.metadata, basis.marker)
+      if (phase !== 'existing' && !ownedSetup) return blocked('config-conflict')
       const schema = observed.payload_schema
       const conflicting = fields.find((field) => {
         const index = schema[field]
@@ -156,21 +191,24 @@ function inspectIndex(path: string, phase: 'existing' | 'created' | 'verified'):
       if (conflicting) return blocked('index-conflict')
       const missing = fields.filter((field) => !schema[field])
       if (!missing.length) return { kind: 'ready', profile }
-      return phase === 'created' ? addIndexes(path, missing) : blocked('index-missing')
+      if (phase === 'created') return addIndexes(basis, missing)
+      return phase === 'existing'
+        ? resumeSetup(basis, profile, ownedSetup, missing)
+        : blocked('index-missing')
     },
   }
 }
 
-function createIndex(path: string): IndexSetup {
+function createIndex(basis: SetupBasis): IndexSetup {
   return {
     kind: 'pending',
     request: {
       method: 'PUT',
-      path,
-      body: { vectors, hnsw_config: hnsw, optimizers_config: optimizers },
+      path: basis.path,
+      body: { vectors, hnsw_config: hnsw, optimizers_config: optimizers, metadata: basis.marker },
     },
     observe: (reply) =>
-      changed.safeParse(body(reply)).success ? inspectIndex(path, 'created') : undefined,
+      changed.safeParse(body(reply)).success ? inspectIndex(basis, 'created') : undefined,
   }
 }
 
@@ -206,15 +244,19 @@ function observeProbe(reply: IndexReply, stage: ProbeStage) {
   return changed.safeParse(data).success
 }
 
-function prepareIndex(address: IndexAddress): IndexSetup {
+function prepareIndex(
+  address: IndexAddress,
+  { operationId, mayResumeUnused }: IndexSetupAdmission,
+): IndexSetup {
   const path = pathFor(address)
+  const basis = { path, marker: { dsh_learn_setup: { ...address, operationId } }, mayResumeUnused }
   return {
     kind: 'pending',
     request: { method: 'GET', path: `${path}/exists` },
     observe(reply) {
       const observed = exists.safeParse(body(reply)).data
       if (!observed) return
-      return observed.result.exists ? inspectIndex(path, 'existing') : createIndex(path)
+      return observed.result.exists ? inspectIndex(basis, 'existing') : createIndex(basis)
     },
   }
 }

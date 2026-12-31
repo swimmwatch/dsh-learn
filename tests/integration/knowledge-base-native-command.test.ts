@@ -21,6 +21,7 @@ import {
   indexInfo,
   indexProfile,
   keywordSchema,
+  setupMarker,
 } from '../fixtures/qdrant-index-setup.ts'
 import { courseId, publication, stepId } from '../fixtures/storage/course-crash-profile.ts'
 import {
@@ -93,6 +94,17 @@ const corpusFragments = corpusLines.map(
       area: null,
     }) as const,
 )
+const frameEdge = 'recheck the exact rank when the bounded note displaces a whole hit'
+const resumeSetupCase = 'collection setup resumes the same unused slot after interruption'
+const frameTexts = Array.from(
+  { length: 60 },
+  (_, position) => `Passage ${String(position)} ${position < 50 ? '\u0007'.repeat(1249) : 'short'}`,
+)
+const frameFragments = frameTexts.map((text, position) => {
+  const fragment = corpusFragments[position]
+  assert(fragment)
+  return { ...fragment, text }
+})
 const wideCodeLine = `${'x'.repeat(351)}\n`
 const wideCode = [
   '```\n' + wideCodeLine,
@@ -109,6 +121,15 @@ const usesSuccessivePortions = (scenario: string) =>
  * @returns Independent expected inputs and the complete unmodified pasted source.
  */
 function nativeMaterial(scenario: string) {
+  if (scenario === frameEdge) {
+    const first = frameTexts[0]
+    assert(first)
+    return {
+      saved: 'Starter material.',
+      total: 110,
+      inputs: [first.slice(0, 700), first.slice(700)],
+    }
+  }
   if (scenario === 'meaning ranks the full large corpus')
     return { saved: 'Starter material.', total: 65, inputs: corpusLines.slice(0, 16) }
   if (scenario === 'stable ties across grouped rank windows') {
@@ -268,6 +289,7 @@ const firstBuildScenarios = [
 test.each([
   'one portion',
   'keep the verified legacy index configuration unchanged',
+  resumeSetupCase,
   ...firstBuildScenarios,
   'meaning search after publication',
   'retire only the superseded model after switching',
@@ -322,6 +344,7 @@ test.each([
   'keep recovery blocked on a truncated missing-collection response',
   'stable ties across grouped rank windows',
   'meaning ranks the full large corpus',
+  frameEdge,
   'escaped passage handoff needs a smaller frame',
   ...failedProbes,
   'loss at authorized native entry',
@@ -396,9 +419,10 @@ test.each([
     async function saveInitialMaterial() {
       if (pairFirst) return
       const { answer } = valueOf(await addSaved())
-      if (scenario === 'meaning ranks the full large corpus') {
+      if (scenario === 'meaning ranks the full large corpus' || scenario === frameEdge) {
         const materialId = textField(answer, 'materialId')
-        await saveSecondResult(`${courseId}/${materialId}/1`, corpusFragments)
+        const fragments = scenario === frameEdge ? frameFragments : corpusFragments
+        await saveSecondResult(`${courseId}/${materialId}/1`, fragments)
       }
       if (optedOutPlan || ordinaryPlan) {
         await seedExistingPlan(store, textField(answer, 'materialId'), optedOutPlan)
@@ -1062,12 +1086,15 @@ test.each([
       const handoff = handoffOf(start)
       const collection = textField(handoff, 'collection')
       const preparedPoints = pointsOf(handoff)
-      expect(handoff).toMatchObject({
-        collection: `dsh_learn__${courseId}__1`,
-        offset: 0,
-        total,
-        inputs: expectedInputs,
-      })
+      assertInitialHandoff()
+      function assertInitialHandoff() {
+        expect(handoff).toMatchObject({
+          collection: `dsh_learn__${courseId}__1`,
+          offset: 0,
+          total,
+          ...(scenario !== frameEdge && { inputs: expectedInputs }),
+        })
+      }
       const indexed = `/collections/${collection}`
       const complete = { result: { status: 'completed' } }
       const prepareCollection = (present = false) => prepareOwnedCollection(present, indexed)
@@ -1075,8 +1102,9 @@ test.each([
        * Exercise the absent/create and existing/inspect routes before admitting any embedding.
        * @param present Whether the owned collection should be reported as present.
        * @param path The exact collection slot prepared by the test.
+       * @param owner The acknowledged operation that created a new slot.
        */
-      async function prepareOwnedCollection(present: boolean, path: string) {
+      async function prepareOwnedCollection(present: boolean, path: string, owner = operationId) {
         const check = curl('GET', storePort, `${path}/exists`, 'store')
         const other = `${path}_other`
         if (scenario === 'one portion')
@@ -1092,10 +1120,12 @@ test.each([
           await run(curl('GET', storePort, path, 'store'), indexInfo(keywordSchema, legacy))
           return
         }
+        const metadata = setupMarker(courseId, Number(path.split('__').at(-1)), owner)
+        const create = { ...indexProfile, metadata }
         if (scenario === 'one portion')
-          await run(curl('PUT', storePort, other, 'store', indexProfile), { result: true })
-        await run(curl('PUT', storePort, path, 'store', indexProfile), { result: true })
-        await run(curl('GET', storePort, path, 'store'), indexInfo({}))
+          await run(curl('PUT', storePort, other, 'store', create), { result: true })
+        await run(curl('PUT', storePort, path, 'store', create), { result: true })
+        await run(curl('GET', storePort, path, 'store'), indexInfo({}, false, metadata))
         if (scenario === 'one portion')
           await run(
             curl('PUT', storePort, `${path}/index?wait=true`, 'store', {
@@ -1113,7 +1143,7 @@ test.each([
             await settleOneOverlap(index, complete)
           else await run(index, complete)
         }
-        await run(curl('GET', storePort, path, 'store'), indexInfo())
+        await run(curl('GET', storePort, path, 'store'), indexInfo(keywordSchema, false, metadata))
       }
       const operation = field(valueOf(start).answer, 'operation')
       const operationId = textField(operation, 'operationId')
@@ -2013,9 +2043,12 @@ test.each([
         } else {
           await run(probe, { result: { exists: false } })
           const created = scenario !== 'collection creation unacknowledged'
-          await run(curl('PUT', storePort, indexed, 'store', indexProfile), { result: created })
+          const metadata = setupMarker(courseId, 1, operationId)
+          await run(curl('PUT', storePort, indexed, 'store', { ...indexProfile, metadata }), {
+            result: created,
+          })
           if (created) {
-            await run(curl('GET', storePort, indexed, 'store'), indexInfo({}))
+            await run(curl('GET', storePort, indexed, 'store'), indexInfo({}, false, metadata))
             await run(
               curl('PUT', storePort, `${indexed}/index?wait=true`, 'store', {
                 field_name: 'versionKey',
@@ -3788,7 +3821,7 @@ test.each([
             textEnd: 19,
           },
         })
-        await prepareCollection()
+        await prepareOwnedCollection(false, indexed, repaired)
         await run(embed('Readable paragraph.'), embedded)
         await run(
           curl('PUT', storePort, `${indexed}/points?wait=true`, 'store', {
@@ -3812,7 +3845,7 @@ test.each([
         ])
       }
 
-      /** A still-identical stopped plan uses its existing operation, not a same-slot rewrite. */
+      /** @returns The admitted original operation, never a same-slot replacement. */
       async function resumeUnchanged() {
         await learnerStop()
         endBuildTurn(agent)
@@ -3836,6 +3869,52 @@ test.each([
           collection,
           inputs: ['Readable paragraph.'],
           partId: 'p0001',
+        })
+        expect([...table.entries()]).toHaveLength(1)
+        return resumed
+      }
+
+      /** Complete only missing indexes of the original reserved collection in a new native turn. */
+      async function resumeSetup() {
+        const metadata = setupMarker(courseId, 1, operationId)
+        const info = (schema: typeof keywordSchema) => indexInfo(schema, false, metadata)
+        const key = (name: string) =>
+          curl('PUT', storePort, `${indexed}/index?wait=true`, 'store', {
+            field_name: name,
+            field_schema: 'keyword',
+          })
+        const exists = curl('GET', storePort, `${indexed}/exists`, 'store')
+        const read = curl('GET', storePort, indexed, 'store')
+        await run(exists, { result: { exists: false } })
+        await run(curl('PUT', storePort, indexed, 'store', { ...indexProfile, metadata }), {
+          result: true,
+        })
+        await run(read, info({}))
+        await run(key('versionKey'), complete)
+
+        const resumed = await resumeUnchanged()
+        const [point] = pointsOf(handoffOf(resumed))
+        expect(point).toEqual(preparedPoints[0])
+        const replaySetup = async () => {
+          await run(exists, { result: { exists: true } })
+          await run(read, info({ versionKey: { data_type: 'keyword', points: 0 } }))
+          const part = () => store.table('processing_parts').get(`${operationId}/p0001`)
+          await run(embed(saved), embedded)
+          expect(part()).toMatchObject({ data: { state: 'not-started' } })
+          await run(curl('POST', storePort, `${indexed}/points/count`, 'store', { exact: true }), {
+            result: { count: 0 },
+          })
+          await run(key('fragmentKind'), complete)
+          await run(key('batchId'), complete)
+          await run(embed(saved), embedded)
+          expect(part()).toMatchObject({ data: { state: 'not-started' } })
+          await run(read, info(keywordSchema))
+        }
+        await replaySetup()
+        await run(embed(saved), embedded)
+        await upsertFile(preparedPoints)
+        await vi.waitFor(() => {
+          expect(table.get(operationId)).toMatchObject({ data: { state: 'done' } })
         })
         expect([...table.entries()]).toHaveLength(1)
       }
@@ -3998,7 +4077,8 @@ test.each([
           }
         }
         await verifyEarlier()
-        await prepareOwnedCollection(false, newPath)
+        const nextId = textField(field(valueOf(replacement).answer, 'operation'), 'operationId')
+        await prepareOwnedCollection(false, newPath, nextId)
         await run(embedWith(newModel, saved), { ...embedded, model: newModel })
         const target = deciding ? 'knowledge_bases' : 'operations'
         const uncertain = /acknowledgement|terminal mark/u.test(scenario)
@@ -4373,7 +4453,7 @@ test.each([
           inputs: [input],
         })
         const points = pointsOf(next)
-        await prepareOwnedCollection(false, path)
+        await prepareOwnedCollection(false, path, number)
         await run(embedWith(model, input), { ...embedded, model })
         await run(
           curl('PUT', storePort, `${path}/points?wait=true`, 'store', {
@@ -5233,10 +5313,11 @@ test.each([
         assert(admitted)
         const pin = admitted.base.sources[0]
         assert(pin)
+        const fragments = scenario === frameEdge ? frameFragments : corpusFragments
         const source = {
           ...pin,
           title: 'Source',
-          fragments: corpusFragments.map((fragment, position) => ({
+          fragments: fragments.map((fragment, position) => ({
             ...fragment,
             imageId: null,
             position,
@@ -5254,6 +5335,10 @@ test.each([
         const completed = records.read(courseId).builds[0]?.operation
         assert(completed?.state === 'done')
         await records.decide(completed, commandSignal)
+        if (scenario === frameEdge) {
+          await searchNearFrameLimit(all)
+          return
+        }
         expect(all).toHaveLength(2_002)
         expect(new Set(all.map(({ id }) => id)).size).toBe(2_002)
         const search = (query = 'semantic-only') =>
@@ -5392,6 +5477,77 @@ test.each([
             text: corpusLines[position],
           })),
         })
+      }
+
+      /** @param points Exact saved points including all spans of each whole result. */
+      async function searchNearFrameLimit(
+        points: NonNullable<
+          ReturnType<typeof LocalPreparation.prepareLocalPortion>
+        >['passages'][number]['point'][],
+      ) {
+        const search = () =>
+          call(
+            ctx,
+            agent,
+            'learn_material_read',
+            { view: 'search', courseId, query: 'semantic-only', limit: 5 },
+            true,
+          )
+        for (let offset = 0; offset < points.length; offset += 32) {
+          await search()
+          const window = points.slice(offset, offset + 32)
+          await run(curl('POST', storePort, `${indexed}/points`, 'store', coverageFor(window)), {
+            result: window,
+          })
+        }
+        await count(indexed, points)
+        await search()
+        await run(
+          embed(
+            'Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:semantic-only',
+          ),
+          embedded,
+        )
+        const groupBody = async () => {
+          const frame = rendered(await search()).split('\n')[6]
+          assert(frame, 'The same native query must request its next rank window')
+          const meaning = savedObject(JSON.parse(frame) as unknown, 'localMeaning')
+          expect(meaning).not.toHaveProperty('embedding')
+          return savedObject(meaning, 'groupBody')
+        }
+        const rank = (positions: number[], body: object) => {
+          const groups = positions.map((position, index) => {
+            const point = points.find(({ payload }) => payload.position === position)
+            assert(point)
+            return groupOf(point, 1 - index * 0.01)
+          })
+          return run(
+            curl('POST', storePort, `${indexed}/points/query/groups`, 'store', {
+              query: vector,
+              ...body,
+            }),
+            { result: { groups } },
+          )
+        }
+        const planned = await groupBody()
+        expect(planned).toMatchObject({ limit: 50, params: { exact: false, hnsw_ef: 128 } })
+        const known = Array.from({ length: 50 }, (_, index) => index)
+        await rank(known, planned)
+        const exact = await groupBody()
+        expect(exact).toEqual({ ...planned, params: { exact: true } })
+        expect(rendered(await search())).not.toContain('bounded planner ranking')
+        const selected = [0, 1, 2, 3, 50]
+        await rank([...selected, ...known.slice(5)], exact)
+        const result = await search()
+        expect(valueOf(result).answer).toMatchObject({
+          searchMode: 'meaning',
+          fragments: selected.map((position) => ({
+            position,
+            text: frameTexts[position],
+            resultNumber: 2,
+          })),
+        })
+        expect(rendered(result).length).toBeLessThanOrEqual(40_000)
       }
 
       /**
@@ -5540,16 +5696,24 @@ test.each([
             rebuildMissingCollection,
           'keep recovery blocked on a truncated missing-collection response':
             rebuildMissingCollection,
-          'resume an unchanged stopped first build without a replacement operation':
-            resumeUnchanged,
+          'resume an unchanged stopped first build without a replacement operation': async () => {
+            await resumeUnchanged()
+          },
           'stable ties across grouped rank windows': searchAcrossTieWindows,
           'meaning ranks the full large corpus': searchLargeCorpus,
+          [frameEdge]: searchLargeCorpus,
         }
         const execute = searches[scenario] ?? completeScenario
         await execute()
       }
-      if (scenario.startsWith('collection ') || scenario === 'payload index unacknowledged') {
-        await rejectCollectionSetup()
+      function collectionCase() {
+        if (scenario === resumeSetupCase) return resumeSetup
+        if (scenario.startsWith('collection ') || scenario === 'payload index unacknowledged')
+          return rejectCollectionSetup
+      }
+      const check = collectionCase()
+      if (check) {
+        await check()
         return
       }
       await prepareCollection(scenario === 'keep the verified legacy index configuration unchanged')
