@@ -98,16 +98,20 @@ storage:
   snapshots_path: ${JSON.stringify(join(evidence, 'qdrant-snapshots'))}
 `
 
-function spawnIndex(binary: string, file: string, evidence: string) {
+function spawnIndex(binary: string, file: string, evidence: string, snapshots: readonly string[]) {
   const stdout = openSync(join(evidence, 'qdrant.stdout'), 'wx', 0o600)
   try {
     const stderr = openSync(join(evidence, 'qdrant.stderr'), 'wx', 0o600)
     try {
-      return spawn(binary, ['--config-path', file], {
-        cwd: evidence,
-        stdio: ['ignore', stdout, stderr],
-        env: { PATH: '/usr/bin:/bin', HOME: evidence },
-      })
+      return spawn(
+        binary,
+        ['--config-path', file, ...snapshots.flatMap((snapshot) => ['--snapshot', snapshot])],
+        {
+          cwd: evidence,
+          stdio: ['ignore', stdout, stderr],
+          env: { PATH: '/usr/bin:/bin', HOME: evidence },
+        },
+      )
     } finally {
       closeSync(stderr)
     }
@@ -149,6 +153,7 @@ async function waitReady(open: () => boolean, signal: AbortSignal) {
  * @param workspace Private configuration and curl files.
  * @param evidence Private lifecycle output and owned index storage.
  * @param signal Run deadline.
+ * @param snapshots Owned closed snapshot addresses paired with exact synthetic collection names.
  * @returns Owned endpoint and cleanup, never an existing configured Qdrant instance.
  */
 export async function startQdrant(
@@ -157,12 +162,13 @@ export async function startQdrant(
   workspace: string,
   evidence: string,
   signal: AbortSignal,
+  snapshots: readonly string[] = [],
 ) {
   const port = await reservePort()
   assert(![3080, 43181, 43184, 11434].includes(port))
   const file = join(workspace, 'qdrant.yaml')
   await writeFile(file, config(port, key, evidence), { mode: 0o600, flag: 'wx' })
-  const child = spawnIndex(binary, file, evidence)
+  const child = spawnIndex(binary, file, evidence, snapshots)
   const ended = new Promise<void>((resolve) => {
     child.once('error', () => {
       resolve()

@@ -10,6 +10,15 @@ import type { OllamaTransport } from './loopback.ts'
 export const wireAlias = 'Qwen3-Embedding-4B-Q4_K_M/1'
 const ollamaModel = 'qwen3-embedding:4b'
 const ollamaDigest = 'df5bd2e3c74cd8d069d21dc038f1b359fcdc9458fce1c99bd43c9eb1518ff907'
+// Previously attested installed package and exact GGUF bytes, not a second live layer measurement.
+export const ollamaCorpusProvenance = Object.freeze({
+  packageSha256: ollamaDigest,
+  ggufSha256: '2b0cf8f17b4c723c27303015383c27ec4bf2d8314bb677d05e920dd70bb0f16b',
+  quantization: 'Q4_K_M',
+  pooling: 'last/3',
+  dimensions: 2560,
+  batching: 'one/original-native-input/no-truncation/normalized-float',
+})
 const dimensions = 2560
 const maxNativeResponse = 64_000
 // Give the post-embedding residency read a short window without changing the Ollama service.
