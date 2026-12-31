@@ -35,6 +35,12 @@ test('requires config and payload readback after confirmed creation of a real in
   })
   expect(create.observe(reply({ result: false }))).toBeUndefined()
   const inspect = step(create.observe(reply({ result: true })))
+  const unknown = indexInfo({}, false, marker).result
+  expect(
+    inspect.observe(
+      reply({ result: { ...unknown, config: { ...unknown.config, quantization_config: false } } }),
+    ),
+  ).toBeUndefined()
   expect(inspect.request).toEqual({ method: 'GET', path })
   expect(inspect.observe(reply(indexInfo({}, true)))).toEqual({
     kind: 'blocked',
@@ -98,6 +104,49 @@ test('resumes only a known unused setup after an authenticated exact empty count
   ).toEqual({ kind: 'blocked', reason: 'index-missing' })
   const notResumed = step(step(initial()).observe(present))
   expect(notResumed.observe(partial)).toEqual({ kind: 'blocked', reason: 'index-missing' })
+})
+
+test('disables inherited quantization only on a just-created empty owned collection', () => {
+  const first = step(initial())
+  const create = step(first.observe(reply({ result: { exists: false } })))
+  const inspect = step(create.observe(reply({ result: true })))
+  const global = (schema: typeof keywordSchema) => {
+    const observed = indexInfo(schema, false, marker).result
+    return reply({
+      result: {
+        ...observed,
+        config: { ...observed.config, quantization_config: { scalar: { type: 'int8' } } },
+      },
+    })
+  }
+  const count = step(inspect.observe(global({})))
+  expect(count.request).toEqual({
+    method: 'POST',
+    path: `${path}/points/count`,
+    body: { exact: true },
+  })
+  expect(count.observe(reply({ result: { count: 1 } }))).toEqual({
+    kind: 'blocked',
+    reason: 'config-conflict',
+  })
+  const disable = step(count.observe(reply({ result: { count: 0 } })))
+  expect(disable.request).toEqual({
+    method: 'PATCH',
+    path,
+    body: { quantization_config: 'Disabled' },
+  })
+  expect(disable.observe(reply({ result: false }))).toBeUndefined()
+  const readback = step(disable.observe(reply({ result: true })))
+  expect(readback.request).toEqual({ method: 'GET', path })
+  expect(readback.observe(global({}))).toEqual({ kind: 'blocked', reason: 'config-conflict' })
+  expect(step(readback.observe(reply(indexInfo({}, false, marker)))).request).toMatchObject({
+    method: 'PUT',
+    body: { field_name: 'versionKey' },
+  })
+
+  const reused = step(step(initial(true)).observe(reply({ result: { exists: true } })))
+  expect(reused.observe(global(keywordSchema))).toEqual({ kind: 'ready', profile: 'configured' })
+  expect(reused.observe(global({}))).toEqual({ kind: 'blocked', reason: 'index-missing' })
 })
 
 test('classifies existing config and required fields without offering any mutation', () => {

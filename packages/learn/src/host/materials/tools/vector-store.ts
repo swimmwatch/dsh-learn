@@ -14,7 +14,7 @@ import type { localSearchResponse } from './native-local-search-command.ts'
 
 export type IndexReply = ReturnType<typeof localSearchResponse>
 export type IndexRequest = {
-  method: 'GET' | 'POST' | 'PUT' | 'DELETE'
+  method: 'GET' | 'POST' | 'PUT' | 'DELETE' | 'PATCH'
   path: string
   body?: object
 }

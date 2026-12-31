@@ -977,7 +977,7 @@ async function rankWindowFixture(
     limit: 50,
     with_payload: true,
     with_vector: false,
-    params: { exact: true },
+    params: { exact: true, quantization: { ignore: true } },
     filter: {
       must: [
         { key: 'courseId', match: { value: 'course' } },
@@ -1010,7 +1010,10 @@ test('labels a full planner window as bounded even with a high fitting score', a
     undefined,
     vectorStore,
   )
-  const planned = { ...request, params: { exact: false, hnsw_ef: 128 } }
+  const planned = {
+    ...request,
+    params: { exact: false, hnsw_ef: 128, quantization: { ignore: true } },
+  }
   const groups = Array.from({ length: 50 }, (_, index) => group(index + 10, 1 - index * 0.01))
   dispatch(path, planned, { result: { groups } })
   const result = await search()
@@ -1033,7 +1036,11 @@ test('requires an exact repeat when the bounded label displaces the fifth whole 
     vectorStore,
   )
   const groups = Array.from({ length: 50 }, (_, index) => group(index, 1 - index * 0.01))
-  dispatch(path, { ...request, params: { exact: false, hnsw_ef: 128 } }, { result: { groups } })
+  dispatch(
+    path,
+    { ...request, params: { exact: false, hnsw_ef: 128, quantization: { ignore: true } } },
+    { result: { groups } },
+  )
   expect((await search()).text).toContain('"exact":true')
   const exact = [0, 1, 2, 3, 50, ...Array.from({ length: 45 }, (_, index) => index + 5)].map(
     (position, index) => group(position, 1 - index * 0.01),
@@ -1057,7 +1064,11 @@ test.each(['short', 'tie'] as const)(
     const groups = Array.from({ length: kind === 'short' ? 5 : 50 }, (_, index) =>
       group(index + 10, 0.5),
     )
-    dispatch(path, { ...request, params: { exact: false, hnsw_ef: 128 } }, { result: { groups } })
+    dispatch(
+      path,
+      { ...request, params: { exact: false, hnsw_ef: 128, quantization: { ignore: true } } },
+      { result: { groups } },
+    )
     const continuation = await search()
     expect(continuation.text).toContain('"exact":true')
     expect(continuation.text).not.toContain('"embedding"')

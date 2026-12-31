@@ -12,7 +12,15 @@ import type {
 import { MAX_SEARCH_MATCHES } from '../service/search-materials.ts'
 import { EMBEDDING_DIMENSIONS } from './native-local-search-command.ts'
 import { bodyBytes, publication, QDRANT_BODY_LIMIT } from './qdrant-publication.ts'
-import { match, qdrantError } from './qdrant-wire.ts'
+import {
+  collection,
+  collectionPath,
+  disableQuantization,
+  indexPath,
+  match,
+  pathFor,
+  qdrantError,
+} from './qdrant-wire.ts'
 import type {
   BlockedIndexSetup,
   IndexReply,
@@ -23,22 +31,9 @@ import type {
   VectorStore,
 } from './vector-store.ts'
 
-const collectionPrefix = 'dsh_learn__'
-const collectionPath = '/collections/'
 const pointWindow = 32
 const ok = 200
 const notFound = 404
-const collection = ({ courseId, baseNumber }: IndexAddress) =>
-  `${collectionPrefix}${courseId}__${String(baseNumber)}`
-const pathFor = (address: IndexAddress) => `${collectionPath}${collection(address)}`
-function collectionSlot(name: string) {
-  if (!name.startsWith(collectionPrefix)) return
-  const [courseId, ordinal] = name.slice(collectionPrefix.length).split('__')
-  const baseNumber = Number(ordinal)
-  if (!courseId || !Number.isSafeInteger(baseNumber) || baseNumber < 1) return
-  const address = { courseId, baseNumber }
-  if (collection(address) === name) return address
-}
 const body = (reply: IndexReply): unknown =>
   reply?.kind === 'response' && reply.status === ok ? reply.body : undefined
 const retrieved = z.object({
@@ -57,11 +52,20 @@ const vectors = { size: EMBEDDING_DIMENSIONS, distance: 'Cosine' }
 const hnsw = { m: 16, ef_construct: 100, full_scan_threshold: 10000 }
 const optimizers = { indexing_threshold: 10000 }
 const nonnegative = z.number().int().nonnegative()
+const quantizationConfig = z
+  .record(z.string(), z.unknown())
+  .refine((value) => Object.keys(value).length > 0)
+  .nullish()
 const config = z.object({
   result: z.object({
     config: z.object({
       params: z.object({
-        vectors: z.object({ size: z.literal(EMBEDDING_DIMENSIONS), distance: z.literal('Cosine') }),
+        vectors: z.object({
+          size: z.literal(EMBEDDING_DIMENSIONS),
+          distance: z.literal('Cosine'),
+          datatype: z.string().nullish(),
+          quantization_config: quantizationConfig,
+        }),
       }),
       hnsw_config: z.object({
         m: nonnegative,
@@ -70,6 +74,7 @@ const config = z.object({
       }),
       optimizer_config: z.object({ indexing_threshold: nonnegative }),
       metadata: z.unknown().optional(),
+      quantization_config: quantizationConfig,
     }),
     payload_schema: z.record(z.string(), z.object({ data_type: z.string(), points: nonnegative })),
   }),
@@ -121,10 +126,16 @@ const blocked = (reason: BlockedIndexSetup['reason']): BlockedIndexSetup => ({
 
 function observedProfile(observed: z.infer<typeof config>['result']['config'], existing: boolean) {
   const { hnsw_config: graph, optimizer_config: optimizer } = observed
+  const { datatype } = observed.params.vectors
+  if (!supportsOriginalVectors(datatype)) return
   if (isDeepStrictEqual(graph, hnsw) && isDeepStrictEqual(optimizer, optimizers))
     return 'configured'
   if (existing && graph.m === 0 && optimizer.indexing_threshold === 0) return 'legacy-unchanged'
 }
+
+const supplied = (value: unknown) => value !== undefined && value !== null
+const supportsOriginalVectors = (datatype: string | null | undefined) =>
+  !supplied(datatype) || datatype === 'float32' || datatype === 'float16'
 
 type SetupMarker = { dsh_learn_setup: IndexAddress & { operationId: string } }
 type SetupBasis = { path: string; marker: SetupMarker; mayResumeUnused: boolean }
@@ -156,6 +167,25 @@ function confirmEmpty(basis: SetupBasis, missing: readonly Field[]): IndexSetup 
   }
 }
 
+function removeInheritedQuantization(basis: SetupBasis): IndexSetup {
+  return {
+    kind: 'pending',
+    request: { method: 'POST', path: `${basis.path}/points/count`, body: { exact: true } },
+    observe(reply) {
+      const observed = counted.safeParse(body(reply)).data
+      if (!observed) return
+      if (observed.result.count !== 0) return blocked('config-conflict')
+      return {
+        kind: 'pending',
+        request: { method: 'PATCH', path: basis.path, body: disableQuantization },
+        observe(patched) {
+          if (changed.safeParse(body(patched)).success) return inspectIndex(basis, 'unquantized')
+        },
+      }
+    },
+  }
+}
+
 function sameSetup(observed: unknown, marker: SetupMarker) {
   return isDeepStrictEqual(observed, marker)
 }
@@ -172,7 +202,10 @@ function resumeSetup(basis: SetupBasis, profile: string, ownedSetup: boolean, mi
  * @param phase Whether this turn checks a reused slot, a new creation, or final verification.
  * @returns One exact pending readback.
  */
-function inspectIndex(basis: SetupBasis, phase: 'existing' | 'created' | 'verified'): IndexSetup {
+function inspectIndex(
+  basis: SetupBasis,
+  phase: 'existing' | 'created' | 'unquantized' | 'verified',
+): IndexSetup {
   return {
     kind: 'pending',
     request: { method: 'GET', path: basis.path },
@@ -183,20 +216,70 @@ function inspectIndex(basis: SetupBasis, phase: 'existing' | 'created' | 'verifi
       if (!profile) return blocked('config-conflict')
       const ownedSetup = sameSetup(observed.config.metadata, basis.marker)
       if (phase !== 'existing' && !ownedSetup) return blocked('config-conflict')
-      const schema = observed.payload_schema
-      const conflicting = fields.find((field) => {
-        const index = schema[field]
-        return index !== undefined && index.data_type !== 'keyword'
-      })
-      if (conflicting) return blocked('index-conflict')
-      const missing = fields.filter((field) => !schema[field])
-      if (!missing.length) return { kind: 'ready', profile }
-      if (phase === 'created') return addIndexes(basis, missing)
-      return phase === 'existing'
-        ? resumeSetup(basis, profile, ownedSetup, missing)
-        : blocked('index-missing')
+      return decideIndexSetup(basis, phase, observed, profile, ownedSetup)
     },
   }
+}
+
+/**
+ * Only a just-created unpopulated slot may remove inherited quantization.
+ * @param basis The exact admitted index and marker.
+ * @param phase Where the observed config was required.
+ * @param observed The config and required field schema from that read.
+ * @param profile The recognized collection profile, independently of quantization.
+ * @param ownedSetup Whether the creation marker matches the original admitted operation.
+ * @returns The next allowed setup observation, readiness, or a specific refusal.
+ */
+function decideIndexSetup(
+  basis: SetupBasis,
+  phase: 'existing' | 'created' | 'unquantized' | 'verified',
+  observed: z.infer<typeof config>['result'],
+  profile: NonNullable<ReturnType<typeof observedProfile>>,
+  ownedSetup: boolean,
+): IndexSetup | BlockedIndexSetup {
+  const inherited = supplied(observed.config.quantization_config)
+  const vectorOverride = supplied(observed.config.params.vectors.quantization_config)
+  const schema = observed.payload_schema
+  if (phase === 'created' && inherited && !vectorOverride) {
+    if (Object.keys(schema).length === 0) return removeInheritedQuantization(basis)
+  }
+  const quantized = inherited || vectorOverride
+  if (phase !== 'existing' && quantized) return blocked('config-conflict')
+  return inspectRequiredFields(basis, phase, schema, { profile, ownedSetup, quantized })
+}
+
+/**
+ * @param basis The exact admitted index and marker.
+ * @param phase The observed setup stage.
+ * @param schema The collection's actual payload schema.
+ * @param evidence The recognized profile, matching creation marker, and quantization findings.
+ * @param evidence.profile The recognized collection profile.
+ * @param evidence.ownedSetup Whether the creation marker matches.
+ * @param evidence.quantized Whether the readback reports quantization.
+ * @returns A specific refusal, readiness, or the next authorized setup observation.
+ */
+function inspectRequiredFields(
+  basis: SetupBasis,
+  phase: 'existing' | 'created' | 'unquantized' | 'verified',
+  schema: z.infer<typeof config>['result']['payload_schema'],
+  evidence: {
+    profile: NonNullable<ReturnType<typeof observedProfile>>
+    ownedSetup: boolean
+    quantized: boolean
+  },
+): IndexSetup | BlockedIndexSetup {
+  const { profile, ownedSetup, quantized } = evidence
+  const conflicting = fields.find((field) => {
+    const index = schema[field]
+    return index !== undefined && index.data_type !== 'keyword'
+  })
+  if (conflicting) return blocked('index-conflict')
+  const missing = fields.filter((field) => !schema[field])
+  if (!missing.length) return { kind: 'ready', profile }
+  if (phase === 'created' || phase === 'unquantized') return addIndexes(basis, missing)
+  return phase === 'existing' && !quantized
+    ? resumeSetup(basis, profile, ownedSetup, missing)
+    : blocked('index-missing')
 }
 
 function createIndex(basis: SetupBasis): IndexSetup {
@@ -339,10 +422,7 @@ function partitions({ address, candidates, kind }: RankBasis): RankPartition[] {
 export function qdrantVectorStore(): VectorStore {
   return {
     collection,
-    indexPath: (path) =>
-      path.startsWith(collectionPath)
-        ? collectionSlot(path.slice(collectionPath.length))
-        : undefined,
+    indexPath,
     deleteIndex: (address) => ({ method: 'DELETE', path: pathFor(address) }),
     absence: (address) => ({ method: 'GET', path: `${pathFor(address)}/exists` }),
     observeAbsence: (reply) => absent.safeParse(body(reply)).success,
@@ -429,7 +509,7 @@ export function qdrantVectorStore(): VectorStore {
           limit,
           with_payload: true,
           with_vector: false,
-          params: exact ? { exact: true } : { exact: false, hnsw_ef: 128 },
+          params: { exact, quantization: { ignore: true }, ...(!exact && { hnsw_ef: 128 }) },
           filter: {
             must,
             ...(excluded.length > 0 && {
