@@ -147,8 +147,14 @@ function verifiedText(candidate: Candidate, content: Content, materialId?: strin
  * @param content The decoded fragments in stored read order.
  * @returns Exact response fragments, excluding the private content and file metadata.
  */
+const placedFragments = new WeakMap<
+  ReadFragments,
+  EligibleMaterialSnapshot['sources'][number]['fragments']
+>()
 function projectFragments(content: ReadFragments) {
-  return content.map(
+  const existing = placedFragments.get(content)
+  if (existing) return existing
+  const placed = content.map(
     (
       { locator, fragmentKind, processingKind, recognised, checkOriginal, text, imageFileId },
       position,
@@ -163,6 +169,8 @@ function projectFragments(content: ReadFragments) {
       position,
     }),
   )
+  placedFragments.set(content, placed)
+  return placed
 }
 
 /**

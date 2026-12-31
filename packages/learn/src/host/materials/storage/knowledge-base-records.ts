@@ -246,11 +246,16 @@ function records<T extends { courseId: string }>(
       return addressed === undefined || addressed === courseId
     },
   }
+  const classify = (rows: Parameters<typeof createRecordReader>[1], report: RecordDiagnosticSink) =>
+    createRecordReader(table, rows, contract, report, (key) => validKey(table, key))
+  const snapshot = (store: PublishedCourseStore) => [...store.table(table).entries()]
   return {
     reader(store: PublishedCourseStore, report: RecordDiagnosticSink) {
-      return createRecordReader(table, store.table(table), contract, report, (key) =>
-        validKey(table, key),
-      )
+      return classify(store.table(table), report)
+    },
+    snapshot,
+    classifySnapshot(rows: ReturnType<typeof snapshot>) {
+      return classify({ entries: () => rows }, ignoreDiagnostic)
     },
     write(writer: ReturnType<typeof createRecordWriter>, value: T, signal: AbortSignal) {
       const { courseId } = value
@@ -660,6 +665,10 @@ export function bindKnowledgeBaseRecords(
 ) {
   const unprovedInterruption = new Set<string>()
   const answeringWhileUnsettled = new Map<string, BuildHistory>()
+  const historyRows = () =>
+    [operations.snapshot(store), bases.snapshot(store), parts.snapshot(store)] as const
+  let last:
+    { courseId: string; rows: ReturnType<typeof historyRows>; history: BuildHistory } | undefined
   function readTitle(courseId: string) {
     const pending = check.pending(courseId)
     if (pending)
@@ -678,10 +687,13 @@ export function bindKnowledgeBaseRecords(
     requireSettledKnowledgeBase(store, courseId)
     return () =>
       readConfirmed(() => {
-        const [operationRows, baseRows, partRows] = inspectKnowledgeBaseInventory(
-          store,
-          ignoreDiagnostic,
-        )
+        const rows = historyRows()
+        // A settled-slot check and an exact fresh inventory still precede every reuse.
+        // Foreign unreadable rows also affect admission; never compare just this course's rows.
+        if (last?.courseId === courseId && isDeepStrictEqual(rows, last.rows)) return last.history
+        const operationRows = operations.classifySnapshot(rows[0])
+        const baseRows = bases.classifySnapshot(rows[1])
+        const partRows = parts.classifySnapshot(rows[2])
         const ownBases = ownedRows(baseRows, courseId)
         ownedRows(partRows, courseId)
         const builds = joinBuildHistory(ownedRows(operationRows, courseId), ownBases, partRows)
@@ -698,7 +710,9 @@ export function bindKnowledgeBaseRecords(
           (last, { baseNumber }) => Math.max(last, baseNumber),
           0,
         )
-        return { builds, lastBaseNumber }
+        const history = { builds, lastBaseNumber }
+        last = { courseId, rows: structuredClone(rows), history }
+        return history
       })
   }
   function read(courseId: string) {

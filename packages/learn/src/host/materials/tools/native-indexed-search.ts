@@ -68,6 +68,8 @@ type Step =
 type Work = Scope & {
   identity: symbol
   key: string
+  snapshot: Snapshot['value']
+  view: Coverage['view'] | undefined
   current(): boolean
   project(points: ObservedPoints): Coverage | undefined
   cutoff: FittingCutoff | undefined
@@ -439,6 +441,17 @@ export function bindIndexedMaterialSearch(readHistory: (courseId: string) => Bui
     let unchanged = true
     return () => (unchanged &&= isDeepStrictEqual(historyFor(courseId), history))
   }
+  const searchKey = (input: Search, ranking: boolean) => JSON.stringify([input, ranking])
+
+  function existing(input: Search, snapshot: Snapshot, scope: Context, ranking: boolean) {
+    const prior = pending.get(scope.session)
+    if (!prior || prior.key !== searchKey(input, ranking)) return
+    if (prior.turn.identity !== scope.turn.identity) return
+    const qualified = queryScope(scope, prior.lookup)
+    if (qualified?.pair.workspace !== prior.pair.workspace || !qualified.pair.current()) return
+    // The original live fence cannot prove freshly read bytes are the same material projection.
+    if (prior.current() && isDeepStrictEqual(prior.snapshot, snapshot.value)) return prior
+  }
   /**
    * Bind an input and the original source/history authority once, including across command retries.
    * @param input The normalized native search request.
@@ -447,7 +460,8 @@ export function bindIndexedMaterialSearch(readHistory: (courseId: string) => Bui
    * @param lookup Exact IDs of the only admitted answering base and its acknowledged portions.
    * @param history The originally observed joined history.
    * @param ranking Optional ranking budget; without it the same read protocol stops at coverage.
-   * @returns The same authorized work or a new, empty native query observation.
+   * @param view Unknown-coverage presentation for ranked search; not needed by reconciliation.
+   * @returns A new, empty native query observation.
    */
   function workFor(
     input: Search,
@@ -456,17 +470,16 @@ export function bindIndexedMaterialSearch(readHistory: (courseId: string) => Bui
     lookup: Lookup,
     history: BuildHistory,
     ranking?: FittingCutoff,
+    view?: Coverage['view'],
   ): Work {
-    const key = JSON.stringify([input, ranking === undefined])
-    const prior = pending.get(scope.session)
-    if (prior?.key === key && prior.turn.identity === scope.turn.identity && prior.current())
-      return prior
     let revoked = false
     const historyCurrent = historyGuard(lookup.courseId, history)
     return {
       ...scope,
       identity: Symbol(),
-      key,
+      key: searchKey(input, ranking !== undefined),
+      snapshot: snapshot.value,
+      view,
       lookup,
       ids: [...lookup.expected.keys()],
       actual: undefined,
@@ -499,6 +512,11 @@ export function bindIndexedMaterialSearch(readHistory: (courseId: string) => Bui
      * @returns Answering-base status and optional model-only work or verified rank.
      */
     prepare(input: Search, snapshot: Snapshot, scope: Context | undefined, cutoff: FittingCutoff) {
+      const prior = scope && existing(input, snapshot, scope, true)
+      if (prior?.view) {
+        if (prior.step.kind === 'ready') pending.delete(prior.session)
+        return presentWork(prior, prior.view)
+      }
       const history = historyFor(input.scope.courseId)
       const { view, lookup } = prepareIndexedSearch(
         history ?? { builds: [], lastBaseNumber: 0 },
@@ -511,9 +529,8 @@ export function bindIndexedMaterialSearch(readHistory: (courseId: string) => Bui
       const qualified = queryScope(scope, lookup)
       if (!qualified) return { base: view(true) }
       const { session } = qualified
-      const work = workFor(input, snapshot, qualified, lookup, history, cutoff)
-      if (work.step.kind === 'ready') pending.delete(session)
-      else pending.set(session, work)
+      const work = workFor(input, snapshot, qualified, lookup, history, cutoff, view)
+      pending.set(session, work)
       return presentWork(work, view)
     },
     /**
@@ -538,7 +555,9 @@ export function bindIndexedMaterialSearch(readHistory: (courseId: string) => Bui
         query: '',
         limit: 1,
       } as const
-      const work = workFor(input, snapshot, qualified, lookup, history)
+      const work =
+        existing(input, snapshot, qualified, false) ??
+        workFor(input, snapshot, qualified, lookup, history)
       const { session } = qualified
       pending.set(session, work)
       const { step } = work

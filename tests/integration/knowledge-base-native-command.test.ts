@@ -67,8 +67,12 @@ const last = 'Last paragraph.'
 const longLine = 'x'.repeat(700)
 const meaningTail = 'Tail of the whole passage.'
 const equalPassage = 'Anchor in two equal passages.'
+const corpusBody =
+  ' Material has independent authors, illustrations, references, and a description.'
 const corpusLines = Array.from({ length: 2_000 }, (_, position) =>
-  [49, 98].includes(position) ? `${longLine}${meaningTail}` : `Corpus passage ${String(position)}.`,
+  [49, 98].includes(position)
+    ? `${longLine}${meaningTail}`
+    : `Corpus passage ${String(position)}.${corpusBody.repeat(8)}`,
 )
 const corpusFragments = corpusLines.map(
   (text) =>
@@ -1186,19 +1190,7 @@ test.each([
 
       /** @param materialId The originally admitted material, whose new result remains readable. */
       async function withholdUnreadableOriginal(materialId: string) {
-        const key = `${courseId}/${materialId}/1/1`
-        const result = field(store.table('processing_results').get(key), 'data')
-        const fileId = textField(result, 'contentFileId')
-        const file = field(store.table('course_files').get(`${courseId}/${fileId}`), 'data')
-        const path = join(
-          home,
-          'profiles',
-          'test-profile',
-          'dsh-learn',
-          'course-files',
-          courseId,
-          textField(file, 'relativePath'),
-        )
+        const path = resultFilePath(materialId, 1)
         const content = await readFile(path)
         await writeFile(path, 'Damaged original pin')
         try {
@@ -1212,6 +1204,22 @@ test.each([
         } finally {
           await writeFile(path, content)
         }
+      }
+
+      function resultFilePath(materialId: string, resultNumber: number) {
+        const key = `${courseId}/${materialId}/1/${String(resultNumber)}`
+        const result = field(store.table('processing_results').get(key), 'data')
+        const fileId = textField(result, 'contentFileId')
+        const file = field(store.table('course_files').get(`${courseId}/${fileId}`), 'data')
+        return join(
+          home,
+          'profiles',
+          'test-profile',
+          'dsh-learn',
+          'course-files',
+          courseId,
+          textField(file, 'relativePath'),
+        )
       }
 
       /** The stopped view reflects indexed passages, not merely the new saved text. */
@@ -5121,7 +5129,7 @@ test.each([
         await records.decide(completed, commandSignal)
         expect(all).toHaveLength(2_002)
         expect(new Set(all.map(({ id }) => id)).size).toBe(2_002)
-        const search = () =>
+        const search = (query = 'semantic-only') =>
           call(
             ctx,
             agent,
@@ -5129,25 +5137,50 @@ test.each([
             {
               view: 'search',
               courseId,
-              query: 'semantic-only',
+              query,
               limit: 5,
             },
             true,
           )
-        const pending = async () => {
-          const result = await search()
+        const pending = async (query?: string) => {
+          const result = await search(query)
           const frames = rendered(result).split('\n')
           const data = frames[6]
           assert(data, 'The bounded native handoff must be visible')
           return field(JSON.parse(data) as unknown, 'localMeaning')
         }
+        using derive = vi.spyOn(LocalPreparation, 'bindLocalPortions')
         expect(await pending()).toMatchObject({ coverageBody: coverageFor(all.slice(0, 32)) })
+        const derivations = derive.mock.calls.length
+        expect(await pending()).toMatchObject({ coverageBody: coverageFor(all.slice(0, 32)) })
+        expect(derive).toHaveBeenCalledTimes(derivations)
+        const path = resultFilePath(pin.version.materialId, 2)
+        const original = await readFile(path)
+        const changed = Buffer.from(original)
+        changed[0] = 0x20
+        await writeFile(path, changed)
+        try {
+          expect(await search()).toMatchObject({
+            isError: true,
+            error: { info: { code: 'dsh-learn/content-unavailable' } },
+          })
+        } finally {
+          await writeFile(path, original)
+        }
+        expect(await pending('another semantic request')).toMatchObject({
+          coverageBody: coverageFor(all.slice(0, 32)),
+        })
+        expect(derive.mock.calls.length).toBeGreaterThan(derivations)
+        expect(await pending()).toMatchObject({ coverageBody: coverageFor(all.slice(0, 32)) })
+        const restoredDerivations = derive.mock.calls.length
         for (let offset = 0; offset < all.length; offset += 32) {
           const window = all.slice(offset, offset + 32)
+          expect(await pending()).toMatchObject({ coverageBody: coverageFor(window) })
           await run(curl('POST', storePort, `${indexed}/points`, 'store', coverageFor(window)), {
             result: window,
           })
         }
+        expect(derive).toHaveBeenCalledTimes(restoredDerivations)
         await count(indexed, all)
         expect(await pending()).toHaveProperty('embedding')
         const query = Array.from({ length: 2560 }, (_, index) => Number(index === 0))
@@ -5166,10 +5199,9 @@ test.each([
           return position === 51 || position === 1_999 ? 0.9 : 0.3
         }
         /**
-         * @param offset Start of the bounded exact command's ID partition.
          * @param window The fixture's own points against which the native command is checked.
          */
-        async function rankPartition(offset: number, window: typeof all) {
+        async function rankPartition(window: typeof all) {
           const groups = new Map<string, ReturnType<typeof groupOf>>()
           const batches = new Map<string, string>()
           for (const point of window) {
@@ -5210,11 +5242,7 @@ test.each([
               ],
             },
           }
-          // Sample the published recipe across the chain; exact independent commands for the
-          // intermediate partitions must also be recognized for the final rank to surface.
-          if (offset === 0 || offset + window.length === all.length) {
-            expect(await pending()).toStrictEqual({ collection, groupBody: body })
-          }
+          expect(await pending()).toStrictEqual({ collection, groupBody: body })
           const command = curl('POST', storePort, `${indexed}/points/query/groups`, 'store', {
             query,
             ...body,
@@ -5223,7 +5251,7 @@ test.each([
           await run(command, { result: { groups: [...groups.values()].reverse() } })
         }
         for (let offset = 0; offset < all.length; offset += 50)
-          await rankPartition(offset, all.slice(offset, offset + 50))
+          await rankPartition(all.slice(offset, offset + 50))
         expect(valueOf(await search()).answer).toMatchObject({
           searchMode: 'meaning',
           fragments: [49, 51, 1_999, 98, 0].map((position) => ({

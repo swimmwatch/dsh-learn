@@ -306,6 +306,10 @@ export function bindSourceSnapshot(
   report: RecordDiagnosticSink,
   directory: OwnedDirectory,
 ) {
+  // Only the most recent small result is retained; the cache has no file authority.
+  const maxReusableBytes = 8 * 1024 * 1024
+  let lastContent:
+    { bytes: Uint8Array; decoded: NonNullable<ReturnType<typeof decodeContent>> } | undefined
   const read = (table: Table, key: string) => readConfirmed(() => store.table(table).get(key))
   function row<T>(table: SourceTable | 'courses', key: string, contract: RecordContract<T>) {
     const record = readSourceRow(store, table, key, contract)
@@ -359,8 +363,14 @@ export function bindSourceSnapshot(
       return unreadable('damaged')
     }
     signal?.throwIfAborted()
-    const decoded = decodeContent(bytes)
+    // Every invocation still verifies the actual open file, length and checksum. Reuse only
+    // the pure decode, and only after exact equality with the newly verified bytes.
+    const decoded =
+      lastContent && Buffer.compare(bytes, lastContent.bytes) === 0
+        ? lastContent.decoded
+        : decodeContent(bytes)
     if (!decoded) return unreadable('damaged')
+    lastContent = bytes.byteLength <= maxReusableBytes ? { bytes, decoded } : undefined
     return {
       kind: 'readable',
       value: decoded.fragments,

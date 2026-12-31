@@ -82,6 +82,7 @@ const tokenize = (text: string) =>
     .normalize('NFC')
     .toLowerCase()
     .match(/[\p{L}\p{M}\p{N}]+/gu) ?? []
+const fragmentWords = new WeakMap<Fragment, { text: string; words: Set<string> }>()
 type Hit = Fragment & Pick<SearchSource, 'version' | 'title' | 'resultNumber'>
 export type RankedHit = Hit & { foundBy: 'meaning' | 'words' }
 export const compareSearchPlaces = (left: Hit, right: Hit) =>
@@ -137,14 +138,19 @@ function matches(
   query: string,
   accepts: (hit: Hit) => boolean,
 ) {
-  const words = new Set(tokenize(query))
+  const words = [...new Set(tokenize(query))]
   return sources
     .flatMap(({ version, title, resultNumber, fragments }) =>
       fragments.flatMap((fragment) => {
         const hit = { ...fragment, version, title, resultNumber, foundBy: 'words' as const }
         if (!accepts(hit)) return []
-        const terms = new Set(tokenize(fragment.text))
-        const count = [...words].filter((word) => terms.has(word)).length
+        let prepared = fragmentWords.get(fragment)
+        if (prepared?.text !== fragment.text) {
+          prepared = { text: fragment.text, words: new Set(tokenize(fragment.text)) }
+          fragmentWords.set(fragment, prepared)
+        }
+        let count = 0
+        for (const word of words) if (prepared.words.has(word)) count++
         return [{ count, hit }]
       }),
     )
