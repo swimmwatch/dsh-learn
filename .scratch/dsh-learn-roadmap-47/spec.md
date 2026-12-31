@@ -269,6 +269,9 @@ Keep its evidence separate. Run the GPU witness locally on the laptop in a dispo
 of the exact published Learn candidate, with Qdrant 1.21.0 and the existing loopback Ollama.
 Use the real installed `qwen3-embedding:4b` for all document and query vectors in fresh owned
 indexes; do not mix vectors with the CPU run or reuse its live stores or scored rows.
+Owner clarification at 14:51:56 MSK: the opt-in laptop QA launcher selects this hardware profile
+automatically. Both its short check and full test use the existing `127.0.0.1:11434` Ollama and
+the pinned installed model; no per-run provider selection and no change to the Worker stand.
 
 The opt-in QA fixture alone may translate the native embedding request to Ollama. It must require
 a real ephemeral token, reject missing or wrong authorization, retain native invocation and scope
