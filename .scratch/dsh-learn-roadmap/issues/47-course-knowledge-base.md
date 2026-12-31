@@ -562,3 +562,9 @@ Plugin installation and lifecycle management for material tools are out of scope
   ranking where proof is necessary. Keep fixed questions, placements, per-language quality gates
   and independent review. The paired preflight uses the same query vectors and indexes, no new
   paid calls and no second full run. See [D3](../../dsh-learn-roadmap-47/spec.md#d3-eligible-content-and-search-contract).
+- 2026-12-31 14:31 and 14:46 MSK — Owner approved the already installed laptop Ollama GPU for the
+  heavy scored T4, [test-only route](../../dsh-learn-roadmap-47/spec.md#t4-gpu-quality-route-only).
+  The reported warm batch was 16 × 2,560 in 0.825 s, not a T4 time. Keep real pinned local auth and
+  short retrieval evidence separate. Stop and seal only the owned CPU benchmark after the GPU
+  fixture passes its short readiness witness; never overlap full runs or mix vectors. Both counts
+  remain 1,190, each needs at least 1,071 hits, and the cap, independent Astra and CI are unchanged.

@@ -258,7 +258,26 @@ are replaced, not rerun as requirements. Keep unrelated checks and existing gate
 | **T1 — Native tools and isolation (D1, D3)** | Extend the existing material chat workflow / tool composition and material paging cases. Normal requested text, same-chat material `more`, meaning search and words fallback work with a configured provider without injecting evidence or returning a material consent error. Exercise a foreign or missing material/version, an unauthorized course/conversation, stale and wrong-route cursors, result checksum/read failure, transcript settlement and cancellation. The wrong route returns no fragment; the original cursor scope and valid read still work. |
 | **T2 — Search and records (D3–D6)** | Use a temporary store and controlled search/command outcomes for two courses (including equal source text), draft vs. active material, proposed and excluded versions, linked subtitles, long/identical paragraphs and order/gaps. Prove the filter before search, whole results and both fallback modes. Exercise every base and operation state, changed preview basis, repeat after lost reply, two chats, exact write failure/cancellation boundaries, late result after stop, restart, model replacement, missing collection and proved course-only cleanup. Use observed counts and current published identities, not generated expectations from the implementation. |
 | **T3 — Agent decisions and contract (D2, D4–D6)** | Check the existing skill/native tool flow with controlled command outputs: reusable pair, missing tools and refusal, order both ways (readiness and read input), time estimate unavailable, build/plan choice, `withoutFullBase`, another active course, partial results and timeout down to one fragment. Check local arguments, query-only instruction, `last`, exact prefilter/grouping and bounded portion order; prove no unsupported external route. Do not retest the vendor's lifecycle or resource internals. |
-| **T4 — Ordinary integration and quality (D1–D6)** | One ordinary real connection per owned adapter on one path: embed a known passage, index it and find it through Learn on the pinned local pair. In the native product witness use a configured real chat model and two synthetic course sources, before local setup is ready; read and search in the normal route, observe the wait, stop from another authorized chat, read surviving progress and explicitly resume only the remainder. Decline setup in the second profile and show the word fallback. Keep the fixed public RU and EN XQuAD sets against the specified corpus and require hit@5 ≥90% **in each language**, with expected passage identity/place. Report cross-language and tables/formulas samples separately, not as gates. Record actual rate, duration, memory and disk on one ordinary material; label the 300-page time an extrapolation. Report a required live check not run as blocked, not replaced by a stub or the historical trial. |
+| **T4 — Ordinary integration and quality (D1–D6)** | Embed a known passage, index it and find it through Learn on the pinned local pair. In the native product witness use a configured real chat model and two synthetic course sources, before local setup is ready; read and search in the normal route, observe the wait, stop from another authorized chat, read surviving progress and explicitly resume only the remainder. Decline setup in the second profile and show the word fallback. The scored quality run may use the owner-approved QA backend below. Keep the fixed public RU and EN XQuAD sets against the specified corpus and require hit@5 ≥90% **in each language**, with expected passage identity/place. Report cross-language and tables/formulas samples separately, not as gates. Record actual rate, duration, memory and disk on one ordinary material; label the 300-page time an extrapolation. Report a required live check not run as blocked, not replaced by a stub or the historical trial. |
+
+### T4 GPU quality route only
+
+The owner approved using the existing laptop Ollama GPU backend for the heavy scored run on
+31 December 2026 at 14:31 and 14:46 MSK. This does not change D2, the shipped runtime, or the
+ordinary pinned `llama-server` b13683/Q4_K_M authentication and real short retrieval witness.
+Keep its evidence separate. Run the GPU witness locally on the laptop in a disposable QA checkout
+of the exact published Learn candidate, with Qdrant 1.21.0 and the existing loopback Ollama.
+Use the real installed `qwen3-embedding:4b` for all document and query vectors in fresh owned
+indexes; do not mix vectors with the CPU run or reuse its live stores or scored rows.
+
+The opt-in QA fixture alone may translate the native embedding request to Ollama. It must require
+a real ephemeral token, reject missing or wrong authorization, retain native invocation and scope
+checks, and report the exact backend/model digest separately from the required wire alias. No
+permanent listener, external endpoint, model pull, credentials in receipts, or product change.
+Prove readiness with short synthetic embedding and retrieval before stopping the CPU run, and
+preserve the stopped evidence. Use the same frozen inputs, mappings, paired preflight and full
+quality and isolation gates. Only one full run may be active; keep the 12-hour cap. Report the
+actual GPU measured results as Ollama, not as evidence of pinned llama.cpp quality or throughput.
 
 ### T4 independent benchmark review
 

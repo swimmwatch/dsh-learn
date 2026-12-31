@@ -41,6 +41,12 @@
    With two synthetic course sources, also verify the pre-setup read/search, wait, learner stop from
    the other authorized chat, surviving progress, and explicit resume of the remainder. In the
    second isolated profile decline setup and witness word fallback; do not make a substitute route.
+   Keep this short pinned-pair witness distinct from the scored run. For scoring only, the owner
+   also permits the [T4 GPU quality route](../spec.md#t4-gpu-quality-route-only): the same exact
+   candidate and Qdrant 1.21.0, with real laptop Ollama GPU embeddings behind the authenticated
+   one-shot QA fixture. Verify this route with short synthetic retrieval before replacing the
+   running CPU benchmark; preserve that run's evidence and start scoring only in fresh indexes.
+   Keep the 12-hour cap, every per-language threshold, and the independent review unchanged.
 2. Before retrieval, retain the exact [public inputs and licences](../../experiments/README.md#vectors):
    the pinned `google/xquad` RU/EN questions/contexts and the fixed 2,000 Wikipedia distractors.
    Prepare separate addressed RU and EN course material sets, fixing a manifest from each expected
