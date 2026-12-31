@@ -20,12 +20,16 @@ export type IndexRequest = {
 }
 export type PointObservation = { kind: 'absent' } | { kind: 'present'; points: ObservedPoints }
 export type IndexSetup =
-  | { kind: 'ready' }
+  | { kind: 'ready'; profile?: 'configured' | 'legacy-unchanged' }
   | {
       kind: 'pending'
       request: IndexRequest
-      observe(reply: IndexReply): IndexSetup | undefined
+      observe(reply: IndexReply): IndexSetup | BlockedIndexSetup | undefined
     }
+export type BlockedIndexSetup = {
+  kind: 'blocked'
+  reason: 'config-conflict' | 'index-missing' | 'index-conflict'
+}
 export type StoreQualification =
   | { kind: 'ready' }
   | {

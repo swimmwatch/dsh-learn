@@ -456,6 +456,12 @@ function appendPoints(
 
 const completePoints = (build: Build) => build.points.length === build.remaining.length
 
+const setupFailure = {
+  'config-conflict': 'Настройки векторного индекса не подтверждают допустимую конфигурацию.',
+  'index-missing': 'В коллекции отсутствует обязательный индекс поля.',
+  'index-conflict': 'Тип обязательного индекса поля не совпадает с ожидаемым.',
+} as const
+
 /**
  * Check or create only this build's collection and confirm its indexes before indexing passages.
  * @param build The one admitted portion and current collection preparation stage.
@@ -474,9 +480,9 @@ function prepareCollection(
   if (!addressed(command, store, wire.method, wire.path, wire.body)) return
   return (reply: Response | undefined) => {
     const evidence = stage.observe(reply)
-    if (!evidence) return false
+    if (!evidence) return 'Qdrant не подтвердил подготовку коллекции базы.'
+    if (evidence.kind === 'blocked') return setupFailure[evidence.reason]
     build.collectionCheck = evidence
-    return true
   }
 }
 
@@ -900,8 +906,8 @@ async function buildCommand(
       ...lifecycle,
       current: () => active() && build.collectionCheck === collectionCheck,
       async accept(reply: Response | undefined, signal: AbortSignal) {
-        if (!check(reply))
-          await failBuild(build, 'Qdrant не подтвердил подготовку коллекции базы.', signal, current)
+        const failure = check(reply)
+        if (failure) await failBuild(build, failure, signal, current)
       },
     }
   }
