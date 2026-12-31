@@ -762,7 +762,7 @@ test('observes exact owned point IDs before reporting actual coverage', () => {
   }
   expect(observe()).toMatchObject({
     base: { state: 'partly-ready', sources: [{ indexedCount: 1, fragmentCount: 2 }] },
-    localMeaning: { groupBody: { limit: 1 } },
+    localMeaning: { collection: 'dsh_learn__course__1', verifyVectors: true },
   })
 })
 
@@ -915,13 +915,13 @@ async function rankWindowFixture(
       () => {},
       (input, content, cutoff) => indexed.prepare(input, content, scope, cutoff),
     )
-  const dispatch = (path: string, request: object, body: object) => {
+  const dispatch = (path: string, request: object | undefined, body: object) => {
     const observation = indexed.capture(
       scope.session,
       scope.turn,
       'local',
       {
-        method: 'POST',
+        method: request === undefined ? 'GET' : 'POST',
         path,
         body: request,
         bodyFile: undefined,
@@ -958,6 +958,9 @@ async function rankWindowFixture(
     },
     { result: { count: points.length } },
   )
+  dispatch('/collections/dsh_learn__course__1', undefined, {
+    result: { config: { params: { vectors: { size: 2560, distance: 'Cosine' } } } },
+  })
   const vector = Array.from({ length: 2560 }, () => 0.125)
   dispatch(
     '/v1/embeddings',

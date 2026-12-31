@@ -27,6 +27,7 @@ export type IndexSetup =
       kind: 'pending'
       request: IndexRequest
       observe(reply: IndexReply): IndexSetup | BlockedIndexSetup | undefined
+      reobserveAfterDispatch?: () => IndexSetup
     }
 export type IndexSetupAdmission = { operationId: string; mayResumeUnused: boolean }
 export type BlockedIndexSetup = {
@@ -74,6 +75,8 @@ export interface VectorStore {
   observeReadback(reply: IndexReply, points: PointReadback[]): boolean
   count(address: IndexAddress, batchId?: string): IndexRequest & { body: object }
   observeCount(reply: IndexReply): number | undefined
+  verifyVectors(address: IndexAddress): IndexRequest
+  observeVectors(reply: IndexReply): boolean
   partitions(basis: RankBasis): RankPartition[]
   rank(
     partition: RankPartition,

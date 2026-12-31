@@ -46,6 +46,7 @@ type Step =
       offset: number
       matched: Map<string, NonNullable<ReturnType<ObservedPoints['get']>>>
     }
+  | { kind: 'verify-vectors' }
   | { kind: 'embed' }
   | {
       kind: 'count'
@@ -163,7 +164,7 @@ function completeCoverage(work: Work, observed: ObservedPoints): Step {
   const indexed = work.actual?.indexed
   if (!indexed) return { kind: 'words', observed }
   work.partitions = work.store.partitions(indexed.ranking)
-  return { kind: 'embed' }
+  return { kind: 'verify-vectors' }
 }
 
 function embedding(work: Work) {
@@ -346,7 +347,7 @@ function captureRank(work: Work, step: Step, command: Command) {
 function matchesIndexRequest(
   work: Work,
   command: Command,
-  request: { method: string; path: string; body: object },
+  request: { method: string; path: string; body?: object },
 ) {
   const matches = isDeepStrictEqual(command.body, request.body)
   return (
@@ -378,8 +379,19 @@ function isCoverage(step: Step) {
   return step.kind === 'count' || step.kind === 'coverage'
 }
 
+/**
+ * @param work The read-only search and corroborated scope for this turn.
+ * @param step The single pending observation.
+ * @param command The proposed observed agent command.
+ * @returns A consumer only for the exact expected request in the current pair.
+ */
 function responseFor(work: Work, step: Step, command: Command) {
   if (isCoverage(step)) return captureCoverage(work, step, command)
+  if (step.kind === 'verify-vectors') {
+    const request = work.store.verifyVectors(work.lookup.address)
+    if (command.bodyFile !== undefined || !matchesIndexRequest(work, command, request)) return
+    return (reply: Reply): Step => (work.store.observeVectors(reply) ? { kind: 'embed' } : failed)
+  }
   if (step.kind !== 'embed') return captureRank(work, step, command)
   if (command.method !== 'POST') return
   const expected = embedding(work)
@@ -431,6 +443,8 @@ function presentWork(work: Work, view: Coverage['view']) {
   if (step.kind === 'words') return { base: actual.view(false) }
   assert(actual.indexed, 'Ranked work requires the corroborated index')
   const index = actual.indexed
+  if (step.kind === 'verify-vectors')
+    return { base: actual.view(true), localMeaning: { collection, verifyVectors: true } }
   if (step.kind === 'ready')
     return {
       base: actual.view(false),
