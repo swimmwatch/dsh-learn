@@ -5,12 +5,11 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 
 import { z } from 'zod'
 
-import { directLoopback, type OllamaTransport } from './loopback.ts'
+import type { OllamaTransport } from './loopback.ts'
 
 export const wireAlias = 'Qwen3-Embedding-4B-Q4_K_M/1'
 const ollamaModel = 'qwen3-embedding:4b'
 const ollamaDigest = 'df5bd2e3c74cd8d069d21dc038f1b359fcdc9458fce1c99bd43c9eb1518ff907'
-const origin = 'http://127.0.0.1:11434'
 const dimensions = 2560
 const maxNativeResponse = 64_000
 const embedRequest = z.strictObject({
@@ -58,7 +57,7 @@ async function embed(
   signal: AbortSignal,
 ) {
   signal.throwIfAborted()
-  const result = await upstream(`${origin}/api/embed`, {
+  const result = await upstream('/api/embed', {
     method: 'POST',
     redirect: 'error',
     headers: { 'content-type': 'application/json' },
@@ -92,7 +91,7 @@ function authorized(provided: string | undefined, expected: Buffer) {
  * @param upstream Fetch seam for the offline mock; the live destination is fixed.
  * @returns The owned address and an idempotent close.
  */
-export async function openOllamaBridge(token: string, upstream: OllamaTransport = directLoopback) {
+export async function openOllamaBridge(token: string, upstream: OllamaTransport) {
   assert(token.length >= 16 && /^[\w-]+$/u.test(token), 'Invalid ephemeral bridge token')
   const expected = Buffer.from(`Bearer ${token}`)
   const observed: Measurement = { accepted: 0, maximumNativeBytes: 0, maximumNormError: 0 }
@@ -203,15 +202,16 @@ const running = z.object({
 
 /**
  * @param stage Check installed identity before use, or GPU residency after real native embedding.
+ * @param upstream The same approved connector used by the authorized embedding bridge.
  * @returns Only public model identification and GPU allocation evidence.
  */
-export async function observeOllama(stage: 'installed' | 'gpu') {
-  const get = async (path: string): Promise<unknown> => {
-    const reply = await directLoopback(`${origin}${path}`, {
+export async function observeOllama(stage: 'installed' | 'gpu', upstream: OllamaTransport) {
+  const get = async (path: '/api/version' | '/api/tags' | '/api/ps'): Promise<unknown> => {
+    const reply = await upstream(path, {
       redirect: 'error',
       signal: AbortSignal.timeout(5000),
     })
-    assert(reply.ok, `Ollama local identity endpoint did not acknowledge ${path}`)
+    assert(reply.ok, `Ollama identity endpoint did not acknowledge ${path}`)
     return reply.json() as Promise<unknown>
   }
   const matches = (entry: z.infer<typeof localModel>) =>

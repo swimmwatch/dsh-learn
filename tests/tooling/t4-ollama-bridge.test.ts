@@ -12,7 +12,43 @@ import {
   publicLearnError,
   searchEvidence,
 } from '../qa/t4-ollama/evidence.ts'
+import { bindOllamaTransport } from '../qa/t4-ollama/loopback.ts'
 import { commandFor, pointSpillName } from '../qa/t4-ollama/native.ts'
+
+test('binds every allowed Ollama request to one strictly approved IPv4 origin', async () => {
+  const direct = vi.fn(() => Promise.resolve(Response.json({})))
+  const client = bindOllamaTransport('http://172.31.0.4:11434', direct)
+  const options = { redirect: 'error', signal: new AbortController().signal } as const
+  for (const path of ['/api/version', '/api/tags', '/api/ps'] as const) await client(path, options)
+  const embedding = { ...options, method: 'POST' } as const
+  await client('/api/embed', embedding)
+  expect(direct.mock.calls).toEqual([
+    ['http://172.31.0.4:11434/api/version', options],
+    ['http://172.31.0.4:11434/api/tags', options],
+    ['http://172.31.0.4:11434/api/ps', options],
+    ['http://172.31.0.4:11434/api/embed', embedding],
+  ])
+  for (const invalid of [
+    undefined,
+    '',
+    'http://localhost:11434',
+    'http://127.0.0.1:11434',
+    'http://172.32.0.4:11434',
+    'http://8.8.8.8:11434',
+    'https://10.0.0.4:11434',
+    'http://10.0.0.4:11435',
+    'http://10.0.0.4:11434/',
+    'http://10.0.0.4:11434?q=x',
+    'http://10.0.0.4:11434#x',
+    'http://user@10.0.0.4:11434',
+    'http://10.00.0.4:11434',
+    'http://10.0.0.256:11434',
+    'http://[::1]:11434',
+  ]) {
+    expect(() => bindOllamaTransport(invalid, direct)).toThrow('LEARN_T4_OLLAMA_ORIGIN')
+  }
+  expect(direct).toHaveBeenCalledTimes(4)
+})
 
 test('proxies only the exact authorized single-input request and preserves the returned vector', async () => {
   const vector = Array.from({ length: 2560 }, (_, index) => Number(index === 11))
@@ -49,7 +85,7 @@ test('proxies only the exact authorized single-input request and preserves the r
     expect(result.status).toBe(200)
     expect(await result.json()).toEqual({ model: alias, data: [{ index: 0, embedding: vector }] })
     expect(upstream).toHaveBeenCalledExactlyOnceWith(
-      'http://127.0.0.1:11434/api/embed',
+      '/api/embed',
       expect.objectContaining({
         method: 'POST',
         redirect: 'error',
