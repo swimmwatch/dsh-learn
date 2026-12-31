@@ -521,3 +521,10 @@ Plugin installation and lifecycle management for material tools are out of scope
   Reuse the owner's [Python level and goal](13-agent-course-tools.md#owner-answers): practical
   backend threading, multiprocessing and `asyncio`, with basic theory already familiar. No live
   request or benchmark was run on this candidate; the Task stays `claimed`.
+- 2026-12-31 04:44 MSK — The owner authorized serialized merges in order DSL-47, DSL-12, DSL-21,
+  DSL-86 after their required checks, with the goal of preparing DSL-65 by 12:00 MSK. For DSL-47,
+  finish real T4, its independent DT Gateway Astra review, and PR/CI. Report the exact PR, head,
+  CI, checks and current main to Dot and wait for Dot's explicit merge command. No direct merge,
+  other Task changes or release. If the pinned embedding server needs libgomp, the owner permits
+  a verified, fixed package to be extracted only into this run's temporary environment, without
+  system installation or a persistent dependency.
