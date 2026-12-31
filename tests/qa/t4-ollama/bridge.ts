@@ -5,6 +5,8 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 
 import { z } from 'zod'
 
+import { directLoopback, type OllamaTransport } from './loopback.ts'
+
 export const wireAlias = 'Qwen3-Embedding-4B-Q4_K_M/1'
 const ollamaModel = 'qwen3-embedding:4b'
 const ollamaDigest = 'df5bd2e3c74cd8d069d21dc038f1b359fcdc9458fce1c99bd43c9eb1518ff907'
@@ -42,15 +44,28 @@ async function bodyOf(request: IncomingMessage) {
   }
 }
 
-async function embed(input: [string], upstream: typeof fetch, observed: Measurement) {
+/**
+ * @param input Exact single native input including any query-only instruction.
+ * @param upstream Scoped, direct Ollama transport.
+ * @param observed Bounded aggregate reply measurements.
+ * @param signal Native caller and fixture lifetime.
+ * @returns One untouched ordered vector if the live reply fits the native budget.
+ */
+async function embed(
+  input: [string],
+  upstream: OllamaTransport,
+  observed: Measurement,
+  signal: AbortSignal,
+) {
+  signal.throwIfAborted()
   const result = await upstream(`${origin}/api/embed`, {
     method: 'POST',
     redirect: 'error',
     headers: { 'content-type': 'application/json' },
-    signal: AbortSignal.timeout(55_000),
+    signal: AbortSignal.any([signal, AbortSignal.timeout(55_000)]),
     body: JSON.stringify({ model: ollamaModel, input, truncate: false, dimensions }),
   })
-  if (!result.ok) return
+  if (!result.ok || signal.aborted) return
   const parsed = embedReply.safeParse((await result.json()) as unknown).data
   if (!parsed) return
   const [embedding] = parsed.embeddings
@@ -59,6 +74,7 @@ async function embed(input: [string], upstream: typeof fetch, observed: Measurem
   const reply = { model: wireAlias, data: [{ index: 0, embedding }] }
   const nativeBytes = Buffer.byteLength(JSON.stringify(reply)) + 16
   if (nativeBytes > maxNativeResponse) return
+  signal.throwIfAborted()
   observed.accepted++
   observed.maximumNativeBytes = Math.max(observed.maximumNativeBytes, nativeBytes)
   observed.maximumNormError = Math.max(observed.maximumNormError, normError)
@@ -76,32 +92,54 @@ function authorized(provided: string | undefined, expected: Buffer) {
  * @param upstream Fetch seam for the offline mock; the live destination is fixed.
  * @returns The owned address and an idempotent close.
  */
-export async function openOllamaBridge(token: string, upstream: typeof fetch = fetch) {
+export async function openOllamaBridge(token: string, upstream: OllamaTransport = directLoopback) {
   assert(token.length >= 16 && /^[\w-]+$/u.test(token), 'Invalid ephemeral bridge token')
   const expected = Buffer.from(`Bearer ${token}`)
   const observed: Measurement = { accepted: 0, maximumNativeBytes: 0, maximumNormError: 0 }
+  const lifetime = new AbortController()
+  const inflight = new Set<Promise<void>>()
   const server = createServer((request, response) => {
-    void serve(request, response, expected, upstream, observed).catch(() => {
-      if (!response.destroyed && !response.headersSent) send(response, 502)
-    })
+    const disconnected = new AbortController()
+    const abort = () => {
+      disconnected.abort()
+    }
+    response.once('close', abort)
+    const signal = AbortSignal.any([lifetime.signal, disconnected.signal])
+    const handler = serve(request, response, expected, upstream, observed, signal)
+      .catch(() => {
+        if (!signal.aborted && !response.destroyed && !response.headersSent) send(response, 502)
+      })
+      .finally(() => {
+        response.off('close', abort)
+        inflight.delete(handler)
+      })
+    inflight.add(handler)
   })
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
   const address = server.address()
   assert(address && typeof address === 'object')
   let closing: Promise<void> | undefined
-  return {
-    port: address.port,
-    open: () => server.listening,
-    measure: () => ({ ...observed, dimensions, responseIndex: 0, inputBatchSize: 1 }),
-    close: () =>
-      (closing ??= new Promise<void>((resolve, reject) => {
+  const finish = async () => {
+    // Cancel local HTTP and wait for its accepted handlers, not for remote model execution.
+    lifetime.abort()
+    try {
+      await new Promise<void>((resolve, reject) => {
         server.close((error) => {
           if (error) reject(error)
           else resolve()
         })
         server.closeAllConnections()
-      })),
+      })
+    } finally {
+      await Promise.all(inflight)
+    }
+  }
+  return {
+    port: address.port,
+    open: () => server.listening,
+    measure: () => ({ ...observed, dimensions, responseIndex: 0, inputBatchSize: 1 }),
+    close: () => (closing ??= finish()),
   }
 }
 
@@ -111,13 +149,15 @@ export async function openOllamaBridge(token: string, upstream: typeof fetch = f
  * @param expected Ephemeral header bytes, checked before reading or forwarding any body.
  * @param upstream The fixed local model transport (mocked only in the offline test).
  * @param observed Bounded aggregate response evidence, without source text, tokens or vectors.
+ * @param signal Native HTTP disconnect or fixture teardown, whichever occurs first.
  */
 async function serve(
   request: IncomingMessage,
   response: ServerResponse,
   expected: Buffer,
-  upstream: typeof fetch,
+  upstream: OllamaTransport,
   observed: Measurement,
+  signal: AbortSignal,
 ) {
   if (!authorized(request.headers.authorization, expected)) {
     request.resume()
@@ -132,13 +172,25 @@ async function serve(
     send(response, 404)
     return
   }
+  await serveEmbedding(request, response, upstream, observed, signal)
+}
+
+async function serveEmbedding(
+  request: IncomingMessage,
+  response: ServerResponse,
+  upstream: OllamaTransport,
+  observed: Measurement,
+  signal: AbortSignal,
+) {
   const body =
     request.headers['content-type'] === 'application/json' ? await bodyOf(request) : undefined
+  if (signal.aborted) return
   if (!body) {
     send(response, 400)
     return
   }
-  const result = await embed(body.input, upstream, observed)
+  const result = await embed(body.input, upstream, observed, signal)
+  signal.throwIfAborted()
   send(response, result ? 200 : 502, result)
 }
 
@@ -155,7 +207,7 @@ const running = z.object({
  */
 export async function observeOllama(stage: 'installed' | 'gpu') {
   const get = async (path: string): Promise<unknown> => {
-    const reply = await fetch(`${origin}${path}`, {
+    const reply = await directLoopback(`${origin}${path}`, {
       redirect: 'error',
       signal: AbortSignal.timeout(5000),
     })

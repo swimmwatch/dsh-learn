@@ -21,7 +21,15 @@ import { z } from 'zod'
 import { courseId as fixtureCourse } from '../../fixtures/storage/course-crash-profile.ts'
 import { endBuildTurn, mounted } from '../../integration/fixtures/material-chat.ts'
 import { observeOllama, openOllamaBridge, wireAlias } from './bridge.ts'
-import { cloneCourse, freezeMapping, languages, loadCorpus, seedReadResult } from './corpus.ts'
+import {
+  cloneCourse,
+  crossLanguageSamples,
+  freezeMapping,
+  languages,
+  loadCorpus,
+  seedReadResult,
+} from './corpus.ts'
+import { failureEvidence, nonGating } from './evidence.ts'
 import {
   build,
   nativeCommands,
@@ -144,7 +152,8 @@ async function pilot(
       automatic,
       exact,
       orderedMatches:
-        JSON.stringify(automatic.answer.fragments) === JSON.stringify(exact.answer.fragments),
+        JSON.stringify(automatic.publicAnswer.fragments) ===
+        JSON.stringify(exact.publicAnswer.fragments),
     })
     assert(
       automatic.vectorSha256 && automatic.vectorSha256 === exact.vectorSha256,
@@ -224,7 +233,7 @@ async function score(
         id,
         ...address,
         hit: false,
-        error: error instanceof Error ? error.message : 'untyped native failure',
+        error: failureEvidence(error),
       })
       signal.throwIfAborted()
       requireLive()
@@ -303,6 +312,41 @@ type Full = {
 async function tableAndFormula(run: Full) {
   const { agent, native } = run.callers[0]
   const courseId = '74255199-d7e7-4e31-b8d9-8c515da024c2'
+  const requireLive = () => {
+    native.requireLive()
+  }
+  const prepared = await nonGating(() => prepareTable(run, agent, native, courseId), requireLive)
+  if (prepared.status === 'failed') {
+    await run.note('non-gating', {
+      kind: 'table-or-formula',
+      courseId,
+      stage: 'prepare',
+      ...prepared,
+    })
+    return
+  }
+  const materialId = prepared.result
+  const verify = nativeRun(agent, native, courseId)
+  for (const query of [
+    'What is the melting point of iron?',
+    'How does kinetic energy depend on velocity?',
+  ]) {
+    const outcome = await nonGating(() => verify(query), requireLive)
+    const wrongScope =
+      outcome.status === 'observed' &&
+      outcome.result.answer.fragments.some((hit) => !owns(hit, { courseId, materialId }))
+    await run.note('non-gating', {
+      kind: 'table-or-formula',
+      courseId,
+      materialId,
+      query,
+      wrongScope,
+      ...outcome,
+    })
+  }
+}
+
+async function prepareTable(run: Full, agent: Agent, native: Native, courseId: string) {
   await cloneCourse(run.store, fixtureCourse, courseId)
   await openCourse(native, courseId)
   const materialId = await saveMaterial(
@@ -315,20 +359,11 @@ async function tableAndFormula(run: Full) {
     '| Metal | Melting point |\n| Iron | 1538 °C |\n| Aluminium | 660 °C |',
     'Kinetic energy equals one half mass times velocity squared: Eₖ = mv² / 2.',
   ])
-  await build(native, run.workspace, courseId, 2)
-  endBuildTurn(agent)
-  const verify = nativeRun(agent, native, courseId)
-  for (const query of [
-    'What is the melting point of iron?',
-    'How does kinetic energy depend on velocity?',
-  ]) {
-    await run.note('non-gating', {
-      kind: 'table-or-formula',
-      courseId,
-      materialId,
-      query,
-      result: await verify(query),
-    })
+  try {
+    await build(native, run.workspace, courseId, 2)
+    return materialId
+  } finally {
+    endBuildTurn(agent)
   }
 }
 
@@ -388,6 +423,8 @@ async function full(run: Full) {
   const ru = await buildLanguage(run, 'ru')
   const en = await buildLanguage(run, 'en')
   const corpora = { ru, en }
+  const cross = crossLanguageSamples({ ru: ru.mapping.mapped, en: en.mapping.mapped })
+  await run.note('cross-language-plan', { samples: cross })
   const sampleMs = []
   for (const lang of languages) {
     const corp = corpora[lang]
@@ -418,17 +455,26 @@ async function full(run: Full) {
       ),
     )
   }
-  for (const lang of languages) {
-    const target = lang === 'ru' ? 'en' : 'ru'
-    const source = corpora[lang].language.probes[0]
-    assert(source)
-    const result = await corpora[target].run(source.q)
+  for (const sample of cross) {
+    const target = corpora[sample.target]
+    const outcome = await nonGating(() => target.run(sample.query), target.requireLive)
+    const fragments = outcome.status === 'observed' ? outcome.result.answer.fragments : []
+    const wrongScope = fragments.some((hit) => !owns(hit, sample.expected))
+    const index = fragments.findIndex(
+      (hit) =>
+        owns(hit, sample.expected) &&
+        received(hit, {
+          position: sample.expected.position,
+          sourceTextSha256: sample.sourceTextSha256,
+        }),
+    )
     await run.note('non-gating', {
       kind: 'cross-language',
-      lang,
-      target,
-      querySha256: sha256(source.q),
-      result,
+      ...sample,
+      wrongScope,
+      match: !wrongScope && index >= 0,
+      rank: index < 0 ? null : index + 1,
+      ...outcome,
     })
   }
   assert(
@@ -463,7 +509,6 @@ async function cleanSource(root: string) {
 async function configuration(root: string) {
   assert.equal(process.platform, 'linux')
   assert.equal(process.arch, 'x64')
-  assert(!process.env.NODE_USE_ENV_PROXY, 'Local QA does not allow Node environment proxies')
   const source = await cleanSource(root)
   const anchor = await readPath('LEARN_T4_DSH_MANIFEST')
   const runtime = z

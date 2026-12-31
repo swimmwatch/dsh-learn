@@ -17,24 +17,10 @@ import {
 } from '../../integration/fixtures/material-chat.ts'
 import type { Context } from '../../integration/fixtures/native-store.ts'
 import { wireAlias } from './bridge.ts'
+import { LearnEvidenceFailure, searchEvidence } from './evidence.ts'
 
 const dimensions = 2560
 const json = z.record(z.string(), z.unknown())
-const version = z.object({ materialId: z.string(), materialVersion: z.number() })
-const hit = z
-  .object({
-    version,
-    resultNumber: z.number(),
-    position: z.number(),
-    text: z.string(),
-    foundBy: z.string(),
-  })
-  .loose()
-const searchAnswer = z.object({
-  searchMode: z.enum(['meaning', 'words']),
-  fragments: z.array(hit).max(5),
-  nextOffset: z.null(),
-})
 const preview = z.object({ previewId: z.string(), failedChecks: z.array(z.unknown()) })
 const part = z.object({
   collection: z.string(),
@@ -102,7 +88,7 @@ const control = 'DSH Learn local embedding control.'
 export const sha256 = (value: string | Buffer) => createHash('sha256').update(value).digest('hex')
 
 const answer = (result: Awaited<ReturnType<typeof call>>) => {
-  if (result.isError) throw Error(`Learn refused ${result.error.info?.code ?? 'native tool call'}`)
+  if (result.isError) throw new LearnEvidenceFailure(result.error)
   return valueOf(result).answer
 }
 const handoff = (result: Awaited<ReturnType<typeof call>>) => {
@@ -176,7 +162,12 @@ const foreground = z.object({
   stderr: z.object({ text: z.literal(''), truncated: z.literal(false) }),
 })
 
-function commandFor(request: Request, port: number) {
+/**
+ * @param request Exact existing native Bash request, including an optional checked spill path.
+ * @param port Fixture-owned loopback port.
+ * @returns The direct command supplied unchanged to the registry.
+ */
+export function commandFor(request: Request, port: number) {
   const { method, target, path, body, authorization } = request
   assert(/^\/[\w/?.=&-]+$/u.test(path), 'Invalid native QA address')
   const header =
@@ -184,12 +175,24 @@ function commandFor(request: Request, port: number) {
       ? ''
       : ` --header '@./${authorization === 'wrong' ? 'wrong' : target}.headers'`
   const data =
-    typeof body === 'string'
-      ? `--data-binary '@${body}'`
-      : `--data-raw '${JSON.stringify(body).replaceAll("'", '\\u0027')}'`
-  if (typeof body === 'string') assert(/^\.\/points-[\w-]+\.json$/u.test(body))
-  const entity = body === undefined ? '' : ` --header 'Content-Type: application/json' ${data}`
-  return `curl --disable --silent --show-error --noproxy '*' --max-time 60 --request ${method}${header}${entity} --write-out '\nLEARN_HTTP:%{http_code}\n' 'http://127.0.0.1:${String(port)}${path}'`
+    body === undefined
+      ? undefined
+      : typeof body === 'string'
+        ? `--data-binary '@${body}'`
+        : `--data-raw '${JSON.stringify(body).replaceAll("'", '\\u0027')}'`
+  if (typeof body === 'string') assert(/^\.\/dsh-learn-points-[a-f0-9-]+\.json$/u.test(body))
+  const entity = data === undefined ? '' : ` --header 'Content-Type: application/json' ${data}`
+  return `curl --disable --silent --show-error --noproxy '*' --max-time 60 --request ${method}${header}${entity} --write-out '\\nLEARN_HTTP:%{http_code}\\n' 'http://127.0.0.1:${String(port)}${path}'`
+}
+
+/**
+ * @param operationId The acknowledged build operation owning the spill.
+ * @returns The file name for the body in the fixture workspace.
+ */
+export function pointSpillName(operationId: string) {
+  assert(/^[a-f0-9-]+$/u.test(operationId))
+  const name = `dsh-learn-points-${operationId}.json`
+  return name
 }
 
 function decodeNative(value: unknown, request: Request) {
@@ -438,8 +441,7 @@ export async function build(
     if (exists) reused ??= result
     else created ??= result
     const points = await embedPortion(native, start, portion)
-    const name = `points-${operationId}.json`
-    assert(/^points-[\w-]+\.json$/u.test(name))
+    const name = pointSpillName(operationId)
     const file = join(workspace, name)
     await writeFile(file, JSON.stringify({ points }), { mode: 0o600, flag: 'wx' })
     try {
@@ -495,7 +497,7 @@ export async function search(native: Native, courseId: string, query: string) {
     const work = handoff(outcome).localMeaning
     if (!work)
       return {
-        answer: searchAnswer.parse(answer(outcome)),
+        ...searchEvidence(answer(outcome)),
         rankModes,
         vectorSha256: vector ? sha256(JSON.stringify(vector)) : undefined,
         elapsedMs: Math.round(performance.now() - began),

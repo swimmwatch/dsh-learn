@@ -1,6 +1,18 @@
 import { expect, test, vi } from 'vitest'
 
+import {
+  localSearchCommand,
+  localSearchResponse,
+} from '../../packages/learn/src/host/materials/tools/native-local-search-command.ts'
 import { openOllamaBridge } from '../qa/t4-ollama/bridge.ts'
+import { crossLanguageSamples } from '../qa/t4-ollama/corpus.ts'
+import {
+  LearnEvidenceFailure,
+  nonGating,
+  publicLearnError,
+  searchEvidence,
+} from '../qa/t4-ollama/evidence.ts'
+import { commandFor, pointSpillName } from '../qa/t4-ollama/native.ts'
 
 test('proxies only the exact authorized single-input request and preserves the returned vector', async () => {
   const vector = Array.from({ length: 2560 }, (_, index) => Number(index === 11))
@@ -12,7 +24,9 @@ test('proxies only the exact authorized single-input request and preserves the r
   const url = `http://127.0.0.1:${String(bridge.port)}`
   const authorization = { authorization: `Bearer ${token}` }
   const alias = 'Qwen3-Embedding-4B-Q4_K_M/1'
-  const input = { model: alias, input: ['exact input'], encoding_format: 'float' }
+  const nativeQueryInput =
+    "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:Зачем кольца Сатурна блестят? L'anneau"
+  const input = { model: alias, input: [nativeQueryInput], encoding_format: 'float' }
   const submit = (body: object, path = '/v1/embeddings') =>
     fetch(`${url}${path}`, {
       method: 'POST',
@@ -41,7 +55,7 @@ test('proxies only the exact authorized single-input request and preserves the r
         redirect: 'error',
         body: JSON.stringify({
           model: 'qwen3-embedding:4b',
-          input: ['exact input'],
+          input: [nativeQueryInput],
           truncate: false,
           dimensions: 2560,
         }),
@@ -59,3 +73,277 @@ test('proxies only the exact authorized single-input request and preserves the r
   }
   await expect(fetch(`${url}/v1/models`, { headers: authorization })).rejects.toThrow()
 })
+
+test.each(['client cancellation', 'fixture close'] as const)(
+  'relays %s to a pending embedding and never counts a late reply',
+  async (cause) => {
+    const entered = Promise.withResolvers<AbortSignal>()
+    const reply = Promise.withResolvers<Response>()
+    const upstream = vi.fn<typeof fetch>((_address, options) => {
+      const signal = options?.signal
+      expect(signal).toBeInstanceOf(AbortSignal)
+      if (!signal) throw Error('Expected upstream signal')
+      entered.resolve(signal)
+      return reply.promise
+    })
+    const token = 'ephemeral-fixture-token'
+    const bridge = await openOllamaBridge(token, upstream)
+    const client = new AbortController()
+    const result = fetch(`http://127.0.0.1:${String(bridge.port)}/v1/embeddings`, {
+      method: 'POST',
+      signal: client.signal,
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        model: 'Qwen3-Embedding-4B-Q4_K_M/1',
+        input: ['exact input'],
+        encoding_format: 'float',
+      }),
+    }).then(
+      () => 'response',
+      () => 'disconnected',
+    )
+    const closeFinished = vi.fn()
+    try {
+      const signal = await entered.promise
+      if (cause === 'client cancellation') client.abort()
+      else void bridge.close().then(closeFinished)
+      expect(await result).toBe('disconnected')
+      await vi.waitFor(
+        () => {
+          expect(signal.aborted).toBe(true)
+        },
+        { timeout: 500 },
+      )
+      if (cause === 'fixture close') expect(closeFinished).not.toHaveBeenCalled()
+    } finally {
+      const vector = Array.from({ length: 2560 }, (_, index) => Number(index === 11))
+      reply.resolve(Response.json({ model: 'qwen3-embedding:4b', embeddings: [vector] }))
+      await bridge.close()
+    }
+    if (cause === 'fixture close') expect(closeFinished).toHaveBeenCalledOnce()
+    expect(bridge.measure().accepted).toBe(0)
+  },
+)
+
+test('formats model qualification and spilled point writes for the production Learn observer', () => {
+  const args = { timeoutMs: 65_000 }
+  const port = 19082
+  const model = commandFor(
+    { method: 'GET', target: 'model', path: '/v1/models', authorization: 'none' },
+    port,
+  )
+  expect(localSearchCommand({ ...args, command: model })).toMatchObject({
+    method: 'GET',
+    path: '/v1/models',
+    port,
+    header: undefined,
+  })
+  const path = '/collections/dsh_learn__test__1/points?wait=true'
+  const file = pointSpillName('be72a8ed-e44c-42d2-8b64-fb1330e87fff')
+  const command = commandFor({ method: 'PUT', target: 'store', path, body: `./${file}` }, port)
+  expect(localSearchCommand({ ...args, command })).toMatchObject({
+    method: 'PUT',
+    path,
+    port,
+    header: 'store.headers',
+    bodyFile: './dsh-learn-points-be72a8ed-e44c-42d2-8b64-fb1330e87fff.json',
+  })
+  const cwd = '/test-workspace'
+  const result = {
+    ...args,
+    kind: 'foreground',
+    cwd,
+    exitCode: 0,
+    signal: null,
+    timedOut: false,
+    aborted: false,
+    stdout: { text: '{"result":{"status":"completed"}}\nLEARN_HTTP:200\n', truncated: false },
+    stderr: { text: '', truncated: false },
+  }
+  expect(localSearchResponse(result, cwd, args.timeoutMs)).toMatchObject({
+    kind: 'response',
+    status: 200,
+    body: { result: { status: 'completed' } },
+  })
+})
+
+async function fakeLoopback(handler: RequestListener, observeConnect?: () => void) {
+  const server = createServer(handler)
+  if (observeConnect)
+    server.on('connect', (_request, socket) => {
+      observeConnect()
+      socket.destroy()
+    })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  const address = server.address()
+  assert(address && typeof address === 'object')
+  return {
+    origin: `http://127.0.0.1:${String(address.port)}`,
+    close: promisify(server.close.bind(server)),
+  }
+}
+
+test('uses direct loopback for metadata and embeddings even when Node environment proxying is enabled', async () => {
+  const requests: string[] = []
+  const upstream = await fakeLoopback((request, response) => {
+    requests.push(`${request.method ?? ''} ${request.url ?? ''}`)
+    request.resume()
+    response.end('{"fixture":true}')
+  })
+  const proxy = await fakeLoopback(
+    (_request, response) => {
+      requests.push('proxy')
+      response.writeHead(502).end()
+    },
+    () => {
+      requests.push('proxy CONNECT')
+    },
+  )
+  const transport = new URL('../qa/t4-ollama/loopback.ts', import.meta.url)
+  const child = `
+    import { directLoopback } from ${JSON.stringify(transport.href)}
+    const root = ${JSON.stringify(upstream.origin)}
+    const options = { redirect: 'error', signal: AbortSignal.timeout(1000) }
+    for (const [path, req] of [['/api/version', options], ['/api/embed', { ...options, method: 'POST', body: '{}' }]]) {
+      const result = await directLoopback(root + path, req)
+      if (result.status !== 200 || (await result.json()).fixture !== true) process.exitCode = 1
+    }
+  `
+  try {
+    await promisify(execFile)(
+      process.execPath,
+      ['--use-env-proxy', '--input-type=module', '--eval', child],
+      {
+        env: { HTTP_PROXY: proxy.origin, http_proxy: proxy.origin, NO_PROXY: '', no_proxy: '' },
+        timeout: 5000,
+      },
+    )
+    expect(requests).toEqual(['GET /api/version', 'POST /api/embed'])
+  } finally {
+    await Promise.all([upstream.close(), proxy.close()])
+  }
+})
+
+test('preserves public search status and gaps without recording native work or vector fields', () => {
+  const version = { materialId: 'target-material', materialVersion: 1 }
+  const locator = { kind: 'unknown', label: 'Fixture passage', start: null, end: null }
+  const fragments = [
+    {
+      version,
+      position: 0,
+      resultNumber: 2,
+      text: 'Complete passage',
+      title: 'Source',
+      foundBy: 'meaning',
+      locator,
+      fragmentKind: 'verbatim',
+      processingKind: null,
+      recognised: false,
+      checkOriginal: false,
+      imageId: null,
+    },
+  ]
+  const knowledgeBase = {
+    state: 'partly-ready',
+    operationId: null,
+    expectedSeconds: null,
+    model: null,
+    reason: 'Unread gap',
+    sources: [{ version, title: 'Source', indexedCount: 1, fragmentCount: 2 }],
+  }
+  const gaps = [
+    {
+      ref: { ...version, resultNumber: 2, gapId: 'one-gap' },
+      locator,
+      reason: 'unread',
+      remedy: null,
+      decision: null,
+    },
+  ]
+  const raw = { searchMode: 'meaning', fragments, knowledgeBase, nextOffset: null, gaps }
+  const observed = searchEvidence({
+    ...raw,
+    fragments: [{ ...fragments[0], vector: [1] }],
+    localMeaning: { header: 'private' },
+  })
+  expect(observed.publicAnswer).toEqual(raw)
+  expect(observed.answer).toEqual({
+    searchMode: 'meaning',
+    fragments: [
+      { version, position: 0, resultNumber: 2, text: 'Complete passage', foundBy: 'meaning' },
+    ],
+  })
+})
+
+test('isolates supplementary failures but does not hide a lost fixture or deadline', async () => {
+  const code = 'dsh-learn/content-unavailable'
+  const native = {
+    info: { code, header: 'private' },
+    message: `${code}: The content is unreadable. Next: report it. Details: {"entity":"material-version","id":"demo","reason":"missing","vector":[1]}`,
+  }
+  expect(publicLearnError(native)).toEqual({
+    code,
+    guidance: `${code}: The content is unreadable. Next: report it`,
+    details: { entity: 'material-version', id: 'demo', reason: 'missing' },
+  })
+  expect(publicLearnError({ info: { code: 'UNRECOGNIZED' }, message: 'private output' })).toEqual({
+    kind: 'unclassified-native-error',
+  })
+  const failure = new LearnEvidenceFailure(native)
+  const run = vi.fn(() => Promise.reject(failure))
+  expect(await nonGating(run, () => {})).toMatchObject({ status: 'failed', error: { code } })
+  const revoked = vi
+    .fn()
+    .mockImplementationOnce(() => {})
+    .mockImplementationOnce(() => {
+      throw Error('owned endpoint lost')
+    })
+  await expect(nonGating(run, revoked)).rejects.toThrow('owned endpoint lost')
+})
+
+test('declares both cross-language questions against the opposite gold location and text', () => {
+  const id = '56beb4343aeaaa14008c925b'
+  const row = (lang: string) => ({
+    query: `question-${lang}`,
+    text: `text-${lang}`,
+    mapping: {
+      id,
+      querySha256: `query-${lang}`,
+      sourcePassage: `passage-${lang}`,
+      sourceTextSha256: `text-sha-${lang}`,
+      spans: [],
+      expected: {
+        courseId: `course-${lang}`,
+        materialId: `material-${lang}`,
+        materialVersion: 1,
+        resultNumber: 2,
+        position: 0,
+      },
+    },
+  })
+  const samples = crossLanguageSamples({ ru: [row('ru')], en: [row('en')] })
+  expect(samples).toMatchObject([
+    {
+      source: 'ru',
+      target: 'en',
+      qid: id,
+      query: 'question-ru',
+      expected: { courseId: 'course-en', position: 0 },
+      sourceTextSha256: 'text-sha-en',
+    },
+    {
+      source: 'en',
+      target: 'ru',
+      qid: id,
+      query: 'question-en',
+      expected: { courseId: 'course-ru', position: 0 },
+      sourceTextSha256: 'text-sha-ru',
+    },
+  ])
+})
+import assert from 'node:assert/strict'
+import { execFile } from 'node:child_process'
+import { once } from 'node:events'
+import { createServer, type RequestListener } from 'node:http'
+import { promisify } from 'node:util'
