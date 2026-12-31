@@ -676,10 +676,12 @@ export function bindMaterialOperations(ports: MaterialPorts) {
             )
             if (!inspection) return
             const { lookup } = inspection
-            if (lookup.expected.size === 0)
+            if (lookup.expected.size === 0) {
+              if (turn?.live()) indexed.discardReconciliation(agent.session, turn, lookup.courseId)
               return {
                 plan: inspection.plan(new Map(), indexed.historyGuard(lookup.courseId, history)),
               }
+            }
             const scope = await localPairScope(caller).catch(() => undefined)
             const result = indexed.reconcile(lookup, snapshot, scope, history)
             if (result.observed)

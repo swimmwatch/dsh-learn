@@ -277,6 +277,7 @@ test.each([
   'answer with the new model after an unknown terminal mark',
   'settle an unknown terminal mark that had no effect',
   'reconcile new saved input in the same base',
+  'reprove coverage when one historical repair result becomes unreadable',
   'remove exact excluded points on the next admitted build',
   'restore an excluded source before its admitted cleanup',
   'refuse excluded cleanup when its exact historical result changes',
@@ -2041,6 +2042,82 @@ test.each([
         }
       }
 
+      /**
+       * Change the old file only after observing both original points against a newer current result.
+       * @param materialId The changed material, with a second result that remains readable.
+       * @param previous Its exact first-result point used by the prior repair.
+       * @param retained The independent original point whose bytes remain authoritative.
+       */
+      async function verifyLostHistoricalPin(
+        materialId: string,
+        previous: object,
+        retained: unknown,
+      ) {
+        const path = resultFilePath(materialId, 1)
+        const original = await readFile(path)
+        const fragments = field(JSON.parse(original.toString('utf8')) as unknown, 'fragments')
+        assert(Array.isArray(fragments))
+        const first: unknown = fragments[0]
+        assert(first && typeof first === 'object')
+        await saveSecondResult(`${courseId}/${materialId}/1`, [
+          first,
+          { ...first, text: 'A new second passage.' },
+        ])
+        endBuildTurn(agent)
+        await qualify()
+        const lookupOf = (reply: Awaited<ReturnType<typeof show>>) => {
+          const frame = rendered(reply).split('\n')[6]
+          if (frame)
+            return field(field(JSON.parse(frame) as unknown, 'localCoverage'), 'coverageBody')
+        }
+        const pending = coverageFor([retained, previous])
+        expect(lookupOf(await show())).toEqual(pending)
+        await run(curl('POST', storePort, `${indexed}/points`, 'store', pending), {
+          result: [retained, previous],
+        })
+        await count(indexed, [retained, previous])
+        const proved = valueOf(await show()).answer
+        expect(proved).toMatchObject({
+          scope: 'Продолжение построения. Фрагментов для построения: 2.',
+          failedChecks: [],
+        })
+
+        await writeFile(path, 'Damaged historical result, no current source changed.')
+        try {
+          const fresh = coverageFor([retained])
+          expect(lookupOf(await show())).toEqual(fresh)
+          await run(curl('POST', storePort, `${indexed}/points`, 'store', fresh), {
+            result: [retained],
+          })
+          await count(indexed, [retained])
+          const preview = valueOf(await show()).answer
+          expect(preview).toMatchObject({
+            scope: 'Продолжение построения. Фрагментов для построения: 2.',
+            failedChecks: [],
+          })
+          const started = await call(
+            ctx,
+            agent,
+            'learn_work_start',
+            {
+              kind: 'knowledge-base',
+              courseId,
+              previewId: textField(preview, 'previewId'),
+            },
+            true,
+          )
+          const handoff = handoffOf(started)
+          expect(handoff).toMatchObject({
+            total: 2,
+            inputs: ['New independent passage.', 'A new second passage.'],
+          })
+          expect(handoff).not.toHaveProperty('reused')
+          expect(handoff).not.toHaveProperty('obsolete')
+        } finally {
+          await writeFile(path, original)
+        }
+      }
+
       /** @returns A completed reconciliation witness with the original published identity intact. */
       async function reconcileNewInput() {
         await run(embed('Readable paragraph.'), embedded)
@@ -2317,7 +2394,11 @@ test.each([
         const finalPoints = [point, ...preparedPoints]
         expect(handoffOf(afterWrite)).toMatchObject({ coverageBody: coverageFor(finalPoints) })
         const shortened = scenario === 'refuse a shortened deciding readback for inherited points'
-        if (shortened || scenario === 'refuse a same-size deciding readback with a foreign point') {
+        const rejectedReadbacks = [
+          'refuse a shortened deciding readback for inherited points',
+          'refuse a same-size deciding readback with a foreign point',
+        ]
+        if (rejectedReadbacks.includes(scenario)) {
           await run(curl('POST', storePort, `${indexed}/points`, 'store', coverageFor([point])), {
             result: [point],
           })
@@ -2382,6 +2463,10 @@ test.each([
           ],
         ])
         expect(table.get(operationId)).toMatchObject({ data: { state: 'done' } })
+        if (scenario === 'reprove coverage when one historical repair result becomes unreadable') {
+          await verifyLostHistoricalPin(materialId, point, original)
+          return
+        }
         const historic = (id: string) =>
           call(
             ctx,
@@ -3133,6 +3218,25 @@ test.each([
         }
         await qualify()
         if (unreadable) {
+          const coverageBody = coverageFor(preparedPoints)
+          await run(curl('POST', storePort, `${indexed}/points`, 'store', coverageBody), {
+            result: preparedPoints,
+          })
+          await count(indexed, preparedPoints)
+          expect(rendered(await show())).not.toContain('localCoverage')
+          const path = resultFilePath(materialId, 1)
+          const saved = await readFile(path)
+          await writeFile(path, 'Damaged sole historical result.')
+          try {
+            expect(rendered(await show())).not.toContain('localCoverage')
+          } finally {
+            await writeFile(path, saved)
+          }
+          const frame = rendered(await show()).split('\n')[6]
+          assert(frame)
+          expect(field(JSON.parse(frame) as unknown, 'localCoverage')).toMatchObject({
+            coverageBody,
+          })
           const previousFile = textField(field(originalResult, 'data'), 'contentFileId')
           await store.table('course_files').delete(`${courseId}/${previousFile}`)
           const waiting = await show()
@@ -5356,6 +5460,8 @@ test.each([
           'answer with the new model after an unknown terminal mark': replaceModel,
           'settle an unknown terminal mark that had no effect': replaceModel,
           'reconcile new saved input in the same base': reconcileNewInput,
+          'reprove coverage when one historical repair result becomes unreadable':
+            reconcileNewInput,
           'remove exact excluded points on the next admitted build': reconcileNewInput,
           'restore an excluded source before its admitted cleanup': reconcileNewInput,
           'refuse excluded cleanup when its exact historical result changes': reconcileNewInput,

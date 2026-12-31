@@ -503,6 +503,11 @@ export function bindIndexedMaterialSearch(readHistory: (courseId: string) => Bui
   }
   return {
     historyGuard,
+    discardReconciliation(session: object, turn: BuildTurn, courseId: string) {
+      const prior = pending.get(session)
+      if (prior?.cutoff !== undefined || prior?.turn.identity !== turn.identity) return
+      if (prior.lookup.courseId === courseId) pending.delete(session)
+    },
     /**
      * Prepare the next native command or consume one verified set on exact search replay.
      * @param input The validated native search request.
@@ -555,9 +560,12 @@ export function bindIndexedMaterialSearch(readHistory: (courseId: string) => Bui
         query: '',
         limit: 1,
       } as const
+      const prior = existing(input, snapshot, qualified, false)
+      // Current text can stay unchanged while a historical file needed for reuse becomes unreadable.
       const work =
-        existing(input, snapshot, qualified, false) ??
-        workFor(input, snapshot, qualified, lookup, history)
+        prior && isDeepStrictEqual(prior.lookup, lookup)
+          ? prior
+          : workFor(input, snapshot, qualified, lookup, history)
       const { session } = qualified
       pending.set(session, work)
       const { step } = work
