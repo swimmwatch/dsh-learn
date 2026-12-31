@@ -206,9 +206,13 @@ results to the provider the learner configured in DSH. Course and version access
 - Reconcile against complete, owned portions and actual counts at the next permitted use, including
   interruption between storing points and recording a portion. Do not count uncommitted or late
   results as published progress. Reuse unchanged eligible content, remove excluded/stale content from
-  search immediately, and rebuild a lost or shortened index from confirmed results when appropriate
-  under the ordinary start/resume rules. At a model change retain at most the answering base and a
-  replacement; switch on confirmed publication, never compare across the two. Retire only proved
+   search immediately, and reconcile a lost or shortened index under the ordinary start/resume rules.
+   If an ordinary check or work request confirms that a previously indexed course collection is
+   absent, tell the learner and offer suitable recovery, for example rebuilding from saved results.
+   Do not begin recovery until the learner decides; add no separate check, menu or consent flow.
+   Keep the already available profile pair and course-specific collections. At a model change
+   retain at most the answering base and a replacement; switch on confirmed publication, never
+   compare across the two. Retire only proved
   owned superseded data. Neither progress nor rebuild changes plans, modules, old attempts, versioned
   links, quotes or course revision numbers.
 - Extend existing course deletion only for the course's own derived search data. If Qdrant is

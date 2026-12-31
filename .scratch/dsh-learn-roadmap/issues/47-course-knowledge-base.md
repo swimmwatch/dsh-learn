@@ -65,7 +65,7 @@ While a course is being created, its read materials become a knowledge base that
 | MAT-130, KB-16 | The model is known before the first build: the local one, chosen for the profile. No question is asked |
 | KB-17, MAT-37 | A failure of the local model moves nothing to a cloud model |
 | MENV-09 | After setup the agent can build the current draft or update a course approved with `withoutFullBase` in its [plan version](../../../docs/contracts/entities/course.md#planversionrecord). It says what it did. For another active course without a base, it offers to build one and waits for the learner's request |
-| MENV-13, MENV-15, MENV-17 | Deleting a course removes only its base. If Qdrant is unavailable, the course is still deleted and its base is cleaned up when next accessible. Rebuild a lost local base from saved fragments. Tool changes must not lose published portions or restart an interrupted build unasked |
+| MENV-13, MENV-15, MENV-17 | Deleting a course removes only its base. If Qdrant is unavailable, the course is still deleted and its base is cleaned up when next accessible. Report confirmed loss of a local base and offer recovery, for example from saved results; do not rebuild before the learner decides. Tool changes must not lose published portions or restart an interrupted build unasked |
 | OP-01–OP-05, OP-22, OP-25 | Four states, readable in any chat with the course; known counts, no percentage; a cost only for a cloud service (Task 55); ready content stays usable |
 | OP-08, OP-10, OP-11, OP-31 | A stop needs no further question and erases nothing. After a restart nothing is shown as running that nobody runs |
 
@@ -159,7 +159,7 @@ All five are variants of agent tools; the panel has none.
 - [ ] The right passage is among the first five for at least 90% of the questions of each fixed set: at least 1,071 hits out of 1,190 each for Russian and English, with material, version and place (MAT-94, MAT-137). The [independent Astra review](../../dsh-learn-roadmap-47/spec.md#t4-independent-benchmark-review) checks the retrieval implementation and exact evidence before completion. A normal DSH chat using a learner-configured provider reads authorized text, including `more`, and receives search results without a separate consent gate or new transport.
 - [ ] A search never returns other-course passages, excluded materials or proposed versions, and names the unread and not yet indexed parts. If the pair is unavailable, words search still returns eligible read text with one explanation and no cloud search processor (KB-09, KB-12, KB-14, KB-17, KB-18, KB-21, MAT-93, MAT-129). A foreign material or version, unauthorized course/conversation, stale or foreign cursor, and missing or altered stored content do not release text. No attempt is routed to an unconfigured endpoint.
 - [ ] While the plan waits, the agent says once what it waits for, the estimated time and that waiting is not needed. The learner stops the build from another chat; after that, a killed process or a restart, confirmed passages stay, nothing continues by itself, and continuation calculates only the rest without duplication (KB-10, PLAN-50, OP-08–OP-13, `learn_stop:operation`).
-- [ ] A new material adds only its own passages; another model builds a second base while the first one answers; a lost collection is rebuilt from saved fragments. Deleting a course removes its collection when the store is accessible. Explain affected courses before any tool action that would remove their bases (KB-06, KB-07, MENV-12, MENV-13, MENV-15).
+- [ ] A new material adds only its own passages; another model builds a second base while the first one answers. When ordinary use confirms that a previously indexed collection is absent, tell the learner and offer recovery, for example from saved results; rebuild only after the learner decides. Deleting a course removes its collection when the store is accessible. Explain affected courses before any tool action that would remove their bases (KB-06, KB-07, MENV-12, MENV-13, MENV-15).
 
 ## Testing
 
@@ -290,8 +290,26 @@ Plugin installation and lifecycle management for material tools are out of scope
   effect, no blind repeat, and no new table, API or consent. Published main `6e768778` was checked
   before using any new ordinal; preserve published 1–11 and provisional 12–16 byte-for-byte, and
   append only if the existing record gains that field. Verify offline only.
+- 2026-12-31 03:34 MSK — Dot decided the technical G9 replay boundary, not a separate owner
+  approval: a confirmed decision and retained exact receipt allow only a refusal of the same
+  addressed DELETE from its original chat, even without a current qualification. An unverified
+  listener or different port grants no authority to retry. The receipt proves neither ownership
+  of a listener nor absence of the collection. Leave other chats, collections and commands alone.
+  The ordinary ownership check still governs permitted effects. No new records or schema.
+  Basis: [collection ownership and exact address](../../../docs/contracts/creation-materials.md#L3403-L3409),
+  [addressed removal and recovery](../../../docs/contracts/creation-materials.md#L3430-L3457), and
+  [profile tools and build rules](../../../docs/contracts/entities/materials.md#как-строится-база).
 
 ### Owner answers
+
+- 2026-12-31 03:34 MSK — Owner instruction on a lost collection, verbatim as relayed:
+
+  > если база знаний удалена/пропала, агент при штатной проверке доступности/рабочих запросах замечает отсутствие, сообщает пользователю и предлагает подходящие варианты восстановления, например заново построить базу знаний из сохранённых результатов обработки материалов. Не вводить жёсткий список вариантов, отдельное меню, новую систему согласий, дополнительные проверки на каждый запрос или автоматическую перестройку без решения пользователя. Qdrant/модель переиспользуются в профиле, коллекции раздельны по курсу.
+
+  This clarifies [MENV-15](../../../docs/business-logic/materials.md#среда-обработки-материалов),
+  the [index contract](../../../docs/contracts/creation-materials.md#хранилище-базы-знаний) and
+  [D6](../../dsh-learn-roadmap-47/spec.md#d6-durable-publication-recovery-and-cleanup). It does not
+  change first-ever build admission, the existing explicit start/resume flow or course deletion.
 
 - 2026-12-29 13:41–13:43 UTC — The Session agent prepares tools and runs embedding, indexing
   and search commands under the Markdown rule, using existing permissions and required consent.
