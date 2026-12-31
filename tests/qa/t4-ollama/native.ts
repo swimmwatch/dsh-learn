@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { unlink, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
@@ -266,6 +266,7 @@ export function nativeCommands(
   signal: AbortSignal,
 ) {
   let calls = 0
+  const namespace = randomUUID()
   /**
    * @param request Exact existing native Bash request, never a subprocess substitute.
    * @returns Parsed unmodified native success body after verifying the original envelope.
@@ -275,7 +276,8 @@ export function nativeCommands(
     const endpoint = endpoints[request.target]
     assert(endpoint.open(), `${request.target}: lost verified listener`)
     const command = commandFor(request, endpoint.port)
-    const id = `t4-bash-${String(++calls)}`
+    calls++
+    const id = `t4-bash-${namespace}-${String(calls)}`
     const {
       results: [one],
     } = await ctx.tools.execute({
@@ -303,7 +305,7 @@ export function nativeCommands(
   const embed = (body: object) =>
     bash({ method: 'POST', target: 'model', path: '/v1/embeddings', body })
   const previewOf = (courseId: string) =>
-    call(ctx, agent, 'learn_preview', { view: 'knowledge-base', courseId }, true, signal)
+    tool('learn_preview', { view: 'knowledge-base', courseId })
   /**
    * @param courseId Exact course to qualify in this turn.
    * @param checkWrong Whether to prove the native wrong-model-header refusal as well.
@@ -353,13 +355,14 @@ export function nativeCommands(
     return checkedQualification(await previewOf(courseId), purpose, courseId)
   }
   const tool = (name: string, dto: object, observed = true) =>
-    call(ctx, agent, name, dto, observed, signal)
+    call(ctx, agent, name, dto, observed, signal, `t4-${randomUUID()}`)
   return {
     store,
     embed,
     qualify,
     tool,
     calls: () => calls,
+    withSignal: (scoped: AbortSignal) => nativeCommands(ctx, agent, endpoints, scoped),
     requireLive() {
       signal.throwIfAborted()
       assert(
