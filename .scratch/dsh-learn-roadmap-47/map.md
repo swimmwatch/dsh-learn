@@ -101,7 +101,7 @@ for 1, 2 and 22 see the search/source contribution only. No story creates a pane
 ### Independent T4 quality review
 
 At the existing product check, before accepting T4, assign one independent reviewer who did not
-write the benchmark or produce its run. Launch with exactly `provider=openai-codex`,
+write the benchmark or produce its run. Launch with exactly `provider=dt-gateway`,
 `model=gpt-6.3-astra`, `reasoning_effort=xhigh`. Run the [T4 review in the spec](spec.md#t4-independent-benchmark-review)
 on ticket 10's exact candidate, benchmark/scorer code, pinned corpus and distractors, 1,190 fixed
 questions and independently expected passages per language, raw ordered Learn results and report.
@@ -581,3 +581,24 @@ unchanged complete command:
 
 This closes the implementation groups, not the whole-Task review or product check. No real model,
 T4 benchmark or additional Astra review was run in G12.
+
+### Whole-Task review and locked checks
+
+- Standards and Spec reviewed `6e768778...ccf8ff6f` independently on `dt-gateway/gpt-6.2-sol xhigh`.
+  The original reviewers rechecked the changes and closed all findings. Standards closed the late
+  portion release and both minor findings at `d0cf4e64`, then the remaining exact DELETE replay at
+  `0adf9b7f`. Spec closed bounded ranking, known write refusal and exact excluded-point cleanup at
+  `d0cf4e64`, then verified the owner's confirmed-loss recovery rule at `0adf9b7f`.
+- The corrected Host entry activated on `d0cf4e64`: HTTP 401, verified namespace retirement and
+  43184 free. Archive SHA-256 `e90d07bc501fb022ddc5eabbabb2ef585552e36bc55310254f6a81c7ef0c7e27`.
+  Later changes did not change the Host entry, mount, manifests, dependencies or lifecycle.
+- Exact receipts are in `.local/task-runs/dsh-learn-roadmap-47/group-12/` under `whole-task-*`.
+  Same locked `check`, Node 24.22.3 and pnpm 11.9.0. The final two corrections were test-only.
+
+| Head / receipt | Observed result |
+| --- | --- |
+| `0adf9b7f`, `whole-task-aggregate` | Exit 1: 3,711 passed, 3 skipped, 13,918/13,919 branches; the native Host no-command arm was uncovered. Offline stand tests did not start. |
+| `d87aa6ca`, `whole-task-aggregate-branch-fix` | Exit 1: 3,711 passed, 3 skipped, 13,918/13,919 branches; the Host arm was hit, but the cleanup arm without an origin was uncovered. Offline stand tests did not start. |
+| `971a1c1563f7d82f70a0fd0d3dcf639e3496087d`, `whole-task-aggregate-both-arms` | Exit 0: all stages passed; 3,711 tests passed, 3 skipped, 13,919/13,919 branches, 174 offline stand tests. |
+
+The product check is next. Neither real T4 evidence nor its independent Astra review is present.

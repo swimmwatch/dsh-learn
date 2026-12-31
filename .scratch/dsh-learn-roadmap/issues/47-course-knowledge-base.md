@@ -513,3 +513,11 @@ Plugin installation and lifecycle management for material tools are out of scope
   skipped, 13,842/13,842 branches, 174 offline stand tests). Corrected Host activation and isolated
   shutdown passed without a model. The Task is not resolved: the whole-Task review is next, then
   the scheduled product check with T4 and the owner's additional Astra review.
+- [Whole-Task reviews and offline gate passed](../../dsh-learn-roadmap-47/map.md#whole-task-review-and-locked-checks).
+  Both original reviewers closed their findings, including the narrowed replay refusal and the
+  owner's lost-collection instruction. The locked check at `971a1c15` exited 0: 3,711 tests passed,
+  3 skipped, 13,919/13,919 branches and 174 offline stand tests. Next: the disposable product check,
+  real T4 retrieval and then independent `dt-gateway/gpt-6.3-astra xhigh` on the retained artifacts.
+  Reuse the owner's [Python level and goal](13-agent-course-tools.md#owner-answers): practical
+  backend threading, multiprocessing and `asyncio`, with basic theory already familiar. No live
+  request or benchmark was run on this candidate; the Task stays `claimed`.

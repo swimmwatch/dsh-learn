@@ -242,9 +242,9 @@ are replaced, not rerun as requirements. Keep unrelated checks and existing gate
 
 At the existing product check, once the candidate and real T4 artifacts are available and before
 accepting the evidence, request one fresh independent reviewer with all three fields:
-`provider=openai-codex`, `model=gpt-6.3-astra`, `reasoning_effort=xhigh`. The reviewer must not
-have built the benchmark or produced its run. This is the owner's 2026-12-29 19:33:59 UTC
-addition, not a replacement for the ordinary Sol Standards/Spec reviews or the product test model.
+`provider=dt-gateway`, `model=gpt-6.3-astra`, `reasoning_effort=xhigh`. The reviewer must not
+have built the benchmark or produced its run. This is the owner's additional review, using the
+later DT Gateway route decision. It does not replace the ordinary Sol reviews or the product model.
 
 - Review the exact Learn candidate, benchmark and scoring code, pinned corpus and question
   manifests, distractors, fixed answer mappings, actual ordered Learn retrieval outputs, and the
