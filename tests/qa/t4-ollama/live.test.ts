@@ -12,6 +12,7 @@ import {
   unlink,
   writeFile,
 } from 'node:fs/promises'
+import { availableParallelism, loadavg, totalmem } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import { promisify } from 'node:util'
 
@@ -24,6 +25,7 @@ import { observeOllama, openOllamaBridge, wireAlias } from './bridge.ts'
 import {
   cloneCourse,
   crossLanguageSamples,
+  fixedScheduleBlock,
   freezeMapping,
   languages,
   loadCorpus,
@@ -41,6 +43,7 @@ import {
   withNativeBash,
 } from './native.ts'
 import { startQdrant, verifyQdrant } from './qdrant.ts'
+import { type Comparison, type Language, schedule, selectConcurrency } from './schedule.ts'
 
 const paired = vi.hoisted(() => ({ exact: false }))
 vi.mock('../../../packages/learn/src/host/materials/tools/qdrant-vector-store.ts', async (load) => {
@@ -64,6 +67,7 @@ vi.mock('../../../packages/learn/src/host/materials/tools/qdrant-vector-store.ts
 })
 
 const hour = 60 * 60 * 1000
+const benchmarkBudgetMs = 30 * 60 * 1000
 const mode = process.env.LEARN_T4_MODE
 type Native = ReturnType<typeof nativeCommands>
 type Agent = Parameters<typeof endBuildTurn>[0]
@@ -123,11 +127,12 @@ function nativeRun(agent: Agent, native: Native, courseId: string) {
     native.requireLive()
     const began = performance.now()
     const priorCalls = native.calls()
-    paired.exact = mode === 'exact'
+    if (mode === 'exact') paired.exact = true
     try {
       await native.qualify(courseId, false, 'search')
       const qualificationMs = Math.round(performance.now() - began)
       const answer = await search(native, courseId, query)
+      native.requireLive()
       return {
         ...answer,
         qualificationMs,
@@ -138,7 +143,7 @@ function nativeRun(agent: Agent, native: Native, courseId: string) {
       native.requireLive()
       throw error
     } finally {
-      paired.exact = false
+      if (mode === 'exact') paired.exact = false
       endBuildTurn(agent)
     }
   }
@@ -209,6 +214,7 @@ async function pilot(
 }
 
 type Mapped = Awaited<ReturnType<typeof freezeMapping>>['mapped']
+type Timeline = (query: string, signal: AbortSignal) => Promise<SearchResult & { totalMs: number }>
 
 function scoredMatch(result: SearchResult, address: Address, row: Mapped[number]) {
   const wrongScope = wrongScopeOf(result, address)
@@ -226,73 +232,40 @@ function scoredMatch(result: SearchResult, address: Address, row: Mapped[number]
   }
 }
 
+type CourseLane = { address: Address; timeline: Timeline; requireLive(): void }
+
 /**
- * @param lang The language being scored; its gate is independent of the other language.
- * @param address Exact expected course and material scope.
- * @param mapped Frozen ordered XQuAD questions and saved result coordinates.
- * @param run Exactly one native turn per question.
- * @param note Append-only evidence writer; failed rows are not retried.
- * @param signal The hard run deadline.
- * @param requireLive Reject further scoring if either fixture endpoint is gone.
- * @returns Whether this language met both quality and isolation gates.
+ * @param lang Frozen source language and associated independent Session.
+ * @param lane Scoped native search authority.
+ * @param row One distinct scored query and its fixed expected whole place.
+ * @param note Existing append-only evidence format.
+ * @param signal Deadline or sibling abort, also passed to the native turn.
+ * @returns Exactly one score outcome; an endpoint loss remains fatal after it is recorded.
  */
-async function score(
-  lang: 'ru' | 'en',
-  address: Address,
-  mapped: Mapped,
-  run: Run,
+async function scoreRow(
+  lang: Language,
+  lane: CourseLane,
+  row: Mapped[number],
   note: Note,
   signal: AbortSignal,
-  requireLive: () => void,
 ) {
-  let hits = 0
-  let isolationFindings = 0
-  let failures = 0
-  for (const row of mapped) {
-    signal.throwIfAborted()
-    requireLive()
-    const { query, mapping } = row
-    const { id, expected, querySha256 } = mapping
-    await note('query-attempts', { lang, id, ...address, querySha256 })
-    try {
-      const result = await run(query)
-      const { rank, hit, wrongScope, invalid } = scoredMatch(result, address, row)
-      if (wrongScope) isolationFindings++
-      if (hit) hits++
-      if (invalid) failures++
-      await note('whole-hits', {
-        lang,
-        id,
-        ...address,
-        expected,
-        rank: rank < 0 ? null : rank + 1,
-        hit,
-        wrongScope,
-        ...result,
-      })
-    } catch (error) {
-      failures++
-      await note('whole-hits', {
-        lang,
-        id,
-        ...address,
-        hit: false,
-        error: failureEvidence(error),
-      })
-      signal.throwIfAborted()
-      requireLive()
-    }
+  lane.requireLive()
+  const { query, mapping } = row
+  const { id, expected, querySha256 } = mapping
+  const address = { lang, id, ...lane.address }
+  await note('query-attempts', { ...address, querySha256 })
+  let outcome
+  try {
+    const result = await lane.timeline(query, signal)
+    const { rank, ...match } = scoredMatch(result, lane.address, row)
+    outcome = { ...match, rank: rank < 0 ? null : rank + 1, ...result }
+  } catch (error) {
+    outcome = { invalid: true, hit: false, wrongScope: false, error: failureEvidence(error) }
   }
-  const summary = {
-    lang,
-    questions: mapped.length,
-    hits,
-    failures,
-    isolationFindings,
-    metGate: hits >= 1071 && isolationFindings === 0,
-  }
-  await note('summary', summary)
-  return summary.metGate
+  await note('whole-hits', { ...address, expected, ...outcome })
+  lane.requireLive()
+  signal.throwIfAborted()
+  return { invalid: outcome.invalid, hit: outcome.hit, wrongScope: outcome.wrongScope }
 }
 
 /**
@@ -349,6 +322,7 @@ type Full = {
   frozen: Corpus
   signal: AbortSignal
   ollama: OllamaTransport
+  index: Awaited<ReturnType<typeof startQdrant>>
   callers: readonly [{ agent: Agent; native: Native }, { agent: Agent; native: Native }]
 }
 
@@ -454,9 +428,204 @@ async function buildLanguage(run: Full, lang: 'ru' | 'en') {
     mapping,
     language,
     run: nativeRun(agent, native, courseId),
+    timeline: (query: string, signal: AbortSignal) =>
+      nativeRun(agent, native.withSignal(signal), courseId)(query),
     requireLive: () => {
       native.requireLive()
     },
+  }
+}
+
+const workerResources = () => ({
+  freeBytes: process.availableMemory(),
+  totalBytes: process.constrainedMemory() || totalmem(),
+  cores: availableParallelism(),
+  load1: loadavg()[0] ?? Number.POSITIVE_INFINITY,
+  runnerRssBytes: process.memoryUsage.rss(),
+})
+const workerHasRoom = (sample: ReturnType<typeof workerResources>) =>
+  sample.freeBytes >= Math.max(2 * 1024 ** 3, 0.2 * sample.totalBytes) &&
+  sample.load1 <= sample.cores
+const percentile = (values: number[], fraction: number) =>
+  [...values].sort((a, b) => a - b)[Math.ceil(values.length * fraction) - 1] ??
+  Number.POSITIVE_INFINITY
+
+type Probe = ReturnType<typeof fixedScheduleBlock>['ru'][number]
+
+function wholeOrder(result: SearchResult | undefined) {
+  const fragments = result?.publicAnswer.fragments
+  if (!fragments) return
+  return sha256(JSON.stringify(fragments))
+}
+
+async function observeProbe(lane: CourseLane, row: Probe, signal: AbortSignal) {
+  const began = performance.now()
+  const outcome = await nonGating(
+    () => lane.timeline(row.query, signal),
+    () => {
+      signal.throwIfAborted()
+      lane.requireLive()
+    },
+  )
+  const result = outcome.status === 'observed' ? outcome.result : undefined
+  const expectedMatch = Boolean(
+    result?.answer?.fragments.some((hit) => row.expected.some((place) => received(hit, place))),
+  )
+  const wrongScope = result ? wrongScopeOf(result, lane.address) : false
+  return {
+    outcome,
+    expectedMatch,
+    wrongScope,
+    elapsedMs: Math.round(performance.now() - began),
+    valid: result?.answer?.searchMode === 'meaning' && expectedMatch && !wrongScope,
+    ordered: wholeOrder(result),
+  }
+}
+
+type ProbeResult = Awaited<ReturnType<typeof observeProbe>>
+
+/**
+ * @param level Total native concurrency for this controlled block.
+ * @param block Declared repeat ordinal for the same approved sample set.
+ * @param rows The fixed disjoint supplemental in both languages.
+ * @param lanes Independently authorized native callers, one per language.
+ * @param run Run lifetime and independent resource evidence.
+ * @param signal Bound shared timeline including the explicit benchmark cap.
+ * @returns Timings, gate findings, and both ordered result lists for comparison.
+ */
+async function timedBlock(
+  level: 1 | 2,
+  block: number,
+  rows: ReturnType<typeof fixedScheduleBlock>,
+  lanes: Record<Language, CourseLane>,
+  run: Full,
+  signal: AbortSignal,
+) {
+  const worker = [workerResources()]
+  const sampler = setInterval(() => {
+    worker.push(workerResources())
+  }, 1000)
+  try {
+    const began = performance.now()
+    const results = await schedule(level, rows, signal, (lang, row, scoped) =>
+      observeProbe(lanes[lang], row, scoped),
+    )
+    const wallMs = performance.now() - began
+    worker.push(workerResources())
+    const gpu = await observeOllama('gpu', run.ollama)
+    const index = await run.index.measure()
+    signal.throwIfAborted()
+    const observed = [...results.ru, ...results.en]
+    const elapsed = observed.map(({ elapsedMs }) => elapsedMs)
+    const metrics = {
+      wallMs,
+      completed: observed.length,
+      errors: observed.filter(({ valid }) => !valid).length,
+      wrongScope: observed.some(({ wrongScope }) => wrongScope),
+      completedQueriesPerMinute: (observed.length * 60_000) / wallMs,
+      p50Ms: percentile(elapsed, 0.5),
+      p95Ms: percentile(elapsed, 0.95),
+      resourcesSafe: worker.every(workerHasRoom),
+    }
+    await run.note('schedule-block', {
+      level,
+      block,
+      ...metrics,
+      gpu,
+      index,
+      worker,
+      samples: Object.fromEntries(
+        languages.map((lang) => [
+          lang,
+          results[lang].map((result, ordinal) => ({ ordinal, ...result })),
+        ]),
+      ),
+    })
+    return { ...metrics, results }
+  } finally {
+    clearInterval(sampler)
+  }
+}
+
+function stableOrder(left: readonly ProbeResult[], right: readonly ProbeResult[]) {
+  if (left.length !== right.length) return false
+  return left.every((row, index) => {
+    const sameOrder = row.ordered === right[index]?.ordered
+    return row.valid && sameOrder
+  })
+}
+
+/**
+ * @param run Authorized full fixture.
+ * @param lanes The two fixed native Session timelines.
+ * @param pairedProjectionMs The original paired pilot's independent time gate.
+ * @returns One fixed score decision. No online scoring starts during measurement.
+ */
+async function benchmark(
+  run: Full,
+  lanes: Record<Language, CourseLane>,
+  pairedProjectionMs: number,
+) {
+  const began = performance.now()
+  const signal = AbortSignal.any([run.signal, AbortSignal.timeout(benchmarkBudgetMs)])
+  const rows = fixedScheduleBlock(run.frozen)
+  await run.note('schedule-plan', {
+    rows,
+    observationsPerLanguagePerLevel: 16,
+    uniqueQuestionsPerLanguage: 8,
+    order: [1, 2, 2, 1],
+    benchmarkBudgetMs,
+    caveat: 'Two declared repeats of the same approved block, not independent samples.',
+    levelFour:
+      'Not tested: exact GPU residency does not attest spare GPU capacity or safe four-agent headroom.',
+  })
+  const first = await timedBlock(1, 1, rows, lanes, run, signal)
+  const second = await timedBlock(2, 1, rows, lanes, run, signal)
+  const third = await timedBlock(2, 2, rows, lanes, run, signal)
+  const fourth = await timedBlock(1, 2, rows, lanes, run, signal)
+  const combine = (a: typeof first, b: typeof first): Comparison => ({
+    wallMs: Math.max(a.wallMs, b.wallMs),
+    completed: Math.min(a.completed, b.completed),
+    p95Ms: Math.max(a.p95Ms, b.p95Ms),
+    errors: a.errors + b.errors,
+    wrongScope: a.wrongScope || b.wrongScope,
+    comparable: languages.every(
+      (lang) =>
+        stableOrder(first.results[lang], a.results[lang]) &&
+        stableOrder(first.results[lang], b.results[lang]),
+    ),
+    resourcesSafe: a.resourcesSafe && b.resourcesSafe,
+  })
+  const one = combine(first, fourth)
+  const two = combine(second, third)
+  const elapsedMs = Math.round(performance.now() - run.began)
+  const decision = selectConcurrency(one, two, { elapsedMs, pairedProjectionMs, questions: 2380 })
+  await run.note('schedule-decision', {
+    one,
+    two,
+    elapsedMs,
+    capMs: 12 * hour,
+    aggregate: { one: aggregateTimings(first, fourth), two: aggregateTimings(second, third) },
+    benchmarkBudgetMs,
+    benchmarkElapsedMs: Math.round(performance.now() - began),
+    ...decision,
+  })
+  signal.throwIfAborted()
+  return decision
+}
+
+function aggregateTimings(...blocks: Awaited<ReturnType<typeof timedBlock>>[]) {
+  const durations = blocks.flatMap(({ results }) =>
+    [...results.ru, ...results.en].map(({ elapsedMs }) => elapsedMs),
+  )
+  const wallMs = blocks.reduce((sum, block) => sum + block.wallMs, 0)
+  return {
+    wallMs,
+    completed: durations.length,
+    errors: blocks.reduce((sum, block) => sum + block.errors, 0),
+    completedQueriesPerMinute: (durations.length * 60_000) / wallMs,
+    p50Ms: percentile(durations, 0.5),
+    p95Ms: percentile(durations, 0.95),
   }
 }
 
@@ -483,20 +652,30 @@ async function full(run: Full) {
     accepted: projectedMs < 11 * hour,
   })
   assert(projectedMs < 11 * hour, 'Preflight projects at least 11 hours; no scored queries started')
+  const decision = await benchmark(run, corpora, projectedMs)
+  assert(decision.admitted, 'Measured schedule did not admit scored queries')
+  const outcomes = await schedule(
+    decision.concurrency,
+    { ru: ru.mapping.mapped, en: en.mapping.mapped },
+    run.signal,
+    (lang, row, signal) => scoreRow(lang, corpora[lang], row, run.note, signal),
+  )
   const gates = []
   for (const lang of languages) {
-    const corp = corpora[lang]
-    gates.push(
-      await score(
-        lang,
-        corp.address,
-        corp.mapping.mapped,
-        corp.run,
-        run.note,
-        run.signal,
-        corp.requireLive,
-      ),
-    )
+    const rows = outcomes[lang]
+    const hits = rows.filter(({ hit }) => hit).length
+    const isolationFindings = rows.filter(({ wrongScope }) => wrongScope).length
+    const failures = rows.filter(({ invalid }) => invalid).length
+    const metGate = rows.length === 1190 && hits >= 1071 && isolationFindings === 0
+    await run.note('summary', {
+      lang,
+      questions: rows.length,
+      hits,
+      failures,
+      isolationFindings,
+      metGate,
+    })
+    gates.push(metGate)
   }
   for (const sample of cross) {
     const target = corpora[sample.target]
@@ -570,8 +749,13 @@ async function lifecycle(root: string, began: number, signal: AbortSignal) {
   const evidence = await mkdtemp(join(evidenceRoot, `${String(mode)}-`))
   const lockPath = join(evidenceRoot, 'full-running')
   const lock = mode === 'full' ? await open(lockPath, 'wx', 0o600) : undefined
-  const note: Note = (kind, value) =>
-    appendFile(join(evidence, `${kind}.jsonl`), `${JSON.stringify(value)}\n`, { mode: 0o600 })
+  let written = Promise.resolve()
+  const note: Note = (kind, value) => {
+    written = written.then(() =>
+      appendFile(join(evidence, `${kind}.jsonl`), `${JSON.stringify(value)}\n`, { mode: 0o600 }),
+    )
+    return written
+  }
   const workspace = join(evidence, 'workspace')
   const scratch = join(evidence, 'fixture-tmp')
   const priorTmp = process.env.TMPDIR
@@ -698,6 +882,7 @@ async function runMounted(
             frozen: inputs.frozen,
             signal,
             ollama: inputs.ollama,
+            index: endpoints.store,
             callers: [
               { agent, native },
               { agent: sibling, native: second },

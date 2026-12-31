@@ -98,6 +98,7 @@ export async function loadCorpus(root: string, input: string) {
       gold,
       passages,
       probes: probes.filter(({ kind }) => kind === `${lang}-${lang}`).slice(0, 2),
+      scheduleProbes: probes.filter(({ kind }) => kind === `${lang}-${lang}`).slice(0, 8),
     }
   }
   return {
@@ -106,6 +107,32 @@ export async function loadCorpus(root: string, input: string) {
     distractors,
     digests: { sealedFiles: pins, ...shared },
   }
+}
+
+/**
+ * @param corpus Both independently loaded sealed languages and shared distractors.
+ * @returns One fixed balanced block; the runner explicitly repeats this block once per level.
+ */
+export function fixedScheduleBlock(corpus: Awaited<ReturnType<typeof loadCorpus>>) {
+  const scored = new Set(
+    languages.flatMap((lang) => corpus[lang].queries.map(({ query }) => query.trim())),
+  )
+  const source = (lang: Lang) => {
+    const { scheduleProbes, passages } = corpus[lang]
+    assert.equal(scheduleProbes.length, 8)
+    assert.equal(new Set(scheduleProbes.map(({ q }) => q.trim())).size, 8)
+    return scheduleProbes.map(({ q: query, gold }, ordinal) => {
+      assert(!scored.has(query.trim()), 'A schedule probe overlaps a scored question')
+      assert(gold.length > 0)
+      const expected = gold.map((id) => {
+        const row = corpus.distractors[id]
+        assert(row && row.id === id && row.lang === lang)
+        return { position: passages.length + id, sourceTextSha256: sha256(row.text) }
+      })
+      return { query, ordinal, expected, querySha256: sha256(query) }
+    })
+  }
+  return { ru: source('ru'), en: source('en') }
 }
 
 /**
