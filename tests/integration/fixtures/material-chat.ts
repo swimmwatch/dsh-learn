@@ -148,6 +148,7 @@ export function rendered(result: Awaited<ReturnType<typeof call>>) {
 /**
  * @param run Test body through native tool dispatch and the ordinary mounted Host.
  * @param beforeMount Optional native policy installed ahead of the Host's middleware.
+ * @param installAnchor Explicit pinned installed CLI manifest for the opt-in live QA fixture.
  */
 export async function mounted(
   run: (
@@ -160,6 +161,7 @@ export async function mounted(
     reopen: () => Promise<OpenStore>,
   ) => Promise<void>,
   beforeMount?: (ctx: Context, home: string) => void,
+  installAnchor?: string,
 ) {
   const home = await realpath(await mkdtemp(join(tmpdir(), 'learn-material-chat-')))
   const dir = join(home, 'profiles', 'test-profile')
@@ -186,7 +188,12 @@ export async function mounted(
         list: () => agents,
         get,
       })
-      ctx.provide('profileContext', { home, name: 'test-profile', dir })
+      ctx.provide('profileContext', {
+        home,
+        name: 'test-profile',
+        dir,
+        ...(installAnchor && { installAnchor }),
+      })
       ctx.provide('sessionQuery', {
         listSessions: () =>
           Promise.resolve(agents.map(({ session }) => ({ header: session.header }))),
@@ -195,10 +202,12 @@ export async function mounted(
       ctx.provide('systemPrompt', {
         tools: () => () => undefined,
         getSectionOrder: () => 0,
-        section(spec: { text: typeof render }) {
-          render = spec.text
+        section(spec: { text: typeof render | string }) {
+          const text = spec.text
+          if (typeof text !== 'function') return () => undefined
+          render = text
           return () => {
-            render = undefined
+            if (render === text) render = undefined
           }
         },
       })
