@@ -604,7 +604,9 @@ async function verifyRetirement(phase: 'attempted' | 'absent') {
     expect(parseFrame(pending)).toStrictEqual({
       localIndexCleanup: [{ collection, pointId: point.id, phase: 'prove' }],
     })
-    await io.run('POST', storePort, `${path}/points`, 'store', { result: [point] }, getPoint)
+    // Cover loss both before point proof and after a proof gives the arm a native origin.
+    if (phase === 'attempted')
+      await io.run('POST', storePort, `${path}/points`, 'store', { result: [point] }, getPoint)
     endBuildTurn(agent)
     // The failed match must revoke the old arm without intercepting unrelated Bash.
     const beforeOrdinary = io.body.mock.calls.length
