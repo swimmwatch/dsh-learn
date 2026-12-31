@@ -19,6 +19,8 @@ export type IndexRequest = {
   body?: object
 }
 export type PointObservation = { kind: 'absent' } | { kind: 'present'; points: ObservedPoints }
+export type RankStrategy = 'planned' | 'require-exact'
+export type RankProof = 'bounded' | 'exact'
 export type IndexSetup =
   | { kind: 'ready'; profile?: 'configured' | 'legacy-unchanged' }
   | {
@@ -76,7 +78,8 @@ export interface VectorStore {
     partition: RankPartition,
     excluded: string[],
     vector?: number[],
-  ): IndexRequest & { body: object; limit: number }
+    strategy?: RankStrategy,
+  ): IndexRequest & { body: object; limit: number; proof: RankProof }
   rankWindowLimit: number
   observeRank(reply: IndexReply, partition: RankPartition, limit: number): RankedPoint[] | undefined
   prepareIndex(address: IndexAddress): IndexSetup
