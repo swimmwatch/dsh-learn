@@ -229,3 +229,15 @@ gate against this pin; no push or status change.
   [no-model Host activation](../map.md#group-9-native-activation) passed. This used neither real
   collection deletion nor vendor traffic. Unknown deletion effects still remain pending; the
   separate disposable-stand cleanup refusal was not treated as clean.
+
+### Whole-Task Standards G9 replay and Host ownership — 2026-12-31
+
+| Rule checked again | Owner and mounted native witness |
+| --- | --- |
+| D6; assigned G9 exact authenticated replay after reopening | [Index cleanup owner](../../../packages/learn/src/host/authoring/tools/course-index-cleanup.ts) accepts only a literal owned-slot DELETE address, qualified endpoint, original Session and verified exact decision/receipt identity. An `attempted` or retained `absent` receipt can deny dispatch only; it cannot rearm deletion or turn an uncertain effect into absence. `retains the native course-index attempted receipt across store reopen` resends the exact original request after the real reopen and proves the registry body is not called. Neighbour commands at an unrelated endpoint, path or slot stay ordinary; the separate G11 receipt route stays in the selection. |
+| Existing G9 independently proved absence and cleanup | `retains the native course-index absent receipt across store reopen` still separates exact native absence from later local record cleanup and confirms recovery dispatches no additional vendor command. Once local cleanup completes, this task adds no persisted tombstone or decision data. |
+| Standards A, narrow preview owner | [Authoring provenance](../../../packages/learn/src/host/authoring/storage/course-index-provenance.ts) owns the running index scope, preview title and hidden read failure. The [Host entry](../../../packages/learn/src/host/index.ts) only supplies collaborators. The existing active-work deletion and unreadable-provenance witnesses remain. No mount changes; coordinator owns offline activation. |
+
+Private evidence: `.local/task-runs/dsh-learn-roadmap-47/final-review-fixes/`. `g9-red` fails on
+the actual original replay, and `g9-green2` verifies its refusal. `correction.md` and `candidate.meta`
+identify the final candidate, focused commands, output, exit and owner LCOV. No status change or push.

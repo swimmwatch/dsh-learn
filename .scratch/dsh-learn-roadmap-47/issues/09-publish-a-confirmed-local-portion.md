@@ -527,3 +527,23 @@ this correction ran no aggregate, stand, Bash OS execution, vendor, live model, 
   the [corrected locked check](../map.md#group-8-check-receipts) passed with unchanged floors.
   Controlled native execution proves the ordinary producer and exact publication path; the
   installed Bash body and live vendor/T4 benchmark were not run. No G9 work or live activation.
+
+### Whole-Task Standards G8 and Spec D5 corrections — 2026-12-31
+
+| Rule checked again | Owner and mounted native witness |
+| --- | --- |
+| AC 1/4; D5–D6, exact release after acknowledgement | [Materials](../../../packages/learn/src/host/materials/index.ts) checks the original handoff again after framing and yielding. `turn ends during portion framing` cooperatively ends that actual turn with the same Session, workspace and un-aborted caller signal. The acknowledged `applied` answer survives without `localPortion`. The existing installation/withdrawal neighbours still pass. |
+| AC 4/5; D5, definite authenticated refusal, truthful failure and preserved prior work | [Native command acceptance](../../../packages/learn/src/host/materials/tools/native-local-search.ts) recognizes the exact tagged [Qdrant pre-handler refusals](https://github.com/qdrant/qdrant/blob/v1.21.0/src/actix/auth.rs), not a generic HTTP failure or malformed result. The [existing deciding writer](../../../packages/learn/src/host/materials/service/publish-knowledge-base-portion.ts) clears only the exact marked, definitely unwritten part. Mounted `upsert refused by authentication`, `upsert forbidden by authentication` and `marked row rolled back before upsert refusal` distinguish both rejections and the lost live-row boundary. |
+| AC 2/4/5; D5–D6, positive storage evidence is not proof of no effect | The tagged [HTTP mapping](https://github.com/qdrant/qdrant/blob/v1.21.0/src/actix/helpers.rs), [response type](https://github.com/qdrant/qdrant/blob/v1.21.0/lib/api/src/rest/models.rs) and [sequential batch owner](https://github.com/qdrant/qdrant/blob/v1.21.0/src/common/update.rs) establish `507` with the typed storage error, not atomicity. `upsert reports insufficient storage` sets `storage-error` and keeps `processing`; exact stale replay cannot dispatch. Malformed storage, generic disk diagnostic, timeout after dispatch and incomplete/unknown mixed replies do not decide or reset the part. Only sanitized classified detail is persisted. |
+
+Private evidence: `.local/task-runs/dsh-learn-roadmap-47/final-review-fixes/` in the correction
+worktree. `g8-red2` and `d5-red` failed before production correction; `g8-green` and `d5-green`
+retain their focused reruns. `correction.md` and `candidate.meta` give the exact final selection,
+runtime and tree, receipts and LCOV. The prior acceptance-rule rows apply to unchanged behavior.
+No ticket status, generation, public contract, approval, model or stand changed.
+
+Final runtime `b2ef7b1a1ab149ebb4ac492d6f3bce2c63adb2a2`, parent `ccf8ff6fba430cd3e7993a5014961fe4b7069339`:
+`selected-r8` used the existing node Vitest project and V8 floors over the 11 changed owners and
+25 selected suites; **766 passed, 1,545/1,545 branches, exit 0**. Its exact command, stdout, stderr,
+exit and `coverage-r8/lcov.info` are separate. Earlier non-passing verification and fixture attempts
+remain in the receipt directory; the scoped run does not replace the coordinator's aggregate gate.

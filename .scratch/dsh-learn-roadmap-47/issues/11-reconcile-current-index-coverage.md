@@ -108,3 +108,15 @@ Ticket status is unchanged. The coordinator branch is still at `34a0f12007610c5c
   passed, 3 skipped, 13,347/13,347 branches, and 174 offline stand tests passed. See the
   [G10 receipts](../map.md#group-10-check-receipts) for exact revisions, the initial failed aggregate
   and the separate native activation. No live vendor/model, G11, T4 or Astra work.
+
+### Whole-Task Spec D6 exclusion/reconciliation correction — 2026-12-31
+
+| Rule checked again | Owner and mounted native witness |
+| --- | --- |
+| AC24; D3/D6, confirmed exclusion is immediate and carries no search/reuse authority | [Snapshot](../../../packages/learn/src/host/materials/storage/material-search-snapshot.ts) separates exclusion from search candidates. It exposes immutable historical pins only to [the cleanup-only path](../../../packages/learn/src/host/materials/service/reconcile-knowledge-base.ts), with an exact historical result plus proved exclusion/current replacement or an existing redundant/empty witness. `reconcile new saved input in the same base` checks immediate hiding, then restores and reuses the unchanged prior point before removal. |
+| AC25/26; D5–D6, exact conditional deletion and stale authority | `remove exact excluded points on the next admitted build` rejects a silent arrival-triggered operation, retains a native cleanup recipe through unrelated arrival, dispatches the exact original ID and payload selector, and confirms absence before publishing. `restore an excluded source before its admitted cleanup` and `refuse excluded cleanup when its exact historical result changes` withdraw exactly that authority without dispatch or a base change. No sweep is added. |
+| AC25/26; D6, restore after evidenced removal remains explicit | The removal witness restores the source, independently observes the removed point absent and retained point present, then sees the exact restored material only through a fresh addressed reconciliation preview. No new operation is written by restoration or preview. |
+
+Private evidence: `.local/task-runs/dsh-learn-roadmap-47/final-review-fixes/`. `d6-red` fails
+at the absent exclusion coverage handoff; `d6-final` verifies removal and restoration, including
+the exact missing remainder. See `correction.md` and `candidate.meta` for the final scoped checks.

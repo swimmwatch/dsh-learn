@@ -210,3 +210,15 @@ No gates, public schemas, live vendor checks or ticket status changed.
   [exact archived candidate activated on the disposable stand](../map.md#group-9-native-activation).
   The separate stand cleanup refusal is retained. The live Qwen/Qdrant benchmark and Astra review
   remain product-check obligations; this no-model activation does not supply their evidence.
+
+### Whole-Task Spec D3/T4 and Standards HTTP names — 2026-12-31
+
+| Rule checked again | Owner and mounted native witness |
+| --- | --- |
+| AC 1/3; D3/D6, exact coverage and ownership before ranking | [Index scope](../../../packages/learn/src/host/materials/service/resolve-indexed-hits.ts) assigns disjoint exact owned IDs and only their confirmed batch/position clauses to each bounded partition. [Native acceptance](../../../packages/learn/src/host/materials/tools/native-indexed-search.ts) still checks exact sparse/full counts and rejects foreign IDs or payloads at the partition boundary. Named HTTP success/refusal statuses replace literal comparisons. |
+| AC 2; D3, whole results and stable ties across partitions | `meaning ranks the full large corpus` starts with **2,002** distinct confirmed points and no material filter. It drives 63 exact read windows, batch counts, one query embedding and 41 exact grouped partitions. Each partition must prove all its known keys; the maximum score of a key across all partitions is its global score. Only then collapse spans/keys and order equal scores by saved place. The fixture checks maxima in either partition, a tie spanning the corpus, and assembled whole saved hits. The old small-stream fitting frontier and incomplete-result fallback remain in their focused tests. |
+| AC 4/5; T4 route, bounds and limits of evidence | [Shipped recipe](../../../packages/learn/src/host/authoring/agent/course-onboarding.md#search-the-answering-base) reuses the exact same vector/turn for each supplied `groupBody`; no larger frame, native argument/result limit or external execution. The mounted fixture checks real Learn handoffs at the first and final rank partitions and recognition of every exact intermediate command. This is not the fixed live benchmark, hit-rate evidence, or its independent Astra review. |
+
+Private evidence: `.local/task-runs/dsh-learn-roadmap-47/final-review-fixes/`. `d3-red-confirmed`
+fails at the missing bounded embedding handoff with the original rank owners. `correction.md` and
+`candidate.meta` identify the observed chain, final candidate, exact focused commands and LCOV.
