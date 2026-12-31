@@ -528,3 +528,13 @@ Plugin installation and lifecycle management for material tools are out of scope
   other Task changes or release. If the pinned embedding server needs libgomp, the owner permits
   a verified, fixed package to be extracted only into this run's temporary environment, without
   system installation or a persistent dependency.
+- 2026-12-31 10:33 MSK — **Native T4 in progress; not an acceptance result.** The same owned run
+  confirmed both 2,240-fragment indexes (RU 9,931.184 s, EN 7,517.694 s). At the timing snapshot,
+  the native route had attempted 40 questions and returned 39 results, all RU: 39 hits, no misses,
+  tool failures or isolation findings; EN retrieval had not begun. Mean 69.40 s, median 68.69 s per
+  completed query, including the fixture's prompt-independent qualification of each new turn.
+  At that mean the remaining 2,341 queries would take about 45.1 hours; this is a projection, not
+  a committed finish time. The 12:00 MSK goal cannot be met at that pace. Raw results remain in
+  the owned product tree at `.local/t4-local-native/full-kTEKkj/whole-hits.jsonl`; launch receipt
+  is `.local/task-runs/dsh-learn-roadmap-47/product-check/t4-full-tmpfs/` in the Task worktree.
+  Leave the active run unchanged. Neither per-language Hit@5 gate, Astra, nor PR/CI is complete.
