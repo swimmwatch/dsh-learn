@@ -382,6 +382,7 @@ test.each([
   'single input timeout',
   'collection rejection',
   'collection geometry mismatch',
+  'collection missing required index',
   'collection creation unacknowledged',
   'payload index unacknowledged',
   'unknown upsert',
@@ -399,7 +400,22 @@ test.each([
   'embedding tool failure',
   'file scope changes during resolution',
 ] as const)('uses the exact scoped native command route: %s', async (scenario) => {
-  await mounted(async (ctx, agent, sibling, home, store, _withdraw, reopen) => {
+  const refusedMutation = vi.fn()
+  const runMounted = (body: Parameters<typeof mounted>[0]) =>
+    mounted(body, (ctx, home) => {
+      if (scenario !== 'loss at authorized native entry') return
+      registerLocalSearchCommands(ctx, (_execution, command) => {
+        const path = `/collections/dsh_learn__${courseId}__1`
+        if (command?.method !== 'PATCH' || command.path !== path) return Promise.resolve(undefined)
+        return Promise.resolve({
+          workspace: home,
+          current: () => false,
+          accept: vi.fn(),
+          refused: refusedMutation,
+        })
+      })
+    })
+  await runMounted(async (ctx, agent, sibling, home, store, _withdraw, reopen) => {
     const lease = scenario === 'keep the original pair lease after rebinding to saved material'
     const pairFirst = pairFirstScenarios.some((entry) => entry === scenario)
     const optedOutPlan =
@@ -769,6 +785,19 @@ test.each([
       expect(bodies).toBe(before + 1)
       expect(cancel).toHaveBeenCalledOnce()
       expect(release).toHaveBeenCalledOnce()
+      expect(observe).not.toHaveBeenCalled()
+      const patchPath = `/collections/dsh_learn__${courseId}__1`
+      await run(curl('HEAD', modelPort, '/authorization-control'), { result: true })
+      const afterOrdinary = bodies
+      await run(
+        curl('PATCH', storePort, patchPath, 'store', { quantization_config: 'Disabled' }),
+        {},
+        200,
+        0,
+        true,
+      )
+      expect(bodies).toBe(afterOrdinary)
+      expect(refusedMutation).toHaveBeenCalledOnce()
       expect(observe).not.toHaveBeenCalled()
       // The registry must not settle or release a reservation owned by another in-flight call.
       const order: string[] = []
@@ -2091,6 +2120,12 @@ test.each([
       /** Exercise refusals at the distinct collection ownership and acknowledgement boundaries. */
       async function rejectCollectionSetup() {
         const probe = curl('GET', storePort, `${indexed}/exists`, 'store')
+        if (scenario === 'collection missing required index') {
+          await run(probe, { result: { exists: true } })
+          await run(curl('GET', storePort, indexed, 'store'), indexInfo({}))
+          await checkFailed('В коллекции отсутствует обязательный индекс поля.')
+          return
+        }
         if (scenario === 'collection rejection') await run(probe, {}, 401)
         else if (scenario === 'collection geometry mismatch') {
           await run(probe, { result: { exists: true } })
@@ -3906,6 +3941,11 @@ test.each([
       async function resumeUnchanged() {
         await learnerStop()
         endBuildTurn(agent)
+        const previewWithoutTurn = await call(ctx, agent, 'learn_preview', preview)
+        expect(valueOf(previewWithoutTurn).answer).toMatchObject({
+          scope: 'Продолжение построения. Фрагментов для построения: 1.',
+        })
+        expect(rendered(previewWithoutTurn)).not.toContain('localCoverage')
         const ready = await qualify()
         expect(ready).toMatchObject({
           failedChecks: [],
