@@ -5357,16 +5357,13 @@ test.each([
           'resume an unchanged stopped first build without a replacement operation':
             resumeUnchanged,
           'stable ties across grouped rank windows': searchAcrossTieWindows,
+          'meaning ranks the full large corpus': searchLargeCorpus,
         }
         const execute = searches[scenario] ?? completeScenario
         await execute()
       }
       if (scenario.startsWith('collection ') || scenario === 'payload index unacknowledged') {
         await rejectCollectionSetup()
-        return
-      }
-      if (scenario === 'meaning ranks the full large corpus') {
-        await searchLargeCorpus()
         return
       }
       await prepareCollection()
