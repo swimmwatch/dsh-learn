@@ -287,7 +287,10 @@ async function checkWithdrawal(ctx: Context, agent: Agent, dispose: () => Promis
     'learn_material_decide',
     'learn_material_read',
     'learn_material_write',
+    'learn_preview',
     'learn_profile_read',
+    'learn_stop',
+    'learn_work_start',
   ])
   expect(await ctx.skills.get(skillName)).toBeDefined()
   expect(await ctx.skills.list({ scope: agent })).toEqual(
@@ -780,12 +783,16 @@ test('the mounted tools publish one decision, archive only the chosen chat, and 
             value: { topic: 'course', courseId, changeNumber: 2 },
           })
           modelReadFails = true
+          // A failed optional response must not make the deciding ACK look retryable.
           expect(
             await call(ctx, agent, 'learn_course_write', {
               ...update,
               title: 'Saved without readback',
             }),
-          ).toMatchObject({ isError: true })
+          ).toMatchObject({
+            isError: false,
+            value: { answer: { truncated: true }, nextCursor: null },
+          })
           modelReadFails = false
           expect(await stream.next()).toMatchObject({
             value: { topic: 'course', courseId, changeNumber: 3 },

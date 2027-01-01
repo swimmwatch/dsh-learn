@@ -1,158 +1,47 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, realpath, rm } from 'node:fs/promises'
-import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { Readable } from 'node:stream'
 import { ReadableStream } from 'node:stream/web'
-import { pathToFileURL } from 'node:url'
 
 import { expect, test, vi } from 'vitest'
 
-import { apply } from '../../packages/learn/src/host/index.ts'
+import { CourseToolAnswers } from '../../packages/learn/src/host/library/tools/course-tool-answer.ts'
+import {
+  bindMaterialOperations,
+  qdrantVectorStore,
+} from '../../packages/learn/src/host/materials/index.ts'
 import { acquireMaterialLink } from '../../packages/learn/src/host/materials/service/acquire-material-link.ts'
-import type { MaterialOutputEvidence } from '../../packages/learn/src/host/materials/service/authorize-material-output.ts'
-import * as continuation from '../../packages/learn/src/host/materials/tools/material-continuation.ts'
 import type { prepareMaterialGapQuestion } from '../../packages/learn/src/host/materials/tools/material-gap-question.ts'
 import * as links from '../../packages/learn/src/host/materials/tools/material-link-transport.ts'
-import * as recipient from '../../packages/learn/src/host/materials/tools/material-recipient.ts'
-import { nativeDomain } from '../../packages/learn/src/host/storage/native-domain.ts'
-import type { StoreReadiness } from '../../packages/learn/src/host/storage/store-readiness.ts'
+import { createCourseFileRepository } from '../../packages/learn/src/host/reading/index.ts'
+import { createGenerationFence } from '../../packages/learn/src/host/storage/generation-fence.ts'
+import { captureDirectory } from '../../packages/learn/src/host/storage/owned-directory-chain.ts'
+import { createRecordWriter } from '../../packages/learn/src/host/storage/record-writer.ts'
+import { stageCourseFile } from '../../packages/learn/src/host/storage/stage-course-file.ts'
 import { archive } from '../fixtures/materials/office-archive.ts'
-import { courseId, initializeProfile } from '../fixtures/storage/course-crash-profile.ts'
-import { type Context, withNativeStore } from './fixtures/native-store.ts'
-
-type Batch = Parameters<Context['tools']['execute']>[0]
-type Agent = NonNullable<Batch['agent']>
-type Call = Batch['calls'][number]
-type Session = Agent['session']
-type Message = Extract<Awaited<ReturnType<Session['readEvents']>>[number], { type: 'user/message' }>
+import { courseId } from '../fixtures/storage/course-crash-profile.ts'
+import {
+  type Agent,
+  call,
+  mounted,
+  type OpenStore,
+  rendered,
+  valueOf,
+} from './fixtures/material-chat.ts'
+import type { Context } from './fixtures/native-store.ts'
+type Message = Extract<
+  Awaited<ReturnType<Agent['session']['readEvents']>>[number],
+  { type: 'user/message' }
+>
 type Questions = NonNullable<
   Parameters<typeof prepareMaterialGapQuestion<Agent>>[0]['userQuestions']
 >
-type Plugin<T> = { default: new (ctx: Context) => T }
-type Facility = Parameters<Parameters<typeof withNativeStore>[1]>[0]
-type OpenStore = NonNullable<ReturnType<Facility['get']>>
-const resolve = createRequire(new URL('../../packages/learn/package.json', import.meta.url)).resolve
-const load = async <T>(name: string) => (await import(pathToFileURL(resolve(name)).href)) as T
 const secret = 'Synthetic integral identity not present in the registry or material metadata.'
 const addressed = '00000000-0000-4000-8000-000000000001'
 const pdfText = 'Owned synthetic PDF explains integration and its slope.'
 const SUCCESS = 200
 const FORBIDDEN = 403
-
-function chat(ctx: Context, id: string) {
-  const sessionId = id as Agent['session']['id']
-  const selected = { provider: 'fixture-provider-label' } as NonNullable<
-    ReturnType<Agent['model']['current']>
-  >
-  const session: Pick<
-    Session,
-    'id' | 'header' | 'requestHeader' | 'inheritedEventCount' | 'readEvents'
-  > = {
-    id: sessionId,
-    header: { id: sessionId } as Session['header'],
-    requestHeader: () => undefined,
-    inheritedEventCount: 0 as Session['inheritedEventCount'],
-    readEvents: () => Promise.resolve([]),
-  }
-  return {
-    ctx,
-    model: { current: () => selected } as Agent['model'],
-    session: session as Session,
-  } as Agent
-}
-
-async function call(ctx: Context, agent: Agent, name: string, request: object) {
-  const {
-    results: [first],
-  } = await ctx.tools.execute({
-    agent,
-    calls: [
-      { type: 'tool-call', id: name as Call['id'], name, arguments: JSON.stringify({ request }) },
-    ],
-    signal: new AbortController().signal,
-  })
-  assert(first)
-  return first.result
-}
-
-function valueOf(result: Awaited<ReturnType<typeof call>>) {
-  assert(!result.isError)
-  const { value } = result
-  assert(value && typeof value === 'object' && 'answer' in value)
-  return value
-}
-
-function rendered(result: Awaited<ReturnType<typeof call>>) {
-  assert.equal(result.content.length, 1)
-  const [block] = result.content
-  assert(block?.type === 'text')
-  return block.text
-}
-
-/** @param run Test body through native tool dispatch and the ordinary mounted Host. */
-async function mounted(
-  run: (
-    ctx: Context,
-    owner: Agent,
-    sibling: Agent,
-    home: string,
-    store: OpenStore,
-    withdrawOwner: () => void,
-  ) => Promise<void>,
-) {
-  const home = await realpath(await mkdtemp(join(tmpdir(), 'learn-material-chat-')))
-  const dir = join(home, 'profiles', 'test-profile')
-  try {
-    await initializeProfile(home)
-    await withNativeStore(join(dir, 'dsh-learn', 'courses.sqlite'), async (facility, ctx) => {
-      const tools = await load<Plugin<Context['tools']>>('@deepseek-ai/dsh-tools')
-      const skills = await load<Plugin<Context['skills']>>('@deepseek-ai/dsh-skill')
-      const { NativeToolRegistry } = await load<{
-        NativeToolRegistry: new () => Parameters<Context['tools']['setRoot']>[0]
-      }>('@deepseek-ai/dsh-tools/pipeline')
-      const owner = chat(ctx, 'fixture-material-owner')
-      const sibling = chat(ctx, 'fixture-material-sibling')
-      const agents = [owner, sibling]
-      ctx.provide('agents', {
-        list: () => agents,
-        get: (id: string) => agents.find(({ session }) => session.id === id),
-      })
-      ctx.provide('profileContext', { home, name: 'test-profile', dir })
-      ctx.provide('sessionQuery', {
-        listSessions: () =>
-          Promise.resolve(agents.map(({ session }) => ({ header: session.header }))),
-      })
-      ctx.provide('systemPrompt', {
-        tools: () => () => undefined,
-        getSectionOrder: () => 0,
-        section: () => () => undefined,
-      })
-      const infrastructure = ctx.plugin(async (scope) => {
-        await scope.plugin(tools.default)
-        await scope.plugin(skills.default)
-      })
-      await infrastructure
-      ctx.tools.setRoot(new NativeToolRegistry())
-      const mount = ctx.plugin({ apply })
-      try {
-        await mount
-        const readiness = ctx.get('dshLearnStoreReadiness') as StoreReadiness
-        expect(await readiness.wait()).toBe('ready')
-        const store = facility.get(nativeDomain.name)
-        assert(store)
-        await run(ctx, owner, sibling, home, store, () => {
-          agents.shift()
-        })
-      } finally {
-        await mount.dispose()
-        await infrastructure.dispose()
-      }
-    })
-  } finally {
-    await rm(home, { recursive: true, force: true })
-  }
-}
 
 // A failure changes registration or composition, not the standalone material service rules.
 test('adds and lists safe material metadata only after the native course stage', async () => {
@@ -581,7 +470,7 @@ test('rejects nonowned variants and preserves only safe material validation path
       { isError: false },
     )
     for (const [name, request, path] of [
-      ['learn_material_read', { view: 'search', courseId }, 'request.view'],
+      ['learn_material_read', { view: 'replace', courseId }, 'request.view'],
       ['learn_material_write', { kind: 'refresh', courseId }, 'request.kind'],
       ['learn_material_write', { kind: 'update', courseId, materialId: addressed }, 'request'],
       [
@@ -616,17 +505,18 @@ test('rejects nonowned variants and preserves only safe material validation path
 })
 
 /**
- * @param blankPages Number of unread pages appended to the one readable synthetic page.
+ * @param blankPages Number of unread pages appended after the first page.
+ * @param withText Whether the first page has a ready text layer.
  * @returns Owned PDF bytes with independent readable and unread places.
  */
-function ownedPdf(blankPages: number) {
+function ownedPdf(blankPages: number, withText = true) {
   const page = '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 400]'
   const body = `BT /F1 8 Tf 20 100 Td (${pdfText}) Tj ET`
   const pages = Array.from({ length: blankPages }, (_, index) => `${String(index + 6)} 0 R`)
   const objects = [
     '<< /Type /Catalog /Pages 2 0 R >>',
     `<< /Type /Pages /Kids [3 0 R ${pages.join(' ')}] /Count ${String(blankPages + 1)} >>`,
-    `${page} /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>`,
+    withText ? `${page} /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>` : `${page} >>`,
     `<< /Length ${String(body.length)} >>\nstream\n${body}\nendstream`,
     '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
     ...pages.map(() => `${page} >>`),
@@ -739,19 +629,7 @@ async function oversizedMaterialId(
 }
 
 // Failure changes the prepared reader, matching material snapshot, question or native wire adapter.
-test('reads an owned partial PDF, records only the native choice and updates the resumed draft', async ({
-  onTestFinished,
-}) => {
-  const bindRead = recipient.bindMaterialTextRead
-  const syntheticLocal = () =>
-    ({ recipient: { kind: 'local', label: null }, consent: null }) as const
-  // Substitute only the existing trusted evidence port; storage, guard, paging and rendering are real.
-  const proof = vi
-    .spyOn(recipient, 'bindMaterialTextRead')
-    .mockImplementation((ports, _evidence, answers) => bindRead(ports, syntheticLocal, answers))
-  onTestFinished(() => {
-    proof.mockRestore()
-  })
+test('reads an owned partial PDF, records only the native choice and updates the resumed draft', async () => {
   await mounted(async (ctx, agent, _sibling, home, store) => {
     const readDraft = () => call(ctx, agent, 'learn_course_read', { view: 'course', courseId })
     expect(await readDraft()).toMatchObject({
@@ -915,8 +793,193 @@ test('reads an owned partial PDF, records only the native choice and updates the
     expect(lost).not.toHaveProperty('value')
     expect(rendered(lost)).not.toContain(pdfText)
     expect(rendered(lost)).not.toContain('Calculus notes')
+    expect(await call(ctx, agent, 'learn_material_read', { view: 'list', courseId })).toMatchObject(
+      {
+        error: { info: { code: 'dsh-learn/content-unavailable' } },
+      },
+    )
   })
 })
+
+/**
+ * @param store Mounted fixture's native profile store.
+ * @param home Profile root for the exact result's file.
+ * @param materialId The PDF whose earlier gap was confirmed.
+ * @param page The newly readable exact place.
+ */
+async function saveNewlyReadablePage(
+  store: OpenStore,
+  home: string,
+  materialId: string,
+  page: number,
+) {
+  const directory = captureDirectory(join(home, 'profiles', 'test-profile', 'dsh-learn'))
+  const source = {
+    fragments: [
+      {
+        locator: { kind: 'page', label: `Page ${String(page)}`, start: page, end: page },
+        fragmentKind: 'verbatim',
+        processingKind: null,
+        recognised: false,
+        checkOriginal: false,
+        text: 'Newly readable continuation.',
+        imageFileId: null,
+        area: null,
+      },
+    ],
+    frames: [],
+  }
+  const staged = await stageCourseFile(
+    directory,
+    courseId,
+    Readable.from([Buffer.from(JSON.stringify(source))]),
+    {
+      role: 'material-result',
+      audience: 'server',
+      fileName: 'result.json',
+      mediaType: 'application/json',
+    },
+  )
+  try {
+    const writer = createRecordWriter(store, createGenerationFence({ kind: 'current' }), () => [])
+    assert(await createCourseFileRepository(directory, writer, 'material').confirm(staged.file))
+    const key = `${courseId}/${materialId}/1`
+    const results = store.table('processing_results')
+    const original = results.get(`${key}/1`)
+    assert(original && typeof original === 'object' && 'data' in original)
+    assert(original.data && typeof original.data === 'object')
+    await results.put(`${key}/2`, {
+      v: 1,
+      owner: courseId,
+      data: {
+        ...original.data,
+        resultNumber: 2,
+        contentFileId: staged.file.fileId,
+        gaps: [],
+        includedPartCount: 1,
+      },
+    })
+  } finally {
+    staged.retire()
+  }
+}
+
+// Failure changes plan readiness for an exact previously declined wait, not the build authority.
+test.for([2, 1])(
+  'waits only for newly readable places outside the choice to continue: page %s',
+  async (page) => {
+    await mounted(async (ctx, agent, _sibling, home, store) => {
+      const read = () => call(ctx, agent, 'learn_course_read', { view: 'course', courseId })
+      valueOf(await read())
+      let materialId: string
+      {
+        using fixture = suppliedFile(ctx, agent, home, ownedPdf(1))
+        materialId = materialIdFrom(
+          await call(ctx, agent, 'learn_material_write', {
+            kind: 'add',
+            courseId,
+            source: { kind: 'file', location: fixture.location },
+            addedBy: 'learner',
+            purpose: 'basis',
+          }),
+        )
+      }
+      const ask: Questions['ask'] = ({ questions: [question] }) => {
+        assert(question)
+        return Promise.resolve({
+          answers: [{ id: question.id, selected: ['Продолжить с прочитанным'] }],
+        })
+      }
+      ctx.provide('userQuestions', { ask } satisfies Questions)
+      const choice = await call(ctx, agent, 'learn_material_decide', {
+        kind: 'gaps',
+        courseId,
+        materialIds: [materialId],
+      })
+      expect(valueOf(choice).answer).toMatchObject({ result: 'applied', gapChoice: 'continue' })
+      await saveNewlyReadablePage(store, home, materialId, page)
+      ctx.provide('workspaceRegistry', { archivedSessionIds: [] })
+      ctx.provide('workingDirectory', { get: () => home, host: () => undefined })
+      const pin = (id: string, resultNumber: number) => ({
+        version: { materialId: id, materialVersion: 1 },
+        resultNumber,
+        fragmentCount: 1,
+      })
+      const expected = new Set([pin(materialId, 2)])
+      ctx.provide('dshLearnLocalSearchObservation', {
+        read({ opening, basis }: { opening: unknown; basis: { sources: object[] } }) {
+          expect(new Set(basis.sources)).toEqual(expected)
+          return {
+            session: agent.session,
+            workspace: home,
+            opening,
+            basis,
+            observedAt: performance.now(),
+            modelVerified: true,
+            storeVerified: true,
+          }
+        },
+      })
+      const needs =
+        page === 2
+          ? ['goal', 'explanation-language', 'diagnostic']
+          : ['goal', 'explanation-language', 'knowledge-base', 'diagnostic']
+      expect(valueOf(await read()).answer).toMatchObject({ missingForPlan: needs, operations: [] })
+      const exclude = async (id: string, excluded: boolean) =>
+        valueOf(
+          await call(ctx, agent, 'learn_material_write', {
+            kind: 'update',
+            courseId,
+            materialId: id,
+            excluded,
+          }),
+        )
+      let independent: string | undefined
+      if (page === 2) {
+        independent = materialIdFrom(
+          await call(ctx, agent, 'learn_material_write', {
+            kind: 'add',
+            courseId,
+            source: { kind: 'chat-text', text: 'Independent saved material.' },
+            title: 'Independent',
+            addedBy: 'agent',
+            purpose: 'basis',
+          }),
+        )
+        const other = pin(independent, 1)
+        expected.add(other)
+        expect(valueOf(await read()).answer).toMatchObject({
+          missingForPlan: ['goal', 'explanation-language', 'knowledge-base', 'diagnostic'],
+        })
+        await exclude(independent, true)
+        expected.delete(other)
+      }
+      const preview = valueOf(
+        await call(ctx, agent, 'learn_preview', { view: 'knowledge-base', courseId }),
+      ).answer
+      expect(preview).toMatchObject({ failedChecks: [] })
+      assert(preview && typeof preview === 'object' && 'previewId' in preview)
+      const started = await call(ctx, agent, 'learn_work_start', {
+        kind: 'knowledge-base',
+        courseId,
+        previewId: preview.previewId,
+      })
+      expect(started).toMatchObject({ isError: false, value: { answer: { result: 'applied' } } })
+      expect(valueOf(await read()).answer).toMatchObject({
+        missingForPlan: needs,
+        operations: [{ state: 'running' }],
+      })
+      if (independent) {
+        await exclude(independent, false)
+        // The restored source is not in this running build's frozen portion.
+        expect(valueOf(await read()).answer).toMatchObject({
+          missingForPlan: needs,
+          operations: [{ state: 'running' }],
+        })
+      }
+    })
+  },
+)
 
 /**
  * @param ctx Mounted tool execution context.
@@ -948,22 +1011,7 @@ async function addOwnedTranscript(ctx: Context, agent: Agent, home: string) {
 }
 
 // Failure changes same-opening composition of the transcript fence, not transcript recovery itself.
-test('fences list, draft, text and waiting gap choice after a partially applied subtitle update', async ({
-  onTestFinished,
-}) => {
-  const bindRead = recipient.bindMaterialTextRead
-  const bindMore = continuation.bindMaterialContinuation
-  const evidence = () => ({ recipient: { kind: 'local', label: null }, consent: null }) as const
-  const proof = vi
-    .spyOn(recipient, 'bindMaterialTextRead')
-    .mockImplementation((ports, _nativeEvidence, answers) => bindRead(ports, evidence, answers))
-  const replay = vi
-    .spyOn(continuation, 'bindMaterialContinuation')
-    .mockImplementation((answers, _nativeEvidence, guard) => bindMore(answers, evidence, guard))
-  onTestFinished(() => {
-    proof.mockRestore()
-    replay.mockRestore()
-  })
+test('fences list, draft, text and waiting gap choice after a partially applied subtitle update', async () => {
   await mounted(async (ctx, agent, _sibling, home, store) => {
     const draft = () => call(ctx, agent, 'learn_course_read', { view: 'course', courseId })
     await draft()
@@ -983,7 +1031,7 @@ test('fences list, draft, text and waiting gap choice after a partially applied 
         answer: { missingForPlan: ['goal', 'explanation-language', 'gap-decision', 'diagnostic'] },
       },
     })
-    const cursor = await openOwnedMaterialCursor(ctx, agent, home)
+    const { cursor } = await openOwnedMaterialCursor(ctx, agent, home)
 
     const shown = Promise.withResolvers<undefined>()
     const release = Promise.withResolvers<undefined>()
@@ -1027,6 +1075,8 @@ test('fences list, draft, text and waiting gap choice after a partially applied 
     }
     const list = await call(ctx, agent, 'learn_material_read', { view: 'list', courseId })
     const replayed = await call(ctx, agent, 'learn_material_read', { view: 'more', cursor })
+    expect(rendered(replayed)).toContain('"reason":"read-failed"')
+    expect(rendered(replayed)).not.toContain('blank-or-damaged')
     for (const refused of [list, await waiting, await text(), await decide(), replayed]) {
       expect(refused).toMatchObject({
         isError: true,
@@ -1049,10 +1099,16 @@ test('fences list, draft, text and waiting gap choice after a partially applied 
  * @param ctx Mounted native tool pipeline.
  * @param agent Live course agent who supplied the fixture.
  * @param home Isolated fixture root for the exact authorized bytes.
+ * @param bytes The owned document with enough gap metadata to require continuation.
  * @returns A real guarded cursor for a published answer with indivisible metadata over the cap.
  */
-async function openOwnedMaterialCursor(ctx: Context, agent: Agent, home: string) {
-  using fixture = suppliedFile(ctx, agent, home, ownedPdf(160))
+async function openOwnedMaterialCursor(
+  ctx: Context,
+  agent: Agent,
+  home: string,
+  bytes = ownedPdf(160),
+) {
+  using fixture = suppliedFile(ctx, agent, home, bytes)
   const added = await call(ctx, agent, 'learn_material_write', {
     kind: 'add',
     courseId,
@@ -1069,63 +1125,284 @@ async function openOwnedMaterialCursor(ctx: Context, agent: Agent, home: string)
   const value = valueOf(first)
   assert('nextCursor' in value && typeof value.nextCursor === 'string')
   expect(rendered(first)).toContain('learn_material_read:more')
-  return value.nextCursor
+  return { cursor: value.nextCursor, first, materialId }
+}
+
+function renderedMaterialFragment(frame: string) {
+  expect(frame.length).toBeLessThanOrEqual(40_000)
+  const line = frame.split('\n')[2]
+  assert(line)
+  const piece: unknown = JSON.parse(line)
+  assert(piece && typeof piece === 'object' && 'fragment' in piece)
+  assert(typeof piece.fragment === 'string')
+  return piece.fragment
+}
+
+function expectReplayUnavailable(result: Awaited<ReturnType<typeof call>>) {
+  expect(result.isError).toBe(true)
+  expect(result).toMatchObject({ error: { info: { code: 'dsh-learn/storage-unavailable' } } })
+  expect(result).not.toHaveProperty('value')
+  const modelText = rendered(result)
+  expect(modelText).toContain('"reason":"read-failed"')
+  expect(modelText).not.toContain('"fragment"')
+  expect(modelText).not.toContain('blank-or-damaged')
+}
+
+// Failure changes search framing, not the native PDF reader or the existing text continuation.
+test('reports bounded named gaps and exact omissions for a wholly unread PDF', async () => {
+  await mounted(async (ctx, agent, _sibling, home) => {
+    valueOf(await call(ctx, agent, 'learn_course_read', { view: 'course', courseId }))
+    const { materialId } = await openOwnedMaterialCursor(ctx, agent, home, ownedPdf(299, false))
+    const search = () =>
+      call(ctx, agent, 'learn_material_read', { view: 'search', courseId, query: 'needle' })
+    const found = await search()
+    const value = valueOf(found)
+    const { answer } = value
+    expect(value).toMatchObject({
+      nextCursor: null,
+      answer: {
+        searchMode: 'words',
+        fragments: [],
+        nextOffset: null,
+        knowledgeBase: { state: 'none', sources: [] },
+      },
+    })
+    assert(answer && typeof answer === 'object' && 'gaps' in answer && Array.isArray(answer.gaps))
+    expect(answer.gaps.length).toBeGreaterThan(0)
+    expect(answer.gaps.length).toBeLessThan(300)
+    expect(answer.gaps[0]).toMatchObject({
+      ref: { materialId, materialVersion: 1, resultNumber: 1, gapId: 'gap-1' },
+      locator: { start: 1, end: 1 },
+      reason: 'blank-or-damaged',
+    })
+    const text = rendered(found)
+    expect(text.split('\n')[0]).toContain(
+      `${String(300 - answer.gaps.length)} gaps and 0 sources omitted`,
+    )
+    expect(text.split('\n')[0]).toContain('learn_material_read:list and learn_material_read:text')
+    expect(text.length).toBeLessThanOrEqual(40_000)
+
+    valueOf(
+      await call(ctx, agent, 'learn_material_write', {
+        kind: 'add',
+        courseId,
+        source: { kind: 'chat-text', text: 'needle in a read source' },
+        addedBy: 'agent',
+        purpose: 'basis',
+      }),
+    )
+    const mixed = await search()
+    expect(valueOf(mixed)).toMatchObject({
+      nextCursor: null,
+      answer: {
+        fragments: [{ text: 'needle in a read source' }],
+        knowledgeBase: { sources: [{ fragmentCount: 1 }] },
+      },
+    })
+    const mixedAnswer = valueOf(mixed).answer
+    assert(
+      mixedAnswer &&
+        typeof mixedAnswer === 'object' &&
+        'gaps' in mixedAnswer &&
+        Array.isArray(mixedAnswer.gaps),
+    )
+    expect(mixedAnswer.gaps[0]).toMatchObject({
+      ref: { materialId, materialVersion: 1, resultNumber: 1, gapId: 'gap-1' },
+    })
+    expect(rendered(mixed).length).toBeLessThanOrEqual(40_000)
+  })
+})
+
+/**
+ * Lose placement and erase the version independently, without changing either result slot.
+ * @param store Isolated opening used to stage each controlled authority loss.
+ * @param materialId The material already issued a cursor at version 1.
+ * @param replay The original admitted chat's native continuation request.
+ */
+async function expectReplayNeedsOwnedVersion(
+  store: OpenStore,
+  materialId: string,
+  replay: () => ReturnType<typeof call>,
+) {
+  const materialKey = `${courseId}/${materialId}`
+  const materials = store.table('materials')
+  const placed = materials.get(materialKey)
+  assert(placed !== undefined)
+  await materials.delete(materialKey)
+  expectReplayUnavailable(await replay())
+  await materials.put(materialKey, placed)
+
+  const versionKey = `${materialKey}/1`
+  const versions = store.table('material_versions')
+  const version = versions.get(versionKey)
+  assert(version && typeof version === 'object' && 'data' in version)
+  assert(version.data && typeof version.data === 'object')
+  await versions.put(versionKey, { ...version, data: { ...version.data, storedState: 'erased' } })
+  expectReplayUnavailable(await replay())
+  await versions.put(versionKey, version)
 }
 
 // Failure changes native cursor routing or reuse of the existing answer owner; no fabricated cursor.
-test('keeps lost proof and ordinary more from replaying a real material cursor', async ({
-  onTestFinished,
-}) => {
-  const bindRead = recipient.bindMaterialTextRead
-  const bindMore = continuation.bindMaterialContinuation
-  let current: MaterialOutputEvidence = { recipient: { kind: 'local', label: null }, consent: null }
-  const evidence = () => current
-  const read = vi
-    .spyOn(recipient, 'bindMaterialTextRead')
-    .mockImplementation((ports, _proof, answers) => bindRead(ports, evidence, answers))
-  const more = vi
-    .spyOn(continuation, 'bindMaterialContinuation')
-    .mockImplementation((answers, _nativeEvidence, guard) => bindMore(answers, evidence, guard))
-  onTestFinished(() => {
-    read.mockRestore()
-    more.mockRestore()
-  })
-  await mounted(async (ctx, agent, sibling, home) => {
+test('replays a real material snapshot only in its originating admitted chat', async () => {
+  await mounted(async (ctx, agent, sibling, home, store, withdrawOwner) => {
     expect(await call(ctx, agent, 'learn_course_read', { view: 'course', courseId })).toMatchObject(
       { isError: false },
     )
     expect(
       await call(ctx, sibling, 'learn_course_read', { view: 'course', courseId }),
     ).toMatchObject({ isError: false })
-    const cursor = await openOwnedMaterialCursor(ctx, agent, home)
+    const { cursor, first, materialId } = await openOwnedMaterialCursor(ctx, agent, home)
     const request = { view: 'more', cursor }
     for (const crossed of [
       await call(ctx, agent, 'learn_course_read', request),
       await call(ctx, sibling, 'learn_material_read', request),
+      await call(ctx, agent, 'learn_material_read', { ...request, cursor: 'not-a-cursor' }),
     ]) {
       expect(crossed).toMatchObject({
         isError: true,
         error: { info: { code: 'dsh-learn/entity-not-found' } },
       })
-      expect(JSON.stringify(crossed)).not.toContain(pdfText)
+      expect(crossed).not.toHaveProperty('value')
+      expect(rendered(crossed)).not.toContain('blank-or-damaged')
     }
-    const released = await call(ctx, agent, 'learn_material_read', request)
-    expect(released).toMatchObject({ isError: false })
-    expect(rendered(released)).toContain('learn_material_read:more done.')
-    current = { recipient: { kind: 'unknown', label: null }, consent: null }
+
+    // An intervening acknowledged result must not replace the original snapshot's identity.
+    const results = store.table('processing_results')
+    const firstKey = `${courseId}/${materialId}/1/1`
+    const original = results.get(firstKey)
+    assert(original && typeof original === 'object' && 'data' in original)
+    assert(original.data && typeof original.data === 'object')
+    await results.put(`${courseId}/${materialId}/1/2`, {
+      ...original,
+      data: { ...original.data, resultNumber: 2 },
+    })
+    const current = await call(ctx, agent, 'learn_material_read', {
+      view: 'text',
+      courseId,
+      materialId,
+    })
+    expect(renderedMaterialFragment(rendered(current)).includes('"resultNumber": 2')).toBe(true)
+    let remaining: string | null = cursor
+    const pieces = [renderedMaterialFragment(rendered(first))]
+    for (let count = 0; remaining !== null && count < 8; count++) {
+      const released = await call(ctx, agent, 'learn_material_read', {
+        view: 'more',
+        cursor: remaining,
+      })
+      expect(released.isError && rendered(released)).toBe(false)
+      const value = valueOf(released)
+      assert('nextCursor' in value)
+      assert(value.nextCursor === null || typeof value.nextCursor === 'string')
+      remaining = value.nextCursor
+      const frame = rendered(released)
+      expect(frame).toContain(
+        remaining === null
+          ? 'learn_material_read:more done. Next: nothing is required.'
+          : 'learn_material_read:more done. Next: read the next part of this snapshot with learn_material_read:more.',
+      )
+      pieces.push(renderedMaterialFragment(frame))
+    }
+    expect(remaining).toBeNull()
+    const restored: unknown = JSON.parse(pieces.join(''))
+    expect(restored).toMatchObject({
+      fragments: [{ title: 'fixture.pdf', resultNumber: 1, locator: { start: 1 }, text: pdfText }],
+      gaps: Array.from({ length: 160 }, (_, index) => ({
+        reason: 'blank-or-damaged',
+        locator: { start: index + 2, end: index + 2 },
+      })),
+      nextOffset: null,
+    })
+
+    await expectReplayNeedsOwnedVersion(store, materialId, () =>
+      call(ctx, agent, 'learn_material_read', request),
+    )
+
+    // A readable newer result cannot stand in for the missing exact slot.
+    await results.delete(firstKey)
+    expectReplayUnavailable(await call(ctx, agent, 'learn_material_read', request))
+
+    withdrawOwner()
     const denied = await call(ctx, agent, 'learn_material_read', request)
     expect(denied).toMatchObject({
       isError: true,
-      error: { info: { code: 'dsh-learn/consent-required' } },
+      error: { info: { code: 'dsh-learn/confirmation-unavailable' } },
     })
     expect(denied).not.toHaveProperty('value')
-    expect(JSON.stringify(denied)).not.toContain('blank-or-damaged')
-    expect(JSON.stringify(denied)).not.toContain('fixture.pdf')
+    expect(rendered(denied)).toContain('"reason":"no-live-agent"')
+    expect(rendered(denied)).not.toContain('blank-or-damaged')
   })
 })
 
-// Failure changes the mounted guarded read or scoped acquisition, not its parser/network driver.
-test('denies a forbidden source without reading bytes and an unproved recipient without either answer form leaking', async () => {
+// Failure changes replay of a published metadata-only result, not how the PDF parser flags a page.
+test('replays oversized gaps from a material result with no text fragments', async () => {
+  await mounted(async (ctx, agent, _sibling, home) => {
+    expect(await call(ctx, agent, 'learn_course_read', { view: 'course', courseId })).toMatchObject(
+      { isError: false },
+    )
+    const { cursor, first } = await openOwnedMaterialCursor(ctx, agent, home, ownedPdf(159, false))
+    const last = await call(ctx, agent, 'learn_material_read', { view: 'more', cursor })
+    expect(last).toMatchObject({ isError: false, value: { nextCursor: null } })
+    const frame = rendered(last)
+    expect(frame).toContain(
+      'compare materialVersion 1, resultNumber 1; restart at offset 0 if either changed',
+    )
+    const restored: unknown = JSON.parse(
+      renderedMaterialFragment(rendered(first)) + renderedMaterialFragment(frame),
+    )
+    expect(restored).toMatchObject({
+      fragments: [],
+      gaps: Array.from({ length: 160 }, (_, index) => ({
+        reason: 'blank-or-damaged',
+        ref: { materialVersion: 1, resultNumber: 1 },
+        locator: { start: index + 1, end: index + 1 },
+      })),
+      nextOffset: null,
+    })
+  })
+})
+
+// Failure changes the material replay fence, not course deletion or chat lifecycle.
+test('refuses material replay after confirmed discard in the same live chat', async () => {
+  await mounted(async (ctx, agent, _sibling, home) => {
+    expect(await call(ctx, agent, 'learn_course_read', { view: 'course', courseId })).toMatchObject(
+      { isError: false },
+    )
+    const { cursor, materialId } = await openOwnedMaterialCursor(ctx, agent, home)
+    const ask = vi.fn<Questions['ask']>(({ agent: questioner, questions: [main] }) => {
+      assert(main)
+      expect(questioner).toBe(agent)
+      expect(main.options).toContainEqual({ label: 'Удалить курс' })
+      return Promise.resolve({ answers: [{ id: main.id, selected: ['Удалить курс'] }] })
+    })
+    ctx.provide('userQuestions', { ask } satisfies Questions)
+    expect(await call(ctx, agent, 'learn_discard', { kind: 'course', courseId })).toMatchObject({
+      isError: false,
+      value: { answer: { result: 'applied', approvedParts: ['main'], failedSessions: [] } },
+    })
+    expect(ask).toHaveBeenCalledTimes(1)
+    expect(await call(ctx, agent, 'learn_course_read', { view: 'list' })).toMatchObject({
+      isError: false,
+    })
+    const fresh = await call(ctx, agent, 'learn_material_read', {
+      view: 'text',
+      courseId,
+      materialId,
+    })
+    const replay = await call(ctx, agent, 'learn_material_read', { view: 'more', cursor })
+    for (const refused of [fresh, replay]) {
+      expect(refused.isError).toBe(true)
+      expect(refused).toMatchObject({ error: { info: { code: 'dsh-learn/storage-unavailable' } } })
+      expect(refused).not.toHaveProperty('value')
+      const modelText = rendered(refused)
+      expect(modelText).toContain('"reason":"read-failed"')
+      expect(modelText).not.toContain('"fragment"')
+      expect(modelText).not.toContain('blank-or-damaged')
+    }
+  })
+})
+
+// Failure changes scoped acquisition, not its parser or filesystem driver.
+test('denies a forbidden source without reading bytes', async () => {
   await mounted(async (ctx, agent) => {
     expect(await call(ctx, agent, 'learn_course_read', { view: 'course', courseId })).toMatchObject(
       { isError: false },
@@ -1156,7 +1433,135 @@ test('denies a forbidden source without reading bytes and an unproved recipient 
     expect(JSON.stringify(denied)).toContain('access-denied')
     expect(JSON.stringify(denied)).not.toContain(outside)
     expect(readByteRange).not.toHaveBeenCalled()
+  })
+})
 
+// Failure changes the text release boundary, not the snapshot repository or the native abort API.
+test.each(['returns oversized text', 'throws on abort'])(
+  'does not release or cache cancelled text when the pending read %s',
+  async (completion) => {
+    await mounted(async (_ctx, agent) => {
+      const entered = Promise.withResolvers<AbortSignal>()
+      const release = Promise.withResolvers<undefined>()
+      const caller = new AbortController()
+      const reason = new Error('Synthetic native cancellation')
+      const answers = new CourseToolAnswers()
+      const overflow = vi.spyOn(answers, 'materialTextOverflow')
+      const unused = () => {
+        throw new Error('Unexpected non-text operation')
+      }
+      const material = bindMaterialOperations({
+        vectorStore: qdrantVectorStore(),
+        lifetime: new AbortController().signal,
+        isLive: (current) => current === agent,
+        publication: { within: unused },
+        update: { within: unused },
+        list: unused,
+        search: unused,
+        build: {
+          within: unused,
+          title: unused,
+          eligible: unused,
+          read: unused,
+          prepare: unused,
+          recordPart: unused,
+          recordProgress: unused,
+          readUnsettledAnswering: unused,
+          recordRetirement: unused,
+          hasRetirement: unused,
+          decide: unused,
+        },
+        captureTurn: unused,
+        previewHistory: unused,
+        execution: {
+          admit: unused,
+          capture: unused,
+          commit: unused,
+          readable: unused,
+          interruptedStart: unused,
+          settleUnwritten: unused,
+        },
+        localSearchObservation: unused,
+        gaps: unused,
+        requireTranscriptSettled: unused,
+        text: {
+          requireReplayAuthority: unused,
+          readPlacement: () => ({ kind: 'placed', currentVersion: 1, versions: [1] }),
+          /**
+           * Hold the repository reply until the test cancels the caller.
+           * @param address The selected version to return in the fixture snapshot.
+           * @param signal The combined signal held by the repository.
+           * @returns A late readable snapshot unless simulating a repository that throws on abort.
+           */
+          async readSnapshot(address, signal) {
+            entered.resolve(signal)
+            await release.promise
+            if (completion === 'throws on abort') signal.throwIfAborted()
+            const { materialId, materialVersion } = address
+            return {
+              kind: 'readable',
+              value: {
+                materialId,
+                materialVersion,
+                resultNumber: 1,
+                title: 'Synthetic title',
+                fragments: [
+                  {
+                    locator: { kind: 'page', label: 'Synthetic page', start: 1, end: 1 },
+                    fragmentKind: 'verbatim',
+                    recognised: false,
+                    checkOriginal: false,
+                    text: secret.repeat(1_000),
+                  },
+                ],
+                gaps: [],
+              },
+            }
+          },
+        },
+      })
+      type TextCaller = Parameters<typeof material.text>[1]
+      const callId = 'synthetic-read' as TextCaller['callId']
+      try {
+        const pending = material.text(
+          { view: 'text', courseId, materialId: addressed },
+          {
+            agent,
+            signal: caller.signal,
+            callId,
+            rootCallId: callId,
+            token: Symbol() as TextCaller['token'],
+            parent: undefined,
+            toolStep: undefined,
+          },
+          answers,
+        )
+        const active = await entered.promise
+        caller.abort(reason)
+        release.resolve(undefined)
+        const outcome = await pending.then(
+          () => 'released a frame',
+          (error: unknown) => error,
+        )
+        expect(active.reason).toBe(reason)
+        expect({
+          outcome: outcome === reason ? 'cancelled' : outcome,
+          overflowCalls: overflow.mock.calls.length,
+        }).toEqual({ outcome: 'cancelled', overflowCalls: 0 })
+      } finally {
+        answers.dispose()
+      }
+    })
+  },
+)
+
+// Failure changes the mounted text route or its addressed read, not provider selection.
+test('reads stored text natively without a provider notice and refuses unrelated addresses', async () => {
+  await mounted(async (ctx, agent, _sibling, _home, _store, withdrawOwner) => {
+    agent.model.current = () => undefined
+    expect(await call(ctx, agent, 'learn_course_read', { view: 'course', courseId })).toMatchObject(
+      { isError: false, value: { answer: { chatModelProvider: null } } },
+    )
     const added = await call(ctx, agent, 'learn_material_write', {
       kind: 'add',
       courseId,
@@ -1165,30 +1570,46 @@ test('denies a forbidden source without reading bytes and an unproved recipient 
       purpose: 'basis',
       title: 'Private fixture title',
     })
-    assert(!added.isError)
-    const { value } = added
-    assert(value && typeof value === 'object' && 'answer' in value)
-    const { answer } = value
-    assert(answer && typeof answer === 'object' && 'materialId' in answer)
-    const { materialId } = answer
-    for (const request of [
-      { materialId, offset: 0 },
-      { materialId, offset: 1 },
-      { materialId: addressed },
-    ]) {
-      const read = await call(ctx, agent, 'learn_material_read', {
-        view: 'text',
-        courseId,
-        ...request,
-      })
-      expect(read).toMatchObject({
+    const materialId = materialIdFrom(added)
+    const request = { view: 'text', courseId, materialId }
+    const read = await call(ctx, agent, 'learn_material_read', request)
+    expect(read).toMatchObject({
+      isError: false,
+      value: {
+        answer: {
+          fragments: [
+            { version: { materialId, materialVersion: 1 }, resultNumber: 1, text: secret },
+          ],
+          nextOffset: null,
+        },
+      },
+    })
+    expect(rendered(read)).toContain('learn_material_read:text done.')
+    expect(rendered(read)).toContain(secret)
+
+    for (const [address, code] of [
+      [{ materialId: addressed }, 'dsh-learn/entity-not-found'],
+      [{ materialVersion: 2 }, 'dsh-learn/entity-not-found'],
+      [{ courseId: addressed }, 'dsh-learn/course-not-found'],
+    ] as const) {
+      const denied = await call(ctx, agent, 'learn_material_read', { ...request, ...address })
+      expect(denied).toMatchObject({
         isError: true,
-        error: { info: { code: 'dsh-learn/consent-required' } },
+        error: { info: { code } },
       })
-      expect(read).not.toHaveProperty('value')
-      expect(JSON.stringify(read)).toContain('material-processing')
-      expect(JSON.stringify(read)).not.toContain(secret)
-      expect(JSON.stringify(read)).not.toContain('Private fixture title')
+      expect(denied).not.toHaveProperty('value')
+      expect(JSON.stringify(denied)).not.toContain(secret)
+      expect(JSON.stringify(denied)).not.toContain('Private fixture title')
     }
+
+    withdrawOwner()
+    const retired = await call(ctx, agent, 'learn_material_read', request)
+    expect(retired).toMatchObject({
+      isError: true,
+      error: { info: { code: 'dsh-learn/confirmation-unavailable' } },
+    })
+    expect(retired).not.toHaveProperty('value')
+    expect(rendered(retired)).toContain('"reason":"no-live-agent"')
+    expect(JSON.stringify(retired)).not.toContain(secret)
   })
 })

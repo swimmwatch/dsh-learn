@@ -57,8 +57,10 @@ export {
   diagnosticReplyGroups,
   MAX_DIAGNOSTIC_TEXT,
 } from './storage/diagnostic-record.ts'
+export type { MaterialAnswerAddress } from './tools/course-answer-cursor.ts'
 export { requestBoundary } from './tools/course-requests.ts'
 export {
+  appendModelData,
   boundedToolPage,
   type CourseToolAnswers,
   MATERIAL_TEXT,

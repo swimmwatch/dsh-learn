@@ -47,6 +47,30 @@ export function applicableGapChoice(
 }
 
 /**
+ * A saved choice also covers newly readable text wholly within that earlier unread place.
+ * @param version The exact material version being indexed.
+ * @param resultNumber The newer confirmed result that supplied this fragment.
+ * @param locator The real fragment location, not the first position of a pooled portion.
+ * @param decisions Acknowledged choices in publication order for this course only.
+ * @returns Whether the plan still needs this fragment before it can continue.
+ */
+export function planNeedsFragment(
+  version: Pick<GapPlace['ref'], 'materialId' | 'materialVersion'>,
+  resultNumber: number,
+  locator: SourceLocator,
+  decisions: readonly ChoiceAtPlaces[],
+): boolean {
+  const choice = [...decisions].reverse().find(({ gaps }) =>
+    gaps.some(({ ref, locator: shown }) => {
+      if (ref.materialId !== version.materialId || ref.materialVersion !== version.materialVersion)
+        return false
+      return ref.resultNumber < resultNumber && contains(shown, locator)
+    }),
+  )
+  return choice?.choice !== 'continue'
+}
+
+/**
  * @param gaps The current places with their applicable choices already projected.
  * @returns Whether every gap is settled for plan readiness; replacing and postponing keep the gate closed.
  */

@@ -1,3 +1,5 @@
+import type { FragmentKind } from '../../shared/source-reference.ts'
+
 export type CourseId = string
 
 export type SourceLocator = { label: string } & (
@@ -11,5 +13,5 @@ export interface SourceRef {
   materialVersion: number
   resultNumber: number | null
   locator: SourceLocator
-  fragmentKind: 'verbatim' | 'derived'
+  fragmentKind: FragmentKind
 }

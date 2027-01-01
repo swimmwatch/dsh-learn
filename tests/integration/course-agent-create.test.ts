@@ -7,6 +7,7 @@ import { pathToFileURL } from 'node:url'
 
 import { expect, test } from 'vitest'
 
+import type { prepareCourseDeletionQuestion } from '../../packages/learn/src/host/authoring/tools/course-question.ts'
 import { apply } from '../../packages/learn/src/host/index.ts'
 import { courseRequests } from '../../packages/learn/src/host/library/tools/course-requests.ts'
 import type { DshLearnService } from '../../packages/learn/src/host/rpc.ts'
@@ -116,6 +117,7 @@ async function mounted(
         const readiness = ctx.get('dshLearnStoreReadiness') as StoreReadiness
         expect(await readiness.wait()).toBe('ready')
         const learn = ctx.get('dshLearn') as DshLearnService
+        ctx.provide('workingDirectory', { get: () => home, host: () => undefined })
         const store = facility.get('dsh_learn')
         assert(store)
         const snapshot = () =>
@@ -291,6 +293,188 @@ test('creates and repeats one draft from the same claimed opener and returns can
     } finally {
       await stream.return?.()
     }
+  })
+})
+
+type Reply = Awaited<ReturnType<typeof call>>
+type Questions = NonNullable<
+  Parameters<typeof prepareCourseDeletionQuestion<Agent>>[0]['userQuestions']
+>
+
+function value(reply: Reply) {
+  assert(!reply.isError)
+  const { value } = reply
+  assert(value && typeof value === 'object' && 'answer' in value)
+  return value
+}
+
+function fieldOf(answer: unknown, key: string) {
+  assert(answer && typeof answer === 'object' && key in answer)
+  const result: unknown = Reflect.get(answer, key)
+  assert(typeof result === 'string')
+  return result
+}
+
+const approveDeletion: Questions['ask'] = ({ questions: [main] }) => {
+  assert(main)
+  return Promise.resolve({ answers: [{ id: main.id, selected: ['Удалить курс'] }] })
+}
+
+/**
+ * @param chat The live profile lookup used by both admission and optional chat metadata.
+ * @param repeat The same confirmed create invocation.
+ * @param courseId The deciding address, independent of the later metadata.
+ */
+async function checkAcknowledgedWithoutReadback(
+  chat: ReturnType<typeof chatEvents>,
+  repeat: () => Promise<Reply>,
+  courseId: string,
+) {
+  const listSessions = chat.profileRead
+  let queries = 0
+  chat.profileRead = () => {
+    if (++queries === 2) return Promise.reject(new Error('Fixture: metadata no longer available'))
+    return listSessions()
+  }
+  try {
+    expect(await repeat()).toMatchObject({
+      isError: false,
+      value: {
+        answer: { courseId, needsOwnConversation: false, truncated: true },
+        nextCursor: null,
+      },
+    })
+    expect(queries).toBe(2)
+  } finally {
+    chat.profileRead = listSessions
+  }
+}
+
+/**
+ * @param dispatch Repeatable native invocation in the claimed conversation.
+ * @param courseId The already acknowledged draft.
+ * @param ctx Its mounted store's controlled readiness seam.
+ * @returns The operation identifier from the actual native start acknowledgement.
+ */
+async function admitBuild(
+  dispatch: (name: string, request: object, id: string) => Promise<Reply>,
+  courseId: string,
+  ctx: Context,
+) {
+  const add = await dispatch(
+    'learn_material_write',
+    {
+      kind: 'add',
+      courseId,
+      source: { kind: 'chat-text', text: 'Readable paragraph.' },
+      title: 'Source',
+      addedBy: 'agent',
+      purpose: 'basis',
+    },
+    'add-source',
+  )
+  const materialId = fieldOf(value(add).answer, 'materialId')
+  ctx.provide('dshLearnLocalSearchObservation', {
+    read(scope: { session: unknown; workspace: string; opening: AbortSignal }) {
+      const { session, workspace, opening } = scope
+      return {
+        session,
+        workspace,
+        opening,
+        observedAt: performance.now(),
+        modelVerified: true,
+        storeVerified: true,
+        basis: {
+          courseId,
+          generation: 1,
+          model: {
+            processorId: 'qwen-embedding',
+            location: 'local',
+            modelName: 'Qwen3-Embedding-4B-Q4_K_M/1',
+          },
+          sources: [
+            { version: { materialId, materialVersion: 1 }, resultNumber: 1, fragmentCount: 1 },
+          ],
+        },
+      }
+    },
+  })
+  const preview = await dispatch('learn_preview', { view: 'knowledge-base', courseId }, 'preview')
+  const previewId = fieldOf(value(preview).answer, 'previewId')
+  const start = await dispatch(
+    'learn_work_start',
+    { kind: 'knowledge-base', courseId, previewId },
+    'admit-build',
+  )
+  expect(start).toMatchObject({
+    isError: false,
+    value: { answer: { result: 'applied', operation: { state: 'running' } } },
+  })
+  const { answer } = value(start)
+  assert(answer && typeof answer === 'object' && 'operation' in answer)
+  return fieldOf(answer.operation, 'operationId')
+}
+
+// Replaying a deciding create must not confer continuing read authority for its saved operations.
+test('withholds operation-bearing repeated create continuation after confirmed deletion', async () => {
+  await mounted(async (ctx, chat, _learn, step) => {
+    const { agent } = chat
+    const signal = new AbortController().signal
+    await call(ctx, { agent, signal }, 'learn_course_read', { view: 'list' }, 'admit')
+    ctx.emit('agent/status', { agent, status: 'running' })
+    chat.publish({ type: 'turn/start', data: { turn: 1 } })
+    chat.publish({
+      type: 'agent/inbox/spliced',
+      data: { target: 'next-turn', start: 0, removedCount: 1, inserted: [] },
+    })
+    chat.claim(1, 'operation-bearing-create')
+    const toolStep = step()
+    await enter(ctx, chat, toolStep, 1)
+    const dispatch = (name: string, request: object, id: string) =>
+      call(ctx, { agent, signal, toolStep }, name, request, id)
+    const create = (id: string) => dispatch(write, { kind: 'create', title }, id)
+    const courseId = fieldOf(value(await create('first-create')).answer, 'courseId')
+    const operationId = await admitBuild(dispatch, courseId, ctx)
+    await checkAcknowledgedWithoutReadback(chat, () => create('unavailable-readback'), courseId)
+    const update = await dispatch(
+      write,
+      { kind: 'update', courseId, shortDescription: 'Updated with an admitted build' },
+      'short-update',
+    )
+    expect(value(update).answer).toMatchObject({ operations: [{ operationId }] })
+    const wide = 'A' + '\u2028'.repeat(1998) + 'Z'
+    const description = {
+      about: wide,
+      outcomes: wide,
+      audience: wide,
+      prerequisites: wide,
+      learningFlow: wide,
+    }
+    const resized = await dispatch(write, { kind: 'update', courseId, description }, 'wide-update')
+    expect(value(resized)).toMatchObject({ answer: { truncated: true }, nextCursor: null })
+    const repeated = value(await create('repeat-create'))
+    expect(repeated.answer).toEqual({ courseId, needsOwnConversation: false, truncated: true })
+    let more = { view: 'more', cursor: fieldOf(repeated, 'nextCursor') }
+    for (let frame = 0; frame < 8; frame++) {
+      const readback = value(
+        await dispatch('learn_course_read', more, `read-frame-${String(frame)}`),
+      )
+      if (JSON.stringify(readback.answer).includes(operationId)) break
+      more = { view: 'more', cursor: fieldOf(readback, 'nextCursor') }
+    }
+    const operationFrame = value(await dispatch('learn_course_read', more, 'operation-frame'))
+    expect(JSON.stringify(operationFrame.answer)).toContain(operationId)
+    ctx.provide('userQuestions', { ask: approveDeletion } satisfies Questions)
+    const discarded = await dispatch(
+      'learn_discard',
+      { kind: 'course', courseId },
+      'discard-course',
+    )
+    expect(value(discarded).answer).toMatchObject({ result: 'applied', approvedParts: ['main'] })
+    const refused = await dispatch('learn_course_read', more, 'more-after-deletion')
+    expect(refused.isError).toBe(true)
+    expect(refused).not.toHaveProperty('value')
+    expect(JSON.stringify(refused.content)).not.toContain(operationId)
   })
 })
 

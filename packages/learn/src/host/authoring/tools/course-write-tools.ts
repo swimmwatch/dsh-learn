@@ -5,6 +5,7 @@ import type { CourseToolInvocation } from './course-deletion-reply.ts'
 import { readCourseIcon } from './read-course-icon.ts'
 
 type Agent = CourseToolInvocation['agent']
+type CourseReader = ReturnType<typeof bindAgentCourseReader>
 type Update = ReturnType<typeof updateCourse>
 type Link = ReturnType<typeof linkCourseConversation>
 type Acknowledged = NonNullable<
@@ -26,7 +27,7 @@ function nativeIcon(agent: Agent, address: string, signal: AbortSignal) {
  */
 export function bindCourseUpdateTool(
   update: Update,
-  detail: ReturnType<typeof bindAgentCourseReader>,
+  detail: (...args: Parameters<CourseReader>) => ReturnType<CourseReader>,
   confirmed: (change: Acknowledged) => void,
 ) {
   return async (request: Parameters<Update>[0], { agent, signal }: CourseToolInvocation) => {
@@ -47,7 +48,7 @@ export function bindCourseUpdateTool(
         // The metadata decision is already durable, including preference-only updates.
       }
     }
-    return outcome.readback
+    return outcome
   }
 }
 

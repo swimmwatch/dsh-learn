@@ -1,5 +1,6 @@
 import { z } from 'zod'
 
+import { FRAGMENT_KINDS } from '../../../shared/source-reference.ts'
 import { materialVersionRef } from '../../storage/record-formats.ts'
 
 const label = z.string()
@@ -25,5 +26,5 @@ export const sourceRef = z.strictObject({
   ...materialVersionRef.shape,
   resultNumber: z.int().positive().nullable(),
   locator: sourceLocator,
-  fragmentKind: z.enum(['verbatim', 'derived']),
+  fragmentKind: z.enum(FRAGMENT_KINDS),
 })

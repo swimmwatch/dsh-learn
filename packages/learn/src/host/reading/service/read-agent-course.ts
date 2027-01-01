@@ -1,6 +1,8 @@
+import assert from 'node:assert/strict'
+
 import { RECORD_READ_REASON } from '../../../shared/course-read-errors.ts'
 import type { parseCourseRecord, projectCourseListItem } from '../../library/index.ts'
-import type { MaterialSnapshot } from '../../materials/index.ts'
+import type { CourseBuildSummary, MaterialSnapshot } from '../../materials/index.ts'
 import {
   type ModuleOverviewFacts,
   type ProgramModuleFacts,
@@ -77,6 +79,18 @@ interface ConversationContext {
 }
 
 export interface ReadPorts {
+  within?: <T>(work: (active: AbortSignal) => Promise<T>) => Promise<T | undefined>
+  readKnowledgeBase?: (
+    course: CourseFacts,
+    signal?: AbortSignal,
+  ) => Promise<
+    | {
+        operations: CourseBuildSummary[]
+        waitsForBase: boolean
+      }
+    | 'unreadable'
+    | undefined
+  >
   readSnapshot(
     request: AgentCourseRequest,
     callingSessionId: string,
@@ -164,7 +178,9 @@ async function conversationPage(
  */
 function projectDraftReadiness(snapshot: AgentCourseSnapshot) {
   const { course, draftFacts, draftMaterials, unreadable } = snapshot
-  const missingForPlan: ('goal' | 'explanation-language' | 'materials' | 'gap-decision')[] = []
+  const missingForPlan: (
+    'goal' | 'explanation-language' | 'materials' | 'gap-decision' | 'knowledge-base'
+  )[] = []
   if (course.state !== 'draft') return { missingForPlan, unreadable }
   if (!draftFacts?.hasGoalAndScope) missingForPlan.push('goal')
   if (!draftFacts?.hasExplanationLanguage) missingForPlan.push('explanation-language')
@@ -188,6 +204,37 @@ function projectDraftReadiness(snapshot: AgentCourseSnapshot) {
 }
 
 /**
+ * Preserve the existing material diagnostic when it already explains why builds were withheld.
+ * @param snapshot The admitted draft or active course snapshot.
+ * @param readKnowledgeBase Independently acknowledges build facts from this opening.
+ * @param signal The addressed call's lifetime, when there is a native caller.
+ * @returns Build summaries and existing readiness reasons in their contract order.
+ */
+async function readCourseBuilds(
+  snapshot: AgentCourseSnapshot,
+  readKnowledgeBase: ReadPorts['readKnowledgeBase'],
+  signal: AbortSignal | undefined,
+) {
+  const knowledge = await readKnowledgeBase?.(snapshot.course, signal)
+  signal?.throwIfAborted()
+  const readiness = projectDraftReadiness(snapshot)
+  const materials = snapshot.draftMaterials?.kind
+  if (knowledge === 'unreadable') {
+    if (materials !== 'unreadable') {
+      readiness.unreadable = [
+        ...readiness.unreadable,
+        { table: 'operations', key: '[knowledge-base-inventory]', problem: 'damaged' },
+      ]
+    }
+    return { readiness, operations: [] }
+  }
+  if (!knowledge) return { readiness, operations: [] }
+  if (materials === 'readable' && knowledge.waitsForBase)
+    readiness.missingForPlan.push('knowledge-base')
+  return { readiness, operations: knowledge.operations }
+}
+
+/**
  * @param request The validated address and conversation page.
  * @param context The trusted calling conversation facts.
  * @param ports The course snapshot and native metadata readers.
@@ -200,8 +247,19 @@ export async function readAgentCourse(
   ports: ReadPorts,
   signal?: AbortSignal,
 ) {
-  const snapshot = ports.readSnapshot(request, context.sessionId)
-  if (snapshot.kind !== 'snapshot') return snapshot
+  // Capture course, draft facts, and builds in one slot; native chat metadata is not course data.
+  const capture = async (active?: AbortSignal) => {
+    const snapshot = ports.readSnapshot(request, context.sessionId)
+    if (snapshot.kind !== 'snapshot') return snapshot
+    const builds = await readCourseBuilds(snapshot, ports.readKnowledgeBase, active)
+    return { kind: 'captured' as const, snapshot, ...builds }
+  }
+  const captured = ports.within ? await ports.within(capture) : await capture(signal)
+  signal?.throwIfAborted()
+  // The bound queue may omit its callback only when the combined invocation is cancelled.
+  assert(captured, 'Ordered course read omitted its snapshot without cancellation')
+  if (captured.kind !== 'captured') return captured
+  const { snapshot, operations, readiness } = captured
   const { course, callingConversationMainElsewhere, metrics, links } = snapshot
   const { courseId, title, shortDescription, description, state, origin } = course
   const modules = snapshot.modules.map(projectModuleItem)
@@ -215,7 +273,6 @@ export async function readAgentCourse(
     (sessionIds, signal) => ports.readConversations(sessionIds, signal),
     signal,
   )
-  const readiness = projectDraftReadiness(snapshot)
   return {
     kind: 'course' as const,
     view: {
@@ -231,7 +288,7 @@ export async function readAgentCourse(
       ...appendDiagnosticReadiness(readiness, snapshot.draftDiagnostic),
       currentPlanVersion: course.currentPlanVersion,
       proposals: [],
-      operations: [],
+      operations,
       queue: { items: [], removed: [] },
       moduleDrafts: [],
       conversations,

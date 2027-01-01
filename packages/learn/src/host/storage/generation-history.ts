@@ -1,6 +1,6 @@
 export { COURSE_FILE_PLACEMENTS as managedFilePlacements } from './course-file-names.ts'
 
-export const storeGeneration = 11
+export const indexRetirementGeneration = 15
 
 const initialHistory = [
   {
@@ -122,11 +122,51 @@ const gapDecisionHistory = [
   },
 ] as const
 
-export const generationHistory = [
+const studiedMarkHistory = [
   ...gapDecisionHistory,
   {
     ...gapDecisionHistory[9],
-    generation: storeGeneration,
+    generation: 11,
     tables: { ...gapDecisionHistory[9].tables, studied_marks: 1, set_aside_records: 4 },
   },
+] as const
+
+const knowledgeBaseHistory = [
+  ...studiedMarkHistory,
+  {
+    ...studiedMarkHistory[10],
+    generation: 12,
+    tables: {
+      ...studiedMarkHistory[10].tables,
+      operations: 1,
+      processing_parts: 1,
+      knowledge_bases: 1,
+    },
+  },
+] as const
+
+const indexRetirementInventory = {
+  ...knowledgeBaseHistory[11],
+  generation: indexRetirementGeneration,
+} as const
+const reconciliationInventory = { ...indexRetirementInventory, generation: 16 } as const
+export const baseRetirementGeneration = 17
+const supersededBaseInventory = {
+  ...reconciliationInventory,
+  generation: baseRetirementGeneration,
+} as const
+export const storeGeneration = supersededBaseInventory.generation
+
+export const generationHistory = [
+  ...knowledgeBaseHistory,
+  // The strict operation shape accepts a canonical restarted closure without new record versions.
+  { ...knowledgeBaseHistory[11], generation: 13 },
+  // An admitted local portion may record processing before the agent calls the local pair.
+  { ...knowledgeBaseHistory[11], generation: 14 },
+  // The existing deletion authorities retain attempted and independently settled index effects.
+  indexRetirementInventory,
+  // Same-base operations can retain immutable source pins without adding a record family.
+  reconciliationInventory,
+  // A superseded base retains its exact native retirement evidence, not new operation history.
+  supersededBaseInventory,
 ] as const
