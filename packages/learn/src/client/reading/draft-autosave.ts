@@ -63,14 +63,11 @@ export class DraftAutosave {
     this.#active = undefined
     if (step?.kind === 'ready' && step.view.kind === 'exercise' && step.view.isCurrentVersion) {
       const { courseId, stepId, stepVersion } = step.view
-      const entry = this.#entry(
-        { courseId, stepId, stepVersion },
-        step.view.exercise.draft,
-        step.notice === 'presentation',
-      )
+      const fresh = !removed && step.notice === undefined
+      const entry = this.#entry({ courseId, stepId, stepVersion }, step.view.exercise.draft, fresh)
       const fence = saveFence(step.notice, removed)
       if (fence) this.#block(entry, fence)
-      else if (step.notice === undefined) this.#fencePriorEditions(entry)
+      else if (fresh) this.#fencePriorEditions(entry)
       this.#active = entry
     }
     if (previous && previous !== this.#active) this.#flush(previous)
@@ -118,11 +115,11 @@ export class DraftAutosave {
 
   /**
    * @param address Stable step and exact semantic edition, not the presentation revision.
-   * @param slot Current authoritative readback.
-   * @param retained Whether the slot is cached with the old presentation, not a new readback.
+   * @param slot The draft slot supplied with the displayed material.
+   * @param fresh Whether the displayed slot is a current readback rather than retained material.
    * @returns Retained input, never a stale read applied over work in progress.
    */
-  #entry(address: Address, slot: DraftSlot, retained: boolean): Entry {
+  #entry(address: Address, slot: DraftSlot, fresh: boolean): Entry {
     const key = stepKey(address)
     const queue = this.#steps.get(key) ?? {
       writing: false,
@@ -136,7 +133,7 @@ export class DraftAutosave {
     const entry = queue.editions.get(address.stepVersion)
     if (entry) {
       // The old material's slot cannot resurrect an answer just confirmed unreadable.
-      if (!retained) this.#adoptRead(entry, revision, value)
+      if (fresh) this.#adoptRead(entry, revision, value)
       return entry
     }
     const created: Entry = {

@@ -421,39 +421,62 @@ test('reopening a clean draft replaces an unreadable saved value without writing
   expect(save).not.toHaveBeenCalled()
 })
 
-test('adopts an unreadable draft from a presentation reread without replacing material or saving', async () => {
-  const save = vi.fn<DraftRemote['saveDraft']>()
-  const { pane, input, getStep, mounted } = await openDraft(save, {
-    state: 'loaded',
-    draft: getDraft('previously readable', 4),
-  })
-  expect(input.value).toBe('previously readable')
-  getStep.mockResolvedValueOnce(
-    ready({
-      ...exerciseWithDraft({ state: 'failed' }),
-      presentationRevision: 2,
-      blocks: [
-        {
-          kind: 'text',
-          blockId: 'material',
-          markdown: 'Updated material.',
-          modelSupplement: false,
-          sources: [],
-        },
-      ],
-    }),
-  )
-  await act(() => {
-    mounted.open({ topic: 'course', cursor: { epoch: 'one', sequence: 1 }, courseId: 'course-a' })
-    return Promise.resolve()
-  })
-  expect(input.value).toBe('')
-  expect(pane.getByText('The saved answer cannot be read')).toBeDefined()
-  expect(pane.getByText('First material.')).toBeDefined()
-  expect(pane.queryByText('Updated material.')).toBeNull()
-  await tick(5_000)
-  expect(save).not.toHaveBeenCalled()
-})
+test.for(['version', 'record-newer'] as const)(
+  'keeps a clean unreadable draft empty across a presentation reread and a %s fence',
+  async (fence) => {
+    const save = vi.fn<DraftRemote['saveDraft']>()
+    const { pane, input, getStep, mounted } = await openDraft(save, {
+      state: 'loaded',
+      draft: getDraft('previously readable', 4),
+    })
+    expect(input.value).toBe('previously readable')
+    getStep.mockResolvedValueOnce(
+      ready({
+        ...exerciseWithDraft({ state: 'failed' }),
+        presentationRevision: 2,
+        blocks: [
+          {
+            kind: 'text',
+            blockId: 'material',
+            markdown: 'Updated material.',
+            modelSupplement: false,
+            sources: [],
+          },
+        ],
+      }),
+    )
+    await act(() => {
+      mounted.open({ topic: 'course', cursor: { epoch: 'one', sequence: 1 }, courseId: 'course-a' })
+      return Promise.resolve()
+    })
+    expect(input.value).toBe('')
+    expect(pane.getByText('The saved answer cannot be read')).toBeDefined()
+    expect(pane.getByText('First material.')).toBeDefined()
+    expect(pane.queryByText('Updated material.')).toBeNull()
+    getStep.mockResolvedValueOnce(
+      fence === 'version'
+        ? ready({ ...exerciseView, stepVersion: 2 })
+        : {
+            ok: false,
+            error: { code: 'dsh-learn/content-unavailable', details: { reason: 'record-newer' } },
+          },
+    )
+    await act(() => {
+      mounted.open({ topic: 'course', cursor: { epoch: 'one', sequence: 2 }, courseId: 'course-a' })
+      return Promise.resolve()
+    })
+    expect(input.value).toBe('')
+    expect(input.readOnly).toBe(true)
+    expect(
+      pane.getByText(
+        fence === 'version' ? 'A new version of this step is available.' : /Update the plugin\./u,
+      ),
+    ).toBeDefined()
+    expect(pane.getByText('First material.')).toBeDefined()
+    await tick(5_000)
+    expect(save).not.toHaveBeenCalled()
+  },
+)
 
 test.for(['before', 'during'] as const)(
   'ignores an unreadable reread over edits and a stale read started %s a save',
