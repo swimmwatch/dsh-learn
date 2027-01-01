@@ -3,6 +3,8 @@ import { defineConfig } from 'vitest/config'
 
 export default defineConfig({
   test: {
+    // The Windows workers need up to twice the default 5 seconds for tests that pass elsewhere.
+    testTimeout: process.platform === 'win32' ? 20_000 : 5_000,
     coverage: {
       provider: 'v8',
       include: ['packages/learn/src/**/*.{ts,tsx}'],
