@@ -1,3 +1,4 @@
+import { indexRetirementGeneration } from '../../storage/generation-history.ts'
 import type { StoreInventory } from '../../storage/store-state.ts'
 import type { PreMaterialDeletionRepository } from '../service/finish-course-deletion.ts'
 import { bindCourseDeletionCleanup } from './cleanup-course-deletion.ts'
@@ -40,9 +41,10 @@ export function bindPriorDeletions(
       for (const authority of priorDeletionAuthorities(store)) {
         if (authority.basis === 'unproved' || !identifiesDecision(cleanup.readPending, authority))
           throw new Error('Legacy deletion authority could not be established')
-        const proof = cleanup.prove(authority.courseId, cleanup.signal)
-        if (proof?.kind !== 'verified')
-          throw new Error('Legacy deletion authority could not be established')
+        const proof = cleanup.indexScope(authority.courseId)
+        if (!proof) throw new Error('Legacy deletion authority could not be established')
+        if (prior.generation < indexRetirementGeneration && proof.targets.length)
+          throw new Error('Legacy index retirement has no durable attempt evidence')
       }
       if (hasRowsOutsideDeletionInventory(store, prior))
         throw new Error('Rows outside the legacy inventory')
