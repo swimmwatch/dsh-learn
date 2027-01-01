@@ -930,6 +930,7 @@ test.each<{
             'knowledge_bases',
             'learner_context',
             'practice_choice',
+            'panel_preferences',
             'set_aside_records',
             'store_state',
           ])
