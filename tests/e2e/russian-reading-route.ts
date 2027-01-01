@@ -119,6 +119,32 @@ export function admitRetainedTraffic(
 }
 
 /**
+ * End the write scope before draining slower siblings after a native action fails or times out.
+ * @param result - The fail-fast result of this action's observed requests and UI action.
+ * @param pending - The same started observers, drained before any product recovery begins.
+ * @param verify - Check that every armed write was consumed on apparent success.
+ * @param revoke - Revoke synchronously; a failed action seals all further write admission.
+ * @returns The verified action result.
+ */
+export async function finishRetainedAction<T>(
+  result: Promise<T>,
+  pending: readonly Promise<unknown>[],
+  verify: () => void,
+  revoke: (failed: boolean) => void,
+): Promise<T> {
+  let failed = true
+  try {
+    const confirmed = await result
+    verify()
+    failed = false
+    return confirmed
+  } finally {
+    revoke(failed)
+    if (failed) await Promise.allSettled(pending)
+  }
+}
+
+/**
  * @param path - Parsed request pathname, kept in memory only.
  * @returns A fixed category for unexpected operations, never the input pathname.
  */

@@ -3872,10 +3872,12 @@ async function checkRetainedAppearance({ page, panel, info }: TransitionContext)
     try {
       stage = 'establish native theme'
       await checkThemes()
+      reading.sealGuard()
       await chat.assertActive()
       await openLibrary(page)
       expect(await chat.originalScope(panel)).toBe(true)
     } finally {
+      reading.sealGuard()
       try {
         await page.emulateMedia({ colorScheme: null })
         try {
@@ -3895,6 +3897,9 @@ async function checkRetainedAppearance({ page, panel, info }: TransitionContext)
       if (claude) {
         await withInstalledClaude(page, info, chat.selectOriginalChat, () => inspect('claude'), {
           checkBase: () => inspect('base'),
+          beforeRestore: () => {
+            reading.sealGuard()
+          },
         })
       } else {
         await expect(page.locator('body[data-dsh-claude-style]')).toHaveCount(0)
@@ -4460,6 +4465,7 @@ async function checkReadyLibrary(
  * @param options - Policy for a missing approved skin.
  * @param options.allowMissingPreinstalledSkin - Record the unobserved matrix instead of failing.
  * @param options.checkBase - Only the retained appearance route establishes Base first, even if Claude was selected.
+ * @param options.beforeRestore - Seal retained write admission before any native theme cleanup.
  */
 async function withInstalledClaude(
   page: Page,
@@ -4469,9 +4475,11 @@ async function withInstalledClaude(
   {
     allowMissingPreinstalledSkin = false,
     checkBase,
+    beforeRestore,
   }: {
     allowMissingPreinstalledSkin?: boolean
     checkBase?: () => Promise<void>
+    beforeRestore?: () => void
   } = {},
 ) {
   const plugins = page.getByRole('button', { name: 'Plugins', exact: true })
@@ -4519,8 +4527,9 @@ async function withInstalledClaude(
       else await expect(toggle).not.toBeChecked(shortWait)
       await expect(skin).toHaveCount(enabled ? 1 : 0, shortWait)
     }
-    const restoreTheme = () =>
-      test.step('Restore the original native theme', async () => {
+    const restoreTheme = () => {
+      beforeRestore?.()
+      return test.step('Restore the original native theme', async () => {
         await applyTheme(initial)
         if (checkBase)
           await info.attach('retained-native-theme-restored', {
@@ -4528,6 +4537,7 @@ async function withInstalledClaude(
             contentType: 'text/plain',
           })
       })
+    }
     try {
       if (checkBase) {
         await applyTheme(false)

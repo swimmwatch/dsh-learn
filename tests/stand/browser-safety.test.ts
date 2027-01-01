@@ -18,6 +18,7 @@ import { fixtureFile } from '../e2e/russian-design-reading.ts'
 import {
   admitRetainedTraffic,
   exactNativeReadingWrite,
+  finishRetainedAction,
   retainedTraffic,
   retainedUnexpectedCategory,
   unaryAddress,
@@ -156,6 +157,36 @@ test('retained failure receipts use fixed categories, never unexpected request t
     retainedUnexpectedCategory('/api/dsh-learn/unexpected-private-segment'),
     'other-learn-operation',
   )
+})
+
+test('a failed retained action revokes its write before draining slower observers', async () => {
+  const place = new URL('http://127.0.0.1:43180/api/dsh-learn/saveLastPlace')
+  const armed = vi.fn(() => true)
+  const action = Promise.withResolvers<string>()
+  const stillWaiting = Promise.withResolvers<undefined>()
+  const sealed = Promise.withResolvers<undefined>()
+  let admitWrite: (() => boolean) | undefined = armed
+  const finish = finishRetainedAction(
+    action.promise,
+    [action.promise, stillWaiting.promise],
+    () => {},
+    (failed) => {
+      assert.equal(failed, true)
+      admitWrite = undefined
+      sealed.resolve(undefined)
+    },
+  )
+  const failure = new Error('test timeout')
+  const rejected = assert.rejects(finish, failure)
+  action.reject(failure)
+  try {
+    await sealed.promise
+    assert.equal(admitRetainedTraffic(place, 'POST', false, admitWrite), false)
+    assert.equal(armed.mock.calls.length, 0)
+  } finally {
+    stillWaiting.resolve(undefined)
+  }
+  await rejected
 })
 
 test('the draft witness admits only the exact pending fixture write', () => {

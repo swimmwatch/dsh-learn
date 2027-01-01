@@ -36,6 +36,7 @@ import {
   controlNextRead,
   exactNativeReadingWrite,
   exactRussianReadAddress,
+  finishRetainedAction,
   type NativeReadingWrite,
   projectRussianLibraryTrack,
   projectRussianOutline,
@@ -988,6 +989,12 @@ function nativeReadingOperations(
   }
   if (port === undefined) page.on('request', observe)
   let retainedAdmitted = false
+  let revokedWrites = 0
+  const revokeRetainedWrites = (seal: boolean) => {
+    if (seal) retainedAdmitted = false
+    revokedWrites += expected.length
+    expected.length = 0
+  }
 
   async function reply(
     operation: NativeRead | NativeReadingWrite,
@@ -1012,6 +1019,7 @@ function nativeReadingOperations(
   const verifySettled = () => {
     expect(unexpected, 'No unplanned Learn operations in the native witness').toBe(0)
     expect(expected.length, 'All planned writes occurred at their exact address').toBe(0)
+    expect(revokedWrites, 'No retained write expectation expired unconsumed').toBe(0)
   }
   return {
     reply,
@@ -1051,10 +1059,9 @@ function nativeReadingOperations(
       verifySettled()
       retainedAdmitted = true
     },
-    sealRetainedGuard() {
-      retainedAdmitted = false
-    },
+    revokeRetainedWrites,
     write(operation: NativeReadingWrite, input: Record<string, unknown>) {
+      if (port === 43180 && !retainedAdmitted) throw new Error('Retained write admission is sealed')
       expected.push({ operation, input })
       return reply(operation, input)
     },
@@ -1078,14 +1085,8 @@ export function observeRetainedReading(
 ) {
   const ops = nativeReadingOperations(page, 43180, onUnexpected)
   let draftTime: string | undefined
-  // A failed observation is not permission to reuse a queued write allowance in the next cell.
-  const settle = async <T>(result: Promise<T>, pending: readonly Promise<unknown>[]) => {
-    const [outcome] = await Promise.allSettled([result, Promise.allSettled(pending)])
-    if (outcome.status === 'rejected')
-      throw new Error('The retained native operation did not settle')
-    ops.verifySettled()
-    return outcome.value
-  }
+  const settle = <T>(result: Promise<T>, pending: readonly Promise<unknown>[]) =>
+    finishRetainedAction(result, pending, ops.verifySettled, ops.revokeRetainedWrites)
   /**
    * Bind native request and acknowledgement watchers before either form of navigation.
    * @param action - Only an existing open or Continue affordance; never changes the draft.
@@ -1101,7 +1102,14 @@ export function observeRetainedReading(
     const step = ops.reply('getStep', exerciseAddress)
     const program = ops.reply('getProgram', courseAddress)
     const place = ops.write('saveLastPlace', exerciseAddress)
-    const pending = [action(), preference, target, step, program, place] as const
+    const pending = [
+      Promise.resolve().then(action),
+      preference,
+      target,
+      step,
+      program,
+      place,
+    ] as const
     const [opened, preferences, resume, material, outline, savedPlace] = await settle(
       Promise.all(pending),
       pending,
@@ -1124,13 +1132,13 @@ export function observeRetainedReading(
       ops.admitRetainedFixture()
     },
     sealGuard() {
-      ops.sealRetainedGuard()
+      ops.revokeRetainedWrites(true)
     },
     verifySettled: ops.verifySettled,
     async about(action: () => Promise<void>) {
       ops.verifySettled()
       const preference = ops.write('savePanelPreferences', { lastCourseId: courseAddress.courseId })
-      const pending = [action(), preference] as const
+      const pending = [Promise.resolve().then(action), preference] as const
       const [, saved] = await settle(Promise.all(pending), pending)
       requirePreferences(saved, false)
     },
