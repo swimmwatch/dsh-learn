@@ -1,3 +1,5 @@
+import assert from 'node:assert/strict'
+
 import { RECORD_READ_REASON, type RecordReadReason } from '../../../shared/course-read-errors.ts'
 import { readPublishedChanges } from '../../authoring/index.ts'
 import {
@@ -308,7 +310,10 @@ export function readPublishedActivity(
   // Broken ancestry prevents a caption, not the known activity or readable course row.
   if (target instanceof StepUnavailable || target.kind !== 'step') return activity
   const place = locateStep(modules, target.stepId)
-  return place ? { ...activity, lesson: place.lesson } : activity
+  // Every step target is located in these same captured modules: either the current step was
+  // already found, or the resolver took a first step directly from a prepared lesson.
+  assert.ok(place, 'Resume target belongs to the captured publication')
+  return { ...activity, lesson: place.lesson }
 }
 
 type Publication = Extract<

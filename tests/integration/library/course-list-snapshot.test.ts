@@ -31,6 +31,7 @@ import { nativeDomain } from '../../../packages/learn/src/host/storage/native-do
 import { bindPanelPreferences } from '../../../packages/learn/src/host/storage/panel-preferences.ts'
 import { conversationLinkKey } from '../../../packages/learn/src/host/storage/record-formats.ts'
 import { createRecordWriter } from '../../../packages/learn/src/host/storage/record-writer.ts'
+import { StoreError } from '../../../packages/learn/src/host/storage/store-error.ts'
 import { publication } from '../../fixtures/storage/course-crash-profile.ts'
 import { withNativeStore } from '../fixtures/native-store.ts'
 
@@ -608,6 +609,24 @@ test('projects the proved fallback lesson and only a strictly later prepared tit
         kind: 'program',
         reason: 'awaiting-diagnostic',
       })
+      const unreadableCourse = {
+        kind: 'content-unavailable',
+        entity: 'course',
+        id: courseId,
+        reason: 'record-newer',
+      }
+      await put('diagnostics', id(56), null, 2)
+      await expect(readSelection(courseId)).resolves.toStrictEqual(unreadableCourse)
+      await store.table('diagnostics').delete(id(56))
+      await put('courses', courseId, awaiting, 2)
+      await expect(readSelection(courseId)).resolves.toStrictEqual(unreadableCourse)
+      readCourse.mockImplementationOnce(() => {
+        throw new Error('Fixture native row unavailable')
+      })
+      await expect(readSelection(courseId)).resolves.toStrictEqual({
+        kind: 'storage-unavailable',
+        reason: 'read-failed',
+      })
       await put('courses', courseId, { ...awaiting, currentPlanVersion: 2 })
       await expect(readSelection(courseId)).resolves.toStrictEqual({
         kind: 'content-unavailable',
@@ -635,6 +654,23 @@ test('projects the proved fallback lesson and only a strictly later prepared tit
       await store.close()
     }
   })
+})
+
+// Failure changes reading/storage/course-read-facts.ts: only read failures become unavailability.
+test.for([
+  new Error('Fixture deletion status failed'),
+  new StoreError({ kind: 'write-failed', reason: 'disk-full' }, 'Fixture wrong operation failure'),
+])('panel admission propagates an unexpected deletion-status fault: $message', async (failure) => {
+  const store = { table: () => ({ get: vi.fn(), entries: vi.fn() }) }
+  const readSelection = bindPanelCourseAdmission(
+    store,
+    () => {},
+    authority,
+    () => {
+      throw failure
+    },
+  )
+  await expect(Promise.resolve().then(() => readSelection(courseId))).rejects.toBe(failure)
 })
 
 // Failure changes course-list.ts: only readable preferences are evidence, not draft fallbacks.

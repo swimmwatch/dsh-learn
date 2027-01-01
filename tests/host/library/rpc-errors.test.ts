@@ -682,6 +682,48 @@ test('validates step and source input before admitting the current opening', asy
   }
 })
 
+// Failure changes host/index.ts or host/rpc.ts: validate edits before readiness and project refusals.
+test('panel preferences refuse an empty edit even without a ready opening', async () => {
+  const host = new Context()
+  const mount = host.plugin(composition)
+  try {
+    await mount
+    const readiness = host.get(STORE_READINESS) as StoreReadiness
+    readiness.report('route-missing')
+    const rpc = host.get('dshLearn') as DshLearnService
+    await expect(rpc.savePanelPreferences({})).rejects.toMatchObject({
+      code: 'dsh-learn/invalid-input',
+      details: {
+        issues: [
+          { path: 'lastCourseId', reason: 'required', limit: null },
+          { path: 'outlineVisible', reason: 'required', limit: null },
+        ],
+      },
+    })
+    const unavailable = {
+      code: 'dsh-learn/storage-unavailable',
+      details: { reason: 'route-missing' },
+    }
+    await expect(rpc.getPanelPreferences()).rejects.toMatchObject(unavailable)
+    await expect(rpc.savePanelPreferences({ outlineVisible: false })).rejects.toMatchObject(
+      unavailable,
+    )
+  } finally {
+    await mount.dispose()
+  }
+})
+
+// Failure changes host/rpc.ts: a mount without the optional port must not claim a read or a write.
+test('panel preference routes without a provider report an unavailable opening', async () => {
+  await withAdapter(vi.fn(), vi.fn(), async (rpc) => {
+    const unavailable = { code: 'dsh-learn/storage-unavailable', details: { reason: 'not-open' } }
+    await expect(rpc.getPanelPreferences()).rejects.toMatchObject(unavailable)
+    await expect(rpc.savePanelPreferences({ outlineVisible: false })).rejects.toMatchObject(
+      unavailable,
+    )
+  })
+})
+
 // Failure changes host/index.ts: semantic validation and caller lifetime precede store admission.
 test('mark readiness does not admit malformed input, a cancelled call, or a closing opening', async () => {
   const host = new Context()

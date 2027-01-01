@@ -100,3 +100,29 @@ including the former timeout, but only 14,639 of 14,656 branches were reached (9
 Offline stand tests did not run. The Task worktree retains command, output, exit and LCOV in
 `.local/task-runs/dsh-learn-roadmap-12/g3/aggregate/full-corrected.*`. This ticket and 03 remain open.
 No additional aggregate, activation or work on a later group was started.
+
+### G3/04 coverage recovery
+
+Checked from `5894830d30f3074a0bd74c6dd36e664963becb60`; the 17 exact zero-count entries below come from the locked `full-corrected.lcov` on `80c83d999ddc2ed0674b80692058aab54e063aba` against main `61b7aff4f2fdb6e8c0ae70b974e1c0ae8db21862`. Counts are from the same five source owners in the focused final run. All rows retain their base source anchors except the removed step-caption arm; its replacement is measured at `step-snapshot.ts:315–316`.
+
+| Baseline BRDA (line:block/arm) | Owner, condition and independent observation | Result |
+| --- | --- | --- |
+| `host/index.ts` 783:10/0 | `apply()` preference save: an empty edit with `route-missing` returns the exact two input issues before readiness; a valid edit reports route unavailability. Mounted source in `rpc-errors.test.ts`. | 1 |
+| `host/rpc.ts` 295:13/0 | Preference read without the optional port reports `not-open`. Existing direct mounted adapter fixture in `rpc-errors.test.ts`. | 1 |
+| `host/rpc.ts` 295:13/1 | A configured port returns a typed result, as shown by native readback and by the mounted `route-missing` error. | 2 |
+| `host/rpc.ts` 296:14/0 | Read success unwraps the exact explicitly saved choice before deletion in `course-agent-host.test.ts`. | 1 |
+| `host/rpc.ts` 296:14/1 | Read refusal preserves the `route-missing` reason of the mounted opening in `rpc-errors.test.ts`. | 1 |
+| `host/rpc.ts` 308:15/0 | Preference write without a port reports `not-open`, not a confirmed edit. Existing direct mounted adapter fixture. | 1 |
+| `host/rpc.ts` 309:16/1 | Configured write refusal never unwraps a preference; mounted empty edit and valid edit without a route prove both refusals. | 2 |
+| `host/rpc.ts` 310:17/0 | Empty edit maps the operation issues to the native invalid-input response without losing field order. | 1 |
+| `host/rpc.ts` 310:17/1 | A valid edit still reports `route-missing` when its mounted route is unavailable, rather than an input error. | 1 |
+| `host/reading/storage/agent-course-snapshot.ts` 220:18/0 | Unreadable course-owned preserved original is ignored in agent mark diagnostics. In the existing mounted studied-progress case the former future v5 now means the live profile format, which cannot prove course ownership; v6 restores the independently expected future input. Metadata-only output, progress and removed/foreign mark handling are still asserted. The production file is byte-identical to main. | 1 |
+| `host/reading/storage/course-read-facts.ts` 122:8/0 | Panel admission refuses the exact newer course envelope in the native `course-list-snapshot.test.ts` fixture. | 1 |
+| `host/reading/storage/course-read-facts.ts` 130:11/1 | The recipient's diagnostic wait remains selectable, but a newer related diagnostic is unreadable. The same native fixture asserts both facts. | 1 |
+| `host/reading/storage/course-read-facts.ts` 134:12/0 | Failed native course row read becomes typed `storage-unavailable/read-failed`; not an absent course. | 1 |
+| `host/reading/storage/course-read-facts.ts` 134:12/1 | Non-read faults coming from the existing deletion-status port propagate unchanged (plain error and typed non-read `StoreError`). | 2 |
+| `host/reading/storage/course-read-facts.ts` 134:13/0 | The failed native read and typed wrong-operation fault are classified `StoreError`; the plain port error is checked alongside them. | 3 |
+| `host/reading/storage/course-read-facts.ts` 134:13/1 | The typed read refusal and typed wrong-operation fault exercise opposite outcomes of the `StoreError` discriminator. | 2 |
+| `host/reading/storage/step-snapshot.ts` 311:41/1 | A step result from `resolvePlace` always comes from these same captured modules: the saved current step was already found by `locateStep`, or a first step was taken directly from a prepared lesson/module. No intervening read or mutation changes the capture. The G3 current/fallback caption seam still verifies the same canonical lesson, counts and Continue target. | Removed unreachable fallback; assertion and return each reached 7 times. |
+
+Receipts at `.local/task-runs/dsh-learn-roadmap-12/g3-coverage/`: `branch-audit-final` maps all 17 baseline entries with exact counts; the sole changed product region has no new instrumented decision, and all unchanged step-snapshot decisions have identical scoped counts before and after the edit. The adjacent caption/resume and preservation reports also show both relevant caller outcomes and future/known preservation classification. `final-check-cases` passed 8 cases (55 filtered, exit 0); Node typing, exact lint and final formatting passed. `scoped-first`, `scoped-final` and `adjacent-lcov` passed their selected assertions but exited 1 against unchanged whole-file floors on the deliberately filtered sets; the first format and audit-check failures are also retained. No threshold, suite exclusion, aggregate, activation or stand was changed or run here. Next: same-reviewer targeted rechecks and the one authorized locked recovery run, owned by the coordinator.
