@@ -14,7 +14,6 @@ type Fence = ReadRefusal | 'record-newer' | 'blocked' | 'edition'
 type Notice = Fence | 'unreadable' | 'retry' | 'input'
 type StepQueue = {
   writing: boolean
-  pending?: Promise<void> | undefined
   changes: number
   editions: Map<number, Entry>
   minimumVersion?: number
@@ -26,10 +25,11 @@ type Entry = {
   confirmed: Answer | undefined
   form: ExerciseView['spec']['form']
   variantId: NativeDraftView['variantId']
-  awaitingVariant?: boolean
   revision: number
+  updatedAt: string | undefined
   notice: Notice | undefined
   conflict?: NativeDraftView | undefined
+  conflictForm?: ChoiceForm | undefined
   unconfirmed: SaveDraftRequest | undefined
   since: number | undefined
   due: number | undefined
@@ -52,18 +52,27 @@ export type DraftSurface = Readonly<{
 export type ChoiceDraftSurface = Readonly<{
   form: ChoiceForm
   variantId: string | null
-  revision: number
   answer: ChoiceAnswer
-  confirmed: boolean
+  updatedAt: string | undefined
+  localInput: boolean
   notice: Notice | undefined
   edit: ((itemIds: readonly string[]) => void) | undefined
   retry: (() => void) | undefined
-  conflict: Readonly<{ saved: ChoiceAnswer; choose: (own: boolean) => void }> | undefined
+  supersede: (minimum: number) => void
+  conflict:
+    | Readonly<{
+        saved: ChoiceAnswer
+        form: ChoiceForm | undefined
+        choose: (own: boolean) => void
+      }>
+    | undefined
   earlierInput: readonly (readonly [version: number, input: EarlierInput])[]
 }>
 
 const stepKey = ({ courseId, stepId }: Pick<Address, 'courseId' | 'stepId'>) =>
   JSON.stringify([courseId, stepId])
+const matchesEdition = (left: Address, right: Address) =>
+  left.stepVersion === right.stepVersion && stepKey(left) === stepKey(right)
 /**
  * @param left Current input.
  * @param right Confirmed draft or submitted snapshot.
@@ -79,6 +88,22 @@ function sameAnswer(left: Answer, right: Answer | undefined): boolean {
   if (!right) return false
   if (left.kind === 'text') return right.kind === 'text' && left.value === right.value
   return right.kind !== 'text' && sameChoice(left, right)
+}
+
+function formForConflict(form: ExerciseView['spec']['form'], { answer }: NativeDraftView) {
+  if (form.kind === 'text' || answer.kind !== form.kind) return
+  const knownOptions = new Set(form.options.map(({ itemId }) => itemId))
+  if (answer.optionIds.every((id) => knownOptions.has(id))) return form
+}
+
+function sameDraftRecord(draft: NativeDraftView, current: NativeDraftView): boolean {
+  return (
+    draft.stepVersion === current.stepVersion &&
+    draft.revision === current.revision &&
+    draft.variantId === current.variantId &&
+    draft.updatedAt === current.updatedAt &&
+    sameAnswer(draft.answer, current.answer)
+  )
 }
 
 const dirty = (entry: Entry) =>
@@ -182,7 +207,7 @@ export class DraftAutosave {
   /** @returns Whether the selected exercise can accept a new storage read. */
   canRefresh(): boolean {
     const entry = this.#active
-    return entry !== undefined && clean(entry)
+    return entry !== undefined && (clean(entry) || this.#canPreviewConflict(entry))
   }
 
   /**
@@ -225,8 +250,10 @@ export class DraftAutosave {
       const fence = saveFence(step.notice, removed)
       if (!shown.isCurrentVersion || shown.stepVersion !== view.stepVersion || fence) return
       const entry = queue.editions.get(view.stepVersion)
-      if (!entry || !clean(entry)) return
-      this.#adoptSlot(entry, view.exercise, freshBasis)
+      if (!entry) return
+      if (clean(entry)) this.#adoptSlot(entry, view.exercise, freshBasis)
+      else if (this.#canPreviewConflict(entry)) this.#previewConflict(entry, view.exercise)
+      else return
       return true
     }
   }
@@ -243,28 +270,48 @@ export class DraftAutosave {
       variant,
     } = exercise
     if (slot.state === 'failed') {
-      entry.awaitingVariant = false
       const answer = emptyAnswer(form.kind)
       Object.assign(entry, {
         form,
         revision: 0,
+        updatedAt: undefined,
         variantId: variant?.variantId ?? null,
         value: answer,
         confirmed: answer,
         notice: 'unreadable',
       })
     } else if (slot.state === 'loaded' && (freshBasis || slot.draft.revision > entry.revision)) {
-      entry.awaitingVariant = false
-      const { revision, variantId, answer: value } = slot.draft
+      const { revision, variantId, updatedAt, answer: value } = slot.draft
       Object.assign(entry, {
         form,
         revision,
+        updatedAt,
         variantId,
         value,
         confirmed: value,
         notice: undefined,
       })
     }
+  }
+
+  #canPreviewConflict(entry: Entry): boolean {
+    return Boolean(entry.conflict) && !entry.conflictForm && entry.form.kind !== 'text'
+  }
+
+  #previewConflict(entry: Entry, { draft, spec, variant }: ExerciseView): void {
+    const current = entry.conflict
+    if (!current || draft.state !== 'loaded') return
+    if (!sameDraftRecord(draft.draft, current)) return
+    if (draft.draft.variantId !== (variant?.variantId ?? null)) return
+    entry.conflictForm = formForConflict(spec.form, current)
+  }
+
+  #reportConflict(entry: Entry, current: NativeDraftView): void {
+    entry.conflict = current
+    entry.notice = undefined
+    entry.conflictForm =
+      current.variantId === entry.variantId ? formForConflict(entry.form, current) : undefined
+    if (this.#canPreviewConflict(entry)) this.#refreshChoice(entry.address)
   }
 
   /**
@@ -290,11 +337,13 @@ export class DraftAutosave {
     const {
       revision,
       variantId,
+      updatedAt,
       answer: value,
     } = slot.state === 'loaded'
       ? slot.draft
       : {
           revision: 0,
+          updatedAt: undefined,
           variantId: variant?.variantId ?? null,
           answer: emptyAnswer(form.kind),
         }
@@ -302,6 +351,7 @@ export class DraftAutosave {
       address,
       queue,
       revision,
+      updatedAt,
       variantId,
       form,
       value,
@@ -359,16 +409,16 @@ export class DraftAutosave {
   get choice(): ChoiceDraftSurface | undefined {
     const entry = this.#active
     if (!entry || entry.form.kind === 'text' || entry.value.kind === 'text') return
-    const { form, value: answer, notice, revision, variantId, conflict } = entry
+    const { form, value: answer, notice, updatedAt, variantId, conflict } = entry
     return {
       form,
       answer,
       notice,
-      revision,
+      updatedAt,
       variantId,
-      confirmed: clean(entry),
+      localInput: dirty(entry),
       edit:
-        blocked(entry) || conflict || entry.awaitingVariant
+        blocked(entry) || conflict
           ? undefined
           : (optionIds) => {
               if (entry === this.#active)
@@ -380,10 +430,14 @@ export class DraftAutosave {
               this.#flush(entry)
             }
           : undefined,
+      supersede: (minimum) => {
+        if (entry.address.stepVersion < minimum) this.#refuseVersion(entry, minimum)
+      },
       conflict:
         conflict && conflict.answer.kind !== 'text'
           ? {
               saved: conflict.answer,
+              form: entry.conflictForm,
               choose: (own) => {
                 this.#choose(entry, conflict, own)
               },
@@ -396,75 +450,54 @@ export class DraftAutosave {
   }
 
   /**
-   * @param answer Selection at the press, which can differ from another copy's later input.
-   * @param variantId Exact displayed condition.
-   * @returns Whether the exact choice has been committed before releasing Submit.
-   */
-  async confirmChoice(answer: ChoiceAnswer, variantId: string | null): Promise<boolean> {
-    const entry = this.#active
-    if (!entry || !this.#choiceEditable(entry)) return false
-    if (entry.variantId !== variantId || !sameAnswer(entry.value, answer)) return false
-    if (clean(entry)) return true
-    if (!this.#ready()) return false
-    this.#flush(entry)
-    while (entry.queue.writing) {
-      await entry.queue.pending
-    }
-    return clean(entry) && sameAnswer(answer, entry.confirmed)
-  }
-
-  #choiceEditable(entry: Entry): boolean {
-    return !blocked(entry) && !entry.conflict && !entry.awaitingVariant
-  }
-
-  /**
    * Apply reset through the same revision lane so stale reads cannot restore the old variant.
+   * @param address Exact edition where the learner pressed Start over.
    * @param remote Native revision-scoped reset.
    * @param signal Window lifetime.
    * @returns The scoped reset outcome to display or reconcile.
    */
-  async resetChoice(remote: ChoiceRemote['resetDraft'], signal: AbortSignal) {
+  async resetChoice(address: Address, remote: ChoiceRemote['resetDraft'], signal: AbortSignal) {
     const entry = this.#active
-    if (!entry || !clean(entry)) return
-    const { address, queue, revision, value } = entry
+    if (!entry || !matchesEdition(entry.address, address)) return
+    if (entry.queue.writing || entry.conflict || blocked(entry)) return
+    const { queue, revision, value, address: exactAddress } = entry
     queue.writing = true
     queue.changes += 1
-    const reply = await resetChoice(remote, { ...address, revision }, value.kind, signal)
+    const reply = await resetChoice(remote, { ...exactAddress, revision }, value.kind, signal)
     queue.writing = false
     if (this.#closed || blocked(entry)) return
-    if (reply.kind === 'reset') this.#adoptSlot(entry, reply.exercise, true)
-    else if (reply.kind === 'conflict') entry.conflict = reply.current
-    else if (reply.kind === 'version') this.#refuseVersion(entry, reply.version)
-    else if (reply.kind === 'removed') this.#refuseRemoval(entry)
-    else if (reply.kind === 'record-newer') this.#block(entry, reply.kind)
+    this.#settleReset(entry, reply)
     this.#changed(entry)
     return reply
   }
 
-  /**
-   * @param address Stable step proved outdated, possibly no longer selected.
-   * @param minimum Current edition proved by the native submission refusal.
-   */
-  supersedeChoice(address: Pick<Address, 'courseId' | 'stepId'>, minimum: number): void {
-    const entry = this.#active
-    if (entry && entry.value.kind !== 'text' && stepKey(entry.address) === stepKey(address))
-      this.#refuseVersion(entry, minimum)
+  #settleReset(entry: Entry, reply: Awaited<ReturnType<typeof resetChoice>>): void {
+    if (reply.kind === 'reset') {
+      entry.unconfirmed = undefined
+      this.#adoptSlot(entry, reply.exercise, true)
+    } else if (reply.kind === 'conflict') this.#reportConflict(entry, reply.current)
+    else if (reply.kind === 'version') this.#refuseVersion(entry, reply.version)
+    else if (reply.kind === 'removed') this.#refuseRemoval(entry)
+    else if (reply.kind === 'record-newer') this.#block(entry, reply.kind)
   }
 
   #choose(entry: Entry, current: NativeDraftView, own: boolean): void {
     if (entry !== this.#active || current !== entry.conflict) return
+    const { conflictForm } = entry
+    if (!own && current.answer.kind !== 'text' && !conflictForm) return
     entry.queue.changes += 1
     entry.conflict = undefined
+    entry.conflictForm = undefined
     entry.revision = current.revision
+    entry.updatedAt = current.updatedAt
     if (own) {
       // The confirmed basis is now the conflict reply; preserve our condition and send explicitly.
       entry.confirmed = undefined
       this.#flush(entry)
     } else {
       const { variantId, answer: value } = current
-      entry.awaitingVariant = value.kind !== 'text' && variantId !== entry.variantId
+      if (conflictForm) entry.form = conflictForm
       Object.assign(entry, { variantId, value, confirmed: value, due: undefined, since: undefined })
-      if (entry.awaitingVariant) this.#refreshChoice(entry.address)
     }
     this.#changed(entry)
   }
@@ -537,7 +570,7 @@ export class DraftAutosave {
       entry.timer = setTimeout(() => {
         this.#schedule(entry)
       }, delay)
-    else entry.queue.pending = this.#send(entry)
+    else void this.#send(entry)
   }
 
   /**
@@ -615,7 +648,7 @@ export class DraftAutosave {
   ): void {
     switch (result.kind) {
       case 'saved':
-        this.#acknowledge(entry, value, result.revision)
+        this.#acknowledge(entry, value, result)
         return
       case 'unconfirmed':
       case 'retry':
@@ -625,8 +658,7 @@ export class DraftAutosave {
         this.#refuseInput(entry, value)
         return
       case 'conflict':
-        entry.conflict = result.current
-        entry.notice = undefined
+        this.#reportConflict(entry, result.current)
         return
       case 'removed':
         this.#refuseRemoval(entry)
@@ -637,8 +669,12 @@ export class DraftAutosave {
     }
   }
 
-  #acknowledge(entry: Entry, confirmed: Answer, revision: number): void {
-    Object.assign(entry, { revision, confirmed, notice: undefined })
+  #acknowledge(
+    entry: Entry,
+    confirmed: Answer,
+    { revision, updatedAt }: Pick<NativeDraftView, 'revision' | 'updatedAt'>,
+  ): void {
+    Object.assign(entry, { revision, updatedAt, confirmed, notice: undefined })
     // A replay may have consumed the wakeup for a different queued value.
     entry.due ??= performance.now()
   }

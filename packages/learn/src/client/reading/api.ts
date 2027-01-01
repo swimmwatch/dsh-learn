@@ -186,17 +186,22 @@ function conflictAnswer(
 
 /**
  * @param details Remote conflict details, not the native error's display text.
- * @param request Edition and answer kind of the refused command.
+ * @param request Exact edition of the refused command.
+ * @param kind Answer kind of the refused command.
  * @returns Only a complete, same-edition draft can authorize a learner's choice.
  */
-function conflictDraft(details: unknown, request: SaveDraftRequest): NativeDraftView | undefined {
+function conflictDraft(
+  details: unknown,
+  request: DraftAddress,
+  kind: NativeDraftView['answer']['kind'],
+): NativeDraftView | undefined {
   if (!detailRecord(details) || !detailRecord(details.current)) return
   const { stepVersion } = request
   const { variantId, revision, updatedAt, answer, stepVersion: version } = details.current
   if (version !== stepVersion) return
   if (variantId !== null && typeof variantId !== 'string') return
   if (!positiveDraftNumber(revision)) return
-  const parsed = conflictAnswer(answer, request.answer.kind)
+  const parsed = conflictAnswer(answer, kind)
   if (parsed && typeof updatedAt === 'string')
     return { stepVersion, variantId, revision, updatedAt, answer: parsed }
 }
@@ -262,16 +267,17 @@ function resetRefusal(
     return { kind: 'checking', id: details.activeSubmissionId } as const
   if (code === COURSE_READ_ERROR.unreadable && readRecordReason(details) === 'record-newer')
     return { kind: 'record-newer' } as const
-  return scopedDraftRefusal(code, details, {
-    ...request,
-    answer: kind === 'text' ? { kind, value: '' } : { kind, optionIds: [] },
-    variantId: null,
-  })
+  return scopedDraftRefusal(code, details, request, kind)
 }
 
-function scopedDraftRefusal(code: string, details: unknown, request: SaveDraftRequest) {
+function scopedDraftRefusal(
+  code: string,
+  details: unknown,
+  request: DraftAddress,
+  kind: NativeDraftView['answer']['kind'],
+) {
   if (code === 'dsh-learn/draft-conflict') {
-    const current = conflictDraft(details, request)
+    const current = conflictDraft(details, request, kind)
     if (current) return { kind: 'conflict', current } as const
   } else if (code === 'dsh-learn/step-version-outdated') {
     const version = outdatedVersion(details, request)
@@ -297,7 +303,10 @@ export async function saveDraft(
 ) {
   try {
     const reply = await remote(request, signal)
-    if (reply.ok) return { kind: 'saved', revision: reply.value.revision } as const
+    if (reply.ok) {
+      const { revision, updatedAt } = reply.value
+      return { kind: 'saved', revision, updatedAt } as const
+    }
     const { code, details } = reply.error
     switch (code) {
       case WRITE_FAILED:
@@ -310,7 +319,7 @@ export async function saveDraft(
         if (readRecordReason(details) === 'record-newer') return { kind: 'record-newer' } as const
         break
     }
-    return scopedDraftRefusal(code, details, request)
+    return scopedDraftRefusal(code, details, request, request.answer.kind)
   } catch {
     return { kind: 'unconfirmed' } as const
   }

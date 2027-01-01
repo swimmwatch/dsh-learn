@@ -10,13 +10,17 @@ import { resolveChoice, sendChoice } from './api.ts'
 import { type ChoiceDraftSurface, type DraftAutosave, sameChoice } from './draft-autosave.ts'
 
 type Step = Extract<NativeStepView, { kind: 'exercise' }>
+type StepAddress = Pick<Step, 'courseId' | 'stepId'>
 type Answer = ChoiceDraftSurface['answer']
+const MAX_READ_INVALIDATIONS = 32
 type Lane = {
   version: number
+  supersede: ChoiceDraftSurface['supersede']
   busy: boolean
   activity?: Activity | undefined
   outcome?: SubmissionView | undefined
   reopened?: string | undefined
+  competing?: string | undefined
   ignored?: string | undefined
   issue?: 'invalid-id' | 'record-newer' | 'unreadable' | 'gone' | 'storage' | 'reset' | undefined
   format?: 'answer-empty' | 'answer-format' | undefined
@@ -59,13 +63,19 @@ function active(
   return view?.status === 'accepted' || view?.status === 'checking'
 }
 
-function selection(outcome: SubmissionView | null, draft: ChoiceDraftSurface) {
+function selection(outcome: SubmissionView | null, draft: ChoiceDraftSurface, lane: Lane) {
   const previous = outcome?.answer
-  if (!previous || (previous.variant?.variantId ?? null) !== draft.variantId)
-    return { matches: false, ids: draft.answer.optionIds }
-  if (draft.revision === 0 && draft.confirmed && draft.notice !== 'unreadable')
-    return { matches: true, ids: previous.answer.optionIds }
-  return { matches: sameChoice(previous.answer, draft.answer), ids: draft.answer.optionIds }
+  const local = { matches: false, ids: draft.answer.optionIds }
+  if (!previous || lane.reopened === outcome.submissionId) return local
+  if ((previous.variant?.variantId ?? null) !== draft.variantId) return local
+  if (!sameChoice(previous.answer, draft.answer) && newerDraft(outcome, draft, lane)) return local
+  return { matches: true, ids: previous.answer.optionIds }
+}
+
+function newerDraft(outcome: SubmissionView, draft: ChoiceDraftSurface, lane: Lane): boolean {
+  if (draft.localInput || lane.competing === outcome.submissionId) return true
+  if (!draft.updatedAt || !outcome.acceptedAt) return false
+  return Date.parse(draft.updatedAt) > Date.parse(outcome.acceptedAt)
 }
 
 function preventsSend(
@@ -91,16 +101,15 @@ function spinState(lane: Lane) {
   }
 }
 
-function mayReset(last: SubmissionView | null) {
-  if (last?.status === 'failed') return true
-  return Boolean(last?.attempt && last.attempt.verdict !== 'correct')
+function mayReset(last: SubmissionView) {
+  if (last.status === 'failed') return true
+  return Boolean(last.attempt && last.attempt.verdict !== 'correct')
 }
 
-function retainedOutcome(local: SubmissionView | undefined, server: SubmissionView | null) {
-  if (!local) return server
-  if (!server) return local
-  if (server.submissionId === local.submissionId) return active(server) ? local : server
-  return (server.acceptedAt ?? '') > (local.acceptedAt ?? '') ? server : local
+function displayOutcome(lane: Lane, reported: SubmissionView | null) {
+  if (lane.outcome && lane.outcome.submissionId !== lane.ignored) return lane.outcome
+  if (reported?.submissionId === lane.ignored) return null
+  return reported
 }
 
 /** @returns An RFC 9562 v4 ID even when DSH is served over ordinary HTTP. */
@@ -131,6 +140,7 @@ type Dependencies = {
 export class ChoiceSubmissions {
   readonly #lanes = new Map<string, Lane>()
   readonly #lifetime = new AbortController()
+  #stepRead: { key: string; invalidations: Set<string> } | undefined
 
   readonly #deps: Dependencies
 
@@ -148,12 +158,11 @@ export class ChoiceSubmissions {
    * @returns The visible response and exact-copy actions for this edition.
    */
   present(step: Step, draft: ChoiceDraftSurface): ChoiceSubmissionSurface {
-    const lane = this.#getLane(step)
+    const lane = this.#getLane(step, draft.supersede)
     const { lastSubmission: reported, effective } = step.exercise
-    const lastSubmission = reported?.submissionId === lane.ignored ? null : reported
-    const outcome = retainedOutcome(lane.outcome, lastSubmission)
-    this.#trackRead(lane, step, outcome)
-    const { ids: selected, matches } = selection(outcome, draft)
+    const outcome = displayOutcome(lane, reported)
+    this.#followRead(lane, step, outcome)
+    const { ids: selected, matches } = selection(outcome, draft, lane)
     const last = matches && lane.reopened !== outcome?.submissionId ? outcome : null
     return {
       ...spinState(lane),
@@ -166,9 +175,8 @@ export class ChoiceSubmissions {
       send: () => {
         if (!draft.edit || this.#locked(lane)) return
         // Check the synchronized outcome, not only the DOM closure from the first press.
-        const latest = retainedOutcome(lane.outcome, lastSubmission)
+        const latest = displayOutcome(lane, reported)
         if (preventsSend(latest, outcome, lane.reopened, matches)) return
-        if (selected !== draft.answer.optionIds) draft.edit(selected)
         void this.#send(
           lane,
           step,
@@ -179,7 +187,8 @@ export class ChoiceSubmissions {
       edit: () => {
         if (!outcome || !draft.edit || this.#locked(lane)) return
         lane.reopened = outcome.submissionId
-        if (selected !== draft.answer.optionIds) draft.edit(selected)
+        const answer = { kind: draft.answer.kind, optionIds: selected }
+        if (!sameChoice(answer, draft.answer)) draft.edit(selected)
         else this.#deps.notify()
       },
       select: (ids) => {
@@ -199,30 +208,66 @@ export class ChoiceSubmissions {
     }
   }
 
-  #trackRead(lane: Lane, step: Step, outcome: SubmissionView | null): void {
+  #followRead(lane: Lane, step: Step, outcome: SubmissionView | null): void {
     if (!lane.activity && active(outcome)) this.#track(lane, step, outcome.submissionId, 'pending')
   }
 
+  /**
+   * Capture invalidations only for the existing material read, not unrelated activities.
+   * @param address The window's addressed read.
+   * @returns A settlement callback called only for admitted material.
+   */
+  trackRead(address: StepAddress): (step: Step) => void {
+    const read = { key: storageKey(address), invalidations: new Set<string>() }
+    const captured = this.#lanes.get(read.key)?.outcome
+    this.#stepRead = read
+    return (step) => {
+      // Only the window's still-current foreground or resume read can call this callback.
+      this.#stepRead = undefined
+      const { lastSubmission } = step.exercise
+      this.#acceptMaterial(step, captured)
+      if (!active(lastSubmission)) return
+      const { invalidations } = read
+      const { submissionId } = lastSubmission
+      if (!invalidations.has(submissionId) && invalidations.size < MAX_READ_INVALIDATIONS) return
+      // The material and its active identity must be published before the native status read.
+      queueMicrotask(() => {
+        this.invalidated({ ...address, submissionId })
+      })
+    }
+  }
+
+  #acceptMaterial(step: Step, captured: SubmissionView | undefined): void {
+    const lane = this.#lanes.get(storageKey(step))
+    if (!lane || lane.version !== step.stepVersion || lane.outcome !== captured) return
+    const { lastSubmission } = step.exercise
+    // The Host owns submission ordering. Only material dispatched after the cached receipt may
+    // replace it, regardless of ties or rollback in the Host's clock.
+    lane.outcome = lastSubmission ?? undefined
+  }
+
   #resetAction(draft: ChoiceDraftSurface, last: SubmissionView | null, lane: Lane, step: Step) {
-    if (draft.edit && mayReset(last))
+    if (last && draft.edit && mayReset(last))
       return () => {
-        void this.#reset(lane, step)
+        void this.#reset(lane, step, last.submissionId)
       }
   }
 
-  #getLane(step: Step): Lane {
+  #getLane(step: Step, supersede: Lane['supersede']): Lane {
     const key = storageKey(step)
     const lane = this.#lanes.get(key)
     if (!lane) {
-      const created = { version: step.stepVersion, busy: false }
+      const created = { version: step.stepVersion, busy: false, supersede }
       this.#lanes.set(key, created)
       this.#restore(key, created, step)
       return created
     }
+    lane.supersede = supersede
     if (lane.version !== step.stepVersion) {
       lane.version = step.stepVersion
       lane.outcome = undefined
       lane.reopened = undefined
+      lane.competing = undefined
       lane.issue = undefined
       lane.format = undefined
     }
@@ -231,10 +276,16 @@ export class ChoiceSubmissions {
 
   /** @param request The exact step and ID named by the existing stream. */
   invalidated(request: ResolveSubmissionRequest): void {
-    const lane = this.#lanes.get(storageKey(request))
+    const key = storageKey(request)
+    const lane = this.#lanes.get(key)
     const activity = lane?.activity
-    if (!lane || activity?.request.submissionId !== request.submissionId) return
-    this.#wake(lane, activity)
+    if (lane && activity?.request.submissionId === request.submissionId) {
+      this.#wake(lane, activity)
+      return
+    }
+    const read = this.#stepRead
+    if (read?.key === key && read.invalidations.size < MAX_READ_INVALIDATIONS)
+      read.invalidations.add(request.submissionId)
   }
 
   /** Lose certainty without losing the ID; force at most one read on the next accepted opening. */
@@ -333,7 +384,6 @@ export class ChoiceSubmissions {
     lane.activity = undefined
     lane.issue = issue
     lane.ignored = activity.request.submissionId
-    if (active(lane.outcome)) lane.outcome = undefined
     this.#deps.refresh(activity.request)
   }
 
@@ -342,7 +392,6 @@ export class ChoiceSubmissions {
     if (outcome.rejection) {
       lane.activity = undefined
       lane.ignored = activity.request.submissionId
-      if (lane.outcome?.submissionId === lane.ignored) lane.outcome = undefined
       this.#refusal(lane, activity.request, outcome.rejection)
       return
     }
@@ -391,11 +440,13 @@ export class ChoiceSubmissions {
         lane.format = refusal.reason
         return
       case 'already-checking':
-        if (refusal.activeSubmissionId) this.#follow(lane, request, refusal.activeSubmissionId)
+        if (refusal.activeSubmissionId) {
+          lane.competing = refusal.activeSubmissionId
+          this.#follow(lane, request, refusal.activeSubmissionId)
+        }
         return
       case 'step-version-outdated':
-        if (refusal.currentStepVersion)
-          this.#deps.drafts.supersedeChoice(request, refusal.currentStepVersion)
+        if (refusal.currentStepVersion) lane.supersede(refusal.currentStepVersion)
         return
       case 'variant-unknown':
         this.#deps.refresh(request)
@@ -410,44 +461,45 @@ export class ChoiceSubmissions {
     void this.#recheck(lane, activity)
   }
 
-  async #reset(lane: Lane, step: Step): Promise<void> {
+  async #reset(lane: Lane, step: Step, previousId: string): Promise<void> {
     if (this.#locked(lane)) return
     lane.busy = true
     lane.issue = undefined
     this.#deps.notify()
     const { signal } = this.#lifetime
-    const reply = await this.#deps.drafts.resetChoice(this.#deps.remote.resetDraft, signal)
+    const reply = await this.#deps.drafts.resetChoice(step, this.#deps.remote.resetDraft, signal)
     lane.busy = false
     if (signal.aborted) return
-    if (reply?.kind === 'checking') this.#follow(lane, step, reply.id)
-    else if (reply?.kind === 'reset') {
-      lane.outcome = reply.exercise.lastSubmission ?? lane.outcome
-      lane.reopened = retainedOutcome(lane.outcome, step.exercise.lastSubmission)?.submissionId
-      lane.format = undefined
-    } else lane.issue = 'reset'
+    if (lane.version === step.stepVersion) this.#acceptReset(lane, step, previousId, reply)
     this.#deps.notify()
   }
 
+  #acceptReset(
+    lane: Lane,
+    step: Step,
+    previousId: string,
+    reply: Awaited<ReturnType<DraftAutosave['resetChoice']>>,
+  ): void {
+    if (reply?.kind === 'checking') this.#follow(lane, step, reply.id)
+    else if (reply?.kind === 'reset') {
+      lane.outcome = reply.exercise.lastSubmission ?? lane.outcome
+      lane.reopened = reply.exercise.lastSubmission?.submissionId ?? previousId
+      lane.format = undefined
+    } else lane.issue = 'reset'
+  }
+
   /**
-   * Persist before dispatch and hold the lane before the first await.
+   * Persist the submission ID before dispatch, independently of draft autosave.
    * @param lane Exact step's admission lane.
    * @param step The edition and presentation actually shown at the press.
-   * @param answer Selection captured before waiting for persistence.
+   * @param answer The selection captured at the press.
    * @param variantId The displayed condition, not any later read's condition.
    */
   async #send(lane: Lane, step: Step, answer: Answer, variantId: string | null): Promise<void> {
-    lane.busy = true
+    const { signal } = this.#lifetime
+    if (signal.aborted) return
     lane.issue = undefined
     lane.format = undefined
-    this.#deps.notify()
-    const confirmed = await this.#deps.drafts.confirmChoice(answer, variantId)
-    const { signal } = this.#lifetime
-    lane.busy = false
-    if (signal.aborted) return
-    if (!confirmed) {
-      this.#deps.notify()
-      return
-    }
     const identifier = this.#hold(storageKey(step))
     if (!identifier) {
       lane.issue = 'storage'

@@ -105,14 +105,12 @@ function ReadOnlyChoice(props: {
   labels: MarkdownLabels
 }) {
   const { ids, form, labels } = props
+  const selected = ids.flatMap((id) => form.options.filter(({ itemId }) => itemId === id))
   return (
     <ul>
-      {ids.map((id) => (
-        <li key={id}>
-          <SafeMarkdown
-            text={form.options.find(({ itemId }) => itemId === id)?.markdown ?? id}
-            labels={labels}
-          />
+      {selected.map(({ itemId, markdown }) => (
+        <li key={itemId}>
+          <SafeMarkdown text={markdown} labels={labels} />
         </li>
       ))}
     </ul>
@@ -132,18 +130,14 @@ function EarlierChoices(
     draft,
     labels,
   } = props
-  const saved =
-    previousAnswer?.answer.kind !== 'text' && previousAnswer?.shownForm.kind !== 'text'
-      ? previousAnswer
-      : null
   return (
     <>
-      {saved && (
+      {previousAnswer && (
         <EarlierChoice
           t={t}
           label="lessonDraftPrevious"
-          version={saved.stepVersion}
-          input={{ answer: saved.answer, form: saved.shownForm }}
+          version={previousAnswer.stepVersion}
+          input={{ answer: previousAnswer.answer, form: previousAnswer.shownForm }}
           labels={labels}
         />
       )}
@@ -185,11 +179,13 @@ function EarlierChoice(props: {
     input: { answer, form },
     labels,
   } = props
-  if (form.kind === 'text' || answer.kind === 'text') return null
   return (
     <div className="dsh-learn-step-blocks">
       <p>{t(label).replace('{version}', String(version))}</p>
-      <ReadOnlyChoice ids={answer.optionIds} form={form} labels={labels} />
+      {answer.kind === 'text' && <p>{answer.value}</p>}
+      {answer.kind !== 'text' && form.kind !== 'text' && (
+        <ReadOnlyChoice ids={answer.optionIds} form={form} labels={labels} />
+      )}
     </div>
   )
 }
@@ -199,16 +195,21 @@ function EarlierChoice(props: {
  * @returns Explicit saved/local decisions without a write until the learner chooses.
  */
 function Conflict(
-  props: Pick<Props, 't' | 'visible' | 'form'> & {
+  props: Pick<Props, 't' | 'visible'> & {
     conflict: NonNullable<ChoiceDraftSurface['conflict']>
     labels: MarkdownLabels
   },
 ) {
-  const { t, visible, form, conflict, labels } = props
+  const { t, visible, conflict, labels } = props
+  const { form, saved } = conflict
   return (
     <div>
       <p role="alert">{t('lessonDraftConflict')}</p>
-      <ReadOnlyChoice ids={conflict.saved.optionIds} form={form} labels={labels} />
+      {form ? (
+        <ReadOnlyChoice ids={saved.optionIds} form={form} labels={labels} />
+      ) : (
+        <p>{t('lessonChoiceConflictFormUnavailable')}</p>
+      )}
       <Button
         type="button"
         variant="outline"
@@ -222,7 +223,7 @@ function Conflict(
       <Button
         type="button"
         variant="outline"
-        disabled={!visible}
+        disabled={!visible || !form}
         onClick={() => {
           conflict.choose(false)
         }}
@@ -350,23 +351,41 @@ function ChoiceStatus(props: Pick<Props, 't' | 'submission' | 'statusPanel'>) {
 function ChoiceNotices(props: Pick<Props, 't' | 'exercise' | 'draft' | 'submission' | 'visible'>) {
   const { t, exercise, draft, submission, visible } = props
   const notice = draft?.notice && draftNotice[draft.notice]
-  const issue = statusIssue(submission?.issue, exercise.unreadableCount)
+  const retry = visible ? draft?.retry : undefined
+  const issue = statusIssue(t, submission?.issue, exercise.unreadableCount)
   return (
     <>
-      {notice && <p role="alert">{t(notice)}</p>}
-      {issue && <p role="alert">{t(issue)}</p>}
-      {visible && draft?.retry && (
-        <Button type="button" variant="outline" onClick={draft.retry}>
+      <div className="dsh-learn-choice-draft-notice">
+        {/* Reserve the localized failure text and Retry together, without an overlay over Next. */}
+        <p role="alert" aria-hidden={!notice} style={{ visibility: notice ? 'visible' : 'hidden' }}>
+          {t(notice ?? 'lessonDraftSaveFailed')}
+        </p>
+        <Button
+          type="button"
+          variant="outline"
+          onClick={retry}
+          disabled={!retry}
+          aria-hidden={!retry}
+          style={{ visibility: retry ? 'visible' : 'hidden' }}
+        >
           {t('lessonDraftRetry')}
         </Button>
-      )}
+      </div>
+      {issue && <p role="alert">{issue}</p>}
     </>
   )
 }
 
-function statusIssue(issue: ChoiceSubmissionSurface['issue'], unreadableCount: number) {
+function statusIssue(
+  t: Translate,
+  issue: ChoiceSubmissionSurface['issue'],
+  unreadableCount: number,
+) {
+  if (unreadableCount > 1)
+    return t('lessonChoiceUnreadableMany').replace('{count}', String(unreadableCount))
   const message = issue && issueCopy[issue]
-  return message ?? (unreadableCount > 0 ? 'lessonChoiceUnreadable' : undefined)
+  if (message) return t(message)
+  if (unreadableCount === 1) return t('lessonChoiceUnreadable')
 }
 
 function useEditFocus(disabled: boolean, edit: (() => void) | undefined) {
@@ -376,9 +395,8 @@ function useEditFocus(disabled: boolean, edit: (() => void) | undefined) {
     if (!restore.current || disabled) return
     restore.current = false
     const node = root.current
-    const target =
-      node?.querySelector<HTMLInputElement>('input:checked') ??
-      node?.querySelector<HTMLInputElement>('input')
+    // Edit and New attempt restore a nonempty native submission before returning focus.
+    const target = node?.querySelector<HTMLInputElement>('input:checked')
     target?.focus({ preventScroll: true })
   })
   return {

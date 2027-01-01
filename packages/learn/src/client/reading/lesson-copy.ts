@@ -91,6 +91,7 @@ export const lessonDictionaries = {
     lessonChoiceResetFailed: 'Could not confirm the reset. You can try again.',
     lessonChoiceFormat: 'This answer does not match the choice format.',
     lessonChoiceUnreadable: 'An attempt cannot be read and does not count towards points.',
+    lessonChoiceUnreadableMany: '{count} attempts cannot be read and do not count towards points.',
     lessonChoiceIdUnavailable:
       'Could not save the submission identifier in this tab. The answer was not sent.',
     lessonChoiceParts: 'Correct parts: {correct} of {total}',
@@ -99,6 +100,7 @@ export const lessonDictionaries = {
     lessonDraftSaveFailed: 'Could not save the draft',
     lessonDraftRetry: 'Retry saving',
     lessonDraftConflict: 'The draft changed in another window. Choose which answer to keep.',
+    lessonChoiceConflictFormUnavailable: 'The saved options are not available for comparison.',
     lessonDraftStored: 'Saved answer',
     lessonDraftKeepOwn: 'Keep my answer',
     lessonDraftKeepStored: 'Keep saved answer',
@@ -217,6 +219,8 @@ export const lessonDictionaries = {
     lessonChoiceResetFailed: 'Не удалось подтвердить сброс. Можно повторить.',
     lessonChoiceFormat: 'Ответ не соответствует формату задания.',
     lessonChoiceUnreadable: 'Одна попытка не читается и в баллы не входит.',
+    lessonChoiceUnreadableMany:
+      'Нечитаемых попыток: {count}. Они не учитываются при начислении баллов.',
     lessonChoiceIdUnavailable:
       'Не удалось сохранить номер отправки в этой вкладке. Ответ не отправлен.',
     lessonChoiceParts: 'Верно {correct} из {total}',
@@ -225,6 +229,7 @@ export const lessonDictionaries = {
     lessonDraftSaveFailed: 'Не удалось сохранить черновик',
     lessonDraftRetry: 'Повторить сохранение',
     lessonDraftConflict: 'Черновик изменён в другом окне. Выберите, какой ответ оставить.',
+    lessonChoiceConflictFormUnavailable: 'Варианты сохранённого ответа недоступны для сравнения.',
     lessonDraftStored: 'Сохранённый ответ',
     lessonDraftKeepOwn: 'Оставить мой ответ',
     lessonDraftKeepStored: 'Оставить сохранённый ответ',

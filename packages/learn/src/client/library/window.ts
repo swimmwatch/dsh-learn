@@ -1661,6 +1661,12 @@ export class LibraryWindow {
     if (matched && this.#drafts?.canRefresh()) return current.view
   }
 
+  /**
+   * Capture the independent draft and choice observations for this one material read.
+   * @param address Stable step, before semantic edition admission.
+   * @param opening Whether this starts a foreground opening without a retained slot.
+   * @returns A settlement callback from the window's current read only.
+   */
   #captureDraftRead(address: StepAddress, opening: boolean): DraftRead {
     const scope = this.#draftReadScope(address, opening)
     const pending = this.#draftRefresh
@@ -1669,7 +1675,8 @@ export class LibraryWindow {
     // The address stays eligible even when its first invalidation arrives during loading.
     this.#readingDraft = scope ? { scope, invalidation } : undefined
     const read = this.#drafts?.trackRead(address)
-    return (step, view, removed) => {
+    const readChoice = this.#choiceSubmissions?.trackRead(address)
+    const adopt: DraftRead = (step, view, removed) => {
       const latest = this.#draftRefresh
       const matching = latest !== undefined && matchesDraftScope(view, latest.scope)
       // A newer event is a barrier for the whole draft slot, not for rendering the step.
@@ -1679,6 +1686,10 @@ export class LibraryWindow {
       const adopted = read?.(step, view, removed, opening || causal)
       if (causal && adopted) this.#draftRefresh = undefined
       return adopted
+    }
+    return (step, view, removed) => {
+      if (step.kind === 'ready' && step.view === view) readChoice?.(view)
+      return adopt(step, view, removed)
     }
   }
 
