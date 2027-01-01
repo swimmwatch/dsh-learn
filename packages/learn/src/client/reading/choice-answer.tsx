@@ -234,6 +234,12 @@ function Conflict(
   )
 }
 
+function editLabel(last: ChoiceSubmissionSurface['last']) {
+  if (last?.status === 'failed') return 'lessonChoiceReturn'
+  if (last?.attempt)
+    return last.attempt.verdict === 'correct' ? 'lessonChoiceNewAttempt' : 'lessonChoiceEdit'
+}
+
 /**
  * @param props Current native receipt, available actions and keyboard return intent.
  * @param props.t Current locale.
@@ -252,11 +258,7 @@ function ChoiceActions(props: {
 }) {
   const { t, submission, disabled, visible, onEdit } = props
   const { last, unknown, dialog, reset } = submission
-  const edit =
-    last?.status === 'failed'
-      ? 'lessonChoiceReturn'
-      : last?.attempt &&
-        (last.attempt.verdict === 'correct' ? 'lessonChoiceNewAttempt' : 'lessonChoiceEdit')
+  const edit = submission.unprovedSelection ? undefined : editLabel(last)
   return (
     <div className="dsh-learn-choice-result-actions">
       {unknown && !dialog && (
@@ -308,6 +310,7 @@ function ChoiceResult(
         )}
       </div>
       <Outcome t={t} last={submission?.last ?? null} />
+      {submission?.unprovedSelection && <p>{t('lessonChoiceFormLost')}</p>}
       <p>{pointsLine(t('lessonChoiceBest'), best.points, best.maxPoints)}</p>
       {submission && (
         <ChoiceActions
@@ -411,7 +414,9 @@ function useEditFocus(disabled: boolean, edit: (() => void) | undefined) {
 function displayState({ submission, visible, draft }: Props) {
   const { waiting, locked } = submissionDisplay(submission)
   const actionsBlocked = locked || !visible || !draft?.edit
-  return { waiting, actionsBlocked, disabled: actionsBlocked || Boolean(submission?.last?.attempt) }
+  const disabled =
+    actionsBlocked || Boolean(submission?.last?.attempt || submission?.unprovedSelection)
+  return { waiting, actionsBlocked, disabled }
 }
 
 function submissionDisplay(submission: ChoiceSubmissionSurface | undefined) {
@@ -431,7 +436,7 @@ function formError(t: Translate, format: ChoiceSubmissionSurface['format'], requ
  */
 export function ChoiceAnswer(props: Props) {
   const { t, draft, submission } = props
-  const form = draft?.form ?? props.form
+  const form = submission?.form ?? draft?.form ?? props.form
   const labels = {
     code: { copyLabel: t('lessonCopyCode'), copiedLabel: t('lessonCopiedCode') },
     footnotes: t('lessonFootnotes'),

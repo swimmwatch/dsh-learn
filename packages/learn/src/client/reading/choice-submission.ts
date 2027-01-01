@@ -7,7 +7,12 @@ import type {
 
 import type { ChoiceRemote } from '../host-types.ts'
 import { resolveChoice, sendChoice } from './api.ts'
-import { type ChoiceDraftSurface, type DraftAutosave, sameChoice } from './draft-autosave.ts'
+import {
+  type ChoiceBasis,
+  type ChoiceDraftSurface,
+  type DraftAutosave,
+  sameChoice,
+} from './draft-autosave.ts'
 
 type Step = Extract<NativeStepView, { kind: 'exercise' }>
 type StepAddress = Pick<Step, 'courseId' | 'stepId'>
@@ -46,6 +51,8 @@ export type ChoiceSubmissionSurface = {
   readonly last: SubmissionView | null
   readonly effective: ExerciseView['effective']
   readonly selected: readonly string[]
+  readonly form: ChoiceBasis['form'] | undefined
+  readonly unprovedSelection: boolean
   readonly send: () => void
   readonly edit: () => void
   readonly select: (ids: readonly string[]) => void
@@ -65,11 +72,31 @@ function active(
 
 function selection(outcome: SubmissionView | null, draft: ChoiceDraftSurface, lane: Lane) {
   const previous = outcome?.answer
-  const local = { matches: false, ids: draft.answer.optionIds }
+  const local = { matches: false, ids: draft.answer.optionIds, basis: draft }
   if (!previous || lane.reopened === outcome.submissionId) return local
-  if ((previous.variant?.variantId ?? null) !== draft.variantId) return local
-  if (!sameChoice(previous.answer, draft.answer) && newerDraft(outcome, draft, lane)) return local
-  return { matches: true, ids: previous.answer.optionIds }
+  const variantId = previous.variant?.variantId ?? null
+  const sameVariant = variantId === draft.variantId
+  if (
+    (!sameVariant || !sameChoice(previous.answer, draft.answer)) &&
+    newerDraft(outcome, draft, lane)
+  )
+    return local
+  const basis = submissionBasis(previous, draft, outcome.attempt)
+  return { matches: true, ids: basis ? previous.answer.optionIds : [], basis }
+}
+
+function submissionBasis(
+  { shownForm, variant, answer }: NonNullable<SubmissionView['answer']>,
+  draft: ChoiceDraftSurface,
+  attempt: SubmissionView['attempt'],
+): ChoiceBasis | undefined {
+  const variantId = variant?.variantId ?? null
+  const shown = shownForm
+    ? { form: shownForm, variantId, presentationRevision: attempt?.presentationRevision }
+    : draft
+  if (shown.variantId !== variantId || shown.form.kind !== answer.kind) return
+  const options = new Set(shown.form.options.map(({ itemId }) => itemId))
+  if (answer.optionIds.every((id) => options.has(id))) return shown
 }
 
 function newerDraft(outcome: SubmissionView, draft: ChoiceDraftSurface, lane: Lane): boolean {
@@ -162,8 +189,8 @@ export class ChoiceSubmissions {
     const { lastSubmission: reported, effective } = step.exercise
     const outcome = displayOutcome(lane, reported)
     this.#followRead(lane, step, outcome)
-    const { ids: selected, matches } = selection(outcome, draft, lane)
-    const last = matches && lane.reopened !== outcome?.submissionId ? outcome : null
+    const { ids: selected, matches, basis } = selection(outcome, draft, lane)
+    const last = matches ? outcome : null
     return {
       ...spinState(lane),
       issue: lane.issue,
@@ -172,29 +199,26 @@ export class ChoiceSubmissions {
       last,
       effective: outcome?.effective ?? effective,
       selected,
+      form: basis?.form,
+      unprovedSelection: basis === undefined,
       send: () => {
-        if (!draft.edit || this.#locked(lane)) return
+        if (!basis || !draft.edit || this.#locked(lane)) return
         // Check the synchronized outcome, not only the DOM closure from the first press.
         const latest = displayOutcome(lane, reported)
         if (preventsSend(latest, outcome, lane.reopened, matches)) return
-        void this.#send(
-          lane,
-          step,
-          { kind: draft.answer.kind, optionIds: selected },
-          draft.variantId,
-        )
+        void this.#send(lane, step, { kind: basis.form.kind, optionIds: selected }, basis)
       },
       edit: () => {
-        if (!outcome || !draft.edit || this.#locked(lane)) return
+        if (!basis || !outcome || !draft.edit || this.#locked(lane)) return
         lane.reopened = outcome.submissionId
-        const answer = { kind: draft.answer.kind, optionIds: selected }
-        if (!sameChoice(answer, draft.answer)) draft.edit(selected)
+        const answer = { kind: basis.form.kind, optionIds: selected }
+        if (basis !== draft || !sameChoice(answer, draft.answer)) draft.edit(selected, basis)
         else this.#deps.notify()
       },
       select: (ids) => {
-        if (this.#locked(lane)) return
+        if (!basis || this.#locked(lane)) return
         lane.format = undefined
-        draft.edit?.(ids)
+        draft.edit?.(ids, basis)
       },
       reset: this.#resetAction(draft, last, lane, step),
       recheck: () => {
@@ -493,9 +517,9 @@ export class ChoiceSubmissions {
    * @param lane Exact step's admission lane.
    * @param step The edition and presentation actually shown at the press.
    * @param answer The selection captured at the press.
-   * @param variantId The displayed condition, not any later read's condition.
+   * @param basis The displayed form and its condition, not any later read's proof.
    */
-  async #send(lane: Lane, step: Step, answer: Answer, variantId: string | null): Promise<void> {
+  async #send(lane: Lane, step: Step, answer: Answer, basis: ChoiceBasis): Promise<void> {
     const { signal } = this.#lifetime
     if (signal.aborted) return
     lane.issue = undefined
@@ -508,7 +532,8 @@ export class ChoiceSubmissions {
     }
     const activity = this.#track(lane, step, identifier, 'sending')
     this.#deps.notify()
-    const { stepVersion, presentationRevision } = step
+    const { stepVersion } = step
+    const presentationRevision = basis.presentationRevision ?? step.presentationRevision
     const outcome = await sendChoice(
       this.#deps.remote.submitAnswer,
       {
@@ -516,7 +541,7 @@ export class ChoiceSubmissions {
         stepVersion,
         presentationRevision,
         answer,
-        variantId,
+        variantId: basis.variantId,
       },
       signal,
     )

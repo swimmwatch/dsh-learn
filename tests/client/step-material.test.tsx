@@ -1534,6 +1534,132 @@ test.for([
   },
 )
 
+test.for(['older draft', 'later reset', 'missing public proof', 'incomplete public form'] as const)(
+  'restores the latest confirmed result against a different subset: %s',
+  async (scenario) => {
+    const localVariant = {
+      variantId: 'aa5aae85-d482-42e6-825a-0ad4ec9a082a',
+      values: [],
+      orders: [{ list: 'options', gapId: null, itemIds: ['b', 'a'] }],
+    } satisfies NonNullable<ExerciseView['variant']>
+    const resultVariant = {
+      ...localVariant,
+      variantId: 'e0859102-2667-411d-aa7b-50f54b185db4',
+      orders: [{ list: 'options', gapId: null, itemIds: ['c', 'a'] }],
+    } satisfies NonNullable<ExerciseView['variant']>
+    const shownForm = {
+      ...choice.spec.form,
+      shownCount: 2,
+      options: [
+        { itemId: 'c', markdown: 'Submitted-only option' },
+        { itemId: 'a', markdown: 'First option' },
+      ],
+    }
+    const submitted = {
+      ...partialChoice.answer,
+      variant: resultVariant,
+      shownForm:
+        scenario === 'missing public proof'
+          ? null
+          : scenario === 'incomplete public form'
+            ? choice.spec.form
+            : shownForm,
+      answer: { kind: 'multiple-choice', optionIds: ['c'] },
+    } satisfies NonNullable<SubmissionView['answer']>
+    const methods = choiceMethods()
+    const saveDraft = vi.fn<NonNullable<Parameters<typeof mountPlugin>[1]['saveDraft']>>()
+    saveDraft.mockImplementation((request) =>
+      Promise.resolve(success({ ...request, revision: 3, updatedAt: '2027-01-01T10:02:00Z' })),
+    )
+    methods.submitAnswer.mockImplementation(({ submissionId }) =>
+      Promise.resolve(success({ ...acceptedChoice, submissionId })),
+    )
+    const { panel, answer } = await openProgram(undefined, undefined, {
+      saveDraft,
+      choice: methods,
+    })
+    fireEvent.click(await panel.findByRole('button', { name: programLessonName }))
+    await answer(
+      success({
+        ...choiceStep,
+        presentationRevision: 2,
+        exercise: {
+          ...choice,
+          spec: { ...choice.spec, hasVariants: true, form: { ...choice.spec.form, shownCount: 2 } },
+          variant: localVariant,
+          lastSubmission: {
+            ...partialChoice,
+            answer: submitted,
+            attempt: { ...partialChoice.attempt, presentationRevision: 1, answer: submitted },
+          },
+          draft: {
+            state: 'loaded',
+            draft: {
+              ...loadedChoice.draft,
+              revision: 2,
+              variantId: localVariant.variantId,
+              updatedAt:
+                scenario === 'later reset' ? '2027-01-01T10:01:00Z' : '2027-01-01T09:59:00Z',
+              answer: {
+                kind: 'multiple-choice',
+                optionIds: scenario === 'later reset' ? [] : ['b'],
+              },
+            },
+          },
+        },
+      }),
+    )
+    const send = panel.getByRole('button', { name: 'Send for checking' })
+    if (scenario === 'later reset') {
+      expect(panel.queryByText('Partially correct')).toBeNull()
+      expect(panel.getByRole<HTMLInputElement>('checkbox', { name: 'Second option' }).checked).toBe(
+        false,
+      )
+      expect(send.hasAttribute('disabled')).toBe(false)
+      return
+    }
+    expect(panel.getByText('Partially correct')).toBeTruthy()
+    expect(send.hasAttribute('disabled')).toBe(true)
+    fireEvent.click(send)
+    expect(methods.submitAnswer).not.toHaveBeenCalled()
+    expect(saveDraft).not.toHaveBeenCalled()
+    if (scenario === 'missing public proof' || scenario === 'incomplete public form') {
+      expect(panel.getByText('The submitted options cannot be displayed.')).toBeTruthy()
+      expect(panel.queryByRole('checkbox', { checked: true })).toBeNull()
+      expect(panel.queryByRole('button', { name: 'Edit answer' })).toBeNull()
+      expect(panel.getByRole('button', { name: 'Start over' })).toBeTruthy()
+      return
+    }
+    expect(panel.getAllByRole('checkbox').map((input) => input.getAttribute('value'))).toEqual([
+      'c',
+      'a',
+    ])
+    expect(
+      panel.getByRole<HTMLInputElement>('checkbox', { name: 'Submitted-only option' }).checked,
+    ).toBe(true)
+    fireEvent.click(panel.getByRole('button', { name: 'Edit answer' }))
+    fireEvent.click(panel.getByRole('checkbox', { name: 'First option' }))
+    await act(() => {
+      window.dispatchEvent(new Event('pagehide'))
+      return Promise.resolve()
+    })
+    expect(saveDraft.mock.calls[0]?.[0]).toEqual({
+      courseId: 'course-a',
+      stepId: 'first',
+      stepVersion: 1,
+      revision: 2,
+      variantId: 'e0859102-2667-411d-aa7b-50f54b185db4',
+      answer: { kind: 'multiple-choice', optionIds: ['c', 'a'] },
+    })
+    fireEvent.click(send)
+    expect(methods.submitAnswer.mock.calls[0]?.[0]).toMatchObject({
+      presentationRevision: 1,
+      variantId: 'e0859102-2667-411d-aa7b-50f54b185db4',
+      answer: { kind: 'multiple-choice', optionIds: ['c', 'a'] },
+    })
+  },
+)
+
 test('uses native zero-point success and keeps a changed draft distinct from a graded result', async () => {
   const result = {
     ...partialChoice,
