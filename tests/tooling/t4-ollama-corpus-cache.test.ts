@@ -21,8 +21,10 @@ import type {
 } from '../../packages/learn/src/host/materials/model/knowledge-base.ts'
 import { parseProcessingResultRecord } from '../../packages/learn/src/host/materials/storage/source-records.ts'
 import { parseCourseFileRecord } from '../../packages/learn/src/host/reading/storage/course-file-record.ts'
+import { nativeDomain } from '../../packages/learn/src/host/storage/native-domain.ts'
 import { courseId, stepId } from '../fixtures/storage/course-crash-profile.ts'
 import { call, mounted, valueOf } from '../integration/fixtures/material-chat.ts'
+import { withNativeStore } from '../integration/fixtures/native-store.ts'
 import { runCorpusFixture, withCorpusCache } from '../qa/t4-ollama/cache.ts'
 import {
   captureLearn,
@@ -403,18 +405,27 @@ test('a fresh mount reads only restored synthetic material under new native Sess
     )
     if (!file) throw Error('Missing native selected file row')
     const blob = join(archive, courseId, file.relativePath)
-    const alias = join(tmp, 'second-name-for-blob')
-    await link(blob, alias)
-    await expect(
-      mounted(vi.fn(), undefined, undefined, (home, store) => restoreLearn(home, store, archive)),
-    ).rejects.toThrow('Invalid cached Learn file identity')
-    await unlink(alias)
-    const bytes = await readFile(blob)
-    bytes[0] = (bytes[0] ?? 0) ^ 1
-    await writeFile(blob, bytes)
-    await expect(
-      mounted(vi.fn(), undefined, undefined, (home, store) => restoreLearn(home, store, archive)),
-    ).rejects.toThrow('Cached Learn file checksum differs')
+    // Both refusals happen before importing rows or mounting the Host. Keep native SQLite and
+    // distinct filesystem destinations without opening two more file-backed profiles.
+    await withNativeStore(':memory:', async (facility) => {
+      const store = await facility.open(nativeDomain)
+      try {
+        const alias = join(tmp, 'second-name-for-blob')
+        await link(blob, alias)
+        await expect(restoreLearn(join(tmp, 'link-refusal'), store, archive)).rejects.toThrow(
+          'Invalid cached Learn file identity',
+        )
+        await unlink(alias)
+        const bytes = await readFile(blob)
+        bytes[0] = (bytes[0] ?? 0) ^ 1
+        await writeFile(blob, bytes)
+        await expect(restoreLearn(join(tmp, 'checksum-refusal'), store, archive)).rejects.toThrow(
+          'Cached Learn file checksum differs',
+        )
+      } finally {
+        await store.close()
+      }
+    })
   } finally {
     await rm(tmp, { recursive: true, force: true })
   }

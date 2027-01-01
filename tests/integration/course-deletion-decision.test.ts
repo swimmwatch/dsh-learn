@@ -568,8 +568,9 @@ test.for(['lost-answer', 'new-generation', 'changed-authority', 'damaged-authori
 
 test.for(['answer', 'course'] as const)(
   'handles guarded cancellation at the %s dispatch',
-  async (stage, { onTestFinished }) => {
-    await withDecisionStore(onTestFinished, async (store) => {
+  async (stage) => {
+    // Both injected dispatch failures are observed within one native SQLite opening.
+    await withStampedDecisionStore(':memory:', async (store) => {
       await store.table('courses').put(courseId, course)
       const writer = writerFor(store)
       const nativeWrite = writer.write.bind(writer)
