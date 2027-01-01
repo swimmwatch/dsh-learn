@@ -354,8 +354,9 @@ Plugin installation and lifecycle management for material tools are out of scope
 
 ## Outcome
 
-[PR #196](https://github.com/swimmwatch/dsh-learn/pull/196) targets base
-`6e768778237332b002b53be9e52ad3632b7439da`. [All 14 tickets and review closures](../../dsh-learn-roadmap-47/map.md#whole-task-review-and-locked-checks)
+[Replacement PR #197](https://github.com/swimmwatch/dsh-learn/pull/197) targets base
+`6e768778237332b002b53be9e52ad3632b7439da`. The original [PR #196](https://github.com/swimmwatch/dsh-learn/pull/196)
+and claim branch are preserved; #196 is not a merge candidate. [All 14 tickets and review closures](../../dsh-learn-roadmap-47/map.md#whole-task-review-and-locked-checks)
 are retained. The [accepted product evidence](../../dsh-learn-roadmap-47/map.md#accepted-product-evidence)
 records the owner's 02:27 MSK decision and the two live scenarios that were not demonstrated.
 It also records the exact scored run, independent Astra review and passing integrated local
