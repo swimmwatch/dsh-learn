@@ -1,15 +1,16 @@
 import { z } from 'zod'
 
 import { SHORT_ANSWER_LIMIT, singleLineAnswer } from '../../../shared/fixture-text.ts'
+import {
+  choiceKind,
+  draftChoiceAnswer,
+  exerciseAddress,
+  formItemId,
+  uniqueIds,
+} from '../../storage/choice-record-fields.ts'
 import * as formats from '../../storage/record-formats.ts'
-import { choiceKind, draftChoiceAnswer, formItemId, uniqueIds } from './choice-record-fields.ts'
 import { storedText } from './stored-text-schema.ts'
 
-export const exerciseAddress = {
-  courseId: formats.recordId,
-  stepId: formats.recordId,
-  stepVersion: formats.recordVersion,
-}
 const singleLine = z
   .string()
   .regex(singleLineAnswer)

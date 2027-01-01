@@ -18,6 +18,8 @@ import { expect, test, vi } from 'vitest'
 
 import manifest from '../../../packages/learn/package.json' with { type: 'json' }
 import * as Host from '../../../packages/learn/src/host/index.ts'
+import { parseCourseRecord } from '../../../packages/learn/src/host/library/storage/course-record.ts'
+import { parseModuleCompositionRecord } from '../../../packages/learn/src/host/reading/storage/composition-record.ts'
 import type { DshLearnService } from '../../../packages/learn/src/host/rpc.ts'
 import { nativeDomain } from '../../../packages/learn/src/host/storage/native-domain.ts'
 import { envelopeSchema } from '../../../packages/learn/src/host/storage/record-envelope.ts'
@@ -40,11 +42,14 @@ import type {
   PanelPreferencesView,
   ProgramView,
   ResetDraftRequest,
+  ResolveSubmissionRequest,
   ResumeTarget,
   SaveLastPlaceRequest,
   SavePanelPreferencesRequest,
   SourceView,
   StudiedResult,
+  SubmissionView,
+  SubmitAnswerRequest,
   WatchChangesRequest,
 } from '../../../packages/learn/src/host/types.ts'
 import { initializeReadingFixture } from '../../fixtures/sample-course/reading-fixture.ts'
@@ -556,17 +561,17 @@ const exerciseAddress = { courseId: exerciseCourse, stepId: exerciseStep }
 const exerciseOwner = `${exerciseCourse}/${exerciseStep}`
 const exerciseDraftKey = `${exerciseOwner}/1`
 type ChoiceRpc = Pick<ReadingClient, 'getStep' | 'getProgram' | 'saveDraft' | 'resetDraft'>
+type SubmissionRpc = {
+  submitAnswer(request: SubmitAnswerRequest): Promise<RemoteResult<SubmissionView>>
+  resolveSubmission(request: ResolveSubmissionRequest): Promise<RemoteResult<SubmissionView>>
+}
 
 /**
- * @param rpc Native Reading calls, either direct or generated.
- * @param facility The isolated opening containing the published exercise address.
- * @param seam The built wire needs the ordinary path; source probes the distinct failure rules.
+ * @param facility Test-owned SQLite opening containing the published exercise address.
+ * @param mode Preserve the sample maximum or author a zero-point shuffled condition.
+ * @returns The original records for tests which restore the exercise after their assertions.
  */
-async function expectFixedChoice(
-  rpc: ChoiceRpc,
-  facility: Context['storageDomain'],
-  seam: 'source' | 'wire',
-) {
+async function installChoice(facility: Context['storageDomain'], mode: 'fixed' | 'zero-shuffle') {
   const store = facility.get('dsh_learn')
   assert(store)
   const checks = store.table('exercise_checks')
@@ -584,11 +589,13 @@ async function expectFixedChoice(
     { itemId: 'b', markdown: '**Second**' },
     { itemId: 'a', markdown: 'First' },
   ]
-  const form = { kind: 'single-choice', options, shuffled: false, shownCount: null }
+  const shuffled = mode === 'zero-shuffle'
+  const form = { kind: 'single-choice', options, shuffled, shownCount: null }
+  const exercise = { ...spec, form, ...(shuffled ? { hasVariants: true, maxPoints: 0 } : {}) }
   await contents.put(contentKey, {
     ...edition,
     v: 3,
-    data: { ...edition.data, exercise: { ...spec, form } },
+    data: { ...edition.data, exercise },
   })
   await checks.put(checkKey, {
     ...check,
@@ -605,6 +612,46 @@ async function expectFixedChoice(
   const drafts = store.table('drafts')
   const originalDraft = drafts.get(exerciseDraftKey)
   await drafts.delete(exerciseDraftKey)
+  return {
+    store,
+    contents,
+    checks,
+    drafts,
+    contentKey,
+    checkKey,
+    edition,
+    check,
+    spec,
+    form,
+    originalDraft,
+  }
+}
+
+/**
+ * @param rpc Native Reading calls, either direct or generated.
+ * @param facility The isolated opening containing the published exercise address.
+ * @param seam The built wire needs the ordinary path; source probes the distinct failure rules.
+ * @param checkWire Native submission assertions while this authored choice remains installed.
+ */
+async function expectFixedChoice(
+  rpc: ChoiceRpc,
+  facility: Context['storageDomain'],
+  seam: 'source' | 'wire',
+  checkWire?: () => Promise<void>,
+) {
+  const {
+    store,
+    contents,
+    checks,
+    drafts,
+    contentKey,
+    checkKey,
+    edition,
+    check,
+    spec,
+    form,
+    originalDraft,
+  } = await installChoice(facility, 'fixed')
   try {
     const reply = await rpc.getStep(exerciseAddress)
     expect(reply).toMatchObject({
@@ -614,6 +661,7 @@ async function expectFixedChoice(
     expect(JSON.stringify(reply)).not.toMatch(/correctIds|mistakeNotes|private acknowledgement/u)
     if (seam === 'wire') {
       await expectChoiceWireWrite(rpc)
+      await checkWire?.()
       return
     }
     await expectChoiceEditionRefusals(rpc, store)
@@ -672,6 +720,171 @@ async function expectFixedChoice(
     await checks.put(checkKey, check)
     if (originalDraft === undefined) await drafts.delete(exerciseDraftKey)
     else await drafts.put(exerciseDraftKey, originalDraft)
+  }
+}
+
+const nativeSubmissionId = 'c65af7ea-a64c-4c7a-a59a-e5716f720398'
+const nativeChoiceRequest = {
+  ...exerciseAddress,
+  submissionId: nativeSubmissionId,
+  stepVersion: 1,
+  presentationRevision: 0,
+  variantId: null,
+  answer: { kind: 'single-choice', optionIds: ['a'] },
+}
+
+/** @param rpc The mounted generated Client, including the actual native stream. */
+async function expectChoiceSubmissionWire(rpc: ReadingClient & SubmissionRpc) {
+  const stream = rpc.watchChanges({ after: null })
+  const events = stream[Symbol.asyncIterator]()
+  try {
+    const opening = await events.next()
+    assert(!opening.done && opening.value.topic === 'opened')
+    const { epoch, sequence } = opening.value.cursor
+    const value = await rpc.submitAnswer(nativeChoiceRequest)
+    expect(value).toMatchObject({
+      ok: true,
+      value: {
+        submissionId: nativeSubmissionId,
+        status: 'accepted',
+        rejection: null,
+        stepVersion: 1,
+        answer: {
+          answer: { kind: 'single-choice', optionIds: ['a'] },
+          variant: null,
+          shownForm: null,
+        },
+        attempt: null,
+        metrics: null,
+        budget: { used: 0, reserved: 1 },
+      },
+    })
+    expect(JSON.stringify(value)).not.toMatch(/correctIds|mistakeNotes|private acknowledgement/u)
+    for (const [offset, status] of ['accepted', 'checking', 'graded'].entries()) {
+      await expect(events.next()).resolves.toStrictEqual({
+        done: false,
+        value: {
+          topic: 'submission',
+          ...exerciseAddress,
+          submissionId: nativeSubmissionId,
+          status,
+          cursor: { epoch, sequence: sequence + offset + 1 },
+        },
+      })
+    }
+    await expect(events.next()).resolves.toStrictEqual({
+      done: false,
+      value: {
+        topic: 'progress',
+        ...exerciseAddress,
+        cursor: { epoch, sequence: sequence + 4 },
+      },
+    })
+    const resolved = await rpc.resolveSubmission({
+      ...exerciseAddress,
+      submissionId: nativeSubmissionId,
+    })
+    const effective = { points: 1, completed: true, bestAttemptNumber: 1, lastAttemptNumber: 1 }
+    expect(resolved).toMatchObject({
+      ok: true,
+      value: {
+        status: 'graded',
+        budget: { used: 1, reserved: 0 },
+        effective,
+        attempt: {
+          attemptNumber: 1,
+          presentationRevision: 0,
+          verdict: 'correct',
+          result: {
+            points: 1,
+            success: true,
+            checkVersion: 1,
+            comment: 'private acknowledgement',
+            assessedBy: 'formal',
+            correctParts: null,
+          },
+        },
+      },
+    })
+    expect(JSON.stringify(resolved)).not.toMatch(/correctIds|mistakeNotes/u)
+    const outline = await rpc.getProgram({ courseId: exerciseCourse })
+    assert(outline.ok)
+    const theory = outline.value.modules
+      .flatMap(({ lessons }) => lessons.flatMap(({ steps }) => steps))
+      .find(({ kind }) => kind === 'text')
+    assert(theory)
+    await expect(
+      rpc.submitAnswer({ ...nativeChoiceRequest, stepId: theory.stepId }),
+    ).resolves.toMatchObject({
+      ok: false,
+      error: {
+        code: 'dsh-learn/entity-not-found',
+        details: { entity: 'submission', id: nativeSubmissionId },
+      },
+    })
+    await expect(
+      rpc.submitAnswer({
+        ...nativeChoiceRequest,
+        stepId: theory.stepId,
+        submissionId: '4a576b47-f670-4a3f-99ba-f9db6d2fb22a',
+      }),
+    ).resolves.toMatchObject({
+      ok: false,
+      error: {
+        code: 'dsh-learn/wrong-step-kind',
+        details: { stepId: theory.stepId, kind: 'text' },
+      },
+    })
+    await expect(
+      rpc.resolveSubmission({ ...exerciseAddress, submissionId: 'invalid' }),
+    ).resolves.toMatchObject({
+      ok: false,
+      error: {
+        code: 'dsh-learn/invalid-input',
+        details: { issues: [{ path: 'submissionId', reason: 'format', limit: null }] },
+      },
+    })
+    await expect(
+      rpc.submitAnswer({ ...nativeChoiceRequest, submissionId: 'invalid' }),
+    ).resolves.toMatchObject({
+      ok: false,
+      error: {
+        code: 'dsh-learn/invalid-input',
+        details: { issues: [{ path: 'submissionId', reason: 'format', limit: null }] },
+      },
+    })
+    await expect(
+      rpc.submitAnswer({ ...nativeChoiceRequest, answer: { kind: 'text', optionIds: [] } }),
+    ).resolves.toStrictEqual(resolved)
+    await expect(rpc.getStep(exerciseAddress)).resolves.toMatchObject({
+      ok: true,
+      value: {
+        completed: true,
+        exercise: { lastSubmission: { submissionId: nativeSubmissionId }, effective },
+      },
+    })
+    const course = await rpc.getCourse({ courseId: exerciseCourse })
+    const program = await rpc.getProgram({ courseId: exerciseCourse })
+    expect(course).toMatchObject({ ok: true, value: { metrics: { score: 1 } } })
+    assert(course.ok && program.ok)
+    expect(course.value.metrics).toStrictEqual(program.value.metrics)
+    await expect(
+      rpc.resetDraft({ ...exerciseAddress, stepVersion: 1, revision: 2 }),
+    ).resolves.toMatchObject({
+      ok: true,
+      value: { effective, budget: { used: 1, reserved: 0 } },
+    })
+    await expect(events.next()).resolves.toStrictEqual({
+      done: false,
+      value: {
+        topic: 'draft',
+        ...exerciseAddress,
+        revision: 3,
+        cursor: { epoch, sequence: sequence + 5 },
+      },
+    })
+  } finally {
+    stream.dispose()
   }
 }
 
@@ -1548,7 +1761,7 @@ test(`the generated Client receives the profile page, course, program, step, sou
         })
         try {
           await clientMount
-          const rpc = client.get('remote.dsh-learn') as ReadingClient
+          const rpc = client.get('remote.dsh-learn') as ReadingClient & SubmissionRpc
           assert.ok(rpc)
           const stream = rpc.watchChanges({ after: null })
           try {
@@ -1770,7 +1983,38 @@ test(`the generated Client receives the profile page, course, program, step, sou
                 },
               },
             })
-            await expectFixedChoice(rpc, facility, 'wire')
+            await expectFixedChoice(rpc, facility, 'wire', () => expectChoiceSubmissionWire(rpc))
+            // Resolve uses placement, not current form admission, and closes an absent ID.
+            const submissionId = '0644eb8d-4c47-449c-b2ad-d7ed83a5657a'
+            await expect(
+              rpc.resolveSubmission({ ...exerciseAddress, submissionId }),
+            ).resolves.toStrictEqual({
+              ok: true,
+              value: {
+                submissionId,
+                stepId: exerciseStep,
+                status: 'rejected',
+                rejection: {
+                  reason: 'not-found',
+                  issues: [],
+                  currentStepVersion: null,
+                  activeSubmissionId: null,
+                  practiceReason: null,
+                },
+                stepVersion: null,
+                acceptedAt: null,
+                answer: null,
+                failureReason: null,
+                checkRound: null,
+                canRetryCheck: false,
+                reviewedBy: null,
+                attempt: null,
+                effective: null,
+                budget: null,
+                warnBeforeSubmit: null,
+                metrics: null,
+              },
+            })
           } finally {
             stream.dispose()
           }
@@ -1873,3 +2117,412 @@ test('the source Host restores and resets choice drafts in native SQLite without
     await rm(home, { recursive: true, force: true })
   }
 })
+
+/**
+ * @param home Only this test's isolated profile root.
+ * @param use The work between real Host mount, readiness, and disposal.
+ */
+async function withChoiceBoot(
+  home: string,
+  use: (owner: DshLearnService, ctx: Context, dir: string) => Promise<void>,
+) {
+  const dir = join(home, 'profiles', 'test-profile')
+  await withNativeStore(join(dir, 'dsh-learn', 'courses.sqlite'), async (_facility, ctx) => {
+    ctx.provide('profileContext', { home, name: 'test-profile', dir })
+    const mounted = ctx.plugin(Host)
+    try {
+      await mounted
+      const readiness = ctx.get('dshLearnStoreReadiness') as { wait(): Promise<unknown> }
+      await expect(readiness.wait()).resolves.toBe('ready')
+      await use(ctx.get('dshLearn') as DshLearnService, ctx, dir)
+    } finally {
+      await mounted.dispose()
+    }
+  })
+}
+
+const seenVariant = 'a77a31ae-e35c-42d2-8b99-ee3fa7c9a13f'
+const laterVariant = 'd837972f-57ef-4265-9d6d-e5cf33c8ebf3'
+const bootRequest = { ...nativeChoiceRequest, variantId: seenVariant }
+const damagedId = '93bdfaad-c532-4ae1-b31f-8edea7634650'
+const absentId = '4a576b47-f670-4a3f-99ba-f9db6d2fb22a'
+
+/**
+ * @param ctx Freshly mounted native Host before the test-owned exercise is authored.
+ * @param dir Its private profile directory.
+ * @param rpc Live native service used to publish the fixture.
+ * @returns The profile's active SQLite domain for interrupted write injection.
+ */
+async function seedBootChoice(ctx: Context, dir: string, rpc: DshLearnService) {
+  await initializeReadingFixture((name) => ctx.get(name), dir, AbortSignal.timeout(10_000), rpc)
+  const { store } = await installChoice(ctx.storageDomain, 'zero-shuffle')
+  const variants = store.table('condition_variants')
+  const writeVariant = (variantId: string, itemIds: string[], createdAt: string) =>
+    variants.put(`${exerciseDraftKey}/${variantId}`, {
+      v: 1,
+      owner: exerciseOwner,
+      data: {
+        ...exerciseAddress,
+        stepVersion: 1,
+        variantId,
+        createdAt,
+        values: [],
+        orders: [{ list: 'options', gapId: null, itemIds }],
+      },
+    })
+  await writeVariant(seenVariant, ['a', 'b'], '2026-01-02T03:04:05.001Z')
+  await writeVariant(laterVariant, ['b', 'a'], '2026-01-02T03:04:05.002Z')
+  return store
+}
+
+/**
+ * Publish a new presentation and key while the pre-restart submission already has immutable pins.
+ * @param store Exact test-owned SQLite opening that retains the preceding publication records.
+ */
+async function advanceBootChoice(store: Awaited<ReturnType<typeof seedBootChoice>>) {
+  const courses = store.table('courses')
+  const course = envelopeSchema.parse(courses.get(exerciseCourse))
+  const active = parseCourseRecord(exerciseCourse, course.data)
+  assert(active?.state === 'active')
+  const compositions = store.table('compositions')
+  const old = active.currentCompositions
+    .map(({ moduleId, compositionNumber }) => {
+      const key = `${exerciseCourse}/${moduleId}/${String(compositionNumber)}`
+      const envelope = envelopeSchema.parse(compositions.get(key))
+      return { envelope, composition: parseModuleCompositionRecord(key, envelope.data) }
+    })
+    .find(({ composition }) =>
+      composition?.lessons.some(({ steps }) => steps.some(({ stepId }) => stepId === exerciseStep)),
+    )
+  assert(old?.composition)
+  const { composition } = old
+  const compositionNumber = composition.compositionNumber + 1
+  const newComposition = {
+    ...composition,
+    compositionNumber,
+    reason: 'proposed-change',
+    lessons: composition.lessons.map((lesson) => ({
+      ...lesson,
+      steps: lesson.steps.map((step) =>
+        step.stepId === exerciseStep ? { ...step, presentationRevision: 1, checkVersion: 2 } : step,
+      ),
+    })),
+  }
+  const contents = store.table('step_contents')
+  const checks = store.table('exercise_checks')
+  const { edition, check, editionData, checkData, exercise, content } = choiceEditionFixture(
+    contents.get(`${exerciseDraftKey}/0`),
+    checks.get(`${exerciseDraftKey}/1`),
+  )
+  await contents.put(`${exerciseDraftKey}/1`, {
+    ...edition,
+    data: {
+      ...editionData,
+      presentationRevision: 1,
+      exercise: { ...exercise, scoringText: 'New presentation' },
+    },
+  })
+  await checks.put(`${exerciseDraftKey}/2`, {
+    ...check,
+    data: {
+      ...checkData,
+      checkVersion: 2,
+      content: {
+        ...content,
+        key: { kind: 'single-choice', correctIds: ['b'] },
+        correctComment: 'new key',
+      },
+    },
+  })
+  const pointer = { moduleId: composition.moduleId, compositionNumber }
+  await compositions.put(`${exerciseCourse}/${composition.moduleId}/${String(compositionNumber)}`, {
+    ...old.envelope,
+    data: newComposition,
+  })
+  const changes = store.table('course_changes')
+  const prior = envelopeSchema.parse(
+    changes.get(`${exerciseCourse}/${String(active.changeNumber)}`),
+  )
+  assert(typeof prior.data === 'object' && prior.data !== null)
+  const changeNumber = active.changeNumber + 1
+  await changes.put(`${exerciseCourse}/${String(changeNumber)}`, {
+    ...prior,
+    data: { ...prior.data, changeNumber, compositions: [pointer] },
+  })
+  const currentCompositions = active.currentCompositions.map((candidate) =>
+    candidate.moduleId === pointer.moduleId ? pointer : candidate,
+  )
+  await courses.put(exerciseCourse, {
+    ...course,
+    data: { ...active, changeNumber, currentCompositions },
+  })
+}
+
+// Failure changes Practice's strict addressed reads or the observed native deciding slots.
+test('damaged and newer IDs stay occupied, and a lost closing acknowledgement does not authorize a late submit', async () => {
+  const home = await realpath(await mkdtemp(join(tmpdir(), 'dsh Learn choice status ')))
+  try {
+    await initializeProfile(home)
+    await withChoiceBoot(home, async (rpc, ctx, dir) => {
+      const store = await seedBootChoice(ctx, dir, rpc)
+      const submissions = store.table('submissions')
+      const closures = store.table('closed_submissions')
+      const unknown = { ...exerciseAddress, submissionId: absentId }
+      const occupied = { ...exerciseAddress, submissionId: damagedId }
+      const raw = { v: 1, owner: exerciseOwner, data: { unreadable: true } }
+      await submissions.put(damagedId, raw)
+      const damaged = {
+        code: 'dsh-learn/content-unavailable',
+        details: {
+          entity: 'submission',
+          id: damagedId,
+          reason: 'record-damaged',
+        },
+      }
+      await expect(rpc.resolveSubmission(occupied)).rejects.toMatchObject(damaged)
+      await expect(rpc.submitAnswer({ ...bootRequest, ...occupied })).rejects.toMatchObject(damaged)
+      expect(submissions.get(damagedId)).toStrictEqual(raw)
+      expect(closures.get(damagedId)).toBeUndefined()
+      await expect(rpc.getStep(exerciseAddress)).resolves.toMatchObject({
+        exercise: { unreadableCount: 1, budget: { used: 0, reserved: 0 } },
+      })
+      const future = { ...raw, v: 2 }
+      await submissions.put(damagedId, future)
+      await expect(rpc.resolveSubmission(unknown)).rejects.toMatchObject({
+        code: 'dsh-learn/content-unavailable',
+        details: { entity: 'course', id: exerciseCourse, reason: 'record-newer' },
+      })
+      expect(submissions.get(damagedId)).toStrictEqual(future)
+      await submissions.put(damagedId, raw)
+      const put = closures.put.bind(closures)
+      const write = vi.spyOn(closures, 'put').mockRejectedValueOnce(
+        Object.assign(new Error('Synthetic SQLite full'), {
+          code: 'ERR_SQLITE_ERROR',
+          errcode: 13,
+        }),
+      )
+      await expect(rpc.resolveSubmission(unknown)).rejects.toMatchObject({
+        code: 'dsh-learn/write-failed',
+        details: { reason: 'disk-full' },
+      })
+      expect(closures.get(absentId)).toBeUndefined()
+      write.mockImplementationOnce(async (key, value) => {
+        await put(key, value)
+        throw Object.assign(new Error('Synthetic lost acknowledgement'), { code: 'unknown-state' })
+      })
+      const unsettled = {
+        code: 'dsh-learn/storage-unavailable',
+        details: { reason: 'read-failed' },
+      }
+      await expect(rpc.resolveSubmission(unknown)).rejects.toMatchObject(unsettled)
+      await expect(rpc.submitAnswer({ ...bootRequest, ...unknown })).rejects.toMatchObject(
+        unsettled,
+      )
+      expect(write).toHaveBeenCalledTimes(2)
+      expect(submissions.get(absentId)).toBeUndefined()
+    })
+    await withChoiceBoot(home, async (rpc) => {
+      const address = { ...exerciseAddress, submissionId: absentId }
+      const closed = await rpc.resolveSubmission(address)
+      expect(closed).toMatchObject({
+        status: 'rejected',
+        rejection: { reason: 'not-found' },
+        attempt: null,
+      })
+      await expect(rpc.submitAnswer({ ...bootRequest, ...address })).resolves.toStrictEqual(closed)
+    })
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+test('a result with lost native acknowledgement cannot expose the provisional attempt or publish progress', async () => {
+  const home = await realpath(await mkdtemp(join(tmpdir(), 'dsh Learn choice uncertain result ')))
+  try {
+    await initializeProfile(home)
+    await withChoiceBoot(home, async (rpc, ctx, dir) => {
+      const store = await seedBootChoice(ctx, dir, rpc)
+      const table = store.table('submissions')
+      const put = table.put.bind(table)
+      const release = Promise.withResolvers<undefined>()
+      const dispatched = Promise.withResolvers<undefined>()
+      const refused = vi.spyOn(table, 'put').mockImplementation(async (id, value) => {
+        await put(id, value)
+        const { data } = envelopeSchema.parse(value)
+        if (
+          typeof data === 'object' &&
+          data !== null &&
+          'state' in data &&
+          data.state === 'graded'
+        ) {
+          dispatched.resolve(undefined)
+          await release.promise
+          throw Object.assign(new Error('Synthetic native ACK loss'), { code: 'unknown-state' })
+        }
+      })
+      const stream = rpc.watchChanges({ after: null })[Symbol.asyncIterator]()
+      try {
+        const opening = await stream.next()
+        assert(!opening.done && opening.value.topic === 'opened')
+        const { sequence, epoch } = opening.value.cursor
+        await expect(rpc.submitAnswer(bootRequest)).resolves.toMatchObject({
+          status: 'accepted',
+          attempt: null,
+        })
+        await expect(stream.next()).resolves.toMatchObject({
+          value: {
+            topic: 'submission',
+            status: 'accepted',
+            cursor: { sequence: sequence + 1, epoch },
+          },
+        })
+        await expect(stream.next()).resolves.toMatchObject({
+          value: {
+            topic: 'submission',
+            status: 'checking',
+            cursor: { sequence: sequence + 2, epoch },
+          },
+        })
+        await dispatched.promise
+        const checking = {
+          status: 'checking',
+          attempt: null,
+          metrics: null,
+          budget: { used: 0, reserved: 1 },
+        }
+        await expect(rpc.resolveSubmission(bootRequest)).resolves.toMatchObject(checking)
+        release.resolve(undefined)
+        await expect(rpc.getStep(exerciseAddress)).resolves.toMatchObject({
+          completed: false,
+          exercise: {
+            lastSubmission: checking,
+            effective: { completed: false },
+            budget: { used: 0, reserved: 1 },
+          },
+        })
+        const baseline = rpc.watchChanges({ after: null })[Symbol.asyncIterator]()
+        try {
+          await expect(baseline.next()).resolves.toMatchObject({
+            value: {
+              topic: 'opened',
+              cursor: { sequence: sequence + 2, epoch },
+            },
+          })
+        } finally {
+          await baseline.return?.()
+        }
+        expect(refused).toHaveBeenCalledTimes(3)
+      } finally {
+        release.resolve(undefined)
+        await stream.return?.()
+      }
+    })
+    await withChoiceBoot(home, async (rpc) => {
+      await expect(rpc.resolveSubmission(bootRequest)).resolves.toMatchObject({
+        status: 'graded',
+        attempt: { attemptNumber: 1, result: { points: 0, success: true } },
+        effective: { completed: true },
+        budget: { used: 1, reserved: 0 },
+      })
+    })
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+// Failure changes the real Host's pre-ready recovery handoff or the guarded result write.
+test.each(['accepted', 'checking'] as const)(
+  'a fresh SQLite Host resumes a persisted %s snapshot without changing the seen order',
+  async (interrupted) => {
+    const home = await realpath(await mkdtemp(join(tmpdir(), 'dsh Learn choice boot ')))
+    try {
+      await initializeProfile(home)
+      let before: ProgramView['metrics'] | undefined
+      await withChoiceBoot(home, async (rpc, ctx, dir) => {
+        const store = await seedBootChoice(ctx, dir, rpc)
+        before = (await rpc.getProgram({ courseId: exerciseCourse })).metrics
+        const table = store.table('submissions')
+        const put = table.put.bind(table)
+        const refusal = Object.assign(new Error('Synthetic SQLite full'), {
+          code: 'ERR_SQLITE_ERROR',
+          errcode: 13,
+        })
+        const witness = vi.spyOn(table, 'put').mockImplementation(async (id, value) => {
+          const { data } = envelopeSchema.parse(value)
+          if (typeof data === 'object' && data !== null && 'state' in data) {
+            if (interrupted === 'accepted' && data.state === 'checking') throw refusal
+            if (interrupted === 'checking' && data.state === 'graded') throw refusal
+          }
+          await put(id, value)
+        })
+        const accepted = await rpc.submitAnswer(bootRequest)
+        expect(accepted).toMatchObject({
+          status: 'accepted',
+          attempt: null,
+          metrics: null,
+          answer: {
+            variant: { variantId: seenVariant },
+            shownForm: { options: [{ itemId: 'a' }, { itemId: 'b' }] },
+          },
+        })
+        await expect.poll(() => witness.mock.calls.length).toBe(interrupted === 'accepted' ? 2 : 4)
+        expect(table.get(nativeSubmissionId)).toMatchObject({
+          data: {
+            state: interrupted,
+            presentationRevision: 0,
+            acceptedCheckVersion: 1,
+            variantId: seenVariant,
+            answer: { kind: 'single-choice', optionIds: ['a'] },
+            attemptNumber: null,
+            result: null,
+          },
+        })
+        await advanceBootChoice(store)
+      })
+      assert(before)
+      await withChoiceBoot(home, async (rpc, ctx) => {
+        const graded = async () => rpc.resolveSubmission(bootRequest)
+        await expect.poll(graded).toMatchObject({
+          status: 'graded',
+          attempt: {
+            attemptNumber: 1,
+            result: { points: 0, success: true, checkVersion: 1 },
+            verdict: 'correct',
+            presentationRevision: 0,
+          },
+          effective: { points: 0, completed: true, completedByAttemptNumber: 1 },
+          answer: {
+            variant: { variantId: seenVariant },
+            shownForm: { options: [{ itemId: 'a' }, { itemId: 'b' }] },
+          },
+        })
+        const result = await graded()
+        await expect(
+          rpc.submitAnswer({
+            ...bootRequest,
+            answer: { kind: 'single-choice', optionIds: ['b'] },
+            variantId: laterVariant,
+          }),
+        ).resolves.toStrictEqual(result)
+        assert(result.metrics && before)
+        expect(result.metrics).toMatchObject({
+          score: before.score,
+          passThreshold: before.passThreshold,
+        })
+        // The large sample course can round a single step's weighted increment to zero.
+        const program = await rpc.getProgram({ courseId: exerciseCourse })
+        const steps = program.modules.flatMap(({ lessons }) =>
+          lessons.flatMap(({ steps }) => steps),
+        )
+        expect(steps).toContainEqual(
+          expect.objectContaining({ stepId: exerciseStep, completed: true }),
+        )
+        const reopened = ctx.storageDomain.get('dsh_learn')
+        assert(reopened)
+        expect([...reopened.table('submissions').entries()]).toHaveLength(1)
+      })
+    } finally {
+      await rm(home, { recursive: true, force: true })
+    }
+  },
+)

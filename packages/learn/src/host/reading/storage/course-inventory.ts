@@ -1,3 +1,4 @@
+import { bindChoiceSubmissionRecords } from '../../practice/index.ts'
 import { nativeDomain, type openNativeDomain } from '../../storage/native-domain.ts'
 import {
   classifyRecord,
@@ -7,7 +8,6 @@ import {
 } from '../../storage/record-envelope.ts'
 import { isNativeRowKey, recordVersion } from '../../storage/record-formats.ts'
 import { createRecordReader } from '../../storage/record-reader.ts'
-import { bindChoiceSubmissionRecords } from './choice-submission-records.ts'
 import { compositionKey, parseModuleCompositionRecord } from './composition-record.ts'
 import { parseConditionVariant } from './condition-variant-record.ts'
 import { parseCourseFileRecord } from './course-file-record.ts'

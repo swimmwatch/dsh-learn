@@ -129,7 +129,12 @@ async function projectBlock<Chip, Link>(
 
 function projectStudy(studied: StudiedView | null, exercise: ExerciseView | undefined) {
   return exercise
-    ? ({ kind: 'exercise', completed: false, studied: null, exercise } as const)
+    ? ({
+        kind: 'exercise',
+        completed: exercise.effective.completed,
+        studied: null,
+        exercise,
+      } as const)
     : ({ kind: 'text', completed: studied !== null, studied, exercise: null } as const)
 }
 

@@ -7,6 +7,15 @@ import {
   type PublishedModuleReaders,
   readPublishedModules,
 } from '../../library/index.ts'
+import {
+  type ChoiceCheckBasis,
+  choiceHistory,
+  choiceStudyResult,
+  type ChoiceSubmissionSubject,
+  choiceSubmissionView,
+  readCheckingChoice,
+  readChoiceSubmissions,
+} from '../../practice/index.ts'
 import { classifyRecord } from '../../storage/record-envelope.ts'
 import { recordReadReason } from '../../storage/record-read-errors.ts'
 import type { RecordDiagnosticSink } from '../../storage/record-reader.ts'
@@ -18,6 +27,7 @@ import type {
   ExerciseView,
   GetResumeTargetRequest,
   GetStepRequest as StepRequest,
+  ResolveSubmissionRequest,
 } from '../../types.ts'
 import {
   type ChoiceEdition,
@@ -29,7 +39,6 @@ import { resolveResumeTarget } from '../model/resume-target.ts'
 import { locateStep, type PublishedModules } from '../model/step-navigation.ts'
 import type { ChoiceVariantPorts, DraftAddress } from '../service/save-draft.ts'
 import type { ReadBlock, SnapshotFailure, StepRead } from '../service/step.ts'
-import { readCheckingChoice } from './choice-submission-records.ts'
 import { compositionKey } from './composition-record.ts'
 import { compositionRecordContract } from './course-inventory.ts'
 import {
@@ -40,6 +49,7 @@ import {
   type ReadPendingCourseDeletion,
 } from './course-read-facts.ts'
 import { lastPlaceContract } from './last-place-repository.ts'
+import { readStudyMetrics } from './published-study.ts'
 import { parseStepContentRecord, stepContentKey } from './step-content-record.ts'
 import { readExerciseCheck, readFixtureDraft, readStepEdition } from './step-edition.ts'
 import type { createStoredText } from './stored-text.ts'
@@ -385,6 +395,192 @@ function* candidates(publication: Publication) {
   yield* publication.previous()
 }
 
+type Snapshot = ReturnType<typeof takeSnapshot>
+type ChoicePins = Parameters<ChoiceSubmissionSubject['basis']>[0]
+type PickedChoice = {
+  edition: ChoiceEdition
+  check: Exclude<ReturnType<typeof readExerciseCheck>, string>
+  checkVersion: number
+}
+
+/**
+ * @param selectEdition The exact published selection, not an occupied uncommitted row.
+ * @param snapshot The same opening's form and private check reader.
+ * @param courseId The owning course of the selected presentation.
+ * @param pinnedCheck The accepted check version on recovery, not today's key.
+ * @returns A proved choice edition, or absence without substituting a newer presentation.
+ */
+function pickedChoice(
+  selectEdition: () => Pair | undefined,
+  snapshot: Snapshot,
+  courseId: string,
+  pinnedCheck?: number,
+): PickedChoice | undefined {
+  try {
+    const pair = selectEdition()
+    if (!pair) return
+    const read = snapshot.content(courseId, {
+      ...pair,
+      checkVersion: pinnedCheck ?? pair.checkVersion,
+    })
+    if (read instanceof StepUnavailable) throw read
+    if (read.checkVersion === null) return
+    const edition = choiceEdition(read.content.exercise, read.check.key)
+    if (edition) return { edition, check: read.check, checkVersion: read.checkVersion }
+  } catch (error) {
+    if (!(error instanceof StepUnavailable)) throw error
+    if (pinnedCheck !== undefined) return
+    throw new StoreError(error.outcome, error.message)
+  }
+}
+
+function exactVariant(
+  address: DraftAddress,
+  choice: ChoiceEdition,
+  id: string | null,
+  variants?: ChoiceVariantPorts,
+) {
+  if (choice.spec.hasVariants !== (id !== null)) return undefined
+  return id === null ? null : variants?.exact(address, choice, id)
+}
+
+function gradePlan(edition: ChoiceEdition, form: ChoiceSpec['form']): ChoiceCheckBasis['check'] {
+  const { maxPoints, grading } = edition.spec
+  const { kind, options } = form
+  const core = {
+    maxPoints,
+    shownIds: options.map(({ itemId }) => itemId),
+    correctIds: edition.correctIds,
+  }
+  // Strict choice publication already proves exact grading for single choice.
+  if (kind === 'single-choice') return { ...core, kind, grading: { kind: 'exact' } }
+  return { ...core, kind, grading }
+}
+
+/**
+ * @param publication The addressed step's confirmed publication and history.
+ * @param address Stable course and step identity.
+ * @param snapshot Same-opening confirmation readers.
+ * @param variants Existing immutable condition records; this operation never issues one.
+ * @returns One pinned-check reader for native status, admission, reset projection and recovery.
+ */
+function choiceProof(
+  publication: Publication,
+  address: Pick<ResolveSubmissionRequest, 'courseId' | 'stepId'>,
+  snapshot: Snapshot,
+  variants?: ChoiceVariantPorts,
+) {
+  const current = publication.current?.step
+  const selectPair = (pins: Partial<ChoicePins>) =>
+    select({ ...address, ...pins }, publication).pair
+  /**
+   * @param pins The seen presentation and condition.
+   * @param acceptedCheckVersion Once accepted, recover only this immutable check version.
+   * @returns Exact shown form and private grade plan, or no provable choice.
+   */
+  function basis(pins: ChoicePins, acceptedCheckVersion?: number): ChoiceCheckBasis | undefined {
+    const checkVersion = acceptedCheckVersion ?? current?.checkVersion ?? undefined
+    const selectEdition = () => {
+      const selected = selectPair(pins)
+      if (!selected || checkVersion === undefined) return selected
+      return { ...selected, checkVersion }
+    }
+    const choice = pickedChoice(selectEdition, snapshot, address.courseId, acceptedCheckVersion)
+    if (!choice) return
+    const variantAddress = { ...address, stepVersion: pins.stepVersion }
+    const variant = exactVariant(variantAddress, choice.edition, pins.variantId, variants)
+    if (variant === undefined) return
+    const { form, maxPoints } = shownChoiceSpec(choice.edition.spec, variant)
+    const { correctComment, incorrectComment, mistakeNotes } = choice.check
+    return {
+      form,
+      variant,
+      maxPoints,
+      sameForm:
+        current?.stepVersion === pins.stepVersion &&
+        current.presentationRevision === pins.presentationRevision &&
+        variant === null,
+      checkVersion: choice.checkVersion,
+      check: gradePlan(choice.edition, form),
+      correctComment,
+      incorrectComment,
+      mistakeNotes,
+    }
+  }
+  return {
+    basis,
+    knownVariant: (pins: ChoicePins) => {
+      const { stepVersion, variantId } = pins
+      const choice = pickedChoice(() => selectPair({ stepVersion }), snapshot, address.courseId)
+      if (!choice) return variantId === null
+      return (
+        exactVariant({ ...address, stepVersion }, choice.edition, variantId, variants) !== undefined
+      )
+    },
+  }
+}
+
+/**
+ * @param proof The confirmed choice edition lookup for this step.
+ * @param submission Persisted immutable pins, including the key version.
+ * @returns A proved snapshot, without treating damaged dependencies as a newer condition.
+ */
+function retainedChoice(
+  proof: ReturnType<typeof choiceProof>,
+  submission: ChoicePins & { acceptedCheckVersion: number },
+) {
+  try {
+    return proof.basis(submission, submission.acceptedCheckVersion)
+  } catch (error) {
+    if (error instanceof StoreError && error.outcome.kind === 'content-unavailable') return
+    throw error
+  }
+}
+
+function choiceDiagnostic({ course, diagnostic }: Publication) {
+  const outcome = diagnostic()
+  if (typeof outcome !== 'boolean') {
+    const error = unavailable('course', course.courseId, outcome)
+    throw new StoreError(error.outcome, error.message)
+  }
+  if (outcome) return { kind: 'diagnostic-required', courseId: course.courseId } as const
+}
+
+function basisForStep(
+  publication: Publication,
+  address: Pick<ResolveSubmissionRequest, 'courseId' | 'stepId'>,
+  snapshot: Snapshot,
+  store: Store,
+  report: RecordDiagnosticSink,
+  variants?: ChoiceVariantPorts,
+) {
+  const proof = choiceProof(publication, address, snapshot, variants)
+  const { course, modules } = publication
+  return {
+    knownVariant: proof.knownVariant,
+    basis: proof.basis,
+    retained: (pins: ChoicePins & { acceptedCheckVersion: number }) => retainedChoice(proof, pins),
+    metrics: () => readStudyMetrics(store, course, modules, report),
+  }
+}
+
+function choiceLearning(
+  rows: ReturnType<typeof readChoiceSubmissions>,
+  address: DraftAddress,
+  spec: ChoiceSpec,
+  rules: ActiveCourse['rules'],
+  current: boolean,
+  view: Pick<ChoiceSubmissionSubject, 'retained' | 'metrics'>,
+) {
+  const history = choiceHistory(rows, address)
+  const study = choiceStudyResult(history, spec.maxPoints, rules)
+  const { latest, unreadableCount } = history
+  const lastSubmission = latest
+    ? choiceSubmissionView(latest, view.retained(latest), study, current, () => view.metrics())
+    : null
+  return { ...study, lastSubmission, unreadableCount }
+}
+
 function matchContent({ blocks }: Content, matches: MatchSource) {
   for (const block of blocks) {
     const ref = block.sources.find(matches)
@@ -686,6 +882,7 @@ async function choiceStudy(
  * @param read.draft Reads the one draft for the proved semantic edition.
  * @param read.previousAnswer Reads a separate possible earlier answer.
  * @param read.variants Read and, if needed, issue the proved choice condition.
+ * @param read.learning Reads confirmed attempt facts for the shown choice.
  * @param rules The same publication's course rules.
  * @param currentVersion Whether the proof is for the current semantic version.
  * @param signal Current course scope for issuance.
@@ -699,6 +896,13 @@ async function readStepStudy(
     draft: () => ReturnType<typeof readFixtureDraft>
     previousAnswer: () => ExerciseView['previousAnswer']
     variants?: ChoiceVariantPorts | undefined
+    learning: (
+      address: DraftAddress,
+      spec: ChoiceSpec,
+    ) => Pick<
+      ExerciseView,
+      'budget' | 'effective' | 'lastSubmission' | 'unreadableCount' | 'warnBeforeSubmit'
+    >
   },
   rules: ActiveCourse['rules'],
   currentVersion: boolean,
@@ -725,14 +929,10 @@ async function readStepStudy(
     )
     return {
       studied: null,
-      exercise: fixtureView(
-        subject.spec,
-        checkVersion,
-        subject.draft,
-        earlier,
-        rules,
-        subject.variant,
-      ),
+      exercise: {
+        ...fixtureView(subject.spec, checkVersion, subject.draft, earlier, rules, subject.variant),
+        ...read.learning(content, choice.spec),
+      },
     }
   }
   return {
@@ -804,6 +1004,33 @@ export function bindStepSnapshot(
       })
     },
     /**
+     * @param address The stable step whose current placement, not current input, is required.
+     * @param address.courseId Course whose confirmed placement and deletion status decide.
+     * @param address.stepId Step, even for replay of a historical accepted version.
+     * @returns Separate placement, diagnostic and pinned proof, with no learner write.
+     */
+    readChoiceSubject: ({ courseId, stepId }: ResolveSubmissionRequest) => {
+      try {
+        const state = snapshot.readCourse(courseId)
+        if (state.kind === 'course-unreadable') throw unavailable('course', courseId, state.reason)
+        if (state.kind !== 'active') return state
+        const publication = snapshot.publishedSubject(state.course, stepId)
+        const step = publication.current?.step
+        if (!step) return stepMissing(stepId)
+        return {
+          kind: 'subject',
+          stepVersion: step.stepVersion,
+          stepKind: step.checkVersion === null ? 'text' : 'exercise',
+          rules: state.course.rules,
+          diagnostic: () => choiceDiagnostic(publication),
+          ...basisForStep(publication, { courseId, stepId }, snapshot, store, report, variants),
+        } satisfies ChoiceSubmissionSubject
+      } catch (error) {
+        if (error instanceof StepUnavailable) throw new StoreError(error.outcome, error.message)
+        throw error
+      }
+    },
+    /**
      * Resolve only the current published address; form proof runs after version and kind checks.
      * @param request The owning course and stable step addresses.
      * @param request.courseId The owning course address.
@@ -840,20 +1067,32 @@ export function bindStepSnapshot(
                 kind: 'choice',
                 ...choice,
                 checking: () => readCheckingChoice(store, content),
+                /** @returns The reset projection retaining earlier confirmed learning facts. */
                 prepareView() {
                   const earlier = previousAnswer(publication, snapshot, step.stepVersion, variants)
+                  const view = basisForStep(publication, content, snapshot, store, report, variants)
+                  const learning = choiceLearning(
+                    readChoiceSubmissions(store),
+                    content,
+                    choice.spec,
+                    publication.course.rules,
+                    true,
+                    view,
+                  )
                   return (
                     draft: Extract<ExerciseView['draft'], { state: 'loaded' }>['draft'],
                     variant: ChoiceVariantView | null,
-                  ) =>
-                    fixtureView(
+                  ): ExerciseView => ({
+                    ...fixtureView(
                       shownChoiceSpec(choice.spec, variant),
                       checkVersion,
                       { state: 'loaded', draft },
                       earlier,
                       publication.course.rules,
                       variant,
-                    )
+                    ),
+                    ...learning,
+                  })
                 },
               } as const
             }
@@ -911,6 +1150,18 @@ export function bindStepSnapshot(
             draft: () => snapshot.draft(edition.content),
             previousAnswer: () => previousAnswer(publication, snapshot, pair.stepVersion, variants),
             variants,
+            learning: (address, spec) => {
+              const rows = readChoiceSubmissions(store)
+              const view = basisForStep(publication, address, snapshot, store, report, variants)
+              return choiceLearning(
+                rows,
+                address,
+                spec,
+                course.rules,
+                pair.stepVersion === current?.step.stepVersion,
+                view,
+              )
+            },
           },
           course.rules,
           pair.stepVersion === current?.step.stepVersion,

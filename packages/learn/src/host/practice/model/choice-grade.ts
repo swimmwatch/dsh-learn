@@ -5,15 +5,18 @@ const SINGLE_CHOICE_LIMIT = 1
 type ExactRule = { readonly kind: 'exact' }
 type PerPartRule = { readonly kind: 'per-part'; readonly pointsPerPart: number }
 
-type ChoiceGradeInput = {
+type ChoiceAnswerInput = {
+  readonly kind: 'single-choice' | 'multiple-choice'
   readonly shownIds: readonly string[]
   readonly answer: { readonly kind: string; readonly optionIds: readonly string[] }
+}
+type ChoiceGradeInput = ChoiceAnswerInput & {
   readonly correctIds: readonly string[]
   readonly maxPoints: number
 } & (
-  | { readonly kind: 'single-choice'; readonly grading: ExactRule }
-  | { readonly kind: 'multiple-choice'; readonly grading: ExactRule | PerPartRule }
-)
+    | { readonly kind: 'single-choice'; readonly grading: ExactRule }
+    | { readonly kind: 'multiple-choice'; readonly grading: ExactRule | PerPartRule }
+  )
 
 interface ChoiceRefusal {
   readonly kind: 'rejected'
@@ -27,7 +30,10 @@ interface ChoiceRefusal {
  * @param shown The allowed IDs from the seen options, independent of the key.
  * @returns A refusal with applicable field issues, or null when the answer can be graded.
  */
-function validateChoice(input: ChoiceGradeInput, shown: ReadonlySet<string>): ChoiceRefusal | null {
+function validateChoice(
+  input: ChoiceAnswerInput,
+  shown: ReadonlySet<string>,
+): ChoiceRefusal | null {
   const { answer } = input
   if (answer.kind !== input.kind) {
     return {
@@ -57,6 +63,14 @@ function validateChoice(input: ChoiceGradeInput, shown: ReadonlySet<string>): Ch
   })
   if (issues.length > 0) return { kind: 'rejected', reason: 'answer-format', issues }
   return null
+}
+
+/**
+ * @param input Decoded answer and the public option IDs proved from its seen condition.
+ * @returns The admission refusal, without evaluating the private key.
+ */
+export function validateChoiceAnswer(input: ChoiceAnswerInput) {
+  return validateChoice(input, new Set(input.shownIds))
 }
 
 /**

@@ -1,8 +1,8 @@
 import { z } from 'zod'
 
 import { sourceRef } from '../../authoring/index.ts'
+import { choiceForm, choiceScoring } from '../../storage/choice-record-fields.ts'
 import * as formats from '../../storage/record-formats.ts'
-import { choiceForm, choiceScoring } from './choice-record-fields.ts'
 import { storedContentBlock } from './text-blocks.ts'
 
 const contentOrigin = z

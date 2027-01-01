@@ -1,8 +1,8 @@
 import { z } from 'zod'
 
+import { exerciseAddress, uniqueIds } from '../../storage/choice-record-fields.ts'
 import { recordId, recordTimestamp } from '../../storage/record-formats.ts'
-import { uniqueIds } from './choice-record-fields.ts'
-import { draftKey, exerciseAddress } from './fixture-exercise-records.ts'
+import { draftKey } from './fixture-exercise-records.ts'
 
 const conditionVariant = z.strictObject({
   ...exerciseAddress,

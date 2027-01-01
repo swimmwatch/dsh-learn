@@ -27,6 +27,8 @@ type ObservedTable =
   | 'studied_marks'
   | 'drafts'
   | 'condition_variants'
+  | 'submissions'
+  | 'closed_submissions'
   | MaterialTable
   | KnowledgeBaseTable
 type MainReservation = { before: string | null; proposed: string | null }
@@ -37,6 +39,7 @@ type ObservedPut = {
 } & WriteAuthority
 type WriteAuthority = {
   relation?: MainReservation | undefined
+  priorSubmission?: unknown
   materialBasisChanged: boolean
 }
 const unknownConfirmedPut = () =>
@@ -76,6 +79,7 @@ const tracksPut = (
   table === 'confirmations' ||
   table === 'diagnostics' ||
   table === 'condition_variants' ||
+  isChoiceSubmissionTable(table) ||
   tracksMaterial(table) ||
   isKnowledgeBaseTable(table)
 
@@ -89,7 +93,15 @@ const checkedSlots: ReadonlySet<NativeTableName> = new Set([
   'condition_variants',
 ])
 const tracksConfirmedSlot = (table: NativeTableName): table is ObservedTable =>
-  checkedSlots.has(table) || isKnowledgeBaseTable(table) || tracksMaterial(table)
+  checkedSlots.has(table) ||
+  isKnowledgeBaseTable(table) ||
+  tracksMaterial(table) ||
+  isChoiceSubmissionTable(table)
+
+const isChoiceSubmissionTable = (table: NativeTableName) =>
+  table === 'submissions' || table === 'closed_submissions'
+const priorSubmissionValue = (table: NativeTableName, raw: unknown) =>
+  table === 'submissions' ? raw : undefined
 
 function observePuts(store: object) {
   const existing = observedPuts.get(store)
@@ -117,6 +129,17 @@ const isSettled = ({ pending, unknown }: ObservedPuts, table: ObservedTable, key
 export function isRecordPutSettled(store: object, table: ObservedTable, key: string) {
   const observed = observedPuts.get(store)
   return observed === undefined || isSettled(observed, table, key)
+}
+
+/**
+ * @param store The original native opening.
+ * @param key Exact submission UUID, never a course or answer identifier.
+ * @returns The preceding confirmed row while an in-place transition is not acknowledged.
+ */
+export function priorConfirmedSubmission(store: object, key: string): unknown {
+  const observed = observedPuts.get(store)
+  const slot = recordSlot('submissions', key)
+  return (observed?.pending.get(slot) ?? observed?.unknown.get(slot))?.priorSubmission
 }
 
 /**
@@ -172,6 +195,20 @@ function unsettledPuts(store: object) {
 }
 
 /**
+ * An opaque ID may be absent from native entries while the deciding put is unsettled.
+ * @param store The opening used by the submission writer.
+ * @param courseId The owner of pending submission and closure writes for this course.
+ */
+export function requireSettledCourseSubmissions(store: object, courseId: string) {
+  if (
+    unsettledPuts(store).some(
+      (put) => put.courseId === courseId && isChoiceSubmissionTable(put.table),
+    )
+  )
+    throw storageUnavailable('read-failed', 'Хранилище недоступно.')
+}
+
+/**
  * Diagnostic IDs are opaque and a pending put may not appear in table entries yet.
  * @param store The exact ready opening used by the writers.
  * @returns Owners whose diagnostic facts cannot be classified until acknowledgement or reopen.
@@ -214,18 +251,21 @@ export function requireSettledKnowledgeBase(store: object, courseId: string) {
  * @returns Whether this opening has no pending or unknown history put for this course.
  */
 export function isCourseHistorySettled(store: object, courseId: string) {
-  return !unsettledPuts(store).some(
-    ({ table, courseId: owner, materialPublication }) =>
-      owner === courseId &&
-      (materialPublication ||
-        isKnowledgeBaseTable(table) ||
-        table === 'course_files' ||
-        table === 'course_changes' ||
-        table === 'studied_marks' ||
-        table === 'drafts' ||
-        table === 'condition_variants' ||
-        table === 'confirmations' ||
-        table === 'diagnostics'),
+  return !unsettledPuts(store).some((put) => put.courseId === courseId && affectsCourseHistory(put))
+}
+
+function affectsCourseHistory({ table, materialPublication }: ObservedPut) {
+  return (
+    materialPublication ||
+    isKnowledgeBaseTable(table) ||
+    table === 'course_files' ||
+    table === 'course_changes' ||
+    table === 'studied_marks' ||
+    table === 'drafts' ||
+    table === 'condition_variants' ||
+    isChoiceSubmissionTable(table) ||
+    table === 'confirmations' ||
+    table === 'diagnostics'
   )
 }
 
@@ -482,6 +522,7 @@ export function createRecordWriter(
         },
         {
           relation: mainReservation(contract.mainReservation, previous, data),
+          priorSubmission: priorSubmissionValue(table, raw),
           materialBasisChanged: materialBasisChanged(contract.materialBasis, previous, data),
         },
       )

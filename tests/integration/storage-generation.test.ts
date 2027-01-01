@@ -14,12 +14,12 @@ import {
   gapDecisionContract,
   parseGapDecisionRecord,
 } from '../../packages/learn/src/host/materials/storage/gap-decision-record.ts'
-import type { ChoiceEdition } from '../../packages/learn/src/host/reading/model/choice-exercise.ts'
 import {
   parseClosedSubmissionRecord,
   parseSubmissionRecord,
   readCheckingChoice,
-} from '../../packages/learn/src/host/reading/storage/choice-submission-records.ts'
+} from '../../packages/learn/src/host/practice/storage/choice-submission-records.ts'
+import type { ChoiceEdition } from '../../packages/learn/src/host/reading/model/choice-exercise.ts'
 import { bindChoiceVariants } from '../../packages/learn/src/host/reading/storage/choice-variants.ts'
 import { bindDraftWrite } from '../../packages/learn/src/host/reading/storage/draft-write.ts'
 import { parseLastPlaceRecord } from '../../packages/learn/src/host/reading/storage/last-place-record.ts'

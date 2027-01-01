@@ -168,6 +168,110 @@ export interface ChoiceAnswer {
   optionIds: string[]
 }
 
+export interface ResolveSubmissionRequest {
+  courseId: CourseId
+  stepId: string
+  submissionId: string
+}
+
+export interface SubmitAnswerRequest extends ResolveSubmissionRequest {
+  stepVersion: number
+  presentationRevision: number
+  variantId: string | null
+  answer: { kind: string; optionIds: string[] }
+}
+
+export interface SubmissionRejection {
+  reason:
+    | 'not-found'
+    | 'variant-unknown'
+    | 'step-version-outdated'
+    | 'answer-empty'
+    | 'answer-format'
+    | 'already-checking'
+  issues: ValidationIssue[]
+  currentStepVersion: number | null
+  activeSubmissionId: string | null
+  practiceReason: null
+}
+
+export interface AttemptBudget {
+  limit: number | null
+  used: number
+  reserved: number
+  remaining: number | null
+}
+
+export interface EffectiveResult {
+  points: number
+  maxPoints: number
+  completed: boolean
+  bestAttemptNumber: number | null
+  lastAttemptNumber: number | null
+  lastPoints: number | null
+  completedByAttemptNumber: number | null
+}
+
+export interface ChoiceCheckResult {
+  points: number
+  success: boolean
+  checkVersion: number
+  message: string
+  comment: string | null
+  assessedBy: 'formal'
+  correctParts: { correct: number; total: number } | null
+  wrongGapIds: null
+  criteria: []
+  code: null
+}
+
+export interface SubmissionAnswerView {
+  answer: ChoiceAnswer
+  runLanguageProfileId: null
+  file: null
+  variant: ChoiceVariantView | null
+  shownForm: ChoiceForm | null
+}
+
+export interface AttemptView {
+  attemptNumber: number
+  submissionId: string
+  stepVersion: number
+  presentationRevision: number
+  answer: SubmissionAnswerView
+  submittedAt: string
+  gradedAt: string
+  maxPoints: number
+  result: ChoiceCheckResult
+  verdict: 'correct' | 'partial' | 'incorrect'
+  reviewedBy: null
+  originalResult: null
+  regrades: []
+  isBest: boolean
+  isLast: boolean
+  isCurrentVersion: boolean
+  contentLost: false
+}
+
+export interface SubmissionView {
+  submissionId: string
+  stepId: string
+  status: Exclude<SubmissionStatus, 'stopped'>
+  rejection: SubmissionRejection | null
+  stepVersion: number | null
+  acceptedAt: string | null
+  answer: SubmissionAnswerView | null
+  failureReason: 'checker-error' | 'result-out-of-range' | 'host-restarted' | 'interrupted' | null
+  checkRound: number | null
+  canRetryCheck: false
+  reviewedBy: null
+  attempt: AttemptView | null
+  effective: EffectiveResult | null
+  budget: AttemptBudget | null
+  warnBeforeSubmit: boolean | null
+  metrics: CourseMetrics | null
+}
+
 // The mounted text fixture keeps its existing narrower types until it handles choice.
 export interface NativeSaveDraftRequest extends Omit<SaveDraftRequest, 'answer'> {
   answer: SaveDraftRequest['answer'] | ChoiceAnswer
@@ -262,11 +366,22 @@ export type NativeDraftSlot =
 
 export interface ExerciseView extends Omit<
   FixtureExerciseView,
-  'spec' | 'variant' | 'draft' | 'previousAnswer'
+  | 'spec'
+  | 'variant'
+  | 'draft'
+  | 'previousAnswer'
+  | 'budget'
+  | 'effective'
+  | 'lastSubmission'
+  | 'unreadableCount'
 > {
   spec: FixtureExerciseView['spec'] | ChoiceSpec
   variant: ChoiceVariantView | null
   draft: NativeDraftSlot
+  budget: AttemptBudget
+  effective: EffectiveResult
+  lastSubmission: SubmissionView | null
+  unreadableCount: number
   previousAnswer:
     | (Omit<PreviousAnswer, 'shownForm' | 'variant' | 'answer'> & {
         shownForm: ExerciseView['spec']['form']

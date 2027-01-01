@@ -1,6 +1,8 @@
 import { z } from 'zod'
 
-import { recordCounter, recordVersion } from '../../storage/record-formats.ts'
+import { recordCounter, recordId, recordVersion } from './record-formats.ts'
+
+export const exerciseAddress = { courseId: recordId, stepId: recordId, stepVersion: recordVersion }
 
 export const choiceKind = z.enum(['single-choice', 'multiple-choice'])
 export const formItemId = z.string().min(1).max(64)

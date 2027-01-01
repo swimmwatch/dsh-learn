@@ -392,17 +392,7 @@ const planKey = `${courseId}/2`
 const compositionKey = `${courseId}/${moduleId}/1`
 const storeFixture = (
   tables: Partial<
-    Record<
-      | 'courses'
-      | 'plan_versions'
-      | 'compositions'
-      | 'last_places'
-      | 'course_changes'
-      | 'diagnostics'
-      | 'studied_marks'
-      | 'set_aside_records',
-      Map<string, unknown>
-    >
+    Record<Parameters<NonNullable<SnapshotInputs[0]>['table']>[0], Map<string, unknown>>
   > = {},
 ): NonNullable<SnapshotInputs[0]> => ({
   table(name) {

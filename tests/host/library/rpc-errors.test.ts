@@ -72,6 +72,7 @@ async function withAdapter(
     readSidebarAvailability: () => Promise.resolve({ kind: 'unknown' }),
     library: { listCourses, getCourse },
     program: { getProgram },
+    practice: { submitAnswer: vi.fn(), resolveSubmission: vi.fn() },
     reading: {
       getResumeTarget: vi.fn(),
       markStudied: vi.fn(),

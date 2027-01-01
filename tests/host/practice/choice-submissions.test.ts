@@ -1,0 +1,537 @@
+import assert from 'node:assert/strict'
+
+import { expect, test, vi } from 'vitest'
+
+import type {
+  ChoiceSubmission,
+  ClosedChoiceSubmission,
+} from '../../../packages/learn/src/host/practice/model/choice-submission-record.ts'
+import {
+  type ChoiceCheckBasis,
+  type ChoiceSubmissionSubject,
+  createChoiceSubmissions,
+  resolveSubmissionIssues,
+  submitAnswerIssues,
+} from '../../../packages/learn/src/host/practice/service/choice-submissions.ts'
+import { CourseWriteQueue } from '../../../packages/learn/src/host/storage/course-write-queue.ts'
+import type { Invalidation } from '../../../packages/learn/src/host/types.ts'
+
+const courseId = 'c0dcd2e2-2903-44b7-a21d-cd94a7020088'
+const stepId = '4c70040a-9c69-4513-b9e3-1d3df371895b'
+const firstId = '0b03679e-8578-4068-b5ea-d94eed6ccdd5'
+const secondId = 'a089dffe-f51b-4dfb-94bf-d2e040be62c0'
+const thirdId = '30d4966e-680e-49b7-a5e4-74476b7cc12f'
+const address = { courseId, stepId, submissionId: firstId }
+const baseRequest = {
+  ...address,
+  stepVersion: 1,
+  presentationRevision: 0,
+  variantId: null,
+  answer: { kind: 'single-choice', optionIds: ['a'] },
+}
+const basis: ChoiceCheckBasis = {
+  checkVersion: 3,
+  form: {
+    kind: 'single-choice',
+    shuffled: false,
+    shownCount: null,
+    options: [
+      { itemId: 'b', markdown: 'Second' },
+      { itemId: 'a', markdown: 'First' },
+    ],
+  },
+  check: {
+    kind: 'single-choice',
+    grading: { kind: 'exact' },
+    maxPoints: 2,
+    shownIds: ['b', 'a'],
+    correctIds: ['a'],
+  },
+  maxPoints: 2,
+  sameForm: true,
+  variant: null,
+  correctComment: 'result only',
+  incorrectComment: 'wrong choice',
+  mistakeNotes: [{ itemId: 'b', message: 'not this one' }],
+}
+
+type Ports = Parameters<typeof createChoiceSubmissions>[1]
+type Lookup = Ports['repository']['read']
+
+/**
+ * @returns The existing ordered course seam with replaceable storage acknowledgement and observers.
+ */
+function fixture() {
+  const queue = new CourseWriteQueue()
+  const records = new Map<string, ChoiceSubmission>()
+  const closures = new Map<string, ClosedChoiceSubmission>()
+  const events: Invalidation[] = []
+  const retained = vi.fn<ChoiceSubmissionSubject['retained']>(() => basis)
+  const diagnostic = vi.fn<ChoiceSubmissionSubject['diagnostic']>()
+  const subject: ChoiceSubmissionSubject = {
+    kind: 'subject',
+    stepVersion: 1,
+    stepKind: 'exercise',
+    rules: { countingRule: 'best', passThreshold: 2, attemptLimit: 2 },
+    retained,
+    diagnostic,
+    knownVariant: ({ variantId }) => variantId === null,
+    basis: ({ presentationRevision }) => (presentationRevision === 0 ? basis : undefined),
+    metrics: () => ({
+      score: 2,
+      passThreshold: 2,
+      preparedMaxScore: 2,
+      maxScore: 2,
+      progressPercent: 100,
+      passed: true,
+      thresholdReachable: true,
+    }),
+  }
+  const read = vi.fn<Lookup>(
+    ({ submissionId }) => records.get(submissionId) ?? closures.get(submissionId),
+  )
+  const put = vi.fn<Ports['repository']['put']>(async (row) => {
+    records.set(row.submissionId, row)
+    await Promise.resolve()
+  })
+  const close = vi.fn<Ports['repository']['close']>(async (row) => {
+    closures.set(row.submissionId, row)
+    await Promise.resolve()
+  })
+  const readSubject = vi.fn<Ports['subject']>(() => subject)
+  const publish = vi.fn<Ports['publish']>((event) => {
+    events.push(event)
+  })
+  const onBackgroundFailure = vi.fn<Ports['onBackgroundFailure']>()
+  const canRetryWrite = vi.fn<Ports['canRetryWrite']>()
+  const unreadable: ReturnType<Ports['repository']['rows']>[number][] = []
+  const commands = createChoiceSubmissions(queue, {
+    subject: readSubject,
+    repository: {
+      read,
+      put,
+      close,
+      admit: () => {},
+      rows: () => [
+        ...unreadable,
+        ...[...records.values()].map((data) => ({
+          kind: 'readable' as const,
+          owner: `${data.courseId}/${data.stepId}`,
+          data,
+        })),
+      ],
+    },
+    lifetime: queue.signal,
+    now: () => '2026-03-04T05:06:07.000Z',
+    publish,
+    onBackgroundFailure,
+    canRetryWrite,
+  })
+  return {
+    ...commands,
+    queue,
+    events,
+    publish,
+    retained,
+    diagnostic,
+    subject,
+    readSubject,
+    put,
+    close,
+    read,
+    unreadable,
+    canRetryWrite,
+    onBackgroundFailure,
+  }
+}
+
+test('a proved rejection wins over later checks and closes the original ID', async () => {
+  const f = fixture()
+  try {
+    const closed = await f.resolveSubmission(address)
+    expect(closed).toMatchObject({
+      status: 'rejected',
+      rejection: { reason: 'not-found' },
+      attempt: null,
+    })
+    const stale = {
+      ...baseRequest,
+      stepVersion: 9,
+      answer: { kind: 'single-choice', optionIds: [] },
+    }
+    await expect(f.submitAnswer({ ...stale, variantId: secondId })).resolves.toStrictEqual(closed)
+    await expect(
+      f.submitAnswer({ ...stale, submissionId: secondId, variantId: thirdId }),
+    ).resolves.toMatchObject({
+      status: 'rejected',
+      rejection: { reason: 'variant-unknown' },
+    })
+    await expect(f.submitAnswer({ ...stale, submissionId: thirdId })).resolves.toMatchObject({
+      status: 'rejected',
+      rejection: { reason: 'step-version-outdated', currentStepVersion: 1 },
+    })
+    expect(f.put).not.toHaveBeenCalled()
+    expect(f.events).toStrictEqual([])
+  } finally {
+    await f.queue.dispose()
+  }
+})
+
+test('accepted and checking replay without revalidation and the other window keeps its place', async () => {
+  const f = fixture()
+  try {
+    let checking: ReturnType<typeof f.resolveSubmission> | undefined
+    f.publish.mockImplementation((event) => {
+      f.events.push(event)
+      if (event.topic === 'submission' && event.status === 'checking')
+        checking = f.resolveSubmission(address)
+    })
+    const accepted = await f.submitAnswer(baseRequest)
+    expect(accepted).toMatchObject({
+      status: 'accepted',
+      effective: { points: 0 },
+      attempt: null,
+      budget: { reserved: 1, remaining: 1 },
+    })
+    await expect(
+      f.submitAnswer({ ...baseRequest, variantId: 'changed-payload' }),
+    ).resolves.toStrictEqual(accepted)
+    await expect(
+      f.submitAnswer({
+        ...baseRequest,
+        submissionId: secondId,
+        answer: { kind: 'single-choice', optionIds: [] },
+      }),
+    ).resolves.toMatchObject({
+      status: 'rejected',
+      rejection: {
+        reason: 'answer-empty',
+        issues: [{ path: 'answer.optionIds', reason: 'empty', limit: null }],
+      },
+    })
+    await expect(f.submitAnswer({ ...baseRequest, submissionId: thirdId })).resolves.toMatchObject({
+      status: 'rejected',
+      rejection: { reason: 'already-checking', activeSubmissionId: firstId },
+    })
+    await expect.poll(() => checking).toBeDefined()
+    await expect(checking).resolves.toMatchObject({
+      status: 'checking',
+      attempt: null,
+      metrics: null,
+    })
+    await expect
+      .poll(() => f.resolveSubmission(address))
+      .toMatchObject({ status: 'graded', attempt: { attemptNumber: 1 } })
+    expect(
+      f.events.map((event) => (event.topic === 'submission' ? event.status : event.topic)),
+    ).toStrictEqual(['accepted', 'checking', 'graded', 'progress'])
+  } finally {
+    await f.queue.dispose()
+  }
+})
+
+test('typed diagnostic and kind errors are not closures, but resolve bypasses those gates', async () => {
+  const f = fixture()
+  try {
+    f.diagnostic.mockReturnValue({ kind: 'diagnostic-required', courseId })
+    await expect(f.submitAnswer(baseRequest)).resolves.toStrictEqual({
+      kind: 'diagnostic-required',
+      courseId,
+    })
+    expect(f.close).not.toHaveBeenCalled()
+    await expect(f.resolveSubmission(address)).resolves.toMatchObject({
+      rejection: { reason: 'not-found' },
+    })
+    f.diagnostic.mockReturnValue(undefined)
+    f.subject.stepKind = 'text'
+    await expect(f.submitAnswer({ ...baseRequest, submissionId: secondId })).resolves.toStrictEqual(
+      { kind: 'wrong-step-kind', stepId, stepKind: 'text' },
+    )
+    f.subject.stepKind = 'exercise'
+    await expect(
+      f.submitAnswer({ ...baseRequest, submissionId: secondId, presentationRevision: 5 }),
+    ).resolves.toStrictEqual({
+      kind: 'invalid-input',
+      issues: [{ path: 'presentationRevision', reason: 'unknown-value', limit: null }],
+    })
+    const format = await f.submitAnswer({
+      ...baseRequest,
+      submissionId: secondId,
+      answer: { kind: 'text', optionIds: [] },
+    })
+    expect(format).toMatchObject({
+      status: 'rejected',
+      rejection: {
+        reason: 'answer-format',
+        issues: [{ path: 'answer.kind', reason: 'format', limit: null }],
+      },
+    })
+    await expect(f.submitAnswer({ ...baseRequest, submissionId: secondId })).resolves.toStrictEqual(
+      format,
+    )
+  } finally {
+    await f.queue.dispose()
+  }
+})
+
+test('one known refusal retries the same deciding value and an unreadable slot advances numbering', async () => {
+  const f = fixture()
+  try {
+    f.unreadable.push({ kind: 'unreadable', owner: `${courseId}/${stepId}` })
+    const write = f.put.getMockImplementation()
+    assert(write)
+    let denied: ChoiceSubmission | undefined
+    const refusal = new Error('test definite refusal')
+    f.canRetryWrite.mockImplementation((error) => error === refusal)
+    f.put.mockImplementation(async (row, signal) => {
+      if (row.state === 'graded' && !denied) {
+        denied = row
+        throw refusal
+      }
+      await write(row, signal)
+    })
+    f.publish.mockImplementation((event) => {
+      f.events.push(event)
+      if (event.topic === 'submission' && event.status === 'graded')
+        throw new Error('observer gone')
+    })
+    const wrong = { ...baseRequest, answer: { kind: 'single-choice', optionIds: ['b'] } }
+    const accepted = await f.submitAnswer(wrong)
+    expect(JSON.stringify(accepted)).not.toMatch(/not this one|result only/u)
+    await expect
+      .poll(() => f.resolveSubmission(address))
+      .toMatchObject({
+        status: 'graded',
+        attempt: {
+          attemptNumber: 2,
+          verdict: 'incorrect',
+          result: { points: 0, success: false, comment: 'not this one' },
+        },
+        effective: { completed: false, points: 0 },
+        budget: { used: 1, reserved: 0 },
+      })
+    expect(f.put.mock.calls.filter(([row]) => row.state === 'graded')).toHaveLength(2)
+    expect(f.put.mock.lastCall?.[0]).toBe(denied)
+    expect(f.events.map(({ topic }) => topic)).toStrictEqual([
+      'submission',
+      'submission',
+      'submission',
+    ])
+  } finally {
+    await f.queue.dispose()
+  }
+})
+
+test('an unprovable recovered check fails without changing the prior effective attempt', async () => {
+  const f = fixture()
+  try {
+    await f.submitAnswer(baseRequest)
+    await expect.poll(() => f.resolveSubmission(address)).toMatchObject({ status: 'graded' })
+    f.retained.mockReturnValue(undefined)
+    const next = { ...baseRequest, submissionId: secondId }
+    await expect(f.submitAnswer(next)).resolves.toMatchObject({
+      status: 'accepted',
+      effective: { points: 2, completed: true },
+    })
+    await expect
+      .poll(() => f.resolveSubmission(next))
+      .toMatchObject({
+        status: 'failed',
+        checkRound: 1,
+        canRetryCheck: false,
+        failureReason: 'host-restarted',
+        attempt: null,
+        metrics: null,
+        effective: { points: 2, completed: true },
+        budget: { used: 1, reserved: 0 },
+      })
+    const failed = await f.resolveSubmission(next)
+    await expect(f.submitAnswer(next)).resolves.toStrictEqual(failed)
+  } finally {
+    await f.queue.dispose()
+  }
+})
+
+test('deletion wins before a late result and resolve returns the course failure', async () => {
+  const f = fixture()
+  try {
+    f.publish.mockImplementation((event) => {
+      if (event.topic === 'submission' && event.status === 'checking')
+        f.readSubject.mockReturnValue({ kind: 'course-deleting', courseId, cleanupFailed: false })
+      f.events.push(event)
+    })
+    await expect(f.submitAnswer(baseRequest)).resolves.toMatchObject({ status: 'accepted' })
+    await expect
+      .poll(() => f.resolveSubmission(address))
+      .toStrictEqual({ kind: 'course-deleting', courseId, cleanupFailed: false })
+    expect(f.put.mock.calls.map(([row]) => row.state)).toStrictEqual(['accepted', 'checking'])
+    expect(f.events).toHaveLength(2)
+  } finally {
+    await f.queue.dispose()
+  }
+})
+
+test('submission scalar validation identifies independently invalid fields', () => {
+  expect(
+    resolveSubmissionIssues({ courseId: 'bad', stepId: 'bad', submissionId: 'bad' }),
+  ).toStrictEqual([
+    { path: 'courseId', reason: 'format', limit: null },
+    { path: 'stepId', reason: 'format', limit: null },
+    { path: 'submissionId', reason: 'format', limit: null },
+  ])
+  expect(
+    submitAnswerIssues({ ...baseRequest, stepVersion: 0, presentationRevision: 1.5 }),
+  ).toStrictEqual([
+    { path: 'stepVersion', reason: 'too-small', limit: 1 },
+    { path: 'presentationRevision', reason: 'not-integer', limit: null },
+  ])
+  expect(submitAnswerIssues(baseRequest)).toStrictEqual([])
+})
+
+test('a cancelled request cannot close an ID or start a check', async () => {
+  const f = fixture()
+  try {
+    const signal = AbortSignal.abort(new Error('test cancellation'))
+    await expect(f.resolveSubmission(address, signal)).rejects.toThrow('test cancellation')
+    expect(f.close).not.toHaveBeenCalled()
+    await f.queue.dispose()
+    await expect(f.submitAnswer(baseRequest)).resolves.toStrictEqual({
+      kind: 'storage-unavailable',
+      reason: 'not-open',
+    })
+  } finally {
+    await f.queue.dispose()
+  }
+})
+
+test('best and last rules project different outcomes without changing earlier attempts', async () => {
+  const f = fixture()
+  try {
+    await f.submitAnswer(baseRequest)
+    await expect.poll(() => f.resolveSubmission(address)).toMatchObject({ status: 'graded' })
+    const wrong = {
+      ...baseRequest,
+      submissionId: secondId,
+      answer: { kind: 'single-choice', optionIds: ['b'] },
+    }
+    await f.submitAnswer(wrong)
+    await expect
+      .poll(() => f.resolveSubmission(wrong))
+      .toMatchObject({
+        status: 'graded',
+        effective: {
+          points: 2,
+          completed: true,
+          bestAttemptNumber: 1,
+          lastAttemptNumber: 2,
+          lastPoints: 0,
+        },
+        attempt: { attemptNumber: 2, isBest: false, isLast: true },
+      })
+    f.subject.rules.countingRule = 'last'
+    await expect(f.resolveSubmission(address)).resolves.toMatchObject({
+      effective: { points: 0, completed: false, bestAttemptNumber: 1, lastAttemptNumber: 2 },
+      warnBeforeSubmit: false,
+      budget: { limit: 2, used: 2, remaining: 0 },
+      attempt: { attemptNumber: 1, isLast: false, result: { points: 2, success: true } },
+    })
+    const again = { ...baseRequest, submissionId: thirdId }
+    await f.submitAnswer(again)
+    await expect
+      .poll(() => f.resolveSubmission(again))
+      .toMatchObject({
+        status: 'graded',
+        effective: {
+          points: 2,
+          completed: true,
+          bestAttemptNumber: 3,
+          completedByAttemptNumber: 3,
+        },
+        warnBeforeSubmit: true,
+        attempt: { attemptNumber: 3, isBest: true },
+      })
+    await expect(f.resolveSubmission(address)).resolves.toMatchObject({
+      attempt: { attemptNumber: 1, result: { points: 2, success: true } },
+    })
+    expect(f.events.map(({ topic }) => topic)).toStrictEqual([
+      'submission',
+      'submission',
+      'submission',
+      'progress',
+      'submission',
+      'submission',
+      'submission',
+      'submission',
+      'submission',
+      'submission',
+      'progress',
+    ])
+  } finally {
+    await f.queue.dispose()
+  }
+})
+
+test('a later zero-point failure cannot outrank the successful attempt under best counting', async () => {
+  const f = fixture()
+  try {
+    const noPoints = { ...basis, check: { ...basis.check, maxPoints: 0 }, maxPoints: 0 }
+    f.subject.basis = () => noPoints
+    f.retained.mockReturnValue(noPoints)
+    await f.submitAnswer(baseRequest)
+    await expect.poll(() => f.resolveSubmission(address)).toMatchObject({ status: 'graded' })
+    const wrong = {
+      ...baseRequest,
+      submissionId: secondId,
+      answer: { kind: 'single-choice', optionIds: ['b'] },
+    }
+    await f.submitAnswer(wrong)
+    await expect
+      .poll(() => f.resolveSubmission(wrong))
+      .toMatchObject({
+        status: 'graded',
+        effective: { points: 0, completed: true, bestAttemptNumber: 1, lastAttemptNumber: 2 },
+        attempt: { verdict: 'incorrect' },
+      })
+    expect(f.events.filter(({ topic }) => topic === 'progress')).toHaveLength(1)
+  } finally {
+    await f.queue.dispose()
+  }
+})
+
+test('multiple choice contributes its partial points without marking the step complete', async () => {
+  const f = fixture()
+  try {
+    const multiple: ChoiceCheckBasis = {
+      ...basis,
+      form: { ...basis.form, kind: 'multiple-choice' },
+      check: {
+        ...basis.check,
+        kind: 'multiple-choice',
+        grading: { kind: 'per-part', pointsPerPart: 1 },
+        correctIds: ['a', 'b'],
+      },
+    }
+    f.subject.rules.countingRule = 'last'
+    f.subject.basis = () => multiple
+    f.retained.mockReturnValue(multiple)
+    await f.submitAnswer({ ...baseRequest, answer: { kind: 'multiple-choice', optionIds: ['a'] } })
+    await expect
+      .poll(() => f.resolveSubmission(address))
+      .toMatchObject({
+        status: 'graded',
+        effective: { points: 1, completed: false },
+        warnBeforeSubmit: true,
+        attempt: {
+          verdict: 'partial',
+          result: {
+            points: 1,
+            success: false,
+            correctParts: { correct: 1, total: 2 },
+            message: 'верно 1 из 2',
+          },
+        },
+      })
+  } finally {
+    await f.queue.dispose()
+  }
+})
