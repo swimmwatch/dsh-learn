@@ -4,7 +4,7 @@
 
 **Blocked by:** [02 — Continue to the confirmed target](02-continue-to-confirmed-target.md) (reuse its published target facts for the card when a saved step was removed).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 ## Inputs and states
 
@@ -19,9 +19,9 @@
 
 ## Acceptance criteria
 
-- [ ] `lastActivityAt` is the recorded server opening time and `hasActivity` is exactly non-null activity. Stable orders keep the `courseId` tie-break, in-progress before passed in All, and `max(createdAt, lastActivityAt)` for the library and descending actual activity for recent cards. At most two in-progress cards; both stay in the list. Draft/deleting/unreadable course handling stays unchanged.
-- [ ] Confirmed `currentLesson` is the lesson of the saved step or the fallback lesson from 02. There is no lesson line when no step was opened or the target is the program. Show correct completed/total steps, or «Следующий урок: …» only for a completed current lesson with a later prepared lesson. Continue still goes to its exact target.
-- [ ] One late genuine or held activity read does not shift pager/list anchors or steal focus. Existing row/card order, material track and separate points remain. Confirmed facts, not synthetic runtime defaults or a second score calculation, drive the values.
+- [x] `lastActivityAt` is the recorded server opening time and `hasActivity` is exactly non-null activity. Stable orders keep the `courseId` tie-break, in-progress before passed in All, and `max(createdAt, lastActivityAt)` for the library and descending actual activity for recent cards. At most two in-progress cards; both stay in the list. Draft/deleting/unreadable course handling stays unchanged.
+- [x] Confirmed `currentLesson` is the lesson of the saved step or the fallback lesson from 02. There is no lesson line when no step was opened or the target is the program. Show correct completed/total steps, or «Следующий урок: …» only for a completed current lesson with a later prepared lesson. Continue still goes to its exact target.
+- [x] One late genuine or held activity read does not shift pager/list anchors or steal focus. Existing row/card order, material track and separate points remain. Confirmed facts, not synthetic runtime defaults or a second score calculation, drive the values.
 
 | Rule / owner if it fails | Smallest focused evidence |
 | --- | --- |
@@ -74,3 +74,12 @@ git diff --check
 | D2/D7, T4 and LIB-34/41: keep the caption separate from Continue, no new refresh trigger. | The existing delayed-card mounted case still retains the controls, focus and list/pager DOM anchors. Reuse the earlier ticket evidence for ordering and layout. The agreed warm cache on return to the same My Learning view remains unchanged. |
 
 Base `34a264c1545942e65a2540c3487d2d844813fb09`. Receipts under `.local/task-runs/dsh-learn-roadmap-12/g3-corrections/`: `03-host` (2 tests, exit 0); `03-client` failed to resolve the generated Remote before the local build (exit 1), `03-build` generated it (exit 0), and `03-client-final` passed the mounted delayed activity case (1 test, exit 0). No new visual verification or T5 in this correction.
+
+### G3/03 resolved — 2027-01-01
+
+Standards and Spec rechecked the canonical lesson reference and the final recovery delta. The
+caption uses the same captured publication as the resolver; a step target must occur in that
+publication, so its redundant fallback was removed without changing the route or visible result.
+See the [17-branch audit and passing group receipt](04-restore-course-and-outline.md#g3-resolved--2027-01-01)
+on checked `78c3281e85ebe7038cfcea249fca299034564aa8`. The established warm-cache behavior remains;
+no standalone live visual acceptance or T5 was performed.

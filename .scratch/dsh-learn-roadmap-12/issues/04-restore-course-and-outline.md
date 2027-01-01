@@ -4,7 +4,7 @@
 
 **Blocked by:** [02 — Continue to the confirmed target](02-continue-to-confirmed-target.md) (reuse the existing completed intent and program fallback).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 ## Inputs and states
 
@@ -19,10 +19,10 @@
 
 ## Acceptance criteria
 
-- [ ] One typed initial preference read per loaded window, shared across copies. It opens the last available selected course through the 02 route, including an applicable program fallback. No available course opens «Моё обучение»; unreadable storage uses defaults without writing them back. Chat switch, native stream reconnect or a second visible copy does not bootstrap again or auto-open Learn.
-- [ ] Saving a valid course or the beside preference changes only the supplied fields, including independent concurrent edits. Reject a request with neither field supplied or with an invalid course before any partial write. Same values are no-ops; publish just `preferences` after confirmation, no values. Clear only a matching selection through existing course cleanup; damaged/newer/unknown states follow existing safeguards and failed write leaves shown choice with local feedback.
-- [ ] Beside menu and pin share the durable preference and restore it between courses/restart. Narrow overlay/menu, choosing a lesson, and resizing do not write it; course, input and eligible focus survive resizing. A different window takes the updated visibility only, not the saved last course or step.
-- [ ] A supported prior profile opens and can reopen with its course state unchanged, newly introduced preference state absent until written, and no new store/lock/lifecycle.
+- [x] One typed initial preference read per loaded window, shared across copies. It opens the last available selected course through the 02 route, including an applicable program fallback. No available course opens «Моё обучение»; unreadable storage uses defaults without writing them back. Chat switch, native stream reconnect or a second visible copy does not bootstrap again or auto-open Learn.
+- [x] Saving a valid course or the beside preference changes only the supplied fields, including independent concurrent edits. Reject a request with neither field supplied or with an invalid course before any partial write. Same values are no-ops; publish just `preferences` after confirmation, no values. Clear only a matching selection through existing course cleanup; damaged/newer/unknown states follow existing safeguards and failed write leaves shown choice with local feedback.
+- [x] Beside menu and pin share the durable preference and restore it between courses/restart. Narrow overlay/menu, choosing a lesson, and resizing do not write it; course, input and eligible focus survive resizing. A different window takes the updated visibility only, not the saved last course or step.
+- [x] A supported prior profile opens and can reopen with its course state unchanged, newly introduced preference state absent until written, and no new store/lock/lifecycle.
 
 | Rule / owner if it fails | Smallest focused evidence |
 | --- | --- |
@@ -126,3 +126,19 @@ Checked from `5894830d30f3074a0bd74c6dd36e664963becb60`; the 17 exact zero-count
 | `host/reading/storage/step-snapshot.ts` 311:41/1 | A step result from `resolvePlace` always comes from these same captured modules: the saved current step was already found by `locateStep`, or a first step was taken directly from a prepared lesson/module. No intervening read or mutation changes the capture. The G3 current/fallback caption seam still verifies the same canonical lesson, counts and Continue target. | Removed unreachable fallback; assertion and return each reached 7 times. |
 
 Receipts at `.local/task-runs/dsh-learn-roadmap-12/g3-coverage/`: `branch-audit-final` maps all 17 baseline entries with exact counts; the sole changed product region has no new instrumented decision, and all unchanged step-snapshot decisions have identical scoped counts before and after the edit. The adjacent caption/resume and preservation reports also show both relevant caller outcomes and future/known preservation classification. `final-check-cases` passed 8 cases (55 filtered, exit 0); Node typing, exact lint and final formatting passed. `scoped-first`, `scoped-final` and `adjacent-lcov` passed their selected assertions but exited 1 against unchanged whole-file floors on the deliberately filtered sets; the first format and audit-check failures are also retained. No threshold, suite exclusion, aggregate, activation or stand was changed or run here. Next: same-reviewer targeted rechecks and the one authorized locked recovery run, owned by the coordinator.
+
+### G3 resolved — 2027-01-01
+
+- The original Standards and Spec reviewers accepted only the recovery delta
+  `5894830d…78c3281e`: 16 prior empty branch counters now had focused hits, and one impossible
+  fallback was removed after proving that every step target belongs to the captured publication.
+  The input to the affected DSL-47 test is future format v6; its production source is unchanged.
+- The authorized locked `pnpm run check` on `78c3281e85ebe7038cfcea249fca299034564aa8`, against
+  `61b7aff4f2fdb6e8c0ae70b974e1c0ae8db21862` (02:33:25–02:37:45 UTC), exited 0. Typecheck, lint,
+  format and build passed; 3,859 tests passed, three skipped; branch coverage 100% (14,654/14,654);
+  174 offline stand tests passed. The separate receipt, stdout, stderr, exit and LCOV are in the
+  Task worktree under `.local/task-runs/dsh-learn-roadmap-12/g3/aggregate/full-coverage-recovery.*`.
+  Both failed receipts remain unchanged and separate.
+- The accepted native preference read/write, delete/reopen, generation 17→18 and no-model entry
+  activation were not repeated as separate checks. Generation history 1–17 is unchanged. Only
+  closeout documentation follows the checked head. No G4, T5, DSL-21, deployment or Task merge.
