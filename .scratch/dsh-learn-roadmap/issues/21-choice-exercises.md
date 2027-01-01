@@ -207,6 +207,7 @@ Number and matching belong to [Answer numeric and matching exercises](22-numeric
 ### Owner answers
 
 - 2026-12-30 10:26:54 UTC (13:26:54 MSK) — «Да, давай запусти, начни делать то, что ты можешь делать». This authorizes only the independent work in the parallel start. The integration gate and the existing prohibitions remain.
+- 2027-01-02 00:09:40 MSK (2027-01-01 21:09:40 UTC) — «Да, добавить поле». G4/06 may expose the existing persisted `presentationRevision` on the public `SubmissionView`. A restored failure must retry with the exact revision of its submitted form, selection and order, even when the older confirmed draft belongs to another variant; it must never assume the current revision. This is a read projection and contract change only, not a change to storage, grading or G3 recovery.
 
 ## Comments
 
