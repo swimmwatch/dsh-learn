@@ -45,3 +45,15 @@ Use the existing focused fixture readback for the ticket and the [later standard
 
 - Code `1922daee2f4901fee7ff9d473474ce72c650124f`, parent `fd88962e161b53e39c9b43800d6568be7adc2c75`, main `ebd2721644829b395023e1e80d2d972f12a66f0f`. Only five fixture/test paths changed. Native fixture 10/10, affected native consumers 3/3, offline sample/launcher checks 29/29, and Playwright discovery exited 0. Typecheck, full lint, build, format, whitespace and commit checks passed. Exact commands, first failures/reruns, owner and requirement tables: `.local/task-runs/dsh-learn-roadmap-21/g5/07/`.
 - No production API, mount, manifest, launcher or dependency change; no activation required. Actual product observations, including HTTP loss/restart, formal failure, short/long pending and visual/theme evidence, are not established by the native fixture or discovery run and remain for T5.
+
+### G5 first review
+
+- Both axes found a major defect in the prepared route: the single-choice and zero-point form must be located by `radiogroup`, not `group`. The mounted form owns that role; Playwright discovery does not exercise the locator. The multiple-choice role remains `group`.
+- Standards also found that opening the same SQLite proves recovery, but seeing `checking` alone does not prove that the exact graded write was withheld before closing. Witness the targeted write interception explicitly. Spec confirmed the fixture slots, confirmed progress and next-step checks, and the cleared boundary between offline recovery and the pending live T5 checks.
+
+- First locked aggregate `e8d16a09eaac893763150114eb674d9481bceb3d` on main `ebd2721644829b395023e1e80d2d972f12a66f0f` exited 1: types, lint, formatting and build passed; test stage returned 4,174 passed, three skipped and one timeout at the existing 5-second limit in the unchanged knowledge-base native large-corpus case. No full coverage or offline stand-helper result was reached. First logs are preserved separately in `.local/task-runs/dsh-learn-roadmap-21/g5/aggregate-first.{meta,stdout,stderr,exit}`. Do not edit the unrelated test or raise its limit. Recheck the corrected integrated candidate with the same gate and reduced test concurrency if needed.
+
+### G5 correction at `291272db`
+
+- The later browser route now selects `radiogroup` for single and zero-point choice, and still selects `group` for multiple. The existing mounted role checks passed 9/9. The route itself remains unrun.
+- The native recovery witness now observes the intercepted graded write for the exact ID before closing and reopening the same database. The inverse-ID control failed at that assertion as expected; the corrected native fixture passed 10/10. Scoped lint, formatting, whitespace and commit checks passed. Exact commands and separate red/green receipts: `.local/task-runs/dsh-learn-roadmap-21/g5/corrections/`. No change to production or test limits.
