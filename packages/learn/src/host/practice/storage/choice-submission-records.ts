@@ -263,15 +263,14 @@ export function readChoiceSubmissions(store: Store) {
 }
 
 /**
+ * The service must prove a live subject in the held course scope before writing a learning row.
  * @param store The locked opening with both opaque key tables.
  * @param writer The opening's observed native writer and generation fence.
- * @param canChangeCourse Recovery and deletion admission, rechecked inside the course scope.
  * @returns The single deciding slot repository, including unconfirmed and unreadable distinctions.
  */
 export function bindChoiceSubmissionAccess(
   store: Store,
   writer: Pick<ReturnType<typeof createRecordWriter>, 'requireCourseMutation' | 'read' | 'write'>,
-  canChangeCourse: (id: string) => boolean,
 ) {
   function read({
     courseId,
@@ -296,11 +295,6 @@ export function bindChoiceSubmissionAccess(
     return row.data
   }
 
-  function requireCourseWrite(courseId: string) {
-    writer.requireCourseMutation(courseId)
-    if (!canChangeCourse(courseId)) throw storageUnavailable('not-open', 'Запись недоступна.')
-  }
-
   async function put<T>(
     table: SubmissionTable,
     contract: RecordContract<T>,
@@ -318,11 +312,11 @@ export function bindChoiceSubmissionAccess(
     read,
     admit(courseId: string) {
       requireSettledCourseSubmissions(store, courseId)
-      requireCourseWrite(courseId)
+      writer.requireCourseMutation(courseId)
     },
     continueCheck({ courseId, stepId }: ResolveSubmissionRequest) {
       requireSettledStepSubmissions(store, `${courseId}/${stepId}`)
-      requireCourseWrite(courseId)
+      writer.requireCourseMutation(courseId)
     },
     rows: () => readChoiceSubmissions(store),
     put: (data: ChoiceSubmission, signal: AbortSignal) =>

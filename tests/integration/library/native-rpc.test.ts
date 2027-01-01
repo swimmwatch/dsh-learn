@@ -2610,7 +2610,7 @@ test('boot does not grade an acknowledged answer outside its proved choice optio
   }
 })
 
-test('refused numbered recovery keeps reads available but forbids a new submission or closure', async () => {
+test('refused numbered recovery leaves the prior publication active for choice study', async () => {
   const home = await realpath(await mkdtemp(join(tmpdir(), 'dsh Learn choice recovery refusal ')))
   try {
     await initializeProfile(home)
@@ -2639,18 +2639,22 @@ test('refused numbered recovery keeps reads available but forbids a new submissi
           status: 'graded',
           attempt: { attemptNumber: 1 },
         })
-        const fresh = { ...bootRequest, submissionId: absentId }
-        const unavailable = {
-          code: 'dsh-learn/storage-unavailable',
-          details: { reason: 'not-open' },
-        }
-        await expect(rpc.submitAnswer(fresh)).rejects.toMatchObject(unavailable)
-        await expect(rpc.resolveSubmission(fresh)).rejects.toMatchObject(unavailable)
+        const fresh = { ...bootRequest, submissionId: choiceSubmissionId }
+        await expect(rpc.submitAnswer(fresh)).resolves.toMatchObject({ status: 'accepted' })
+        await expect
+          .poll(() => rpc.resolveSubmission(fresh))
+          .toMatchObject({
+            status: 'graded',
+            attempt: { attemptNumber: 2, result: { success: true, checkVersion: 1 } },
+          })
+        const absent = { ...bootRequest, submissionId: absentId }
+        const closed = await rpc.resolveSubmission(absent)
+        expect(closed).toMatchObject({ status: 'rejected', rejection: { reason: 'not-found' } })
+        await expect(rpc.submitAnswer(absent)).resolves.toStrictEqual(closed)
         const store = ctx.storageDomain.get('dsh_learn')
         assert(store)
         expect(store.table('course_changes').get(key)).toStrictEqual(raw)
         expect(store.table('submissions').get(absentId)).toBeUndefined()
-        expect(store.table('closed_submissions').get(absentId)).toBeUndefined()
       },
       (facility) => {
         const open = facility.open.bind(facility)

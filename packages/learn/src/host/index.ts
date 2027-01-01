@@ -708,9 +708,8 @@ const assembleStore =
         )
         const studiedProgram = createProgramService(readProgramSnapshot)
         const submission = createChoiceSubmissions(queue, {
-          repository: bindChoiceSubmissionAccess(store, writer, (id) =>
-            guarded.canChangeCourse(id),
-          ),
+          // Choice writes do not activate numbered changes; the subject checks deletion in queue.
+          repository: bindChoiceSubmissionAccess(store, writer),
           subject: published.readChoiceSubject,
           now: () => new Date().toISOString(),
           lifetime: queue.signal,
