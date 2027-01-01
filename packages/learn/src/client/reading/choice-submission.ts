@@ -71,17 +71,18 @@ function active(
   return view?.status === 'accepted' || view?.status === 'checking'
 }
 
-function selection(outcome: SubmissionView | null, draft: ChoiceDraftSurface, lane: Lane) {
+function selection(
+  outcome: SubmissionView | null,
+  draft: ChoiceDraftSurface,
+  lane: Lane,
+  retainForm: boolean,
+) {
   const previous = outcome?.answer
   const local = { matches: false, ids: draft.answer.optionIds, basis: draft }
   if (!previous || lane.reopened === outcome.submissionId) return local
-  const variantId = previous.variant?.variantId ?? null
-  const sameVariant = variantId === draft.variantId
-  if (
-    (!sameVariant || !sameChoice(previous.answer, draft.answer)) &&
-    preferNewerDraft(outcome, draft, lane)
-  )
-    return local
+  if (preferNewerDraft(outcome, previous, draft, lane)) return local
+  // Show a settled result without replacing the old form; a changed newer draft still wins.
+  if (retainForm) return { ...local, matches: true }
   const basis = submissionBasis(previous, draft, outcome.presentationRevision)
   return { matches: true, ids: basis ? previous.answer.optionIds : [], basis }
 }
@@ -108,9 +109,16 @@ function formContains(form: ChoiceBasis['form'], answer: Answer): boolean {
   return answer.optionIds.every((id) => options.has(id))
 }
 
-function preferNewerDraft(outcome: SubmissionView, draft: ChoiceDraftSurface, lane: Lane): boolean {
+function preferNewerDraft(
+  outcome: SubmissionView,
+  { answer, variant }: NonNullable<SubmissionView['answer']>,
+  draft: ChoiceDraftSurface,
+  lane: Lane,
+): boolean {
   // Keep the accepted snapshot for display only. The draft lane may still observe another save.
   if (active(outcome)) return false
+  const sameVariant = (variant?.variantId ?? null) === draft.variantId
+  if (sameVariant && sameChoice(answer, draft.answer)) return false
   if (draft.localInput || lane.competing === outcome.submissionId) return true
   if (!draft.updatedAt || !outcome.acceptedAt) return false
   return Date.parse(draft.updatedAt) > Date.parse(outcome.acceptedAt)
@@ -219,13 +227,9 @@ export class ChoiceSubmissions {
     const { lastSubmission: reported, effective } = step.exercise
     const outcome = displayOutcome(lane, reported)
     this.#followRead(lane, step, outcome)
-    // A settled foreign presentation can update results, but cannot take over the shown input.
-    const separate =
-      retainsPresentation &&
-      lane.reopened !== outcome?.submissionId &&
-      gradeFromOtherPresentation(outcome, step, draft)
-    const { ids: selected, matches, basis } = selection(separate ? null : outcome, draft, lane)
-    const last = matches || separate ? outcome : null
+    const retainForm = retainsPresentation && gradeFromOtherPresentation(outcome, step, draft)
+    const { ids: selected, matches, basis } = selection(outcome, draft, lane, retainForm)
+    const last = matches ? outcome : null
     return {
       ...spinState(lane),
       issue: lane.issue,

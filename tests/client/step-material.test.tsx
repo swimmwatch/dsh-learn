@@ -1337,14 +1337,43 @@ test.each([
   },
 )
 
-test.each([1, 2])(
-  'adopts the other window’s confirmed result only for the shown semantic version (reply version %i)',
-  async (stepVersion) => {
+test.each([
+  ['unchanged draft', 1, false],
+  ['unchanged draft', 2, false],
+  ['older changed draft', 1, false],
+  ['newer saved draft', 1, true],
+  ['unsaved local draft', 1, true],
+] as const)(
+  'reconciles the other window’s grade with %s on the retained revision (reply version %i)',
+  async (draftCase, stepVersion, editable) => {
     const methods = choiceMethods()
+    const saveDraft = vi.fn()
+    const firstAnswer = { kind: 'multiple-choice', optionIds: ['a'] } as const
+    const savedAnswer =
+      draftCase === 'older changed draft' || draftCase === 'newer saved draft'
+        ? firstAnswer
+        : chosenAnswer
+    const draft = {
+      ...loadedChoice,
+      draft: {
+        ...loadedChoice.draft,
+        answer: { ...savedAnswer, optionIds: [...savedAnswer.optionIds] },
+        updatedAt:
+          draftCase === 'newer saved draft' ? '2027-01-01T10:00:02Z' : loadedChoice.draft.updatedAt,
+      },
+    }
     const { panel, answer, notify } = await openChoiceExercise(
-      { ...choice, draft: loadedChoice },
+      { ...choice, draft },
       methods,
+      saveDraft,
     )
+    if (draftCase === 'unsaved local draft') {
+      vi.useFakeTimers()
+      fireEvent.click(panel.getByRole('checkbox', { name: 'Second option' }))
+      fireEvent.click(panel.getByRole('checkbox', { name: 'First option' }))
+    }
+    const sentAnswer = draftCase === 'unsaved local draft' ? firstAnswer : savedAnswer
+    const showsFirst = sentAnswer.optionIds[0] === 'a'
     const pinned = () =>
       panel.getAllByRole<HTMLInputElement>('checkbox').map((input) => [input.value, input.checked])
     expect(panel.getByText('Best result: 0 of 2 points')).toBeTruthy()
@@ -1365,7 +1394,7 @@ test.each([1, 2])(
         ],
         exercise: {
           ...choice,
-          draft: loadedChoice,
+          draft,
           spec: {
             ...choice.spec,
             form: {
@@ -1392,8 +1421,8 @@ test.each([1, 2])(
     expect(panel.queryByText('Updated exercise condition.')).toBeNull()
     expect(panel.getByRole('checkbox', { name: 'Second option' })).toBeTruthy()
     expect(pinned()).toEqual([
-      ['b', true],
-      ['a', false],
+      ['b', !showsFirst],
+      ['a', showsFirst],
     ])
     if (stepVersion === 2) {
       expect(panel.getByText('Best result: 0 of 2 points')).toBeTruthy()
@@ -1401,14 +1430,22 @@ test.each([1, 2])(
       return
     }
     expect(panel.getByText('Best result: 2 of 2 points')).toBeTruthy()
-    expect(panel.getByText('One part correct.')).toBeTruthy()
     const send = panel.getByRole('button', { name: 'Send for checking' })
-    fireEvent.click(send)
-    expect(methods.submitAnswer).not.toHaveBeenCalled()
-    fireEvent.click(panel.getByRole('button', { name: 'Edit answer' }))
+    if (editable) {
+      expect(panel.queryByText('One part correct.')).toBeNull()
+      expect(panel.queryByRole('button', { name: 'Edit answer' })).toBeNull()
+      expect(send.hasAttribute('disabled')).toBe(false)
+    } else {
+      expect(panel.getByText('One part correct.')).toBeTruthy()
+      expect(send.hasAttribute('disabled')).toBe(true)
+      fireEvent.click(send)
+      expect(methods.submitAnswer).not.toHaveBeenCalled()
+      fireEvent.click(panel.getByRole('button', { name: 'Edit answer' }))
+    }
+    expect(saveDraft).not.toHaveBeenCalled()
     fireEvent.click(send)
     expect(methods.submitAnswer).toHaveBeenCalledWith(
-      expect.objectContaining({ stepVersion: 1, presentationRevision: 0, answer: chosenAnswer }),
+      expect.objectContaining({ stepVersion: 1, presentationRevision: 0, answer: sentAnswer }),
       expect.anything(),
     )
   },
