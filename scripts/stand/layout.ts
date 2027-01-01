@@ -10,6 +10,19 @@ export const SAMPLE_VARIANT_ENV = 'DSH_LEARN_SAMPLE_VARIANT'
 export const RUSSIAN_READING_SAMPLE = 'russian-reading'
 export const SOURCE_REREAD_SAMPLE = 'source-reread'
 export const DSL85_READING_SAMPLE = 'russian-reading-with-reread'
+export const NATIVE_MATERIAL_ONLY = 'native-material-only'
+
+/**
+ * @param env Existing board-free Russian witness and its exact DSL-12 port selection.
+ * @returns Whether this is the reserved DSL-12 fixture witness rather than a design capture.
+ */
+export function nativeReadingWitness(env: NodeJS.ProcessEnv): boolean {
+  return (
+    env.DSH_LEARN_STEP6_CONTINUE_READING === 'russian-design-batch' &&
+    env.DSH_LEARN_DESIGN_READING_WITNESS === NATIVE_MATERIAL_ONLY &&
+    env.DSH_LEARN_RUSSIAN_DESIGN_PORT === '43180'
+  )
+}
 
 interface StandInstance {
   name: 'disposable' | 'lasting'
@@ -176,17 +189,25 @@ const INHERITED = new Set([
  * Build the stand process environment.
  * @param layout - stand paths.
  * @param inherited - the launching environment.
+ * @param sampleVariant - Named fixture admitted for this specific launch; absent for setup commands and restarts.
  * @returns the environment for every stand process.
  */
 export function standEnv(
   layout: StandLayout,
   inherited: Record<string, string | undefined>,
+  sampleVariant?: string,
 ): Record<string, string> {
   const env: Record<string, string> = {}
   for (const [key, value] of Object.entries(inherited)) {
     if (value === undefined) continue
     const name = key.toUpperCase()
     if (INHERITED.has(name)) env[key] = value
+  }
+  // The already admitted initial launch carries the opt-in, never a later ordinary start.
+  if (sampleVariant === RUSSIAN_READING_SAMPLE && nativeReadingWitness(inherited)) {
+    env.DSH_LEARN_STEP6_CONTINUE_READING = 'russian-design-batch'
+    env.DSH_LEARN_DESIGN_READING_WITNESS = NATIVE_MATERIAL_ONLY
+    env.DSH_LEARN_RUSSIAN_DESIGN_PORT = '43180'
   }
   return {
     ...env,

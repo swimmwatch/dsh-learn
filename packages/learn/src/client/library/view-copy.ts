@@ -2,6 +2,7 @@ export const libraryViewDictionaries = {
   en: {
     libraryTitle: 'Courses',
     libraryMyLearning: 'My Learning',
+    libraryPreferenceSaveFailed: 'Could not save your choice.',
     libraryInProgress: 'In Progress',
     libraryCompleted: 'Completed',
     libraryAll: 'All Courses',
@@ -18,6 +19,7 @@ export const libraryViewDictionaries = {
   ru: {
     libraryTitle: 'Курсы',
     libraryMyLearning: 'Моё обучение',
+    libraryPreferenceSaveFailed: 'Не удалось сохранить выбор.',
     libraryInProgress: 'Прохожу',
     libraryCompleted: 'Завершены',
     libraryAll: 'Все курсы',

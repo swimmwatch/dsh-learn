@@ -51,7 +51,9 @@ import {
   forbiddenRoots,
   installedMismatches,
   lastingUnit,
+  nativeReadingWitness,
   parseLaunchUrl,
+  RUSSIAN_READING_SAMPLE,
   SAMPLE_VARIANT_ENV,
   STAND_PROFILE,
   standEnv,
@@ -429,7 +431,11 @@ async function startProcess(port: number, sample?: SampleCourseArguments, sample
     ...standWebArguments(port, sample),
   ]
   const variant = sample?.variant
-  const launchEnv = { ...env, ...(variant === undefined ? {} : { [SAMPLE_VARIANT_ENV]: variant }) }
+  const childEnv = standEnv(layout, process.env, variant)
+  const launchEnv = {
+    ...childEnv,
+    ...(variant === undefined ? {} : { [SAMPLE_VARIANT_ENV]: variant }),
+  }
   if (process.platform === 'linux') return startNamespace({ port, sampleRun }, args, launchEnv)
   const child = spawn(process.execPath, args, {
     cwd: layout.workspace,
@@ -599,11 +605,27 @@ function prepare(standCommand = run): void {
   preflight(standCommand)
 }
 
-function verifyStartAdmission(sample?: SampleCourseArguments): void {
+function verifyStartAdmission(
+  port: number,
+  withModel: boolean,
+  sample?: SampleCourseArguments,
+): void {
   if (running())
     throw new StandOperatorError(`stand already running on port ${String(instance.port)}`)
   if (!lasting && process.platform === 'linux') requireRetiredDisposableRun()
   if (sample?.variant === DSL85_READING_SAMPLE) assertDsl85FreshProfile(layout.home)
+  if (sample?.variant === RUSSIAN_READING_SAMPLE) verifyNativeReadingStart(port, withModel)
+}
+
+function verifyNativeReadingStart(port: number, withModel: boolean): void {
+  if (!nativeReadingWitness(process.env)) return
+  if (port !== 43180 || withModel || !isLinuxDisposable)
+    throw new StandOperatorError(
+      'The native reading witness requires the owned 43180 sample without a model',
+    )
+  // Unlike ordinary restart, initial fixture creation may not adopt even a retired profile.
+  if (hasDisposableData())
+    throw new StandOperatorError('The native reading witness requires a fresh disposable profile')
 }
 
 const ownerProfile = join(homedir(), '.dsh', 'profiles', 'web')
@@ -702,7 +724,7 @@ export async function start(
       '--with-model is for the disposable stand only; the key never goes elsewhere',
     )
   }
-  verifyStartAdmission(sample)
+  verifyStartAdmission(port, withModel, sample)
   const standCommand = isLinuxDisposable ? await prepareDisposableNamespace(port) : run
   prepare(standCommand)
   if (instance.resettable) {

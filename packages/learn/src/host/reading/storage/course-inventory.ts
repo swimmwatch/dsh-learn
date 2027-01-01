@@ -1,11 +1,17 @@
 import { nativeDomain, type openNativeDomain } from '../../storage/native-domain.ts'
-import { classifyRecord, type RecordContract } from '../../storage/record-envelope.ts'
-import { isNativeRowKey } from '../../storage/record-formats.ts'
+import {
+  classifyRecord,
+  ownRecordField,
+  type RecordContract,
+  recordOwnerSchema,
+} from '../../storage/record-envelope.ts'
+import { isNativeRowKey, recordVersion } from '../../storage/record-formats.ts'
 import { createRecordReader } from '../../storage/record-reader.ts'
 import { compositionKey, parseModuleCompositionRecord } from './composition-record.ts'
 import { parseCourseFileRecord } from './course-file-record.ts'
+import { parseDraftRecord, parseExerciseCheckRecord } from './fixture-exercise-records.ts'
 import { lastPlaceContract } from './last-place-repository.ts'
-import { parseStepContentRecord } from './step-content-record.ts'
+import { parseStepContentRecord, stepContentTranslations } from './step-content-record.ts'
 import { bindStudiedMarkRecords } from './studied-mark-record.ts'
 
 export const COMPOSITIONS_TABLE = 'compositions'
@@ -13,13 +19,30 @@ export const COMPOSITIONS_TABLE = 'compositions'
 const courseParsers = {
   [COMPOSITIONS_TABLE]: parseModuleCompositionRecord,
   step_contents: parseStepContentRecord,
+  exercise_checks: parseExerciseCheckRecord,
+  drafts: parseDraftRecord,
   course_files: parseCourseFileRecord,
 } as const
+const stepOwned = new Set<CourseTable>(['step_contents', 'exercise_checks', 'drafts'])
 
 type CourseTable = keyof typeof courseParsers
 type Report = Parameters<typeof createRecordReader>[3]
 type CourseOwned = { courseId: string; stepId?: string }
 type CompositionPointer = { moduleId: string; compositionNumber: number }
+
+function agreesWithFixtureAddress(key: string, raw: unknown, owner: string) {
+  const [courseId, stepId, version, check] = key.split('/')
+  const statedOwner = recordOwnerSchema.safeParse(ownRecordField(raw, 'owner')).data
+  if (statedOwner !== undefined && statedOwner !== owner) return false
+  const data = ownRecordField(raw, 'data')
+  const expected = { courseId, stepId, stepVersion: Number(version) }
+  return Object.entries(
+    check === undefined ? expected : { ...expected, checkVersion: Number(check) },
+  ).every(([field, value]) => {
+    const declared = ownRecordField(data, field)
+    return declared === undefined || declared === value
+  })
+}
 
 /**
  * @param table The native Reading table.
@@ -27,19 +50,38 @@ type CompositionPointer = { moduleId: string; compositionNumber: number }
  */
 export function courseContract<T extends CourseTable>(
   table: T,
-): Pick<RecordContract<CourseOwned>, 'version' | 'ownerOf'> & {
+): Pick<RecordContract<CourseOwned>, 'version' | 'ownerOf' | 'translations' | 'verifyOwner'> & {
   parse: (typeof courseParsers)[T]
   ownerFromKey(key: string): string | undefined
 } {
+  const version = nativeDomain.tables[table].recordVersion
+  const ownerFromKey = (key: string) => {
+    if (isNativeRowKey(nativeDomain.tables, table, key))
+      return key.split('/', stepOwned.has(table) ? 2 : 1).join('/')
+  }
+  const verifyOwner: NonNullable<RecordContract<CourseOwned>['verifyOwner']> = (
+    key,
+    raw,
+    envelope,
+  ) => {
+    const owner = ownerFromKey(key)
+    if (owner === undefined) return false
+    // Future payloads are opaque; only a decoded envelope can prove their stable owner.
+    if (envelope && envelope.v > version) return envelope.owner === owner
+    // A canonical address can establish ownership of damage, not authority to remove future data.
+    if (!envelope) {
+      const statedVersion = recordVersion.safeParse(ownRecordField(raw, 'v')).data
+      if (statedVersion !== undefined && statedVersion > version) return false
+    }
+    return agreesWithFixtureAddress(key, raw, owner)
+  }
   return {
-    version: nativeDomain.tables[table].recordVersion,
+    version,
     parse: courseParsers[table],
+    ...(table === 'step_contents' ? { translations: stepContentTranslations } : {}),
+    ...(table === 'drafts' || table === 'exercise_checks' ? { verifyOwner } : {}),
     ownerOf: ({ courseId, stepId }) => (stepId === undefined ? courseId : `${courseId}/${stepId}`),
-    ownerFromKey(key: string) {
-      if (isNativeRowKey(nativeDomain.tables, table, key))
-        return key.split('/', table === 'step_contents' ? 2 : 1).join('/')
-      return undefined
-    },
+    ownerFromKey,
   }
 }
 

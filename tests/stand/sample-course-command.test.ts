@@ -174,6 +174,24 @@ test('port-bound sample ownership refuses a different profile or trailing argume
   }
 })
 
+test('ordinary retained runner requires the complete no-sample 43180 command', () => {
+  const command = ['node', '/checkout/scripts/stand/serve.ts', '/disposable']
+  const webArguments = ['--profile', 'web', '--no-open', '--host', '127.0.0.1', '--port', '43180']
+  const owner = { pid: 123, runner: command[1] ?? '', root: '/disposable' }
+  const read = (middle: string[], tail: string[]) => () =>
+    [...command, ...middle, '--', 'dsh', ...tail, ''].join('\0')
+  assert.equal(ownsSampleProcess({ ...owner, webArguments }, read([], webArguments)), true)
+  assert.equal(ownsSampleProcess(owner, read([], webArguments)), false)
+  assert.equal(
+    ownsSampleProcess({ ...owner, webArguments }, read(['--sample-run', run], webArguments)),
+    false,
+  )
+  assert.equal(
+    ownsSampleProcess({ ...owner, webArguments }, read([], [...webArguments, '--port', '43181'])),
+    false,
+  )
+})
+
 test('change-sample refuses lasting and alternate targets before looking for a fixture', async () => {
   const stand = substituteStand()
   await expectSampleRefusal(

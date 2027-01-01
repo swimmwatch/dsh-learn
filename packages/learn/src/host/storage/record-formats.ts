@@ -27,7 +27,12 @@ export const matchesChecksum = (hex: string, stored: string) =>
   formatChecksum(hex) === stored.toLowerCase()
 export const recordChecksum = z.string().regex(new RegExp(`^${checksumPrefix}[0-9a-fA-F]{64}$`))
 export const profileKey = 'profile'
-export const profileRecordTables = ['learner_context', 'practice_choice'] as const
+export const legacyProfileRecordTables = ['learner_context', 'practice_choice'] as const
+export const panelPreferencesTable = 'panel_preferences'
+export const panelPreferencesPreservationVersion = 5
+export const draftPreservationVersion = 6
+export const stepContentRecordVersion = 2
+export const profileRecordTables = [...legacyProfileRecordTables, panelPreferencesTable] as const
 export const isProfileRecordTable = (table: string) =>
   profileRecordTables.some((name) => name === table)
 export type KnowledgeBaseTable = 'operations' | 'processing_parts' | 'knowledge_bases'
@@ -74,6 +79,8 @@ const compositeKeyFormats = new Map<
   ['plan_versions', [recordId, recordVersion]],
   ['compositions', [recordId, recordId, recordVersion]],
   ['step_contents', [recordId, recordId, recordVersion, recordCounter]],
+  ['exercise_checks', [recordId, recordId, recordVersion, recordVersion]],
+  ['drafts', [recordId, recordId, recordVersion]],
   ['course_files', [recordId, recordId]],
   ['course_changes', [recordId, recordVersion]],
   ['studied_marks', [recordId, recordId]],
