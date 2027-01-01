@@ -4,7 +4,7 @@
 
 **Blocked by:** 03, DSL-12.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 ## Inputs and boards
 
@@ -20,10 +20,10 @@
 
 ## Acceptance criteria
 
-- [ ] `getStep` reads the permitted version and returns the shown variant, public fields and order without key, notes or comments before a result. For shuffle/subset, first read creates the variant; fixed full lists use no variant record. With a draft, its variant wins.
-- [ ] The existing save path accepts and restores choice IDs including empty choice across reload/restart without spending an attempt. An unconfirmed save is not reported as saved, a stale revision cannot overwrite a newer draft, and a previous-version answer is not prefilled in the new form. Use the existing DSL-12 timing and conflict contract.
-- [ ] «Начать сначала» uses the read revision, resets only the form and keeps attempts and points. Where a variant is due, variant precedes the draft; interruption preserves the prior draft/order (or gives the new empty form without a draft), and repeating the revision returns the confirmed form rather than drawing again.
-- [ ] Choice record extensions follow the strict native generation/version fence without breaking the existing text kind or rewriting unreadable data. Distinguish unreadable draft/content and newer course as specified, and preserve native reset/diagnostic error behavior.
+- [x] `getStep` reads the permitted version and returns the shown variant, public fields and order without key, notes or comments before a result. For shuffle/subset, first read creates the variant; fixed full lists use no variant record. With a draft, its variant wins.
+- [x] The existing save path accepts and restores choice IDs including empty choice across reload/restart without spending an attempt. An unconfirmed save is not reported as saved, a stale revision cannot overwrite a newer draft, and a previous-version answer is not prefilled in the new form. Use the existing DSL-12 timing and conflict contract.
+- [x] «Начать сначала» uses the read revision, resets only the form and keeps attempts and points. Where a variant is due, variant precedes the draft; interruption preserves the prior draft/order (or gives the new empty form without a draft), and repeating the revision returns the confirmed form rather than drawing again.
+- [x] Choice record extensions follow the strict native generation/version fence without breaking the existing text kind or rewriting unreadable data. Distinguish unreadable draft/content and newer course as specified, and preserve native reset/diagnostic error behavior.
 
 ## Evidence
 
@@ -70,3 +70,4 @@ On the existing temporary-store and native RPC seams, witness public projection/
 - Share native draft admission, retain private key, edition and variant checks at the owning boundary, and keep reset/cancellation and preservation rules. The last-place caller is unchanged; the shared preservation code again consults its existing callback for an owned unreadable row while still refusing all newer data.
 - Added distinct native witnesses for scope and answer refusals, condition custody and order, unknown acknowledgement, historic answer and active reset guard. The focused run on `a59a3ea0f54336932aa8c4f83eff649b026c4707` passed 188 cases and covered all 207 measured branches across the six selected source files (exit 0). The portable diagnostic without the installed-host path passed 187 cases (one skip) but exited 1 on its deliberately partial broader coverage scope. Its estimated residual of zero against the previous LCOV misses is a diagnostic only, not a gate pass. Exact commands and results are in `.local/task-runs/dsh-learn-roadmap-21/g2/coverage-corrections/`.
 - The same reviewers confirmed the coverage correction leaves all major findings closed; no new critical or major findings. Standards noted that the existing pure preservation callback can calculate a time before a newer record is refused; no replacement is then allowed. Spec noted that the ordinary fixed choice still traverses the generated Remote, while the extended cases with a non-null variant use Host/SQLite. Neither limitation is a product or G3 result-projection pass. No repeat full review or entry activation.
+- Resolved after the [locked group aggregate](../../dsh-learn-roadmap/issues/21-choice-exercises.md#g2-confirmed) on `a9cdc4ee4679d9cf6a8666a12e5eb35b88bdeb6f`, exit 0. No subsequent source, test or check configuration changes in the receipt commit.
