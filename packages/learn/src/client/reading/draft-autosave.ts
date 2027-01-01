@@ -1,4 +1,4 @@
-import type { DraftSlot, SaveDraftRequest } from 'dsh-learn/types'
+import type { DraftSlot, SaveDraftRequest, StepView } from 'dsh-learn/types'
 
 import type { DraftRemote } from '../host-types.ts'
 import { saveDraft } from './api.ts'
@@ -63,7 +63,11 @@ export class DraftAutosave {
     this.#active = undefined
     if (step?.kind === 'ready' && step.view.kind === 'exercise' && step.view.isCurrentVersion) {
       const { courseId, stepId, stepVersion } = step.view
-      const entry = this.#entry({ courseId, stepId, stepVersion }, step.view.exercise.draft)
+      const entry = this.#entry(
+        { courseId, stepId, stepVersion },
+        step.view.exercise.draft,
+        step.notice === 'presentation',
+      )
       const fence = saveFence(step.notice, removed)
       if (fence) this.#block(entry, fence)
       else if (step.notice === undefined) this.#fencePriorEditions(entry)
@@ -83,20 +87,23 @@ export class DraftAutosave {
   /**
    * Capture when a read began: a failed slot has no revision to order against a save.
    * @param address Stable step being read; its edition may not be known yet.
-   * @returns A settlement callback for the accepted material read, not a retained snapshot.
+   * @returns A settlement callback taking the displayed edition and the separately accepted reply.
    */
   trackRead(address: Pick<Address, 'courseId' | 'stepId'>) {
     const queue = this.#steps.get(stepKey(address))
     if (!queue || queue.writing) return
     const { dispatches } = queue
-    return (step: StepReadState) => {
-      if (queue.dispatches === dispatches) this.#adoptUnreadable(queue, step)
+    return (step: StepReadState, view: StepView, removed: boolean) => {
+      if (queue.dispatches !== dispatches || step.kind !== 'ready') return
+      // Both views have passed the same addressed load; presentation may still retain older data.
+      const shown = step.view
+      const fence = saveFence(step.notice, removed)
+      if (!shown.isCurrentVersion || shown.stepVersion !== view.stepVersion || fence) return
+      this.#adoptUnreadable(queue, view)
     }
   }
 
-  #adoptUnreadable(queue: StepQueue, step: StepReadState): void {
-    if (step.kind !== 'ready' || step.notice !== undefined) return
-    const { view } = step
+  #adoptUnreadable(queue: StepQueue, view: StepView): void {
     if (
       view.kind !== 'exercise' ||
       !view.isCurrentVersion ||
@@ -112,9 +119,10 @@ export class DraftAutosave {
   /**
    * @param address Stable step and exact semantic edition, not the presentation revision.
    * @param slot Current authoritative readback.
+   * @param retained Whether the slot is cached with the old presentation, not a new readback.
    * @returns Retained input, never a stale read applied over work in progress.
    */
-  #entry(address: Address, slot: DraftSlot): Entry {
+  #entry(address: Address, slot: DraftSlot, retained: boolean): Entry {
     const key = stepKey(address)
     const queue = this.#steps.get(key) ?? {
       writing: false,
@@ -127,7 +135,8 @@ export class DraftAutosave {
     const revision = draft?.revision ?? 0
     const entry = queue.editions.get(address.stepVersion)
     if (entry) {
-      this.#adoptRead(entry, revision, value)
+      // The old material's slot cannot resurrect an answer just confirmed unreadable.
+      if (!retained) this.#adoptRead(entry, revision, value)
       return entry
     }
     const created: Entry = {

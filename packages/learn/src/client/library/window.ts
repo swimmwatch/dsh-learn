@@ -99,12 +99,13 @@ type ProgramIntent = {
   readonly retryStep: boolean
 }
 type ResumeArrival = (destination: 'library' | 'program' | { lessonId: string }) => void
+type DraftRead = NonNullable<ReturnType<DraftAutosave['trackRead']>>
 type ResumeMaterial = {
   opening: Extract<StepReadState, { kind: 'loading' }>
   material: Exclude<StepResult, { kind: 'gone' }>
   onArrival: ResumeArrival
   study: StudyReadContext
-  draftRead: ReturnType<DraftAutosave['trackRead']>
+  draftRead: DraftRead | undefined
 }
 type ResumeRemoteSet = ProgramRemote & ResumeRemote & StepRemote
 type ResumeIntent = {
@@ -142,6 +143,11 @@ function stepReadBasis(shown: StepReadState, current: StepReadState | null): Ste
   // A read already in flight cannot erase a write refusal for this same opening.
   if (current?.kind !== 'ready' || current.address !== shown.address) return shown
   return current.notice === 'record-newer' ? current : shown
+}
+
+function withdrawnStep(program: ProgramRoute | null, step: StepReadState | null): boolean {
+  const target = program?.target
+  return target?.removed === true && target.stepId === step?.address.stepId
 }
 
 function unavailableProgramNotice(notice: ProgramNotice | undefined): ProgramNotice {
@@ -1567,7 +1573,7 @@ export class LibraryWindow {
     shown: StepReadState,
     result: StepResult,
     study: StudyReadContext,
-    draftRead: (step: StepReadState) => void,
+    draftRead: DraftRead,
   ): void {
     this.#stepDelay.cancel()
     const onArrival = this.#stepArrival
@@ -1590,7 +1596,7 @@ export class LibraryWindow {
     else {
       if (step.kind === 'ready' || step.previous === undefined) this.#previousStepTarget = null
       if (result.kind === 'ready') {
-        draftRead(step)
+        draftRead(step, result.view, withdrawnStep(this.#snapshot.program, step))
         const studied = this.#acceptStudyFromRead(shown, result.view, study)
         onArrival?.(step)
         this.#publishStudyMark(retainedStep(step), studied, { step })
@@ -2420,7 +2426,7 @@ export class LibraryWindow {
       step,
     }
     if (material.kind === 'ready') {
-      draftRead?.(step)
+      draftRead?.(step, material.view, withdrawnStep(accepted, step))
       const studied = this.#acceptStudyFromRead(opening, material.view, study)
       this.#publishStudyMark(retainedStep(step), studied, patch)
     } else this.#publish(patch)
@@ -2617,8 +2623,7 @@ export class LibraryWindow {
     { program, step }: Pick<Snapshot, 'program' | 'step'>,
   ) {
     if (patch.step !== undefined || patch.program !== undefined) {
-      const target = program?.target
-      const removed = target?.removed === true && target.stepId === step?.address.stepId
+      const removed = withdrawnStep(program, step)
       this.#drafts?.select(step, removed)
     }
     return this.#drafts?.surface
