@@ -257,8 +257,19 @@ test('proves fixture record ownership and refuses obsolete or disputed deletion 
       expect(store.table('drafts').get(draftKey)).toStrictEqual(row)
       expect(store.table('exercise_checks').get(checkKey)).toStrictEqual(check)
     }
-    const alias = `${stepOwner}/01`
     await store.table('drafts').put(draftKey, draft)
+    const futureCheck = { v: 2, owner: stepOwner, data: { stepVersion: '1' } }
+    await store.table('exercise_checks').put(checkKey, futureCheck)
+    const futureScope = inspectPublicationInventory(store).course(knownCourseId).scope
+    expect(fence.cleanupBlock(futureScope)).toBe('unreadable-course-record')
+    expect(deletion.capture(knownCourseId)).toMatchObject({
+      kind: 'content-unavailable',
+      reason: 'record-newer',
+    })
+    expect(store.table('exercise_checks').get(checkKey)).toStrictEqual(futureCheck)
+    await store.table('exercise_checks').put(checkKey, check)
+
+    const alias = `${stepOwner}/01`
     await store.table('drafts').put(alias, draft)
     const withAlias = inspectPublicationInventory(store).course(knownCourseId).scope
     expect(

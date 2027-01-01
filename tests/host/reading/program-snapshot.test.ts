@@ -390,6 +390,7 @@ const check = {
     createdAt,
   },
 }
+const futureCheck = { v: 2, owner: stepOwner, data: { stepVersion: '1' } }
 
 // Failure changes reading/storage/program-snapshot.ts: incompatible authority is not a text marker.
 test.each([
@@ -415,11 +416,25 @@ test.each([
     reason: 'record-damaged',
   },
   {
-    cause: 'newer check',
+    cause: 'newer check with opaque payload',
     content: exercise,
-    checkRow: { ...check, v: 2 },
+    checkRow: futureCheck,
     readsCheck: true,
     reason: 'record-newer',
+  },
+  {
+    cause: 'newer check with a conflicting owner',
+    content: exercise,
+    checkRow: { ...futureCheck, owner: `${courseId}/${movedFirst}` },
+    readsCheck: true,
+    reason: 'record-damaged',
+  },
+  {
+    cause: 'check claiming a newer format with an unreadable envelope',
+    content: exercise,
+    checkRow: { ...futureCheck, owner: null },
+    readsCheck: true,
+    reason: 'record-damaged',
   },
 ])(
   'refuses $cause without returning a partial Program',

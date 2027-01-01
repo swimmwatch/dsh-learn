@@ -870,7 +870,21 @@ test('reads only the current addressed draft and retains absent-envelope and dis
     await expect(getStep(request)).resolves.toStrictEqual({ ...refusal, reason: 'record-damaged' })
     expect(readText).not.toHaveBeenCalled()
 
-    await store.table('exercise_checks').put(`${owner}/2/1`, {
+    const checks = store.table('exercise_checks')
+    const checkKey = `${owner}/2/1`
+    const future = { v: 2, owner, data: { stepVersion: '2' } }
+    for (const [raw, reason] of [
+      [future, 'record-newer'],
+      [{ ...future, owner: `${otherCourse}/${stepId}` }, 'record-damaged'],
+      [{ ...future, owner: null }, 'record-damaged'],
+      [{ ...future, v: 1 }, 'record-damaged'],
+    ] as const) {
+      await checks.put(checkKey, raw)
+      await expect(getStep(request)).resolves.toStrictEqual({ ...refusal, reason })
+      expect(checks.get(checkKey)).toStrictEqual(raw)
+    }
+    expect(readText).not.toHaveBeenCalled()
+    await checks.put(checkKey, {
       v: 1,
       owner,
       data: {
@@ -904,14 +918,21 @@ test('reads only the current addressed draft and retains absent-envelope and dis
       expected({ state: 'loaded', draft: display }),
     )
 
-    for (const raw of [null, { v: 1, data }, { v: 1, owner, data: null }]) {
+    for (const raw of [
+      null,
+      { v: 1, data },
+      { v: 1, owner: null, data },
+      { v: 1, owner, data: null },
+    ]) {
       await drafts.put(key, raw)
       await expect(getStep(request)).resolves.toMatchObject(expected({ state: 'failed' }))
       expect(drafts.get(key)).toStrictEqual(raw)
     }
     for (const [raw, reason] of [
       [{ v: 1, owner: `${otherCourse}/${stepId}`, data }, 'record-damaged'],
+      [{ v: 1, owner: `${otherCourse}/${stepId}` }, 'record-damaged'],
       [{ v: 1, data: { ...data, stepVersion: 1 } }, 'record-damaged'],
+      [{ v: 1, owner: null, data: { ...data, stepVersion: 1 } }, 'record-damaged'],
       [{ v: 2, owner, data: { opaque: true } }, 'record-newer'],
       [{ v: 2, data: { opaque: true } }, 'record-newer'],
     ] as const) {

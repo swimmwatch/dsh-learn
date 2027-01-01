@@ -3,6 +3,7 @@ import {
   classifyRecord,
   ownRecordField,
   type RecordContract,
+  recordOwnerSchema,
 } from '../../storage/record-envelope.ts'
 import { isNativeRowKey, recordVersion } from '../../storage/record-formats.ts'
 import { createRecordReader } from '../../storage/record-reader.ts'
@@ -31,7 +32,7 @@ type CompositionPointer = { moduleId: string; compositionNumber: number }
 
 function agreesWithFixtureAddress(key: string, raw: unknown, owner: string) {
   const [courseId, stepId, version, check] = key.split('/')
-  const statedOwner = ownRecordField(raw, 'owner')
+  const statedOwner = recordOwnerSchema.safeParse(ownRecordField(raw, 'owner')).data
   if (statedOwner !== undefined && statedOwner !== owner) return false
   const data = ownRecordField(raw, 'data')
   const expected = { courseId, stepId, stepVersion: Number(version) }
@@ -65,6 +66,8 @@ export function courseContract<T extends CourseTable>(
   ) => {
     const owner = ownerFromKey(key)
     if (owner === undefined) return false
+    // Future payloads are opaque; only a decoded envelope can prove their stable owner.
+    if (envelope && envelope.v > version) return envelope.owner === owner
     // A canonical address can establish ownership of damage, not authority to remove future data.
     if (!envelope) {
       const statedVersion = recordVersion.safeParse(ownRecordField(raw, 'v')).data

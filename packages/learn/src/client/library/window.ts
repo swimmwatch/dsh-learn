@@ -221,13 +221,6 @@ function canApplyStudyRefusal(step: ReadyStep, versionRefusal: boolean): boolean
   return step.notice === 'version' || step.notice === 'presentation'
 }
 
-function withStudied(
-  view: ReadyStep['view'],
-  studied: NonNullable<ReadyStep['view']['studied']>,
-): ReadyStep['view'] {
-  return view.kind === 'text' ? { ...view, studied, completed: true } : view
-}
-
 function sameLessonSteps(
   previous: StudiedResult['lesson'],
   next: StudiedResult['lesson'],
@@ -1314,10 +1307,8 @@ export class LibraryWindow {
     studied: ReadyStep['view']['studied'],
   ): void {
     if (view && current && current === before) {
-      const step = settleStep(current, {
-        kind: 'ready',
-        view: studied ? withStudied(view, studied) : view,
-      })
+      // The admitted readback already projects its own mark and completion.
+      const step = settleStep(current, { kind: 'ready', view })
       // Reconciliation can retain the displayed edition but must also keep its new notice.
       this.#publishStudyMark(retainedStep(step), studied, { step })
     } else this.#publishStudyMark(current, studied)
@@ -1342,10 +1333,10 @@ export class LibraryWindow {
     patch: Partial<Snapshot> = {},
   ): void {
     let updated = patch
-    if (step && step.notice !== 'removed') {
+    if (step?.view.kind === 'text' && step.notice !== 'removed') {
       const { view } = step
       if (studied && !view.studied)
-        updated = { ...patch, step: { ...step, view: withStudied(view, studied) } }
+        updated = { ...patch, step: { ...step, view: { ...view, studied, completed: true } } }
       if (!studied && view.studied)
         updated = { ...patch, step: { ...step, view: { ...view, studied, completed: false } } }
     }
