@@ -4,7 +4,7 @@
 
 **Blocked by:** 01, 05, DSL-12.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 ## Inputs and boards
 
@@ -19,11 +19,11 @@
 
 ## Acceptance criteria
 
-- [ ] Learner sees the mounted condition, ordered form and three approved pre-send lines. Required and format feedback change neither points nor Next; failed saving keeps input visible but not saved; a new version keeps the earlier choice separate. On return, a changed draft or the last submission is chosen as specified.
-- [ ] A pre-send tab ID survives reload, an error makes only the panel outcome unknown, and status is reconciled with the same ID automatically once, on explicit status check or stream reopen. No fresh send/reset while unknown. A known active/restored submission follows native invalidations and no new check is started by viewing it.
-- [ ] Loading uses one content skeleton. Pending grading keeps choice/order, action geometry and Next; only the result area shows an indicator, and Send stays disabled without its own spinner. Stable labels, focus, required and disabled behavior follow the indexed states and [approved deviations](../../dsh-learn-roadmap/issues/21-choice-exercises.md#L31-L36).
-- [ ] A late double press after a fast result creates neither a new submission nor attempt; edit/new attempt deliberately reopens it without changing the order. Wrong/partial feedback keeps best and attempt points separate with «Начать сначала» where specified. A known technical failure conserves the prior result, choice and order and permits Send as a new submission.
-- [ ] Composed results and progress use confirmed reads only; no grading, score calculation, duplicate stream owner or key in the browser. Preserve native keyboard/focus behavior and the semantic DSH states for 07's actual theme/geometry comparison.
+- [x] Learner sees the mounted condition, ordered form and three approved pre-send lines. Required and format feedback change neither points nor Next; failed saving keeps input visible but not saved; a new version keeps the earlier choice separate. On return, a changed draft or the last submission is chosen as specified.
+- [x] A pre-send tab ID survives reload, an error makes only the panel outcome unknown, and status is reconciled with the same ID automatically once, on explicit status check or stream reopen. No fresh send/reset while unknown. A known active/restored submission follows native invalidations and no new check is started by viewing it.
+- [x] Loading uses one content skeleton. Pending grading keeps choice/order, action geometry and Next; only the result area shows an indicator, and Send stays disabled without its own spinner. Stable labels, focus, required and disabled behavior follow the indexed states and [approved deviations](../../dsh-learn-roadmap/issues/21-choice-exercises.md#L31-L36).
+- [x] A late double press after a fast result creates neither a new submission nor attempt; edit/new attempt deliberately reopens it without changing the order. Wrong/partial feedback keeps best and attempt points separate with «Начать сначала» where specified. A known technical failure conserves the prior result, choice and order and permits Send as a new submission.
+- [x] Composed results and progress use confirmed reads only; no grading, score calculation, duplicate stream owner or key in the browser. Preserve native keyboard/focus behavior and the semantic DSH states for 07's actual theme/geometry comparison.
 
 ## Evidence
 
@@ -69,3 +69,4 @@ Verify at `apply(ctx)` with the established mounted panel, native outcome shapes
 - [Owner decision](../../dsh-learn-roadmap/issues/21-choice-exercises.md#owner-answers): 2027-01-02 00:09:40 MSK, «Да, добавить поле», recorded before code at `e6830b46510513bea1d0be09c8d39eb054b004b8`. Expose the exact persisted `presentationRevision` on `SubmissionView`, or explicit `null` on rejection. No persistence, grading, recovery, mount or RPC registration changes.
 - At `f6c44a878961459ff29ab7e886b35f1c83cd5c5d`, the mounted regression proves that an older draft on subset A does not replace a restored failure on subset B: it shows the exact B order and selected IDs, retains the best result, writes nothing on view, and sends a fresh stored ID with the submitted p3 rather than current p7. Generated native Remote witnesses preserve the failed p0 even when current is p1, and verify accepted/graded pins and explicit rejected `null`. Unproved content never authorizes a retry.
 - Corrected Client branch check: 561 passed in 19 files, 3,184/3,184 branches, exit 0. Relevant Node/Remote: 38 passed in two files, scoped Host projection 65/65 branches, exit 0. Typecheck, lint, formatting, build, diff and commit checks passed. Exact commands, earlier red/failed results and separate reruns are in `.local/task-runs/dsh-learn-roadmap-21/g4/native-pin/`. The integrated full gate is still required; no reactivation is due because stand entry wiring is unchanged.
+- The same Spec and Standards reviewers closed their findings on the approved delta without rerunning matching focused evidence. Resolved after the [locked group aggregate](../../dsh-learn-roadmap/issues/21-choice-exercises.md#g4-confirmed) on `5f913df2d7eab8f6a9c8b39d28dc1e98d9238757`, exit 0. Actual themes, sizes, live keyboard focus and the four originals remain in 07.

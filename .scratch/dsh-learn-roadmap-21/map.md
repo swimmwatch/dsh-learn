@@ -1,6 +1,6 @@
 # DSL-21 implementation map
 
-The [accepted specification](spec.md) at `c63ebe811dc401b932ed9bdaf91205842288e243` and [Task 21's limited-start decision](../dsh-learn-roadmap/issues/21-choice-exercises.md#preparation) govern this map. **Progress: 5/7 resolved; groups 1–3 complete.** DSL-12 and DSL-47 are resolved on the integrated base. `Blocked by: 12` remains on the Task as its recorded dependency. Ticket 06 is next and was not started in G3.
+The [accepted specification](spec.md) at `c63ebe811dc401b932ed9bdaf91205842288e243` and [Task 21's limited-start decision](../dsh-learn-roadmap/issues/21-choice-exercises.md#preparation) govern this map. **Progress: 6/7 resolved; groups 1–4 complete.** DSL-12 and DSL-47 are resolved on the integrated base. `Blocked by: 12` remains the Task's recorded dependency. Ticket 07 is next and was not started in G4.
 
 ## Ticket groups and blockers
 
@@ -86,3 +86,4 @@ Other exercise types, generation of teaching material (17), attempts/limits (24)
 - 2026-12-30 — Group 1 complete, **3/7 resolved**. [The Task receipt](../dsh-learn-roadmap/issues/21-choice-exercises.md#comments) records the first two failed attempts, passed locked aggregate and both reviews. No shared wiring, storage, schema, RPC, fixtures, running stand or original retrieval. The next group waits for the confirmed DSL-12 result on fresh main; the four originals remain in 07.
 - 2027-01-01 — [Group 2 / ticket 04](issues/04-restore-and-reset-choice-draft.md) resolved on the confirmed DSL-12/47 base, **4/7**. The [Task receipt](../dsh-learn-roadmap/issues/21-choice-exercises.md#g2-confirmed) records the successful corrected aggregate, targeted rechecks and isolated activation. Ticket 05 owns the confirmed result projection, including the successful reset response with an existing formal result. No 05–07, T5 or original retrieval in G2.
 - 2027-01-01 — [Group 3 / ticket 05](issues/05-submit-resolve-and-recover-choice.md) resolved, **5/7**. The [Task receipt](../dsh-learn-roadmap/issues/21-choice-exercises.md#g3-confirmed) records the native boot witnesses, successful corrected aggregate, rechecks and isolated activation. No 06–07, T5 or original retrieval in G3.
+- 2027-01-02 MSK — [Group 4 / ticket 06](issues/06-compose-choice-outcomes.md) resolved, **6/7**. The [Task receipt](../dsh-learn-roadmap/issues/21-choice-exercises.md#g4-confirmed) records the mounted checks, approved public revision, targeted rechecks and passing full gate. No 07, T5 or original retrieval in G4.
