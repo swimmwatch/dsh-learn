@@ -231,12 +231,13 @@ export async function armRussianDesignRead(
     throw new RouteEvidenceError('Design reads require the explicit capture-only mode')
   const gate = Promise.withResolvers<undefined>()
   let observed = false
+  let closing = false
   let delivery: Promise<void> | undefined
   const remove = await routeRead(
     page,
     operation,
     async (route, rpcId, input) => {
-      if (delivery || !matches(input)) return false
+      if (closing || delivery || !matches(input)) return false
       if (retained) {
         const courseId = readingRecordId(readingCourseSlot(readingCourseKeys.python))
         if (!exact(input, { courseId })) return false
@@ -268,6 +269,7 @@ export async function armRussianDesignRead(
     seen: () => observed,
     release,
     async close() {
+      closing = true
       release()
       try {
         await delivery

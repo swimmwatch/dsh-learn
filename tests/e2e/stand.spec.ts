@@ -3543,11 +3543,13 @@ type RetainedReading = ReturnType<typeof observeRetainedReading>
 type RetainedAudit = (surface: RetainedSurface, check: () => Promise<void>) => Promise<void>
 
 /**
- * Audit precisely one refusal, then hold the real Retry with the existing address gate.
+ * Audit initial pending and initial refusal on separate native openings, never on a Retry.
  * @param panel - The admitted pane; no overlay changes the fixture's durable results.
  * @param surface - Named course region with pending and refusal boards.
  * @param enter - Existing native action for the same course.
- * @param retry - Ordinary Retry; About may acknowledge the same already selected course.
+ * @param confirm - Observe the same course acknowledgement when the native read succeeds.
+ * @param reopenFrom - Return to the exact native opener after the initial pending reply settles.
+ * @param ready - Only visible after the genuine ready reply is painted.
  * @param audit - Capture and audit only the reached scoped surface.
  * @param verify - Reprove the retained runner and owning pane before each route registration.
  */
@@ -3555,7 +3557,9 @@ async function retainedCourseFaults(
   panel: Locator,
   surface: 'about' | 'program',
   enter: () => Promise<void>,
-  retry: (action: () => Promise<void>) => Promise<void>,
+  confirm: (action: () => Promise<void>) => Promise<void>,
+  reopenFrom: () => Promise<void>,
+  ready: Locator,
   audit: RetainedAudit,
   verify: () => Promise<void>,
 ) {
@@ -3565,6 +3569,25 @@ async function retainedCourseFaults(
     surface === 'about' ? '.dsh-learn-about-read' : '.dsh-learn-program-structure',
   )
   const retryButton = region.getByRole('button', { name: 'Retry loading', exact: true })
+  const held = await armRussianDesignRead(panel.page(), operation, matches, 'hold', verify)
+  try {
+    await confirm(async () => {
+      try {
+        await enter()
+        await expect.poll(held.seen).toBe(true)
+        await audit(`${surface}-pending`, async () => {
+          await expect(region.locator(`[data-dsh-learn-skeleton="${surface}"]`)).toBeVisible()
+          await expect(retryButton).toHaveCount(0)
+        })
+      } finally {
+        held.release()
+      }
+    })
+  } finally {
+    await held.close()
+  }
+  await expect(ready).toBeVisible()
+  await reopenFrom()
   const refusal = await armRussianDesignRead(panel.page(), operation, matches, 'refuse', verify)
   try {
     await enter()
@@ -3576,22 +3599,8 @@ async function retainedCourseFaults(
   } finally {
     await refusal.close()
   }
-  const held = await armRussianDesignRead(panel.page(), operation, matches, 'hold', verify)
-  try {
-    await retry(async () => {
-      try {
-        await retryButton.press('Enter')
-        await expect.poll(held.seen).toBe(true)
-        await audit(`${surface}-pending`, async () => {
-          await expect(region.locator(`[data-dsh-learn-skeleton="${surface}"]`)).toBeVisible()
-        })
-      } finally {
-        held.release()
-      }
-    })
-  } finally {
-    await held.close()
-  }
+  await confirm(() => retryButton.press('Enter'))
+  await expect(ready).toBeVisible()
 }
 
 /** @param panel - The proved retained pane, on a named native route from this witness. */
@@ -3650,7 +3659,7 @@ async function retainedAppearanceSurfaces(
   audit: RetainedAudit,
   verify: () => Promise<void>,
 ) {
-  const { home, all, topics, lesson } = russianJourney(panel)
+  const { home, all, back, topics, lesson } = russianJourney(panel)
   const ready = panel.locator('[data-dsh-learn-list="ready"]')
   const recent = panel.getByRole('list', { name: 'Recent courses', exact: true })
   const rows = panel.getByRole('list', { name: 'Learning now', exact: true })
@@ -3690,11 +3699,19 @@ async function retainedAppearanceSurfaces(
     await tabTo(panel, search)
     await checkContrast(panel)
   })
+  const openAbout = () => allRows.getByRole('button', title).press('Enter')
+  const confirmAbout = (action: () => Promise<void>) => reading.about(action)
+  const returnToAll = async () => {
+    await back.press('Enter')
+    await expect(allRows.getByRole('button', title)).toBeVisible()
+  }
   await retainedCourseFaults(
     panel,
     'about',
-    () => allRows.getByRole('button', title).press('Enter'),
-    (action) => reading.about(action),
+    openAbout,
+    confirmAbout,
+    returnToAll,
+    topics,
     audit,
     verify,
   )
@@ -3711,6 +3728,14 @@ async function retainedAppearanceSurfaces(
     'program',
     () => program.press('Enter'),
     (action) => action(),
+    async () => {
+      await enterRetainedLearning(panel)
+      await all.press('Enter')
+      await expect(allRows.getByRole('button', title)).toBeVisible()
+      await confirmAbout(openAbout)
+      await expect(program).toBeVisible()
+    },
+    lesson,
     audit,
     verify,
   )
