@@ -73,7 +73,7 @@ export const courseItemStyles = `
 .dsh-learn-course-actions { grid-area: actions; display: grid; gap: 8px; }
 .dsh-learn-course-row--compact .dsh-learn-course-continue {
   justify-self: start;
-  color: var(--dsw-alias-link);
+  color: var(--dsh-learn-selection);
 }
 .dsh-learn-course-row--compact:has(.dsh-learn-course-continue) {
   grid-template-areas: 'cover title' '. actions' '. details';
