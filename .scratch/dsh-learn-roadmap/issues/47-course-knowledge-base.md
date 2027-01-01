@@ -608,3 +608,10 @@ Learn keeps confirmed progress and offers only the unfinished work.
   physical profile returned `forbidden` before login; its refusal and search were not executed.
   These are not live passes. All 2,380 outcomes are retained (2,378 qualified, two invalid RU misses),
   with RU 1,171/1,190, EN 1,183/1,190 and no wrong scope. Other product and merge checks remain.
+- 2027-01-01 03:18:43 MSK (00:18:43 UTC) — Owner decision: «Да, создай заменяющий PR».
+  Use `review-dsh-learn-roadmap-47` for the replacement against the same issue #27. Preserve
+  `task-dsh-learn-roadmap-47`, its claim and original PR #196 without rewriting their history;
+  do not merge #196. From `ee579528` the 26 linear patches reproduce every original tree, with
+  only the overlong line of the `b43fee14` message wrapped. The Windows offline QA-cache and
+  macOS CI heap corrections do not change the Learn product tree or the accepted T4 evidence.
+  All five checks and Dot's fresh, serialized merge verification still apply to the replacement.
