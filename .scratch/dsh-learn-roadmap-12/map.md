@@ -6,7 +6,7 @@
 
 ## Groups and blocking edges
 
-**Current progress: 6/7 resolved.** G1/01 is [resolved](issues/01-remember-shown-step.md#g1-resolved--2026-12-30)
+**Current progress: 7/7 resolved.** G1/01 is [resolved](issues/01-remember-shown-step.md#g1-resolved--2026-12-30)
 at checked `af7a741c5cb6d78039f2e783f93e182e0d92cef3`; G2/02 is
 [resolved](issues/02-continue-to-confirmed-target.md#g2-resolved--2026-12-30) at checked
 `f8a7b4604910b2515c7ff2a4c5c8a3c9bf9d15ce`. G3/03–04 are
@@ -15,8 +15,10 @@ at checked `af7a741c5cb6d78039f2e783f93e182e0d92cef3`; G2/02 is
 [resolved](issues/05-open-text-exercise-with-saved-draft.md#g4-resolved--2027-01-01) at checked
 `634ae7dbd6c44caa077c244ac6eef9169c9298fe`. G5/06 is
 [resolved](issues/06-autosave-draft-without-blocking.md#g5-resolved--2027-01-01) at checked
-`3c9531cacef4e9d2e22b3c090dd0226828da10d5`. All five groups have independent Standards and Spec
-reviews and passing locked gates. G6/07 is the next ready ticket; it has not started.
+`3c9531cacef4e9d2e22b3c090dd0226828da10d5`. G6/07 is
+[resolved](issues/07-preserve-draft-across-conflict-and-version.md#g6-resolved--2027-01-01) at
+checked `bf0696de0c3987c8d221a2789b8558b0c5ee7d3d`. All six groups have independent Standards and
+Spec reviews and passing locked gates. Whole-Task review follows; T5 and PR remain separate.
 
 | Group | Ticket | Blocked by | Observable handoff | Target changed lines |
 | --- | --- | --- | --- | --- |

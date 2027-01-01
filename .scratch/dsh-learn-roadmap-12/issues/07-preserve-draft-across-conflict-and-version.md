@@ -4,7 +4,7 @@
 
 **Blocked by:** [06 — Autosave a draft without blocking navigation](06-autosave-draft-without-blocking.md) (acknowledged draft write, version/conflict refusals, revision/variant identity and the shared timer/queue).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 ## Inputs and states
 
@@ -19,10 +19,10 @@
 
 ## Acceptance criteria
 
-- [ ] A relevant `draft` invalidation refreshes the matching visible exercise only when its input is clean, through the existing cursor/stream. A dirty second window keeps its edit, an unrelated event or late reply cannot replace it, and two copies in the first window cannot conflict with themselves. No event carries learner text.
-- [ ] A conflict presents both answers; keeping own sends the read `current.revision` with the original variant, and keeping stored loads exactly that version/variant without writing. Repeated changes are addressed by the same typed conflict path, never silent overwrite, automatic conflict choice or extra consent.
-- [ ] Formatting-only change keeps the same draft; a new semantic version starts empty unless that version already has a saved draft. Show the previous saved answer separately with «Скопировать» and its original condition context; don't delete, move or autofill it. A version refusal rereads the step and leaves old unsaved input separately copyable in memory while it is open. An actual historical edition remains read-only.
-- [ ] A removed exercise leaves typed text copyable while the step context is open and reuses the established program reread; `record-newer` and `failed` retain their existing safe presentation. No new queue, success promise or restart handling. Keyboard actions and existing regions remain accessible without moving another copy's focus.
+- [x] A relevant `draft` invalidation refreshes the matching visible exercise only when its input is clean, through the existing cursor/stream. A dirty second window keeps its edit, an unrelated event or late reply cannot replace it, and two copies in the first window cannot conflict with themselves. No event carries learner text.
+- [x] A conflict presents both answers; keeping own sends the read `current.revision` with the original variant, and keeping stored loads exactly that version/variant without writing. Repeated changes are addressed by the same typed conflict path, never silent overwrite, automatic conflict choice or extra consent.
+- [x] Formatting-only change keeps the same draft; a new semantic version starts empty unless that version already has a saved draft. Show the previous saved answer separately with «Скопировать» and its original condition context; don't delete, move or autofill it. A version refusal rereads the step and leaves old unsaved input separately copyable in memory while it is open. An actual historical edition remains read-only.
+- [x] A removed exercise leaves typed text copyable while the step context is open and reuses the established program reread; `record-newer` and `failed` retain their existing safe presentation. No new queue, success promise or restart handling. Keyboard actions and existing regions remain accessible without moving another copy's focus.
 
 | Rule / owner if it fails | Smallest focused evidence |
 | --- | --- |
@@ -122,3 +122,13 @@
   from G5. No activation was required. Final targeted evidence: 227 tests passed, eight of eight
   changed branch arms in the last correction, and no open review blocker. Focused LCOV is not a
   full-gate result. Receipts in `.local/task-runs/dsh-learn-roadmap-12/g6/` in the Task worktree.
+
+### G6 resolved — 2027-01-01
+
+- The locked `pnpm run check` on `bf0696de0c3987c8d221a2789b8558b0c5ee7d3d`, base
+  `61b7aff4f2fdb6e8c0ae70b974e1c0ae8db21862` (07:45:23–07:49:47 UTC), exited 0 on the first run.
+  Typecheck, lint, formatting and build passed; 3,966 tests passed, three skipped; branch
+  coverage 100% (15,285/15,285); all 174 offline stand tests passed. Exact command, separate
+  outputs and LCOV: `.local/task-runs/dsh-learn-roadmap-12/g6/aggregate/` in the Task tree.
+- Only ticket closeout documentation follows the checked head before whole-Task Standards and
+  Spec review. No T5, PR, merge or deployment. The Task is still claimed.
