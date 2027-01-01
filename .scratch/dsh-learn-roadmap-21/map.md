@@ -1,6 +1,6 @@
 # DSL-21 implementation map
 
-The [accepted specification](spec.md) at `c63ebe811dc401b932ed9bdaf91205842288e243` and [Task 21's limited-start decision](../dsh-learn-roadmap/issues/21-choice-exercises.md#preparation) govern this map. **Progress: 6/7 resolved; groups 1–4 complete.** DSL-12 and DSL-47 are resolved on the integrated base. `Blocked by: 12` remains the Task's recorded dependency. Ticket 07 is next and was not started in G4.
+The [accepted specification](spec.md) at `c63ebe811dc401b932ed9bdaf91205842288e243` and [Task 21's limited-start decision](../dsh-learn-roadmap/issues/21-choice-exercises.md#preparation) govern this map. **Progress: 7/7 implementation tickets resolved; groups 1–5 complete.** DSL-12 and DSL-47 are resolved on the integrated base. `Blocked by: 12` remains the Task's recorded dependency. The separate product check (T5) has not started.
 
 ## Ticket groups and blockers
 
@@ -87,3 +87,4 @@ Other exercise types, generation of teaching material (17), attempts/limits (24)
 - 2027-01-01 — [Group 2 / ticket 04](issues/04-restore-and-reset-choice-draft.md) resolved on the confirmed DSL-12/47 base, **4/7**. The [Task receipt](../dsh-learn-roadmap/issues/21-choice-exercises.md#g2-confirmed) records the successful corrected aggregate, targeted rechecks and isolated activation. Ticket 05 owns the confirmed result projection, including the successful reset response with an existing formal result. No 05–07, T5 or original retrieval in G2.
 - 2027-01-01 — [Group 3 / ticket 05](issues/05-submit-resolve-and-recover-choice.md) resolved, **5/7**. The [Task receipt](../dsh-learn-roadmap/issues/21-choice-exercises.md#g3-confirmed) records the native boot witnesses, successful corrected aggregate, rechecks and isolated activation. No 06–07, T5 or original retrieval in G3.
 - 2027-01-02 MSK — [Group 4 / ticket 06](issues/06-compose-choice-outcomes.md) resolved, **6/7**. The [Task receipt](../dsh-learn-roadmap/issues/21-choice-exercises.md#g4-confirmed) records the mounted checks, approved public revision, targeted rechecks and passing full gate. No 07, T5 or original retrieval in G4.
+- 2027-01-02 MSK — [Group 5 / ticket 07](issues/07-verify-choice-on-the-shared-fixture.md) resolved, **7/7 implementation**. The [Task receipt](../dsh-learn-roadmap/issues/21-choice-exercises.md#g5-confirmed) records the shared fixture, targeted rechecks, and the passing final aggregate. T5 is separate and unrun; four exact originals remain outstanding because the prior requests could not be reconciled.

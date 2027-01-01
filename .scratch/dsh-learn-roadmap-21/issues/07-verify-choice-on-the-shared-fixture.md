@@ -4,7 +4,7 @@
 
 **Blocked by:** 06, DSL-12.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 ## Inputs and boards
 
@@ -19,13 +19,16 @@
 
 ## Acceptance criteria
 
-- [ ] The existing fixture produces the agreed CHOICE and C-13 scenario data without changing unrelated cases, with real mounted choice flows and role-correct feedback available for product comparison. Test-only states never become a production API.
+- [x] The existing fixture produces the agreed CHOICE and C-13 scenario data without changing unrelated cases, with real mounted choice flows and role-correct feedback available for product comparison. Test-only states never become a production API.
+
+### Separate product acceptance (T5, not run)
+
 - [ ] The existing real product route observes correct/partial/wrong and zero-point success, known check failure, lost response and restart. The result is counted once; draft/order and prior best survive, and empty input leaves confirmed progress and Next unchanged.
 - [ ] The final comparison uses the exact indexed width/state pairs including the four 1440 loading originals, or marks their exact witness as outstanding rather than substituting another state. Check short/long pending and retry, stable Next/selection, keyboard focus and disabled/error states in the prescribed Base and Claude Style Light/Dark; keep meaningful 3:1, existing axe and page-error requirements.
 
 ## Evidence
 
-Use the existing focused fixture readback for the ticket and the [later standard product check](../../../WORKFLOW.md#product-check) for the actual mounted panel, paired originals, transitions, axe and output. The coordinator performs each corrected group's aggregate once under the [approved route](../../../WORKFLOW.md#required-checks); no duplicated live check in implementation and no extra suite. At the product step use only the assigned, verified disposable port. The four original IDs are still deferred at ticketing. Status: planned, not run.
+Use the existing focused fixture readback for the ticket and the [later standard product check](../../../WORKFLOW.md#product-check) for the actual mounted panel, paired originals, transitions, axe and output. The coordinator performs each corrected group's aggregate once under the [approved route](../../../WORKFLOW.md#required-checks); no duplicated live check in implementation and no extra suite. At the product step use only the assigned, verified disposable port. The four originals are not verified; see the reconciliation below.
 
 ## Comments
 
@@ -66,3 +69,8 @@ Use the existing focused fixture readback for the ticket and the [later standard
 - **Spec, major:** while the panel is checking a confirmed submission, a competing window's newer saved draft can replace its locked selection and option order. Retain the checked snapshot during that check, without discarding the other window's draft. A reset also uses checking copy despite not starting a check. The ordinary pre-send panel omits the unlimited-attempt notice (EX-04). These concern production panel work in 06.
 - **Spec, major:** after two definite result-write refusals the current Host leaves the submission checking until a restart, even if the store becomes ready before then. [Task 21](../../dsh-learn-roadmap/issues/21-choice-exercises.md#contract) calls for keeping the unconfirmed result and retrying, but the five-second interval is a proposal and [Spec E](../spec.md#e--native-submission-status-attempts-and-recovery-after-dsl-12) does not authorize a new timing policy. This is a question for the Host completion path from 05; no retry of an unknown acknowledgement or weakening of the confirmed-write rule was requested.
 - The passes on fixture preparation and the G5 aggregate do not close these production findings. Keep 07 at `ready-for-agent` and the map at 6/7. No earlier ticket, runtime code or full-gate limits were changed at this step. Both fresh reviewers used the matching receipts without starting any runtime checks, editor or stand. Their targeted rechecks are pending scope approval and corresponding fixes, not another full review.
+
+### G5 confirmed — implementation and final review
+
+- The [whole-Task receipt](../../dsh-learn-roadmap/issues/21-choice-exercises.md#g5-confirmed) records the approved correction, the 04 and 06 regressions, and the 05 exact one-retry boundary. The same final Spec and Standards reviewers closed their blocking findings on the combined candidate `4ccbb9465d21296291f68f8e85bb1ca0bdbba829`. The fixture, later browser route and original-export evidence were unchanged by that correction.
+- The final locked aggregate on that candidate, base `ebd2721644829b395023e1e80d2d972f12a66f0f`, exited 0: 4,187 passed, three skipped, 16,551/16,551 branches, 183/183 offline stand helpers. This resolves implementation at 7/7. Actual live HTTP loss/restart, known formal failure, short/long waits, visual/theme, axe and page-error witnesses are still T5. Four exact 1440 originals remain unverified; no retry or substitute.
