@@ -80,3 +80,19 @@
 | D5/T4: retaining material after a refusal or transition is not evidence that its cached draft can replace local state | `draft-autosave.ts` only adopts a displayed slot into an existing entry when the view is current, has no retention notice and has not been withdrawn. The mounted presentation-plus-failed scenario in `draft-save.test.tsx` now independently continues through either a semantic-version or a `record-newer` fence. Each keeps the form empty and read-only with the relevant notice, keeps the displayed material and sends nothing. The existing latest-read, typed-input, racing-read and acknowledgement cases still pass. |
 
 - **Receipts:** `.local/task-runs/dsh-learn-roadmap-12/g5-06-cache-fence/` contains UTC, commands, stdout, stderr and exits. Base/head before the patch: `c121eaff238b0c5723afa37cf3a7128a3fa560ab`; source/test patch fingerprint: `18fd5a2acafbe1beb08db751c5eb0469338f4d40`. `red` reproduced stale text in both fence cases (exit 1). `green` (`pnpm exec vitest run --project client tests/client/draft-save.test.tsx`) passed 25/25, exit 0. `lcov` and `branch-audit` exit 0: 6/6 changed-line branches, 122/122 across `draft-autosave.ts`, with unchanged thresholds. `format`, `lint` and `types` exit 0. No aggregate, activation, stand/browser, T5 or G6 was run. Status unchanged.
+
+### G5 independent review disposition — 2027-01-01 UTC
+
+- **Standards:** two major findings (one-window conflict after lost acknowledgement and two stale
+  future-format witnesses) and one minor naming finding. The original reviewer closed them on
+  `682d9ef6` and accepted the affected lines in `c121eaff` and `7325bd7f`. The exact replay resolves
+  before newer edits, v7 witnesses still test a future format, and the neutral scope type adds no queue.
+- **Spec:** three major findings (exact retry, superseded edition fence and accepted unreadable
+  readback) plus the minor course-refusal address. The original reviewer closed the last unreadable
+  readback case on `7325bd7f`, including retained presentation followed by newer-format or version
+  refusal. No blocker remains and neither conflict-choice nor earlier-answer UI was added.
+- The pre-review activation on `58d07e48f3c809b2f0029f1f87cb2c51beaa5b7c` passed once on the owned
+  disposable 43180: archive `dsh-learn-72160c396668.tgz`, startup and status exit 0, HTTP 401 without
+  authentication, ordinary stop exit 0, port free afterward. Host entry, manifests and dependencies
+  did not change in the corrections; no second activation, browser, model, fixture launch or T5.
+  Task-tree receipts: `.local/task-runs/dsh-learn-roadmap-12/g5/{activation,focused,corrections,followup,cache-fence}/`.
