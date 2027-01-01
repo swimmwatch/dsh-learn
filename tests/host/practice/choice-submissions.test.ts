@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { setImmediate } from 'node:timers/promises'
 
 import { expect, test, vi } from 'vitest'
 
@@ -114,7 +115,8 @@ function fixture() {
       continueCheck: () => {},
       rows: () => [
         ...unreadable,
-        ...[...records.values()].map((data) => ({
+        // Native opaque UUID order need not match acceptance order.
+        ...[...records.values()].reverse().map((data) => ({
           kind: 'readable' as const,
           owner: `${data.courseId}/${data.stepId}`,
           data,
@@ -278,6 +280,7 @@ test('one known refusal retries the same deciding value and an unreadable slot a
   const f = fixture()
   try {
     f.unreadable.push({ kind: 'unreadable', owner: `${courseId}/${stepId}` })
+    f.unreadable.push({ kind: 'unreadable', owner: `${courseId}/${thirdId}` })
     const write = f.put.getMockImplementation()
     assert(write)
     let denied: ChoiceSubmission | undefined
@@ -430,7 +433,7 @@ test('a store closing after acknowledgement leaves background work to the next o
   const accepted = await f.submitAnswer(baseRequest)
   expect(accepted).toMatchObject({ status: 'accepted' })
   await f.queue.dispose()
-  await new Promise<void>((done) => setImmediate(done))
+  await setImmediate()
   expect(f.put.mock.calls.map(([row]) => row.state)).toStrictEqual(['accepted'])
   await expect(f.resolveSubmission(address)).resolves.toStrictEqual({
     kind: 'storage-unavailable',

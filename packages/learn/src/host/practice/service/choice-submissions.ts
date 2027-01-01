@@ -51,7 +51,7 @@ export type ChoiceSubmissionSubject = {
   diagnostic: () => SubjectFailure | undefined
   retained: (pins: Version & { acceptedCheckVersion: number }) => ChoiceCheckBasis | undefined
   knownVariant: (pins: Version) => boolean
-  basis: (pins: Version, acceptedCheckVersion?: number) => ChoiceCheckBasis | undefined
+  basis: (pins: Version) => ChoiceCheckBasis | undefined
   metrics: () => CourseMetrics
 }
 type CourseScope = {

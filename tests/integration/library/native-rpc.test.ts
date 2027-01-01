@@ -4,6 +4,7 @@ import { mkdtemp, realpath, rm } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { setImmediate } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
 
 import type { TypertGateway, TypertGatewayService } from '@deepseek-ai/dsh-api-gateway'
@@ -2239,8 +2240,8 @@ async function advanceBootChoice(
     contents.get(`${exerciseDraftKey}/0`),
     checks.get(`${exerciseDraftKey}/1`),
   )
-  const editionKey = `${exerciseOwner}/${stepVersion}`
-  await contents.put(`${editionKey}/${presentationRevision}`, {
+  const editionKey = `${exerciseOwner}/${String(stepVersion)}`
+  await contents.put(`${editionKey}/${String(presentationRevision)}`, {
     ...edition,
     data: {
       ...editionData,
@@ -2323,6 +2324,114 @@ test('historical choice reads keep the old attempt totals but expose no submissi
     await rm(home, { recursive: true, force: true })
   }
 })
+
+test('native admission distinguishes unproved addresses, editions, and conditions without claiming a fresh UUID', async () => {
+  const home = await realpath(await mkdtemp(join(tmpdir(), 'dsh Learn choice admission proof ')))
+  try {
+    await initializeProfile(home)
+    await withChoiceBoot(home, async (rpc, ctx, dir) => {
+      await expect(rpc.submitAnswer(bootRequest)).rejects.toMatchObject({
+        code: 'dsh-learn/course-not-found',
+      })
+      const store = await seedBootChoice(ctx, dir, rpc)
+      await expect(
+        rpc.resolveSubmission({ ...bootRequest, stepId: absentId }),
+      ).rejects.toMatchObject({
+        code: 'dsh-learn/entity-not-found',
+        details: { entity: 'step', id: absentId },
+      })
+      await expect(
+        rpc.submitAnswer({ ...bootRequest, variantId: 'not a UUID' }),
+      ).resolves.toMatchObject({
+        status: 'rejected',
+        rejection: { reason: 'variant-unknown' },
+      })
+      const fresh = { ...bootRequest, submissionId: absentId }
+      await expect(rpc.submitAnswer({ ...fresh, presentationRevision: 7 })).rejects.toMatchObject({
+        code: 'dsh-learn/invalid-input',
+        details: {
+          issues: [{ path: 'presentationRevision', reason: 'unknown-value', limit: null }],
+        },
+      })
+      const outdated = { ...fresh, submissionId: damagedId, stepVersion: 9, variantId: null }
+      await expect(rpc.submitAnswer(outdated)).resolves.toMatchObject({
+        status: 'rejected',
+        rejection: { reason: 'step-version-outdated', currentStepVersion: 1 },
+      })
+      const checks = store.table('exercise_checks')
+      const key = `${exerciseDraftKey}/1`
+      const confirmed = checks.get(key)
+      assert(confirmed !== undefined)
+      const damaged = { v: 2, owner: exerciseOwner, data: {} }
+      await checks.put(key, damaged)
+      await expect(rpc.submitAnswer(fresh)).rejects.toMatchObject({
+        code: 'dsh-learn/content-unavailable',
+        details: { reason: 'record-damaged' },
+      })
+      expect(checks.get(key)).toStrictEqual(damaged)
+      expect(store.table('closed_submissions').get(absentId)).toBeUndefined()
+      expect(store.table('submissions').get(absentId)).toBeUndefined()
+      await checks.put(key, confirmed)
+      await expect(rpc.submitAnswer(fresh)).resolves.toMatchObject({ status: 'accepted' })
+      await expect.poll(() => rpc.resolveSubmission(fresh)).toMatchObject({ status: 'graded' })
+    })
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+test.each(['check', 'variant'] as const)(
+  'an accepted choice with an unreadable pinned %s retains the answer but spends no attempt',
+  async (damaged) => {
+    const home = await realpath(await mkdtemp(join(tmpdir(), 'dsh Learn damaged choice proof ')))
+    try {
+      await initializeProfile(home)
+      await withChoiceBoot(home, async (rpc, ctx, dir) => {
+        const store = await seedBootChoice(ctx, dir, rpc)
+        const dependency =
+          damaged === 'check' ? store.table('exercise_checks') : store.table('condition_variants')
+        const key =
+          damaged === 'check' ? `${exerciseDraftKey}/1` : `${exerciseDraftKey}/${seenVariant}`
+        const original = dependency.get(key)
+        const { v, owner } = envelopeSchema.parse(original)
+        const opaque = { v, owner, data: {} }
+        const submissions = store.table('submissions')
+        const put = submissions.put.bind(submissions)
+        vi.spyOn(submissions, 'put').mockImplementationOnce(async (recordKey, value) => {
+          await put(recordKey, value)
+          await dependency.put(key, opaque)
+        })
+        await expect(rpc.submitAnswer(bootRequest)).resolves.toMatchObject({ status: 'accepted' })
+        await expect
+          .poll(() => rpc.resolveSubmission(bootRequest))
+          .toMatchObject({
+            status: 'failed',
+            failureReason: 'host-restarted',
+            canRetryCheck: false,
+            attempt: null,
+            answer: {
+              answer: { kind: 'single-choice', optionIds: ['a'] },
+              shownForm: null,
+              variant: null,
+            },
+            budget: { used: 0, reserved: 0 },
+          })
+        expect(dependency.get(key)).toStrictEqual(opaque)
+        await dependency.put(key, original)
+        const next = { ...bootRequest, submissionId: absentId }
+        await expect(rpc.submitAnswer(next)).resolves.toMatchObject({ status: 'accepted' })
+        await expect
+          .poll(() => rpc.resolveSubmission(next))
+          .toMatchObject({
+            status: 'graded',
+            attempt: { attemptNumber: 1, result: { success: true } },
+          })
+      })
+    } finally {
+      await rm(home, { recursive: true, force: true })
+    }
+  },
+)
 
 test('a UUID present in both tables is unreadable, contributes no attempt or active check, and remains occupied', async () => {
   const home = await realpath(await mkdtemp(join(tmpdir(), 'dsh Learn choice collision ')))
@@ -2659,6 +2768,12 @@ test('a closure with lost acknowledgement on another step does not stop an accep
           attempt: { attemptNumber: 1, result: { success: true } },
           budget: { used: 1, reserved: 0 },
         })
+      await expect(
+        rpc.submitAnswer({ ...bootRequest, stepId: sibling.stepId }),
+      ).rejects.toMatchObject({
+        code: 'dsh-learn/entity-not-found',
+        details: { entity: 'submission', id: nativeSubmissionId },
+      })
       await expect(rpc.resolveSubmission(other)).rejects.toMatchObject(unknown)
       await expect(
         rpc.submitAnswer({ ...bootRequest, submissionId: damagedId }),
@@ -2707,7 +2822,7 @@ test('a later unconfirmed submission on the same step leaves the older check pen
       await expect.poll(() => Boolean(admission)).toBe(true)
       const unknown = { code: 'dsh-learn/storage-unavailable', details: { reason: 'read-failed' } }
       await expect(admission).rejects.toMatchObject(unknown)
-      await new Promise<void>((complete) => setImmediate(complete))
+      await setImmediate()
       await expect(rpc.resolveSubmission(next)).rejects.toMatchObject(unknown)
       await expect(rpc.resolveSubmission(bootRequest)).resolves.toMatchObject({
         status: 'checking',

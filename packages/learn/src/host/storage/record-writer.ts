@@ -101,8 +101,8 @@ const tracksConfirmedSlot = (table: NativeTableName): table is ObservedTable =>
 
 const isChoiceSubmissionTable = (table: NativeTableName) =>
   table === 'submissions' || table === 'closed_submissions'
-const priorSubmissionValue = (table: NativeTableName, raw: unknown) =>
-  table === 'submissions' ? raw : undefined
+const submissionAuthority = (table: NativeTableName, owner: string, raw: unknown) =>
+  table === 'submissions' ? { submissionOwner: owner, priorSubmission: raw } : {}
 
 function observePuts(store: object) {
   const existing = observedPuts.get(store)
@@ -265,20 +265,20 @@ export function isCourseHistorySettled(store: object, courseId: string) {
   return !unsettledPuts(store).some((put) => put.courseId === courseId && affectsCourseHistory(put))
 }
 
-function affectsCourseHistory({ table, materialPublication }: ObservedPut) {
-  return (
-    materialPublication ||
-    isKnowledgeBaseTable(table) ||
-    table === 'course_files' ||
-    table === 'course_changes' ||
-    table === 'studied_marks' ||
-    table === 'drafts' ||
-    table === 'condition_variants' ||
-    isChoiceSubmissionTable(table) ||
-    table === 'confirmations' ||
-    table === 'diagnostics'
-  )
-}
+const courseHistoryTables: ReadonlySet<ObservedTable> = new Set([
+  'course_files',
+  'course_changes',
+  'studied_marks',
+  'drafts',
+  'condition_variants',
+  'submissions',
+  'closed_submissions',
+  'confirmations',
+  'diagnostics',
+])
+
+const affectsCourseHistory = ({ table, materialPublication }: ObservedPut) =>
+  materialPublication || isKnowledgeBaseTable(table) || courseHistoryTables.has(table)
 
 /**
  * Compare the last settled relation with the validated intent, never a read of provisional bytes.
@@ -533,8 +533,7 @@ export function createRecordWriter(
         },
         {
           relation: mainReservation(contract.mainReservation, previous, data),
-          submissionOwner: table === 'submissions' ? owner : undefined,
-          priorSubmission: priorSubmissionValue(table, raw),
+          ...submissionAuthority(table, owner, raw),
           materialBasisChanged: materialBasisChanged(contract.materialBasis, previous, data),
         },
       )

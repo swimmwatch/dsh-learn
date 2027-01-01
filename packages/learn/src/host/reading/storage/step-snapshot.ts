@@ -404,33 +404,43 @@ type PickedChoice = {
 }
 
 /**
- * @param selectEdition The exact published selection, not an occupied uncommitted row.
+ * @param pair The exact published selection, not an occupied uncommitted row.
  * @param snapshot The same opening's form and private check reader.
  * @param courseId The owning course of the selected presentation.
- * @param pinnedCheck The accepted check version on recovery, not today's key.
+ * @param checkVersion The override for the selected presentation, if required by the caller.
  * @returns A proved choice edition, or absence without substituting a newer presentation.
  */
 function pickedChoice(
-  selectEdition: () => Pair | undefined,
+  pair: Pair | undefined,
   snapshot: Snapshot,
   courseId: string,
-  pinnedCheck?: number,
+  checkVersion?: number | null,
 ): PickedChoice | undefined {
+  if (!pair) return
+  const read = snapshot.content(courseId, {
+    ...pair,
+    checkVersion: checkVersion ?? pair.checkVersion,
+  })
+  if (read instanceof StepUnavailable) throw read
+  if (read.checkVersion === null) return
+  const edition = choiceEdition(read.content.exercise, read.check.key)
+  if (edition) return { edition, check: read.check, checkVersion: read.checkVersion }
+}
+
+/**
+ * @param prove The full published pointer, check and variant read.
+ * @param retained Whether missing private dependencies can leave the acknowledged answer visible.
+ * @returns Proved facts, or absence only for a retained snapshot with unreadable dependencies.
+ */
+function readChoiceProof<T>(prove: () => T, retained: boolean) {
   try {
-    const pair = selectEdition()
-    if (!pair) return
-    const read = snapshot.content(courseId, {
-      ...pair,
-      checkVersion: pinnedCheck ?? pair.checkVersion,
-    })
-    if (read instanceof StepUnavailable) throw read
-    if (read.checkVersion === null) return
-    const edition = choiceEdition(read.content.exercise, read.check.key)
-    if (edition) return { edition, check: read.check, checkVersion: read.checkVersion }
+    return prove()
   } catch (error) {
-    if (!(error instanceof StepUnavailable)) throw error
-    if (pinnedCheck !== undefined) return
-    throw new StoreError(error.outcome, error.message)
+    const failure =
+      error instanceof StepUnavailable ? new StoreError(error.outcome, error.message) : error
+    if (retained && failure instanceof StoreError && failure.outcome.kind === 'content-unavailable')
+      return
+    throw failure
   }
 }
 
@@ -459,33 +469,28 @@ function gradePlan(edition: ChoiceEdition, form: ChoiceSpec['form']): ChoiceChec
 
 /**
  * @param publication The addressed step's confirmed publication and history.
- * @param address Stable course and step identity.
+ * @param current The confirmed current step, also used to compare against the shown edition.
  * @param snapshot Same-opening confirmation readers.
  * @param variants Existing immutable condition records; this operation never issues one.
  * @returns One pinned-check reader for native status, admission, reset projection and recovery.
  */
 function choiceProof(
   publication: Publication,
-  address: Pick<ResolveSubmissionRequest, 'courseId' | 'stepId'>,
+  current: Pair,
   snapshot: Snapshot,
   variants?: ChoiceVariantPorts,
 ) {
-  const current = publication.current?.step
+  const { courseId } = publication.course
+  const address = { courseId, stepId: current.stepId }
   const selectPair = (pins: Partial<ChoicePins>) =>
     select({ ...address, ...pins }, publication).pair
   /**
    * @param pins The seen presentation and condition.
-   * @param acceptedCheckVersion Once accepted, recover only this immutable check version.
+   * @param checkVersion Today’s check for a new answer, the exact accepted check on recovery.
    * @returns Exact shown form and private grade plan, or no provable choice.
    */
-  function basis(pins: ChoicePins, acceptedCheckVersion?: number): ChoiceCheckBasis | undefined {
-    const checkVersion = acceptedCheckVersion ?? current?.checkVersion ?? undefined
-    const selectEdition = () => {
-      const selected = selectPair(pins)
-      if (!selected || checkVersion === undefined) return selected
-      return { ...selected, checkVersion }
-    }
-    const choice = pickedChoice(selectEdition, snapshot, address.courseId, acceptedCheckVersion)
+  function basis(pins: ChoicePins, checkVersion: number | null): ChoiceCheckBasis | undefined {
+    const choice = pickedChoice(selectPair(pins), snapshot, courseId, checkVersion)
     if (!choice) return
     const variantAddress = { ...address, stepVersion: pins.stepVersion }
     const variant = exactVariant(variantAddress, choice.edition, pins.variantId, variants)
@@ -497,7 +502,7 @@ function choiceProof(
       variant,
       maxPoints,
       sameForm:
-        current?.stepVersion === pins.stepVersion &&
+        current.stepVersion === pins.stepVersion &&
         current.presentationRevision === pins.presentationRevision &&
         variant === null,
       checkVersion: choice.checkVersion,
@@ -508,32 +513,18 @@ function choiceProof(
     }
   }
   return {
-    basis,
-    knownVariant: (pins: ChoicePins) => {
-      const { stepVersion, variantId } = pins
-      const choice = pickedChoice(() => selectPair({ stepVersion }), snapshot, address.courseId)
-      if (!choice) return variantId === null
-      return (
-        exactVariant({ ...address, stepVersion }, choice.edition, variantId, variants) !== undefined
-      )
-    },
-  }
-}
-
-/**
- * @param proof The confirmed choice edition lookup for this step.
- * @param submission Persisted immutable pins, including the key version.
- * @returns A proved snapshot, without treating damaged dependencies as a newer condition.
- */
-function retainedChoice(
-  proof: ReturnType<typeof choiceProof>,
-  submission: ChoicePins & { acceptedCheckVersion: number },
-) {
-  try {
-    return proof.basis(submission, submission.acceptedCheckVersion)
-  } catch (error) {
-    if (error instanceof StoreError && error.outcome.kind === 'content-unavailable') return
-    throw error
+    basis: (pins: ChoicePins) => readChoiceProof(() => basis(pins, current.checkVersion), false),
+    retained: (pins: ChoicePins & { acceptedCheckVersion: number }) =>
+      readChoiceProof(() => basis(pins, pins.acceptedCheckVersion), true),
+    knownVariant: ({ stepVersion, variantId }: ChoicePins) =>
+      readChoiceProof(() => {
+        const choice = pickedChoice(selectPair({ stepVersion }), snapshot, courseId)
+        if (!choice) return variantId === null
+        return (
+          exactVariant({ ...address, stepVersion }, choice.edition, variantId, variants) !==
+          undefined
+        )
+      }, false) === true,
   }
 }
 
@@ -548,18 +539,15 @@ function choiceDiagnostic({ course, diagnostic }: Publication) {
 
 function basisForStep(
   publication: Publication,
-  address: Pick<ResolveSubmissionRequest, 'courseId' | 'stepId'>,
+  current: Pair,
   snapshot: Snapshot,
   store: Store,
   report: RecordDiagnosticSink,
   variants?: ChoiceVariantPorts,
 ) {
-  const proof = choiceProof(publication, address, snapshot, variants)
   const { course, modules } = publication
   return {
-    knownVariant: proof.knownVariant,
-    basis: proof.basis,
-    retained: (pins: ChoicePins & { acceptedCheckVersion: number }) => retainedChoice(proof, pins),
+    ...choiceProof(publication, current, snapshot, variants),
     metrics: () => readStudyMetrics(store, course, modules, report),
   }
 }
@@ -569,16 +557,15 @@ function choiceLearning(
   address: DraftAddress,
   spec: ChoiceSpec,
   rules: ActiveCourse['rules'],
-  current: boolean,
-  view: Pick<ChoiceSubmissionSubject, 'retained' | 'metrics'>,
+  current: Pick<ChoiceSubmissionSubject, 'retained' | 'metrics'> | null,
 ) {
   const history = choiceHistory(rows, address)
   const study = choiceStudyResult(history, spec.maxPoints, rules)
   const { latest, unreadableCount } = history
   if (!current) return { ...study, warnBeforeSubmit: false, lastSubmission: null, unreadableCount }
-  const metrics = latest?.state === 'graded' ? view.metrics() : null
+  const metrics = latest?.state === 'graded' ? current.metrics() : null
   const lastSubmission = latest
-    ? choiceSubmissionView(latest, view.retained(latest), study, current, metrics)
+    ? choiceSubmissionView(latest, current.retained(latest), study, true, metrics)
     : null
   return { ...study, lastSubmission, unreadableCount }
 }
@@ -1025,7 +1012,7 @@ export function bindStepSnapshot(
           stepKind: step.checkVersion === null ? 'text' : 'exercise',
           rules: state.course.rules,
           diagnostic: () => choiceDiagnostic(publication),
-          ...basisForStep(publication, { courseId, stepId }, snapshot, store, report, variants),
+          ...basisForStep(publication, step, snapshot, store, report, variants),
         } satisfies ChoiceSubmissionSubject
       } catch (error) {
         if (error instanceof StepUnavailable) throw new StoreError(error.outcome, error.message)
@@ -1072,13 +1059,12 @@ export function bindStepSnapshot(
                 /** @returns The reset projection retaining earlier confirmed learning facts. */
                 prepareView() {
                   const earlier = previousAnswer(publication, snapshot, step.stepVersion, variants)
-                  const view = basisForStep(publication, content, snapshot, store, report, variants)
+                  const view = basisForStep(publication, step, snapshot, store, report, variants)
                   const learning = choiceLearning(
                     readChoiceSubmissions(store),
                     content,
                     choice.spec,
                     publication.course.rules,
-                    true,
                     view,
                   )
                   return (
@@ -1154,15 +1140,12 @@ export function bindStepSnapshot(
             variants,
             learning: (address, spec) => {
               const rows = readChoiceSubmissions(store)
-              const view = basisForStep(publication, address, snapshot, store, report, variants)
-              return choiceLearning(
-                rows,
-                address,
-                spec,
-                course.rules,
-                pair.stepVersion === current?.step.stepVersion,
-                view,
-              )
+              const active = current?.step
+              const view =
+                active?.stepVersion === pair.stepVersion
+                  ? basisForStep(publication, active, snapshot, store, report, variants)
+                  : null
+              return choiceLearning(rows, address, spec, course.rules, view)
             },
           },
           course.rules,
