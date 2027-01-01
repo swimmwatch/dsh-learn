@@ -547,3 +547,48 @@ No unchanged milestone 1 surfaces except affected shared-style consumers, later 
   Only the approval/disposition criterion is checked; 06 and the Task stay open. Brutal Garden
   remains not run; Liquid Pistachio remains deferred. No theme or profile change, and no 08 work
   before both DSL-12 and DSL-21 actually merge.
+- 2027-01-01 14:19:53 UTC (17:19:53 MSK) — **DSL-12 owner handoff:** «Да, принять и перенести
+  визуальную проверку». Under [Reconciling the open Tasks](../../../WORKFLOW.md#reconciling-the-open-tasks),
+  carry this forward as input to the existing [08 held states](../../dsh-learn-roadmap-86/issues/08-verify-integrated-stage-two.md#inputs-and-exact-held-states).
+  It adds neither a ticket nor an early check, and changes no status, requirement, fixture,
+  safeguard, review gate or blocker. The owner accepted DSL-12's native Archive limitation;
+  Archive did not prove deletion. **Deletion is not transferred as a DSL-86 feature.**
+  - **Historical DSL-12 evidence only:** the published [Step 6 record](https://github.com/swimmwatch/dsh-learn/blob/ddc7f44648ec39d1c25aefd3be10825d5c4e3a29/.scratch/dsh-learn-roadmap/issues/12-continue-where-left.md#L263-L270)
+    identifies the passing authentic restore witness on `a87d51c6228a159687bfeb977579897b389703fd`
+    (native draft acknowledgement, same-profile restart, exact restore and unchanged learning
+    measures), and the separate strict Base Light/Dark pass on `5ea44856349ad296f4989d035b37e70ce4fed3df`
+    (actual pane 647 × 862). The guarded candidate `2834564cbf1234e7c233d94068190c745da6cb46`
+    passed the locked gate on historical base `61b7aff4f2fdb6e8c0ae70b974e1c0ae8db21862`:
+    **3,989 passed**, three skipped, **100% branches**, 181 offline stand checks passed.
+    None of these receipts proves the consolidated stage-2 build.
+  - **Transferred visual matrix — 0 passed, 0 failed, 16 not run.** The guarded browser command
+    itself exited `1` at native sign-in: the fresh context tried `native-session-create` and the
+    guard stopped the request before dispatch. No painted theme, Claude Style `0.24.0` activation, or
+    visual comparison was verified. Verified package presence alone is not activation.
+
+    | Mode | 300 CSS px | 480 CSS px | 640 CSS px | 1440 CSS px |
+    | --- | --- | --- | --- | --- |
+    | Base Light | Unverified | Unverified | Unverified | Unverified |
+    | Base Dark | Unverified | Unverified | Unverified | Unverified |
+    | Claude Style Light | Unverified | Unverified | Unverified | Unverified |
+    | Claude Style Dark | Unverified | Unverified | Unverified | Unverified |
+
+  - **States and fixture:** the [pinned witness's matrix inventory](https://github.com/swimmwatch/dsh-learn/blob/2834564cbf1234e7c233d94068190c745da6cb46/tests/e2e/stand.spec.ts#L3785-L3816)
+    lists My Learning and All Courses (including Continue), About and Program ready/pending/refusal,
+    reading with the exact restored step/draft, and outline where applicable. None of its 160
+    planned surface observations ran. Its [wide outline guard](https://github.com/swimmwatch/dsh-learn/blob/2834564cbf1234e7c233d94068190c745da6cb46/tests/e2e/stand.spec.ts#L3921-L3936)
+    would leave the 1440 outline unopened rather than change the saved preference. Retain the
+    existing DSL-12 draft-error scope (C-12 save-error fragment only) in 08 as unverified, not as
+    an additional executed cell. Use the existing approved Russian reading fixture and retained
+    synthetic conversation with the saved Python exercise and draft, following the [pinned route](https://github.com/swimmwatch/dsh-learn/blob/2834564cbf1234e7c233d94068190c745da6cb46/tests/e2e/stand.spec.ts#L3647-L3760)
+    and the existing [board/contract mapping](../../dsh-learn-roadmap-86/map.md#matrix-and-fixture).
+    Base Light comparisons still need exact same-state originals; restored place has no separate
+    board. Keep the existing no-create guard; do not copy private profile state or borrow a port.
+  - **Receipt boundary:** the published source names `t5/outcome.md`,
+    `t5/compact-continue-method/`, `t5/remaining-matrix/guarded-live/`, and
+    `t5/remaining-matrix-preflight.md` under DSL-12's ignored Task evidence. Those exact sanitized
+    run artifacts are not available in this checkout. Through Dot, request the sanitized guarded
+    matrix receipt and the verified retained-conversation entry/fixture reference for 08; do not
+    open another worktree or infer successful admission. No test, stand, theme install, model or
+    merge ran for this handoff. Consolidated verification waits for both actual DSL-12/DSL-21
+    merges on `main` and their verified lasting integration.
