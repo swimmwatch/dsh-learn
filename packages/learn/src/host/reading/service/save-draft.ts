@@ -11,7 +11,11 @@ import type {
   StepKind,
   ValidationIssue,
 } from '../../types.ts'
-import { type ChoiceEdition, shownChoiceSpec } from '../model/choice-exercise.ts'
+import {
+  type ChoiceEdition,
+  classifyChoiceDraft,
+  shownChoiceSpec,
+} from '../model/choice-exercise.ts'
 import type { CourseWriteScope } from './course-write-scope.ts'
 import { stepNumberIssues, type StepRead, stepRequestIssues } from './step.ts'
 
@@ -140,23 +144,32 @@ function sameAnswer(left: NativeDraftView['answer'], right: NativeDraftView['ans
   return right.optionIds.every((id) => ids.has(id))
 }
 
+function readChoiceDraft(request: Address, ports: SaveDraftPorts, form: ChoiceEdition) {
+  const slot = ports.read(request)
+  return classifyChoiceDraft(slot, form.spec, (variantId) =>
+    ports.variants?.exact(request, form, variantId),
+  )
+}
+
 /**
  * @param request The already admitted current fixture and whole learner input.
  * @param ports Same-opening draft slot and native deciding write.
  * @param signal Course authority through the end of dispatch.
+ * @param form Published choice form, when draft contents need condition proof.
  * @returns An acknowledged change, an unchanged replay, or a refusal of the current slot.
  */
 async function writeDecidingDraft(
   request: SaveDraftRequest,
   ports: SaveDraftPorts,
   signal: AbortSignal,
+  form?: ChoiceEdition,
 ) {
   const { variantId, revision } = request
   const answer =
     'optionIds' in request.answer
       ? request.answer
       : { kind: 'text' as const, value: request.answer.value }
-  const slot = ports.read(request)
+  const slot = form ? readChoiceDraft(request, ports, form).draft : ports.read(request)
   const current = slot.state === 'loaded' ? slot.draft : undefined
   if (current?.variantId === variantId && sameAnswer(current.answer, answer))
     return { kind: 'same', value: current } as const
@@ -233,7 +246,7 @@ export function createSaveDraft(queue: CourseWriteScope, ports: SaveDraftPorts) 
         if (form && form.kind !== 'choice') return form
         const refusal = choiceRefusal(request, ports.variants, form)
         if (refusal) return refusal
-        return writeDecidingDraft(request, ports, active)
+        return writeDecidingDraft(request, ports, active, form)
       },
       signal,
     )
@@ -266,41 +279,22 @@ async function resetChoice(
   ports: SaveDraftPorts,
   signal: AbortSignal,
 ) {
-  const slot = ports.read(request)
+  const { draft: slot, variant } = readChoiceDraft(request, ports, form)
   const { revision } = request
-  const current = slot.state === 'loaded' ? slot.draft : undefined
-  if (current && slot.resetFromRevision === revision) {
-    return replayReset(request, form, ports, current)
+  if (slot.state === 'loaded' && slot.resetFromRevision === revision) {
+    return { kind: 'reset', value: form.prepareView()(slot.draft, variant) } as const
   }
   const activeSubmissionId = form.checking()
   if (activeSubmissionId) return { kind: 'already-checking', activeSubmissionId } as const
-  const prior = current?.revision ?? 0
+  const prior = slot.state === 'loaded' ? slot.draft.revision : 0
   const refusal = revisionRefusal(slot, revision, prior)
   if (refusal) return refusal
   return writeReset(request, form, ports, prior + 1, slot.state === 'failed', signal)
 }
 
-function replayReset(
-  request: ResetDraftRequest,
-  form: ChoiceSubject,
-  ports: SaveDraftPorts,
-  current: NativeDraftView,
-) {
-  const variant =
-    current.variantId === null ? null : ports.variants?.exact(request, form, current.variantId)
-  if (variant === undefined || form.spec.hasVariants !== (variant !== null))
-    return {
-      kind: 'content-unavailable',
-      entity: 'step-version',
-      id: `${request.stepId}/${String(request.stepVersion)}`,
-      reason: 'record-damaged',
-    } as const
-  return { kind: 'reset', value: form.prepareView()(current, variant) } as const
-}
-
 /**
- * Capture the unchanged view basis before the two native writes. The new condition is not
- * authoritative until the draft selects it; a refusal leaves its predecessor in force.
+ * Capture the unchanged view basis before the two native writes. A refused draft write leaves
+ * the previous draft's condition in force; without a draft, the latest confirmed condition is shown.
  * @param request The current published exercise and reset's replay key.
  * @param form The published choice edition and public readback projector.
  * @param ports Same-opening variant and draft writers.

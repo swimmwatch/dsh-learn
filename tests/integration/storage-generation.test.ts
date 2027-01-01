@@ -246,6 +246,16 @@ test('proves only owned choice rows in the deletion inventory after reopening', 
           ],
         },
       })
+      const [variantTable, variantKey, variantData] = choiceRows[0]
+      const variants = store.table(variantTable)
+      const malformedFuture = { v: 2, owner: stepOwner, data: variantData, extra: true }
+      await variants.put(variantKey, malformedFuture)
+      expect(deletion.capture(knownCourseId)).toMatchObject({
+        kind: 'content-unavailable',
+        reason: 'record-damaged',
+      })
+      expect(variants.get(variantKey)).toStrictEqual(malformedFuture)
+      await variants.put(variantKey, { v: 1, owner: stepOwner, data: variantData })
       const submissions = store.table('submissions')
       await submissions.put(choiceSubmissionId, { v: 1, data: choiceRows[1][2] })
       expect(deletion.capture(knownCourseId)).toMatchObject({
@@ -426,6 +436,39 @@ const oldTheory = {
   createdAt: stampMetadata.updatedAt,
 }
 const oldTheoryRow = { v: 1, owner: stepOwner, data: oldTheory }
+const legacyTextRows = [
+  [
+    'step_contents',
+    oldTheoryKey,
+    {
+      v: 2,
+      owner: stepOwner,
+      data: {
+        ...oldTheory,
+        kind: 'exercise',
+        exercise: { ...asyncTextExercise.spec, origin: oldTheory.origin },
+      },
+    },
+  ],
+  [
+    'exercise_checks',
+    `${draftKey}/1`,
+    {
+      v: 1,
+      owner: stepOwner,
+      data: {
+        courseId: knownCourseId,
+        stepId: exerciseStepId,
+        stepVersion: 1,
+        checkVersion: 1,
+        content: asyncTextExercise.check,
+        checksum: oldTheory.checksum,
+        createdAt: oldTheory.createdAt,
+      },
+    },
+  ],
+  ['drafts', draftKey, { v: 1, owner: stepOwner, data: draftData }],
+] as const
 const compatible = { v: 1, owner: knownCourseId, data: 'compatible fixture' }
 const preservedId = '504fcbb5-f31d-4fed-9f7d-d981dd380bf0'
 const gapDecisionId = '1cbbb28e-e6ae-45f1-bf5d-96a070d74fa1'
@@ -639,7 +682,35 @@ test('reads exactly one gap choice only for the owning course and gap subject', 
   ).toBeUndefined()
 })
 
-test.for([8, 10, 11, 15, 17, 18, 19])(
+function legacyReadingRows(generation: number) {
+  return generation === 20
+    ? legacyTextRows
+    : ([['step_contents', oldTheoryKey, oldTheoryRow]] as const)
+}
+
+/**
+ * Read the migrated rows through the installed classifiers, then verify the untouched envelope.
+ * @param store Native SQLite reopen after the installed Host has promoted the stamp.
+ * @param generation Generation in which these rows were originally written.
+ */
+function expectLegacyReadingRows(
+  store: Parameters<typeof inspectPublicationInventory>[0],
+  generation: number,
+) {
+  if (generation < 20) {
+    expect([...store.table('drafts').entries()]).toStrictEqual([])
+    expect([...store.table('exercise_checks').entries()]).toStrictEqual([])
+  }
+  const { scope } = inspectPublicationInventory(store).course(knownCourseId)
+  for (const [table, key, legacy] of legacyReadingRows(generation)) {
+    expect(scope.find((entry) => entry.table === table)?.records).toStrictEqual([
+      [key, { kind: 'readable', owner: stepOwner, data: legacy.data }],
+    ])
+    expect(store.table(table).get(key)).toStrictEqual(legacy)
+  }
+}
+
+test.for([8, 10, 11, 15, 17, 18, 19, 20])(
   'admits a generation %s profile without rewriting its course or preserved original',
   async (generation, { onTestFinished }) => {
     const home = await realpath(await mkdtemp(join(tmpdir(), 'dsh-learn-generation-')))
@@ -704,7 +775,10 @@ test.for([8, 10, 11, 15, 17, 18, 19])(
       await seed.table('courses').put(knownCourseId, course)
       await seed.table('set_aside_records').put(preservedId, original)
       if (hasStudiedMarks) await seed.table('studied_marks').put(studiedKey, studiedRow)
-      if (generation >= 18) await seed.table('step_contents').put(oldTheoryKey, oldTheoryRow)
+      if (generation >= 18) {
+        for (const [table, key, legacy] of legacyReadingRows(generation))
+          await seed.table(table).put(key, legacy)
+      }
       await seed.close()
 
       ctx.provide('profileContext', { home, name, dir })
@@ -741,17 +815,7 @@ test.for([8, 10, 11, 15, 17, 18, 19])(
           expect([...reopened.table('studied_marks').entries()]).toStrictEqual(expectedMarks)
           expect(reopened.table('set_aside_records').get(preservedId)).toStrictEqual(original)
           expect([...reopened.table('panel_preferences').entries()]).toStrictEqual([])
-          if (generation >= 18) {
-            expect([...reopened.table('drafts').entries()]).toStrictEqual([])
-            expect([...reopened.table('exercise_checks').entries()]).toStrictEqual([])
-            const contents = inspectPublicationInventory(reopened).readers.find(
-              ({ table }) => table === 'step_contents',
-            )
-            expect(contents ? [...contents.entries()] : undefined).toStrictEqual([
-              [oldTheoryKey, { kind: 'readable', owner: stepOwner, data: oldTheory }],
-            ])
-            expect(reopened.table('step_contents').get(oldTheoryKey)).toStrictEqual(oldTheoryRow)
-          }
+          if (generation >= 18) expectLegacyReadingRows(reopened, generation)
         } finally {
           await reopened.close()
         }

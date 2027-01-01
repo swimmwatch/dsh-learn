@@ -625,6 +625,8 @@ async function expectFixedChoice(rpc: ReadingClient, facility: Context['storageD
       ok: true,
       value: { revision: 2, variantId: null, answer: { kind: 'single-choice', optionIds: [] } },
     })
+    await expectChoiceDraftCorrection(rpc, store, 'save')
+    await expectChoiceDraftCorrection(rpc, store, 'reset')
     await drafts.delete(exerciseDraftKey)
     await contents.put(contentKey, {
       ...edition,
@@ -640,6 +642,73 @@ async function expectFixedChoice(rpc: ReadingClient, facility: Context['storageD
     await checks.put(checkKey, check)
     await drafts.put(exerciseDraftKey, originalDraft)
   }
+}
+
+/**
+ * A failed read is correctable even when the occupied row decodes, and does not authorize
+ * replacement until the native preservation write has acknowledged the original JSON.
+ * @param rpc Authenticated Reading client for the fixed choice form.
+ * @param store Its isolated native store.
+ * @param correction The draft operation replacing the unreadable answer.
+ */
+async function expectChoiceDraftCorrection(
+  rpc: ReadingClient,
+  store: NonNullable<ReturnType<Context['storageDomain']['get']>>,
+  correction: 'save' | 'reset',
+) {
+  const address = { ...exerciseAddress, stepVersion: 1 }
+  const broken = {
+    v: 2,
+    owner: exerciseOwner,
+    data: {
+      ...address,
+      variantId: null,
+      answer: { kind: 'single-choice', optionIds: ['unshown'] },
+      revision: correction === 'save' ? 7 : 8,
+      updatedAt: at,
+      resetFromRevision: null,
+    },
+  }
+  const drafts = store.table('drafts')
+  const originals = store.table('set_aside_records')
+  await drafts.put(exerciseDraftKey, broken)
+  await expect(rpc.getStep(exerciseAddress)).resolves.toMatchObject({
+    ok: true,
+    value: { exercise: { variant: null, draft: { state: 'failed' } } },
+  })
+  const answer = { kind: 'single-choice', optionIds: correction === 'save' ? ['b'] : [] } as const
+  const correct = () =>
+    correction === 'save'
+      ? rpc.saveDraft({ ...address, revision: 0, variantId: null, answer: { ...answer } })
+      : rpc.resetDraft({ ...address, revision: 17 })
+  const before = new Map(originals.entries())
+  using preserve = vi.spyOn(originals, 'put').mockRejectedValueOnce({ code: 'ERR_SQLITE_ERROR' })
+  await expect(correct()).resolves.toMatchObject({
+    ok: false,
+    error: { code: 'dsh-learn/write-failed', details: { reason: 'backend-error' } },
+  })
+  expect(preserve).toHaveBeenCalledOnce()
+  expect(drafts.get(exerciseDraftKey)).toStrictEqual(broken)
+  const putDraft = drafts.put.bind(drafts)
+  using put = vi.spyOn(drafts, 'put').mockImplementationOnce(async (key, value) => {
+    expect(drafts.get(key)).toStrictEqual(broken)
+    const saved = [...originals.entries()]
+    expect(saved).toHaveLength(before.size + 1)
+    const archived = saved.find(([id]) => !before.has(id))
+    assert(archived)
+    expect(archived[1]).toMatchObject({
+      v: 6,
+      owner: exerciseCourse,
+      data: { table: 'drafts', key: exerciseDraftKey, raw: broken, problem: 'damaged' },
+    })
+    await putDraft(key, value)
+  })
+  await expect(correct()).resolves.toMatchObject({ ok: true })
+  expect(put).toHaveBeenCalledOnce()
+  await expect(rpc.getStep(exerciseAddress)).resolves.toMatchObject({
+    ok: true,
+    value: { exercise: { draft: { state: 'loaded', draft: { answer, revision: 1 } } } },
+  })
 }
 
 /**
@@ -662,6 +731,7 @@ async function expectChoiceReset(
   expect(first.spec.form.options.map(({ itemId }) => itemId)).toStrictEqual(
     first.variant.orders[0].itemIds,
   )
+  await expectInterruptedFirstReset(rpc, store, first.variant)
   const address = { ...exerciseAddress, stepVersion: 1 }
   const request = {
     ...address,
@@ -721,6 +791,38 @@ async function expectChoiceReset(
   await expectUnknownChoiceDraft(rpc, store, first.variant.variantId)
 }
 
+const choiceSubmissionId = 'c17416dd-2dad-41ed-a16d-da3bed82b5e1'
+/**
+ * Seed only persisted state; submission and outcome projection do not belong to reset.
+ * @param variantId The condition of the submitted snapshot.
+ * @returns The same native submission envelope for the active and graded cases.
+ */
+const choiceSubmissionFixture = (variantId: string) => ({
+  v: 1,
+  owner: exerciseOwner,
+  data: {
+    ...exerciseAddress,
+    stepVersion: 1,
+    submissionId: choiceSubmissionId,
+    presentationRevision: 0,
+    acceptedCheckVersion: 1,
+    variantId,
+    answer: { kind: 'single-choice', optionIds: ['b'] },
+    acceptedOrder: 1,
+    acceptedAt: at,
+    state: 'accepted',
+    failureReason: null,
+    runLanguageProfileId: null,
+    runnerCheckId: null,
+    checkRound: 1,
+    reviewedBy: null,
+    attemptNumber: null,
+    result: null,
+    gradedAt: null,
+    regrades: [],
+  },
+})
+
 /**
  * @param rpc Authenticated owner reset operation.
  * @param store Temporary native opening containing the accepted fixture record.
@@ -731,78 +833,107 @@ async function expectActiveChoiceResetRefusal(
   store: NonNullable<ReturnType<Context['storageDomain']['get']>>,
   variantId: string,
 ) {
-  const submissionId = 'c17416dd-2dad-41ed-a16d-da3bed82b5e1'
-  const address = { ...exerciseAddress, stepVersion: 1 }
   const submissions = store.table('submissions')
-  const recorded = {
-    v: 1,
-    owner: exerciseOwner,
-    data: {
-      ...address,
-      submissionId,
-      presentationRevision: 0,
-      acceptedCheckVersion: 1,
-      variantId,
-      answer: { kind: 'single-choice', optionIds: ['b'] },
-      acceptedOrder: 1,
-      acceptedAt: at,
-      state: 'accepted',
-      failureReason: null,
-      runLanguageProfileId: null,
-      runnerCheckId: null,
-      checkRound: 1,
-      reviewedBy: null,
-      attemptNumber: null,
-      result: null,
-      gradedAt: null,
-      regrades: [],
-    },
-  }
-  await submissions.put(submissionId, recorded)
+  const recorded = choiceSubmissionFixture(variantId)
+  await submissions.put(choiceSubmissionId, recorded)
   try {
-    await expect(rpc.resetDraft({ ...address, revision: 1 })).resolves.toMatchObject({
+    await expect(
+      rpc.resetDraft({ ...exerciseAddress, stepVersion: 1, revision: 1 }),
+    ).resolves.toMatchObject({
       ok: false,
       error: {
         code: 'dsh-learn/action-not-allowed',
-        details: { reason: 'already-checking', activeSubmissionId: submissionId },
+        details: { reason: 'already-checking', activeSubmissionId: choiceSubmissionId },
       },
     })
-    expect(submissions.get(submissionId)).toStrictEqual(recorded)
+    expect(submissions.get(choiceSubmissionId)).toStrictEqual(recorded)
   } finally {
-    await submissions.delete(submissionId)
+    await submissions.delete(choiceSubmissionId)
   }
 }
 
 /**
- * A refused second put cannot make the already-confirmed prerequisite authoritative.
+ * With no draft to decide authority, an interruption leaves the newest confirmed variant
+ * available, without touching the result rows the later submission workflow will project.
+ * @param rpc Authenticated generated choice operations.
+ * @param store Temporary native opening used to refuse the draft write.
+ * @param variant The first issued variant, before any draft.
+ */
+async function expectInterruptedFirstReset(
+  rpc: ReadingClient,
+  store: NonNullable<ReturnType<Context['storageDomain']['get']>>,
+  variant: NonNullable<ExerciseView['variant']>,
+) {
+  const accepted = choiceSubmissionFixture(variant.variantId)
+  const graded = {
+    ...accepted,
+    data: {
+      ...accepted.data,
+      answer: { kind: 'single-choice', optionIds: ['a'] },
+      state: 'graded',
+      attemptNumber: 1,
+      gradedAt: at,
+      result: {
+        points: 1,
+        success: true,
+        checkVersion: 1,
+        message: 'Confirmed earlier result',
+        comment: null,
+        assessedBy: 'formal',
+        correctParts: null,
+        wrongGapIds: null,
+        criteria: [],
+        code: null,
+      },
+    },
+  }
+  const submissions = store.table('submissions')
+  await submissions.put(choiceSubmissionId, graded)
+  const prior = [...submissions.entries()]
+  try {
+    await expectInterruptedReset(rpc, store, null, variant)
+    expect([...submissions.entries()]).toStrictEqual(prior)
+  } finally {
+    await submissions.delete(choiceSubmissionId)
+  }
+}
+
+/**
+ * A refused second put preserves the deciding draft, or leaves the latest variant when absent.
  * @param rpc Authenticated generated choice operations.
  * @param store Temporary native opening used to refuse the second write.
- * @param draft Previously confirmed public draft.
+ * @param draft Previously confirmed public draft, or none before the first save.
  * @param variant Previously authoritative public order.
  */
 async function expectInterruptedReset(
   rpc: ReadingClient,
   store: NonNullable<ReturnType<Context['storageDomain']['get']>>,
-  draft: NativeDraftView,
+  draft: NativeDraftView | null,
   variant: NonNullable<ExerciseView['variant']>,
 ) {
   const rows = store.table('condition_variants')
-  const count = [...rows.entries()].length
+  const before = new Map(rows.entries())
   const drafts = store.table('drafts')
   const original = drafts.get(exerciseDraftKey)
   using put = vi.spyOn(drafts, 'put').mockRejectedValueOnce({ code: 'ERR_SQLITE_ERROR' })
   await expect(
-    rpc.resetDraft({ ...exerciseAddress, stepVersion: 1, revision: 1 }),
+    rpc.resetDraft({ ...exerciseAddress, stepVersion: 1, revision: draft ? 1 : 0 }),
   ).resolves.toMatchObject({
     ok: false,
     error: { code: 'dsh-learn/write-failed', details: { reason: 'backend-error' } },
   })
   expect(put).toHaveBeenCalledOnce()
-  expect([...rows.entries()]).toHaveLength(count + 1)
+  const entries = [...rows.entries()]
+  expect(entries).toHaveLength(before.size + 1)
   expect(drafts.get(exerciseDraftKey)).toStrictEqual(original)
+  const appended = entries.find(([key]) => !before.has(key))
+  assert(appended)
+  const shown = draft ? variant : { variantId: appended[0].split('/').at(-1) }
+  const slot = draft ? { state: 'loaded', draft } : { state: 'none' }
+  if (!draft) expect(original).toBeUndefined()
   await expect(rpc.getStep(exerciseAddress)).resolves.toMatchObject({
     ok: true,
-    value: { exercise: { variant, draft: { state: 'loaded', draft } } },
+    value: { exercise: { variant: shown, draft: slot } },
   })
 }
 /**

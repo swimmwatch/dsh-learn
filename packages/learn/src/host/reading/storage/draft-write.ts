@@ -54,7 +54,7 @@ export function bindDraftWrite(
       const owner = `${courseId}/${stepId}`
       return writer.write(
         { table, key, courseId, value: { v: contract.version, owner, data }, contract, signal },
-        () => (preserve ? updatedAt : undefined),
+        preserve ? { draftDamagedAt: updatedAt } : undefined,
       )
     },
   }

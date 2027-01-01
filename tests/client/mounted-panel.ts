@@ -313,6 +313,7 @@ export async function mountPlugin(
           'getStep',
           'listCourses',
           'markStudied',
+          'resetDraft',
           'saveDraft',
           'saveLastPlace',
           'savePanelPreferences',

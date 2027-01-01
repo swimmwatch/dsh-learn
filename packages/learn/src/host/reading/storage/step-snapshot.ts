@@ -19,7 +19,11 @@ import type {
   GetResumeTargetRequest,
   GetStepRequest as StepRequest,
 } from '../../types.ts'
-import { type ChoiceEdition, shownChoiceSpec } from '../model/choice-exercise.ts'
+import {
+  type ChoiceEdition,
+  classifyChoiceDraft,
+  shownChoiceSpec,
+} from '../model/choice-exercise.ts'
 import type { CourseFileUse } from '../model/file-link.ts'
 import { resolveResumeTarget } from '../model/resume-target.ts'
 import { locateStep, type PublishedModules } from '../model/step-navigation.ts'
@@ -448,28 +452,31 @@ function previousDraft(
   draft: Extract<ExerciseView['draft'], { state: 'loaded' }>['draft'],
   variants?: ChoiceVariantPorts,
 ) {
-  const { answer, variantId, updatedAt, stepVersion } = draft
+  const { answer, updatedAt, stepVersion } = draft
   const { exercise } = content
   if (answer.kind !== exercise.form.kind) return
   const previous = { answer, updatedAt, stepVersion }
   const choice = choiceEdition(exercise, key)
   if (!choice) return { ...previous, shownForm: exercise.form, variant: null }
-  const variant = previousVariant(content, choice, variantId, variants)
-  if (!choiceDraftAgrees(draft, choice, variant)) return
+  const { draft: slot, variant } = classifyChoiceDraft(
+    { state: 'loaded', draft },
+    choice.spec,
+    (variantId) => previousVariant(content, choice, variantId, variants),
+  )
+  if (slot.state !== 'loaded') return
   return { ...previous, shownForm: shownChoiceSpec(choice.spec, variant).form, variant }
 }
 
 function previousVariant(
   address: DraftAddress,
   choice: ChoiceEdition,
-  variantId: string | null,
+  variantId: string,
   variants?: ChoiceVariantPorts,
 ) {
-  if (variantId === null) return null
   try {
-    return variants?.exact(address, choice, variantId) ?? null
+    return variants?.exact(address, choice, variantId)
   } catch (error) {
-    if (error instanceof StoreError && error.outcome.kind === 'content-unavailable') return null
+    if (error instanceof StoreError && error.outcome.kind === 'content-unavailable') return
     throw error
   }
 }
@@ -658,41 +665,15 @@ async function choiceStudy(
   variants: ChoiceVariantPorts | undefined,
   signal: AbortSignal,
 ) {
-  let variant = draftVariant(draft, edition, address, variants)
+  const classified = classifyChoiceDraft(draft, edition.spec, (variantId) =>
+    variants?.exact(address, edition, variantId),
+  )
+  let { variant } = classified
   if (edition.spec.hasVariants && variants && variant === null) {
     variant = variants.latest(address, edition) ?? null
     if (current && variant === null) variant = await variants.issue(address, edition, signal)
   }
-  const slot =
-    draft.state === 'loaded' && !choiceDraftAgrees(draft.draft, edition, variant)
-      ? ({ state: 'failed' } as const)
-      : draft
-  return { draft: slot, variant, spec: shownChoiceSpec(edition.spec, variant) }
-}
-
-function draftVariant(
-  draft: ExerciseView['draft'],
-  edition: ChoiceEdition,
-  address: DraftAddress,
-  variants?: ChoiceVariantPorts,
-) {
-  if (!edition.spec.hasVariants || !variants || draft.state !== 'loaded') return null
-  const { variantId, answer } = draft.draft
-  if (variantId === null || answer.kind !== edition.spec.form.kind) return null
-  return variants.exact(address, edition, variantId) ?? null
-}
-
-function choiceDraftAgrees(
-  draft: Extract<ExerciseView['draft'], { state: 'loaded' }>['draft'],
-  edition: ChoiceEdition,
-  variant: ChoiceVariantView | null,
-) {
-  if (edition.spec.hasVariants !== (variant !== null)) return false
-  if (draft.variantId !== (variant?.variantId ?? null)) return false
-  if (draft.answer.kind !== edition.spec.form.kind) return false
-  const shown = shownChoiceSpec(edition.spec, variant)
-  const ids = new Set(shown.form.options.map(({ itemId }) => itemId))
-  return draft.answer.optionIds.every((id) => ids.has(id))
+  return { draft: classified.draft, variant, spec: shownChoiceSpec(edition.spec, variant) }
 }
 
 /**

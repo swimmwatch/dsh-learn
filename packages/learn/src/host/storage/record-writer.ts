@@ -4,7 +4,7 @@ import type { CourseRecordScope, createGenerationFence } from './generation-fenc
 import type { nativeDomain, openNativeDomain } from './native-domain.ts'
 import { classifyRecord, type OccupiedRecord, type RecordContract } from './record-envelope.ts'
 import { isKnowledgeBaseTable, type KnowledgeBaseTable } from './record-formats.ts'
-import { preservation, type PreservationTimeProvider } from './set-aside-record.ts'
+import { preservation, type ReplacementPermission } from './set-aside-record.ts'
 import { storageUnavailable } from './store-error.ts'
 import {
   isUnknownWriteFailure,
@@ -377,7 +377,7 @@ export function createRecordWriter(
     intent: Write<T>,
     raw: unknown,
     owner: string,
-    replace?: PreservationTimeProvider,
+    replace?: ReplacementPermission,
   ) {
     const { table, key, courseId, contract } = intent
     const previous = raw === undefined ? undefined : classifyRecord(key, raw, contract)
@@ -450,7 +450,7 @@ export function createRecordWriter(
      * @param replace Explicit permission and time for preserving a replaceable damaged slot.
      * @returns Whether the native put was dispatched and acknowledged.
      */
-    async write<T>(intent: Write<T>, replace?: PreservationTimeProvider) {
+    async write<T>(intent: Write<T>, replace?: ReplacementPermission) {
       const { table, key, courseId, contract, signal = { aborted: false } } = intent
       requireConfirmedSlot(table, key)
       if (table === 'diagnostics') requireSettledCourseDiagnostics(store, courseId)

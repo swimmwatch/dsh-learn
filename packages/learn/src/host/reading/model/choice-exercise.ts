@@ -1,4 +1,4 @@
-import type { ChoiceSpec, ChoiceVariantView } from '../../types.ts'
+import type { ChoiceSpec, ChoiceVariantView, NativeDraftSlot } from '../../types.ts'
 
 export interface ChoiceEdition {
   spec: ChoiceSpec
@@ -42,6 +42,29 @@ export function shownChoiceSpec(spec: ChoiceSpec, variant: ChoiceVariantView | n
       }),
     },
   }
+}
+
+/**
+ * A decoded draft is authoritative only for the exact published form and its proved condition.
+ * @param draft The structurally classified draft slot, including any internal replay key.
+ * @param spec The published choice form.
+ * @param exact Read the draft's named variant without falling back or issuing a replacement.
+ * @returns The classified slot and the condition named by a usable draft, if any.
+ */
+export function classifyChoiceDraft<Slot extends NativeDraftSlot>(
+  draft: Slot,
+  spec: ChoiceSpec,
+  exact: (variantId: string) => ChoiceVariantView | undefined,
+) {
+  if (draft.state !== 'loaded') return { draft, variant: null }
+  const { variantId, answer } = draft.draft
+  const failed = { draft: { state: 'failed' } as const, variant: null }
+  if (answer.kind !== spec.form.kind || (variantId !== null) !== spec.hasVariants) return failed
+  const variant = variantId === null ? null : exact(variantId)
+  if (variant === undefined) return failed
+  const shown = shownChoiceSpec(spec, variant)
+  const ids = new Set(shown.form.options.map(({ itemId }) => itemId))
+  return answer.optionIds.every((id) => ids.has(id)) ? { draft, variant } : failed
 }
 
 /**
