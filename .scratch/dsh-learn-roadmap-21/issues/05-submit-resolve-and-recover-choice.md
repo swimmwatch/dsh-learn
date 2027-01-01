@@ -4,7 +4,7 @@
 
 **Blocked by:** 02, 04, DSL-12.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 ## Inputs and boards
 
@@ -20,10 +20,10 @@
 
 ## Acceptance criteria
 
-- [ ] Native submit confirms one immutable snapshot with version, shown order, key version and answer. Repeat returns the reached state even with another payload, or repeats the first refusal. Preserve typed `SubmissionView` refusal versus error and the choice refusal order (`not-found`, `variant-unknown`, `step-version-outdated`, `answer-empty`, `answer-format`, `already-checking`). One check per exercise version; a second window keeps its draft and sees the active ID.
-- [ ] Resolve reads any found state without starting/rechecking or applying admission checks. An absent ID is durably closed before `rejected/not-found`, so a late submit cannot begin; unavailable storage/unconfirmed close leaves it unknown; damaged data is neither overwritten nor mistaken for absent data. Keep the specified diagnostic gate on submit.
-- [ ] Only one confirmed `graded` write adds the formal result and numbered attempt; retain the earlier effective result until then. `failed` has no attempt and is not retryable as the same formal check. No graded outcome or event before confirmation; recover accepted/checking snapshots at boot, and drop late or deleted-course results as prescribed.
-- [ ] Derive effective results, progress and points from confirmed records; zero-point success completes without changing sum or threshold. Unreadable submissions count neither as graded nor active and cannot duplicate the next number. Publish native ordered invalidations only when required; key, notes and comments are absent before result, and the stream does not carry learner content or the key.
+- [x] Native submit confirms one immutable snapshot with version, shown order, key version and answer. Repeat returns the reached state even with another payload, or repeats the first refusal. Preserve typed `SubmissionView` refusal versus error and the choice refusal order (`not-found`, `variant-unknown`, `step-version-outdated`, `answer-empty`, `answer-format`, `already-checking`). One check per exercise version; a second window keeps its draft and sees the active ID.
+- [x] Resolve reads any found state without starting/rechecking or applying admission checks. An absent ID is durably closed before `rejected/not-found`, so a late submit cannot begin; unavailable storage/unconfirmed close leaves it unknown; damaged data is neither overwritten nor mistaken for absent data. Keep the specified diagnostic gate on submit.
+- [x] Only one confirmed `graded` write adds the formal result and numbered attempt; retain the earlier effective result until then. `failed` has no attempt and is not retryable as the same formal check. No graded outcome or event before confirmation; recover accepted/checking snapshots at boot, and drop late or deleted-course results as prescribed.
+- [x] Derive effective results, progress and points from confirmed records; zero-point success completes without changing sum or threshold. Unreadable submissions count neither as graded nor active and cannot duplicate the next number. Publish native ordered invalidations only when required; key, notes and comments are absent before result, and the stream does not carry learner content or the key.
 
 ## Evidence
 
@@ -89,3 +89,5 @@ Use the existing temporary-store service seam for the refusal order and compound
 - After three failures at the same group goal, [the technical recovery rule](../../../WORKFLOW.md#stuck-runs) applies. Instead of rerunning or estimating from a broad focused subset, a fresh implementer starts from the 19 actual misses identified in `aggregate-lint-fix.misses.tsv` (all in this ticket's four source owners). Correct only those proven gaps, verify focused evidence and recheck the delta before rerunning the unchanged full gate.
 - The targeted test-only pass on `3e00694fd483d332f76ab31c79a9a48be22191b0` exercised the 19 misses, but Standards found that one assertion ratified a broader-than-contracted G3 write fence. [Startup persistence](../../../docs/contracts/entities/persistence.md#порядок-при-старте) permits learning on the confirmed course when cleanup of a numbered, unpublished change fails. Fix the G3 distinction and assert the confirmed learning behavior before running another aggregate; preserve deletion and unsafe-storage refusal independently. Spec found no other blocker in that test delta.
 - The targeted follow-up at `ba41879bcf10ffae86bc5886559fb54d5adaa751` separates choice writes from numbered-change eligibility, retaining the live subject/deletion proof under the course queue and the ordinary writer, generation and unsettled-slot fences. The revised SQLite witness reads the earlier graded result, requires a new attempt on the published check, proves an independent closure and replay, and preserves the unpublished row. Both original reviewers closed the follow-up without rerunning tests. This changes neither Host mounting, registration nor the boot handoff.
+- On `ba41879b`, the generated Remote, SQLite boot, deletion and storage-generation focused scope passed 215/215. Typecheck, lint, formatting, build, diff and commit checks passed. The focused LCOV diagnostic still exited 1 against repository-wide floors on its subset; the separate reconciliation exited 0 (18 original misses covered, one invalid eligibility branch removed). Retained exact commands, outputs and exits under `.local/task-runs/dsh-learn-roadmap-21/g3/coverage/`.
+- Resolved after the [locked group aggregate](../../dsh-learn-roadmap/issues/21-choice-exercises.md#g3-confirmed) on `1fa870572bda3bf8f311f406ee30a040de0390ec`, exit 0. No subsequent source, test or check configuration changes in the receipt commit.
