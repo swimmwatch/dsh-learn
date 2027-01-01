@@ -106,3 +106,19 @@
 - Exact base and integrated Task tip `0d397ddfdf55d57068b4080b8722ff7af31ebed8`, with `61b7aff4f2fdb6e8c0ae70b974e1c0ae8db21862` (`main`) an ancestor. Checked source/test patch: `4feb7e3d1f2489094355149bf63964f324eaa272`. Receipts at `.local/task-runs/dsh-learn-roadmap-12/g6-07-stale-slot/`: `red` fails the during-only case (X instead of A) and both-events case (empty instead of A), exit 1. `scope-verified` passes **227/227**, exit 0: `pnpm exec vitest run --project node --project client tests/client/draft-save.test.tsx tests/client/step-window.test.tsx tests/client/lesson-frame.test.tsx tests/client/step-material.test.tsx tests/client/step-source-image.test.tsx tests/host/reading/step-snapshot.test.ts tests/host/reading/step.test.ts`.
 - `lcov-verified`: same 227 pass, exit 1 against unchanged repository-wide thresholds on focused scope (17.35% global branches). `audit-verified`: **8/8 changed and 4/4 adjacent branch arms**, exit 0; LCOV at `lcov-verified/report/lcov.info`. Status, spec and prior dispositions remain unchanged. No aggregate, browser, stand, activation or T5.
 - `types-verified` (Host 99.84%, Client 100%), `lint-verified` (changed TS/TSX, zero warnings), `format-verified`, commitlint and diff checks exit 0.
+
+### G6 independent review disposition — 2027-01-01 UTC
+
+- **Standards:** two major findings (deferred draft invalidation and loss of old local input), and
+  three minor findings (strict conflict text, isolation of previous-answer read failures, and one
+  version reconciler). The original reviewer closed those findings on the targeted corrections,
+  including stable read identity across presentation replacement and the final slot barrier.
+- **Spec:** two P1 races (edition observed before refusal; uncertain save followed by local revert)
+  and three P2 gaps (material visibility, original condition, and copy focus). Targeted follow-ups
+  closed the ordered-read, revision-reset and stale-slot cases; the original reviewer closed the
+  last finding on `f1871826`. The recovery used the fresh diagnosis recorded above, not a
+  relaxed criterion or another stream.
+- The coordinator verified that entry, manifest, dependency and generation inputs were unchanged
+  from G5. No activation was required. Final targeted evidence: 227 tests passed, eight of eight
+  changed branch arms in the last correction, and no open review blocker. Focused LCOV is not a
+  full-gate result. Receipts in `.local/task-runs/dsh-learn-roadmap-12/g6/` in the Task worktree.
