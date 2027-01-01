@@ -950,9 +950,12 @@ test('compares drafts against their own choice subsets before adopting the store
       ok: false,
       error: { code: 'dsh-learn/draft-conflict', details: { current: stored } },
     })
+  const methods = choiceMethods()
+  const delivery = Promise.withResolvers<Awaited<ReturnType<ChoiceMethods['submitAnswer']>>>()
+  methods.submitAnswer.mockReturnValue(delivery.promise)
   const { panel, answer, notify } = await openChoiceExercise(
     { ...choice, spec: localSpec, variant: localVariant },
-    choiceMethods(),
+    methods,
     saveDraft,
   )
   const own = panel.getByRole<HTMLInputElement>('checkbox', { name: 'Second option' })
@@ -1000,7 +1003,7 @@ test('compares drafts against their own choice subsets before adopting the store
     expect(own.checked).toBe(true)
     await notify('draft', index + 1, { stepId: 'first', revision: 2 })
   }
-  await answer(success({ ...choiceStep, exercise: remoteExercise }))
+  await answer(success({ ...choiceStep, presentationRevision: 2, exercise: remoteExercise }))
   expect(panel.getByText('Remote-only option').closest('li')).toBeTruthy()
   expect(own.checked).toBe(true)
   expect(panel.queryByRole('checkbox', { name: 'Remote-only option' })).toBeNull()
@@ -1010,6 +1013,13 @@ test('compares drafts against their own choice subsets before adopting the store
     panel.getByRole<HTMLInputElement>('checkbox', { name: 'Remote-only option' }).checked,
   ).toBe(true)
   expect(saveDraft).toHaveBeenCalledTimes(1)
+  fireEvent.click(panel.getByRole('button', { name: 'Send for checking' }))
+  expect(methods.submitAnswer.mock.calls[0]?.[0]).toMatchObject({
+    stepVersion: 1,
+    presentationRevision: 2,
+    variantId: 'e0859102-2667-411d-aa7b-50f54b185db4',
+    answer: { kind: 'multiple-choice', optionIds: ['c'] },
+  })
 })
 
 test('guards a second Send after a fast graded result until the learner deliberately edits', async () => {
@@ -1270,6 +1280,183 @@ async function openChoiceExercise(
   await opened.answer(success({ ...choiceStep, exercise }))
   return opened
 }
+
+test('sends the revision of the refreshed draft form while the original lesson presentation remains', async () => {
+  const methods = choiceMethods()
+  methods.submitAnswer.mockImplementation(({ submissionId }) =>
+    Promise.resolve(success({ ...acceptedChoice, submissionId })),
+  )
+  const { panel, answer, notify } = await openProgram(undefined, undefined, {
+    saveDraft: vi.fn(),
+    choice: methods,
+  })
+  fireEvent.click(await panel.findByRole('button', { name: programLessonName }))
+  await answer(
+    success({
+      ...choiceStep,
+      presentationRevision: 1,
+      exercise: { ...choice, draft: loadedChoice },
+    }),
+  )
+  await notify('draft', 1, { stepId: 'first', revision: 2 })
+  await answer(
+    success({
+      ...choiceStep,
+      presentationRevision: 2,
+      exercise: {
+        ...choice,
+        spec: {
+          ...choice.spec,
+          form: {
+            ...choice.spec.form,
+            options: [
+              { itemId: 'b', markdown: 'Updated second option' },
+              { itemId: 'a', markdown: 'Updated first option' },
+            ],
+          },
+        },
+        draft: { state: 'loaded', draft: { ...loadedChoice.draft, revision: 2 } },
+      },
+    }),
+  )
+  expect(
+    panel.getByRole<HTMLInputElement>('checkbox', { name: 'Updated second option' }).checked,
+  ).toBe(true)
+  expect(panel.getByRole('button', { name: 'Show updated step' })).toBeTruthy()
+  fireEvent.click(panel.getByRole('button', { name: 'Send for checking' }))
+  expect(methods.submitAnswer.mock.calls[0]?.[0]).toMatchObject({
+    stepVersion: 1,
+    presentationRevision: 2,
+    variantId: null,
+    answer: { kind: 'multiple-choice', optionIds: ['b'] },
+  })
+})
+
+test.for([
+  ['compatible shown order', 'multiple-choice', 'multiple-choice', false, true],
+  ['different shown order', 'multiple-choice', 'multiple-choice', true, false],
+  ['different retained answer kind', 'single-choice', 'multiple-choice', false, false],
+  ['different retained form kind', 'multiple-choice', 'single-choice', false, false],
+] as const)(
+  'retries a failed check after a presentation edit only on a proved basis: %s',
+  async ([, answerKind, formKind, reverse, canRetry]) => {
+    const methods = choiceMethods()
+    methods.submitAnswer.mockImplementation(({ submissionId }) =>
+      Promise.resolve(success({ ...acceptedChoice, submissionId })),
+    )
+    const failed = {
+      ...acceptedChoice,
+      status: 'failed',
+      failureReason: 'checker-error',
+      effective: partialChoice.effective,
+      answer: {
+        ...acceptedChoice.answer,
+        answer: { ...acceptedChoice.answer.answer, kind: answerKind },
+        shownForm: { ...choice.spec.form, kind: formKind },
+      },
+    } satisfies SubmissionView
+    const { panel, answer, notify } = await openProgram(undefined, undefined, {
+      saveDraft: vi.fn(),
+      choice: methods,
+    })
+    fireEvent.click(await panel.findByRole('button', { name: programLessonName }))
+    await answer(
+      success({
+        ...choiceStep,
+        presentationRevision: 1,
+        exercise: { ...choice, draft: loadedChoice, lastSubmission: failed },
+      }),
+    )
+    expect(panel.getByText('Check did not complete')).toBeTruthy()
+    await notify('draft', 1, { stepId: 'first', revision: 2 })
+    const updated = [
+      { itemId: 'b', markdown: 'Updated second option' },
+      { itemId: 'a', markdown: 'Updated first option' },
+    ]
+    const options = reverse ? [...updated].reverse() : updated
+    await answer(
+      success({
+        ...choiceStep,
+        presentationRevision: 2,
+        exercise: {
+          ...choice,
+          spec: { ...choice.spec, form: { ...choice.spec.form, options } },
+          draft: { state: 'loaded', draft: { ...loadedChoice.draft, revision: 2 } },
+          lastSubmission: failed,
+        },
+      }),
+    )
+    expect(panel.getByText('Check did not complete')).toBeTruthy()
+    expect(panel.getByText('Best result: 2 of 2 points')).toBeTruthy()
+    const send = panel.getByRole('button', { name: 'Send for checking' })
+    if (!canRetry) {
+      expect(panel.getByText('The submitted options cannot be displayed.')).toBeTruthy()
+      expect(send.hasAttribute('disabled')).toBe(true)
+      expect(panel.queryByRole('button', { name: 'Back to answer' })).toBeNull()
+      expect(panel.getByRole('button', { name: 'Start over' })).toBeTruthy()
+      fireEvent.click(send)
+      expect(methods.submitAnswer).not.toHaveBeenCalled()
+      return
+    }
+    expect(
+      panel.getByRole<HTMLInputElement>('checkbox', { name: 'Updated second option' }).checked,
+    ).toBe(true)
+    fireEvent.click(send)
+    expect(methods.submitAnswer.mock.calls[0]?.[0]).toMatchObject({
+      stepVersion: 1,
+      presentationRevision: 2,
+      variantId: null,
+      answer: { kind: 'multiple-choice', optionIds: ['b'] },
+    })
+  },
+)
+
+test('a reset without a presentation pin waits for the addressed form before allowing another Send', async () => {
+  const methods = choiceMethods()
+  const exercise = { ...choice, draft: loadedChoice, lastSubmission: partialChoice }
+  const reset = {
+    ...exercise,
+    spec: {
+      ...choice.spec,
+      form: {
+        ...choice.spec.form,
+        options: [
+          { itemId: 'b', markdown: 'After reset' },
+          { itemId: 'a', markdown: 'First option' },
+        ],
+      },
+    },
+    draft: {
+      state: 'loaded',
+      draft: {
+        ...loadedChoice.draft,
+        revision: 2,
+        answer: { kind: 'multiple-choice', optionIds: [] },
+      },
+    },
+  } satisfies ExerciseView
+  methods.resetDraft.mockResolvedValueOnce(success(reset))
+  methods.submitAnswer.mockImplementation(({ submissionId }) =>
+    Promise.resolve(success({ ...acceptedChoice, submissionId })),
+  )
+  const { panel, answer } = await openChoiceExercise(exercise, methods)
+  fireEvent.click(panel.getByRole('button', { name: 'Start over' }))
+  const option = await panel.findByRole<HTMLInputElement>('checkbox', { name: 'After reset' })
+  const send = panel.getByRole('button', { name: 'Send for checking' })
+  expect(option.disabled).toBe(true)
+  fireEvent.click(send)
+  expect(methods.submitAnswer).not.toHaveBeenCalled()
+  await answer(success({ ...choiceStep, presentationRevision: 3, exercise: reset }))
+  expect(option.disabled).toBe(false)
+  fireEvent.click(option)
+  fireEvent.click(send)
+  expect(methods.submitAnswer.mock.calls[0]?.[0]).toMatchObject({
+    stepVersion: 1,
+    presentationRevision: 3,
+    variantId: null,
+    answer: { kind: 'multiple-choice', optionIds: ['b'] },
+  })
+})
 
 test('makes one automatic status request after lost delivery, retries on opened, and never resends', async () => {
   const methods = choiceMethods()

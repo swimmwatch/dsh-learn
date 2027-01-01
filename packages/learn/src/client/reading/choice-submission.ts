@@ -3,6 +3,7 @@ import type {
   NativeStepView,
   ResolveSubmissionRequest,
   SubmissionView,
+  SubmitAnswerRequest,
 } from 'dsh-learn/types'
 
 import type { ChoiceRemote } from '../host-types.ts'
@@ -91,12 +92,26 @@ function submissionBasis(
   attempt: SubmissionView['attempt'],
 ): ChoiceBasis | undefined {
   const variantId = variant?.variantId ?? null
-  const shown = shownForm
-    ? { form: shownForm, variantId, presentationRevision: attempt?.presentationRevision }
-    : draft
-  if (shown.variantId !== variantId || shown.form.kind !== answer.kind) return
-  const options = new Set(shown.form.options.map(({ itemId }) => itemId))
-  if (answer.optionIds.every((id) => options.has(id))) return shown
+  if (shownForm && attempt) {
+    if (formContains(shownForm, answer))
+      return { form: shownForm, variantId, presentationRevision: attempt.presentationRevision }
+    return
+  }
+  if (draft.variantId !== variantId || !formContains(draft.form, answer)) return
+  // Accepted and failed receipts lack a presentation pin. Retry on the current form only
+  // when it proves the same kind and ordered options, not by guessing a pin for an old form.
+  if (!shownForm || sameOptionOrder(draft.form, shownForm)) return draft
+}
+
+function formContains(form: ChoiceBasis['form'], answer: Answer): boolean {
+  if (form.kind !== answer.kind) return false
+  const options = new Set(form.options.map(({ itemId }) => itemId))
+  return answer.optionIds.every((id) => options.has(id))
+}
+
+function sameOptionOrder(left: ChoiceBasis['form'], right: ChoiceBasis['form']): boolean {
+  if (left.kind !== right.kind || left.options.length !== right.options.length) return false
+  return left.options.every(({ itemId }, index) => itemId === right.options[index]?.itemId)
 }
 
 function newerDraft(outcome: SubmissionView, draft: ChoiceDraftSurface, lane: Lane): boolean {
@@ -202,11 +217,14 @@ export class ChoiceSubmissions {
       form: basis?.form,
       unprovedSelection: basis === undefined,
       send: () => {
-        if (!basis || !draft.edit || this.#locked(lane)) return
+        if (!basis || basis.presentationRevision === undefined || !draft.edit || this.#locked(lane))
+          return
         // Check the synchronized outcome, not only the DOM closure from the first press.
         const latest = displayOutcome(lane, reported)
         if (preventsSend(latest, outcome, lane.reopened, matches)) return
-        void this.#send(lane, step, { kind: basis.form.kind, optionIds: selected }, basis)
+        const answer = { kind: basis.form.kind, optionIds: selected }
+        const { variantId, presentationRevision } = basis
+        void this.#send(lane, step, answer, { variantId, presentationRevision })
       },
       edit: () => {
         if (!basis || !outcome || !draft.edit || this.#locked(lane)) return
@@ -519,7 +537,12 @@ export class ChoiceSubmissions {
    * @param answer The selection captured at the press.
    * @param basis The displayed form and its condition, not any later read's proof.
    */
-  async #send(lane: Lane, step: Step, answer: Answer, basis: ChoiceBasis): Promise<void> {
+  async #send(
+    lane: Lane,
+    step: Step,
+    answer: Answer,
+    basis: Pick<SubmitAnswerRequest, 'variantId' | 'presentationRevision'>,
+  ): Promise<void> {
     const { signal } = this.#lifetime
     if (signal.aborted) return
     lane.issue = undefined
@@ -533,13 +556,12 @@ export class ChoiceSubmissions {
     const activity = this.#track(lane, step, identifier, 'sending')
     this.#deps.notify()
     const { stepVersion } = step
-    const presentationRevision = basis.presentationRevision ?? step.presentationRevision
     const outcome = await sendChoice(
       this.#deps.remote.submitAnswer,
       {
         ...activity.request,
         stepVersion,
-        presentationRevision,
+        presentationRevision: basis.presentationRevision,
         answer,
         variantId: basis.variantId,
       },

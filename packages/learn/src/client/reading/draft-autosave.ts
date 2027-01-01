@@ -31,7 +31,7 @@ type Entry = {
   updatedAt: string | undefined
   notice: Notice | undefined
   conflict?: NativeDraftView | undefined
-  conflictForm?: ChoiceForm | undefined
+  conflictBasis?: ChoiceBasis | undefined
   unconfirmed: SaveDraftRequest | undefined
   since: number | undefined
   due: number | undefined
@@ -97,10 +97,15 @@ function sameAnswer(left: Answer, right: Answer | undefined): boolean {
   return right.kind !== 'text' && sameChoice(left, right)
 }
 
-function formForConflict(form: ExerciseView['spec']['form'], { answer }: NativeDraftView) {
+function basisForConflict(
+  form: ExerciseView['spec']['form'],
+  { answer, variantId }: NativeDraftView,
+  presentationRevision: number | undefined,
+): ChoiceBasis | undefined {
   if (form.kind === 'text' || answer.kind !== form.kind) return
   const knownOptions = new Set(form.options.map(({ itemId }) => itemId))
-  if (answer.optionIds.every((id) => knownOptions.has(id))) return form
+  if (answer.optionIds.every((id) => knownOptions.has(id)))
+    return { form, variantId, presentationRevision }
 }
 
 function sameDraftRecord(draft: NativeDraftView, current: NativeDraftView): boolean {
@@ -190,8 +195,7 @@ export class DraftAutosave {
   #currentEntry(step: StepReadState | null, removed: boolean) {
     if (step?.kind !== 'ready' || step.view.kind !== 'exercise' || !step.view.isCurrentVersion)
       return
-    const { courseId, stepId, stepVersion, exercise } = step.view
-    const entry = this.#entry({ courseId, stepId, stepVersion }, exercise)
+    const entry = this.#entry(step.view)
     const fence = saveFence(step.notice, removed)
     if (fence === 'edition') {
       this.#retainEditionInput(entry)
@@ -260,8 +264,8 @@ export class DraftAutosave {
       if (!shown.isCurrentVersion || shown.stepVersion !== view.stepVersion || fence) return
       const entry = queue.editions.get(view.stepVersion)
       if (!entry) return
-      if (clean(entry)) this.#adoptSlot(entry, view.exercise, freshBasis)
-      else if (this.#canPreviewConflict(entry)) this.#previewConflict(entry, view.exercise)
+      if (clean(entry)) this.#adoptSlot(entry, view.exercise, freshBasis, view.presentationRevision)
+      else if (this.#canPreviewConflict(entry)) this.#previewConflict(entry, view)
       else return
       return true
     }
@@ -271,8 +275,14 @@ export class DraftAutosave {
    * @param entry The draft lane whose current version was proved.
    * @param exercise The read holding the matching draft and form order.
    * @param freshBasis Whether a scoped invalidation supersedes revision ordering.
+   * @param presentationRevision The same material response's pin, absent in a reset reply.
    */
-  #adoptSlot(entry: Entry, exercise: ExerciseView, freshBasis: boolean): void {
+  #adoptSlot(
+    entry: Entry,
+    exercise: ExerciseView,
+    freshBasis: boolean,
+    presentationRevision?: number,
+  ): void {
     const {
       draft: slot,
       spec: { form },
@@ -286,7 +296,7 @@ export class DraftAutosave {
         updatedAt: undefined,
         variantId: variant?.variantId ?? null,
         confirmedVariantId: variant?.variantId ?? null,
-        presentationRevision: undefined,
+        presentationRevision,
         value: answer,
         confirmed: answer,
         notice: 'unreadable',
@@ -299,7 +309,7 @@ export class DraftAutosave {
         updatedAt,
         variantId,
         confirmedVariantId: variantId,
-        presentationRevision: undefined,
+        presentationRevision,
         value,
         confirmed: value,
         notice: undefined,
@@ -308,31 +318,40 @@ export class DraftAutosave {
   }
 
   #canPreviewConflict(entry: Entry): boolean {
-    return Boolean(entry.conflict) && !entry.conflictForm && entry.form.kind !== 'text'
+    return Boolean(entry.conflict) && !entry.conflictBasis && entry.form.kind !== 'text'
   }
 
-  #previewConflict(entry: Entry, { draft, spec, variant }: ExerciseView): void {
+  #previewConflict(
+    entry: Entry,
+    {
+      exercise: { draft, spec, variant },
+      presentationRevision,
+    }: Extract<NativeStepView, { kind: 'exercise' }>,
+  ): void {
     const current = entry.conflict
     if (!current || draft.state !== 'loaded') return
     if (!sameDraftRecord(draft.draft, current)) return
     if (draft.draft.variantId !== (variant?.variantId ?? null)) return
-    entry.conflictForm = formForConflict(spec.form, current)
+    entry.conflictBasis = basisForConflict(spec.form, current, presentationRevision)
   }
 
   #reportConflict(entry: Entry, current: NativeDraftView): void {
     entry.conflict = current
     entry.notice = undefined
-    entry.conflictForm =
-      current.variantId === entry.variantId ? formForConflict(entry.form, current) : undefined
+    entry.conflictBasis =
+      current.variantId === entry.variantId
+        ? basisForConflict(entry.form, current, entry.presentationRevision)
+        : undefined
     if (this.#canPreviewConflict(entry)) this.#refreshChoice(entry.address)
   }
 
   /**
-   * @param address Stable step and exact semantic edition, not the presentation revision.
-   * @param exercise The draft and ordered form supplied with the displayed material.
+   * @param step The addressed material, including the pin of its ordered form.
    * @returns Retained input, never a stale read applied over work in progress.
    */
-  #entry(address: Address, exercise: ExerciseView): Entry {
+  #entry(step: Extract<NativeStepView, { kind: 'exercise' }>): Entry {
+    const { courseId, stepId, stepVersion, presentationRevision, exercise } = step
+    const address = { courseId, stepId, stepVersion }
     const key = stepKey(address)
     const queue = this.#steps.get(key) ?? {
       writing: false,
@@ -367,6 +386,7 @@ export class DraftAutosave {
       updatedAt,
       variantId,
       form,
+      presentationRevision,
       value,
       confirmed: value,
       confirmedVariantId: variantId,
@@ -440,15 +460,7 @@ export class DraftAutosave {
       variantId,
       presentationRevision,
       localInput: dirty(entry),
-      edit:
-        blocked(entry) || conflict
-          ? undefined
-          : (optionIds, basis) => {
-              if (entry !== this.#active) return
-              // Restoring a submitted basis is an explicit edit, never an automatic draft rebase.
-              if (basis) this.#restoreChoiceBasis(entry, basis)
-              this.#edit(entry, { kind: answer.kind, optionIds: [...optionIds] })
-            },
+      edit: this.#choiceEditor(entry, answer.kind),
       retry:
         notice === 'retry'
           ? () => {
@@ -462,7 +474,7 @@ export class DraftAutosave {
         conflict && conflict.answer.kind !== 'text'
           ? {
               saved: conflict.answer,
-              form: entry.conflictForm,
+              form: entry.conflictBasis?.form,
               choose: (own) => {
                 this.#choose(entry, conflict, own)
               },
@@ -471,6 +483,16 @@ export class DraftAutosave {
       earlierInput: [...this.#earlierInput].filter(
         ([version]) => version < entry.address.stepVersion,
       ),
+    }
+  }
+
+  #choiceEditor(entry: Entry, kind: ChoiceAnswer['kind']): ChoiceDraftSurface['edit'] {
+    if (blocked(entry) || entry.conflict || entry.presentationRevision === undefined) return
+    return (optionIds, basis) => {
+      if (entry !== this.#active) return
+      // Restoring a submitted basis is an explicit edit, never an automatic draft rebase.
+      if (basis) this.#restoreChoiceBasis(entry, basis)
+      this.#edit(entry, { kind, optionIds: [...optionIds] })
     }
   }
 
@@ -505,6 +527,8 @@ export class DraftAutosave {
     if (reply.kind === 'reset') {
       entry.unconfirmed = undefined
       this.#adoptSlot(entry, reply.exercise, true)
+      // Reset acknowledges an empty draft and its variant, but only getStep pins its presentation.
+      this.#refreshChoice(entry.address)
     } else if (reply.kind === 'conflict') this.#reportConflict(entry, reply.current)
     else if (reply.kind === 'version') this.#refuseVersion(entry, reply.version)
     else if (reply.kind === 'removed') this.#refuseRemoval(entry)
@@ -519,11 +543,11 @@ export class DraftAutosave {
    */
   #choose(entry: Entry, current: NativeDraftView, own: boolean): void {
     if (entry !== this.#active || current !== entry.conflict) return
-    const { conflictForm } = entry
-    if (!own && current.answer.kind !== 'text' && !conflictForm) return
+    const { conflictBasis } = entry
+    if (!own && current.answer.kind !== 'text' && !conflictBasis) return
     entry.queue.changes += 1
     entry.conflict = undefined
-    entry.conflictForm = undefined
+    entry.conflictBasis = undefined
     entry.revision = current.revision
     entry.updatedAt = current.updatedAt
     entry.confirmedVariantId = current.variantId
@@ -533,14 +557,13 @@ export class DraftAutosave {
       this.#flush(entry)
     } else {
       const { variantId, answer: value } = current
-      if (conflictForm) entry.form = conflictForm
+      if (conflictBasis) this.#restoreChoiceBasis(entry, conflictBasis)
       Object.assign(entry, {
         variantId,
         value,
         confirmed: value,
         due: undefined,
         since: undefined,
-        presentationRevision: undefined,
       })
     }
     this.#changed(entry)
