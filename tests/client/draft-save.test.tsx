@@ -1565,13 +1565,45 @@ test('an invalidated clean draft adopts revision one without accepting a pre-eve
   expect(save).not.toHaveBeenCalled()
 })
 
-test.for([false, true])(
-  'explicit presentation replacement settles only the current same-edition invalidation (newer event: %s)',
-  async (newerEvent) => {
+test.for([
+  {
+    timing: 'none',
+    before: false,
+    during: false,
+    revision: 8,
+    finalAnswer: 'Answer A',
+    readCount: 3,
+  },
+  {
+    timing: 'before',
+    before: true,
+    during: false,
+    revision: 1,
+    finalAnswer: 'Answer B',
+    readCount: 4,
+  },
+  {
+    timing: 'during',
+    before: false,
+    during: true,
+    revision: 1,
+    finalAnswer: 'Answer B',
+    readCount: 4,
+  },
+  {
+    timing: 'both',
+    before: true,
+    during: true,
+    revision: 2,
+    finalAnswer: 'Answer C',
+    readCount: 5,
+  },
+])(
+  'explicit presentation replacement settles only the current same-edition invalidation ($timing)',
+  async ({ before, during, revision, finalAnswer, readCount }) => {
     const held = Promise.withResolvers<Awaited<ReturnType<StepRemote['getStep']>>>()
     const foreground = Promise.withResolvers<Awaited<ReturnType<StepRemote['getStep']>>>()
     const freshest = Promise.withResolvers<Awaited<ReturnType<StepRemote['getStep']>>>()
-    const revision = newerEvent ? 2 : 1
     const save = vi
       .fn<DraftRemote['saveDraft']>()
       .mockResolvedValue(ready(getDraft('New edit', revision + 1)))
@@ -1587,67 +1619,74 @@ test.for([false, true])(
       ...exerciseWithDraft({ state: 'loaded', draft: getDraft('Answer A', 8) }),
       presentationRevision: 2,
     })
-    getStep.mockResolvedValueOnce(presented).mockReturnValueOnce(held.promise)
+    getStep.mockResolvedValueOnce(presented)
     await commit(() => {
       mounted.open({ topic: 'course', cursor: { epoch: 'one', sequence: 1 }, courseId: 'course-a' })
     })
     const showUpdated = pane.getByRole('button', { name: 'Show updated step' })
-    await commit(() => {
-      mounted.open({
-        topic: 'draft',
-        cursor: { epoch: 'one', sequence: 2 },
-        courseId: 'course-a',
-        stepId: 'first',
-        revision: 1,
+    if (before) {
+      getStep.mockReturnValueOnce(held.promise)
+      await commit(() => {
+        mounted.open({
+          topic: 'draft',
+          cursor: { epoch: 'one', sequence: 2 },
+          courseId: 'course-a',
+          stepId: 'first',
+          revision: 1,
+        })
       })
-    })
+    }
     const heldSignal = getStep.mock.lastCall?.[1]
     getStep.mockReturnValueOnce(foreground.promise)
     await commit(() => fireEvent.click(showUpdated))
-    expect(heldSignal?.aborted).toBe(true)
-    if (newerEvent) {
+    if (before) expect(heldSignal?.aborted).toBe(true)
+    if (during) {
       getStep.mockReturnValueOnce(freshest.promise)
       await commit(() => {
         mounted.open({
           topic: 'draft',
-          cursor: { epoch: 'one', sequence: 3 },
+          cursor: { epoch: 'one', sequence: before ? 3 : 2 },
           courseId: 'course-a',
           stepId: 'first',
-          revision: 2,
+          revision,
         })
       })
-      expect(getStep).toHaveBeenCalledTimes(4)
+      expect(getStep).toHaveBeenCalledTimes(3 + Number(before))
     }
     await commit(() => {
-      foreground.resolve(
-        ready({
-          ...exerciseWithDraft({ state: 'loaded', draft: getDraft('Answer B', 1) }),
-          presentationRevision: 2,
-        }),
-      )
-    })
-    await commit(() => {
-      held.resolve(
-        ready({
-          ...exerciseWithDraft({ state: 'loaded', draft: getDraft('Late canceled answer', 8) }),
-          presentationRevision: 2,
-        }),
-      )
+      const readback = before
+        ? ready({
+            ...exerciseWithDraft({ state: 'loaded', draft: getDraft('Answer B', 1) }),
+            presentationRevision: 2,
+          })
+        : presented
+      foreground.resolve(readback)
     })
     const input = pane.getByRole<HTMLInputElement>('textbox', { name: 'Answer' })
-    if (newerEvent) {
+    if (during) {
       expect(input.value).toBe('Answer A')
+      expect(getStep).toHaveBeenCalledTimes(readCount)
       await commit(() => {
         freshest.resolve(
           ready({
-            ...exerciseWithDraft({ state: 'loaded', draft: getDraft('Answer C', 2) }),
+            ...exerciseWithDraft({ state: 'loaded', draft: getDraft(finalAnswer, revision) }),
             presentationRevision: 2,
           }),
         )
       })
     }
-    expect(input.value).toBe(newerEvent ? 'Answer C' : 'Answer B')
-    expect(getStep).toHaveBeenCalledTimes(newerEvent ? 5 : 4)
+    if (before) {
+      await commit(() => {
+        held.resolve(
+          ready({
+            ...exerciseWithDraft({ state: 'loaded', draft: getDraft('Late canceled answer', 8) }),
+            presentationRevision: 2,
+          }),
+        )
+      })
+    }
+    expect(input.value).toBe(finalAnswer)
+    expect(getStep).toHaveBeenCalledTimes(readCount)
     expect(save).not.toHaveBeenCalled()
     enter(input, 'New edit')
     await tick(1_000)
@@ -1662,6 +1701,6 @@ test.for([false, true])(
       },
       expect.any(AbortSignal),
     )
-    expect(getStep).toHaveBeenCalledTimes(newerEvent ? 5 : 4)
+    expect(getStep).toHaveBeenCalledTimes(readCount)
   },
 )

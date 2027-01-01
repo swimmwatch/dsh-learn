@@ -103,6 +103,10 @@ type ResumeArrival = (destination: 'library' | 'program' | { lessonId: string })
 type DraftRead = NonNullable<ReturnType<DraftAutosave['trackRead']>>
 type DraftEdition = StepAddress & { readonly stepVersion: number }
 type DraftRefresh = { readonly edition: DraftEdition; attempted: boolean }
+type ScopedDraftRead = {
+  readonly edition: DraftEdition
+  readonly invalidation: DraftRefresh | undefined
+}
 type ResumeMaterial = {
   opening: Extract<StepReadState, { kind: 'loading' }>
   material: Exclude<StepResult, { kind: 'gone' }>
@@ -556,7 +560,7 @@ export class LibraryWindow {
   #studyProgramDirty = false
   #stepDirty: false | { progressAttempt: StudyAttempt | undefined } = false
   #draftRefresh: DraftRefresh | undefined
-  #readingDraftRefresh: DraftRefresh | undefined
+  #readingDraft: ScopedDraftRead | undefined
   #stepArrival: StepArrival | undefined
   readonly #studyAttempts = new Map<string, StudyAttempt>()
   #previousStepTarget: ProgramRoute['target'] = null
@@ -1578,25 +1582,28 @@ export class LibraryWindow {
     }
     const study = this.#studyReadContext(address, progressAttempt)
     void this.#stepRead?.load(address, (result) => {
-      const refresh = this.#readingDraftRefresh
-      this.#readingDraftRefresh = undefined
+      const readDraft = this.#readingDraft
+      this.#readingDraft = undefined
       const minimum = this.#drafts?.minimumVersion(address)
       this.#acceptLoadedStep(shown, admittedDraftRead(result, minimum), study, draftRead, minimum)
-      if (refresh) this.#readDraftIfVisible()
+      if (readDraft) this.#readDraftIfVisible()
     })
   }
 
   #captureDraftRead(address: StepAddress): DraftRead {
-    const pending = this.#draftRefresh
-    const current = pending ? this.#draftRefreshStep(pending) : undefined
+    const current = this.#currentDraftStep()
     const matched = current && sameStepAddress(current.address, address)
-    const refresh = matched && this.#drafts?.canRefresh() ? pending : undefined
-    this.#readingDraftRefresh = refresh
+    const edition = matched && this.#drafts?.canRefresh() ? current.view : undefined
+    const pending = this.#draftRefresh
+    const invalidation =
+      edition && pending && sameDraftEdition(edition, pending.edition) ? pending : undefined
+    // The address stays eligible even when its first invalidation arrives during loading.
+    this.#readingDraft = edition ? { edition, invalidation } : undefined
     const read = this.#drafts?.trackRead(address)
     return (step, view, removed) => {
       // Only a read sent after the still-pending invalidation can confirm a reset revision.
-      const currentInvalidation = refresh !== undefined && this.#draftRefresh === refresh
-      const causal = currentInvalidation && sameDraftEdition(view, refresh.edition)
+      const currentInvalidation = invalidation !== undefined && this.#draftRefresh === invalidation
+      const causal = currentInvalidation && sameDraftEdition(view, invalidation.edition)
       const adopted = read?.(step, view, removed, causal)
       if (causal && adopted) this.#draftRefresh = undefined
       return adopted
@@ -1761,7 +1768,7 @@ export class LibraryWindow {
   #cancelStepAttempt(): void {
     this.#stepDelay.cancel()
     this.#stepRead?.cancel()
-    this.#readingDraftRefresh = undefined
+    this.#readingDraft = undefined
   }
 
   /**
@@ -1909,7 +1916,7 @@ export class LibraryWindow {
   #readDraftIfVisible(): void {
     const pending = this.#draftRefresh
     if (!pending || this.#snapshot.materialLoadingCopy === undefined) return
-    if (this.#readingDraftRefresh === pending || this.#loadingDraftEdition()) return
+    if (this.#readingDraft?.invalidation === pending || this.#loadingDraftEdition()) return
     const step = this.#draftRefreshStep(pending)
     if (!step) {
       this.#draftRefresh = undefined
@@ -1928,7 +1935,7 @@ export class LibraryWindow {
 
   #loadingDraftEdition(): DraftEdition | undefined {
     // A replacement may admit a newer event for the proof it captured, but has no editable form.
-    if (this.#snapshot.step?.kind === 'loading') return this.#readingDraftRefresh?.edition
+    if (this.#snapshot.step?.kind === 'loading') return this.#readingDraft?.edition
   }
 
   readonly #onDraftChanged = (): void => {
