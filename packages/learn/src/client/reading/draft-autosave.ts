@@ -1,11 +1,12 @@
-import type { DraftSlot, DraftView, SaveDraftRequest, StepView } from 'dsh-learn/types'
+import type { ChoiceForm, ExerciseView, NativeDraftView, NativeStepView } from 'dsh-learn/types'
 
-import type { DraftRemote } from '../host-types.ts'
-import { saveDraft } from './api.ts'
+import type { ChoiceRemote, DraftRemote } from '../host-types.ts'
+import { resetChoice, saveDraft } from './api.ts'
 import type { StepReadState } from './step-read.ts'
 
 const PAUSE_MS = 1_000
 const CADENCE_MS = 5_000
+type SaveDraftRequest = Parameters<DraftRemote['saveDraft']>[0]
 type Address = Pick<SaveDraftRequest, 'courseId' | 'stepId' | 'stepVersion'>
 type ReadRefusal = 'version' | 'removed'
 type ReadyStep = Extract<StepReadState, { kind: 'ready' }>
@@ -13,6 +14,7 @@ type Fence = ReadRefusal | 'record-newer' | 'blocked' | 'edition'
 type Notice = Fence | 'unreadable' | 'retry' | 'input'
 type StepQueue = {
   writing: boolean
+  pending?: Promise<void> | undefined
   changes: number
   editions: Map<number, Entry>
   minimumVersion?: number
@@ -20,18 +22,23 @@ type StepQueue = {
 type Entry = {
   address: Address
   queue: StepQueue
-  value: string
-  confirmed: string | undefined
-  variantId: DraftView['variantId']
+  value: Answer
+  confirmed: Answer | undefined
+  form: ExerciseView['spec']['form']
+  variantId: NativeDraftView['variantId']
+  awaitingVariant?: boolean
   revision: number
   notice: Notice | undefined
-  conflict?: DraftView | undefined
+  conflict?: NativeDraftView | undefined
   unconfirmed: SaveDraftRequest | undefined
   since: number | undefined
   due: number | undefined
   timer: ReturnType<typeof setTimeout> | undefined
 }
 
+type Answer = NativeDraftView['answer']
+type ChoiceAnswer = Exclude<Answer, { kind: 'text' }>
+type EarlierInput = { answer: Answer; form: ExerciseView['spec']['form'] }
 export type DraftSurface = Readonly<{
   value: string
   notice: Notice | undefined
@@ -42,9 +49,40 @@ export type DraftSurface = Readonly<{
   earlierInput?: readonly (readonly [version: number, value: string])[]
 }>
 
+export type ChoiceDraftSurface = Readonly<{
+  form: ChoiceForm
+  variantId: string | null
+  revision: number
+  answer: ChoiceAnswer
+  confirmed: boolean
+  notice: Notice | undefined
+  edit: ((itemIds: readonly string[]) => void) | undefined
+  retry: (() => void) | undefined
+  conflict: Readonly<{ saved: ChoiceAnswer; choose: (own: boolean) => void }> | undefined
+  earlierInput: readonly (readonly [version: number, input: EarlierInput])[]
+}>
+
 const stepKey = ({ courseId, stepId }: Pick<Address, 'courseId' | 'stepId'>) =>
   JSON.stringify([courseId, stepId])
-const dirty = (entry: Entry) => entry.unconfirmed !== undefined || entry.value !== entry.confirmed
+/**
+ * @param left Current input.
+ * @param right Confirmed draft or submitted snapshot.
+ * @returns Whether the choices are semantically unchanged regardless of click order.
+ */
+export function sameChoice(left: ChoiceAnswer, right: ChoiceAnswer): boolean {
+  if (left.kind !== right.kind || left.optionIds.length !== right.optionIds.length) return false
+  return left.optionIds.every((id) => right.optionIds.includes(id))
+}
+
+function sameAnswer(left: Answer, right: Answer | undefined): boolean {
+  if (left === right) return true
+  if (!right) return false
+  if (left.kind === 'text') return right.kind === 'text' && left.value === right.value
+  return right.kind !== 'text' && sameChoice(left, right)
+}
+
+const dirty = (entry: Entry) =>
+  entry.unconfirmed !== undefined || !sameAnswer(entry.value, entry.confirmed)
 const blocked = (entry: Entry) =>
   entry.notice === 'record-newer' ||
   entry.notice === 'blocked' ||
@@ -53,7 +91,8 @@ const blocked = (entry: Entry) =>
   entry.notice === 'removed'
 const clean = (entry: Entry) =>
   !entry.queue.writing && !entry.conflict && !dirty(entry) && !blocked(entry)
-const emptyDraft = { answer: { value: '' }, revision: 0, variantId: null }
+const emptyAnswer = (kind: Answer['kind']): Answer =>
+  kind === 'text' ? { kind, value: '' } : { kind, optionIds: [] }
 
 function saveFence(notice: Extract<StepReadState, { kind: 'ready' }>['notice'], removed: boolean) {
   if (notice === 'record-newer') return notice
@@ -68,7 +107,8 @@ export class DraftAutosave {
   readonly #ready: () => boolean
   readonly #notify: () => void
   readonly #onRefusal: (step: StepReadState, refusal: ReadRefusal) => void
-  readonly #earlierInput = new Map<number, string>()
+  readonly #refreshChoice: (address: Pick<Address, 'courseId' | 'stepId'>) => void
+  readonly #earlierInput = new Map<number, EarlierInput>()
   #selectedStep: string | undefined
   #replacement: { step: StepReadState; offered: number } | undefined
   #presented: { step: ReadyStep; entry: Entry } | undefined
@@ -79,11 +119,13 @@ export class DraftAutosave {
     ready: () => boolean,
     notify: () => void,
     onRefusal: (step: StepReadState, refusal: ReadRefusal) => void,
+    refreshChoice: (address: Pick<Address, 'courseId' | 'stepId'>) => void,
   ) {
     this.#remote = remote
     this.#ready = ready
     this.#notify = notify
     this.#onRefusal = onRefusal
+    this.#refreshChoice = refreshChoice
   }
 
   get #active(): Entry | undefined {
@@ -115,7 +157,7 @@ export class DraftAutosave {
     if (step?.kind !== 'ready' || step.view.kind !== 'exercise' || !step.view.isCurrentVersion)
       return
     const { courseId, stepId, stepVersion, exercise } = step.view
-    const entry = this.#entry({ courseId, stepId, stepVersion }, exercise.draft)
+    const entry = this.#entry({ courseId, stepId, stepVersion }, exercise)
     const fence = saveFence(step.notice, removed)
     if (fence === 'edition') {
       this.#retainEditionInput(entry)
@@ -130,7 +172,10 @@ export class DraftAutosave {
     // A confirmed new edition can arrive after navigation, with no retained-version notice.
     // Fence older inputs before their queued wakeups or a late reply can dispatch another write.
     for (const [version, entry] of current.queue.editions) {
-      if (version < current.address.stepVersion && !blocked(entry)) this.#block(entry, 'edition')
+      if (version < current.address.stepVersion && !blocked(entry)) {
+        if (entry.value.kind !== 'text') this.#retainEditionInput(entry)
+        this.#block(entry, 'edition')
+      }
     }
   }
 
@@ -170,7 +215,7 @@ export class DraftAutosave {
     const { changes } = queue
     return (
       step: StepReadState,
-      view: Extract<StepView, { kind: 'exercise' }>,
+      view: Extract<NativeStepView, { kind: 'exercise' }>,
       removed: boolean,
       freshBasis: boolean,
     ) => {
@@ -181,36 +226,53 @@ export class DraftAutosave {
       if (!shown.isCurrentVersion || shown.stepVersion !== view.stepVersion || fence) return
       const entry = queue.editions.get(view.stepVersion)
       if (!entry || !clean(entry)) return
-      this.#adoptSlot(entry, view.exercise.draft, freshBasis)
+      this.#adoptSlot(entry, view.exercise, freshBasis)
       return true
     }
   }
 
-  #adoptSlot(entry: Entry, slot: DraftSlot, freshBasis: boolean): void {
+  /**
+   * @param entry The draft lane whose current version was proved.
+   * @param exercise The read holding the matching draft and form order.
+   * @param freshBasis Whether a scoped invalidation supersedes revision ordering.
+   */
+  #adoptSlot(entry: Entry, exercise: ExerciseView, freshBasis: boolean): void {
+    const {
+      draft: slot,
+      spec: { form },
+      variant,
+    } = exercise
     if (slot.state === 'failed') {
+      entry.awaitingVariant = false
+      const answer = emptyAnswer(form.kind)
       Object.assign(entry, {
+        form,
         revision: 0,
-        variantId: null,
-        value: '',
-        confirmed: '',
+        variantId: variant?.variantId ?? null,
+        value: answer,
+        confirmed: answer,
         notice: 'unreadable',
       })
     } else if (slot.state === 'loaded' && (freshBasis || slot.draft.revision > entry.revision)) {
-      const {
+      entry.awaitingVariant = false
+      const { revision, variantId, answer: value } = slot.draft
+      Object.assign(entry, {
+        form,
         revision,
         variantId,
-        answer: { value },
-      } = slot.draft
-      Object.assign(entry, { revision, variantId, value, confirmed: value, notice: undefined })
+        value,
+        confirmed: value,
+        notice: undefined,
+      })
     }
   }
 
   /**
    * @param address Stable step and exact semantic edition, not the presentation revision.
-   * @param slot The draft slot supplied with the displayed material.
+   * @param exercise The draft and ordered form supplied with the displayed material.
    * @returns Retained input, never a stale read applied over work in progress.
    */
-  #entry(address: Address, slot: DraftSlot): Entry {
+  #entry(address: Address, exercise: ExerciseView): Entry {
     const key = stepKey(address)
     const queue = this.#steps.get(key) ?? {
       writing: false,
@@ -221,15 +283,27 @@ export class DraftAutosave {
     const entry = queue.editions.get(address.stepVersion)
     if (entry) return entry
     const {
+      draft: slot,
+      spec: { form },
+      variant,
+    } = exercise
+    const {
       revision,
       variantId,
-      answer: { value },
-    } = slot.state === 'loaded' ? slot.draft : emptyDraft
+      answer: value,
+    } = slot.state === 'loaded'
+      ? slot.draft
+      : {
+          revision: 0,
+          variantId: variant?.variantId ?? null,
+          answer: emptyAnswer(form.kind),
+        }
     const created: Entry = {
       address,
       queue,
       revision,
       variantId,
+      form,
       value,
       confirmed: value,
       unconfirmed: undefined,
@@ -245,16 +319,16 @@ export class DraftAutosave {
   /** @returns The active edition's text and safe actions, shared by mounted copies. */
   get surface(): DraftSurface | undefined {
     const entry = this.#active
-    if (!entry) return
+    if (!entry || entry.value.kind !== 'text') return
     const conflict = entry.conflict
     return {
-      value: entry.value,
+      value: entry.value.value,
       notice: entry.notice,
       edit:
         blocked(entry) || conflict
           ? undefined
           : (value) => {
-              this.#edit(entry, value)
+              this.#edit(entry, { kind: 'text', value })
             },
       retry:
         entry.notice === 'retry'
@@ -262,26 +336,122 @@ export class DraftAutosave {
               this.#flush(entry)
             }
           : undefined,
-      conflict: this.#conflictChoice(entry, conflict),
+      conflict:
+        conflict?.answer.kind === 'text'
+          ? {
+              saved: conflict.answer.value,
+              choose: (own) => {
+                this.#choose(entry, conflict, own)
+              },
+            }
+          : undefined,
       copyLocal:
         entry.notice === 'version' || entry.notice === 'removed' || entry.notice === 'record-newer',
+      earlierInput: [...this.#earlierInput].flatMap(([version, { answer }]) =>
+        version < entry.address.stepVersion && answer.kind === 'text'
+          ? [[version, answer.value] as const]
+          : [],
+      ),
+    }
+  }
+
+  /** @returns The choice and exact variant owned by the shared draft lane. */
+  get choice(): ChoiceDraftSurface | undefined {
+    const entry = this.#active
+    if (!entry || entry.form.kind === 'text' || entry.value.kind === 'text') return
+    const { form, value: answer, notice, revision, variantId, conflict } = entry
+    return {
+      form,
+      answer,
+      notice,
+      revision,
+      variantId,
+      confirmed: clean(entry),
+      edit:
+        blocked(entry) || conflict || entry.awaitingVariant
+          ? undefined
+          : (optionIds) => {
+              if (entry === this.#active)
+                this.#edit(entry, { kind: answer.kind, optionIds: [...optionIds] })
+            },
+      retry:
+        notice === 'retry'
+          ? () => {
+              this.#flush(entry)
+            }
+          : undefined,
+      conflict:
+        conflict && conflict.answer.kind !== 'text'
+          ? {
+              saved: conflict.answer,
+              choose: (own) => {
+                this.#choose(entry, conflict, own)
+              },
+            }
+          : undefined,
       earlierInput: [...this.#earlierInput].filter(
         ([version]) => version < entry.address.stepVersion,
       ),
     }
   }
 
-  #conflictChoice(entry: Entry, current: DraftView | undefined): DraftSurface['conflict'] {
-    if (!current) return
-    return {
-      saved: current.answer.value,
-      choose: (own) => {
-        this.#choose(entry, current, own)
-      },
+  /**
+   * @param answer Selection at the press, which can differ from another copy's later input.
+   * @param variantId Exact displayed condition.
+   * @returns Whether the exact choice has been committed before releasing Submit.
+   */
+  async confirmChoice(answer: ChoiceAnswer, variantId: string | null): Promise<boolean> {
+    const entry = this.#active
+    if (!entry || !this.#choiceEditable(entry)) return false
+    if (entry.variantId !== variantId || !sameAnswer(entry.value, answer)) return false
+    if (clean(entry)) return true
+    if (!this.#ready()) return false
+    this.#flush(entry)
+    while (entry.queue.writing) {
+      await entry.queue.pending
     }
+    return clean(entry) && sameAnswer(answer, entry.confirmed)
   }
 
-  #choose(entry: Entry, current: DraftView, own: boolean): void {
+  #choiceEditable(entry: Entry): boolean {
+    return !blocked(entry) && !entry.conflict && !entry.awaitingVariant
+  }
+
+  /**
+   * Apply reset through the same revision lane so stale reads cannot restore the old variant.
+   * @param remote Native revision-scoped reset.
+   * @param signal Window lifetime.
+   * @returns The scoped reset outcome to display or reconcile.
+   */
+  async resetChoice(remote: ChoiceRemote['resetDraft'], signal: AbortSignal) {
+    const entry = this.#active
+    if (!entry || !clean(entry)) return
+    const { address, queue, revision, value } = entry
+    queue.writing = true
+    queue.changes += 1
+    const reply = await resetChoice(remote, { ...address, revision }, value.kind, signal)
+    queue.writing = false
+    if (this.#closed || blocked(entry)) return
+    if (reply.kind === 'reset') this.#adoptSlot(entry, reply.exercise, true)
+    else if (reply.kind === 'conflict') entry.conflict = reply.current
+    else if (reply.kind === 'version') this.#refuseVersion(entry, reply.version)
+    else if (reply.kind === 'removed') this.#refuseRemoval(entry)
+    else if (reply.kind === 'record-newer') this.#block(entry, reply.kind)
+    this.#changed(entry)
+    return reply
+  }
+
+  /**
+   * @param address Stable step proved outdated, possibly no longer selected.
+   * @param minimum Current edition proved by the native submission refusal.
+   */
+  supersedeChoice(address: Pick<Address, 'courseId' | 'stepId'>, minimum: number): void {
+    const entry = this.#active
+    if (entry && entry.value.kind !== 'text' && stepKey(entry.address) === stepKey(address))
+      this.#refuseVersion(entry, minimum)
+  }
+
+  #choose(entry: Entry, current: NativeDraftView, own: boolean): void {
     if (entry !== this.#active || current !== entry.conflict) return
     entry.queue.changes += 1
     entry.conflict = undefined
@@ -291,11 +461,10 @@ export class DraftAutosave {
       entry.confirmed = undefined
       this.#flush(entry)
     } else {
-      const {
-        variantId,
-        answer: { value },
-      } = current
+      const { variantId, answer: value } = current
+      entry.awaitingVariant = value.kind !== 'text' && variantId !== entry.variantId
       Object.assign(entry, { variantId, value, confirmed: value, due: undefined, since: undefined })
+      if (entry.awaitingVariant) this.#refreshChoice(entry.address)
     }
     this.#changed(entry)
   }
@@ -319,7 +488,7 @@ export class DraftAutosave {
     }
   }
 
-  #edit(entry: Entry, value: string): void {
+  #edit(entry: Entry, value: Answer): void {
     entry.queue.changes += 1
     entry.value = value
     const now = performance.now()
@@ -347,7 +516,7 @@ export class DraftAutosave {
     const { stepVersion } = entry.address
     // A nominally clean old entry may still match the cache from before an uncertain commit.
     // Only the write settlement or leaving the step can retire an already captured copy.
-    if (dirty(entry)) this.#earlierInput.set(stepVersion, entry.value)
+    if (dirty(entry)) this.#earlierInput.set(stepVersion, { answer: entry.value, form: entry.form })
   }
 
   #changed(entry: Entry): void {
@@ -368,7 +537,7 @@ export class DraftAutosave {
       entry.timer = setTimeout(() => {
         this.#schedule(entry)
       }, delay)
-    else void this.#send(entry)
+    else entry.queue.pending = this.#send(entry)
   }
 
   /**
@@ -387,7 +556,7 @@ export class DraftAutosave {
       ...address,
       revision,
       variantId: entry.variantId,
-      answer: { kind: 'text', value },
+      answer: value,
     }
     entry.unconfirmed = request
     const result = await saveDraft(this.#remote, request, new AbortController().signal)
@@ -421,9 +590,9 @@ export class DraftAutosave {
       this.#refuseVersion(entry, result.version)
       this.#retireEarlierInput(entry)
       entry.unconfirmed = undefined
-    } else if (!superseded) this.#settle(entry, request.answer.value, result)
+    } else if (!superseded) this.#settle(entry, request.answer, result)
     else if (result.kind === 'saved') {
-      entry.confirmed = request.answer.value
+      entry.confirmed = request.answer
       this.#retireEarlierInput(entry)
     }
   }
@@ -441,7 +610,7 @@ export class DraftAutosave {
    */
   #settle(
     entry: Entry,
-    value: string,
+    value: Answer,
     result: Exclude<Awaited<ReturnType<typeof saveDraft>>, { kind: 'version' }>,
   ): void {
     switch (result.kind) {
@@ -468,14 +637,14 @@ export class DraftAutosave {
     }
   }
 
-  #acknowledge(entry: Entry, confirmed: string, revision: number): void {
+  #acknowledge(entry: Entry, confirmed: Answer, revision: number): void {
     Object.assign(entry, { revision, confirmed, notice: undefined })
     // A replay may have consumed the wakeup for a different queued value.
     entry.due ??= performance.now()
   }
 
-  #refuseInput(entry: Entry, sent: string): void {
-    if (entry.value === sent) {
+  #refuseInput(entry: Entry, sent: Answer): void {
+    if (sameAnswer(entry.value, sent)) {
       entry.notice = 'input'
       entry.due = undefined
     } else entry.due ??= performance.now()

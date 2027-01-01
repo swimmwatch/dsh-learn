@@ -2,16 +2,17 @@ import type {
   CourseListPage,
   CourseView,
   ListCoursesRequest,
+  NativeStepView as StepView,
   ProgramView,
   ResumeTarget,
   SavePanelPreferencesRequest,
-  StepView,
   StudiedResult,
 } from 'dsh-learn/types'
 
 import { courseSearch } from '../../shared/course-search.ts'
 import { exceedsRequestByteLimit } from '../../shared/input-limits.ts'
 import type {
+  ChoiceRemote,
   CourseHeader,
   DraftRemote,
   LibraryRemote,
@@ -25,6 +26,9 @@ import type {
 import {
   acceptsStepEdition,
   canRetryStep,
+  type ChoiceDraftSurface,
+  ChoiceSubmissions,
+  type ChoiceSubmissionSurface,
   type CourseSummary,
   DraftAutosave,
   type DraftSurface,
@@ -293,6 +297,8 @@ type Snapshot = {
   readonly program: ProgramRoute | null
   readonly step: StepReadState | null
   readonly draft?: DraftSurface | undefined
+  readonly choiceDraft?: ChoiceDraftSurface | undefined
+  readonly choiceSubmission?: ChoiceSubmissionSurface | undefined
   readonly programAnnouncement: ReadDelay['takeAnnouncement']
   readonly stepAnnouncement: ReadDelay['takeAnnouncement']
   readonly stepRetrying: boolean
@@ -596,6 +602,9 @@ export class LibraryWindow {
    * @param remotes.markStudied - Explicit confirmed theory mark.
    * @param remotes.saveLastPlace - Persist an acknowledged visible opening.
    * @param remotes.saveDraft - Save the addressed fixture input without coupling it to a copy.
+   * @param remotes.submitAnswer Submit the opened choice through the native writer.
+   * @param remotes.resolveSubmission Read the same submission without another attempt.
+   * @param remotes.resetDraft Reset choice at its confirmed revision.
    * @param remotes.getPanelPreferences - Read the profile defaults or confirmed choice.
    * @param remotes.savePanelPreferences - Send only the explicitly changed field.
    * @param page - The containing document whose visibility bounds display acknowledgement.
@@ -610,6 +619,9 @@ export class LibraryWindow {
       markStudied,
       saveLastPlace,
       saveDraft,
+      submitAnswer,
+      resolveSubmission,
+      resetDraft,
       getPanelPreferences,
       savePanelPreferences: savePreferences,
     }: Pick<LibraryRemote, 'listCourses' | 'getCourse'> &
@@ -620,7 +632,8 @@ export class LibraryWindow {
           StudyRemote &
           PlaceRemote &
           PreferencesRemote &
-          DraftRemote
+          DraftRemote &
+          ChoiceRemote
       >,
     page: Document,
   ) {
@@ -649,9 +662,11 @@ export class LibraryWindow {
           () => this.#watchState === 'opened',
           this.#onDraftChanged,
           this.#onDraftRefusal,
+          this.#refreshChoice,
         )
       : undefined
     this.#document = page
+    this.#choiceSubmissions = this.#composeChoice({ submitAnswer, resolveSubmission, resetDraft })
     this.#pageVisible = !page.hidden
     page.addEventListener('visibilitychange', this.#updatePageVisibility)
     page.defaultView?.addEventListener('pagehide', this.flushDraft)
@@ -675,6 +690,23 @@ export class LibraryWindow {
   readonly #savePanelPreferences: PreferencesRemote['savePanelPreferences'] | undefined
   readonly #document: Document
   readonly #drafts: DraftAutosave | undefined
+  readonly #choiceSubmissions: ChoiceSubmissions | undefined
+
+  #composeChoice({
+    submitAnswer,
+    resolveSubmission,
+    resetDraft,
+  }: { [K in keyof ChoiceRemote]: ChoiceRemote[K] | undefined }) {
+    const drafts = this.#drafts
+    if (!drafts || !submitAnswer || !resolveSubmission || !resetDraft) return
+    return new ChoiceSubmissions({
+      remote: { submitAnswer, resolveSubmission, resetDraft },
+      browser: this.#document.defaultView,
+      drafts,
+      notify: this.#onDraftChanged,
+      refresh: this.#refreshChoice,
+    })
+  }
 
   readonly flushDraft = (): void => this.#drafts?.flush()
 
@@ -2022,6 +2054,11 @@ export class LibraryWindow {
     this.#readDraftIfVisible()
   }
 
+  readonly #refreshChoice = (address: StepAddress): void => {
+    const step = this.#currentDraftStep()
+    if (step && sameStepAddress(step.address, address)) this.#queueDraftRefresh(step.view)
+  }
+
   readonly #onDraftRefusal = (step: StepReadState, refusal: 'version' | 'removed'): void => {
     if (refusal === 'version') this.#loadStep(step)
     else {
@@ -2041,6 +2078,9 @@ export class LibraryWindow {
         break
       case 'draft':
         this.#refreshDraft(notice)
+        break
+      case 'submission':
+        this.#choiceSubmissions?.invalidated(notice)
         break
       case 'preferences':
         this.#preferencesDirty = true
@@ -2064,6 +2104,7 @@ export class LibraryWindow {
       return
     }
     this.#watchState = 'closed'
+    this.#choiceSubmissions?.disconnected()
     if (result.kind === 'fatal') return
     if (this.#pending) this.#dirty = true
     this.#cancelRead()
@@ -2076,6 +2117,7 @@ export class LibraryWindow {
     // Replay can repair a resumed snapshot; without replay, invalidate reads that may have missed changes.
     this.#watchState = 'opened'
     this.#drafts?.reopen()
+    this.#choiceSubmissions?.opened()
     if (!resumed) this.#preferencesDirty = true
     if (resumed) this.#readAboutIfVisible()
     else if (this.#snapshot.selection.about) this.#invalidateAbout()
@@ -2102,6 +2144,7 @@ export class LibraryWindow {
   }
 
   dispose(): void {
+    this.#choiceSubmissions?.close()
     this.#drafts?.close()
     this.#watchState = 'closed'
     this.#cancelQueuedSearch()
@@ -2122,6 +2165,7 @@ export class LibraryWindow {
 
   #waitForOpening(): void {
     this.#watchState = 'waiting'
+    this.#choiceSubmissions?.disconnected()
     if (this.#pending) this.#pending.interrupted = true
     if (this.#programRead) this.#programRead.interrupted = true
     if (this.#programRecovery === 'possible') this.#programRecovery = 'retry'
@@ -2879,17 +2923,30 @@ export class LibraryWindow {
       const removed = withdrawnStep(program, step)
       this.#drafts?.select(step, removed)
     }
-    return this.#drafts?.surface
+    return { draft: this.#drafts?.surface, ...this.#choicePresentation(step) }
+  }
+
+  #choicePresentation(state: Snapshot['step']): Pick<Snapshot, 'choiceDraft' | 'choiceSubmission'> {
+    const choiceDraft = this.#drafts?.choice
+    const step = state?.kind === 'ready' ? state.view : undefined
+    const choiceSubmission =
+      step?.kind === 'exercise' && choiceDraft
+        ? this.#choiceSubmissions?.present(step, choiceDraft)
+        : undefined
+    return { choiceDraft, choiceSubmission }
+  }
+
+  #retireStudyFeedback(step: Snapshot['step'] | undefined): void {
+    const previous = this.#snapshot.step?.address
+    if (!previous || step === undefined || step?.address === previous) return
+    const key = studyKey(previous)
+    const phase = this.#studyAttempts.get(key)?.phase
+    if (phase === 'saved' || phase === 'write-failed') this.#studyAttempts.delete(key)
   }
 
   /** @param patch State accepted by the owning window operation, before copy projection. */
   #publish(patch: Partial<Snapshot>): void {
-    const previous = this.#snapshot.step?.address
-    if (previous && patch.step !== undefined && patch.step?.address !== previous) {
-      const key = studyKey(previous)
-      const phase = this.#studyAttempts.get(key)?.phase
-      if (phase === 'saved' || phase === 'write-failed') this.#studyAttempts.delete(key)
-    }
+    this.#retireStudyFeedback(patch.step)
     const next = {
       ...this.#snapshot,
       ...patch,
@@ -2900,8 +2957,11 @@ export class LibraryWindow {
       stepAnnouncement: this.#stepDelay.takeAnnouncement,
       stepRetrying: this.#programIntent?.retryStep === true,
     }
-    const draft = this.#draftPresentation(patch, next)
-    this.#snapshot = { ...next, draft, ...this.#studyPresentation(next) }
+    this.#snapshot = {
+      ...next,
+      ...this.#draftPresentation(patch, next),
+      ...this.#studyPresentation(next),
+    }
     this.#listeners.forEach((listener) => {
       listener()
     })

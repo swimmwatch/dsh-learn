@@ -3,7 +3,7 @@ import {
   IconWarningOutlineMedium,
   type MarkdownLabels,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import { useId, useRef, useState } from 'react'
+import { type ReactNode, useId, useRef, useState } from 'react'
 
 import { SafeMarkdown } from '../reading/index.ts'
 import { choiceFormStyles, markdownOptionControls } from './choice-form-styles.ts'
@@ -29,6 +29,8 @@ interface ChoiceFormProps {
   }
   readonly onSelectionChange: (itemIds: readonly string[]) => void
   readonly onSend: (itemIds: readonly string[]) => void
+  readonly result?: ReactNode
+  readonly inputError?: string | undefined
 }
 
 interface ChoiceRowProps {
@@ -84,6 +86,41 @@ function ChoiceRow(props: ChoiceRowProps) {
   )
 }
 
+function InputFeedback({
+  message,
+  reserved,
+  id,
+}: {
+  message: string | undefined
+  reserved: boolean
+  id: string
+}) {
+  if (!message && !reserved) return null
+  return (
+    <div className="dsh-learn-choice-input-message">
+      {message && (
+        <p id={id} className="dsh-learn-choice-required" role="alert">
+          <IconWarningOutlineMedium size={16} aria-hidden="true" />
+          {message}
+        </p>
+      )}
+    </div>
+  )
+}
+
+function useRequiredMessage(props: ChoiceFormProps, empty: boolean) {
+  const [requiredFor, setRequiredFor] = useState<ChoiceFormProps['kind'] | null>(null)
+  const applies = empty && requiredFor === props.kind
+  // Neither a different form kind nor a confirmed selection continues an empty interval.
+  if (requiredFor !== null && !applies) setRequiredFor(null)
+  return {
+    message: props.inputError ?? (applies ? props.requiredMessage : undefined),
+    report: () => {
+      setRequiredFor(props.kind)
+    },
+  }
+}
+
 /**
  * Render the supplied option order and selection without owning a draft or grading it.
  * @param props - Public display values and intent callbacks.
@@ -92,14 +129,12 @@ function ChoiceRow(props: ChoiceRowProps) {
 export function ChoiceForm(props: ChoiceFormProps) {
   const groupId = useId()
   const requiredId = useId()
-  const [requiredFor, setRequiredFor] = useState<ChoiceFormProps['kind'] | null>(null)
   const single = props.kind === 'single-choice'
   const empty = props.selectedItemIds.length === 0
   const disabled = props.disabled ?? false
   const sendDisabled = disabled || (single && empty)
-  const showRequired = empty && requiredFor === props.kind
-  // Neither a different form kind nor a confirmed selection continues an empty interval.
-  if (requiredFor !== null && !showRequired) setRequiredFor(null)
+  const { message, report } = useRequiredMessage(props, empty)
+  const composed = props.result !== undefined
 
   function changeSelection(itemId: string, checked: boolean) {
     if (single) {
@@ -114,12 +149,13 @@ export function ChoiceForm(props: ChoiceFormProps) {
   return (
     <form
       className="dsh-learn-choice-form"
+      data-composed={composed}
       aria-labelledby={groupId}
       onSubmit={(event) => {
         event.preventDefault()
         if (sendDisabled) return
         if (empty) {
-          setRequiredFor(props.kind)
+          report()
           return
         }
         props.onSend(props.selectedItemIds)
@@ -129,11 +165,11 @@ export function ChoiceForm(props: ChoiceFormProps) {
       <fieldset
         role={single ? 'radiogroup' : undefined}
         aria-labelledby={groupId}
-        aria-describedby={showRequired ? requiredId : undefined}
+        aria-describedby={message ? requiredId : undefined}
         onBlur={(event) => {
           if (disabled) return
           if (single && empty && !event.currentTarget.contains(event.relatedTarget)) {
-            setRequiredFor(props.kind)
+            report()
           }
         }}
       >
@@ -155,12 +191,7 @@ export function ChoiceForm(props: ChoiceFormProps) {
             />
           )
         })}
-        {showRequired && (
-          <p id={requiredId} className="dsh-learn-choice-required" role="alert">
-            <IconWarningOutlineMedium size={16} aria-hidden="true" />
-            {props.requiredMessage}
-          </p>
-        )}
+        <InputFeedback message={message} reserved={composed} id={requiredId} />
       </fieldset>
       <div className="dsh-learn-choice-facts">
         <p>{props.facts.maximum}</p>
@@ -175,6 +206,7 @@ export function ChoiceForm(props: ChoiceFormProps) {
       >
         {props.sendLabel}
       </Button>
+      {props.result}
     </form>
   )
 }

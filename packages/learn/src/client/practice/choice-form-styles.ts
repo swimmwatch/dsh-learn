@@ -79,6 +79,11 @@ export const choiceFormStyles = `
 }
 .dsh-learn-choice-facts { font-size: 14px; }
 .dsh-learn-choice-facts > p { margin: 0; }
+.dsh-learn-choice-form[data-composed='true'] .dsh-learn-choice-input-message { min-block-size: 2lh; }
+.dsh-learn-choice-progress { min-block-size: 1lh; }
+.dsh-learn-choice-result p { margin: 0; }
+.dsh-learn-choice-feedback { display: grid; gap: 8px; margin-block-end: 8px; }
+.dsh-learn-choice-result-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .dsh-learn-choice-form .dsh-learn-choice-send {
   inline-size: min(248px, 100%);
   min-block-size: 42px;

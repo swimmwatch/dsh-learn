@@ -7,7 +7,7 @@ import {
   StateDot,
   useClipboardCopy,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import type { DraftSlot, NextTarget, StepView } from 'dsh-learn/types'
+import type { NativeDraftSlot, NativeStepView as StepView, NextTarget } from 'dsh-learn/types'
 import {
   type ReactNode,
   type Ref,
@@ -23,7 +23,9 @@ import {
 
 import type { SourceRemote, Translate } from '../host-types.ts'
 import { courseDiagnosticInstruction, type StudyDisplay } from '../library/index.ts'
+import { ChoiceAnswer } from './choice-answer.tsx'
 import type { DraftSurface } from './draft-autosave.ts'
+import { draftNotice } from './lesson-copy.ts'
 import { SafeMarkdown } from './safe-markdown.tsx'
 import { StepImage } from './step-image.tsx'
 import { canRetryStep, type StepReadState } from './step-read.ts'
@@ -35,6 +37,9 @@ type Props = {
   t: Translate
   step: StepReadState
   draft?: DraftSurface | undefined
+  choiceDraft?: import('./draft-autosave.ts').ChoiceDraftSurface | undefined
+  choiceSubmission?: import('./choice-submission.ts').ChoiceSubmissionSurface | undefined
+  choiceStatusPanel?: HTMLElement | null | undefined
   draftVisible?: boolean | undefined
   readPreviousCondition?:
     | ((
@@ -380,9 +385,10 @@ function StepBody({
   )
 }
 
-function readOnlyDraft(draft: DraftSlot): DraftSurface {
+function readOnlyDraft(draft: NativeDraftSlot): DraftSurface {
+  const answer = draft.state === 'loaded' ? draft.draft.answer : undefined
   return {
-    value: draft.state === 'loaded' ? draft.draft.answer.value : '',
+    value: answer?.kind === 'text' ? answer.value : '',
     notice: draft.state === 'failed' ? 'unreadable' : undefined,
     edit: undefined,
     retry: undefined,
@@ -639,18 +645,6 @@ function FixtureAnswer({
   )
 }
 
-const draftNotice = {
-  unreadable: 'lessonDraftUnreadable',
-  retry: 'lessonDraftSaveFailed',
-  input: 'lessonDraftSaveFailed',
-  blocked: 'lessonDraftSaveFailed',
-  edition: 'lessonDraftSaveFailed',
-  version: 'lessonDraftVersionRefused',
-  // The existing Program notice already explains the removal; keep the local copy action only.
-  removed: undefined,
-  'record-newer': 'lessonCourseRecordNewer',
-} as const
-
 /**
  * @param props The material footer and any matching in-memory exercise input.
  * @param props.t Current locale.
@@ -659,6 +653,9 @@ const draftNotice = {
  * @param props.answerRef Local focus ownership of the input.
  * @param props.copyRef Local focus ownership of the temporary Copy control.
  * @param props.draft Shared state from the window, not per-copy state.
+ * @param props.choiceDraft Ordered choice and revision owned by the shared draft lane.
+ * @param props.choiceSubmission Window-owned choice result and recovery.
+ * @param props.choiceStatusPanel Primary material panel for the scope of the modal.
  * @param props.draftVisible Whether this copy may send an edit.
  * @param props.condition Historical read and render context for the earlier saved answer.
  * @returns The inherited theory label or the one fixture input with local status.
@@ -670,6 +667,9 @@ function StepKindFooter({
   answerRef,
   copyRef,
   draft,
+  choiceDraft,
+  choiceSubmission,
+  choiceStatusPanel,
   draftVisible,
   condition,
 }: {
@@ -679,8 +679,11 @@ function StepKindFooter({
   answerRef: RefCallback<HTMLInputElement>
   copyRef: Ref<HTMLButtonElement>
   condition: Pick<Props, 'readPreviousCondition' | 'sourceRecovery'> & { address: Ready['address'] }
-} & Pick<Props, 'draft' | 'draftVisible'>) {
-  if (newer && !draft) {
+} & Pick<
+  Props,
+  'draft' | 'choiceDraft' | 'choiceSubmission' | 'choiceStatusPanel' | 'draftVisible'
+>) {
+  if (newer && !draft && !choiceDraft) {
     const theory = view.kind === 'text'
     return (
       <>
@@ -691,6 +694,44 @@ function StepKindFooter({
   }
   if (view.kind === 'text')
     return <p className="dsh-learn-step-theory">{t('lessonTheoryPoints')}</p>
+  const { spec } = view.exercise
+  if ('options' in spec.form)
+    return (
+      <ChoiceAnswer
+        key={view.stepVersion}
+        t={t}
+        exercise={view.exercise}
+        form={spec.form}
+        draft={choiceDraft}
+        submission={choiceSubmission}
+        visible={draftVisible}
+        statusPanel={choiceStatusPanel}
+      />
+    )
+  return <FixtureFooter {...{ t, view, draft, draftVisible, answerRef, copyRef, condition }} />
+}
+
+/**
+ * @param props The mounted text fixture surface and any separately read earlier answer.
+ * @param props.t Current locale.
+ * @param props.view Confirmed material of the edition.
+ * @param props.draft Shared local text draft.
+ * @param props.draftVisible Whether this copy may send an edit.
+ * @param props.answerRef Ref for native focus recovery.
+ * @param props.copyRef Ref for temporary copy action focus.
+ * @param props.condition Existing historical condition reader.
+ * @returns Existing fixture controls without choice-specific state.
+ */
+function FixtureFooter(props: {
+  t: Translate
+  view: Extract<StepView, { kind: 'exercise' }>
+  draft: Props['draft']
+  draftVisible: Props['draftVisible']
+  answerRef: RefCallback<HTMLInputElement>
+  copyRef: Ref<HTMLButtonElement>
+  condition: Pick<Props, 'readPreviousCondition' | 'sourceRecovery'> & { address: Ready['address'] }
+}) {
+  const { t, view, draft, draftVisible, answerRef, copyRef, condition } = props
   const { previousAnswer } = view.exercise
   const { address, readPreviousCondition, sourceRecovery } = condition
   return (
@@ -702,7 +743,7 @@ function StepKindFooter({
         answerRef={answerRef}
         copyRef={copyRef}
       />
-      {previousAnswer && (
+      {previousAnswer?.answer.kind === 'text' && (
         <EarlierAnswer
           t={t}
           label="lessonDraftPrevious"
@@ -754,6 +795,9 @@ function StepKindFooter({
  * @param props.study - Exact action and recovery owned by the window, not this render.
  * @param props.studyBusy - Scoped Next fence and saving presentation.
  * @param props.draft - Shared window draft state for the shown edition.
+ * @param props.choiceDraft Ordered choice and revision owned by the shared draft lane.
+ * @param props.choiceSubmission Window-owned choice result and recovery.
+ * @param props.choiceStatusPanel Primary material panel for the scope of the modal.
  * @param props.draftVisible - Whether this copy may edit that state.
  * @param props.readPreviousCondition - Exact historical read for the earlier saved answer.
  * @returns Retained material with the controls still valid for it.
@@ -770,6 +814,9 @@ function ReadyStep({
   study,
   studyBusy,
   draft,
+  choiceDraft,
+  choiceSubmission,
+  choiceStatusPanel,
   draftVisible,
   readPreviousCondition,
 }: Pick<
@@ -784,6 +831,9 @@ function ReadyStep({
   | 'study'
   | 'studyBusy'
   | 'draft'
+  | 'choiceDraft'
+  | 'choiceSubmission'
+  | 'choiceStatusPanel'
   | 'draftVisible'
   | 'readPreviousCondition'
 > & {
@@ -845,6 +895,9 @@ function ReadyStep({
           sourceRecovery,
         }}
         draft={draft}
+        choiceDraft={choiceDraft}
+        choiceSubmission={choiceSubmission}
+        choiceStatusPanel={choiceStatusPanel}
         draftVisible={draftVisible}
       />
       {current && (
@@ -916,6 +969,9 @@ export function StepMaterial(props: Props) {
           t={t}
           step={step}
           draft={props.draft}
+          choiceDraft={props.choiceDraft}
+          choiceSubmission={props.choiceSubmission}
+          choiceStatusPanel={props.choiceStatusPanel}
           draftVisible={props.draftVisible}
           readPreviousCondition={props.readPreviousCondition}
           getSource={getSource}

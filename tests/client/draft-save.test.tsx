@@ -243,6 +243,7 @@ test.for(['latest', ''])(
     const writes: string[] = []
     let saved = getDraft('', 0)
     const save = vi.fn<DraftRemote['saveDraft']>(async ({ answer, revision }) => {
+      if (answer.kind !== 'text') throw new Error('Expected the mounted text draft')
       if (answer.value === saved.answer.value) {
         await replayDelivery.promise
         return ready(saved)
@@ -1082,7 +1083,10 @@ test('a refused replay preserves the latest old input even when it equals the pr
   enter(input, 'Answer B')
   await tick(1_000)
   enter(input, 'Answer A')
-  expect(save.mock.calls.map(([request]) => request.answer.value)).toEqual(['Answer B', 'Answer B'])
+  expect(save.mock.calls.map(([request]) => request.answer)).toEqual([
+    { kind: 'text', value: 'Answer B' },
+    { kind: 'text', value: 'Answer B' },
+  ])
   getStep.mockResolvedValueOnce(ready(current)).mockReturnValueOnce(reread.promise)
   await commit(() => {
     mounted.open({ topic: 'course', cursor: { epoch: 'one', sequence: 1 }, courseId: 'course-a' })

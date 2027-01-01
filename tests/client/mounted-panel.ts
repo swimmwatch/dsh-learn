@@ -1,6 +1,7 @@
 import { expect } from 'vitest'
 
 import type {
+  ChoiceRemote,
   ClientContext,
   DraftRemote,
   LibraryRemote,
@@ -45,6 +46,7 @@ type MountOptions = {
   mark?: (request: MarkStudiedRequest, signal: AbortSignal) => Promise<StudyReply>
   savePlace?: PlaceRemote['saveLastPlace']
   saveDraft?: DraftRemote['saveDraft']
+  choice?: ChoiceRemote
   preferences?: PreferencesRemote
 }
 
@@ -248,6 +250,7 @@ export const noRecentItems: ListReply = {
  * @param options.mark - Optional explicit write at the same Remote seam.
  * @param options.savePlace - Optional place write at the same Remote seam.
  * @param options.saveDraft - Optional draft write at the same Remote seam.
+ * @param options.choice Native choice commands at the same mounted Remote seam.
  * @param options.resume - Optional target read at the same Remote seam.
  * @param options.preferences - Optional profile preference operations at that seam.
  * @returns The registered tab, observed requests and disposal controls.
@@ -267,6 +270,7 @@ export async function mountPlugin(
     mark,
     savePlace,
     saveDraft,
+    choice,
     resume,
     preferences,
   }: MountOptions,
@@ -331,7 +335,12 @@ export async function mountPlugin(
       expect(deps).toContain('remote.dsh-learn')
       bind({
         ...ctx,
-        get: () => ({ ...standIn.methods, ...preferences, ...(saveDraft && { saveDraft }) }),
+        get: () => ({
+          ...standIn.methods,
+          ...preferences,
+          ...choice,
+          ...(saveDraft && { saveDraft }),
+        }),
       })
       return {
         dispose: async () => {

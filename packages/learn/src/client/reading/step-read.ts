@@ -1,4 +1,4 @@
-import type { StepView } from 'dsh-learn/types'
+import type { NativeStepView as StepView } from 'dsh-learn/types'
 
 import type { StepRemote } from '../host-types.ts'
 import { loadStep, type StepAddress, type StepFailure, type StepResult } from './api.ts'

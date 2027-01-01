@@ -697,6 +697,9 @@ export function createPanel(
           t={t}
           step={step}
           draft={panel.draft}
+          choiceDraft={panel.choiceDraft}
+          choiceSubmission={panel.choiceSubmission}
+          choiceStatusPanel={primaryMaterialCopy ? studyPane : null}
           draftVisible={visible && materialVisible}
           readPreviousCondition={library.readPreviousCondition}
           study={studyControls()}
