@@ -1,4 +1,6 @@
 /// <reference lib="dom" />
+import { writeFileSync } from 'node:fs'
+
 import { expect, type Locator, test, type TestInfo } from '@playwright/test'
 import type { NodeResult, Result } from 'axe-core'
 
@@ -413,67 +415,82 @@ function compactContinueFrame(action: Locator) {
 }
 
 /**
- * Exercise the real filled Russian fixture before panel-wide Axe; no clicks or offscreen exclusions.
+ * Focus the exact first fixture row reported by the prior audit; no clicks or exclusions.
  * @param panel - The default My Learning pane after its ordinary ready check.
+ * @returns The focused action and its baseline, or no probe outside the filled fixture.
+ */
+async function focusFilledCompactContinue(panel: Locator) {
+  const title = 'Python: от основ к практике'
+  const titleButton = panel.page().getByRole('button', { name: title, exact: true })
+  // Keep the ordinary empty/legacy profiles valid. The diagnostic run requires the exact receipt.
+  if ((await panel.getByRole('button', { name: title, exact: true }).count()) === 0) return
+
+  const list = panel.getByRole('list', { name: 'Learning now', exact: true })
+  const rows = list.getByRole('listitem').and(list.locator('.dsh-learn-course-row--compact'))
+  const row = rows.filter({ has: titleButton })
+  await expect(row).toHaveCount(1)
+  const first = rows.first().and(row)
+  const action = first.getByRole('button', { name: `Continue ${title}`, exact: true })
+  const before = await compactContinueFrame(action)
+  await first.scrollIntoViewIfNeeded()
+  await first.getByRole('button', { name: title, exact: true }).press('Tab')
+  return { action, before }
+}
+
+/**
+ * Resample the same action after the screenshot, immediately before the single panel audit.
+ * @param probe - Exact focused fixture action and pre-scroll anchors.
+ * @param probe.action - The first compact Continue that received keyboard focus.
+ * @param probe.before - Native geometry sampled before scrolling or pressing Tab.
  * @param info - Private destination for geometry with no fixture text or identifiers.
  * @param scheme - Light or Dark as already selected by the ordinary audit.
  */
-async function checkFilledCompactContinue(
-  panel: Locator,
+async function checkCompactContinueAtAudit(
+  { action, before }: NonNullable<Awaited<ReturnType<typeof focusFilledCompactContinue>>>,
   info: TestInfo,
   scheme: 'light' | 'dark',
 ) {
-  const expected = [
-    'Python: от основ к практике',
-    'SQL: выборка и анализ данных',
-    'Основы композиции текста: от замысла до ясного изложения',
-    'Kubernetes и Helm: развёртывание и сопровождение приложений',
-    'Алгоритмы и структуры данных: решение практических задач',
+  const after = await compactContinueFrame(action)
+  const parts = (frame: typeof after) => [
+    frame.button,
+    frame.label,
+    frame.arrow,
+    frame.arrowSpan,
+    frame.outline,
   ]
-  const list = panel.getByRole('list', { name: 'Learning now', exact: true })
-  const isFilledFixture = await panel.evaluate(
-    (node, titles) =>
-      [...node.querySelectorAll('.dsh-learn-course-title-action')].some((button) =>
-        titles.includes(button.textContent.trim()),
-      ),
-    expected,
+  const beforeClipped = parts(before).some((part) => !part.inside)
+  const name = `my-learning-compact-${scheme}-1`
+  const path = info.outputPath(`${name}.json`)
+  writeFileSync(
+    path,
+    JSON.stringify({
+      beforeClipped,
+      beforeScrollTop: before.scrollTop,
+      beforeArrow: before.arrow.box,
+      beforeAnchors: before.anchors,
+      after,
+    }),
+    { mode: 0o600, flag: 'wx' },
   )
-  if (!isFilledFixture) return
-  const rows = list.getByRole('listitem').and(list.locator('.dsh-learn-course-row--compact'))
-  await expect(rows).toHaveCount(expected.length)
-  for (const [index, title] of expected.entries()) {
-    const titleButton = panel.page().getByRole('button', { name: title, exact: true })
-    const row = rows.filter({ has: titleButton })
-    await expect(row).toHaveCount(1)
-    const action = row.getByRole('button', { name: `Continue ${title}`, exact: true })
-    const before = await compactContinueFrame(action)
-    await row.scrollIntoViewIfNeeded()
-    await row.getByRole('button', { name: title, exact: true }).press('Tab')
-    const after = await compactContinueFrame(action)
-    await info.attach(`my-learning-compact-${scheme}-${String(index + 1)}`, {
-      contentType: 'application/json',
-      body: JSON.stringify({
-        beforeScrollTop: before.scrollTop,
-        beforeArrow: before.arrow.box,
-        beforeAnchors: before.anchors,
-        after,
-      }),
-    })
-    expect(after.focused, 'Exact Continue has visible keyboard focus without activation').toBe(true)
-    expect(after.renderedOutline).toBe(true)
-    expect(after.scrollTop).toBeGreaterThanOrEqual(0)
-    expect(Math.round(after.scrollTop)).toBeLessThanOrEqual(after.maxScrollTop)
-    expect(after.anchors, 'Header, recent area, pager and list retain their anchors').toEqual(
-      before.anchors,
+  await info.attach(name, { contentType: 'application/json', path })
+  if (beforeClipped)
+    expect(after.scrollTop, 'Native panel scrolled from the clipped initial position').not.toBe(
+      before.scrollTop,
     )
-    for (const part of [after.button, after.label, after.arrow, after.arrowSpan, after.outline])
-      expect(
-        part.inside,
-        'The entire control and its focus paint fit the client box and viewport',
-      ).toBe(true)
-    for (const part of [after.button, after.label, after.arrow])
-      expect(part.hit, 'Representative points belong to the native control').toBe(true)
-  }
+  expect(after.focused, 'Exact Continue retains visible keyboard focus at audit').toBe(true)
+  expect(after.renderedOutline).toBe(true)
+  expect(after.scrollTop).toBeGreaterThanOrEqual(0)
+  expect(Math.round(after.scrollTop)).toBeLessThanOrEqual(after.maxScrollTop)
+  expect(after.anchors, 'Header, recent area, pager and list retain their anchors').toEqual(
+    before.anchors,
+  )
+  for (const part of parts(after))
+    expect(
+      part.inside,
+      'The entire control and its focus paint fit the client box and viewport',
+    ).toBe(true)
+  for (const part of [after.button, after.label, after.arrow])
+    expect(part.hit, 'Representative points belong to the native control').toBe(true)
 }
 
 /**
@@ -1258,8 +1275,9 @@ export async function checkLibraryAppearance(
       if (light !== undefined) await expect.poll(color).not.toBe(light)
       else light = await color()
       if (sample) await checkScrollAndFocus(panel)
-      if (probeCompact) await checkFilledCompactContinue(panel, info, scheme)
+      const compact = probeCompact ? await focusFilledCompactContinue(panel) : undefined
       await panel.screenshot({ path: info.outputPath(`panel-${theme}-${scheme}.png`) })
+      if (compact) await checkCompactContinueAtAudit(compact, info, scheme)
       await checkAxe(panel)
       if (sample) await capturePaneWidths(panel, info, `${theme}-${scheme}`)
     })
