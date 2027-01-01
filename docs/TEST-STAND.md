@@ -4,6 +4,8 @@ Read this guide for stand-specific work, not as general startup context. The sta
 
 ## Isolation and prerequisites
 
+Apply [Resource use and cleanup](agents/task-runs.md#resource-use-and-cleanup) alongside the stand-specific requirements below.
+
 Before any operation, establish:
 
 1. The exact owned process, working directory, runtime, ports, isolated home/workspace and installed artifact.
