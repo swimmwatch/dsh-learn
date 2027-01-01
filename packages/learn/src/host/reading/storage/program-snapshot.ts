@@ -16,6 +16,7 @@ import {
   readCourseState,
   type ReadPendingCourseDeletion,
 } from './course-read-facts.ts'
+import { fixtureCheckProblem, readStepEdition } from './step-edition.ts'
 import { readPublishedActivity } from './step-snapshot.ts'
 import { readStudiedMark, studiedMarkKey } from './studied-mark-record.ts'
 
@@ -30,7 +31,7 @@ function unreadable(courseId: string, reason: RecordReadReason): ProgramRead {
 
 /**
  * Read the exact current step addresses only. The first theory mark survives a version or move;
- * a practice check does not supply a result, and the current native format has no practice facts.
+ * a practice check does not supply a result, and the fixture has no attempt facts.
  * @param store The original opening, not an adapter that loses unsettled-slot tracking.
  * @param courseId The owning course of the current composition.
  * @param modules Already captured, ordered authority, without a second course read.
@@ -137,8 +138,44 @@ function currentLesson(
 }
 
 /**
+ * @param store Confirmed reads without opening material files.
+ * @param courseId Exact course whose prepared compositions are being projected.
+ * @param modules Already captured, ordered publication.
+ * @param report Metadata-only diagnostics for broken dependent records.
+ * @returns The proved fixture maxima or the first scoped compatibility refusal.
+ */
+function readExerciseMarkers(
+  store: PublishedCourseStore,
+  courseId: string,
+  modules: PublishedModules,
+  report: RecordDiagnosticSink,
+) {
+  const exercises = new Map<string, number>()
+  for (const { lessons } of modules) {
+    for (const { steps } of lessons ?? []) {
+      for (const step of steps) {
+        // Theory markers need no body. A fixture exercise additionally needs its exact check.
+        if (step.checkVersion === null) continue
+        const content = readStepEdition(store, courseId, step, report)
+        if (typeof content === 'string') return content
+        if (content.kind !== 'exercise') return RECORD_READ_REASON.damaged
+        const problem = fixtureCheckProblem(
+          store,
+          courseId,
+          { ...step, checkVersion: step.checkVersion },
+          report,
+        )
+        if (problem) return problem
+        exercises.set(step.stepId, content.exercise.maxPoints)
+      }
+    }
+  }
+  return exercises
+}
+
+/**
  * Check the published program before projecting diagnostic state; the outline needs confirmed
- * pointers and markers, not permission to load the separate step bodies.
+ * pointers and markers, not permission to load their material or drafts.
  * @param store Synchronous reads from this profile opening.
  * @param courseId The addressed authority for all dependent reads.
  * @param report Metadata-only diagnostics for broken pointers.
@@ -164,11 +201,8 @@ function capture(
     report(authority)
     return unreadable(courseId, recordReadReason(authority.problem))
   }
-  // A non-null check version denotes an exercise, which this text-only format cannot project.
-  const incompatible = authority.modules.some(({ lessons }) =>
-    lessons?.some(({ steps }) => steps.some(({ checkVersion }) => checkVersion !== null)),
-  )
-  if (incompatible) return unreadable(courseId, RECORD_READ_REASON.damaged)
+  const exercises = readExerciseMarkers(store, courseId, authority.modules, report)
+  if (typeof exercises === 'string') return unreadable(courseId, exercises)
   const {
     title,
     changeNumber,
@@ -190,13 +224,12 @@ function capture(
         lessons:
           lessons?.map(({ steps, ...lesson }) => ({
             ...lesson,
-            steps: steps.map<StepFact>((step) => ({
-              ...step,
-              kind: 'text',
-              exerciseType: null,
-              score: 0,
-              maxPoints: 0,
-            })),
+            steps: steps.map<StepFact>((step) => {
+              const maxPoints = exercises.get(step.stepId)
+              return maxPoints === undefined
+                ? { ...step, kind: 'text', exerciseType: null, score: 0, maxPoints: 0 }
+                : { ...step, kind: 'exercise', exerciseType: 'text', score: 0, maxPoints }
+            }),
           })) ?? null,
       })),
     },

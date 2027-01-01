@@ -15,6 +15,10 @@ import {
 import { authoredTextChecksum } from '../../../packages/learn/src/host/reading/storage/authored-step-record.ts'
 import { parseModuleCompositionRecord } from '../../../packages/learn/src/host/reading/storage/composition-record.ts'
 import { parseCourseFileRecord } from '../../../packages/learn/src/host/reading/storage/course-file-record.ts'
+import {
+  exerciseCheckKey,
+  parseExerciseCheckRecord,
+} from '../../../packages/learn/src/host/reading/storage/fixture-exercise-records.ts'
 import { parseStepContentRecord } from '../../../packages/learn/src/host/reading/storage/step-content-record.ts'
 import { measureStoredText } from '../../../packages/learn/src/host/reading/storage/stored-text-schema.ts'
 import { bindCourseFilePlacement } from '../../../packages/learn/src/host/storage/course-file-placement.ts'
@@ -55,6 +59,7 @@ import {
 } from './reread-data.ts'
 import {
   asyncLesson,
+  asyncTextExercise,
   companionCourses,
   pythonDescription,
   pythonModules,
@@ -167,11 +172,11 @@ const textBlock = (
   sources,
   modelSupplement: false,
 })
-const stepSlot = (stepId: string) => ({
+const stepSlot = (stepId: string, checkVersion: number | null = null) => ({
   stepId,
   stepVersion: 1,
   presentationRevision: 0,
-  checkVersion: null,
+  checkVersion,
   learnerActions: [],
 })
 
@@ -197,7 +202,9 @@ const authority = {
 } satisfies NonNullable<ReturnType<typeof parseCourseRecord>>
 
 function fixtureEnvelope<T>(table: Table, key: string, data: T) {
-  const owner = key.split('/', table === 'step_contents' ? 2 : 1).join('/')
+  const owner = key
+    .split('/', table === 'step_contents' || table === 'exercise_checks' ? 2 : 1)
+    .join('/')
   return { v: nativeDomain.tables[table].recordVersion, owner, data }
 }
 
@@ -479,7 +486,7 @@ function textStep(
   stepId: string,
   markdown: string,
   blocks: Block[] = [textBlock('body', markdown)],
-): Step {
+): Extract<Step, { kind: 'text' }> {
   return {
     ...created,
     stepId,
@@ -503,6 +510,51 @@ function putTextStep(
 ) {
   const content = textStep(created, stepId, markdown, blocks)
   return put('step_contents', `${created.courseId}/${stepId}/1/0`, parseStepContentRecord, content)
+}
+
+/**
+ * Stage the fixture's private check metadata and condition before publishing their composition.
+ * @param put The existing authority-last fixture writer (also verifies the exact repeat).
+ * @param created The fixture course and publication time.
+ * @param stepId The reserved text exercise marker of the async lesson.
+ * @param markdown Displayed condition of that same fixture edition.
+ * @returns Pointer to the staged content and check.
+ */
+async function putFixtureExercise(
+  put: ReturnType<typeof seedRows>['put'],
+  created: FixtureIdentity,
+  stepId: string,
+  markdown: string,
+) {
+  const base = textStep(created, stepId, markdown)
+  const exercise = { ...asyncTextExercise.spec, origin: base.origin }
+  const step = stepSlot(stepId, 1)
+  const { check: fixtureCheck } = asyncTextExercise
+  const check = {
+    ...fixtureCheck,
+    key: { ...fixtureCheck.key, accepted: [...fixtureCheck.key.accepted] },
+    mistakeNotes: [],
+    samples: [],
+  } satisfies NonNullable<ReturnType<typeof parseExerciseCheckRecord>>['content']
+  await put(
+    'exercise_checks',
+    exerciseCheckKey(created.courseId, stepId, 1, 1),
+    parseExerciseCheckRecord,
+    {
+      ...created,
+      stepId,
+      stepVersion: 1,
+      checkVersion: 1,
+      content: check,
+      checksum: authoredTextChecksum(JSON.stringify(check)),
+    },
+  )
+  await put('step_contents', `${created.courseId}/${stepId}/1/0`, parseStepContentRecord, {
+    ...base,
+    kind: 'exercise',
+    exercise,
+  })
+  return step
 }
 
 /**
@@ -681,6 +733,10 @@ async function seedDesignModule(
     const markers = []
     for (const [position, markdown] of steps.entries()) {
       const stepId = readingRecordId(lessonSlot + position + 1)
+      if (steps === asyncLesson && position === asyncTextExercise.index) {
+        markers.push(await putFixtureExercise(rows.put, created, stepId, markdown))
+        continue
+      }
       markers.push(stepSlot(stepId))
       if (steps === asyncLesson && position === 0)
         await seedAsyncIntro(rows, created, stepId, markdown)

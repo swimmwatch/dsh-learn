@@ -3,9 +3,10 @@ import {
   focusWithoutRing,
   IconChevronRightOutlineMedium,
   IconWarningOutlineMedium,
+  Input,
   StateDot,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import type { NextTarget, StepView } from 'dsh-learn/types'
+import type { DraftSlot, NextTarget, StepView } from 'dsh-learn/types'
 import {
   type ReactNode,
   type Ref,
@@ -368,6 +369,37 @@ function StepBody({
   )
 }
 
+function FixtureAnswer({ t, draft }: { t: Translate; draft: DraftSlot }) {
+  const field = useId()
+  const failed = draft.state === 'failed'
+  const notice = `${field}-notice`
+  return (
+    <div className="dsh-learn-step-blocks" style={{ maxInlineSize: '20rem' }}>
+      <label htmlFor={field}>{t('lessonFixtureAnswer')}</label>
+      <Input
+        id={field}
+        type="text"
+        value={draft.state === 'loaded' ? draft.draft.answer.value : ''}
+        placeholder={t('lessonFixtureAnswerPlaceholder')}
+        readOnly
+        aria-describedby={failed ? notice : undefined}
+      />
+      {failed && (
+        <div id={notice} role="alert">
+          <StateDot state="error" /> {t('lessonDraftUnreadable')}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function StepKindFooter({ t, view, newer }: { t: Translate; view: StepView; newer: boolean }) {
+  if (view.kind === 'text')
+    return <p className="dsh-learn-step-theory">{t('lessonTheoryPoints')}</p>
+  if (!newer) return <FixtureAnswer t={t} draft={view.exercise.draft} />
+  return null
+}
+
 /**
  * Key source state to the displayed edition, not the latest published navigation. On removal, return
  * focus to the heading only if a disappearing action owned it and the browser dropped it to body.
@@ -450,7 +482,7 @@ function ReadyStep({
         sourceRecovery={sourceRecovery}
         bodyRef={body}
       />
-      <p className="dsh-learn-step-theory">{t('lessonTheoryPoints')}</p>
+      <StepKindFooter t={t} view={view} newer={notice === 'record-newer'} />
       {notice === 'record-newer' && <p role="alert">{t('lessonCourseRecordNewer')}</p>}
       {current && (
         <StepActions

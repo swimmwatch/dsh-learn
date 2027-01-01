@@ -225,7 +225,7 @@ function withStudied(
   view: ReadyStep['view'],
   studied: NonNullable<ReadyStep['view']['studied']>,
 ): ReadyStep['view'] {
-  return { ...view, studied, completed: true }
+  return view.kind === 'text' ? { ...view, studied, completed: true } : view
 }
 
 function sameLessonSteps(

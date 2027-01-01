@@ -15,6 +15,7 @@ import manifest from '../../../packages/learn/package.json' with { type: 'json' 
 import type * as Host from '../../../packages/learn/src/host/index.ts'
 import type { DshLearnService } from '../../../packages/learn/src/host/rpc.ts'
 import { nativeDomain } from '../../../packages/learn/src/host/storage/native-domain.ts'
+import { envelopeSchema } from '../../../packages/learn/src/host/storage/record-envelope.ts'
 import type {
   ChangeEvent,
   CourseListPage,
@@ -37,6 +38,7 @@ import type {
   StudiedResult,
   WatchChangesRequest,
 } from '../../../packages/learn/src/host/types.ts'
+import { initializeReadingFixture } from '../../fixtures/sample-course/reading-fixture.ts'
 import {
   courseId,
   initializeProfile,
@@ -537,6 +539,189 @@ async function expectUnreadablePlaceFallback(
   await table.put(courseId, saved)
 }
 
+const exerciseCourse = 'f5b0d12e-bc67-4a81-b800-000000100000'
+const exerciseStep = 'f5b0d12e-bc67-4a81-b800-000000100215'
+const exerciseAddress = { courseId: exerciseCourse, stepId: exerciseStep }
+const exerciseOwner = `${exerciseCourse}/${exerciseStep}`
+const exerciseDraftKey = `${exerciseOwner}/1`
+const answerView = {
+  stepVersion: 1,
+  variantId: null,
+  revision: 3,
+  updatedAt: at,
+  answer: { kind: 'text', value: '  цикл событий 🧩  ' },
+}
+const answerRow = {
+  v: 1,
+  owner: exerciseOwner,
+  data: { ...exerciseAddress, ...answerView, resetFromRevision: null },
+}
+
+/**
+ * Prove both generated consumers require the exact matching check without exposing its key.
+ * @param rpc Authenticated generated Reading calls.
+ * @param store Scoped native fixture opening used to vary one exact check row.
+ */
+async function expectFixtureCheckRefusals(
+  rpc: ReadingClient,
+  store: NonNullable<ReturnType<Context['storageDomain']['get']>>,
+) {
+  const checks = store.table('exercise_checks')
+  const key = `${exerciseDraftKey}/1`
+  const check = envelopeSchema.parse(checks.get(key))
+  assert(check.data && typeof check.data === 'object')
+  for (const [row, reason] of [
+    [undefined, 'record-damaged'],
+    [
+      { ...check, data: { ...check.data, content: { key: { kind: 'numeric' } } } },
+      'record-damaged',
+    ],
+    [{ ...check, data: { ...check.data, checkVersion: 2 } }, 'record-damaged'],
+    [{ ...check, v: 2 }, 'record-newer'],
+  ] as const) {
+    if (row === undefined) await checks.delete(key)
+    else await checks.put(key, row)
+    await expect(rpc.getStep(exerciseAddress)).resolves.toMatchObject({
+      ok: false,
+      error: {
+        code: 'dsh-learn/content-unavailable',
+        details: {
+          entity: 'step-version',
+          id: `${exerciseStep}/1`,
+          reason,
+        },
+      },
+    })
+    await expect(rpc.getProgram({ courseId: exerciseCourse })).resolves.toMatchObject({
+      ok: false,
+      error: {
+        code: 'dsh-learn/content-unavailable',
+        details: { entity: 'course', id: exerciseCourse, reason },
+      },
+    })
+    expect(checks.get(key)).toStrictEqual(row)
+  }
+  await checks.put(key, check)
+}
+
+/**
+ * A proved practice pointer cannot make theory or future content a fixture form.
+ * @param rpc Authenticated generated Reading calls.
+ * @param store Scoped native fixture opening used to vary one exact body row.
+ */
+async function expectFixtureContentRefusals(
+  rpc: ReadingClient,
+  store: NonNullable<ReturnType<Context['storageDomain']['get']>>,
+) {
+  const contents = store.table('step_contents')
+  const key = `${exerciseDraftKey}/0`
+  const edition = envelopeSchema.parse(contents.get(key))
+  assert(edition.data && typeof edition.data === 'object')
+  for (const [row, reason] of [
+    [{ ...edition, data: { ...edition.data, kind: 'text', exercise: null } }, 'record-damaged'],
+    [{ ...edition, v: 3 }, 'record-newer'],
+  ] as const) {
+    await contents.put(key, row)
+    await expect(rpc.getStep(exerciseAddress)).resolves.toMatchObject({
+      ok: false,
+      error: {
+        code: 'dsh-learn/content-unavailable',
+        details: { entity: 'step-version', id: `${exerciseStep}/1`, reason },
+      },
+    })
+    await expect(rpc.getProgram({ courseId: exerciseCourse })).resolves.toMatchObject({
+      ok: false,
+      error: {
+        code: 'dsh-learn/content-unavailable',
+        details: { entity: 'course', id: exerciseCourse, reason },
+      },
+    })
+  }
+  await contents.put(key, edition)
+}
+
+/**
+ * Prove the ordinary fixture publication through the same generated owner contribution.
+ * @param rpc Authenticated generated Reading calls.
+ * @param facility The isolated native profile used to vary the exact draft slot.
+ */
+async function expectFixtureExercise(rpc: ReadingClient, facility: Context['storageDomain']) {
+  const request = exerciseAddress
+  const getProgram = () => rpc.getProgram({ courseId: exerciseCourse })
+  const program = await getProgram()
+  assert.ok(program.ok)
+  expect(program.value.modules[1]?.lessons[0]?.steps[4]).toStrictEqual({
+    stepId: exerciseStep,
+    position: 5,
+    kind: 'exercise',
+    exerciseType: 'text',
+    completed: false,
+  })
+  await expect(rpc.getStep(request)).resolves.toMatchObject({
+    ok: true,
+    value: {
+      ...request,
+      kind: 'exercise',
+      stepVersion: 1,
+      presentationRevision: 0,
+      completed: false,
+      studied: null,
+      exercise: { checkVersion: 1, draft: { state: 'none' } },
+    },
+  })
+  const store = facility.get('dsh_learn')
+  assert.ok(store)
+  const table = store.table('drafts')
+  const key = exerciseDraftKey
+  const row = answerRow
+  await table.put(key, row)
+  await expect(rpc.getStep(request)).resolves.toMatchObject({
+    ok: true,
+    value: {
+      exercise: {
+        draft: { state: 'loaded', draft: answerView },
+        budget: { used: 0, reserved: 0 },
+        effective: { points: 0, completed: false },
+        lastSubmission: null,
+      },
+    },
+  })
+  expect(table.get(key)).toStrictEqual(row)
+  const damaged = { ...row, data: { ...row.data, answer: { kind: 'text', value: 42 } } }
+  await table.put(key, damaged)
+  await expect(rpc.getStep(request)).resolves.toMatchObject({
+    ok: true,
+    value: { exercise: { draft: { state: 'failed' } } },
+  })
+  expect(table.get(key)).toStrictEqual(damaged)
+  for (const [unusable, reason] of [
+    [{ ...row, v: 2 }, 'record-newer'],
+    [{ ...row, owner: `${courseId}/${stepId}` }, 'record-damaged'],
+    [{ ...row, data: { ...row.data, stepVersion: 2 } }, 'record-damaged'],
+  ] as const) {
+    await table.put(key, unusable)
+    await expect(rpc.getStep(request)).resolves.toMatchObject({
+      ok: false,
+      error: {
+        code: 'dsh-learn/content-unavailable',
+        details: {
+          entity: 'step-version',
+          id: `${exerciseStep}/1`,
+          reason,
+        },
+      },
+    })
+    expect(table.get(key)).toStrictEqual(unusable)
+  }
+  await table.put(key, row)
+  await expect(getProgram()).resolves.toStrictEqual(program)
+  expect([...store.table('studied_marks').entries()].map(([key]) => key)).not.toContain(
+    exerciseOwner,
+  )
+  await expectFixtureCheckRefusals(rpc, store)
+  await expectFixtureContentRefusals(rpc, store)
+}
+
 // Failure changes host/index.ts, host/rpc.ts, host/types.ts or the package's generated exports.
 test(`the generated Client receives the profile page, course, program, step, source and stream opening${entries ? '' : ' (requires the native DSH 0.3.0-rc.4 installation)'}`, async ({
   skip,
@@ -808,6 +993,16 @@ test(`the generated Client receives the profile page, course, program, step, sou
             }
             await expectResumeAfterMove(rpc, learner, facility)
             await expectUnreadablePlaceFallback(rpc, facility)
+            const seedReading = () =>
+              initializeReadingFixture(
+                (name) => ctx.get(name),
+                dir,
+                AbortSignal.timeout(10_000),
+                learner,
+              )
+            await seedReading()
+            await seedReading()
+            await expectFixtureExercise(rpc, facility)
           } finally {
             stream.dispose()
           }
@@ -826,6 +1021,7 @@ test(`the generated Client receives the profile page, course, program, step, sou
         expect([...reopened.table('panel_preferences').entries()]).toMatchObject([
           ['profile', { v: 1, owner: '', data: { lastCourseId: courseId, outlineVisible: false } }],
         ])
+        expect(reopened.table('drafts').get(exerciseDraftKey)).toStrictEqual(answerRow)
       } finally {
         await reopened.close()
       }

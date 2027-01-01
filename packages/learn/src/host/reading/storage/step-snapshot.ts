@@ -12,13 +12,17 @@ import { recordReadReason } from '../../storage/record-read-errors.ts'
 import type { RecordDiagnosticSink } from '../../storage/record-reader.ts'
 import { StoreError } from '../../storage/store-error.ts'
 import { readConfirmed } from '../../storage/store-write-errors.ts'
-import type { GetResumeTargetRequest, GetStepRequest as StepRequest } from '../../types.ts'
+import type {
+  FixtureExerciseView,
+  GetResumeTargetRequest,
+  GetStepRequest as StepRequest,
+} from '../../types.ts'
 import type { CourseFileUse } from '../model/file-link.ts'
 import { resolveResumeTarget } from '../model/resume-target.ts'
 import { locateStep, type PublishedModules } from '../model/step-navigation.ts'
 import type { ReadBlock, SnapshotFailure, StepRead } from '../service/step.ts'
 import { compositionKey } from './composition-record.ts'
-import { compositionRecordContract, courseContract } from './course-inventory.ts'
+import { compositionRecordContract } from './course-inventory.ts'
 import {
   type ActiveCourse,
   confirmedCourseTables,
@@ -27,15 +31,15 @@ import {
   type ReadPendingCourseDeletion,
 } from './course-read-facts.ts'
 import { lastPlaceContract } from './last-place-repository.ts'
-import { stepContentKey } from './step-content-record.ts'
+import { parseStepContentRecord, stepContentKey } from './step-content-record.ts'
+import { fixtureCheckProblem, readFixtureDraft, readStepEdition } from './step-edition.ts'
 import type { createStoredText } from './stored-text.ts'
 import { readStudiedMark, studiedMarkKey } from './studied-mark-record.ts'
 
-const contents = courseContract('step_contents')
 type Store = Parameters<typeof readPublishedChanges>[0]
 type Place = ReturnType<typeof locateStep>
 type Pair = NonNullable<Place>['step']
-type Content = NonNullable<ReturnType<typeof contents.parse>>
+type Content = NonNullable<ReturnType<typeof parseStepContentRecord>>
 type Ref = Content['blocks'][number]['sources'][number]
 type MatchSource = (candidate: Ref) => boolean
 type SavedResume = Extract<
@@ -239,17 +243,18 @@ function takeSnapshot(
       if (gate.kind !== 'active') return gate
       return publishedSubject(gate.course, stepId)
     },
-    content(courseId: string, pair: Pair): Content | StepUnavailable {
-      const { stepId, stepVersion, presentationRevision, checkVersion } = pair
+    content(courseId: string, pair: Pair) {
+      const { stepId, stepVersion, checkVersion } = pair
       const id = revisionId(stepId, stepVersion)
-      if (checkVersion !== null) return unavailable('step-version', id, RECORD_READ_REASON.damaged)
-      const table = 'step_contents'
-      const key = stepContentKey(courseId, stepId, stepVersion, presentationRevision)
-      const record = classifyRecord(key, read(table, key), contents)
-      if (record.kind === 'readable') return record.data
-      report({ table, key, problem: record.problem })
-      return unavailable('step-version', id, recordReadReason(record.problem))
+      const content = readStepEdition(opening, courseId, pair, report)
+      if (typeof content === 'string') return unavailable('step-version', id, content)
+      if (content.kind === 'text' && checkVersion === null) return { content, checkVersion }
+      if (content.kind !== 'exercise' || checkVersion === null)
+        return unavailable('step-version', id, RECORD_READ_REASON.damaged)
+      const problem = fixtureCheckProblem(opening, courseId, { ...pair, checkVersion }, report)
+      return problem ? unavailable('step-version', id, problem) : { content, checkVersion }
     },
+    draft: (content: Content) => readFixtureDraft(opening, content, report),
     unprepared(course: ActiveCourse, modules: PublishedModules, stepId: string) {
       const unprepared = new Set(
         modules.filter(({ lessons }) => lessons === null).map(({ moduleId }) => moduleId),
@@ -380,7 +385,7 @@ function usesImage(
     visited.add(key)
     const content = snapshot.content(courseId, pair)
     if (content instanceof StepUnavailable) continue
-    if (content.blocks.some((block) => block.kind === 'image' && block.fileId === fileId))
+    if (content.content.blocks.some((block) => block.kind === 'image' && block.fileId === fileId))
       return true
   }
   return false
@@ -412,7 +417,7 @@ function proveSource(publication: Publication, snapshot: ContentReader, matches:
       continue
     }
     visited.add(key)
-    const ref = matchContent(content, matches)
+    const ref = matchContent(content.content, matches)
     if (ref) return { kind: 'published', courseId, changeNumber, ref } as const
   }
   if (firstFailure) throw firstFailure
@@ -469,6 +474,76 @@ async function readBlocks(
       id: revisionId(stepId, stepVersion),
     })
   }
+}
+
+/**
+ * No attempt or scoring workflow exists for the fixture; its result facts are empty.
+ * @param spec Public fixture form, never the private check content.
+ * @param checkVersion Proved version of the check.
+ * @param draft The separate read outcome of the draft for this edition.
+ * @param rules Confirmed rules of the course.
+ * @returns The fixture's read-only exercise view.
+ */
+function fixtureView(
+  spec: FixtureExerciseView['spec'],
+  checkVersion: number,
+  draft: FixtureExerciseView['draft'],
+  rules: ActiveCourse['rules'],
+): FixtureExerciseView {
+  const { countingRule, attemptLimit: limit } = rules
+  return {
+    spec,
+    checkVersion,
+    draft,
+    countingRule,
+    openTests: [],
+    dataset: null,
+    variant: null,
+    budget: { limit, used: 0, reserved: 0, remaining: limit },
+    effective: {
+      points: 0,
+      maxPoints: spec.maxPoints,
+      completed: false,
+      bestAttemptNumber: null,
+      lastAttemptNumber: null,
+      lastPoints: null,
+      completedByAttemptNumber: null,
+    },
+    warnBeforeSubmit: false,
+    previousAnswer: null,
+    lastSubmission: null,
+    unreadableCount: 0,
+    practice: null,
+    review: null,
+  }
+}
+
+/**
+ * Existing marks belong only to theory. Only the exact effective presentation reads the draft;
+ * a historical exercise must not read (or leak) currently stored learner input.
+ * @param edition The already proved content and check version.
+ * @param current Whether the publication still points to this exact edition.
+ * @param read Bound readers for mark and draft slots in the same opening.
+ * @param read.studied Reads the first confirmed theory mark.
+ * @param read.draft Reads the one draft for the proved semantic edition.
+ * @param rules The same publication's course rules.
+ * @returns The fixture exercise or theory's mark without reading the unrelated slot.
+ */
+function readStepStudy(
+  edition: Exclude<ReturnType<ReturnType<typeof takeSnapshot>['content']>, StepUnavailable>,
+  current: boolean,
+  read: {
+    studied: () => ReturnType<typeof readStepMark>
+    draft: () => ReturnType<typeof readFixtureDraft>
+  },
+  rules: ActiveCourse['rules'],
+) {
+  const { content, checkVersion } = edition
+  if (checkVersion === null) return { studied: current ? read.studied() : null }
+  const draft = current ? read.draft() : ({ state: 'none' } as const)
+  if (typeof draft === 'string')
+    throw unavailable('step-version', revisionId(content.stepId, content.stepVersion), draft)
+  return { studied: null, exercise: fixtureView(content.exercise, checkVersion, draft, rules) }
 }
 
 /**
@@ -565,11 +640,18 @@ export function bindStepSnapshot(
             ? ({ kind: 'module-not-prepared', courseId, moduleId } as const)
             : stepMissing(stepId)
         }
-        const content = snapshot.content(courseId, pair)
-        if (content instanceof StepUnavailable) return content.outcome
-        // Only the exact effective presentation shows a mark; history does not depend on its slot.
-        const studied = pair === current?.step ? readStepMark(store, courseId, pair, report) : null
-        const blocks = await readBlocks(content, text, signal)
+        const edition = snapshot.content(courseId, pair)
+        if (edition instanceof StepUnavailable) return edition.outcome
+        const study = readStepStudy(
+          edition,
+          pair === current?.step,
+          {
+            studied: () => readStepMark(store, courseId, pair, report),
+            draft: () => snapshot.draft(edition.content),
+          },
+          course.rules,
+        )
+        const blocks = await readBlocks(edition.content, text, signal)
         return {
           kind: 'snapshot',
           authority: { courseId, changeNumber: course.changeNumber },
@@ -578,7 +660,7 @@ export function bindStepSnapshot(
           stepVersion: pair.stepVersion,
           presentationRevision: pair.presentationRevision,
           blocks,
-          studied,
+          ...study,
         } as const
       })
     },

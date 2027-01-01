@@ -34,6 +34,7 @@ import {
   initializeStoreState,
   readStoreGeneration,
 } from '../../packages/learn/src/host/storage/store-state.ts'
+import { asyncTextExercise } from '../fixtures/sample-course/russian-reading-data.ts'
 import { withNativeStore } from './fixtures/native-store.ts'
 
 const stampMetadata = {
@@ -41,7 +42,7 @@ const stampMetadata = {
   updatedAt: '2026-01-02T03:04:05.000Z',
 }
 // Pin the persisted generation independently of the writer's default.
-const current = { ...stampMetadata, generation: 18 }
+const current = { ...stampMetadata, generation: 19 }
 const currentRow = { v: 1, owner: '', data: current }
 
 test('classifies persisted generation stamps without initialization', () => {
@@ -62,8 +63,9 @@ test('classifies persisted generation stamps without initialization', () => {
   expect(readStoreGeneration(stamp(15))).toStrictEqual({ kind: 'unreadable' })
   expect(readStoreGeneration(stamp(16))).toStrictEqual({ kind: 'unreadable' })
   expect(readStoreGeneration(stamp(17))).toStrictEqual({ kind: 'unreadable' })
-  expect(readStoreGeneration(stamp(18))).toStrictEqual({ kind: 'current' })
-  expect(readStoreGeneration(stamp(19, '2.0.0'))).toStrictEqual({
+  expect(readStoreGeneration(stamp(18))).toStrictEqual({ kind: 'unreadable' })
+  expect(readStoreGeneration(stamp(19))).toStrictEqual({ kind: 'current' })
+  expect(readStoreGeneration(stamp(20, '2.0.0'))).toStrictEqual({
     kind: 'newer',
     pluginVersion: '2.0.0',
   })
@@ -93,9 +95,35 @@ test('stamps confirmed locked creation before any product write', async ({ onTes
 })
 
 const newer = { v: 1, owner: '', data: { ...current, generation: 2, pluginVersion: '2.0.0' } }
-const future = { ...newer, data: { ...newer.data, generation: 19 } }
+const future = { ...newer, data: { ...newer.data, generation: 20 } }
 const damaged = { ...newer, data: { ...newer.data, generation: '2' } }
 const knownCourseId = '93e371c6-5518-4d58-bf62-3b3667e2a41f'
+const exerciseStepId = 'c17416dd-2dad-41ed-a16d-da3bed82b5df'
+const stepOwner = `${knownCourseId}/${exerciseStepId}`
+const draftKey = `${stepOwner}/1`
+const oldTheoryKey = `${draftKey}/0`
+const oldTheory = {
+  courseId: knownCourseId,
+  stepId: exerciseStepId,
+  kind: 'text',
+  stepVersion: 1,
+  presentationRevision: 0,
+  video: null,
+  exercise: null,
+  blocks: [
+    {
+      kind: 'text',
+      blockId: 'body',
+      text: { kind: 'inline', text: 'Keep my theory.' },
+      sources: [],
+      modelSupplement: false,
+    },
+  ],
+  origin: { origin: 'created', source: null, licence: null, changes: null, checkIsOwn: true },
+  checksum: `sha256:${'42'.repeat(32)}`,
+  createdAt: stampMetadata.updatedAt,
+}
+const oldTheoryRow = { v: 1, owner: stepOwner, data: oldTheory }
 const compatible = { v: 1, owner: knownCourseId, data: 'compatible fixture' }
 const preservedId = '504fcbb5-f31d-4fed-9f7d-d981dd380bf0'
 const gapDecisionId = '1cbbb28e-e6ae-45f1-bf5d-96a070d74fa1'
@@ -128,6 +156,91 @@ const gapConfirmation = {
   answeredAt: stampMetadata.updatedAt,
 }
 const gapConfirmationRow = { v: 1, owner: knownCourseId, data: gapConfirmation }
+
+test('proves fixture record ownership and refuses obsolete or disputed deletion authority', async () => {
+  await using root = await mkdtempDisposable(join(tmpdir(), 'dsh-learn-generation-'))
+  await withNativeStore(join(root.path, 'fixture.sqlite'), async (facility) => {
+    const store = await facility.open(nativeDomain)
+    const draft = {
+      v: 1,
+      owner: stepOwner,
+      data: {
+        courseId: knownCourseId,
+        stepId: exerciseStepId,
+        stepVersion: 1,
+        variantId: null,
+        answer: { kind: 'text', value: '' },
+        revision: 1,
+        resetFromRevision: null,
+        updatedAt: stampMetadata.updatedAt,
+      },
+    }
+    const checkKey = `${draftKey}/1`
+    const check = {
+      v: 1,
+      owner: stepOwner,
+      data: {
+        courseId: knownCourseId,
+        stepId: exerciseStepId,
+        stepVersion: 1,
+        checkVersion: 1,
+        content: asyncTextExercise.check,
+        checksum: oldTheory.checksum,
+        createdAt: oldTheory.createdAt,
+      },
+    }
+    await store.table('store_state').put('profile', currentRow)
+    await store.table('drafts').put(draftKey, draft)
+    await store.table('exercise_checks').put(checkKey, check)
+    const inventory = inspectPublicationInventory(store)
+    const { scope } = inventory.course(knownCourseId)
+    for (const [table, key] of [
+      ['drafts', draftKey],
+      ['exercise_checks', checkKey],
+    ]) {
+      expect(scope.find((entry) => entry.table === table)?.records).toMatchObject([
+        [key, { owner: stepOwner, kind: 'readable' }],
+      ])
+    }
+    const deletion = bindCourseDeletionInventory(store, () => [])
+    expect(deletion.capture(knownCourseId)).toMatchObject({
+      generation: 19,
+      inventory: {
+        rows: [
+          { table: 'drafts', key: draftKey },
+          { table: 'exercise_checks', key: checkKey },
+        ],
+      },
+    })
+    const prior = generationHistory.find((row) => row.generation === 18)
+    assert.ok(prior)
+    const oldStamp = { ...currentRow, data: { ...current, generation: 18 } }
+    await store.table('store_state').put('profile', oldStamp)
+    expect(
+      bindCourseDeletionInventory(store, () => [], prior).capture(knownCourseId),
+    ).toMatchObject({
+      kind: 'content-unavailable',
+      reason: 'record-damaged',
+    })
+    expect(store.table('store_state').get('profile')).toStrictEqual(oldStamp)
+    await store.table('store_state').put('profile', currentRow)
+    for (const [row, reason] of [
+      [{ ...draft, v: 2 }, 'record-newer'],
+      [{ ...draft, owner: `${confirmationId}/${exerciseStepId}` }, 'record-damaged'],
+    ] as const) {
+      await store.table('drafts').put(draftKey, row)
+      const fence = createGenerationFence({ kind: 'current' })
+      const currentScope = inspectPublicationInventory(store).course(knownCourseId).scope
+      expect(fence.cleanupBlock(currentScope)).toBe(
+        reason === 'record-newer' ? 'unreadable-course-record' : 'unknown-ownership',
+      )
+      expect(deletion.capture(knownCourseId)).toMatchObject({ kind: 'content-unavailable', reason })
+      expect(store.table('drafts').get(draftKey)).toStrictEqual(row)
+      expect(store.table('exercise_checks').get(checkKey)).toStrictEqual(check)
+    }
+    await store.close()
+  })
+})
 
 test('rejects a gap decision at a different address or with a noncanonical reference', () => {
   expect(parseGapDecisionRecord(confirmationId, gapDecision)).toBeUndefined()
@@ -166,7 +279,7 @@ test('reads exactly one gap choice only for the owning course and gap subject', 
   ).toBeUndefined()
 })
 
-test.for([8, 10, 11, 15, 17])(
+test.for([8, 10, 11, 15, 17, 18])(
   'admits a generation %s profile without rewriting its course or preserved original',
   async (generation, { onTestFinished }) => {
     const home = await realpath(await mkdtemp(join(tmpdir(), 'dsh-learn-generation-')))
@@ -186,9 +299,7 @@ test.for([8, 10, 11, 15, 17])(
           ([table, spec]) =>
             [
               table,
-              table === 'set_aside_records'
-                ? { ...spec, recordVersion: preservationVersion }
-                : spec,
+              { ...spec, recordVersion: table === 'set_aside_records' ? preservationVersion : 1 },
             ] as const,
         ),
       )
@@ -237,6 +348,7 @@ test.for([8, 10, 11, 15, 17])(
       await seed.table('courses').put(knownCourseId, course)
       await seed.table('set_aside_records').put(preservedId, original)
       if (hasStudiedMarks) await seed.table('studied_marks').put(studiedKey, studiedRow)
+      if (generation === 18) await seed.table('step_contents').put(oldTheoryKey, oldTheoryRow)
       await seed.close()
 
       ctx.provide('profileContext', { home, name, dir })
@@ -248,7 +360,7 @@ test.for([8, 10, 11, 15, 17])(
         const upgraded = facility.get('dsh_learn')
         assert(upgraded)
         expect(upgraded.table('store_state').get('profile')).toMatchObject({
-          data: { generation: 18 },
+          data: { generation: 19 },
         })
         expect(upgraded.table('courses').get(knownCourseId)).toStrictEqual(course)
         expect([...upgraded.table('studied_marks').entries()]).toStrictEqual(expectedMarks)
@@ -263,16 +375,27 @@ test.for([8, 10, 11, 15, 17])(
       } finally {
         await mount.dispose()
       }
-      if (generation === 17) {
+      if (generation >= 17) {
         const reopened = await facility.open(nativeDomain)
         try {
           expect(reopened.table('store_state').get('profile')).toMatchObject({
-            data: { generation: 18 },
+            data: { generation: 19 },
           })
           expect(reopened.table('courses').get(knownCourseId)).toStrictEqual(course)
           expect([...reopened.table('studied_marks').entries()]).toStrictEqual(expectedMarks)
           expect(reopened.table('set_aside_records').get(preservedId)).toStrictEqual(original)
           expect([...reopened.table('panel_preferences').entries()]).toStrictEqual([])
+          if (generation === 18) {
+            expect([...reopened.table('drafts').entries()]).toStrictEqual([])
+            expect([...reopened.table('exercise_checks').entries()]).toStrictEqual([])
+            const contents = inspectPublicationInventory(reopened).readers.find(
+              ({ table }) => table === 'step_contents',
+            )
+            expect(contents ? [...contents.entries()] : undefined).toStrictEqual([
+              [oldTheoryKey, { kind: 'readable', owner: stepOwner, data: oldTheory }],
+            ])
+            expect(reopened.table('step_contents').get(oldTheoryKey)).toStrictEqual(oldTheoryRow)
+          }
         } finally {
           await reopened.close()
         }
@@ -372,7 +495,7 @@ test('recognizes the gap decision in the common course inventory after reopen', 
     expect(decisionScope?.records).toMatchObject([[gapDecisionId, { kind: 'readable' }]])
     const deletion = bindCourseDeletionInventory(reopened, () => [])
     expect(deletion.capture(knownCourseId)).toMatchObject({
-      generation: 18,
+      generation: 19,
       inventory: {
         rows: [
           { table: 'confirmations', key: confirmationId },
@@ -382,7 +505,7 @@ test('recognizes the gap decision in the common course inventory after reopen', 
     })
 
     const disputedCourseId = 'c17416dd-2dad-41ed-a16d-da3bed82b5df'
-    expect(deletion.capture(disputedCourseId)).toMatchObject({ generation: 18 })
+    expect(deletion.capture(disputedCourseId)).toMatchObject({ generation: 19 })
     const disputed = {
       ...gapConfirmationRow,
       data: {
@@ -1030,7 +1153,7 @@ test('replaces a damaged studied mark only after acknowledged preservation of th
     expect(await putStudiedMark(writerForMark(reopened), foreign)).toBe(true)
     const deletion = bindCourseDeletionInventory(reopened, () => [])
     expect(deletion.capture(knownCourseId)).toMatchObject({
-      generation: 18,
+      generation: 19,
       inventory: {
         rows: [
           { table: 'set_aside_records', key: setAsideId },

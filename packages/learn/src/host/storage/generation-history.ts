@@ -160,7 +160,12 @@ const panelPreferencesInventory = {
   generation: 18,
   tables: { ...supersededBaseInventory.tables, panel_preferences: 1, set_aside_records: 5 },
 } as const
-export const storeGeneration = panelPreferencesInventory.generation
+const fixtureExerciseInventory = {
+  ...panelPreferencesInventory,
+  generation: 19,
+  tables: { ...panelPreferencesInventory.tables, step_contents: 2, exercise_checks: 1, drafts: 1 },
+} as const
+export const storeGeneration = fixtureExerciseInventory.generation
 
 export const generationHistory = [
   ...knowledgeBaseHistory,
@@ -175,4 +180,5 @@ export const generationHistory = [
   // A superseded base retains its exact native retirement evidence, not new operation history.
   supersededBaseInventory,
   panelPreferencesInventory,
+  fixtureExerciseInventory,
 ] as const

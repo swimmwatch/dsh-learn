@@ -30,6 +30,7 @@ export const profileKey = 'profile'
 export const legacyProfileRecordTables = ['learner_context', 'practice_choice'] as const
 export const panelPreferencesTable = 'panel_preferences'
 export const panelPreferencesPreservationVersion = 5
+export const stepContentRecordVersion = 2
 export const profileRecordTables = [...legacyProfileRecordTables, panelPreferencesTable] as const
 export const isProfileRecordTable = (table: string) =>
   profileRecordTables.some((name) => name === table)
@@ -77,6 +78,8 @@ const compositeKeyFormats = new Map<
   ['plan_versions', [recordId, recordVersion]],
   ['compositions', [recordId, recordId, recordVersion]],
   ['step_contents', [recordId, recordId, recordVersion, recordCounter]],
+  ['exercise_checks', [recordId, recordId, recordVersion, recordVersion]],
+  ['drafts', [recordId, recordId, recordVersion]],
   ['course_files', [recordId, recordId]],
   ['course_changes', [recordId, recordVersion]],
   ['studied_marks', [recordId, recordId]],

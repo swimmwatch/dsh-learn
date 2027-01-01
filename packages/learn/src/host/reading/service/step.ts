@@ -2,6 +2,7 @@ import type { RecordReadReason } from '../../../shared/course-read-errors.ts'
 import type { sourceRef } from '../../authoring/index.ts'
 import { isCourseId } from '../../library/index.ts'
 import type {
+  FixtureExerciseView,
   GetStepRequest as StepRequest,
   StorageUnavailableReason,
   StudiedView,
@@ -44,6 +45,7 @@ export type StepRead =
       current: ReturnType<typeof locateStep>
       blocks: ReadBlock[]
       studied: StudiedView | null
+      exercise?: FixtureExerciseView | undefined
     }
 
 interface Ports<Chip, Link> {
@@ -115,6 +117,12 @@ async function projectBlock<Chip, Link>(
   return { ...image, file, sources: chips }
 }
 
+function projectStudy(studied: StudiedView | null, exercise: FixtureExerciseView | undefined) {
+  return exercise
+    ? ({ kind: 'exercise', completed: false, studied: null, exercise } as const)
+    : ({ kind: 'text', completed: studied !== null, studied, exercise: null } as const)
+}
+
 /**
  * Only the exact current presentation can advance along the current lesson; opening history takes
  * the learner back to the program instead of treating old content as the next published step.
@@ -126,6 +134,7 @@ async function projectBlock<Chip, Link>(
  * @param snapshot.stepVersion The opened content version, which may be historical.
  * @param snapshot.presentationRevision The opened presentation within that content version.
  * @param snapshot.studied The first confirmed mark, projected only for the current presentation.
+ * @param snapshot.exercise The proved exercise and its separately classified draft, if applicable.
  * @param stepId Identity retained even if the step has no current placement.
  * @param ports Resolves references proved by this snapshot.
  * @param signal Bounds projection and suppresses a late result on cancellation.
@@ -140,6 +149,7 @@ async function projectStep<Chip, Link>(
     stepVersion,
     presentationRevision,
     studied,
+    exercise,
   }: Extract<StepRead, { kind: 'snapshot' }>,
   stepId: string,
   ports: Ports<Chip, Link>,
@@ -161,12 +171,9 @@ async function projectStep<Chip, Link>(
     lesson: current?.lesson ?? null,
     position: current?.position ?? null,
     next: isCurrent ? current.next : ({ kind: 'program' } as const),
-    kind: 'text',
     blocks: material,
-    completed: studied !== null,
-    studied,
     video: null,
-    exercise: null,
+    ...projectStudy(studied, exercise),
   } as const
 }
 

@@ -144,23 +144,79 @@ export interface StudiedView {
   studiedAt: string
 }
 
-export interface StepView {
+export type DraftSlot =
+  | { state: 'none' | 'failed' }
+  | {
+      state: 'loaded'
+      draft: {
+        stepVersion: number
+        answer: { kind: 'text'; value: string }
+        variantId: null
+        revision: number
+        updatedAt: string
+      }
+    }
+
+export interface FixtureExerciseView {
+  spec: {
+    form: { kind: 'text' }
+    maxPoints: number
+    grading: { kind: 'exact' }
+    scoringText: string
+    successText: string
+    hasVariants: false
+    origin: {
+      origin: 'transferred' | 'adapted' | 'created'
+      source: SourceRef | null
+      changes: string | null
+      checkIsOwn: boolean
+      licence: string | null
+    }
+  }
+  checkVersion: number
+  openTests: []
+  dataset: null
+  variant: null
+  countingRule: CourseView['rules']['countingRule']
+  budget: { limit: number | null; used: 0; reserved: 0; remaining: number | null }
+  effective: {
+    points: 0
+    maxPoints: number
+    completed: false
+    bestAttemptNumber: null
+    lastAttemptNumber: null
+    lastPoints: null
+    completedByAttemptNumber: null
+  }
+  warnBeforeSubmit: boolean
+  draft: DraftSlot
+  previousAnswer: null
+  lastSubmission: null
+  unreadableCount: 0
+  practice: null
+  review: null
+}
+
+interface StepMaterialView {
   courseId: CourseId
   courseTitle: string
   stepId: string
   lesson: { moduleId: ModuleId; lessonId: string; number: string; title: string } | null
   position: number | null
-  kind: 'text'
   stepVersion: number
   presentationRevision: number
   isCurrentVersion: boolean
   blocks: ContentBlock[]
   completed: boolean
   video: null
-  studied: StudiedView | null
-  exercise: null
   next: NextTarget
 }
+
+export type StepView = StepMaterialView &
+  (
+    | { kind: 'text'; studied: StudiedView | null; exercise: null }
+    | { kind: 'exercise'; studied: null; exercise: FixtureExerciseView }
+  )
 
 export interface CourseMetrics {
   score: number

@@ -15,6 +15,7 @@ import { createGenerationFence } from '../../../packages/learn/src/host/storage/
 import { nativeDomain } from '../../../packages/learn/src/host/storage/native-domain.ts'
 import type { RecordDiagnosticSink } from '../../../packages/learn/src/host/storage/record-reader.ts'
 import { createRecordWriter } from '../../../packages/learn/src/host/storage/record-writer.ts'
+import { asyncTextExercise } from '../../fixtures/sample-course/russian-reading-data.ts'
 import { courseId, publication, stepId } from '../../fixtures/storage/course-crash-profile.ts'
 import { withNativeStore } from '../../integration/fixtures/native-store.ts'
 
@@ -785,7 +786,7 @@ test('distinguishes unreadable records and text failures without replacing the r
     )
     const request = { courseId, stepId }
     const refusal = { kind: 'content-unavailable', entity: 'step-version', id: `${stepId}/2` }
-    await table.put(key, { v: 2, owner, data: row })
+    await table.put(key, { v: 3, owner, data: row })
     await expect(readStep(request)).resolves.toEqual({ ...refusal, reason: 'record-newer' })
     for (const blocks of [[], [{ ...block, kind: 'other' }]]) {
       await table.put(key, { v: 1, owner, data: { ...row, blocks } })
@@ -829,6 +830,95 @@ test('distinguishes unreadable records and text failures without replacing the r
   })
 })
 
+test('opens a proved historical exercise without its draft and rejects an occupied unpublished edition', async ({
+  onTestFinished,
+}) => {
+  await withStepStore(onTestFinished, async (store) => {
+    await seed(store)
+    const owner = `${courseId}/${stepId}`
+    const prev = content(stepId, 1, 2, 'Historical question')
+    for (const [presentationRevision, compositionNumber] of [
+      [2, 2],
+      [9, 4],
+    ] as const) {
+      await store.table('step_contents').put(`${owner}/1/${String(presentationRevision)}`, {
+        v: 2,
+        owner,
+        data: {
+          ...prev,
+          presentationRevision,
+          kind: 'exercise',
+          exercise: { ...asyncTextExercise.spec, origin: prev.origin },
+        },
+      })
+      await store
+        .table('compositions')
+        .put(`${courseId}/${moduleId}/${String(compositionNumber)}`, {
+          v: 1,
+          owner: courseId,
+          data: {
+            courseId,
+            moduleId,
+            compositionNumber,
+            planVersion: 1,
+            reason: 'proposed-change',
+            operationId: null,
+            createdAt,
+            lessons: [lesson(lessonId, selected(stepId, 1, presentationRevision, 1))],
+          },
+        })
+    }
+    await store.table('exercise_checks').put(`${owner}/1/1`, {
+      v: 1,
+      owner,
+      data: {
+        courseId,
+        stepId,
+        stepVersion: 1,
+        checkVersion: 1,
+        content: asyncTextExercise.check,
+        checksum: prev.checksum,
+        createdAt,
+      },
+    })
+    const retained = { v: 2, owner, data: { opaque: true } }
+    await store.table('drafts').put(`${owner}/1`, retained)
+    const snapshot = bindStepSnapshot(
+      store,
+      () => {},
+      readers,
+      (_, body) =>
+        body.kind === 'inline'
+          ? Promise.resolve(body.text)
+          : Promise.reject(new Error('Expected inline fixture')),
+    )
+    const { getStep } = createStepService({
+      read: snapshot.readStep,
+      projectSource: () => null,
+      projectFile: () => null,
+    })
+    const request = { courseId, stepId, stepVersion: 1 }
+    await expect(getStep(request)).resolves.toMatchObject({
+      kind: 'step',
+      step: {
+        kind: 'exercise',
+        isCurrentVersion: false,
+        presentationRevision: 2,
+        studied: null,
+        next: { kind: 'program' },
+        blocks: [{ markdown: 'Historical question' }],
+        exercise: { checkVersion: 1, draft: { state: 'none' }, previousAnswer: null },
+      },
+    })
+    await expect(getStep({ ...request, presentationRevision: 9 })).resolves.toStrictEqual({
+      kind: 'entity-not-found',
+      entity: 'step-version',
+      id: `${stepId}/1`,
+    })
+    expect(store.table('drafts').get(`${owner}/1`)).toStrictEqual(retained)
+  })
+})
+
 test('proves the acting source without needing unreadable history', async ({ onTestFinished }) => {
   await withStepStore(onTestFinished, async (store) => {
     await seed(store)
@@ -856,7 +946,7 @@ test('proves a historical source without reading older content or substituting a
     await seed(store)
     const owner = `${courseId}/${stepId}`
     const contents = store.table('step_contents')
-    await contents.put(`${owner}/1/0`, { v: 2, owner, data: {} })
+    await contents.put(`${owner}/1/0`, { v: 3, owner, data: {} })
     const { findPublishedSource } = bindStepSnapshot(
       store,
       () => {},

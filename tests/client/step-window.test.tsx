@@ -728,6 +728,145 @@ async function openMountedLesson(container: HTMLElement) {
   fireEvent.click(pane.getByRole('button', { name: /^1\.1 The lesson(?: |$)/u }))
 }
 
+const exerciseView: Extract<StepView, { kind: 'exercise' }> = {
+  ...firstView,
+  kind: 'exercise',
+  studied: null,
+  exercise: {
+    spec: {
+      form: { kind: 'text' },
+      maxPoints: 1,
+      grading: { kind: 'exact' },
+      scoringText: 'One point.',
+      successText: 'Name a cause.',
+      hasVariants: false,
+      origin: { origin: 'created', source: null, changes: null, checkIsOwn: true, licence: null },
+    },
+    checkVersion: 1,
+    openTests: [],
+    dataset: null,
+    countingRule: 'best',
+    variant: null,
+    budget: { limit: null, used: 0, reserved: 0, remaining: null },
+    effective: {
+      points: 0,
+      maxPoints: 1,
+      completed: false,
+      bestAttemptNumber: null,
+      lastAttemptNumber: null,
+      lastPoints: null,
+      completedByAttemptNumber: null,
+    },
+    warnBeforeSubmit: false,
+    draft: { state: 'none' },
+    previousAnswer: null,
+    lastSubmission: null,
+    unreadableCount: 0,
+    practice: null,
+    review: null,
+  },
+}
+
+const newerExercise: StepReply = {
+  ok: false,
+  error: { code: 'dsh-learn/content-unavailable', details: { reason: 'record-newer' } },
+}
+
+test.each(['loaded', 'none', 'failed', 'newer', 'newer-after-read'] as const)(
+  'shows a %s fixture draft in the ordinary lesson shell',
+  async (state) => {
+    const draft =
+      state === 'loaded'
+        ? ({
+            state,
+            draft: {
+              stepVersion: 1,
+              variantId: null,
+              revision: 3,
+              answer: { kind: 'text', value: '  цикл событий 🧩  ' },
+              updatedAt: '2026-01-02T03:04:05.000Z',
+            },
+          } as const)
+        : ({ state: state === 'failed' ? 'failed' : 'none' } as const)
+    const reply: StepReply =
+      state === 'newer'
+        ? newerExercise
+        : ready({ ...exerciseView, exercise: { ...exerciseView.exercise, draft } })
+    const step = vi.fn<StepRemote['getStep']>().mockResolvedValue(reply)
+    const fixtureLesson = {
+      ...lesson,
+      steps: [{ ...first, kind: 'exercise', exerciseType: 'text' } as const, second],
+    }
+    const mounted = await mountPlugin(apply, {
+      language: 'en',
+      step,
+      program: () => ready({ ...program, modules: [{ ...module, lessons: [fixtureLesson] }] }),
+    })
+    disposals.push(mounted.dispose)
+    const Copy = mounted.tab.component
+    const tab = render(<Copy visible />)
+    await act(() => {
+      mounted.open({ topic: 'opened', cursor: { epoch: 'one', sequence: 0 }, resumed: false })
+      return Promise.resolve()
+    })
+    await openMountedLesson(tab.container)
+    const pane = within(tab.container)
+    await pane.findByRole('heading', { name: 'The lesson' })
+    expect(
+      pane.getByRole('button', { name: 'Step 1 of 2, exercise, current, not completed' }),
+    ).toBeDefined()
+    expect(step.mock.calls.map(([address]) => address)).toStrictEqual([
+      { courseId: 'course-a', stepId: 'first' },
+    ])
+    if (state === 'newer') {
+      expect((await pane.findByRole('alert')).textContent).toContain('Update the plugin.')
+      expect(pane.queryByRole('textbox', { name: 'Answer' })).toBeNull()
+    } else {
+      const input = await pane.findByRole('textbox', { name: 'Answer' })
+      expect(input).toBeInstanceOf(HTMLInputElement)
+      expect(input.getAttribute('type')).toBe('text')
+      expect(input.getAttribute('value')).toBe(state === 'loaded' ? '  цикл событий 🧩  ' : '')
+      expect(input.hasAttribute('readonly')).toBe(true)
+      input.focus()
+      expect(document.activeElement).toBe(input)
+      expect(pane.getByText('First material.')).toBeDefined()
+      expect(pane.getByRole('button', { name: 'Next step' })).toBeDefined()
+      if (state === 'newer-after-read') {
+        step.mockResolvedValueOnce(newerExercise)
+        await act(() => {
+          mounted.open({
+            topic: 'course',
+            cursor: { epoch: 'one', sequence: 1 },
+            courseId: 'course-a',
+          })
+          return Promise.resolve()
+        })
+        expect((await pane.findByRole('alert')).textContent).toContain('Update the plugin.')
+        expect(pane.getByText('First material.')).toBeDefined()
+        expect(pane.queryByRole('textbox', { name: 'Answer' })).toBeNull()
+      }
+      if (state === 'loaded') {
+        step.mockResolvedValueOnce(ready(secondView))
+        fireEvent.click(pane.getByRole('button', { name: 'Next step' }))
+        expect(await pane.findByText('Theory · 0 points')).toBeDefined()
+        expect(pane.queryByRole('textbox', { name: 'Answer' })).toBeNull()
+      }
+      act(() => {
+        mounted.switchTo('ru')
+      })
+      const notice = pane.queryByText('Сохранённый ответ не читается')
+      if (state === 'failed')
+        expect(notice?.closest('[role="alert"]')).toBe(pane.getByRole('alert'))
+      else expect(notice).toBeNull()
+    }
+    expect(
+      pane.queryByRole('button', {
+        name: /Submit|Check answer|Mark as studied|Отправить|Проверить ответ|Отметить изученным/u,
+      }),
+    ).toBeNull()
+  },
+)
+
 // Failure changes client/library/window.ts and client/reading/step-read.ts.
 test('lesson and marker selection read exactly one request per window and abort an obsolete marker', async () => {
   const stalled = Promise.withResolvers<ReturnType<typeof ready<StepView>>>()

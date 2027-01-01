@@ -1,11 +1,16 @@
 import { nativeDomain, type openNativeDomain } from '../../storage/native-domain.ts'
-import { classifyRecord, type RecordContract } from '../../storage/record-envelope.ts'
+import {
+  classifyRecord,
+  ownRecordField,
+  type RecordContract,
+} from '../../storage/record-envelope.ts'
 import { isNativeRowKey } from '../../storage/record-formats.ts'
 import { createRecordReader } from '../../storage/record-reader.ts'
 import { compositionKey, parseModuleCompositionRecord } from './composition-record.ts'
 import { parseCourseFileRecord } from './course-file-record.ts'
+import { parseDraftRecord, parseExerciseCheckRecord } from './fixture-exercise-records.ts'
 import { lastPlaceContract } from './last-place-repository.ts'
-import { parseStepContentRecord } from './step-content-record.ts'
+import { parseStepContentRecord, stepContentTranslations } from './step-content-record.ts'
 import { bindStudiedMarkRecords } from './studied-mark-record.ts'
 
 export const COMPOSITIONS_TABLE = 'compositions'
@@ -13,13 +18,30 @@ export const COMPOSITIONS_TABLE = 'compositions'
 const courseParsers = {
   [COMPOSITIONS_TABLE]: parseModuleCompositionRecord,
   step_contents: parseStepContentRecord,
+  exercise_checks: parseExerciseCheckRecord,
+  drafts: parseDraftRecord,
   course_files: parseCourseFileRecord,
 } as const
+const stepOwned = new Set<CourseTable>(['step_contents', 'exercise_checks', 'drafts'])
 
 type CourseTable = keyof typeof courseParsers
 type Report = Parameters<typeof createRecordReader>[3]
 type CourseOwned = { courseId: string; stepId?: string }
 type CompositionPointer = { moduleId: string; compositionNumber: number }
+
+function verifiesFixtureOwner(key: string, raw: unknown) {
+  const [courseId, stepId, version, check] = key.split('/')
+  if (!courseId || !stepId) return false
+  if (ownRecordField(raw, 'owner') !== `${courseId}/${stepId}`) return false
+  const data = ownRecordField(raw, 'data')
+  const expected = { courseId, stepId, stepVersion: Number(version) }
+  return Object.entries(
+    check === undefined ? expected : { ...expected, checkVersion: Number(check) },
+  ).every(([field, value]) => {
+    const declared = ownRecordField(data, field)
+    return declared === undefined || declared === value
+  })
+}
 
 /**
  * @param table The native Reading table.
@@ -27,17 +49,21 @@ type CompositionPointer = { moduleId: string; compositionNumber: number }
  */
 export function courseContract<T extends CourseTable>(
   table: T,
-): Pick<RecordContract<CourseOwned>, 'version' | 'ownerOf'> & {
+): Pick<RecordContract<CourseOwned>, 'version' | 'ownerOf' | 'translations' | 'verifyOwner'> & {
   parse: (typeof courseParsers)[T]
   ownerFromKey(key: string): string | undefined
 } {
   return {
     version: nativeDomain.tables[table].recordVersion,
     parse: courseParsers[table],
+    ...(table === 'step_contents' ? { translations: stepContentTranslations } : {}),
+    ...(table === 'drafts' || table === 'exercise_checks'
+      ? { verifyOwner: verifiesFixtureOwner }
+      : {}),
     ownerOf: ({ courseId, stepId }) => (stepId === undefined ? courseId : `${courseId}/${stepId}`),
     ownerFromKey(key: string) {
       if (isNativeRowKey(nativeDomain.tables, table, key))
-        return key.split('/', table === 'step_contents' ? 2 : 1).join('/')
+        return key.split('/', stepOwned.has(table) ? 2 : 1).join('/')
       return undefined
     },
   }

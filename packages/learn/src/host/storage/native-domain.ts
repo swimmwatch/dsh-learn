@@ -5,6 +5,7 @@ import {
   isNativeRowKey,
   panelPreferencesPreservationVersion,
   panelPreferencesTable,
+  stepContentRecordVersion,
 } from './record-formats.ts'
 import { storageUnavailable } from './store-error.ts'
 import { storeStateVersion } from './store-state.ts'
@@ -31,7 +32,9 @@ export const nativeDomain = {
     courses: rawRecord,
     plan_versions: rawRecord,
     compositions: rawRecord,
-    step_contents: rawRecord,
+    step_contents: { ...rawRecord, recordVersion: stepContentRecordVersion },
+    exercise_checks: rawRecord,
+    drafts: rawRecord,
     course_files: rawRecord,
     course_changes: rawRecord,
     last_places: rawRecord,

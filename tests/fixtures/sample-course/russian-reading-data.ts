@@ -157,6 +157,33 @@ export const waitingDiagram = `<svg xmlns="http://www.w3.org/2000/svg" width="48
 <path d="M40 40h120m16 0h120m16 0h120M40 80h120m-120 22h120m-120 22h120" fill="none" stroke="#3450a1" stroke-width="12"/>
 </svg>`
 
+export const asyncTextExercise = {
+  index: 4,
+  spec: {
+    form: { kind: 'text' },
+    grading: { kind: 'exact' },
+    hasVariants: false,
+    maxPoints: 1,
+    scoringText: 'Один балл за точный ответ.',
+    successText: 'Назовите случай, в котором цикл событий продолжит работу.',
+  },
+  check: {
+    key: {
+      kind: 'text',
+      pattern: null,
+      accepted: ['ввод-вывод'],
+      parts: null,
+      caseSensitive: false,
+    },
+    mistakeNotes: [],
+    correctComment: null,
+    incorrectComment: null,
+    variantRule: null,
+    solution: { kind: 'inline', text: 'Во время ожидания ввода-вывода.' },
+    samples: [],
+  },
+} as const
+
 // Plan maxima and thresholds are independent of progress: the current read model has no learning results.
 export const companionCourses = [
   [

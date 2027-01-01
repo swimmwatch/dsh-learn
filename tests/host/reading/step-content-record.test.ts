@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
 
+import { parseDraftRecord } from '../../../packages/learn/src/host/reading/storage/fixture-exercise-records.ts'
 import { parseStepContentRecord } from '../../../packages/learn/src/host/reading/storage/step-content-record.ts'
 
 const courseId = '3f0e5c1a-3d91-4dae-a379-03eae506908a'
@@ -61,8 +62,59 @@ test('requires a null origin source for created text', () => {
   expect(parseStepContentRecord(key, withoutSource)).toStrictEqual(withoutSource)
 })
 
+const fixtureSpec = {
+  form: { kind: 'text' },
+  maxPoints: 1,
+  grading: { kind: 'exact' },
+  scoringText: 'One point for the exact answer.',
+  successText: 'Give one short answer.',
+  hasVariants: false,
+  origin,
+}
+
+test('recognizes only an explicit single-line fixture exercise at the exact edition', () => {
+  const exercise = { ...content, kind: 'exercise', exercise: fixtureSpec }
+  expect(parseStepContentRecord(key, exercise)).toStrictEqual(exercise)
+  expect(parseStepContentRecord(`${courseId}/${stepId}/04/0`, exercise)).toBeUndefined()
+  expect(parseStepContentRecord(key, { ...exercise, kind: 'text' })).toBeUndefined()
+  for (const form of [{ kind: 'numeric' }, { kind: 'text', multiline: true }]) {
+    expect(
+      parseStepContentRecord(key, { ...exercise, exercise: { ...fixtureSpec, form } }),
+    ).toBeUndefined()
+  }
+  expect(
+    parseStepContentRecord(key, { ...exercise, exercise: { ...fixtureSpec, hasVariants: true } }),
+  ).toBeUndefined()
+})
+
 const inlineText = 'a'.repeat(1999) + '🧩'
 const fileText = { kind: 'file', fileId, length: 2001, checksum, excerpt: '🧩'.repeat(200) }
+
+test('preserves a full single line and rejects a different fixture draft address or shape', () => {
+  const draftKey = `${courseId}/${stepId}/4`
+  const draft = {
+    courseId,
+    stepId,
+    stepVersion: 4,
+    variantId: null,
+    revision: 1,
+    resetFromRevision: null,
+    updatedAt: content.createdAt,
+    answer: { kind: 'text', value: inlineText },
+  }
+  expect(parseDraftRecord(draftKey, draft)).toStrictEqual(draft)
+  expect(parseDraftRecord(`${courseId}/${stepId}/04`, draft)).toBeUndefined()
+  for (const fields of [
+    { stepVersion: '4' },
+    { variantId: fileId },
+    { revision: 0 },
+    { foreign: true },
+    { answer: { kind: 'text', value: `${inlineText}🧩` } },
+    { answer: { kind: 'text', value: 'Two\nlines' } },
+    { answer: { kind: 'text', value: 'Ends with a newline\n' } },
+  ])
+    expect(parseDraftRecord(draftKey, { ...draft, ...fields })).toBeUndefined()
+})
 
 test.each([
   ['2,000 code points inline', { kind: 'inline', text: inlineText }, true],
