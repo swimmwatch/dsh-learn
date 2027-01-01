@@ -17,6 +17,7 @@ import type {
   ChangeEvent,
   CourseListPage,
   CourseView,
+  DraftView,
   EntityKind,
   GetCourseRequest,
   GetProgramRequest,
@@ -29,6 +30,7 @@ import type {
   PanelPreferencesView,
   ProgramView,
   ResumeTarget,
+  SaveDraftRequest,
   SaveLastPlaceRequest,
   SavePanelPreferencesRequest,
   SourceView,
@@ -90,6 +92,7 @@ type Reading = {
   ): Promise<{ kind: 'source'; source: SourceView } | ReadingFailure>
   markStudied: ReturnType<ReturnType<typeof createReading>['bindMarkStudied']>
   saveLastPlace: ReturnType<ReturnType<typeof createReading>['bindSaveLastPlace']>
+  saveDraft: ReturnType<ReturnType<typeof createReading>['bindSaveDraft']>
 }
 
 type Preferences = {
@@ -295,6 +298,42 @@ export class DshLearnService extends TypertRemoteService {
     if (!outcome) throw storageUnavailable('not-open')
     if ('outlineVisible' in outcome) return outcome
     throw readingError(outcome)
+  }
+
+  /**
+   * @param request The whole input for a current fixture and its known draft revision.
+   * @param signal Owner invocation lifetime until native dispatch.
+   * @returns The last actually acknowledged value, never a transport-only success.
+   */
+  @Remote
+  async saveDraft(request: SaveDraftRequest, signal?: AbortSignal): Promise<DraftView> {
+    checkInputLimits(request)
+    const outcome = await this.reading.saveDraft(request, signal)
+    switch (outcome.kind) {
+      case 'saved':
+        return outcome.value
+      case 'draft-conflict':
+        throw new RemoteError('dsh-learn/draft-conflict', 'Черновик уже изменён.', {
+          current: outcome.current,
+        })
+      case 'wrong-step-kind':
+        throw new RemoteError(
+          'dsh-learn/wrong-step-kind',
+          'Черновик доступен только для задания.',
+          {
+            stepId: outcome.stepId,
+            kind: outcome.stepKind,
+          },
+        )
+      case 'step-version-outdated':
+        throw new RemoteError('dsh-learn/step-version-outdated', 'Версия шага изменилась.', {
+          stepId: outcome.stepId,
+          requestedVersion: outcome.requestedVersion,
+          currentVersion: outcome.currentVersion,
+        })
+      default:
+        throw readingError(outcome)
+    }
   }
 
   @Remote

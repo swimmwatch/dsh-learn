@@ -4,6 +4,7 @@ import type {
   GetStepRequest,
   MarkStudiedRequest,
   ProgramView,
+  SaveDraftRequest,
   SavePanelPreferencesRequest,
   SourceView,
   StepView,
@@ -14,8 +15,10 @@ import {
   readRecordReason,
   type RecordReadReason,
 } from '../../shared/course-read-errors.ts'
+import { LEARN_INVALID_INPUT_CODE } from '../../shared/input-limits.ts'
 import { sameSource } from '../../shared/source-reference.ts'
 import {
+  type DraftRemote,
   GATEWAY_INTERNAL,
   type PlaceRemote,
   type PossibleCarrierFailure,
@@ -135,6 +138,39 @@ export async function savePanelPreferences(
     return (await remote(request, signal)).ok
   } catch {
     return false
+  }
+}
+
+/**
+ * @param remote Owner-panel draft command.
+ * @param request Whole input captured at dispatch.
+ * @param signal Lifetime of this invocation, not of its rendering copy.
+ * @returns Confirmed revision or a safe disposition; do not infer durability from carrier errors.
+ */
+export async function saveDraft(
+  remote: DraftRemote['saveDraft'],
+  request: SaveDraftRequest,
+  signal: AbortSignal,
+) {
+  try {
+    const reply = await remote(request, signal)
+    if (reply.ok) return { kind: 'saved', revision: reply.value.revision } as const
+    const { code, details } = reply.error
+    switch (code) {
+      case 'dsh-learn/write-failed':
+        return { kind: 'retry' } as const
+      case GATEWAY_INTERNAL:
+        return { kind: 'unconfirmed' } as const
+      case LEARN_INVALID_INPUT_CODE:
+        return { kind: 'input' } as const
+      case COURSE_READ_ERROR.unreadable:
+        if (readRecordReason(details) === 'record-newer') return { kind: 'record-newer' } as const
+        break
+    }
+    // Unknown-store acknowledgements and domain refusals do not authorize a retry.
+    return { kind: 'blocked' } as const
+  } catch {
+    return { kind: 'unconfirmed' } as const
   }
 }
 

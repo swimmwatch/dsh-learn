@@ -15,7 +15,7 @@ import {
   storeGeneration,
 } from '../../packages/learn/src/host/storage/generation-history.ts'
 import { nativeDomain } from '../../packages/learn/src/host/storage/native-domain.ts'
-import { setAsideV2 } from '../../packages/learn/src/host/storage/set-aside-record.ts'
+import { setAsideV2, setAsideV6 } from '../../packages/learn/src/host/storage/set-aside-record.ts'
 
 const CUTOVER_GENERATION = 8
 // Runtime input v1: SHA-256 of JSON.stringify(sorted export-name:input-JSON-Schema strings).
@@ -33,6 +33,7 @@ const runtimeInputV1Digests = new Map<number, string>([
   [17, 'ab8c759ee135aa01560aefcfc291e5efe8a737f5e4610686bf5f8abf2e2ee869'],
   [18, '523afd70451beb16ab2fb2dfdd1cb228a7164b2e47a3cc932e1934e0c83974d1'],
   [19, '4a4a5c62e7095758f81e0dde8c80e1e07f8103588155e702f92c88b80dc08489'],
+  [20, '7d6d1fb5dc3f0fbfc2d9666e2e54d163c5a8392da322ea5a1ae956d5f9fae387'],
 ])
 
 // Archived TypeScript return-type digests, frozen at the runtime cutover. Do not append here.
@@ -68,6 +69,7 @@ const publishedHistoryDigests = [
   'a6d5a21bfd99b785288998671c3f3d95957801ca4a9fb158f501ce2d37c53dc7',
   '764beb39cf76fa7645445bf3a2a0076e0cdd2559e2af90adc5669104c6f55cb7',
   '67531eac09aefdf1d513fd26ed4925eb20b20e50cb0b0efefaf6b27c1d639074',
+  'b58a05100e24d638729e613c6e7033054813fb29e0b303e1accd1db887961de6',
 ]
 
 type StorageModule = Readonly<Record<string, unknown>>
@@ -131,6 +133,7 @@ function strictRecordInputs(modules: readonly StorageModule[]) {
   const parsers = new Map<string, RecordParser>()
   const inputs = [
     `set_aside_records/v2:${JSON.stringify(setAsideV2.toJSONSchema({ io: 'input' }))}`,
+    `set_aside_records/v6:${JSON.stringify(setAsideV6.toJSONSchema({ io: 'input' }))}`,
   ]
   for (const module of modules) {
     for (const [name, parser] of Object.entries(module)) {

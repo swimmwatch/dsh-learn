@@ -21,6 +21,7 @@ import {
 
 import type { SourceRemote, Translate } from '../host-types.ts'
 import { courseDiagnosticInstruction, type StudyDisplay } from '../library/index.ts'
+import type { DraftSurface } from './draft-autosave.ts'
 import { SafeMarkdown } from './safe-markdown.tsx'
 import { StepImage } from './step-image.tsx'
 import { canRetryStep, type StepReadState } from './step-read.ts'
@@ -31,6 +32,8 @@ import { useStepSource } from './use-step-source.ts'
 type Props = {
   t: Translate
   step: StepReadState
+  draft?: DraftSurface | undefined
+  draftVisible?: boolean | undefined
   getSource: SourceRemote['getSource'] | undefined
   sourceRecovery: SourceRecovery
   removedFromProgram: boolean
@@ -369,25 +372,38 @@ function StepBody({
   )
 }
 
+function readOnlyDraft(draft: DraftSlot): DraftSurface {
+  return {
+    value: draft.state === 'loaded' ? draft.draft.answer.value : '',
+    notice: draft.state === 'failed' ? 'unreadable' : undefined,
+    edit: undefined,
+    retry: undefined,
+  }
+}
+
 /**
- * @param props Read-only answer and local focus ownership of this copy.
+ * @param props Single-line answer and local focus ownership of this copy.
  * @param props.t The active lesson dictionary.
- * @param props.draft An addressed slot, with absence distinct from damage.
- * @param props.answerRef Captures focus before a newer record removes the input.
- * @returns The single-line fixture answer with its local notice when damaged.
+ * @param props.surface Retained input and the window's allowed actions.
+ * @param props.visible Only a visible material copy can edit or request retry.
+ * @param props.answerRef Captures focus before the input is removed.
+ * @returns A native labeled input with feedback in its own region.
  */
 function FixtureAnswer({
   t,
-  draft,
+  surface: { value, notice: status, edit: update, retry: repeat },
+  visible,
   answerRef,
 }: {
   t: Translate
-  draft: DraftSlot
+  surface: DraftSurface
+  visible: boolean | undefined
   answerRef: RefCallback<HTMLInputElement>
 }) {
   const field = useId()
-  const failed = draft.state === 'failed'
   const notice = `${field}-notice`
+  const edit = visible ? update : undefined
+  const retry = visible ? repeat : undefined
   return (
     <div className="dsh-learn-step-blocks" style={{ maxInlineSize: '20rem' }}>
       <label htmlFor={field}>{t('lessonFixtureAnswer')}</label>
@@ -395,35 +411,76 @@ function FixtureAnswer({
         ref={answerRef}
         id={field}
         type="text"
-        value={draft.state === 'loaded' ? draft.draft.answer.value : ''}
+        value={value}
         placeholder={t('lessonFixtureAnswerPlaceholder')}
-        readOnly
-        aria-describedby={failed ? notice : undefined}
+        readOnly={!edit}
+        onChange={(event) => edit?.(event.currentTarget.value)}
+        aria-describedby={status ? notice : undefined}
       />
-      {failed && (
+      {status && (
         <div id={notice} role="alert">
-          <StateDot state="error" /> {t('lessonDraftUnreadable')}
+          <StateDot state="error" /> {t(draftNotice[status])}
         </div>
+      )}
+      {retry && (
+        <Button type="button" variant="outline" onClick={retry}>
+          {t('lessonDraftRetry')}
+        </Button>
       )}
     </div>
   )
 }
 
+const draftNotice = {
+  unreadable: 'lessonDraftUnreadable',
+  retry: 'lessonDraftSaveFailed',
+  input: 'lessonDraftSaveFailed',
+  blocked: 'lessonDraftSaveFailed',
+  'record-newer': 'lessonCourseRecordNewer',
+} as const
+
+/**
+ * @param props The material footer and any matching in-memory exercise input.
+ * @param props.t Current locale.
+ * @param props.view Confirmed step material.
+ * @param props.newer The store does not trust a newer record to this plugin.
+ * @param props.answerRef Local focus ownership of the input.
+ * @param props.draft Shared state from the window, not per-copy state.
+ * @param props.draftVisible Whether this copy may send an edit.
+ * @returns The inherited theory label or the one fixture input with local status.
+ */
 function StepKindFooter({
   t,
   view,
   newer,
   answerRef,
+  draft,
+  draftVisible,
 }: {
   t: Translate
   view: StepView
   newer: boolean
   answerRef: RefCallback<HTMLInputElement>
-}) {
+} & Pick<Props, 'draft' | 'draftVisible'>) {
+  if (newer && !draft) {
+    const theory = view.kind === 'text'
+    return (
+      <>
+        {theory && <p className="dsh-learn-step-theory">{t('lessonTheoryPoints')}</p>}
+        <p role="alert">{t('lessonCourseRecordNewer')}</p>
+      </>
+    )
+  }
   if (view.kind === 'text')
     return <p className="dsh-learn-step-theory">{t('lessonTheoryPoints')}</p>
-  if (!newer) return <FixtureAnswer t={t} draft={view.exercise.draft} answerRef={answerRef} />
-  return null
+  return (
+    <FixtureAnswer
+      t={t}
+      surface={draft ?? readOnlyDraft(view.exercise.draft)}
+      visible={draftVisible}
+      answerRef={answerRef}
+    />
+  )
 }
 
 /**
@@ -440,6 +497,8 @@ function StepKindFooter({
  * @param props.onFocusHeading - Recover focus in the visible copy.
  * @param props.study - Exact action and recovery owned by the window, not this render.
  * @param props.studyBusy - Scoped Next fence and saving presentation.
+ * @param props.draft - Shared window draft state for the shown edition.
+ * @param props.draftVisible - Whether this copy may edit that state.
  * @returns Retained material with the controls still valid for it.
  */
 function ReadyStep({
@@ -453,6 +512,8 @@ function ReadyStep({
   onFocusHeading,
   study,
   studyBusy,
+  draft,
+  draftVisible,
 }: Pick<
   Props,
   | 't'
@@ -464,6 +525,8 @@ function ReadyStep({
   | 'onFocusHeading'
   | 'study'
   | 'studyBusy'
+  | 'draft'
+  | 'draftVisible'
 > & {
   step: Ready
 }) {
@@ -510,8 +573,14 @@ function ReadyStep({
         sourceRecovery={sourceRecovery}
         bodyRef={body}
       />
-      <StepKindFooter t={t} view={view} newer={newer} answerRef={controlRef} />
-      {newer && <p role="alert">{t('lessonCourseRecordNewer')}</p>}
+      <StepKindFooter
+        t={t}
+        view={view}
+        newer={newer}
+        answerRef={controlRef}
+        draft={draft}
+        draftVisible={draftVisible}
+      />
       {current && (
         <StepActions
           t={t}
@@ -580,6 +649,8 @@ export function StepMaterial(props: Props) {
         <ReadyStep
           t={t}
           step={step}
+          draft={props.draft}
+          draftVisible={props.draftVisible}
           getSource={getSource}
           sourceRecovery={sourceRecovery}
           removedFromProgram={removedFromProgram}

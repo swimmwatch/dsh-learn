@@ -20,6 +20,7 @@ import type {
   ChangeEvent,
   CourseListPage,
   CourseView,
+  DraftView,
   GetCourseRequest,
   GetProgramRequest,
   GetResumeTargetRequest,
@@ -31,6 +32,7 @@ import type {
   PanelPreferencesView,
   ProgramView,
   ResumeTarget,
+  SaveDraftRequest,
   SaveLastPlaceRequest,
   SavePanelPreferencesRequest,
   SourceView,
@@ -193,6 +195,7 @@ type ReadingClient = StepAndSource & {
   getCourse(request: GetCourseRequest): Promise<RemoteResult<CourseView>>
   markStudied(request: MarkStudiedRequest): Promise<RemoteResult<StudiedResult>>
   saveLastPlace(request: SaveLastPlaceRequest): Promise<RemoteResult<LastPlaceView>>
+  saveDraft(request: SaveDraftRequest): Promise<RemoteResult<DraftView>>
   watchChanges(request: WatchChangesRequest): RemoteStreamHandle<ChangeEvent, never>
 }
 
@@ -722,6 +725,95 @@ async function expectFixtureExercise(rpc: ReadingClient, facility: Context['stor
   await expectFixtureContentRefusals(rpc, store)
 }
 
+/**
+ * @param rpc Authenticated generated Reading calls, after the fixture's original draft is read.
+ * @returns The acknowledged draft to verify after the native opening shuts down.
+ */
+async function expectDraftSave(rpc: ReadingClient) {
+  const { stepVersion, revision, variantId } = answerView
+  const request = {
+    ...exerciseAddress,
+    stepVersion,
+    revision,
+    variantId,
+    answer: { kind: 'text', value: '  ожидание 🧩  ' },
+  }
+  const program = await rpc.getProgram({ courseId: exerciseCourse })
+  const before = rpc.watchChanges({ after: null })
+  const baseline = before[Symbol.asyncIterator]()
+  const opened = await baseline.next()
+  assert.ok(!opened.done && opened.value.topic === 'opened')
+  const { epoch, sequence } = opened.value.cursor
+  try {
+    // Transport type and owned field-rule failures stay distinct.
+    // @ts-expect-error This intentionally exercises native wire decoding, not the typed service.
+    await expect(rpc.saveDraft({ ...request, revision: '3' })).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'gateway/input-invalid' },
+    })
+    await expect(rpc.saveDraft({ ...request, revision: -1 })).resolves.toMatchObject({
+      ok: false,
+      error: {
+        code: 'dsh-learn/invalid-input',
+        details: {
+          issues: [{ path: 'revision', reason: 'too-small', limit: 0 }],
+        },
+      },
+    })
+    const reply = await rpc.saveDraft(request)
+    assert.ok(reply.ok)
+    expect(reply.value).toStrictEqual({
+      stepVersion: 1,
+      revision: 4,
+      variantId: null,
+      answer: { kind: 'text', value: '  ожидание 🧩  ' },
+      updatedAt: reply.value.updatedAt,
+    })
+    expect(Date.parse(reply.value.updatedAt)).toBeGreaterThan(Date.parse(answerView.updatedAt))
+    await expect(baseline.next()).resolves.toStrictEqual({
+      done: false,
+      value: {
+        topic: 'draft',
+        ...exerciseAddress,
+        revision: 4,
+        cursor: { epoch, sequence: sequence + 1 },
+      },
+    })
+    await expect(rpc.saveDraft(request)).resolves.toStrictEqual(reply)
+    await expect(
+      rpc.saveDraft({ ...request, answer: { kind: 'text', value: 'different' } }),
+    ).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'dsh-learn/draft-conflict', details: { current: reply.value } },
+    })
+    await expect(rpc.getStep(exerciseAddress)).resolves.toMatchObject({
+      ok: true,
+      value: {
+        exercise: {
+          draft: { state: 'loaded', draft: reply.value },
+          lastSubmission: null,
+          budget: { used: 0, reserved: 0 },
+          effective: { points: 0, completed: false },
+        },
+        studied: null,
+        completed: false,
+      },
+    })
+    await expect(rpc.getProgram({ courseId: exerciseCourse })).resolves.toStrictEqual(program)
+    const after = rpc.watchChanges({ after: null })
+    try {
+      await expect(after[Symbol.asyncIterator]().next()).resolves.toMatchObject({
+        value: { topic: 'opened', cursor: { epoch, sequence: sequence + 1 } },
+      })
+    } finally {
+      after.dispose()
+    }
+    return reply.value
+  } finally {
+    before.dispose()
+  }
+}
+
 // Failure changes host/index.ts, host/rpc.ts, host/types.ts or the package's generated exports.
 test(`the generated Client receives the profile page, course, program, step, source and stream opening${entries ? '' : ' (requires the native DSH 0.3.0-rc.4 installation)'}`, async ({
   skip,
@@ -758,6 +850,7 @@ test(`the generated Client receives the profile page, course, program, step, sou
     await initializeProfile(home)
     await withNativeStore(join(dir, 'dsh-learn', 'courses.sqlite'), async (facility, ctx) => {
       let savedPlace: LastPlaceView | undefined
+      let savedDraft: DraftView | undefined
       ctx.provide('profileContext', { home, name: 'test-profile', dir })
       const owner = ctx.plugin(async (hostCtx) => {
         await hostCtx.plugin(registry.default)
@@ -1003,6 +1096,7 @@ test(`the generated Client receives the profile page, course, program, step, sou
             await seedReading()
             await seedReading()
             await expectFixtureExercise(rpc, facility)
+            savedDraft = await expectDraftSave(rpc)
           } finally {
             stream.dispose()
           }
@@ -1013,6 +1107,7 @@ test(`the generated Client receives the profile page, course, program, step, sou
         await owner.dispose()
       }
       assert.ok(savedPlace)
+      assert.ok(savedDraft)
       const reopened = await facility.open(nativeDomain)
       try {
         expect([...reopened.table('last_places').entries()]).toStrictEqual([
@@ -1021,7 +1116,11 @@ test(`the generated Client receives the profile page, course, program, step, sou
         expect([...reopened.table('panel_preferences').entries()]).toMatchObject([
           ['profile', { v: 1, owner: '', data: { lastCourseId: courseId, outlineVisible: false } }],
         ])
-        expect(reopened.table('drafts').get(exerciseDraftKey)).toStrictEqual(answerRow)
+        expect(reopened.table('drafts').get(exerciseDraftKey)).toStrictEqual({
+          v: 1,
+          owner: exerciseOwner,
+          data: { ...exerciseAddress, ...savedDraft, resetFromRevision: null },
+        })
       } finally {
         await reopened.close()
       }

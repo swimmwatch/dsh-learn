@@ -57,8 +57,11 @@ async function withAdapter(
   use: (rpc: DshLearnService) => void | Promise<void>,
   getCourse: GetCourse = vi.fn<GetCourse>(),
   getProgram: Ports['program']['getProgram'] = vi.fn(),
-  reading: Omit<Ports['reading'], 'getResumeTarget' | 'markStudied' | 'saveLastPlace'> &
-    Partial<Pick<Ports['reading'], 'getResumeTarget' | 'markStudied'>> = {
+  reading: Omit<
+    Ports['reading'],
+    'getResumeTarget' | 'markStudied' | 'saveLastPlace' | 'saveDraft'
+  > &
+    Partial<Pick<Ports['reading'], 'getResumeTarget' | 'markStudied' | 'saveDraft'>> = {
     getStep: vi.fn(),
     getSource: vi.fn(),
   },
@@ -69,7 +72,13 @@ async function withAdapter(
     readSidebarAvailability: () => Promise.resolve({ kind: 'unknown' }),
     library: { listCourses, getCourse },
     program: { getProgram },
-    reading: { getResumeTarget: vi.fn(), markStudied: vi.fn(), saveLastPlace: vi.fn(), ...reading },
+    reading: {
+      getResumeTarget: vi.fn(),
+      markStudied: vi.fn(),
+      saveLastPlace: vi.fn(),
+      saveDraft: vi.fn(),
+      ...reading,
+    },
     changes: { watch },
   })
   try {
@@ -790,6 +799,70 @@ test('save-last-place validates without a ready store and forwards only an admit
     saveLastPlace.mockResolvedValueOnce({ kind: 'saved', value })
     await expect(rpc.saveLastPlace(request, signal)).resolves.toStrictEqual(value)
     expect(saveLastPlace).toHaveBeenCalledExactlyOnceWith(request, signal)
+  } finally {
+    await mount.dispose()
+  }
+})
+
+// Failure changes host/index.ts, host/rpc.ts or the owned draft error details.
+test('admits only valid draft input and translates the confirmed value and typed refusals', async () => {
+  const host = new Context()
+  const mount = host.plugin(composition)
+  try {
+    await mount
+    const rpc = host.get('dshLearn') as DshLearnService
+    const readiness = host.get(STORE_READINESS) as StoreReadiness
+    const answer = { kind: 'text', value: 'draft only' } as const
+    const request = { courseId, stepId, stepVersion: 1, revision: 0, variantId: null, answer }
+    const value = {
+      stepVersion: 1,
+      revision: 1,
+      variantId: null,
+      answer,
+      updatedAt: '2026-01-02T03:04:05.000Z',
+    }
+    const saveDraft = vi.fn<Ports['reading']['saveDraft']>()
+    host.provide(STORE_OPEN, { saveDraft })
+    readiness.report('route-missing')
+    await expect(rpc.saveDraft({ ...request, variantId: 'foreign' })).rejects.toMatchObject({
+      code: 'dsh-learn/invalid-input',
+      details: { issues: [{ path: 'variantId', reason: 'unknown-value', limit: null }] },
+    })
+    await expect(rpc.saveDraft(request, AbortSignal.abort(new Error('Cancelled')))).rejects.toThrow(
+      'Cancelled',
+    )
+    await expect(rpc.saveDraft(request)).rejects.toMatchObject({
+      code: 'dsh-learn/storage-unavailable',
+      details: { reason: 'route-missing' },
+    })
+    expect(saveDraft).not.toHaveBeenCalled()
+    readiness.gateActive = () => true
+    readiness.opened()
+    saveDraft.mockResolvedValueOnce({ kind: 'saved', value })
+    const signal = new AbortController().signal
+    await expect(rpc.saveDraft(request, signal)).resolves.toStrictEqual(value)
+    expect(saveDraft).toHaveBeenCalledExactlyOnceWith(request, signal)
+    for (const [outcome, code, details] of [
+      [{ kind: 'draft-conflict', current: value }, 'dsh-learn/draft-conflict', { current: value }],
+      [
+        { kind: 'step-version-outdated', stepId, requestedVersion: 1, currentVersion: 2 },
+        'dsh-learn/step-version-outdated',
+        { stepId, requestedVersion: 1, currentVersion: 2 },
+      ],
+      [
+        { kind: 'wrong-step-kind', stepId, stepKind: 'text' },
+        'dsh-learn/wrong-step-kind',
+        { stepId, kind: 'text' },
+      ],
+      [
+        { kind: 'write-failed', reason: 'backend-error' },
+        'dsh-learn/write-failed',
+        { reason: 'backend-error' },
+      ],
+    ] as const) {
+      saveDraft.mockResolvedValueOnce(outcome)
+      await expect(rpc.saveDraft(request)).rejects.toMatchObject({ code, details })
+    }
   } finally {
     await mount.dispose()
   }

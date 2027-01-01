@@ -12,6 +12,7 @@ import { courseSearch } from '../../shared/course-search.ts'
 import { exceedsRequestByteLimit } from '../../shared/input-limits.ts'
 import type {
   CourseHeader,
+  DraftRemote,
   LibraryRemote,
   PlaceRemote,
   PreferencesRemote,
@@ -24,6 +25,8 @@ import {
   acceptsStepEdition,
   canRetryStep,
   type CourseSummary,
+  DraftAutosave,
+  type DraftSurface,
   loadPanelPreferences,
   loadProgram,
   loadResumeTarget,
@@ -257,6 +260,7 @@ type Snapshot = {
   readonly selection: Selection
   readonly program: ProgramRoute | null
   readonly step: StepReadState | null
+  readonly draft?: DraftSurface | undefined
   readonly programAnnouncement: ReadDelay['takeAnnouncement']
   readonly stepAnnouncement: ReadDelay['takeAnnouncement']
   readonly stepRetrying: boolean
@@ -556,6 +560,7 @@ export class LibraryWindow {
    * @param remotes.getStep - Addressed material read.
    * @param remotes.markStudied - Explicit confirmed theory mark.
    * @param remotes.saveLastPlace - Persist an acknowledged visible opening.
+   * @param remotes.saveDraft - Save the addressed fixture input without coupling it to a copy.
    * @param remotes.getPanelPreferences - Read the profile defaults or confirmed choice.
    * @param remotes.savePanelPreferences - Send only the explicitly changed field.
    * @param page - The containing document whose visibility bounds display acknowledgement.
@@ -569,11 +574,18 @@ export class LibraryWindow {
       getStep,
       markStudied,
       saveLastPlace,
+      saveDraft,
       getPanelPreferences,
       savePanelPreferences: savePreferences,
     }: Pick<LibraryRemote, 'listCourses' | 'getCourse'> &
       Partial<
-        ProgramRemote & ResumeRemote & StepRemote & StudyRemote & PlaceRemote & PreferencesRemote
+        ProgramRemote &
+          ResumeRemote &
+          StepRemote &
+          StudyRemote &
+          PlaceRemote &
+          PreferencesRemote &
+          DraftRemote
       >,
     page: Document,
   ) {
@@ -590,9 +602,13 @@ export class LibraryWindow {
     this.#saveLastPlace = saveLastPlace
     this.#getPanelPreferences = getPanelPreferences
     this.#savePanelPreferences = savePreferences
+    this.#drafts = saveDraft
+      ? new DraftAutosave(saveDraft, () => this.#watchState === 'opened', this.#publishElapsedDelay)
+      : undefined
     this.#document = page
     this.#pageVisible = !page.hidden
     page.addEventListener('visibilitychange', this.#updatePageVisibility)
+    page.defaultView?.addEventListener('pagehide', this.flushDraft)
   }
 
   readonly #read: LibraryRemote['listCourses']
@@ -606,6 +622,9 @@ export class LibraryWindow {
   readonly #getPanelPreferences: PreferencesRemote['getPanelPreferences'] | undefined
   readonly #savePanelPreferences: PreferencesRemote['savePanelPreferences'] | undefined
   readonly #document: Document
+  readonly #drafts: DraftAutosave | undefined
+
+  readonly flushDraft = (): void => this.#drafts?.flush()
 
   readonly getSnapshot = (): Snapshot => this.#snapshot
 
@@ -1820,6 +1839,7 @@ export class LibraryWindow {
   #acceptOpening(resumed: boolean): void {
     // Replay can repair a resumed snapshot; without replay, invalidate reads that may have missed changes.
     this.#watchState = 'opened'
+    this.#drafts?.reopen()
     if (!resumed) this.#preferencesDirty = true
     if (resumed) this.#readAboutIfVisible()
     else if (this.#snapshot.selection.about) this.#invalidateAbout()
@@ -1840,6 +1860,7 @@ export class LibraryWindow {
   }
 
   dispose(): void {
+    this.#drafts?.close()
     this.#watchState = 'closed'
     this.#cancelQueuedSearch()
     this.#cancelRead()
@@ -1852,6 +1873,7 @@ export class LibraryWindow {
     this.#preferencesLifetime.abort()
     this.#pendingPlace = undefined
     this.#document.removeEventListener('visibilitychange', this.#updatePageVisibility)
+    this.#document.defaultView?.removeEventListener('pagehide', this.flushDraft)
     this.#listeners.clear()
     this.#visibleCopies.clear()
   }
@@ -1878,6 +1900,7 @@ export class LibraryWindow {
 
   readonly #updatePageVisibility = (): void => {
     this.#pageVisible = !this.#document.hidden
+    if (!this.#pageVisible) this.flushDraft()
     this.#updateLoadingCopy()
     this.#readIfVisible()
   }
@@ -2578,6 +2601,19 @@ export class LibraryWindow {
     this.#publish({})
   }
 
+  #draftPresentation(
+    patch: Partial<Snapshot>,
+    { program, step }: Pick<Snapshot, 'program' | 'step'>,
+  ) {
+    if (patch.step !== undefined || patch.program !== undefined) {
+      const target = program?.target
+      const removed = target?.removed === true && target.stepId === step?.address.stepId
+      this.#drafts?.select(step, removed)
+    }
+    return this.#drafts?.surface
+  }
+
+  /** @param patch State accepted by the owning window operation, before copy projection. */
   #publish(patch: Partial<Snapshot>): void {
     const previous = this.#snapshot.step?.address
     if (previous && patch.step !== undefined && patch.step?.address !== previous) {
@@ -2595,7 +2631,8 @@ export class LibraryWindow {
       stepAnnouncement: this.#stepDelay.takeAnnouncement,
       stepRetrying: this.#programIntent?.retryStep === true,
     }
-    this.#snapshot = { ...next, ...this.#studyPresentation(next) }
+    const draft = this.#draftPresentation(patch, next)
+    this.#snapshot = { ...next, draft, ...this.#studyPresentation(next) }
     this.#listeners.forEach((listener) => {
       listener()
     })

@@ -116,6 +116,7 @@ import {
   fileAccessFailure,
   publishedStepAddressIssues,
   readModuleComposition,
+  saveDraftIssues,
   stepRequestIssues,
 } from './reading/index.ts'
 import {
@@ -164,6 +165,7 @@ type ReadyStore = AuthoredCoursePort &
     replace: ReturnType<typeof createReading>['replace']
     markStudied: ReturnType<ReturnType<typeof createReading>['bindMarkStudied']>
     saveLastPlace: ReturnType<ReturnType<typeof createReading>['bindSaveLastPlace']>
+    saveDraft: ReturnType<ReturnType<typeof createReading>['bindSaveDraft']>
     getPanelPreferences: (
       signal?: AbortSignal,
     ) => ReturnType<ReturnType<typeof bindPanelPreferences>['get']>
@@ -277,6 +279,7 @@ function bindPublishedReads(
     getSource: (request: GetSourceRequest, signal?: AbortSignal) =>
       within(request.courseId, (active) => sources.getSource(request, active), signal),
     readStudiedSubject: steps.readStudiedSubject,
+    readDraftSubject: steps.readDraftSubject,
   }
 }
 
@@ -713,6 +716,13 @@ const assembleStore =
             subject: published.readStudiedSubject,
             now: () => new Date().toISOString(),
           }),
+          saveDraft: reading.bindSaveDraft(queue, guarded, {
+            subject: published.readDraftSubject,
+            publish: (courseId, stepId, revision) => {
+              changes.publish({ topic: 'draft', courseId, stepId, revision })
+            },
+            now: () => new Date().toISOString(),
+          }),
           readProgramSnapshot,
           agent: operations(eligibility, materials),
           indexCleanup,
@@ -810,6 +820,12 @@ export async function apply(ctx: Context): Promise<void> {
         const issues = publishedStepAddressIssues(request)
         if (issues.length) return { kind: 'invalid-input', issues }
         return readReady(signal, (store) => store.saveLastPlace(request, signal))
+      },
+      async saveDraft(request, signal) {
+        signal?.throwIfAborted()
+        const issues = saveDraftIssues(request)
+        if (issues.length) return { kind: 'invalid-input', issues }
+        return readReady(signal, (store) => store.saveDraft(request, signal))
       },
     },
     readSidebarAvailability: sidebarAvailability,

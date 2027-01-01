@@ -1,5 +1,6 @@
 import { z } from 'zod'
 
+import { SHORT_ANSWER_LIMIT, singleLineAnswer } from '../../../shared/fixture-text.ts'
 import * as formats from '../../storage/record-formats.ts'
 import { storedText } from './stored-text-schema.ts'
 
@@ -8,10 +9,9 @@ const exerciseAddress = {
   stepId: formats.recordId,
   stepVersion: formats.recordVersion,
 }
-const SHORT_ANSWER_LIMIT = 2_000
 const singleLine = z
   .string()
-  .regex(/^[^\r\n]*$/u)
+  .regex(singleLineAnswer)
   .refine((value) => Array.from(value).length <= SHORT_ANSWER_LIMIT)
 const draft = z.strictObject({
   ...exerciseAddress,

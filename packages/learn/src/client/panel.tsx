@@ -443,6 +443,11 @@ export function createPanel(
   return function Panel({ visible }: { visible: boolean }) {
     // Re-render when the active language changes.
     useSyncExternalStore(subscribe, snapshot)
+    const wasVisible = useRef(visible)
+    useLayoutEffect(() => {
+      if (wasVisible.current && !visible) library.flushDraft()
+      wasVisible.current = visible
+    }, [visible])
     const panel = useCourseList(library, visible)
     const {
       selection,
@@ -691,6 +696,8 @@ export function createPanel(
         <StepMaterial
           t={t}
           step={step}
+          draft={panel.draft}
+          draftVisible={visible && materialVisible}
           study={studyControls()}
           studyBusy={studyBusy}
           getSource={visible ? getSource : undefined}

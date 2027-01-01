@@ -716,7 +716,12 @@ test('distinguishes known unfinished preparation from an absent step and store f
     const readText: Text = () => {
       throw new Error('No step was published')
     }
-    const { readStep, findPublishedSource } = bindStepSnapshot(store, () => {}, readers, readText)
+    const { readStep, findPublishedSource, readDraftSubject } = bindStepSnapshot(
+      store,
+      () => {},
+      readers,
+      readText,
+    )
     await expect(readStep({ courseId, stepId: step })).resolves.toEqual({
       kind: 'module-not-prepared',
       courseId,
@@ -727,6 +732,28 @@ test('distinguishes known unfinished preparation from an absent step and store f
     await expect(findPublishedSource(courseId, uuid(18), matchesVersion(2))).resolves.toEqual(
       missing,
     )
+    const signal = new AbortController().signal
+    await expect(readDraftSubject({ courseId, stepId: step }, signal)).resolves.toStrictEqual({
+      kind: 'module-not-prepared',
+      courseId,
+      moduleId: gap,
+    })
+    await expect(readDraftSubject({ courseId, stepId: removed }, signal)).resolves.toStrictEqual({
+      kind: 'entity-not-found',
+      entity: 'step',
+      id: removed,
+    })
+    await expect(
+      readDraftSubject({ courseId: otherCourse, stepId: step }, signal),
+    ).resolves.toStrictEqual({
+      kind: 'course-not-found',
+      courseId: otherCourse,
+    })
+    await expect(readDraftSubject({ courseId, stepId }, signal)).resolves.toMatchObject({
+      kind: 'current',
+      stepKind: 'text',
+      stepVersion: 2,
+    })
     const currentCompositions = [
       ...active.currentCompositions,
       { moduleId: gap, compositionNumber: 1 },
@@ -859,7 +886,7 @@ test('reads only the current addressed draft and retains absent-envelope and dis
     })
     const report = vi.fn<RecordDiagnosticSink>()
     const readText = vi.fn<Text>().mockResolvedValue('Current question')
-    const { readStep } = bindStepSnapshot(store, report, readers, readText)
+    const { readStep, readDraftSubject } = bindStepSnapshot(store, report, readers, readText)
     const { getStep } = createStepService({
       read: readStep,
       projectSource: () => null,
@@ -868,6 +895,10 @@ test('reads only the current addressed draft and retains absent-envelope and dis
     const request = { courseId, stepId }
     const refusal = { kind: 'content-unavailable', entity: 'step-version', id: `${stepId}/2` }
     await expect(getStep(request)).resolves.toStrictEqual({ ...refusal, reason: 'record-damaged' })
+    const subject = await readDraftSubject(request, new AbortController().signal)
+    assert.ok(subject.kind === 'current')
+    expect(subject).toMatchObject({ stepKind: 'exercise', stepVersion: 2 })
+    expect(subject.proveForm()).toStrictEqual({ ...refusal, reason: 'record-damaged' })
     expect(readText).not.toHaveBeenCalled()
 
     const checks = store.table('exercise_checks')
@@ -897,6 +928,10 @@ test('reads only the current addressed draft and retains absent-envelope and dis
         createdAt,
       },
     })
+    const admitted = await readDraftSubject(request, new AbortController().signal)
+    assert.ok(admitted.kind === 'current')
+    expect(admitted.proveForm()).toBeUndefined()
+    expect(readText).not.toHaveBeenCalled()
     const drafts = store.table('drafts')
     const key = `${owner}/2`
     const expected = (draft: unknown) => ({

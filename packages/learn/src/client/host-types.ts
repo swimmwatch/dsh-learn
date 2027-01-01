@@ -6,6 +6,7 @@
 import type {
   CourseListPage,
   CourseView,
+  DraftView,
   GetCourseRequest,
   GetProgramRequest,
   GetResumeTargetRequest,
@@ -17,6 +18,7 @@ import type {
   PanelPreferencesView,
   ProgramView,
   ResumeTarget,
+  SaveDraftRequest,
   SaveLastPlaceRequest,
   SavePanelPreferencesRequest,
   SourceView,
@@ -90,6 +92,10 @@ export interface PlaceRemote {
   ) => Promise<ReadReply<LastPlaceView>>
 }
 
+export interface DraftRemote {
+  saveDraft: (request: SaveDraftRequest, signal: AbortSignal) => Promise<ReadReply<DraftView>>
+}
+
 export interface StudyRemote {
   markStudied: (
     request: MarkStudiedRequest,
@@ -152,6 +158,7 @@ interface ScopedPanelContext extends PanelContext {
         SourceRemote &
         StudyRemote &
         PlaceRemote &
+        DraftRemote &
         ResumeRemote &
         PreferencesRemote
     >

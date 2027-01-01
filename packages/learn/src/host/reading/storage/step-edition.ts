@@ -4,6 +4,9 @@ import { classifyRecord, ownRecordField } from '../../storage/record-envelope.ts
 import { recordVersion } from '../../storage/record-formats.ts'
 import { recordReadReason } from '../../storage/record-read-errors.ts'
 import type { RecordDiagnosticSink } from '../../storage/record-reader.ts'
+import { isRecordPutSettled } from '../../storage/record-writer.ts'
+import { storageUnavailable } from '../../storage/store-error.ts'
+import { readConfirmed } from '../../storage/store-write-errors.ts'
 import type { DraftSlot } from '../../types.ts'
 import { courseContract } from './course-inventory.ts'
 import { draftKey, exerciseCheckKey } from './fixture-exercise-records.ts'
@@ -83,7 +86,9 @@ export function readFixtureDraft(
 ): DraftSlot | typeof RECORD_READ_REASON.newer | typeof RECORD_READ_REASON.damaged {
   const table = 'drafts'
   const key = draftKey(courseId, stepId, stepVersion)
-  const raw = store.table(table).get(key)
+  if (!isRecordPutSettled(store, table, key))
+    throw storageUnavailable('read-failed', 'Хранилище недоступно.')
+  const raw = readConfirmed(() => store.table(table).get(key))
   if (raw === undefined) return { state: 'none' }
   const record = classifyRecord(key, raw, drafts)
   if (record.kind === 'readable') {

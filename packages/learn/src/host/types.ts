@@ -144,18 +144,24 @@ export interface StudiedView {
   studiedAt: string
 }
 
-export type DraftSlot =
-  | { state: 'none' | 'failed' }
-  | {
-      state: 'loaded'
-      draft: {
-        stepVersion: number
-        answer: { kind: 'text'; value: string }
-        variantId: null
-        revision: number
-        updatedAt: string
-      }
-    }
+export interface SaveDraftRequest {
+  courseId: CourseId
+  stepId: string
+  stepVersion: number
+  variantId: string | null
+  answer: { kind: string; value: string }
+  revision: number
+}
+
+export interface DraftView {
+  stepVersion: number
+  answer: { kind: 'text'; value: string }
+  variantId: null
+  revision: number
+  updatedAt: string
+}
+
+export type DraftSlot = { state: 'none' | 'failed' } | { state: 'loaded'; draft: DraftView }
 
 export interface FixtureExerciseView {
   spec: {
@@ -468,6 +474,7 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
       currentVersion: number
     }
     'dsh-learn/wrong-step-kind': { stepId: string; kind: StepKind }
+    'dsh-learn/draft-conflict': { current: DraftView }
     'dsh-learn/write-failed': { reason: 'disk-full' | 'backend-error' }
   }
 }

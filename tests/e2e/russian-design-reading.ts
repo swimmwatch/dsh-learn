@@ -13,6 +13,7 @@ import axe from 'axe-core'
 
 import { RUSSIAN_DESIGN_BATCH, russianReadingPort } from '../../scripts/stand/browser-safety.ts'
 import {
+  asyncTextExercise,
   readingCourseKeys,
   readingCourseSlot,
   readingLessonSlot,
@@ -34,6 +35,7 @@ import {
   exactRussianReadAddress,
   projectRussianLibraryTrack,
   projectRussianOutline,
+  responseField,
   unaryAddress,
 } from './russian-reading-route.ts'
 import { checkLessonStrip, checkMarkerKeyboardFocus } from './text-step-appearance.ts'
@@ -929,6 +931,70 @@ async function selectNativePythonStep(panel: Locator) {
   const open = await openFixtureProgram(panel)
   await open.click()
   await readyHeading(panel, firstMaterial)
+}
+
+/**
+ * @param ctx The existing native-material-only Russian reading route; no response interception.
+ * @param ctx.page The existing signed-in disposable page.
+ * @param ctx.panel The ordinary lesson surface in that page.
+ */
+async function witnessNativeDraft({ page, panel }: DesignContext) {
+  const { bar, firstMarker, material } = readingLocators(panel)
+  const marker = bar.getByRole('button', { name: /^(Шаг 5 из 6, задание|Step 5 of 6, exercise)/u })
+  await marker.click()
+  const input = material.getByRole('textbox', { name: /^(Ответ|Answer)$/u })
+  const address = {
+    ...courseAddress,
+    stepId: readingRecordId(readingLessonSlot(pythonModule, 1) + asyncTextExercise.index + 1),
+  }
+  const text = (await input.inputValue()) === 'ожидание ввода' ? 'цикл событий' : 'ожидание ввода'
+  const [saved] = await Promise.all([
+    page.waitForResponse(
+      (response) => {
+        const request = response.request()
+        if (
+          request.method() !== 'POST' ||
+          request.url() !== `${imageOrigin()}/api/dsh-learn/saveDraft`
+        )
+          return false
+        if (request.redirectedFrom() !== null || request.frame() !== page.mainFrame()) return false
+        const body: unknown = request.postDataJSON()
+        const args = responseField(responseField(body, 'payload'), 'args')
+        const sent = responseField(args, 'request')
+        const answer = responseField(sent, 'answer')
+        return (
+          responseField(sent, 'courseId') === address.courseId &&
+          responseField(sent, 'stepId') === address.stepId &&
+          responseField(sent, 'stepVersion') === 1 &&
+          responseField(answer, 'value') === text
+        )
+      },
+      { timeout: 12_000 },
+    ),
+    input.fill(text),
+  ])
+  const wire: unknown = await saved.json()
+  expect(responseField(responseField(wire, 'result'), 'ok')).toBe(true)
+  await firstMarker.click()
+  await readyHeading(panel, firstMaterial)
+  const [readback] = await Promise.all([
+    page.waitForResponse(
+      (response) => {
+        const addressed = unaryAddress(response.request(), 'getStep')
+        return addressed !== undefined && exactRussianReadAddress(addressed.input, address)
+      },
+      { timeout: 12_000 },
+    ),
+    marker.click(),
+  ])
+  const readWire: unknown = await readback.json()
+  const step = responseField(responseField(readWire, 'result'), 'value')
+  const slot = responseField(responseField(step, 'exercise'), 'draft')
+  expect(slot).toMatchObject({
+    state: 'loaded',
+    draft: { stepVersion: 1, answer: { kind: 'text', value: text } },
+  })
+  await expect(input).toHaveValue(text)
 }
 
 /**
@@ -3271,6 +3337,7 @@ export async function captureReadingDesign(ctx: DesignContext) {
       // Record input independently, even if a fixture or audit assertion fails early.
       await witnessKeyboardCodeScroll(ctx)
     }
+    await witnessNativeDraft(ctx)
     return
   }
   await witnessPopulatedOutline(ctx, witnessOnly)

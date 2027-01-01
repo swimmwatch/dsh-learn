@@ -562,6 +562,13 @@ export function bindStepSnapshot(
   readPending?: ReadPendingCourseDeletion,
 ) {
   const snapshot = takeSnapshot(store, report, readers, readPending)
+  const missingSubject = ({ course, modules }: Publication, stepId: string, known: boolean) => {
+    const courseId = course.courseId
+    const moduleId = known ? undefined : snapshot.unprepared(course, modules, stepId)
+    return moduleId
+      ? ({ kind: 'module-not-prepared', courseId, moduleId } as const)
+      : stepMissing(stepId)
+  }
   return {
     readResumeTarget: ({ courseId }: GetResumeTargetRequest, signal?: AbortSignal) =>
       capture(signal, () => snapshot.resumeTarget(courseId)),
@@ -582,14 +589,11 @@ export function bindStepSnapshot(
         if (state.kind === 'course-unreadable') throw unavailable('course', courseId, state.reason)
         if (state.kind !== 'active') return state
         const publication = snapshot.publishedSubject(state.course, stepId)
-        const { current, course, modules, diagnostic } = publication
+        const { current, diagnostic } = publication
         if (!current) {
           // A removed step is not restored by an unpublished preparation or its old mark.
           const { known } = select({ courseId, stepId }, publication)
-          const moduleId = known ? undefined : snapshot.unprepared(course, modules, stepId)
-          return moduleId
-            ? ({ kind: 'module-not-prepared', courseId, moduleId } as const)
-            : stepMissing(stepId)
+          return missingSubject(publication, stepId, known)
         }
         const { step, lesson } = current
         return {
@@ -602,6 +606,28 @@ export function bindStepSnapshot(
         } as const
       })
     },
+    readDraftSubject: (
+      { courseId, stepId }: Pick<StepRequest, 'courseId' | 'stepId'>,
+      signal: AbortSignal,
+    ) =>
+      capture(signal, () => {
+        const publication = snapshot.publication(courseId, stepId)
+        if (publication.kind !== 'published') return publication
+        const step = publication.current?.step
+        if (!step) {
+          const { known } = select({ courseId, stepId }, publication)
+          return missingSubject(publication, stepId, known)
+        }
+        return {
+          kind: 'current',
+          stepVersion: step.stepVersion,
+          stepKind: step.checkVersion === null ? 'text' : 'exercise',
+          proveForm() {
+            const edition = snapshot.content(courseId, step)
+            if (edition instanceof StepUnavailable) return edition.outcome
+          },
+        } as const
+      }),
     readStructuredImageUse(courseId: string, fileId: string): CourseFileUse | undefined {
       // The file's UUID identifies bytes, not a step; inspect the proved compositions.
       const state = snapshot.readCourse(courseId)

@@ -30,6 +30,7 @@ export const profileKey = 'profile'
 export const legacyProfileRecordTables = ['learner_context', 'practice_choice'] as const
 export const panelPreferencesTable = 'panel_preferences'
 export const panelPreferencesPreservationVersion = 5
+export const draftPreservationVersion = 6
 export const stepContentRecordVersion = 2
 export const profileRecordTables = [...legacyProfileRecordTables, panelPreferencesTable] as const
 export const isProfileRecordTable = (table: string) =>
