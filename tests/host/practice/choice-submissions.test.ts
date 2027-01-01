@@ -325,6 +325,61 @@ test('one known refusal retries the same deciding value and an unreadable slot a
   }
 })
 
+test('two definite result refusals leave the same opening checking without an attempt', async () => {
+  const f = fixture()
+  try {
+    const write = f.put.getMockImplementation()
+    assert(write)
+    const refusal = new Error('test definite refusal')
+    const refusals = [refusal, refusal]
+    f.canRetryWrite.mockImplementation((error) => error === refusal)
+    f.put.mockImplementation(async (row, signal) => {
+      const denied = row.state === 'graded' ? refusals.shift() : undefined
+      if (denied) throw denied
+      await write(row, signal)
+    })
+
+    await expect(f.submitAnswer(baseRequest)).resolves.toMatchObject({ status: 'accepted' })
+    // Run the queued check and both refusals. Any further write would now succeed.
+    await setImmediate()
+    expect(f.onBackgroundFailure).toHaveBeenCalledOnce()
+    expect(refusals).toHaveLength(0)
+
+    const pending = await f.resolveSubmission(address)
+    expect(pending).toMatchObject({
+      status: 'checking',
+      attempt: null,
+      metrics: null,
+      effective: { points: 0, completed: false },
+      budget: { used: 0, reserved: 1 },
+    })
+    const changed = { ...baseRequest, answer: { kind: 'single-choice', optionIds: ['b'] } }
+    await expect(f.submitAnswer(changed)).resolves.toStrictEqual(pending)
+    await setImmediate()
+    await expect(f.resolveSubmission(address)).resolves.toStrictEqual(pending)
+
+    expect(f.put.mock.calls.map(([row]) => row.state)).toStrictEqual([
+      'accepted',
+      'checking',
+      'graded',
+      'graded',
+    ])
+    const [, , first, retry] = f.put.mock.calls
+    expect(first?.[0]).toMatchObject({
+      ...address,
+      attemptNumber: 1,
+      result: { points: 2, success: true, checkVersion: 3 },
+    })
+    expect(retry?.[0]).toStrictEqual(first?.[0])
+    expect(f.events).toStrictEqual([
+      { ...address, topic: 'submission', status: 'accepted' },
+      { ...address, topic: 'submission', status: 'checking' },
+    ])
+  } finally {
+    await f.queue.dispose()
+  }
+})
+
 test('an unprovable recovered check fails without changing the prior effective attempt', async () => {
   const f = fixture()
   try {
