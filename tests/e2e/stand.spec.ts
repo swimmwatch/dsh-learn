@@ -4205,6 +4205,12 @@ if (nativeChoiceWitness) {
       const port = russianReadingPort(process.env)
       assertProduct2Stand(port)
       await signIn(page, RUSSIAN_DESIGN_BATCH)
+      const previewNotice = page.getByRole('dialog', {
+        name: 'Уведомление о предварительном просмотре',
+        exact: true,
+      })
+      await clickIfVisible(previewNotice, 'Продолжить')
+      await expect(previewNotice).toBeHidden()
       await selectDesignWorkspace(page, {
         legacyWitness: false,
         narrowRecovery: false,
