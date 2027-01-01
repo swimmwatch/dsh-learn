@@ -4,7 +4,7 @@
 
 **Blocked by:** [05 — Open a text exercise with its saved draft](05-open-text-exercise-with-saved-draft.md) (strict published form, classified records, native readback and existing input).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 ## Inputs and states
 
@@ -20,10 +20,10 @@
 
 ## Acceptance criteria
 
-- [ ] `saveDraft` validates the complete addressed course, step/version/variant, input shape/length and revision in the existing scope. It accepts validly shaped incomplete/empty data, stores one current draft with incremented revision and null `resetFromRevision` on real change, and never submits or changes attempts, marks, points or course change number. Normal wire/domain refusals retain their documented code/details.
-- [ ] Equal replay does not write or emit; different stale input returns exact `dsh-learn/draft-conflict` and `current` without replacing it. Emit one scoped `draft` only after a confirmed change and scope release. Preserve a damaged value before replacing it after actual new learner input; newer or unknown state does not authorize an overwrite, cleanup, retry or success notice.
-- [ ] One shared queue across copies admits one outstanding request per step, captures the latest input and uses the existing one-second pause and five-second continuous cadence. Step exit, `visible: false`, page hidden and close attempt the send without delay to navigation. A late save cannot change another step or edit; no write for unchanged/placeholder contents.
-- [ ] A normal write failure/lost response leaves current input in memory with the exact notice and ordinary retry, including contracted timed/next-edit retry where the existing guards permit it. On reopening read only the last actually durable draft, never promise a five-second loss cap. A confirmed ordinary save survives native reopen; neither a mock close nor HTTP dispatch alone proves durable success.
+- [x] `saveDraft` validates the complete addressed course, step/version/variant, input shape/length and revision in the existing scope. It accepts validly shaped incomplete/empty data, stores one current draft with incremented revision and null `resetFromRevision` on real change, and never submits or changes attempts, marks, points or course change number. Normal wire/domain refusals retain their documented code/details.
+- [x] Equal replay does not write or emit; different stale input returns exact `dsh-learn/draft-conflict` and `current` without replacing it. Emit one scoped `draft` only after a confirmed change and scope release. Preserve a damaged value before replacing it after actual new learner input; newer or unknown state does not authorize an overwrite, cleanup, retry or success notice.
+- [x] One shared queue across copies admits one outstanding request per step, captures the latest input and uses the existing one-second pause and five-second continuous cadence. Step exit, `visible: false`, page hidden and close attempt the send without delay to navigation. A late save cannot change another step or edit; no write for unchanged/placeholder contents.
+- [x] A normal write failure/lost response leaves current input in memory with the exact notice and ordinary retry, including contracted timed/next-edit retry where the existing guards permit it. On reopening read only the last actually durable draft, never promise a five-second loss cap. A confirmed ordinary save survives native reopen; neither a mock close nor HTTP dispatch alone proves durable success.
 
 | Rule / owner if it fails | Smallest focused evidence |
 | --- | --- |
@@ -102,3 +102,16 @@
 - The first locked full check at `14a9ca966f5e418b5ec38052e020c325860c10c6` exited 1 after 3916 passed and 3 skipped: the sole missing branch was `agent-course-snapshot.ts:220` (`14986/14987`), before the offline stage. The original `g5/aggregate/full.*` receipts remain unchanged.
 - D4/T2: the existing `course-agent-host.test.ts` witness for reporting damaged marks without exposing private data must encounter an owned future preservation row. Generation 20 now recognizes v6 for a different record family, so the incompatible v6 `studied_marks` tuple was classified as damage with unproved ownership and did not reach the future-record skip. Only this fixture literal changed, v6 to v7; both historical tuples and all assertions, including the no-raw-data assertion, remain unchanged. No production code, generation or threshold changed.
 - `.local/task-runs/dsh-learn-roadmap-12/g5-06-gate-fix/` records UTC, exact commands, checked head and patch identity (`783e8c96ded5d44af1b69de8e984076dcf785045`), stdout, stderr and exits. Both focused instrumented runs passed the one selected source test and exited 1 on the unchanged whole-file floors. `branch-delta` exited 0: exact LCOV `BRDA:220,18,0` went from 0 to 1 hit (whole-file branches 53/123 → 54/123). The same focused test without instrumentation passed, exit 0. No second aggregate, stand, browser or T5 was started by this correction; Status unchanged.
+
+### G5 resolved — 2027-01-01
+
+- Both original reviewers accepted `6e04d27c`, the witness-only change. The corrected gate on
+  `d1c657f85ac456720b1c51d09029f198310cd318` exited 1 on one unchanged knowledge-base timeout;
+  3,915 tests passed, three skipped. The case passed separately with the unchanged five-second
+  limit. The earlier coverage failure and this timeout retain their separate receipts.
+- The locked `pnpm run check` on `3c9531cacef4e9d2e22b3c090dd0226828da10d5`, base
+  `61b7aff4f2fdb6e8c0ae70b974e1c0ae8db21862` (05:46:34–05:50:57 UTC), exited 0. Typecheck, lint,
+  format and build passed; 3,916 tests passed, three skipped; branch coverage 100% (14,987/14,987);
+  all 174 offline stand tests passed. The previously timed-out case passed in 4,804 ms under
+  the full check. Receipts and LCOV: `.local/task-runs/dsh-learn-roadmap-12/g5/aggregate/`.
+- Only closeout documentation follows the checked head. No G6, checking, Submit or T5.
