@@ -946,6 +946,238 @@ async function mountContinue(
 
 const continueName = 'Continue Concurrency in Python'
 
+// Failure changes library/window.ts: a confirmed opening has no independent invalidation.
+test('returning to warm My Learning rereads its rows and recent after a displayed place', async () => {
+  const ack = Promise.withResolvers<Awaited<ReturnType<PlaceRemote['saveLastPlace']>>>()
+  const savePlace = vi.fn<PlaceRemote['saveLastPlace']>().mockReturnValue(ack.promise)
+  const activityPage = {
+    ...continuePage,
+    items: continuePage.items.map((item) => ({
+      ...item,
+      title: 'Concurrency after studying',
+      lastActivityAt: '2026-01-02T03:04:05.000Z',
+      currentLesson: {
+        lesson: { moduleId: 'module', lessonId: 'lesson', number: '1.1', title: 'The lesson' },
+        completedSteps: 0,
+        totalSteps: 2,
+        nextLessonTitle: null,
+      },
+    })),
+  }
+  const list = vi.fn<typeof continueList>()
+  list.mockImplementationOnce(continueList).mockImplementationOnce(continueList)
+  list.mockReturnValueOnce(ready(activityPage)).mockReturnValueOnce(ready(activityPage))
+  const mounted = await mountPlugin(apply, {
+    language: 'en',
+    list,
+    savePlace,
+    resume: () => Promise.resolve(ready({ kind: 'step', reason: 'first-step', stepId: 'first' })),
+    program: () => ready(program),
+    step: () => Promise.resolve(ready(firstView)),
+  })
+  disposals.push(mounted.dispose)
+  const Tab = mounted.tab.component
+  const pane = within(render(<Tab visible />).container)
+  await act(() => {
+    mounted.open({ topic: 'opened', cursor: { epoch: 'one', sequence: 0 }, resumed: false })
+    return Promise.resolve()
+  })
+  expect(mounted.requests).toHaveLength(2)
+  fireEvent.click(pane.getByRole('button', { name: continueName }))
+  expect(await pane.findByText('First material.')).toBeDefined()
+  expect(savePlace).toHaveBeenCalledExactlyOnceWith(
+    { courseId: 'course-a', stepId: 'first' },
+    expect.any(AbortSignal),
+  )
+  await act(() => {
+    ack.resolve(
+      ready({ courseId: 'course-a', stepId: 'first', openedAt: '2026-01-02T03:04:05.000Z' }),
+    )
+    return ack.promise
+  })
+  await act(() => {
+    fireEvent.click(pane.getByRole('button', { name: 'My Learning' }))
+    return Promise.resolve()
+  })
+  expect(mounted.requests).toEqual([
+    { section: 'in-progress', offset: 0 },
+    { section: 'in-progress', hasActivity: true, sort: '-lastActivityAt', limit: 2 },
+    { section: 'in-progress', offset: 0 },
+    { section: 'in-progress', hasActivity: true, sort: '-lastActivityAt', limit: 2 },
+  ])
+  const rows = within(pane.getByRole('list', { name: 'Learning now' }))
+  const recent = within(pane.getByRole('list', { name: 'Recent courses' }))
+  expect(rows.getByRole('button', { name: 'Concurrency after studying' })).toBeDefined()
+  expect(recent.getByText('Completed 0 of 2 steps in the lesson')).toBeDefined()
+  expect(document.activeElement).toBe(pane.getByRole('heading', { name: 'My Learning' }))
+  expect(savePlace).toHaveBeenCalledTimes(1)
+})
+
+const exerciseProgram = {
+  ...program,
+  modules: [
+    {
+      ...module,
+      lessons: [
+        {
+          ...lesson,
+          steps: [{ ...first, kind: 'exercise', exerciseType: 'text' } as const, second],
+        },
+      ],
+    },
+  ],
+}
+
+const draftStep = (value: string, revision: number): StepReply =>
+  ready({
+    ...exerciseView,
+    exercise: {
+      ...exerciseView.exercise,
+      draft: {
+        state: 'loaded',
+        draft: {
+          stepVersion: 1,
+          revision,
+          variantId: null,
+          answer: { kind: 'text', value },
+          updatedAt: '2026-01-02T03:04:05.000Z',
+        },
+      },
+    },
+  })
+
+// Failure changes library/window.ts: the first pending addressed exercise owns its draft events.
+test.for(['ordinary step', 'Continue step', 'Continue outline'] as const)(
+  'an initial draft invalidation holds the same foreground wait during %s',
+  async (lane) => {
+    const material = Promise.withResolvers<StepReply>()
+    const outline = Promise.withResolvers<Awaited<ReturnType<ProgramRemote['getProgram']>>>()
+    const fresh = Promise.withResolvers<StepReply>()
+    const step = vi.fn<StepRemote['getStep']>().mockReturnValueOnce(material.promise)
+    step.mockReturnValueOnce(fresh.promise)
+    const saveDraft = vi.fn<DraftRemote['saveDraft']>()
+    const savePlace = vi.fn<PlaceRemote['saveLastPlace']>(confirmPlace)
+    const resume = vi
+      .fn<ResumeRemote['getResumeTarget']>()
+      .mockResolvedValue(ready({ kind: 'step', reason: 'last-place', stepId: 'first' }))
+    const { mounted, pane } = await mountContinue({
+      saveDraft,
+      savePlace,
+      step,
+      resume,
+      program: () => (lane === 'Continue outline' ? outline.promise : ready(exerciseProgram)),
+    })
+    if (lane === 'ordinary step') {
+      fireEvent.click(pane.getByRole('button', { name: course.title }))
+      fireEvent.click(await pane.findByRole('button', { name: 'Content' }))
+      const lessonButton = await pane.findByRole('button', { name: /^1\.1 The lesson(?: |$)/u })
+      vi.useFakeTimers()
+      fireEvent.click(lessonButton)
+    } else {
+      vi.useFakeTimers()
+      fireEvent.click(pane.getByRole('button', { name: continueName }))
+    }
+    await act(() => vi.advanceTimersByTimeAsync(200))
+    const wait = pane.getByRole('status')
+    expect(mounted.stepRequests).toEqual([{ courseId: 'course-a', stepId: 'first' }])
+    if (lane === 'Continue outline') {
+      await act(() => {
+        material.resolve(draftStep('Snapshot before repair', 8))
+        return material.promise
+      })
+      expect(mounted.programRequests).toEqual([{ courseId: 'course-a' }])
+      expect(pane.getByRole('status')).toBe(wait)
+    }
+    await act(() => {
+      mounted.open({
+        topic: 'draft',
+        cursor: { epoch: 'one', sequence: 1 },
+        courseId: 'course-a',
+        stepId: 'second',
+        revision: 3,
+      })
+      mounted.open({
+        topic: 'draft',
+        cursor: { epoch: 'one', sequence: 2 },
+        courseId: 'course-a',
+        stepId: 'first',
+        revision: 1,
+      })
+      return Promise.resolve()
+    })
+    expect(mounted.stepRequests).toHaveLength(1)
+    await act(() => {
+      material.resolve(draftStep('Snapshot before repair', 8))
+      outline.resolve(ready(exerciseProgram))
+      return Promise.all([material.promise, outline.promise])
+    })
+    expect(mounted.stepRequests).toEqual([
+      { courseId: 'course-a', stepId: 'first' },
+      { courseId: 'course-a', stepId: 'first' },
+    ])
+    expect(pane.queryByRole('textbox', { name: 'Answer' })).toBeNull()
+    expect(pane.getByRole('status')).toBe(wait)
+    expect(savePlace).not.toHaveBeenCalled()
+    await act(() => {
+      fresh.resolve(draftStep('The confirmed replacement', 1))
+      return fresh.promise
+    })
+    expect(pane.getByRole('textbox', { name: 'Answer' })).toHaveProperty(
+      'value',
+      'The confirmed replacement',
+    )
+    expect(pane.queryByRole('status')).toBeNull()
+    expect(mounted.programRequests).toEqual([{ courseId: 'course-a' }])
+    expect(saveDraft).not.toHaveBeenCalled()
+    expect(savePlace).toHaveBeenCalledTimes(1)
+  },
+)
+
+// A draft event cannot make a refused or non-exercise opening read another snapshot.
+test.for([
+  {
+    address: 'first',
+    reply: refusal('dsh-learn/storage-unavailable'),
+    heading: 'Could not load the step',
+  },
+  { address: 'second', reply: ready(secondView), heading: 'The lesson' },
+] as const)(
+  'an initial draft event keeps the ordinary reply for $address without an eligible exercise',
+  async ({ address, reply, heading }) => {
+    const material = Promise.withResolvers<StepReply>()
+    const step = vi.fn<StepRemote['getStep']>().mockReturnValueOnce(material.promise)
+    const saveDraft = vi.fn<DraftRemote['saveDraft']>()
+    const { mounted, pane } = await mountContinue({
+      step,
+      saveDraft,
+      resume: () => Promise.resolve(ready({ kind: 'step', reason: 'last-place', stepId: address })),
+      program: () => ready(exerciseProgram),
+    })
+    fireEvent.click(pane.getByRole('button', { name: continueName }))
+    await vi.waitFor(() => {
+      expect(mounted.stepRequests).toEqual([{ courseId: 'course-a', stepId: address }])
+    })
+    await act(() => {
+      mounted.open({
+        topic: 'draft',
+        cursor: { epoch: 'one', sequence: 1 },
+        courseId: 'course-a',
+        stepId: address,
+        revision: 1,
+      })
+      return Promise.resolve()
+    })
+    await act(() => {
+      material.resolve(reply)
+      return material.promise
+    })
+    expect(pane.getByRole('heading', { name: heading })).toBeDefined()
+    expect(pane.queryByRole('textbox', { name: 'Answer' })).toBeNull()
+    expect(step).toHaveBeenCalledTimes(1)
+    expect(saveDraft).not.toHaveBeenCalled()
+  },
+)
+
 test('Continue adopts the fresh draft for an already seen clean exercise', async () => {
   const saveDraft = vi.fn<DraftRemote['saveDraft']>()
   const step = vi.fn<StepRemote['getStep']>().mockResolvedValueOnce(ready(exerciseView))
@@ -989,6 +1221,107 @@ test('Continue adopts the fresh draft for an already seen clean exercise', async
   ])
   expect(saveDraft).not.toHaveBeenCalled()
 })
+
+// Failure changes draft-autosave.ts or its window read authority, not the repair algorithm.
+test.for(['ordinary navigation', 'Continue'] as const)(
+  '%s reopens the durable repair at revision one without an inactive draft event',
+  async (lane) => {
+    const repaired = Promise.withResolvers<StepReply>()
+    const step = vi
+      .fn<StepRemote['getStep']>()
+      .mockResolvedValueOnce(draftStep('Cached before damage', 8))
+      .mockResolvedValueOnce(ready(secondView))
+      .mockResolvedValueOnce(
+        ready({
+          ...exerciseView,
+          exercise: { ...exerciseView.exercise, draft: { state: 'failed' } },
+        }),
+      )
+      .mockReturnValueOnce(repaired.promise)
+    const returnedSave = vi.fn<DraftRemote['saveDraft']>()
+    const repairSave = vi.fn<DraftRemote['saveDraft']>().mockResolvedValue(
+      ready({
+        stepVersion: 1,
+        revision: 1,
+        variantId: null,
+        answer: { kind: 'text', value: 'Durable after repair' },
+        updatedAt: '2026-01-03T03:04:05.000Z',
+      }),
+    )
+    const route = {
+      step,
+      program: () => ready(exerciseProgram),
+      resume: vi
+        .fn<ResumeRemote['getResumeTarget']>()
+        .mockResolvedValue(ready({ kind: 'step', reason: 'last-place', stepId: 'first' })),
+    }
+    const left = await mountContinue({ ...route, saveDraft: returnedSave })
+    fireEvent.click(left.pane.getByRole('button', { name: continueName }))
+    const namedAnswer = { name: 'Answer' }
+    expect(await left.pane.findByRole('textbox', namedAnswer)).toHaveProperty(
+      'value',
+      'Cached before damage',
+    )
+    fireEvent.click(left.pane.getByRole('button', { name: /Step 2 of 2/u }))
+    expect(
+      await left.pane.findByRole('button', { name: /Step 2 of 2, text, current/u }),
+    ).toBeDefined()
+
+    const right = await mountContinue({ ...route, saveDraft: repairSave })
+    fireEvent.click(right.pane.getByRole('button', { name: continueName }))
+    const repairForm = await right.pane.findByRole('textbox', namedAnswer)
+    expect(repairForm).toHaveProperty('value', '')
+    expect(right.pane.getByText('The saved answer cannot be read')).toBeDefined()
+    vi.useFakeTimers()
+    fireEvent.change(repairForm, { target: { value: 'Durable after repair' } })
+    await act(() => vi.advanceTimersByTimeAsync(1_000))
+    expect(repairSave).toHaveBeenCalledExactlyOnceWith(
+      {
+        courseId: 'course-a',
+        stepId: 'first',
+        stepVersion: 1,
+        revision: 0,
+        variantId: null,
+        answer: { kind: 'text', value: 'Durable after repair' },
+      },
+      expect.any(AbortSignal),
+    )
+
+    if (lane === 'Continue') {
+      await act(() => {
+        fireEvent.click(left.pane.getByRole('button', { name: 'My Learning' }))
+        return Promise.resolve()
+      })
+      fireEvent.click(left.pane.getByRole('button', { name: continueName }))
+    } else fireEvent.click(left.pane.getByRole('button', { name: /Step 1 of 2/u }))
+    await act(() => {
+      repaired.resolve(draftStep('Durable after repair', 1))
+      return repaired.promise
+    })
+    const input = left.pane.getByRole('textbox', namedAnswer)
+    expect(input).toHaveProperty('value', 'Durable after repair')
+    expect(left.mounted.stepRequests.map(({ stepId }) => stepId)).toEqual([
+      'first',
+      'second',
+      'first',
+    ])
+    expect(right.mounted.stepRequests.map(({ stepId }) => stepId)).toEqual(['first'])
+    expect(returnedSave).not.toHaveBeenCalled()
+    fireEvent.change(input, { target: { value: 'Intentional next edit' } })
+    await act(() => vi.advanceTimersByTimeAsync(1_000))
+    expect(returnedSave).toHaveBeenCalledExactlyOnceWith(
+      {
+        courseId: 'course-a',
+        stepId: 'first',
+        stepVersion: 1,
+        revision: 1,
+        variantId: null,
+        answer: { kind: 'text', value: 'Intentional next edit' },
+      },
+      expect.any(AbortSignal),
+    )
+  },
+)
 
 // Failure changes the outline refusal projection, which cannot replace readable material.
 test('Continue shows a non-retryable outline refusal without losing its lesson', async () => {

@@ -141,6 +141,17 @@ export class DraftAutosave {
   }
 
   /**
+   * @param address An exact edition proved by a foreground reply, not yet displayed.
+   * @returns Whether there is no local input or pending write to preserve over a fresh read.
+   */
+  canRefreshOpening(address: Address): boolean {
+    const queue = this.#steps.get(stepKey(address))
+    if (queue?.writing) return false
+    const entry = queue?.editions.get(address.stepVersion)
+    return !entry || clean(entry)
+  }
+
+  /**
    * @param address The stable step whose save may have proved a newer edition.
    * @returns The minimum current edition proved by a save refusal for this step.
    */
@@ -161,7 +172,7 @@ export class DraftAutosave {
       step: StepReadState,
       view: Extract<StepView, { kind: 'exercise' }>,
       removed: boolean,
-      invalidated = false,
+      freshBasis: boolean,
     ) => {
       if (queue.changes !== changes || step.kind !== 'ready') return
       // Both views have passed the same addressed load; presentation may still retain older data.
@@ -170,12 +181,12 @@ export class DraftAutosave {
       if (!shown.isCurrentVersion || shown.stepVersion !== view.stepVersion || fence) return
       const entry = queue.editions.get(view.stepVersion)
       if (!entry || !clean(entry)) return
-      this.#adoptSlot(entry, view.exercise.draft, invalidated)
+      this.#adoptSlot(entry, view.exercise.draft, freshBasis)
       return true
     }
   }
 
-  #adoptSlot(entry: Entry, slot: DraftSlot, invalidated: boolean): void {
+  #adoptSlot(entry: Entry, slot: DraftSlot, freshBasis: boolean): void {
     if (slot.state === 'failed') {
       Object.assign(entry, {
         revision: 0,
@@ -184,7 +195,7 @@ export class DraftAutosave {
         confirmed: '',
         notice: 'unreadable',
       })
-    } else if (slot.state === 'loaded' && (invalidated || slot.draft.revision > entry.revision)) {
+    } else if (slot.state === 'loaded' && (freshBasis || slot.draft.revision > entry.revision)) {
       const {
         revision,
         variantId,

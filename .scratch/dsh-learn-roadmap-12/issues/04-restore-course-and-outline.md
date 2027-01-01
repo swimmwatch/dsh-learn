@@ -142,3 +142,11 @@ Receipts at `.local/task-runs/dsh-learn-roadmap-12/g3-coverage/`: `branch-audit-
 - The accepted native preference read/write, delete/reopen, generation 17→18 and no-model entry
   activation were not repeated as separate checks. Generation history 1–17 is unchanged. Only
   closeout documentation follows the checked head. No G4, T5, DSL-21, deployment or Task merge.
+
+### Final whole-Task review correction — 2027-01-01
+
+| Rule / owner if it fails | Smallest observable evidence |
+| --- | --- |
+| P2, D1/D3/D4 and T4: a superseded initial response may not navigate, but the first accepted reply can still confirm its same selected course. `client/library/window.ts` saves only the first superseded course identity during the bootstrap, not its outline or route, and consumes restoration once on the fresh result. Deliberate route selection supersedes bootstrap; later external values update beside visibility only. | `library/window.test.tsx`, **restores a held bootstrap confirmed after preferences/baseline** checks no interim library or Continue read, then one exact Continue and Program request, accepted visibility without an overlay or write, and a later foreign event that changes visibility without routing. The original held bootstrap test still rejects divergent courses. A repeated invalidation after an unavailable initial read cannot create another window's selection. Independent default, explicit view, eligibility and mounted frame assertions are unchanged. |
+
+`red-p2` exited 1 in both temporal cases: the superseded reply released the initial wait and started a list read. `green-p2` exited 0 on both, the original divergent cases and adjacent default/user-intent checks. Final commands, UTC, patch and exit codes are in [07's common correction receipt](07-preserve-draft-across-conflict-and-version.md#final-whole-task-review-corrections--2027-01-01). No change to preference RPC, host ordering, spec or Status.

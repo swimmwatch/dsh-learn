@@ -83,3 +83,11 @@ publication, so its redundant fallback was removed without changing the route or
 See the [17-branch audit and passing group receipt](04-restore-course-and-outline.md#g3-resolved--2027-01-01)
 on checked `78c3281e85ebe7038cfcea249fca299034564aa8`. The established warm-cache behavior remains;
 no standalone live visual acceptance or T5 was performed.
+
+### Final whole-Task review correction — 2027-01-01
+
+| Rule / owner if it fails | Smallest observable evidence |
+| --- | --- |
+| P1, D2/D7, [place contract](../../../docs/contracts/reading.md#L1033-L1037): ordinary return rereads My Learning without a place event. `client/library/window.ts` marks contents dirty through the existing list/recent invalidation before restoring the retained selection; request qualification, read deduplication and layout/scroll/focus owners are unchanged. | `step-window.test.tsx`, **returning to warm My Learning rereads its rows and recent after a displayed place**: the ready step is rendered and its deferred place ACK is settled. With no change frame, returning requests the exact same row and recent queries once apiece; new row and confirmed lesson caption appear, focus is on My Learning and no additional place write occurs. `list-states.test.tsx` and `about-navigation.test.tsx` retain independent pager, focus, filter and scroll evidence. No score, event or additional read endpoint was added. |
+
+On `04fe85764677b0c966486f42850b311eb6ed7206`, `red-p1-built` exited 1 (only the two warm-up requests, instead of four); `green-p1` exited 0. `red-p1` was an earlier missing-generated-Remote prerequisite failure (exit 1, no tests); `build-prerequisite` resolved it without activation. Final commands, UTC, patch and exit codes are in [07's common correction receipt](07-preserve-draft-across-conflict-and-version.md#final-whole-task-review-corrections--2027-01-01). Prior checks and Status are unchanged.

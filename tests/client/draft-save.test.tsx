@@ -1565,6 +1565,54 @@ test('an invalidated clean draft adopts revision one without accepting a pre-eve
   expect(save).not.toHaveBeenCalled()
 })
 
+// Reopening authority is conditional on the same local write and edit fences as a retained read.
+test.for(['clean retained entry', 'write still running', 'unconfirmed local input'] as const)(
+  'an addressed event during reopening preserves the causal basis with %s',
+  async (basis) => {
+    const pending = Promise.withResolvers<Awaited<ReturnType<DraftRemote['saveDraft']>>>()
+    const stale = Promise.withResolvers<Awaited<ReturnType<StepRemote['getStep']>>>()
+    const save = vi.fn<DraftRemote['saveDraft']>().mockReturnValueOnce(pending.promise)
+    const { pane, input, getStep, mounted } = await openDraft(save, {
+      state: 'loaded',
+      draft: getDraft('Retained draft before repair', 8),
+    })
+    if (basis !== 'clean retained entry') enter(input, 'Still my local input')
+    await commit(() => fireEvent.click(pane.getByRole('button', { name: /Step 2 of 2/u })))
+    expect(pane.getByRole('button', { name: /Step 2 of 2, text, current/u })).toBeDefined()
+    if (basis === 'unconfirmed local input') {
+      await commit(() => {
+        pending.resolve({ ok: false, error: { code: 'gateway/internal' } })
+      })
+    }
+    getStep
+      .mockReturnValueOnce(stale.promise)
+      .mockResolvedValueOnce(
+        ready(exerciseWithDraft({ state: 'loaded', draft: getDraft('Repaired answer', 1) })),
+      )
+    await commit(() => fireEvent.click(pane.getByRole('button', { name: /Step 1 of 2/u })))
+    await commit(() => {
+      mounted.open({
+        topic: 'draft',
+        cursor: { epoch: 'one', sequence: 1 },
+        courseId: 'course-a',
+        stepId: 'first',
+        revision: 1,
+      })
+    })
+    expect(getStep).toHaveBeenCalledTimes(3)
+    await commit(() => {
+      stale.resolve(
+        ready(exerciseWithDraft({ state: 'loaded', draft: getDraft('Pre-event answer', 9) })),
+      )
+    })
+    const reopened = pane.getByRole('textbox', { name: 'Answer' })
+    const clean = basis === 'clean retained entry'
+    expect(reopened).toHaveProperty('value', clean ? 'Repaired answer' : 'Still my local input')
+    expect(getStep).toHaveBeenCalledTimes(clean ? 4 : 3)
+    expect(save).toHaveBeenCalledTimes(clean ? 0 : 1)
+  },
+)
+
 test.for([
   {
     timing: 'none',
