@@ -3379,7 +3379,7 @@ export async function witnessNativeChoice(panel: Locator, verify: () => void) {
   await expect(
     panel.getByText('Выберите хотя бы один вариант ответа.', { exact: true }),
   ).toBeVisible()
-  await expect(summary).toHaveText(before)
+  await expect(summary).toHaveText(before, { useInnerText: true })
   await expect(next).toBeEnabled()
 
   const sleep = multiple.getByRole('checkbox', { name: /^await asyncio\.sleep/u })
