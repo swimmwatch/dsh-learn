@@ -357,16 +357,6 @@ function matchContent({ blocks }: Content, matches: MatchSource) {
 
 type ContentReader = Pick<ReturnType<typeof takeSnapshot>, 'content'>
 
-function savedEarlierDraft(read: () => ReturnType<typeof readFixtureDraft>) {
-  try {
-    const slot = read()
-    if (typeof slot !== 'string' && slot.state === 'loaded') return slot.draft
-  } catch (error) {
-    // An unsettled or unavailable historical slot is not evidence against the current draft.
-    if (!(error instanceof StoreError)) throw error
-  }
-}
-
 /**
  * @param publication Independently proved course history, never occupied draft addresses.
  * @param snapshot Exact form and draft readers in the same opening.
@@ -379,13 +369,36 @@ function previousAnswer(
   stepVersion: number,
 ): FixtureExerciseView['previousAnswer'] {
   if (stepVersion === 1) return null
+  try {
+    return provePreviousAnswer(publication, snapshot, stepVersion)
+  } catch (error) {
+    // History is optional; a native refusal here does not make the current edition unreadable.
+    if (!(error instanceof StoreError)) throw error
+    if (error.outcome.kind !== 'storage-unavailable' || error.outcome.reason !== 'read-failed') {
+      throw error
+    }
+    return null
+  }
+}
+
+/**
+ * @param publication The independently proved publication trail of the selected step.
+ * @param snapshot Readers from the same current opening.
+ * @param stepVersion Exclude this semantic edition and anything newer.
+ * @returns The latest separately proved edition with a readable draft, if any.
+ */
+function provePreviousAnswer(
+  publication: Publication,
+  snapshot: Pick<ReturnType<typeof takeSnapshot>, 'content' | 'draft'>,
+  stepVersion: number,
+): FixtureExerciseView['previousAnswer'] {
   for (const pair of publication.previous()) {
     if (pair instanceof StepUnavailable || pair.stepVersion >= stepVersion) continue
     const edition = snapshot.content(publication.course.courseId, pair)
     if (edition instanceof StepUnavailable || edition.checkVersion === null) continue
-    const draft = savedEarlierDraft(() => snapshot.draft(edition.content))
-    if (!draft) continue
-    const { answer, updatedAt } = draft
+    const slot = snapshot.draft(edition.content)
+    if (typeof slot === 'string' || slot.state !== 'loaded') continue
+    const { answer, updatedAt } = slot.draft
     return {
       stepVersion: pair.stepVersion,
       shownForm: edition.content.exercise.form,

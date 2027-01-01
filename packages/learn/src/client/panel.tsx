@@ -698,6 +698,7 @@ export function createPanel(
           step={step}
           draft={panel.draft}
           draftVisible={visible && materialVisible}
+          readPreviousCondition={library.readPreviousCondition}
           study={studyControls()}
           studyBusy={studyBusy}
           getSource={visible ? getSource : undefined}

@@ -9,7 +9,7 @@ const CADENCE_MS = 5_000
 type Address = Pick<SaveDraftRequest, 'courseId' | 'stepId' | 'stepVersion'>
 type ReadRefusal = 'version' | 'removed'
 type ReadyStep = Extract<StepReadState, { kind: 'ready' }>
-type Fence = ReadRefusal | 'record-newer' | 'blocked'
+type Fence = ReadRefusal | 'record-newer' | 'blocked' | 'edition'
 type Notice = Fence | 'unreadable' | 'retry' | 'input'
 type StepQueue = {
   writing: boolean
@@ -48,6 +48,7 @@ const dirty = (entry: Entry) => entry.unconfirmed !== undefined || entry.value !
 const blocked = (entry: Entry) =>
   entry.notice === 'record-newer' ||
   entry.notice === 'blocked' ||
+  entry.notice === 'edition' ||
   entry.notice === 'version' ||
   entry.notice === 'removed'
 const clean = (entry: Entry) =>
@@ -57,7 +58,7 @@ const emptyDraft = { answer: { value: '' }, revision: 0, variantId: null }
 function saveFence(notice: Extract<StepReadState, { kind: 'ready' }>['notice'], removed: boolean) {
   if (notice === 'record-newer') return notice
   if (removed || notice === 'removed') return 'removed'
-  if (notice === 'version') return 'blocked'
+  if (notice === 'version') return 'edition'
 }
 
 /** A window owns input per edition and admission per stable step, even with multiple copies. */
@@ -107,6 +108,7 @@ export class DraftAutosave {
     const { courseId, stepId, stepVersion, exercise } = step.view
     const entry = this.#entry({ courseId, stepId, stepVersion }, exercise.draft)
     const fence = saveFence(step.notice, removed)
+    if (fence === 'edition') this.#retainEditionInput(entry)
     if (fence) this.#block(entry, fence)
     else if (step.notice === undefined) this.#fencePriorEditions(entry)
     return { step, entry }
@@ -116,13 +118,19 @@ export class DraftAutosave {
     // A confirmed new edition can arrive after navigation, with no retained-version notice.
     // Fence older inputs before their queued wakeups or a late reply can dispatch another write.
     for (const [version, entry] of current.queue.editions) {
-      if (version < current.address.stepVersion && !blocked(entry)) this.#block(entry, 'blocked')
+      if (version < current.address.stepVersion && !blocked(entry)) this.#block(entry, 'edition')
     }
   }
 
-  /** @returns Whether the selected exercise can accept a new storage read. */
-  canRefresh(): boolean {
-    return this.#active !== undefined && clean(this.#active)
+  /**
+   * @param revision The event's revision, absent for a fresh no-replay baseline.
+   * @returns Whether the selected exercise can accept a new storage read.
+   */
+  canRefresh(revision?: number): boolean {
+    const entry = this.#active
+    return (
+      entry !== undefined && clean(entry) && (revision === undefined || revision > entry.revision)
+    )
   }
 
   /**
@@ -314,6 +322,12 @@ export class DraftAutosave {
     clearTimeout(entry.timer)
   }
 
+  #retainEditionInput(entry: Entry): void {
+    const { stepVersion } = entry.address
+    if (dirty(entry)) this.#earlierInput.set(stepVersion, entry.value)
+    else this.#earlierInput.delete(stepVersion)
+  }
+
   #changed(entry: Entry): void {
     if (entry === this.#active) this.#notify()
   }
@@ -346,22 +360,56 @@ export class DraftAutosave {
     entry.since = undefined
     entry.due = undefined
     // Unknown delivery must be resolved by replaying the immutable request, not the current text.
-    const request: SaveDraftRequest = entry.unconfirmed ?? {
+    const replay = entry.unconfirmed
+    const request: SaveDraftRequest = replay ?? {
       ...address,
       revision,
       variantId: entry.variantId,
       answer: { kind: 'text', value },
     }
+    entry.unconfirmed = request
     const result = await saveDraft(this.#remote, request, new AbortController().signal)
     queue.writing = false
     if (this.#closed) return
-    // An edition or compatibility refusal keeps local text even if an earlier write now replies.
-    if (!blocked(entry)) {
-      entry.unconfirmed = result.kind === 'unconfirmed' ? request : undefined
-      this.#settle(entry, request.answer.value, result)
-    }
+    this.#receive(entry, request, replay, result)
     this.#changed(entry)
     for (const candidate of queue.editions.values()) this.#schedule(candidate)
+  }
+
+  /**
+   * Settle authority before retiring the exact unresolved packet or waking a newer edition.
+   * @param entry The original edition, even if the learner has since replaced it.
+   * @param request The packet whose response just arrived.
+   * @param replay The earlier unresolved packet, if this was its exact retry.
+   * @param result The addressed Host outcome or missing acknowledgement.
+   */
+  #receive(
+    entry: Entry,
+    request: SaveDraftRequest,
+    replay: SaveDraftRequest | undefined,
+    result: Awaited<ReturnType<typeof saveDraft>>,
+  ): void {
+    const superseded = entry.notice === 'edition'
+    if (!superseded && blocked(entry)) return
+    entry.unconfirmed = result.kind === 'unconfirmed' ? request : undefined
+    if (result.kind === 'version') {
+      // A refused replay did not settle whether the earlier delivery committed. Even the
+      // cached confirmed text may now be different from the latest stored answer.
+      entry.unconfirmed = replay
+      this.#refuseVersion(entry, result.version)
+      this.#retireEarlierInput(entry)
+      entry.unconfirmed = undefined
+    } else if (!superseded) this.#settle(entry, request.answer.value, result)
+    else if (result.kind === 'saved') {
+      entry.confirmed = request.answer.value
+      this.#retireEarlierInput(entry)
+    }
+  }
+
+  #retireEarlierInput(entry: Entry): void {
+    // A reply may retire a provisional copy, but it does not create one after departure.
+    if (dirty(entry) || stepKey(entry.address) !== this.#selectedStep) return
+    if (this.#earlierInput.delete(entry.address.stepVersion)) this.#notify()
   }
 
   /**
@@ -369,7 +417,11 @@ export class DraftAutosave {
    * @param value Captured input, never the text edited during the invocation.
    * @param result Acknowledgement or classified refusal from the adapter.
    */
-  #settle(entry: Entry, value: string, result: Awaited<ReturnType<typeof saveDraft>>): void {
+  #settle(
+    entry: Entry,
+    value: string,
+    result: Exclude<Awaited<ReturnType<typeof saveDraft>>, { kind: 'version' }>,
+  ): void {
     switch (result.kind) {
       case 'saved':
         this.#acknowledge(entry, value, result.revision)
@@ -385,9 +437,8 @@ export class DraftAutosave {
         entry.conflict = result.current
         entry.notice = undefined
         return
-      case 'version':
       case 'removed':
-        this.#refuse(entry, result)
+        this.#refuseRemoval(entry)
         return
       case 'record-newer':
       case 'blocked':
@@ -408,14 +459,22 @@ export class DraftAutosave {
     } else entry.due ??= performance.now()
   }
 
-  #refuse(entry: Entry, result: { kind: 'version'; version: number } | { kind: 'removed' }): void {
-    this.#block(entry, result.kind)
-    if (result.kind === 'version') entry.queue.minimumVersion = result.version
+  #refuseVersion(entry: Entry, version: number): void {
+    this.#block(entry, 'version')
+    entry.queue.minimumVersion = Math.max(entry.queue.minimumVersion ?? version, version)
     const active = this.#presented
-    if (entry !== active?.entry) return
-    if (result.kind === 'version' && dirty(entry))
-      this.#earlierInput.set(entry.address.stepVersion, entry.value)
-    this.#onRefusal(active.step, result.kind)
+    if (active?.entry.queue !== entry.queue) return
+    if (active.entry.address.stepVersion >= entry.queue.minimumVersion) return
+    if (active.entry.notice === 'record-newer' || active.entry.notice === 'removed') return
+    // A manual read may already have admitted an intermediate edition in this same lane.
+    this.#retainEditionInput(active.entry)
+    this.#block(active.entry, 'version')
+    this.#onRefusal(active.step, 'version')
+  }
+
+  #refuseRemoval(entry: Entry): void {
+    this.#block(entry, 'removed')
+    if (this.#presented?.entry === entry) this.#onRefusal(this.#presented.step, 'removed')
   }
 
   #retryAfterFailure(entry: Entry): void {

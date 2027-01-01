@@ -17,6 +17,7 @@ import { createGenerationFence } from '../../../packages/learn/src/host/storage/
 import { nativeDomain } from '../../../packages/learn/src/host/storage/native-domain.ts'
 import type { RecordDiagnosticSink } from '../../../packages/learn/src/host/storage/record-reader.ts'
 import { createRecordWriter } from '../../../packages/learn/src/host/storage/record-writer.ts'
+import { StoreError } from '../../../packages/learn/src/host/storage/store-error.ts'
 import { asyncTextExercise } from '../../fixtures/sample-course/russian-reading-data.ts'
 import { courseId, publication, stepId } from '../../fixtures/storage/course-crash-profile.ts'
 import { withNativeStore } from '../../integration/fixtures/native-store.ts'
@@ -1177,16 +1178,23 @@ test('projects only separately proved past answers and retains the current draft
     await expect(getStep(open)).resolves.toMatchObject(none)
     await contents.put(pastAddress, provedForm)
     await drafts.put(`${owner}/1`, { v: 1, owner, data: {} })
-    const programmingError = new Error('Failure in an injected diagnostic sink')
-    const { readStep } = bindStepSnapshot(
-      store,
-      ({ table }) => {
-        if (table === 'drafts') throw programmingError
-      },
-      readers,
-      () => Promise.resolve('Not reached'),
-    )
-    await expect(readStep(open)).rejects.toBe(programmingError)
+    for (const fault of [
+      new Error('Failure in an injected diagnostic sink'),
+      new StoreError(
+        { kind: 'write-failed', reason: 'backend-error' },
+        'Not a historical read refusal',
+      ),
+    ]) {
+      const { readStep } = bindStepSnapshot(
+        store,
+        ({ table }) => {
+          if (table === 'drafts') throw fault
+        },
+        readers,
+        () => Promise.resolve('Not reached'),
+      )
+      await expect(readStep(open)).rejects.toBe(fault)
+    }
     await save(1, '  earlier choice  ')
     const getDraft = drafts.get.bind(drafts)
     const unavailablePast = vi.spyOn(drafts, 'get').mockImplementation((key) => {
@@ -1197,6 +1205,23 @@ test('projects only separately proved past answers and retains the current draft
       await expect(getStep(open)).resolves.toMatchObject(none)
     } finally {
       unavailablePast.mockRestore()
+    }
+    for (const [table, address] of [
+      ['compositions', `${courseId}/${moduleId}/2`],
+      ['step_contents', pastAddress],
+      ['exercise_checks', `${owner}/1/1`],
+    ] as const) {
+      const source = store.table(table)
+      const get = source.get.bind(source)
+      const unavailable = vi.spyOn(source, 'get').mockImplementation((key) => {
+        if (key === address) throw new Error('Unconfirmed original condition read')
+        return get(key)
+      })
+      try {
+        await expect(getStep(open)).resolves.toMatchObject(none)
+      } finally {
+        unavailable.mockRestore()
+      }
     }
     await save(2, 'Current choice')
     await expect(getStep(open)).resolves.toMatchObject({

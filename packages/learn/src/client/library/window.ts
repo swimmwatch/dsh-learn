@@ -5,6 +5,7 @@ import type {
   ProgramView,
   ResumeTarget,
   SavePanelPreferencesRequest,
+  StepView,
   StudiedResult,
 } from 'dsh-learn/types'
 
@@ -547,6 +548,7 @@ export class LibraryWindow {
   #programIntent: ProgramIntent | undefined
   #studyProgramDirty = false
   #stepDirty: false | { progressAttempt: StudyAttempt | undefined } = false
+  #draftRefresh: { step: ReadyStep; revision: number | undefined } | undefined
   #stepArrival: StepArrival | undefined
   readonly #studyAttempts = new Map<string, StudyAttempt>()
   #previousStepTarget: ProgramRoute['target'] = null
@@ -613,6 +615,12 @@ export class LibraryWindow {
         : undefined
     this.#stepRead = getStep === undefined ? undefined : new StepRead(getStep)
     this.#getStep = getStep
+    this.readPreviousCondition =
+      getStep &&
+      (async (request, signal) => {
+        const result = await loadStep(getStep, request, signal)
+        if (result.kind === 'ready') return result.view
+      })
     this.#markStudied = markStudied
     this.#saveLastPlace = saveLastPlace
     this.#getPanelPreferences = getPanelPreferences
@@ -621,7 +629,7 @@ export class LibraryWindow {
       ? new DraftAutosave(
           saveDraft,
           () => this.#watchState === 'opened',
-          this.#publishElapsedDelay,
+          this.#onDraftChanged,
           this.#onDraftRefusal,
         )
       : undefined
@@ -637,6 +645,12 @@ export class LibraryWindow {
   readonly #resumeRemote: ResumeRemoteSet | undefined
   readonly #stepRead: StepRead | undefined
   readonly #getStep: StepRemote['getStep'] | undefined
+  readonly readPreviousCondition:
+    | ((
+        request: StepAddress & { stepVersion: number },
+        signal: AbortSignal,
+      ) => Promise<StepView | undefined>)
+    | undefined
   readonly #markStudied: StudyRemote['markStudied'] | undefined
   readonly #saveLastPlace: PlaceRemote['saveLastPlace'] | undefined
   readonly #getPanelPreferences: PreferencesRemote['getPanelPreferences'] | undefined
@@ -678,7 +692,7 @@ export class LibraryWindow {
   }
 
   /**
-   * Update indicator eligibility without changing the copy's lifetime or starting a read.
+   * Update material eligibility independently of the copy's lifetime.
    * @param copy - The currently attached panel copy.
    * @param visible - The measured lesson layout exposes the material region.
    */
@@ -686,6 +700,7 @@ export class LibraryWindow {
     if (!this.#visibleCopies.has(copy)) return
     this.#visibleCopies.set(copy, visible)
     this.#updateLoadingCopy()
+    this.#readDraftIfVisible()
   }
 
   /**
@@ -1546,6 +1561,10 @@ export class LibraryWindow {
 
   #loadStep(shown: StepReadState, patch?: Partial<Snapshot>, progressAttempt?: StudyAttempt): void {
     const { address } = shown
+    // An ordinary read dispatched after the event also reads the draft, when it can adopt it.
+    if (this.#draftRefresh?.step.address === address && this.#drafts?.canRefresh()) {
+      this.#draftRefresh = undefined
+    }
     if (shown.kind === 'loading') {
       this.#placeOpening = undefined
       this.#stepDelay.start(this.#publishElapsedDelay)
@@ -1600,7 +1619,7 @@ export class LibraryWindow {
       return
     }
     const basis = stepReadBasis(shown, this.#snapshot.step)
-    const step = this.#settleLoadedStep(basis, result, minimum)
+    const step = settleStep(basis, result, minimum)
     this.#offerPlaceDisplay(shown, step)
     // A regressing edition cannot settle status or replace a mark learned while it was in flight.
     if (result.kind === 'ready' && step === basis) {
@@ -1627,21 +1646,6 @@ export class LibraryWindow {
     program: ProgramRoute | null,
   ): void {
     if (view.kind === 'exercise') draftRead(step, view, withdrawnStep(program, step))
-  }
-
-  #settleLoadedStep(
-    basis: StepReadState,
-    result: Exclude<StepResult, { kind: 'gone' }>,
-    minimum: number | undefined,
-  ): StepReadState {
-    if (minimum === undefined || result.kind !== 'ready') return settleStep(basis, result)
-    // Only a proved version refusal replaces open material directly. Newer-client and removal
-    // fences are not superseded by this read.
-    if (basis.kind === 'ready' && basis.view.stepVersion < minimum) {
-      if (basis.notice === 'record-newer' || basis.notice === 'removed') return basis
-      return { kind: 'ready', address: basis.address, view: result.view }
-    }
-    return settleStep(basis, result)
   }
 
   #acceptStudyFromRead(
@@ -1725,6 +1729,7 @@ export class LibraryWindow {
     this.#placeOpening = undefined
     this.#cancelStepAttempt()
     this.#stepDirty = false
+    this.#draftRefresh = undefined
     this.#previousStepTarget = null
   }
 
@@ -1853,11 +1858,43 @@ export class LibraryWindow {
     this.#refreshProgram(courseId, compositionChanged)
   }
 
-  #refreshDraft({ courseId, stepId }: Extract<ChangeNotice, { kind: 'draft' }>): void {
-    const { step, loadingCopy } = this.#snapshot
-    if (loadingCopy === undefined || step?.kind !== 'ready') return
-    if (step.address.courseId !== courseId || step.address.stepId !== stepId) return
-    if (this.#drafts?.canRefresh()) this.#loadStep(step)
+  #currentDraftStep(): ReadyStep | undefined {
+    const { step } = this.#snapshot
+    if (step?.kind !== 'ready' || step.view.kind !== 'exercise' || !step.view.isCurrentVersion)
+      return
+    if (step.notice === undefined || step.notice === 'presentation') return step
+  }
+
+  #refreshDraft({ courseId, stepId, revision }: Extract<ChangeNotice, { kind: 'draft' }>): void {
+    const step = this.#currentDraftStep()
+    if (!step || step.address.courseId !== courseId || step.address.stepId !== stepId) return
+    if (this.#snapshot.materialLoadingCopy !== undefined && !this.#drafts?.canRefresh()) return
+    const pending = this.#draftRefresh
+    // The cursor already consumed this event; only the current address needs a deferred read.
+    if (pending?.step !== step) this.#draftRefresh = { step, revision }
+    else if (pending.revision !== undefined) pending.revision = Math.max(pending.revision, revision)
+    this.#readDraftIfVisible()
+  }
+
+  #readDraftIfVisible(): void {
+    const pending = this.#draftRefresh
+    if (!pending || this.#snapshot.materialLoadingCopy === undefined) return
+    const step = this.#currentDraftStep()
+    if (
+      step?.address !== pending.step.address ||
+      step.view.stepVersion !== pending.step.view.stepVersion
+    ) {
+      this.#draftRefresh = undefined
+      return
+    }
+    if (!this.#drafts?.canRefresh()) return
+    this.#draftRefresh = undefined
+    if (this.#drafts.canRefresh(pending.revision)) this.#loadStep(step)
+  }
+
+  readonly #onDraftChanged = (): void => {
+    this.#publish({})
+    this.#readDraftIfVisible()
   }
 
   readonly #onDraftRefusal = (step: ReadyStep, refusal: 'version' | 'removed'): void => {
@@ -1909,6 +1946,7 @@ export class LibraryWindow {
     this.#publish({ result: { kind: 'watch-failed', previous: listResult(result) } })
   }
 
+  /** @param resumed Whether replay, rather than a new baseline, covers missed changes. */
   #acceptOpening(resumed: boolean): void {
     // Replay can repair a resumed snapshot; without replay, invalidate reads that may have missed changes.
     this.#watchState = 'opened'
@@ -1928,8 +1966,16 @@ export class LibraryWindow {
     if (resumed) this.#recoverProgram()
     else {
       this.#refreshProgram(this.#snapshot.selection.courseId, true)
-      this.#invalidateStep()
+      this.#invalidateBaselineStep()
     }
+  }
+
+  #invalidateBaselineStep(): void {
+    const step = this.#currentDraftStep()
+    if (step && this.#drafts) {
+      this.#draftRefresh = { step, revision: undefined }
+      this.#readDraftIfVisible()
+    } else this.#invalidateStep()
   }
 
   dispose(): void {
@@ -2537,6 +2583,7 @@ export class LibraryWindow {
     this.#readPreferencesIfVisible()
     this.#readAboutIfVisible()
     this.#readStepIfVisible()
+    this.#readDraftIfVisible()
     this.#readStudyProgramIfVisible()
     if (!this.#canReadLibrary()) return
     this.#queueVisibleStudyList()

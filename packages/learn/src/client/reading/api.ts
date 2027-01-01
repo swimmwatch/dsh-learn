@@ -16,6 +16,7 @@ import {
   readRecordReason,
   type RecordReadReason,
 } from '../../shared/course-read-errors.ts'
+import { SHORT_ANSWER_LIMIT, singleLineAnswer } from '../../shared/fixture-text.ts'
 import { LEARN_INVALID_INPUT_CODE } from '../../shared/input-limits.ts'
 import { sameSource } from '../../shared/source-reference.ts'
 import {
@@ -151,8 +152,10 @@ function positiveDraftNumber(value: unknown): value is number {
 }
 
 function conflictAnswer(answer: unknown): DraftView['answer'] | undefined {
-  if (detailRecord(answer) && answer.kind === 'text' && typeof answer.value === 'string')
-    return { kind: 'text', value: answer.value }
+  if (!detailRecord(answer) || answer.kind !== 'text' || typeof answer.value !== 'string') return
+  const { value } = answer
+  const length = Array.from(value).length
+  if (length <= SHORT_ANSWER_LIMIT && singleLineAnswer.test(value)) return { kind: 'text', value }
 }
 
 /**
@@ -318,15 +321,18 @@ function stepRefusal(
  */
 export async function loadStep(
   remote: StepRemote['getStep'],
-  address: StepAddress,
+  address: Omit<GetStepRequest, 'presentationRevision'>,
   signal: AbortSignal,
 ): Promise<StepResult> {
   try {
     const reply = await remote(address, signal)
     if (!reply.ok) return stepRefusal(reply.error)
     const view = reply.value
-    if (view.courseId === address.courseId && view.stepId === address.stepId)
-      return { kind: 'ready', view }
+    if (view.courseId !== address.courseId || view.stepId !== address.stepId) return stepUnavailable
+    if (address.stepVersion !== undefined) {
+      if (view.stepVersion !== address.stepVersion || view.isCurrentVersion) return stepUnavailable
+    }
+    return { kind: 'ready', view }
   } catch {
     // Rejected calls do not expose Remote diagnostics to the panel.
   }
