@@ -177,6 +177,7 @@ export function rejectedChoice(
     rejection,
     acceptedAt: null,
     stepVersion: null,
+    presentationRevision: null,
     answer: null,
     failureReason: null,
     checkRound: null,
@@ -254,7 +255,16 @@ export function choiceSubmissionView(
   current: boolean,
   metrics: CourseMetrics | null,
 ): SubmissionView {
-  const { submissionId, stepId, stepVersion, acceptedAt, state, failureReason, checkRound } = row
+  const {
+    submissionId,
+    stepId,
+    stepVersion,
+    presentationRevision,
+    acceptedAt,
+    state,
+    failureReason,
+    checkRound,
+  } = row
   const answer = {
     answer: row.answer,
     runLanguageProfileId: null,
@@ -268,6 +278,7 @@ export function choiceSubmissionView(
     status: state,
     rejection: null,
     stepVersion,
+    presentationRevision,
     acceptedAt,
     answer,
     failureReason,

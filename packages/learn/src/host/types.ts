@@ -259,6 +259,7 @@ export interface SubmissionView {
   status: Exclude<SubmissionStatus, 'stopped'>
   rejection: SubmissionRejection | null
   stepVersion: number | null
+  presentationRevision: number | null
   acceptedAt: string | null
   answer: SubmissionAnswerView | null
   failureReason: 'checker-error' | 'result-out-of-range' | 'host-restarted' | 'interrupted' | null

@@ -82,36 +82,30 @@ function selection(outcome: SubmissionView | null, draft: ChoiceDraftSurface, la
     newerDraft(outcome, draft, lane)
   )
     return local
-  const basis = submissionBasis(previous, draft, outcome.attempt)
+  const basis = submissionBasis(previous, draft, outcome.presentationRevision)
   return { matches: true, ids: basis ? previous.answer.optionIds : [], basis }
 }
 
 function submissionBasis(
   { shownForm, variant, answer }: NonNullable<SubmissionView['answer']>,
   draft: ChoiceDraftSurface,
-  attempt: SubmissionView['attempt'],
+  presentationRevision: SubmissionView['presentationRevision'],
 ): ChoiceBasis | undefined {
+  if (typeof presentationRevision !== 'number') return
   const variantId = variant?.variantId ?? null
-  if (shownForm && attempt) {
-    if (formContains(shownForm, answer))
-      return { form: shownForm, variantId, presentationRevision: attempt.presentationRevision }
+  if (shownForm) {
+    if (formContains(shownForm, answer)) return { form: shownForm, variantId, presentationRevision }
     return
   }
-  if (draft.variantId !== variantId || !formContains(draft.form, answer)) return
-  // Accepted and failed receipts lack a presentation pin. Retry on the current form only
-  // when it proves the same kind and ordered options, not by guessing a pin for an old form.
-  if (!shownForm || sameOptionOrder(draft.form, shownForm)) return draft
+  // Without a retained form, only the draft with the exact native pins can supply its labels.
+  if (draft.variantId !== variantId || draft.presentationRevision !== presentationRevision) return
+  if (formContains(draft.form, answer)) return draft
 }
 
 function formContains(form: ChoiceBasis['form'], answer: Answer): boolean {
   if (form.kind !== answer.kind) return false
   const options = new Set(form.options.map(({ itemId }) => itemId))
   return answer.optionIds.every((id) => options.has(id))
-}
-
-function sameOptionOrder(left: ChoiceBasis['form'], right: ChoiceBasis['form']): boolean {
-  if (left.kind !== right.kind || left.options.length !== right.options.length) return false
-  return left.options.every(({ itemId }, index) => itemId === right.options[index]?.itemId)
 }
 
 function newerDraft(outcome: SubmissionView, draft: ChoiceDraftSurface, lane: Lane): boolean {

@@ -750,6 +750,7 @@ async function expectChoiceSubmissionWire(rpc: ReadingClient & SubmissionRpc) {
         status: 'accepted',
         rejection: null,
         stepVersion: 1,
+        presentationRevision: 0,
         answer: {
           answer: { kind: 'single-choice', optionIds: ['a'] },
           variant: null,
@@ -790,6 +791,7 @@ async function expectChoiceSubmissionWire(rpc: ReadingClient & SubmissionRpc) {
       ok: true,
       value: {
         status: 'graded',
+        presentationRevision: 0,
         budget: { used: 1, reserved: 0 },
         effective,
         attempt: {
@@ -2021,6 +2023,7 @@ test(`the generated Client receives the profile page, course, program, step, sou
                   practiceReason: null,
                 },
                 stepVersion: null,
+                presentationRevision: null,
                 acceptedAt: null,
                 answer: null,
                 failureReason: null,
@@ -2581,27 +2584,39 @@ test('boot does not grade an acknowledged answer outside its proved choice optio
     const address = { ...exerciseAddress, submissionId: choiceSubmissionId }
     await withChoiceBoot(home, async (rpc, ctx, dir) => {
       const store = await seedBootChoice(ctx, dir, rpc)
+      await advanceBootChoice(store)
       await store.table('submissions').put(choiceSubmissionId, {
         ...pending,
         data: { ...pending.data, answer },
       })
     })
     await withChoiceBoot(home, async (rpc) => {
+      await expect(rpc.getStep(exerciseAddress)).resolves.toMatchObject({ presentationRevision: 1 })
       await expect
         .poll(() => rpc.resolveSubmission(address))
         .toMatchObject({
           status: 'failed',
+          presentationRevision: 0,
           failureReason: 'checker-error',
           answer: { answer, variant: { variantId: seenVariant } },
           attempt: null,
           budget: { used: 0, reserved: 0 },
           effective: { points: 0, completed: false },
         })
-      await expect(rpc.submitAnswer(bootRequest)).resolves.toMatchObject({ status: 'accepted' })
+      const currentRequest = {
+        ...bootRequest,
+        presentationRevision: 1,
+        answer: { kind: 'single-choice', optionIds: ['b'] },
+      }
+      await expect(rpc.submitAnswer(currentRequest)).resolves.toMatchObject({
+        status: 'accepted',
+        presentationRevision: 1,
+      })
       await expect
-        .poll(() => rpc.resolveSubmission(bootRequest))
+        .poll(() => rpc.resolveSubmission(currentRequest))
         .toMatchObject({
           status: 'graded',
+          presentationRevision: 1,
           attempt: { attemptNumber: 1, result: { success: true } },
         })
     })

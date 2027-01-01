@@ -149,6 +149,7 @@ const acceptedChoice = {
   status: 'accepted',
   rejection: null,
   stepVersion: 1,
+  presentationRevision: 0,
   acceptedAt: '2027-01-01T10:00:00Z',
   answer: {
     answer: { ...chosenAnswer, optionIds: ['b'] },
@@ -292,6 +293,7 @@ function refusedChoice(
     submissionId,
     status: 'rejected',
     stepVersion: null,
+    presentationRevision: null,
     acceptedAt: null,
     answer: null,
     checkRound: null,
@@ -1333,13 +1335,15 @@ test('sends the revision of the refreshed draft form while the original lesson p
 })
 
 test.for([
-  ['compatible shown order', 'multiple-choice', 'multiple-choice', false, true],
-  ['different shown order', 'multiple-choice', 'multiple-choice', true, false],
-  ['different retained answer kind', 'single-choice', 'multiple-choice', false, false],
-  ['different retained form kind', 'multiple-choice', 'single-choice', false, false],
+  ['compatible shown order', 'multiple-choice', 'multiple-choice', 1, false, true],
+  ['different shown order', 'multiple-choice', 'multiple-choice', 1, true, true],
+  ['different retained answer kind', 'single-choice', 'multiple-choice', 1, false, false],
+  ['different retained form kind', 'multiple-choice', 'single-choice', 1, false, false],
+  ['missing retained form', 'multiple-choice', null, 1, false, false],
+  ['missing presentation pin', 'multiple-choice', 'multiple-choice', null, false, false],
 ] as const)(
   'retries a failed check after a presentation edit only on a proved basis: %s',
-  async ([, answerKind, formKind, reverse, canRetry]) => {
+  async ([, answerKind, formKind, presentationRevision, reverse, canRetry]) => {
     const methods = choiceMethods()
     methods.submitAnswer.mockImplementation(({ submissionId }) =>
       Promise.resolve(success({ ...acceptedChoice, submissionId })),
@@ -1347,12 +1351,13 @@ test.for([
     const failed = {
       ...acceptedChoice,
       status: 'failed',
+      presentationRevision,
       failureReason: 'checker-error',
       effective: partialChoice.effective,
       answer: {
         ...acceptedChoice.answer,
         answer: { ...acceptedChoice.answer.answer, kind: answerKind },
-        shownForm: { ...choice.spec.form, kind: formKind },
+        shownForm: formKind === null ? null : { ...choice.spec.form, kind: formKind },
       },
     } satisfies SubmissionView
     const { panel, answer, notify } = await openProgram(undefined, undefined, {
@@ -1398,13 +1403,18 @@ test.for([
       expect(methods.submitAnswer).not.toHaveBeenCalled()
       return
     }
-    expect(
-      panel.getByRole<HTMLInputElement>('checkbox', { name: 'Updated second option' }).checked,
-    ).toBe(true)
+    expect(panel.getAllByRole('checkbox').map((input) => input.getAttribute('value'))).toEqual([
+      'b',
+      'a',
+    ])
+    expect(panel.getByRole<HTMLInputElement>('checkbox', { name: 'Second option' }).checked).toBe(
+      true,
+    )
+    expect(panel.queryByRole('checkbox', { name: 'Updated second option' })).toBeNull()
     fireEvent.click(send)
     expect(methods.submitAnswer.mock.calls[0]?.[0]).toMatchObject({
       stepVersion: 1,
-      presentationRevision: 2,
+      presentationRevision: 1,
       variantId: null,
       answer: { kind: 'multiple-choice', optionIds: ['b'] },
     })
@@ -1776,6 +1786,7 @@ test.for(['older draft', 'later reset', 'missing public proof', 'incomplete publ
           variant: localVariant,
           lastSubmission: {
             ...partialChoice,
+            presentationRevision: 1,
             answer: submitted,
             attempt: { ...partialChoice.attempt, presentationRevision: 1, answer: submitted },
           },
@@ -1846,6 +1857,117 @@ test.for(['older draft', 'later reset', 'missing public proof', 'incomplete publ
     })
   },
 )
+
+test('retries a restored failure on its submitted subset instead of an older saved draft', async () => {
+  const methods = choiceMethods()
+  const saveDraft = vi.fn<NonNullable<Parameters<typeof mountPlugin>[1]['saveDraft']>>()
+  const draftVariantId = 'aa5aae85-d482-42e6-825a-0ad4ec9a082a'
+  const submittedVariantId = 'e0859102-2667-411d-aa7b-50f54b185db4'
+  const submitted = {
+    ...acceptedChoice.answer,
+    answer: { kind: 'multiple-choice', optionIds: ['c'] },
+    variant: {
+      variantId: submittedVariantId,
+      values: [],
+      orders: [{ list: 'options', gapId: null, itemIds: ['c', 'a'] }],
+    },
+    shownForm: {
+      ...choice.spec.form,
+      shownCount: 2,
+      options: [
+        { itemId: 'c', markdown: 'Submitted-only choice' },
+        { itemId: 'a', markdown: 'Original first choice' },
+      ],
+    },
+  } satisfies NonNullable<SubmissionView['answer']>
+  const failure = {
+    ...acceptedChoice,
+    status: 'failed',
+    presentationRevision: 3,
+    answer: submitted,
+    failureReason: 'checker-error',
+    effective: partialChoice.effective,
+  } satisfies SubmissionView
+  methods.submitAnswer.mockImplementation(({ submissionId }) => {
+    expect(sessionStorage.getItem(pendingChoiceKey)).toBe(submissionId)
+    return Promise.resolve(
+      success({ ...failure, submissionId, status: 'accepted', failureReason: null }),
+    )
+  })
+  const { panel, answer } = await openProgram(undefined, undefined, { saveDraft, choice: methods })
+  fireEvent.click(await panel.findByRole('button', { name: programLessonName }))
+  await answer(
+    success({
+      ...choiceStep,
+      presentationRevision: 7,
+      exercise: {
+        ...choice,
+        lastSubmission: failure,
+        spec: { ...choice.spec, hasVariants: true, form: { ...choice.spec.form, shownCount: 2 } },
+        variant: {
+          variantId: draftVariantId,
+          values: [],
+          orders: [{ list: 'options', gapId: null, itemIds: ['b', 'a'] }],
+        },
+        draft: { state: 'loaded', draft: { ...loadedChoice.draft, variantId: draftVariantId } },
+      },
+    }),
+  )
+  expect(panel.getByText('Check did not complete')).toBeTruthy()
+  expect(panel.getByText('Best result: 2 of 2 points')).toBeTruthy()
+  expect(panel.getAllByRole('checkbox').map((input) => input.getAttribute('value'))).toEqual([
+    'c',
+    'a',
+  ])
+  expect(
+    panel.getByRole<HTMLInputElement>('checkbox', { name: 'Submitted-only choice' }).checked,
+  ).toBe(true)
+  expect(panel.getByRole('checkbox', { name: 'Original first choice' })).toBeTruthy()
+  await act(() => {
+    window.dispatchEvent(new Event('pagehide'))
+    return Promise.resolve()
+  })
+  expect(saveDraft).not.toHaveBeenCalled()
+  fireEvent.click(panel.getByRole('button', { name: 'Send for checking' }))
+  expect(methods.submitAnswer).toHaveBeenCalledTimes(1)
+  const request = methods.submitAnswer.mock.calls[0]?.[0]
+  expect(request?.submissionId).not.toBe('4ddd67bf-0d8c-41d8-9d28-46f6a31c801a')
+  expect(request).toMatchObject({
+    courseId: 'course-a',
+    stepId: 'first',
+    stepVersion: 1,
+    presentationRevision: 3,
+    variantId: 'e0859102-2667-411d-aa7b-50f54b185db4',
+    answer: { kind: 'multiple-choice', optionIds: ['c'] },
+  })
+  expect(saveDraft).not.toHaveBeenCalled()
+})
+
+test('a current presentation pin alone cannot prove a failed selection absent from its form', async () => {
+  const methods = choiceMethods()
+  const failed = {
+    ...acceptedChoice,
+    status: 'failed',
+    failureReason: 'checker-error',
+    answer: {
+      ...acceptedChoice.answer,
+      answer: { kind: 'multiple-choice', optionIds: ['unshown'] },
+    },
+  } satisfies SubmissionView
+  const { panel } = await openChoiceExercise(
+    { ...choice, draft: loadedChoice, lastSubmission: failed },
+    methods,
+  )
+  expect(panel.getByText('Check did not complete')).toBeTruthy()
+  expect(panel.getByText('The submitted options cannot be displayed.')).toBeTruthy()
+  expect(panel.queryByText('unshown')).toBeNull()
+  expect(panel.queryByRole('checkbox', { checked: true })).toBeNull()
+  expect(panel.getByRole('button', { name: 'Start over' })).toBeTruthy()
+  const send = panel.getByRole('button', { name: 'Send for checking' })
+  expect(send.hasAttribute('disabled')).toBe(true)
+  fireEvent.click(send)
+  expect(methods.submitAnswer).not.toHaveBeenCalled()
+})
 
 test('uses native zero-point success and keeps a changed draft distinct from a graded result', async () => {
   const result = {
