@@ -2693,9 +2693,10 @@ async function checkInstalledAppearance(
   info: TestInfo,
   theme: 'base' | 'claude',
   mode: ReturnType<typeof ordinaryMode>,
+  probeCompact = false,
 ) {
   if (mode === 'default' || mode === 'change') {
-    await checkLibraryAppearance(panel, info, theme, mode === 'change')
+    await checkLibraryAppearance(panel, info, theme, mode === 'change', probeCompact)
   }
   if (mode !== 'default') await checkTextStepAppearance(panel, info, theme, mode === 'appearance')
 }
@@ -3871,7 +3872,7 @@ async function checkReadyLibrary(
   await page.addScriptTag({ content: axe.source })
   await expect(skin).toHaveCount(0)
   if (mode === 'change' || mode === 'continue') await checkReadingJourney(panel)
-  await checkInstalledAppearance(panel, info, 'base', mode)
+  await checkInstalledAppearance(panel, info, 'base', mode, mode === 'default')
   if (restoreChat !== undefined) {
     await withInstalledClaude(page, info, restoreChat, async () => {
       await openLibrary(page)

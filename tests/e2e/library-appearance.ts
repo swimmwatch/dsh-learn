@@ -330,6 +330,153 @@ async function checkScrollAndFocus(panel: Locator) {
 }
 
 /**
+ * Measure the actual CSS-pixel scroll client box, not the pane's outer border rectangle.
+ * @param action - Exact native compact Continue button in the current library list.
+ * @returns Bounded geometry and hit ownership without DOM, labels, or identifiers.
+ */
+function compactContinueFrame(action: Locator) {
+  return action.evaluate((button) => {
+    const pane = button.closest('[data-dsh-learn-panel]')
+    const arrow = button.querySelector(':scope > span[aria-hidden="true"]')
+    const label = [...button.childNodes].find((node) => node.nodeType === Node.TEXT_NODE)
+    if (!(pane instanceof HTMLElement) || !arrow || !label)
+      throw new Error('Expected the native compact action with its label and decorative arrow')
+    if (label.textContent?.trim() !== 'Continue' || arrow.textContent.trim() !== '→')
+      throw new Error('Expected the original visible Continue copy and arrow')
+
+    const outer = pane.getBoundingClientRect()
+    const x = outer.left + pane.clientLeft
+    const y = outer.top + pane.clientTop
+    const client = new DOMRect(x, y, pane.clientWidth, pane.clientHeight)
+    const viewport = new DOMRect(0, 0, innerWidth, innerHeight)
+    const edges = (rect: DOMRect) => [rect.left, rect.top, rect.right, rect.bottom]
+    const range = document.createRange()
+    const textBox = (node: Node) => {
+      range.selectNodeContents(node)
+      return range.getBoundingClientRect()
+    }
+    const box = button.getBoundingClientRect()
+    const style = getComputedStyle(button)
+    const width = Number.parseFloat(style.outlineWidth)
+    const offset = Number.parseFloat(style.outlineOffset)
+    const outside = Math.max(0, width + offset)
+    const outline = new DOMRect(
+      box.left - outside,
+      box.top - outside,
+      box.width + 2 * outside,
+      box.height + 2 * outside,
+    )
+    const contains = (container: DOMRect, rect: DOMRect) =>
+      rect.left >= container.left &&
+      rect.top >= container.top &&
+      rect.right <= container.right &&
+      rect.bottom <= container.bottom
+    const part = (rect: DOMRect) => ({
+      box: edges(rect),
+      inside:
+        rect.width > 0 && rect.height > 0 && contains(client, rect) && contains(viewport, rect),
+      hit: button.contains(
+        document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2),
+      ),
+    })
+    const anchors = [
+      '.dsh-learn-view-header',
+      '.dsh-learn-recent-area',
+      '.dsh-learn-pager',
+      '.dsh-learn-course-rows',
+    ].map((selector) => {
+      const bounds = pane.querySelector(selector)?.getBoundingClientRect()
+      if (!bounds) throw new Error('Expected the filled library anchors')
+      // Express anchors in content coordinates so real scrolling is not a layout jump.
+      return [
+        bounds.x - x + pane.scrollLeft,
+        bounds.y - y + pane.scrollTop,
+        bounds.width,
+        bounds.height,
+      ].map(Math.round)
+    })
+    return {
+      client: edges(client),
+      viewport: edges(viewport),
+      anchors,
+      scrollTop: pane.scrollTop,
+      maxScrollTop: pane.scrollHeight - pane.clientHeight,
+      focused: button === document.activeElement && button.matches(':focus-visible'),
+      renderedOutline: width > 0 && style.outlineStyle !== 'none',
+      button: part(box),
+      label: part(textBox(label)),
+      arrow: part(textBox(arrow)),
+      arrowSpan: part(arrow.getBoundingClientRect()),
+      outline: part(outline),
+    }
+  })
+}
+
+/**
+ * Exercise the real filled Russian fixture before panel-wide Axe; no clicks or offscreen exclusions.
+ * @param panel - The default My Learning pane after its ordinary ready check.
+ * @param info - Private destination for geometry with no fixture text or identifiers.
+ * @param scheme - Light or Dark as already selected by the ordinary audit.
+ */
+async function checkFilledCompactContinue(
+  panel: Locator,
+  info: TestInfo,
+  scheme: 'light' | 'dark',
+) {
+  const expected = [
+    'Python: от основ к практике',
+    'SQL: выборка и анализ данных',
+    'Основы композиции текста: от замысла до ясного изложения',
+    'Kubernetes и Helm: развёртывание и сопровождение приложений',
+    'Алгоритмы и структуры данных: решение практических задач',
+  ]
+  const list = panel.getByRole('list', { name: 'Learning now', exact: true })
+  const isFilledFixture = await panel.evaluate(
+    (node, titles) =>
+      [...node.querySelectorAll('.dsh-learn-course-title-action')].some((button) =>
+        titles.includes(button.textContent.trim()),
+      ),
+    expected,
+  )
+  if (!isFilledFixture) return
+  const rows = list.getByRole('listitem').and(list.locator('.dsh-learn-course-row--compact'))
+  await expect(rows).toHaveCount(expected.length)
+  for (const [index, title] of expected.entries()) {
+    const titleButton = panel.page().getByRole('button', { name: title, exact: true })
+    const row = rows.filter({ has: titleButton })
+    await expect(row).toHaveCount(1)
+    const action = row.getByRole('button', { name: `Continue ${title}`, exact: true })
+    const before = await compactContinueFrame(action)
+    await row.scrollIntoViewIfNeeded()
+    await row.getByRole('button', { name: title, exact: true }).press('Tab')
+    const after = await compactContinueFrame(action)
+    await info.attach(`my-learning-compact-${scheme}-${String(index + 1)}`, {
+      contentType: 'application/json',
+      body: JSON.stringify({
+        beforeScrollTop: before.scrollTop,
+        beforeArrow: before.arrow.box,
+        beforeAnchors: before.anchors,
+        after,
+      }),
+    })
+    expect(after.focused, 'Exact Continue has visible keyboard focus without activation').toBe(true)
+    expect(after.renderedOutline).toBe(true)
+    expect(after.scrollTop).toBeGreaterThanOrEqual(0)
+    expect(Math.round(after.scrollTop)).toBeLessThanOrEqual(after.maxScrollTop)
+    expect(after.anchors, 'Header, recent area, pager and list retain their anchors').toEqual(
+      before.anchors,
+    )
+    for (const part of [after.button, after.label, after.arrow, after.arrowSpan, after.outline])
+      expect(
+        part.inside,
+        'The entire control and its focus paint fit the client box and viewport',
+      ).toBe(true)
+    for (const part of [after.button, after.label, after.arrow])
+      expect(part.hit, 'Representative points belong to the native control').toBe(true)
+  }
+}
+
+/**
  * @param scope - The installed pane, or the separately audited portaled dialog.
  * @param options - Opt in to reading-pane diagnostics or appearance-phase matchers.
  * @param options.reading - Whether to report fixed reading-pane regions and contrast details.
@@ -510,6 +657,7 @@ export async function checkAxe(
           }
         }
         const courseList = '[data-dsh-learn-list="ready"]'
+        const compactAction = '.dsh-learn-course-row--compact button.dsh-learn-course-continue'
         const listRegions = [
           ['.dsh-learn-course-row--compact .dsh-learn-course-continue', 'compact row Continue'],
           ['.dsh-learn-course-row--full .dsh-learn-course-continue', 'full row Continue'],
@@ -542,8 +690,18 @@ export async function checkAxe(
           const { left, top, right, bottom } = node.getBoundingClientRect()
           const pane = element.getBoundingClientRect()
           const style = getComputedStyle(node)
+          const ownArrow = node.matches(`${compactAction} > span[aria-hidden="true"]`)
+          const compactNode = node.matches(compactAction)
+            ? 'button'
+            : ownArrow
+              ? 'decorative-span'
+              : undefined
           return {
             region,
+            compactNode,
+            focusedCompactAction: compactNode
+              ? node.closest(compactAction) === document.activeElement
+              : undefined,
             ...contrastData(check?.data),
             foreground: paint(style.color),
             ownBackground: paint(style.backgroundColor),
@@ -1079,12 +1237,14 @@ async function checkSampleProgramAppearance(
  * @param info - Private per-run artifact destination.
  * @param theme - The native theme setting already applied by the caller.
  * @param sample - Whether both real opt-in courses are present.
+ * @param probeCompact - Only the default ordinary path may probe the filled My Learning fixture.
  */
 export async function checkLibraryAppearance(
   panel: Locator,
   info: TestInfo,
   theme: 'base' | 'claude',
   sample: boolean,
+  probeCompact = false,
 ) {
   let light: string | undefined
   for (const scheme of ['light', 'dark'] as const) {
@@ -1098,6 +1258,7 @@ export async function checkLibraryAppearance(
       if (light !== undefined) await expect.poll(color).not.toBe(light)
       else light = await color()
       if (sample) await checkScrollAndFocus(panel)
+      if (probeCompact) await checkFilledCompactContinue(panel, info, scheme)
       await panel.screenshot({ path: info.outputPath(`panel-${theme}-${scheme}.png`) })
       await checkAxe(panel)
       if (sample) await capturePaneWidths(panel, info, `${theme}-${scheme}`)
