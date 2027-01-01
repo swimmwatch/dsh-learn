@@ -85,7 +85,7 @@ export function retainedTraffic(url: URL) {
  * @param redirected - Whether the request came from a redirect.
  * @returns Whether this is an exact documented read/watch operation on the retained stand.
  */
-export function retainedReadTraffic(url: URL, method: string, redirected: boolean) {
+function retainedReadTraffic(url: URL, method: string, redirected: boolean) {
   const operation = url.pathname.slice(learnPrefix.length)
   return (
     retainedTraffic(url) &&
