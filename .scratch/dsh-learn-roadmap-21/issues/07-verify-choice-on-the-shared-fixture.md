@@ -26,3 +26,22 @@
 ## Evidence
 
 Use the existing focused fixture readback for the ticket and the [later standard product check](../../../WORKFLOW.md#product-check) for the actual mounted panel, paired originals, transitions, axe and output. The coordinator performs each corrected group's aggregate once under the [approved route](../../../WORKFLOW.md#required-checks); no duplicated live check in implementation and no extra suite. At the product step use only the assigned, verified disposable port. The four original IDs are still deferred at ticketing. Status: planned, not run.
+
+## Comments
+
+### G5 reconciliation of deferred design originals
+
+- PR195's [canonical runner](../../../scripts/penpot-export/run.py) is present on the integrated base. The four exact 1440 `task-fetch` IDs in Inputs are the only candidates. Read-only reconciliation found no retained PNG in the prescribed archive or Task evidence; the preparation register marks all four missing. Earlier one-board calls timed out or encountered a suspended editor and produced no files. The receipts available for this Task do not prove which requests reached the editor. A further search of the authorized current-session evidence timed out and supplied no proof of non-submission.
+- **0/4 originals verified; 4/4 excluded because the previous outcomes are unknown.** Per the [runner's reconciliation rule](../../../docs/agents/design-acceptance.md#export-board-originals), no batch manifest was submitted and no editor, browser or export was started. Do not retry without reliable receipt evidence of non-submission or reuse anything other than an exact verified original. These four comparisons remain outstanding; do not substitute other widths or call them a pass. Fixture preparation can proceed; actual product observation remains a separate step.
+
+### G5 fixture implementation evidence
+
+| Rule | Owner on failure | Focused witness |
+| --- | --- | --- |
+| Use the existing Russian sample and preserve surrounding lessons and the DSL-12 draft | [Fixture data](../../../tests/fixtures/sample-course/russian-reading-data.ts), [fixture writer](../../../tests/fixtures/sample-course/reading-fixture.ts) | [Native fixture](../../../tests/integration/reading/sample-course.test.ts): same library/lesson counts, slots 3/4/6 for S5/S6/zero and existing slot 5 for text draft. Only the exact condition expected by the competing-step test changes at slot 3. |
+| Exact and partial results, extra-choice refusal of points, zero-point success and empty input | Same fixture and existing native course owner | Native fixture reads the ordered public form, verifies correct/partial/wrong and zero-point outcomes, checks prior best, unchanged threshold and Next, and no attempt/progress change on empty input. |
+| Formal failure spends no attempt; persisted checking resumes with the same ID and order | Same native test and existing temporary SQLite opening | A test-local missing pinned check yields confirmed `failed` without spending an attempt; a withheld result followed by a fresh native Host on the same SQLite restores one attempt, variant, order and draft. Not a live network/restart witness. |
+| Reuse the board-free Russian batch for the later native browser scenario | [Existing route](../../../tests/e2e/russian-design-reading.ts) and [stand spec](../../../tests/e2e/stand.spec.ts) | Playwright discovery only, one selected case under the exact selector. No browser, paired capture or actual product result in G5. |
+
+- Code `1922daee2f4901fee7ff9d473474ce72c650124f`, parent `fd88962e161b53e39c9b43800d6568be7adc2c75`, main `ebd2721644829b395023e1e80d2d972f12a66f0f`. Only five fixture/test paths changed. Native fixture 10/10, affected native consumers 3/3, offline sample/launcher checks 29/29, and Playwright discovery exited 0. Typecheck, full lint, build, format, whitespace and commit checks passed. Exact commands, first failures/reruns, owner and requirement tables: `.local/task-runs/dsh-learn-roadmap-21/g5/07/`.
+- No production API, mount, manifest, launcher or dependency change; no activation required. Actual product observations, including HTTP loss/restart, formal failure, short/long pending and visual/theme evidence, are not established by the native fixture or discovery run and remain for T5.
