@@ -547,7 +547,7 @@ export class LibraryWindow {
   #pageVisible: boolean
   #dirty = true
   #contentsDirty = false
-  #studyListDirty = false
+  #libraryProjectionDirty = false
   #revision = 0
   #pending: PendingRead | undefined
   #searchTimer: ReturnType<typeof setTimeout> | undefined
@@ -755,12 +755,18 @@ export class LibraryWindow {
     while (this.#pendingPlace && !signal.aborted) {
       const address = this.#pendingPlace
       this.#pendingPlace = undefined
-      let refusal = await savePlace(send, address, signal)
-      if (refusal?.kind === 'write-failed' && this.#mayRetryPlace(address)) {
-        refusal = await savePlace(send, address, signal)
+      let outcome = await savePlace(send, address, signal)
+      if (outcome?.kind === 'write-failed' && this.#mayRetryPlace(address)) {
+        outcome = await savePlace(send, address, signal)
       }
-      const step = this.#currentPlace(address)
-      if (step) this.#recoverPlace(step, refusal)
+      if (outcome?.kind === 'saved') {
+        // A return read may have captured the old place while the write was still pending.
+        this.#libraryProjectionDirty = true
+        if (this.#queueLibraryProjection()) this.#readIfVisible()
+      } else {
+        const step = this.#currentPlace(address)
+        if (step) this.#recoverPlace(step, outcome)
+      }
     }
     this.#placeWriting = false
   }
@@ -2235,6 +2241,7 @@ export class LibraryWindow {
   }
 
   #flagContents(): void {
+    this.#libraryProjectionDirty = false
     this.#contentsDirty = true
     this.#cancelRecent()
     this.#recentDirty = true
@@ -2273,7 +2280,7 @@ export class LibraryWindow {
   #refreshStudySurfaces(courseId: string, publication?: 'published'): void {
     if (this.#snapshot.selection.about?.header.courseId === courseId) this.#invalidateAbout()
     this.#invalidateStudyProgram(courseId, publication)
-    this.#studyListDirty = true
+    this.#libraryProjectionDirty = true
     this.#readIfVisible()
   }
 
@@ -2725,7 +2732,7 @@ export class LibraryWindow {
     this.#readDraftIfVisible()
     this.#readStudyProgramIfVisible()
     if (!this.#canReadLibrary()) return
-    this.#queueVisibleStudyList()
+    this.#queueLibraryProjection()
     const pending = this.#pending
     if (pending?.emptySection !== undefined) {
       if (pending.revision === this.#revision) {
@@ -2755,11 +2762,12 @@ export class LibraryWindow {
     )
   }
 
-  #queueVisibleStudyList(): void {
+  #queueLibraryProjection(): boolean {
     const { selection } = this.#snapshot
-    if (!this.#studyListDirty || selection.about || selection.courseId !== null) return
-    this.#studyListDirty = false
+    if (!this.#libraryProjectionDirty || selection.about || selection.courseId !== null)
+      return false
     this.#flagContents()
+    return true
   }
 
   #readRecentIfNeeded(): void {

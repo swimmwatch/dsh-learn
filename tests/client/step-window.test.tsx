@@ -3,6 +3,7 @@ import { afterEach, expect, test, vi } from 'vitest'
 
 import type {
   DraftRemote,
+  ListReply,
   PlaceRemote,
   ProgramRemote,
   ResumeRemote,
@@ -929,9 +930,7 @@ const continueList: NonNullable<Parameters<typeof mountPlugin>[1]['list']> = (re
  * @param options - Controlled replies for this specific mounted Continue transition.
  * @returns The real owner panel copy with a confirmed eligible row.
  */
-async function mountContinue(
-  options: Omit<Parameters<typeof mountPlugin>[1], 'language' | 'list'>,
-) {
+async function mountContinue(options: Omit<Parameters<typeof mountPlugin>[1], 'language'>) {
   const mounted = await mountPlugin(apply, { language: 'en', list: continueList, ...options })
   disposals.push(mounted.dispose)
   const Tab = mounted.tab.component
@@ -1012,6 +1011,137 @@ test('returning to warm My Learning rereads its rows and recent after a displaye
   expect(document.activeElement).toBe(pane.getByRole('heading', { name: 'My Learning' }))
   expect(savePlace).toHaveBeenCalledTimes(1)
 })
+
+// Failure changes library/window.ts or the place acknowledgement adapter, not library layout.
+test.for([
+  { timing: 'returned and settled', readCount: 6, heldAt: 0 },
+  { timing: 'older rows still pending', readCount: 5, heldAt: 3 },
+  { timing: 'older cards still pending', readCount: 6, heldAt: 4 },
+] as const)(
+  'a late place acknowledgement refreshes only the current library ($timing)',
+  async ({ readCount, heldAt }) => {
+    const ack = Promise.withResolvers<Awaited<ReturnType<PlaceRemote['saveLastPlace']>>>()
+    const savePlace = vi.fn<PlaceRemote['saveLastPlace']>().mockReturnValue(ack.promise)
+    const old = Promise.withResolvers<ListReply>()
+    const newRows = Promise.withResolvers<ListReply>()
+    const list = vi.fn<typeof continueList>().mockImplementation((request) => {
+      const count = list.mock.calls.length
+      if (count === heldAt) return old.promise
+      if (count === readCount - 1) return newRows.promise
+      if (count === readCount) return ready(pageAfterPlace)
+      return continueList(request)
+    })
+    const { mounted, pane } = await mountContinue({
+      list,
+      savePlace,
+      resume: () => Promise.resolve(ready({ kind: 'step', reason: 'first-step', stepId: 'first' })),
+      program: () => ready(program),
+      step: () => Promise.resolve(ready(firstView)),
+    })
+    fireEvent.click(pane.getByRole('button', { name: continueName }))
+    expect(await pane.findByText('First material.')).toBeDefined()
+    await act(() => {
+      fireEvent.click(pane.getByRole('button', { name: 'My Learning' }))
+      return Promise.resolve()
+    })
+    const heading = pane.getByRole('heading', { name: 'My Learning' })
+    expect(document.activeElement).toBe(heading)
+    expect(mounted.requests).toHaveLength(heldAt === 3 ? 3 : 4)
+    expect(pane.queryByText('Concurrency after acknowledgement')).toBeNull()
+    await act(() => {
+      ack.resolve(
+        ready({ courseId: 'course-a', stepId: 'first', openedAt: '2026-01-02T03:04:05.000Z' }),
+      )
+      return ack.promise
+    })
+    await act(() => {
+      old.resolve(ready(stalePlacePage))
+      return old.promise
+    })
+    expect(pane.queryByText('Obsolete pre-acknowledgement snapshot')).toBeNull()
+    expect(mounted.requests).toHaveLength(readCount - 1)
+    await act(() => {
+      newRows.resolve(ready(pageAfterPlace))
+      return newRows.promise
+    })
+    expect(mounted.requests.slice(-2)).toEqual([
+      { section: 'in-progress', offset: 0 },
+      { section: 'in-progress', hasActivity: true, sort: '-lastActivityAt', limit: 2 },
+    ])
+    const rows = within(pane.getByRole('list', { name: 'Learning now' }))
+    const cards = within(pane.getByRole('list', { name: 'Recent courses' }))
+    expect(rows.getByRole('button', { name: 'Concurrency after acknowledgement' })).toBeDefined()
+    expect(cards.getByRole('heading', { name: 'Concurrency after acknowledgement' })).toBeDefined()
+    expect(document.activeElement).toBe(heading)
+    expect(savePlace).toHaveBeenCalledExactlyOnceWith(
+      { courseId: 'course-a', stepId: 'first' },
+      expect.any(AbortSignal),
+    )
+  },
+)
+
+const labelledPlacePage = (title: string) => ({
+  ...continuePage,
+  items: continuePage.items.map((item) => ({
+    ...item,
+    title,
+    lastActivityAt: '2026-01-02T03:04:05.000Z',
+  })),
+})
+const pageAfterPlace = labelledPlacePage('Concurrency after acknowledgement')
+const stalePlacePage = labelledPlacePage('Obsolete pre-acknowledgement snapshot')
+
+// Non-authoritative replies cannot read or retry; an exact reply waits for a visible copy.
+test.for(['lost reply', 'foreign course', 'foreign step', 'disposed', 'hidden copy'] as const)(
+  'late place settlement respects the library boundary with %s',
+  async (boundary) => {
+    const ack = Promise.withResolvers<Awaited<ReturnType<PlaceRemote['saveLastPlace']>>>()
+    const savePlace = vi.fn<PlaceRemote['saveLastPlace']>().mockReturnValue(ack.promise)
+    const { mounted, pane, copy } = await mountContinue({
+      savePlace,
+      resume: () => Promise.resolve(ready({ kind: 'step', reason: 'first-step', stepId: 'first' })),
+      program: () => ready(program),
+      step: () => Promise.resolve(ready(firstView)),
+    })
+    fireEvent.click(pane.getByRole('button', { name: continueName }))
+    expect(await pane.findByText('First material.')).toBeDefined()
+    await act(() => {
+      fireEvent.click(pane.getByRole('button', { name: 'My Learning' }))
+      return Promise.resolve()
+    })
+    expect(mounted.requests).toHaveLength(4)
+    const Tab = mounted.tab.component
+    if (boundary === 'hidden copy') copy.rerender(<Tab visible={false} />)
+    if (boundary === 'disposed') {
+      await act(mounted.dispose)
+      expect(savePlace.mock.calls[0]?.[1].aborted).toBe(true)
+    }
+    await act(() => {
+      if (boundary === 'lost reply') ack.reject(new Error('No place acknowledgement'))
+      else
+        ack.resolve(
+          ready({
+            courseId: boundary === 'foreign course' ? 'course-b' : 'course-a',
+            stepId: boundary === 'foreign step' ? 'second' : 'first',
+            openedAt: '2026-01-02T03:04:05.000Z',
+          }),
+        )
+      return Promise.allSettled([ack.promise])
+    })
+    expect(mounted.requests).toHaveLength(4)
+    expect(savePlace).toHaveBeenCalledTimes(1)
+    if (boundary === 'hidden copy') {
+      await act(() => {
+        copy.rerender(<Tab visible />)
+        return Promise.resolve()
+      })
+      expect(mounted.requests.slice(4)).toEqual([
+        { section: 'in-progress', offset: 0 },
+        { section: 'in-progress', hasActivity: true, sort: '-lastActivityAt', limit: 2 },
+      ])
+    }
+  },
+)
 
 const exerciseProgram = {
   ...program,

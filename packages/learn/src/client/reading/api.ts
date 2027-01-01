@@ -343,7 +343,7 @@ export async function loadStep(
  * @param remote - Scoped place writer.
  * @param address - Actually displayed opening, not merely a read or a selection.
  * @param signal - Window lifetime.
- * @returns Only an actionable refusal; transport failure supplies no authority to retry.
+ * @returns An exact acknowledgement or an actionable refusal; unknown outcomes do not retry.
  */
 export async function savePlace(
   remote: PlaceRemote['saveLastPlace'],
@@ -352,7 +352,12 @@ export async function savePlace(
 ) {
   try {
     const reply = await remote(address, signal)
-    if (reply.ok) return
+    if (reply.ok) {
+      const { courseId, stepId } = reply.value
+      if (!signal.aborted && courseId === address.courseId && stepId === address.stepId)
+        return { kind: 'saved' } as const
+      return
+    }
     if (reply.error.code === WRITE_FAILED) return { kind: 'write-failed' } as const
     const refusal = stepRefusal(reply.error)
     if (refusal !== stepUnavailable) return refusal
