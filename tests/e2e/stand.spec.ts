@@ -3786,6 +3786,23 @@ if (completeDsl85Step6) {
 }
 
 /**
+ * Opening the sidebar can restore the saved reading route rather than open the library.
+ * @param panel - The default smoke test's visible Learn pane.
+ * @param ready - The existing readiness marker for the library.
+ */
+async function enterDefaultLibrary(panel: Locator, ready: Locator) {
+  const settledReading = panel.locator(
+    '.dsh-learn-reading:has(.dsh-learn-step-material:not([data-unsettled]):visible)',
+  )
+  const returnToLearning = settledReading
+    .locator('.dsh-learn-reading-return')
+    .and(settledReading.getByRole('button', { name: 'My Learning', exact: true }))
+    .filter({ visible: true })
+  await expect(ready.filter({ visible: true }).or(returnToLearning)).toBeVisible()
+  if (await returnToLearning.isVisible()) await returnToLearning.click()
+}
+
+/**
  * Continuation modes reuse the existing workspace and observe Learn operations from the start;
  * attaching the observer later could miss an unexpected call during native navigation.
  * @param page - Browser for the ordinary disposable library scenario.
@@ -3810,6 +3827,8 @@ async function checkReadyLibrary(
   const toggle = page.locator('[data-plugin-package="dsh-claude-style"]').getByRole('switch')
   const skin = page.locator('body[data-dsh-claude-style]')
   const requiredPort = readOnly ? '43180' : undefined
+  const panel = page.locator(`${panelSelector}:visible`)
+  const ready = panel.locator('[data-dsh-learn-list="ready"]')
   await test.step('Sign in to the disposable stand', () => signIn(page, false, requiredPort))
   await test.step('Open DSH Learn from the native sidebar', async () => {
     await clickIfVisible(page, 'Continue')
@@ -3834,9 +3853,8 @@ async function checkReadyLibrary(
     } else await addWorkspace(page, join(stand, 'workspace'), 'workspace')
     await clickIfVisible(page, 'Close')
     await openLibrary(page)
+    if (mode === 'default') await enterDefaultLibrary(panel, ready)
   })
-  const panel = page.locator(`${panelSelector}:visible`)
-  const ready = panel.locator('[data-dsh-learn-list="ready"]')
   await expect(ready).toBeAttached()
 
   let restoreChat: (() => Promise<void>) | undefined
