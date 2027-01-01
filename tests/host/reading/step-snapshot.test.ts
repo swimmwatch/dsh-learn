@@ -817,7 +817,7 @@ test('distinguishes unreadable records and text failures without replacing the r
     )
     const request = { courseId, stepId }
     const refusal = { kind: 'content-unavailable', entity: 'step-version', id: `${stepId}/2` }
-    await table.put(key, { v: 3, owner, data: row })
+    await table.put(key, { v: 4, owner, data: row })
     await expect(readStep(request)).resolves.toEqual({ ...refusal, reason: 'record-newer' })
     await table.put(key, {
       v: 2,
@@ -928,14 +928,14 @@ test('reads only the current addressed draft and retains absent-envelope and dis
       id: courseId,
       reason: 'record-newer',
     }
-    await contents.put(contentKey, { ...form, v: 3 })
+    await contents.put(contentKey, { ...form, v: 4 })
     await expect(getStep(request)).resolves.toStrictEqual({ ...refusal, reason: 'record-newer' })
     await expect(saveDraft(saveRequest)).resolves.toStrictEqual(courseRefusal)
     await contents.put(contentKey, form)
 
     const checks = store.table('exercise_checks')
     const checkKey = `${owner}/2/1`
-    const future = { v: 2, owner, data: { stepVersion: '2' } }
+    const future = { v: 3, owner, data: { stepVersion: '2' } }
     await checks.put(checkKey, future)
     await expect(getStep(request)).resolves.toStrictEqual({ ...refusal, reason: 'record-newer' })
     await expect(saveDraft(saveRequest)).resolves.toStrictEqual(courseRefusal)
@@ -1004,8 +1004,8 @@ test('reads only the current addressed draft and retains absent-envelope and dis
       [{ v: 1, owner: `${otherCourse}/${stepId}` }, 'record-damaged'],
       [{ v: 1, data: { ...data, stepVersion: 1 } }, 'record-damaged'],
       [{ v: 1, owner: null, data: { ...data, stepVersion: 1 } }, 'record-damaged'],
-      [{ v: 2, owner, data: { opaque: true } }, 'record-newer'],
-      [{ v: 2, data: { opaque: true } }, 'record-newer'],
+      [{ v: 3, owner, data: { opaque: true } }, 'record-newer'],
+      [{ v: 3, data: { opaque: true } }, 'record-newer'],
     ] as const) {
       await drafts.put(key, raw)
       await expect(getStep(request)).resolves.toStrictEqual({ ...refusal, reason })
@@ -1285,8 +1285,93 @@ test('projects only separately proved past answers and retains the current draft
     expect(drafts.get(`${owner}/1`)).toMatchObject({
       data: { answer: { value: '  earlier choice  ' }, revision: 3 },
     })
+    await expectPreviousChoice(store, prev, updated)
   })
 })
+
+/**
+ * @param store Existing native fixture with a proved previous and current publication.
+ * @param previous Previously published condition material.
+ * @param current Current published condition material.
+ */
+async function expectPreviousChoice(
+  store: Store,
+  previous: ReturnType<typeof content>,
+  current: ReturnType<typeof content>,
+) {
+  const owner = `${courseId}/${stepId}`
+  const options = [
+    { itemId: 'b', markdown: 'Second' },
+    { itemId: 'a', markdown: 'First' },
+  ]
+  const form = { kind: 'single-choice', options, shuffled: false, shownCount: null }
+  for (const [stepVersion, material] of [
+    [1, previous],
+    [2, current],
+  ] as const) {
+    await store.table('step_contents').put(`${owner}/${String(stepVersion)}/2`, {
+      v: 3,
+      owner,
+      data: {
+        ...material,
+        kind: 'exercise',
+        exercise: { ...asyncTextExercise.spec, origin: material.origin, form },
+      },
+    })
+    await store.table('exercise_checks').put(`${owner}/${String(stepVersion)}/1`, {
+      v: 2,
+      owner,
+      data: {
+        courseId,
+        stepId,
+        stepVersion,
+        checkVersion: 1,
+        checksum: material.checksum,
+        createdAt,
+        content: { ...asyncTextExercise.check, key: { kind: 'single-choice', correctIds: ['a'] } },
+      },
+    })
+  }
+  const drafts = store.table('drafts')
+  await drafts.delete(`${owner}/2`)
+  const answer = { kind: 'single-choice', optionIds: ['b'] }
+  await drafts.put(`${owner}/1`, {
+    v: 2,
+    owner,
+    data: {
+      courseId,
+      stepId,
+      stepVersion: 1,
+      revision: 1,
+      resetFromRevision: null,
+      variantId: null,
+      answer,
+      updatedAt: studiedAt,
+    },
+  })
+  const { readStep } = bindStepSnapshot(
+    store,
+    () => {},
+    readers,
+    () => Promise.resolve('Published choice condition'),
+  )
+  await expect(readStep({ courseId, stepId })).resolves.toMatchObject({
+    exercise: {
+      draft: { state: 'none' },
+      previousAnswer: {
+        stepVersion: 1,
+        shownForm: form,
+        variant: null,
+        answer,
+        updatedAt: studiedAt,
+      },
+    },
+  })
+  await expect(readStep({ courseId, stepId, stepVersion: 1 })).resolves.toMatchObject({
+    stepVersion: 1,
+    exercise: { spec: { form }, draft: { state: 'none' }, previousAnswer: null },
+  })
+}
 
 test('proves the acting source without needing unreadable history', async ({ onTestFinished }) => {
   await withStepStore(onTestFinished, async (store) => {
@@ -1315,7 +1400,7 @@ test('proves a historical source without reading older content or substituting a
     await seed(store)
     const owner = `${courseId}/${stepId}`
     const contents = store.table('step_contents')
-    await contents.put(`${owner}/1/0`, { v: 3, owner, data: {} })
+    await contents.put(`${owner}/1/0`, { v: 4, owner, data: {} })
     const { findPublishedSource } = bindStepSnapshot(
       store,
       () => {},

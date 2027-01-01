@@ -7,7 +7,7 @@ import type { RecordDiagnosticSink } from '../../storage/record-reader.ts'
 import { isRecordPutSettled } from '../../storage/record-writer.ts'
 import { storageUnavailable } from '../../storage/store-error.ts'
 import { readConfirmed } from '../../storage/store-write-errors.ts'
-import type { DraftSlot } from '../../types.ts'
+import type { NativeDraftSlot } from '../../types.ts'
 import { courseContract } from './course-inventory.ts'
 import { draftKey, exerciseCheckKey } from './fixture-exercise-records.ts'
 import { stepContentKey } from './step-content-record.ts'
@@ -56,16 +56,20 @@ export function readStepEdition(
  * @param report Metadata-only diagnostics for affected records.
  * @returns A refusal if the exact exercise check metadata cannot be proved.
  */
-export function fixtureCheckProblem(
+export function readExerciseCheck(
   store: Store,
   courseId: string,
-  { stepId, stepVersion, checkVersion }: Edition & { checkVersion: number },
+  {
+    stepId,
+    stepVersion,
+    checkVersion,
+  }: Pick<Edition, 'stepId' | 'stepVersion'> & { checkVersion: number },
   report: RecordDiagnosticSink,
 ) {
   const table = 'exercise_checks'
   const checkKey = exerciseCheckKey(courseId, stepId, stepVersion, checkVersion)
   const check = classifyRecord(checkKey, store.table(table).get(checkKey), checks)
-  if (check.kind === 'readable') return
+  if (check.kind === 'readable') return check.data.content
   report({ table, key: checkKey, problem: check.problem })
   return recordReadReason(check.problem)
 }
@@ -83,20 +87,24 @@ export function readFixtureDraft(
   store: Store,
   { courseId, stepId, stepVersion }: { courseId: string; stepId: string; stepVersion: number },
   report: RecordDiagnosticSink,
-): DraftSlot | typeof RECORD_READ_REASON.newer | typeof RECORD_READ_REASON.damaged {
+) {
   const table = 'drafts'
   const key = draftKey(courseId, stepId, stepVersion)
   if (!isRecordPutSettled(store, table, key))
     throw storageUnavailable('read-failed', 'Хранилище недоступно.')
   const raw = readConfirmed(() => store.table(table).get(key))
-  if (raw === undefined) return { state: 'none' }
+  if (raw === undefined) return { state: 'none' } as const
   const record = classifyRecord(key, raw, drafts)
   if (record.kind === 'readable') {
-    const { answer, variantId, revision, updatedAt } = record.data
-    return { state: 'loaded', draft: { stepVersion, answer, variantId, revision, updatedAt } }
+    const { answer, variantId, revision, updatedAt, resetFromRevision } = record.data
+    return {
+      state: 'loaded',
+      draft: { stepVersion, answer, variantId, revision, updatedAt },
+      resetFromRevision,
+    } satisfies NativeDraftSlot & { resetFromRevision: number | null }
   }
   report({ table, key, problem: record.problem })
   const version = recordVersion.safeParse(ownRecordField(raw, 'v')).data
   if (version !== undefined && version > drafts.version) return RECORD_READ_REASON.newer
-  return record.owner === null ? RECORD_READ_REASON.damaged : { state: 'failed' }
+  return record.owner === null ? RECORD_READ_REASON.damaged : ({ state: 'failed' } as const)
 }

@@ -7,9 +7,10 @@ import {
   readAgentCourse,
   type ReadPorts,
 } from './service/read-agent-course.ts'
-import { createSaveDraft, type SaveDraftPorts } from './service/save-draft.ts'
+import { createResetDraft, createSaveDraft, type SaveDraftPorts } from './service/save-draft.ts'
 import type { bindAgentCourseSnapshot } from './storage/agent-course-snapshot.ts'
 import type { ReadingStorage } from './storage/bind-course-leftovers.ts'
+import { bindChoiceVariants } from './storage/choice-variants.ts'
 import { createReadingWriter, readingWriteFailure } from './storage/course-writer.ts'
 import { bindDraftWrite } from './storage/draft-write.ts'
 import { createLastPlaceRepository } from './storage/last-place-repository.ts'
@@ -28,7 +29,7 @@ export {
   projectModuleView,
   readAgentCourse,
 } from './service/read-agent-course.ts'
-export { saveDraftIssues } from './service/save-draft.ts'
+export { resetDraftIssues, saveDraftIssues } from './service/save-draft.ts'
 export { createStepService, publishedStepAddressIssues, stepRequestIssues } from './service/step.ts'
 export { bindAgentCourseSnapshot } from './storage/agent-course-snapshot.ts'
 export { prepareAuthoredComposition } from './storage/authored-composition.ts'
@@ -45,6 +46,7 @@ export {
   readModuleComposition,
 } from './storage/course-inventory.ts'
 export { bindPanelCourseAdmission } from './storage/course-read-facts.ts'
+export { readingWriteFailure } from './storage/course-writer.ts'
 export { bindProgramSnapshot, bindPublishedProgress } from './storage/program-snapshot.ts'
 export { bindAuthoredModuleReadback } from './storage/read-authored-module.ts'
 export { bindStepSnapshot } from './storage/step-snapshot.ts'
@@ -152,14 +154,22 @@ export function createReading(storage: ReadingOpening) {
       const mark = createMarkStudied(queue, { ...ports, ...writes })
       return (...args: Parameters<typeof mark>) => mark(...args).catch(readingWriteFailure)
     },
-    bindSaveDraft(
+    bindChoiceVariants(eligibility: CourseChangeEligibility) {
+      return bindChoiceVariants(store, writer, eligibility, report)
+    },
+    bindDraftCommands(
       queue: CourseWriteScope,
       eligibility: CourseChangeEligibility,
       ports: Omit<SaveDraftPorts, 'read' | 'put'>,
     ) {
       const writes = bindDraftWrite(store, writer, eligibility, report)
       const save = createSaveDraft(queue, { ...ports, ...writes })
-      return (...args: Parameters<typeof save>) => save(...args).catch(readingWriteFailure)
+      const reset = createResetDraft(queue, { ...ports, ...writes })
+      return {
+        saveDraft: (...args: Parameters<typeof save>) => save(...args).catch(readingWriteFailure),
+        resetDraft: (...args: Parameters<typeof reset>) =>
+          reset(...args).catch(readingWriteFailure),
+      }
     },
   })
 }

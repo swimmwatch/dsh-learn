@@ -13,14 +13,19 @@ import type { RecordDiagnosticSink } from '../../storage/record-reader.ts'
 import { StoreError } from '../../storage/store-error.ts'
 import { readConfirmed } from '../../storage/store-write-errors.ts'
 import type {
-  FixtureExerciseView,
+  ChoiceSpec,
+  ChoiceVariantView,
+  ExerciseView,
   GetResumeTargetRequest,
   GetStepRequest as StepRequest,
 } from '../../types.ts'
+import { type ChoiceEdition, shownChoiceSpec } from '../model/choice-exercise.ts'
 import type { CourseFileUse } from '../model/file-link.ts'
 import { resolveResumeTarget } from '../model/resume-target.ts'
 import { locateStep, type PublishedModules } from '../model/step-navigation.ts'
+import type { ChoiceVariantPorts, DraftAddress } from '../service/save-draft.ts'
 import type { ReadBlock, SnapshotFailure, StepRead } from '../service/step.ts'
+import { readCheckingChoice } from './choice-submission-records.ts'
 import { compositionKey } from './composition-record.ts'
 import { compositionRecordContract } from './course-inventory.ts'
 import {
@@ -32,7 +37,7 @@ import {
 } from './course-read-facts.ts'
 import { lastPlaceContract } from './last-place-repository.ts'
 import { parseStepContentRecord, stepContentKey } from './step-content-record.ts'
-import { fixtureCheckProblem, readFixtureDraft, readStepEdition } from './step-edition.ts'
+import { readExerciseCheck, readFixtureDraft, readStepEdition } from './step-edition.ts'
 import type { createStoredText } from './stored-text.ts'
 import { readStudiedMark, studiedMarkKey } from './studied-mark-record.ts'
 
@@ -41,6 +46,32 @@ type Place = ReturnType<typeof locateStep>
 type Pair = NonNullable<Place>['step']
 type Content = NonNullable<ReturnType<typeof parseStepContentRecord>>
 type Ref = Content['blocks'][number]['sources'][number]
+type ExerciseSpec = NonNullable<Content['exercise']>
+const isChoiceSpec = (spec: ExerciseSpec): spec is ChoiceSpec => spec.form.kind !== 'text'
+
+type CheckKey = Exclude<ReturnType<typeof readExerciseCheck>, string>['key']
+function choiceEdition(spec: ExerciseSpec, key: CheckKey): ChoiceEdition | undefined {
+  if (isChoiceSpec(spec) && key.kind !== 'text') return { spec, correctIds: key.correctIds }
+}
+
+function checkMatchesForm(
+  spec: ExerciseSpec,
+  check: Exclude<ReturnType<typeof readExerciseCheck>, string>,
+) {
+  if (check.key.kind !== spec.form.kind) return false
+  const choice = choiceEdition(spec, check.key)
+  if (!choice) return true
+  const { options, shownCount } = choice.spec.form
+  const optionIds = new Set(options.map(({ itemId }) => itemId))
+  if (choice.correctIds.some((id) => !optionIds.has(id))) return false
+  if (check.mistakeNotes.some(({ itemId }) => !optionIds.has(itemId))) return false
+  const { grading, maxPoints } = choice.spec
+  if (grading.kind === 'exact') return true
+  const parts = maxPoints / grading.pointsPerPart
+  const count = shownCount ?? options.length
+  const correctCount = choice.correctIds.length
+  return parts <= Math.min(count, correctCount) && count - parts <= options.length - correctCount
+}
 type MatchSource = (candidate: Ref) => boolean
 type SavedResume = Extract<
   Parameters<typeof resolveResumeTarget>[0],
@@ -251,10 +282,13 @@ function takeSnapshot(
       if (content.kind === 'text' && checkVersion === null) return { content, checkVersion }
       if (content.kind !== 'exercise' || checkVersion === null)
         return unavailable('step-version', id, RECORD_READ_REASON.damaged)
-      const problem = fixtureCheckProblem(opening, courseId, { ...pair, checkVersion }, report)
-      return problem ? unavailable('step-version', id, problem) : { content, checkVersion }
+      const check = readExerciseCheck(opening, courseId, { ...pair, checkVersion }, report)
+      if (typeof check === 'string') return unavailable('step-version', id, check)
+      if (!checkMatchesForm(content.exercise, check))
+        return unavailable('step-version', id, RECORD_READ_REASON.damaged)
+      return { content, checkVersion, check }
     },
-    draft: (content: Content) => readFixtureDraft(opening, content, report),
+    draft: (content: Content) => readFixtureDraft(store, content, report),
     unprepared(course: ActiveCourse, modules: PublishedModules, stepId: string) {
       const unprepared = new Set(
         modules.filter(({ lessons }) => lessons === null).map(({ moduleId }) => moduleId),
@@ -361,16 +395,18 @@ type ContentReader = Pick<ReturnType<typeof takeSnapshot>, 'content'>
  * @param publication Independently proved course history, never occupied draft addresses.
  * @param snapshot Exact form and draft readers in the same opening.
  * @param stepVersion The current semantic version, excluded from the earlier answer search.
+ * @param variants Exact reads of previously issued choice conditions.
  * @returns A readable earlier answer with its own published form and condition, if proved.
  */
 function previousAnswer(
   publication: Publication,
   snapshot: Pick<ReturnType<typeof takeSnapshot>, 'content' | 'draft'>,
   stepVersion: number,
-): FixtureExerciseView['previousAnswer'] {
+  variants?: ChoiceVariantPorts,
+): ExerciseView['previousAnswer'] {
   if (stepVersion === 1) return null
   try {
-    return provePreviousAnswer(publication, snapshot, stepVersion)
+    return provePreviousAnswer(publication, snapshot, stepVersion, variants)
   } catch (error) {
     // History is optional; a native refusal here does not make the current edition unreadable.
     if (!(error instanceof StoreError)) throw error
@@ -385,30 +421,57 @@ function previousAnswer(
  * @param publication The independently proved publication trail of the selected step.
  * @param snapshot Readers from the same current opening.
  * @param stepVersion Exclude this semantic edition and anything newer.
+ * @param variants Exact reads of previously issued choice conditions.
  * @returns The latest separately proved edition with a readable draft, if any.
  */
 function provePreviousAnswer(
   publication: Publication,
   snapshot: Pick<ReturnType<typeof takeSnapshot>, 'content' | 'draft'>,
   stepVersion: number,
-): FixtureExerciseView['previousAnswer'] {
+  variants?: ChoiceVariantPorts,
+): ExerciseView['previousAnswer'] {
   for (const pair of publication.previous()) {
     if (pair instanceof StepUnavailable || pair.stepVersion >= stepVersion) continue
     const edition = snapshot.content(publication.course.courseId, pair)
     if (edition instanceof StepUnavailable || edition.checkVersion === null) continue
     const slot = snapshot.draft(edition.content)
     if (typeof slot === 'string' || slot.state !== 'loaded') continue
-    const { answer, updatedAt } = slot.draft
-    return {
-      stepVersion: pair.stepVersion,
-      shownForm: edition.content.exercise.form,
-      // This stored fixture never generates a condition variant.
-      variant: null,
-      answer,
-      updatedAt,
-    }
+    const answer = previousDraft(edition.content, edition.check.key, slot.draft, variants)
+    if (answer) return answer
   }
   return null
+}
+
+function previousDraft(
+  content: Content & { exercise: ExerciseSpec },
+  key: CheckKey,
+  draft: Extract<ExerciseView['draft'], { state: 'loaded' }>['draft'],
+  variants?: ChoiceVariantPorts,
+) {
+  const { answer, variantId, updatedAt, stepVersion } = draft
+  const { exercise } = content
+  if (answer.kind !== exercise.form.kind) return
+  const previous = { answer, updatedAt, stepVersion }
+  const choice = choiceEdition(exercise, key)
+  if (!choice) return { ...previous, shownForm: exercise.form, variant: null }
+  const variant = previousVariant(content, choice, variantId, variants)
+  if (!choiceDraftAgrees(draft, choice, variant)) return
+  return { ...previous, shownForm: shownChoiceSpec(choice.spec, variant).form, variant }
+}
+
+function previousVariant(
+  address: DraftAddress,
+  choice: ChoiceEdition,
+  variantId: string | null,
+  variants?: ChoiceVariantPorts,
+) {
+  if (variantId === null) return null
+  try {
+    return variants?.exact(address, choice, variantId) ?? null
+  } catch (error) {
+    if (error instanceof StoreError && error.outcome.kind === 'content-unavailable') return null
+    throw error
+  }
 }
 
 function* publishedPairs(
@@ -537,15 +600,17 @@ async function readBlocks(
  * @param draft The separate read outcome of the draft for this edition.
  * @param previousAnswer Separately proved earlier work, never used to initialize the draft.
  * @param rules Confirmed rules of the course.
+ * @param variant The projected public condition, never a private check.
  * @returns The fixture's read-only exercise view.
  */
 function fixtureView(
-  spec: FixtureExerciseView['spec'],
+  spec: ExerciseView['spec'],
   checkVersion: number,
-  draft: FixtureExerciseView['draft'],
-  previousAnswer: FixtureExerciseView['previousAnswer'],
+  draft: ExerciseView['draft'],
+  previousAnswer: ExerciseView['previousAnswer'],
   rules: ActiveCourse['rules'],
-): FixtureExerciseView {
+  variant: ChoiceVariantView | null = null,
+): ExerciseView {
   const { countingRule, attemptLimit: limit } = rules
   return {
     spec,
@@ -554,7 +619,7 @@ function fixtureView(
     countingRule,
     openTests: [],
     dataset: null,
-    variant: null,
+    variant,
     budget: { limit, used: 0, reserved: 0, remaining: limit },
     effective: {
       points: 0,
@@ -575,36 +640,123 @@ function fixtureView(
 }
 
 /**
- * Existing marks belong only to theory. Only the exact effective presentation reads the draft;
- * a historical exercise must not read (or leak) currently stored learner input.
+ * A historical read never issues a new variant or exposes its saved answer. A current draft's
+ * exact variant wins even if an interrupted reset has already acknowledged a newer variant.
+ * @param edition The proved authored form and grading inputs.
+ * @param address Exact version to use for variant lookup or issuance.
+ * @param draft Classified draft for this current version, or no draft for history.
+ * @param current Whether the selected semantic edition is still current.
+ * @param variants The same opening's condition variants, in the held course scope.
+ * @param signal Bounds issuance before dispatch.
+ * @returns Form and draft projected without exposing the private ordering inputs.
+ */
+async function choiceStudy(
+  edition: ChoiceEdition,
+  address: DraftAddress,
+  draft: ExerciseView['draft'],
+  current: boolean,
+  variants: ChoiceVariantPorts | undefined,
+  signal: AbortSignal,
+) {
+  let variant = draftVariant(draft, edition, address, variants)
+  if (edition.spec.hasVariants && variants && variant === null) {
+    variant = variants.latest(address, edition) ?? null
+    if (current && variant === null) variant = await variants.issue(address, edition, signal)
+  }
+  const slot =
+    draft.state === 'loaded' && !choiceDraftAgrees(draft.draft, edition, variant)
+      ? ({ state: 'failed' } as const)
+      : draft
+  return { draft: slot, variant, spec: shownChoiceSpec(edition.spec, variant) }
+}
+
+function draftVariant(
+  draft: ExerciseView['draft'],
+  edition: ChoiceEdition,
+  address: DraftAddress,
+  variants?: ChoiceVariantPorts,
+) {
+  if (!edition.spec.hasVariants || !variants || draft.state !== 'loaded') return null
+  const { variantId, answer } = draft.draft
+  if (variantId === null || answer.kind !== edition.spec.form.kind) return null
+  return variants.exact(address, edition, variantId) ?? null
+}
+
+function choiceDraftAgrees(
+  draft: Extract<ExerciseView['draft'], { state: 'loaded' }>['draft'],
+  edition: ChoiceEdition,
+  variant: ChoiceVariantView | null,
+) {
+  if (edition.spec.hasVariants !== (variant !== null)) return false
+  if (draft.variantId !== (variant?.variantId ?? null)) return false
+  if (draft.answer.kind !== edition.spec.form.kind) return false
+  const shown = shownChoiceSpec(edition.spec, variant)
+  const ids = new Set(shown.form.options.map(({ itemId }) => itemId))
+  return draft.answer.optionIds.every((id) => ids.has(id))
+}
+
+/**
+ * Existing marks belong only to theory. Choice drafts follow the semantic version, not a pure
+ * presentation revision; the existing text fixture keeps its exact-presentation rule.
  * @param edition The already proved content and check version.
  * @param current Whether the publication still points to this exact edition.
  * @param read Bound readers for mark and draft slots in the same opening.
  * @param read.studied Reads the first confirmed theory mark.
  * @param read.draft Reads the one draft for the proved semantic edition.
  * @param read.previousAnswer Reads a separate possible earlier answer.
+ * @param read.variants Read and, if needed, issue the proved choice condition.
  * @param rules The same publication's course rules.
+ * @param currentVersion Whether the proof is for the current semantic version.
+ * @param signal Current course scope for issuance.
  * @returns The fixture exercise or theory's mark without reading the unrelated slot.
  */
-function readStepStudy(
+async function readStepStudy(
   edition: Exclude<ReturnType<ReturnType<typeof takeSnapshot>['content']>, StepUnavailable>,
   current: boolean,
   read: {
     studied: () => ReturnType<typeof readStepMark>
     draft: () => ReturnType<typeof readFixtureDraft>
-    previousAnswer: () => FixtureExerciseView['previousAnswer']
+    previousAnswer: () => ExerciseView['previousAnswer']
+    variants?: ChoiceVariantPorts | undefined
   },
   rules: ActiveCourse['rules'],
+  currentVersion: boolean,
+  signal: AbortSignal,
 ) {
   const { content, checkVersion } = edition
   if (checkVersion === null) return { studied: current ? read.studied() : null }
-  const draft = current ? read.draft() : ({ state: 'none' } as const)
+  const choice = choiceEdition(content.exercise, edition.check.key)
+  const showInput = choice ? currentVersion : current
+  const draft = showInput ? read.draft() : ({ state: 'none' } as const)
   if (typeof draft === 'string')
     throw unavailable('step-version', revisionId(content.stepId, content.stepVersion), draft)
-  const earlier = current ? read.previousAnswer() : null
+  const earlier = showInput ? read.previousAnswer() : null
+  const publicDraft =
+    draft.state === 'loaded' ? { state: 'loaded' as const, draft: draft.draft } : draft
+  if (choice) {
+    const subject = await choiceStudy(
+      choice,
+      content,
+      publicDraft,
+      currentVersion,
+      read.variants,
+      signal,
+    )
+    return {
+      studied: null,
+      exercise: fixtureView(
+        subject.spec,
+        checkVersion,
+        subject.draft,
+        earlier,
+        rules,
+        subject.variant,
+      ),
+    }
+  }
   return {
     studied: null,
-    exercise: fixtureView(content.exercise, checkVersion, draft, earlier, rules),
+    exercise: fixtureView(content.exercise, checkVersion, publicDraft, earlier, rules),
   }
 }
 
@@ -614,6 +766,7 @@ function readStepStudy(
  * @param readers The existing ordered metadata readers.
  * @param text The existing full StoredText reader for the same opening.
  * @param readPending The same opening's authoritative deletion status.
+ * @param variants Condition variants already bound to this opening and course order.
  * @returns Step and source reads that capture their deciding facts synchronously before any await.
  */
 export function bindStepSnapshot(
@@ -622,6 +775,7 @@ export function bindStepSnapshot(
   readers: PublishedModuleReaders,
   text: ReturnType<typeof createStoredText>['read'],
   readPending?: ReadPendingCourseDeletion,
+  variants?: ChoiceVariantPorts,
 ) {
   const snapshot = takeSnapshot(store, report, readers, readPending)
   const missingSubject = ({ course, modules }: Publication, stepId: string, known: boolean) => {
@@ -692,9 +846,35 @@ export function bindStepSnapshot(
           kind: 'current',
           stepVersion: step.stepVersion,
           stepKind: step.checkVersion === null ? 'text' : 'exercise',
+          /** @returns Private edition proof after the mutating request passes version admission. */
           proveForm() {
             const edition = snapshot.content(courseId, step)
-            if (!(edition instanceof StepUnavailable)) return
+            if (!(edition instanceof StepUnavailable)) {
+              if (edition.checkVersion === null) return
+              const { content, checkVersion } = edition
+              const choice = choiceEdition(content.exercise, edition.check.key)
+              if (!choice) return
+              return {
+                kind: 'choice',
+                ...choice,
+                checking: () => readCheckingChoice(store, content),
+                prepareView() {
+                  const earlier = previousAnswer(publication, snapshot, step.stepVersion, variants)
+                  return (
+                    draft: Extract<ExerciseView['draft'], { state: 'loaded' }>['draft'],
+                    variant: ChoiceVariantView | null,
+                  ) =>
+                    fixtureView(
+                      shownChoiceSpec(choice.spec, variant),
+                      checkVersion,
+                      { state: 'loaded', draft },
+                      earlier,
+                      publication.course.rules,
+                      variant,
+                    )
+                },
+              } as const
+            }
             const { outcome } = edition
             // A newer form or check makes the course read-only for saving, not for step projection.
             if (outcome.reason === 'record-newer') {
@@ -728,7 +908,7 @@ export function bindStepSnapshot(
         const { courseId, stepId, stepVersion } = request
         const publication = snapshot.publication(courseId, stepId)
         if (publication.kind !== 'published') return publication
-        const { course, current, modules } = publication
+        const { course, current } = publication
         const { pair, known } = select(request, publication)
         if (!pair) {
           if (known && stepVersion !== undefined)
@@ -737,22 +917,22 @@ export function bindStepSnapshot(
               entity: 'step-version',
               id: revisionId(stepId, stepVersion),
             } as const
-          const moduleId = known ? undefined : snapshot.unprepared(course, modules, stepId)
-          return moduleId
-            ? ({ kind: 'module-not-prepared', courseId, moduleId } as const)
-            : stepMissing(stepId)
+          return missingSubject(publication, stepId, known)
         }
         const edition = snapshot.content(courseId, pair)
         if (edition instanceof StepUnavailable) return edition.outcome
-        const study = readStepStudy(
+        const study = await readStepStudy(
           edition,
           pair === current?.step,
           {
             studied: () => readStepMark(store, courseId, pair, report),
             draft: () => snapshot.draft(edition.content),
-            previousAnswer: () => previousAnswer(publication, snapshot, pair.stepVersion),
+            previousAnswer: () => previousAnswer(publication, snapshot, pair.stepVersion, variants),
+            variants,
           },
           course.rules,
+          pair.stepVersion === current?.step.stepVersion,
+          signal ?? new AbortController().signal,
         )
         const blocks = await readBlocks(edition.content, text, signal)
         return {

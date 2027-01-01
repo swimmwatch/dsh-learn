@@ -59,7 +59,7 @@ async function withAdapter(
   getProgram: Ports['program']['getProgram'] = vi.fn(),
   reading: Omit<
     Ports['reading'],
-    'getResumeTarget' | 'markStudied' | 'saveLastPlace' | 'saveDraft'
+    'getResumeTarget' | 'markStudied' | 'saveLastPlace' | 'saveDraft' | 'resetDraft'
   > &
     Partial<Pick<Ports['reading'], 'getResumeTarget' | 'markStudied' | 'saveDraft'>> = {
     getStep: vi.fn(),
@@ -77,6 +77,7 @@ async function withAdapter(
       markStudied: vi.fn(),
       saveLastPlace: vi.fn(),
       saveDraft: vi.fn(),
+      resetDraft: vi.fn(),
       ...reading,
     },
     changes: { watch },

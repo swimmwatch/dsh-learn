@@ -14,6 +14,10 @@ import {
   gapDecisionContract,
   parseGapDecisionRecord,
 } from '../../packages/learn/src/host/materials/storage/gap-decision-record.ts'
+import {
+  parseClosedSubmissionRecord,
+  parseSubmissionRecord,
+} from '../../packages/learn/src/host/reading/storage/choice-submission-records.ts'
 import { bindDraftWrite } from '../../packages/learn/src/host/reading/storage/draft-write.ts'
 import { parseLastPlaceRecord } from '../../packages/learn/src/host/reading/storage/last-place-record.ts'
 import {
@@ -43,7 +47,7 @@ const stampMetadata = {
   updatedAt: '2026-01-02T03:04:05.000Z',
 }
 // Pin the persisted generation independently of the writer's default.
-const current = { ...stampMetadata, generation: 20 }
+const current = { ...stampMetadata, generation: 21 }
 const currentRow = { v: 1, owner: '', data: current }
 
 test('classifies persisted generation stamps without initialization', () => {
@@ -66,8 +70,9 @@ test('classifies persisted generation stamps without initialization', () => {
   expect(readStoreGeneration(stamp(17))).toStrictEqual({ kind: 'unreadable' })
   expect(readStoreGeneration(stamp(18))).toStrictEqual({ kind: 'unreadable' })
   expect(readStoreGeneration(stamp(19))).toStrictEqual({ kind: 'unreadable' })
-  expect(readStoreGeneration(stamp(20))).toStrictEqual({ kind: 'current' })
-  expect(readStoreGeneration(stamp(21, '2.0.0'))).toStrictEqual({
+  expect(readStoreGeneration(stamp(20))).toStrictEqual({ kind: 'unreadable' })
+  expect(readStoreGeneration(stamp(21))).toStrictEqual({ kind: 'current' })
+  expect(readStoreGeneration(stamp(22, '2.0.0'))).toStrictEqual({
     kind: 'newer',
     pluginVersion: '2.0.0',
   })
@@ -97,7 +102,7 @@ test('stamps confirmed locked creation before any product write', async ({ onTes
 })
 
 const newer = { v: 1, owner: '', data: { ...current, generation: 2, pluginVersion: '2.0.0' } }
-const future = { ...newer, data: { ...newer.data, generation: 21 } }
+const future = { ...newer, data: { ...newer.data, generation: 22 } }
 const damaged = { ...newer, data: { ...newer.data, generation: '2' } }
 const knownCourseId = '93e371c6-5518-4d58-bf62-3b3667e2a41f'
 const exerciseStepId = 'c17416dd-2dad-41ed-a16d-da3bed82b5df'
@@ -115,6 +120,144 @@ const draftData = {
   updatedAt: stampMetadata.updatedAt,
 }
 const damagedDraft = { v: 1, owner: stepOwner, data: { ...draftData, answer: ['original'] } }
+
+const choiceVariantId = 'c17416dd-2dad-41ed-a16d-da3bed82b5e0'
+const choiceSubmissionId = 'c17416dd-2dad-41ed-a16d-da3bed82b5e1'
+const choiceClosedId = 'c17416dd-2dad-41ed-a16d-da3bed82b5e2'
+const choiceRows = [
+  [
+    'condition_variants',
+    `${draftKey}/${choiceVariantId}`,
+    {
+      courseId: knownCourseId,
+      stepId: exerciseStepId,
+      stepVersion: 1,
+      variantId: choiceVariantId,
+      values: [],
+      orders: [{ list: 'options', gapId: null, itemIds: ['a', 'b'] }],
+      createdAt: stampMetadata.updatedAt,
+    },
+  ],
+  [
+    'submissions',
+    choiceSubmissionId,
+    {
+      courseId: knownCourseId,
+      stepId: exerciseStepId,
+      stepVersion: 1,
+      submissionId: choiceSubmissionId,
+      presentationRevision: 0,
+      acceptedCheckVersion: 1,
+      variantId: choiceVariantId,
+      answer: { kind: 'single-choice', optionIds: ['b'] },
+      acceptedOrder: 1,
+      acceptedAt: stampMetadata.updatedAt,
+      state: 'accepted',
+      failureReason: null,
+      runLanguageProfileId: null,
+      runnerCheckId: null,
+      checkRound: 1,
+      reviewedBy: null,
+      attemptNumber: null,
+      result: null,
+      gradedAt: null,
+      regrades: [],
+    },
+  ],
+  [
+    'closed_submissions',
+    choiceClosedId,
+    {
+      courseId: knownCourseId,
+      stepId: exerciseStepId,
+      submissionId: choiceClosedId,
+      rejection: {
+        reason: 'not-found',
+        issues: [],
+        currentStepVersion: null,
+        activeSubmissionId: null,
+        practiceReason: null,
+      },
+      closedAt: stampMetadata.updatedAt,
+    },
+  ],
+] as const
+
+test('choice submission codecs reject provisional attempts and answers on a closed identifier', () => {
+  const accepted = choiceRows[1][2]
+  const closed = choiceRows[2][2]
+  expect(
+    parseSubmissionRecord(choiceSubmissionId, { ...accepted, attemptNumber: 1 }),
+  ).toBeUndefined()
+  expect(
+    parseSubmissionRecord(choiceSubmissionId, { ...accepted, state: 'graded' }),
+  ).toBeUndefined()
+  expect(
+    parseClosedSubmissionRecord(choiceClosedId, { ...closed, answer: accepted.answer }),
+  ).toBeUndefined()
+})
+
+// Failure changes the Reading classifiers or the single installed native generation inventory.
+test('proves only owned choice rows in the deletion inventory after reopening', async () => {
+  await using root = await mkdtempDisposable(join(tmpdir(), 'dsh-learn-choice-inventory-'))
+  await withNativeStore(join(root.path, 'fixture.sqlite'), async (facility) => {
+    const seed = await facility.open(nativeDomain)
+    await seed.table('store_state').put('profile', currentRow)
+    for (const [table, key, data] of choiceRows)
+      await seed.table(table).put(key, { v: 1, owner: stepOwner, data })
+    const savedChoice = {
+      ...draftData,
+      variantId: choiceVariantId,
+      answer: { kind: 'single-choice' as const, optionIds: ['b'] },
+    }
+    await expect(
+      draftWriter(seed).put(savedChoice, false, new AbortController().signal),
+    ).resolves.toBe(true)
+    await seed.close()
+
+    const store = await facility.open(nativeDomain)
+    try {
+      expect(draftWriter(store).read(draftData)).toStrictEqual({
+        state: 'loaded',
+        draft: {
+          stepVersion: 1,
+          variantId: choiceVariantId,
+          answer: savedChoice.answer,
+          revision: 1,
+          updatedAt: stampMetadata.updatedAt,
+        },
+        resetFromRevision: null,
+      })
+      const { scope } = inspectPublicationInventory(store).course(knownCourseId)
+      for (const [table, key, data] of choiceRows) {
+        expect(scope.find((entry) => entry.table === table)?.records).toStrictEqual([
+          [key, { owner: stepOwner, kind: 'readable', data }],
+        ])
+      }
+      const deletion = bindCourseDeletionInventory(store, () => [])
+      expect(deletion.capture(knownCourseId)).toMatchObject({
+        generation: 21,
+        inventory: {
+          rows: [
+            { table: 'closed_submissions', key: choiceClosedId },
+            { table: 'condition_variants', key: `${draftKey}/${choiceVariantId}` },
+            { table: 'drafts', key: draftKey },
+            { table: 'submissions', key: choiceSubmissionId },
+          ],
+        },
+      })
+      const submissions = store.table('submissions')
+      await submissions.put(choiceSubmissionId, { v: 1, data: choiceRows[1][2] })
+      expect(deletion.capture(knownCourseId)).toMatchObject({
+        kind: 'content-unavailable',
+        reason: 'record-damaged',
+      })
+      expect(submissions.get(choiceSubmissionId)).toStrictEqual({ v: 1, data: choiceRows[1][2] })
+    } finally {
+      await store.close()
+    }
+  })
+})
 
 /**
  * @param store Temporary native opening, with the same record ownership inventory as the Host.
@@ -189,7 +332,7 @@ test('preserves the exact damaged draft before replacement and includes only pro
       data,
     })
     expect(reopened.table('drafts').get(draftKey)).toStrictEqual({
-      v: 1,
+      v: 2,
       owner: stepOwner,
       data: draftData,
     })
@@ -363,7 +506,7 @@ test('proves fixture record ownership and refuses obsolete or disputed deletion 
     }
     const deletion = bindCourseDeletionInventory(store, () => [])
     expect(deletion.capture(knownCourseId)).toMatchObject({
-      generation: 20,
+      generation: 21,
       inventory: {
         rows: [
           { table: 'drafts', key: draftKey },
@@ -406,8 +549,8 @@ test('proves fixture record ownership and refuses obsolete or disputed deletion 
     expect(store.table('drafts').get(draftKey)).toBeNull()
 
     for (const [row, reason, blocked] of [
-      [{ ...draft, v: 2 }, 'record-newer', 'unreadable-course-record'],
-      [{ v: 2, data: {} }, 'record-damaged', 'unknown-ownership'],
+      [{ ...draft, v: 3 }, 'record-newer', 'unreadable-course-record'],
+      [{ v: 3, data: {} }, 'record-damaged', 'unknown-ownership'],
       [
         { ...draft, owner: `${confirmationId}/${exerciseStepId}` },
         'record-damaged',
@@ -418,7 +561,7 @@ test('proves fixture record ownership and refuses obsolete or disputed deletion 
       const currentScope = inspectPublicationInventory(store).course(knownCourseId).scope
       expect(fence.cleanupBlock(currentScope)).toBe(blocked)
       expect(deletion.capture(knownCourseId)).toMatchObject({ kind: 'content-unavailable', reason })
-      const draftReason = row.v === 2 ? 'record-newer' : 'record-damaged'
+      const draftReason = row.v === 3 ? 'record-newer' : 'record-damaged'
       expect(() => draftWriter(store).read(draftData)).toThrow(
         expect.objectContaining({
           outcome: {
@@ -433,7 +576,7 @@ test('proves fixture record ownership and refuses obsolete or disputed deletion 
       expect(store.table('exercise_checks').get(checkKey)).toStrictEqual(check)
     }
     await store.table('drafts').put(draftKey, draft)
-    const futureCheck = { v: 2, owner: stepOwner, data: { stepVersion: '1' } }
+    const futureCheck = { v: 3, owner: stepOwner, data: { stepVersion: '1' } }
     await store.table('exercise_checks').put(checkKey, futureCheck)
     const futureScope = inspectPublicationInventory(store).course(knownCourseId).scope
     expect(fence.cleanupBlock(futureScope)).toBe('unreadable-course-record')
@@ -573,7 +716,7 @@ test.for([8, 10, 11, 15, 17, 18, 19])(
         const upgraded = facility.get('dsh_learn')
         assert(upgraded)
         expect(upgraded.table('store_state').get('profile')).toMatchObject({
-          data: { generation: 20 },
+          data: { generation: 21 },
         })
         expect(upgraded.table('courses').get(knownCourseId)).toStrictEqual(course)
         expect([...upgraded.table('studied_marks').entries()]).toStrictEqual(expectedMarks)
@@ -592,7 +735,7 @@ test.for([8, 10, 11, 15, 17, 18, 19])(
         const reopened = await facility.open(nativeDomain)
         try {
           expect(reopened.table('store_state').get('profile')).toMatchObject({
-            data: { generation: 20 },
+            data: { generation: 21 },
           })
           expect(reopened.table('courses').get(knownCourseId)).toStrictEqual(course)
           expect([...reopened.table('studied_marks').entries()]).toStrictEqual(expectedMarks)
@@ -708,7 +851,7 @@ test('recognizes the gap decision in the common course inventory after reopen', 
     expect(decisionScope?.records).toMatchObject([[gapDecisionId, { kind: 'readable' }]])
     const deletion = bindCourseDeletionInventory(reopened, () => [])
     expect(deletion.capture(knownCourseId)).toMatchObject({
-      generation: 20,
+      generation: 21,
       inventory: {
         rows: [
           { table: 'confirmations', key: confirmationId },
@@ -718,7 +861,7 @@ test('recognizes the gap decision in the common course inventory after reopen', 
     })
 
     const disputedCourseId = 'c17416dd-2dad-41ed-a16d-da3bed82b5df'
-    expect(deletion.capture(disputedCourseId)).toMatchObject({ generation: 20 })
+    expect(deletion.capture(disputedCourseId)).toMatchObject({ generation: 21 })
     const disputed = {
       ...gapConfirmationRow,
       data: {
@@ -1366,7 +1509,7 @@ test('replaces a damaged studied mark only after acknowledged preservation of th
     expect(await putStudiedMark(writerForMark(reopened), foreign)).toBe(true)
     const deletion = bindCourseDeletionInventory(reopened, () => [])
     expect(deletion.capture(knownCourseId)).toMatchObject({
-      generation: 20,
+      generation: 21,
       inventory: {
         rows: [
           { table: 'set_aside_records', key: setAsideId },

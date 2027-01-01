@@ -17,8 +17,8 @@ import type {
   ChangeEvent,
   CourseListPage,
   CourseView,
-  DraftView,
   EntityKind,
+  ExerciseView,
   GetCourseRequest,
   GetProgramRequest,
   GetResumeTargetRequest,
@@ -27,14 +27,16 @@ import type {
   LastPlaceView,
   ListCoursesRequest,
   MarkStudiedRequest,
+  NativeDraftView,
+  NativeSaveDraftRequest,
+  NativeStepView,
   PanelPreferencesView,
   ProgramView,
+  ResetDraftRequest,
   ResumeTarget,
-  SaveDraftRequest,
   SaveLastPlaceRequest,
   SavePanelPreferencesRequest,
   SourceView,
-  StepView,
   StorageUnavailableReason,
   StudiedResult,
   ValidationIssue,
@@ -85,15 +87,14 @@ type Reading = {
   getStep(
     request: GetStepRequest,
     signal?: AbortSignal,
-  ): Promise<{ kind: 'step'; step: StepView } | ReadingFailure>
+  ): Promise<{ kind: 'step'; step: NativeStepView } | ReadingFailure>
   getSource(
     request: GetSourceRequest,
     signal?: AbortSignal,
   ): Promise<{ kind: 'source'; source: SourceView } | ReadingFailure>
   markStudied: ReturnType<ReturnType<typeof createReading>['bindMarkStudied']>
   saveLastPlace: ReturnType<ReturnType<typeof createReading>['bindSaveLastPlace']>
-  saveDraft: ReturnType<ReturnType<typeof createReading>['bindSaveDraft']>
-}
+} & ReturnType<ReturnType<typeof createReading>['bindDraftCommands']>
 
 type Preferences = {
   get(signal?: AbortSignal): Promise<PanelPreferencesView | ReadingFailure>
@@ -101,6 +102,12 @@ type Preferences = {
     request: SavePanelPreferencesRequest,
     signal?: AbortSignal,
   ): Promise<PanelPreferencesView | ReadingFailure>
+}
+
+function unavailableMessage(failure: Extract<ReadingFailure, { kind: 'content-unavailable' }>) {
+  return failure.reason === 'record-newer' && failure.entity === 'course'
+    ? 'Обновите плагин.'
+    : 'Содержимое недоступно.'
 }
 
 /**
@@ -141,7 +148,7 @@ function readingError(failure: ReadingFailure) {
         moduleId: failure.moduleId,
       })
     case 'content-unavailable':
-      return new RemoteError(COURSE_READ_ERROR.unreadable, 'Содержимое недоступно.', {
+      return new RemoteError(COURSE_READ_ERROR.unreadable, unavailableMessage(failure), {
         entity: failure.entity,
         id: failure.id,
         reason: failure.reason,
@@ -151,6 +158,50 @@ function readingError(failure: ReadingFailure) {
         entity: failure.entity,
         id: failure.id,
       })
+  }
+}
+
+type DraftFailure =
+  | ReadingFailure
+  | { kind: 'draft-conflict'; current: NativeDraftView }
+  | { kind: 'wrong-step-kind'; stepId: string; stepKind: import('./types.ts').StepKind }
+  | {
+      kind: 'step-version-outdated'
+      stepId: string
+      requestedVersion: number
+      currentVersion: number
+    }
+  | { kind: 'already-checking'; activeSubmissionId: string }
+
+/**
+ * Save and reset share revision, scope and conflict refusals at the native edge.
+ * @param outcome Classified draft refusal without a raw native exception.
+ * @returns Wire error preserving the current revision when one is known.
+ */
+function draftError(outcome: DraftFailure) {
+  switch (outcome.kind) {
+    case 'draft-conflict':
+      return new RemoteError('dsh-learn/draft-conflict', 'Черновик уже изменён.', {
+        current: outcome.current,
+      })
+    case 'wrong-step-kind':
+      return new RemoteError('dsh-learn/wrong-step-kind', 'Черновик доступен только для задания.', {
+        stepId: outcome.stepId,
+        kind: outcome.stepKind,
+      })
+    case 'step-version-outdated':
+      return new RemoteError('dsh-learn/step-version-outdated', 'Версия шага изменилась.', {
+        stepId: outcome.stepId,
+        requestedVersion: outcome.requestedVersion,
+        currentVersion: outcome.currentVersion,
+      })
+    case 'already-checking':
+      return new RemoteError('dsh-learn/action-not-allowed', 'Ответ уже проверяется.', {
+        reason: 'already-checking',
+        activeSubmissionId: outcome.activeSubmissionId,
+      })
+    default:
+      return readingError(outcome)
   }
 }
 
@@ -264,7 +315,7 @@ export class DshLearnService extends TypertRemoteService {
   }
 
   @Remote
-  async getStep(request: GetStepRequest, signal?: AbortSignal): Promise<StepView> {
+  async getStep(request: GetStepRequest, signal?: AbortSignal): Promise<NativeStepView> {
     checkInputLimits(request)
     const outcome = await this.reading.getStep(request, signal)
     if (outcome.kind === 'step') return outcome.step
@@ -306,34 +357,19 @@ export class DshLearnService extends TypertRemoteService {
    * @returns The last actually acknowledged value, never a transport-only success.
    */
   @Remote
-  async saveDraft(request: SaveDraftRequest, signal?: AbortSignal): Promise<DraftView> {
+  async saveDraft(request: NativeSaveDraftRequest, signal?: AbortSignal): Promise<NativeDraftView> {
     checkInputLimits(request)
     const outcome = await this.reading.saveDraft(request, signal)
-    switch (outcome.kind) {
-      case 'saved':
-        return outcome.value
-      case 'draft-conflict':
-        throw new RemoteError('dsh-learn/draft-conflict', 'Черновик уже изменён.', {
-          current: outcome.current,
-        })
-      case 'wrong-step-kind':
-        throw new RemoteError(
-          'dsh-learn/wrong-step-kind',
-          'Черновик доступен только для задания.',
-          {
-            stepId: outcome.stepId,
-            kind: outcome.stepKind,
-          },
-        )
-      case 'step-version-outdated':
-        throw new RemoteError('dsh-learn/step-version-outdated', 'Версия шага изменилась.', {
-          stepId: outcome.stepId,
-          requestedVersion: outcome.requestedVersion,
-          currentVersion: outcome.currentVersion,
-        })
-      default:
-        throw readingError(outcome)
-    }
+    if (outcome.kind === 'saved') return outcome.value
+    throw draftError(outcome)
+  }
+
+  @Remote
+  async resetDraft(request: ResetDraftRequest, signal?: AbortSignal): Promise<ExerciseView> {
+    checkInputLimits(request)
+    const outcome = await this.reading.resetDraft(request, signal)
+    if (outcome.kind === 'reset') return outcome.value
+    throw draftError(outcome)
   }
 
   @Remote

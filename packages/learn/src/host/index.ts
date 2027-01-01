@@ -115,7 +115,9 @@ import {
   type createStoredText,
   fileAccessFailure,
   publishedStepAddressIssues,
+  readingWriteFailure,
   readModuleComposition,
+  resetDraftIssues,
   saveDraftIssues,
   stepRequestIssues,
 } from './reading/index.ts'
@@ -160,12 +162,12 @@ type WebServer = {
 }
 type ReadyStore = AuthoredCoursePort &
   ReturnType<typeof bindPublishedReads> &
+  ReturnType<ReturnType<typeof createReading>['bindDraftCommands']> &
   ReturnType<typeof bindCourseSnapshots> & {
     readProgramSnapshot: ReturnType<typeof bindProgramSnapshot>
     replace: ReturnType<typeof createReading>['replace']
     markStudied: ReturnType<ReturnType<typeof createReading>['bindMarkStudied']>
     saveLastPlace: ReturnType<ReturnType<typeof createReading>['bindSaveLastPlace']>
-    saveDraft: ReturnType<ReturnType<typeof createReading>['bindSaveDraft']>
     getPanelPreferences: (
       signal?: AbortSignal,
     ) => ReturnType<ReturnType<typeof bindPanelPreferences>['get']>
@@ -213,6 +215,7 @@ function bindFileOpener(
  * @param scope.directory Proof of the private directory's identity.
  * @param scope.queue Bounds reads and file reopening to the current lifetime.
  * @param readPending Acknowledged deletion state that can override readable content.
+ * @param variants Existing exercise storage for recorded conditions, under the same queue.
  * @returns Step, source and file reads bound to one store lifetime.
  */
 function bindPublishedReads(
@@ -222,8 +225,9 @@ function bindPublishedReads(
   readText: ReturnType<typeof createStoredText>['read'],
   { directory, queue }: StoreAssembly['scope'],
   readPending: NonNullable<Parameters<typeof bindStepSnapshot>[4]>,
+  variants: NonNullable<Parameters<typeof bindStepSnapshot>[5]>,
 ) {
-  const steps = bindStepSnapshot(store, report, readers, readText, readPending)
+  const steps = bindStepSnapshot(store, report, readers, readText, readPending, variants)
   const materials = bindSourceSnapshot(store, report, directory)
   const files = bindCourseFileAccess(
     store,
@@ -260,7 +264,7 @@ function bindPublishedReads(
     } catch (error) {
       signal?.throwIfAborted()
       if (queue.signal.aborted) return { kind: 'storage-unavailable', reason: 'not-open' } as const
-      return fileAccessFailure(error)
+      return readingWriteFailure(error)
     }
   }
   return {
@@ -672,6 +676,7 @@ const assembleStore =
           guarded,
           available,
         )
+        const variants = reading.bindChoiceVariants(guarded)
         const published = bindPublishedReads(
           store,
           report,
@@ -679,6 +684,7 @@ const assembleStore =
           readStoredText,
           scope,
           readPending,
+          variants,
         )
         const studiedProgram = createProgramService(readProgramSnapshot)
         const markStudied = reading.bindMarkStudied(queue, guarded, {
@@ -716,8 +722,9 @@ const assembleStore =
             subject: published.readStudiedSubject,
             now: () => new Date().toISOString(),
           }),
-          saveDraft: reading.bindSaveDraft(queue, guarded, {
+          ...reading.bindDraftCommands(queue, guarded, {
             subject: published.readDraftSubject,
+            variants,
             publish: (courseId, stepId, revision) => {
               changes.publish({ topic: 'draft', courseId, stepId, revision })
             },
@@ -826,6 +833,12 @@ export async function apply(ctx: Context): Promise<void> {
         const issues = saveDraftIssues(request)
         if (issues.length) return { kind: 'invalid-input', issues }
         return readReady(signal, (store) => store.saveDraft(request, signal))
+      },
+      async resetDraft(request, signal) {
+        signal?.throwIfAborted()
+        const issues = resetDraftIssues(request)
+        if (issues.length) return { kind: 'invalid-input', issues }
+        return readReady(signal, (store) => store.resetDraft(request, signal))
       },
     },
     readSidebarAvailability: sidebarAvailability,

@@ -22,6 +22,7 @@ expectTypeOf<LearnCode>().toEqualTypeOf<
   | 'dsh-learn/step-version-outdated'
   | 'dsh-learn/wrong-step-kind'
   | 'dsh-learn/draft-conflict'
+  | 'dsh-learn/action-not-allowed'
   | 'dsh-learn/write-failed'
 >()
 

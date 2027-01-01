@@ -161,6 +161,30 @@ export interface DraftView {
   updatedAt: string
 }
 
+export type ChoiceKind = 'single-choice' | 'multiple-choice'
+
+export interface ChoiceAnswer {
+  kind: ChoiceKind
+  optionIds: string[]
+}
+
+// The mounted text fixture keeps its existing narrower types until it handles choice.
+export interface NativeSaveDraftRequest extends Omit<SaveDraftRequest, 'answer'> {
+  answer: SaveDraftRequest['answer'] | ChoiceAnswer
+}
+
+export interface NativeDraftView extends Omit<DraftView, 'answer'> {
+  answer: DraftView['answer'] | ChoiceAnswer
+}
+
+export interface ResetDraftRequest {
+  courseId: CourseId
+  stepId: string
+  stepVersion: number
+  revision: number
+  languageProfileId?: string
+}
+
 export type DraftSlot = { state: 'none' | 'failed' } | { state: 'loaded'; draft: DraftView }
 
 interface PreviousAnswer {
@@ -211,6 +235,47 @@ export interface FixtureExerciseView {
   review: null
 }
 
+export interface ChoiceForm {
+  kind: ChoiceKind
+  options: { itemId: string; markdown: string }[]
+  shuffled: boolean
+  shownCount: number | null
+}
+
+export interface ChoiceSpec extends Omit<
+  FixtureExerciseView['spec'],
+  'form' | 'grading' | 'hasVariants'
+> {
+  form: ChoiceForm
+  grading: { kind: 'exact' } | { kind: 'per-part'; pointsPerPart: number }
+  hasVariants: boolean
+}
+
+export interface ChoiceVariantView {
+  variantId: string
+  values: []
+  orders: [{ list: 'options'; gapId: null; itemIds: string[] }]
+}
+
+export type NativeDraftSlot =
+  Exclude<DraftSlot, { state: 'loaded' }> | { state: 'loaded'; draft: NativeDraftView }
+
+export interface ExerciseView extends Omit<
+  FixtureExerciseView,
+  'spec' | 'variant' | 'draft' | 'previousAnswer'
+> {
+  spec: FixtureExerciseView['spec'] | ChoiceSpec
+  variant: ChoiceVariantView | null
+  draft: NativeDraftSlot
+  previousAnswer:
+    | (Omit<PreviousAnswer, 'shownForm' | 'variant' | 'answer'> & {
+        shownForm: ExerciseView['spec']['form']
+        variant: ExerciseView['variant']
+        answer: NativeDraftView['answer']
+      })
+    | null
+}
+
 interface StepMaterialView {
   courseId: CourseId
   courseTitle: string
@@ -231,6 +296,14 @@ export type StepView = StepMaterialView &
     | { kind: 'text'; studied: StudiedView | null; exercise: null }
     | { kind: 'exercise'; studied: null; exercise: FixtureExerciseView }
   )
+
+export type NativeStepView =
+  | Exclude<StepView, { kind: 'exercise' }>
+  | (StepMaterialView & {
+      kind: 'exercise'
+      studied: null
+      exercise: ExerciseView
+    })
 
 export interface CourseMetrics {
   score: number
@@ -482,7 +555,8 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
       currentVersion: number
     }
     'dsh-learn/wrong-step-kind': { stepId: string; kind: StepKind }
-    'dsh-learn/draft-conflict': { current: DraftView }
+    'dsh-learn/draft-conflict': { current: NativeDraftView }
+    'dsh-learn/action-not-allowed': { reason: 'already-checking'; activeSubmissionId: string }
     'dsh-learn/write-failed': { reason: 'disk-full' | 'backend-error' }
   }
 }

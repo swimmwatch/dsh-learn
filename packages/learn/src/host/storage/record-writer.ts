@@ -26,6 +26,7 @@ type ObservedTable =
   | 'diagnostics'
   | 'studied_marks'
   | 'drafts'
+  | 'condition_variants'
   | MaterialTable
   | KnowledgeBaseTable
 type MainReservation = { before: string | null; proposed: string | null }
@@ -74,8 +75,21 @@ const tracksPut = (
   table === 'course_files' ||
   table === 'confirmations' ||
   table === 'diagnostics' ||
+  table === 'condition_variants' ||
   tracksMaterial(table) ||
   isKnowledgeBaseTable(table)
+
+const checkedSlots: ReadonlySet<NativeTableName> = new Set([
+  'learner_profiles',
+  'course_files',
+  'confirmations',
+  'diagnostics',
+  'studied_marks',
+  'drafts',
+  'condition_variants',
+])
+const tracksConfirmedSlot = (table: NativeTableName): table is ObservedTable =>
+  checkedSlots.has(table) || isKnowledgeBaseTable(table) || tracksMaterial(table)
 
 function observePuts(store: object) {
   const existing = observedPuts.get(store)
@@ -112,6 +126,22 @@ export function isRecordPutSettled(store: object, table: ObservedTable, key: str
 export function requireSettledCourseAuthority(store: object, courseId: string) {
   if (!isRecordPutSettled(store, 'courses', courseId))
     throw storageUnavailable('read-failed', 'Хранилище недоступно.')
+}
+
+/**
+ * Refuse an absence or latest-variant decision while a put for this edition is unconfirmed.
+ * @param store The original opening used by the condition variant writer.
+ * @param editionPrefix The native exact version prefix, including its trailing separator.
+ */
+export function requireSettledChoiceEdition(store: object, editionPrefix: string) {
+  const observed = observedPuts.get(store)
+  if (!observed) return
+  const prefix = recordSlot('condition_variants', editionPrefix)
+  for (const slots of [observed.pending, observed.unknown]) {
+    for (const slot of slots.keys()) {
+      if (slot.startsWith(prefix)) throw storageUnavailable('read-failed', 'Хранилище недоступно.')
+    }
+  }
 }
 
 /**
@@ -194,6 +224,7 @@ export function isCourseHistorySettled(store: object, courseId: string) {
         table === 'course_changes' ||
         table === 'studied_marks' ||
         table === 'drafts' ||
+        table === 'condition_variants' ||
         table === 'confirmations' ||
         table === 'diagnostics'),
   )
@@ -338,17 +369,7 @@ export function createRecordWriter(
   }
 
   function requireConfirmedSlot(table: NativeTableName, key: string) {
-    if (
-      (table === 'learner_profiles' ||
-        table === 'course_files' ||
-        table === 'confirmations' ||
-        table === 'diagnostics' ||
-        isKnowledgeBaseTable(table) ||
-        table === 'studied_marks' ||
-        table === 'drafts' ||
-        tracksMaterial(table)) &&
-      !isRecordPutSettled(store, table, key)
-    )
+    if (tracksConfirmedSlot(table) && !isRecordPutSettled(store, table, key))
       throw storageUnavailable('read-failed', 'Хранилище недоступно.')
   }
 

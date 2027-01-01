@@ -16,7 +16,7 @@ import {
   readCourseState,
   type ReadPendingCourseDeletion,
 } from './course-read-facts.ts'
-import { fixtureCheckProblem, readStepEdition } from './step-edition.ts'
+import { readExerciseCheck, readStepEdition } from './step-edition.ts'
 import { readPublishedActivity } from './step-snapshot.ts'
 import { readStudiedMark, studiedMarkKey } from './studied-mark-record.ts'
 
@@ -150,7 +150,7 @@ function readExerciseMarkers(
   modules: PublishedModules,
   report: RecordDiagnosticSink,
 ) {
-  const exercises = new Map<string, number>()
+  const exercises = new Map<string, Pick<StepFact, 'exerciseType' | 'maxPoints'>>()
   for (const { lessons } of modules) {
     for (const { steps } of lessons ?? []) {
       for (const step of steps) {
@@ -159,14 +159,16 @@ function readExerciseMarkers(
         const content = readStepEdition(store, courseId, step, report)
         if (typeof content === 'string') return content
         if (content.kind !== 'exercise') return RECORD_READ_REASON.damaged
-        const problem = fixtureCheckProblem(
+        const check = readExerciseCheck(
           store,
           courseId,
           { ...step, checkVersion: step.checkVersion },
           report,
         )
-        if (problem) return problem
-        exercises.set(step.stepId, content.exercise.maxPoints)
+        if (typeof check === 'string') return check
+        const { form, maxPoints } = content.exercise
+        if (check.key.kind !== form.kind) return RECORD_READ_REASON.damaged
+        exercises.set(step.stepId, { exerciseType: form.kind, maxPoints })
       }
     }
   }
@@ -225,10 +227,10 @@ function capture(
           lessons?.map(({ steps, ...lesson }) => ({
             ...lesson,
             steps: steps.map<StepFact>((step) => {
-              const maxPoints = exercises.get(step.stepId)
-              return maxPoints === undefined
+              const exercise = exercises.get(step.stepId)
+              return exercise === undefined
                 ? { ...step, kind: 'text', exerciseType: null, score: 0, maxPoints: 0 }
-                : { ...step, kind: 'exercise', exerciseType: 'text', score: 0, maxPoints }
+                : { ...step, kind: 'exercise', score: 0, ...exercise }
             }),
           })) ?? null,
       })),

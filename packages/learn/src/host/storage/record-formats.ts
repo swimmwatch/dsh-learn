@@ -31,7 +31,9 @@ export const legacyProfileRecordTables = ['learner_context', 'practice_choice'] 
 export const panelPreferencesTable = 'panel_preferences'
 export const panelPreferencesPreservationVersion = 5
 export const draftPreservationVersion = 6
-export const stepContentRecordVersion = 2
+export const stepContentRecordVersion = 3
+export const exerciseCheckRecordVersion = 2
+export const draftRecordVersion = 2
 export const profileRecordTables = [...legacyProfileRecordTables, panelPreferencesTable] as const
 export const isProfileRecordTable = (table: string) =>
   profileRecordTables.some((name) => name === table)
@@ -81,6 +83,7 @@ const compositeKeyFormats = new Map<
   ['step_contents', [recordId, recordId, recordVersion, recordCounter]],
   ['exercise_checks', [recordId, recordId, recordVersion, recordVersion]],
   ['drafts', [recordId, recordId, recordVersion]],
+  ['condition_variants', [recordId, recordId, recordVersion, recordId]],
   ['course_files', [recordId, recordId]],
   ['course_changes', [recordId, recordVersion]],
   ['studied_marks', [recordId, recordId]],
@@ -97,6 +100,8 @@ const opaqueIdKeyTables = new Set([
   'confirmations',
   'gap_decisions',
   'operations',
+  'submissions',
+  'closed_submissions',
 ])
 
 /**

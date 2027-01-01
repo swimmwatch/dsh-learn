@@ -9,7 +9,7 @@ import { pathToFileURL } from 'node:url'
 import type { TypertGateway, TypertGatewayService } from '@deepseek-ai/dsh-api-gateway'
 import type { ClientRemote } from '@deepseek-ai/dsh-api-gateway/client'
 import type { PeerScope, RemoteResult, RemoteStreamHandle } from '@deepseek-ai/dsh-typert-protocol'
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 
 import manifest from '../../../packages/learn/package.json' with { type: 'json' }
 import type * as Host from '../../../packages/learn/src/host/index.ts'
@@ -20,7 +20,7 @@ import type {
   ChangeEvent,
   CourseListPage,
   CourseView,
-  DraftView,
+  ExerciseView,
   GetCourseRequest,
   GetProgramRequest,
   GetResumeTargetRequest,
@@ -29,14 +29,16 @@ import type {
   LastPlaceView,
   ListCoursesRequest,
   MarkStudiedRequest,
+  NativeDraftView,
+  NativeSaveDraftRequest,
+  NativeStepView,
   PanelPreferencesView,
   ProgramView,
+  ResetDraftRequest,
   ResumeTarget,
-  SaveDraftRequest,
   SaveLastPlaceRequest,
   SavePanelPreferencesRequest,
   SourceView,
-  StepView,
   StudiedResult,
   WatchChangesRequest,
 } from '../../../packages/learn/src/host/types.ts'
@@ -180,7 +182,7 @@ async function seedPublishedSource(facility: Context['storageDomain']) {
 }
 
 type StepAndSource = {
-  getStep(request: GetStepRequest): Promise<RemoteResult<StepView>>
+  getStep(request: GetStepRequest): Promise<RemoteResult<NativeStepView>>
   getSource(request: GetSourceRequest): Promise<RemoteResult<SourceView>>
 }
 
@@ -195,7 +197,8 @@ type ReadingClient = StepAndSource & {
   getCourse(request: GetCourseRequest): Promise<RemoteResult<CourseView>>
   markStudied(request: MarkStudiedRequest): Promise<RemoteResult<StudiedResult>>
   saveLastPlace(request: SaveLastPlaceRequest): Promise<RemoteResult<LastPlaceView>>
-  saveDraft(request: SaveDraftRequest): Promise<RemoteResult<DraftView>>
+  saveDraft(request: NativeSaveDraftRequest): Promise<RemoteResult<NativeDraftView>>
+  resetDraft(request: ResetDraftRequest): Promise<RemoteResult<ExerciseView>>
   watchChanges(request: WatchChangesRequest): RemoteStreamHandle<ChangeEvent, never>
 }
 
@@ -547,6 +550,295 @@ const exerciseStep = 'f5b0d12e-bc67-4a81-b800-000000100215'
 const exerciseAddress = { courseId: exerciseCourse, stepId: exerciseStep }
 const exerciseOwner = `${exerciseCourse}/${exerciseStep}`
 const exerciseDraftKey = `${exerciseOwner}/1`
+
+/**
+ * @param rpc Authenticated generated Reading calls.
+ * @param facility The isolated opening containing the published exercise address.
+ */
+async function expectFixedChoice(rpc: ReadingClient, facility: Context['storageDomain']) {
+  const store = facility.get('dsh_learn')
+  assert(store)
+  const checks = store.table('exercise_checks')
+  const contents = store.table('step_contents')
+  const contentKey = `${exerciseDraftKey}/0`
+  const checkKey = `${exerciseDraftKey}/1`
+  const edition = envelopeSchema.parse(contents.get(contentKey))
+  const check = envelopeSchema.parse(checks.get(checkKey))
+  assert(edition.data && typeof edition.data === 'object' && 'exercise' in edition.data)
+  assert(check.data && typeof check.data === 'object' && 'content' in check.data)
+  assert(check.data.content && typeof check.data.content === 'object')
+  const spec = edition.data.exercise
+  assert(spec && typeof spec === 'object')
+  const options = [
+    { itemId: 'b', markdown: '**Second**' },
+    { itemId: 'a', markdown: 'First' },
+  ]
+  const form = { kind: 'single-choice', options, shuffled: false, shownCount: null }
+  await contents.put(contentKey, {
+    ...edition,
+    v: 3,
+    data: { ...edition.data, exercise: { ...spec, form } },
+  })
+  await checks.put(checkKey, {
+    ...check,
+    v: 2,
+    data: {
+      ...check.data,
+      content: {
+        ...check.data.content,
+        key: { kind: 'single-choice', correctIds: ['a'] },
+        correctComment: 'private acknowledgement',
+      },
+    },
+  })
+  const drafts = store.table('drafts')
+  const originalDraft = drafts.get(exerciseDraftKey)
+  await drafts.delete(exerciseDraftKey)
+  try {
+    const reply = await rpc.getStep(exerciseAddress)
+    expect(reply).toMatchObject({
+      ok: true,
+      value: { exercise: { spec: { form }, variant: null, draft: { state: 'none' } } },
+    })
+    expect(JSON.stringify(reply)).not.toMatch(/correctIds|mistakeNotes|private acknowledgement/u)
+    await expect(
+      rpc.saveDraft({
+        ...exerciseAddress,
+        stepVersion: 1,
+        revision: 0,
+        variantId: null,
+        answer: { kind: 'single-choice', optionIds: ['b'] },
+      }),
+    ).resolves.toMatchObject({
+      ok: true,
+      value: { revision: 1, answer: { kind: 'single-choice', optionIds: ['b'] } },
+    })
+    await expect(
+      rpc.saveDraft({
+        ...exerciseAddress,
+        stepVersion: 1,
+        revision: 1,
+        variantId: null,
+        answer: { kind: 'single-choice', optionIds: [] },
+      }),
+    ).resolves.toMatchObject({
+      ok: true,
+      value: { revision: 2, variantId: null, answer: { kind: 'single-choice', optionIds: [] } },
+    })
+    await drafts.delete(exerciseDraftKey)
+    await contents.put(contentKey, {
+      ...edition,
+      v: 3,
+      data: {
+        ...edition.data,
+        exercise: { ...spec, hasVariants: true, form: { ...form, shuffled: true } },
+      },
+    })
+    await expectChoiceReset(rpc, store)
+  } finally {
+    await contents.put(contentKey, edition)
+    await checks.put(checkKey, check)
+    await drafts.put(exerciseDraftKey, originalDraft)
+  }
+}
+
+/**
+ * @param rpc Authenticated owner calls for a published shuffled choice.
+ * @param store The temporary native opening where the deciding write can refuse.
+ */
+async function expectChoiceReset(
+  rpc: ReadingClient,
+  store: NonNullable<ReturnType<Context['storageDomain']['get']>>,
+) {
+  const opened = await rpc.getStep(exerciseAddress)
+  assert(opened.ok && opened.value.kind === 'exercise')
+  const first = opened.value.exercise
+  expect(first.variant).toMatchObject({
+    orders: [{ list: 'options', gapId: null }],
+  })
+  assert(first.variant)
+  expect(typeof first.variant.variantId).toBe('string')
+  assert('options' in first.spec.form)
+  expect(first.spec.form.options.map(({ itemId }) => itemId)).toStrictEqual(
+    first.variant.orders[0].itemIds,
+  )
+  const address = { ...exerciseAddress, stepVersion: 1 }
+  const request = {
+    ...address,
+    revision: 0,
+    variantId: first.variant.variantId,
+    answer: { kind: 'single-choice', optionIds: ['b'] },
+  } satisfies NativeSaveDraftRequest
+  const saved = await rpc.saveDraft(request)
+  assert(saved.ok)
+  await expect(rpc.getStep(exerciseAddress)).resolves.toMatchObject({
+    ok: true,
+    value: {
+      exercise: {
+        spec: first.spec,
+        variant: first.variant,
+        draft: { state: 'loaded', draft: saved.value },
+      },
+    },
+  })
+  await expect(
+    rpc.saveDraft({ ...request, answer: { ...request.answer, optionIds: [] } }),
+  ).resolves.toMatchObject({
+    ok: false,
+    error: { code: 'dsh-learn/draft-conflict', details: { current: saved.value } },
+  })
+  await expectActiveChoiceResetRefusal(rpc, store, first.variant.variantId)
+  await expectInterruptedReset(rpc, store, saved.value, first.variant)
+  const reset = await rpc.resetDraft({ ...address, revision: 1 })
+  assert(reset.ok)
+  expect(reset.value).toMatchObject({
+    draft: {
+      state: 'loaded',
+      draft: { revision: 2, answer: { kind: 'single-choice', optionIds: [] } },
+    },
+    effective: first.effective,
+    budget: first.budget,
+    lastSubmission: null,
+  })
+  expect(reset.value.variant?.variantId).not.toBe(first.variant.variantId)
+  await expect(rpc.resetDraft({ ...address, revision: 1 })).resolves.toStrictEqual(reset)
+  await expect(
+    rpc.resetDraft({ ...address, revision: 2, languageProfileId: 'not-applicable' }),
+  ).resolves.toMatchObject({
+    ok: false,
+    error: {
+      code: 'dsh-learn/invalid-input',
+      details: { issues: [{ path: 'languageProfileId', reason: 'unknown-value', limit: null }] },
+    },
+  })
+  await expect(rpc.resetDraft({ ...address, stepVersion: 2, revision: 2 })).resolves.toMatchObject({
+    ok: false,
+    error: {
+      code: 'dsh-learn/step-version-outdated',
+      details: { requestedVersion: 2, currentVersion: 1 },
+    },
+  })
+  await expectUnknownChoiceDraft(rpc, store, first.variant.variantId)
+}
+
+/**
+ * @param rpc Authenticated owner reset operation.
+ * @param store Temporary native opening containing the accepted fixture record.
+ * @param variantId The condition of the submitted snapshot.
+ */
+async function expectActiveChoiceResetRefusal(
+  rpc: ReadingClient,
+  store: NonNullable<ReturnType<Context['storageDomain']['get']>>,
+  variantId: string,
+) {
+  const submissionId = 'c17416dd-2dad-41ed-a16d-da3bed82b5e1'
+  const address = { ...exerciseAddress, stepVersion: 1 }
+  const submissions = store.table('submissions')
+  const recorded = {
+    v: 1,
+    owner: exerciseOwner,
+    data: {
+      ...address,
+      submissionId,
+      presentationRevision: 0,
+      acceptedCheckVersion: 1,
+      variantId,
+      answer: { kind: 'single-choice', optionIds: ['b'] },
+      acceptedOrder: 1,
+      acceptedAt: at,
+      state: 'accepted',
+      failureReason: null,
+      runLanguageProfileId: null,
+      runnerCheckId: null,
+      checkRound: 1,
+      reviewedBy: null,
+      attemptNumber: null,
+      result: null,
+      gradedAt: null,
+      regrades: [],
+    },
+  }
+  await submissions.put(submissionId, recorded)
+  try {
+    await expect(rpc.resetDraft({ ...address, revision: 1 })).resolves.toMatchObject({
+      ok: false,
+      error: {
+        code: 'dsh-learn/action-not-allowed',
+        details: { reason: 'already-checking', activeSubmissionId: submissionId },
+      },
+    })
+    expect(submissions.get(submissionId)).toStrictEqual(recorded)
+  } finally {
+    await submissions.delete(submissionId)
+  }
+}
+
+/**
+ * A refused second put cannot make the already-confirmed prerequisite authoritative.
+ * @param rpc Authenticated generated choice operations.
+ * @param store Temporary native opening used to refuse the second write.
+ * @param draft Previously confirmed public draft.
+ * @param variant Previously authoritative public order.
+ */
+async function expectInterruptedReset(
+  rpc: ReadingClient,
+  store: NonNullable<ReturnType<Context['storageDomain']['get']>>,
+  draft: NativeDraftView,
+  variant: NonNullable<ExerciseView['variant']>,
+) {
+  const rows = store.table('condition_variants')
+  const count = [...rows.entries()].length
+  const drafts = store.table('drafts')
+  const original = drafts.get(exerciseDraftKey)
+  using put = vi.spyOn(drafts, 'put').mockRejectedValueOnce({ code: 'ERR_SQLITE_ERROR' })
+  await expect(
+    rpc.resetDraft({ ...exerciseAddress, stepVersion: 1, revision: 1 }),
+  ).resolves.toMatchObject({
+    ok: false,
+    error: { code: 'dsh-learn/write-failed', details: { reason: 'backend-error' } },
+  })
+  expect(put).toHaveBeenCalledOnce()
+  expect([...rows.entries()]).toHaveLength(count + 1)
+  expect(drafts.get(exerciseDraftKey)).toStrictEqual(original)
+  await expect(rpc.getStep(exerciseAddress)).resolves.toMatchObject({
+    ok: true,
+    value: { exercise: { variant, draft: { state: 'loaded', draft } } },
+  })
+}
+/**
+ * A lost acknowledgement cannot release new input or permit another write in this opening.
+ * @param rpc Authenticated generated choice operations.
+ * @param store The temporary opening used to lose the deciding acknowledgement.
+ * @param variantId The first issued variant, still admitted for the same edition.
+ */
+async function expectUnknownChoiceDraft(
+  rpc: ReadingClient,
+  store: NonNullable<ReturnType<Context['storageDomain']['get']>>,
+  variantId: string,
+) {
+  const rows = store.table('drafts')
+  const write = rows.put.bind(rows)
+  using put = vi.spyOn(rows, 'put').mockImplementationOnce(async (key, value) => {
+    await write(key, value)
+    throw Object.assign(new Error('Lost acknowledgement'), { code: 'unknown-state' })
+  })
+  const request = {
+    ...exerciseAddress,
+    stepVersion: 1,
+    revision: 2,
+    variantId,
+    answer: { kind: 'single-choice', optionIds: ['b'] },
+  } satisfies NativeSaveDraftRequest
+  const refused = {
+    ok: false,
+    error: { code: 'dsh-learn/storage-unavailable', details: { reason: 'read-failed' } },
+  }
+  await expect(rpc.saveDraft(request)).resolves.toMatchObject(refused)
+  await expect(rpc.getStep(exerciseAddress)).resolves.toMatchObject(refused)
+  await expect(rpc.saveDraft(request)).resolves.toMatchObject(refused)
+  expect(put).toHaveBeenCalledOnce()
+}
+
 const answerView = {
   stepVersion: 1,
   variantId: null,
@@ -580,7 +872,7 @@ async function expectFixtureCheckRefusals(
       'record-damaged',
     ],
     [{ ...check, data: { ...check.data, checkVersion: 2 } }, 'record-damaged'],
-    [{ ...check, v: 2 }, 'record-newer'],
+    [{ ...check, v: 3 }, 'record-newer'],
   ] as const) {
     if (row === undefined) await checks.delete(key)
     else await checks.put(key, row)
@@ -622,7 +914,7 @@ async function expectFixtureContentRefusals(
   assert(edition.data && typeof edition.data === 'object')
   for (const [row, reason] of [
     [{ ...edition, data: { ...edition.data, kind: 'text', exercise: null } }, 'record-damaged'],
-    [{ ...edition, v: 3 }, 'record-newer'],
+    [{ ...edition, v: 4 }, 'record-newer'],
   ] as const) {
     await contents.put(key, row)
     await expect(rpc.getStep(exerciseAddress)).resolves.toMatchObject({
@@ -698,7 +990,7 @@ async function expectFixtureExercise(rpc: ReadingClient, facility: Context['stor
   })
   expect(table.get(key)).toStrictEqual(damaged)
   for (const [unusable, reason] of [
-    [{ ...row, v: 2 }, 'record-newer'],
+    [{ ...row, v: 3 }, 'record-newer'],
     [{ ...row, owner: `${courseId}/${stepId}` }, 'record-damaged'],
     [{ ...row, data: { ...row.data, stepVersion: 2 } }, 'record-damaged'],
   ] as const) {
@@ -850,7 +1142,7 @@ test(`the generated Client receives the profile page, course, program, step, sou
     await initializeProfile(home)
     await withNativeStore(join(dir, 'dsh-learn', 'courses.sqlite'), async (facility, ctx) => {
       let savedPlace: LastPlaceView | undefined
-      let savedDraft: DraftView | undefined
+      let savedDraft: NativeDraftView | undefined
       ctx.provide('profileContext', { home, name: 'test-profile', dir })
       const owner = ctx.plugin(async (hostCtx) => {
         await hostCtx.plugin(registry.default)
@@ -1097,6 +1389,7 @@ test(`the generated Client receives the profile page, course, program, step, sou
             await seedReading()
             await expectFixtureExercise(rpc, facility)
             savedDraft = await expectDraftSave(rpc)
+            await expectFixedChoice(rpc, facility)
           } finally {
             stream.dispose()
           }
@@ -1117,7 +1410,7 @@ test(`the generated Client receives the profile page, course, program, step, sou
           ['profile', { v: 1, owner: '', data: { lastCourseId: courseId, outlineVisible: false } }],
         ])
         expect(reopened.table('drafts').get(exerciseDraftKey)).toStrictEqual({
-          v: 1,
+          v: 2,
           owner: exerciseOwner,
           data: { ...exerciseAddress, ...savedDraft, resetFromRevision: null },
         })

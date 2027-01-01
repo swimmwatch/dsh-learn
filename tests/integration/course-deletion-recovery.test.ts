@@ -69,7 +69,7 @@ const legacyStamp = {
   data: { generation: 7, pluginVersion: '1.0.0', updatedAt: at },
 }
 const materialStamp = { ...legacyStamp, data: { ...legacyStamp.data, generation: 8 } }
-const stamp = { ...legacyStamp, data: { ...legacyStamp.data, generation: 20 } }
+const stamp = { ...legacyStamp, data: { ...legacyStamp.data, generation: 21 } }
 const draft = (id: string) => ({
   v: 1,
   owner: id,
@@ -1161,7 +1161,7 @@ test('the locked Host continues an ordinary generation 7 decision before promoti
       expect(after.table('confirmations').get(questionId)).toBeUndefined()
       expect(after.table('conversation_links').get(linkKey)).toBeUndefined()
       expect(after.table('courses').get(otherId)).toStrictEqual(draft(otherId))
-      expect(after.table('store_state').get('profile')).toMatchObject({ data: { generation: 20 } })
+      expect(after.table('store_state').get('profile')).toMatchObject({ data: { generation: 21 } })
     } finally {
       await mount.dispose()
     }
@@ -2070,7 +2070,7 @@ test.for([
     'new-generation': () =>
       store
         .table('store_state')
-        .put('profile', { ...stamp, data: { ...stamp.data, generation: 21 } }),
+        .put('profile', { ...stamp, data: { ...stamp.data, generation: 22 } }),
     'unknown-generation': () => store.table('store_state').delete('profile'),
   }
   await mutations[scenario]()
