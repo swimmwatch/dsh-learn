@@ -15,7 +15,14 @@ import {
   russianReadingPort,
 } from '../../scripts/stand/browser-safety.ts'
 import { fixtureFile } from '../e2e/russian-design-reading.ts'
-import { unaryAddress } from '../e2e/russian-reading-route.ts'
+import {
+  admitRetainedTraffic,
+  exactNativeReadingWrite,
+  finishRetainedAction,
+  retainedTraffic,
+  retainedUnexpectedCategory,
+  unaryAddress,
+} from '../e2e/russian-reading-route.ts'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const observationCheckout = resolve('/example', 'checkout')
@@ -100,6 +107,125 @@ test('the batch override moves the exact unary match without admitting another e
   } finally {
     vi.unstubAllEnvs()
   }
+})
+
+// Failure changes the browser's owned write-admission predicate, not the native transport.
+test('retained context admits only exact reads or an armed same-place or course write', () => {
+  const origin = 'http://127.0.0.1:43180'
+  const read = new URL('/api/dsh-learn/getStep', origin)
+  const place = new URL('/api/dsh-learn/saveLastPlace', origin)
+  const preference = new URL('/api/dsh-learn/savePanelPreferences', origin)
+  const create = new URL('/api/session/create', origin)
+  const initialize = new URL('/api/workspace/initializeDefault', origin)
+  const pending = vi.fn<() => boolean>().mockReturnValueOnce(true).mockReturnValue(false)
+  assert.equal(retainedTraffic(read), true)
+  assert.equal(retainedTraffic(create), true)
+  assert.equal(retainedTraffic(new URL('/api/session/list', origin)), false)
+  assert.equal(retainedTraffic(new URL('http://127.0.0.1:43181/api/session/create')), false)
+  assert.equal(admitRetainedTraffic(read, 'POST', false), true)
+  assert.equal(admitRetainedTraffic(read, 'GET', false), false)
+  assert.equal(admitRetainedTraffic(read, 'POST', true), false)
+  assert.equal(admitRetainedTraffic(place, 'POST', false), false)
+  assert.equal(admitRetainedTraffic(preference, 'POST', false), false)
+  for (const blocked of [
+    create,
+    initialize,
+    new URL('/api/dsh-learn/saveDraft', origin),
+    new URL(`${place.href}?extra=1`),
+  ]) {
+    assert.equal(retainedTraffic(blocked), true)
+    assert.equal(admitRetainedTraffic(blocked, 'POST', false, pending), false)
+  }
+  assert.equal(pending.mock.calls.length, 0)
+  assert.equal(admitRetainedTraffic(place, 'POST', false, pending), true)
+  assert.equal(admitRetainedTraffic(place, 'POST', false, pending), false)
+})
+
+test('retained failure receipts use fixed categories, never unexpected request text', () => {
+  assert.equal(retainedUnexpectedCategory('/api/session/create'), 'native-session-create')
+  assert.equal(
+    retainedUnexpectedCategory('/api/workspace/initializeDefault'),
+    'native-workspace-initialize',
+  )
+  assert.equal(retainedUnexpectedCategory('/api/dsh-learn/saveLastPlace'), 'unplanned-place')
+  assert.equal(
+    retainedUnexpectedCategory('/api/dsh-learn/savePanelPreferences'),
+    'unplanned-preference',
+  )
+  assert.equal(retainedUnexpectedCategory('/api/dsh-learn/saveDraft'), 'unplanned-draft')
+  assert.equal(
+    retainedUnexpectedCategory('/api/dsh-learn/unexpected-private-segment'),
+    'other-learn-operation',
+  )
+})
+
+test('a failed retained action revokes its write before draining slower observers', async () => {
+  const place = new URL('http://127.0.0.1:43180/api/dsh-learn/saveLastPlace')
+  const armed = vi.fn(() => true)
+  const action = Promise.withResolvers<string>()
+  const stillWaiting = Promise.withResolvers<undefined>()
+  const sealed = Promise.withResolvers<undefined>()
+  let admitWrite: (() => boolean) | undefined = armed
+  const finish = finishRetainedAction(
+    action.promise,
+    [action.promise, stillWaiting.promise],
+    () => {},
+    (failed) => {
+      assert.equal(failed, true)
+      admitWrite = undefined
+      sealed.resolve(undefined)
+    },
+  )
+  const failure = new Error('test timeout')
+  const rejected = assert.rejects(finish, failure)
+  action.reject(failure)
+  try {
+    await sealed.promise
+    assert.equal(admitRetainedTraffic(place, 'POST', false, admitWrite), false)
+    assert.equal(armed.mock.calls.length, 0)
+  } finally {
+    stillWaiting.resolve(undefined)
+  }
+  await rejected
+})
+
+test('the draft witness admits only the exact pending fixture write', () => {
+  const expected = {
+    courseId: 'fixture-course',
+    stepId: 'fixture-step',
+    stepVersion: 1,
+    variantId: null,
+    revision: 0,
+    answer: { kind: 'text', value: 'typed' },
+  }
+  assert.equal(exactNativeReadingWrite(structuredClone(expected), expected), true)
+  for (const other of [
+    { ...expected, courseId: 'foreign' },
+    { ...expected, stepId: 'other' },
+    { ...expected, stepVersion: 2 },
+    { ...expected, revision: 1 },
+    { ...expected, variantId: 'other' },
+    { ...expected, extra: true },
+    { ...expected, answer: { kind: 'code', value: 'typed' } },
+    { ...expected, answer: { kind: 'text', value: 'other' } },
+    { ...expected, answer: { ...expected.answer, extra: true } },
+  ])
+    assert.equal(exactNativeReadingWrite(other, expected), false)
+  assert.equal(exactNativeReadingWrite({ outlineVisible: false }, { outlineVisible: false }), true)
+  assert.equal(
+    exactNativeReadingWrite(
+      { outlineVisible: false, lastCourseId: 'foreign' },
+      { outlineVisible: false },
+    ),
+    false,
+  )
+  assert.equal(
+    exactNativeReadingWrite(
+      { courseId: 'fixture-course', stepId: 'fixture-step' },
+      { courseId: 'fixture-course', stepId: 'fixture-step' },
+    ),
+    true,
+  )
 })
 
 // Failure changes the fixture's image binding, not image delivery or the browser.

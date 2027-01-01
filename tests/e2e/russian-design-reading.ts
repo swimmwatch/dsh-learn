@@ -12,7 +12,9 @@ import {
 import axe from 'axe-core'
 
 import { RUSSIAN_DESIGN_BATCH, russianReadingPort } from '../../scripts/stand/browser-safety.ts'
+import { NATIVE_MATERIAL_ONLY } from '../../scripts/stand/layout.ts'
 import {
+  asyncTextExercise,
   readingCourseKeys,
   readingCourseSlot,
   readingLessonSlot,
@@ -29,11 +31,19 @@ import {
 import type { DesignCell, DesignContext } from './russian-design-batch.ts'
 import { NARROW_OUTLINE_RECOVERY } from './russian-design-cells.ts'
 import {
+  admitRetainedTraffic,
   armRussianDesignRead,
   controlNextRead,
+  exactNativeReadingWrite,
   exactRussianReadAddress,
+  finishRetainedAction,
+  type NativeReadingWrite,
   projectRussianLibraryTrack,
   projectRussianOutline,
+  responseField,
+  retainedLearnReads,
+  retainedTraffic,
+  retainedUnexpectedCategory,
   unaryAddress,
 } from './russian-reading-route.ts'
 import { checkLessonStrip, checkMarkerKeyboardFocus } from './text-step-appearance.ts'
@@ -61,7 +71,6 @@ const wideHiddenError = `02 Errors / Error / text / load / ${String(wide)} / pro
 const theoryLabel = /^(Теория · 0 баллов|Theory · 0 points)$/u
 export const LEGACY_IMAGE_WITNESS = 'legacy-image'
 export const POPULATED_OUTLINE_ONLY = 'populated-outline-only'
-export const NATIVE_MATERIAL_ONLY = 'native-material-only'
 const populatedOutlineWitness = 'populated-outline'
 const russianImage = {
   course: 'Python: от основ к практике',
@@ -929,6 +938,436 @@ async function selectNativePythonStep(panel: Locator) {
   const open = await openFixtureProgram(panel)
   await open.click()
   await readyHeading(panel, firstMaterial)
+}
+
+const exerciseAddress = {
+  ...courseAddress,
+  stepId: readingRecordId(readingLessonSlot(pythonModule, 1) + asyncTextExercise.index + 1),
+}
+type NativeRead = 'getProgram' | 'getStep' | 'getResumeTarget' | 'getPanelPreferences'
+
+/**
+ * @param page The owned Playwright page; observe requests and acknowledgements, never send them.
+ * @param port The exact proved retained fixture port when using the appearance route.
+ * @param onUnexpected Optional category-only observation for the retained appearance receipt.
+ * @returns Scoped expectations for the next exact writes and readbacks on this page.
+ */
+function nativeReadingOperations(
+  page: Page,
+  port?: 43180,
+  onUnexpected?: (category: ReturnType<typeof retainedUnexpectedCategory>) => void,
+) {
+  const expected: { operation: NativeReadingWrite; input: Record<string, unknown> }[] = []
+  let unexpected = 0
+  const reject = (path: string) => {
+    unexpected++
+    onUnexpected?.(retainedUnexpectedCategory(path))
+  }
+  const main = (request: Request) =>
+    request.serviceWorker() === null && request.frame() === page.mainFrame()
+  const consume = (request: Request, path: string) => {
+    const index = expected.findIndex(({ operation: name, input }) => {
+      if (path !== `/api/dsh-learn/${name}` || !main(request)) return false
+      const address = unaryAddress(request, name, port)
+      return address !== undefined && exactNativeReadingWrite(address.input, input)
+    })
+    if (index < 0) return false
+    expected.splice(index, 1)
+    return true
+  }
+  const observe = (request: Request) => {
+    const { pathname } = new URL(request.url())
+    if (pathname === '/api/session/create') {
+      reject(pathname)
+      return
+    }
+    const prefix = '/api/dsh-learn/'
+    if (!pathname.startsWith(prefix)) return
+    const operation = pathname.slice(prefix.length)
+    if (retainedLearnReads.has(operation)) return
+    if (!consume(request, pathname)) reject(pathname)
+  }
+  if (port === undefined) page.on('request', observe)
+  let retainedAdmitted = false
+  let revokedWrites = 0
+  const revokeRetainedWrites = (seal: boolean) => {
+    if (seal) retainedAdmitted = false
+    revokedWrites += expected.length
+    expected.length = 0
+  }
+
+  async function reply(
+    operation: NativeRead | NativeReadingWrite,
+    input?: Record<string, unknown>,
+  ) {
+    const response = await page
+      .waitForResponse((response) => {
+        const req = response.request()
+        const address = unaryAddress(req, operation, port)
+        if (!address || !main(req)) return false
+        return input === undefined
+          ? address.input === undefined
+          : exactNativeReadingWrite(address.input, input)
+      })
+      .catch(() => undefined)
+    if (!response?.ok()) throw new Error(`Missing native ${operation} acknowledgement`)
+    const wire: unknown = await response.json().catch(() => undefined)
+    const result = responseField(wire, 'result')
+    if (responseField(result, 'ok') !== true) throw new Error(`Native ${operation} was refused`)
+    return responseField(result, 'value')
+  }
+  const verifySettled = () => {
+    expect(unexpected, 'No unplanned Learn operations in the native witness').toBe(0)
+    expect(expected.length, 'All planned writes occurred at their exact address').toBe(0)
+    expect(revokedWrites, 'No retained write expectation expired unconsumed').toBe(0)
+  }
+  return {
+    reply,
+    verifySettled,
+    /** Intercept the owned HTTP routes before navigation, including the first request of a popup. */
+    async installRetainedGuard() {
+      if (port !== 43180) throw new Error('Expected the retained visual guard')
+      await page.context().route(retainedTraffic, async (route) => {
+        const request = route.request()
+        const url = new URL(request.url())
+        /** @returns Whether this request consumed the one pending exact write in the original frame. */
+        const consumeRetained = () => {
+          try {
+            return consume(request, url.pathname)
+          } catch {
+            // A navigation request may not have a frame; it cannot consume a write allowance.
+            return false
+          }
+        }
+        const admit = admitRetainedTraffic(
+          url,
+          request.method(),
+          request.redirectedFrom() !== null,
+          retainedAdmitted ? consumeRetained : undefined,
+        )
+        if (!admit) reject(url.pathname)
+        try {
+          if (admit) await route.continue()
+          else await route.abort()
+        } catch {
+          // A route that cannot be handled is not evidence of an admitted operation.
+          if (admit) reject(url.pathname)
+        }
+      })
+    },
+    admitRetainedFixture() {
+      verifySettled()
+      retainedAdmitted = true
+    },
+    revokeRetainedWrites,
+    write(operation: NativeReadingWrite, input: Record<string, unknown>) {
+      if (port === 43180 && !retainedAdmitted) throw new Error('Retained write admission is sealed')
+      expected.push({ operation, input })
+      return reply(operation, input)
+    },
+    close() {
+      if (port === undefined) page.off('request', observe)
+      verifySettled()
+    },
+  }
+}
+
+/**
+ * Read the retained synthetic exercise without editing it. Only normal UI navigation to the
+ * same exercise/course may re-acknowledge the place and preference in this phase.
+ * @param page - The authenticated owned retained profile on 43180.
+ * @param onUnexpected - Receives only a fixed operation category, not the native request.
+ * @returns The scoped observer and native read actions, never a request sender.
+ */
+export function observeRetainedReading(
+  page: Page,
+  onUnexpected: (category: ReturnType<typeof retainedUnexpectedCategory>) => void,
+) {
+  const ops = nativeReadingOperations(page, 43180, onUnexpected)
+  let draftTime: string | undefined
+  const settle = <T>(result: Promise<T>, pending: readonly Promise<unknown>[]) =>
+    finishRetainedAction(result, pending, ops.verifySettled, ops.revokeRetainedWrites)
+  /**
+   * Bind native request and acknowledgement watchers before either form of navigation.
+   * @param action - Only an existing open or Continue affordance; never changes the draft.
+   * @param opening - Initial window restore reads the stored course instead of choosing it.
+   * @returns The caller's action result once the exact storage boundary is confirmed.
+   */
+  const reading = async <T>(action: () => Promise<T>, opening: boolean) => {
+    ops.verifySettled()
+    const preference = opening
+      ? ops.reply('getPanelPreferences')
+      : ops.write('savePanelPreferences', { lastCourseId: courseAddress.courseId })
+    const target = ops.reply('getResumeTarget', courseAddress)
+    const step = ops.reply('getStep', exerciseAddress)
+    const program = ops.reply('getProgram', courseAddress)
+    const place = ops.write('saveLastPlace', exerciseAddress)
+    const pending = [
+      Promise.resolve().then(action),
+      preference,
+      target,
+      step,
+      program,
+      place,
+    ] as const
+    const [opened, preferences, resume, material, outline, savedPlace] = await settle(
+      Promise.all(pending),
+      pending,
+    )
+    requirePreferences(preferences, false)
+    expect(responseField(resume, 'reason')).toBe('last-place')
+    expect(responseField(resume, 'stepId') === exerciseAddress.stepId).toBe(true)
+    const slot = requireUnchangedStudy(material, outline)
+    expect(responseField(slot, 'state')).toBe('loaded')
+    const time = requireDraft(responseField(slot, 'draft'), 'event loop', 2)
+    if (draftTime !== undefined) expect(time === draftTime, 'The same draft is retained').toBe(true)
+    draftTime = time
+    requirePlace(savedPlace, exerciseAddress)
+    return opened
+  }
+  return {
+    reading,
+    installGuard: () => ops.installRetainedGuard(),
+    admitFixture() {
+      ops.admitRetainedFixture()
+    },
+    sealGuard() {
+      ops.revokeRetainedWrites(true)
+    },
+    verifySettled: ops.verifySettled,
+    async about(action: () => Promise<void>) {
+      ops.verifySettled()
+      const preference = ops.write('savePanelPreferences', { lastCourseId: courseAddress.courseId })
+      const pending = [Promise.resolve().then(action), preference] as const
+      const [, saved] = await settle(Promise.all(pending), pending)
+      requirePreferences(saved, false)
+    },
+    close() {
+      ops.close()
+    },
+  }
+}
+
+function requirePlace(value: unknown, address: typeof exerciseAddress) {
+  expect(responseField(value, 'courseId') === address.courseId).toBe(true)
+  expect(responseField(value, 'stepId') === address.stepId).toBe(true)
+  expect(Number.isFinite(Date.parse(String(responseField(value, 'openedAt'))))).toBe(true)
+}
+
+function requirePreferences(value: unknown, visible: boolean) {
+  expect(responseField(value, 'lastCourseId') === courseAddress.courseId).toBe(true)
+  expect(responseField(value, 'outlineVisible')).toBe(visible)
+}
+
+function requireDraft(value: unknown, text: string, revision: number) {
+  expect(responseField(value, 'stepVersion')).toBe(1)
+  expect(responseField(value, 'variantId')).toBeNull()
+  expect(responseField(value, 'revision')).toBe(revision)
+  const answer = responseField(value, 'answer')
+  expect(exactRussianReadAddress(answer, { kind: 'text', value: text })).toBe(true)
+  const updatedAt = String(responseField(value, 'updatedAt'))
+  expect(Number.isFinite(Date.parse(updatedAt))).toBe(true)
+  return updatedAt
+}
+
+/**
+ * @param step - Acknowledged exercise projection; no grading interaction is performed.
+ * @param program - Acknowledged course summary from the same opening.
+ * @returns The single exercise draft slot, kept in memory.
+ */
+function requireUnchangedStudy(step: unknown, program: unknown) {
+  expect(responseField(program, 'courseId') === courseAddress.courseId).toBe(true)
+  const metrics = responseField(program, 'metrics')
+  const exercise = responseField(step, 'exercise')
+  const budget = responseField(exercise, 'budget')
+  const result = responseField(exercise, 'effective')
+  expect({
+    progress: responseField(metrics, 'progressPercent'),
+    score: responseField(metrics, 'score'),
+    mark: responseField(step, 'studied') === null,
+    complete: responseField(step, 'completed'),
+    points: responseField(result, 'points'),
+    attempts: responseField(budget, 'used'),
+    reserved: responseField(budget, 'reserved'),
+    submission: responseField(exercise, 'lastSubmission') === null,
+  }).toEqual({
+    progress: 0,
+    score: 0,
+    mark: true,
+    complete: false,
+    points: 0,
+    attempts: 0,
+    reserved: 0,
+    submission: true,
+  })
+  expect(responseField(step, 'stepId') === exerciseAddress.stepId).toBe(true)
+  return responseField(exercise, 'draft')
+}
+
+type NativeOperations = ReturnType<typeof nativeReadingOperations>
+type NativeDraftContext = Pick<DesignContext, 'page' | 'panel' | 'info'> & {
+  open(): Promise<void>
+  switchWhileEditing(): Promise<void>
+  archive(): Promise<void>
+  verifyRoster(archived: boolean): Promise<void>
+  restart(): Promise<void>
+  reopen: () => Promise<void>
+}
+
+/**
+ * Prove each initial placement before another action can supersede it.
+ * @param ctx - Owned pane with the initial published Russian course.
+ * @param ops - Native observation used for independent acknowledgements.
+ */
+async function openDraftExercise(ctx: NativeDraftContext, ops: NativeOperations) {
+  const programRead = ops.reply('getProgram', courseAddress)
+  const courseSaved = ops.write('savePanelPreferences', { lastCourseId: courseAddress.courseId })
+  const firstPlace = ops.write('saveLastPlace', firstStep)
+  const open = await openFixtureProgram(ctx.panel)
+  await open.press('Enter')
+  await readyHeading(ctx.panel, firstMaterial)
+  requirePlace(await firstPlace, firstStep)
+  requirePreferences(await courseSaved, true)
+  const { bar, menu } = readingLocators(ctx.panel)
+  const outlineSaved = ops.write('savePanelPreferences', { outlineVisible: false })
+  await expect(menu).toHaveAttribute('aria-expanded', 'true')
+  await menu.press('Enter')
+  requirePreferences(await outlineSaved, false)
+  await expect(menu).toHaveAttribute('aria-expanded', 'false')
+  const read = ops.reply('getStep', exerciseAddress)
+  const place = ops.write('saveLastPlace', exerciseAddress)
+  await bar
+    .getByRole('button', { name: /^(Шаг 5 из 6, задание|Step 5 of 6, exercise)/u })
+    .press('Enter')
+  const slot = requireUnchangedStudy(await read, await programRead)
+  requirePlace(await place, exerciseAddress)
+  expect(responseField(slot, 'state')).toBe('none')
+}
+
+function savedAnswer(ops: NativeOperations, text: string, revision: number) {
+  return ops.write('saveDraft', {
+    ...exerciseAddress,
+    stepVersion: 1,
+    variantId: null,
+    revision,
+    answer: { kind: 'text', value: text },
+  })
+}
+
+function exerciseInput(panel: Locator) {
+  return readingLocators(panel).material.getByRole('textbox', { name: /^(Ответ|Answer)$/u })
+}
+
+async function typeNativeDraft(ctx: NativeDraftContext, ops: NativeOperations) {
+  const input = exerciseInput(ctx.panel)
+  await expect.poll(async () => (await input.inputValue()) === '', 'Draft starts empty').toBe(true)
+  const partial = 'event'
+  const suffix = ' loop'
+  const text = partial + suffix
+  const firstSave = savedAnswer(ops, partial, 0)
+  await input.pressSequentially(partial)
+  await ctx.switchWhileEditing()
+  await expect
+    .poll(async () => (await input.inputValue()) === partial, 'Edit survives the switch')
+    .toBe(true)
+  requireDraft(await firstSave, partial, 1)
+  // The new copy shares the text, not the original input's caret position.
+  await input.press('End')
+  const save = savedAnswer(ops, text, 1)
+  await input.pressSequentially(suffix)
+  const updatedAt = requireDraft(await save, text, 2)
+  return { text, updatedAt }
+}
+
+/**
+ * Both explicit Continue and initial window restore must read rather than manufacture the draft.
+ * @param ctx - The same owned Playwright context and verified native roster.
+ * @param ops - Observes exact native acknowledgements without interception.
+ * @param saved - The last reply from actual keyboard input, held in memory.
+ * @param action - Either the visible Continue control or entry in the restarted page.
+ * @param reopened - Fresh-window restore reads preferences instead of choosing a course.
+ */
+async function verifyResumedDraft(
+  ctx: NativeDraftContext,
+  ops: NativeOperations,
+  saved: Awaited<ReturnType<typeof typeNativeDraft>>,
+  action: () => Promise<void>,
+  reopened = false,
+) {
+  const preferences = reopened ? ops.reply('getPanelPreferences') : undefined
+  const courseChoice = reopened
+    ? undefined
+    : ops.write('savePanelPreferences', { lastCourseId: courseAddress.courseId })
+  const target = ops.reply('getResumeTarget', courseAddress)
+  const step = ops.reply('getStep', exerciseAddress)
+  const program = ops.reply('getProgram', courseAddress)
+  const place = ops.write('saveLastPlace', exerciseAddress)
+  await action()
+  if (preferences) requirePreferences(await preferences, false)
+  const address = await target
+  expect(responseField(address, 'kind')).toBe('step')
+  expect(responseField(address, 'reason')).toBe('last-place')
+  expect(responseField(address, 'stepId') === exerciseAddress.stepId).toBe(true)
+  const slot = requireUnchangedStudy(await step, await program)
+  expect(responseField(slot, 'state')).toBe('loaded')
+  const confirmed = requireDraft(responseField(slot, 'draft'), saved.text, 2)
+  expect(confirmed === saved.updatedAt, 'Return reads the same acknowledged draft').toBe(true)
+  requirePlace(await place, exerciseAddress)
+  if (courseChoice) requirePreferences(await courseChoice, false)
+  const { bar, menu } = readingLocators(ctx.panel)
+  await expect(menu).toHaveAttribute('aria-expanded', 'false')
+  await expect(bar.locator('[aria-current="step"]')).toHaveAccessibleName(
+    /^(Шаг 5 из 6, задание|Step 5 of 6, exercise)/u,
+  )
+  await expect
+    .poll(
+      async () => (await exerciseInput(ctx.panel).inputValue()) === saved.text,
+      'Restored field shows the acknowledged edit',
+    )
+    .toBe(true)
+  await ctx.verifyRoster(true)
+}
+
+/** @param ctx - Bound native UI and lifecycle controls for the owned disposable sample. */
+export async function witnessNativeDraft(ctx: NativeDraftContext) {
+  const ops = nativeReadingOperations(ctx.page)
+  try {
+    await ctx.open()
+    await ctx.verifyRoster(false)
+    await openDraftExercise(ctx, ops)
+    const saved = await typeNativeDraft(ctx, ops)
+    await ctx.archive()
+    await ctx.verifyRoster(true)
+    const { panel } = ctx
+    await readingLocators(panel)
+      .bar.getByRole('button', { name: /^(Моё обучение|My Learning)$/u })
+      .press('Enter')
+    const recent = panel.getByRole('list', { name: /^(Недавние курсы|Recent courses)$/u })
+    const card = recent.getByRole('listitem').filter({ hasText: russianImage.course })
+    await expect(card.getByText(firstLesson, { exact: true })).toBeVisible()
+    await expect(
+      card.getByText(/^(Пройдено 0 из 6 шагов урока|Completed 0 of 6 steps in the lesson)$/u),
+    ).toBeVisible()
+    const resume = card.getByRole('button', {
+      name: /^(Продолжить курс |Continue )Python: от основ к практике$/u,
+      exact: true,
+    })
+    await verifyResumedDraft(ctx, ops, saved, () => resume.press('Enter'))
+    await ctx.restart()
+    await verifyResumedDraft(ctx, ops, saved, ctx.reopen, true)
+  } finally {
+    ops.close()
+  }
+  await readingReceipt(ctx.info, 'dsl12-native-reading', {
+    use: 'test observations; valid only with Playwright exit 0',
+    archive: 'exact linked synthetic chat archived and unavailable; deletion not tested',
+    draft:
+      'keyboard input before and after the workspace/chat switch, two native acknowledgements and exact readback',
+    switchLimit: 'The first reply may already be acknowledged at the switch',
+    activity: 'confirmed native last place, recent lesson and restored preference',
+    unchanged: ['marks', 'points', 'progress', 'attempts', 'active retained chat', 'roster'],
+    restart: 'positive native retirement and the same profile without fixture activation',
+  })
 }
 
 /**

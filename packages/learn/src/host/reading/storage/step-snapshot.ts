@@ -1,3 +1,5 @@
+import assert from 'node:assert/strict'
+
 import { RECORD_READ_REASON, type RecordReadReason } from '../../../shared/course-read-errors.ts'
 import { readPublishedChanges } from '../../authoring/index.ts'
 import {
@@ -9,12 +11,18 @@ import { classifyRecord } from '../../storage/record-envelope.ts'
 import { recordReadReason } from '../../storage/record-read-errors.ts'
 import type { RecordDiagnosticSink } from '../../storage/record-reader.ts'
 import { StoreError } from '../../storage/store-error.ts'
-import type { GetStepRequest as StepRequest } from '../../types.ts'
+import { readConfirmed } from '../../storage/store-write-errors.ts'
+import type {
+  FixtureExerciseView,
+  GetResumeTargetRequest,
+  GetStepRequest as StepRequest,
+} from '../../types.ts'
 import type { CourseFileUse } from '../model/file-link.ts'
+import { resolveResumeTarget } from '../model/resume-target.ts'
 import { locateStep, type PublishedModules } from '../model/step-navigation.ts'
 import type { ReadBlock, SnapshotFailure, StepRead } from '../service/step.ts'
 import { compositionKey } from './composition-record.ts'
-import { compositionRecordContract, courseContract } from './course-inventory.ts'
+import { compositionRecordContract } from './course-inventory.ts'
 import {
   type ActiveCourse,
   confirmedCourseTables,
@@ -22,17 +30,22 @@ import {
   readCourseState,
   type ReadPendingCourseDeletion,
 } from './course-read-facts.ts'
-import { stepContentKey } from './step-content-record.ts'
+import { lastPlaceContract } from './last-place-repository.ts'
+import { parseStepContentRecord, stepContentKey } from './step-content-record.ts'
+import { fixtureCheckProblem, readFixtureDraft, readStepEdition } from './step-edition.ts'
 import type { createStoredText } from './stored-text.ts'
 import { readStudiedMark, studiedMarkKey } from './studied-mark-record.ts'
 
-const contents = courseContract('step_contents')
 type Store = Parameters<typeof readPublishedChanges>[0]
 type Place = ReturnType<typeof locateStep>
 type Pair = NonNullable<Place>['step']
-type Content = NonNullable<ReturnType<typeof contents.parse>>
+type Content = NonNullable<ReturnType<typeof parseStepContentRecord>>
 type Ref = Content['blocks'][number]['sources'][number]
 type MatchSource = (candidate: Ref) => boolean
+type SavedResume = Extract<
+  Parameters<typeof resolveResumeTarget>[0],
+  { awaitingDiagnostic: false }
+>['saved']
 
 class StepUnavailable extends Error {
   readonly outcome: Extract<SnapshotFailure, { kind: 'content-unavailable' }>
@@ -102,17 +115,23 @@ function takeSnapshot(
   /**
    * Follow only pointers covered by the course's published change number and plan, not occupied slots.
    * @param course Active authority supplying the historical read limits.
+   * @param contiguous Whether every predecessor is evidence for the requested ancestry.
    * @yields {NonNullable<ReturnType<typeof compositionRecordContract.parse>> | StepUnavailable}
    * A usable composition or a classified proof failure.
    */
-  function* historyCompositions(course: ActiveCourse) {
+  function* historyCompositions(course: ActiveCourse, contiguous = false) {
     const { courseId, changeNumber, currentPlanVersion, currentCompositions } = course
     const visited = new Set(
       currentCompositions.map(({ moduleId, compositionNumber }) =>
         compositionKey(courseId, moduleId, compositionNumber),
       ),
     )
-    for (const { table, key, record: row } of readPublishedChanges(store, courseId, changeNumber)) {
+    for (const { table, key, record: row } of readPublishedChanges(
+      store,
+      courseId,
+      changeNumber,
+      contiguous,
+    )) {
       if (row.kind === 'unreadable') {
         report({ table, key, problem: row.problem })
         yield unavailable('course', courseId, recordReadReason(row.problem))
@@ -150,13 +169,18 @@ function takeSnapshot(
     }
   }
 
-  function publishedSubject(course: ActiveCourse, stepId: string) {
+  function publishedAuthority(course: ActiveCourse) {
     const { courseId } = course
     const authority = published(course)
     if (!('modules' in authority)) {
       report(authority)
       throw unavailable('course', courseId, recordReadReason(authority.problem))
     }
+    return authority
+  }
+
+  function publishedSubject(course: ActiveCourse, stepId: string) {
+    const authority = publishedAuthority(course)
     return {
       kind: 'published',
       ...authority,
@@ -167,28 +191,70 @@ function takeSnapshot(
     } as const
   }
 
+  function lastPublishedAncestors(course: ActiveCourse, stepId: string) {
+    for (const composition of historyCompositions(course, true)) {
+      // A broken newer pointer could conceal the last placement; never guess with an older one.
+      if (composition instanceof StepUnavailable) return composition
+      const lesson = composition.lessons.find(({ steps }) =>
+        steps.some((step) => step.stepId === stepId),
+      )
+      if (lesson) return { moduleId: composition.moduleId, lessonId: lesson.lessonId }
+    }
+  }
+
+  function resolvePlace(course: ActiveCourse, modules: PublishedModules, stepId?: string) {
+    let saved: SavedResume
+    if (stepId !== undefined) {
+      if (locateStep(modules, stepId)) saved = { kind: 'current', stepId }
+      else {
+        const ancestors = lastPublishedAncestors(course, stepId)
+        if (ancestors instanceof StepUnavailable) return ancestors
+        saved = { kind: 'removed', ancestors }
+      }
+    }
+    return resolveResumeTarget({
+      awaitingDiagnostic: false,
+      courseId: course.courseId,
+      modules,
+      saved,
+    })
+  }
+
   return {
     historyCompositions,
     published,
     readCourse,
     publishedSubject,
+    resolvePlace,
+    resumeTarget(courseId: string) {
+      const state = courseGate(opening, courseId, report, readCourse(courseId))
+      if (state.kind === 'diagnostic-required')
+        return resolveResumeTarget({ awaitingDiagnostic: true })
+      if (state.kind !== 'active') return state
+      const { course } = state
+      const { modules } = publishedAuthority(course)
+      const saved = readPublishedPlace(store, courseId, report)
+      const target = resolvePlace(course, modules, saved?.stepId)
+      return target instanceof StepUnavailable ? target.outcome : target
+    },
     publication(courseId: string, stepId: string) {
       const state = readCourse(courseId)
       const gate = courseGate(opening, courseId, report, state)
       if (gate.kind !== 'active') return gate
       return publishedSubject(gate.course, stepId)
     },
-    content(courseId: string, pair: Pair): Content | StepUnavailable {
-      const { stepId, stepVersion, presentationRevision, checkVersion } = pair
+    content(courseId: string, pair: Pair) {
+      const { stepId, stepVersion, checkVersion } = pair
       const id = revisionId(stepId, stepVersion)
-      if (checkVersion !== null) return unavailable('step-version', id, RECORD_READ_REASON.damaged)
-      const table = 'step_contents'
-      const key = stepContentKey(courseId, stepId, stepVersion, presentationRevision)
-      const record = classifyRecord(key, read(table, key), contents)
-      if (record.kind === 'readable') return record.data
-      report({ table, key, problem: record.problem })
-      return unavailable('step-version', id, recordReadReason(record.problem))
+      const content = readStepEdition(opening, courseId, pair, report)
+      if (typeof content === 'string') return unavailable('step-version', id, content)
+      if (content.kind === 'text' && checkVersion === null) return { content, checkVersion }
+      if (content.kind !== 'exercise' || checkVersion === null)
+        return unavailable('step-version', id, RECORD_READ_REASON.damaged)
+      const problem = fixtureCheckProblem(opening, courseId, { ...pair, checkVersion }, report)
+      return problem ? unavailable('step-version', id, problem) : { content, checkVersion }
     },
+    draft: (content: Content) => readFixtureDraft(opening, content, report),
     unprepared(course: ActiveCourse, modules: PublishedModules, stepId: string) {
       const unprepared = new Set(
         modules.filter(({ lessons }) => lessons === null).map(({ moduleId }) => moduleId),
@@ -209,6 +275,50 @@ function takeSnapshot(
       return undefined
     },
   }
+}
+
+function readPublishedPlace(store: Store, courseId: string, report: RecordDiagnosticSink) {
+  const table = 'last_places'
+  // The native opening exposes the new row only after durability, and refuses reads on unknown state.
+  const raw = readConfirmed(() => store.table(table).get(courseId))
+  if (raw === undefined) return
+  const saved = classifyRecord(courseId, raw, lastPlaceContract)
+  if (saved.kind === 'unreadable') {
+    report({ table, key: courseId, problem: saved.problem })
+    return
+  }
+  return saved.data
+}
+
+/**
+ * @param store The original confirmed opening, shared with the publisher and mark reader.
+ * @param course Already-classified course authority, including its committed history bound.
+ * @param modules Already-captured ordered publication; do not reread it for the caption.
+ * @param awaitingDiagnostic The same capture's diagnostic gate.
+ * @param report Metadata-only diagnostics for broken place/history records.
+ * @param readers Feature owners of plan and composition classification.
+ * @returns The recorded opening time and, only when proved, the current Continue step's lesson.
+ */
+export function readPublishedActivity(
+  store: Store,
+  course: ActiveCourse,
+  modules: PublishedModules,
+  awaitingDiagnostic: boolean,
+  report: RecordDiagnosticSink,
+  readers: PublishedModuleReaders,
+): { lastActivityAt: string | null; lesson?: NonNullable<Place>['lesson'] } {
+  const saved = readPublishedPlace(store, course.courseId, report)
+  if (!saved) return { lastActivityAt: null }
+  const activity = { lastActivityAt: saved.openedAt }
+  if (awaitingDiagnostic) return activity
+  const target = takeSnapshot(store, report, readers).resolvePlace(course, modules, saved.stepId)
+  // Broken ancestry prevents a caption, not the known activity or readable course row.
+  if (target instanceof StepUnavailable || target.kind !== 'step') return activity
+  const place = locateStep(modules, target.stepId)
+  // Every step target is located in these same captured modules: either the current step was
+  // already found, or the resolver took a first step directly from a prepared lesson.
+  assert.ok(place, 'Resume target belongs to the captured publication')
+  return { ...activity, lesson: place.lesson }
 }
 
 type Publication = Extract<
@@ -247,6 +357,60 @@ function matchContent({ blocks }: Content, matches: MatchSource) {
 
 type ContentReader = Pick<ReturnType<typeof takeSnapshot>, 'content'>
 
+/**
+ * @param publication Independently proved course history, never occupied draft addresses.
+ * @param snapshot Exact form and draft readers in the same opening.
+ * @param stepVersion The current semantic version, excluded from the earlier answer search.
+ * @returns A readable earlier answer with its own published form and condition, if proved.
+ */
+function previousAnswer(
+  publication: Publication,
+  snapshot: Pick<ReturnType<typeof takeSnapshot>, 'content' | 'draft'>,
+  stepVersion: number,
+): FixtureExerciseView['previousAnswer'] {
+  if (stepVersion === 1) return null
+  try {
+    return provePreviousAnswer(publication, snapshot, stepVersion)
+  } catch (error) {
+    // History is optional; a native refusal here does not make the current edition unreadable.
+    if (!(error instanceof StoreError)) throw error
+    if (error.outcome.kind !== 'storage-unavailable' || error.outcome.reason !== 'read-failed') {
+      throw error
+    }
+    return null
+  }
+}
+
+/**
+ * @param publication The independently proved publication trail of the selected step.
+ * @param snapshot Readers from the same current opening.
+ * @param stepVersion Exclude this semantic edition and anything newer.
+ * @returns The latest separately proved edition with a readable draft, if any.
+ */
+function provePreviousAnswer(
+  publication: Publication,
+  snapshot: Pick<ReturnType<typeof takeSnapshot>, 'content' | 'draft'>,
+  stepVersion: number,
+): FixtureExerciseView['previousAnswer'] {
+  for (const pair of publication.previous()) {
+    if (pair instanceof StepUnavailable || pair.stepVersion >= stepVersion) continue
+    const edition = snapshot.content(publication.course.courseId, pair)
+    if (edition instanceof StepUnavailable || edition.checkVersion === null) continue
+    const slot = snapshot.draft(edition.content)
+    if (typeof slot === 'string' || slot.state !== 'loaded') continue
+    const { answer, updatedAt } = slot.draft
+    return {
+      stepVersion: pair.stepVersion,
+      shownForm: edition.content.exercise.form,
+      // This stored fixture never generates a condition variant.
+      variant: null,
+      answer,
+      updatedAt,
+    }
+  }
+  return null
+}
+
 function* publishedPairs(
   snapshot: ReturnType<typeof takeSnapshot>,
   course: ActiveCourse,
@@ -275,7 +439,7 @@ function usesImage(
     visited.add(key)
     const content = snapshot.content(courseId, pair)
     if (content instanceof StepUnavailable) continue
-    if (content.blocks.some((block) => block.kind === 'image' && block.fileId === fileId))
+    if (content.content.blocks.some((block) => block.kind === 'image' && block.fileId === fileId))
       return true
   }
   return false
@@ -307,7 +471,7 @@ function proveSource(publication: Publication, snapshot: ContentReader, matches:
       continue
     }
     visited.add(key)
-    const ref = matchContent(content, matches)
+    const ref = matchContent(content.content, matches)
     if (ref) return { kind: 'published', courseId, changeNumber, ref } as const
   }
   if (firstFailure) throw firstFailure
@@ -367,6 +531,84 @@ async function readBlocks(
 }
 
 /**
+ * No attempt or scoring workflow exists for the fixture; its result facts are empty.
+ * @param spec Public fixture form, never the private check content.
+ * @param checkVersion Proved version of the check.
+ * @param draft The separate read outcome of the draft for this edition.
+ * @param previousAnswer Separately proved earlier work, never used to initialize the draft.
+ * @param rules Confirmed rules of the course.
+ * @returns The fixture's read-only exercise view.
+ */
+function fixtureView(
+  spec: FixtureExerciseView['spec'],
+  checkVersion: number,
+  draft: FixtureExerciseView['draft'],
+  previousAnswer: FixtureExerciseView['previousAnswer'],
+  rules: ActiveCourse['rules'],
+): FixtureExerciseView {
+  const { countingRule, attemptLimit: limit } = rules
+  return {
+    spec,
+    checkVersion,
+    draft,
+    countingRule,
+    openTests: [],
+    dataset: null,
+    variant: null,
+    budget: { limit, used: 0, reserved: 0, remaining: limit },
+    effective: {
+      points: 0,
+      maxPoints: spec.maxPoints,
+      completed: false,
+      bestAttemptNumber: null,
+      lastAttemptNumber: null,
+      lastPoints: null,
+      completedByAttemptNumber: null,
+    },
+    warnBeforeSubmit: false,
+    previousAnswer,
+    lastSubmission: null,
+    unreadableCount: 0,
+    practice: null,
+    review: null,
+  }
+}
+
+/**
+ * Existing marks belong only to theory. Only the exact effective presentation reads the draft;
+ * a historical exercise must not read (or leak) currently stored learner input.
+ * @param edition The already proved content and check version.
+ * @param current Whether the publication still points to this exact edition.
+ * @param read Bound readers for mark and draft slots in the same opening.
+ * @param read.studied Reads the first confirmed theory mark.
+ * @param read.draft Reads the one draft for the proved semantic edition.
+ * @param read.previousAnswer Reads a separate possible earlier answer.
+ * @param rules The same publication's course rules.
+ * @returns The fixture exercise or theory's mark without reading the unrelated slot.
+ */
+function readStepStudy(
+  edition: Exclude<ReturnType<ReturnType<typeof takeSnapshot>['content']>, StepUnavailable>,
+  current: boolean,
+  read: {
+    studied: () => ReturnType<typeof readStepMark>
+    draft: () => ReturnType<typeof readFixtureDraft>
+    previousAnswer: () => FixtureExerciseView['previousAnswer']
+  },
+  rules: ActiveCourse['rules'],
+) {
+  const { content, checkVersion } = edition
+  if (checkVersion === null) return { studied: current ? read.studied() : null }
+  const draft = current ? read.draft() : ({ state: 'none' } as const)
+  if (typeof draft === 'string')
+    throw unavailable('step-version', revisionId(content.stepId, content.stepVersion), draft)
+  const earlier = current ? read.previousAnswer() : null
+  return {
+    studied: null,
+    exercise: fixtureView(content.exercise, checkVersion, draft, earlier, rules),
+  }
+}
+
+/**
  * @param store The ready native profile opening, held by Host composition during the read.
  * @param report The private record diagnostic sink.
  * @param readers The existing ordered metadata readers.
@@ -382,7 +624,16 @@ export function bindStepSnapshot(
   readPending?: ReadPendingCourseDeletion,
 ) {
   const snapshot = takeSnapshot(store, report, readers, readPending)
+  const missingSubject = ({ course, modules }: Publication, stepId: string, known: boolean) => {
+    const courseId = course.courseId
+    const moduleId = known ? undefined : snapshot.unprepared(course, modules, stepId)
+    return moduleId
+      ? ({ kind: 'module-not-prepared', courseId, moduleId } as const)
+      : stepMissing(stepId)
+  }
   return {
+    readResumeTarget: ({ courseId }: GetResumeTargetRequest, signal?: AbortSignal) =>
+      capture(signal, () => snapshot.resumeTarget(courseId)),
     /**
      * The mark action needs current placement, but a repeat must not run the diagnostic gate.
      * @param request The exact course and stable step addresses.
@@ -400,14 +651,11 @@ export function bindStepSnapshot(
         if (state.kind === 'course-unreadable') throw unavailable('course', courseId, state.reason)
         if (state.kind !== 'active') return state
         const publication = snapshot.publishedSubject(state.course, stepId)
-        const { current, course, modules, diagnostic } = publication
+        const { current, diagnostic } = publication
         if (!current) {
           // A removed step is not restored by an unpublished preparation or its old mark.
           const { known } = select({ courseId, stepId }, publication)
-          const moduleId = known ? undefined : snapshot.unprepared(course, modules, stepId)
-          return moduleId
-            ? ({ kind: 'module-not-prepared', courseId, moduleId } as const)
-            : stepMissing(stepId)
+          return missingSubject(publication, stepId, known)
         }
         const { step, lesson } = current
         return {
@@ -420,6 +668,42 @@ export function bindStepSnapshot(
         } as const
       })
     },
+    /**
+     * Resolve only the current published address; form proof runs after version and kind checks.
+     * @param request The owning course and stable step addresses.
+     * @param request.courseId The owning course address.
+     * @param request.stepId The stable requested step address.
+     * @param signal Bounds the decision facts to this operation's lifetime.
+     * @returns Current draft admission or a scoped refusal without reading the answer.
+     */
+    readDraftSubject: (
+      { courseId, stepId }: Pick<StepRequest, 'courseId' | 'stepId'>,
+      signal: AbortSignal,
+    ) =>
+      capture(signal, () => {
+        const publication = snapshot.publication(courseId, stepId)
+        if (publication.kind !== 'published') return publication
+        const step = publication.current?.step
+        if (!step) {
+          const { known } = select({ courseId, stepId }, publication)
+          return missingSubject(publication, stepId, known)
+        }
+        return {
+          kind: 'current',
+          stepVersion: step.stepVersion,
+          stepKind: step.checkVersion === null ? 'text' : 'exercise',
+          proveForm() {
+            const edition = snapshot.content(courseId, step)
+            if (!(edition instanceof StepUnavailable)) return
+            const { outcome } = edition
+            // A newer form or check makes the course read-only for saving, not for step projection.
+            if (outcome.reason === 'record-newer') {
+              return { ...outcome, entity: 'course', id: courseId } as const
+            }
+            return outcome
+          },
+        } as const
+      }),
     readStructuredImageUse(courseId: string, fileId: string): CourseFileUse | undefined {
       // The file's UUID identifies bytes, not a step; inspect the proved compositions.
       const state = snapshot.readCourse(courseId)
@@ -458,11 +742,19 @@ export function bindStepSnapshot(
             ? ({ kind: 'module-not-prepared', courseId, moduleId } as const)
             : stepMissing(stepId)
         }
-        const content = snapshot.content(courseId, pair)
-        if (content instanceof StepUnavailable) return content.outcome
-        // Only the exact effective presentation shows a mark; history does not depend on its slot.
-        const studied = pair === current?.step ? readStepMark(store, courseId, pair, report) : null
-        const blocks = await readBlocks(content, text, signal)
+        const edition = snapshot.content(courseId, pair)
+        if (edition instanceof StepUnavailable) return edition.outcome
+        const study = readStepStudy(
+          edition,
+          pair === current?.step,
+          {
+            studied: () => readStepMark(store, courseId, pair, report),
+            draft: () => snapshot.draft(edition.content),
+            previousAnswer: () => previousAnswer(publication, snapshot, pair.stepVersion),
+          },
+          course.rules,
+        )
+        const blocks = await readBlocks(edition.content, text, signal)
         return {
           kind: 'snapshot',
           authority: { courseId, changeNumber: course.changeNumber },
@@ -471,7 +763,7 @@ export function bindStepSnapshot(
           stepVersion: pair.stepVersion,
           presentationRevision: pair.presentationRevision,
           blocks,
-          studied,
+          ...study,
         } as const
       })
     },

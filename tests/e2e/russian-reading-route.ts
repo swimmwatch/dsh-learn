@@ -16,6 +16,7 @@ import { russianReadingVisualByCourseId } from '../fixtures/sample-course/russia
 
 export const RUSSIAN_COMPLETED_BADGE = 'russian-completed-badge'
 type DesignRead = 'listCourses' | 'getCourse' | 'getProgram' | 'getStep'
+export type NativeReadingWrite = 'saveDraft' | 'saveLastPlace' | 'savePanelPreferences'
 const refusal = {
   ok: false,
   error: {
@@ -48,17 +49,136 @@ function exact(value: unknown, fields: Record<string, unknown>) {
 
 export { exact as exactRussianReadAddress }
 
+export const retainedLearnReads: ReadonlySet<string> = new Set([
+  'listCourses',
+  'getCourse',
+  'getProgram',
+  'getStep',
+  'getSource',
+  'watchChanges',
+  'getResumeTarget',
+  'getPanelPreferences',
+])
+
+const retainedOrigin = 'http://127.0.0.1:43180'
+const learnPrefix = '/api/dsh-learn/'
+const nativeCreate = '/api/session/create'
+const nativeInitialize = '/api/workspace/initializeDefault'
+
+/**
+ * @param url - Browser context URL.
+ * @returns Whether this is an audited path on the owned stand.
+ */
+export function retainedTraffic(url: URL) {
+  return (
+    url.origin === retainedOrigin &&
+    (url.pathname === nativeCreate ||
+      url.pathname === nativeInitialize ||
+      url.pathname.startsWith(learnPrefix))
+  )
+}
+
+/**
+ * Classify exact native HTTP reads; other browser traffic is not part of this scoped guard.
+ * @param url - Request URL, kept private.
+ * @param method - Browser request method.
+ * @param redirected - Whether the request came from a redirect.
+ * @returns Whether this is an exact documented read/watch operation on the retained stand.
+ */
+function retainedReadTraffic(url: URL, method: string, redirected: boolean) {
+  const operation = url.pathname.slice(learnPrefix.length)
+  return (
+    retainedTraffic(url) &&
+    url.pathname.startsWith(learnPrefix) &&
+    method === 'POST' &&
+    !redirected &&
+    retainedLearnReads.has(operation) &&
+    url.href === `${retainedOrigin}${learnPrefix}${operation}`
+  )
+}
+
+/**
+ * @param url - An audited request URL.
+ * @param method - Browser request method.
+ * @param redirected - Whether the request came from a redirect.
+ * @param consumeWrite - Only supplied after native fixture proof; matches and consumes the exact pending action.
+ * @returns Whether the audited request may reach the Host.
+ */
+export function admitRetainedTraffic(
+  url: URL,
+  method: string,
+  redirected: boolean,
+  consumeWrite?: () => boolean,
+) {
+  if (retainedReadTraffic(url, method, redirected)) return true
+  if (!retainedTraffic(url) || method !== 'POST' || redirected) return false
+  const { pathname } = url
+  const permitted =
+    pathname === `${learnPrefix}saveLastPlace` || pathname === `${learnPrefix}savePanelPreferences`
+  return permitted && url.href === `${retainedOrigin}${pathname}` && consumeWrite?.() === true
+}
+
+/**
+ * End the write scope before draining slower siblings after a native action fails or times out.
+ * @param result - The fail-fast result of this action's observed requests and UI action.
+ * @param pending - The same started observers, drained before any product recovery begins.
+ * @param verify - Check that every armed write was consumed on apparent success.
+ * @param revoke - Revoke synchronously; a failed action seals all further write admission.
+ * @returns The verified action result.
+ */
+export async function finishRetainedAction<T>(
+  result: Promise<T>,
+  pending: readonly Promise<unknown>[],
+  verify: () => void,
+  revoke: (failed: boolean) => void,
+): Promise<T> {
+  let failed = true
+  try {
+    const confirmed = await result
+    verify()
+    failed = false
+    return confirmed
+  } finally {
+    revoke(failed)
+    if (failed) await Promise.allSettled(pending)
+  }
+}
+
+/**
+ * @param path - Parsed request pathname, kept in memory only.
+ * @returns A fixed category for unexpected operations, never the input pathname.
+ */
+export function retainedUnexpectedCategory(path: string) {
+  switch (path) {
+    case nativeCreate:
+      return 'native-session-create'
+    case nativeInitialize:
+      return 'native-workspace-initialize'
+    case '/api/dsh-learn/saveLastPlace':
+      return 'unplanned-place'
+    case '/api/dsh-learn/savePanelPreferences':
+      return 'unplanned-preference'
+    case '/api/dsh-learn/saveDraft':
+      return 'unplanned-draft'
+    default:
+      return 'other-learn-operation'
+  }
+}
+
 /**
  * Read only the documented unary address. Never return credentials, other headers or the URL.
  * @param request - A request observed by the current Playwright page.
  * @param operation - An allowlisted Learn unary.
+ * @param port - Reserved owned port already proved by the calling test, if not the existing Russian selection.
  * @returns The request address and private response correlation field, when valid.
  */
 export function unaryAddress(
   request: Pick<Request, 'method' | 'url' | 'redirectedFrom' | 'postDataJSON'>,
-  operation: DesignRead | 'getSource',
+  operation:
+    DesignRead | 'getSource' | 'getResumeTarget' | 'getPanelPreferences' | NativeReadingWrite,
+  port = russianReadingPort(process.env),
 ) {
-  const origin = `http://127.0.0.1:${String(russianReadingPort(process.env))}`
+  const origin = `http://127.0.0.1:${String(port)}`
   if (request.method() !== 'POST' || request.url() !== `${origin}/api/dsh-learn/${operation}`)
     return undefined
   if (request.redirectedFrom() !== null) return undefined
@@ -75,6 +195,20 @@ export function unaryAddress(
   const payload = responseField(body, 'payload')
   const args = responseField(payload, 'args')
   return { rpcId, input: responseField(args, 'request') }
+}
+
+/**
+ * Match exact input instead of treating a write name as authorization for other fixture data.
+ * @param actual - Untrusted native write argument.
+ * @param expected - The addressed write and exact field values expected for one learner action.
+ * @returns Whether only the expected fields and values are present.
+ */
+export function exactNativeReadingWrite(actual: unknown, expected: Record<string, unknown>) {
+  const { answer, ...fields } = expected
+  if (answer === undefined) return exact(actual, fields)
+  const supplied = responseField(actual, 'answer')
+  const value = responseField(answer, 'value')
+  return exact(actual, { ...fields, answer: supplied }) && exact(supplied, { kind: 'text', value })
 }
 
 class RouteEvidenceError extends Error {}
@@ -101,6 +235,7 @@ function routeEvidenceError(stage: string, error: unknown) {
  * @param page - The single signed-in disposable page.
  * @param operation - The only pathname registered for this handler.
  * @param handle - Return false to leave an unselected address to normal routing.
+ * @param retained - Already admitted retained observation, only for the two scoped course reads.
  * @returns Cleanup for this exact registration, never another handler or page.
  */
 async function routeRead(
@@ -112,8 +247,10 @@ async function routeRead(
     input: unknown,
     ownsPage: () => boolean,
   ) => Promise<boolean>,
+  retained = false,
 ) {
-  const origin = `http://127.0.0.1:${String(russianReadingPort(process.env))}`
+  const port = retained ? 43180 : russianReadingPort(process.env)
+  const origin = `http://127.0.0.1:${String(port)}`
   function ownsPage() {
     const url = new URL(page.url())
     if (url.username || url.password) return false
@@ -123,8 +260,13 @@ async function routeRead(
   const badgeProjection = phase === RUSSIAN_COMPLETED_BADGE && operation === 'listCourses'
   const designCapture = phase === RUSSIAN_DESIGN_BATCH
   const nativeReread = phase === SOURCE_REREAD_SAMPLE && operation === 'getStep'
-  const fixtureRead =
-    badgeProjection || designCapture || nativeReread || phase === RUSSIAN_READING_SAMPLE
+  const fixtureRead = [
+    retained,
+    badgeProjection,
+    designCapture,
+    nativeReread,
+    phase === RUSSIAN_READING_SAMPLE,
+  ].includes(true)
   if (!fixtureRead || !ownsPage())
     throw new Error('Russian reading routing requires the authenticated disposable fixture page')
   const endpoint = `${origin}/api/dsh-learn/${operation}`
@@ -132,7 +274,7 @@ async function routeRead(
     let stage = 'Match the owned unary read'
     try {
       const request = route.request()
-      const address = ownsPage() ? unaryAddress(request, operation) : undefined
+      const address = ownsPage() ? unaryAddress(request, operation, port) : undefined
       if (address && request.frame() === page.mainFrame()) {
         stage = 'Handle the selected unary read'
         if (await handle(route, address.rpcId, address.input, ownsPage)) return
@@ -183,6 +325,7 @@ async function acknowledgedRead(route: Route, rpcId: string) {
  * @param operation - A listed Learn read, never a write or a stream.
  * @param matches - Exact request address for the design state.
  * @param mode - Hold a genuine native reply or deliver one documented storage refusal.
+ * @param verifyRetained - Positive retained runner, authenticated chat and pane check before the scoped course read.
  * @returns The observed gate and cleanup for this read only.
  */
 export async function armRussianDesignRead(
@@ -190,35 +333,51 @@ export async function armRussianDesignRead(
   operation: DesignRead,
   matches: (input: unknown) => boolean,
   mode: 'hold' | 'refuse',
+  verifyRetained?: () => Promise<void>,
 ) {
   const phase = process.env.DSH_LEARN_STEP6_CONTINUE_READING
   const sourceRecoveryRead =
     phase === SOURCE_REREAD_SAMPLE && operation === 'getStep' && mode === 'hold'
-  if (phase !== RUSSIAN_DESIGN_BATCH && !sourceRecoveryRead)
+  const retained =
+    verifyRetained !== undefined &&
+    phase === 'dsl12-retained-appearance' &&
+    (operation === 'getCourse' || operation === 'getProgram')
+  if (retained) await verifyRetained()
+  else if (phase !== RUSSIAN_DESIGN_BATCH && !sourceRecoveryRead)
     throw new RouteEvidenceError('Design reads require the explicit capture-only mode')
   const gate = Promise.withResolvers<undefined>()
   let observed = false
+  let closing = false
   let delivery: Promise<void> | undefined
-  const remove = await routeRead(page, operation, async (route, rpcId, input) => {
-    if (delivery || !matches(input)) return false
-    delivery = (async () => {
-      if (mode === 'refuse') {
-        await route.fulfill({ json: { type: 'server-response', rpcId, result: refusal } })
-        observed = true
-        return
+  const remove = await routeRead(
+    page,
+    operation,
+    async (route, rpcId, input) => {
+      if (closing || delivery || !matches(input)) return false
+      if (retained) {
+        const courseId = readingRecordId(readingCourseSlot(readingCourseKeys.python))
+        if (!exact(input, { courseId })) return false
       }
-      const { response } = await acknowledgedRead(route, rpcId)
-      try {
-        observed = true
-        await gate.promise
-        await route.fulfill({ response })
-      } finally {
-        await response.dispose()
-      }
-    })()
-    await delivery
-    return true
-  })
+      delivery = (async () => {
+        if (mode === 'refuse') {
+          await route.fulfill({ json: { type: 'server-response', rpcId, result: refusal } })
+          observed = true
+          return
+        }
+        const { response } = await acknowledgedRead(route, rpcId)
+        try {
+          observed = true
+          await gate.promise
+          await route.fulfill({ response })
+        } finally {
+          await response.dispose()
+        }
+      })()
+      await delivery
+      return true
+    },
+    retained,
+  )
   const release = () => {
     gate.resolve(undefined)
   }
@@ -226,6 +385,7 @@ export async function armRussianDesignRead(
     seen: () => observed,
     release,
     async close() {
+      closing = true
       release()
       try {
         await delivery

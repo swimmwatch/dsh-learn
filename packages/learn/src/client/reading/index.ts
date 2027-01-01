@@ -2,7 +2,18 @@ import type { ModuleView, ProgramView } from 'dsh-learn/types'
 
 import type { ProgramLoadResult, ProgramRefreshFailure } from './api.ts'
 
-export { loadProgram, loadStep, saveStudied, type StepAddress, type StepResult } from './api.ts'
+export {
+  loadPanelPreferences,
+  loadProgram,
+  loadResumeTarget,
+  loadStep,
+  savePanelPreferences,
+  savePlace,
+  saveStudied,
+  type StepAddress,
+  type StepResult,
+} from './api.ts'
+export { DraftAutosave, type DraftSurface } from './draft-autosave.ts'
 export { SafeMarkdown } from './safe-markdown.tsx'
 export {
   acceptsStepEdition,
@@ -17,7 +28,15 @@ export type CourseSummary = Pick<ProgramView, 'courseId' | 'title'> & {
   metrics?: ProgramView['metrics'] | undefined
 }
 
-export type ProgramNotice = 'missing' | 'deleting' | 'target-unavailable'
+export type ProgramNotice =
+  | 'missing'
+  | 'deleting'
+  | 'target-unavailable'
+  | 'not-prepared'
+  | 'awaiting-diagnostic'
+  | 'step-removed'
+  | 'lesson-removed'
+  | 'module-removed'
 
 export interface ProgramRoute {
   readonly course: Omit<CourseSummary, 'courseId'>

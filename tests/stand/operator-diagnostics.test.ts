@@ -53,6 +53,45 @@ const writeError = (code: string) => Object.assign(new Error(`EEXIST: ${privateP
 const writeRefusal =
   'could not create the stand credentials file; check that the stand can write to its home'
 
+test.skipIf(process.platform !== 'linux')(
+  'native reading refuses prior data before namespace, installation or model setup',
+  async () => {
+    const { statSync } = await vi.importActual<typeof import('node:fs')>('node:fs')
+    const occupied = statSync(fileURLToPath(new URL('.', import.meta.url)))
+    const stat = vi.mocked(lstatSync).mockImplementation((path) => {
+      if (typeof path === 'string' && path.endsWith('dsh-home')) return occupied
+      return missingFixturePath()
+    })
+    const read = vi.mocked(readFileSync).mockClear()
+    childResult.mockClear()
+    vi.stubEnv('DSH_LEARN_STEP6_CONTINUE_READING', 'russian-design-batch')
+    vi.stubEnv('DSH_LEARN_DESIGN_READING_WITNESS', 'native-material-only')
+    vi.stubEnv('DSH_LEARN_RUSSIAN_DESIGN_PORT', '43180')
+    const sample = sampleCourseArguments(
+      join('fixture'),
+      'start',
+      ['--with-sample-course=russian-reading'],
+      true,
+    )
+    try {
+      await assert.rejects(start(43180, false, sample), {
+        message: 'The native reading witness requires a fresh disposable profile',
+      })
+      await assert.rejects(start(43180, true, sample), {
+        message: 'The native reading witness requires the owned 43180 sample without a model',
+      })
+      await assert.rejects(start(43186, false, sample), {
+        message: 'The native reading witness requires the owned 43180 sample without a model',
+      })
+      assert.deepEqual(childResult.mock.calls, [])
+      assert.deepEqual(read.mock.calls, [])
+    } finally {
+      stat.mockReset()
+      vi.unstubAllEnvs()
+    }
+  },
+)
+
 test('the DSL-85 fixture refuses prior credential or model installation metadata', () => {
   const home = join('fixture', 'dsl85', 'dsh-home')
   for (const entry of [

@@ -3,13 +3,16 @@ import {
   focusWithoutRing,
   IconChevronRightOutlineMedium,
   IconWarningOutlineMedium,
+  Input,
   StateDot,
+  useClipboardCopy,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import type { NextTarget, StepView } from 'dsh-learn/types'
+import type { DraftSlot, NextTarget, StepView } from 'dsh-learn/types'
 import {
   type ReactNode,
   type Ref,
   type RefCallback,
+  type RefObject,
   useCallback,
   useId,
   useLayoutEffect,
@@ -20,6 +23,7 @@ import {
 
 import type { SourceRemote, Translate } from '../host-types.ts'
 import { courseDiagnosticInstruction, type StudyDisplay } from '../library/index.ts'
+import type { DraftSurface } from './draft-autosave.ts'
 import { SafeMarkdown } from './safe-markdown.tsx'
 import { StepImage } from './step-image.tsx'
 import { canRetryStep, type StepReadState } from './step-read.ts'
@@ -29,7 +33,15 @@ import { useStepSource } from './use-step-source.ts'
 
 type Props = {
   t: Translate
-  step: StepReadState | null
+  step: StepReadState
+  draft?: DraftSurface | undefined
+  draftVisible?: boolean | undefined
+  readPreviousCondition?:
+    | ((
+        request: Ready['address'] & { stepVersion: number },
+        signal: AbortSignal,
+      ) => Promise<StepView | undefined>)
+    | undefined
   getSource: SourceRemote['getSource'] | undefined
   sourceRecovery: SourceRecovery
   removedFromProgram: boolean
@@ -368,9 +380,368 @@ function StepBody({
   )
 }
 
+function readOnlyDraft(draft: DraftSlot): DraftSurface {
+  return {
+    value: draft.state === 'loaded' ? draft.draft.answer.value : '',
+    notice: draft.state === 'failed' ? 'unreadable' : undefined,
+    edit: undefined,
+    retry: undefined,
+  }
+}
+
+function DraftCopy({
+  t,
+  value,
+  localRef,
+}: {
+  t: Translate
+  value: string
+  localRef?: Ref<HTMLButtonElement> | undefined
+}) {
+  const { copied, onCopy } = useClipboardCopy(value)
+  return (
+    <Button
+      ref={localRef}
+      data-draft-local-copy={localRef ? '' : undefined}
+      type="button"
+      variant="outline"
+      onClick={onCopy}
+    >
+      {t(copied ? 'lessonCopiedCode' : 'lessonDraftCopy')}
+    </Button>
+  )
+}
+
+function EarlierAnswer({
+  t,
+  label,
+  version,
+  value,
+  children,
+}: {
+  t: Translate
+  label: string
+  version: number
+  value: string
+  children?: ReactNode
+}) {
+  return (
+    <div className="dsh-learn-step-blocks">
+      <p>{t(label).replace('{version}', String(version))}</p>
+      <p style={{ overflowWrap: 'anywhere', whiteSpace: 'pre-wrap' }}>{value}</p>
+      <DraftCopy t={t} value={value} />
+      {children}
+    </div>
+  )
+}
+
 /**
- * Key source state to the displayed edition, not the latest published navigation. On removal, return
- * focus to the heading only if a disappearing action owned it and the browser dropped it to body.
+ * Disclose only the historical prompt; the editable current form stays mounted.
+ * @param props Current material's historical read and block render context.
+ * @param props.t Locale of the disclosure and any feedback.
+ * @param props.read The addressed read, canceled on collapse or departure.
+ * @param props.address Stable step address for the historical render.
+ * @param props.version Semantic version of the separately saved answer.
+ * @param props.sourceRecovery Inherited block renderer's fallback actions.
+ * @returns A copy-local disclosure in the saved answer block, not a second form.
+ */
+function PreviousCondition({
+  t,
+  read,
+  address,
+  version,
+  sourceRecovery,
+}: Pick<Props, 't' | 'sourceRecovery'> & {
+  read: NonNullable<Props['readPreviousCondition']>
+  address: Ready['address']
+  version: number
+}) {
+  const id = useId()
+  const request = useRef<AbortController>(null)
+  const [condition, setCondition] = useState<StepView | 'loading' | 'failed'>()
+  useLayoutEffect(() => () => request.current?.abort(), [])
+  async function toggle() {
+    if (condition) {
+      request.current?.abort()
+      setCondition(undefined)
+      return
+    }
+    const pending = new AbortController()
+    request.current = pending
+    setCondition('loading')
+    const view = await read({ ...address, stepVersion: version }, pending.signal)
+    if (!pending.signal.aborted) setCondition(view ?? 'failed')
+  }
+  return (
+    <>
+      <Button
+        type="button"
+        variant="outline"
+        aria-expanded={condition !== undefined}
+        aria-controls={id}
+        onClick={() => void toggle()}
+      >
+        {t(condition ? 'lessonDraftHideCondition' : 'lessonDraftShowCondition')}
+      </Button>
+      <div id={id} hidden={!condition}>
+        {condition === 'loading' && <p role="status">{t('lessonMaterialLoading')}</p>}
+        {condition === 'failed' && <p role="alert">{t('lessonStepLoadFailed')}</p>}
+        {condition && typeof condition === 'object' && (
+          <StepBody
+            t={t}
+            view={condition}
+            address={address}
+            getSource={undefined}
+            sourceRecovery={sourceRecovery}
+            bodyRef={null}
+          />
+        )}
+      </div>
+    </>
+  )
+}
+
+/**
+ * Restore focus before choice controls detach, but only in the invoking copy.
+ * @param props One window conflict rendered alongside this copy's input.
+ * @param props.t The current lesson locale.
+ * @param props.conflict The saved alternative and explicit choice action.
+ * @param props.answer The local input to focus when this copy's action disappears.
+ * @returns The stored answer and native choice buttons.
+ */
+function DraftConflict({
+  t,
+  conflict,
+  answer,
+}: {
+  t: Translate
+  conflict: NonNullable<DraftSurface['conflict']>
+  answer: RefObject<HTMLInputElement | null>
+}) {
+  function choose(control: HTMLButtonElement, own: boolean) {
+    if (control.ownerDocument.activeElement === control) answer.current?.focus()
+    conflict.choose(own)
+  }
+  return (
+    <>
+      <p>{t('lessonDraftStored')}</p>
+      <p style={{ overflowWrap: 'anywhere', whiteSpace: 'pre-wrap' }}>{conflict.saved}</p>
+      <Button
+        type="button"
+        variant="outline"
+        onClick={(event) => {
+          choose(event.currentTarget, true)
+        }}
+      >
+        {t('lessonDraftKeepOwn')}
+      </Button>
+      <Button
+        type="button"
+        variant="outline"
+        onClick={(event) => {
+          choose(event.currentTarget, false)
+        }}
+      >
+        {t('lessonDraftKeepStored')}
+      </Button>
+    </>
+  )
+}
+
+/**
+ * @param props Actions available for this copy's current input.
+ * @param props.t The current lesson locale.
+ * @param props.surface Actions allowed by the shared draft owner.
+ * @param props.answer Focus target after an explicit conflict choice.
+ * @param props.copyRef Tracks a temporary Copy control until it is detached.
+ * @returns Only the actions valid on the shown draft basis.
+ */
+function DraftActions({
+  t,
+  surface,
+  answer,
+  copyRef,
+}: {
+  t: Translate
+  surface: DraftSurface
+  answer: RefObject<HTMLInputElement | null>
+  copyRef: Ref<HTMLButtonElement>
+}) {
+  const { retry, conflict, copyLocal, value } = surface
+  return (
+    <>
+      {retry && (
+        <Button type="button" variant="outline" onClick={retry}>
+          {t('lessonDraftRetry')}
+        </Button>
+      )}
+      {conflict && <DraftConflict t={t} conflict={conflict} answer={answer} />}
+      {copyLocal && <DraftCopy t={t} value={value} localRef={copyRef} />}
+    </>
+  )
+}
+
+/**
+ * @param props Single-line answer and local focus ownership of this copy.
+ * @param props.t The active lesson dictionary.
+ * @param props.surface Retained input and the window's allowed actions.
+ * @param props.visible Only a visible material copy can edit or request retry.
+ * @param props.answerRef Captures focus before the input is removed.
+ * @param props.copyRef Captures focus before a temporary Copy control is removed.
+ * @returns A native labeled input with feedback in its own region.
+ */
+function FixtureAnswer({
+  t,
+  surface,
+  visible,
+  answerRef,
+  copyRef,
+}: {
+  t: Translate
+  surface: DraftSurface
+  visible: boolean | undefined
+  answerRef: RefCallback<HTMLInputElement>
+  copyRef: Ref<HTMLButtonElement>
+}) {
+  const field = useId()
+  const notice = `${field}-notice`
+  const { value, notice: status, edit: update, conflict } = surface
+  const edit = visible ? update : undefined
+  const message = conflict ? 'lessonDraftConflict' : status && draftNotice[status]
+  const answer = useRef<HTMLInputElement>(null)
+  const captureAnswer = useCallback<RefCallback<HTMLInputElement>>(
+    (input) => {
+      answer.current = input
+      return answerRef(input)
+    },
+    [answerRef],
+  )
+  return (
+    <div className="dsh-learn-step-blocks" style={{ maxInlineSize: '20rem' }}>
+      <label htmlFor={field}>{t('lessonFixtureAnswer')}</label>
+      <Input
+        ref={captureAnswer}
+        id={field}
+        type="text"
+        value={value}
+        placeholder={t('lessonFixtureAnswerPlaceholder')}
+        readOnly={!edit}
+        onChange={(event) => edit?.(event.currentTarget.value)}
+        aria-describedby={message ? notice : undefined}
+      />
+      {message && (
+        <div id={notice} role="alert">
+          <StateDot state="error" /> {t(message)}
+        </div>
+      )}
+      {visible && <DraftActions t={t} surface={surface} answer={answer} copyRef={copyRef} />}
+    </div>
+  )
+}
+
+const draftNotice = {
+  unreadable: 'lessonDraftUnreadable',
+  retry: 'lessonDraftSaveFailed',
+  input: 'lessonDraftSaveFailed',
+  blocked: 'lessonDraftSaveFailed',
+  edition: 'lessonDraftSaveFailed',
+  version: 'lessonDraftVersionRefused',
+  // The existing Program notice already explains the removal; keep the local copy action only.
+  removed: undefined,
+  'record-newer': 'lessonCourseRecordNewer',
+} as const
+
+/**
+ * @param props The material footer and any matching in-memory exercise input.
+ * @param props.t Current locale.
+ * @param props.view Confirmed step material.
+ * @param props.newer The store does not trust a newer record to this plugin.
+ * @param props.answerRef Local focus ownership of the input.
+ * @param props.copyRef Local focus ownership of the temporary Copy control.
+ * @param props.draft Shared state from the window, not per-copy state.
+ * @param props.draftVisible Whether this copy may send an edit.
+ * @param props.condition Historical read and render context for the earlier saved answer.
+ * @returns The inherited theory label or the one fixture input with local status.
+ */
+function StepKindFooter({
+  t,
+  view,
+  newer,
+  answerRef,
+  copyRef,
+  draft,
+  draftVisible,
+  condition,
+}: {
+  t: Translate
+  view: StepView
+  newer: boolean
+  answerRef: RefCallback<HTMLInputElement>
+  copyRef: Ref<HTMLButtonElement>
+  condition: Pick<Props, 'readPreviousCondition' | 'sourceRecovery'> & { address: Ready['address'] }
+} & Pick<Props, 'draft' | 'draftVisible'>) {
+  if (newer && !draft) {
+    const theory = view.kind === 'text'
+    return (
+      <>
+        {theory && <p className="dsh-learn-step-theory">{t('lessonTheoryPoints')}</p>}
+        <p role="alert">{t('lessonCourseRecordNewer')}</p>
+      </>
+    )
+  }
+  if (view.kind === 'text')
+    return <p className="dsh-learn-step-theory">{t('lessonTheoryPoints')}</p>
+  const { previousAnswer } = view.exercise
+  const { address, readPreviousCondition, sourceRecovery } = condition
+  return (
+    <>
+      <FixtureAnswer
+        t={t}
+        surface={draft ?? readOnlyDraft(view.exercise.draft)}
+        visible={draftVisible}
+        answerRef={answerRef}
+        copyRef={copyRef}
+      />
+      {previousAnswer && (
+        <EarlierAnswer
+          t={t}
+          label="lessonDraftPrevious"
+          version={previousAnswer.stepVersion}
+          value={previousAnswer.answer.value}
+        >
+          {readPreviousCondition && (
+            <PreviousCondition
+              key={JSON.stringify([
+                address.courseId,
+                address.stepId,
+                view.stepVersion,
+                previousAnswer.stepVersion,
+              ])}
+              t={t}
+              read={readPreviousCondition}
+              address={address}
+              version={previousAnswer.stepVersion}
+              sourceRecovery={sourceRecovery}
+            />
+          )}
+        </EarlierAnswer>
+      )}
+      {draft?.earlierInput?.map(([version, value]) => (
+        <EarlierAnswer
+          key={version}
+          t={t}
+          label="lessonDraftEarlierInput"
+          version={version}
+          value={value}
+        />
+      ))}
+    </>
+  )
+}
+
+/**
+ * Key source state to the displayed edition, not the latest published navigation. On removal or
+ * newer-record refusal, recover focus only when this copy's disappearing control owned it.
  * @param props - Displayed material and controls owned by this panel copy.
  * @param props.t - Reading copy in the current locale.
  * @param props.step - Retained edition and any separately accepted navigation.
@@ -382,6 +753,9 @@ function StepBody({
  * @param props.onFocusHeading - Recover focus in the visible copy.
  * @param props.study - Exact action and recovery owned by the window, not this render.
  * @param props.studyBusy - Scoped Next fence and saving presentation.
+ * @param props.draft - Shared window draft state for the shown edition.
+ * @param props.draftVisible - Whether this copy may edit that state.
+ * @param props.readPreviousCondition - Exact historical read for the earlier saved answer.
  * @returns Retained material with the controls still valid for it.
  */
 function ReadyStep({
@@ -395,6 +769,9 @@ function ReadyStep({
   onFocusHeading,
   study,
   studyBusy,
+  draft,
+  draftVisible,
+  readPreviousCondition,
 }: Pick<
   Props,
   | 't'
@@ -406,6 +783,9 @@ function ReadyStep({
   | 'onFocusHeading'
   | 'study'
   | 'studyBusy'
+  | 'draft'
+  | 'draftVisible'
+  | 'readPreviousCondition'
 > & {
   step: Ready
 }) {
@@ -418,26 +798,29 @@ function ReadyStep({
   ])
   const { next } = publishedNavigation ?? view
   const removed = removedFromProgram || notice === 'removed'
+  const newer = notice === 'record-newer'
   const current = !removed && view.isCurrentVersion
   const replacement = replacementCopy(removed, notice)
   const freshnessId = useId()
-  const lastFocusedAction = useRef<HTMLButtonElement>(null)
+  const lastFocusedControl = useRef<HTMLElement>(null)
   const body = useRef<HTMLDivElement>(null)
   const [mark, setMark] = useState<HTMLButtonElement | null>(null)
-  const actionRef = useCallback<RefCallback<HTMLButtonElement>>(
-    (button) => () => {
+  const controlRef = useCallback<RefCallback<HTMLElement>>(
+    (control) => () => {
       // Capture focus before the disappearing control is detached from this copy.
-      if (button?.ownerDocument.activeElement === button) {
-        lastFocusedAction.current = button
+      if (control?.ownerDocument.activeElement === control) {
+        lastFocusedControl.current = control
       }
     },
     [],
   )
   useLayoutEffect(() => {
-    const former = lastFocusedAction.current
-    lastFocusedAction.current = null
+    const former = lastFocusedControl.current
+    lastFocusedControl.current = null
     const owner = former?.ownerDocument
-    if (removed && owner && owner.activeElement === owner.body) onFocusHeading?.()
+    const lostCopy = former?.hasAttribute('data-draft-local-copy')
+    const refusal = former?.tagName === 'INPUT' ? newer : removed
+    if ((lostCopy || refusal) && owner && owner.activeElement === owner.body) onFocusHeading?.()
   })
   return (
     <>
@@ -450,14 +833,26 @@ function ReadyStep({
         sourceRecovery={sourceRecovery}
         bodyRef={body}
       />
-      <p className="dsh-learn-step-theory">{t('lessonTheoryPoints')}</p>
-      {notice === 'record-newer' && <p role="alert">{t('lessonCourseRecordNewer')}</p>}
+      <StepKindFooter
+        t={t}
+        view={view}
+        newer={newer}
+        answerRef={controlRef}
+        copyRef={controlRef}
+        condition={{
+          address,
+          readPreviousCondition: draftVisible ? readPreviousCondition : undefined,
+          sourceRecovery,
+        }}
+        draft={draft}
+        draftVisible={draftVisible}
+      />
       {current && (
         <StepActions
           t={t}
           next={next}
           onNext={onNext}
-          actionRef={actionRef}
+          actionRef={controlRef}
           study={study}
           studyBusy={studyBusy}
           mark={setMark}
@@ -480,7 +875,7 @@ function ReadyStep({
         </p>
         {replacement && (
           <Button
-            ref={actionRef}
+            ref={controlRef}
             type="button"
             variant="outline"
             aria-describedby={freshnessId}
@@ -514,13 +909,15 @@ export function StepMaterial(props: Props) {
     removedFromProgram,
     onFocusHeading,
   } = props
-  if (step === null) return null
   return (
     <div className="dsh-learn-step-material" data-unsettled={step.kind !== 'ready' || undefined}>
       {step.kind === 'ready' ? (
         <ReadyStep
           t={t}
           step={step}
+          draft={props.draft}
+          draftVisible={props.draftVisible}
+          readPreviousCondition={props.readPreviousCondition}
           getSource={getSource}
           sourceRecovery={sourceRecovery}
           removedFromProgram={removedFromProgram}

@@ -1,20 +1,19 @@
 import type { CourseToolInvocation } from '../authoring/index.ts'
-import { LastPlaceService } from './service/last-place.ts'
-import {
-  createMarkStudied,
-  type MarkStudiedPorts,
-  type MarkStudiedQueue,
-} from './service/mark-studied.ts'
+import type { CourseWriteScope } from './service/course-write-scope.ts'
+import { LastPlaceService, type SaveLastPlacePorts } from './service/last-place.ts'
+import { createMarkStudied, type MarkStudiedPorts } from './service/mark-studied.ts'
 import {
   type AgentCourseRequest,
   readAgentCourse,
   type ReadPorts,
 } from './service/read-agent-course.ts'
+import { createSaveDraft, type SaveDraftPorts } from './service/save-draft.ts'
 import type { bindAgentCourseSnapshot } from './storage/agent-course-snapshot.ts'
 import type { ReadingStorage } from './storage/bind-course-leftovers.ts'
-import { createReadingWriter } from './storage/course-writer.ts'
+import { createReadingWriter, readingWriteFailure } from './storage/course-writer.ts'
+import { bindDraftWrite } from './storage/draft-write.ts'
 import { createLastPlaceRepository } from './storage/last-place-repository.ts'
-import { createLastPlaceTransactions } from './storage/last-place-write.ts'
+import { createLastPlaceTransactions, lastPlaceAdmission } from './storage/last-place-write.ts'
 import type { ReadingOpeningFields } from './storage/reading-opening.ts'
 import { bindStudiedMarkWrite, type CourseChangeEligibility } from './storage/studied-mark-write.ts'
 
@@ -29,6 +28,7 @@ export {
   projectModuleView,
   readAgentCourse,
 } from './service/read-agent-course.ts'
+export { saveDraftIssues } from './service/save-draft.ts'
 export { createStepService, publishedStepAddressIssues, stepRequestIssues } from './service/step.ts'
 export { bindAgentCourseSnapshot } from './storage/agent-course-snapshot.ts'
 export { prepareAuthoredComposition } from './storage/authored-composition.ts'
@@ -44,6 +44,7 @@ export {
   bindReadingCourseRecords,
   readModuleComposition,
 } from './storage/course-inventory.ts'
+export { bindPanelCourseAdmission } from './storage/course-read-facts.ts'
 export { bindProgramSnapshot, bindPublishedProgress } from './storage/program-snapshot.ts'
 export { bindAuthoredModuleReadback } from './storage/read-authored-module.ts'
 export { bindStepSnapshot } from './storage/step-snapshot.ts'
@@ -133,19 +134,32 @@ export function createReading(storage: ReadingOpening) {
     createLastPlaceTransactions(writer, logger),
   )
   return Object.assign(lastPlace, {
+    bindSaveLastPlace(
+      queue: CourseWriteScope,
+      eligibility: CourseChangeEligibility,
+      ports: Omit<SaveLastPlacePorts, 'requireChange'>,
+    ) {
+      const requireChange = lastPlaceAdmission(writer, eligibility)
+      const save = lastPlace.bindSave(queue, { ...ports, requireChange })
+      return (...args: Parameters<typeof save>) => save(...args).catch(readingWriteFailure)
+    },
     bindMarkStudied(
-      queue: MarkStudiedQueue,
+      queue: CourseWriteScope,
       eligibility: CourseChangeEligibility,
       ports: Omit<MarkStudiedPorts, 'readMark' | 'put'>,
     ) {
-      const { failure, ...writes } = bindStudiedMarkWrite(
-        store,
-        writer,
-        eligibility,
-        requiredVersion,
-      )
+      const writes = bindStudiedMarkWrite(store, writer, eligibility, requiredVersion)
       const mark = createMarkStudied(queue, { ...ports, ...writes })
-      return (...args: Parameters<typeof mark>) => mark(...args).catch(failure)
+      return (...args: Parameters<typeof mark>) => mark(...args).catch(readingWriteFailure)
+    },
+    bindSaveDraft(
+      queue: CourseWriteScope,
+      eligibility: CourseChangeEligibility,
+      ports: Omit<SaveDraftPorts, 'read' | 'put'>,
+    ) {
+      const writes = bindDraftWrite(store, writer, eligibility, report)
+      const save = createSaveDraft(queue, { ...ports, ...writes })
+      return (...args: Parameters<typeof save>) => save(...args).catch(readingWriteFailure)
     },
   })
 }

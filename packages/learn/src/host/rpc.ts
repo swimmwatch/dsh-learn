@@ -8,6 +8,7 @@ import { checkInputLimits } from './input-limits.ts'
 import {
   type createLibraryService,
   InvalidChangeCursor,
+  isCourseId,
   type LibraryChanges,
 } from './library/index.ts'
 import type { createProgramService, createReading } from './reading/index.ts'
@@ -16,14 +17,22 @@ import type {
   ChangeEvent,
   CourseListPage,
   CourseView,
+  DraftView,
   EntityKind,
   GetCourseRequest,
   GetProgramRequest,
+  GetResumeTargetRequest,
   GetSourceRequest,
   GetStepRequest,
+  LastPlaceView,
   ListCoursesRequest,
   MarkStudiedRequest,
+  PanelPreferencesView,
   ProgramView,
+  ResumeTarget,
+  SaveDraftRequest,
+  SaveLastPlaceRequest,
+  SavePanelPreferencesRequest,
   SourceView,
   StepView,
   StorageUnavailableReason,
@@ -56,6 +65,7 @@ function courseDeleting(courseId: string, cleanupFailed: boolean, message: strin
 type ReadingFailure =
   | { kind: 'invalid-input'; issues: ValidationIssue[] }
   | { kind: 'storage-unavailable'; reason: StorageUnavailableReason }
+  | { kind: 'write-failed'; reason: 'disk-full' | 'backend-error' }
   | { kind: 'course-not-found' | 'diagnostic-required'; courseId: string }
   | { kind: 'course-deleting'; courseId: string; cleanupFailed: boolean }
   | { kind: 'module-not-prepared'; courseId: string; moduleId: string }
@@ -68,6 +78,10 @@ type ReadingFailure =
     }
 
 type Reading = {
+  getResumeTarget(
+    request: GetResumeTargetRequest,
+    signal?: AbortSignal,
+  ): Promise<ResumeTarget | ReadingFailure>
   getStep(
     request: GetStepRequest,
     signal?: AbortSignal,
@@ -77,6 +91,16 @@ type Reading = {
     signal?: AbortSignal,
   ): Promise<{ kind: 'source'; source: SourceView } | ReadingFailure>
   markStudied: ReturnType<ReturnType<typeof createReading>['bindMarkStudied']>
+  saveLastPlace: ReturnType<ReturnType<typeof createReading>['bindSaveLastPlace']>
+  saveDraft: ReturnType<ReturnType<typeof createReading>['bindSaveDraft']>
+}
+
+type Preferences = {
+  get(signal?: AbortSignal): Promise<PanelPreferencesView | ReadingFailure>
+  save(
+    request: SavePanelPreferencesRequest,
+    signal?: AbortSignal,
+  ): Promise<PanelPreferencesView | ReadingFailure>
 }
 
 /**
@@ -93,6 +117,10 @@ function readingError(failure: ReadingFailure) {
       })
     case 'storage-unavailable':
       return storageUnavailable(failure.reason)
+    case 'write-failed':
+      return new RemoteError('dsh-learn/write-failed', 'Запись не сохранена.', {
+        reason: failure.reason,
+      })
     case 'course-not-found':
       return new RemoteError(COURSE_READ_ERROR.missing, 'Курс не найден или уже удалён.', {
         courseId: failure.courseId,
@@ -134,6 +162,7 @@ export class DshLearnService extends TypertRemoteService {
   private readonly library: ReturnType<typeof createLibraryService>
   private readonly program: ReturnType<typeof createProgramService>
   private readonly reading: Reading
+  private readonly preferences: Preferences | undefined
   private readonly changes: Pick<LibraryChanges, 'watch'>
 
   /**
@@ -145,6 +174,7 @@ export class DshLearnService extends TypertRemoteService {
    * @param services.library Browsing flows over confirmed library snapshots.
    * @param services.program Current program projection.
    * @param services.reading Published step and source reads.
+   * @param services.preferences Profile saves and reads bound to the ready opening.
    * @param services.changes Confirmed invalidations for the current mount.
    */
   constructor(
@@ -155,6 +185,7 @@ export class DshLearnService extends TypertRemoteService {
       library,
       program,
       reading,
+      preferences,
       changes,
     }: {
       useStore: UseStore
@@ -162,6 +193,7 @@ export class DshLearnService extends TypertRemoteService {
       library: ReturnType<typeof createLibraryService>
       program: ReturnType<typeof createProgramService>
       reading: Reading
+      preferences?: Preferences
       changes: Pick<LibraryChanges, 'watch'>
     },
   ) {
@@ -169,6 +201,7 @@ export class DshLearnService extends TypertRemoteService {
     this.library = library
     this.program = program
     this.reading = reading
+    this.preferences = preferences
     this.changes = changes
     this.readSidebarAvailability = readSidebarAvailability
     this.publishCourseContent = async (
@@ -213,6 +246,24 @@ export class DshLearnService extends TypertRemoteService {
   }
 
   @Remote
+  async getResumeTarget(
+    request: GetResumeTargetRequest,
+    signal?: AbortSignal,
+  ): Promise<ResumeTarget> {
+    checkInputLimits(request)
+    signal?.throwIfAborted()
+    if (!isCourseId(request.courseId)) {
+      throw readingError({
+        kind: 'invalid-input',
+        issues: [{ path: 'courseId', reason: 'format', limit: null }],
+      })
+    }
+    const outcome = await this.reading.getResumeTarget(request, signal)
+    if (outcome.kind === 'step' || outcome.kind === 'program') return outcome
+    throw readingError(outcome)
+  }
+
+  @Remote
   async getStep(request: GetStepRequest, signal?: AbortSignal): Promise<StepView> {
     checkInputLimits(request)
     const outcome = await this.reading.getStep(request, signal)
@@ -225,6 +276,77 @@ export class DshLearnService extends TypertRemoteService {
     checkInputLimits(request)
     const outcome = await this.reading.getSource(request, signal)
     if (outcome.kind === 'source') return outcome.source
+    throw readingError(outcome)
+  }
+
+  /**
+   * @param request The stable address supplied after current material is shown.
+   * @param signal The owner call's lifetime before native dispatch.
+   * @returns The confirmed place and server opening time, without an invalidation.
+   */
+  @Remote
+  async saveLastPlace(request: SaveLastPlaceRequest, signal?: AbortSignal): Promise<LastPlaceView> {
+    checkInputLimits(request)
+    const outcome = await this.reading.saveLastPlace(request, signal)
+    if (outcome.kind === 'saved') return outcome.value
+    throw readingError(outcome)
+  }
+
+  @Remote
+  async getPanelPreferences(signal?: AbortSignal): Promise<PanelPreferencesView> {
+    const outcome = await this.preferences?.get(signal)
+    if (!outcome) throw storageUnavailable('not-open')
+    if ('outlineVisible' in outcome) return outcome
+    throw readingError(outcome)
+  }
+
+  /**
+   * @param request The whole input for a current fixture and its known draft revision.
+   * @param signal Owner invocation lifetime until native dispatch.
+   * @returns The last actually acknowledged value, never a transport-only success.
+   */
+  @Remote
+  async saveDraft(request: SaveDraftRequest, signal?: AbortSignal): Promise<DraftView> {
+    checkInputLimits(request)
+    const outcome = await this.reading.saveDraft(request, signal)
+    switch (outcome.kind) {
+      case 'saved':
+        return outcome.value
+      case 'draft-conflict':
+        throw new RemoteError('dsh-learn/draft-conflict', 'Черновик уже изменён.', {
+          current: outcome.current,
+        })
+      case 'wrong-step-kind':
+        throw new RemoteError(
+          'dsh-learn/wrong-step-kind',
+          'Черновик доступен только для задания.',
+          {
+            stepId: outcome.stepId,
+            kind: outcome.stepKind,
+          },
+        )
+      case 'step-version-outdated':
+        throw new RemoteError('dsh-learn/step-version-outdated', 'Версия шага изменилась.', {
+          stepId: outcome.stepId,
+          requestedVersion: outcome.requestedVersion,
+          currentVersion: outcome.currentVersion,
+        })
+      default:
+        throw readingError(outcome)
+    }
+  }
+
+  @Remote
+  async savePanelPreferences(
+    request: SavePanelPreferencesRequest,
+    signal?: AbortSignal,
+  ): Promise<PanelPreferencesView> {
+    checkInputLimits(request)
+    signal?.throwIfAborted()
+    const outcome = await this.preferences?.save(request, signal)
+    if (!outcome) throw storageUnavailable('not-open')
+    if ('outlineVisible' in outcome) return outcome
+    if (outcome.kind === 'invalid-input') throw invalidInput(outcome.issues)
     throw readingError(outcome)
   }
 
@@ -250,10 +372,6 @@ export class DshLearnService extends TypertRemoteService {
           stepId: outcome.stepId,
           requestedVersion: outcome.requestedVersion,
           currentVersion: outcome.currentVersion,
-        })
-      case 'write-failed':
-        throw new RemoteError('dsh-learn/write-failed', 'Запись не сохранена.', {
-          reason: outcome.reason,
         })
       default:
         throw readingError(outcome)

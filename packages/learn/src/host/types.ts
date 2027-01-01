@@ -37,11 +37,42 @@ export interface GetProgramRequest {
   courseId: CourseId
 }
 
+export interface GetResumeTargetRequest {
+  courseId: CourseId
+}
+
+export type ResumeTarget =
+  | {
+      kind: 'step'
+      stepId: string
+      reason: 'first-step' | 'last-place' | 'step-removed' | 'lesson-removed'
+    }
+  | { kind: 'program'; reason: 'awaiting-diagnostic' | 'nothing-prepared' | 'module-removed' }
+
 export interface GetStepRequest {
   courseId: CourseId
   stepId: string
   stepVersion?: number
   presentationRevision?: number
+}
+
+export interface SaveLastPlaceRequest {
+  courseId: CourseId
+  stepId: string
+}
+
+export interface LastPlaceView extends SaveLastPlaceRequest {
+  openedAt: string
+}
+
+export interface PanelPreferencesView {
+  lastCourseId: CourseId | null
+  outlineVisible: boolean
+}
+
+export interface SavePanelPreferencesRequest {
+  lastCourseId?: CourseId
+  outlineVisible?: boolean
 }
 
 export interface MarkStudiedRequest {
@@ -113,23 +144,93 @@ export interface StudiedView {
   studiedAt: string
 }
 
-export interface StepView {
+export interface SaveDraftRequest {
+  courseId: CourseId
+  stepId: string
+  stepVersion: number
+  variantId: string | null
+  answer: { kind: string; value: string }
+  revision: number
+}
+
+export interface DraftView {
+  stepVersion: number
+  answer: { kind: 'text'; value: string }
+  variantId: string | null
+  revision: number
+  updatedAt: string
+}
+
+export type DraftSlot = { state: 'none' | 'failed' } | { state: 'loaded'; draft: DraftView }
+
+interface PreviousAnswer {
+  stepVersion: number
+  shownForm: FixtureExerciseView['spec']['form']
+  variant: FixtureExerciseView['variant']
+  answer: DraftView['answer']
+  updatedAt: string
+}
+
+export interface FixtureExerciseView {
+  spec: {
+    form: { kind: 'text' }
+    maxPoints: number
+    grading: { kind: 'exact' }
+    scoringText: string
+    successText: string
+    hasVariants: false
+    origin: {
+      origin: 'transferred' | 'adapted' | 'created'
+      source: SourceRef | null
+      changes: string | null
+      checkIsOwn: boolean
+      licence: string | null
+    }
+  }
+  checkVersion: number
+  openTests: []
+  dataset: null
+  variant: null
+  countingRule: CourseView['rules']['countingRule']
+  budget: { limit: number | null; used: 0; reserved: 0; remaining: number | null }
+  effective: {
+    points: 0
+    maxPoints: number
+    completed: false
+    bestAttemptNumber: null
+    lastAttemptNumber: null
+    lastPoints: null
+    completedByAttemptNumber: null
+  }
+  warnBeforeSubmit: boolean
+  draft: DraftSlot
+  previousAnswer: PreviousAnswer | null
+  lastSubmission: null
+  unreadableCount: 0
+  practice: null
+  review: null
+}
+
+interface StepMaterialView {
   courseId: CourseId
   courseTitle: string
   stepId: string
   lesson: { moduleId: ModuleId; lessonId: string; number: string; title: string } | null
   position: number | null
-  kind: 'text'
   stepVersion: number
   presentationRevision: number
   isCurrentVersion: boolean
   blocks: ContentBlock[]
   completed: boolean
   video: null
-  studied: StudiedView | null
-  exercise: null
   next: NextTarget
 }
+
+export type StepView = StepMaterialView &
+  (
+    | { kind: 'text'; studied: StudiedView | null; exercise: null }
+    | { kind: 'exercise'; studied: null; exercise: FixtureExerciseView }
+  )
 
 export interface CourseMetrics {
   score: number
@@ -381,6 +482,7 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
       currentVersion: number
     }
     'dsh-learn/wrong-step-kind': { stepId: string; kind: StepKind }
+    'dsh-learn/draft-conflict': { current: DraftView }
     'dsh-learn/write-failed': { reason: 'disk-full' | 'backend-error' }
   }
 }

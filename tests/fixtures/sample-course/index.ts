@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url'
 
 import {
   DSL85_READING_SAMPLE,
+  nativeReadingWitness,
   RUSSIAN_READING_SAMPLE,
   SAMPLE_RUN_ENV,
   SAMPLE_VARIANT_ENV,
@@ -72,7 +73,13 @@ async function initializeForActivation(
 ) {
   if (variant === RUSSIAN_READING_SAMPLE) {
     if (!profile) throw new Error('Sample variant requires an owned disposable profile')
-    return initializeReadingFixture(profile.get, profile.dir, signal, learn)
+    return initializeReadingFixture(
+      profile.get,
+      profile.dir,
+      signal,
+      learn,
+      nativeReadingWitness(process.env),
+    )
   }
   if (variant !== undefined) throw new Error('Invalid disposable sample variant')
   const state = await initializeSample(learn, signal, run !== undefined)

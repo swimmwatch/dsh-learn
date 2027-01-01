@@ -72,10 +72,25 @@ export function bindCourseChanges(store: CourseChangeSnapshotSource, report: Rec
  * @param store The open Learn domain.
  * @param courseId The owning course.
  * @param changeNumber The deciding course's committed upper bound.
+ * @param contiguous Require every numbered predecessor consumed by an ancestry proof.
  * @yields {object} Committed changes newest first, classified only as consumed.
  */
-export function* readPublishedChanges(store: Store, courseId: string, changeNumber: number) {
+export function* readPublishedChanges(
+  store: Store,
+  courseId: string,
+  changeNumber: number,
+  contiguous = false,
+) {
   const table = courseChangesTable
+  if (contiguous) {
+    for (let number = changeNumber; number > 0; number--) {
+      const key = courseChangeKey.make(courseId, number)
+      const raw = readConfirmed(() => store.table(table).get(key))
+      // The course confirms this address should exist; a missing row is damaged history.
+      yield { table, key, record: classifyRecord(key, raw, courseChangeContract) }
+    }
+    return
+  }
   const numbered = []
   const rows = readConfirmed(() => Array.from(store.table(table).entries()))
   for (const [key, raw] of rows) {

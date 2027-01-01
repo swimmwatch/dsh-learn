@@ -9,7 +9,7 @@ import type {
   StudiedResult,
 } from '../../packages/learn/src/host/types.ts'
 import { accessibilityViolations } from './axe.ts'
-import { mountPlugin } from './mounted-panel.ts'
+import { mountPlugin, noRecentItems, normalPage } from './mounted-panel.ts'
 
 vi.mock('@deepseek-ai/dsh-client-ui-primitives/client', async (importActual) => {
   const { loadNativePrimitives } = await import('./native-primitives.ts')
@@ -1104,35 +1104,57 @@ test.each(['dsh-learn/write-failed', 'dsh-learn/step-version-outdated'])(
 )
 
 // Failure changes window.ts: the original durable acknowledgement outlives a pre-ack load on return.
-test('returning to the step while it loads keeps a received mark even without a progress event', async () => {
-  const saving = Promise.withResolvers<ReturnType<typeof ready<StudiedResult>>>()
-  const returning = Promise.withResolvers<ReturnType<typeof ready<StepView>>>()
-  const mark = vi.fn(() => saving.promise)
-  const step = vi
-    .fn()
-    .mockResolvedValueOnce(ready(view))
-    .mockResolvedValueOnce(ready(secondView))
-    .mockReturnValueOnce(returning.promise)
-  const { pane, stepRequests } = await openMaterial({ mark, step })
-  fireEvent.click(pane.getByRole('button', { name: 'Отметить изученным' }))
-  fireEvent.click(pane.getByRole('button', { name: 'Шаг 2 из 6, текст, не пройден' }))
-  await pane.findByRole('heading', { name: 'Второй материал' })
-  fireEvent.click(pane.getByRole('button', { name: 'Шаг 1 из 6, текст, не пройден' }))
-  expect(stepRequests.map(({ stepId }) => stepId)).toEqual(['text-a', 'text-b', 'text-a'])
-  await act(() => {
-    saving.resolve(ready(result))
-    return saving.promise
-  })
-  await act(() => {
-    returning.resolve(ready(view))
-    return returning.promise
-  })
-  expect(pane.getByRole('heading', { name: 'Материал' })).toBeTruthy()
-  expect(pane.getByRole('button', { name: 'Изучено' })).toHaveProperty('disabled', true)
-  expect(pane.queryByText('Отметка сохранена')).toBeNull()
-  expect(mark).toHaveBeenCalledTimes(1)
-  expect(stepRequests).toHaveLength(3)
-})
+test.each(['marker', 'Continue'])(
+  'returning by %s while the step loads keeps a received mark without a progress event',
+  async (route) => {
+    const saving = Promise.withResolvers<ReturnType<typeof ready<StudiedResult>>>()
+    const returning = Promise.withResolvers<ReturnType<typeof ready<StepView>>>()
+    const mark = vi.fn(() => saving.promise)
+    const step = vi
+      .fn()
+      .mockResolvedValueOnce(ready(view))
+      .mockResolvedValueOnce(ready(secondView))
+      .mockReturnValueOnce(returning.promise)
+    const { pane, stepRequests } = await openMaterial({
+      mark,
+      step,
+      list: (request) =>
+        request.hasActivity
+          ? noRecentItems
+          : ready({
+              ...normalPage,
+              items: normalPage.items.map((row) => ({ ...row, canContinue: true })),
+            }),
+      resume: () =>
+        Promise.resolve(ready({ kind: 'step', stepId: 'text-a', reason: 'last-place' })),
+    })
+    fireEvent.click(pane.getByRole('button', { name: 'Отметить изученным' }))
+    fireEvent.click(pane.getByRole('button', { name: 'Шаг 2 из 6, текст, не пройден' }))
+    await pane.findByRole('heading', { name: 'Второй материал' })
+    if (route === 'Continue') {
+      fireEvent.click(pane.getByRole('button', { name: 'Моё обучение' }))
+      fireEvent.click(
+        await pane.findByRole('button', { name: 'Продолжить курс Concurrency in Python' }),
+      )
+    } else fireEvent.click(pane.getByRole('button', { name: 'Шаг 1 из 6, текст, не пройден' }))
+    await vi.waitFor(() => {
+      expect(stepRequests.map(({ stepId }) => stepId)).toEqual(['text-a', 'text-b', 'text-a'])
+    })
+    await act(() => {
+      saving.resolve(ready(result))
+      return saving.promise
+    })
+    await act(() => {
+      returning.resolve(ready(view))
+      return returning.promise
+    })
+    expect(pane.getByRole('heading', { name: 'Материал' })).toBeTruthy()
+    expect(pane.getByRole('button', { name: 'Изучено' })).toHaveProperty('disabled', true)
+    expect(pane.queryByText('Отметка сохранена')).toBeNull()
+    expect(mark).toHaveBeenCalledTimes(1)
+    expect(stepRequests).toHaveLength(3)
+  },
+)
 
 // Failure changes window.ts: scoped recheck confirmation also invalidates stale program totals.
 test('ordinary confirmation on return refreshes stale totals without a progress event', async () => {

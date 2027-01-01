@@ -25,6 +25,7 @@ type ObservedTable =
   | 'confirmations'
   | 'diagnostics'
   | 'studied_marks'
+  | 'drafts'
   | MaterialTable
   | KnowledgeBaseTable
 type MainReservation = { before: string | null; proposed: string | null }
@@ -64,7 +65,9 @@ const tracksMaterial = (table: NativeTableName): table is MaterialTable =>
   table === 'gap_decisions' ||
   table === 'material_versions' ||
   table === 'processing_results'
-const tracksPut = (table: NativeTableName): table is Exclude<ObservedTable, 'studied_marks'> =>
+const tracksPut = (
+  table: NativeTableName,
+): table is Exclude<ObservedTable, 'studied_marks' | 'drafts'> =>
   table === 'courses' ||
   table === 'learner_profiles' ||
   table === 'course_changes' ||
@@ -190,6 +193,7 @@ export function isCourseHistorySettled(store: object, courseId: string) {
         table === 'course_files' ||
         table === 'course_changes' ||
         table === 'studied_marks' ||
+        table === 'drafts' ||
         table === 'confirmations' ||
         table === 'diagnostics'),
   )
@@ -341,6 +345,7 @@ export function createRecordWriter(
         table === 'diagnostics' ||
         isKnowledgeBaseTable(table) ||
         table === 'studied_marks' ||
+        table === 'drafts' ||
         tracksMaterial(table)) &&
       !isRecordPutSettled(store, table, key)
     )
@@ -382,20 +387,20 @@ export function createRecordWriter(
     })
   }
 
-  function writeStudiedMark<T>(
+  function writePreservable<T>(
+    table: 'studied_marks' | 'drafts',
     intent: Write<T>,
     put: () => Promise<void>,
     save?: () => Promise<void>,
   ) {
     const { courseId, key, signal } = intent
     if (signal?.aborted) return false
-    const table = 'studied_marks'
     return putObserved(
       observed,
       recordSlot(table, key),
       async () => {
         // The preservation row has a fresh opaque key. An unknown ACK must still quarantine
-        // the original mark address, where a repeat would otherwise preserve it a second time.
+        // the original source address, where a repeat would otherwise preserve it a second time.
         if (save) await save()
         if (signal?.aborted) return false
         await putConfirmed(put)
@@ -437,9 +442,15 @@ export function createRecordWriter(
         at === undefined
           ? undefined
           : () =>
-              preservation.write(store.table('set_aside_records'), owner, { table, key, raw, at })
+              preservation.write(store.table('set_aside_records'), courseId, {
+                table,
+                key,
+                raw,
+                at,
+              })
       const put = () => rows.put(key, { v, owner, data })
-      if (table === 'studied_marks') return writeStudiedMark(intent, put, save)
+      if (table === 'studied_marks' || table === 'drafts')
+        return writePreservable(table, intent, put, save)
       if (save && !signal.aborted) await save()
       if (signal.aborted) return false
       const expected = { v, owner, data }

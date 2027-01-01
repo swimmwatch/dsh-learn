@@ -10,6 +10,9 @@
           dshLearnPrivateStore,
           profileContext,
           storageDomain,
+          sessionData,
+          agents,
+          workspaceRegistry,
         ]
       # Installation persists; activation is opt-in on each launch.
       disabled: true

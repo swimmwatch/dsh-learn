@@ -18,6 +18,9 @@ export default defineConfig({
   reporter: [['list', { printSteps: true }]],
   use: {
     browserName: 'chromium',
+    ...(process.env.DSH_LEARN_STEP6_CONTINUE_READING === 'dsl12-retained-appearance'
+      ? { serviceWorkers: 'block' }
+      : {}),
     actionTimeout: 12_000,
     launchOptions: {
       ...(executablePath ? { executablePath } : {}),

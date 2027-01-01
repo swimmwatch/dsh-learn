@@ -94,6 +94,8 @@ function preservedAddress(id: string, raw: unknown) {
   if (profileOwner !== undefined) return profileOwner
   const studiedMarkOwner = preservation.studiedMarkOwner(id, raw)
   if (studiedMarkOwner !== undefined) return studiedMarkOwner
+  const draftOwner = preservation.draftOwner(id, raw)
+  if (draftOwner !== undefined) return draftOwner
   const data = ownField(raw, 'data')
   const table = setAsideV2.shape.table.safeParse(ownField(data, 'table')).data
   const key = ownField(data, 'key')

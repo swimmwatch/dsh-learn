@@ -103,6 +103,7 @@ import {
   bindAgentCourseReader,
   bindAgentCourseSnapshot,
   bindCourseFileAccess,
+  bindPanelCourseAdmission,
   bindProgramSnapshot,
   bindPublishedProgress,
   bindStepSnapshot,
@@ -115,6 +116,7 @@ import {
   fileAccessFailure,
   publishedStepAddressIssues,
   readModuleComposition,
+  saveDraftIssues,
   stepRequestIssues,
 } from './reading/index.ts'
 import {
@@ -128,6 +130,7 @@ import {
 import { DshLearnService } from './rpc.ts'
 import { type BundleInventory, readSidebarAvailability } from './sidebar-availability.ts'
 import { createGenerationFence } from './storage/generation-fence.ts'
+import { bindPanelPreferences, panelPreferenceUpdateIssues } from './storage/panel-preferences.ts'
 import { activatePrivateStore, type Assemble, type StoreAssembly } from './storage/private-store.ts'
 import { STORE_OPEN } from './storage/profile-store-lock.ts'
 import { attemptProfileStore } from './storage/profile-store-startup.ts'
@@ -137,7 +140,13 @@ import { storageUnavailable, StoreError } from './storage/store-error.ts'
 import { STORE_READINESS, StoreReadiness } from './storage/store-readiness.ts'
 import { isUnknownWriteFailure } from './storage/store-write-errors.ts'
 import { openCourseFile } from './storage/stream-course-file.ts'
-import type { FileLink, GetSourceRequest, GetStepRequest, SourceChip } from './types.ts'
+import type {
+  FileLink,
+  GetResumeTargetRequest,
+  GetSourceRequest,
+  GetStepRequest,
+  SourceChip,
+} from './types.ts'
 
 type Context = Parameters<typeof applySqlite>[0]
 // The optional public rc.4 WebServer registration port; no runtime WebServer dependency.
@@ -155,6 +164,15 @@ type ReadyStore = AuthoredCoursePort &
     readProgramSnapshot: ReturnType<typeof bindProgramSnapshot>
     replace: ReturnType<typeof createReading>['replace']
     markStudied: ReturnType<ReturnType<typeof createReading>['bindMarkStudied']>
+    saveLastPlace: ReturnType<ReturnType<typeof createReading>['bindSaveLastPlace']>
+    saveDraft: ReturnType<ReturnType<typeof createReading>['bindSaveDraft']>
+    getPanelPreferences: (
+      signal?: AbortSignal,
+    ) => ReturnType<ReturnType<typeof bindPanelPreferences>['get']>
+    savePanelPreferences: (
+      request: Parameters<ReturnType<typeof bindPanelPreferences>['save']>[0],
+      signal?: AbortSignal,
+    ) => ReturnType<ReturnType<typeof bindPanelPreferences>['save']>
     agent: CourseOperations
     indexCleanup: ReturnType<typeof bindCourseIndexCleanup>
     material: MaterialOperations
@@ -256,16 +274,23 @@ function bindPublishedReads(
     },
     getStep: (request: GetStepRequest, signal?: AbortSignal) =>
       within(request.courseId, (active) => reading.getStep(request, active), signal),
+    getResumeTarget: (request: GetResumeTargetRequest, signal?: AbortSignal) =>
+      within(request.courseId, (active) => steps.readResumeTarget(request, active), signal),
     getSource: (request: GetSourceRequest, signal?: AbortSignal) =>
       within(request.courseId, (active) => sources.getSource(request, active), signal),
     readStudiedSubject: steps.readStudiedSubject,
+    readDraftSubject: steps.readDraftSubject,
   }
 }
 
-const courseDeletionEffects = (archiveConversation: ArchiveCourseConversation) => ({
+const courseDeletionEffects = (
+  archiveConversation: ArchiveCourseConversation,
+  clearLastSelectionIf: ReturnType<typeof bindPanelPreferences>['clearLastSelectionIf'] = () =>
+    Promise.resolve(),
+) => ({
   // The legacy inventory has no local build attempts or persisted panel selection.
   stopCourseWork: () => Promise.resolve(),
-  clearLastSelectionIf: () => Promise.resolve(),
+  clearLastSelectionIf,
   archiveConversation,
 })
 
@@ -309,6 +334,9 @@ function composeCourseAgent(
   const cleanup = bindCourseDeletionCleanup(store, queue, capture, remove)
   const status = bindCourseDeletionStatus(cleanup)
   const fence = createGenerationFence(generation)
+  const preferences = bindPanelPreferences(store, fence, queue, report, () => {
+    changes.publish({ topic: 'preferences' })
+  })
   const writer = createRecordWriter(
     store,
     fence,
@@ -358,7 +386,7 @@ function composeCourseAgent(
     status.readPending,
   )
   const finish = finishCourseDeletion(cleanup, {
-    ...courseDeletionEffects(native.archive),
+    ...courseDeletionEffects(native.archive, preferences.clearLastSelectionIf),
     stopCourseWork(id) {
       execution.retireDeletingCourse(id)
       return Promise.resolve()
@@ -391,6 +419,7 @@ function composeCourseAgent(
   })
   return {
     status,
+    preferences,
     indexCleanup,
     recover: finish.recover,
     recoverMaterial: materialPublication.transcripts.recover,
@@ -594,8 +623,16 @@ const assembleStore =
     const report: Parameters<typeof bindCourseSnapshots>[1] = ({ table, problem }) => {
       logger.warn('Private store %o', { table, problem })
     }
-    const { status, indexCleanup, recover, recoverMaterial, recoverBuilds, operations, material } =
-      composeCourseAgent(ctx, changes, afterReply, opening, store, generation, report, scope)
+    const {
+      status,
+      preferences,
+      indexCleanup,
+      recover,
+      recoverMaterial,
+      recoverBuilds,
+      operations,
+      material,
+    } = composeCourseAgent(ctx, changes, afterReply, opening, store, generation, report, scope)
     const { readPending, allowChanges } = status
     const publication = authored.steps.recoverNumberedPublications
     const captureLeftovers = bindCourseLeftovers({ ...readingStorage, scope })
@@ -627,6 +664,7 @@ const assembleStore =
           listPendingCourseIds: status.capturePendingIds,
           readPendingCourseDeletion: readPending,
         })
+        const readPanelCourse = bindPanelCourseAdmission(store, report, readers, readPending)
         const readProgramSnapshot = bindProgramSnapshot(store, report, readers, readPending)
         const available = () => !queue.signal.aborted
         const guarded = allowChanges(eligibility)
@@ -671,6 +709,20 @@ const assembleStore =
           ...courses,
           ...published,
           markStudied,
+          getPanelPreferences: (signal) => preferences.get(readPanelCourse, signal),
+          savePanelPreferences: (request, signal) =>
+            preferences.save(request, readPanelCourse, signal),
+          saveLastPlace: reading.bindSaveLastPlace(queue, guarded, {
+            subject: published.readStudiedSubject,
+            now: () => new Date().toISOString(),
+          }),
+          saveDraft: reading.bindSaveDraft(queue, guarded, {
+            subject: published.readDraftSubject,
+            publish: (courseId, stepId, revision) => {
+              changes.publish({ topic: 'draft', courseId, stepId, revision })
+            },
+            now: () => new Date().toISOString(),
+          }),
           readProgramSnapshot,
           agent: operations(eligibility, materials),
           indexCleanup,
@@ -734,7 +786,17 @@ export async function apply(ctx: Context): Promise<void> {
     changes,
     library,
     program,
+    preferences: {
+      get: (signal) => readReady(signal, (store) => store.getPanelPreferences(signal)),
+      async save(request, signal) {
+        const issues = panelPreferenceUpdateIssues(request)
+        if (issues.length) return { kind: 'invalid-input', issues }
+        return readReady(signal, (store) => store.savePanelPreferences(request, signal))
+      },
+    },
     reading: {
+      getResumeTarget: (request, signal) =>
+        readReady(signal, (store) => store.getResumeTarget(request, signal)),
       async getStep(request, signal) {
         signal?.throwIfAborted()
         const issues = stepRequestIssues(request)
@@ -752,6 +814,18 @@ export async function apply(ctx: Context): Promise<void> {
         const issues = stepRequestIssues(request)
         if (issues.length) return { kind: 'invalid-input', issues }
         return readReady(signal, (store) => store.markStudied(request, signal))
+      },
+      async saveLastPlace(request, signal) {
+        signal?.throwIfAborted()
+        const issues = publishedStepAddressIssues(request)
+        if (issues.length) return { kind: 'invalid-input', issues }
+        return readReady(signal, (store) => store.saveLastPlace(request, signal))
+      },
+      async saveDraft(request, signal) {
+        signal?.throwIfAborted()
+        const issues = saveDraftIssues(request)
+        if (issues.length) return { kind: 'invalid-input', issues }
+        return readReady(signal, (store) => store.saveDraft(request, signal))
       },
     },
     readSidebarAvailability: sidebarAvailability,

@@ -45,7 +45,8 @@ export function bindAuthoredModuleReadback(
       contents,
     )
     const block = only(content.blocks)
-    if (block?.kind !== 'text') throw mismatchedRecord('step-version', contentKey)
+    if (content.kind !== 'text' || block?.kind !== 'text')
+      throw mismatchedRecord('step-version', contentKey)
     const full = await text(courseId, block.text)
     if (authoredTextChecksum(full) !== content.checksum.toLowerCase())
       throw mismatchedRecord('step-version', contentKey)
