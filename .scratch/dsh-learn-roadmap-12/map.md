@@ -10,7 +10,9 @@
 at checked `af7a741c5cb6d78039f2e783f93e182e0d92cef3`; G2/02 is
 [resolved](issues/02-continue-to-confirmed-target.md#g2-resolved--2026-12-30) at checked
 `f8a7b4604910b2515c7ff2a4c5c8a3c9bf9d15ce`. Both have independent Standards and Spec reviews and
-passing locked gates. G3 and tickets 03–07 have not started; wait for Dot.
+passing locked gates. G3/03–04 remain open: the replay on
+`80c83d999ddc2ed0674b80692058aab54e063aba` passed all executed tests but failed the 100% branch
+coverage floor. G4 and later groups have not started.
 
 | Group | Ticket | Blocked by | Observable handoff | Target changed lines |
 | --- | --- | --- | --- | --- |

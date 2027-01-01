@@ -91,3 +91,12 @@ The coordinator's locked check on `1d78a17ec05fa433f6e1e789b5af421aea0a3c18` exi
 Local receipts: `.local/task-runs/dsh-learn-roadmap-12/g3-gate-fix/` (`.command`, `.stdout`, `.stderr`, `.exit`). `fixtures-before` reproduced 23 failures, 3 passes and 79 filtered cases (exit 1); the identical `fixtures-final` selection passed all 26 (79 filtered, exit 0). Exact-file ESLint and Prettier both exited 0.
 
 The locked check also timed out after 5 s in the unchanged DSL-47 case `fail a mixed payload that exceeds the REST ceiling only with its metadata`. `dsl47-differential` exercised only that case on the same base with ordinary settings: 1 passed in 2164 ms, 115 filtered, exit 0. No timeout or foreign test was changed. That is a scoped result, not evidence that the full check passes under load. The coordinator owns the next locked replay; no aggregate, stand or live check was run here.
+
+### G3 locked replay — 2027-01-01
+
+The authorized locked `pnpm run check` on `80c83d999ddc2ed0674b80692058aab54e063aba` against
+`61b7aff4f2fdb6e8c0ae70b974e1c0ae8db21862` exited 1. All 3,855 executed tests passed (three skipped),
+including the former timeout, but only 14,639 of 14,656 branches were reached (99.88% vs 100%).
+Offline stand tests did not run. The Task worktree retains command, output, exit and LCOV in
+`.local/task-runs/dsh-learn-roadmap-12/g3/aggregate/full-corrected.*`. This ticket and 03 remain open.
+No additional aggregate, activation or work on a later group was started.
