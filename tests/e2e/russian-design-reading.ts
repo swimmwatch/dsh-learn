@@ -3340,7 +3340,7 @@ export async function witnessNativeChoice(panel: Locator, verify: () => void) {
   await selectNativePythonStep(panel)
   const { bar, lesson } = readingLocators(panel)
   const send = panel.getByRole('button', { name: 'Отправить на проверку', exact: true })
-  const single = panel.getByRole('group', { name: 'Выберите один вариант из списка' })
+  const single = panel.getByRole('radiogroup', { name: 'Выберите один вариант из списка' })
   const multiple = panel.getByRole('group', { name: 'Выберите все подходящие ответы из списка' })
   const next = panel.getByRole('button', { name: 'Следующий шаг', exact: true })
   const summary = lesson.locator('.dsh-learn-lesson-summary')

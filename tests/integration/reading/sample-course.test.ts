@@ -695,10 +695,12 @@ test('the Russian sample recovers a lost zero-point response on the same saved c
       })
       const rows = store.table('submissions')
       const put = rows.put.bind(rows)
+      let gradedWriteWithheld = false
       vi.spyOn(rows, 'put').mockImplementation(async (id, value) => {
         const { data } = envelopeSchema.parse(value)
         assert(typeof data === 'object' && data !== null && 'state' in data)
         if (id === request.submissionId && data.state === 'graded') {
+          gradedWriteWithheld = true
           throw Object.assign(new Error('Synthetic native result write not confirmed'), {
             code: 'unknown-state',
           })
@@ -707,6 +709,8 @@ test('the Russian sample recovers a lost zero-point response on the same saved c
       })
       // Drop the submit acknowledgement at the caller; the recorded ID is the only recovery key.
       await learn.submitAnswer(request)
+      // A checking receipt can arrive before grading reaches this write boundary.
+      await expect.poll(() => gradedWriteWithheld).toBe(true)
       await expect
         .poll(() => learn.resolveSubmission(request))
         .toMatchObject({
