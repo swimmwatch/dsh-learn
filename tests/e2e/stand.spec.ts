@@ -3820,8 +3820,6 @@ async function checkRetainedAppearance({ page, panel, info }: TransitionContext)
   let presentationCleanup: 'not-needed' | 'restored' | 'failed' = 'not-needed'
   let observerCleanup: 'settled' | 'unsettled' = 'settled'
   let pageCleanup: 'closed' | 'failed' = 'closed'
-  let creationAttempts = 0
-  let abortedCreations = 0
   const unexpected: Partial<
     Record<string, Partial<Record<ReturnType<typeof retainedUnexpectedCategory>, number>>>
   > = {}
@@ -3832,8 +3830,9 @@ async function checkRetainedAppearance({ page, panel, info }: TransitionContext)
   /** Keep cleanup evidence separate from the primary failure, even if the observer is unsettled. */
   async function closeRetainedPage() {
     stage = 'retained cleanup'
+    reading.sealGuard()
     try {
-      await page.close()
+      await page.context().close()
     } catch {
       pageCleanup = 'failed'
     }
@@ -3846,33 +3845,19 @@ async function checkRetainedAppearance({ page, panel, info }: TransitionContext)
   /** Fail on a cleanup-only error without replacing an earlier native stage failure. */
   function verifyRetainedExit() {
     if (primaryFailure !== null) throw new Error(`Retained appearance stopped: ${primaryFailure}`)
-    expect(creationAttempts, 'Unproved native session creation was attempted').toBe(0)
     expect(observerCleanup, 'Retained observer cleanup').toBe('settled')
     expect(pageCleanup, 'Retained page cleanup').toBe('closed')
     expect(presentationCleanup, 'Retained viewport cleanup').toBe('restored')
   }
   try {
-    // The pinned Host may allocate a Session even when a request nominates a reusable blank.
-    // Keep this guard on the exact owned page until it closes; no native create is admitted.
-    await page.route(
-      /^http:\/\/127\.0\.0\.1:43180\/api\/session\/create(?:\?|$)/u,
-      async (route) => {
-        creationAttempts++
-        try {
-          await route.abort()
-          abortedCreations++
-        } catch {
-          // A page closed during abort still leaves an attempt and fails the witness.
-        }
-      },
-    )
+    await reading.installGuard()
     stage = 'native sign-in'
     await signIn(page, false, '43180')
     reading.verifySettled()
     stage = 'native retained roster'
     await clickIfVisible(page, 'Close')
     const chat = await retainedAppearanceChat(page)
-    reading.verifySettled()
+    reading.admitFixture()
     stage = 'open retained Learn pane'
     await reading.reading(async () => {
       await openLibrary(page)
@@ -3997,7 +3982,8 @@ async function checkRetainedAppearance({ page, panel, info }: TransitionContext)
         startupAdmission: 'No visual-only native create admission was proved',
         primaryFailure,
         unexpected,
-        nativeCreation: { attempts: creationAttempts, aborted: abortedCreations },
+        guard:
+          'Context HTTP guard for owned Learn RPC and native session creation; service workers blocked',
         cleanup: {
           presentation: presentationCleanup,
           page: pageCleanup,

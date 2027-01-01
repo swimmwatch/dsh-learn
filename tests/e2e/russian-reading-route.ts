@@ -49,14 +49,85 @@ function exact(value: unknown, fields: Record<string, unknown>) {
 
 export { exact as exactRussianReadAddress }
 
+export const retainedLearnReads: ReadonlySet<string> = new Set([
+  'listCourses',
+  'getCourse',
+  'getProgram',
+  'getStep',
+  'getSource',
+  'watchChanges',
+  'getResumeTarget',
+  'getPanelPreferences',
+])
+
+const retainedOrigin = 'http://127.0.0.1:43180'
+const learnPrefix = '/api/dsh-learn/'
+const nativeCreate = '/api/session/create'
+const nativeInitialize = '/api/workspace/initializeDefault'
+
+/**
+ * @param url - Browser context URL.
+ * @returns Whether this is an audited path on the owned stand.
+ */
+export function retainedTraffic(url: URL) {
+  return (
+    url.origin === retainedOrigin &&
+    (url.pathname === nativeCreate ||
+      url.pathname === nativeInitialize ||
+      url.pathname.startsWith(learnPrefix))
+  )
+}
+
+/**
+ * Classify exact native HTTP reads; other browser traffic is not part of this scoped guard.
+ * @param url - Request URL, kept private.
+ * @param method - Browser request method.
+ * @param redirected - Whether the request came from a redirect.
+ * @returns Whether this is an exact documented read/watch operation on the retained stand.
+ */
+export function retainedReadTraffic(url: URL, method: string, redirected: boolean) {
+  const operation = url.pathname.slice(learnPrefix.length)
+  return (
+    retainedTraffic(url) &&
+    url.pathname.startsWith(learnPrefix) &&
+    method === 'POST' &&
+    !redirected &&
+    retainedLearnReads.has(operation) &&
+    url.href === `${retainedOrigin}${learnPrefix}${operation}`
+  )
+}
+
+/**
+ * @param url - An audited request URL.
+ * @param method - Browser request method.
+ * @param redirected - Whether the request came from a redirect.
+ * @param consumeWrite - Only supplied after native fixture proof; matches and consumes the exact pending action.
+ * @returns Whether the audited request may reach the Host.
+ */
+export function admitRetainedTraffic(
+  url: URL,
+  method: string,
+  redirected: boolean,
+  consumeWrite?: () => boolean,
+) {
+  if (retainedReadTraffic(url, method, redirected)) return true
+  if (!retainedTraffic(url) || method !== 'POST' || redirected) return false
+  const { pathname } = url
+  const permitted =
+    pathname === `${learnPrefix}saveLastPlace` || pathname === `${learnPrefix}savePanelPreferences`
+  return permitted && url.href === `${retainedOrigin}${pathname}` && consumeWrite?.() === true
+}
+
 /**
  * @param path - Parsed request pathname, kept in memory only.
  * @returns A fixed category for unexpected operations, never the input pathname.
  */
 export function retainedUnexpectedCategory(path: string) {
   switch (path) {
-    case '/api/session/create':
+    case nativeCreate:
       return 'native-session-create'
+    case nativeInitialize:
+      return 'native-workspace-initialize'
     case '/api/dsh-learn/saveLastPlace':
       return 'unplanned-place'
     case '/api/dsh-learn/savePanelPreferences':

@@ -31,6 +31,7 @@ import {
 import type { DesignCell, DesignContext } from './russian-design-batch.ts'
 import { NARROW_OUTLINE_RECOVERY } from './russian-design-cells.ts'
 import {
+  admitRetainedTraffic,
   armRussianDesignRead,
   controlNextRead,
   exactNativeReadingWrite,
@@ -39,6 +40,8 @@ import {
   projectRussianLibraryTrack,
   projectRussianOutline,
   responseField,
+  retainedLearnReads,
+  retainedTraffic,
   retainedUnexpectedCategory,
   unaryAddress,
 } from './russian-reading-route.ts'
@@ -954,16 +957,6 @@ function nativeReadingOperations(
   onUnexpected?: (category: ReturnType<typeof retainedUnexpectedCategory>) => void,
 ) {
   const expected: { operation: NativeReadingWrite; input: Record<string, unknown> }[] = []
-  const reads = new Set([
-    'listCourses',
-    'getCourse',
-    'getProgram',
-    'getStep',
-    'getSource',
-    'watchChanges',
-    'getResumeTarget',
-    'getPanelPreferences',
-  ])
   let unexpected = 0
   const reject = (path: string) => {
     unexpected++
@@ -971,6 +964,16 @@ function nativeReadingOperations(
   }
   const main = (request: Request) =>
     request.serviceWorker() === null && request.frame() === page.mainFrame()
+  const consume = (request: Request, path: string) => {
+    const index = expected.findIndex(({ operation: name, input }) => {
+      if (path !== `/api/dsh-learn/${name}` || !main(request)) return false
+      const address = unaryAddress(request, name, port)
+      return address !== undefined && exactNativeReadingWrite(address.input, input)
+    })
+    if (index < 0) return false
+    expected.splice(index, 1)
+    return true
+  }
   const observe = (request: Request) => {
     const { pathname } = new URL(request.url())
     if (pathname === '/api/session/create') {
@@ -980,16 +983,11 @@ function nativeReadingOperations(
     const prefix = '/api/dsh-learn/'
     if (!pathname.startsWith(prefix)) return
     const operation = pathname.slice(prefix.length)
-    if (reads.has(operation)) return
-    const index = expected.findIndex(({ operation: name, input }) => {
-      if (operation !== name || !main(request)) return false
-      const address = unaryAddress(request, name, port)
-      return address !== undefined && exactNativeReadingWrite(address.input, input)
-    })
-    if (index < 0) reject(pathname)
-    else expected.splice(index, 1)
+    if (retainedLearnReads.has(operation)) return
+    if (!consume(request, pathname)) reject(pathname)
   }
-  page.on('request', observe)
+  if (port === undefined) page.on('request', observe)
+  let retainedAdmitted = false
 
   async function reply(
     operation: NativeRead | NativeReadingWrite,
@@ -1018,12 +1016,50 @@ function nativeReadingOperations(
   return {
     reply,
     verifySettled,
+    /** Intercept the owned HTTP routes before navigation, including the first request of a popup. */
+    async installRetainedGuard() {
+      if (port !== 43180) throw new Error('Expected the retained visual guard')
+      await page.context().route(retainedTraffic, async (route) => {
+        const request = route.request()
+        const url = new URL(request.url())
+        /** @returns Whether this request consumed the one pending exact write in the original frame. */
+        const consumeRetained = () => {
+          try {
+            return consume(request, url.pathname)
+          } catch {
+            // A navigation request may not have a frame; it cannot consume a write allowance.
+            return false
+          }
+        }
+        const admit = admitRetainedTraffic(
+          url,
+          request.method(),
+          request.redirectedFrom() !== null,
+          retainedAdmitted ? consumeRetained : undefined,
+        )
+        if (!admit) reject(url.pathname)
+        try {
+          if (admit) await route.continue()
+          else await route.abort()
+        } catch {
+          // A route that cannot be handled is not evidence of an admitted operation.
+          if (admit) reject(url.pathname)
+        }
+      })
+    },
+    admitRetainedFixture() {
+      verifySettled()
+      retainedAdmitted = true
+    },
+    sealRetainedGuard() {
+      retainedAdmitted = false
+    },
     write(operation: NativeReadingWrite, input: Record<string, unknown>) {
       expected.push({ operation, input })
       return reply(operation, input)
     },
     close() {
-      page.off('request', observe)
+      if (port === undefined) page.off('request', observe)
       verifySettled()
     },
   }
@@ -1083,6 +1119,13 @@ export function observeRetainedReading(
   }
   return {
     reading,
+    installGuard: () => ops.installRetainedGuard(),
+    admitFixture() {
+      ops.admitRetainedFixture()
+    },
+    sealGuard() {
+      ops.sealRetainedGuard()
+    },
     verifySettled: ops.verifySettled,
     async about(action: () => Promise<void>) {
       ops.verifySettled()

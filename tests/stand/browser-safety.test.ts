@@ -16,7 +16,9 @@ import {
 } from '../../scripts/stand/browser-safety.ts'
 import { fixtureFile } from '../e2e/russian-design-reading.ts'
 import {
+  admitRetainedTraffic,
   exactNativeReadingWrite,
+  retainedTraffic,
   retainedUnexpectedCategory,
   unaryAddress,
 } from '../e2e/russian-reading-route.ts'
@@ -107,8 +109,43 @@ test('the batch override moves the exact unary match without admitting another e
 })
 
 // Failure changes the browser's owned write-admission predicate, not the native transport.
+test('retained context admits only exact reads or an armed same-place or course write', () => {
+  const origin = 'http://127.0.0.1:43180'
+  const read = new URL('/api/dsh-learn/getStep', origin)
+  const place = new URL('/api/dsh-learn/saveLastPlace', origin)
+  const preference = new URL('/api/dsh-learn/savePanelPreferences', origin)
+  const create = new URL('/api/session/create', origin)
+  const initialize = new URL('/api/workspace/initializeDefault', origin)
+  const pending = vi.fn<() => boolean>().mockReturnValueOnce(true).mockReturnValue(false)
+  assert.equal(retainedTraffic(read), true)
+  assert.equal(retainedTraffic(create), true)
+  assert.equal(retainedTraffic(new URL('/api/session/list', origin)), false)
+  assert.equal(retainedTraffic(new URL('http://127.0.0.1:43181/api/session/create')), false)
+  assert.equal(admitRetainedTraffic(read, 'POST', false), true)
+  assert.equal(admitRetainedTraffic(read, 'GET', false), false)
+  assert.equal(admitRetainedTraffic(read, 'POST', true), false)
+  assert.equal(admitRetainedTraffic(place, 'POST', false), false)
+  assert.equal(admitRetainedTraffic(preference, 'POST', false), false)
+  for (const blocked of [
+    create,
+    initialize,
+    new URL('/api/dsh-learn/saveDraft', origin),
+    new URL(`${place.href}?extra=1`),
+  ]) {
+    assert.equal(retainedTraffic(blocked), true)
+    assert.equal(admitRetainedTraffic(blocked, 'POST', false, pending), false)
+  }
+  assert.equal(pending.mock.calls.length, 0)
+  assert.equal(admitRetainedTraffic(place, 'POST', false, pending), true)
+  assert.equal(admitRetainedTraffic(place, 'POST', false, pending), false)
+})
+
 test('retained failure receipts use fixed categories, never unexpected request text', () => {
   assert.equal(retainedUnexpectedCategory('/api/session/create'), 'native-session-create')
+  assert.equal(
+    retainedUnexpectedCategory('/api/workspace/initializeDefault'),
+    'native-workspace-initialize',
+  )
   assert.equal(retainedUnexpectedCategory('/api/dsh-learn/saveLastPlace'), 'unplanned-place')
   assert.equal(
     retainedUnexpectedCategory('/api/dsh-learn/savePanelPreferences'),
