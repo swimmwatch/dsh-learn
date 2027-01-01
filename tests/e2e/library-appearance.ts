@@ -509,6 +509,53 @@ export async function checkAxe(
             reason: contrastReasons.find((reason) => reason === key) ?? 'not reported',
           }
         }
+        const courseList = '[data-dsh-learn-list="ready"]'
+        const listRegions = [
+          ['.dsh-learn-course-continue', 'course Continue action'],
+          ['.dsh-learn-course-title-action', 'course title action'],
+          ['.dsh-learn-course-materials', 'material progress label'],
+          ['.dsh-learn-course-facts', 'course facts'],
+          ['.dsh-learn-course-summary', 'course summary'],
+          ['.dsh-learn-course-row', 'course row'],
+        ] as const
+        function listRegion(node: Element | null) {
+          if (!node) return 'unresolved node'
+          if (!element.contains(node)) return 'outside Learn pane'
+          if (!node.closest(courseList)) return 'outside course list'
+          return listRegions.find(([selector]) => node.closest(selector))?.[1] ?? 'course list'
+        }
+        /**
+         * Diagnose both clipping boundaries without exporting a selector, DOM or text.
+         * @param finding - Raw Axe finding, retained inside the browser.
+         * @returns The scoped, bounded course-list summary for one finding.
+         */
+        function listContrastNode(finding: NodeResult) {
+          const node = auditedElement(finding)
+          const check = [...finding.any, ...finding.all, ...finding.none].find(
+            ({ id }) => id === 'color-contrast',
+          )
+          const region = listRegion(node)
+          if (!node?.closest(courseList) || !element.contains(node)) return { region }
+          const { left, top, right, bottom } = node.getBoundingClientRect()
+          const pane = element.getBoundingClientRect()
+          const style = getComputedStyle(node)
+          return {
+            region,
+            ...contrastData(check?.data),
+            foreground: paint(style.color),
+            ownBackground: paint(style.backgroundColor),
+            related: check?.relatedNodes
+              ?.slice(0, 3)
+              .map((item) => listRegion(auditedElement(item))),
+            viewportEdges: [left, top, right - innerWidth, bottom - innerHeight].map(Math.round),
+            paneEdges: [
+              left - pane.left,
+              top - pane.top,
+              right - pane.right,
+              bottom - pane.bottom,
+            ].map(Math.round),
+          }
+        }
         /**
          * Emit geometry and safe classifications only; never text, selectors, or markup.
          * @param node - Audited element or a related element supplied by axe.
@@ -629,8 +676,10 @@ export async function checkAxe(
          * @returns Diagnostic summaries safe to include in a failure report.
          */
         function summarize(findings: readonly Result[]) {
+          const detailedRegion = sourceDialog || readingPane
+          const hasCourseList = element.querySelector(courseList) !== null
           return findings.map(({ id, nodes }) => {
-            if ((sourceDialog || readingPane) && id === 'color-contrast') {
+            if (detailedRegion && id === 'color-contrast') {
               const css = getComputedStyle(element)
               const scheme = ['light', 'dark', 'light dark', 'dark light', 'normal'].find(
                 (scheme) => scheme === css.colorScheme,
@@ -647,13 +696,19 @@ export async function checkAxe(
                   : compactReadingContrast(nodes),
               }
             }
-            const names =
-              sourceDialog || readingPane
-                ? nodes.map((node) => contrastRegion(auditedElement(node)))
-                : nodes.map(
-                    ({ element: node }) =>
-                      regions.find(([selector]) => node?.closest(selector))?.[1] ?? 'other',
-                  )
+            if (id === 'color-contrast' && hasCourseList) {
+              return {
+                id,
+                nodeCount: nodes.length,
+                nodes: nodes.slice(0, 12).map(listContrastNode),
+              }
+            }
+            const names = detailedRegion
+              ? nodes.map((node) => contrastRegion(auditedElement(node)))
+              : nodes.map(
+                  ({ element: node }) =>
+                    regions.find(([selector]) => node?.closest(selector))?.[1] ?? 'other',
+                )
             return { id, regions: names }
           })
         }

@@ -8,10 +8,10 @@ import { redactStandEvidence } from '../../scripts/stand/browser-safety.ts'
 
 /**
  * Collect the result on close so failed commands still leave complete output for redaction.
- * @param command - One of the scoped disposable fixture commands.
+ * @param args - Fixed arguments of a scoped disposable fixture or lifecycle command.
  * @returns Raw process receipts for redaction by the caller, including a failure to spawn.
  */
-function changeSample(command: string) {
+function standCommand(args: readonly string[]) {
   return new Promise<{
     status: number | null
     signal: NodeJS.Signals | null
@@ -22,7 +22,7 @@ function changeSample(command: string) {
     let stdout = ''
     let stderr = ''
     let error: string | null = null
-    const child: ChildProcess = spawn('pnpm', ['run', 'stand', command], {
+    const child: ChildProcess = spawn('pnpm', ['run', 'stand', ...args], {
       stdio: ['ignore', 'pipe', 'pipe'],
     })
     child.once('error', (failure) => {
@@ -62,7 +62,7 @@ export async function confirmFixtureCommand(
   info: TestInfo,
   privateValues: readonly string[],
 ) {
-  const { status, signal, error, stdout, stderr } = await changeSample(command)
+  const { status, signal, error, stdout, stderr } = await standCommand([command])
   function record(name: string, text: string) {
     const path = info.outputPath(name)
     if (realpathSync(dirname(path)) !== dirname(path))
@@ -86,4 +86,22 @@ export async function confirmFixtureCommand(
     )
   if (stdout.trimEnd().split(/\r?\n/u).at(-1) !== acknowledgement)
     throw new Error(`Owned ${command} CLI did not acknowledge the exact fixture operation`)
+}
+
+/**
+ * Use the existing CLI's positive retirement and readiness, without forwarding launch details.
+ * @returns The verified readiness PID for comparison in memory, not for evidence output.
+ */
+export async function restartNativeReadingStand() {
+  const stop = await standCommand(['stop'])
+  const retired = stop.stdout.split(/\r?\n/u).includes('stand stopped; no stand processes remain')
+  if (stop.status !== 0 || !retired) throw new Error('Owned native reading stand did not retire')
+  const start = await standCommand(['start', '--port', '43180'])
+  const ready = /^stand ready: http:\/\/127\.0\.0\.1:43180\/ \(pid (\d+), HTTP 401\)$/mu.exec(
+    start.stdout,
+  )
+  const pid = Number(ready?.[1])
+  if (start.status !== 0 || !Number.isSafeInteger(pid) || pid <= 1)
+    throw new Error('The same native reading profile did not become ready without the sample')
+  return pid
 }

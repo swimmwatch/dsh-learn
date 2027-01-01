@@ -24,11 +24,19 @@ import {
   type RussianDesignOverridePort,
   russianReadingPort,
 } from '../../scripts/stand/browser-safety.ts'
-import { RUSSIAN_READING_SAMPLE, SOURCE_REREAD_SAMPLE } from '../../scripts/stand/layout.ts'
+import {
+  NATIVE_MATERIAL_ONLY,
+  nativeReadingWitness,
+  RUSSIAN_READING_SAMPLE,
+  SOURCE_REREAD_SAMPLE,
+  STAND_PROFILE,
+  standLayout,
+} from '../../scripts/stand/layout.ts'
 import { sampleCourseArguments, standWebArguments } from '../../scripts/stand/sample-course.ts'
 import { ownsSampleProcess, readSampleState } from '../../scripts/stand/sample-course-command.ts'
 import { selectFixtureOrigin } from '../fixtures/rpc/packages/rpc-fixture/src/client/stand-origin.ts'
 import {
+  nativeReadingChats,
   readingCourseKeys,
   readingCourseSlot,
   readingLessonSlot,
@@ -46,7 +54,7 @@ import {
   tabTo,
   transitionFrame,
 } from './library-appearance.ts'
-import { confirmSampleChange } from './library-fixture-change.ts'
+import { confirmSampleChange, restartNativeReadingStand } from './library-fixture-change.ts'
 import { captureAboutProgramDesign, isAboutProgramDesign } from './russian-design-about-program.ts'
 import { designCapture, type DesignCell, type DesignContext } from './russian-design-batch.ts'
 import { NARROW_OUTLINE_RECOVERY, russianDesignSupplementCells } from './russian-design-cells.ts'
@@ -57,10 +65,10 @@ import {
 import {
   captureReadingDesign,
   LEGACY_IMAGE_WITNESS,
-  NATIVE_MATERIAL_ONLY,
   POPULATED_OUTLINE_ONLY,
   witnessLibraryTrackUpdate,
   witnessMissingReadingInterruptions,
+  witnessNativeDraft,
 } from './russian-design-reading.ts'
 import { captureReadyDesign } from './russian-design-ready.ts'
 import {
@@ -213,12 +221,19 @@ const observations = new WeakMap<Page, BrowserObservation>()
 function observePage(page: Page, observation: BrowserObservation) {
   const { pageErrors, consoleErrors, privateValues } = observation
   page.on('pageerror', (error) => {
-    pageErrors.push(browserErrorDetail(error, privateValues))
+    pageErrors.push(
+      nativeReadingWitness(process.env)
+        ? 'Native reading page error'
+        : browserErrorDetail(error, privateValues),
+    )
   })
   page.on('console', (message) => {
     if (message.type() !== 'error') return
     const { lineNumber: line, columnNumber: column } = message.location()
-    consoleErrors.push({ line, column, text: redactBrowserDetail(message.text(), privateValues) })
+    const text = nativeReadingWitness(process.env)
+      ? 'Native reading browser error'
+      : redactBrowserDetail(message.text(), privateValues)
+    consoleErrors.push({ line, column, text })
   })
   observations.set(page, observation)
 }
@@ -3420,7 +3435,183 @@ async function prepareCompletionWitness(ctx: TransitionContext) {
   return activity
 }
 
+const nativeChatRows = '[role="treeitem"][data-row-key^="session:"]'
+const activeNativeChat = '[data-conversation-variant="main"][data-conversation-session]:visible'
+
+/** @param page - Select an observable roster including the exact archived row after Archive. */
+async function showNativeReadingRoster(page: Page) {
+  await clickIfVisible(page, /^(Open sidebar|Открыть боковую панель)$/u)
+  const options = page.getByRole('button', {
+    name: /^(View options|Посмотреть варианты)$/u,
+    exact: true,
+  })
+  for (const name of [
+    /^(In one list|В одном списке)$/u,
+    /^(All conversations \(show archived\)|Все разговоры \(показать в архиве\))$/u,
+  ]) {
+    await options.click()
+    await page.getByText(name, { exact: true }).click()
+  }
+}
+
+/**
+ * Match only the native archive of the exact linked fixture row, and require its durable reply.
+ * @param page - Owned page with the two verified native fixture chats.
+ * @param row - Exact inactive synthetic course conversation, proved against its original identity.
+ * @param linkedId - Opaque native identity kept in memory.
+ */
+async function archiveNativeReadingChat(page: Page, row: Locator, linkedId: string) {
+  const acknowledgement = page
+    .waitForResponse((response) => {
+      const request = response.request()
+      if (request.url() !== 'http://127.0.0.1:43180/api/workspace/archiveSession') return false
+      if (request.method() !== 'POST' || request.redirectedFrom() !== null) return false
+      if (request.serviceWorker() !== null || request.frame() !== page.mainFrame()) return false
+      const body: unknown = request.postDataJSON()
+      if (responseField(body, 'method') !== 'workspace/archiveSession') return false
+      const args = responseField(responseField(body, 'payload'), 'args')
+      return exactRussianReadAddress(responseField(args, 'request'), { sessionId: linkedId })
+    })
+    .catch(() => undefined)
+  await row.click({ button: 'right' })
+  await page
+    .getByRole('menuitem', { name: /^(Archive session|Архив сеанса)$/u, exact: true })
+    .click()
+  const response = await acknowledgement
+  if (!response?.ok()) throw new Error('The exact fixture Archive was not acknowledged')
+  const reply: unknown = await response.json().catch(() => undefined)
+  const result = responseField(reply, 'result')
+  expect(responseField(result, 'ok')).toBe(true)
+  const archive = responseField(responseField(result, 'value'), 'archivedSessionIds')
+  const exact = Array.isArray(archive) && archive.length === 1 && archive[0] === linkedId
+  expect(exact, 'Only the linked fixture chat was archived').toBe(true)
+}
+
+/** @param ctx - Existing board-free Russian witness on the reserved port, with no route overrides. */
+async function checkNativeReadingDraft(ctx: TransitionContext) {
+  const { page, panel } = ctx
+  const rows = page.locator(nativeChatRows)
+  const row = (title: string) => rows.filter({ has: page.getByText(title, { exact: true }) })
+  const linked = row(nativeReadingChats.linked.title)
+  const retained = row(nativeReadingChats.retained.title)
+  const current = page.locator(activeNativeChat)
+  const sessionId = async (item: Locator) =>
+    (await item.getAttribute('data-row-key'))?.slice('session:'.length)
+  const assertActive = async (item: Locator, id: string) => {
+    await expect(item).toHaveAttribute('aria-selected', 'true')
+    await expect
+      .poll(async () => (await current.getAttribute('data-conversation-session')) === id)
+      .toBe(true)
+  }
+  await showNativeReadingRoster(page)
+  const linkedId = await sessionId(linked)
+  const retainedId = await sessionId(retained)
+  if (!linkedId || !retainedId || linkedId === retainedId)
+    throw new Error('The two exact synthetic fixture chats could not be established')
+  await linked.click()
+  await assertActive(linked, linkedId)
+  const verifyRoster = async (archived: boolean) => {
+    await expect(rows).toHaveCount(2)
+    expect((await sessionId(linked)) === linkedId).toBe(true)
+    expect((await sessionId(retained)) === retainedId).toBe(true)
+    await assertActive(archived ? retained : linked, archived ? retainedId : linkedId)
+    await expect(retained).not.toHaveAttribute('aria-description', /.+/u)
+    if (archived)
+      await expect(linked).toHaveAttribute(
+        'aria-description',
+        /^(Archived sessions cannot be opened\.|Архивированные сеансы невозможно открыть\.)/u,
+      )
+    else await expect(linked).not.toHaveAttribute('aria-description', /.+/u)
+  }
+  await witnessNativeDraft({
+    ...ctx,
+    async open() {
+      await openLibrary(page)
+      await expect(panel).toBeVisible()
+      expect(await resizePane(panel, page.locator('div[data-side="rightbar"]:visible'), 1440)).toBe(
+        1440,
+      )
+    },
+    async switchWhileEditing() {
+      // The fixture registered the two rows in distinct, verified workspace directories.
+      await retained.click()
+      await assertActive(retained, retainedId)
+      await openLibrary(page)
+    },
+    async archive() {
+      await assertActive(retained, retainedId)
+      await expect(linked).toHaveAttribute('aria-selected', 'false')
+      expect((await sessionId(linked)) === linkedId).toBe(true)
+      assertProduct2Stand(43180)
+      await archiveNativeReadingChat(page, linked, linkedId)
+    },
+    verifyRoster,
+    async restart() {
+      assertProduct2Stand(43180)
+      const statePath = join(stand, 'run', 'state.json')
+      const run = join(stand, 'run')
+      const before = readSampleState(run, statePath, 43180)
+      const profile = join(standLayout(stand).home, 'profiles', STAND_PROFILE)
+      if (realpathSync(profile) !== profile) throw new Error('The reading profile is not canonical')
+      const fingerprint = () => {
+        const { dev, ino, birthtimeNs } = lstatSync(profile, { bigint: true })
+        return `${String(dev)}:${String(ino)}:${String(birthtimeNs)}`
+      }
+      const identity = fingerprint()
+      // Ordinary `start` admits this same profile only after its namespace is retired.
+      await page.goto('about:blank')
+      const pid = await restartNativeReadingStand()
+      const after = readSampleState(run, statePath, 43180)
+      if (after?.pid !== pid || after.sampleRun !== undefined || before?.pid === pid)
+        throw new Error('Could not prove the new ordinary process on the same stand')
+      if (fingerprint() !== identity)
+        throw new Error('The restarted profile is not the same directory')
+      assertProductListenerChild(productListenerPid(43180), pid, true)
+    },
+    async reopen() {
+      await signIn(page, RUSSIAN_DESIGN_BATCH)
+      await clickIfVisible(page.getByRole('dialog'), /^(Close|Закрыть)$/u)
+      await showNativeReadingRoster(page)
+      await verifyRoster(true)
+      await openLibrary(page)
+    },
+  })
+}
+
 if (completeDsl85Step6) assertCompletionSelection()
+
+/**
+ * Drive the existing reading-only phase without a board, appearance fixture or routed response.
+ * @param fixtures - The ordinary Playwright page fixture.
+ * @param fixtures.page - Canonical disposable page, initially unopened.
+ * @param info - Private destination for the allowlisted witness result.
+ */
+async function runNativeReadingPhase({ page }: { page: Page }, info: TestInfo) {
+  test.setTimeout(240_000)
+  expect(process.env.DSH_LEARN_STEP6_CHANGE_SAMPLE).not.toBe('1')
+  expect(process.env.DSH_LEARN_DESIGN_FULL_IDS).toBeFalsy()
+  expect(process.env.DSH_LEARN_DESIGN_CAPTURED_IDS).toBeFalsy()
+  const completed = await (async () => {
+    assertProduct2Stand(43180)
+    await signIn(page, RUSSIAN_DESIGN_BATCH)
+    await clickIfVisible(page, /^(Continue|Продолжить)$/u)
+    await clickIfVisible(page, /^(Close|Закрыть)$/u)
+    await page.setViewportSize({ width: 2300, height: 900 })
+    await checkNativeReadingDraft({ page, panel: page.locator(`${panelSelector}:visible`), info })
+  })().then(
+    () => true,
+    () => false,
+  )
+  // The raw error can include the launcher, archive address or chat markup.
+  expect(completed, 'The native draft and archive witness did not complete').toBe(true)
+}
+
+function registerRussianPhase(
+  name: string,
+  capture: (fixtures: { page: Page }, info: TestInfo) => Promise<void>,
+) {
+  test(name, nativeReadingWitness(process.env) ? runNativeReadingPhase : capture)
+}
 
 if (
   process.env.DSH_LEARN_STEP6_CONTINUE_READING === RUSSIAN_DESIGN_BATCH &&
@@ -3468,7 +3659,7 @@ if (
       if (controlsWitness) run = checkRemainingNativeControls
       if (transitionAppearance) run = checkTransitionAppearance
       if (libraryTrack) run = witnessLibraryTrackUpdate
-      test(phase.name, async ({ page }, info) => {
+      registerRussianPhase(phase.name, async ({ page }, info) => {
         test.setTimeout(240_000)
         const panel = page.locator(`${panelSelector}:visible`)
         const capture = designCapture(

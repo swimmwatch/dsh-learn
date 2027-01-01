@@ -184,6 +184,11 @@ export const asyncTextExercise = {
   },
 } as const
 
+export const nativeReadingChats = {
+  linked: { workspace: 'workspace', title: 'DSL-12 synthetic course chat' },
+  retained: { workspace: 'dsl-12-reading', title: 'DSL-12 synthetic retained chat' },
+} as const
+
 // Plan maxima and thresholds are independent of progress: the current read model has no learning results.
 export const companionCourses = [
   [

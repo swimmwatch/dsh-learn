@@ -71,6 +71,23 @@ test('the stand environment replaces owner homes and drops inherited Harness and
   assert.ok(!Object.values(env).some((value) => value.includes(ownerDsh)))
 })
 
+test('only the exact existing native reading witness is forwarded to the fixture launcher', () => {
+  const layout = standLayout(join(temp, 'stand'))
+  const selection = {
+    DSH_LEARN_STEP6_CONTINUE_READING: 'russian-design-batch',
+    DSH_LEARN_DESIGN_READING_WITNESS: 'native-material-only',
+    DSH_LEARN_RUSSIAN_DESIGN_PORT: '43180',
+  }
+  const pass = standEnv(layout, { ...inherited, ...selection })
+  for (const [key, value] of Object.entries(selection)) assert.equal(pass[key], value)
+  for (const key of Object.keys(selection)) {
+    const refused = standEnv(layout, { ...inherited, ...selection, [key]: 'other' })
+    for (const field of Object.keys(selection)) assert.equal(refused[field], undefined)
+  }
+  assert.equal(pass.DSH_SESSION_ID, undefined)
+  assert.equal(pass.OPENAI_API_KEY, undefined)
+})
+
 test('the isolation guard accepts a separate stand root', () => {
   const layout = standLayout(join(temp, 'stand'))
   assert.doesNotThrow(() => {

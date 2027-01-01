@@ -115,3 +115,14 @@
   all 174 offline stand tests passed. The previously timed-out case passed in 4,804 ms under
   the full check. Receipts and LCOV: `.local/task-runs/dsh-learn-roadmap-12/g5/aggregate/`.
 - Only closeout documentation follows the checked head. No G6, checking, Submit or T5.
+
+### Step 6 native reading witness correction — 2027-01-01
+
+| Obligation | Owner and witness |
+| --- | --- |
+| D1–D6 / T5: real activity, draft and scope | The existing board-free Russian Playwright branch observes only exact expected Learn writes. Keyboard input begins before a native chat/workspace switch; acknowledge the edits and read back the exact step, draft revision, recent lesson and outline choice, with unchanged completion, points, progress and attempts. |
+| T5: exact unavailable fixture chat and profile continuity | Only the explicitly selected initial Russian sample imports two named synthetic chats through the public Host session/agent/workspace owners; the existing fixture writer publishes and confirms one strict link to the Python course. The browser archives that exact inactive chat, verifies the retained chat and roster, exercises Continue, then uses ordinary positive retirement and `start --port 43180` without fixture activation to verify the same profile. This is an archive/unavailability witness, not physical deletion. |
+| T5: course-list Axe diagnosis | The existing strict assertion still rejects both violations and undecided checks. Only the course-list `color-contrast` summary gains bounded, allowlisted node categories, known reason, paint and numeric geometry. No node is removed and no product UI, criteria or thresholds change. |
+
+- **Focused receipts:** `.local/task-runs/dsh-learn-roadmap-12/t5-corrections/` in the correction worktree. `focused-checked` is the two existing stand helper files, 33/33; `typecheck-checked` (99.83% Node and 100% Client), `build-checked`, `lint-checked`, `format-checked`, and `keyboard-final` (lint and format for the final caret-position follow-up) exited 0. The first type/lint failures and subsequent reruns are retained separately. The checked patch fingerprint before this documentation note is `b5ac4eaf7c478917c6c488221e21f70097646ae7` on `35cc9dc47529076a7fe24a77726915edb047d39d`; no locked aggregate, stand, browser or model was run here.
+- **Live prerequisites:** a fresh initial owned Russian sample on 43180, selected by the existing `russian-design-batch` and `native-material-only` values and Russian design port 43180. The initial fixture refuses to replace an already published course or reuse the second fixture directory. No reset, sample activation or reseed occurs across the scenario's own restart. The coordinator owns the same-reviewer recheck, corrected locked gate and separate T5 retry.

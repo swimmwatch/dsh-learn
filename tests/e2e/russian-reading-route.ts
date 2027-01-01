@@ -16,6 +16,7 @@ import { russianReadingVisualByCourseId } from '../fixtures/sample-course/russia
 
 export const RUSSIAN_COMPLETED_BADGE = 'russian-completed-badge'
 type DesignRead = 'listCourses' | 'getCourse' | 'getProgram' | 'getStep'
+export type NativeReadingWrite = 'saveDraft' | 'saveLastPlace' | 'savePanelPreferences'
 const refusal = {
   ok: false,
   error: {
@@ -56,7 +57,8 @@ export { exact as exactRussianReadAddress }
  */
 export function unaryAddress(
   request: Pick<Request, 'method' | 'url' | 'redirectedFrom' | 'postDataJSON'>,
-  operation: DesignRead | 'getSource',
+  operation:
+    DesignRead | 'getSource' | 'getResumeTarget' | 'getPanelPreferences' | NativeReadingWrite,
 ) {
   const origin = `http://127.0.0.1:${String(russianReadingPort(process.env))}`
   if (request.method() !== 'POST' || request.url() !== `${origin}/api/dsh-learn/${operation}`)
@@ -75,6 +77,20 @@ export function unaryAddress(
   const payload = responseField(body, 'payload')
   const args = responseField(payload, 'args')
   return { rpcId, input: responseField(args, 'request') }
+}
+
+/**
+ * Match exact input instead of treating a write name as authorization for other fixture data.
+ * @param actual - Untrusted native write argument.
+ * @param expected - The addressed write and exact field values expected for one learner action.
+ * @returns Whether only the expected fields and values are present.
+ */
+export function exactNativeReadingWrite(actual: unknown, expected: Record<string, unknown>) {
+  const { answer, ...fields } = expected
+  if (answer === undefined) return exact(actual, fields)
+  const supplied = responseField(actual, 'answer')
+  const value = responseField(answer, 'value')
+  return exact(actual, { ...fields, answer: supplied }) && exact(supplied, { kind: 'text', value })
 }
 
 class RouteEvidenceError extends Error {}

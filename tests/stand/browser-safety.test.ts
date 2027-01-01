@@ -15,7 +15,7 @@ import {
   russianReadingPort,
 } from '../../scripts/stand/browser-safety.ts'
 import { fixtureFile } from '../e2e/russian-design-reading.ts'
-import { unaryAddress } from '../e2e/russian-reading-route.ts'
+import { exactNativeReadingWrite, unaryAddress } from '../e2e/russian-reading-route.ts'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const observationCheckout = resolve('/example', 'checkout')
@@ -100,6 +100,46 @@ test('the batch override moves the exact unary match without admitting another e
   } finally {
     vi.unstubAllEnvs()
   }
+})
+
+// Failure changes the browser's owned write-admission predicate, not the native transport.
+test('the draft witness admits only the exact pending fixture write', () => {
+  const expected = {
+    courseId: 'fixture-course',
+    stepId: 'fixture-step',
+    stepVersion: 1,
+    variantId: null,
+    revision: 0,
+    answer: { kind: 'text', value: 'typed' },
+  }
+  assert.equal(exactNativeReadingWrite(structuredClone(expected), expected), true)
+  for (const other of [
+    { ...expected, courseId: 'foreign' },
+    { ...expected, stepId: 'other' },
+    { ...expected, stepVersion: 2 },
+    { ...expected, revision: 1 },
+    { ...expected, variantId: 'other' },
+    { ...expected, extra: true },
+    { ...expected, answer: { kind: 'code', value: 'typed' } },
+    { ...expected, answer: { kind: 'text', value: 'other' } },
+    { ...expected, answer: { ...expected.answer, extra: true } },
+  ])
+    assert.equal(exactNativeReadingWrite(other, expected), false)
+  assert.equal(exactNativeReadingWrite({ outlineVisible: false }, { outlineVisible: false }), true)
+  assert.equal(
+    exactNativeReadingWrite(
+      { outlineVisible: false, lastCourseId: 'foreign' },
+      { outlineVisible: false },
+    ),
+    false,
+  )
+  assert.equal(
+    exactNativeReadingWrite(
+      { courseId: 'fixture-course', stepId: 'fixture-step' },
+      { courseId: 'fixture-course', stepId: 'fixture-step' },
+    ),
+    true,
+  )
 })
 
 // Failure changes the fixture's image binding, not image delivery or the browser.
