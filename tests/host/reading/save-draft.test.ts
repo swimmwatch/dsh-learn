@@ -1,11 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import {
+  createResetDraft,
   createSaveDraft,
   saveDraftIssues,
   type SaveDraftPorts,
 } from '../../../packages/learn/src/host/reading/service/save-draft.ts'
-import type { SaveDraftRequest } from '../../../packages/learn/src/host/types.ts'
+import type { ChoiceSpec, SaveDraftRequest } from '../../../packages/learn/src/host/types.ts'
 
 const request: SaveDraftRequest = {
   courseId: '4a9f6b30-8742-4c48-9f4d-40c102b25611',
@@ -30,6 +31,7 @@ const current = {
   stepVersion: 2,
   proveForm: () => undefined,
 } as const
+const variants = { latest: vi.fn(), exact: vi.fn(), issue: vi.fn() }
 
 function admitted(overrides: Partial<SaveDraftPorts> = {}) {
   const ports = {
@@ -38,12 +40,14 @@ function admitted(overrides: Partial<SaveDraftPorts> = {}) {
     put: vi.fn<SaveDraftPorts['put']>().mockResolvedValue(true),
     publish: vi.fn<SaveDraftPorts['publish']>(),
     now: () => now,
+    variants,
   }
   const queue = {
     within: <T>(_id: string, work: (signal: AbortSignal) => Promise<T>) =>
       work(new AbortController().signal),
   }
-  return { ...ports, save: createSaveDraft(queue, { ...ports, ...overrides }) }
+  const bound = { ...ports, ...overrides }
+  return { ...ports, save: createSaveDraft(queue, bound), reset: createResetDraft(queue, bound) }
 }
 
 describe('saveDraft', () => {
@@ -74,6 +78,7 @@ describe('saveDraft', () => {
         put,
         publish,
         now: () => now,
+        variants,
       },
     )
 
@@ -233,6 +238,7 @@ describe('saveDraft', () => {
         put: vi.fn(),
         publish: vi.fn(),
         now: () => now,
+        variants,
       },
     )
     await expect(save(request)).resolves.toStrictEqual({
@@ -242,5 +248,44 @@ describe('saveDraft', () => {
     const cancellation = new Error('Cancelled before admission')
     await expect(save(request, AbortSignal.abort(cancellation))).rejects.toBe(cancellation)
     expect(subject).not.toHaveBeenCalled()
+  })
+
+  it('does not announce a reset when the deciding draft has not acknowledged', async () => {
+    const { subject, put, reset, publish } = admitted()
+    const spec: ChoiceSpec = {
+      form: {
+        kind: 'single-choice',
+        options: [
+          { itemId: 'a', markdown: 'A' },
+          { itemId: 'b', markdown: 'B' },
+        ],
+        shuffled: false,
+        shownCount: null,
+      },
+      maxPoints: 1,
+      grading: { kind: 'exact' },
+      hasVariants: false,
+      scoringText: 'One point',
+      successText: 'Choose one',
+      origin: { origin: 'created', source: null, changes: null, checkIsOwn: true, licence: null },
+    }
+    subject.mockResolvedValueOnce({
+      ...current,
+      proveForm: () => ({
+        kind: 'choice',
+        spec,
+        correctIds: ['a'],
+        prepareView: () => vi.fn(),
+        checking: () => undefined,
+      }),
+    })
+    put.mockResolvedValueOnce(false)
+    await expect(
+      reset({ courseId: request.courseId, stepId: request.stepId, stepVersion: 2, revision: 0 }),
+    ).resolves.toStrictEqual({
+      kind: 'storage-unavailable',
+      reason: 'not-open',
+    })
+    expect(publish).not.toHaveBeenCalled()
   })
 })

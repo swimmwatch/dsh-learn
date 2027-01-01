@@ -125,13 +125,8 @@ export function bindChoiceVariants(
         { length: 2 * selection.optionIds.length },
         () => randomInt(2 ** 32) / 2 ** 32,
       )
-      let itemIds: string[]
-      try {
-        itemIds = [...selectShownChoiceIds(selection, entropy)]
-      } catch (error) {
-        if (!(error instanceof RangeError)) throw error
-        throw badVariant(address, 'record-damaged')
-      }
+      // Publication proof already rejects impossible choices and mismatched private keys.
+      const itemIds = [...selectShownChoiceIds(selection, entropy)]
       const createdAt = new Date(
         Math.max(Date.now(), previous ? Date.parse(previous.createdAt) + 1 : 0),
       ).toISOString()

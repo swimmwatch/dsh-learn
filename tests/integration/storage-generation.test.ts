@@ -14,10 +14,13 @@ import {
   gapDecisionContract,
   parseGapDecisionRecord,
 } from '../../packages/learn/src/host/materials/storage/gap-decision-record.ts'
+import type { ChoiceEdition } from '../../packages/learn/src/host/reading/model/choice-exercise.ts'
 import {
   parseClosedSubmissionRecord,
   parseSubmissionRecord,
+  readCheckingChoice,
 } from '../../packages/learn/src/host/reading/storage/choice-submission-records.ts'
+import { bindChoiceVariants } from '../../packages/learn/src/host/reading/storage/choice-variants.ts'
 import { bindDraftWrite } from '../../packages/learn/src/host/reading/storage/draft-write.ts'
 import { parseLastPlaceRecord } from '../../packages/learn/src/host/reading/storage/last-place-record.ts'
 import {
@@ -183,6 +186,160 @@ const choiceRows = [
   ],
 ] as const
 
+const restrictedChoice: ChoiceEdition = {
+  spec: {
+    form: {
+      kind: 'multiple-choice',
+      options: ['a', 'b', 'c'].map((itemId) => ({ itemId, markdown: itemId })),
+      shuffled: false,
+      shownCount: 2,
+    },
+    hasVariants: true,
+    grading: { kind: 'per-part', pointsPerPart: 1 },
+    maxPoints: 1,
+    origin: { origin: 'created', source: null, changes: null, checkIsOwn: true, licence: null },
+    successText: 'Exact correct selection',
+    scoringText: 'One point per part',
+  },
+  correctIds: ['a'],
+}
+
+const variantFailure = {
+  outcome: {
+    kind: 'content-unavailable',
+    entity: 'step-version',
+    id: `${exerciseStepId}/1`,
+    reason: 'record-damaged',
+  },
+}
+const unconfirmed = { outcome: { kind: 'storage-unavailable', reason: 'read-failed' } }
+
+test('proves each stored condition against the edition and issues after the latest confirmed one', async () => {
+  await using root = await mkdtempDisposable(join(tmpdir(), 'dsh-learn-condition-proof-'))
+  await withNativeStore(join(root.path, 'fixture.sqlite'), async (facility) => {
+    const store = await facility.open(nativeDomain)
+    const writer = createRecordWriter(store, createGenerationFence({ kind: 'current' }), () => [])
+    const bound = bindChoiceVariants(store, writer, { canChangeCourse: () => true }, () => {})
+    const [table, key, data] = choiceRows[0]
+    const rows = store.table(table)
+    const original = { v: 1, owner: stepOwner, data }
+    const futureAt = '2099-01-02T03:04:05.000Z'
+    const next = { ...original, data: { ...data, createdAt: futureAt } }
+    try {
+      for (const itemIds of [
+        ['a', 'b', 'c'],
+        ['a', 'not-authored'],
+        ['b', 'a'],
+        ['b', 'c'],
+      ]) {
+        const disputed = {
+          ...original,
+          data: { ...data, orders: [{ list: 'options', gapId: null, itemIds }] },
+        }
+        await rows.put(key, disputed)
+        expect(() => bound.exact(data, restrictedChoice, choiceVariantId)).toThrow(
+          expect.objectContaining(variantFailure),
+        )
+        expect(rows.get(key)).toStrictEqual(disputed)
+      }
+      const unreadable = { ...original, data: { ...data, values: ['not a choice condition'] } }
+      await rows.put(key, unreadable)
+      expect(() => bound.exact(data, restrictedChoice, choiceVariantId)).toThrow(
+        expect.objectContaining(variantFailure),
+      )
+      await rows.put(key, next)
+      const add = async (tail: string, createdAt: string, stepVersion = 1) => {
+        const variantId = `${choiceVariantId.slice(0, -2)}${tail}`
+        await rows.put(`${stepOwner}/${String(stepVersion)}/${variantId}`, {
+          ...original,
+          data: { ...data, stepVersion, variantId, createdAt },
+        })
+        return variantId
+      }
+      await add('e8', stampMetadata.updatedAt)
+      await add('e1', futureAt)
+      const latestId = await add('e5', futureAt)
+      await add('e9', futureAt, 2)
+      expect(bound.latest(data, restrictedChoice)?.variantId).toBe(latestId)
+      const issued = await bound.issue(data, restrictedChoice, new AbortController().signal)
+      expect(bound.latest(data, restrictedChoice)).toStrictEqual(issued)
+      expect(rows.get(`${draftKey}/${issued.variantId}`)).toMatchObject({
+        data: { createdAt: '2099-01-02T03:04:05.001Z' },
+      })
+    } finally {
+      await store.close()
+    }
+  })
+})
+
+test('refuses to decide an unconfirmed choice condition without hiding a different edition', async () => {
+  await using root = await mkdtempDisposable(join(tmpdir(), 'dsh-learn-condition-ack-'))
+  await withNativeStore(join(root.path, 'fixture.sqlite'), async (facility) => {
+    const store = await facility.open(nativeDomain)
+    const writer = createRecordWriter(store, createGenerationFence({ kind: 'current' }), () => [])
+    const bound = bindChoiceVariants(store, writer, { canChangeCourse: () => true }, () => {})
+    const data = choiceRows[0][2]
+    const rows = store.table('condition_variants')
+    const put = rows.put.bind(rows)
+    try {
+      using refused = vi.spyOn(rows, 'put').mockImplementationOnce(async (key, value) => {
+        await put(key, value)
+        throw Object.assign(new Error('Lost condition acknowledgement'), { code: 'unknown-state' })
+      })
+      await expect(
+        bound.issue(data, restrictedChoice, new AbortController().signal),
+      ).rejects.toMatchObject(unconfirmed)
+      const keys = [...rows.entries()]
+      expect(keys).toHaveLength(1)
+      const key = keys[0]?.[0]
+      const variantId = key?.split('/').at(-1)
+      assert(variantId)
+      expect(() => bound.latest(data, restrictedChoice)).toThrow(
+        expect.objectContaining(unconfirmed),
+      )
+      expect(() => bound.exact(data, restrictedChoice, variantId)).toThrow(
+        expect.objectContaining(unconfirmed),
+      )
+      expect(bound.latest({ ...data, stepVersion: 2 }, restrictedChoice)).toBeUndefined()
+      expect(refused).toHaveBeenCalledOnce()
+    } finally {
+      await store.close()
+    }
+  })
+})
+
+test('does not replace an occupied condition or issue after its write authority closes', async () => {
+  await using root = await mkdtempDisposable(join(tmpdir(), 'dsh-learn-condition-mutation-'))
+  await withNativeStore(join(root.path, 'fixture.sqlite'), async (facility) => {
+    const store = await facility.open(nativeDomain)
+    const writer = createRecordWriter(store, createGenerationFence({ kind: 'current' }), () => [])
+    const canChangeCourse = vi.fn<() => boolean>().mockReturnValueOnce(false).mockReturnValue(true)
+    const bound = bindChoiceVariants(store, writer, { canChangeCourse }, () => {})
+    const [, , data] = choiceRows[0]
+    const rows = store.table('condition_variants')
+    const signal = new AbortController().signal
+    try {
+      await expect(bound.issue(data, restrictedChoice, signal)).rejects.toMatchObject({
+        outcome: { kind: 'storage-unavailable', reason: 'not-open' },
+      })
+      const cancellation = new Error('Scope closed before condition dispatch')
+      await expect(
+        bound.issue(data, restrictedChoice, AbortSignal.abort(cancellation)),
+      ).rejects.toBe(cancellation)
+      {
+        using occupied = vi.spyOn(rows, 'get').mockReturnValueOnce({ v: 1, owner: stepOwner, data })
+        await expect(bound.issue(data, restrictedChoice, signal)).rejects.toThrow(
+          'Condition variant address already occupied',
+        )
+        expect(occupied).toHaveBeenCalledOnce()
+      }
+      expect([...rows.entries()]).toStrictEqual([])
+    } finally {
+      await store.close()
+    }
+  })
+})
+
 test('choice submission codecs reject provisional attempts and answers on a closed identifier', () => {
   const accepted = choiceRows[1][2]
   const closed = choiceRows[2][2]
@@ -195,6 +352,89 @@ test('choice submission codecs reject provisional attempts and answers on a clos
   expect(
     parseClosedSubmissionRecord(choiceClosedId, { ...closed, answer: accepted.answer }),
   ).toBeUndefined()
+  const multiple = { kind: 'multiple-choice', optionIds: ['a', 'b'] }
+  expect(
+    parseSubmissionRecord(choiceSubmissionId, { ...accepted, answer: multiple }),
+  ).toMatchObject({
+    state: 'accepted',
+    answer: multiple,
+  })
+  expect(
+    parseSubmissionRecord(choiceSubmissionId, {
+      ...accepted,
+      answer: { ...multiple, optionIds: [] },
+    }),
+  ).toBeUndefined()
+  expect(
+    parseSubmissionRecord(choiceSubmissionId, {
+      ...accepted,
+      state: 'graded',
+      attemptNumber: 1,
+      gradedAt: stampMetadata.updatedAt,
+      result: {
+        points: 1,
+        success: true,
+        checkVersion: 2,
+        message: 'Confirmed for another check',
+        comment: null,
+        assessedBy: 'formal',
+        correctParts: null,
+        wrongGapIds: null,
+        criteria: [],
+        code: null,
+      },
+    }),
+  ).toBeUndefined()
+})
+
+test('proves one active submission for reset without using damaged or adjacent slots', async () => {
+  await using root = await mkdtempDisposable(join(tmpdir(), 'dsh-learn-active-choice-'))
+  await withNativeStore(join(root.path, 'fixture.sqlite'), async (facility) => {
+    const store = await facility.open(nativeDomain)
+    const rows = store.table('submissions')
+    const [, id, accepted] = choiceRows[1]
+    const row = { v: 1, owner: stepOwner, data: accepted }
+    const anotherId = 'c17416dd-2dad-41ed-a16d-da3bed82b5e3'
+    const newer = { v: 2, owner: stepOwner, data: {} }
+    try {
+      const foreign = 'c17416dd-2dad-41ed-a16d-da3bed82b5e4'
+      const foreignOwner = `${knownCourseId}/${foreign}`
+      await rows.put(foreign, {
+        ...row,
+        owner: foreignOwner,
+        data: { ...accepted, stepId: foreign, submissionId: foreign },
+      })
+      await rows.put(id, { ...row, data: { ...accepted, attemptNumber: 1 } })
+      await rows.put(anotherId, {
+        ...row,
+        data: { ...accepted, submissionId: anotherId, stepVersion: 2 },
+      })
+      expect(readCheckingChoice(store, accepted)).toBeUndefined()
+      await rows.put(id, row)
+      expect(readCheckingChoice(store, accepted)).toBe(id)
+      await rows.put(anotherId, {
+        ...row,
+        data: { ...accepted, state: 'checking', submissionId: anotherId },
+      })
+      expect(() => readCheckingChoice(store, accepted)).toThrow(
+        expect.objectContaining(unconfirmed),
+      )
+      await rows.put(anotherId, newer)
+      expect(() => readCheckingChoice(store, accepted)).toThrow(
+        expect.objectContaining({
+          outcome: {
+            kind: 'content-unavailable',
+            entity: 'course',
+            id: knownCourseId,
+            reason: 'record-newer',
+          },
+        }),
+      )
+      expect(rows.get(anotherId)).toStrictEqual(newer)
+    } finally {
+      await store.close()
+    }
+  })
 })
 
 // Failure changes the Reading classifiers or the single installed native generation inventory.

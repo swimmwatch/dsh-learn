@@ -8,11 +8,16 @@ import { pathToFileURL } from 'node:url'
 
 import type { TypertGateway, TypertGatewayService } from '@deepseek-ai/dsh-api-gateway'
 import type { ClientRemote } from '@deepseek-ai/dsh-api-gateway/client'
-import type { PeerScope, RemoteResult, RemoteStreamHandle } from '@deepseek-ai/dsh-typert-protocol'
+import {
+  type PeerScope,
+  RemoteError,
+  type RemoteResult,
+  type RemoteStreamHandle,
+} from '@deepseek-ai/dsh-typert-protocol'
 import { expect, test, vi } from 'vitest'
 
 import manifest from '../../../packages/learn/package.json' with { type: 'json' }
-import type * as Host from '../../../packages/learn/src/host/index.ts'
+import * as Host from '../../../packages/learn/src/host/index.ts'
 import type { DshLearnService } from '../../../packages/learn/src/host/rpc.ts'
 import { nativeDomain } from '../../../packages/learn/src/host/storage/native-domain.ts'
 import { envelopeSchema } from '../../../packages/learn/src/host/storage/record-envelope.ts'
@@ -550,12 +555,18 @@ const exerciseStep = 'f5b0d12e-bc67-4a81-b800-000000100215'
 const exerciseAddress = { courseId: exerciseCourse, stepId: exerciseStep }
 const exerciseOwner = `${exerciseCourse}/${exerciseStep}`
 const exerciseDraftKey = `${exerciseOwner}/1`
+type ChoiceRpc = Pick<ReadingClient, 'getStep' | 'getProgram' | 'saveDraft' | 'resetDraft'>
 
 /**
- * @param rpc Authenticated generated Reading calls.
+ * @param rpc Native Reading calls, either direct or generated.
  * @param facility The isolated opening containing the published exercise address.
+ * @param seam The built wire needs the ordinary path; source probes the distinct failure rules.
  */
-async function expectFixedChoice(rpc: ReadingClient, facility: Context['storageDomain']) {
+async function expectFixedChoice(
+  rpc: ChoiceRpc,
+  facility: Context['storageDomain'],
+  seam: 'source' | 'wire',
+) {
   const store = facility.get('dsh_learn')
   assert(store)
   const checks = store.table('exercise_checks')
@@ -601,6 +612,12 @@ async function expectFixedChoice(rpc: ReadingClient, facility: Context['storageD
       value: { exercise: { spec: { form }, variant: null, draft: { state: 'none' } } },
     })
     expect(JSON.stringify(reply)).not.toMatch(/correctIds|mistakeNotes|private acknowledgement/u)
+    if (seam === 'wire') {
+      await expectChoiceWireWrite(rpc)
+      return
+    }
+    await expectChoiceEditionRefusals(rpc, store)
+    await expectChoiceInputRefusals(rpc)
     await expect(
       rpc.saveDraft({
         ...exerciseAddress,
@@ -627,6 +644,19 @@ async function expectFixedChoice(rpc: ReadingClient, facility: Context['storageD
     })
     await expectChoiceDraftCorrection(rpc, store, 'save')
     await expectChoiceDraftCorrection(rpc, store, 'reset')
+    const future = { v: 3, owner: exerciseOwner, data: { opaque: true } }
+    await drafts.put(exerciseDraftKey, future)
+    await expect(
+      rpc.resetDraft({ ...exerciseAddress, stepVersion: 1, revision: 1 }),
+    ).resolves.toMatchObject({
+      ok: false,
+      error: {
+        code: 'dsh-learn/content-unavailable',
+        message: 'Обновите плагин.',
+        details: { entity: 'course', id: exerciseCourse, reason: 'record-newer' },
+      },
+    })
+    expect(drafts.get(exerciseDraftKey)).toStrictEqual(future)
     await drafts.delete(exerciseDraftKey)
     await contents.put(contentKey, {
       ...edition,
@@ -640,8 +670,198 @@ async function expectFixedChoice(rpc: ReadingClient, facility: Context['storageD
   } finally {
     await contents.put(contentKey, edition)
     await checks.put(checkKey, check)
-    await drafts.put(exerciseDraftKey, originalDraft)
+    if (originalDraft === undefined) await drafts.delete(exerciseDraftKey)
+    else await drafts.put(exerciseDraftKey, originalDraft)
   }
+}
+
+/** @param rpc The built service through the actual generated Client. */
+async function expectChoiceWireWrite(rpc: ChoiceRpc) {
+  const address = { ...exerciseAddress, stepVersion: 1 }
+  await expect(rpc.resetDraft({ ...address, revision: 0 })).resolves.toMatchObject({
+    ok: true,
+    value: {
+      variant: null,
+      draft: {
+        state: 'loaded',
+        draft: {
+          revision: 1,
+          answer: { kind: 'single-choice', optionIds: [] },
+        },
+      },
+    },
+  })
+  await expect(
+    rpc.saveDraft({
+      ...address,
+      variantId: null,
+      revision: 1,
+      answer: { kind: 'single-choice', optionIds: ['b'] },
+    }),
+  ).resolves.toMatchObject({
+    ok: true,
+    value: { revision: 2, variantId: null, answer: { kind: 'single-choice', optionIds: ['b'] } },
+  })
+}
+
+function choiceEditionFixture(rawEdition: unknown, rawCheck: unknown) {
+  const edition = envelopeSchema.parse(rawEdition)
+  const check = envelopeSchema.parse(rawCheck)
+  assert(edition.data && typeof edition.data === 'object' && 'exercise' in edition.data)
+  assert(check.data && typeof check.data === 'object' && 'content' in check.data)
+  const editionData = edition.data
+  const checkData = check.data
+  const { exercise } = editionData
+  const { content } = checkData
+  assert(exercise && typeof exercise === 'object' && 'form' in exercise)
+  assert(exercise.form && typeof exercise.form === 'object' && 'options' in exercise.form)
+  assert(content && typeof content === 'object')
+  return { edition, check, editionData, checkData, exercise, content, form: exercise.form }
+}
+
+/**
+ * Check structural editions as well as a readable key that disagrees with its form.
+ * @param rpc Native Reading service for the published fixed choice.
+ * @param store Its isolated native store.
+ */
+async function expectChoiceEditionRefusals(
+  rpc: ChoiceRpc,
+  store: NonNullable<ReturnType<Context['storageDomain']['get']>>,
+) {
+  const contents = store.table('step_contents')
+  const checks = store.table('exercise_checks')
+  const key = `${exerciseDraftKey}/0`
+  const checkKey = `${exerciseDraftKey}/1`
+  const { edition, check, editionData, checkData, exercise, content, form } = choiceEditionFixture(
+    contents.get(key),
+    checks.get(checkKey),
+  )
+  const options = [
+    { itemId: 'a', markdown: 'A' },
+    { itemId: 'b', markdown: 'B' },
+    { itemId: 'c', markdown: 'C' },
+  ]
+  const parts = { kind: 'per-part', pointsPerPart: 2 }
+  const multiple = { kind: 'multiple-choice', options, shuffled: false, shownCount: 2 }
+  const putEdition = (patch: object, version = 3) =>
+    contents.put(key, {
+      ...edition,
+      v: version,
+      data: { ...editionData, exercise: { ...exercise, ...patch } },
+    })
+  const putCheck = (patch: object, version = 2) =>
+    checks.put(checkKey, {
+      ...check,
+      v: version,
+      data: { ...checkData, content: { ...content, ...patch } },
+    })
+  const refuse = () =>
+    expect(rpc.getStep(exerciseAddress)).resolves.toMatchObject({
+      ok: false,
+      error: {
+        code: 'dsh-learn/content-unavailable',
+        details: { entity: 'step-version', reason: 'record-damaged' },
+      },
+    })
+  try {
+    await putEdition({}, 2)
+    await refuse()
+    for (const patch of [
+      { hasVariants: true },
+      { hasVariants: true, form: { ...form, shownCount: 3 } },
+      { grading: parts, maxPoints: 2 },
+      { form: multiple, grading: parts, hasVariants: true, maxPoints: 0 },
+      { form: multiple, grading: parts, hasVariants: true, maxPoints: 3 },
+    ]) {
+      await putEdition(patch)
+      await refuse()
+    }
+    await contents.put(key, edition)
+    await putCheck({}, 1)
+    await refuse()
+    await putCheck({ key: { kind: 'multiple-choice', correctIds: ['a'] } })
+    await refuse()
+    await expect(rpc.getProgram({ courseId: exerciseCourse })).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'dsh-learn/content-unavailable', details: { reason: 'record-damaged' } },
+    })
+    for (const patch of [
+      { key: { kind: 'single-choice', correctIds: ['a', 'b'] } },
+      { key: { kind: 'single-choice', correctIds: ['absent'] } },
+      { mistakeNotes: [{ itemId: 'absent', message: 'Not an option' }] },
+    ]) {
+      await putCheck(patch)
+      await refuse()
+    }
+    await putEdition({ form: multiple, grading: parts, hasVariants: true, maxPoints: 4 })
+    await putCheck({ key: { kind: 'multiple-choice', correctIds: ['a'] } })
+    await refuse()
+    await putEdition({
+      form: { ...multiple, shownCount: null, shuffled: true },
+      grading: parts,
+      hasVariants: true,
+      maxPoints: 2,
+    })
+    await putCheck({ key: { kind: 'multiple-choice', correctIds: ['a', 'b'] } })
+    await refuse()
+    // A compatible per-part edition has exactly one correct and one wrong option shown.
+    await putEdition({ form: multiple, grading: parts, hasVariants: true, maxPoints: 2 })
+    const read = await rpc.getStep(exerciseAddress)
+    assert(read.ok && read.value.kind === 'exercise')
+    const { spec, variant } = read.value.exercise
+    expect(spec.form.kind).toBe('multiple-choice')
+    assert('options' in spec.form && variant)
+    expect([
+      ['a', 'c'],
+      ['b', 'c'],
+    ]).toContainEqual(spec.form.options.map(({ itemId }) => itemId))
+    await store.table('condition_variants').delete(`${exerciseDraftKey}/${variant.variantId}`)
+  } finally {
+    await contents.put(key, edition)
+    await checks.put(checkKey, check)
+  }
+}
+
+/**
+ * Transport accepts the fields; Reading rejects invalid structure and out-of-form selections.
+ * @param rpc Authenticated Reading client for the published fixed choice.
+ */
+async function expectChoiceInputRefusals(rpc: ChoiceRpc) {
+  const request = { ...exerciseAddress, stepVersion: 1, revision: 0, variantId: null }
+  const single = { kind: 'single-choice' as const, optionIds: ['b'] }
+  const reject = (variantId: string | null, answer: NativeSaveDraftRequest['answer']) =>
+    rpc.saveDraft({ ...request, variantId, answer })
+  await expect(reject('invalid', { ...single, optionIds: ['b', 'b'] })).resolves.toMatchObject({
+    ok: false,
+    error: {
+      code: 'dsh-learn/invalid-input',
+      details: {
+        issues: [
+          { path: 'variantId', reason: 'unknown-value', limit: null },
+          { path: 'answer.optionIds', reason: 'too-large', limit: 1 },
+          { path: 'answer.optionIds.1', reason: 'duplicate', limit: null },
+        ],
+      },
+    },
+  })
+  for (const [variantId, answer, path] of [
+    [null, { kind: 'text', value: 'b' }, 'answer.kind'],
+    [null, { kind: 'multiple-choice', optionIds: ['b'] }, 'answer.kind'],
+    ['c17416dd-2dad-41ed-a16d-da3bed82b5e0', single, 'variantId'],
+    [null, { ...single, optionIds: ['unshown'] }, 'answer.optionIds.0'],
+  ] satisfies [string | null, NativeSaveDraftRequest['answer'], string][]) {
+    await expect(reject(variantId, answer)).resolves.toMatchObject({
+      ok: false,
+      error: {
+        code: 'dsh-learn/invalid-input',
+        details: { issues: [{ path, reason: 'unknown-value', limit: null }] },
+      },
+    })
+  }
+  await expect(rpc.getStep(exerciseAddress)).resolves.toMatchObject({
+    ok: true,
+    value: { exercise: { draft: { state: 'none' } } },
+  })
 }
 
 /**
@@ -652,7 +872,7 @@ async function expectFixedChoice(rpc: ReadingClient, facility: Context['storageD
  * @param correction The draft operation replacing the unreadable answer.
  */
 async function expectChoiceDraftCorrection(
-  rpc: ReadingClient,
+  rpc: ChoiceRpc,
   store: NonNullable<ReturnType<Context['storageDomain']['get']>>,
   correction: 'save' | 'reset',
 ) {
@@ -716,7 +936,7 @@ async function expectChoiceDraftCorrection(
  * @param store The temporary native opening where the deciding write can refuse.
  */
 async function expectChoiceReset(
-  rpc: ReadingClient,
+  rpc: ChoiceRpc,
   store: NonNullable<ReturnType<Context['storageDomain']['get']>>,
 ) {
   const opened = await rpc.getStep(exerciseAddress)
@@ -739,8 +959,18 @@ async function expectChoiceReset(
     variantId: first.variant.variantId,
     answer: { kind: 'single-choice', optionIds: ['b'] },
   } satisfies NativeSaveDraftRequest
+  await expect(
+    rpc.saveDraft({ ...request, variantId: 'c17416dd-2dad-41ed-a16d-da3bed82b5e0' }),
+  ).resolves.toMatchObject({
+    ok: false,
+    error: {
+      code: 'dsh-learn/invalid-input',
+      details: { issues: [{ path: 'variantId', reason: 'unknown-value', limit: null }] },
+    },
+  })
   const saved = await rpc.saveDraft(request)
   assert(saved.ok)
+  await expect(rpc.saveDraft(request)).resolves.toStrictEqual(saved)
   await expect(rpc.getStep(exerciseAddress)).resolves.toMatchObject({
     ok: true,
     value: {
@@ -752,8 +982,12 @@ async function expectChoiceReset(
     },
   })
   await expect(
-    rpc.saveDraft({ ...request, answer: { ...request.answer, optionIds: [] } }),
+    rpc.saveDraft({ ...request, answer: { ...request.answer, optionIds: ['a'] } }),
   ).resolves.toMatchObject({
+    ok: false,
+    error: { code: 'dsh-learn/draft-conflict', details: { current: saved.value } },
+  })
+  await expect(rpc.resetDraft({ ...address, revision: 0 })).resolves.toMatchObject({
     ok: false,
     error: { code: 'dsh-learn/draft-conflict', details: { current: saved.value } },
   })
@@ -829,7 +1063,7 @@ const choiceSubmissionFixture = (variantId: string) => ({
  * @param variantId The condition of the submitted snapshot.
  */
 async function expectActiveChoiceResetRefusal(
-  rpc: ReadingClient,
+  rpc: ChoiceRpc,
   store: NonNullable<ReturnType<Context['storageDomain']['get']>>,
   variantId: string,
 ) {
@@ -860,7 +1094,7 @@ async function expectActiveChoiceResetRefusal(
  * @param variant The first issued variant, before any draft.
  */
 async function expectInterruptedFirstReset(
-  rpc: ReadingClient,
+  rpc: ChoiceRpc,
   store: NonNullable<ReturnType<Context['storageDomain']['get']>>,
   variant: NonNullable<ExerciseView['variant']>,
 ) {
@@ -906,7 +1140,7 @@ async function expectInterruptedFirstReset(
  * @param variant Previously authoritative public order.
  */
 async function expectInterruptedReset(
-  rpc: ReadingClient,
+  rpc: ChoiceRpc,
   store: NonNullable<ReturnType<Context['storageDomain']['get']>>,
   draft: NativeDraftView | null,
   variant: NonNullable<ExerciseView['variant']>,
@@ -943,7 +1177,7 @@ async function expectInterruptedReset(
  * @param variantId The first issued variant, still admitted for the same edition.
  */
 async function expectUnknownChoiceDraft(
-  rpc: ReadingClient,
+  rpc: ChoiceRpc,
   store: NonNullable<ReturnType<Context['storageDomain']['get']>>,
   variantId: string,
 ) {
@@ -1520,7 +1754,23 @@ test(`the generated Client receives the profile page, course, program, step, sou
             await seedReading()
             await expectFixtureExercise(rpc, facility)
             savedDraft = await expectDraftSave(rpc)
-            await expectFixedChoice(rpc, facility)
+            await expect(
+              rpc.resetDraft({
+                ...exerciseAddress,
+                stepVersion: 1,
+                revision: 3,
+                languageProfileId: 'not-applicable',
+              }),
+            ).resolves.toMatchObject({
+              ok: false,
+              error: {
+                code: 'dsh-learn/invalid-input',
+                details: {
+                  issues: [{ path: 'languageProfileId', reason: 'unknown-value', limit: null }],
+                },
+              },
+            })
+            await expectFixedChoice(rpc, facility, 'wire')
           } finally {
             stream.dispose()
           }
@@ -1547,6 +1797,76 @@ test(`the generated Client receives the profile page, course, program, step, sou
         })
       } finally {
         await reopened.close()
+      }
+    })
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+/**
+ * Capture only Host remote errors; anything else is a real test failure.
+ * @param call Direct native service call, without the generated transport.
+ * @returns The same success or typed failure envelope used by the choice assertions.
+ */
+async function sourceResult<T>(call: Promise<T>): Promise<RemoteResult<T>> {
+  try {
+    return { ok: true, value: await call }
+  } catch (error) {
+    if (error instanceof RemoteError) return { ok: false, error }
+    throw error
+  }
+}
+
+test('the source Host restores and resets choice drafts in native SQLite without a host installation', async () => {
+  const home = await realpath(await mkdtemp(join(tmpdir(), 'dsh Learn choice RPC ')))
+  const dir = join(home, 'profiles', 'test-profile')
+  try {
+    await initializeProfile(home)
+    await withNativeStore(join(dir, 'dsh-learn', 'courses.sqlite'), async (facility, ctx) => {
+      ctx.provide('profileContext', { home, name: 'test-profile', dir })
+      const owner = ctx.plugin(Host)
+      try {
+        await owner
+        const learner = ctx.get('dshLearn') as DshLearnService
+        const readiness = ctx.get('dshLearnStoreReadiness') as { wait(): Promise<unknown> }
+        await expect(readiness.wait()).resolves.toBe('ready')
+        await initializeReadingFixture(
+          (name) => ctx.get(name),
+          dir,
+          AbortSignal.timeout(10_000),
+          learner,
+        )
+        await expect(
+          learner.saveDraft({
+            ...exerciseAddress,
+            stepVersion: 1,
+            revision: 0,
+            variantId: null,
+            answer: { kind: 'single-choice', optionIds: ['a'] },
+          }),
+        ).rejects.toMatchObject({
+          code: 'dsh-learn/invalid-input',
+          details: { issues: [{ path: 'answer.kind', reason: 'unknown-value', limit: null }] },
+        })
+        await expect(
+          learner.resetDraft({ ...exerciseAddress, stepVersion: 1, revision: 0 }),
+        ).rejects.toMatchObject({
+          code: 'dsh-learn/wrong-step-kind',
+          details: { kind: 'exercise' },
+        })
+        await expectFixedChoice(
+          {
+            getStep: (request) => sourceResult(learner.getStep(request)),
+            getProgram: (request) => sourceResult(learner.getProgram(request)),
+            saveDraft: (request) => sourceResult(learner.saveDraft(request)),
+            resetDraft: (request) => sourceResult(learner.resetDraft(request)),
+          },
+          facility,
+          'source',
+        )
+      } finally {
+        await owner.dispose()
       }
     })
   } finally {

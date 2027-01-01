@@ -55,7 +55,7 @@ export type SaveDraftPorts = {
   put: (draft: DraftRecord, preserve: boolean, signal: AbortSignal) => Promise<boolean>
   publish: (courseId: string, stepId: string, revision: number) => void
   now: () => string
-  variants?: ChoiceVariantPorts
+  variants: ChoiceVariantPorts
 }
 
 const notOpen = { kind: 'storage-unavailable', reason: 'not-open' } as const
@@ -119,7 +119,7 @@ function formRefusal({ stepId, stepVersion }: Address, subject: Published) {
 
 function choiceRefusal(
   request: SaveDraftRequest,
-  variants?: ChoiceVariantPorts,
+  variants: ChoiceVariantPorts,
   form?: ChoiceSubject,
 ) {
   const { answer, variantId } = request
@@ -127,7 +127,7 @@ function choiceRefusal(
   if (!('optionIds' in answer) || form.spec.form.kind !== answer.kind)
     return invalid(unknownValue('answer.kind'))
   if ((variantId !== null) !== form.spec.hasVariants) return invalid(unknownValue('variantId'))
-  const variant = variantId === null ? null : variants?.exact(request, form, variantId)
+  const variant = variantId === null ? null : variants.exact(request, form, variantId)
   if (variant === undefined) return invalid(unknownValue('variantId'))
   const shown = shownChoiceSpec(form.spec, variant)
   const ids = new Set(shown.form.options.map(({ itemId }) => itemId))
@@ -147,7 +147,7 @@ function sameAnswer(left: NativeDraftView['answer'], right: NativeDraftView['ans
 function readChoiceDraft(request: Address, ports: SaveDraftPorts, form: ChoiceEdition) {
   const slot = ports.read(request)
   return classifyChoiceDraft(slot, form.spec, (variantId) =>
-    ports.variants?.exact(request, form, variantId),
+    ports.variants.exact(request, form, variantId),
   )
 }
 
@@ -229,31 +229,50 @@ function publishDraft(ports: SaveDraftPorts, { courseId, stepId }: DraftAddress,
 }
 
 /**
+ * Save and reset see the same course authority, publication gate and cancellation boundary.
+ * @param queue The existing course authority and opening lifetime.
+ * @param ports Same-opening publication reader.
+ * @param address The addressed step and its seen version.
+ * @param signal The caller's lifetime until dispatch.
+ * @param use The command after a current exercise has been proved.
+ * @returns The admitted command result or the original typed refusal.
+ */
+async function inDraftScope<T>(
+  queue: CourseWriteScope,
+  ports: SaveDraftPorts,
+  address: Address,
+  signal: AbortSignal | undefined,
+  use: (active: AbortSignal, form: ChoiceSubject | undefined) => T,
+) {
+  const outcome = await queue.within(
+    address.courseId,
+    async (active) => {
+      const subject = await ports.subject(address, active)
+      if (subject.kind !== 'current') return subject
+      active.throwIfAborted()
+      const form = formRefusal(address, subject)
+      if (form && form.kind !== 'choice') return form
+      return use(active, form)
+    },
+    signal,
+  )
+  if (outcome !== undefined) return outcome
+  signal?.throwIfAborted()
+  return notOpen
+}
+
+/**
  * @param queue The existing course authority and opening lifetime.
  * @param ports Same-opening publication, draft slot and native acknowledgement.
  * @returns One current-version draft command, without check, submit or progress side effects.
  */
 export function createSaveDraft(queue: CourseWriteScope, ports: SaveDraftPorts) {
   return async (request: SaveDraftRequest, signal?: AbortSignal) => {
-    const { courseId } = request
-    const outcome = await queue.within(
-      courseId,
-      async (active) => {
-        const subject = await ports.subject(request, active)
-        if (subject.kind !== 'current') return subject
-        active.throwIfAborted()
-        const form = formRefusal(request, subject)
-        if (form && form.kind !== 'choice') return form
-        const refusal = choiceRefusal(request, ports.variants, form)
-        if (refusal) return refusal
-        return writeDecidingDraft(request, ports, active, form)
-      },
-      signal,
-    )
-    if (!outcome) {
-      signal?.throwIfAborted()
-      return notOpen
-    }
+    const outcome = await inDraftScope(queue, ports, request, signal, async (active, form) => {
+      const refusal = choiceRefusal(request, ports.variants, form)
+      if (refusal) return refusal
+      return writeDecidingDraft(request, ports, active, form)
+    })
     if (outcome.kind === 'same') return { kind: 'saved', value: outcome.value } as const
     if (outcome.kind === 'saved') publishDraft(ports, request, outcome.value.revision)
     return outcome
@@ -312,8 +331,7 @@ async function writeReset(
   signal: AbortSignal,
 ) {
   const view = form.prepareView()
-  const variant = form.spec.hasVariants ? await ports.variants?.issue(request, form, signal) : null
-  if (variant === undefined) return notOpen
+  const variant = form.spec.hasVariants ? await ports.variants.issue(request, form, signal) : null
   const answer = { kind: form.spec.form.kind, optionIds: [] }
   const saved = await commitDraft(
     ports,
@@ -337,24 +355,11 @@ async function writeReset(
  */
 export function createResetDraft(queue: CourseWriteScope, ports: SaveDraftPorts) {
   return async (request: ResetDraftRequest, signal?: AbortSignal) => {
-    const outcome = await queue.within(
-      request.courseId,
-      async (active) => {
-        const subject = await ports.subject(request, active)
-        if (subject.kind !== 'current') return subject
-        active.throwIfAborted()
-        const form = formRefusal(request, subject)
-        if (!form)
-          return { kind: 'wrong-step-kind', stepId: request.stepId, stepKind: 'exercise' } as const
-        if (form.kind !== 'choice') return form
-        return resetChoice(request, form, ports, active)
-      },
-      signal,
-    )
-    if (!outcome) {
-      signal?.throwIfAborted()
-      return notOpen
-    }
+    const outcome = await inDraftScope(queue, ports, request, signal, async (active, form) => {
+      if (!form)
+        return { kind: 'wrong-step-kind', stepId: request.stepId, stepKind: 'exercise' } as const
+      return resetChoice(request, form, ports, active)
+    })
     if (outcome.kind === 'reset-written') {
       publishDraft(ports, request, outcome.revision)
       return { kind: 'reset', value: outcome.value } as const

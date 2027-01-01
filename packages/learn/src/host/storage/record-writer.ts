@@ -134,8 +134,7 @@ export function requireSettledCourseAuthority(store: object, courseId: string) {
  * @param editionPrefix The native exact version prefix, including its trailing separator.
  */
 export function requireSettledChoiceEdition(store: object, editionPrefix: string) {
-  const observed = observedPuts.get(store)
-  if (!observed) return
+  const observed = observePuts(store)
   const prefix = recordSlot('condition_variants', editionPrefix)
   for (const slots of [observed.pending, observed.unknown]) {
     for (const slot of slots.keys()) {

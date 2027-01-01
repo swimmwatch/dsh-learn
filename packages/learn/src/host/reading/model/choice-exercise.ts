@@ -1,3 +1,5 @@
+import assert from 'node:assert/strict'
+
 import type { ChoiceSpec, ChoiceVariantView, NativeDraftSlot } from '../../types.ts'
 
 export interface ChoiceEdition {
@@ -36,9 +38,11 @@ export function shownChoiceSpec(spec: ChoiceSpec, variant: ChoiceVariantView | n
     ...spec,
     form: {
       ...spec.form,
-      options: shown.flatMap((id) => {
+      options: shown.map((id) => {
         const option = options.get(id)
-        return option ? [option] : []
+        // Every variant entering projection was proved against this authored edition.
+        assert(option)
+        return option
       }),
     },
   }

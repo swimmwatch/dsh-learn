@@ -831,7 +831,8 @@ export function bindStepSnapshot(
           proveForm() {
             const edition = snapshot.content(courseId, step)
             if (!(edition instanceof StepUnavailable)) {
-              if (edition.checkVersion === null) return
+              // The draft command admits only the exercise pointer from this same snapshot.
+              assert(edition.checkVersion !== null)
               const { content, checkVersion } = edition
               const choice = choiceEdition(content.exercise, edition.check.key)
               if (!choice) return

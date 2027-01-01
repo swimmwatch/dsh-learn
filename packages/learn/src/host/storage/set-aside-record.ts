@@ -218,10 +218,10 @@ export const preservation = {
         ? replacement.draftDamagedAt
         : undefined
     if (previous.kind === 'readable') return owned ? draftAt : undefined
-    if (!owned || previous.problem === 'newer-version')
+    const time = typeof replacement === 'function' ? replacement : () => draftAt
+    const at = owned ? time(previous) : undefined
+    if (previous.problem === 'newer-version' || at === undefined)
       throw dependentRecordError('course', courseId, previous)
-    const at = typeof replacement === 'function' ? replacement(previous) : draftAt
-    if (at === undefined) throw dependentRecordError('course', courseId, previous)
     return at
   },
   async write(rows: PreservationRows, owner: string, source: PreservationSource) {

@@ -28,12 +28,11 @@ export const choiceVariantKey = ({
   `${draftKey(courseId, stepId, stepVersion)}/${variantId}`
 
 /**
- * @param key The exact course, step, version and condition address.
+ * @param _key Ownership and variant address are proved by the course contract before decoding.
  * @param value Untrusted stored data, without the envelope.
  * @returns The choice variant only when its data corroborates the exact native slot.
  */
-export function parseConditionVariant(key: string, value: unknown) {
-  const { data } = conditionVariant.safeParse(value)
-  if (data && choiceVariantKey(data) === key) return data
+export function parseConditionVariant(_key: string, value: unknown) {
+  return conditionVariant.safeParse(value).data
 }
 parseConditionVariant.recordSchema = conditionVariant

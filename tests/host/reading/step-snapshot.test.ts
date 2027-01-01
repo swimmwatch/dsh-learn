@@ -6,7 +6,10 @@ import { join } from 'node:path'
 import { expect, test, vi } from 'vitest'
 
 import { readPlanVersion } from '../../../packages/learn/src/host/authoring/index.ts'
-import { createSaveDraft } from '../../../packages/learn/src/host/reading/service/save-draft.ts'
+import {
+  type ChoiceVariantPorts,
+  createSaveDraft,
+} from '../../../packages/learn/src/host/reading/service/save-draft.ts'
 import { createStepService } from '../../../packages/learn/src/host/reading/service/step.ts'
 import { readModuleComposition } from '../../../packages/learn/src/host/reading/storage/course-inventory.ts'
 import { bindStepSnapshot } from '../../../packages/learn/src/host/reading/storage/step-snapshot.ts'
@@ -914,6 +917,7 @@ test('reads only the current addressed draft and retains absent-envelope and dis
       put: () => assert.fail('A newer form must not write a draft'),
       publish,
       now: () => studiedAt,
+      variants: { latest: vi.fn(), exact: vi.fn(), issue: vi.fn() },
     })
     const saveRequest = {
       ...request,
@@ -1371,6 +1375,110 @@ async function expectPreviousChoice(
     stepVersion: 1,
     exercise: { spec: { form }, draft: { state: 'none' }, previousAnswer: null },
   })
+  await expectHistoricalChoiceCondition(store, previous)
+}
+
+/**
+ * A historical edition is never issued again and an old answer needs its own proved condition.
+ * @param store Existing native fixture with a proved previous and current publication.
+ * @param previous Previously published condition material.
+ */
+async function expectHistoricalChoiceCondition(store: Store, previous: ReturnType<typeof content>) {
+  const owner = `${courseId}/${stepId}`
+  const address = { courseId, stepId, stepVersion: 1 }
+  const current = { courseId, stepId }
+  const edition = {
+    ...previous,
+    kind: 'exercise',
+    exercise: {
+      ...asyncTextExercise.spec,
+      origin: previous.origin,
+      hasVariants: true,
+      form: {
+        kind: 'single-choice',
+        shuffled: true,
+        shownCount: null,
+        options: [
+          { itemId: 'b', markdown: 'Second' },
+          { itemId: 'a', markdown: 'First' },
+        ],
+      },
+    },
+  }
+  await store.table('step_contents').put(`${owner}/1/2`, { v: 3, owner, data: edition })
+  const variantId = uuid(99)
+  const answer = { kind: 'single-choice', optionIds: ['b'] }
+  const draft = { ...address, revision: 1, resetFromRevision: null, updatedAt: studiedAt }
+  const drafts = store.table('drafts')
+  await drafts.put(`${owner}/1`, { v: 2, owner, data: { ...draft, variantId: null, answer } })
+  const exact = vi.fn<ChoiceVariantPorts['exact']>()
+  const variants = {
+    latest: vi.fn<ChoiceVariantPorts['latest']>(),
+    exact,
+    issue: vi.fn<ChoiceVariantPorts['issue']>(),
+  }
+  const { readStep } = bindStepSnapshot(
+    store,
+    () => {},
+    readers,
+    () => Promise.resolve('Choice'),
+    undefined,
+    variants,
+  )
+  await expect(readStep(address)).resolves.toMatchObject({
+    exercise: { spec: { form: { options: [] } }, variant: null, draft: { state: 'none' } },
+  })
+  expect(variants.issue).not.toHaveBeenCalled()
+  const absent = { exercise: { draft: { state: 'none' }, previousAnswer: null } }
+  await expect(readStep(current)).resolves.toMatchObject(absent)
+  await drafts.put(`${owner}/1`, {
+    v: 1,
+    owner,
+    data: { ...draft, variantId: null, answer: { kind: 'text', value: 'Obsolete kind' } },
+  })
+  await expect(readStep(current)).resolves.toMatchObject(absent)
+  await drafts.put(`${owner}/1`, { v: 2, owner, data: { ...draft, variantId, answer } })
+  await expect(readStep(current)).resolves.toMatchObject(absent)
+  exact.mockImplementationOnce(() => {
+    throw new StoreError(
+      {
+        kind: 'content-unavailable',
+        entity: 'step-version',
+        id: `${stepId}/1`,
+        reason: 'record-newer',
+      },
+      'History condition is not readable',
+    )
+  })
+  await expect(readStep(current)).resolves.toMatchObject(absent)
+  const fault = new Error('Unexpected condition port fault')
+  exact.mockImplementationOnce(() => {
+    throw fault
+  })
+  await expect(readStep(current)).rejects.toBe(fault)
+  const variant = {
+    variantId,
+    values: [],
+    orders: [{ list: 'options' as const, gapId: null, itemIds: ['a', 'b'] }],
+  } satisfies NonNullable<ReturnType<ChoiceVariantPorts['exact']>>
+  exact.mockReturnValueOnce(variant)
+  await expect(readStep(current)).resolves.toMatchObject({
+    exercise: {
+      draft: { state: 'none' },
+      previousAnswer: {
+        stepVersion: 1,
+        variant,
+        answer,
+        shownForm: {
+          options: [
+            { itemId: 'a', markdown: 'First' },
+            { itemId: 'b', markdown: 'Second' },
+          ],
+        },
+      },
+    },
+  })
+  expect(variants.issue).not.toHaveBeenCalled()
 }
 
 test('proves the acting source without needing unreadable history', async ({ onTestFinished }) => {
