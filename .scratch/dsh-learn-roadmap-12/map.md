@@ -6,13 +6,15 @@
 
 ## Groups and blocking edges
 
-**Current progress: 4/7 resolved.** G1/01 is [resolved](issues/01-remember-shown-step.md#g1-resolved--2026-12-30)
+**Current progress: 5/7 resolved.** G1/01 is [resolved](issues/01-remember-shown-step.md#g1-resolved--2026-12-30)
 at checked `af7a741c5cb6d78039f2e783f93e182e0d92cef3`; G2/02 is
 [resolved](issues/02-continue-to-confirmed-target.md#g2-resolved--2026-12-30) at checked
 `f8a7b4604910b2515c7ff2a4c5c8a3c9bf9d15ce`. G3/03–04 are
 [resolved](issues/04-restore-course-and-outline.md#g3-resolved--2027-01-01) at checked
-`78c3281e85ebe7038cfcea249fca299034564aa8`. All three groups have independent Standards and Spec
-reviews and passing locked gates. G4/05 is the next ready ticket; it has not started.
+`78c3281e85ebe7038cfcea249fca299034564aa8`. G4/05 is
+[resolved](issues/05-open-text-exercise-with-saved-draft.md#g4-resolved--2027-01-01) at checked
+`634ae7dbd6c44caa077c244ac6eef9169c9298fe`. All four groups have independent Standards and Spec
+reviews and passing locked gates. G5/06 is the next ready ticket; it has not started.
 
 | Group | Ticket | Blocked by | Observable handoff | Target changed lines |
 | --- | --- | --- | --- | --- |

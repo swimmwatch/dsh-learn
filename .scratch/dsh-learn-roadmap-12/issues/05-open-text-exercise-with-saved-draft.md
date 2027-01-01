@@ -4,7 +4,7 @@
 
 **Blocked by:** [03 — Show real course activity](03-show-real-course-activity.md) (same Program snapshot), [04 — Restore the chosen course and outline](04-restore-course-and-outline.md) (same native domain, classification and generation history).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 ## Inputs and states
 
@@ -20,10 +20,10 @@
 
 ## Acceptance criteria
 
-- [ ] A supported prior profile opens and can reopen with its existing courses, content and marks unchanged and the new table slots initially empty. `step_contents` v translation is identity for old theory; the supported inventory classifies exact course-owned exercise and draft keys, rejects newer/unknown ownership and remains guarded by existing recovery and cleanup fences.
-- [ ] Only the strict fixture `exercise` step with form `text` and its matching check-key metadata enters the current confirmed Program/Step. Theory `text` keeps its previous path and incompatible, unproved, unprepared or newer content does not become an exercise by inference. No grading or agent tool is exposed.
-- [ ] One ordinary generated `getProgram`/`getStep` path displays the fixture at its exact address and version with the stored text (or the absence state), without altering progress, points or attempts. Historic material keeps existing read-only behavior. No «Отправить» or checking action on the fixture.
-- [ ] A known unreadable draft returns `DraftSlot` `failed` and shows «Сохранённый ответ не читается» with an empty form; this read does not replace the record. Newer data is not given a writable or empty substitute.
+- [x] A supported prior profile opens and can reopen with its existing courses, content and marks unchanged and the new table slots initially empty. `step_contents` v translation is identity for old theory; the supported inventory classifies exact course-owned exercise and draft keys, rejects newer/unknown ownership and remains guarded by existing recovery and cleanup fences.
+- [x] Only the strict fixture `exercise` step with form `text` and its matching check-key metadata enters the current confirmed Program/Step. Theory `text` keeps its previous path and incompatible, unproved, unprepared or newer content does not become an exercise by inference. No grading or agent tool is exposed.
+- [x] One ordinary generated `getProgram`/`getStep` path displays the fixture at its exact address and version with the stored text (or the absence state), without altering progress, points or attempts. Historic material keeps existing read-only behavior. No «Отправить» or checking action on the fixture.
+- [x] A known unreadable draft returns `DraftSlot` `failed` and shows «Сохранённый ответ не читается» with an empty form; this read does not replace the record. Newer data is not given a writable or empty substitute.
 
 | Rule / owner if it fails | Smallest focused evidence |
 | --- | --- |
@@ -112,3 +112,15 @@ The fast-forward from `fd8d228eb28b05959e439f50de6ec3a0f3919ddc` to `29d7dd5f08d
 | D4/D5, T2–T3 — [Legacy sample seeding](../../../tests/fixtures/sample-course/reading-fixture.ts) still binds theory with `checkVersion: null` | A unary callback sends only the step ID, never `Array.map`'s index. The three existing [sample tests](../../../tests/integration/reading/sample-course.test.ts) again prove repeat seeding and exact reread, refusal to repair externally changed rows/bytes, and no false readiness after losing the opening. The existing Russian sample native read also passes; its explicit exercise check pointer is untouched. |
 
 **Focused receipts.** `.local/task-runs/dsh-learn-roadmap-12/g4-05-gate-fix/` in `/home/harness/workspaces/dsh-learn-worktrees/ticket-dsh-learn-roadmap-12-05-corrections` stores checkout state and exact invocations in `.revision`/`.command`, with separate `.stdout`, `.stderr`, `.exit`. `build` (`pnpm run build`, existing locked SDK and settings) exited 0 on the checked base. The same `pnpm exec vitest run --project node` filter in `red` and `green-final` selects the exact 19 Host and 3 legacy sample failures, excluding 40 unrelated cases: red 22 failed/exit 1 for the expected assertions, final 22 passed/exit 0 after the correction. `russian-sample`, the existing `reads the Russian design sample through the owned list, About, program and Next` case in the sample file, passed 1/exit 0. First Prettier check exited 1 for the long fixture literal; the final scoped Prettier and ESLint, whitespace check and commit lint exited 0. No new failure was exposed. No production/source, schema, ledger, gate, timeout or threshold change; no aggregate/stand/browser/T5 rerun here. The coordinator owns the next locked gate.
+
+### G4 resolved — 2027-01-01
+
+- The original Standards and Spec reviewers accepted the fixture-only correction `6ef37045` after
+  closing the application findings in the earlier rechecks. No open blocker; no activation inputs
+  changed. Structural mounted comparison does not replace live visual acceptance or T5.
+- The authorized locked `pnpm run check` on `634ae7dbd6c44caa077c244ac6eef9169c9298fe`, base
+  `61b7aff4f2fdb6e8c0ae70b974e1c0ae8db21862` (03:58:29–04:02:49 UTC), exited 0. Typecheck, lint,
+  format and build passed; 3,879 tests passed, three skipped; branch coverage 100% (14,744/14,744);
+  all 174 offline stand tests passed. The original failed run and passing replay have separate
+  receipts in `.local/task-runs/dsh-learn-roadmap-12/g4/aggregate/` in the Task worktree.
+- Only closeout documentation follows the checked head. No autosave, checking, T5 or G5.
