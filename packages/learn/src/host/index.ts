@@ -105,7 +105,6 @@ import {
   type PendingChoiceSubmission,
   readChoiceSubmissions,
   resolveSubmissionIssues,
-  submitAnswerIssues,
 } from './practice/index.ts'
 import { bindPracticeChoice } from './practice/storage/practice-choice-record.ts'
 import {
@@ -844,7 +843,7 @@ export async function apply(ctx: Context): Promise<void> {
     practice: {
       async submitAnswer(request, signal) {
         signal?.throwIfAborted()
-        const issues = submitAnswerIssues(request)
+        const issues = resolveSubmissionIssues(request)
         if (issues.length) return { kind: 'invalid-input', issues }
         return readReady(signal, (store) => store.submitAnswer(request, signal)).catch(
           readingWriteFailure,

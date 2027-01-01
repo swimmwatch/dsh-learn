@@ -66,6 +66,7 @@ type Repository = {
     address: ResolveSubmissionRequest,
   ): ChoiceSubmission | ClosedChoiceSubmission | DifferentSubmission | undefined
   admit(courseId: string): void
+  continueCheck(address: ResolveSubmissionRequest): void
   rows(): ChoiceRows
   put(row: ChoiceSubmission, signal: AbortSignal): Promise<void>
   close(row: ClosedChoiceSubmission, signal: AbortSignal): Promise<void>
@@ -95,11 +96,11 @@ export function resolveSubmissionIssues(request: ResolveSubmissionRequest) {
 }
 
 /**
- * @param request Decoded request; answer semantics are checked only after replay and placement.
- * @returns Address and scalar issues, not choice admission refusals.
+ * @param request Decoded request whose addressed slot was not occupied.
+ * @returns Fresh scalar issues, not choice admission refusals.
  */
-export function submitAnswerIssues(request: SubmitAnswerRequest) {
-  const issues = resolveSubmissionIssues(request)
+function submitAnswerIssues(request: SubmitAnswerRequest) {
+  const issues: ValidationIssue[] = []
   for (const [path, min] of [
     ['stepVersion', 1],
     ['presentationRevision', 0],
@@ -121,7 +122,8 @@ function show(row: ChoiceSubmission, subject: ChoiceSubmissionSubject, rows: Cho
   // against another presentation. The checked result remains readable if only its form was lost.
   const maxPoints = shown?.maxPoints ?? row.result?.points ?? 0
   const study = choiceStudyResult(history, maxPoints, subject.rules)
-  return choiceSubmissionView(row, shown, study, current, subject.metrics)
+  const metrics = row.state === 'graded' ? subject.metrics() : null
+  return choiceSubmissionView(row, shown, study, current, metrics)
 }
 
 function replay(
@@ -186,6 +188,8 @@ async function submitFirst(
   ports: Ports,
   signal: AbortSignal,
 ): Promise<FirstOutcome> {
+  const issues = submitAnswerIssues(request)
+  if (issues.length) return invalid(issues)
   const diagnostic = subject.diagnostic()
   if (diagnostic) return diagnostic
   if (subject.stepKind !== 'exercise')
@@ -243,7 +247,7 @@ async function submitFirst(
     basis.maxPoints,
     subject.rules,
   )
-  return { row, value: choiceSubmissionView(row, basis, study, true, subject.metrics) }
+  return { row, value: choiceSubmissionView(row, basis, study, true, null) }
 }
 
 function stateEvent({
@@ -257,11 +261,13 @@ function stateEvent({
 
 function feedback(basis: ChoiceCheckBasis, row: PendingChoiceSubmission, success: boolean) {
   if (success) return basis.correctComment
-  const note =
-    row.answer.optionIds.length === 1
-      ? basis.mistakeNotes.find(({ itemId }) => itemId === row.answer.optionIds[0])?.message
-      : undefined
-  return note ?? basis.incorrectComment
+  const selected = row.answer.optionIds
+  const correct = basis.check.correctIds
+  const comments = basis.mistakeNotes
+    .filter(({ itemId }) => selected.includes(itemId) && !correct.includes(itemId))
+    .map(({ message }) => message)
+  if (basis.incorrectComment !== null) comments.push(basis.incorrectComment)
+  return comments.length ? comments.join('\n\n') : null
 }
 
 /**
@@ -278,11 +284,10 @@ function checkResult(
   attemptNumber: number,
 ): ChoiceSubmission {
   if (!basis) return { ...row, state: 'failed', failureReason: 'host-restarted' }
+  // The edition and variant proofs already bound the number of correct shown parts.
   const grade = gradeChoice({ ...basis.check, answer: row.answer })
   if (grade.kind === 'rejected') return { ...row, state: 'failed', failureReason: 'checker-error' }
   const { points, success, correctParts, assessedBy } = grade
-  if (points > basis.maxPoints)
-    return { ...row, state: 'failed', failureReason: 'result-out-of-range' }
   return {
     ...row,
     state: 'graded',
@@ -361,7 +366,7 @@ export function createChoiceSubmissions(queue: CourseScope, ports: Ports) {
       const reached = repository.read(row)
       if (!reached || !('state' in reached) || !isPendingChoice(reached)) return
       if (reached.state === 'checking') return { row: reached, began: false }
-      repository.admit(row.courseId)
+      repository.continueCheck(reached)
       const next = { ...reached, state: 'checking' } as const
       await repository.put(next, active)
       return { row: next, began: true }
@@ -377,7 +382,7 @@ export function createChoiceSubmissions(queue: CourseScope, ports: Ports) {
       if (subject.kind !== 'subject') return
       const reached = repository.read(row)
       if (!reached || !('state' in reached) || reached.state !== 'checking') return
-      repository.admit(row.courseId)
+      repository.continueCheck(reached)
       const rows = repository.rows()
       const before = choiceHistory(rows, row)
       const basis = subject.retained(reached)

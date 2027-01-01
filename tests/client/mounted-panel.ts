@@ -314,9 +314,11 @@ export async function mountPlugin(
           'listCourses',
           'markStudied',
           'resetDraft',
+          'resolveSubmission',
           'saveDraft',
           'saveLastPlace',
           'savePanelPreferences',
+          'submitAnswer',
           'watchChanges',
         ])
         tabs.push(tab)

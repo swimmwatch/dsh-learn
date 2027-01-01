@@ -853,9 +853,27 @@ async function expectChoiceSubmissionWire(rpc: ReadingClient & SubmissionRpc) {
         details: { issues: [{ path: 'submissionId', reason: 'format', limit: null }] },
       },
     })
+    const changedPayload = {
+      ...nativeChoiceRequest,
+      stepVersion: 0,
+      presentationRevision: -1,
+      answer: { kind: 'text', optionIds: [] },
+    }
+    await expect(rpc.submitAnswer(changedPayload)).resolves.toStrictEqual(resolved)
     await expect(
-      rpc.submitAnswer({ ...nativeChoiceRequest, answer: { kind: 'text', optionIds: [] } }),
-    ).resolves.toStrictEqual(resolved)
+      rpc.submitAnswer({ ...changedPayload, submissionId: '4a576b47-f670-4a3f-99ba-f9db6d2fb22a' }),
+    ).resolves.toMatchObject({
+      ok: false,
+      error: {
+        code: 'dsh-learn/invalid-input',
+        details: {
+          issues: [
+            { path: 'stepVersion', reason: 'too-small', limit: 1 },
+            { path: 'presentationRevision', reason: 'too-small', limit: 0 },
+          ],
+        },
+      },
+    })
     await expect(rpc.getStep(exerciseAddress)).resolves.toMatchObject({
       ok: true,
       value: {
@@ -2176,10 +2194,14 @@ async function seedBootChoice(ctx: Context, dir: string, rpc: DshLearnService) {
 }
 
 /**
- * Publish a new presentation and key while the pre-restart submission already has immutable pins.
+ * Publish a new choice edition without removing the preceding publication records.
  * @param store Exact test-owned SQLite opening that retains the preceding publication records.
+ * @param version Advance only the presentation or advance the semantic version as well.
  */
-async function advanceBootChoice(store: Awaited<ReturnType<typeof seedBootChoice>>) {
+async function advanceBootChoice(
+  store: Awaited<ReturnType<typeof seedBootChoice>>,
+  version: 'presentation' | 'semantic' = 'presentation',
+) {
   const courses = store.table('courses')
   const course = envelopeSchema.parse(courses.get(exerciseCourse))
   const active = parseCourseRecord(exerciseCourse, course.data)
@@ -2197,6 +2219,9 @@ async function advanceBootChoice(store: Awaited<ReturnType<typeof seedBootChoice
   assert(old?.composition)
   const { composition } = old
   const compositionNumber = composition.compositionNumber + 1
+  const stepVersion = version === 'semantic' ? 2 : 1
+  const presentationRevision = version === 'semantic' ? 0 : 1
+  const nextEdition = { stepVersion, presentationRevision, checkVersion: 2 }
   const newComposition = {
     ...composition,
     compositionNumber,
@@ -2204,7 +2229,7 @@ async function advanceBootChoice(store: Awaited<ReturnType<typeof seedBootChoice
     lessons: composition.lessons.map((lesson) => ({
       ...lesson,
       steps: lesson.steps.map((step) =>
-        step.stepId === exerciseStep ? { ...step, presentationRevision: 1, checkVersion: 2 } : step,
+        step.stepId === exerciseStep ? { ...step, ...nextEdition } : step,
       ),
     })),
   }
@@ -2214,18 +2239,21 @@ async function advanceBootChoice(store: Awaited<ReturnType<typeof seedBootChoice
     contents.get(`${exerciseDraftKey}/0`),
     checks.get(`${exerciseDraftKey}/1`),
   )
-  await contents.put(`${exerciseDraftKey}/1`, {
+  const editionKey = `${exerciseOwner}/${stepVersion}`
+  await contents.put(`${editionKey}/${presentationRevision}`, {
     ...edition,
     data: {
       ...editionData,
-      presentationRevision: 1,
+      stepVersion,
+      presentationRevision,
       exercise: { ...exercise, scoringText: 'New presentation' },
     },
   })
-  await checks.put(`${exerciseDraftKey}/2`, {
+  await checks.put(`${editionKey}/2`, {
     ...check,
     data: {
       ...checkData,
+      stepVersion,
       checkVersion: 2,
       content: {
         ...content,
@@ -2254,9 +2282,148 @@ async function advanceBootChoice(store: Awaited<ReturnType<typeof seedBootChoice
   )
   await courses.put(exerciseCourse, {
     ...course,
-    data: { ...active, changeNumber, currentCompositions },
+    data: {
+      ...active,
+      changeNumber,
+      currentCompositions,
+      rules: version === 'semantic' ? { ...active.rules, countingRule: 'last' } : active.rules,
+    },
   })
 }
+
+test('historical choice reads keep the old attempt totals but expose no submission or send warning', async () => {
+  const home = await realpath(await mkdtemp(join(tmpdir(), 'dsh Learn choice history ')))
+  try {
+    await initializeProfile(home)
+    await withChoiceBoot(home, async (rpc, ctx, dir) => {
+      const store = await seedBootChoice(ctx, dir, rpc)
+      await rpc.submitAnswer(bootRequest)
+      await expect
+        .poll(() => rpc.resolveSubmission(bootRequest))
+        .toMatchObject({ status: 'graded' })
+      await advanceBootChoice(store, 'semantic')
+      await expect(rpc.getStep({ ...exerciseAddress, stepVersion: 1 })).resolves.toMatchObject({
+        stepVersion: 1,
+        isCurrentVersion: false,
+        exercise: {
+          countingRule: 'last',
+          budget: { used: 1, reserved: 0 },
+          effective: { completed: true, completedByAttemptNumber: 1 },
+          lastSubmission: null,
+          warnBeforeSubmit: false,
+        },
+      })
+      await expect(rpc.resolveSubmission(bootRequest)).resolves.toMatchObject({
+        status: 'graded',
+        stepVersion: 1,
+        attempt: { attemptNumber: 1, isCurrentVersion: false },
+      })
+    })
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+test('a UUID present in both tables is unreadable, contributes no attempt or active check, and remains occupied', async () => {
+  const home = await realpath(await mkdtemp(join(tmpdir(), 'dsh Learn choice collision ')))
+  try {
+    await initializeProfile(home)
+    await withChoiceBoot(home, async (rpc, ctx, dir) => {
+      await initializeReadingFixture((name) => ctx.get(name), dir, AbortSignal.timeout(10_000), rpc)
+      const { store } = await installChoice(ctx.storageDomain, 'fixed')
+      await rpc.submitAnswer(nativeChoiceRequest)
+      await expect
+        .poll(() => rpc.resolveSubmission(nativeChoiceRequest))
+        .toMatchObject({
+          status: 'graded',
+          attempt: { result: { points: 1 } },
+        })
+      const submissions = store.table('submissions')
+      const closures = store.table('closed_submissions')
+      const graded = envelopeSchema.parse(submissions.get(nativeSubmissionId))
+      assert(typeof graded.data === 'object' && graded.data !== null)
+      const checking = {
+        ...graded,
+        data: {
+          ...graded.data,
+          submissionId: damagedId,
+          state: 'checking',
+          acceptedOrder: 2,
+          attemptNumber: null,
+          result: null,
+          gradedAt: null,
+        },
+      }
+      await submissions.put(damagedId, checking)
+      for (const [id, row] of [
+        [nativeSubmissionId, graded],
+        [damagedId, checking],
+      ] as const) {
+        const closed = {
+          v: 1,
+          owner: exerciseOwner,
+          data: {
+            ...exerciseAddress,
+            submissionId: id,
+            closedAt: '2026-01-02T03:04:05.001Z',
+            rejection: {
+              reason: 'not-found',
+              issues: [],
+              currentStepVersion: null,
+              activeSubmissionId: null,
+              practiceReason: null,
+            },
+          },
+        }
+        await closures.put(id, closed)
+        const address = { ...nativeChoiceRequest, submissionId: id }
+        const damage = {
+          code: 'dsh-learn/content-unavailable',
+          details: { entity: 'submission', id, reason: 'record-damaged' },
+        }
+        await expect(rpc.resolveSubmission(address)).rejects.toMatchObject(damage)
+        await expect(rpc.submitAnswer(address)).rejects.toMatchObject(damage)
+        expect(submissions.get(id)).toStrictEqual(row)
+        expect(closures.get(id)).toStrictEqual(closed)
+      }
+    })
+    await withChoiceBoot(home, async (rpc, ctx) => {
+      await expect(rpc.getStep(exerciseAddress)).resolves.toMatchObject({
+        completed: false,
+        exercise: {
+          unreadableCount: 2,
+          lastSubmission: null,
+          budget: { used: 0, reserved: 0 },
+          effective: { points: 0, completed: false },
+        },
+      })
+      await expect(rpc.getCourse({ courseId: exerciseCourse })).resolves.toMatchObject({
+        metrics: { score: 0 },
+      })
+      await expect(
+        rpc.resetDraft({ ...exerciseAddress, stepVersion: 1, revision: 0 }),
+      ).resolves.toMatchObject({
+        budget: { used: 0, reserved: 0 },
+      })
+      const next = { ...nativeChoiceRequest, submissionId: absentId }
+      await expect(rpc.submitAnswer(next)).resolves.toMatchObject({ status: 'accepted' })
+      await expect
+        .poll(() => rpc.resolveSubmission(next))
+        .toMatchObject({
+          status: 'graded',
+          attempt: { attemptNumber: 3 },
+        })
+      const reopened = ctx.storageDomain.get('dsh_learn')
+      assert(reopened)
+      expect(reopened.table('submissions').get(damagedId)).toMatchObject({
+        data: { state: 'checking' },
+      })
+      expect([...reopened.table('closed_submissions').entries()]).toHaveLength(2)
+    })
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+})
 
 // Failure changes Practice's strict addressed reads or the observed native deciding slots.
 test('damaged and newer IDs stay occupied, and a lost closing acknowledgement does not authorize a late submit', async () => {
@@ -2344,17 +2511,19 @@ test('a result with lost native acknowledgement cannot expose the provisional at
       const store = await seedBootChoice(ctx, dir, rpc)
       const table = store.table('submissions')
       const put = table.put.bind(table)
+      const admissionRelease = Promise.withResolvers<undefined>()
+      const admissionDispatched = Promise.withResolvers<undefined>()
       const release = Promise.withResolvers<undefined>()
       const dispatched = Promise.withResolvers<undefined>()
       const refused = vi.spyOn(table, 'put').mockImplementation(async (id, value) => {
         await put(id, value)
         const { data } = envelopeSchema.parse(value)
-        if (
-          typeof data === 'object' &&
-          data !== null &&
-          'state' in data &&
-          data.state === 'graded'
-        ) {
+        assert(typeof data === 'object' && data !== null && 'state' in data)
+        if (data.state === 'accepted') {
+          admissionDispatched.resolve(undefined)
+          await admissionRelease.promise
+        }
+        if (data.state === 'graded') {
           dispatched.resolve(undefined)
           await release.promise
           throw Object.assign(new Error('Synthetic native ACK loss'), { code: 'unknown-state' })
@@ -2365,7 +2534,21 @@ test('a result with lost native acknowledgement cannot expose the provisional at
         const opening = await stream.next()
         assert(!opening.done && opening.value.topic === 'opened')
         const { sequence, epoch } = opening.value.cursor
-        await expect(rpc.submitAnswer(bootRequest)).resolves.toMatchObject({
+        const admission = rpc.submitAnswer(bootRequest)
+        await admissionDispatched.promise
+        const program = await rpc.getProgram({ courseId: exerciseCourse })
+        const steps = program.modules.flatMap(({ lessons }) =>
+          lessons.flatMap(({ steps }) => steps),
+        )
+        expect(steps).toContainEqual(
+          expect.objectContaining({ stepId: exerciseStep, completed: false }),
+        )
+        await expect(rpc.resolveSubmission(bootRequest)).rejects.toMatchObject({
+          code: 'dsh-learn/storage-unavailable',
+          details: { reason: 'read-failed' },
+        })
+        admissionRelease.resolve(undefined)
+        await expect(admission).resolves.toMatchObject({
           status: 'accepted',
           attempt: null,
         })
@@ -2413,6 +2596,7 @@ test('a result with lost native acknowledgement cannot expose the provisional at
         }
         expect(refused).toHaveBeenCalledTimes(3)
       } finally {
+        admissionRelease.resolve(undefined)
         release.resolve(undefined)
         await stream.return?.()
       }
@@ -2424,6 +2608,120 @@ test('a result with lost native acknowledgement cannot expose the provisional at
         effective: { completed: true },
         budget: { used: 1, reserved: 0 },
       })
+    })
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+test('a closure with lost acknowledgement on another step does not stop an accepted choice', async () => {
+  const home = await realpath(await mkdtemp(join(tmpdir(), 'dsh Learn parallel choice status ')))
+  try {
+    await initializeProfile(home)
+    await withChoiceBoot(home, async (rpc, ctx, dir) => {
+      const store = await seedBootChoice(ctx, dir, rpc)
+      const program = await rpc.getProgram({ courseId: exerciseCourse })
+      const sibling = program.modules
+        .flatMap(({ lessons }) => lessons.flatMap(({ steps }) => steps))
+        .find(({ kind }) => kind === 'text')
+      assert(sibling)
+      const other = { courseId: exerciseCourse, stepId: sibling.stepId, submissionId: absentId }
+      await expect(rpc.submitAnswer({ ...bootRequest, ...other })).rejects.toMatchObject({
+        code: 'dsh-learn/wrong-step-kind',
+        details: { stepId: sibling.stepId, kind: 'text' },
+      })
+      const closures = store.table('closed_submissions')
+      const putClosure = closures.put.bind(closures)
+      vi.spyOn(closures, 'put').mockImplementationOnce(async (key, value) => {
+        await putClosure(key, value)
+        throw Object.assign(new Error('Synthetic native ACK loss'), { code: 'unknown-state' })
+      })
+      const submissions = store.table('submissions')
+      const putSubmission = submissions.put.bind(submissions)
+      let closing: ReturnType<typeof rpc.resolveSubmission> | undefined
+      vi.spyOn(submissions, 'put').mockImplementationOnce(async (key, value) => {
+        await putSubmission(key, value)
+        // Queue the closing decision behind acceptance but before its background check starts.
+        closing = rpc.resolveSubmission(other)
+        void closing.catch(() => {})
+      })
+      await expect(rpc.submitAnswer(bootRequest)).resolves.toMatchObject({ status: 'accepted' })
+      assert(closing)
+      const unknown = {
+        code: 'dsh-learn/storage-unavailable',
+        details: { reason: 'read-failed' },
+      }
+      await expect(closing).rejects.toMatchObject(unknown)
+      await expect
+        .poll(() => rpc.resolveSubmission(bootRequest))
+        .toMatchObject({
+          status: 'graded',
+          attempt: { attemptNumber: 1, result: { success: true } },
+          budget: { used: 1, reserved: 0 },
+        })
+      await expect(rpc.resolveSubmission(other)).rejects.toMatchObject(unknown)
+      await expect(
+        rpc.submitAnswer({ ...bootRequest, submissionId: damagedId }),
+      ).rejects.toMatchObject(unknown)
+      expect([...submissions.entries()]).toHaveLength(1)
+    })
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+test('a later unconfirmed submission on the same step leaves the older check pending', async () => {
+  const home = await realpath(await mkdtemp(join(tmpdir(), 'dsh Learn uncertain choice edition ')))
+  try {
+    await initializeProfile(home)
+    await withChoiceBoot(home, async (rpc, ctx, dir) => {
+      const store = await seedBootChoice(ctx, dir, rpc)
+      const next = {
+        ...bootRequest,
+        submissionId: absentId,
+        stepVersion: 2,
+        variantId: laterVariant,
+      }
+      const submissions = store.table('submissions')
+      const put = submissions.put.bind(submissions)
+      let admission: ReturnType<typeof rpc.submitAnswer> | undefined
+      vi.spyOn(submissions, 'put').mockImplementation(async (key, value) => {
+        await put(key, value)
+        if (key === absentId)
+          throw Object.assign(new Error('Synthetic native ACK loss'), { code: 'unknown-state' })
+        const { data } = envelopeSchema.parse(value)
+        assert(typeof data === 'object' && data !== null && 'state' in data)
+        if (data.state !== 'checking') return
+        await advanceBootChoice(store, 'semantic')
+        const variants = store.table('condition_variants')
+        const old = envelopeSchema.parse(variants.get(`${exerciseDraftKey}/${laterVariant}`))
+        assert(typeof old.data === 'object' && old.data !== null)
+        await variants.put(`${exerciseOwner}/2/${laterVariant}`, {
+          ...old,
+          data: { ...old.data, stepVersion: 2 },
+        })
+        admission = rpc.submitAnswer(next)
+        void admission.catch(() => {})
+      })
+      await rpc.submitAnswer(bootRequest)
+      await expect.poll(() => Boolean(admission)).toBe(true)
+      const unknown = { code: 'dsh-learn/storage-unavailable', details: { reason: 'read-failed' } }
+      await expect(admission).rejects.toMatchObject(unknown)
+      await new Promise<void>((complete) => setImmediate(complete))
+      await expect(rpc.resolveSubmission(next)).rejects.toMatchObject(unknown)
+      await expect(rpc.resolveSubmission(bootRequest)).resolves.toMatchObject({
+        status: 'checking',
+        attempt: null,
+        budget: { used: 0, reserved: 1 },
+      })
+    })
+    await withChoiceBoot(home, async (rpc) => {
+      await expect
+        .poll(() => rpc.resolveSubmission(bootRequest))
+        .toMatchObject({
+          status: 'graded',
+          attempt: { attemptNumber: 1, result: { success: true } },
+        })
     })
   } finally {
     await rm(home, { recursive: true, force: true })

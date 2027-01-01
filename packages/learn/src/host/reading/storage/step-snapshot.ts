@@ -575,8 +575,10 @@ function choiceLearning(
   const history = choiceHistory(rows, address)
   const study = choiceStudyResult(history, spec.maxPoints, rules)
   const { latest, unreadableCount } = history
+  if (!current) return { ...study, warnBeforeSubmit: false, lastSubmission: null, unreadableCount }
+  const metrics = latest?.state === 'graded' ? view.metrics() : null
   const lastSubmission = latest
-    ? choiceSubmissionView(latest, view.retained(latest), study, current, () => view.metrics())
+    ? choiceSubmissionView(latest, view.retained(latest), study, current, metrics)
     : null
   return { ...study, lastSubmission, unreadableCount }
 }

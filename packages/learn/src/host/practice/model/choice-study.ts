@@ -252,7 +252,7 @@ export function choiceSubmissionView(
   shown: ChoiceShown | undefined,
   study: ReturnType<typeof choiceStudyResult>,
   current: boolean,
-  metrics: () => CourseMetrics,
+  metrics: CourseMetrics | null,
 ): SubmissionView {
   const { submissionId, stepId, stepVersion, acceptedAt, state, failureReason, checkRound } = row
   const answer = {
@@ -275,6 +275,6 @@ export function choiceSubmissionView(
     ...choiceOnly,
     ...study,
     attempt: row.state === 'graded' ? attemptView(row, answer, study.effective, current) : null,
-    metrics: row.state === 'graded' ? metrics() : null,
+    metrics,
   }
 }

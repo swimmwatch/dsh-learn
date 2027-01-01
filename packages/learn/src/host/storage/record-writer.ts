@@ -39,6 +39,7 @@ type ObservedPut = {
 } & WriteAuthority
 type WriteAuthority = {
   relation?: MainReservation | undefined
+  submissionOwner?: string | undefined
   priorSubmission?: unknown
   materialBasisChanged: boolean
 }
@@ -205,6 +206,16 @@ export function requireSettledCourseSubmissions(store: object, courseId: string)
       (put) => put.courseId === courseId && isChoiceSubmissionTable(put.table),
     )
   )
+    throw storageUnavailable('read-failed', 'Хранилище недоступно.')
+}
+
+/**
+ * Numbering an accepted check needs study history for this step, not unrelated closures.
+ * @param store The original opening used by the submission writer.
+ * @param owner The exact course/step owner of the in-progress submission.
+ */
+export function requireSettledStepSubmissions(store: object, owner: string) {
+  if (unsettledPuts(store).some((put) => put.submissionOwner === owner))
     throw storageUnavailable('read-failed', 'Хранилище недоступно.')
 }
 
@@ -522,6 +533,7 @@ export function createRecordWriter(
         },
         {
           relation: mainReservation(contract.mainReservation, previous, data),
+          submissionOwner: table === 'submissions' ? owner : undefined,
           priorSubmission: priorSubmissionValue(table, raw),
           materialBasisChanged: materialBasisChanged(contract.materialBasis, previous, data),
         },

@@ -11,7 +11,6 @@ import {
   type ChoiceSubmissionSubject,
   createChoiceSubmissions,
   resolveSubmissionIssues,
-  submitAnswerIssues,
 } from '../../../packages/learn/src/host/practice/service/choice-submissions.ts'
 import { CourseWriteQueue } from '../../../packages/learn/src/host/storage/course-write-queue.ts'
 import type { Invalidation } from '../../../packages/learn/src/host/types.ts'
@@ -112,6 +111,7 @@ function fixture() {
       put,
       close,
       admit: () => {},
+      continueCheck: () => {},
       rows: () => [
         ...unreadable,
         ...[...records.values()].map((data) => ({
@@ -305,7 +305,7 @@ test('one known refusal retries the same deciding value and an unreadable slot a
         attempt: {
           attemptNumber: 2,
           verdict: 'incorrect',
-          result: { points: 0, success: false, comment: 'not this one' },
+          result: { points: 0, success: false, comment: 'not this one\n\nwrong choice' },
         },
         effective: { completed: false, points: 0 },
         budget: { used: 1, reserved: 0 },
@@ -371,7 +371,7 @@ test('deletion wins before a late result and resolve returns the course failure'
   }
 })
 
-test('submission scalar validation identifies independently invalid fields', () => {
+test('submission address validation identifies each malformed UUID', () => {
   expect(
     resolveSubmissionIssues({ courseId: 'bad', stepId: 'bad', submissionId: 'bad' }),
   ).toStrictEqual([
@@ -379,13 +379,63 @@ test('submission scalar validation identifies independently invalid fields', () 
     { path: 'stepId', reason: 'format', limit: null },
     { path: 'submissionId', reason: 'format', limit: null },
   ])
-  expect(
-    submitAnswerIssues({ ...baseRequest, stepVersion: 0, presentationRevision: 1.5 }),
-  ).toStrictEqual([
-    { path: 'stepVersion', reason: 'too-small', limit: 1 },
-    { path: 'presentationRevision', reason: 'not-integer', limit: null },
-  ])
-  expect(submitAnswerIssues(baseRequest)).toStrictEqual([])
+})
+
+test('fresh scalar errors name exact bounds while a replay ignores the changed payload', async () => {
+  const f = fixture()
+  try {
+    const changed = { ...baseRequest, stepVersion: 1.5, presentationRevision: 9007199254740992 }
+    await expect(f.submitAnswer(changed)).resolves.toStrictEqual({
+      kind: 'invalid-input',
+      issues: [
+        { path: 'stepVersion', reason: 'not-integer', limit: null },
+        { path: 'presentationRevision', reason: 'too-large', limit: 9007199254740991 },
+      ],
+    })
+    expect(f.put).not.toHaveBeenCalled()
+    expect(f.close).not.toHaveBeenCalled()
+    const closed = await f.resolveSubmission(address)
+    await expect(f.submitAnswer(changed)).resolves.toStrictEqual(closed)
+  } finally {
+    await f.queue.dispose()
+  }
+})
+
+test('a status read queued behind admission replays the accepted record rather than closing its ID', async () => {
+  const f = fixture()
+  const release = Promise.withResolvers<undefined>()
+  try {
+    const put = f.put.getMockImplementation()
+    assert(put)
+    const writing = Promise.withResolvers<undefined>()
+    f.put.mockImplementationOnce(async (row, signal) => {
+      writing.resolve(undefined)
+      await release.promise
+      await put(row, signal)
+    })
+    const submit = f.submitAnswer(baseRequest)
+    await writing.promise
+    const resolve = f.resolveSubmission(address)
+    release.resolve(undefined)
+    await expect(resolve).resolves.toStrictEqual(await submit)
+    expect(f.close).not.toHaveBeenCalled()
+  } finally {
+    release.resolve(undefined)
+    await f.queue.dispose()
+  }
+})
+
+test('a store closing after acknowledgement leaves background work to the next opening', async () => {
+  const f = fixture()
+  const accepted = await f.submitAnswer(baseRequest)
+  expect(accepted).toMatchObject({ status: 'accepted' })
+  await f.queue.dispose()
+  await new Promise<void>((done) => setImmediate(done))
+  expect(f.put.mock.calls.map(([row]) => row.state)).toStrictEqual(['accepted'])
+  await expect(f.resolveSubmission(address)).resolves.toStrictEqual({
+    kind: 'storage-unavailable',
+    reason: 'not-open',
+  })
 })
 
 test('a cancelled request cannot close an ID or start a check', async () => {
@@ -503,6 +553,7 @@ test('multiple choice contributes its partial points without marking the step co
   try {
     const multiple: ChoiceCheckBasis = {
       ...basis,
+      incorrectComment: null,
       form: { ...basis.form, kind: 'multiple-choice' },
       check: {
         ...basis.check,
@@ -528,7 +579,50 @@ test('multiple choice contributes its partial points without marking the step co
             success: false,
             correctParts: { correct: 1, total: 2 },
             message: 'верно 1 из 2',
+            comment: null,
           },
+        },
+      })
+  } finally {
+    await f.queue.dispose()
+  }
+})
+
+test('feedback includes only selected wrong notes in authored order before the result comment', async () => {
+  const f = fixture()
+  try {
+    const options = ['right', 'wrong-1', 'wrong-2', 'unselected'].map((itemId) => ({
+      itemId,
+      markdown: 'An option',
+    }))
+    const multiple: ChoiceCheckBasis = {
+      ...basis,
+      form: { ...basis.form, kind: 'multiple-choice', options },
+      check: {
+        ...basis.check,
+        kind: 'multiple-choice',
+        shownIds: options.map(({ itemId }) => itemId),
+        correctIds: ['right'],
+      },
+      mistakeNotes: [
+        { itemId: 'wrong-1', message: 'First note' },
+        { itemId: 'right', message: 'Hidden correct note' },
+        { itemId: 'wrong-2', message: 'Second note' },
+        { itemId: 'unselected', message: 'Hidden unselected note' },
+      ],
+    }
+    f.subject.basis = () => multiple
+    f.retained.mockReturnValue(multiple)
+    await f.submitAnswer({
+      ...baseRequest,
+      answer: { kind: 'multiple-choice', optionIds: ['wrong-2', 'right', 'wrong-1'] },
+    })
+    await expect
+      .poll(() => f.resolveSubmission(address))
+      .toMatchObject({
+        status: 'graded',
+        attempt: {
+          result: { success: false, comment: 'First note\n\nSecond note\n\nwrong choice' },
         },
       })
   } finally {

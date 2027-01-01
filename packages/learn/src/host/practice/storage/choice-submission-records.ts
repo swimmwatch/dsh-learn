@@ -1,7 +1,11 @@
 import { z } from 'zod'
 
 import { draftChoiceAnswer, exerciseAddress } from '../../storage/choice-record-fields.ts'
-import { classifyRecord, type RecordContract } from '../../storage/record-envelope.ts'
+import {
+  classifyRecord,
+  type OccupiedRecord,
+  type RecordContract,
+} from '../../storage/record-envelope.ts'
 import * as formats from '../../storage/record-formats.ts'
 import { createRecordReader, type RecordDiagnosticSink } from '../../storage/record-reader.ts'
 import {
@@ -9,10 +13,12 @@ import {
   isRecordPutSettled,
   priorConfirmedSubmission,
   requireSettledCourseSubmissions,
+  requireSettledStepSubmissions,
 } from '../../storage/record-writer.ts'
 import { storageUnavailable, StoreError } from '../../storage/store-error.ts'
 import { readConfirmed } from '../../storage/store-write-errors.ts'
 import type { ResolveSubmissionRequest } from '../../types.ts'
+import { isPendingChoice } from '../model/choice-study.ts'
 import type {
   ChoiceSubmission,
   ClosedChoiceSubmission,
@@ -159,7 +165,10 @@ const submissions = submissionContract(parseSubmissionRecord)
 const closedSubmissions = submissionContract(parseClosedSubmissionRecord)
 type SubmissionTable = 'submissions' | 'closed_submissions'
 type Store = {
-  table(name: SubmissionTable): { entries(): Iterable<[string, unknown]> }
+  table(name: SubmissionTable): {
+    entries(): Iterable<[string, unknown]>
+    get(key: string): unknown
+  }
 }
 const validKey = (key: string) => formats.recordId.safeParse(key).success
 
@@ -196,10 +205,8 @@ export function readCheckingChoice(
 ) {
   requireSettledCourseSubmissions(store, address.courseId)
   const owner = `${address.courseId}/${address.stepId}`
-  const rows = readConfirmed(() => [...store.table('submissions').entries()])
   let active: string | undefined
-  for (const [key, raw] of rows) {
-    const record = classifyRecord(key, raw, submissions)
+  for (const record of readChoiceSubmissions(store)) {
     if (record.owner !== owner) continue
     if (record.kind !== 'readable') {
       if (record.problem === 'newer-version')
@@ -214,11 +221,9 @@ export function readCheckingChoice(
         )
       continue
     }
-    const { state, stepVersion } = record.data
-    if (stepVersion !== address.stepVersion || (state !== 'accepted' && state !== 'checking'))
-      continue
+    if (record.data.stepVersion !== address.stepVersion || !isPendingChoice(record.data)) continue
     if (active) throw storageUnavailable('read-failed', 'Хранилище недоступно.')
-    active = key
+    active = record.data.submissionId
   }
   return active
 }
@@ -226,19 +231,35 @@ export function readCheckingChoice(
 const submissionTable = 'submissions'
 const closedTable = 'closed_submissions'
 
+function classifySubmission(
+  key: string,
+  raw: unknown,
+  hasClosure: boolean,
+): OccupiedRecord<ChoiceSubmission> {
+  const active = classifyRecord(key, raw, submissions)
+  // Both rows are preserved. Only the active row's owner may attribute an unreadable attempt.
+  if (hasClosure) return { kind: 'unreadable', owner: active.owner, problem: 'damaged' }
+  return active
+}
+
 /**
  * @param store The original native opening, not an adapter that loses acknowledgement identity.
  * @returns Strict rows from the effective opening; provisional bytes never become study facts.
  */
 export function readChoiceSubmissions(store: Store) {
-  return readConfirmed(() =>
-    [...store.table(submissionTable).entries()].flatMap(([key, raw]) => {
+  return readConfirmed(() => {
+    const closures = store.table(closedTable)
+    return [...store.table(submissionTable).entries()].flatMap(([key, raw]) => {
       const confirmed = isRecordPutSettled(store, submissionTable, key)
         ? raw
         : priorConfirmedSubmission(store, key)
-      return confirmed === undefined ? [] : [classifyRecord(key, confirmed, submissions)]
-    }),
-  )
+      if (confirmed === undefined) return []
+      // Admission cannot dispatch a closure for an occupied UUID. Any coexisting closure
+      // is contradictory evidence, regardless of its contents.
+      const hasClosure = closures.get(key) !== undefined
+      return [classifySubmission(key, confirmed, hasClosure)]
+    })
+  })
 }
 
 /**
@@ -264,10 +285,10 @@ export function bindChoiceSubmissionAccess(
     const row =
       active === undefined
         ? classifyRecord(key, closed, closedSubmissions)
-        : classifyRecord(key, active, submissions)
+        : classifySubmission(key, active, closed !== undefined)
     if (row.owner && row.owner !== `${courseId}/${stepId}`)
       return { kind: 'entity-not-found', entity: 'submission', id: key }
-    if (row.kind === 'unreadable' || (active !== undefined && closed !== undefined))
+    if (row.kind === 'unreadable')
       throw new StoreError(
         { kind: 'content-unavailable', entity: 'submission', id: key, reason: 'record-damaged' },
         'Отправка не читается.',
@@ -275,8 +296,7 @@ export function bindChoiceSubmissionAccess(
     return row.data
   }
 
-  function admit(courseId: string) {
-    requireSettledCourseSubmissions(store, courseId)
+  function requireCourseWrite(courseId: string) {
     writer.requireCourseMutation(courseId)
     if (!canChangeCourse(courseId)) throw storageUnavailable('not-open', 'Запись недоступна.')
   }
@@ -296,7 +316,14 @@ export function bindChoiceSubmissionAccess(
 
   return {
     read,
-    admit,
+    admit(courseId: string) {
+      requireSettledCourseSubmissions(store, courseId)
+      requireCourseWrite(courseId)
+    },
+    continueCheck({ courseId, stepId }: ResolveSubmissionRequest) {
+      requireSettledStepSubmissions(store, `${courseId}/${stepId}`)
+      requireCourseWrite(courseId)
+    },
     rows: () => readChoiceSubmissions(store),
     put: (data: ChoiceSubmission, signal: AbortSignal) =>
       put(submissionTable, submissions, data, signal),

@@ -11,7 +11,6 @@ export {
   type ChoiceSubmissionSubject,
   createChoiceSubmissions,
   resolveSubmissionIssues,
-  submitAnswerIssues,
 } from './service/choice-submissions.ts'
 export { createPracticeChoice } from './service/practice-choice.ts'
 export {
