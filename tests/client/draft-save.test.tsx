@@ -1570,14 +1570,16 @@ test.for([
     timing: 'none',
     before: false,
     during: false,
-    revision: 8,
-    finalAnswer: 'Answer A',
+    foregroundDraft: getDraft('Answer X', 9),
+    revision: 9,
+    finalAnswer: 'Answer X',
     readCount: 3,
   },
   {
     timing: 'before',
     before: true,
     during: false,
+    foregroundDraft: getDraft('Answer B', 1),
     revision: 1,
     finalAnswer: 'Answer B',
     readCount: 4,
@@ -1586,6 +1588,7 @@ test.for([
     timing: 'during',
     before: false,
     during: true,
+    foregroundDraft: getDraft('Answer X', 9),
     revision: 1,
     finalAnswer: 'Answer B',
     readCount: 4,
@@ -1594,13 +1597,14 @@ test.for([
     timing: 'both',
     before: true,
     during: true,
+    foregroundDraft: null,
     revision: 2,
     finalAnswer: 'Answer C',
     readCount: 5,
   },
 ])(
   'explicit presentation replacement settles only the current same-edition invalidation ($timing)',
-  async ({ before, during, revision, finalAnswer, readCount }) => {
+  async ({ before, during, foregroundDraft, revision, finalAnswer, readCount }) => {
     const held = Promise.withResolvers<Awaited<ReturnType<StepRemote['getStep']>>>()
     const foreground = Promise.withResolvers<Awaited<ReturnType<StepRemote['getStep']>>>()
     const freshest = Promise.withResolvers<Awaited<ReturnType<StepRemote['getStep']>>>()
@@ -1637,6 +1641,10 @@ test.for([
       })
     }
     const heldSignal = getStep.mock.lastCall?.[1]
+    const foregroundSlot: DraftSlot = foregroundDraft
+      ? { state: 'loaded', draft: foregroundDraft }
+      : { state: 'failed' }
+    const captured = ready({ ...exerciseWithDraft(foregroundSlot), presentationRevision: 2 })
     getStep.mockReturnValueOnce(foreground.promise)
     await commit(() => fireEvent.click(showUpdated))
     if (before) expect(heldSignal?.aborted).toBe(true)
@@ -1654,16 +1662,11 @@ test.for([
       expect(getStep).toHaveBeenCalledTimes(3 + Number(before))
     }
     await commit(() => {
-      const readback = before
-        ? ready({
-            ...exerciseWithDraft({ state: 'loaded', draft: getDraft('Answer B', 1) }),
-            presentationRevision: 2,
-          })
-        : presented
-      foreground.resolve(readback)
+      foreground.resolve(captured)
     })
     const input = pane.getByRole<HTMLInputElement>('textbox', { name: 'Answer' })
     if (during) {
+      expect(pane.queryByRole('button', { name: 'Show updated step' })).toBeNull()
       expect(input.value).toBe('Answer A')
       expect(getStep).toHaveBeenCalledTimes(readCount)
       await commit(() => {

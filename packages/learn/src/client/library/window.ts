@@ -1601,9 +1601,11 @@ export class LibraryWindow {
     this.#readingDraft = edition ? { edition, invalidation } : undefined
     const read = this.#drafts?.trackRead(address)
     return (step, view, removed) => {
-      // Only a read sent after the still-pending invalidation can confirm a reset revision.
-      const currentInvalidation = invalidation !== undefined && this.#draftRefresh === invalidation
-      const causal = currentInvalidation && sameDraftEdition(view, invalidation.edition)
+      const latest = this.#draftRefresh
+      const matching = latest !== undefined && sameDraftEdition(view, latest.edition)
+      // A newer event is a barrier for the whole draft slot, not for rendering the step.
+      if (matching && latest !== pending) return
+      const causal = matching && latest === invalidation
       const adopted = read?.(step, view, removed, causal)
       if (causal && adopted) this.#draftRefresh = undefined
       return adopted
