@@ -18,7 +18,9 @@ at checked `af7a741c5cb6d78039f2e783f93e182e0d92cef3`; G2/02 is
 `3c9531cacef4e9d2e22b3c090dd0226828da10d5`. G6/07 is
 [resolved](issues/07-preserve-draft-across-conflict-and-version.md#g6-resolved--2027-01-01) at
 checked `bf0696de0c3987c8d221a2789b8558b0c5ee7d3d`. All six groups have independent Standards and
-Spec reviews and passing locked gates. Whole-Task review follows; T5 and PR remain separate.
+Spec reviews and passing locked gates. Whole-Task Standards (A–C) and Spec closed all blockers;
+the corrected final gate passed on `2765e30b219312dabfb121f1ad8169185b928864`. T5 is the next
+separate step and has not started. No PR, merge or deployment.
 
 | Group | Ticket | Blocked by | Observable handoff | Target changed lines |
 | --- | --- | --- | --- | --- |
