@@ -627,6 +627,27 @@ test('ordinary recheck refuses a visibly persisted mark with an unsettled acknow
   })
 })
 
+test('a historical theory edition cannot prove a choice variant for the current exercise', async ({
+  onTestFinished,
+}) => {
+  await withStepStore(onTestFinished, async (store) => {
+    await seed(store, 1)
+    const snapshot = bindStepSnapshot(
+      store,
+      () => {},
+      readers,
+      () => Promise.resolve('Theory'),
+    )
+    const subject = snapshot.readChoiceSubject({ courseId, stepId, submissionId: uuid(23) })
+    expect(subject).toMatchObject({ kind: 'subject', stepKind: 'exercise', stepVersion: 2 })
+    assert(subject.kind === 'subject')
+    const pins = { stepVersion: 1, presentationRevision: 2 }
+    // A request without a variant can reach the version refusal; a claimed variant cannot.
+    expect(subject.knownVariant({ ...pins, variantId: null })).toBe(true)
+    expect(subject.knownVariant({ ...pins, variantId: uuid(24) })).toBe(false)
+  })
+})
+
 // Failure changes reading/storage/step-snapshot.ts: no non-admitted course reaches the body.
 test('refuses missing, draft, deleting and diagnostic courses before reading content', async ({
   onTestFinished,

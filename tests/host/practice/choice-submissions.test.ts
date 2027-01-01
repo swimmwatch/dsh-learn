@@ -374,6 +374,88 @@ test('deletion wins before a late result and resolve returns the course failure'
   }
 })
 
+test('deletion before checking leaves the acknowledged acceptance untouched', async () => {
+  const f = fixture()
+  try {
+    await expect(f.submitAnswer(baseRequest)).resolves.toMatchObject({ status: 'accepted' })
+    f.readSubject.mockReturnValue({ kind: 'course-deleting', courseId, cleanupFailed: false })
+    await setImmediate()
+    await expect(f.resolveSubmission(address)).resolves.toStrictEqual({
+      kind: 'course-deleting',
+      courseId,
+      cleanupFailed: false,
+    })
+    expect(f.put.mock.calls.map(([row]) => row.state)).toStrictEqual(['accepted'])
+    expect(f.events).toStrictEqual([{ ...address, topic: 'submission', status: 'accepted' }])
+  } finally {
+    await f.queue.dispose()
+  }
+})
+
+test('a stale recovery handoff cannot reopen an already graded submission', async () => {
+  const f = fixture()
+  try {
+    await expect(f.submitAnswer(baseRequest)).resolves.toMatchObject({ status: 'accepted' })
+    const snapshot = f.put.mock.calls[0]?.[0]
+    assert(snapshot?.state === 'accepted')
+    await expect.poll(() => f.resolveSubmission(address)).toMatchObject({ status: 'graded' })
+    f.recover([snapshot])
+    await setImmediate()
+    await expect(f.resolveSubmission(address)).resolves.toMatchObject({
+      status: 'graded',
+      attempt: { attemptNumber: 1, result: { points: 2, success: true } },
+    })
+    expect(f.put.mock.calls.map(([row]) => row.state)).toStrictEqual([
+      'accepted',
+      'checking',
+      'graded',
+    ])
+    expect(f.events.map(({ topic }) => topic)).toStrictEqual([
+      'submission',
+      'submission',
+      'submission',
+      'progress',
+    ])
+  } finally {
+    await f.queue.dispose()
+  }
+})
+
+test('two recovery handoffs for one checking snapshot confirm only one attempt and progress event', async () => {
+  const f = fixture()
+  const release = Promise.withResolvers<undefined>()
+  try {
+    await expect(f.submitAnswer(baseRequest)).resolves.toMatchObject({ status: 'accepted' })
+    const snapshot = f.put.mock.calls[0]?.[0]
+    assert(snapshot?.state === 'accepted')
+    const hold = f.queue.within(courseId, () => release.promise)
+    f.recover([snapshot])
+    await setImmediate()
+    release.resolve(undefined)
+    await hold
+    await expect
+      .poll(() => f.resolveSubmission(address))
+      .toMatchObject({
+        status: 'graded',
+        attempt: { attemptNumber: 1, result: { points: 2, success: true } },
+      })
+    expect(f.put.mock.calls.map(([row]) => row.state)).toStrictEqual([
+      'accepted',
+      'checking',
+      'graded',
+    ])
+    expect(f.events.map(({ topic }) => topic)).toStrictEqual([
+      'submission',
+      'submission',
+      'submission',
+      'progress',
+    ])
+  } finally {
+    release.resolve(undefined)
+    await f.queue.dispose()
+  }
+})
+
 test('submission address validation identifies each malformed UUID', () => {
   expect(
     resolveSubmissionIssues({ courseId: 'bad', stepId: 'bad', submissionId: 'bad' }),

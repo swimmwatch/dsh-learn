@@ -2118,6 +2118,17 @@ test('the source Host restores and resets choice drafts in native SQLite without
           code: 'dsh-learn/wrong-step-kind',
           details: { kind: 'exercise' },
         })
+        // A readable text exercise does not supply a choice form for a new check.
+        await expect(learner.submitAnswer(nativeChoiceRequest)).rejects.toMatchObject({
+          code: 'dsh-learn/invalid-input',
+          details: {
+            issues: [{ path: 'presentationRevision', reason: 'unknown-value', limit: null }],
+          },
+        })
+        const store = facility.get('dsh_learn')
+        assert(store)
+        expect(store.table('submissions').get(nativeSubmissionId)).toBeUndefined()
+        expect(store.table('closed_submissions').get(nativeSubmissionId)).toBeUndefined()
         await expectFixedChoice(
           {
             getStep: (request) => sourceResult(learner.getStep(request)),
@@ -2140,13 +2151,16 @@ test('the source Host restores and resets choice drafts in native SQLite without
 /**
  * @param home Only this test's isolated profile root.
  * @param use The work between real Host mount, readiness, and disposal.
+ * @param prepare Optional storage fault injection before the Host opens SQLite.
  */
 async function withChoiceBoot(
   home: string,
   use: (owner: DshLearnService, ctx: Context, dir: string) => Promise<void>,
+  prepare?: (facility: Context['storageDomain']) => void,
 ) {
   const dir = join(home, 'profiles', 'test-profile')
-  await withNativeStore(join(dir, 'dsh-learn', 'courses.sqlite'), async (_facility, ctx) => {
+  await withNativeStore(join(dir, 'dsh-learn', 'courses.sqlite'), async (facility, ctx) => {
+    prepare?.(facility)
     ctx.provide('profileContext', { home, name: 'test-profile', dir })
     const mounted = ctx.plugin(Host)
     try {
@@ -2165,6 +2179,39 @@ const laterVariant = 'd837972f-57ef-4265-9d6d-e5cf33c8ebf3'
 const bootRequest = { ...nativeChoiceRequest, variantId: seenVariant }
 const damagedId = '93bdfaad-c532-4ae1-b31f-8edea7634650'
 const absentId = '4a576b47-f670-4a3f-99ba-f9db6d2fb22a'
+
+test('native submission routes refuse malformed addresses and out-of-range fresh pins without claiming the UUID', async () => {
+  const home = await realpath(await mkdtemp(join(tmpdir(), 'dsh Learn choice input ')))
+  try {
+    await initializeProfile(home)
+    await withChoiceBoot(home, async (rpc, ctx, dir) => {
+      const badAddress = { ...bootRequest, stepId: 'not a UUID' }
+      const malformed = {
+        code: 'dsh-learn/invalid-input',
+        details: { issues: [{ path: 'stepId', reason: 'format', limit: null }] },
+      }
+      await expect(rpc.submitAnswer(badAddress)).rejects.toMatchObject(malformed)
+      await expect(rpc.resolveSubmission(badAddress)).rejects.toMatchObject(malformed)
+
+      const store = await seedBootChoice(ctx, dir, rpc)
+      await expect(
+        rpc.submitAnswer({ ...bootRequest, stepVersion: 0, presentationRevision: -1 }),
+      ).rejects.toMatchObject({
+        code: 'dsh-learn/invalid-input',
+        details: {
+          issues: [
+            { path: 'stepVersion', reason: 'too-small', limit: 1 },
+            { path: 'presentationRevision', reason: 'too-small', limit: 0 },
+          ],
+        },
+      })
+      expect(store.table('submissions').get(nativeSubmissionId)).toBeUndefined()
+      expect(store.table('closed_submissions').get(nativeSubmissionId)).toBeUndefined()
+    })
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+})
 
 /**
  * @param ctx Freshly mounted native Host before the test-owned exercise is authored.
@@ -2358,6 +2405,12 @@ test('native admission distinguishes unproved addresses, editions, and condition
         status: 'rejected',
         rejection: { reason: 'step-version-outdated', currentStepVersion: 1 },
       })
+      await expect(
+        rpc.submitAnswer({ ...bootRequest, submissionId: choiceSubmissionId, variantId: null }),
+      ).resolves.toMatchObject({
+        status: 'rejected',
+        rejection: { reason: 'variant-unknown' },
+      })
       const checks = store.table('exercise_checks')
       const key = `${exerciseDraftKey}/1`
       const confirmed = checks.get(key)
@@ -2380,8 +2433,246 @@ test('native admission distinguishes unproved addresses, editions, and condition
   }
 })
 
-test.each(['check', 'variant'] as const)(
-  'an accepted choice with an unreadable pinned %s retains the answer but spends no attempt',
+test('native status preserves course read failures distinct from unreadable course authority', async () => {
+  const home = await realpath(await mkdtemp(join(tmpdir(), 'dsh Learn choice authority ')))
+  try {
+    await initializeProfile(home)
+    await withChoiceBoot(home, async (rpc, ctx, dir) => {
+      const store = await seedBootChoice(ctx, dir, rpc)
+      const courses = store.table('courses')
+      const original = envelopeSchema.parse(courses.get(exerciseCourse))
+      const opaque = { ...original, data: {} }
+      await courses.put(exerciseCourse, opaque)
+      await expect(rpc.resolveSubmission(bootRequest)).rejects.toMatchObject({
+        code: 'dsh-learn/content-unavailable',
+        details: { entity: 'course', id: exerciseCourse, reason: 'record-damaged' },
+      })
+      expect(courses.get(exerciseCourse)).toStrictEqual(opaque)
+      await courses.put(exerciseCourse, original)
+      vi.spyOn(courses, 'get').mockImplementationOnce(() => {
+        throw new Error('Synthetic native read refusal')
+      })
+      await expect(rpc.resolveSubmission(bootRequest)).rejects.toMatchObject({
+        code: 'dsh-learn/storage-unavailable',
+        details: { reason: 'read-failed' },
+      })
+      expect(store.table('closed_submissions').get(nativeSubmissionId)).toBeUndefined()
+      expect(store.table('submissions').get(nativeSubmissionId)).toBeUndefined()
+    })
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+test('a recipient diagnostic gates first submit but not status of an acknowledged choice', async () => {
+  const home = await realpath(await mkdtemp(join(tmpdir(), 'dsh Learn choice diagnostic ')))
+  try {
+    await initializeProfile(home)
+    await withChoiceBoot(home, async (rpc, ctx, dir) => {
+      const store = await seedBootChoice(ctx, dir, rpc)
+      await expect(rpc.submitAnswer(bootRequest)).resolves.toMatchObject({ status: 'accepted' })
+      const resolved = () => rpc.resolveSubmission(bootRequest)
+      await expect.poll(resolved).toMatchObject({ status: 'graded' })
+      const result = await resolved()
+      const courses = store.table('courses')
+      const original = envelopeSchema.parse(courses.get(exerciseCourse))
+      const active = parseCourseRecord(exerciseCourse, original.data)
+      assert(active?.state === 'active')
+      const origin = {
+        kind: 'package',
+        packageTitle: 'Original choice course',
+        package: {
+          packageId: absentId,
+          sourceCourseId: damagedId,
+          packageVersion: 1,
+          checksum: `sha256:${'ab'.repeat(32)}`,
+        },
+      }
+      await courses.put(exerciseCourse, { ...original, data: { ...active, origin } })
+      const fresh = { ...bootRequest, submissionId: absentId }
+      await expect(rpc.submitAnswer(fresh)).rejects.toMatchObject({
+        code: 'dsh-learn/diagnostic-required',
+        details: { courseId: exerciseCourse },
+      })
+      const diagnostics = store.table('diagnostics')
+      const future = { v: 2, owner: exerciseCourse, data: {} }
+      await diagnostics.put(damagedId, future)
+      await expect(rpc.submitAnswer(fresh)).rejects.toMatchObject({
+        code: 'dsh-learn/content-unavailable',
+        details: { entity: 'course', id: exerciseCourse, reason: 'record-newer' },
+      })
+      await expect(resolved()).resolves.toStrictEqual(result)
+      expect(diagnostics.get(damagedId)).toStrictEqual(future)
+      expect(store.table('submissions').get(absentId)).toBeUndefined()
+      expect(store.table('closed_submissions').get(absentId)).toBeUndefined()
+    })
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+test('native multiple choice gives partial points without completing the step', async () => {
+  const home = await realpath(await mkdtemp(join(tmpdir(), 'dsh Learn multiple choice ')))
+  try {
+    await initializeProfile(home)
+    await withChoiceBoot(home, async (rpc, ctx, dir) => {
+      await initializeReadingFixture((name) => ctx.get(name), dir, AbortSignal.timeout(10_000), rpc)
+      const { contents, checks, contentKey, checkKey } = await installChoice(
+        ctx.storageDomain,
+        'fixed',
+      )
+      const { edition, check, editionData, checkData, exercise, content } = choiceEditionFixture(
+        contents.get(contentKey),
+        checks.get(checkKey),
+      )
+      const options = [
+        { itemId: 'a', markdown: 'A' },
+        { itemId: 'b', markdown: 'B' },
+        { itemId: 'c', markdown: 'C' },
+      ]
+      await contents.put(contentKey, {
+        ...edition,
+        data: {
+          ...editionData,
+          exercise: {
+            ...exercise,
+            form: { kind: 'multiple-choice', options, shuffled: false, shownCount: null },
+            grading: { kind: 'per-part', pointsPerPart: 2 },
+            maxPoints: 4,
+          },
+        },
+      })
+      await checks.put(checkKey, {
+        ...check,
+        data: {
+          ...checkData,
+          content: { ...content, key: { kind: 'multiple-choice', correctIds: ['a', 'b'] } },
+        },
+      })
+      const request = {
+        ...nativeChoiceRequest,
+        answer: { kind: 'multiple-choice', optionIds: ['a'] },
+      }
+      await expect(rpc.submitAnswer(request)).resolves.toMatchObject({
+        status: 'accepted',
+        attempt: null,
+      })
+      await expect
+        .poll(() => rpc.resolveSubmission(request))
+        .toMatchObject({
+          status: 'graded',
+          attempt: { attemptNumber: 1, result: { points: 2, success: false } },
+          effective: { points: 2, completed: false },
+        })
+    })
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+test('boot does not grade an acknowledged answer outside its proved choice options', async () => {
+  const home = await realpath(
+    await mkdtemp(join(tmpdir(), 'dsh Learn inconsistent choice answer ')),
+  )
+  try {
+    await initializeProfile(home)
+    const answer = { kind: 'single-choice', optionIds: ['unshown'] }
+    const pending = choiceSubmissionFixture(seenVariant)
+    const address = { ...exerciseAddress, submissionId: choiceSubmissionId }
+    await withChoiceBoot(home, async (rpc, ctx, dir) => {
+      const store = await seedBootChoice(ctx, dir, rpc)
+      await store.table('submissions').put(choiceSubmissionId, {
+        ...pending,
+        data: { ...pending.data, answer },
+      })
+    })
+    await withChoiceBoot(home, async (rpc) => {
+      await expect
+        .poll(() => rpc.resolveSubmission(address))
+        .toMatchObject({
+          status: 'failed',
+          failureReason: 'checker-error',
+          answer: { answer, variant: { variantId: seenVariant } },
+          attempt: null,
+          budget: { used: 0, reserved: 0 },
+          effective: { points: 0, completed: false },
+        })
+      await expect(rpc.submitAnswer(bootRequest)).resolves.toMatchObject({ status: 'accepted' })
+      await expect
+        .poll(() => rpc.resolveSubmission(bootRequest))
+        .toMatchObject({
+          status: 'graded',
+          attempt: { attemptNumber: 1, result: { success: true } },
+        })
+    })
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+test('refused numbered recovery keeps reads available but forbids a new submission or closure', async () => {
+  const home = await realpath(await mkdtemp(join(tmpdir(), 'dsh Learn choice recovery refusal ')))
+  try {
+    await initializeProfile(home)
+    let interrupted: { key: string; raw: unknown } | undefined
+    await withChoiceBoot(home, async (rpc, ctx, dir) => {
+      const store = await seedBootChoice(ctx, dir, rpc)
+      await expect(rpc.submitAnswer(bootRequest)).resolves.toMatchObject({ status: 'accepted' })
+      await expect
+        .poll(() => rpc.resolveSubmission(bootRequest))
+        .toMatchObject({ status: 'graded' })
+      const courses = store.table('courses')
+      const original = envelopeSchema.parse(courses.get(exerciseCourse))
+      const active = parseCourseRecord(exerciseCourse, original.data)
+      assert(active?.state === 'active')
+      await advanceBootChoice(store)
+      await courses.put(exerciseCourse, original)
+      const key = `${exerciseCourse}/${String(active.changeNumber + 1)}`
+      interrupted = { key, raw: store.table('course_changes').get(key) }
+    })
+    assert(interrupted?.raw)
+    const { key, raw } = interrupted
+    await withChoiceBoot(
+      home,
+      async (rpc, ctx) => {
+        await expect(rpc.resolveSubmission(bootRequest)).resolves.toMatchObject({
+          status: 'graded',
+          attempt: { attemptNumber: 1 },
+        })
+        const fresh = { ...bootRequest, submissionId: absentId }
+        const unavailable = {
+          code: 'dsh-learn/storage-unavailable',
+          details: { reason: 'not-open' },
+        }
+        await expect(rpc.submitAnswer(fresh)).rejects.toMatchObject(unavailable)
+        await expect(rpc.resolveSubmission(fresh)).rejects.toMatchObject(unavailable)
+        const store = ctx.storageDomain.get('dsh_learn')
+        assert(store)
+        expect(store.table('course_changes').get(key)).toStrictEqual(raw)
+        expect(store.table('submissions').get(absentId)).toBeUndefined()
+        expect(store.table('closed_submissions').get(absentId)).toBeUndefined()
+      },
+      (facility) => {
+        const open = facility.open.bind(facility)
+        vi.spyOn(facility, 'open').mockImplementationOnce(async (definition) => {
+          const store = await open(definition)
+          const rows = store.table('course_changes')
+          const remove = rows.delete.bind(rows)
+          vi.spyOn(rows, 'delete').mockImplementation(async (id) => {
+            if (id === key) throw new Error('Synthetic native recovery write refusal')
+            return remove(id)
+          })
+          return store
+        })
+      },
+    )
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+test.each(['check', 'variant', 'missing variant'] as const)(
+  'an accepted choice with an unavailable pinned %s retains the answer but spends no attempt',
   async (damaged) => {
     const home = await realpath(await mkdtemp(join(tmpdir(), 'dsh Learn damaged choice proof ')))
     try {
@@ -2399,7 +2690,8 @@ test.each(['check', 'variant'] as const)(
         const put = submissions.put.bind(submissions)
         vi.spyOn(submissions, 'put').mockImplementationOnce(async (recordKey, value) => {
           await put(recordKey, value)
-          await dependency.put(key, opaque)
+          if (damaged === 'missing variant') await dependency.delete(key)
+          else await dependency.put(key, opaque)
         })
         await expect(rpc.submitAnswer(bootRequest)).resolves.toMatchObject({ status: 'accepted' })
         await expect
@@ -2416,7 +2708,9 @@ test.each(['check', 'variant'] as const)(
             },
             budget: { used: 0, reserved: 0 },
           })
-        expect(dependency.get(key)).toStrictEqual(opaque)
+        expect(dependency.get(key)).toStrictEqual(
+          damaged === 'missing variant' ? undefined : opaque,
+        )
         await dependency.put(key, original)
         const next = { ...bootRequest, submissionId: absentId }
         await expect(rpc.submitAnswer(next)).resolves.toMatchObject({ status: 'accepted' })
