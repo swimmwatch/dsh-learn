@@ -1,4 +1,5 @@
 import type {
+  DraftView,
   GetProgramRequest,
   GetSourceRequest,
   GetStepRequest,
@@ -141,6 +142,58 @@ export async function savePanelPreferences(
   }
 }
 
+function detailRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
+function positiveDraftNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 1
+}
+
+function conflictAnswer(answer: unknown): DraftView['answer'] | undefined {
+  if (detailRecord(answer) && answer.kind === 'text' && typeof answer.value === 'string')
+    return { kind: 'text', value: answer.value }
+}
+
+/**
+ * @param details Remote conflict details, not the native error's display text.
+ * @param stepVersion Edition of the request that was refused.
+ * @returns Only a complete, same-edition draft can authorize a learner's choice.
+ */
+function conflictDraft(details: unknown, stepVersion: number): DraftView | undefined {
+  if (!detailRecord(details) || !detailRecord(details.current)) return
+  const { variantId, revision, updatedAt, answer, stepVersion: version } = details.current
+  if (version !== stepVersion) return
+  if (variantId !== null && typeof variantId !== 'string') return
+  if (!positiveDraftNumber(revision)) return
+  const parsed = conflictAnswer(answer)
+  if (parsed && typeof updatedAt === 'string')
+    return { stepVersion, variantId, revision, updatedAt, answer: parsed }
+}
+
+function outdatedVersion(details: unknown, request: SaveDraftRequest): number | undefined {
+  if (!detailRecord(details)) return
+  const { stepId, requestedVersion, currentVersion } = details
+  if (stepId !== request.stepId || requestedVersion !== request.stepVersion) return
+  if (positiveDraftNumber(currentVersion) && currentVersion > request.stepVersion)
+    return currentVersion
+}
+
+function scopedDraftRefusal(code: string, details: unknown, request: SaveDraftRequest) {
+  if (code === 'dsh-learn/draft-conflict') {
+    const current = conflictDraft(details, request.stepVersion)
+    if (current) return { kind: 'conflict', current } as const
+  } else if (code === 'dsh-learn/step-version-outdated') {
+    const version = outdatedVersion(details, request)
+    if (version !== undefined) return { kind: 'version', version } as const
+  } else if (code === COURSE_READ_ERROR.entityNotFound) {
+    if (detailRecord(details) && details.entity === 'step' && details.id === request.stepId)
+      return { kind: 'removed' } as const
+  }
+  // Unknown-store acknowledgements and domain refusals do not authorize a retry.
+  return { kind: 'blocked' } as const
+}
+
 /**
  * @param remote Owner-panel draft command.
  * @param request Whole input captured at dispatch.
@@ -157,7 +210,7 @@ export async function saveDraft(
     if (reply.ok) return { kind: 'saved', revision: reply.value.revision } as const
     const { code, details } = reply.error
     switch (code) {
-      case 'dsh-learn/write-failed':
+      case WRITE_FAILED:
         return { kind: 'retry' } as const
       case GATEWAY_INTERNAL:
         return { kind: 'unconfirmed' } as const
@@ -167,8 +220,7 @@ export async function saveDraft(
         if (readRecordReason(details) === 'record-newer') return { kind: 'record-newer' } as const
         break
     }
-    // Unknown-store acknowledgements and domain refusals do not authorize a retry.
-    return { kind: 'blocked' } as const
+    return scopedDraftRefusal(code, details, request)
   } catch {
     return { kind: 'unconfirmed' } as const
   }

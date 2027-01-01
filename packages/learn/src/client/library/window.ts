@@ -145,6 +145,14 @@ function stepReadBasis(shown: StepReadState, current: StepReadState | null): Ste
   return current.notice === 'record-newer' ? current : shown
 }
 
+function admittedDraftRead(result: StepResult, minimum: number | undefined): StepResult {
+  if (result.kind !== 'ready' || minimum === undefined) return result
+  const { view } = result
+  return view.isCurrentVersion && view.stepVersion >= minimum
+    ? result
+    : { kind: 'failed', reason: 'unavailable' }
+}
+
 function withdrawnStep(program: ProgramRoute | null, step: StepReadState | null): boolean {
   const target = program?.target
   return target?.removed === true && target.stepId === step?.address.stepId
@@ -610,7 +618,12 @@ export class LibraryWindow {
     this.#getPanelPreferences = getPanelPreferences
     this.#savePanelPreferences = savePreferences
     this.#drafts = saveDraft
-      ? new DraftAutosave(saveDraft, () => this.#watchState === 'opened', this.#publishElapsedDelay)
+      ? new DraftAutosave(
+          saveDraft,
+          () => this.#watchState === 'opened',
+          this.#publishElapsedDelay,
+          this.#onDraftRefusal,
+        )
       : undefined
     this.#document = page
     this.#pageVisible = !page.hidden
@@ -1541,7 +1554,8 @@ export class LibraryWindow {
     const study = this.#studyReadContext(address, progressAttempt)
     const draftRead = this.#drafts?.trackRead(address) ?? (() => undefined)
     void this.#stepRead?.load(address, (result) => {
-      this.#acceptLoadedStep(shown, result, study, draftRead)
+      const minimum = this.#drafts?.minimumVersion(address)
+      this.#acceptLoadedStep(shown, admittedDraftRead(result, minimum), study, draftRead, minimum)
     })
   }
 
@@ -1567,13 +1581,15 @@ export class LibraryWindow {
    * @param shown - Material or pending route whose read was started.
    * @param result - The current ordinary read outcome, already gated by the read owner.
    * @param study - Causal study and surface invalidation facts captured at dispatch.
-   * @param draftRead - Authority to adopt an unreadable draft only if no write raced the read.
+   * @param draftRead - Authority to adopt a stored draft only if no local change raced the read.
+   * @param minimum - The semantic-version floor from a scoped save refusal, if present.
    */
   #acceptLoadedStep(
     shown: StepReadState,
     result: StepResult,
     study: StudyReadContext,
     draftRead: DraftRead,
+    minimum: number | undefined,
   ): void {
     this.#stepDelay.cancel()
     const onArrival = this.#stepArrival
@@ -1584,7 +1600,7 @@ export class LibraryWindow {
       return
     }
     const basis = stepReadBasis(shown, this.#snapshot.step)
-    const step = settleStep(basis, result)
+    const step = this.#settleLoadedStep(basis, result, minimum)
     this.#offerPlaceDisplay(shown, step)
     // A regressing edition cannot settle status or replace a mark learned while it was in flight.
     if (result.kind === 'ready' && step === basis) {
@@ -1596,12 +1612,36 @@ export class LibraryWindow {
     else {
       if (step.kind === 'ready' || step.previous === undefined) this.#previousStepTarget = null
       if (result.kind === 'ready') {
-        draftRead(step, result.view, withdrawnStep(this.#snapshot.program, step))
+        this.#adoptDraftRead(draftRead, step, result.view, this.#snapshot.program)
         const studied = this.#acceptStudyFromRead(shown, result.view, study)
         onArrival?.(step)
         this.#publishStudyMark(retainedStep(step), studied, { step })
       } else this.#publish({ step })
     }
+  }
+
+  #adoptDraftRead(
+    draftRead: DraftRead,
+    step: StepReadState,
+    view: ReadyStep['view'],
+    program: ProgramRoute | null,
+  ): void {
+    if (view.kind === 'exercise') draftRead(step, view, withdrawnStep(program, step))
+  }
+
+  #settleLoadedStep(
+    basis: StepReadState,
+    result: Exclude<StepResult, { kind: 'gone' }>,
+    minimum: number | undefined,
+  ): StepReadState {
+    if (minimum === undefined || result.kind !== 'ready') return settleStep(basis, result)
+    // Only a proved version refusal replaces open material directly. Newer-client and removal
+    // fences are not superseded by this read.
+    if (basis.kind === 'ready' && basis.view.stepVersion < minimum) {
+      if (basis.notice === 'record-newer' || basis.notice === 'removed') return basis
+      return { kind: 'ready', address: basis.address, view: result.view }
+    }
+    return settleStep(basis, result)
   }
 
   #acceptStudyFromRead(
@@ -1813,6 +1853,21 @@ export class LibraryWindow {
     this.#refreshProgram(courseId, compositionChanged)
   }
 
+  #refreshDraft({ courseId, stepId }: Extract<ChangeNotice, { kind: 'draft' }>): void {
+    const { step, loadingCopy } = this.#snapshot
+    if (loadingCopy === undefined || step?.kind !== 'ready') return
+    if (step.address.courseId !== courseId || step.address.stepId !== stepId) return
+    if (this.#drafts?.canRefresh()) this.#loadStep(step)
+  }
+
+  readonly #onDraftRefusal = (step: ReadyStep, refusal: 'version' | 'removed'): void => {
+    if (refusal === 'version') this.#loadStep(step)
+    else {
+      this.#cancelStepAttempt()
+      this.#acceptMissingStep(step, settleStep(step, { kind: 'failed', reason: 'removed' }))
+    }
+  }
+
   /** @param notice - Result of handling a change frame or a stream lifecycle transition. */
   readonly onChange = (notice: ChangeNotice): void => {
     switch (notice.kind) {
@@ -1821,6 +1876,9 @@ export class LibraryWindow {
         break
       case 'preparation':
         this.#refreshSelectedCourse(notice.courseId)
+        break
+      case 'draft':
+        this.#refreshDraft(notice)
         break
       case 'preferences':
         this.#preferencesDirty = true
@@ -2276,8 +2334,9 @@ export class LibraryWindow {
     const opening = { kind: 'loading', address } as const
     const study = this.#studyReadContext(address)
     const draftRead = this.#drafts?.trackRead(address)
-    const material = await loadStep(remote.getStep, address, read.abort.signal)
+    const reply = await loadStep(remote.getStep, address, read.abort.signal)
     if (this.#programRead !== read) return
+    const material = admittedDraftRead(reply, this.#drafts?.minimumVersion(address))
     if (material.kind === 'gone') {
       this.#finishProgram(courseId, read, {
         kind: material.reason === 'deleting' ? 'deleting' : 'missing',
@@ -2426,7 +2485,7 @@ export class LibraryWindow {
       step,
     }
     if (material.kind === 'ready') {
-      draftRead?.(step, material.view, withdrawnStep(accepted, step))
+      if (draftRead) this.#adoptDraftRead(draftRead, step, material.view, accepted)
       const studied = this.#acceptStudyFromRead(opening, material.view, study)
       this.#publishStudyMark(retainedStep(step), studied, patch)
     } else this.#publish(patch)

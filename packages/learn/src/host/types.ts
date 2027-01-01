@@ -156,12 +156,20 @@ export interface SaveDraftRequest {
 export interface DraftView {
   stepVersion: number
   answer: { kind: 'text'; value: string }
-  variantId: null
+  variantId: string | null
   revision: number
   updatedAt: string
 }
 
 export type DraftSlot = { state: 'none' | 'failed' } | { state: 'loaded'; draft: DraftView }
+
+interface PreviousAnswer {
+  stepVersion: number
+  shownForm: FixtureExerciseView['spec']['form']
+  variant: FixtureExerciseView['variant']
+  answer: DraftView['answer']
+  updatedAt: string
+}
 
 export interface FixtureExerciseView {
   spec: {
@@ -196,7 +204,7 @@ export interface FixtureExerciseView {
   }
   warnBeforeSubmit: boolean
   draft: DraftSlot
-  previousAnswer: null
+  previousAnswer: PreviousAnswer | null
   lastSubmission: null
   unreadableCount: 0
   practice: null

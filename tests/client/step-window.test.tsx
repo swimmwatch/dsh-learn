@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 
 import type {
+  DraftRemote,
   PlaceRemote,
   ProgramRemote,
   ResumeRemote,
@@ -679,6 +680,48 @@ function focusBeforeNewerExercise(
   return otherCopy ? focused : heading
 }
 
+test('a historical exercise stays read-only and ignores current draft events', async () => {
+  const saveDraft = vi.fn<DraftRemote['saveDraft']>()
+  const fixtureLesson = {
+    ...lesson,
+    steps: [{ ...first, kind: 'exercise', exerciseType: 'text' } as const, second],
+  }
+  const mounted = await mountPlugin(apply, {
+    language: 'en',
+    saveDraft,
+    step: () => Promise.resolve(ready({ ...exerciseView, isCurrentVersion: false })),
+    program: () => ready({ ...program, modules: [{ ...module, lessons: [fixtureLesson] }] }),
+  })
+  disposals.push(mounted.dispose)
+  const Copy = mounted.tab.component
+  const tab = render(<Copy visible />)
+  await act(() => {
+    mounted.open({ topic: 'opened', cursor: { epoch: 'one', sequence: 0 }, resumed: false })
+    return Promise.resolve()
+  })
+  await openMountedLesson(tab.container)
+  const pane = within(tab.container)
+  const input = await pane.findByRole<HTMLInputElement>('textbox', { name: 'Answer' })
+  expect(input.readOnly).toBe(true)
+  expect(pane.getByText('First material.')).toBeDefined()
+  expect(pane.queryByRole('button', { name: 'Next step' })).toBeNull()
+  fireEvent.change(input, { target: { value: 'Not an editable draft' } })
+  await act(() => {
+    mounted.open({
+      topic: 'draft',
+      cursor: { epoch: 'one', sequence: 1 },
+      courseId: 'course-a',
+      stepId: 'first',
+      revision: 3,
+    })
+    return Promise.resolve()
+  })
+  expect(mounted.stepRequests).toEqual([{ courseId: 'course-a', stepId: 'first' }])
+  expect(input.getAttribute('value')).toBe('')
+  expect(pane.queryByRole('button', { name: 'Copy' })).toBeNull()
+  expect(saveDraft).not.toHaveBeenCalled()
+})
+
 test.each(['loaded', 'none', 'failed', 'newer', 'newer-after-read', 'newer-other-copy'] as const)(
   'shows a %s fixture draft in the ordinary lesson shell',
   async (state) => {
@@ -902,6 +945,50 @@ async function mountContinue(
 }
 
 const continueName = 'Continue Concurrency in Python'
+
+test('Continue adopts the fresh draft for an already seen clean exercise', async () => {
+  const saveDraft = vi.fn<DraftRemote['saveDraft']>()
+  const step = vi.fn<StepRemote['getStep']>().mockResolvedValueOnce(ready(exerciseView))
+  step.mockResolvedValueOnce(
+    ready({
+      ...exerciseView,
+      exercise: {
+        ...exerciseView.exercise,
+        draft: {
+          state: 'loaded',
+          draft: {
+            stepVersion: 1,
+            revision: 6,
+            variantId: null,
+            answer: { kind: 'text', value: 'Saved since leaving' },
+            updatedAt: '2026-01-02T03:04:05.000Z',
+          },
+        },
+      },
+    }),
+  )
+  const fixtureLesson = {
+    ...lesson,
+    steps: [{ ...first, kind: 'exercise', exerciseType: 'text' } as const, second],
+  }
+  const { pane, mounted } = await mountContinue({
+    resume: () => Promise.resolve(ready({ kind: 'step', reason: 'last-place', stepId: 'first' })),
+    program: () => ready({ ...program, modules: [{ ...module, lessons: [fixtureLesson] }] }),
+    step,
+    saveDraft,
+  })
+  fireEvent.click(pane.getByRole('button', { name: continueName }))
+  expect((await pane.findByRole<HTMLInputElement>('textbox', { name: 'Answer' })).value).toBe('')
+  fireEvent.click(pane.getByRole('button', { name: 'My Learning' }))
+  fireEvent.click(await pane.findByRole('button', { name: continueName }))
+  const input = await pane.findByRole<HTMLInputElement>('textbox', { name: 'Answer' })
+  expect(input.value).toBe('Saved since leaving')
+  expect(mounted.stepRequests).toEqual([
+    { courseId: 'course-a', stepId: 'first' },
+    { courseId: 'course-a', stepId: 'first' },
+  ])
+  expect(saveDraft).not.toHaveBeenCalled()
+})
 
 // Failure changes the outline refusal projection, which cannot replace readable material.
 test('Continue shows a non-retryable outline refusal without losing its lesson', async () => {

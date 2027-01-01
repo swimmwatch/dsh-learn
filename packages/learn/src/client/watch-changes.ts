@@ -23,6 +23,7 @@ export type ChangeNotice =
       step?: 'selected' | { readonly stepId: string }
     }
   | { kind: 'preparation'; courseId: string }
+  | { kind: 'draft'; courseId: string; stepId: string }
   | { kind: 'preferences' }
 
 const topics = {
@@ -33,6 +34,7 @@ const topics = {
   course: 'course',
   lessonsOpened: 'lessons-opened',
   progress: 'progress',
+  draft: 'draft',
   preferences: 'preferences',
 } as const satisfies Record<string, ChangeEvent['topic']>
 
@@ -82,6 +84,7 @@ function readFrame(value: unknown) {
     resumed: value.resumed,
     courseId: value.courseId,
     stepId: value.stepId,
+    revision: value.revision,
   }
 }
 
@@ -129,10 +132,26 @@ function noticeFor({
   }
 }
 
+function draftNotice(
+  courseId: unknown,
+  stepId: unknown,
+  revision: unknown,
+): ChangeNotice | undefined {
+  if (typeof courseId !== 'string' || typeof stepId !== 'string') return
+  if (typeof revision !== 'number' || !Number.isSafeInteger(revision) || revision < 1) return
+  return { kind: 'draft', courseId, stepId }
+}
+
 function progressNotice(courseId: unknown, stepId: unknown): ChangeNotice {
   if (typeof courseId !== 'string') return { kind: 'invalidated' }
   if (typeof stepId !== 'string') return { kind: 'invalidated', courseId }
   return { kind: 'invalidated', courseId, step: { stepId } }
+}
+
+function dispatchNotice(frame: ReturnType<typeof readFrame>): ChangeNotice | undefined {
+  if (frame.topic === topics.preferences) return { kind: 'preferences' }
+  if (frame.topic === topics.draft) return draftNotice(frame.courseId, frame.stepId, frame.revision)
+  return noticeFor(frame)
 }
 
 /**
@@ -216,8 +235,7 @@ export function startWatchChanges(
       )
         throw new Error('Unexpected library change cursor')
       cursor = frame.cursor
-      const notice =
-        frame.topic === topics.preferences ? { kind: 'preferences' as const } : noticeFor(frame)
+      const notice = dispatchNotice(frame)
       if (notice) notify(notice)
     }
   }

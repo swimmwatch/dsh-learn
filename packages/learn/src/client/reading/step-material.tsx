@@ -5,12 +5,14 @@ import {
   IconWarningOutlineMedium,
   Input,
   StateDot,
+  useClipboardCopy,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { DraftSlot, NextTarget, StepView } from 'dsh-learn/types'
 import {
   type ReactNode,
   type Ref,
   type RefCallback,
+  type RefObject,
   useCallback,
   useId,
   useLayoutEffect,
@@ -381,6 +383,105 @@ function readOnlyDraft(draft: DraftSlot): DraftSurface {
   }
 }
 
+function DraftCopy({ t, value }: { t: Translate; value: string }) {
+  const { copied, onCopy } = useClipboardCopy(value)
+  return (
+    <Button type="button" variant="outline" onClick={onCopy}>
+      {t(copied ? 'lessonCopiedCode' : 'lessonDraftCopy')}
+    </Button>
+  )
+}
+
+function EarlierAnswer({
+  t,
+  label,
+  version,
+  value,
+}: {
+  t: Translate
+  label: string
+  version: number
+  value: string
+}) {
+  return (
+    <div className="dsh-learn-step-blocks">
+      <p>{t(label).replace('{version}', String(version))}</p>
+      <p style={{ overflowWrap: 'anywhere', whiteSpace: 'pre-wrap' }}>{value}</p>
+      <DraftCopy t={t} value={value} />
+    </div>
+  )
+}
+
+/**
+ * Restore focus before choice controls detach, but only in the invoking copy.
+ * @param props One window conflict rendered alongside this copy's input.
+ * @param props.t The current lesson locale.
+ * @param props.conflict The saved alternative and explicit choice action.
+ * @param props.answer The local input to focus when this copy's action disappears.
+ * @returns The stored answer and native choice buttons.
+ */
+function DraftConflict({
+  t,
+  conflict,
+  answer,
+}: {
+  t: Translate
+  conflict: NonNullable<DraftSurface['conflict']>
+  answer: RefObject<HTMLInputElement | null>
+}) {
+  function choose(control: HTMLButtonElement, own: boolean) {
+    if (control.ownerDocument.activeElement === control) answer.current?.focus()
+    conflict.choose(own)
+  }
+  return (
+    <>
+      <p>{t('lessonDraftStored')}</p>
+      <p style={{ overflowWrap: 'anywhere', whiteSpace: 'pre-wrap' }}>{conflict.saved}</p>
+      <Button
+        type="button"
+        variant="outline"
+        onClick={(event) => {
+          choose(event.currentTarget, true)
+        }}
+      >
+        {t('lessonDraftKeepOwn')}
+      </Button>
+      <Button
+        type="button"
+        variant="outline"
+        onClick={(event) => {
+          choose(event.currentTarget, false)
+        }}
+      >
+        {t('lessonDraftKeepStored')}
+      </Button>
+    </>
+  )
+}
+
+function DraftActions({
+  t,
+  surface,
+  answer,
+}: {
+  t: Translate
+  surface: DraftSurface
+  answer: RefObject<HTMLInputElement | null>
+}) {
+  const { retry, conflict, copyLocal, value } = surface
+  return (
+    <>
+      {retry && (
+        <Button type="button" variant="outline" onClick={retry}>
+          {t('lessonDraftRetry')}
+        </Button>
+      )}
+      {conflict && <DraftConflict t={t} conflict={conflict} answer={answer} />}
+      {copyLocal && <DraftCopy t={t} value={value} />}
+    </>
+  )
+}
+
 /**
  * @param props Single-line answer and local focus ownership of this copy.
  * @param props.t The active lesson dictionary.
@@ -391,7 +492,7 @@ function readOnlyDraft(draft: DraftSlot): DraftSurface {
  */
 function FixtureAnswer({
   t,
-  surface: { value, notice: status, edit: update, retry: repeat },
+  surface,
   visible,
   answerRef,
 }: {
@@ -402,31 +503,36 @@ function FixtureAnswer({
 }) {
   const field = useId()
   const notice = `${field}-notice`
+  const { value, notice: status, edit: update, conflict } = surface
   const edit = visible ? update : undefined
-  const retry = visible ? repeat : undefined
+  const message = conflict ? 'lessonDraftConflict' : status && draftNotice[status]
+  const answer = useRef<HTMLInputElement>(null)
+  const captureAnswer = useCallback<RefCallback<HTMLInputElement>>(
+    (input) => {
+      answer.current = input
+      return answerRef(input)
+    },
+    [answerRef],
+  )
   return (
     <div className="dsh-learn-step-blocks" style={{ maxInlineSize: '20rem' }}>
       <label htmlFor={field}>{t('lessonFixtureAnswer')}</label>
       <Input
-        ref={answerRef}
+        ref={captureAnswer}
         id={field}
         type="text"
         value={value}
         placeholder={t('lessonFixtureAnswerPlaceholder')}
         readOnly={!edit}
         onChange={(event) => edit?.(event.currentTarget.value)}
-        aria-describedby={status ? notice : undefined}
+        aria-describedby={message ? notice : undefined}
       />
-      {status && (
+      {message && (
         <div id={notice} role="alert">
-          <StateDot state="error" /> {t(draftNotice[status])}
+          <StateDot state="error" /> {t(message)}
         </div>
       )}
-      {retry && (
-        <Button type="button" variant="outline" onClick={retry}>
-          {t('lessonDraftRetry')}
-        </Button>
-      )}
+      {visible && <DraftActions t={t} surface={surface} answer={answer} />}
     </div>
   )
 }
@@ -436,6 +542,9 @@ const draftNotice = {
   retry: 'lessonDraftSaveFailed',
   input: 'lessonDraftSaveFailed',
   blocked: 'lessonDraftSaveFailed',
+  version: 'lessonDraftVersionRefused',
+  // The existing Program notice already explains the removal; keep the local copy action only.
+  removed: undefined,
   'record-newer': 'lessonCourseRecordNewer',
 } as const
 
@@ -473,13 +582,33 @@ function StepKindFooter({
   }
   if (view.kind === 'text')
     return <p className="dsh-learn-step-theory">{t('lessonTheoryPoints')}</p>
+  const { previousAnswer } = view.exercise
   return (
-    <FixtureAnswer
-      t={t}
-      surface={draft ?? readOnlyDraft(view.exercise.draft)}
-      visible={draftVisible}
-      answerRef={answerRef}
-    />
+    <>
+      <FixtureAnswer
+        t={t}
+        surface={draft ?? readOnlyDraft(view.exercise.draft)}
+        visible={draftVisible}
+        answerRef={answerRef}
+      />
+      {previousAnswer && (
+        <EarlierAnswer
+          t={t}
+          label="lessonDraftPrevious"
+          version={previousAnswer.stepVersion}
+          value={previousAnswer.answer.value}
+        />
+      )}
+      {draft?.earlierInput?.map(([version, value]) => (
+        <EarlierAnswer
+          key={version}
+          t={t}
+          label="lessonDraftEarlierInput"
+          version={version}
+          value={value}
+        />
+      ))}
+    </>
   )
 }
 

@@ -1,3 +1,4 @@
+import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import { act, cleanup, fireEvent, render, within } from '@testing-library/react'
 import { StrictMode } from 'react'
 import { afterEach, expect, test, vi } from 'vitest'
@@ -24,9 +25,9 @@ vi.mock('@deepseek-ai/dsh-client-ui-primitives/client', async (importActual) => 
 
 const disposals: (() => Promise<void>)[] = []
 const ready = <T,>(value: T) => ({ ok: true, value }) as const
-const getDraft = (value: string, revision: number) => ({
+const getDraft = (value: string, revision: number, variantId: string | null = null) => ({
   stepVersion: 1,
-  variantId: null,
+  variantId,
   answer: { kind: 'text', value } as const,
   revision,
   updatedAt: '2026-01-02T03:04:05.000Z',
@@ -41,6 +42,19 @@ afterEach(async () => {
   for (const dispose of disposals.splice(0)) await dispose()
   vi.useRealTimers()
 })
+
+function observeClipboard() {
+  const browser = window.navigator
+  const clipboard = Object.getOwnPropertyDescriptor(browser, 'clipboard')
+  const writeText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined)
+  Object.defineProperty(browser, 'clipboard', { configurable: true, value: { writeText } })
+  disposals.push(() => {
+    if (clipboard) Object.defineProperty(browser, 'clipboard', clipboard)
+    else Reflect.deleteProperty(browser, 'clipboard')
+    return Promise.resolve()
+  })
+  return writeText
+}
 
 /**
  * @param saveDraft One optional-reply seam for all visible copies of the mounted plugin.
@@ -662,11 +676,42 @@ test.for([
     details: { reason: 'read-failed' },
     copy: 'Could not save the draft',
   },
-  {
+  ...[
+    undefined,
+    { current: null },
+    ...[
+      { stepVersion: 2 },
+      { variantId: 7 },
+      { revision: '4' },
+      { revision: 1.5 },
+      { revision: 0 },
+      { updatedAt: null },
+      { answer: undefined },
+      { answer: { kind: 'numeric', value: '12' } },
+      { answer: { kind: 'text', value: 12 } },
+    ].map((patch) => ({ current: { ...getDraft('Unusable alternative', 4), ...patch } })),
+  ].map((details) => ({
     code: 'dsh-learn/draft-conflict',
-    details: { current: getDraft('other window', 4) },
+    details,
     copy: 'Could not save the draft',
-  },
+  })),
+  ...[
+    undefined,
+    { stepId: 'second', requestedVersion: 1, currentVersion: 2 },
+    { stepId: 'first', requestedVersion: 2, currentVersion: 3 },
+    { stepId: 'first', requestedVersion: 1, currentVersion: 1 },
+  ].map((details) => ({
+    code: 'dsh-learn/step-version-outdated',
+    details,
+    copy: 'Could not save the draft',
+  })),
+  ...[undefined, { entity: 'step-version', id: 'first' }, { entity: 'step', id: 'second' }].map(
+    (details) => ({
+      code: 'dsh-learn/entity-not-found',
+      details,
+      copy: 'Could not save the draft',
+    }),
+  ),
 ])('does not retry a refused basis ($code, $details)', async ({ code, details, copy }) => {
   const save = vi
     .fn<DraftRemote['saveDraft']>()
@@ -674,6 +719,9 @@ test.for([
   const { pane, input, mounted, getStep } = await openDraft(save)
   enter(input, 'retain in this window')
   await tick(1_000)
+  expect(getStep).toHaveBeenCalledTimes(1)
+  expect(mounted.programRequests).toHaveLength(1)
+  expect(pane.queryByRole('button', { name: 'Keep my answer' })).toBeNull()
   const other = {
     ...exerciseView,
     exercise: {
@@ -695,11 +743,286 @@ test.for([
   expect(save).toHaveBeenCalledTimes(1)
 })
 
-test('adopts a confirmed reread only while clean and does not restore a refused revert', async () => {
+test('two windows resolve consecutive conflicts without silently choosing an answer', async () => {
+  const saved = getDraft('Left original', 2, 'left-condition')
+  const rightSave = vi
+    .fn<DraftRemote['saveDraft']>()
+    .mockResolvedValueOnce(ready(getDraft('Right first', 3, 'right-condition')))
+    .mockResolvedValueOnce(ready(getDraft('Right second', 4, 'right-condition')))
+  const conflict = (value: string, revision: number) =>
+    ({
+      ok: false,
+      error: new RemoteError('dsh-learn/draft-conflict', 'Conflict', {
+        current: getDraft(value, revision, 'right-condition'),
+      }),
+    }) as const
+  const leftSave = vi
+    .fn<DraftRemote['saveDraft']>()
+    .mockResolvedValueOnce(conflict('Right first', 3))
+    .mockResolvedValueOnce(conflict('Right second', 4))
+    .mockResolvedValueOnce(ready(getDraft('After choice', 5, 'right-condition')))
+  const left = await openDraft(leftSave, { state: 'loaded', draft: saved })
+  const copy = within(render(left.wrap()).container)
+  vi.useRealTimers()
+  const right = await openDraft(rightSave, {
+    state: 'loaded',
+    draft: getDraft('Right original', 2, 'right-condition'),
+  })
+  enter(left.input, 'Keep my wording')
+  enter(right.input, 'Right first')
+  await tick(1_000)
+  expect(left.input.value).toBe('Keep my wording')
+  expect(left.pane.getByText('Right first')).toBeDefined()
+  expect(copy.getByText('Right first')).toBeDefined()
+  expect(left.pane.queryByRole('dialog')).toBeNull()
+  enter(right.input, 'Right second')
+  await tick(1_000)
+  const own = copy.getByRole('button', { name: 'Keep my answer' })
+  own.focus()
+  await act(() => {
+    fireEvent.click(own)
+    fireEvent.click(left.pane.getByRole('button', { name: 'Keep saved answer' }))
+    return Promise.resolve()
+  })
+  expect(document.activeElement).toBe(copy.getByRole('textbox', { name: 'Answer' }))
+  expect(leftSave.mock.calls[1]?.[0]).toStrictEqual({
+    courseId: 'course-a',
+    stepId: 'first',
+    stepVersion: 1,
+    revision: 3,
+    variantId: 'left-condition',
+    answer: { kind: 'text', value: 'Keep my wording' },
+  })
+  expect(left.pane.getByText('Right second')).toBeDefined()
+  await tick(5_000)
+  expect(leftSave).toHaveBeenCalledTimes(2)
+  left.input.focus()
+  await act(() => {
+    fireEvent.click(copy.getByRole('button', { name: 'Keep saved answer' }))
+    return Promise.resolve()
+  })
+  expect(document.activeElement).toBe(left.input)
+  expect(left.input.value).toBe('Right second')
+  expect(copy.getByRole<HTMLInputElement>('textbox', { name: 'Answer' }).value).toBe('Right second')
+  expect(leftSave).toHaveBeenCalledTimes(2)
+  enter(left.input, 'After choice')
+  await tick(1_000)
+  expect(leftSave.mock.calls[2]?.[0]).toStrictEqual({
+    courseId: 'course-a',
+    stepId: 'first',
+    stepVersion: 1,
+    revision: 4,
+    variantId: 'right-condition',
+    answer: { kind: 'text', value: 'After choice' },
+  })
+})
+
+test('a version refusal exposes separate durable and unsaved old answers beside the new form', async () => {
+  const save = vi.fn<DraftRemote['saveDraft']>().mockResolvedValue({
+    ok: false,
+    error: new RemoteError('dsh-learn/step-version-outdated', 'Version changed', {
+      stepId: 'first',
+      requestedVersion: 1,
+      currentVersion: 2,
+    }),
+  })
+  const { pane, input, getStep, mounted } = await openDraft(save, {
+    state: 'loaded',
+    draft: getDraft('Durable old answer', 2),
+  })
+  const writeText = observeClipboard()
+  const refreshed = Promise.withResolvers<Awaited<ReturnType<StepRemote['getStep']>>>()
+  getStep.mockReturnValueOnce(refreshed.promise)
+  enter(input, '  Unsaved old answer  ')
+  await tick(1_000)
+  expect(getStep.mock.lastCall?.[0]).toStrictEqual({ courseId: 'course-a', stepId: 'first' })
+  expect(getStep).toHaveBeenCalledTimes(2)
+  expect(input.value).toBe('  Unsaved old answer  ')
+  expect(input.readOnly).toBe(true)
+  await act(() => {
+    refreshed.resolve(ready(exerciseView))
+    return Promise.resolve()
+  })
+  expect(input.value).toBe('  Unsaved old answer  ')
+  async function publication(sequence: number) {
+    await act(() => {
+      mounted.open({ topic: 'course', cursor: { epoch: 'one', sequence }, courseId: 'course-a' })
+      return Promise.resolve()
+    })
+  }
+  getStep.mockResolvedValueOnce(ready({ ...exerciseView, stepVersion: 4, isCurrentVersion: false }))
+  await publication(1)
+  expect(input.value).toBe('  Unsaved old answer  ')
+  expect(input.readOnly).toBe(true)
+  const current = {
+    ...exerciseView,
+    stepVersion: 3,
+    exercise: {
+      ...exerciseView.exercise,
+      previousAnswer: {
+        stepVersion: 1,
+        shownForm: { kind: 'text' } as const,
+        variant: null,
+        answer: { kind: 'text', value: 'Durable old answer' } as const,
+        updatedAt: '2026-01-02T03:04:05.000Z',
+      },
+    },
+  }
+  getStep.mockResolvedValueOnce(ready(current))
+  await publication(2)
+  expect(input.value).toBe('')
+  expect(input.readOnly).toBe(false)
+  expect(pane.getByText('Durable old answer')).toBeDefined()
+  expect(pane.getByText('Unsaved old answer')).toBeDefined()
+  for (const button of pane.getAllByRole('button', { name: 'Copy' })) {
+    await act(() => {
+      fireEvent.click(button)
+      return Promise.resolve()
+    })
+  }
+  expect(writeText.mock.calls).toEqual([['Durable old answer'], ['  Unsaved old answer  ']])
+  await tick(5_000)
+  expect(save).toHaveBeenCalledTimes(1)
+  await publication(3)
+  expect(input.value).toBe('')
+  expect(pane.getByText('Unsaved old answer')).toBeDefined()
+})
+
+test('a late version refusal cannot reopen the departed step or replace the saved new edition', async () => {
+  const pending = Promise.withResolvers<Awaited<ReturnType<DraftRemote['saveDraft']>>>()
+  const save = vi.fn<DraftRemote['saveDraft']>().mockReturnValueOnce(pending.promise)
+  const { pane, input, getStep } = await openDraft(save)
+  enter(input, 'Only for departed edition')
+  await tick(1_000)
+  await act(() => {
+    fireEvent.click(pane.getByRole('button', { name: 'Next step' }))
+    return Promise.resolve()
+  })
+  await act(() => {
+    pending.resolve({
+      ok: false,
+      error: new RemoteError('dsh-learn/step-version-outdated', 'Version changed', {
+        stepId: 'first',
+        requestedVersion: 1,
+        currentVersion: 2,
+      }),
+    })
+    return Promise.resolve()
+  })
+  expect(getStep.mock.calls.map(([request]) => request.stepId)).toEqual(['first', 'second'])
+  expect(pane.getByText('Theory · 0 points')).toBeDefined()
+  const draft = { ...getDraft('Already saved on version two', 8), stepVersion: 2 }
+  getStep.mockResolvedValueOnce(
+    ready({ ...exerciseWithDraft({ state: 'loaded', draft }), stepVersion: 2 }),
+  )
+  await act(() => {
+    fireEvent.click(pane.getByRole('button', { name: /^Step 1 of 2/u }))
+    return Promise.resolve()
+  })
+  const current = pane.getByRole<HTMLInputElement>('textbox', { name: 'Answer' })
+  expect(current.value).toBe('Already saved on version two')
+  expect(current.readOnly).toBe(false)
+  expect(pane.queryByText('Only for departed edition')).toBeNull()
+  expect(save).toHaveBeenCalledTimes(1)
+})
+
+test('a removed exercise keeps its input copyable and rereads the existing program', async () => {
+  const save = vi.fn<DraftRemote['saveDraft']>().mockResolvedValue({
+    ok: false,
+    error: new RemoteError('dsh-learn/entity-not-found', 'Removed', {
+      entity: 'step',
+      id: 'first',
+    }),
+  })
+  const { pane, input, mounted, getStep } = await openDraft(save)
+  const writeText = observeClipboard()
+  input.focus()
+  enter(input, 'Copy before leaving')
+  await tick(1_000)
+  expect(mounted.programRequests).toEqual([{ courseId: 'course-a' }, { courseId: 'course-a' }])
+  expect(getStep).toHaveBeenCalledTimes(1)
+  expect(input.value).toBe('Copy before leaving')
+  expect(input.readOnly).toBe(true)
+  expect(document.activeElement).toBe(input)
+  await act(() => {
+    fireEvent.click(pane.getByRole('button', { name: 'Copy' }))
+    return Promise.resolve()
+  })
+  expect(writeText).toHaveBeenCalledExactlyOnceWith('Copy before leaving')
+  await tick(10_000)
+  expect(save).toHaveBeenCalledTimes(1)
+})
+
+test.for([
+  {
+    code: 'dsh-learn/content-unavailable',
+    details: { reason: 'record-newer' },
+    notice: 'Update the plugin.',
+  },
+  {
+    code: 'dsh-learn/entity-not-found',
+    details: { entity: 'step', id: 'first' },
+    notice: 'That lesson or step is no longer available.',
+  },
+])(
+  'version-reread refusal $code retains copyable input even if a later read returns material',
+  async ({ code, details, notice }) => {
+    const save = vi.fn<DraftRemote['saveDraft']>().mockResolvedValue({
+      ok: false,
+      error: new RemoteError('dsh-learn/step-version-outdated', 'Version changed', {
+        stepId: 'first',
+        requestedVersion: 1,
+        currentVersion: 2,
+      }),
+    })
+    const { pane, input, getStep, mounted } = await openDraft(save)
+    getStep.mockResolvedValueOnce({ ok: false, error: { code, details } })
+    enter(input, 'Must stay on refusal')
+    await tick(1_000)
+    expect(input.readOnly).toBe(true)
+    expect(pane.getByRole('alert').textContent).toContain(notice)
+    getStep.mockResolvedValueOnce(ready({ ...exerciseView, stepVersion: 2 }))
+    await act(() => {
+      mounted.open({ topic: 'course', cursor: { epoch: 'one', sequence: 1 }, courseId: 'course-a' })
+      return Promise.resolve()
+    })
+    expect(input.value).toBe('Must stay on refusal')
+    expect(input.readOnly).toBe(true)
+    expect(pane.getByRole('alert').textContent).toContain(notice)
+    expect(pane.getByRole('button', { name: 'Copy' })).toBeDefined()
+    expect(save).toHaveBeenCalledTimes(1)
+  },
+)
+
+test('only rereads the visible clean exercise for an ordered and matching draft invalidation', async () => {
   const pending = Promise.withResolvers<Awaited<ReturnType<DraftRemote['saveDraft']>>>()
   const save = vi.fn<DraftRemote['saveDraft']>().mockReturnValue(pending.promise)
-  const { pane, input, getStep, mounted } = await openDraft(save)
-  async function reread(value: string, revision: number) {
+  const { pane, input, getStep, mounted, tab, wrap } = await openDraft(save)
+  async function event(sequence: number, patch: Record<string, unknown> = {}) {
+    await act(() => {
+      mounted.open({
+        topic: 'draft',
+        cursor: { epoch: 'one', sequence },
+        courseId: 'course-a',
+        stepId: 'first',
+        revision: 1,
+        ...patch,
+      })
+      return Promise.resolve()
+    })
+  }
+  await event(1, { stepId: 'second' })
+  await event(2, { courseId: 'foreign' })
+  await event(3, { revision: '1' })
+  await event(4, { courseId: undefined })
+  await event(5, { stepId: null })
+  await event(6, { revision: 12.5 })
+  await event(7, { revision: 0 })
+  tab.rerender(wrap(false))
+  await event(8)
+  tab.rerender(wrap())
+  expect(getStep).toHaveBeenCalledTimes(1)
+  function reply(value: string, revision: number) {
     const other = {
       ...exerciseView,
       exercise: {
@@ -707,30 +1030,41 @@ test('adopts a confirmed reread only while clean and does not restore a refused 
         draft: { state: 'loaded', draft: getDraft(value, revision) } as const,
       },
     }
-    getStep.mockResolvedValueOnce(ready(other))
-    await act(() => {
-      mounted.open({
-        topic: 'course',
-        cursor: { epoch: 'one', sequence: revision },
-        courseId: 'course-a',
-      })
-      return Promise.resolve()
-    })
+    return ready(other)
   }
-  await reread('initial confirmed', 1)
+  getStep.mockResolvedValueOnce(reply('initial confirmed', 1))
+  await event(9)
   expect(input.value).toBe('initial confirmed')
+  const stale = Promise.withResolvers<Awaited<ReturnType<StepRemote['getStep']>>>()
+  getStep.mockReturnValueOnce(stale.promise)
+  await event(10)
   enter(input, 'editing')
-  await reread('do not adopt while dirty', 2)
+  await event(11)
+  await act(() => {
+    stale.resolve(reply('do not adopt while dirty', 2))
+    return Promise.resolve()
+  })
   expect(input.value).toBe('editing')
   await tick(1_000)
   enter(input, 'initial confirmed')
-  await reread('do not adopt while in flight', 3)
+  await event(12)
+  expect(getStep).toHaveBeenCalledTimes(3)
   expect(input.value).toBe('initial confirmed')
   await act(() => {
     pending.resolve({ ok: false, error: { code: 'dsh-learn/write-failed' } })
     return Promise.resolve()
   })
   expect(pane.queryByRole('alert')).toBeNull()
+  getStep.mockResolvedValueOnce(reply('baseline from the new stream', 3))
+  await act(() => {
+    mounted.interrupt()
+    mounted.reopen({ topic: 'opened', cursor: { epoch: 'two', sequence: 0 }, resumed: false })
+    return Promise.resolve()
+  })
+  expect(input.value).toBe('baseline from the new stream')
+  expect(getStep).toHaveBeenCalledTimes(4)
+  await event(13)
+  expect(getStep).toHaveBeenCalledTimes(4)
   await tick(10_000)
   expect(save).toHaveBeenCalledTimes(1)
 })

@@ -357,6 +357,47 @@ function matchContent({ blocks }: Content, matches: MatchSource) {
 
 type ContentReader = Pick<ReturnType<typeof takeSnapshot>, 'content'>
 
+function savedEarlierDraft(read: () => ReturnType<typeof readFixtureDraft>) {
+  try {
+    const slot = read()
+    if (typeof slot !== 'string' && slot.state === 'loaded') return slot.draft
+  } catch (error) {
+    // An unsettled or unavailable historical slot is not evidence against the current draft.
+    if (!(error instanceof StoreError)) throw error
+  }
+}
+
+/**
+ * @param publication Independently proved course history, never occupied draft addresses.
+ * @param snapshot Exact form and draft readers in the same opening.
+ * @param stepVersion The current semantic version, excluded from the earlier answer search.
+ * @returns A readable earlier answer with its own published form and condition, if proved.
+ */
+function previousAnswer(
+  publication: Publication,
+  snapshot: Pick<ReturnType<typeof takeSnapshot>, 'content' | 'draft'>,
+  stepVersion: number,
+): FixtureExerciseView['previousAnswer'] {
+  if (stepVersion === 1) return null
+  for (const pair of publication.previous()) {
+    if (pair instanceof StepUnavailable || pair.stepVersion >= stepVersion) continue
+    const edition = snapshot.content(publication.course.courseId, pair)
+    if (edition instanceof StepUnavailable || edition.checkVersion === null) continue
+    const draft = savedEarlierDraft(() => snapshot.draft(edition.content))
+    if (!draft) continue
+    const { answer, updatedAt } = draft
+    return {
+      stepVersion: pair.stepVersion,
+      shownForm: edition.content.exercise.form,
+      // This stored fixture never generates a condition variant.
+      variant: null,
+      answer,
+      updatedAt,
+    }
+  }
+  return null
+}
+
 function* publishedPairs(
   snapshot: ReturnType<typeof takeSnapshot>,
   course: ActiveCourse,
@@ -481,6 +522,7 @@ async function readBlocks(
  * @param spec Public fixture form, never the private check content.
  * @param checkVersion Proved version of the check.
  * @param draft The separate read outcome of the draft for this edition.
+ * @param previousAnswer Separately proved earlier work, never used to initialize the draft.
  * @param rules Confirmed rules of the course.
  * @returns The fixture's read-only exercise view.
  */
@@ -488,6 +530,7 @@ function fixtureView(
   spec: FixtureExerciseView['spec'],
   checkVersion: number,
   draft: FixtureExerciseView['draft'],
+  previousAnswer: FixtureExerciseView['previousAnswer'],
   rules: ActiveCourse['rules'],
 ): FixtureExerciseView {
   const { countingRule, attemptLimit: limit } = rules
@@ -510,7 +553,7 @@ function fixtureView(
       completedByAttemptNumber: null,
     },
     warnBeforeSubmit: false,
-    previousAnswer: null,
+    previousAnswer,
     lastSubmission: null,
     unreadableCount: 0,
     practice: null,
@@ -526,6 +569,7 @@ function fixtureView(
  * @param read Bound readers for mark and draft slots in the same opening.
  * @param read.studied Reads the first confirmed theory mark.
  * @param read.draft Reads the one draft for the proved semantic edition.
+ * @param read.previousAnswer Reads a separate possible earlier answer.
  * @param rules The same publication's course rules.
  * @returns The fixture exercise or theory's mark without reading the unrelated slot.
  */
@@ -535,6 +579,7 @@ function readStepStudy(
   read: {
     studied: () => ReturnType<typeof readStepMark>
     draft: () => ReturnType<typeof readFixtureDraft>
+    previousAnswer: () => FixtureExerciseView['previousAnswer']
   },
   rules: ActiveCourse['rules'],
 ) {
@@ -543,7 +588,11 @@ function readStepStudy(
   const draft = current ? read.draft() : ({ state: 'none' } as const)
   if (typeof draft === 'string')
     throw unavailable('step-version', revisionId(content.stepId, content.stepVersion), draft)
-  return { studied: null, exercise: fixtureView(content.exercise, checkVersion, draft, rules) }
+  const earlier = current ? read.previousAnswer() : null
+  return {
+    studied: null,
+    exercise: fixtureView(content.exercise, checkVersion, draft, earlier, rules),
+  }
 }
 
 /**
@@ -688,6 +737,7 @@ export function bindStepSnapshot(
           {
             studied: () => readStepMark(store, courseId, pair, report),
             draft: () => snapshot.draft(edition.content),
+            previousAnswer: () => previousAnswer(publication, snapshot, pair.stepVersion),
           },
           course.rules,
         )

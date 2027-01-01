@@ -1014,27 +1014,31 @@ test('reads only the current addressed draft and retains absent-envelope and dis
   })
 })
 
-test('opens a proved historical exercise without its draft and rejects an occupied unpublished edition', async ({
+test('projects only separately proved past answers and retains the current draft on formatting changes', async ({
   onTestFinished,
 }) => {
   await withStepStore(onTestFinished, async (store) => {
-    await seed(store)
+    await seed(store, 1)
     const owner = `${courseId}/${stepId}`
     const prev = content(stepId, 1, 2, 'Historical question')
-    for (const [presentationRevision, compositionNumber] of [
-      [2, 2],
-      [9, 4],
+    const current = content(stepId, 2, 1, 'Current question')
+    for (const [version, presentationRevision, compositionNumber, material] of [
+      [1, 2, 2, prev],
+      [1, 9, 4, prev],
+      [2, 1, 3, current],
     ] as const) {
-      await store.table('step_contents').put(`${owner}/1/${String(presentationRevision)}`, {
-        v: 2,
-        owner,
-        data: {
-          ...prev,
-          presentationRevision,
-          kind: 'exercise',
-          exercise: { ...asyncTextExercise.spec, origin: prev.origin },
-        },
-      })
+      await store
+        .table('step_contents')
+        .put(`${owner}/${String(version)}/${String(presentationRevision)}`, {
+          v: 2,
+          owner,
+          data: {
+            ...material,
+            presentationRevision,
+            kind: 'exercise',
+            exercise: { ...asyncTextExercise.spec, origin: material.origin },
+          },
+        })
       await store
         .table('compositions')
         .put(`${courseId}/${moduleId}/${String(compositionNumber)}`, {
@@ -1048,23 +1052,28 @@ test('opens a proved historical exercise without its draft and rejects an occupi
             reason: 'proposed-change',
             operationId: null,
             createdAt,
-            lessons: [lesson(lessonId, selected(stepId, 1, presentationRevision, 1))],
+            lessons: [lesson(lessonId, selected(stepId, version, presentationRevision, 1))],
           },
         })
     }
-    await store.table('exercise_checks').put(`${owner}/1/1`, {
-      v: 1,
-      owner,
-      data: {
-        courseId,
-        stepId,
-        stepVersion: 1,
-        checkVersion: 1,
-        content: asyncTextExercise.check,
-        checksum: prev.checksum,
-        createdAt,
-      },
-    })
+    for (const [version, material] of [
+      [1, prev],
+      [2, current],
+    ] as const) {
+      await store.table('exercise_checks').put(`${owner}/${String(version)}/1`, {
+        v: 1,
+        owner,
+        data: {
+          courseId,
+          stepId,
+          stepVersion: version,
+          checkVersion: 1,
+          content: asyncTextExercise.check,
+          checksum: material.checksum,
+          createdAt,
+        },
+      })
+    }
     const retained = { v: 2, owner, data: { opaque: true } }
     await store.table('drafts').put(`${owner}/1`, retained)
     const snapshot = bindStepSnapshot(
@@ -1099,7 +1108,158 @@ test('opens a proved historical exercise without its draft and rejects an occupi
       entity: 'step-version',
       id: `${stepId}/1`,
     })
-    expect(store.table('drafts').get(`${owner}/1`)).toStrictEqual(retained)
+    const drafts = store.table('drafts')
+    const open = { courseId, stepId }
+    await expect(getStep(open)).resolves.toMatchObject({
+      step: { exercise: { draft: { state: 'none' }, previousAnswer: null } },
+    })
+    expect(drafts.get(`${owner}/1`)).toStrictEqual(retained)
+    const save = (stepVersion: number, value: string) =>
+      drafts.put(`${owner}/${String(stepVersion)}`, {
+        v: 1,
+        owner,
+        data: {
+          courseId,
+          stepId,
+          stepVersion,
+          answer: { kind: 'text', value },
+          variantId: null,
+          revision: 3,
+          resetFromRevision: null,
+          updatedAt: studiedAt,
+        },
+      })
+    await save(1, '  earlier choice  ')
+    await save(9, 'Unpublished answer')
+    const courses = store.table('courses')
+    await courses.put(courseId, {
+      v: 1,
+      owner: courseId,
+      data: {
+        ...active,
+        changeNumber: 2,
+        currentCompositions: [{ moduleId, compositionNumber: 2 }],
+      },
+    })
+    await expect(getStep(open)).resolves.toMatchObject({
+      step: {
+        isCurrentVersion: true,
+        stepVersion: 1,
+        blocks: [{ markdown: 'Historical question' }],
+        exercise: {
+          draft: { state: 'loaded', draft: { answer: { value: '  earlier choice  ' } } },
+          previousAnswer: null,
+        },
+      },
+    })
+    await courses.put(courseId, { v: 1, owner: courseId, data: active })
+    const earlier = {
+      stepVersion: 1,
+      shownForm: { kind: 'text' },
+      variant: null,
+      answer: { kind: 'text', value: '  earlier choice  ' },
+      updatedAt: studiedAt,
+    }
+    await expect(getStep(open)).resolves.toMatchObject({
+      step: { exercise: { draft: { state: 'none' }, previousAnswer: earlier } },
+    })
+    const contents = store.table('step_contents')
+    const pastAddress = `${owner}/1/2`
+    const provedForm = contents.get(pastAddress)
+    const history = store.table('course_changes')
+    const pastChange = `${courseId}/2`
+    const provedChange = history.get(pastChange)
+    const none = { step: { exercise: { draft: { state: 'none' }, previousAnswer: null } } }
+    await history.put(pastChange, { v: 99, owner: courseId, data: {} })
+    await expect(getStep(open)).resolves.toMatchObject(none)
+    await history.put(pastChange, provedChange)
+    await contents.put(pastAddress, { v: 99, owner, data: {} })
+    await expect(getStep(open)).resolves.toMatchObject(none)
+    await contents.put(pastAddress, provedForm)
+    await drafts.put(`${owner}/1`, { v: 1, owner, data: {} })
+    const programmingError = new Error('Failure in an injected diagnostic sink')
+    const { readStep } = bindStepSnapshot(
+      store,
+      ({ table }) => {
+        if (table === 'drafts') throw programmingError
+      },
+      readers,
+      () => Promise.resolve('Not reached'),
+    )
+    await expect(readStep(open)).rejects.toBe(programmingError)
+    await save(1, '  earlier choice  ')
+    const getDraft = drafts.get.bind(drafts)
+    const unavailablePast = vi.spyOn(drafts, 'get').mockImplementation((key) => {
+      if (key === `${owner}/1`) throw new Error('Unconfirmed historical read')
+      return getDraft(key)
+    })
+    try {
+      await expect(getStep(open)).resolves.toMatchObject(none)
+    } finally {
+      unavailablePast.mockRestore()
+    }
+    await save(2, 'Current choice')
+    await expect(getStep(open)).resolves.toMatchObject({
+      step: {
+        stepVersion: 2,
+        presentationRevision: 1,
+        blocks: [{ markdown: 'Current question' }],
+        exercise: {
+          draft: {
+            state: 'loaded',
+            draft: {
+              stepVersion: 2,
+              revision: 3,
+              variantId: null,
+              answer: { kind: 'text', value: 'Current choice' },
+            },
+          },
+          previousAnswer: earlier,
+        },
+      },
+    })
+    await expect(getStep(request)).resolves.toMatchObject({
+      step: { exercise: { draft: { state: 'none' }, previousAnswer: null } },
+    })
+    const updated = content(stepId, 2, 2, 'Current question with formatting')
+    await contents.put(`${owner}/2/2`, {
+      v: 2,
+      owner,
+      data: {
+        ...updated,
+        kind: 'exercise',
+        exercise: { ...asyncTextExercise.spec, origin: updated.origin },
+      },
+    })
+    await store.table('compositions').put(`${courseId}/${moduleId}/3`, {
+      v: 1,
+      owner: courseId,
+      data: {
+        courseId,
+        moduleId,
+        compositionNumber: 3,
+        planVersion: 1,
+        reason: 'proposed-change',
+        operationId: null,
+        createdAt,
+        lessons: [lesson(lessonId, selected(stepId, 2, 2, 1))],
+      },
+    })
+    await expect(getStep(open)).resolves.toMatchObject({
+      step: {
+        isCurrentVersion: true,
+        stepVersion: 2,
+        presentationRevision: 2,
+        blocks: [{ markdown: 'Current question with formatting' }],
+        exercise: {
+          draft: { state: 'loaded', draft: { answer: { value: 'Current choice' }, revision: 3 } },
+          previousAnswer: earlier,
+        },
+      },
+    })
+    expect(drafts.get(`${owner}/1`)).toMatchObject({
+      data: { answer: { value: '  earlier choice  ' }, revision: 3 },
+    })
   })
 })
 
