@@ -1508,7 +1508,7 @@ test('reports confirmed study progress to the existing agent and keeps unreadabl
         for (const [v, table, setAsideId] of [
           [1, 'last_places', 'c0d0e35d-6390-4617-9620-48b328448a40'],
           [3, 'studied_marks', 'c0d0e35d-6390-4617-9620-48b328448a41'],
-          [6, 'studied_marks', 'c0d0e35d-6390-4617-9620-48b328448a42'],
+          [7, 'studied_marks', 'c0d0e35d-6390-4617-9620-48b328448a42'],
         ] as const) {
           await originals.put(setAsideId, {
             v,

@@ -96,3 +96,9 @@
   authentication, ordinary stop exit 0, port free afterward. Host entry, manifests and dependencies
   did not change in the corrections; no second activation, browser, model, fixture launch or T5.
   Task-tree receipts: `.local/task-runs/dsh-learn-roadmap-12/g5/{activation,focused,corrections,followup,cache-fence}/`.
+
+### G5 full-check witness correction — 2027-01-01 UTC
+
+- The first locked full check at `14a9ca966f5e418b5ec38052e020c325860c10c6` exited 1 after 3916 passed and 3 skipped: the sole missing branch was `agent-course-snapshot.ts:220` (`14986/14987`), before the offline stage. The original `g5/aggregate/full.*` receipts remain unchanged.
+- D4/T2: the existing `course-agent-host.test.ts` witness for reporting damaged marks without exposing private data must encounter an owned future preservation row. Generation 20 now recognizes v6 for a different record family, so the incompatible v6 `studied_marks` tuple was classified as damage with unproved ownership and did not reach the future-record skip. Only this fixture literal changed, v6 to v7; both historical tuples and all assertions, including the no-raw-data assertion, remain unchanged. No production code, generation or threshold changed.
+- `.local/task-runs/dsh-learn-roadmap-12/g5-06-gate-fix/` records UTC, exact commands, checked head and patch identity (`783e8c96ded5d44af1b69de8e984076dcf785045`), stdout, stderr and exits. Both focused instrumented runs passed the one selected source test and exited 1 on the unchanged whole-file floors. `branch-delta` exited 0: exact LCOV `BRDA:220,18,0` went from 0 to 1 hit (whole-file branches 53/123 → 54/123). The same focused test without instrumentation passed, exit 0. No second aggregate, stand, browser or T5 was started by this correction; Status unchanged.
