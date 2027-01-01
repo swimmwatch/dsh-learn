@@ -27,4 +27,19 @@
 
 ## Evidence
 
-On the existing temporary-store and native RPC seams, witness public projection/order, confirmed read/save and reopen, stale two-window revision, repeated reset and interruption between its writes, unreadable records and newer format. Use the existing native generation witness only for changed inventory/shape. Panel evidence for in-memory input and recovery presentation stays with 06. Status: planned, not run.
+On the existing temporary-store and native RPC seams, witness public projection/order, confirmed read/save and reopen, stale two-window revision, repeated reset and interruption between its writes, unreadable records and newer format. Use the existing native generation witness only for changed inventory/shape. Panel evidence for in-memory input and recovery presentation stays with 06.
+
+## Comments
+
+### G2 implementation evidence
+
+| Rule | Owner on failure | Focused witness |
+| --- | --- | --- |
+| Spec D / CHOICE-10/11/15/16: fixed authored order or issued order; projection excludes key and comments | `reading/storage/step-snapshot.ts`, `reading/storage/choice-variants.ts`, `reading/model/choice-exercise.ts` | [Native RPC](../../../tests/integration/library/native-rpc.test.ts) checks literal fixed order, shown IDs, stable order and no private fields. |
+| Spec D / `getStep`: current or proved published edition; old answer separate, presentation edits retain the semantic edition | `reading/storage/step-snapshot.ts`, `reading/storage/step-edition.ts` | [Step snapshot](../../../tests/host/reading/step-snapshot.test.ts) covers both text and choice, invisible unpublished edition and earlier version without a current draft. |
+| DSL-12 / `saveDraft`: whole choice including empty, unchanged repeat, stale revision, confirmed ACK | `reading/service/save-draft.ts`, `reading/storage/draft-write.ts`, `rpc.ts`, `types.ts` | [Native RPC](../../../tests/integration/library/native-rpc.test.ts), [save service](../../../tests/host/reading/save-draft.test.ts) and [SQLite reopen](../../../tests/integration/storage-generation.test.ts). |
+| Reset and ADR 0001: existing guard, repeat, variant first and preserve prior draft on failed second write; no provisional ACK | `reading/service/save-draft.ts`, `reading/storage/choice-variants.ts`, `reading/storage/choice-submission-records.ts`, `storage/record-writer.ts`, `rpc.ts` | [Native RPC](../../../tests/integration/library/native-rpc.test.ts) covers refusal with active ID, lost ACK, retry, repeat and retained prior order after interruption; no separate injected no-draft second-write failure. |
+| Strict generation and record preservation, including unreadable and newer data; no change to text, progress or attempts | `reading/storage` classifiers and inventory, `storage` domain, record formats, history and preservation | [Strict inventory](../../../tests/tooling/storage-generation.test.ts), [native storage](../../../tests/integration/storage-generation.test.ts), [snapshot](../../../tests/host/reading/step-snapshot.test.ts) and existing deletion regressions. |
+
+- Implementation `41db8f5642dd64948c4a394abc8ae6618f075163`, task base `9df016f8f34745922c0fa5124989ee30ea5fe212`, main `8203b0bd9b9ee65e6e4b90066a23de04f0e34d87`. Generation 20 → 21, `step_contents` v3, `exercise_checks` and `drafts` v2, and the variant, submission and closed tables v1. No submission method, grade or recovery lifecycle.
+- The pinned native/Host/tooling check ran 14 exact files, 407 passed in 4.34 seconds, exit 0. Exact command and checked results: `.local/task-runs/dsh-learn-roadmap-21/g2/04/head-native.{meta,stdout,stderr}`. The same head passed build, both type checks and coverage floors for types, and Markdown lint. Initial red and intermediate failures, scoped ESLint/format, Knip and commit evidence are retained separately in that directory. Ownership and all 36 paths are in `ownership.md` and `changes.txt` there.
