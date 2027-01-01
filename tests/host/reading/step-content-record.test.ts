@@ -1,7 +1,11 @@
 import { expect, test } from 'vitest'
 
-import { parseDraftRecord } from '../../../packages/learn/src/host/reading/storage/fixture-exercise-records.ts'
+import {
+  parseDraftRecord,
+  parseExerciseCheckRecord,
+} from '../../../packages/learn/src/host/reading/storage/fixture-exercise-records.ts'
 import { parseStepContentRecord } from '../../../packages/learn/src/host/reading/storage/step-content-record.ts'
+import { asyncTextExercise } from '../../fixtures/sample-course/russian-reading-data.ts'
 
 const courseId = '3f0e5c1a-3d91-4dae-a379-03eae506908a'
 const stepId = 'cb5f4506-8ca1-401b-bd84-06e166fbcb73'
@@ -114,6 +118,24 @@ test('preserves a full single line and rejects a different fixture draft address
     { answer: { kind: 'text', value: 'Ends with a newline\n' } },
   ])
     expect(parseDraftRecord(draftKey, { ...draft, ...fields })).toBeUndefined()
+})
+
+test('requires a valid fixture check to match its exact canonical check number', () => {
+  const check = {
+    courseId,
+    stepId,
+    stepVersion: 4,
+    checkVersion: 2,
+    content: asyncTextExercise.check,
+    checksum,
+    createdAt: content.createdAt,
+  }
+  expect(parseExerciseCheckRecord(`${courseId}/${stepId}/4/2`, check)).toStrictEqual(check)
+  expect(parseExerciseCheckRecord(`${courseId}/${stepId}/4/1`, check)).toBeUndefined()
+  expect(parseExerciseCheckRecord(`${courseId}/${stepId}/4/02`, check)).toBeUndefined()
+  expect(
+    parseExerciseCheckRecord(`${courseId}/${stepId}/4/2`, { ...check, content: null }),
+  ).toBeUndefined()
 })
 
 test.each([

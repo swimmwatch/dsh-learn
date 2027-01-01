@@ -4,7 +4,7 @@ import {
   ownRecordField,
   type RecordContract,
 } from '../../storage/record-envelope.ts'
-import { isNativeRowKey } from '../../storage/record-formats.ts'
+import { isNativeRowKey, recordVersion } from '../../storage/record-formats.ts'
 import { createRecordReader } from '../../storage/record-reader.ts'
 import { compositionKey, parseModuleCompositionRecord } from './composition-record.ts'
 import { parseCourseFileRecord } from './course-file-record.ts'
@@ -29,10 +29,10 @@ type Report = Parameters<typeof createRecordReader>[3]
 type CourseOwned = { courseId: string; stepId?: string }
 type CompositionPointer = { moduleId: string; compositionNumber: number }
 
-function verifiesFixtureOwner(key: string, raw: unknown) {
+function agreesWithFixtureAddress(key: string, raw: unknown, owner: string) {
   const [courseId, stepId, version, check] = key.split('/')
-  if (!courseId || !stepId) return false
-  if (ownRecordField(raw, 'owner') !== `${courseId}/${stepId}`) return false
+  const statedOwner = ownRecordField(raw, 'owner')
+  if (statedOwner !== undefined && statedOwner !== owner) return false
   const data = ownRecordField(raw, 'data')
   const expected = { courseId, stepId, stepVersion: Number(version) }
   return Object.entries(
@@ -53,19 +53,32 @@ export function courseContract<T extends CourseTable>(
   parse: (typeof courseParsers)[T]
   ownerFromKey(key: string): string | undefined
 } {
+  const version = nativeDomain.tables[table].recordVersion
+  const ownerFromKey = (key: string) => {
+    if (isNativeRowKey(nativeDomain.tables, table, key))
+      return key.split('/', stepOwned.has(table) ? 2 : 1).join('/')
+  }
+  const verifyOwner: NonNullable<RecordContract<CourseOwned>['verifyOwner']> = (
+    key,
+    raw,
+    envelope,
+  ) => {
+    const owner = ownerFromKey(key)
+    if (owner === undefined) return false
+    // A canonical address can establish ownership of damage, not authority to remove future data.
+    if (!envelope) {
+      const statedVersion = recordVersion.safeParse(ownRecordField(raw, 'v')).data
+      if (statedVersion !== undefined && statedVersion > version) return false
+    }
+    return agreesWithFixtureAddress(key, raw, owner)
+  }
   return {
-    version: nativeDomain.tables[table].recordVersion,
+    version,
     parse: courseParsers[table],
     ...(table === 'step_contents' ? { translations: stepContentTranslations } : {}),
-    ...(table === 'drafts' || table === 'exercise_checks'
-      ? { verifyOwner: verifiesFixtureOwner }
-      : {}),
+    ...(table === 'drafts' || table === 'exercise_checks' ? { verifyOwner } : {}),
     ownerOf: ({ courseId, stepId }) => (stepId === undefined ? courseId : `${courseId}/${stepId}`),
-    ownerFromKey(key: string) {
-      if (isNativeRowKey(nativeDomain.tables, table, key))
-        return key.split('/', stepOwned.has(table) ? 2 : 1).join('/')
-      return undefined
-    },
+    ownerFromKey,
   }
 }
 

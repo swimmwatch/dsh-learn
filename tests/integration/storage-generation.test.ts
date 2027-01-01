@@ -224,20 +224,51 @@ test('proves fixture record ownership and refuses obsolete or disputed deletion 
     })
     expect(store.table('store_state').get('profile')).toStrictEqual(oldStamp)
     await store.table('store_state').put('profile', currentRow)
-    for (const [row, reason] of [
-      [{ ...draft, v: 2 }, 'record-newer'],
-      [{ ...draft, owner: `${confirmationId}/${exerciseStepId}` }, 'record-damaged'],
+    await store.table('drafts').put(draftKey, null)
+    const damaged = inspectPublicationInventory(store).course(knownCourseId).scope
+    expect(damaged.find(({ table }) => table === 'drafts')?.records).toStrictEqual([
+      [draftKey, { owner: stepOwner, kind: 'unreadable', problem: 'damaged' }],
+    ])
+    const fence = createGenerationFence({ kind: 'current' })
+    expect(fence.cleanupBlock(damaged)).toBe('unreadable-course-record')
+    expect(deletion.capture(knownCourseId)).toMatchObject({
+      inventory: {
+        rows: [
+          { table: 'drafts', key: draftKey },
+          { table: 'exercise_checks', key: checkKey },
+        ],
+      },
+    })
+    expect(store.table('drafts').get(draftKey)).toBeNull()
+
+    for (const [row, reason, blocked] of [
+      [{ ...draft, v: 2 }, 'record-newer', 'unreadable-course-record'],
+      [{ v: 2, data: {} }, 'record-damaged', 'unknown-ownership'],
+      [
+        { ...draft, owner: `${confirmationId}/${exerciseStepId}` },
+        'record-damaged',
+        'unknown-ownership',
+      ],
     ] as const) {
       await store.table('drafts').put(draftKey, row)
-      const fence = createGenerationFence({ kind: 'current' })
       const currentScope = inspectPublicationInventory(store).course(knownCourseId).scope
-      expect(fence.cleanupBlock(currentScope)).toBe(
-        reason === 'record-newer' ? 'unreadable-course-record' : 'unknown-ownership',
-      )
+      expect(fence.cleanupBlock(currentScope)).toBe(blocked)
       expect(deletion.capture(knownCourseId)).toMatchObject({ kind: 'content-unavailable', reason })
       expect(store.table('drafts').get(draftKey)).toStrictEqual(row)
       expect(store.table('exercise_checks').get(checkKey)).toStrictEqual(check)
     }
+    const alias = `${stepOwner}/01`
+    await store.table('drafts').put(draftKey, draft)
+    await store.table('drafts').put(alias, draft)
+    const withAlias = inspectPublicationInventory(store).course(knownCourseId).scope
+    expect(
+      withAlias.find(({ table }) => table === 'drafts')?.unreadableProfileRecords,
+    ).toStrictEqual([alias])
+    expect(deletion.capture(knownCourseId)).toMatchObject({
+      kind: 'content-unavailable',
+      reason: 'record-damaged',
+    })
+    expect(store.table('drafts').get(alias)).toStrictEqual(draft)
     await store.close()
   })
 })

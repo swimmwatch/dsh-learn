@@ -772,7 +772,22 @@ const newerExercise: StepReply = {
   error: { code: 'dsh-learn/content-unavailable', details: { reason: 'record-newer' } },
 }
 
-test.each(['loaded', 'none', 'failed', 'newer', 'newer-after-read'] as const)(
+function focusBeforeNewerExercise(
+  Copy: Awaited<ReturnType<typeof mountPlugin>>['tab']['component'],
+  container: HTMLElement,
+  input: HTMLElement,
+  otherCopy: boolean,
+): HTMLElement {
+  const heading = within(container).getByRole('heading', { name: 'The lesson' })
+  const focused = otherCopy
+    ? within(render(<Copy visible />).container).getByRole('button', { name: 'Next step' })
+    : input
+  focused.focus()
+  expect(document.activeElement).toBe(focused)
+  return otherCopy ? focused : heading
+}
+
+test.each(['loaded', 'none', 'failed', 'newer', 'newer-after-read', 'newer-other-copy'] as const)(
   'shows a %s fixture draft in the ordinary lesson shell',
   async (state) => {
     const draft =
@@ -831,7 +846,13 @@ test.each(['loaded', 'none', 'failed', 'newer', 'newer-after-read'] as const)(
       expect(document.activeElement).toBe(input)
       expect(pane.getByText('First material.')).toBeDefined()
       expect(pane.getByRole('button', { name: 'Next step' })).toBeDefined()
-      if (state === 'newer-after-read') {
+      if (state.startsWith('newer-')) {
+        const focusAfterRefusal = focusBeforeNewerExercise(
+          Copy,
+          tab.container,
+          input,
+          state.endsWith('other-copy'),
+        )
         step.mockResolvedValueOnce(newerExercise)
         await act(() => {
           mounted.open({
@@ -844,6 +865,7 @@ test.each(['loaded', 'none', 'failed', 'newer', 'newer-after-read'] as const)(
         expect((await pane.findByRole('alert')).textContent).toContain('Update the plugin.')
         expect(pane.getByText('First material.')).toBeDefined()
         expect(pane.queryByRole('textbox', { name: 'Answer' })).toBeNull()
+        expect(document.activeElement).toBe(focusAfterRefusal)
       }
       if (state === 'loaded') {
         step.mockResolvedValueOnce(ready(secondView))

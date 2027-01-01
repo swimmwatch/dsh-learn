@@ -135,8 +135,9 @@ async function withStepStore(
 /**
  * Keep staged and foreign versions beside the published history so raw row presence cannot select content.
  * @param store - Native test store that admits all the competing records before the snapshot is read.
+ * @param currentCheck - Optional check pinned to the current edition.
  */
-async function seed(store: Store) {
+async function seed(store: Store, currentCheck: number | null = null) {
   const put = async (
     table: keyof typeof nativeDomain.tables,
     key: string,
@@ -194,7 +195,7 @@ async function seed(store: Store) {
   ])
   await composition(moduleId, 2, [lesson(uuid(20), selected(stepId, 1, 2), selected(afterLesson))])
   await composition(moduleId, 3, [
-    lesson(lessonId, selected(stepId, 2, 1), selected(within)),
+    lesson(lessonId, selected(stepId, 2, 1, currentCheck), selected(within)),
     lesson(uuid(11), selected(afterLesson, 1, 1)),
   ])
   await composition(moduleId, 4, [lesson(lessonId, selected(stepId, 1, 9))])
@@ -788,6 +789,16 @@ test('distinguishes unreadable records and text failures without replacing the r
     const refusal = { kind: 'content-unavailable', entity: 'step-version', id: `${stepId}/2` }
     await table.put(key, { v: 3, owner, data: row })
     await expect(readStep(request)).resolves.toEqual({ ...refusal, reason: 'record-newer' })
+    await table.put(key, {
+      v: 2,
+      owner,
+      data: {
+        ...row,
+        kind: 'exercise',
+        exercise: { ...asyncTextExercise.spec, origin: row.origin },
+      },
+    })
+    await expect(readStep(request)).resolves.toStrictEqual({ ...refusal, reason: 'record-damaged' })
     for (const blocks of [[], [{ ...block, kind: 'other' }]]) {
       await table.put(key, { v: 1, owner, data: { ...row, blocks } })
       await expect(readStep(request)).resolves.toEqual({ ...refusal, reason: 'record-damaged' })
@@ -827,6 +838,88 @@ test('distinguishes unreadable records and text failures without replacing the r
       },
     })
     await expect(readStep(request)).resolves.toEqual({ ...refusal, reason: 'record-damaged' })
+  })
+})
+
+test('reads only the current addressed draft and retains absent-envelope and disputed rows', async ({
+  onTestFinished,
+}) => {
+  await withStepStore(onTestFinished, async (store) => {
+    await seed(store, 1)
+    const owner = `${courseId}/${stepId}`
+    const material = content(stepId, 2, 1, 'Current question')
+    await store.table('step_contents').put(`${owner}/2/1`, {
+      v: 2,
+      owner,
+      data: {
+        ...material,
+        kind: 'exercise',
+        exercise: { ...asyncTextExercise.spec, origin: material.origin },
+      },
+    })
+    const report = vi.fn<RecordDiagnosticSink>()
+    const readText = vi.fn<Text>().mockResolvedValue('Current question')
+    const { readStep } = bindStepSnapshot(store, report, readers, readText)
+    const { getStep } = createStepService({
+      read: readStep,
+      projectSource: () => null,
+      projectFile: () => null,
+    })
+    const request = { courseId, stepId }
+    const refusal = { kind: 'content-unavailable', entity: 'step-version', id: `${stepId}/2` }
+    await expect(getStep(request)).resolves.toStrictEqual({ ...refusal, reason: 'record-damaged' })
+    expect(readText).not.toHaveBeenCalled()
+
+    await store.table('exercise_checks').put(`${owner}/2/1`, {
+      v: 1,
+      owner,
+      data: {
+        courseId,
+        stepId,
+        stepVersion: 2,
+        checkVersion: 1,
+        content: asyncTextExercise.check,
+        checksum: material.checksum,
+        createdAt,
+      },
+    })
+    const drafts = store.table('drafts')
+    const key = `${owner}/2`
+    const expected = (draft: unknown) => ({
+      kind: 'step',
+      step: { kind: 'exercise', stepVersion: 2, presentationRevision: 1, exercise: { draft } },
+    })
+    await expect(getStep(request)).resolves.toMatchObject(expected({ state: 'none' }))
+
+    const display = {
+      stepVersion: 2,
+      variantId: null,
+      answer: { kind: 'text', value: '  exact 🧩  ' },
+      revision: 3,
+      updatedAt: studiedAt,
+    }
+    const data = { ...display, courseId, stepId, resetFromRevision: null }
+    await drafts.put(key, { v: 1, owner, data })
+    await expect(getStep(request)).resolves.toMatchObject(
+      expected({ state: 'loaded', draft: display }),
+    )
+
+    for (const raw of [null, { v: 1, data }, { v: 1, owner, data: null }]) {
+      await drafts.put(key, raw)
+      await expect(getStep(request)).resolves.toMatchObject(expected({ state: 'failed' }))
+      expect(drafts.get(key)).toStrictEqual(raw)
+    }
+    for (const [raw, reason] of [
+      [{ v: 1, owner: `${otherCourse}/${stepId}`, data }, 'record-damaged'],
+      [{ v: 1, data: { ...data, stepVersion: 1 } }, 'record-damaged'],
+      [{ v: 2, owner, data: { opaque: true } }, 'record-newer'],
+      [{ v: 2, data: { opaque: true } }, 'record-newer'],
+    ] as const) {
+      await drafts.put(key, raw)
+      await expect(getStep(request)).resolves.toStrictEqual({ ...refusal, reason })
+      expect(drafts.get(key)).toStrictEqual(raw)
+    }
+    expect(report).toHaveBeenCalledWith({ table: 'drafts', key, problem: 'damaged' })
   })
 })
 

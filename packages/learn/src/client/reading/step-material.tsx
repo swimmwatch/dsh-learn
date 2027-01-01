@@ -369,7 +369,22 @@ function StepBody({
   )
 }
 
-function FixtureAnswer({ t, draft }: { t: Translate; draft: DraftSlot }) {
+/**
+ * @param props Read-only answer and local focus ownership of this copy.
+ * @param props.t The active lesson dictionary.
+ * @param props.draft An addressed slot, with absence distinct from damage.
+ * @param props.answerRef Captures focus before a newer record removes the input.
+ * @returns The single-line fixture answer with its local notice when damaged.
+ */
+function FixtureAnswer({
+  t,
+  draft,
+  answerRef,
+}: {
+  t: Translate
+  draft: DraftSlot
+  answerRef: RefCallback<HTMLInputElement>
+}) {
   const field = useId()
   const failed = draft.state === 'failed'
   const notice = `${field}-notice`
@@ -377,6 +392,7 @@ function FixtureAnswer({ t, draft }: { t: Translate; draft: DraftSlot }) {
     <div className="dsh-learn-step-blocks" style={{ maxInlineSize: '20rem' }}>
       <label htmlFor={field}>{t('lessonFixtureAnswer')}</label>
       <Input
+        ref={answerRef}
         id={field}
         type="text"
         value={draft.state === 'loaded' ? draft.draft.answer.value : ''}
@@ -393,16 +409,26 @@ function FixtureAnswer({ t, draft }: { t: Translate; draft: DraftSlot }) {
   )
 }
 
-function StepKindFooter({ t, view, newer }: { t: Translate; view: StepView; newer: boolean }) {
+function StepKindFooter({
+  t,
+  view,
+  newer,
+  answerRef,
+}: {
+  t: Translate
+  view: StepView
+  newer: boolean
+  answerRef: RefCallback<HTMLInputElement>
+}) {
   if (view.kind === 'text')
     return <p className="dsh-learn-step-theory">{t('lessonTheoryPoints')}</p>
-  if (!newer) return <FixtureAnswer t={t} draft={view.exercise.draft} />
+  if (!newer) return <FixtureAnswer t={t} draft={view.exercise.draft} answerRef={answerRef} />
   return null
 }
 
 /**
- * Key source state to the displayed edition, not the latest published navigation. On removal, return
- * focus to the heading only if a disappearing action owned it and the browser dropped it to body.
+ * Key source state to the displayed edition, not the latest published navigation. On removal or
+ * newer-record refusal, recover focus only when this copy's disappearing control owned it.
  * @param props - Displayed material and controls owned by this panel copy.
  * @param props.t - Reading copy in the current locale.
  * @param props.step - Retained edition and any separately accepted navigation.
@@ -450,26 +476,28 @@ function ReadyStep({
   ])
   const { next } = publishedNavigation ?? view
   const removed = removedFromProgram || notice === 'removed'
+  const newer = notice === 'record-newer'
   const current = !removed && view.isCurrentVersion
   const replacement = replacementCopy(removed, notice)
   const freshnessId = useId()
-  const lastFocusedAction = useRef<HTMLButtonElement>(null)
+  const lastFocusedControl = useRef<HTMLElement>(null)
   const body = useRef<HTMLDivElement>(null)
   const [mark, setMark] = useState<HTMLButtonElement | null>(null)
-  const actionRef = useCallback<RefCallback<HTMLButtonElement>>(
-    (button) => () => {
+  const controlRef = useCallback<RefCallback<HTMLElement>>(
+    (control) => () => {
       // Capture focus before the disappearing control is detached from this copy.
-      if (button?.ownerDocument.activeElement === button) {
-        lastFocusedAction.current = button
+      if (control?.ownerDocument.activeElement === control) {
+        lastFocusedControl.current = control
       }
     },
     [],
   )
   useLayoutEffect(() => {
-    const former = lastFocusedAction.current
-    lastFocusedAction.current = null
+    const former = lastFocusedControl.current
+    lastFocusedControl.current = null
     const owner = former?.ownerDocument
-    if (removed && owner && owner.activeElement === owner.body) onFocusHeading?.()
+    const refusal = former?.tagName === 'INPUT' ? newer : removed
+    if (refusal && owner && owner.activeElement === owner.body) onFocusHeading?.()
   })
   return (
     <>
@@ -482,14 +510,14 @@ function ReadyStep({
         sourceRecovery={sourceRecovery}
         bodyRef={body}
       />
-      <StepKindFooter t={t} view={view} newer={notice === 'record-newer'} />
-      {notice === 'record-newer' && <p role="alert">{t('lessonCourseRecordNewer')}</p>}
+      <StepKindFooter t={t} view={view} newer={newer} answerRef={controlRef} />
+      {newer && <p role="alert">{t('lessonCourseRecordNewer')}</p>}
       {current && (
         <StepActions
           t={t}
           next={next}
           onNext={onNext}
-          actionRef={actionRef}
+          actionRef={controlRef}
           study={study}
           studyBusy={studyBusy}
           mark={setMark}
@@ -512,7 +540,7 @@ function ReadyStep({
         </p>
         {replacement && (
           <Button
-            ref={actionRef}
+            ref={controlRef}
             type="button"
             variant="outline"
             aria-describedby={freshnessId}
