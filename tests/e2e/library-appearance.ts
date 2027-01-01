@@ -28,6 +28,8 @@ export async function checkContrast(
     | 'marker'
     | 'outline'
     | 'reading'
+    | 'retained-continue'
+    | 'retained-draft'
     | 'refusal-heading'
     | 'completed-badge'
     | 'populated-progress' = 'library',
@@ -192,6 +194,27 @@ export async function checkContrast(
       ]
     }
     if (view === 'reading') return measureReading()
+    const retained = measureRetainedControl()
+    if (retained) return retained
+    /** @returns Focus and text contrast for specifically affected, already focused native controls. */
+    function measureRetainedControl() {
+      if (view === 'retained-continue') {
+        const active = sample(
+          ':is(.dsh-learn-course-continue, .dsh-learn-about-summary-action):focus-visible',
+        )
+        return [text('Continue label', active), focus(active)]
+      }
+      if (view !== 'retained-draft') return
+      const field = sample('.dsh-learn-step-material input:focus-visible')
+      const wrap = field.parentElement
+      if (!wrap) throw new Error('Expected the focused draft input surface')
+      const outer = backgrounds(wrap.parentElement)
+      const style = getComputedStyle(wrap)
+      if (parseFloat(style.borderTopWidth) <= 0)
+        throw new Error('Expected a rendered draft boundary')
+      const boundary = [...backgrounds(wrap), style.borderTopColor]
+      return [text('Saved draft text', field), contrast('Focused draft boundary', boundary, outer)]
+    }
     if (view === 'refusal-heading') return measureRefusalHeading()
     /** @returns The About action and selected tab contrast on their actual paint stacks. */
     function measureAbout() {

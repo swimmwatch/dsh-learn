@@ -53,14 +53,16 @@ export { exact as exactRussianReadAddress }
  * Read only the documented unary address. Never return credentials, other headers or the URL.
  * @param request - A request observed by the current Playwright page.
  * @param operation - An allowlisted Learn unary.
+ * @param port - Reserved owned port already proved by the calling test, if not the existing Russian selection.
  * @returns The request address and private response correlation field, when valid.
  */
 export function unaryAddress(
   request: Pick<Request, 'method' | 'url' | 'redirectedFrom' | 'postDataJSON'>,
   operation:
     DesignRead | 'getSource' | 'getResumeTarget' | 'getPanelPreferences' | NativeReadingWrite,
+  port = russianReadingPort(process.env),
 ) {
-  const origin = `http://127.0.0.1:${String(russianReadingPort(process.env))}`
+  const origin = `http://127.0.0.1:${String(port)}`
   if (request.method() !== 'POST' || request.url() !== `${origin}/api/dsh-learn/${operation}`)
     return undefined
   if (request.redirectedFrom() !== null) return undefined

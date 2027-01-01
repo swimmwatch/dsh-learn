@@ -943,9 +943,10 @@ type NativeRead = 'getProgram' | 'getStep' | 'getResumeTarget' | 'getPanelPrefer
 
 /**
  * @param page The owned Playwright page; observe requests and acknowledgements, never send them.
+ * @param port The exact proved retained fixture port when using the appearance route.
  * @returns Scoped expectations for the next exact writes and readbacks on this page.
  */
-function nativeReadingOperations(page: Page) {
+function nativeReadingOperations(page: Page, port?: 43180) {
   const expected: { operation: NativeReadingWrite; input: Record<string, unknown> }[] = []
   const reads = new Set([
     'listCourses',
@@ -972,7 +973,7 @@ function nativeReadingOperations(page: Page) {
     if (reads.has(operation)) return
     const index = expected.findIndex(({ operation: name, input }) => {
       if (operation !== name || !main(request)) return false
-      const address = unaryAddress(request, name)
+      const address = unaryAddress(request, name, port)
       return address !== undefined && exactNativeReadingWrite(address.input, input)
     })
     if (index < 0) unexpected++
@@ -987,7 +988,7 @@ function nativeReadingOperations(page: Page) {
     const response = await page
       .waitForResponse((response) => {
         const req = response.request()
-        const address = unaryAddress(req, operation)
+        const address = unaryAddress(req, operation, port)
         if (!address || !main(req)) return false
         return input === undefined
           ? address.input === undefined
@@ -1010,6 +1011,61 @@ function nativeReadingOperations(page: Page) {
       page.off('request', observe)
       expect(unexpected, 'No unplanned Learn operations in the native witness').toBe(0)
       expect(expected.length, 'All planned writes occurred at their exact address').toBe(0)
+    },
+  }
+}
+
+/**
+ * Read the retained synthetic exercise without editing it. Only normal UI navigation to the
+ * same exercise/course may re-acknowledge the place and preference in this phase.
+ * @param page - The authenticated owned retained profile on 43180.
+ * @returns The scoped observer and native read actions, never a request sender.
+ */
+export function observeRetainedReading(page: Page) {
+  const ops = nativeReadingOperations(page, 43180)
+  let draftTime: string | undefined
+  /**
+   * Bind native request and acknowledgement watchers before either form of navigation.
+   * @param action - Only an existing open or Continue affordance; never changes the draft.
+   * @param opening - Initial window restore reads the stored course instead of choosing it.
+   * @returns The caller's action result once the exact storage boundary is confirmed.
+   */
+  const reading = async <T>(action: () => Promise<T>, opening: boolean) => {
+    const preference = opening
+      ? ops.reply('getPanelPreferences')
+      : ops.write('savePanelPreferences', { lastCourseId: courseAddress.courseId })
+    const target = ops.reply('getResumeTarget', courseAddress)
+    const step = ops.reply('getStep', exerciseAddress)
+    const program = ops.reply('getProgram', courseAddress)
+    const place = ops.write('saveLastPlace', exerciseAddress)
+    const [opened, preferences, resume, material, outline, savedPlace] = await Promise.all([
+      action(),
+      preference,
+      target,
+      step,
+      program,
+      place,
+    ])
+    requirePreferences(preferences, false)
+    expect(responseField(resume, 'reason')).toBe('last-place')
+    expect(responseField(resume, 'stepId') === exerciseAddress.stepId).toBe(true)
+    const slot = requireUnchangedStudy(material, outline)
+    expect(responseField(slot, 'state')).toBe('loaded')
+    const time = requireDraft(responseField(slot, 'draft'), 'event loop', 2)
+    if (draftTime !== undefined) expect(time === draftTime, 'The same draft is retained').toBe(true)
+    draftTime = time
+    requirePlace(savedPlace, exerciseAddress)
+    return opened
+  }
+  return {
+    reading,
+    async about(action: () => Promise<void>) {
+      const preference = ops.write('savePanelPreferences', { lastCourseId: courseAddress.courseId })
+      const [, saved] = await Promise.all([action(), preference])
+      requirePreferences(saved, false)
+    },
+    close() {
+      ops.close()
     },
   }
 }
