@@ -1,11 +1,15 @@
 import { act, cleanup, fireEvent, render, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 
-import type { ProgramReply, StepReply } from '../../packages/learn/src/client/host-types.ts'
+import type {
+  ListReply,
+  ProgramReply,
+  StepReply,
+} from '../../packages/learn/src/client/host-types.ts'
 import { apply } from '../../packages/learn/src/client/index.ts'
 import type { ProgramView, StepView } from '../../packages/learn/src/host/types.ts'
 import { accessibilityViolations } from './axe.ts'
-import { mountPlugin, normalPage, type ProgramRead } from './mounted-panel.ts'
+import { mountPlugin, noRecentItems, normalPage, type ProgramRead } from './mounted-panel.ts'
 
 vi.mock('@deepseek-ai/dsh-client-ui-primitives/client', async (importActual) => {
   const { loadNativePrimitives } = await import('./native-primitives.ts')
@@ -94,13 +98,18 @@ afterEach(async () => {
  * Open the program with a deferred read for any lesson the test chooses. Tests can deliver
  * a frame independently, then settle the latest material request without relying on timers.
  * @param readProgram - Outline read seam, independent of the deferred material.
+ * @param list - Independent list replies when a witness also exercises the return route.
  * @returns The panel with explicit frame and material reply controls.
  */
-async function openProgram(readProgram: ProgramRead = () => success(program)) {
+async function openProgram(
+  readProgram: ProgramRead = () => success(program),
+  list?: Parameters<typeof mountPlugin>[1]['list'],
+) {
   const pending: PromiseWithResolvers<StepReply>[] = []
   const mounted = await mountPlugin(apply, {
     language: 'en',
     program: readProgram,
+    ...(list === undefined ? {} : { list }),
     step: () => {
       const read = Promise.withResolvers<StepReply>()
       pending.push(read)
@@ -580,7 +589,13 @@ test('paints Program and lesson arrivals, retires accepted reads and paints only
 
 // Failure changes panel.tsx: only the current addressed material can settle with paint.
 test('paints the current material after a held read and keeps Next immediate when replies compete', async () => {
-  const { mounted, panel, container, notify, answer } = await openProgram()
+  const rowsReply = Promise.withResolvers<ListReply>()
+  const recentReply = Promise.withResolvers<ListReply>()
+  let returning = false
+  const { mounted, panel, container, notify, answer } = await openProgram(undefined, (request) => {
+    if (returning) return request.hasActivity ? recentReply.promise : rowsReply.promise
+    return request.hasActivity ? noRecentItems : success(normalPage)
+  })
   const click = (button: HTMLElement) =>
     act(async () => {
       fireEvent.click(button, { detail: 0 })
@@ -649,13 +664,47 @@ test('paints the current material after a held read and keeps Next immediate whe
   expect(painting()).toEqual([])
   const back = panel.getByRole('button', { name: 'My Learning' })
   back.focus()
+  const beforeBack = mounted.requests.length
+  returning = true
   fireEvent.click(back, { detail: 0 })
+  const heading = panel.getByRole('heading', { name: 'My Learning' })
+  const rows = panel.getByRole('list', { name: 'Learning now' })
   const afterBack = painting()
   expect(afterBack).not.toContain(material)
+  expect(document.activeElement).toBe(heading)
   await answer(secondReply)
   expect(painting()).toEqual(afterBack)
+  expect(panel.getByRole('list', { name: 'Learning now' })).toBe(rows)
+  expect(document.activeElement).toBe(heading)
+  expect(container.querySelector('.dsh-learn-step-material')).toBeNull()
   expect(panel.queryByText('Foundations.')).toBeNull()
   expect(panel.queryByText('Second step material.')).toBeNull()
+  expect(mounted.requests.slice(beforeBack)).toEqual([{ section: 'in-progress', offset: 0 }])
+
+  const returnedCourse = {
+    ...course,
+    title: 'Concurrency on return',
+    lastActivityAt: '2026-01-02T03:04:05.000Z',
+  }
+  const returnedPage = { ...normalPage, items: [returnedCourse] }
+  await act(() => {
+    rowsReply.resolve(success(returnedPage))
+    return rowsReply.promise
+  })
+  expect(within(rows).getByRole('button', { name: 'Concurrency on return' })).toBeDefined()
+  expect(panel.queryByRole('list', { name: 'Recent courses' })).toBeNull()
+  expect(mounted.requests.slice(beforeBack)).toEqual([
+    { section: 'in-progress', offset: 0 },
+    { section: 'in-progress', hasActivity: true, sort: '-lastActivityAt', limit: 2 },
+  ])
+  await act(() => {
+    recentReply.resolve(success({ ...returnedPage, limit: 2 }))
+    return recentReply.promise
+  })
+  const recent = panel.getByRole('list', { name: 'Recent courses' })
+  expect(within(recent).getByRole('heading', { name: 'Concurrency on return' })).toBeDefined()
+  expect(document.activeElement).toBe(heading)
+  expect(painting()).toEqual([])
 })
 
 // Failure changes the step area's action and description, or the mounted panel's forwarded intent.
