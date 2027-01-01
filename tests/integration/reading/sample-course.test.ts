@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -13,6 +14,7 @@ import { nativeDomain } from '../../../packages/learn/src/host/storage/native-do
 import { STORE_OPEN } from '../../../packages/learn/src/host/storage/profile-store-lock.ts'
 import { envelopeSchema } from '../../../packages/learn/src/host/storage/record-envelope.ts'
 import { initializeStoreState } from '../../../packages/learn/src/host/storage/store-state.ts'
+import type { ChoiceAnswer, SubmitAnswerRequest } from '../../../packages/learn/src/host/types.ts'
 import type { Learn } from '../../fixtures/sample-course/publication.ts'
 import { initializeReadingFixture } from '../../fixtures/sample-course/reading-fixture.ts'
 import { russianReadingVisualByCourseId } from '../../fixtures/sample-course/russian-reading-visual.ts'
@@ -20,7 +22,14 @@ import { type Context, withNativeStore } from '../fixtures/native-store.ts'
 
 type FixtureRead = Pick<
   DshLearnService,
-  'listCourses' | 'getCourse' | 'getProgram' | 'getStep' | 'getSource'
+  | 'listCourses'
+  | 'getCourse'
+  | 'getProgram'
+  | 'getStep'
+  | 'getSource'
+  | 'submitAnswer'
+  | 'resolveSubmission'
+  | 'saveDraft'
 >
 type Resource = (
   request: Request,
@@ -28,6 +37,10 @@ type Resource = (
 ) => Promise<Response>
 const OK = 200
 const courseId = 'f5b0d12e-bc67-4a81-b800-000000000100'
+const pythonId = 'f5b0d12e-bc67-4a81-b800-000000100000'
+const singleChoice = { courseId: pythonId, stepId: 'f5b0d12e-bc67-4a81-b800-000000100213' }
+const multipleChoice = { courseId: pythonId, stepId: 'f5b0d12e-bc67-4a81-b800-000000100214' }
+const zeroChoice = { courseId: pythonId, stepId: 'f5b0d12e-bc67-4a81-b800-000000100216' }
 
 /**
  * Follow the historical pin from a published block to the served PDF; invoke the registered
@@ -126,13 +139,37 @@ type FixtureOpening = {
  * The native adapter opens SQLite before Host can establish freshness, so prepare only its
  * owned stamp. Capture the registered resource without listening and dispose before home cleanup.
  * @param exercise - Assertions against one opening's native reads, rows and file resource.
+ * @param reopen - Optional assertions after a fresh Host and native domain over the same files.
  */
-async function withReadingFixture(exercise: (opening: FixtureOpening) => Promise<void>) {
+async function withReadingFixture(
+  exercise: (opening: FixtureOpening) => Promise<void>,
+  reopen?: (opening: FixtureOpening) => Promise<void>,
+) {
   const home = await realpath(await mkdtemp(join(tmpdir(), 'dsh-fixture-')))
   const dir = join(home, 'profiles', 'fixture')
   try {
     await mkdir(join(dir, 'dsh-learn'), { recursive: true })
-    await withNativeStore(join(dir, 'dsh-learn', 'courses.sqlite'), async (facility, ctx) => {
+    await openReadingFixture(home, dir, exercise, true)
+    if (reopen) await openReadingFixture(home, dir, reopen, false)
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+}
+
+/**
+ * @param home - The witness's verified temporary home.
+ * @param dir - Its profile, preserved between openings.
+ * @param exercise - Native actions and observations scoped to this opening.
+ * @param fresh - Prove creation only on the first opening; recovery must see its persisted rows.
+ */
+async function openReadingFixture(
+  home: string,
+  dir: string,
+  exercise: (opening: FixtureOpening) => Promise<void>,
+  fresh: boolean,
+) {
+  await withNativeStore(join(dir, 'dsh-learn', 'courses.sqlite'), async (facility, ctx) => {
+    if (fresh) {
       const opening = await facility.open(nativeDomain)
       try {
         const stamp = { pluginVersion: '1.0.0', updatedAt: '2026-01-03T00:00:00.000Z' }
@@ -140,38 +177,36 @@ async function withReadingFixture(exercise: (opening: FixtureOpening) => Promise
       } finally {
         await opening.close()
       }
-      ctx.provide('profileContext', { home, name: 'fixture', dir })
-      const captured = Promise.withResolvers<Resource>()
-      ctx.provide('webServer', {
-        register: ({ resource }: { resource: Resource }) => {
-          captured.resolve(resource)
-          return () => {}
-        },
-      })
-      const mount = ctx.plugin(host)
-      try {
-        await mount
-        const store = await vi.waitFor(() => {
-          const opened = facility.get(nativeDomain.name)
-          assert(opened)
-          return opened
-        })
-        await exercise({
-          context: ctx,
-          dir,
-          home,
-          get: (key) => ctx.get(key) as unknown,
-          learn: ctx.get('dshLearn') as FixtureRead & Learn,
-          resource: captured.promise,
-          store,
-        })
-      } finally {
-        await mount.dispose()
-      }
+    }
+    ctx.provide('profileContext', { home, name: 'fixture', dir })
+    const captured = Promise.withResolvers<Resource>()
+    ctx.provide('webServer', {
+      register: ({ resource }: { resource: Resource }) => {
+        captured.resolve(resource)
+        return () => {}
+      },
     })
-  } finally {
-    await rm(home, { recursive: true, force: true })
-  }
+    const mount = ctx.plugin(host)
+    try {
+      await mount
+      const store = await vi.waitFor(() => {
+        const opened = facility.get(nativeDomain.name)
+        assert(opened)
+        return opened
+      })
+      await exercise({
+        context: ctx,
+        dir,
+        home,
+        get: (key) => ctx.get(key) as unknown,
+        learn: ctx.get('dshLearn') as FixtureRead & Learn,
+        resource: captured.promise,
+        store,
+      })
+    } finally {
+      await mount.dispose()
+    }
+  })
 }
 
 test('one owned native opening exposes the complete synthetic reading course and reuses it without rewriting', async () => {
@@ -189,6 +224,54 @@ test('one owned native opening exposes the complete synthetic reading course and
     await expect(learn.getStep({ courseId, stepId: intro.stepId })).resolves.toStrictEqual(intro)
   })
 })
+
+// Failure changes the fixture's published condition, private key or composed step placement.
+test('the Russian sample publishes and grades the single-choice board without exposing its key', async () => {
+  await withReadingFixture(async ({ dir, get, learn }) => {
+    await initializeReadingFixture(get, dir, new AbortController().signal, learn)
+    const step = await learn.getStep(singleChoice)
+    expect(step).toMatchObject({
+      kind: 'exercise',
+      position: 3,
+      lesson: { number: '2.1', title: 'Введение в асинхронность' },
+      exercise: {
+        spec: { form: { kind: 'single-choice' }, maxPoints: 2, grading: { kind: 'exact' } },
+      },
+    })
+    expect(JSON.stringify(step)).not.toMatch(
+      /correctIds|mistakeNotes|correctComment|incorrectComment/,
+    )
+    const request: SubmitAnswerRequest = {
+      ...singleChoice,
+      submissionId: '5affa319-f388-4b79-97f6-350478e861f1',
+      stepVersion: 1,
+      presentationRevision: 0,
+      variantId: null,
+      answer: { kind: 'single-choice', optionIds: ['http'] },
+    }
+    const submission = await learn.submitAnswer(request)
+    expect(submission).toMatchObject({ status: 'accepted', attempt: null })
+    expect(JSON.stringify(submission)).not.toMatch(
+      /Цикл событий работает, пока клиент ждёт ответ|correctIds/,
+    )
+    await expect
+      .poll(() => learn.resolveSubmission(request))
+      .toMatchObject({
+        status: 'graded',
+        attempt: {
+          attemptNumber: 1,
+          verdict: 'correct',
+          result: {
+            points: 2,
+            success: true,
+            assessedBy: 'formal',
+            correctParts: null,
+            comment: 'Цикл событий работает, пока клиент ждёт ответ.',
+          },
+        },
+      })
+  })
+}, 20_000)
 
 // Failure changes the owned Russian sample records or published reading text, not the native adapter.
 // The timeout covers opening and seeding 13 courses in native storage, not learner-facing latency.
@@ -435,6 +518,233 @@ test('reads the Russian design sample through the owned list, About, program and
     assert(nextText?.kind === 'text')
     expect(nextText.markdown).toContain('# Три независимых ожидания')
   })
+}, 20_000)
+
+// Failure changes the fixture's choice options/key/placement, not the formal grader's rules.
+test('the Russian sample supplies partial, correct and extra-choice outcomes in the same lesson', async () => {
+  await withReadingFixture(async ({ dir, get, learn, store }) => {
+    await initializeReadingFixture(get, dir, new AbortController().signal, learn)
+    const step = await learn.getStep(multipleChoice)
+    assert(step.kind === 'exercise')
+    const next = {
+      kind: 'step',
+      stepId: 'f5b0d12e-bc67-4a81-b800-000000100215',
+      skippedModuleTitles: [],
+    }
+    expect(step.next).toStrictEqual(next)
+    expect(step.exercise.spec).toMatchObject({
+      form: {
+        kind: 'multiple-choice',
+        options: ['async-sleep', 'async-http', 'sync-query', 'blocking', 'squares'].map(
+          (itemId) => ({ itemId }),
+        ),
+      },
+      grading: { kind: 'per-part', pointsPerPart: 1 },
+      maxPoints: 2,
+    })
+    const request = (optionIds: string[]): SubmitAnswerRequest => ({
+      ...multipleChoice,
+      submissionId: randomUUID(),
+      stepVersion: 1,
+      presentationRevision: 0,
+      variantId: null,
+      answer: { kind: 'multiple-choice', optionIds },
+    })
+    const before = await learn.getProgram({ courseId: pythonId })
+    const empty = request([])
+    await expect(learn.submitAnswer(empty)).resolves.toMatchObject({
+      status: 'rejected',
+      rejection: { reason: 'answer-empty' },
+      attempt: null,
+    })
+    await expect(learn.getProgram({ courseId: pythonId })).resolves.toStrictEqual(before)
+    await expect(learn.getStep(multipleChoice)).resolves.toStrictEqual(step)
+
+    const cases = [
+      {
+        optionIds: ['async-sleep'],
+        attemptNumber: 1,
+        verdict: 'partial',
+        result: {
+          points: 1,
+          success: false,
+          correctParts: { correct: 1, total: 2 },
+          message: 'верно 1 из 2',
+        },
+        best: 1,
+      },
+      {
+        optionIds: ['async-http', 'async-sleep'],
+        attemptNumber: 2,
+        verdict: 'correct',
+        result: {
+          points: 2,
+          success: true,
+          correctParts: { correct: 2, total: 2 },
+          message: 'верно 2 из 2',
+        },
+        best: 2,
+      },
+      {
+        optionIds: ['async-sleep', 'blocking'],
+        attemptNumber: 3,
+        verdict: 'incorrect',
+        result: {
+          points: 0,
+          success: false,
+          correctParts: { correct: 1, total: 2 },
+          message: 'верно 1 из 2, есть лишний вариант',
+          comment:
+            'Блокирующая пауза задерживает весь цикл событий.\n\nПроверьте, где ожидание действительно отдаёт управление.',
+        },
+        best: 2,
+      },
+    ] as const
+    for (const { optionIds, attemptNumber, verdict, result, best } of cases) {
+      const submitted = request([...optionIds])
+      await expect(learn.submitAnswer(submitted)).resolves.toMatchObject({
+        status: 'accepted',
+        attempt: null,
+      })
+      await expect
+        .poll(() => learn.resolveSubmission(submitted))
+        .toMatchObject({
+          status: 'graded',
+          attempt: { attemptNumber, verdict, result: { ...result, assessedBy: 'formal' } },
+          effective: { points: best, completed: attemptNumber > 1 },
+          budget: { used: attemptNumber, reserved: 0 },
+        })
+      await expect(learn.getStep(multipleChoice)).resolves.toMatchObject({ next })
+    }
+    await expect(learn.getProgram({ courseId: pythonId })).resolves.toMatchObject({
+      metrics: { score: 2, passThreshold: 60 },
+    })
+
+    // Let native storage confirm acceptance, then remove only this fixture's pinned check.
+    // No browser response or grader result is synthesized.
+    const checks = store.table('exercise_checks')
+    const key = `${pythonId}/${multipleChoice.stepId}/1/1`
+    const original = checks.get(key)
+    assert(original)
+    const rows = store.table('submissions')
+    const put = rows.put.bind(rows)
+    const refused = vi.spyOn(rows, 'put').mockImplementationOnce(async (recordKey, value) => {
+      await put(recordKey, value)
+      await checks.delete(key)
+    })
+    const failed = request(['blocking', 'async-sleep'])
+    const confirmed = await learn.getProgram({ courseId: pythonId })
+    try {
+      await expect(learn.submitAnswer(failed)).resolves.toMatchObject({ status: 'accepted' })
+      await expect
+        .poll(() => learn.resolveSubmission(failed))
+        .toMatchObject({
+          status: 'failed',
+          failureReason: 'host-restarted',
+          canRetryCheck: false,
+          attempt: null,
+          answer: { answer: failed.answer },
+          budget: { used: 3, reserved: 0 },
+          effective: { points: 2, completed: true, bestAttemptNumber: 2 },
+        })
+    } finally {
+      refused.mockRestore()
+      await checks.put(key, original)
+    }
+    await expect(learn.getProgram({ courseId: pythonId })).resolves.toStrictEqual(confirmed)
+    await expect(learn.getStep(multipleChoice)).resolves.toMatchObject({ next, completed: true })
+  })
+}, 20_000)
+
+// Failure changes the fixture's zero-point form, trusted variant identity or restart inputs.
+test('the Russian sample recovers a lost zero-point response on the same saved choice and order', async () => {
+  const answer: ChoiceAnswer = { kind: 'single-choice', optionIds: ['yield'] }
+  const request: SubmitAnswerRequest = {
+    ...zeroChoice,
+    submissionId: randomUUID(),
+    stepVersion: 1,
+    presentationRevision: 0,
+    variantId: null,
+    answer,
+  }
+  let order: string[] = []
+  await withReadingFixture(
+    async ({ dir, get, learn, store }) => {
+      await initializeReadingFixture(get, dir, new AbortController().signal, learn)
+      const initial = await learn.getStep(zeroChoice)
+      assert(initial.kind === 'exercise' && initial.exercise.variant)
+      expect(initial.exercise.spec).toMatchObject({
+        maxPoints: 0,
+        form: { kind: 'single-choice', shuffled: true },
+      })
+      order = initial.exercise.variant.orders[0].itemIds
+      expect([...order].sort()).toEqual(['block', 'yield'])
+      request.variantId = initial.exercise.variant.variantId
+      await expect(
+        learn.saveDraft({
+          ...zeroChoice,
+          stepVersion: 1,
+          revision: 0,
+          variantId: request.variantId,
+          answer,
+        }),
+      ).resolves.toMatchObject({
+        revision: 1,
+        variantId: request.variantId,
+        answer: request.answer,
+      })
+      const rows = store.table('submissions')
+      const put = rows.put.bind(rows)
+      vi.spyOn(rows, 'put').mockImplementation(async (id, value) => {
+        const { data } = envelopeSchema.parse(value)
+        assert(typeof data === 'object' && data !== null && 'state' in data)
+        if (id === request.submissionId && data.state === 'graded') {
+          throw Object.assign(new Error('Synthetic native result write not confirmed'), {
+            code: 'unknown-state',
+          })
+        }
+        await put(id, value)
+      })
+      // Drop the submit acknowledgement at the caller; the recorded ID is the only recovery key.
+      await learn.submitAnswer(request)
+      await expect
+        .poll(() => learn.resolveSubmission(request))
+        .toMatchObject({
+          status: 'checking',
+          attempt: null,
+          budget: { used: 0, reserved: 1 },
+        })
+    },
+    async ({ learn }) => {
+      await expect
+        .poll(() => learn.resolveSubmission(request))
+        .toMatchObject({
+          status: 'graded',
+          attempt: { attemptNumber: 1, verdict: 'correct', result: { points: 0, success: true } },
+          effective: { points: 0, completed: true },
+          budget: { used: 1, reserved: 0 },
+          metrics: { score: 0, passThreshold: 60 },
+        })
+      const recovered = await learn.resolveSubmission(request)
+      await expect(learn.submitAnswer(request)).resolves.toStrictEqual(recovered)
+      const program = await learn.getProgram({ courseId: pythonId })
+      expect(program.modules[1]?.lessons[0]).toMatchObject({
+        completedSteps: 1,
+        totalSteps: 6,
+        score: 0,
+      })
+      await expect(learn.getStep(zeroChoice)).resolves.toMatchObject({
+        completed: true,
+        exercise: {
+          variant: { variantId: request.variantId, orders: [{ itemIds: order }] },
+          draft: {
+            state: 'loaded',
+            draft: { revision: 1, variantId: request.variantId, answer: request.answer },
+          },
+        },
+      })
+    },
+  )
 }, 20_000)
 
 // Failure changes reading-fixture.ts's ownership check; the occupied rows must be preserved.

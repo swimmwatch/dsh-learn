@@ -14,6 +14,7 @@ import axe from 'axe-core'
 import { RUSSIAN_DESIGN_BATCH, russianReadingPort } from '../../scripts/stand/browser-safety.ts'
 import { NATIVE_MATERIAL_ONLY } from '../../scripts/stand/layout.ts'
 import {
+  asyncSingleChoiceHeading,
   asyncTextExercise,
   readingCourseKeys,
   readingCourseSlot,
@@ -71,6 +72,7 @@ const wideHiddenError = `02 Errors / Error / text / load / ${String(wide)} / pro
 const theoryLabel = /^(Теория · 0 баллов|Theory · 0 points)$/u
 export const LEGACY_IMAGE_WITNESS = 'legacy-image'
 export const POPULATED_OUTLINE_ONLY = 'populated-outline-only'
+export const NATIVE_CHOICE_WITNESS = 'dsl21-native-choice'
 const populatedOutlineWitness = 'populated-outline'
 const russianImage = {
   course: 'Python: от основ к практике',
@@ -3328,6 +3330,87 @@ function addressedPythonStep(ordinal: number) {
   return { ...courseAddress, stepId: readingRecordId(readingLessonSlot(pythonModule, 1) + ordinal) }
 }
 
+/**
+ * Drive the shared course by its real lesson markers, without a projected or fulfilled result.
+ * @param panel - The Russian Learn pane in the verified disposable workspace.
+ * @param verify - Re-prove the launcher child and page origin before the next learner action.
+ */
+export async function witnessNativeChoice(panel: Locator, verify: () => void) {
+  verify()
+  await selectNativePythonStep(panel)
+  const { bar, lesson } = readingLocators(panel)
+  const send = panel.getByRole('button', { name: 'Отправить на проверку', exact: true })
+  const single = panel.getByRole('group', { name: 'Выберите один вариант из списка' })
+  const multiple = panel.getByRole('group', { name: 'Выберите все подходящие ответы из списка' })
+  const next = panel.getByRole('button', { name: 'Следующий шаг', exact: true })
+  const summary = lesson.locator('.dsh-learn-lesson-summary')
+  const open = async (position: number, form: Locator) => {
+    verify()
+    const marker = bar.getByRole('button', {
+      name: new RegExp(`^Шаг ${String(position)} из 6, `, 'u'),
+    })
+    await marker.press('Enter')
+    await expect(marker).toHaveAttribute('aria-current', 'step')
+    await expect(form).toBeVisible()
+  }
+  const submit = async (title: string, attempt: string) => {
+    verify()
+    await send.click()
+    await expect(panel.getByText(title, { exact: true })).toBeVisible()
+    await expect(panel.getByText(attempt, { exact: true })).toBeVisible()
+    await expect(send).toBeDisabled()
+  }
+
+  await open(3, single)
+  await readyHeading(panel, asyncSingleChoiceHeading)
+  await expect(send).toBeDisabled()
+  const http = single.getByRole('radio', { name: /^Одновременно получить ответы/u })
+  verify()
+  await http.press('Space')
+  await expect(http).toBeFocused()
+  await expect(http).toBeChecked()
+  await submit('Ответ верный', 'Попытка 1: 2 из 2 баллов')
+
+  await open(4, multiple)
+  await expect(next).toBeEnabled()
+  const before = await summary.innerText()
+  verify()
+  await send.click()
+  await expect(
+    panel.getByText('Выберите хотя бы один вариант ответа.', { exact: true }),
+  ).toBeVisible()
+  await expect(summary).toHaveText(before)
+  await expect(next).toBeEnabled()
+
+  const sleep = multiple.getByRole('checkbox', { name: /^await asyncio\.sleep/u })
+  const asyncHttp = multiple.getByRole('checkbox', { name: /^await session\.get/u })
+  const blocking = multiple.getByRole('checkbox', { name: /^time\.sleep/u })
+  verify()
+  await sleep.check()
+  await submit('Ответ частично верный', 'Попытка 1: 1 из 2 баллов')
+  await expect(sleep).toBeChecked()
+  verify()
+  await panel.getByRole('button', { name: 'Изменить ответ', exact: true }).click()
+  await asyncHttp.check()
+  await submit('Ответ верный', 'Попытка 2: 2 из 2 баллов')
+  verify()
+  await panel.getByRole('button', { name: 'Новая попытка', exact: true }).click()
+  await expect(sleep).toBeChecked()
+  await asyncHttp.uncheck()
+  await blocking.check()
+  await submit('Ответ неверный', 'Попытка 3: 0 из 2 баллов')
+  await expect(panel.getByText('Лучший результат: 2 из 2 баллов', { exact: true })).toBeVisible()
+  await expect(sleep).toBeChecked()
+  await expect(blocking).toBeChecked()
+  await expect(next).toBeEnabled()
+
+  await open(6, single)
+  verify()
+  await single.getByRole('radio', { name: /^Вызвать await asyncio\.sleep/u }).check()
+  await submit('Ответ верный', 'Попытка 1: 0 из 0 баллов')
+  await expect(panel.getByText('Шаг завершён, баллы не начислены.', { exact: true })).toBeVisible()
+}
+
 async function observeReleasedStep(
   panel: Locator,
   control: Awaited<ReturnType<typeof controlNextRead>>,
@@ -3422,7 +3505,7 @@ async function observeCompetingStep(ctx: InterruptionContext, motion: Interrupti
     const pending = await interruptionFrame(ctx, `${label}-next-held`, motion)
     if (motion === 'reduced') expectStablePendingFrame(initial, pending)
     await third.press('Enter')
-    await readyHeading(panel, 'Порядок результатов')
+    await readyHeading(panel, asyncSingleChoiceHeading)
     await expect(third).toBeFocused()
     await expect(third).toHaveAttribute('aria-current', 'step')
     const accepted = await interruptionFrame(ctx, `${label}-new-target`, motion)
@@ -3431,7 +3514,7 @@ async function observeCompetingStep(ctx: InterruptionContext, motion: Interrupti
       await readingReceipt(info, `${label}-settlement-reduced`, control.state)
       await expect(second).not.toHaveAttribute('aria-current', 'step')
     }
-    await readyHeading(panel, 'Порядок результатов')
+    await readyHeading(panel, asyncSingleChoiceHeading)
     await expect(third).toBeFocused()
     await expect(third).toHaveAttribute('aria-current', 'step')
     await expect(skeleton).toHaveCount(0)

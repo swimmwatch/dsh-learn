@@ -66,10 +66,12 @@ import {
 import {
   captureReadingDesign,
   LEGACY_IMAGE_WITNESS,
+  NATIVE_CHOICE_WITNESS,
   observeRetainedReading,
   POPULATED_OUTLINE_ONLY,
   witnessLibraryTrackUpdate,
   witnessMissingReadingInterruptions,
+  witnessNativeChoice,
   witnessNativeDraft,
 } from './russian-design-reading.ts'
 import { captureReadyDesign } from './russian-design-ready.ts'
@@ -4188,8 +4190,40 @@ function registerRussianPhase(
   test(name, nativeReadingWitness(process.env) ? runNativeReadingPhase : capture)
 }
 
+const nativeChoiceWitness =
+  process.env.DSH_LEARN_STEP6_CONTINUE_READING === RUSSIAN_DESIGN_BATCH &&
+  process.env.DSH_LEARN_DESIGN_READING_WITNESS === NATIVE_CHOICE_WITNESS
+
+if (nativeChoiceWitness) {
+  test.describe('placeholder Russian native choice', () => {
+    test.use({ locale: 'ru-RU' })
+    test('grade the shared choice lesson through the actual Learn panel', async ({ page }) => {
+      test.setTimeout(90_000)
+      expect(process.env.DSH_LEARN_STEP6_CHANGE_SAMPLE).not.toBe('1')
+      expect(process.env.DSH_LEARN_DESIGN_FULL_IDS).toBeFalsy()
+      expect(process.env.DSH_LEARN_DESIGN_CAPTURED_IDS).toBeFalsy()
+      const port = russianReadingPort(process.env)
+      assertProduct2Stand(port)
+      await signIn(page, RUSSIAN_DESIGN_BATCH)
+      await selectDesignWorkspace(page, {
+        legacyWitness: false,
+        narrowRecovery: false,
+        port,
+        libraryCapture: true,
+      })
+      await openLibrary(page)
+      const panel = page.locator(`${panelSelector}:visible`)
+      await witnessNativeChoice(panel, () => {
+        assertProduct2Stand(port)
+        expect(new URL(page.url()).origin === `http://127.0.0.1:${String(port)}`).toBe(true)
+      })
+    })
+  })
+}
+
 if (
   process.env.DSH_LEARN_STEP6_CONTINUE_READING === RUSSIAN_DESIGN_BATCH &&
+  !nativeChoiceWitness &&
   !(completeDsl85Step6 && recheckCompletion)
 ) {
   const readingWitness = process.env.DSH_LEARN_DESIGN_READING_WITNESS
