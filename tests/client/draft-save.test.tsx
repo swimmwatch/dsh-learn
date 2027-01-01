@@ -59,17 +59,19 @@ function observeClipboard() {
 /**
  * @param saveDraft One optional-reply seam for all visible copies of the mounted plugin.
  * @param draft The authoritative slot when the exercise is first read.
+ * @param presentationRevision The starting presentation of that semantic edition.
  * @returns Mounted exercise, visibility controls and the observing step-read seam.
  */
 async function openDraft(
   saveDraft: DraftRemote['saveDraft'],
   draft: DraftSlot = { state: 'none' },
+  presentationRevision = exerciseView.presentationRevision,
 ) {
   const fixtureLesson = {
     ...lesson,
     steps: [{ ...first, kind: 'exercise', exerciseType: 'text' } as const, second],
   }
-  const exercise = exerciseWithDraft(draft)
+  const exercise = { ...exerciseWithDraft(draft), presentationRevision }
   const getStep = vi.fn<StepRemote['getStep']>(({ stepId }) =>
     Promise.resolve(ready(stepId === 'first' ? exercise : secondView)),
   )
@@ -1562,3 +1564,104 @@ test('an invalidated clean draft adopts revision one without accepting a pre-eve
   expect(getStep).toHaveBeenCalledTimes(3)
   expect(save).not.toHaveBeenCalled()
 })
+
+test.for([false, true])(
+  'explicit presentation replacement settles only the current same-edition invalidation (newer event: %s)',
+  async (newerEvent) => {
+    const held = Promise.withResolvers<Awaited<ReturnType<StepRemote['getStep']>>>()
+    const foreground = Promise.withResolvers<Awaited<ReturnType<StepRemote['getStep']>>>()
+    const freshest = Promise.withResolvers<Awaited<ReturnType<StepRemote['getStep']>>>()
+    const revision = newerEvent ? 2 : 1
+    const save = vi
+      .fn<DraftRemote['saveDraft']>()
+      .mockResolvedValue(ready(getDraft('New edit', revision + 1)))
+    const { pane, getStep, mounted } = await openDraft(
+      save,
+      {
+        state: 'loaded',
+        draft: getDraft('Answer A', 8),
+      },
+      1,
+    )
+    const presented = ready({
+      ...exerciseWithDraft({ state: 'loaded', draft: getDraft('Answer A', 8) }),
+      presentationRevision: 2,
+    })
+    getStep.mockResolvedValueOnce(presented).mockReturnValueOnce(held.promise)
+    await commit(() => {
+      mounted.open({ topic: 'course', cursor: { epoch: 'one', sequence: 1 }, courseId: 'course-a' })
+    })
+    const showUpdated = pane.getByRole('button', { name: 'Show updated step' })
+    await commit(() => {
+      mounted.open({
+        topic: 'draft',
+        cursor: { epoch: 'one', sequence: 2 },
+        courseId: 'course-a',
+        stepId: 'first',
+        revision: 1,
+      })
+    })
+    const heldSignal = getStep.mock.lastCall?.[1]
+    getStep.mockReturnValueOnce(foreground.promise)
+    await commit(() => fireEvent.click(showUpdated))
+    expect(heldSignal?.aborted).toBe(true)
+    if (newerEvent) {
+      getStep.mockReturnValueOnce(freshest.promise)
+      await commit(() => {
+        mounted.open({
+          topic: 'draft',
+          cursor: { epoch: 'one', sequence: 3 },
+          courseId: 'course-a',
+          stepId: 'first',
+          revision: 2,
+        })
+      })
+      expect(getStep).toHaveBeenCalledTimes(4)
+    }
+    await commit(() => {
+      foreground.resolve(
+        ready({
+          ...exerciseWithDraft({ state: 'loaded', draft: getDraft('Answer B', 1) }),
+          presentationRevision: 2,
+        }),
+      )
+    })
+    await commit(() => {
+      held.resolve(
+        ready({
+          ...exerciseWithDraft({ state: 'loaded', draft: getDraft('Late canceled answer', 8) }),
+          presentationRevision: 2,
+        }),
+      )
+    })
+    const input = pane.getByRole<HTMLInputElement>('textbox', { name: 'Answer' })
+    if (newerEvent) {
+      expect(input.value).toBe('Answer A')
+      await commit(() => {
+        freshest.resolve(
+          ready({
+            ...exerciseWithDraft({ state: 'loaded', draft: getDraft('Answer C', 2) }),
+            presentationRevision: 2,
+          }),
+        )
+      })
+    }
+    expect(input.value).toBe(newerEvent ? 'Answer C' : 'Answer B')
+    expect(getStep).toHaveBeenCalledTimes(newerEvent ? 5 : 4)
+    expect(save).not.toHaveBeenCalled()
+    enter(input, 'New edit')
+    await tick(1_000)
+    expect(save).toHaveBeenCalledExactlyOnceWith(
+      {
+        courseId: 'course-a',
+        stepId: 'first',
+        stepVersion: 1,
+        revision,
+        variantId: null,
+        answer: { kind: 'text', value: 'New edit' },
+      },
+      expect.any(AbortSignal),
+    )
+    expect(getStep).toHaveBeenCalledTimes(newerEvent ? 5 : 4)
+  },
+)

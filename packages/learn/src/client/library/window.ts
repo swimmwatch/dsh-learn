@@ -101,7 +101,8 @@ type ProgramIntent = {
 }
 type ResumeArrival = (destination: 'library' | 'program' | { lessonId: string }) => void
 type DraftRead = NonNullable<ReturnType<DraftAutosave['trackRead']>>
-type DraftRefresh = { step: ReadyStep; attempted: boolean }
+type DraftEdition = StepAddress & { readonly stepVersion: number }
+type DraftRefresh = { readonly edition: DraftEdition; attempted: boolean }
 type ResumeMaterial = {
   opening: Extract<StepReadState, { kind: 'loading' }>
   material: Exclude<StepResult, { kind: 'gone' }>
@@ -136,6 +137,11 @@ function resumeNotice(reason: ResumeTarget['reason']): ProgramNotice | undefined
 
 type ReadyStep = Extract<StepReadState, { kind: 'ready' }>
 type StepArrival = (step: StepReadState) => void
+const sameStepAddress = (left: StepAddress, right: StepAddress) =>
+  left.courseId === right.courseId && left.stepId === right.stepId
+const sameDraftEdition = (left: DraftEdition, right: DraftEdition) =>
+  left.stepVersion === right.stepVersion && sameStepAddress(left, right)
+
 const currentPlaceMaterial = (step: StepReadState | null) =>
   step?.kind === 'ready' && step.notice === undefined && step.view.isCurrentVersion
     ? step
@@ -1563,13 +1569,14 @@ export class LibraryWindow {
 
   #loadStep(shown: StepReadState, patch?: Partial<Snapshot>, progressAttempt?: StudyAttempt): void {
     const { address } = shown
+    // Foreground replacement temporarily unsets the active form, not its clean draft basis.
+    const draftRead = this.#captureDraftRead(address)
     if (shown.kind === 'loading') {
       this.#placeOpening = undefined
       this.#stepDelay.start(this.#publishElapsedDelay)
       this.#publish({ ...patch, step: shown })
     }
     const study = this.#studyReadContext(address, progressAttempt)
-    const draftRead = this.#captureDraftRead(address)
     void this.#stepRead?.load(address, (result) => {
       const refresh = this.#readingDraftRefresh
       this.#readingDraftRefresh = undefined
@@ -1582,12 +1589,14 @@ export class LibraryWindow {
   #captureDraftRead(address: StepAddress): DraftRead {
     const pending = this.#draftRefresh
     const current = pending ? this.#draftRefreshStep(pending) : undefined
-    const refresh = current?.address === address && this.#drafts?.canRefresh() ? pending : undefined
+    const matched = current && sameStepAddress(current.address, address)
+    const refresh = matched && this.#drafts?.canRefresh() ? pending : undefined
     this.#readingDraftRefresh = refresh
     const read = this.#drafts?.trackRead(address)
     return (step, view, removed) => {
       // Only a read sent after the still-pending invalidation can confirm a reset revision.
-      const causal = refresh !== undefined && this.#draftRefresh === refresh
+      const currentInvalidation = refresh !== undefined && this.#draftRefresh === refresh
+      const causal = currentInvalidation && sameDraftEdition(view, refresh.edition)
       const adopted = read?.(step, view, removed, causal)
       if (causal && adopted) this.#draftRefresh = undefined
       return adopted
@@ -1884,33 +1893,42 @@ export class LibraryWindow {
 
   #refreshDraft({ courseId, stepId }: Extract<ChangeNotice, { kind: 'draft' }>): void {
     const step = this.#currentDraftStep()
-    if (!step || step.address.courseId !== courseId || step.address.stepId !== stepId) return
-    if (this.#snapshot.materialLoadingCopy !== undefined && !this.#drafts?.canRefresh()) return
+    const edition = step?.view ?? this.#loadingDraftEdition()
+    if (!edition || !sameStepAddress(edition, { courseId, stepId })) return
+    if (step && this.#snapshot.materialLoadingCopy !== undefined && !this.#drafts?.canRefresh())
+      return
     // Revision orders writes to one readable record, not events across resets or semantic editions.
-    this.#draftRefresh = { step, attempted: false }
+    this.#queueDraftRefresh(edition)
+  }
+
+  #queueDraftRefresh({ courseId, stepId, stepVersion }: DraftEdition): void {
+    this.#draftRefresh = { edition: { courseId, stepId, stepVersion }, attempted: false }
     this.#readDraftIfVisible()
   }
 
   #readDraftIfVisible(): void {
     const pending = this.#draftRefresh
     if (!pending || this.#snapshot.materialLoadingCopy === undefined) return
+    if (this.#readingDraftRefresh === pending || this.#loadingDraftEdition()) return
     const step = this.#draftRefreshStep(pending)
     if (!step) {
       this.#draftRefresh = undefined
       return
     }
-    if (this.#readingDraftRefresh === pending || pending.attempted || !this.#drafts?.canRefresh())
-      return
+    if (pending.attempted || !this.#drafts?.canRefresh()) return
     // Keep an unproved invalidation, but do not spin on an unavailable read during this exposure.
     pending.attempted = true
     this.#loadStep(step)
   }
 
-  #draftRefreshStep({ step: original }: DraftRefresh): ReadyStep | undefined {
+  #draftRefreshStep({ edition }: DraftRefresh): ReadyStep | undefined {
     const step = this.#currentDraftStep()
-    if (step?.address === original.address && step.view.stepVersion === original.view.stepVersion) {
-      return step
-    }
+    if (step && sameDraftEdition(step.view, edition)) return step
+  }
+
+  #loadingDraftEdition(): DraftEdition | undefined {
+    // A replacement may admit a newer event for the proof it captured, but has no editable form.
+    if (this.#snapshot.step?.kind === 'loading') return this.#readingDraftRefresh?.edition
   }
 
   readonly #onDraftChanged = (): void => {
@@ -1993,10 +2011,8 @@ export class LibraryWindow {
 
   #invalidateBaselineStep(): void {
     const step = this.#currentDraftStep()
-    if (step && this.#drafts) {
-      this.#draftRefresh = { step, attempted: false }
-      this.#readDraftIfVisible()
-    } else this.#invalidateStep()
+    if (step && this.#drafts) this.#queueDraftRefresh(step.view)
+    else this.#invalidateStep()
   }
 
   dispose(): void {
