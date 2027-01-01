@@ -6,11 +6,13 @@ import { join } from 'node:path'
 import { expect, test, vi } from 'vitest'
 
 import { readPlanVersion } from '../../../packages/learn/src/host/authoring/index.ts'
+import { createSaveDraft } from '../../../packages/learn/src/host/reading/service/save-draft.ts'
 import { createStepService } from '../../../packages/learn/src/host/reading/service/step.ts'
 import { readModuleComposition } from '../../../packages/learn/src/host/reading/storage/course-inventory.ts'
 import { bindStepSnapshot } from '../../../packages/learn/src/host/reading/storage/step-snapshot.ts'
 import { putStudiedMark } from '../../../packages/learn/src/host/reading/storage/studied-mark-record.ts'
 import { courseFileError } from '../../../packages/learn/src/host/storage/course-file-errors.ts'
+import { CourseWriteQueue } from '../../../packages/learn/src/host/storage/course-write-queue.ts'
 import { createGenerationFence } from '../../../packages/learn/src/host/storage/generation-fence.ts'
 import { nativeDomain } from '../../../packages/learn/src/host/storage/native-domain.ts'
 import type { RecordDiagnosticSink } from '../../../packages/learn/src/host/storage/record-reader.ts'
@@ -875,7 +877,9 @@ test('reads only the current addressed draft and retains absent-envelope and dis
     await seed(store, 1)
     const owner = `${courseId}/${stepId}`
     const material = content(stepId, 2, 1, 'Current question')
-    await store.table('step_contents').put(`${owner}/2/1`, {
+    const contents = store.table('step_contents')
+    const contentKey = `${owner}/2/1`
+    const form = {
       v: 2,
       owner,
       data: {
@@ -883,7 +887,8 @@ test('reads only the current addressed draft and retains absent-envelope and dis
         kind: 'exercise',
         exercise: { ...asyncTextExercise.spec, origin: material.origin },
       },
-    })
+    }
+    await contents.put(contentKey, form)
     const report = vi.fn<RecordDiagnosticSink>()
     const readText = vi.fn<Text>().mockResolvedValue('Current question')
     const { readStep, readDraftSubject } = bindStepSnapshot(store, report, readers, readText)
@@ -901,11 +906,41 @@ test('reads only the current addressed draft and retains absent-envelope and dis
     expect(subject.proveForm()).toStrictEqual({ ...refusal, reason: 'record-damaged' })
     expect(readText).not.toHaveBeenCalled()
 
+    const publish = vi.fn()
+    const saveDraft = createSaveDraft(new CourseWriteQueue(), {
+      subject: readDraftSubject,
+      read: () => assert.fail('A newer form must not read the draft slot'),
+      put: () => assert.fail('A newer form must not write a draft'),
+      publish,
+      now: () => studiedAt,
+    })
+    const saveRequest = {
+      ...request,
+      stepVersion: 2,
+      variantId: null,
+      revision: 0,
+      answer: { kind: 'text', value: 'Typed answer' },
+    } as const
+    const courseRefusal = {
+      kind: 'content-unavailable',
+      entity: 'course',
+      id: courseId,
+      reason: 'record-newer',
+    }
+    await contents.put(contentKey, { ...form, v: 3 })
+    await expect(getStep(request)).resolves.toStrictEqual({ ...refusal, reason: 'record-newer' })
+    await expect(saveDraft(saveRequest)).resolves.toStrictEqual(courseRefusal)
+    await contents.put(contentKey, form)
+
     const checks = store.table('exercise_checks')
     const checkKey = `${owner}/2/1`
     const future = { v: 2, owner, data: { stepVersion: '2' } }
+    await checks.put(checkKey, future)
+    await expect(getStep(request)).resolves.toStrictEqual({ ...refusal, reason: 'record-newer' })
+    await expect(saveDraft(saveRequest)).resolves.toStrictEqual(courseRefusal)
+    expect(checks.get(checkKey)).toStrictEqual(future)
+    expect(publish).not.toHaveBeenCalled()
     for (const [raw, reason] of [
-      [future, 'record-newer'],
       [{ ...future, owner: `${otherCourse}/${stepId}` }, 'record-damaged'],
       [{ ...future, owner: null }, 'record-damaged'],
       [{ ...future, v: 1 }, 'record-damaged'],

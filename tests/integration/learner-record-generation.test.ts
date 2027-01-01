@@ -53,7 +53,7 @@ test('reads versioned profile preserves without exposing them as course data', (
 })
 
 test('keeps a future preservation unreadable and its profile ownership unproved', () => {
-  const value = { v: 6, owner: '', data: null }
+  const value = { v: 7, owner: '', data: null }
   expect(parseSetAsideRecord(preserveId, value.data)).toBeUndefined()
   const rows = new Map<string, unknown>([[preserveId, value]])
   const saved = preservation.inspect(rows, () => {})
@@ -61,14 +61,14 @@ test('keeps a future preservation unreadable and its profile ownership unproved'
     kind: 'unreadable',
     owner: null,
     problem: 'newer-version',
-    version: 6,
+    version: 7,
   })
   expect(saved.course(courseId)).toStrictEqual({
     table: 'set_aside_records',
     records: [],
     unreadableProfileRecords: [preserveId],
   })
-  expect(rows.get(preserveId)).toStrictEqual({ v: 6, owner: '', data: null })
+  expect(rows.get(preserveId)).toStrictEqual({ v: 7, owner: '', data: null })
 })
 
 test('keeps strict historical forms and rejects mistagged or misowned profile preserves', () => {

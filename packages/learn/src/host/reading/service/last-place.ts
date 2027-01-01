@@ -1,6 +1,6 @@
 import type { RecordReadReason } from '../../../shared/course-read-errors.ts'
 import type { SaveLastPlaceRequest } from '../../types.ts'
-import type { MarkStudiedQueue } from './mark-studied.ts'
+import type { CourseWriteScope } from './course-write-scope.ts'
 import { publishedStepAddressIssues, type StepRead } from './step.ts'
 
 export interface LastPlace {
@@ -67,7 +67,7 @@ export class LastPlaceService {
    * @param ports Same-opening admission and the server clock.
    * @returns One deciding write for an explicitly shown step, only successful on acknowledgement.
    */
-  bindSave(queue: MarkStudiedQueue, ports: SaveLastPlacePorts) {
+  bindSave(queue: CourseWriteScope, ports: SaveLastPlacePorts) {
     // Composition also exposes a separately scoped replacement. Do not reacquire that queue here.
     const replace = this.replace
     return async (request: SaveLastPlaceRequest, signal?: AbortSignal) => {

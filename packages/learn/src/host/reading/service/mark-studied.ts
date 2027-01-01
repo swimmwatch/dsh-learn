@@ -1,5 +1,6 @@
 import type { RecordReadReason } from '../../../shared/course-read-errors.ts'
 import type { MarkStudiedRequest, StepKind, StudiedResult, StudiedView } from '../../types.ts'
+import type { CourseWriteScope } from './course-write-scope.ts'
 import type { createProgramService } from './program.ts'
 import type { StepRead } from './step.ts'
 
@@ -13,14 +14,6 @@ type StudiedSubject =
       stepVersion: number
       diagnostic: () => boolean | RecordReadReason
     }
-
-export type MarkStudiedQueue = {
-  within<T>(
-    courseId: string,
-    operation: (signal: AbortSignal) => Promise<T>,
-    signal?: AbortSignal,
-  ): Promise<T | undefined>
-}
 
 export type MarkStudiedPorts = {
   subject: (request: MarkStudiedRequest, signal: AbortSignal) => Promise<StudiedSubject>
@@ -59,7 +52,7 @@ function firstMarkRefusal(
  * @param ports Same-opening facts, deciding write, canonical projection and post-ack observer.
  * @returns The explicit mark operation, after transport and address validation.
  */
-export function createMarkStudied(queue: MarkStudiedQueue, ports: MarkStudiedPorts) {
+export function createMarkStudied(queue: CourseWriteScope, ports: MarkStudiedPorts) {
   return async (request: MarkStudiedRequest, signal?: AbortSignal) => {
     const { courseId, stepId, stepVersion } = request
     // Keep acknowledgement independent of the readback and of the caller's lifetime.

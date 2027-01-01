@@ -570,7 +570,7 @@ test.each([
       const { marks, put, publish, ports } = await boundMark(store)
       const preserved = store.table('set_aside_records')
       const key = '2e771293-3313-478e-a4d3-b9e560283420'
-      const envelope = { v: 6, owner, data: { future: 'opaque' } }
+      const envelope = { v: 7, owner, data: { future: 'opaque' } }
       if (atStartup) await preserved.put(key, envelope)
       const { eligibility } = await prepareStartupRecovery(
         {

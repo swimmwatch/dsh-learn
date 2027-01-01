@@ -1,10 +1,7 @@
 import type { CourseToolInvocation } from '../authoring/index.ts'
+import type { CourseWriteScope } from './service/course-write-scope.ts'
 import { LastPlaceService, type SaveLastPlacePorts } from './service/last-place.ts'
-import {
-  createMarkStudied,
-  type MarkStudiedPorts,
-  type MarkStudiedQueue,
-} from './service/mark-studied.ts'
+import { createMarkStudied, type MarkStudiedPorts } from './service/mark-studied.ts'
 import {
   type AgentCourseRequest,
   readAgentCourse,
@@ -138,7 +135,7 @@ export function createReading(storage: ReadingOpening) {
   )
   return Object.assign(lastPlace, {
     bindSaveLastPlace(
-      queue: MarkStudiedQueue,
+      queue: CourseWriteScope,
       eligibility: CourseChangeEligibility,
       ports: Omit<SaveLastPlacePorts, 'requireChange'>,
     ) {
@@ -147,7 +144,7 @@ export function createReading(storage: ReadingOpening) {
       return (...args: Parameters<typeof save>) => save(...args).catch(readingWriteFailure)
     },
     bindMarkStudied(
-      queue: MarkStudiedQueue,
+      queue: CourseWriteScope,
       eligibility: CourseChangeEligibility,
       ports: Omit<MarkStudiedPorts, 'readMark' | 'put'>,
     ) {
@@ -156,7 +153,7 @@ export function createReading(storage: ReadingOpening) {
       return (...args: Parameters<typeof mark>) => mark(...args).catch(readingWriteFailure)
     },
     bindSaveDraft(
-      queue: MarkStudiedQueue,
+      queue: CourseWriteScope,
       eligibility: CourseChangeEligibility,
       ports: Omit<SaveDraftPorts, 'read' | 'put'>,
     ) {

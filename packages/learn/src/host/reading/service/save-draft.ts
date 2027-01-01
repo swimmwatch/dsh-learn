@@ -6,7 +6,7 @@ import type {
   StepKind,
   ValidationIssue,
 } from '../../types.ts'
-import type { MarkStudiedQueue } from './mark-studied.ts'
+import type { CourseWriteScope } from './course-write-scope.ts'
 import { stepNumberIssues, type StepRead, stepRequestIssues } from './step.ts'
 
 type StepFailure = Exclude<StepRead, { kind: 'snapshot' }>
@@ -102,7 +102,7 @@ async function writeDecidingDraft(
  * @param ports Same-opening publication, draft slot and native acknowledgement.
  * @returns One current-version draft command, without check, submit or progress side effects.
  */
-export function createSaveDraft(queue: MarkStudiedQueue, ports: SaveDraftPorts) {
+export function createSaveDraft(queue: CourseWriteScope, ports: SaveDraftPorts) {
   return async (request: SaveDraftRequest, signal?: AbortSignal) => {
     const { courseId, stepId } = request
     const outcome = await queue.within(

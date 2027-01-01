@@ -8,7 +8,7 @@ const PAUSE_MS = 1_000
 const CADENCE_MS = 5_000
 type Address = Pick<SaveDraftRequest, 'courseId' | 'stepId' | 'stepVersion'>
 type Notice = 'unreadable' | 'retry' | 'input' | 'blocked' | 'record-newer'
-type StepQueue = { writing: boolean; editions: Map<number, Entry> }
+type StepQueue = { writing: boolean; dispatches: number; editions: Map<number, Entry> }
 type Entry = {
   address: Address
   queue: StepQueue
@@ -16,7 +16,7 @@ type Entry = {
   confirmed: string
   revision: number
   notice: Notice | undefined
-  uncertain: boolean
+  unconfirmed: SaveDraftRequest | undefined
   since: number | undefined
   due: number | undefined
   timer: ReturnType<typeof setTimeout> | undefined
@@ -29,8 +29,9 @@ export type DraftSurface = Readonly<{
   retry: (() => void) | undefined
 }>
 
-const stepKey = ({ courseId, stepId }: Address) => JSON.stringify([courseId, stepId])
-const dirty = (entry: Entry) => entry.uncertain || entry.value !== entry.confirmed
+const stepKey = ({ courseId, stepId }: Pick<Address, 'courseId' | 'stepId'>) =>
+  JSON.stringify([courseId, stepId])
+const dirty = (entry: Entry) => entry.unconfirmed !== undefined || entry.value !== entry.confirmed
 const blocked = (entry: Entry) => entry.notice === 'record-newer' || entry.notice === 'blocked'
 
 function saveFence(notice: Extract<StepReadState, { kind: 'ready' }>['notice'], removed: boolean) {
@@ -65,9 +66,47 @@ export class DraftAutosave {
       const entry = this.#entry({ courseId, stepId, stepVersion }, step.view.exercise.draft)
       const fence = saveFence(step.notice, removed)
       if (fence) this.#block(entry, fence)
+      else if (step.notice === undefined) this.#fencePriorEditions(entry)
       this.#active = entry
     }
     if (previous && previous !== this.#active) this.#flush(previous)
+  }
+
+  #fencePriorEditions(current: Entry): void {
+    // A confirmed new edition can arrive after navigation, with no retained-version notice.
+    // Fence older inputs before their queued wakeups or a late reply can dispatch another write.
+    for (const [version, entry] of current.queue.editions) {
+      if (version < current.address.stepVersion && !blocked(entry)) this.#block(entry, 'blocked')
+    }
+  }
+
+  /**
+   * Capture when a read began: a failed slot has no revision to order against a save.
+   * @param address Stable step being read; its edition may not be known yet.
+   * @returns A settlement callback for the accepted material read, not a retained snapshot.
+   */
+  trackRead(address: Pick<Address, 'courseId' | 'stepId'>) {
+    const queue = this.#steps.get(stepKey(address))
+    if (!queue || queue.writing) return
+    const { dispatches } = queue
+    return (step: StepReadState) => {
+      if (queue.dispatches === dispatches) this.#adoptUnreadable(queue, step)
+    }
+  }
+
+  #adoptUnreadable(queue: StepQueue, step: StepReadState): void {
+    if (step.kind !== 'ready' || step.notice !== undefined) return
+    const { view } = step
+    if (
+      view.kind !== 'exercise' ||
+      !view.isCurrentVersion ||
+      view.exercise.draft.state !== 'failed'
+    )
+      return
+    const entry = queue.editions.get(view.stepVersion)
+    if (entry && !dirty(entry) && !blocked(entry)) {
+      Object.assign(entry, { revision: 0, value: '', confirmed: '', notice: 'unreadable' })
+    }
   }
 
   /**
@@ -77,7 +116,11 @@ export class DraftAutosave {
    */
   #entry(address: Address, slot: DraftSlot): Entry {
     const key = stepKey(address)
-    const queue = this.#steps.get(key) ?? { writing: false, editions: new Map<number, Entry>() }
+    const queue = this.#steps.get(key) ?? {
+      writing: false,
+      dispatches: 0,
+      editions: new Map<number, Entry>(),
+    }
     this.#steps.set(key, queue)
     const draft = slot.state === 'loaded' ? slot.draft : undefined
     const value = draft?.answer.value ?? ''
@@ -93,7 +136,7 @@ export class DraftAutosave {
       revision,
       value,
       confirmed: value,
-      uncertain: false,
+      unconfirmed: undefined,
       notice: slot.state === 'failed' ? 'unreadable' : undefined,
       since: undefined,
       due: undefined,
@@ -190,17 +233,31 @@ export class DraftAutosave {
     else void this.#send(entry)
   }
 
+  /**
+   * Own the step lane until the reply; an unknown outcome keeps its exact request for retry.
+   * @param entry The edition whose eligible attempt acquired the lane.
+   */
   async #send(entry: Entry): Promise<void> {
     const { value, revision, queue, address } = entry
     queue.writing = true
+    queue.dispatches += 1
     entry.since = undefined
     entry.due = undefined
-    const request = { ...address, revision, variantId: null, answer: { kind: 'text', value } }
+    // Unknown delivery must be resolved by replaying the immutable request, not the current text.
+    const request: SaveDraftRequest = entry.unconfirmed ?? {
+      ...address,
+      revision,
+      variantId: null,
+      answer: { kind: 'text', value },
+    }
     const result = await saveDraft(this.#remote, request, new AbortController().signal)
     queue.writing = false
     if (this.#closed) return
     // An edition or compatibility refusal keeps local text even if an earlier write now replies.
-    if (!blocked(entry)) this.#settle(entry, value, result)
+    if (!blocked(entry)) {
+      entry.unconfirmed = result.kind === 'unconfirmed' ? request : undefined
+      this.#settle(entry, request.answer.value, result)
+    }
     this.#changed(entry)
     for (const candidate of queue.editions.values()) this.#schedule(candidate)
   }
@@ -217,18 +274,19 @@ export class DraftAutosave {
           revision: result.revision,
           confirmed: value,
           notice: undefined,
-          uncertain: false,
         })
+        // A replay may have consumed the wakeup for a different queued value.
+        entry.due ??= performance.now()
         return
       case 'unconfirmed':
       case 'retry':
-        this.#retryAfterFailure(entry, result.kind === 'unconfirmed')
+        this.#retryAfterFailure(entry)
         return
       case 'input':
         if (entry.value === value) {
           entry.notice = 'input'
           entry.due = undefined
-        }
+        } else entry.due ??= performance.now()
         return
       case 'record-newer':
       case 'blocked':
@@ -236,8 +294,7 @@ export class DraftAutosave {
     }
   }
 
-  #retryAfterFailure(entry: Entry, uncertain: boolean): void {
-    entry.uncertain ||= uncertain
+  #retryAfterFailure(entry: Entry): void {
     entry.notice = dirty(entry) ? 'retry' : undefined
     entry.due ??= performance.now() + CADENCE_MS
   }

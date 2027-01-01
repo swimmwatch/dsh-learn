@@ -606,6 +606,14 @@ export function bindStepSnapshot(
         } as const
       })
     },
+    /**
+     * Resolve only the current published address; form proof runs after version and kind checks.
+     * @param request The owning course and stable step addresses.
+     * @param request.courseId The owning course address.
+     * @param request.stepId The stable requested step address.
+     * @param signal Bounds the decision facts to this operation's lifetime.
+     * @returns Current draft admission or a scoped refusal without reading the answer.
+     */
     readDraftSubject: (
       { courseId, stepId }: Pick<StepRequest, 'courseId' | 'stepId'>,
       signal: AbortSignal,
@@ -624,7 +632,13 @@ export function bindStepSnapshot(
           stepKind: step.checkVersion === null ? 'text' : 'exercise',
           proveForm() {
             const edition = snapshot.content(courseId, step)
-            if (edition instanceof StepUnavailable) return edition.outcome
+            if (!(edition instanceof StepUnavailable)) return
+            const { outcome } = edition
+            // A newer form or check makes the course read-only for saving, not for step projection.
+            if (outcome.reason === 'record-newer') {
+              return { ...outcome, entity: 'course', id: courseId } as const
+            }
+            return outcome
           },
         } as const
       }),

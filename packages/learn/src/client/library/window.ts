@@ -104,6 +104,7 @@ type ResumeMaterial = {
   material: Exclude<StepResult, { kind: 'gone' }>
   onArrival: ResumeArrival
   study: StudyReadContext
+  draftRead: ReturnType<DraftAutosave['trackRead']>
 }
 type ResumeRemoteSet = ProgramRemote & ResumeRemote & StepRemote
 type ResumeIntent = {
@@ -1532,8 +1533,9 @@ export class LibraryWindow {
       this.#publish({ ...patch, step: shown })
     }
     const study = this.#studyReadContext(address, progressAttempt)
+    const draftRead = this.#drafts?.trackRead(address) ?? (() => undefined)
     void this.#stepRead?.load(address, (result) => {
-      this.#acceptLoadedStep(shown, result, study)
+      this.#acceptLoadedStep(shown, result, study, draftRead)
     })
   }
 
@@ -1559,8 +1561,14 @@ export class LibraryWindow {
    * @param shown - Material or pending route whose read was started.
    * @param result - The current ordinary read outcome, already gated by the read owner.
    * @param study - Causal study and surface invalidation facts captured at dispatch.
+   * @param draftRead - Authority to adopt an unreadable draft only if no write raced the read.
    */
-  #acceptLoadedStep(shown: StepReadState, result: StepResult, study: StudyReadContext): void {
+  #acceptLoadedStep(
+    shown: StepReadState,
+    result: StepResult,
+    study: StudyReadContext,
+    draftRead: (step: StepReadState) => void,
+  ): void {
     this.#stepDelay.cancel()
     const onArrival = this.#stepArrival
     this.#stepArrival = undefined
@@ -1582,6 +1590,7 @@ export class LibraryWindow {
     else {
       if (step.kind === 'ready' || step.previous === undefined) this.#previousStepTarget = null
       if (result.kind === 'ready') {
+        draftRead(step)
         const studied = this.#acceptStudyFromRead(shown, result.view, study)
         onArrival?.(step)
         this.#publishStudyMark(retainedStep(step), studied, { step })
@@ -2260,6 +2269,7 @@ export class LibraryWindow {
     const address = { courseId, stepId: target.stepId }
     const opening = { kind: 'loading', address } as const
     const study = this.#studyReadContext(address)
+    const draftRead = this.#drafts?.trackRead(address)
     const material = await loadStep(remote.getStep, address, read.abort.signal)
     if (this.#programRead !== read) return
     if (material.kind === 'gone') {
@@ -2276,7 +2286,7 @@ export class LibraryWindow {
     } else
       await this.#loadResumeOutline(
         attempt,
-        { opening, material, onArrival: attempt.onArrival, study },
+        { opening, material, onArrival: attempt.onArrival, study, draftRead },
         resumeNotice(target.reason),
       )
   }
@@ -2392,7 +2402,7 @@ export class LibraryWindow {
     resumed: ResumeMaterial,
     notice: ProgramNotice | undefined,
   ): void {
-    const { opening, material, onArrival, study } = resumed
+    const { opening, material, onArrival, study, draftRead } = resumed
     const { address } = opening
     const lesson = material.kind === 'ready' ? material.view.lesson : undefined
     const accepted =
@@ -2410,6 +2420,7 @@ export class LibraryWindow {
       step,
     }
     if (material.kind === 'ready') {
+      draftRead?.(step)
       const studied = this.#acceptStudyFromRead(opening, material.view, study)
       this.#publishStudyMark(retainedStep(step), studied, patch)
     } else this.#publish(patch)

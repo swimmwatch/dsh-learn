@@ -31,6 +31,10 @@ const getDraft = (value: string, revision: number) => ({
   revision,
   updatedAt: '2026-01-02T03:04:05.000Z',
 })
+const exerciseWithDraft = (draft: DraftSlot) => ({
+  ...exerciseView,
+  exercise: { ...exerciseView.exercise, draft },
+})
 
 afterEach(async () => {
   cleanup()
@@ -51,7 +55,7 @@ async function openDraft(
     ...lesson,
     steps: [{ ...first, kind: 'exercise', exerciseType: 'text' } as const, second],
   }
-  const exercise = { ...exerciseView, exercise: { ...exerciseView.exercise, draft } }
+  const exercise = exerciseWithDraft(draft)
   const getStep = vi.fn<StepRemote['getStep']>(({ stepId }) =>
     Promise.resolve(ready(stepId === 'first' ? exercise : secondView)),
   )
@@ -208,6 +212,82 @@ test('preserves failed text across step exit, offers local Retry and reuses the 
   expect(pane.queryByRole('alert')).toBeNull()
 })
 
+test.for(['latest', ''])(
+  'replays a committed save with a lost reply before saving %j',
+  async (value) => {
+    type Reply = Awaited<ReturnType<DraftRemote['saveDraft']>>
+    const firstDelivery = Promise.withResolvers<Reply>()
+    const replayDelivery = Promise.withResolvers<null>()
+    const writes: string[] = []
+    let saved = getDraft('', 0)
+    const save = vi.fn<DraftRemote['saveDraft']>(async ({ answer, revision }) => {
+      if (answer.value === saved.answer.value) {
+        await replayDelivery.promise
+        return ready(saved)
+      }
+      if (revision !== saved.revision) {
+        return {
+          ok: false,
+          error: { code: 'dsh-learn/draft-conflict', details: { current: saved } },
+        }
+      }
+      writes.push(answer.value)
+      saved = getDraft(answer.value, revision + 1)
+      return revision === 0 ? firstDelivery.promise : ready(saved)
+    })
+    const { pane, input, wrap } = await openDraft(save)
+    const other = within(render(wrap()).container).getByRole<HTMLInputElement>('textbox', {
+      name: 'Answer',
+    })
+    enter(input, 'committed')
+    await tick(1_000)
+    expect(writes).toEqual(['committed'])
+    enter(other, 'queued')
+    enter(other, value)
+    expect(input.value).toBe(value)
+    await act(() => {
+      firstDelivery.reject(new Error('Reply lost after commit'))
+      return Promise.resolve()
+    })
+    const firstRequest = {
+      courseId: 'course-a',
+      stepId: 'first',
+      stepVersion: 1,
+      revision: 0,
+      variantId: null,
+      answer: { kind: 'text', value: 'committed' },
+    }
+    expect(save.mock.calls.map(([request]) => request)).toEqual([firstRequest, firstRequest])
+    expect(writes).toEqual(['committed'])
+    expect(pane.getByRole('alert').textContent).toContain('Could not save the draft')
+    expect(other.value).toBe(value)
+    await act(() => {
+      fireEvent.click(pane.getByRole('button', { name: 'Next step' }))
+      return Promise.resolve()
+    })
+    expect(pane.getByText('Theory · 0 points')).toBeDefined()
+    expect(save).toHaveBeenCalledTimes(2)
+    await act(() => {
+      replayDelivery.resolve(null)
+      return Promise.resolve()
+    })
+    expect(save.mock.calls.map(([request]) => request)).toEqual([
+      firstRequest,
+      firstRequest,
+      { ...firstRequest, revision: 1, answer: { kind: 'text', value } },
+    ])
+    expect(writes).toEqual(['committed', value])
+    await act(() => {
+      fireEvent.click(pane.getByRole('button', { name: /^Step 1 of 2/u }))
+      return Promise.resolve()
+    })
+    expect(pane.getByRole<HTMLInputElement>('textbox', { name: 'Answer' }).value).toBe(value)
+    expect(pane.queryByRole('alert')).toBeNull()
+    await tick(10_000)
+    expect(save).toHaveBeenCalledTimes(3)
+  },
+)
+
 test('retries a missing reply at five seconds and a known failure on the next change', async () => {
   const save = vi
     .fn<DraftRemote['saveDraft']>()
@@ -232,7 +312,7 @@ test('retries a missing reply at five seconds and a known failure on the next ch
   })
   expect(save.mock.calls[2]?.[0]).toMatchObject({
     revision: 0,
-    answer: { kind: 'text', value: 'latest' },
+    answer: { kind: 'text', value: 'lost' },
   })
   await act(() => {
     enter(input, 'replacement')
@@ -318,13 +398,85 @@ test('retains the editable damaged placeholder until learner input, then fences 
   expect(save).toHaveBeenCalledTimes(1)
 })
 
-test('does not send an edit for the old semantic version after an ordinary reread proves a new one', async () => {
+test('reopening a clean draft replaces an unreadable saved value without writing the placeholder', async () => {
+  const save = vi.fn<DraftRemote['saveDraft']>()
+  const { pane, input, getStep, mounted } = await openDraft(save, {
+    state: 'loaded',
+    draft: getDraft('previously readable', 4),
+  })
+  expect(input.value).toBe('previously readable')
+  await act(() => {
+    fireEvent.click(pane.getByRole('button', { name: 'Next step' }))
+    return Promise.resolve()
+  })
+  getStep.mockResolvedValueOnce(ready(exerciseWithDraft({ state: 'failed' })))
+  await act(() => {
+    fireEvent.click(pane.getByRole('button', { name: /^Step 1 of 2/u }))
+    mounted.switchTo('ru')
+    return Promise.resolve()
+  })
+  expect(pane.getByRole<HTMLInputElement>('textbox', { name: 'Ответ' }).value).toBe('')
+  expect(pane.getByRole('alert').textContent.trim()).toBe('Сохранённый ответ не читается')
+  await tick(5_000)
+  expect(save).not.toHaveBeenCalled()
+})
+
+test.for(['before', 'during'] as const)(
+  'ignores an unreadable reread over edits and a stale read started %s a save',
+  async (timing) => {
+    const pendingWrite = Promise.withResolvers<Awaited<ReturnType<DraftRemote['saveDraft']>>>()
+    const pendingRead = Promise.withResolvers<Awaited<ReturnType<StepRemote['getStep']>>>()
+    const save = vi.fn<DraftRemote['saveDraft']>().mockReturnValue(pendingWrite.promise)
+    const { pane, input, getStep, mounted } = await openDraft(save, {
+      state: 'loaded',
+      draft: getDraft('old saved', 4),
+    })
+    const failed = ready(exerciseWithDraft({ state: 'failed' }))
+    enter(input, 'keep new input')
+    getStep.mockResolvedValueOnce(failed)
+    await act(() => {
+      mounted.open({ topic: 'course', cursor: { epoch: 'one', sequence: 1 }, courseId: 'course-a' })
+      return Promise.resolve()
+    })
+    expect(input.value).toBe('keep new input')
+    expect(pane.queryByRole('alert')).toBeNull()
+    if (timing === 'during') await tick(1_000)
+    getStep.mockReturnValueOnce(pendingRead.promise)
+    await act(() => {
+      mounted.open({ topic: 'course', cursor: { epoch: 'one', sequence: 2 }, courseId: 'course-a' })
+      return Promise.resolve()
+    })
+    expect(getStep).toHaveBeenCalledTimes(3)
+    if (timing === 'before') await tick(1_000)
+    await act(() => {
+      pendingWrite.resolve(ready(getDraft('keep new input', 5)))
+      return Promise.resolve()
+    })
+    await act(() => {
+      pendingRead.resolve(failed)
+      return Promise.resolve()
+    })
+    expect(input.value).toBe('keep new input')
+    expect(pane.queryByRole('alert')).toBeNull()
+    await tick(5_000)
+    expect(save).toHaveBeenCalledTimes(1)
+  },
+)
+
+test('keeps edits on a presentation correction but fences them after a semantic change', async () => {
   const save = vi.fn<DraftRemote['saveDraft']>()
   const { pane, input, getStep, mounted } = await openDraft(save)
   enter(input, 'only for version one')
-  getStep.mockResolvedValueOnce(ready({ ...exerciseView, stepVersion: 2 }))
+  getStep.mockResolvedValueOnce(ready({ ...exerciseView, presentationRevision: 2 }))
   await act(() => {
     mounted.open({ topic: 'course', cursor: { epoch: 'one', sequence: 1 }, courseId: 'course-a' })
+    return Promise.resolve()
+  })
+  expect(input.value).toBe('only for version one')
+  expect(input.readOnly).toBe(false)
+  getStep.mockResolvedValueOnce(ready({ ...exerciseView, stepVersion: 2 }))
+  await act(() => {
+    mounted.open({ topic: 'course', cursor: { epoch: 'one', sequence: 2 }, courseId: 'course-a' })
     return Promise.resolve()
   })
   expect(input.value).toBe('only for version one')
@@ -332,6 +484,59 @@ test('does not send an edit for the old semantic version after an ordinary rerea
   expect(pane.queryByRole('dialog')).toBeNull()
   await tick(5_000)
   expect(save).not.toHaveBeenCalled()
+})
+
+test('ordinary navigation to a new edition fences queued old input before its late acknowledgement', async () => {
+  const pending = Promise.withResolvers<Awaited<ReturnType<DraftRemote['saveDraft']>>>()
+  const save = vi
+    .fn<DraftRemote['saveDraft']>()
+    .mockReturnValueOnce(pending.promise)
+    .mockResolvedValue(ready({ ...getDraft('new edition input', 1), stepVersion: 2 }))
+  const { pane, input, getStep } = await openDraft(save)
+  enter(input, 'dispatched on version one')
+  await tick(1_000)
+  enter(input, 'queued on version one')
+  await act(() => {
+    fireEvent.click(pane.getByRole('button', { name: 'Next step' }))
+    return Promise.resolve()
+  })
+  expect(pane.getByText('Theory · 0 points')).toBeDefined()
+  getStep.mockResolvedValueOnce(ready({ ...exerciseView, stepVersion: 2 }))
+  await act(() => {
+    fireEvent.click(pane.getByRole('button', { name: /^Step 1 of 2/u }))
+    return Promise.resolve()
+  })
+  const current = pane.getByRole<HTMLInputElement>('textbox', { name: 'Answer' })
+  expect(current.value).toBe('')
+  expect(current.readOnly).toBe(false)
+  expect(pane.queryByText('queued on version one')).toBeNull()
+  enter(current, 'new edition input')
+  await tick(5_000)
+  expect(save).toHaveBeenCalledTimes(1)
+  await act(() => {
+    pending.resolve(ready(getDraft('dispatched on version one', 1)))
+    return Promise.resolve()
+  })
+  expect(save.mock.calls.map(([request]) => request)).toEqual([
+    {
+      courseId: 'course-a',
+      stepId: 'first',
+      stepVersion: 1,
+      revision: 0,
+      variantId: null,
+      answer: { kind: 'text', value: 'dispatched on version one' },
+    },
+    {
+      courseId: 'course-a',
+      stepId: 'first',
+      stepVersion: 2,
+      revision: 0,
+      variantId: null,
+      answer: { kind: 'text', value: 'new edition input' },
+    },
+  ])
+  expect(current.value).toBe('new edition input')
+  expect(pane.queryByRole('alert')).toBeNull()
 })
 
 test('holds the newest edit across unavailable carrier readiness and resumes only after a real opening', async () => {
