@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from 'node:util'
+
 import { isVolatile } from '@deepseek-ai/cosmokit'
 
 import type {
@@ -11,6 +13,7 @@ import type {
   startDiagnostic,
   updateDiagnostic,
 } from '../../authoring/index.ts'
+import type { bindReadBuildOperations, bindStopKnowledgeBase } from '../../materials/index.ts'
 import type { createPracticeChoice } from '../../practice/index.ts'
 import type { bindAgentCourseReader } from '../../reading/index.ts'
 import { listAgentCourses } from '../service/list-agent-courses.ts'
@@ -53,6 +56,8 @@ interface ReadyCoursePorts {
   list: Parameters<typeof listAgentCourses>[0]
   detail: ReturnType<typeof bindAgentCourseReader>
   diagnostic(courseId: string): ReturnType<typeof readDiagnosticHistory>
+  buildOperations: ReturnType<typeof bindReadBuildOperations>
+  stopBuild: ReturnType<typeof bindStopKnowledgeBase>
   create: ReturnType<typeof createCourseDraft>
   readOpening: ReadCourseOpeningMessage
   readConversations: CourseConversationFacts
@@ -133,6 +138,23 @@ export function bindCourseToolOperations(ports: ReadyCoursePorts): CourseOperati
       return outcome.page
     },
     course: (request, caller) => detail(request, live(caller)),
+    checkCourse: (view, caller) => () => {
+      live(caller)
+      const { courseId, changeNumber, texts, state, currentPlanVersion } = view
+      const authority = ports.detail.readAuthority(courseId)
+      if (authority.kind !== 'admitted') throw new CourseToolError(authority)
+      const { course } = authority
+      const captured = { changeNumber, state, currentPlanVersion, title: texts.title }
+      const current = {
+        changeNumber: course.changeNumber,
+        state: course.state,
+        currentPlanVersion: course.currentPlanVersion,
+        title: course.title,
+      }
+      if (!isDeepStrictEqual(captured, current))
+        throw new CourseToolError({ kind: 'storage-unavailable', reason: 'read-failed' })
+      if (view.operations.length > 0) ports.buildOperations.requireSettled(courseId)
+    },
     diagnostic: ({ courseId }, caller) =>
       readDiagnosticPage(caller, () => {
         const outcome = ports.diagnostic(courseId)
@@ -140,6 +162,39 @@ export function bindCourseToolOperations(ports: ReadyCoursePorts): CourseOperati
         return outcome.history
       }),
     readDiagnosticPage,
+    async readOperations(request, caller) {
+      const checked = await inProfile(caller)
+      // Capture after the async dispatch handoff, in the same turn that frames the result.
+      return () => {
+        const { agent } = live(checked)
+        const outcome = ports.buildOperations.read(request, agent.session.id)
+        if (outcome.kind !== 'page') throw new CourseToolError(outcome)
+        return outcome.page
+      }
+    },
+    async checkOperations(courseId, caller) {
+      const checked = await inProfile(caller)
+      return () => {
+        live(checked)
+        const authority = ports.buildOperations.checkRelease(courseId)
+        if (authority.kind !== 'admitted') throw new CourseToolError(authority)
+      }
+    },
+    async stopBuild(request, caller) {
+      const { agent, signal } = live(caller)
+      const result = await ports.stopBuild(request, {
+        sessionId: agent.session.id,
+        signal,
+        admitProfile: async () => {
+          await inProfile(caller)
+        },
+        requireLive: () => {
+          live(caller)
+        },
+      })
+      if (result.kind !== 'result') throw new CourseToolError(result)
+      return result.answer
+    },
     async create(request, caller) {
       const checked = await inProfile(caller)
       const { id: sessionId } = checked.agent.session
@@ -148,20 +203,23 @@ export function bindCourseToolOperations(ports: ReadyCoursePorts): CourseOperati
       const turn = openingMessageId ? { sessionId, openingMessageId } : undefined
       const outcome = await ports.create(request, turn, active.signal)
       if (outcome.kind !== 'confirmed') throw new CourseToolError(outcome)
-      return detail({ courseId: outcome.courseId }, active)
+      const { courseId, needsOwnConversation } = outcome
+      // The persisted acknowledgement is independent of the later optional view.
+      const view = await detail({ courseId }, active).catch(() => null)
+      return { acknowledgement: { courseId, needsOwnConversation }, view }
     },
     async update(request, caller) {
       const outcome = await ports.update(request, live(caller))
-      if (outcome.kind !== 'course') throw new CourseToolError(outcome)
-      return outcome.view
+      if (outcome.kind !== 'readback') throw new CourseToolError(outcome)
+      return outcome.readback.kind === 'course' ? outcome.readback.view : null
     },
     async link(request, caller) {
       const outcome = await ports.link(request, live(caller))
       if (outcome.kind !== 'linked') throw new CourseToolError(outcome)
       return outcome.conversation
     },
-    async discard({ courseId }, caller) {
-      const outcome = await ports.discard(courseId, caller)
+    async discard({ courseId }, caller, retainIndexFrame, lease) {
+      const outcome = await ports.discard(courseId, caller, retainIndexFrame, lease)
       if (outcome.kind !== 'answer') throw new CourseToolError(outcome)
       return outcome.answer
     },

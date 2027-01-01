@@ -2,6 +2,8 @@ import { HarnessError } from '@deepseek-ai/dsh-error'
 import {
   defineTool,
   ToolContextUnavailableError,
+  type ToolDefinition,
+  type ToolExecutionResult,
   type ToolExecutionSuccess,
   type ToolRunContext,
   type ToolsService,
@@ -11,14 +13,25 @@ import { remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
 
 import { LEARN_INVALID_INPUT_CODE } from '../../../shared/input-limits.ts'
 import {
-  type CourseDiscardAnswer,
+  COURSE_INDEX_CLEANUP_NEXT,
+  type CourseDiscardResult,
   CourseOperationFailure,
   type CourseToolInvocation,
   type PrepareCourseReplyStep,
+  type QualifiedDeletionStore,
+  type RetainIndexFrame,
 } from '../../authoring/index.ts'
 import {
+  type bindReadBuildOperations,
+  type bindStopKnowledgeBase,
+  knowledgeBaseRequests,
+  type KnowledgeBaseStopRequest,
+  LEARN_PREVIEW,
+  LEARN_STOP,
+  LEARN_WORK_START,
   MATERIAL_DECIDE,
   MATERIAL_READ,
+  MATERIAL_SEARCH_HELP,
   MATERIAL_WRITE,
   type MaterialOperations,
   materialRequests,
@@ -30,7 +43,7 @@ import type { listAgentCourses } from '../service/list-agent-courses.ts'
 import type { readDiagnosticHistory } from '../service/read-diagnostic-history.ts'
 import { type CourseRequest, courseRequests } from './course-requests.ts'
 import { createCourseSidebarNotices } from './course-sidebar-notice.ts'
-import { CourseToolAnswers, renderCourseToolAnswer } from './course-tool-answer.ts'
+import { appendModelData, CourseToolAnswers, renderCourseToolAnswer } from './course-tool-answer.ts'
 import { CourseToolError } from './course-tool-error.ts'
 import type { ProfileView } from './course-tool-operations.ts'
 
@@ -46,16 +59,34 @@ type Operation<Request, Result> = (
 type Read<View> = Extract<CourseRequest<'read'>, { view: View }>
 type Write<Kind> = Extract<CourseRequest<'write'>, { kind: Kind }>
 type CourseView = Extract<Awaited<ReturnType<typeof readAgentCourse>>, { kind: 'course' }>['view']
+type Created = {
+  acknowledgement: Pick<CourseView, 'courseId' | 'needsOwnConversation'>
+  view: CourseView | null
+}
+const operationAddress = (view: CourseView) =>
+  view.operations.length > 0 ? view.courseId : undefined
 type ListPage = Extract<Awaited<ReturnType<typeof listAgentCourses>>, { kind: 'page' }>['page']
 type History = Extract<ReturnType<typeof readDiagnosticHistory>, { kind: 'history' }>['history']
+type OperationsPage = Extract<
+  ReturnType<ReturnType<typeof bindReadBuildOperations>['read']>,
+  { kind: 'page' }
+>['page']
+type StopResult = Extract<
+  Awaited<ReturnType<ReturnType<typeof bindStopKnowledgeBase>>>,
+  { kind: 'result' }
+>['answer']
 
 export interface CourseOperations {
   list: Operation<Read<'list'>, ListPage>
   course: Operation<Read<'course'>, CourseView>
+  checkCourse: Operation<CourseView, () => void>
   diagnostic: Operation<Read<'diagnostic'>, History>
   readDiagnosticPage<T>(caller: CourseToolCaller, render: () => T): Promise<T>
-  create: Operation<Write<'create'>, CourseView>
-  update: Operation<Write<'update'>, CourseView>
+  readOperations: Operation<Read<'operations'>, () => OperationsPage>
+  checkOperations: Operation<string, () => void>
+  stopBuild: Operation<KnowledgeBaseStopRequest, StopResult>
+  create: Operation<Write<'create'>, Created>
+  update: Operation<Write<'update'>, CourseView | null>
   link: Operation<
     Write<'link-conversation'>,
     {
@@ -67,7 +98,12 @@ export interface CourseOperations {
       otherCourseTitles: readonly string[]
     }
   >
-  discard: Operation<CourseRequest<'discard'>, CourseDiscardAnswer>
+  discard: (
+    request: CourseRequest<'discard'>,
+    caller: CourseToolCaller,
+    retainIndexFrame?: RetainIndexFrame,
+    lease?: QualifiedDeletionStore,
+  ) => CourseDiscardResult | Promise<CourseDiscardResult>
   profileRead: Operation<CourseRequest<'profileRead'>, ProfileView>
   learnerWrite: Operation<
     CourseRequest<'learnerWrite'>,
@@ -77,7 +113,7 @@ export interface CourseOperations {
   readSidebarAvailability?: () => Promise<SidebarAvailability>
   onStoreReady?: (restore: () => void) => () => void
   prepareReplyStep?: PrepareCourseReplyStep
-  material?: MaterialOperations
+  material?: Omit<MaterialOperations, 'captureLocalCommand' | 'qualifiedLocalStore'>
 }
 
 const READ = 'learn_course_read'
@@ -86,7 +122,14 @@ const DISCARD = 'learn_discard'
 const PROFILE_READ = 'learn_profile_read'
 const LEARNER_WRITE = 'learn_learner_write'
 const courseAware = [WRITE, DISCARD, PROFILE_READ, LEARNER_WRITE] as const
-const materialTools = [MATERIAL_WRITE, MATERIAL_READ, MATERIAL_DECIDE] as const
+const materialTools = [
+  MATERIAL_WRITE,
+  MATERIAL_READ,
+  MATERIAL_DECIDE,
+  LEARN_PREVIEW,
+  LEARN_WORK_START,
+  LEARN_STOP,
+] as const
 type ToolName = typeof READ | (typeof courseAware)[number] | (typeof materialTools)[number]
 
 type RequestBoundary<T> = {
@@ -234,6 +277,75 @@ function wasCourseAware(agent: Agent) {
   )
 }
 
+function discardIndexContent(result: ToolExecutionResult, frame: Parameters<RetainIndexFrame>[0]) {
+  const [original] = result.content
+  if (result.content.length !== 1 || original?.type !== 'text') return
+  if (!matchesDiscardOutcome(result, frame.outcome)) return
+  const framed = appendModelData(
+    original,
+    { localIndexCleanup: frame.work },
+    COURSE_INDEX_CLEANUP_NEXT,
+  )
+  if (!framed) return
+  const text = framed.text.slice(original.text.length + 1)
+  frame.projected()
+  return [original, { type: 'text', text } as const]
+}
+
+function matchesDiscardOutcome(
+  result: ToolExecutionResult,
+  expected: Parameters<RetainIndexFrame>[0]['outcome'],
+) {
+  if (result.isError)
+    return expected === 'course-deleting' && result.error.info?.code === 'dsh-learn/course-deleting'
+  if (expected !== 'applied') return false
+  // The native registry validates the outer answer frame even after a policy replacement.
+  const answer: unknown = Reflect.get(Object(result.value), 'answer')
+  return Boolean(
+    answer && typeof answer === 'object' && 'result' in answer && answer.result === 'applied',
+  )
+}
+
+/**
+ * Retain discard work only for its immutable native execution. Keep the canonical renderer and
+ * error intact, even when the ordinary retry returns the existing course-deleting refusal.
+ * @param logger Native tool diagnostics.
+ * @param signal Registration lifetime.
+ * @param discard The existing confirmed-delete operation.
+ * @param answers The existing canonical discard result renderer.
+ * @returns The same native tool with an optional bounded model-only content block.
+ */
+function discardTool(
+  logger: ToolLogger,
+  signal: AbortSignal,
+  discard: CourseOperations['discard'],
+  answers: CourseToolAnswers,
+): ToolDefinition {
+  type Token = ToolRunContext['token']
+  const pending = new Map<Token, Parameters<RetainIndexFrame>[0]>()
+  const canonical = tool(
+    logger,
+    DISCARD,
+    'Irreversibly remove a course. DSH Learn shows the consequences and asks the learner.',
+    courseRequests.discard,
+    signal,
+    async (request, caller) => {
+      const result = await discard(request, caller, (frame) => pending.set(caller.token, frame))
+      signal.throwIfAborted()
+      return answers.discard(caller.agent.session.id, result)
+    },
+  )
+  return {
+    ...canonical,
+    finalizeContent({ token, signal: caller }, result) {
+      const frame = pending.get(token)
+      pending.delete(token)
+      if (!frame || caller.aborted || signal.aborted || !frame.current()) return
+      return discardIndexContent(result, frame)
+    },
+  }
+}
+
 /**
  * @param ctx The Learn Host activation scope, inheriting the native tool services.
  * @param operations Course workflows and authoritative conversation-link lookup.
@@ -254,10 +366,53 @@ export async function registerCourseTools(
     ? createCourseSidebarNotices(readSidebarAvailability, signal)
     : undefined
   const logger = ctx.logger('dsh-learn')
+  const admitCourse = async (course: CourseView, caller: CourseToolCaller) => {
+    const release = await operations.checkCourse(course, caller)
+    return () => {
+      caller.signal.throwIfAborted()
+      release()
+    }
+  }
+  const addressed = async (request: Read<'course'>, caller: CourseToolCaller) => {
+    const { session } = caller.agent
+    const course = await operations.course(request, caller)
+    const release = await admitCourse(course, caller)
+    release()
+    return answers.course(session.id, course, operationAddress(course))
+  }
+  /**
+   * @param view A separate readback of an already acknowledged course write, if available.
+   * @param caller The same native invocation that owns the write and optional view.
+   * @param acknowledge Frames only the deciding acknowledgement; it retains no cursor.
+   * @param render Frames the released view and scopes any operation-bearing overflow.
+   * @returns The released view, or only the already acknowledged write outcome.
+   */
+  const written = async (
+    view: CourseView | null,
+    caller: CourseToolCaller,
+    acknowledge: () => Answer,
+    render: (view: CourseView, operationCourseId: string | undefined) => Answer,
+  ) => {
+    signal.throwIfAborted()
+    if (!view) return acknowledge()
+    const operationCourseId = operationAddress(view)
+    try {
+      caller.signal.throwIfAborted()
+      if (operationCourseId) {
+        const release = await admitCourse(view, caller)
+        release()
+      }
+    } catch {
+      // Only readback authority was withdrawn. Do not lose or retry the deciding write.
+      signal.throwIfAborted()
+      return acknowledge()
+    }
+    return render(view, operationCourseId)
+  }
   const read = tool(
     logger,
     READ,
-    'Find saved courses, read their program, points or diagnostic history, or continue an answer. Call this first; it changes nothing.',
+    'Find saved courses, read their program, points, diagnostic history or knowledge-base operations, or continue an answer. Call this first; it changes nothing.',
     courseRequests.read,
     signal,
     async (request, caller) => {
@@ -271,19 +426,24 @@ export async function registerCourseTools(
           caller.signal.throwIfAborted()
           return answers.list(id, page, notices?.listContext(id))
         }
-        case 'course': {
-          const course = await operations.course(request, caller)
-          caller.signal.throwIfAborted()
-          return answers.course(id, course)
-        }
+        case 'course':
+          return addressed(request, caller)
         case 'diagnostic': {
           const history = await operations.diagnostic(request, caller)
           caller.signal.throwIfAborted()
           return answers.diagnostic(id, `${READ}:${request.view}`, history)
         }
+        case 'operations': {
+          const release = await operations.readOperations(request, caller)
+          caller.signal.throwIfAborted()
+          return answers.operations(id, release(), request.courseId)
+        }
         case 'more':
-          return answers.more(id, request.cursor, (render) =>
-            operations.readDiagnosticPage(caller, render),
+          return answers.resume(
+            id,
+            request.cursor,
+            async (courseId) => operations.checkOperations(courseId, caller),
+            (render) => operations.readDiagnosticPage(caller, render),
           )
       }
     },
@@ -323,11 +483,12 @@ export async function registerCourseTools(
       tool(
         logger,
         MATERIAL_READ,
-        'List material metadata, request stored text with current recipient authorization, or continue a guarded text answer.',
+        `List material metadata, read stored text, or continue a text answer in this conversation. ${MATERIAL_SEARCH_HELP}`,
         materialRequests.read,
         signal,
         async (request, caller) => {
           if (request.view === 'text') return material.text(request, caller, answers)
+          if (request.view === 'search') return material.search(request, caller)
           if (request.view === 'more') return material.more(request.cursor, caller, answers)
           return answers.list(
             caller.agent.session.id,
@@ -353,6 +514,45 @@ export async function registerCourseTools(
           ),
       ),
     )
+    additional.register(
+      tool(
+        logger,
+        LEARN_PREVIEW,
+        'Preview a local course knowledge-base build: eligible materials, model and unmet conditions. Changes nothing.',
+        knowledgeBaseRequests.preview,
+        signal,
+        (request, caller) => material.preview(request, caller),
+      ),
+    )
+    additional.register(
+      tool(
+        logger,
+        LEARN_WORK_START,
+        'Start or explicitly continue the local knowledge-base build shown in this conversation. Records the admitted work; does not execute it.',
+        knowledgeBaseRequests.start,
+        signal,
+        (request, caller) => material.start(request, caller),
+      ),
+    )
+    additional.register(
+      tool(
+        logger,
+        LEARN_STOP,
+        'On learner request, stop the addressed local knowledge-base build without discarding confirmed work.',
+        knowledgeBaseRequests.stop,
+        signal,
+        async (request, caller) => {
+          const result = await operations.stopBuild(request, caller)
+          signal.throwIfAborted()
+          return answers.operationEnd(
+            caller.agent.session.id,
+            `${LEARN_STOP}:${request.kind}`,
+            result,
+            request.courseId,
+          )
+        },
+      ),
+    )
   }
   additional.register(
     tool(
@@ -363,12 +563,24 @@ export async function registerCourseTools(
       signal,
       async (request, caller) => {
         if (request.kind === 'create') {
-          const created = await operations.create(request, caller)
-          caller.signal.throwIfAborted()
-          return answers.create(caller.agent.session.id, created)
+          const { view, acknowledgement } = await operations.create(request, caller)
+          return written(
+            view,
+            caller,
+            () => answers.writeAcknowledged('create', acknowledgement),
+            (course, operationCourseId) =>
+              answers.create(caller.agent.session.id, course, operationCourseId),
+          )
         }
-        if (request.kind === 'update')
-          return answers.write(request.kind, await operations.update(request, caller))
+        if (request.kind === 'update') {
+          const view = await operations.update(request, caller)
+          return written(
+            view,
+            caller,
+            () => answers.writeAcknowledged('update'),
+            (course) => answers.write('update', course),
+          )
+        }
         const linked = await operations.link(request, caller)
         // The workflow returns the acknowledged target, never the unverified input.
         const target = ctx.agents.list().find(({ session }) => session.id === linked.sessionId)
@@ -377,20 +589,7 @@ export async function registerCourseTools(
       },
     ),
   )
-  additional.register(
-    tool(
-      logger,
-      DISCARD,
-      'Irreversibly remove a course. DSH Learn shows the consequences and asks the learner.',
-      courseRequests.discard,
-      signal,
-      async (request, caller) => {
-        const result = await operations.discard(request, caller)
-        signal.throwIfAborted()
-        return answers.discard(caller.agent.session.id, result)
-      },
-    ),
-  )
+  additional.register(discardTool(logger, signal, operations.discard, answers))
   additional.register(
     tool(
       logger,

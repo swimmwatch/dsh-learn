@@ -3,6 +3,8 @@ import { z } from 'zod'
 import {
   type DeletionScopeEvidence,
   deletionScopeEvidence,
+  indexRetirementEvidence,
+  validIndexRetirement,
 } from '../../storage/deletion-scope-evidence.ts'
 import { nativeDomain } from '../../storage/native-domain.ts'
 import { type RecordContract, recordOwnerSchema } from '../../storage/record-envelope.ts'
@@ -173,6 +175,7 @@ const confirmation = z.strictObject({
       basis: deletionScopeEvidence,
       sessionIds,
       lastFailure: z.string().optional(),
+      indexRetirement: indexRetirementEvidence.optional(),
     }),
     z.strictObject({
       kind: z.literal('gap-decision'),
@@ -246,7 +249,9 @@ function validDeletionConfirmation({
     return false
   return (
     subject.kind === 'delete-course' ||
-    (decision.approved && validDamagedBasis(subject.basis, courseId, confirmationId))
+    (decision.approved &&
+      validDamagedBasis(subject.basis, courseId, confirmationId) &&
+      validIndexRetirement(subject.indexRetirement, subject.basis, confirmationId))
   )
 }
 

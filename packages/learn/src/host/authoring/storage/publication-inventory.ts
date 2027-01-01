@@ -1,5 +1,5 @@
 import { bindCourseRecords, bindDiagnosticRecords } from '../../library/index.ts'
-import { inspectSourceInventory } from '../../materials/index.ts'
+import { inspectKnowledgeBaseInventory, inspectSourceInventory } from '../../materials/index.ts'
 import { bindLastPlaces, bindReadingCourseRecords } from '../../reading/index.ts'
 import type { RecordDiagnosticSink } from '../../storage/record-reader.ts'
 import type { createRecordWriter } from '../../storage/record-writer.ts'
@@ -26,6 +26,7 @@ export function bindPublicationCourseRecords(
     bindDiagnosticRecords(store, report),
     ...Object.values(bindCourseAgentRecords(store, report)),
     ...inspectSourceInventory(store, report).readers,
+    ...inspectKnowledgeBaseInventory(store, report),
   ] as const
 }
 

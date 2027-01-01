@@ -70,17 +70,6 @@ export type MaterialWriteOutcome<T> =
   | Readonly<{ kind: 'storage-unavailable'; reason: StorageUnavailableReason }>
   | Readonly<{ kind: 'ABORTED' | 'TOOL_OUTCOME_UNKNOWN' }>
 
-export type CurrentMaterialRecipient =
-  | Readonly<{ kind: 'local' | 'unknown'; label: string | null }>
-  | Readonly<{ kind: 'external'; modelProvider: string; label: string | null }>
-
-export type MaterialConsentEvidence = Readonly<{
-  purpose: 'material-processing'
-  modelProvider: string
-  data: string
-  state: 'current' | 'expired' | 'revoked'
-}>
-
 export type ShownGapSet = Readonly<{
   gaps: readonly Readonly<MaterialGapView>[]
   affectedTopics: readonly string[]

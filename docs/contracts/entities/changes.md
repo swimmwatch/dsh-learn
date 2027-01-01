@@ -158,7 +158,6 @@ interface ConfirmationRecord {
 type ConfirmationSubject =
   | { kind: 'proposal'; proposalId: ProposalId }
   | { kind: 'gap-decision'; courseId: CourseId; gaps: GapRef[] }
-  | { kind: 'processor-consent'; processingKind: ProcessingKind; processorId: ProcessorId }
   | { kind: 'processing'; operationId: OperationId }
   | { kind: 'knowledge-base'; operationId: OperationId }
   | { kind: 'repeat-unknown-parts'; operationId: OperationId; partIds: string[] }

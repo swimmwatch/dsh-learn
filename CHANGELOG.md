@@ -19,6 +19,7 @@ Notable changes for learners and package users are recorded here. This changelog
 - Add course materials in chat, see what was read, and choose what to do with unread parts (#176).
 - Run a short diagnostic in chat, save the learner's exact answers and continue after reopening without awarding credit (#192).
 - Mark theory steps as studied, see confirmed progress without changing points, and check a lost save reply without sending the mark again (#193).
+- Build and search a course's local knowledge base in chat, with word fallback and resumable indexing (#197).
 
 ### Changed
 

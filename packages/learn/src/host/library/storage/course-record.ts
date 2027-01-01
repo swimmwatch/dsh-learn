@@ -1,6 +1,10 @@
 import { z } from 'zod'
 
-import { deletionScopeEvidence } from '../../storage/deletion-scope-evidence.ts'
+import {
+  deletionScopeEvidence,
+  indexRetirementEvidence,
+  validIndexRetirement,
+} from '../../storage/deletion-scope-evidence.ts'
 import { nativeDomain } from '../../storage/native-domain.ts'
 import type { RecordContract } from '../../storage/record-envelope.ts'
 import * as formats from '../../storage/record-formats.ts'
@@ -26,6 +30,7 @@ const deletion = z.strictObject({
   confirmedAt: formats.recordTimestamp,
   sessionIds: z.array(formats.recordSessionId),
   lastFailure: z.string().nullable(),
+  indexRetirement: indexRetirementEvidence.optional(),
   proof: z
     .strictObject({
       confirmationId: formats.recordId,
@@ -48,6 +53,8 @@ const courseRecord = z.union([
 
 function validDeletionProof({ deletion, courseId }: z.infer<typeof courseRecord>) {
   const proof = deletion?.proof
+  if (!validIndexRetirement(deletion?.indexRetirement, proof?.scope, proof?.confirmationId))
+    return false
   if (!proof) return true // A legacy deciding marker stays visible but cannot authorize cleanup.
   const distinct = new Set(deletion.sessionIds).size === deletion.sessionIds.length
   const authorizedAnswer = proof.scope.inventory.rows.some(

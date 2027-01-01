@@ -223,7 +223,7 @@ type ValidationReason =
 | `dsh-learn/action-not-allowed` | Повторить проверку или начать сначала сейчас нельзя, ATT-24, EX-42 | `reason`, `activeSubmissionId` | нет |
 | `dsh-learn/run-in-progress` | Только у `startTrialRun` и `resetDraft`: в этом шаге идёт пробный запуск, CODE-12 | `runId` | после окончания |
 | `dsh-learn/practice-unavailable` | Код запустить нельзя, UNAV-09. У отправки это причина `rejected`, а не ошибка | `reason: PracticeUnavailableReason` | после восстановления |
-| `dsh-learn/consent-required` | Нет согласия на получателя там, где показа до действия нет: смена поставщика до повтора проверки, OPEN-35, повтор отправки частей или выдача материала модели чата. При выдаче неизвестный получатель также блокируется. После показа это условие `consent-missing` | `purpose`, `recipient` — название для показа или `null`, если неизвестно. Идентификатор поставщика открытых работ — в `ExerciseView.review.providerId` | после установления получателя и согласия |
+| `dsh-learn/consent-required` | Нет применимого согласия на проверку открытой работы, OPEN-35. Для чтения, поиска и обработки материалов настроенным провайдером этот код не применяется | `purpose: 'open-work-review'`, `recipient` — название для показа или `null`, если неизвестно. Идентификатор поставщика — в `ExerciseView.review.providerId` | после установления получателя и согласия |
 | `dsh-learn/upload-rejected` | Файл ответа не подходит, FILE-15 | `reason`, `allowedExtensions`, `maxBytes`, `pages` | нет |
 | `dsh-learn/upload-in-progress` | Файл с этим `attachmentId` ещё передаётся другим запросом | `attachmentId` | после ответа `getAttachment` |
 
@@ -283,7 +283,7 @@ interface DshLearnErrorDetails {
   'dsh-learn/action-not-allowed': { reason: ActionNotAllowedReason; activeSubmissionId: SubmissionId | null }
   'dsh-learn/run-in-progress': { runId: TrialRunId }
   'dsh-learn/practice-unavailable': { reason: PracticeUnavailableReason }
-  'dsh-learn/consent-required': { purpose: 'material-processing' | 'open-work-review'; recipient: string | null }
+  'dsh-learn/consent-required': { purpose: 'open-work-review'; recipient: string | null }
   'dsh-learn/upload-rejected': { reason: 'format' | 'too-large' | 'incomplete' | 'no-text' | 'unreadable' | 'too-much-text'; allowedExtensions: string[]; maxBytes: number; pages: number[] } // pages — страницы-изображения при no-text, до 20, иначе пусто
   'dsh-learn/upload-in-progress': { attachmentId: AttachmentId }
   'dsh-learn/precondition-failed': { failedChecks: FailedCheck[] }
@@ -419,7 +419,8 @@ DSH не посылает вызов инструмента второй раз 
 | `learn_module_write:publish`, `learn_module_write:fail` | `operationId` | Прежний итог. У замены `proposal` — её последнее предложение в нынешнем состоянии | — | `learn_course_read:operations` |
 | `learn_stop:operation`, `learn_stop:queued-module`, `learn_stop:code-check`, `learn_stop:processing-rest`, `learn_stop:processor-consent`, `learn_stop:processing-environment` | Операция, модуль, отправка, согласие или среда обработки | Текущее состояние | — | Чтение операции, попыток или обработчиков |
 | `learn_proposal_confirm` | `proposalId` | Если применено — `already-applied` и прежний итог, раньше проверки основания, COURSE-51. Если ответа не было — вопрос снова. Предложение устарело, но собранный состав годится — новое предложение с ним, [правило](entities/changes.md#proposalview) | Новое предложение | `learn_course_read:course` |
-| `learn_material_decide:gaps`, `learn_material_decide:processor` | Предмет и выбор | Вопрос снова. Тот же выбор оставляет прежнюю запись, другой создаёт новую, MAT-121 | Другой выбор | `learn_material_read:list`, `learn_profile_read:processors` |
+| `learn_material_decide:gaps` | Предмет и выбор | Вопрос снова. Тот же выбор оставляет прежнюю запись, другой создаёт новую, MAT-121 | Другой выбор | `learn_material_read:list` |
+| `learn_material_decide:processor` | Вид и настроенный обработчик | Тот же выбор оставляет прежнюю запись, без вопроса о передаче | Другой явный выбор | `learn_profile_read:processors` |
 | `learn_material_decide:version` | Версия материала | `already-applied`, если она уже принята | Ученик просит вернуться к прежней версии | `learn_material_read:list` |
 | `learn_environment_change:install`, `learn_environment_change:restore`, `learn_environment_change:update`, `learn_environment_change:remove`, `learn_environment_change:add-language`, `learn_environment_change:update-language`, `learn_environment_change:remove-language`, `learn_environment_change:install-processing`, `learn_environment_change:restore-processing`, `learn_environment_change:update-processing`, `learn_environment_change:remove-processing` | Вид изменения и язык, у каждой из двух сред отдельно | Незавершённое изменение продолжается без второго вопроса, ENV-12. Завершённое — `already-applied` | Другое изменение | `learn_profile_read:practice`, `learn_profile_read:processors` |
 | `learn_discard:course` | `courseId` | Во время очистки `dsh-learn/course-deleting`, после неё `dsh-learn/course-not-found`, COURSE-98 | — | `learn_course_read:list` |
@@ -485,7 +486,7 @@ DSH не посылает вызов инструмента второй раз 
 
 ## Подтверждения
 
-Подтвердить изменение может только человек (AGENT-11). План, готовое содержание, удаление и отправка материалов наружу подтверждаются кнопками штатного вопроса DSH, который задаёт само действие плагина. Это утверждено: AGENT-23–AGENT-29, MAT-138. Остальные вопросы — предложение AGENT-30 и правила, названные в таблице.
+Подтвердить изменение может только человек (AGENT-11). План, готовое содержание, удаление и подтверждаемая платная обработка требуют кнопки штатного вопроса DSH, который задаёт само действие плагина (AGENT-23–AGENT-29). Для обычного чтения, поиска и использования настроенного провайдера отдельного вопроса о передаче нет, MAT-138. Другие вопросы определены AGENT-30 и правилами в таблице.
 
 ### Кто решает, нужен ли вопрос
 

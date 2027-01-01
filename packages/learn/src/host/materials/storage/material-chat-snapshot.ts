@@ -1,5 +1,6 @@
-import type { PublishedCourseStore } from '../../library/index.ts'
+import type { MaterialAnswerAddress, PublishedCourseStore } from '../../library/index.ts'
 import type { CourseWriteQueue } from '../../storage/course-write-queue.ts'
+import { storageUnavailable } from '../../storage/store-error.ts'
 import type { GapDecisionPorts } from '../service/decide-material-gaps.ts'
 import type { MaterialTextReadPorts } from '../service/read-material-page.ts'
 import { readConfirmedMaterialGapDecisions } from './material-gap-snapshot.ts'
@@ -8,10 +9,14 @@ import {
   latestMaterialResult,
   type MaterialEntry,
   projectMaterialEntry,
+  readMaterialCourse,
 } from './material-list-snapshot.ts'
-import type { bindSourceSnapshot } from './source-snapshot.ts'
+import { type bindSourceSnapshot, hasPinnedMaterialText } from './source-snapshot.ts'
 
 type Choices = ReturnType<typeof readConfirmedMaterialGapDecisions>
+export type MaterialChatTextPorts = MaterialTextReadPorts & {
+  requireReplayAuthority(address: MaterialAnswerAddress): void
+}
 const damaged = { kind: 'unreadable', reason: 'record-damaged' } as const
 const unavailable = { kind: 'unavailable', reason: 'record-damaged' } as const
 
@@ -45,7 +50,7 @@ export function bindMaterialChatSnapshots(
   queue: Pick<CourseWriteQueue, 'within'>,
   readFragments: ReturnType<typeof bindSourceSnapshot>['readPinnedFragments'],
   requireTranscriptSettled: (courseId: string) => void,
-): { readGaps: GapDecisionPorts['read']; text: MaterialTextReadPorts } {
+): { readGaps: GapDecisionPorts['read']; text: MaterialChatTextPorts } {
   const settledAuthority = (courseId: string) => {
     const capture = captureMaterialAuthority(store, courseId)
     if (capture) requireTranscriptSettled(courseId)
@@ -81,6 +86,12 @@ export function bindMaterialChatSnapshots(
       }
     },
     text: {
+      requireReplayAuthority(address) {
+        const { courseId } = address
+        const course = readMaterialCourse(store, courseId)
+        if (!course || !hasPinnedMaterialText(store, courseId, address))
+          throw storageUnavailable('read-failed', 'Хранилище недоступно.')
+      },
       readPlacement({ courseId, materialId }, signal) {
         signal.throwIfAborted()
         const entry = find(courseId, materialId)
