@@ -321,7 +321,7 @@ async function practiceChoice(ctx: Context, agent: Agent, sibling: Agent, learn:
   const stream = learn.watchChanges({ after: null })[Symbol.asyncIterator]()
   try {
     expect(await stream.next()).toMatchObject({
-      value: { topic: 'opened', cursor: { sequence: 6 } },
+      value: { topic: 'opened', cursor: { sequence: 7 } },
     })
     const request = { view: 'practice' }
     const view = {
@@ -350,11 +350,11 @@ async function practiceChoice(ctx: Context, agent: Agent, sibling: Agent, learn:
       value: { answer, nextCursor: null },
     })
     expect(await stream.next()).toMatchObject({
-      value: { topic: 'practice', cursor: { sequence: 7 } },
+      value: { topic: 'practice', cursor: { sequence: 8 } },
     })
     const latest = learn.watchChanges({ after: null })[Symbol.asyncIterator]()
     try {
-      expect(await latest.next()).toMatchObject({ value: { cursor: { sequence: 7 } } })
+      expect(await latest.next()).toMatchObject({ value: { cursor: { sequence: 8 } } })
     } finally {
       await latest.return?.()
     }

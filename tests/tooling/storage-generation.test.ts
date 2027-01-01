@@ -31,6 +31,7 @@ const runtimeInputV1Digests = new Map<number, string>([
   [15, '906c0dd9adeec967fb673340dd55ecea01041422e0e23a5c37fa5ea710aa3b31'],
   [16, 'a6903a1e233db909cbea0a81b880ef6367ca8e272bc6efd8c0b1559155f0a1ce'],
   [17, 'ab8c759ee135aa01560aefcfc291e5efe8a737f5e4610686bf5f8abf2e2ee869'],
+  [18, '523afd70451beb16ab2fb2dfdd1cb228a7164b2e47a3cc932e1934e0c83974d1'],
 ])
 
 // Archived TypeScript return-type digests, frozen at the runtime cutover. Do not append here.
@@ -64,6 +65,7 @@ const publishedHistoryDigests = [
   'eab42335c18b6d630ab15abda62b7d5d492b67550895f3e9ee5dd918429675cb',
   '61fd5894fc52cb168cf34ec7885e484c74ccb8a132403b732fa6b1f66bfefbf8',
   'a6d5a21bfd99b785288998671c3f3d95957801ca4a9fb158f501ce2d37c53dc7',
+  '764beb39cf76fa7645445bf3a2a0076e0cdd2559e2af90adc5669104c6f55cb7',
 ]
 
 type StorageModule = Readonly<Record<string, unknown>>
