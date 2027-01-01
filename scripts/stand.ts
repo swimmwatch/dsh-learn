@@ -1538,9 +1538,18 @@ export async function withDisposableLifecycle(root: string, operation: () => Pro
     const info = lstatSync(root)
     if (!info.isDirectory() || realpathSync(root) !== root) throw refusal()
     verifyPrivateState(info.uid, info.mode)
-    mkdirSync(slot, { mode: 0o700 })
   } catch {
-    throw refusal()
+    throw new StandOperatorError(
+      'stand state directory .local/stand must be a real directory owned by this user with mode 0700; refusing to continue; if only the mode differs, run: chmod 700 .local/stand',
+    )
+  }
+  try {
+    mkdirSync(slot, { mode: 0o700 })
+  } catch (error) {
+    if (errorCode(error) !== 'EEXIST') throw refusal()
+    throw new StandOperatorError(
+      'stand lifecycle lock .local/stand/lifecycle.lock is held by another stand command or left over from an interrupted one; refusing to continue',
+    )
   }
   let release = true
   try {

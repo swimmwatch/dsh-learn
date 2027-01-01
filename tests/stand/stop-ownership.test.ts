@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { mkdtempDisposable, readFile, writeFile } from 'node:fs/promises'
+import { mkdirSync } from 'node:fs'
+import { mkdir, mkdtempDisposable, readdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -76,6 +77,10 @@ function standFixture(overrides: Partial<StopEffects> = {}) {
 }
 
 const refused = { message: 'stand process ownership could not be verified; refusing to stop' }
+const lockHeld = {
+  message:
+    'stand lifecycle lock .local/stand/lifecycle.lock is held by another stand command or left over from an interrupted one; refusing to continue',
+}
 const stop = (record: unknown, effects: StopEffects) =>
   stopRecordedStand(() => record, scope, effects)
 
@@ -660,8 +665,8 @@ test(
     }
     await entered.promise
     try {
-      await assert.rejects(withDisposableLifecycle(root.path, publish), refused)
-      await assert.rejects(withDisposableLifecycle(root.path, publish), refused)
+      await assert.rejects(withDisposableLifecycle(root.path, publish), lockHeld)
+      await assert.rejects(withDisposableLifecycle(root.path, publish), lockHeld)
       assert.deepEqual(receipts, [])
     } finally {
       cleanup.resolve(undefined)
@@ -669,5 +674,50 @@ test(
     }
     await withDisposableLifecycle(root.path, publish)
     assert.deepEqual(receipts, ['retired selected state', 'published replacement'])
+  },
+)
+
+test(
+  'a state directory with mode 0755 is refused by its own cause and left unchanged',
+  { skip: process.platform !== 'linux' },
+  async () => {
+    await using temporary = await mkdtempDisposable(join(tmpdir(), 'stand-open-root-'))
+    const root = join(temporary.path, 'stand')
+    // A private umask of the caller would otherwise hide the open mode.
+    const umask = process.umask(0o022)
+    try {
+      mkdirSync(root, { mode: 0o755 })
+    } finally {
+      process.umask(umask)
+    }
+    let entered = false
+    const operation = () => {
+      entered = true
+      return Promise.resolve()
+    }
+    await assert.rejects(withDisposableLifecycle(root, operation), {
+      message:
+        'stand state directory .local/stand must be a real directory owned by this user with mode 0700; refusing to continue; if only the mode differs, run: chmod 700 .local/stand',
+    })
+    assert.equal(entered, false)
+    assert.equal((await stat(root)).mode & 0o777, 0o755)
+    assert.deepEqual(await readdir(root), [])
+  },
+)
+
+test(
+  'a lifecycle lock this command did not take is named as the cause and kept',
+  { skip: process.platform !== 'linux' },
+  async () => {
+    await using root = await mkdtempDisposable(join(tmpdir(), 'stand-foreign-lock-'))
+    await mkdir(join(root.path, 'lifecycle.lock'))
+    let entered = false
+    const operation = () => {
+      entered = true
+      return Promise.resolve()
+    }
+    await assert.rejects(withDisposableLifecycle(root.path, operation), lockHeld)
+    assert.equal(entered, false)
+    assert.deepEqual(await readdir(root.path), ['lifecycle.lock'])
   },
 )
