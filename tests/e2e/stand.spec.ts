@@ -3528,8 +3528,111 @@ async function retainedAppearanceChat(page: Page) {
 }
 
 const retainedAppearanceWidths = [300, 480, 640, 1440] as const
-type RetainedSurface = 'my-learning' | 'all-courses' | 'about' | 'program' | 'reading' | 'outline'
+type RetainedSurface =
+  | 'my-learning'
+  | 'all-courses'
+  | 'about'
+  | 'program'
+  | 'reading'
+  | 'outline'
+  | 'about-pending'
+  | 'about-refusal'
+  | 'program-pending'
+  | 'program-refusal'
 type RetainedReading = ReturnType<typeof observeRetainedReading>
+type RetainedAudit = (surface: RetainedSurface, check: () => Promise<void>) => Promise<void>
+
+/**
+ * Audit precisely one refusal, then hold the real Retry with the existing address gate.
+ * @param panel - The admitted pane; no overlay changes the fixture's durable results.
+ * @param surface - Named course region with pending and refusal boards.
+ * @param enter - Existing native action for the same course.
+ * @param retry - Ordinary Retry; About may acknowledge the same already selected course.
+ * @param audit - Capture and audit only the reached scoped surface.
+ * @param verify - Reprove the retained runner and owning pane before each route registration.
+ */
+async function retainedCourseFaults(
+  panel: Locator,
+  surface: 'about' | 'program',
+  enter: () => Promise<void>,
+  retry: (action: () => Promise<void>) => Promise<void>,
+  audit: RetainedAudit,
+  verify: () => Promise<void>,
+) {
+  const operation = surface === 'about' ? 'getCourse' : 'getProgram'
+  const matches = (input: unknown) => exactRussianReadAddress(input, { courseId: russianCourseId })
+  const region = panel.locator(
+    surface === 'about' ? '.dsh-learn-about-read' : '.dsh-learn-program-structure',
+  )
+  const retryButton = region.getByRole('button', { name: 'Retry loading', exact: true })
+  const refusal = await armRussianDesignRead(panel.page(), operation, matches, 'refuse', verify)
+  try {
+    await enter()
+    await expect.poll(refusal.seen).toBe(true)
+    await audit(`${surface}-refusal`, async () => {
+      await expect(region.getByRole('alert')).toBeVisible()
+      await tabTo(panel, retryButton)
+    })
+  } finally {
+    await refusal.close()
+  }
+  const held = await armRussianDesignRead(panel.page(), operation, matches, 'hold', verify)
+  try {
+    await retry(async () => {
+      try {
+        await retryButton.press('Enter')
+        await expect.poll(held.seen).toBe(true)
+        await audit(`${surface}-pending`, async () => {
+          await expect(region.locator(`[data-dsh-learn-skeleton="${surface}"]`)).toBeVisible()
+        })
+      } finally {
+        held.release()
+      }
+    })
+  } finally {
+    await held.close()
+  }
+}
+
+/** @param panel - The proved retained pane, on a named native route from this witness. */
+async function enterRetainedLearning(panel: Locator) {
+  const { home, back } = russianJourney(panel)
+  const overlay = panel
+    .locator('.dsh-learn-outline-pane')
+    .getByRole('navigation', { name: 'Course outline' })
+  const menu = panel.getByRole('button', { name: 'Course outline', exact: true })
+  if (await overlay.isVisible()) {
+    await expect(
+      overlay.getByRole('button', { name: 'Unpin course outline', exact: true }),
+    ).toHaveCount(0)
+    await overlay.locator('[aria-current="page"]').press('Escape')
+    await expect(menu).toBeFocused()
+    await expect(overlay).toBeHidden()
+  }
+  const visibleBack = back.filter({ visible: true })
+  if (await visibleBack.isVisible()) await visibleBack.press('Enter')
+  const heading = panel.getByRole('heading', { name: 'My Learning', exact: true })
+  if (!(await heading.isVisible())) await home.filter({ visible: true }).press('Enter')
+  await expect(heading).toBeVisible()
+  await expect(panel.locator('[data-dsh-learn-list="ready"]:visible')).toBeVisible()
+}
+
+/**
+ * Match the existing neutral-capture convention without changing fixture state or viewport width.
+ * @param panel - The proved Learn pane, with a named reached state already exposed.
+ * @param path - The test-private Base Light crop, distinct from the focused capture.
+ */
+async function captureRetainedNeutral(panel: Locator, path: string) {
+  await panel.page().mouse.move(0, 0)
+  const neutral = await panel.evaluate((node) => {
+    const active = node.ownerDocument.activeElement
+    if (active instanceof HTMLElement && node.contains(active)) active.blur()
+    const bounds = node.getBoundingClientRect()
+    return (bounds.left > 0 || bounds.top > 0) && !node.contains(node.ownerDocument.activeElement)
+  })
+  expect(neutral, 'The neutral Base Light capture excludes pointer and keyboard focus').toBe(true)
+  await panel.screenshot({ path, scale: 'css', animations: 'disabled' })
+}
 
 /**
  * Navigate only the affected settled surfaces; compare the genuine card/list projection and
@@ -3538,12 +3641,14 @@ type RetainedReading = ReturnType<typeof observeRetainedReading>
  * @param reading - Native read and same-place acknowledgement observer.
  * @param width - Exact measured pane width for this cell.
  * @param audit - Records each affected surface separately.
+ * @param verify - The guard for each exact read override, after the native retained opening.
  */
 async function retainedAppearanceSurfaces(
   panel: Locator,
   reading: RetainedReading,
   width: number,
-  audit: (surface: RetainedSurface, check: () => Promise<void>) => Promise<void>,
+  audit: RetainedAudit,
+  verify: () => Promise<void>,
 ) {
   const { home, all, topics, lesson } = russianJourney(panel)
   const ready = panel.locator('[data-dsh-learn-list="ready"]')
@@ -3556,8 +3661,7 @@ async function retainedAppearanceSurfaces(
   const about = panel.getByRole('button', { name: 'Continue', exact: true })
   const program = panel.getByRole('button', { name: 'Course Content', exact: true })
   const outlineMenu = panel.getByRole('button', { name: 'Course outline', exact: true })
-  await home.click()
-  await expect(ready).toBeVisible()
+  await enterRetainedLearning(panel)
   await audit('my-learning', async () => {
     await expect(recent.getByText('2.1 Введение в асинхронность', { exact: true })).toBeVisible()
     await expect(
@@ -3586,7 +3690,14 @@ async function retainedAppearanceSurfaces(
     await tabTo(panel, search)
     await checkContrast(panel)
   })
-  await reading.about(() => allRows.getByRole('button', title).press('Enter'))
+  await retainedCourseFaults(
+    panel,
+    'about',
+    () => allRows.getByRole('button', title).press('Enter'),
+    (action) => reading.about(action),
+    audit,
+    verify,
+  )
   await expect(topics).toBeVisible()
   await audit('about', async () => {
     await tabTo(panel, about)
@@ -3595,7 +3706,14 @@ async function retainedAppearanceSurfaces(
     await expect(program).toBeFocused()
     await checkContrast(panel, 'about')
   })
-  await program.press('Enter')
+  await retainedCourseFaults(
+    panel,
+    'program',
+    () => program.press('Enter'),
+    (action) => action(),
+    audit,
+    verify,
+  )
   await expect(lesson).toBeVisible()
   await audit('program', async () => {
     await tabTo(panel, lesson)
@@ -3616,15 +3734,18 @@ async function retainedAppearanceSurfaces(
     await checkContrast(panel, 'reading')
   })
   if (width === 1440) return // Opening the wide outline would persist a different preference.
+  await outlineMenu.press('Enter')
+  const outline = panel.getByRole('navigation', { name: 'Course outline', exact: true })
+  const current = outline.locator('[aria-current="page"]')
   await audit('outline', async () => {
-    await outlineMenu.press('Enter')
-    const outline = panel.getByRole('navigation', { name: 'Course outline', exact: true })
-    const current = outline.locator('[aria-current="page"]')
     await expect(current).toHaveAccessibleName(/^2\.1 Введение в асинхронность(?: |$)/u)
-    await tabTo(panel, current)
+    await expect(current).toBeFocused()
+    expect(await current.evaluate((node) => node.matches(':focus-visible'))).toBe(true)
     await checkContrast(panel, 'outline')
   })
-  if ((await outlineMenu.getAttribute('aria-expanded')) === 'true') await outlineMenu.press('Enter')
+  await current.press('Escape')
+  await expect(outlineMenu).toBeFocused()
+  await expect(outline).toBeHidden()
 }
 
 /**
@@ -3640,13 +3761,17 @@ async function checkRetainedAppearance({ page, panel, info }: TransitionContext)
   const claude = hasRetainedClaude(profile)
   const results: Record<
     string,
-    { width: number | null; surfaces: Partial<Record<RetainedSurface, string>> }
+    { width: number | null; surfaces: Partial<Record<RetainedSurface, string>>; interrupted?: true }
   > = {}
   const surfaces: RetainedSurface[] = [
     'my-learning',
     'all-courses',
     'about',
+    'about-pending',
+    'about-refusal',
     'program',
+    'program-pending',
+    'program-refusal',
     'reading',
     'outline',
   ]
@@ -3665,6 +3790,7 @@ async function checkRetainedAppearance({ page, panel, info }: TransitionContext)
         }
       }
   const reading = observeRetainedReading(page)
+  let stage = 'initial retained ownership and readback'
   try {
     const chat = await reading.reading(async () => {
       await signIn(page, false, '43180')
@@ -3680,6 +3806,7 @@ async function checkRetainedAppearance({ page, panel, info }: TransitionContext)
     const splitter = page.locator('div[data-side="rightbar"]:visible')
     await page.setViewportSize({ width: 2300, height: viewport.height })
     try {
+      stage = 'establish native theme'
       if (claude) {
         await withInstalledClaude(page, info, chat.selectOriginalChat, () => inspect('claude'), {
           checkBase: () => inspect('base'),
@@ -3706,39 +3833,71 @@ async function checkRetainedAppearance({ page, panel, info }: TransitionContext)
       await openLibrary(page)
       expect(await chat.originalScope(panel)).toBe(true)
       await page.addScriptTag({ content: axe.source })
+      const verify = async () => {
+        retainedAppearanceProfile()
+        reading.verifySettled()
+        await chat.assertActive()
+        expect(await chat.originalScope(panel)).toBe(true)
+      }
       for (const scheme of schemes)
         for (const width of retainedAppearanceWidths) {
           const key = `${theme}-${scheme}-${String(width)}`
           const cell = results[key]
           if (!cell) throw new Error('Missing retained appearance cell')
           try {
+            stage = `${key} retained ownership and settled observer`
+            await verify()
+            await enterRetainedLearning(panel)
+            stage = `${key} exact width and native route`
             await setRussianAppearanceScheme(page, scheme)
             cell.width = await resizePane(panel, splitter, width)
             expect(cell.width).toBe(width)
             if (width === 1440)
               cell.surfaces.outline = 'unrun: would change saved outline preference'
-            await retainedAppearanceSurfaces(panel, reading, width, async (surface, check) => {
-              cell.surfaces[surface] = 'fail'
-              const before = info.errors.length
-              const passed = await check().then(
-                () => true,
-                () => false,
-              )
-              expect.soft(passed, `${key} ${surface} controls and geometry`).toBe(true)
-              expect.soft((await panel.boundingBox())?.width, `${key} ${surface} width`).toBe(width)
-              await panel.screenshot({ path: info.outputPath(`dsl12-${key}-${surface}.png`) })
-              await checkAxe(panel, {
-                reading: surface === 'reading' || surface === 'outline',
-                assert: expect.soft,
-              })
-              if (info.errors.length === before) cell.surfaces[surface] = 'pass'
-            })
+            await retainedAppearanceSurfaces(
+              panel,
+              reading,
+              width,
+              async (surface, check) => {
+                cell.surfaces[surface] = 'fail'
+                const before = info.errors.length
+                const passed = await check().then(
+                  () => true,
+                  () => false,
+                )
+                expect.soft(passed, `${key} ${surface} controls and geometry`).toBe(true)
+                expect
+                  .soft((await panel.boundingBox())?.width, `${key} ${surface} width`)
+                  .toBe(width)
+                await panel.screenshot({ path: info.outputPath(`dsl12-${key}-${surface}.png`) })
+                await checkAxe(panel, {
+                  reading: surface === 'reading' || surface === 'outline',
+                  assert: expect.soft,
+                })
+                if (theme === 'base' && scheme === 'light') {
+                  await captureRetainedNeutral(
+                    panel,
+                    info.outputPath(`dsl12-${key}-${surface}-neutral.png`),
+                  )
+                }
+                if (info.errors.length === before) cell.surfaces[surface] = 'pass'
+              },
+              verify,
+            )
             await chat.assertActive()
-          } catch {
-            expect.soft(false, `${key} retained native route did not complete`).toBe(true)
+            stage = `${key} retained acknowledgements`
+            reading.verifySettled()
+          } finally {
+            // Audit failures are soft and isolated. An ambiguous route or acknowledgement stops
+            // the matrix rather than carrying a write allowance or unknown page into another cell.
+            if (surfaces.some((surface) => cell.surfaces[surface] === 'unrun: not reached'))
+              cell.interrupted = true
           }
         }
     }
+  } catch {
+    // Raw locator failures can include the signed navigation or opaque native state.
+    throw new Error(`Retained appearance stopped: ${stage}`)
   } finally {
     writeFileSync(
       info.outputPath('dsl12-retained-appearance.json'),
@@ -3746,7 +3905,7 @@ async function checkRetainedAppearance({ page, panel, info }: TransitionContext)
         use: 'surface observations; require separately reported Playwright outcome',
         claudeInstalled: claude,
         remaining: [
-          'pending and refusals: no admitted fault route on the retained profile',
+          'material pending/refusals and late recent anchors: no independently guaranteed read on the retained route',
           'empty or failed draft and wide outline shown: require changing retained state',
           'two recent cards and later outline lesson: would need another saved last place',
           'eligibility and other progress states: no matching native records',

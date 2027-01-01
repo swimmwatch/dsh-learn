@@ -1001,16 +1001,20 @@ function nativeReadingOperations(page: Page, port?: 43180) {
     if (responseField(result, 'ok') !== true) throw new Error(`Native ${operation} was refused`)
     return responseField(result, 'value')
   }
+  const verifySettled = () => {
+    expect(unexpected, 'No unplanned Learn operations in the native witness').toBe(0)
+    expect(expected.length, 'All planned writes occurred at their exact address').toBe(0)
+  }
   return {
     reply,
+    verifySettled,
     write(operation: NativeReadingWrite, input: Record<string, unknown>) {
       expected.push({ operation, input })
       return reply(operation, input)
     },
     close() {
       page.off('request', observe)
-      expect(unexpected, 'No unplanned Learn operations in the native witness').toBe(0)
-      expect(expected.length, 'All planned writes occurred at their exact address').toBe(0)
+      verifySettled()
     },
   }
 }
@@ -1024,6 +1028,14 @@ function nativeReadingOperations(page: Page, port?: 43180) {
 export function observeRetainedReading(page: Page) {
   const ops = nativeReadingOperations(page, 43180)
   let draftTime: string | undefined
+  // A failed observation is not permission to reuse a queued write allowance in the next cell.
+  const settle = async <T>(result: Promise<T>, pending: readonly Promise<unknown>[]) => {
+    const [outcome] = await Promise.allSettled([result, Promise.allSettled(pending)])
+    if (outcome.status === 'rejected')
+      throw new Error('The retained native operation did not settle')
+    ops.verifySettled()
+    return outcome.value
+  }
   /**
    * Bind native request and acknowledgement watchers before either form of navigation.
    * @param action - Only an existing open or Continue affordance; never changes the draft.
@@ -1031,6 +1043,7 @@ export function observeRetainedReading(page: Page) {
    * @returns The caller's action result once the exact storage boundary is confirmed.
    */
   const reading = async <T>(action: () => Promise<T>, opening: boolean) => {
+    ops.verifySettled()
     const preference = opening
       ? ops.reply('getPanelPreferences')
       : ops.write('savePanelPreferences', { lastCourseId: courseAddress.courseId })
@@ -1038,14 +1051,11 @@ export function observeRetainedReading(page: Page) {
     const step = ops.reply('getStep', exerciseAddress)
     const program = ops.reply('getProgram', courseAddress)
     const place = ops.write('saveLastPlace', exerciseAddress)
-    const [opened, preferences, resume, material, outline, savedPlace] = await Promise.all([
-      action(),
-      preference,
-      target,
-      step,
-      program,
-      place,
-    ])
+    const pending = [action(), preference, target, step, program, place] as const
+    const [opened, preferences, resume, material, outline, savedPlace] = await settle(
+      Promise.all(pending),
+      pending,
+    )
     requirePreferences(preferences, false)
     expect(responseField(resume, 'reason')).toBe('last-place')
     expect(responseField(resume, 'stepId') === exerciseAddress.stepId).toBe(true)
@@ -1059,9 +1069,12 @@ export function observeRetainedReading(page: Page) {
   }
   return {
     reading,
+    verifySettled: ops.verifySettled,
     async about(action: () => Promise<void>) {
+      ops.verifySettled()
       const preference = ops.write('savePanelPreferences', { lastCourseId: courseAddress.courseId })
-      const [, saved] = await Promise.all([action(), preference])
+      const pending = [action(), preference] as const
+      const [, saved] = await settle(Promise.all(pending), pending)
       requirePreferences(saved, false)
     },
     close() {

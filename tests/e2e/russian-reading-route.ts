@@ -119,6 +119,7 @@ function routeEvidenceError(stage: string, error: unknown) {
  * @param page - The single signed-in disposable page.
  * @param operation - The only pathname registered for this handler.
  * @param handle - Return false to leave an unselected address to normal routing.
+ * @param retained - Already admitted retained observation, only for the two scoped course reads.
  * @returns Cleanup for this exact registration, never another handler or page.
  */
 async function routeRead(
@@ -130,8 +131,10 @@ async function routeRead(
     input: unknown,
     ownsPage: () => boolean,
   ) => Promise<boolean>,
+  retained = false,
 ) {
-  const origin = `http://127.0.0.1:${String(russianReadingPort(process.env))}`
+  const port = retained ? 43180 : russianReadingPort(process.env)
+  const origin = `http://127.0.0.1:${String(port)}`
   function ownsPage() {
     const url = new URL(page.url())
     if (url.username || url.password) return false
@@ -141,8 +144,13 @@ async function routeRead(
   const badgeProjection = phase === RUSSIAN_COMPLETED_BADGE && operation === 'listCourses'
   const designCapture = phase === RUSSIAN_DESIGN_BATCH
   const nativeReread = phase === SOURCE_REREAD_SAMPLE && operation === 'getStep'
-  const fixtureRead =
-    badgeProjection || designCapture || nativeReread || phase === RUSSIAN_READING_SAMPLE
+  const fixtureRead = [
+    retained,
+    badgeProjection,
+    designCapture,
+    nativeReread,
+    phase === RUSSIAN_READING_SAMPLE,
+  ].includes(true)
   if (!fixtureRead || !ownsPage())
     throw new Error('Russian reading routing requires the authenticated disposable fixture page')
   const endpoint = `${origin}/api/dsh-learn/${operation}`
@@ -150,7 +158,7 @@ async function routeRead(
     let stage = 'Match the owned unary read'
     try {
       const request = route.request()
-      const address = ownsPage() ? unaryAddress(request, operation) : undefined
+      const address = ownsPage() ? unaryAddress(request, operation, port) : undefined
       if (address && request.frame() === page.mainFrame()) {
         stage = 'Handle the selected unary read'
         if (await handle(route, address.rpcId, address.input, ownsPage)) return
@@ -201,6 +209,7 @@ async function acknowledgedRead(route: Route, rpcId: string) {
  * @param operation - A listed Learn read, never a write or a stream.
  * @param matches - Exact request address for the design state.
  * @param mode - Hold a genuine native reply or deliver one documented storage refusal.
+ * @param verifyRetained - Positive retained runner, authenticated chat and pane check before the scoped course read.
  * @returns The observed gate and cleanup for this read only.
  */
 export async function armRussianDesignRead(
@@ -208,35 +217,50 @@ export async function armRussianDesignRead(
   operation: DesignRead,
   matches: (input: unknown) => boolean,
   mode: 'hold' | 'refuse',
+  verifyRetained?: () => Promise<void>,
 ) {
   const phase = process.env.DSH_LEARN_STEP6_CONTINUE_READING
   const sourceRecoveryRead =
     phase === SOURCE_REREAD_SAMPLE && operation === 'getStep' && mode === 'hold'
-  if (phase !== RUSSIAN_DESIGN_BATCH && !sourceRecoveryRead)
+  const retained =
+    verifyRetained !== undefined &&
+    phase === 'dsl12-retained-appearance' &&
+    (operation === 'getCourse' || operation === 'getProgram')
+  if (retained) await verifyRetained()
+  else if (phase !== RUSSIAN_DESIGN_BATCH && !sourceRecoveryRead)
     throw new RouteEvidenceError('Design reads require the explicit capture-only mode')
   const gate = Promise.withResolvers<undefined>()
   let observed = false
   let delivery: Promise<void> | undefined
-  const remove = await routeRead(page, operation, async (route, rpcId, input) => {
-    if (delivery || !matches(input)) return false
-    delivery = (async () => {
-      if (mode === 'refuse') {
-        await route.fulfill({ json: { type: 'server-response', rpcId, result: refusal } })
-        observed = true
-        return
+  const remove = await routeRead(
+    page,
+    operation,
+    async (route, rpcId, input) => {
+      if (delivery || !matches(input)) return false
+      if (retained) {
+        const courseId = readingRecordId(readingCourseSlot(readingCourseKeys.python))
+        if (!exact(input, { courseId })) return false
       }
-      const { response } = await acknowledgedRead(route, rpcId)
-      try {
-        observed = true
-        await gate.promise
-        await route.fulfill({ response })
-      } finally {
-        await response.dispose()
-      }
-    })()
-    await delivery
-    return true
-  })
+      delivery = (async () => {
+        if (mode === 'refuse') {
+          await route.fulfill({ json: { type: 'server-response', rpcId, result: refusal } })
+          observed = true
+          return
+        }
+        const { response } = await acknowledgedRead(route, rpcId)
+        try {
+          observed = true
+          await gate.promise
+          await route.fulfill({ response })
+        } finally {
+          await response.dispose()
+        }
+      })()
+      await delivery
+      return true
+    },
+    retained,
+  )
   const release = () => {
     gate.resolve(undefined)
   }
