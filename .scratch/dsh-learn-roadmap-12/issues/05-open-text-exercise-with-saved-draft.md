@@ -83,3 +83,20 @@ Both the clean correction worktree and Task integration started at `4af83b48b4d8
 `red-null-owner` failed on whole-Step refusal (1); `red-future-check` failed in Step and Program with `record-damaged` instead of `record-newer` (1). Both matching `green-*` commands exited 0; `study-before` passed the existing mounted baseline. `source-v8` ran `pnpm exec vitest run --project node --project client --coverage --coverage.reportsDirectory=<receipt-dir>/source-coverage` with seven explicit files in `source-v8.command`. All 227 tests passed. The process exited 1 solely against the unchanged global floors for this focused run: branches 19.78%, statements 27.14%, functions 25.12%, lines 29.84%. `audit-source` found no misses in the reported decision spans: ownership 32/32, window study 27/27, Step edition 12/12, Program admission 12/12, Step admission/projection 20/20. The common theory guard has all four V8 arms hit (`1336/195/0–1`: 212/11; `1336/196/0–1`: 223/212). The existing source [publication outcome test](../../../tests/integration/course-publication-outcomes.test.ts#L77) now supplies the prior authored checksum success arm; both checksum arms at line 51 hit (1/2 hits). No new generated RPC run, aggregate, stand, browser, model or T5; the coordinator owns the next recheck.
 
 Changed-file ESLint (zero warnings), scoped Prettier, `pnpm run typecheck` (Host 99.83%, Client 100%), `git diff --check` and commit-message lint exited 0. No schema inputs, ledger digests, thresholds or test exclusions changed.
+
+### G4 independent review disposition — 2027-01-01 UTC
+
+- **Standards:** the review of `df7aee04…c537de8c` found three major issues (owned damaged draft
+  classification, an obsolete Program witness, and missing source coverage evidence), and two minor
+  issues (focus and documentation). The original reviewer rechecked `4af83b48` and `fd8d228e`:
+  the owned damage, future-format opacity, source witnesses, theory-only mark reconciliation,
+  focus and documentation fixes leave no blocker. The pre-existing authored success case remains
+  the witness for its checksum branch; there is no duplicate native suite.
+- **Spec:** two major issues (local failure for owned draft damage and disclosure of draft removal)
+  and one minor receipt-path issue. The original reviewer closed them on the same corrections;
+  malformed owner without contradictory evidence remains local damage, and a valid foreign or newer
+  record still cannot authorize a replacement or cleanup. No new deletion action or draft write.
+- The coordinator verified that Host and Client entries, manifests, dependencies and lockfile
+  do not change relative to the group baseline. The mandatory activation trigger does not apply;
+  no stand or live visual acceptance was run. Existing native and mounted evidence is scoped to
+  this read slice. The group aggregate is separate and G5/T5 have not started.
