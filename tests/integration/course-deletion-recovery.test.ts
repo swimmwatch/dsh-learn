@@ -396,7 +396,7 @@ test.for([
 ] as const)(
   'does not issue a course DELETE for a superseded %s receipt',
   async (phase, { onTestFinished }) => {
-    const root = await mkdtemp(join(tmpdir(), 'dsh-learn-retired-index-'))
+    const root = await realpath(await mkdtemp(join(tmpdir(), 'dsh-learn-retired-index-')))
     onTestFinished(() => rm(root, { force: true, recursive: true }))
     const old = deletionBase(courseId, 1)
     const current = deletionBase(courseId, 4)
