@@ -15,6 +15,7 @@ import {
   unlink,
   writeFile,
 } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
 const marker = 't4-synthetic-corpus-v1'
@@ -133,8 +134,8 @@ async function checkedInventory(path: string, signal: AbortSignal) {
   return files
 }
 
-async function syncFile(path: string) {
-  const handle = await open(path, 'r')
+async function syncFile(path: string, writable = false) {
+  const handle = await open(path, writable ? 'r+' : 'r')
   try {
     await handle.sync()
   } finally {
@@ -142,18 +143,34 @@ async function syncFile(path: string) {
   }
 }
 
-async function flushCapsule(staging: string, files: Inventory, signal: AbortSignal) {
+async function flushCapsule(
+  staging: string,
+  files: Inventory,
+  signal: AbortSignal,
+  windowsFixture: boolean,
+) {
   const dirs = new Set([staging])
   for (const name of [...Object.keys(files), 'owner', 'seal.json']) {
     signal.throwIfAborted()
     const file = join(staging, name)
-    await syncFile(file)
+    await syncFile(file, windowsFixture)
     for (let folder = dirname(file); folder !== staging; folder = dirname(folder)) dirs.add(folder)
   }
+  // Windows fixture files are flushed, but Win32 has no POSIX directory-fsync contract.
+  if (windowsFixture) return
   for (const dir of [...dirs].sort((a, b) => b.length - a.length)) {
     signal.throwIfAborted()
     await syncFile(dir)
   }
+}
+
+async function isWindowsFixture(root: string, parent: string | undefined) {
+  if (process.platform !== 'win32' || parent === undefined) return false
+  assert.equal(dirname(root), parent)
+  assert.equal(dirname(parent), await realpath(tmpdir()))
+  assert.equal(await realpath(parent), parent)
+  assert((await lstat(parent)).isDirectory())
+  return true
 }
 
 /**
@@ -161,6 +178,7 @@ async function flushCapsule(staging: string, files: Inventory, signal: AbortSign
  * @param basis Stable effective identity of both synthetic indexes and native records.
  * @param signal QA deadline; expiry is not a cache miss.
  * @param run One owner using the lock; no partially sealed capsule is visible.
+ * @param temporaryParent A fresh offline test directory under the OS temp root, never a live cache.
  * @returns Result of the protected operation.
  */
 export async function withCorpusCache<T>(
@@ -168,14 +186,20 @@ export async function withCorpusCache<T>(
   basis: object,
   signal: AbortSignal,
   run: (access: Access) => Promise<T>,
+  temporaryParent?: string,
 ) {
   signal.throwIfAborted()
+  const windowsFixture = await isWindowsFixture(root, temporaryParent)
   await mkdir(root, { mode: 0o700 }).catch((error: unknown) => {
     if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) throw error
   })
   assert.equal(await realpath(root), root)
   const rootStat = await lstat(root)
-  assert(rootStat.isDirectory() && (rootStat.mode & 0o077) === 0, 'Corpus cache must be private')
+  // On Windows the fresh offline fixture inherits its temp-directory ACL; stat mode is synthetic.
+  assert(
+    rootStat.isDirectory() && (windowsFixture || (rootStat.mode & 0o077) === 0),
+    'Corpus cache must be private',
+  )
   const fingerprint = createHash('sha256').update(JSON.stringify(basis)).digest('hex')
   const path = join(root, `${marker}-${fingerprint}`)
   const lockPath = `${path}.lock`
@@ -221,10 +245,10 @@ export async function withCorpusCache<T>(
           flag: 'wx',
           mode: 0o600,
         })
-        await flushCapsule(staging, files, signal)
+        await flushCapsule(staging, files, signal, windowsFixture)
         signal.throwIfAborted()
         await rename(staging, path)
-        await syncFile(root)
+        if (!windowsFixture) await syncFile(root)
         owned = true
       } finally {
         assert.equal(dirname(staging), root)

@@ -1,5 +1,15 @@
 import { randomUUID } from 'node:crypto'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import {
+  link,
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rm,
+  symlink,
+  unlink,
+  writeFile,
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -57,7 +67,7 @@ test('only the exact native authenticated collection GET identifies missing cach
 test.each(['missing index', 'missing EN publication'] as const)(
   'rejects a correctly sealed partial capsule before launch: %s',
   async (failure) => {
-    const tmp = await mkdtemp(join(tmpdir(), 't4-corpus-partial-'))
+    const tmp = await realpath(await mkdtemp(join(tmpdir(), 't4-corpus-partial-')))
     const root = join(tmp, 'cache')
     const signal = new AbortController().signal
     const ru = { courseId, materialId: randomUUID(), operationId: randomUUID() }
@@ -65,54 +75,60 @@ test.each(['missing index', 'missing EN publication'] as const)(
     const launch = vi.fn(() => Promise.resolve())
     const notes: object[] = []
     try {
-      await withCorpusCache(root, { test: failure }, signal, async (cache) => {
-        await cache.capture(async (staging) => {
-          const index = join(staging, 'index')
-          const learn = join(staging, 'learn')
-          await mkdir(index)
-          await mkdir(learn)
-          await writeFile(join(index, 'ru.snapshot'), 'closed RU')
-          if (failure === 'missing EN publication')
-            await writeFile(join(index, 'en.snapshot'), 'closed EN')
-          await writeFile(
-            join(learn, 'published.json'),
-            JSON.stringify({
-              ru,
-              en,
-              rows: [
-                {
-                  key: courseId,
-                  table: 'courses',
-                  value: { owner: courseId, v: 1, data: { courseId } },
-                },
-              ],
-            }),
+      await withCorpusCache(
+        root,
+        { test: failure },
+        signal,
+        async (cache) => {
+          await cache.capture(async (staging) => {
+            const index = join(staging, 'index')
+            const learn = join(staging, 'learn')
+            await mkdir(index)
+            await mkdir(learn)
+            await writeFile(join(index, 'ru.snapshot'), 'closed RU')
+            if (failure === 'missing EN publication')
+              await writeFile(join(index, 'en.snapshot'), 'closed EN')
+            await writeFile(
+              join(learn, 'published.json'),
+              JSON.stringify({
+                ru,
+                en,
+                rows: [
+                  {
+                    key: courseId,
+                    table: 'courses',
+                    value: { owner: courseId, v: 1, data: { courseId } },
+                  },
+                ],
+              }),
+            )
+          })
+          await runCorpusFixture(
+            cache,
+            join(tmp, 'copy'),
+            launch,
+            (note) => {
+              notes.push(note)
+              return Promise.resolve()
+            },
+            signal,
+            (copy) =>
+              validateCorpusCapsule(copy, { ru: courseId, en: stepId }, { ru: ['ru'], en: ['en'] }),
           )
-        })
-        await runCorpusFixture(
-          cache,
-          join(tmp, 'copy'),
-          launch,
-          (note) => {
-            notes.push(note)
-            return Promise.resolve()
-          },
-          signal,
-          (copy) =>
-            validateCorpusCapsule(copy, { ru: courseId, en: stepId }, { ru: ['ru'], en: ['en'] }),
-        )
-        expect(launch.mock.calls).toEqual([[]])
-        expect(notes).toEqual([
-          {
-            decision: 'rejected',
-            failure:
-              failure === 'missing index'
-                ? 'Expected exactly two cached Qdrant snapshots'
-                : 'Missing cached Learn course row',
-          },
-          { decision: 'build-both' },
-        ])
-      })
+          expect(launch.mock.calls).toEqual([[]])
+          expect(notes).toEqual([
+            {
+              decision: 'rejected',
+              failure:
+                failure === 'missing index'
+                  ? 'Expected exactly two cached Qdrant snapshots'
+                  : 'Missing cached Learn course row',
+            },
+            { decision: 'build-both' },
+          ])
+        },
+        tmp,
+      )
     } finally {
       await rm(tmp, { recursive: true, force: true })
     }
@@ -261,7 +277,7 @@ test.each([
 )
 
 test('only reuses the jointly sealed Learn and Qdrant capsule for the identical inputs', async () => {
-  const tmp = await mkdtemp(join(tmpdir(), 't4-corpus-cache-'))
+  const tmp = await realpath(await mkdtemp(join(tmpdir(), 't4-corpus-cache-')))
   const cache = join(tmp, 'cache')
   const signal = new AbortController().signal
   const fingerprint = { corpus: 'independent-inputs', model: 'pinned-layer', options: 'cosine' }
@@ -272,11 +288,17 @@ test('only reuses the jointly sealed Learn and Qdrant capsule for the identical 
     await writeFile(join(capture, 'index', 'closed'), 'real point evidence')
   })
   const use = (basis: typeof fingerprint, destination: string) =>
-    withCorpusCache(cache, basis, signal, async (capsule) => {
-      if (await capsule.restore(destination)) return 'hit'
-      await capsule.capture(build)
-      return 'rebuilt'
-    })
+    withCorpusCache(
+      cache,
+      basis,
+      signal,
+      async (capsule) => {
+        if (await capsule.restore(destination)) return 'hit'
+        await capsule.capture(build)
+        return 'rebuilt'
+      },
+      tmp,
+    )
   try {
     expect(await use(fingerprint, join(tmp, 'first'))).toBe('rebuilt')
     expect(await use(fingerprint, join(tmp, 'copy'))).toBe('hit')
@@ -290,7 +312,7 @@ test('only reuses the jointly sealed Learn and Qdrant capsule for the identical 
 })
 
 test('a fresh mount reads only restored synthetic material under new native Session authority', async () => {
-  const tmp = await mkdtemp(join(tmpdir(), 't4-corpus-native-'))
+  const tmp = await realpath(await mkdtemp(join(tmpdir(), 't4-corpus-native-')))
   const archive = join(tmp, 'learn')
   const title = 'Portable synthetic course source'
   const text = 'Unique synthetic reference: copper orbit.'
@@ -381,6 +403,12 @@ test('a fresh mount reads only restored synthetic material under new native Sess
     )
     if (!file) throw Error('Missing native selected file row')
     const blob = join(archive, courseId, file.relativePath)
+    const alias = join(tmp, 'second-name-for-blob')
+    await link(blob, alias)
+    await expect(
+      mounted(vi.fn(), undefined, undefined, (home, store) => restoreLearn(home, store, archive)),
+    ).rejects.toThrow('Invalid cached Learn file identity')
+    await unlink(alias)
     const bytes = await readFile(blob)
     bytes[0] = (bytes[0] ?? 0) ^ 1
     await writeFile(blob, bytes)
@@ -393,12 +421,12 @@ test('a fresh mount reads only restored synthetic material under new native Sess
 })
 
 test('interrupted preparation and checksum corruption never restore one side alone', async () => {
-  const tmp = await mkdtemp(join(tmpdir(), 't4-corpus-corrupt-'))
+  const tmp = await realpath(await mkdtemp(join(tmpdir(), 't4-corpus-corrupt-')))
   const basis = { corpus: 'fixed' }
   const root = join(tmp, 'store')
   const signal = new AbortController().signal
   const use = (run: Parameters<typeof withCorpusCache>[3]) =>
-    withCorpusCache(root, basis, signal, run)
+    withCorpusCache(root, basis, signal, run, tmp)
   try {
     await expect(
       use(({ capture }) =>
@@ -425,6 +453,23 @@ test('interrupted preparation and checksum corruption never restore one side alo
         code: 'ENOENT',
       })
     })
+  } finally {
+    await rm(tmp, { recursive: true, force: true })
+  }
+})
+
+test('refuses a linked cache root even under the canonical fresh fixture parent', async () => {
+  const tmp = await realpath(await mkdtemp(join(tmpdir(), 't4-corpus-link-')))
+  const target = join(tmp, 'target')
+  const cache = join(tmp, 'cache')
+  const use = vi.fn(() => Promise.resolve())
+  try {
+    await mkdir(target, { mode: 0o700 })
+    await symlink(target, cache, 'junction')
+    await expect(
+      withCorpusCache(cache, { test: 'linked root' }, new AbortController().signal, use, tmp),
+    ).rejects.toMatchObject({ name: 'AssertionError' })
+    expect(use).not.toHaveBeenCalled()
   } finally {
     await rm(tmp, { recursive: true, force: true })
   }
