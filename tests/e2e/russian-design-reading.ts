@@ -39,6 +39,7 @@ import {
   projectRussianLibraryTrack,
   projectRussianOutline,
   responseField,
+  retainedUnexpectedCategory,
   unaryAddress,
 } from './russian-reading-route.ts'
 import { checkLessonStrip, checkMarkerKeyboardFocus } from './text-step-appearance.ts'
@@ -944,9 +945,14 @@ type NativeRead = 'getProgram' | 'getStep' | 'getResumeTarget' | 'getPanelPrefer
 /**
  * @param page The owned Playwright page; observe requests and acknowledgements, never send them.
  * @param port The exact proved retained fixture port when using the appearance route.
+ * @param onUnexpected Optional category-only observation for the retained appearance receipt.
  * @returns Scoped expectations for the next exact writes and readbacks on this page.
  */
-function nativeReadingOperations(page: Page, port?: 43180) {
+function nativeReadingOperations(
+  page: Page,
+  port?: 43180,
+  onUnexpected?: (category: ReturnType<typeof retainedUnexpectedCategory>) => void,
+) {
   const expected: { operation: NativeReadingWrite; input: Record<string, unknown> }[] = []
   const reads = new Set([
     'listCourses',
@@ -959,12 +965,16 @@ function nativeReadingOperations(page: Page, port?: 43180) {
     'getPanelPreferences',
   ])
   let unexpected = 0
+  const reject = (path: string) => {
+    unexpected++
+    onUnexpected?.(retainedUnexpectedCategory(path))
+  }
   const main = (request: Request) =>
     request.serviceWorker() === null && request.frame() === page.mainFrame()
   const observe = (request: Request) => {
     const { pathname } = new URL(request.url())
     if (pathname === '/api/session/create') {
-      unexpected++
+      reject(pathname)
       return
     }
     const prefix = '/api/dsh-learn/'
@@ -976,7 +986,7 @@ function nativeReadingOperations(page: Page, port?: 43180) {
       const address = unaryAddress(request, name, port)
       return address !== undefined && exactNativeReadingWrite(address.input, input)
     })
-    if (index < 0) unexpected++
+    if (index < 0) reject(pathname)
     else expected.splice(index, 1)
   }
   page.on('request', observe)
@@ -1023,10 +1033,14 @@ function nativeReadingOperations(page: Page, port?: 43180) {
  * Read the retained synthetic exercise without editing it. Only normal UI navigation to the
  * same exercise/course may re-acknowledge the place and preference in this phase.
  * @param page - The authenticated owned retained profile on 43180.
+ * @param onUnexpected - Receives only a fixed operation category, not the native request.
  * @returns The scoped observer and native read actions, never a request sender.
  */
-export function observeRetainedReading(page: Page) {
-  const ops = nativeReadingOperations(page, 43180)
+export function observeRetainedReading(
+  page: Page,
+  onUnexpected: (category: ReturnType<typeof retainedUnexpectedCategory>) => void,
+) {
+  const ops = nativeReadingOperations(page, 43180, onUnexpected)
   let draftTime: string | undefined
   // A failed observation is not permission to reuse a queued write allowance in the next cell.
   const settle = async <T>(result: Promise<T>, pending: readonly Promise<unknown>[]) => {

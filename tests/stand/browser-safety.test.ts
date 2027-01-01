@@ -15,7 +15,11 @@ import {
   russianReadingPort,
 } from '../../scripts/stand/browser-safety.ts'
 import { fixtureFile } from '../e2e/russian-design-reading.ts'
-import { exactNativeReadingWrite, unaryAddress } from '../e2e/russian-reading-route.ts'
+import {
+  exactNativeReadingWrite,
+  retainedUnexpectedCategory,
+  unaryAddress,
+} from '../e2e/russian-reading-route.ts'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const observationCheckout = resolve('/example', 'checkout')
@@ -103,6 +107,20 @@ test('the batch override moves the exact unary match without admitting another e
 })
 
 // Failure changes the browser's owned write-admission predicate, not the native transport.
+test('retained failure receipts use fixed categories, never unexpected request text', () => {
+  assert.equal(retainedUnexpectedCategory('/api/session/create'), 'native-session-create')
+  assert.equal(retainedUnexpectedCategory('/api/dsh-learn/saveLastPlace'), 'unplanned-place')
+  assert.equal(
+    retainedUnexpectedCategory('/api/dsh-learn/savePanelPreferences'),
+    'unplanned-preference',
+  )
+  assert.equal(retainedUnexpectedCategory('/api/dsh-learn/saveDraft'), 'unplanned-draft')
+  assert.equal(
+    retainedUnexpectedCategory('/api/dsh-learn/unexpected-private-segment'),
+    'other-learn-operation',
+  )
+})
+
 test('the draft witness admits only the exact pending fixture write', () => {
   const expected = {
     courseId: 'fixture-course',

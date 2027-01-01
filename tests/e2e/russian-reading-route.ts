@@ -50,6 +50,25 @@ function exact(value: unknown, fields: Record<string, unknown>) {
 export { exact as exactRussianReadAddress }
 
 /**
+ * @param path - Parsed request pathname, kept in memory only.
+ * @returns A fixed category for unexpected operations, never the input pathname.
+ */
+export function retainedUnexpectedCategory(path: string) {
+  switch (path) {
+    case '/api/session/create':
+      return 'native-session-create'
+    case '/api/dsh-learn/saveLastPlace':
+      return 'unplanned-place'
+    case '/api/dsh-learn/savePanelPreferences':
+      return 'unplanned-preference'
+    case '/api/dsh-learn/saveDraft':
+      return 'unplanned-draft'
+    default:
+      return 'other-learn-operation'
+  }
+}
+
+/**
  * Read only the documented unary address. Never return credentials, other headers or the URL.
  * @param request - A request observed by the current Playwright page.
  * @param operation - An allowlisted Learn unary.

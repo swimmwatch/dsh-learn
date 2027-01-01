@@ -80,6 +80,7 @@ import {
   nativeRows,
   projectRussianLibrary,
   responseField,
+  type retainedUnexpectedCategory,
   RUSSIAN_COMPLETED_BADGE,
   unaryAddress,
 } from './russian-reading-route.ts'
@@ -3814,15 +3815,68 @@ async function checkRetainedAppearance({ page, panel, info }: TransitionContext)
           surfaces: Object.fromEntries(surfaces.map((surface) => [surface, reason])),
         }
       }
-  const reading = observeRetainedReading(page)
-  let stage = 'initial retained ownership and readback'
+  let stage = 'install retained startup guard'
+  let primaryFailure: string | null = null
+  let presentationCleanup: 'not-needed' | 'restored' | 'failed' = 'not-needed'
+  let observerCleanup: 'settled' | 'unsettled' = 'settled'
+  let pageCleanup: 'closed' | 'failed' = 'closed'
+  let creationAttempts = 0
+  let abortedCreations = 0
+  const unexpected: Partial<
+    Record<string, Partial<Record<ReturnType<typeof retainedUnexpectedCategory>, number>>>
+  > = {}
+  const reading = observeRetainedReading(page, (category) => {
+    const counts = (unexpected[stage] ??= {})
+    counts[category] = (counts[category] ?? 0) + 1
+  })
+  /** Keep cleanup evidence separate from the primary failure, even if the observer is unsettled. */
+  async function closeRetainedPage() {
+    stage = 'retained cleanup'
+    try {
+      await page.close()
+    } catch {
+      pageCleanup = 'failed'
+    }
+    try {
+      reading.close()
+    } catch {
+      observerCleanup = 'unsettled'
+    }
+  }
+  /** Fail on a cleanup-only error without replacing an earlier native stage failure. */
+  function verifyRetainedExit() {
+    if (primaryFailure !== null) throw new Error(`Retained appearance stopped: ${primaryFailure}`)
+    expect(creationAttempts, 'Unproved native session creation was attempted').toBe(0)
+    expect(observerCleanup, 'Retained observer cleanup').toBe('settled')
+    expect(pageCleanup, 'Retained page cleanup').toBe('closed')
+    expect(presentationCleanup, 'Retained viewport cleanup').toBe('restored')
+  }
   try {
-    const chat = await reading.reading(async () => {
-      await signIn(page, false, '43180')
-      await clickIfVisible(page, 'Close')
-      const originalChat = await retainedAppearanceChat(page)
+    // The pinned Host may allocate a Session even when a request nominates a reusable blank.
+    // Keep this guard on the exact owned page until it closes; no native create is admitted.
+    await page.route(
+      /^http:\/\/127\.0\.0\.1:43180\/api\/session\/create(?:\?|$)/u,
+      async (route) => {
+        creationAttempts++
+        try {
+          await route.abort()
+          abortedCreations++
+        } catch {
+          // A page closed during abort still leaves an attempt and fails the witness.
+        }
+      },
+    )
+    stage = 'native sign-in'
+    await signIn(page, false, '43180')
+    reading.verifySettled()
+    stage = 'native retained roster'
+    await clickIfVisible(page, 'Close')
+    const chat = await retainedAppearanceChat(page)
+    reading.verifySettled()
+    stage = 'open retained Learn pane'
+    await reading.reading(async () => {
       await openLibrary(page)
-      return originalChat
+      stage = 'initial retained acknowledgement'
     }, true)
     expect(await chat.originalScope(panel)).toBe(true)
     const viewport = page.viewportSize()
@@ -3832,6 +3886,27 @@ async function checkRetainedAppearance({ page, panel, info }: TransitionContext)
     await page.setViewportSize({ width: 2300, height: viewport.height })
     try {
       stage = 'establish native theme'
+      await checkThemes()
+      await chat.assertActive()
+      await openLibrary(page)
+      expect(await chat.originalScope(panel)).toBe(true)
+    } finally {
+      try {
+        await page.emulateMedia({ colorScheme: null })
+        try {
+          await openLibrary(page)
+          expect(await resizePane(panel, splitter, original.width)).toBe(original.width)
+        } finally {
+          await page.setViewportSize(viewport)
+        }
+        presentationCleanup = 'restored'
+      } catch {
+        presentationCleanup = 'failed'
+      }
+    }
+
+    /** Establish the original theme branch without changing native appearance checks. */
+    async function checkThemes() {
       if (claude) {
         await withInstalledClaude(page, info, chat.selectOriginalChat, () => inspect('claude'), {
           checkBase: () => inspect('base'),
@@ -3839,17 +3914,6 @@ async function checkRetainedAppearance({ page, panel, info }: TransitionContext)
       } else {
         await expect(page.locator('body[data-dsh-claude-style]')).toHaveCount(0)
         await inspect('base')
-      }
-      await chat.assertActive()
-      await openLibrary(page)
-      expect(await chat.originalScope(panel)).toBe(true)
-    } finally {
-      await page.emulateMedia({ colorScheme: null })
-      try {
-        await openLibrary(page)
-        expect(await resizePane(panel, splitter, original.width)).toBe(original.width)
-      } finally {
-        await page.setViewportSize(viewport)
       }
     }
 
@@ -3922,13 +3986,23 @@ async function checkRetainedAppearance({ page, panel, info }: TransitionContext)
     }
   } catch {
     // Raw locator failures can include the signed navigation or opaque native state.
-    throw new Error(`Retained appearance stopped: ${stage}`)
+    primaryFailure = stage
   } finally {
+    await closeRetainedPage()
     writeFileSync(
       info.outputPath('dsl12-retained-appearance.json'),
       JSON.stringify({
         use: 'surface observations; require separately reported Playwright outcome',
         claudeInstalled: claude,
+        startupAdmission: 'No visual-only native create admission was proved',
+        primaryFailure,
+        unexpected,
+        nativeCreation: { attempts: creationAttempts, aborted: abortedCreations },
+        cleanup: {
+          presentation: presentationCleanup,
+          page: pageCleanup,
+          observer: observerCleanup,
+        },
         remaining: [
           'material pending/refusals and late recent anchors: no independently guaranteed read on the retained route',
           'empty or failed draft and wide outline shown: require changing retained state',
@@ -3939,8 +4013,8 @@ async function checkRetainedAppearance({ page, panel, info }: TransitionContext)
       }),
       { flag: 'wx', mode: 0o600 },
     )
-    reading.close()
   }
+  verifyRetainedExit()
 }
 
 /** @param page - Select an observable roster including the exact archived row after Archive. */
