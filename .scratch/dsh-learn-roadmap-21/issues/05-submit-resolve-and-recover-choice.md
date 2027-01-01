@@ -69,6 +69,8 @@ Use the existing temporary-store service seam for the refusal order and compound
 
 ### G3 integration lint and focused evidence follow-up
 
+- The second locked full run on `4153e5f73b4fdbafff66da32e7410cae88ec3aed`, main `ebd2721644829b395023e1e80d2d972f12a66f0f`, passed type checks and exited 1 in ESLint. It found native writer complexity 11 against 10, two Promise parameter naming violations, and two numeric-union interpolations in the RPC tests. Scoped lint had passed but did not exercise the same full invocation. Formatting, build, Node/Client tests, full coverage and offline stand helpers were not reached. Exact receipt: `.local/task-runs/dsh-learn-roadmap-21/g3/aggregate-corrected.{meta,stdout,stderr,exit}`.
+
 | Rule | Owner on failure | Focused witness |
 | --- | --- | --- |
 | The exact current publication, seen presentation and condition must be proved before claiming a fresh UUID. | Step snapshot and choice admission | Native source RPC distinguishes missing course/step, malformed variant, unknown presentation, outdated semantic edition, and damaged check. The unclaimed ID is eligible after restoring the check. |
@@ -78,3 +80,5 @@ Use the existing temporary-store service seam for the refusal order and compound
 
 - On `4153e5f7`, full `pnpm run lint` reproduced all 5 errors (exit 1). The correction groups submission observer metadata in one projection, uses the native promise timer, and formats numeric pins explicitly. Full lint then exited 0 on the corrected sources. No lint or coverage configuration changed.
 - Build, focused native/storage/reading tests (155 passed), and typecheck (99.84% Host, 100% Client) exited 0 on the corrected sources. Scoped `coverage-continuation` ran 403 passed, 1 skipped and exited 1 against unchanged repository-wide floors. It measured 289/311 on G3 implementation lines against `5fa69673`, 53/55 on corrections against `6d15cfe1`; the uncovered branches and exact command are retained. The standalone aggregate is not part of this handoff.
+- The exact `33a6dc17981c31919a8b5703baeb0571ad45527d` commit passed `timeout 600 pnpm run lint` in 124.91 seconds (no lint errors, two existing Knip hints). Final commit and build checks, the first failures, focused runs and coverage diagnostics are retained in `.local/task-runs/dsh-learn-roadmap-21/g3/continuation/`.
+- The same Spec and Standards reviewers inspected only `4153e5f7..33a6dc17`. They found no blockers: the current admission proof remains distinct from pinned recovery, corrupted retained dependencies cannot spend an attempt, and the writer preserves exact-slot and deletion fences. Neither reviewer reran checks. The group still requires a passing full aggregate.
