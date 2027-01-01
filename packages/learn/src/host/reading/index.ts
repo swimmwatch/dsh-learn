@@ -154,8 +154,8 @@ export function createReading(storage: ReadingOpening) {
       const mark = createMarkStudied(queue, { ...ports, ...writes })
       return (...args: Parameters<typeof mark>) => mark(...args).catch(readingWriteFailure)
     },
-    bindChoiceVariants(eligibility: CourseChangeEligibility) {
-      return bindChoiceVariants(store, writer, eligibility, report)
+    bindChoiceVariants() {
+      return bindChoiceVariants(store, writer, report)
     },
     bindDraftCommands(
       queue: CourseWriteScope,

@@ -51,7 +51,12 @@ type DraftRecord = NativeDraftView &
 
 export type SaveDraftPorts = {
   subject: (address: Address, signal: AbortSignal) => Promise<Published | StepFailure>
-  read: (address: Address) => NativeDraftSlot & { resetFromRevision?: number | null }
+  read: (
+    address: Address,
+    kind: 'choice' | 'text',
+  ) => NativeDraftSlot & {
+    resetFromRevision?: number | null
+  }
   put: (draft: DraftRecord, preserve: boolean, signal: AbortSignal) => Promise<boolean>
   publish: (courseId: string, stepId: string, revision: number) => void
   now: () => string
@@ -145,7 +150,7 @@ function sameAnswer(left: NativeDraftView['answer'], right: NativeDraftView['ans
 }
 
 function readChoiceDraft(request: Address, ports: SaveDraftPorts, form: ChoiceEdition) {
-  const slot = ports.read(request)
+  const slot = ports.read(request, 'choice')
   return classifyChoiceDraft(slot, form.spec, (variantId) =>
     ports.variants.exact(request, form, variantId),
   )
@@ -169,7 +174,7 @@ async function writeDecidingDraft(
     'optionIds' in request.answer
       ? request.answer
       : { kind: 'text' as const, value: request.answer.value }
-  const slot = form ? readChoiceDraft(request, ports, form).draft : ports.read(request)
+  const slot = form ? readChoiceDraft(request, ports, form).draft : ports.read(request, 'text')
   const current = slot.state === 'loaded' ? slot.draft : undefined
   if (current?.variantId === variantId && sameAnswer(current.answer, answer))
     return { kind: 'same', value: current } as const

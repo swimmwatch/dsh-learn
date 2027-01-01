@@ -303,7 +303,7 @@ function ChoiceResult(
   return (
     <div className="dsh-learn-choice-result">
       <div className="dsh-learn-choice-progress">
-        {waiting && visible && (
+        {waiting && (
           <p role="status">
             <StateDot state="ongoing" /> {t('lessonChoiceChecking')}
           </p>
@@ -311,6 +311,7 @@ function ChoiceResult(
       </div>
       <Outcome t={t} last={submission?.last ?? null} />
       {submission?.unprovedSelection && <p>{t('lessonChoiceFormLost')}</p>}
+      {exercise.budget.limit === null && <p>{t('lessonChoiceUnlimitedAttempts')}</p>}
       <p>{pointsLine(t('lessonChoiceBest'), best.points, best.maxPoints)}</p>
       {submission && (
         <ChoiceActions
@@ -416,13 +417,15 @@ function displayState({ submission, visible, draft }: Props) {
   const actionsBlocked = locked || !visible || !draft?.edit
   const disabled =
     actionsBlocked || Boolean(submission?.last?.attempt || submission?.unprovedSelection)
-  return { waiting, actionsBlocked, disabled }
+  return { waiting: waiting && visible === true, actionsBlocked, disabled }
 }
 
 function submissionDisplay(submission: ChoiceSubmissionSurface | undefined) {
   if (!submission) return { waiting: false, locked: false }
-  const waiting = submission.pending || submission.busy
-  return { waiting, locked: submission.unknown || submission.fenced || waiting }
+  return {
+    waiting: submission.pending,
+    locked: submission.unknown || submission.fenced || submission.pending || submission.busy,
+  }
 }
 
 function formError(t: Translate, format: ChoiceSubmissionSurface['format'], required: string) {

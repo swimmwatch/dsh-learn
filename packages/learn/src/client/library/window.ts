@@ -1688,7 +1688,8 @@ export class LibraryWindow {
       return adopted
     }
     return (step, view, removed) => {
-      if (step.kind === 'ready' && step.view === view) readChoice?.(view)
+      if (step.kind === 'ready' && (step.view === view || step.notice === 'presentation'))
+        readChoice?.(view)
       return adopt(step, view, removed)
     }
   }
@@ -2939,10 +2940,10 @@ export class LibraryWindow {
 
   #choicePresentation(state: Snapshot['step']): Pick<Snapshot, 'choiceDraft' | 'choiceSubmission'> {
     const choiceDraft = this.#drafts?.choice
-    const step = state?.kind === 'ready' ? state.view : undefined
+    const ready = state?.kind === 'ready' ? state : undefined
     const choiceSubmission =
-      step?.kind === 'exercise' && choiceDraft
-        ? this.#choiceSubmissions?.present(step, choiceDraft)
+      ready?.view.kind === 'exercise' && choiceDraft
+        ? this.#choiceSubmissions?.present(ready.view, choiceDraft, ready.notice === 'presentation')
         : undefined
     return { choiceDraft, choiceSubmission }
   }

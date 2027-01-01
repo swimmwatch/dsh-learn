@@ -46,6 +46,17 @@ export function acceptsStepEdition(shown: ReadyStep | undefined, view: StepView)
   return view.presentationRevision >= published.presentationRevision
 }
 
+function retainChoicePresentation(previous: StepView, current: StepView): StepView {
+  if (previous.kind !== 'exercise' || current.kind !== 'exercise') return previous
+  const { spec, variant, draft, previousAnswer } = previous.exercise
+  if (spec.form.kind === 'text') return previous
+  // The new presentation's learning facts belong to this version, not its form or draft pins.
+  return {
+    ...previous,
+    exercise: { ...current.exercise, spec, variant, draft, previousAnswer },
+  }
+}
+
 /**
  * @param shown - Displayed material and any newer navigation already accepted.
  * @param view - Reply for the same step from the current reread.
@@ -71,7 +82,14 @@ function reconcileStep(shown: ReadyStep, view: StepView): ReadyStep {
   return {
     kind: 'ready',
     address: shown.address,
-    view: { ...previous, courseTitle, lesson, position, next, completed },
+    view: {
+      ...retainChoicePresentation(previous, view),
+      courseTitle,
+      lesson,
+      position,
+      next,
+      completed,
+    },
     notice: 'presentation',
     publishedNavigation: { stepVersion, presentationRevision, next },
   }

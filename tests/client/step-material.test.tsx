@@ -325,18 +325,18 @@ afterEach(async () => {
  * a frame independently, then settle the latest material request without relying on timers.
  * @param readProgram - Outline read seam, independent of the deferred material.
  * @param list - Independent list replies when a witness also exercises the return route.
- * @param writes Optional native choice and draft responses.
+ * @param options Optional locale and native choice and draft responses.
  * @returns The panel with explicit frame and material reply controls.
  */
 async function openProgram(
   readProgram: ProgramRead = () => success(program),
   list?: Parameters<typeof mountPlugin>[1]['list'],
-  writes?: Pick<Parameters<typeof mountPlugin>[1], 'saveDraft' | 'choice'>,
+  options?: Partial<Pick<Parameters<typeof mountPlugin>[1], 'language' | 'saveDraft' | 'choice'>>,
 ) {
   const pending: PromiseWithResolvers<StepReply>[] = []
   const mounted = await mountPlugin(apply, {
     language: 'en',
-    ...writes,
+    ...options,
     program: readProgram,
     ...(list === undefined ? {} : { list }),
     step: () => {
@@ -371,7 +371,8 @@ async function openProgram(
   }
   await notify('opened', 0)
   fireEvent.click(panel.getByRole('button', { name: 'Concurrency in Python' }))
-  fireEvent.click(panel.getByRole('button', { name: 'Content' }))
+  const contents = options?.language === 'ru' ? 'Содержание' : 'Content'
+  fireEvent.click(panel.getByRole('button', { name: contents }))
   return { mounted, Copy, container, panel, notify, answer }
 }
 
@@ -845,6 +846,31 @@ test.for([
   },
 )
 
+test('locks the form during reset without announcing that an answer is being checked', async () => {
+  const methods = choiceMethods()
+  const reset = Promise.withResolvers<Awaited<ReturnType<ChoiceMethods['resetDraft']>>>()
+  methods.resetDraft.mockReturnValueOnce(reset.promise)
+  const { panel } = await openChoiceExercise(
+    { ...choice, draft: loadedChoice, lastSubmission: partialChoice },
+    methods,
+  )
+  const startOver = panel.getByRole('button', { name: 'Start over' })
+  fireEvent.click(startOver)
+  expect(startOver.hasAttribute('disabled')).toBe(true)
+  const selected = panel.getByRole<HTMLInputElement>('checkbox', { name: 'Second option' })
+  expect(selected.checked).toBe(true)
+  expect(selected.disabled).toBe(true)
+  expect(panel.getByRole('button', { name: 'Next step' }).hasAttribute('disabled')).toBe(false)
+  expect(panel.queryByText('Checking answer…')).toBeNull()
+  expect(methods.submitAnswer).not.toHaveBeenCalled()
+  expect(methods.resolveSubmission).not.toHaveBeenCalled()
+  await act(async () => {
+    reset.resolve({ ok: false, error: { code: 'gateway/internal' } })
+    await reset.promise
+  })
+  expect(startOver.hasAttribute('disabled')).toBe(false)
+})
+
 test('requires a confirmed reset for the current unvaried choice', async () => {
   const methods = choiceMethods()
   const exercise = { ...choice, draft: loadedChoice, lastSubmission: partialChoice }
@@ -1282,6 +1308,111 @@ async function openChoiceExercise(
   await opened.answer(success({ ...choiceStep, exercise }))
   return opened
 }
+
+test.each([
+  ['en', 'Unlimited attempts', 'Maximum: 2 points', 'Best result: 0 of 2 points'],
+  ['ru', 'Число попыток не ограничено', 'Максимум баллов: 2', 'Лучший результат: 0 из 2 баллов'],
+] as const)(
+  'shows the confirmed unlimited attempt rule separately in %s',
+  async (language, rule, max, best) => {
+    const { panel, answer, notify } = await openProgram(undefined, undefined, {
+      language,
+      choice: choiceMethods(),
+      saveDraft: vi.fn(),
+    })
+    fireEvent.click(await panel.findByRole('button', { name: programLessonName }))
+    await answer(success(choiceStep))
+    expect(panel.getByText(max)).toBeTruthy()
+    expect(panel.getByText(best)).toBeTruthy()
+    expect(panel.getByText(rule)).toBeTruthy()
+    // An unrelated numeric limit must not be mislabeled as unlimited. Limited UI belongs to DSL-24.
+    await notify('course', 1)
+    await answer(
+      success({
+        ...choiceStep,
+        exercise: { ...choice, budget: { limit: 3, used: 0, reserved: 0, remaining: 3 } },
+      }),
+    )
+    expect(panel.queryByText(rule)).toBeNull()
+  },
+)
+
+test.each([1, 2])(
+  'adopts the other window’s confirmed result only for the shown semantic version (reply version %i)',
+  async (stepVersion) => {
+    const methods = choiceMethods()
+    const { panel, answer, notify } = await openChoiceExercise(
+      { ...choice, draft: loadedChoice },
+      methods,
+    )
+    const pinned = () =>
+      panel.getAllByRole<HTMLInputElement>('checkbox').map((input) => [input.value, input.checked])
+    expect(panel.getByText('Best result: 0 of 2 points')).toBeTruthy()
+    await notify('course', 1)
+    await answer(
+      success({
+        ...choiceStep,
+        stepVersion,
+        presentationRevision: 1,
+        blocks: [
+          {
+            kind: 'text',
+            blockId: 'intro',
+            markdown: 'Updated exercise condition.',
+            modelSupplement: false,
+            sources: [],
+          },
+        ],
+        exercise: {
+          ...choice,
+          draft: loadedChoice,
+          spec: {
+            ...choice.spec,
+            form: {
+              ...choice.spec.form,
+              options: [
+                { itemId: 'a', markdown: 'Updated first option' },
+                { itemId: 'b', markdown: 'Updated second option' },
+              ],
+            },
+          },
+          budget: partialChoice.budget,
+          effective: partialChoice.effective,
+          lastSubmission: {
+            ...partialChoice,
+            stepVersion,
+            presentationRevision: 1,
+            attempt: { ...partialChoice.attempt, stepVersion, presentationRevision: 1 },
+          },
+        },
+      }),
+    )
+    expect(panel.getByRole('button', { name: 'Show updated step' })).toBeTruthy()
+    expect(panel.getByText('Foundations.')).toBeTruthy()
+    expect(panel.queryByText('Updated exercise condition.')).toBeNull()
+    expect(panel.getByRole('checkbox', { name: 'Second option' })).toBeTruthy()
+    expect(pinned()).toEqual([
+      ['b', true],
+      ['a', false],
+    ])
+    if (stepVersion === 2) {
+      expect(panel.getByText('Best result: 0 of 2 points')).toBeTruthy()
+      expect(panel.queryByText('One part correct.')).toBeNull()
+      return
+    }
+    expect(panel.getByText('Best result: 2 of 2 points')).toBeTruthy()
+    expect(panel.getByText('One part correct.')).toBeTruthy()
+    const send = panel.getByRole('button', { name: 'Send for checking' })
+    fireEvent.click(send)
+    expect(methods.submitAnswer).not.toHaveBeenCalled()
+    fireEvent.click(panel.getByRole('button', { name: 'Edit answer' }))
+    fireEvent.click(send)
+    expect(methods.submitAnswer).toHaveBeenCalledWith(
+      expect.objectContaining({ stepVersion: 1, presentationRevision: 0, answer: chosenAnswer }),
+      expect.anything(),
+    )
+  },
+)
 
 test('sends the revision of the refreshed draft form while the original lesson presentation remains', async () => {
   const methods = choiceMethods()
@@ -2064,6 +2195,102 @@ test.for([
       blocked,
     )
     if (message) expect(panel.getByText(message)).toBeTruthy()
+    expect(methods.submitAnswer).not.toHaveBeenCalled()
+  },
+)
+
+test.each(['accepted', 'checking'] as const)(
+  'keeps the %s form when another window saves a newer variant',
+  async (status) => {
+    const methods = choiceMethods()
+    const saveDraft = vi.fn()
+    const variant: NonNullable<ExerciseView['variant']> = {
+      variantId: 'shown-a',
+      values: [],
+      orders: [{ list: 'options', gapId: null, itemIds: ['b', 'a'] }],
+    }
+    const active: SubmissionView = {
+      ...acceptedChoice,
+      status,
+      answer: { ...acceptedChoice.answer, shownForm: choice.spec.form, variant },
+    }
+    const { panel, answer, notify } = await openChoiceExercise(
+      {
+        ...choice,
+        spec: { ...choice.spec, hasVariants: true, form: { ...choice.spec.form, shuffled: true } },
+        variant,
+        draft: { ...loadedChoice, draft: { ...loadedChoice.draft, variantId: 'shown-a' } },
+        lastSubmission: active,
+      },
+      methods,
+      saveDraft,
+    )
+    const inputs = () =>
+      panel.getAllByRole<HTMLInputElement>('checkbox').map((input) => [input.value, input.checked])
+    const next = panel.getByRole('button', { name: 'Next step' })
+    expect(inputs()).toEqual([
+      ['b', true],
+      ['a', false],
+    ])
+    await notify('draft', 1, { stepId: 'first', revision: 2 })
+    await answer(
+      success({
+        ...choiceStep,
+        exercise: {
+          ...choice,
+          spec: {
+            ...choice.spec,
+            hasVariants: true,
+            form: {
+              ...choice.spec.form,
+              shuffled: true,
+              options: [...choice.spec.form.options].reverse(),
+            },
+          },
+          variant: {
+            ...variant,
+            variantId: 'shown-b',
+            orders: [{ list: 'options', gapId: null, itemIds: ['a', 'b'] }],
+          },
+          draft: {
+            ...loadedChoice,
+            draft: {
+              ...loadedChoice.draft,
+              variantId: 'shown-b',
+              answer: { kind: 'multiple-choice', optionIds: ['a'] },
+              revision: 2,
+              updatedAt: '2027-01-01T10:00:02Z',
+            },
+          },
+          lastSubmission: active,
+        },
+      }),
+    )
+    expect(inputs()).toEqual([
+      ['b', true],
+      ['a', false],
+    ])
+    expect(panel.getAllByText('Checking answer…')).toHaveLength(1)
+    expect(panel.getByRole('button', { name: 'Send for checking' }).hasAttribute('disabled')).toBe(
+      true,
+    )
+    expect(next.hasAttribute('disabled')).toBe(false)
+
+    methods.resolveSubmission.mockResolvedValueOnce(
+      success({ ...partialChoice, answer: active.answer }),
+    )
+    await notify('submission', 2, {
+      stepId: 'first',
+      status: 'graded',
+      submissionId: active.submissionId,
+    })
+    expect(inputs()).toEqual([
+      ['a', true],
+      ['b', false],
+    ])
+    expect(panel.queryByText('Checking answer…')).toBeNull()
+    expect(saveDraft).not.toHaveBeenCalled()
+    expect(methods.resetDraft).not.toHaveBeenCalled()
     expect(methods.submitAnswer).not.toHaveBeenCalled()
   },
 )

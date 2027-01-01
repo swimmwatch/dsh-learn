@@ -2690,6 +2690,82 @@ test('refused numbered recovery leaves the prior publication active for choice s
   }
 })
 
+test('first choice variant is issued after refused numbered recovery', async () => {
+  const home = await realpath(await mkdtemp(join(tmpdir(), 'dsh Learn first choice recovery ')))
+  try {
+    await initializeProfile(home)
+    let unpublished: { key: string; raw: unknown } | undefined
+    await withChoiceBoot(home, async (rpc, ctx, dir) => {
+      await initializeReadingFixture((name) => ctx.get(name), dir, AbortSignal.timeout(10_000), rpc)
+      const { store } = await installChoice(ctx.storageDomain, 'zero-shuffle')
+      const courses = store.table('courses')
+      const original = envelopeSchema.parse(courses.get(exerciseCourse))
+      const active = parseCourseRecord(exerciseCourse, original.data)
+      assert(active?.state === 'active')
+      await advanceBootChoice(store, 'semantic')
+      await courses.put(exerciseCourse, original)
+      const key = `${exerciseCourse}/${String(active.changeNumber + 1)}`
+      unpublished = { key, raw: store.table('course_changes').get(key) }
+    })
+    assert(unpublished?.raw)
+    const { key, raw } = unpublished
+    const refused = vi.fn()
+    await withChoiceBoot(
+      home,
+      async (rpc, ctx) => {
+        expect(refused).toHaveBeenCalledOnce()
+        const store = ctx.storageDomain.get('dsh_learn')
+        assert(store)
+        expect([...store.table('condition_variants').entries()]).toStrictEqual([])
+        const step = await rpc.getStep(exerciseAddress)
+        expect(step).toMatchObject({ kind: 'exercise', stepVersion: 1, presentationRevision: 0 })
+        assert(step.kind === 'exercise' && step.exercise)
+        const { variant, spec } = step.exercise
+        assert(variant && spec.form.kind === 'single-choice')
+        expect(spec.form.options.map(({ itemId }) => itemId).sort()).toStrictEqual(['a', 'b'])
+        const draftAddress = { ...exerciseAddress, stepVersion: 1 }
+        await expect(
+          rpc.saveDraft({
+            ...draftAddress,
+            revision: 0,
+            variantId: variant.variantId,
+            answer: { kind: 'single-choice', optionIds: ['a'] },
+          }),
+        ).resolves.toMatchObject({ variantId: variant.variantId, revision: 1 })
+        const reset = await rpc.resetDraft({ ...draftAddress, revision: 1 })
+        expect(reset).toMatchObject({
+          draft: { state: 'loaded', draft: { revision: 2, answer: { optionIds: [] } } },
+          budget: { used: 0, reserved: 0 },
+        })
+        assert(reset.variant)
+        expect(reset.variant.variantId).not.toBe(variant.variantId)
+        await expect(rpc.getStep(exerciseAddress)).resolves.toMatchObject({
+          stepVersion: 1,
+          presentationRevision: 0,
+          exercise: { draft: reset.draft, variant: reset.variant },
+        })
+        expect(store.table('course_changes').get(key)).toStrictEqual(raw)
+      },
+      (facility) => {
+        const open = facility.open.bind(facility)
+        vi.spyOn(facility, 'open').mockImplementationOnce(async (definition) => {
+          const store = await open(definition)
+          const rows = store.table('course_changes')
+          const remove = rows.delete.bind(rows)
+          vi.spyOn(rows, 'delete').mockImplementation(async (id) => {
+            if (id !== key) return remove(id)
+            refused()
+            throw new Error('Synthetic native recovery write refusal')
+          })
+          return store
+        })
+      },
+    )
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
 test.each(['check', 'variant', 'missing variant'] as const)(
   'an accepted choice with an unavailable pinned %s retains the answer but spends no attempt',
   async (damaged) => {

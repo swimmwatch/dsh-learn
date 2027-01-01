@@ -79,7 +79,7 @@ function selection(outcome: SubmissionView | null, draft: ChoiceDraftSurface, la
   const sameVariant = variantId === draft.variantId
   if (
     (!sameVariant || !sameChoice(previous.answer, draft.answer)) &&
-    newerDraft(outcome, draft, lane)
+    preferNewerDraft(outcome, draft, lane)
   )
     return local
   const basis = submissionBasis(previous, draft, outcome.presentationRevision)
@@ -108,7 +108,9 @@ function formContains(form: ChoiceBasis['form'], answer: Answer): boolean {
   return answer.optionIds.every((id) => options.has(id))
 }
 
-function newerDraft(outcome: SubmissionView, draft: ChoiceDraftSurface, lane: Lane): boolean {
+function preferNewerDraft(outcome: SubmissionView, draft: ChoiceDraftSurface, lane: Lane): boolean {
+  // Keep the accepted snapshot for display only. The draft lane may still observe another save.
+  if (active(outcome)) return false
   if (draft.localInput || lane.competing === outcome.submissionId) return true
   if (!draft.updatedAt || !outcome.acceptedAt) return false
   return Date.parse(draft.updatedAt) > Date.parse(outcome.acceptedAt)
@@ -146,6 +148,20 @@ function displayOutcome(lane: Lane, reported: SubmissionView | null) {
   if (lane.outcome && lane.outcome.submissionId !== lane.ignored) return lane.outcome
   if (reported?.submissionId === lane.ignored) return null
   return reported
+}
+
+function gradeFromOtherPresentation(
+  outcome: SubmissionView | null,
+  shown: Step,
+  draft: ChoiceBasis,
+) {
+  // A scoped draft update can explicitly supply a newer form. Only separate facts from the old one
+  // while that old form still governs input. Technical failures still require their exact retry pin.
+  return (
+    outcome?.status === 'graded' &&
+    draft.presentationRevision === shown.presentationRevision &&
+    outcome.presentationRevision !== draft.presentationRevision
+  )
 }
 
 /** @returns An RFC 9562 v4 ID even when DSH is served over ordinary HTTP. */
@@ -191,15 +207,25 @@ export class ChoiceSubmissions {
   /**
    * @param step Confirmed material of the selected step.
    * @param draft The choice and exact variant owned by the shared draft lane.
+   * @param retainsPresentation Whether the step has offered but not displayed a newer revision.
    * @returns The visible response and exact-copy actions for this edition.
    */
-  present(step: Step, draft: ChoiceDraftSurface): ChoiceSubmissionSurface {
+  present(
+    step: Step,
+    draft: ChoiceDraftSurface,
+    retainsPresentation: boolean,
+  ): ChoiceSubmissionSurface {
     const lane = this.#getLane(step, draft.supersede)
     const { lastSubmission: reported, effective } = step.exercise
     const outcome = displayOutcome(lane, reported)
     this.#followRead(lane, step, outcome)
-    const { ids: selected, matches, basis } = selection(outcome, draft, lane)
-    const last = matches ? outcome : null
+    // A settled foreign presentation can update results, but cannot take over the shown input.
+    const separate =
+      retainsPresentation &&
+      lane.reopened !== outcome?.submissionId &&
+      gradeFromOtherPresentation(outcome, step, draft)
+    const { ids: selected, matches, basis } = selection(separate ? null : outcome, draft, lane)
+    const last = matches || separate ? outcome : null
     return {
       ...spinState(lane),
       issue: lane.issue,
@@ -215,7 +241,7 @@ export class ChoiceSubmissions {
           return
         // Check the synchronized outcome, not only the DOM closure from the first press.
         const latest = displayOutcome(lane, reported)
-        if (preventsSend(latest, outcome, lane.reopened, matches)) return
+        if (preventsSend(latest, outcome, lane.reopened, last !== null)) return
         const answer = { kind: basis.form.kind, optionIds: selected }
         const { variantId, presentationRevision } = basis
         void this.#send(lane, step, answer, { variantId, presentationRevision })

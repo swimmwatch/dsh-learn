@@ -9,7 +9,6 @@ import {
   isRecordPutSettled,
   requireSettledChoiceEdition,
 } from '../../storage/record-writer.ts'
-import type { CourseChangeEligibility } from '../../storage/startup-recovery.ts'
 import { storageUnavailable, StoreError } from '../../storage/store-error.ts'
 import { readConfirmed } from '../../storage/store-write-errors.ts'
 import type { ChoiceVariantView } from '../../types.ts'
@@ -56,14 +55,12 @@ function variantView({ variantId, values, orders }: Variant): ChoiceVariantView 
  * Both reading and reset use the same immutable record owner. Neither takes a second course scope.
  * @param store The original native opening (also the acknowledgement identity).
  * @param writer The opening's observed and generation-fenced writer.
- * @param eligibility Recovery and deletion admission for writes in the held scope.
  * @param report Metadata-only diagnostics.
  * @returns Variant selection, exact address read and separately acknowledged issuance.
  */
 export function bindChoiceVariants(
   store: Store,
   writer: Writer,
-  eligibility: CourseChangeEligibility,
   report: RecordDiagnosticSink,
 ): ChoiceVariantPorts {
   const rows = store.table(table)
@@ -116,9 +113,8 @@ export function bindChoiceVariants(
      */
     async issue(address, edition, signal) {
       const { courseId, stepId, stepVersion } = address
+      // The queued caller proved a live published edition. This write uses no course change number.
       writer.requireCourseMutation(courseId)
-      if (!eligibility.canChangeCourse(courseId))
-        throw storageUnavailable('not-open', 'Запись недоступна.')
       const previous = latest(address)
       const selection = choiceSelectionInput(edition)
       const entropy = Array.from(

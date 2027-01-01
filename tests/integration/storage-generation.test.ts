@@ -219,7 +219,7 @@ test('proves each stored condition against the edition and issues after the late
   await withNativeStore(join(root.path, 'fixture.sqlite'), async (facility) => {
     const store = await facility.open(nativeDomain)
     const writer = createRecordWriter(store, createGenerationFence({ kind: 'current' }), () => [])
-    const bound = bindChoiceVariants(store, writer, { canChangeCourse: () => true }, () => {})
+    const bound = bindChoiceVariants(store, writer, () => {})
     const [table, key, data] = choiceRows[0]
     const rows = store.table(table)
     const original = { v: 1, owner: stepOwner, data }
@@ -277,7 +277,7 @@ test('refuses to decide an unconfirmed choice condition without hiding a differe
   await withNativeStore(join(root.path, 'fixture.sqlite'), async (facility) => {
     const store = await facility.open(nativeDomain)
     const writer = createRecordWriter(store, createGenerationFence({ kind: 'current' }), () => [])
-    const bound = bindChoiceVariants(store, writer, { canChangeCourse: () => true }, () => {})
+    const bound = bindChoiceVariants(store, writer, () => {})
     const data = choiceRows[0][2]
     const rows = store.table('condition_variants')
     const put = rows.put.bind(rows)
@@ -313,13 +313,18 @@ test('does not replace an occupied condition or issue after its write authority 
   await withNativeStore(join(root.path, 'fixture.sqlite'), async (facility) => {
     const store = await facility.open(nativeDomain)
     const writer = createRecordWriter(store, createGenerationFence({ kind: 'current' }), () => [])
-    const canChangeCourse = vi.fn<() => boolean>().mockReturnValueOnce(false).mockReturnValue(true)
-    const bound = bindChoiceVariants(store, writer, { canChangeCourse }, () => {})
+    const unreadable = createRecordWriter(
+      store,
+      createGenerationFence({ kind: 'unreadable' }),
+      () => [],
+    )
+    const fenced = bindChoiceVariants(store, unreadable, () => {})
+    const bound = bindChoiceVariants(store, writer, () => {})
     const [, , data] = choiceRows[0]
     const rows = store.table('condition_variants')
     const signal = new AbortController().signal
     try {
-      await expect(bound.issue(data, restrictedChoice, signal)).rejects.toMatchObject({
+      await expect(fenced.issue(data, restrictedChoice, signal)).rejects.toMatchObject({
         outcome: { kind: 'storage-unavailable', reason: 'not-open' },
       })
       const cancellation = new Error('Scope closed before condition dispatch')
@@ -457,7 +462,7 @@ test('proves only owned choice rows in the deletion inventory after reopening', 
 
     const store = await facility.open(nativeDomain)
     try {
-      expect(draftWriter(store).read(draftData)).toStrictEqual({
+      expect(draftWriter(store).read(draftData, 'choice')).toStrictEqual({
         state: 'loaded',
         draft: {
           stepVersion: 1,
@@ -538,7 +543,7 @@ test('preserves the exact damaged draft before replacement and includes only pro
     await rows.put(draftKey, damagedDraft)
     const writer = draftWriter(store)
     const signal = new AbortController().signal
-    expect(writer.read(draftData)).toStrictEqual({ state: 'failed' })
+    expect(writer.read(draftData, 'text')).toStrictEqual({ state: 'failed' })
     await expect(writer.put(draftData, false, signal)).rejects.toMatchObject({
       outcome: { kind: 'content-unavailable', reason: 'record-damaged' },
     })
@@ -633,7 +638,7 @@ test.for(['preservation', 'replacement'] as const)(
           outcome: { kind: 'storage-unavailable', reason: 'read-failed' },
         },
       )
-      expect(() => writer.read(draftData)).toThrow(
+      expect(() => writer.read(draftData, 'text')).toThrow(
         expect.objectContaining({
           outcome: { kind: 'storage-unavailable', reason: 'read-failed' },
         }),
@@ -809,7 +814,7 @@ test('proves fixture record ownership and refuses obsolete or disputed deletion 
     })
     expect(store.table('store_state').get('profile')).toStrictEqual(oldStamp)
     await store.table('store_state').put('profile', currentRow)
-    expect(() => draftWriter(store, () => false).read(draftData)).toThrow(
+    expect(() => draftWriter(store, () => false).read(draftData, 'text')).toThrow(
       expect.objectContaining({
         outcome: { kind: 'storage-unavailable', reason: 'not-open' },
       }),
@@ -845,7 +850,7 @@ test('proves fixture record ownership and refuses obsolete or disputed deletion 
       expect(fence.cleanupBlock(currentScope)).toBe(blocked)
       expect(deletion.capture(knownCourseId)).toMatchObject({ kind: 'content-unavailable', reason })
       const draftReason = row.v === 3 ? 'record-newer' : 'record-damaged'
-      expect(() => draftWriter(store).read(draftData)).toThrow(
+      expect(() => draftWriter(store).read(draftData, 'text')).toThrow(
         expect.objectContaining({
           outcome: {
             kind: 'content-unavailable',

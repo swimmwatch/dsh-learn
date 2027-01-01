@@ -30,7 +30,7 @@ export function bindDraftWrite(
   report: RecordDiagnosticSink,
 ): Pick<SaveDraftPorts, 'read' | 'put'> {
   return {
-    read(address) {
+    read(address, kind) {
       const { courseId } = address
       const draft = readFixtureDraft(store, address, report)
       if (typeof draft === 'string') {
@@ -44,7 +44,8 @@ export function bindDraftWrite(
       )
       refuseNewerCourseWrite(courseId, [saved], undefined)
       writer.requireCourseMutation(courseId)
-      if (!eligibility.canChangeCourse(courseId))
+      // Only a proved published choice may bypass numbered recovery; text admission is unchanged.
+      if (kind === 'text' && !eligibility.canChangeCourse(courseId))
         throw storageUnavailable('not-open', 'Запись недоступна.')
       return draft
     },

@@ -696,7 +696,7 @@ const assembleStore =
           guarded,
           available,
         )
-        const variants = reading.bindChoiceVariants(guarded)
+        const variants = reading.bindChoiceVariants()
         const published = bindPublishedReads(
           store,
           report,
