@@ -144,6 +144,15 @@ function AboutButton({
   )
 }
 
+/**
+ * Keep the compact arrow in the visible label's text run, not as a separate glyph node.
+ * @param props - The confirmed entry, translator and navigation action.
+ * @param props.item - The addressed course.
+ * @param props.t - Translator for the action label and explicit accessible name.
+ * @param props.onContinue - Open the confirmed destination from this copy.
+ * @param props.compact - Whether the button belongs to a compact library row.
+ * @returns The native Continue button when the entry is eligible.
+ */
 function ContinueButton({
   item,
   t,
@@ -151,6 +160,7 @@ function ContinueButton({
   compact = false,
 }: Pick<EntryProps, 'item' | 't' | 'onContinue'> & { compact?: boolean }) {
   if (!item.canContinue || !onContinue) return null
+  const label = t('libraryContinue')
   return (
     <Button
       type="button"
@@ -162,8 +172,7 @@ function ContinueButton({
         onContinue(item)
       }}
     >
-      {t('libraryContinue')}
-      {compact && <span aria-hidden="true"> →</span>}
+      {compact ? `${label} →` : label}
     </Button>
   )
 }

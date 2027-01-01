@@ -339,12 +339,10 @@ async function checkScrollAndFocus(panel: Locator) {
 function compactContinueFrame(action: Locator) {
   return action.evaluate((button) => {
     const pane = button.closest('[data-dsh-learn-panel]')
-    const arrow = button.querySelector(':scope > span[aria-hidden="true"]')
-    const label = [...button.childNodes].find((node) => node.nodeType === Node.TEXT_NODE)
-    if (!(pane instanceof HTMLElement) || !arrow || !label)
-      throw new Error('Expected the native compact action with its label and decorative arrow')
-    if (label.textContent?.trim() !== 'Continue' || arrow.textContent.trim() !== '→')
-      throw new Error('Expected the original visible Continue copy and arrow')
+    const text = button.firstChild
+    if (!(pane instanceof HTMLElement)) throw new Error('Expected an owned library scrollport')
+    if (!(text instanceof Text) || text.nextSibling || text.data !== 'Continue →')
+      throw new Error('Expected the original Continue copy and arrow in one visible text run')
 
     const outer = pane.getBoundingClientRect()
     const x = outer.left + pane.clientLeft
@@ -353,8 +351,9 @@ function compactContinueFrame(action: Locator) {
     const viewport = new DOMRect(0, 0, innerWidth, innerHeight)
     const edges = (rect: DOMRect) => [rect.left, rect.top, rect.right, rect.bottom]
     const range = document.createRange()
-    const textBox = (node: Node) => {
-      range.selectNodeContents(node)
+    const textBox = (start: number, end: number) => {
+      range.setStart(text, start)
+      range.setEnd(text, end)
       return range.getBoundingClientRect()
     }
     const box = button.getBoundingClientRect()
@@ -406,9 +405,8 @@ function compactContinueFrame(action: Locator) {
       focused: button === document.activeElement && button.matches(':focus-visible'),
       renderedOutline: width > 0 && style.outlineStyle !== 'none',
       button: part(box),
-      label: part(textBox(label)),
-      arrow: part(textBox(arrow)),
-      arrowSpan: part(arrow.getBoundingClientRect()),
+      label: part(textBox(0, 'Continue'.length)),
+      arrow: part(textBox('Continue '.length, text.length)),
       outline: part(outline),
     }
   })
@@ -451,13 +449,7 @@ async function checkCompactContinueAtAudit(
   scheme: 'light' | 'dark',
 ) {
   const after = await compactContinueFrame(action)
-  const parts = (frame: typeof after) => [
-    frame.button,
-    frame.label,
-    frame.arrow,
-    frame.arrowSpan,
-    frame.outline,
-  ]
+  const parts = (frame: typeof after) => [frame.button, frame.label, frame.arrow, frame.outline]
   const beforeClipped = parts(before).some((part) => !part.inside)
   const name = `my-learning-compact-${scheme}-1`
   const path = info.outputPath(`${name}.json`)
