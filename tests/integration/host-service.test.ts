@@ -285,7 +285,11 @@ async function exerciseNativeReading(
     ['confirmations', courseAgentSlots.confirmations, courseId],
   ] as const) {
     const rows = store.table(table)
-    const futureRow = { v: 2, owner, data: 'unreadable future fixture' }
+    const futureRow = {
+      v: table === 'step_contents' ? 3 : 2,
+      owner,
+      data: 'unreadable future fixture',
+    }
     await rows.put(key, futureRow)
     await expect(reading.replace(replacement)).rejects.toMatchObject({
       outcome: { kind: 'content-unavailable', reason: 'record-newer' },
@@ -913,6 +917,8 @@ test.each<{
             'plan_versions',
             'compositions',
             'step_contents',
+            'exercise_checks',
+            'drafts',
             'course_files',
             'course_changes',
             'last_places',
@@ -925,8 +931,12 @@ test.each<{
             'material_versions',
             'processing_results',
             'gap_decisions',
+            'operations',
+            'processing_parts',
+            'knowledge_bases',
             'learner_context',
             'practice_choice',
+            'panel_preferences',
             'set_aside_records',
             'store_state',
           ])

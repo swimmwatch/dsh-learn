@@ -7,7 +7,7 @@ import {
   StateDot,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ModuleView, ProgramView } from 'dsh-learn/types'
-import { type RefObject, useLayoutEffect, useRef, useState } from 'react'
+import { type RefCallback, useCallback, useLayoutEffect, useRef, useState } from 'react'
 
 import type { Translate } from '../host-types.ts'
 import type { ProgramRoute } from './index.ts'
@@ -16,9 +16,10 @@ type OutlineRead = NonNullable<ProgramRoute['refreshFailure']>['kind']
 
 interface OutlineProps {
   t: Translate
-  program: ProgramView
-  target: NonNullable<ProgramRoute['target']>
-  outlineRef: RefObject<HTMLElement | null>
+  program: ProgramView | undefined
+  title: string
+  target: ProgramRoute['target']
+  onOutlineRef: RefCallback<HTMLElement>
   onUnpin: (() => void) | undefined
   onLesson: (moduleId: string, lessonId: string) => void
   failure: OutlineRead | undefined
@@ -81,12 +82,15 @@ function OutlineModule({
   module,
   target,
   onLesson,
-}: Pick<OutlineProps, 't' | 'target' | 'onLesson'> & { module: ModuleView }) {
+}: Pick<OutlineProps, 't' | 'onLesson'> & {
+  module: ModuleView
+  target: OutlineProps['target']
+}) {
   const [expanded, setExpanded] = useState(true)
   const title = `${module.number}. ${module.title}`
   const prepared = module.readiness === 'prepared'
   const expandable = prepared && module.lessons.length > 0
-  const foldedCurrent = !expanded && target.moduleId === module.moduleId
+  const foldedCurrent = !expanded && target?.moduleId === module.moduleId
   return (
     <li className="dsh-learn-outline-module">
       <span
@@ -116,7 +120,7 @@ function OutlineModule({
         {expandable && (
           <ol role="list" className="dsh-learn-outline-lessons">
             {module.lessons.map((lesson) => {
-              const current = lesson.lessonId === target.lesson.lessonId
+              const current = lesson.lessonId === target?.lesson.lessonId
               return (
                 <li key={lesson.lessonId}>
                   <Button
@@ -145,9 +149,17 @@ function OutlineModule({
  * @returns The same course outline in either layout.
  */
 export function Outline(props: OutlineProps) {
-  const { t, program, target, outlineRef, onUnpin, onLesson, failure, pending, onRetry } = props
-  const { title, modules, metrics } = program
-  const progress = metrics.progressPercent
+  const { t, program, title, target, onOutlineRef, onUnpin, onLesson, failure, pending, onRetry } =
+    props
+  const outlineRef = useRef<HTMLElement>(null)
+  const setOutlineRef = useCallback(
+    (node: HTMLElement | null) => {
+      outlineRef.current = node
+      onOutlineRef(node)
+    },
+    [onOutlineRef],
+  )
+  const modules = program?.modules
   const overlay = !onUnpin
   // In the failed overlay the alert, not the retained course label, leads the hierarchy.
   const CourseTitle = failure && overlay ? 'strong' : 'h2'
@@ -158,14 +170,14 @@ export function Outline(props: OutlineProps) {
     lastFocus.current = null
     const owner = former.ownerDocument
     if (owner.activeElement === owner.body) outlineRef.current?.focus()
-  }, [failure, modules, outlineRef])
+  }, [failure, modules])
   function retry(): void {
     outlineRef.current?.focus()
     onRetry()
   }
   return (
     <nav
-      ref={outlineRef}
+      ref={setOutlineRef}
       aria-label={t('outlineTitle')}
       className="dsh-learn-outline"
       tabIndex={-1}
@@ -187,21 +199,7 @@ export function Outline(props: OutlineProps) {
           <IconPinFillMedium aria-hidden="true" />
         )}
       </div>
-      <p className="dsh-learn-outline-progress-copy">
-        {t('outlineCourseProgress').replace('{progress}', String(progress))}
-      </p>
-      <div
-        className="dsh-learn-outline-progress"
-        role="meter"
-        aria-label={t('outlineProgress')}
-        aria-valuenow={progress}
-      >
-        {modules.map((module) => (
-          <span key={module.moduleId} aria-hidden="true" style={{ flexGrow: module.weightPercent }}>
-            <span style={{ inlineSize: `${String(module.progressPercent)}%` }} />
-          </span>
-        ))}
-      </div>
+      <OutlineProgress t={t} program={program} />
       {failure ? (
         <FailedOutline
           t={t}
@@ -211,18 +209,50 @@ export function Outline(props: OutlineProps) {
           onRetry={retry}
         />
       ) : (
-        <ol role="list" className="dsh-learn-outline-modules">
-          {modules.map((module) => (
-            <OutlineModule
-              key={module.moduleId}
-              t={t}
-              module={module}
-              target={target}
-              onLesson={onLesson}
-            />
-          ))}
-        </ol>
+        modules && (
+          <ol role="list" className="dsh-learn-outline-modules">
+            {modules.map((module) => (
+              <OutlineModule
+                key={module.moduleId}
+                t={t}
+                module={module}
+                target={target}
+                onLesson={onLesson}
+              />
+            ))}
+          </ol>
+        )
       )}
     </nav>
+  )
+}
+
+/**
+ * @param props - Confirmed outline and progress labels.
+ * @param props.t - Formats the current progress.
+ * @param props.program - An accepted outline, never estimated from the selected step.
+ * @returns The existing progress strip only when its metrics are available.
+ */
+function OutlineProgress({ t, program }: Pick<OutlineProps, 't' | 'program'>) {
+  if (!program) return null
+  const { progressPercent } = program.metrics
+  return (
+    <>
+      <p className="dsh-learn-outline-progress-copy">
+        {t('outlineCourseProgress').replace('{progress}', String(progressPercent))}
+      </p>
+      <div
+        className="dsh-learn-outline-progress"
+        role="meter"
+        aria-label={t('outlineProgress')}
+        aria-valuenow={progressPercent}
+      >
+        {program.modules.map((module) => (
+          <span key={module.moduleId} aria-hidden="true" style={{ flexGrow: module.weightPercent }}>
+            <span style={{ inlineSize: `${String(module.progressPercent)}%` }} />
+          </span>
+        ))}
+      </div>
+    </>
   )
 }

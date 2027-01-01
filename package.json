@@ -21,6 +21,7 @@
     "test": "vitest run --project node --project client --coverage",
     "test:memory": "node --expose-gc --no-watch scripts/test-memory.ts",
     "test:stand": "vitest run --project stand",
+    "qa:t4:ollama": "vitest run --config tests/qa/t4-ollama/vitest.config.ts",
     "check": "pnpm run typecheck && pnpm run lint && pnpm run format:check && pnpm run build && pnpm run test && pnpm run test:stand",
     "stand": "node scripts/stand.ts",
     "stand:browser": "node scripts/stand-browser.ts",
@@ -68,7 +69,8 @@
     "typescript": "6.0.3",
     "typescript-eslint": "8.79.0",
     "vitest": "5.1.2",
-    "yaml": "2.9.1"
+    "yaml": "2.9.1",
+    "zod": "4.6.6"
   },
   "prettier": {
     "semi": false,

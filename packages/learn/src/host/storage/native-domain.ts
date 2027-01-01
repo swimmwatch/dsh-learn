@@ -1,7 +1,12 @@
 import type { DomainFacility, DomainSpec } from '@deepseek-ai/dsh-storage-domain'
 import { z } from 'zod'
 
-import { isNativeRowKey } from './record-formats.ts'
+import {
+  draftPreservationVersion,
+  isNativeRowKey,
+  panelPreferencesTable,
+  stepContentRecordVersion,
+} from './record-formats.ts'
 import { storageUnavailable } from './store-error.ts'
 import { storeStateVersion } from './store-state.ts'
 const json = z.json()
@@ -27,7 +32,9 @@ export const nativeDomain = {
     courses: rawRecord,
     plan_versions: rawRecord,
     compositions: rawRecord,
-    step_contents: rawRecord,
+    step_contents: { ...rawRecord, recordVersion: stepContentRecordVersion },
+    exercise_checks: rawRecord,
+    drafts: rawRecord,
     course_files: rawRecord,
     course_changes: rawRecord,
     last_places: rawRecord,
@@ -40,9 +47,13 @@ export const nativeDomain = {
     material_versions: rawRecord,
     processing_results: rawRecord,
     gap_decisions: rawRecord,
+    operations: rawRecord,
+    processing_parts: rawRecord,
+    knowledge_bases: rawRecord,
     learner_context: rawRecord,
     practice_choice: rawRecord,
-    set_aside_records: { ...rawRecord, recordVersion: 4 },
+    [panelPreferencesTable]: rawRecord,
+    set_aside_records: { ...rawRecord, recordVersion: draftPreservationVersion },
     store_state: { ...rawRecord, recordVersion: storeStateVersion },
   },
 } satisfies DomainSpec & { tables: Record<string, typeof rawRecord> }

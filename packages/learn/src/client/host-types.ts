@@ -6,13 +6,21 @@
 import type {
   CourseListPage,
   CourseView,
+  DraftView,
   GetCourseRequest,
   GetProgramRequest,
+  GetResumeTargetRequest,
   GetSourceRequest,
   GetStepRequest,
+  LastPlaceView,
   ListCoursesRequest,
   MarkStudiedRequest,
+  PanelPreferencesView,
   ProgramView,
+  ResumeTarget,
+  SaveDraftRequest,
+  SaveLastPlaceRequest,
+  SavePanelPreferencesRequest,
   SourceView,
   StepView,
   StudiedResult,
@@ -66,8 +74,26 @@ export interface ProgramRemote {
   getProgram: (request: GetProgramRequest, signal: AbortSignal) => Promise<ProgramReply>
 }
 
+export interface ResumeRemote {
+  getResumeTarget: (
+    request: GetResumeTargetRequest,
+    signal: AbortSignal,
+  ) => Promise<ReadReply<ResumeTarget>>
+}
+
 export interface StepRemote {
   getStep: (request: GetStepRequest, signal: AbortSignal) => Promise<StepReply>
+}
+
+export interface PlaceRemote {
+  saveLastPlace: (
+    request: SaveLastPlaceRequest,
+    signal: AbortSignal,
+  ) => Promise<ReadReply<LastPlaceView>>
+}
+
+export interface DraftRemote {
+  saveDraft: (request: SaveDraftRequest, signal: AbortSignal) => Promise<ReadReply<DraftView>>
 }
 
 export interface StudyRemote {
@@ -75,6 +101,14 @@ export interface StudyRemote {
     request: MarkStudiedRequest,
     signal: AbortSignal,
   ) => Promise<ReadReply<StudiedResult>>
+}
+
+export interface PreferencesRemote {
+  getPanelPreferences: (signal: AbortSignal) => Promise<ReadReply<PanelPreferencesView>>
+  savePanelPreferences: (
+    request: SavePanelPreferencesRequest,
+    signal: AbortSignal,
+  ) => Promise<ReadReply<PanelPreferencesView>>
 }
 
 export interface SourceRemote {
@@ -117,7 +151,17 @@ interface ScopedPanelContext extends PanelContext {
   remote: RemoteService
   get(
     key: 'remote.dsh-learn',
-  ): LibraryRemote & Partial<ProgramRemote & StepRemote & SourceRemote & StudyRemote>
+  ): LibraryRemote &
+    Partial<
+      ProgramRemote &
+        StepRemote &
+        SourceRemote &
+        StudyRemote &
+        PlaceRemote &
+        DraftRemote &
+        ResumeRemote &
+        PreferencesRemote
+    >
 }
 
 export interface ClientContext extends PanelContext {

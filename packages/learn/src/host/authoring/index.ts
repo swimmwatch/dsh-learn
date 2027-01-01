@@ -24,7 +24,13 @@ export { bindDiagnosticWrites } from './storage/diagnostic-writes.ts'
 export { parsePlanVersionRecord } from './storage/plan-version-record.ts'
 export { sourceRef } from './storage/source-reference.ts'
 export type { CourseToolInvocation, PrepareCourseReplyStep } from './tools/course-deletion-reply.ts'
-export { type bindCourseDiscard, type CourseDiscardAnswer } from './tools/course-deletion-tool.ts'
+export {
+  type bindCourseDiscard,
+  type CourseDiscardResult,
+  type RetainIndexFrame,
+} from './tools/course-deletion-tool.ts'
+export type { QualifiedDeletionStore } from './tools/course-index-cleanup.ts'
+export { COURSE_INDEX_CLEANUP_NEXT } from './tools/course-index-cleanup.ts'
 export type { ReadCourseOpeningMessage } from './tools/course-opening-message.ts'
 export type { bindCourseLinkTool, bindCourseUpdateTool } from './tools/course-write-tools.ts'
 

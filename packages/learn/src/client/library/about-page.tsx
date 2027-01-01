@@ -24,6 +24,7 @@ interface AboutPageProps {
   onBack: () => void
   onRetry?: () => void
   onProgram?: (() => void) | undefined
+  onContinue?: (() => void) | undefined
 }
 
 /**
@@ -144,6 +145,7 @@ function AboutDescriptionRead({
  * @param props.onBack - Return to the library without starting a new read.
  * @param props.onRetry - Retry only the selected course.
  * @param props.onProgram - Open the selected course's program when available.
+ * @param props.onContinue - Open the eligible course's confirmed target.
  * @returns The course page with its available header and summary.
  */
 export function AboutPage({
@@ -153,6 +155,7 @@ export function AboutPage({
   back,
   onBack,
   onProgram,
+  onContinue,
   ...read
 }: AboutPageProps) {
   const confirmed = summary?.description === undefined ? null : summary
@@ -214,7 +217,9 @@ export function AboutPage({
       </nav>
       <div className="dsh-learn-about-rail-tone" aria-hidden="true" />
       <div className="dsh-learn-about-summary-slot">
-        {summary && <AboutSummary item={summary} t={t} onProgram={onProgram} />}
+        {summary && (
+          <AboutSummary item={summary} t={t} onProgram={onProgram} onContinue={onContinue} />
+        )}
       </div>
       <div className="dsh-learn-about-body">
         {confirmed && <AboutDetails item={confirmed} t={t} onProgram={onProgram} />}

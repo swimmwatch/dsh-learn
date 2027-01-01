@@ -58,3 +58,29 @@ test('does not use a passing score as a substitute for the diagnostic', () => {
     canContinue: false,
   })
 })
+
+// Failure changes model.ts: a caption is not a second result or a continuation rule.
+test('preserves a confirmed opening and completed lesson independently of material and points', () => {
+  const lesson = { moduleId: 'module', lessonId: 'lesson', number: '2.1', title: 'Angles' }
+  expect(
+    projectCourseListItem({
+      ...course,
+      score: 8,
+      progressPercent: 35,
+      lastActivityAt: '2026-03-04T05:06:07.008Z',
+      currentLesson: { lesson, completedSteps: 2, totalSteps: 2, nextLessonTitle: 'Triangles' },
+    }),
+  ).toMatchObject({
+    createdAt: '2026-01-02T03:04:05.000Z',
+    lastActivityAt: '2026-03-04T05:06:07.008Z',
+    currentLesson: {
+      lesson: { moduleId: 'module', lessonId: 'lesson', number: '2.1', title: 'Angles' },
+      completedSteps: 2,
+      totalSteps: 2,
+      nextLessonTitle: 'Triangles',
+    },
+    section: 'completed',
+    metrics: { score: 8, maxScore: 12, progressPercent: 35, passed: true },
+    canContinue: true,
+  })
+})

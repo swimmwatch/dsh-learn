@@ -174,7 +174,7 @@ interface SampleProcessOwnership {
   pid: number
   runner: string
   root: string
-  sampleRun: string
+  sampleRun?: string
   webArguments?: readonly string[]
 }
 
@@ -188,6 +188,7 @@ export function ownsSampleProcess(
   commandLine = ownedCommandLine,
 ): boolean {
   const { pid, runner, root, sampleRun, webArguments } = ownership
+  if (sampleRun === undefined && webArguments === undefined) return false
   const args = commandLine(pid)?.split('\0')
   if (args === undefined) return false
   const expected = [runner, root, ...sampleRunArguments(sampleRun), '--']

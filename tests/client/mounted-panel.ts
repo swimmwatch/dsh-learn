@@ -2,8 +2,11 @@ import { expect } from 'vitest'
 
 import type {
   ClientContext,
+  DraftRemote,
   LibraryRemote,
   ListReply,
+  PlaceRemote,
+  PreferencesRemote,
   ProgramReply,
   SourceRemote,
   StepRemote,
@@ -13,9 +16,11 @@ import type {
   CourseListPage,
   GetCourseRequest,
   GetProgramRequest,
+  GetResumeTargetRequest,
   GetStepRequest,
   ListCoursesRequest,
   MarkStudiedRequest,
+  ResumeTarget,
   StudiedResult,
   WatchChangesRequest,
 } from '../../packages/learn/src/host/types.ts'
@@ -25,15 +30,22 @@ type Remote = ClientContext['remote']
 
 type ListResponse = ListReply | Promise<ListReply>
 type ReadCourse = LibraryRemote['getCourse']
-type ChangeFrame = { value: unknown; next: Promise<ChangeFrame> }
+type ChangeFrame = { value: unknown; generation: number; next: Promise<ChangeFrame> }
 type MountOptions = {
   language: string
   list?: ListResponse | ((request: ListCoursesRequest) => ListResponse)
   readCourse?: ReadCourse
   program?: ProgramRead | null
   step?: StepRemote['getStep']
+  resume?: (
+    request: GetResumeTargetRequest,
+    signal: AbortSignal,
+  ) => Promise<{ ok: true; value: ResumeTarget } | { ok: false; error: { code: string } }>
   source?: SourceRemote['getSource']
   mark?: (request: MarkStudiedRequest, signal: AbortSignal) => Promise<StudyReply>
+  savePlace?: PlaceRemote['saveLastPlace']
+  saveDraft?: DraftRemote['saveDraft']
+  preferences?: PreferencesRemote
 }
 
 type StudyReply = { ok: true; value: StudiedResult } | { ok: false; error: { code: string } }
@@ -52,6 +64,8 @@ export type ProgramRead = (
  * @param step - Material substitute, optionally deferred past a frame delivery.
  * @param source - Optional source-detail substitute for the displayed pin.
  * @param mark - Optional mark substitute, independent of the installed Host writer.
+ * @param savePlace - Optional substitute for the place write.
+ * @param resume - Optional confirmed target read.
  * @returns The injected remote, observed calls, and a frame publisher for the test.
  */
 function standInRemote(
@@ -61,6 +75,8 @@ function standInRemote(
   step: StepRemote['getStep'] | undefined,
   source: MountOptions['source'],
   mark: MountOptions['mark'],
+  savePlace: MountOptions['savePlace'],
+  resume: MountOptions['resume'],
 ) {
   const calls: string[] = []
   const descriptors: string[] = []
@@ -71,6 +87,9 @@ function standInRemote(
   const rawRequests: WatchChangesRequest[] = []
   const firstFrame = Promise.withResolvers<ChangeFrame>()
   let pendingFrame = firstFrame
+  let generation = 1
+  let deliveredGeneration = generation
+  let carrierFailed: (() => void) | undefined
   const end = Promise.withResolvers<undefined>()
   const remote: Remote = {
     $mount: (contribution) => {
@@ -79,27 +98,36 @@ function standInRemote(
         calls.push('unmount')
       })
     },
-    $stream: (options) => ({
-      async *[Symbol.asyncIterator]() {
-        const signal = new AbortController().signal
-        for await (const value of options.open(signal)) {
-          yield {
-            generation: 1,
-            signal,
-            value,
-            accept: () => {
-              calls.push('accept')
-            },
+    /**
+     * @param options The ordinary stream registration, including the bridge failure callback.
+     * @returns The mounted in-memory carrier for deterministic observation.
+     */
+    $stream: (options) => {
+      carrierFailed = () => {
+        options.carrierFailed()
+      }
+      return {
+        async *[Symbol.asyncIterator]() {
+          const signal = new AbortController().signal
+          for await (const value of options.open(signal)) {
+            yield {
+              generation: deliveredGeneration,
+              signal,
+              value,
+              accept: () => {
+                calls.push('accept')
+              },
+            }
           }
-        }
-      },
-      dispose: () => {
-        calls.push('stop')
-        end.resolve(undefined)
-        return Promise.resolve()
-      },
-      restart: () => undefined,
-    }),
+        },
+        dispose: () => {
+          calls.push('stop')
+          end.resolve(undefined)
+          return Promise.resolve()
+        },
+        restart: () => undefined,
+      }
+    },
   }
   const methods = {
     ...(program === null
@@ -131,12 +159,15 @@ function standInRemote(
         }),
     ...(source === undefined ? {} : { getSource: source }),
     ...(mark === undefined ? {} : { markStudied: mark }),
+    ...(savePlace === undefined ? {} : { saveLastPlace: savePlace }),
+    ...(resume === undefined ? {} : { getResumeTarget: resume }),
     async *watchChanges(request: WatchChangesRequest) {
       rawRequests.push(request)
       let next = firstFrame.promise
       for (;;) {
         const frame = await Promise.race([end.promise, next])
         if (!frame) return
+        deliveredGeneration = frame.generation
         yield frame.value
         next = frame.next
       }
@@ -144,7 +175,7 @@ function standInRemote(
   }
   function open(value: unknown) {
     const next = Promise.withResolvers<ChangeFrame>()
-    pendingFrame.resolve({ value, next: next.promise })
+    pendingFrame.resolve({ value, generation, next: next.promise })
     pendingFrame = next
   }
   return {
@@ -158,6 +189,13 @@ function standInRemote(
     rawRequests,
     methods,
     open,
+    interrupt: () => {
+      carrierFailed?.()
+    },
+    reopen(value: unknown) {
+      generation++
+      open(value)
+    },
   }
 }
 
@@ -208,6 +246,10 @@ export const noRecentItems: ListReply = {
  * @param options.step - Optional published step read at the same Remote seam.
  * @param options.source - Optional pinned source read at the same Remote seam.
  * @param options.mark - Optional explicit write at the same Remote seam.
+ * @param options.savePlace - Optional place write at the same Remote seam.
+ * @param options.saveDraft - Optional draft write at the same Remote seam.
+ * @param options.resume - Optional target read at the same Remote seam.
+ * @param options.preferences - Optional profile preference operations at that seam.
  * @returns The registered tab, observed requests and disposal controls.
  */
 export async function mountPlugin(
@@ -223,9 +265,13 @@ export async function mountPlugin(
     step,
     source,
     mark,
+    savePlace,
+    saveDraft,
+    resume,
+    preferences,
   }: MountOptions,
 ) {
-  const standIn = standInRemote(list, readCourse, program, step, source, mark)
+  const standIn = standInRemote(list, readCourse, program, step, source, mark, savePlace, resume)
   const dictionaries = new Map<string, Dicts>()
   const listeners = new Set<() => void>()
   const tabs: Parameters<ClientContext['betterSidebar']['registerTab']>[0][] = []
@@ -260,11 +306,16 @@ export async function mountPlugin(
       registerTab: (tab) => {
         expect(standIn.descriptors).toEqual([
           'getCourse',
+          'getPanelPreferences',
           'getProgram',
+          'getResumeTarget',
           'getSource',
           'getStep',
           'listCourses',
           'markStudied',
+          'saveDraft',
+          'saveLastPlace',
+          'savePanelPreferences',
           'watchChanges',
         ])
         tabs.push(tab)
@@ -275,7 +326,10 @@ export async function mountPlugin(
     },
     inject: (deps, bind) => {
       expect(deps).toContain('remote.dsh-learn')
-      bind({ ...ctx, get: () => standIn.methods })
+      bind({
+        ...ctx,
+        get: () => ({ ...standIn.methods, ...preferences, ...(saveDraft && { saveDraft }) }),
+      })
       return {
         dispose: async () => {
           for (const dispose of disposers.splice(0)) await dispose()

@@ -1,19 +1,19 @@
 import type { CourseToolInvocation } from '../authoring/index.ts'
-import { LastPlaceService } from './service/last-place.ts'
-import {
-  createMarkStudied,
-  type MarkStudiedPorts,
-  type MarkStudiedQueue,
-} from './service/mark-studied.ts'
+import type { CourseWriteScope } from './service/course-write-scope.ts'
+import { LastPlaceService, type SaveLastPlacePorts } from './service/last-place.ts'
+import { createMarkStudied, type MarkStudiedPorts } from './service/mark-studied.ts'
 import {
   type AgentCourseRequest,
   readAgentCourse,
   type ReadPorts,
 } from './service/read-agent-course.ts'
+import { createSaveDraft, type SaveDraftPorts } from './service/save-draft.ts'
+import type { bindAgentCourseSnapshot } from './storage/agent-course-snapshot.ts'
 import type { ReadingStorage } from './storage/bind-course-leftovers.ts'
-import { createReadingWriter } from './storage/course-writer.ts'
+import { createReadingWriter, readingWriteFailure } from './storage/course-writer.ts'
+import { bindDraftWrite } from './storage/draft-write.ts'
 import { createLastPlaceRepository } from './storage/last-place-repository.ts'
-import { createLastPlaceTransactions } from './storage/last-place-write.ts'
+import { createLastPlaceTransactions, lastPlaceAdmission } from './storage/last-place-write.ts'
 import type { ReadingOpeningFields } from './storage/reading-opening.ts'
 import { bindStudiedMarkWrite, type CourseChangeEligibility } from './storage/studied-mark-write.ts'
 
@@ -28,6 +28,7 @@ export {
   projectModuleView,
   readAgentCourse,
 } from './service/read-agent-course.ts'
+export { saveDraftIssues } from './service/save-draft.ts'
 export { createStepService, publishedStepAddressIssues, stepRequestIssues } from './service/step.ts'
 export { bindAgentCourseSnapshot } from './storage/agent-course-snapshot.ts'
 export { prepareAuthoredComposition } from './storage/authored-composition.ts'
@@ -43,27 +44,73 @@ export {
   bindReadingCourseRecords,
   readModuleComposition,
 } from './storage/course-inventory.ts'
+export { bindPanelCourseAdmission } from './storage/course-read-facts.ts'
 export { bindProgramSnapshot, bindPublishedProgress } from './storage/program-snapshot.ts'
 export { bindAuthoredModuleReadback } from './storage/read-authored-module.ts'
 export { bindStepSnapshot } from './storage/step-snapshot.ts'
 export { createStoredText } from './storage/stored-text.ts'
 export { storedText } from './storage/stored-text-schema.ts'
 
+type KnowledgeBaseRead = NonNullable<ReadPorts['readKnowledgeBase']>
+type Agent = CourseToolInvocation['agent']
+type SnapshotReader = ReturnType<typeof bindAgentCourseSnapshot>
+type CourseOrder = {
+  within<T>(
+    id: string,
+    work: (active: AbortSignal) => Promise<T>,
+    signal: AbortSignal,
+  ): Promise<T | undefined>
+}
+
 /**
  * @param ports Authoritative course snapshot and current-profile conversation metadata.
+ * @param readKnowledgeBase Addressed build history and the current chat's local observation.
+ * @param queue The existing course order, already held by metadata readback.
  * @returns The course read scoped to the calling Agent's conversation and model provider.
  */
-export function bindAgentCourseReader(ports: ReadPorts) {
-  return (request: AgentCourseRequest, agent: CourseToolInvocation['agent'], signal: AbortSignal) =>
-    readAgentCourse(
+export function bindAgentCourseReader(
+  ports: Pick<ReadPorts, 'readConversations'> & { readSnapshot: SnapshotReader },
+  readKnowledgeBase: (
+    agent: Agent,
+    course: Parameters<KnowledgeBaseRead>[0],
+    signal: AbortSignal,
+  ) => ReturnType<KnowledgeBaseRead>,
+  queue: CourseOrder,
+) {
+  /**
+   * @param request The addressed course read.
+   * @param agent The live chat receiving the result.
+   * @param signal The request and opening lifetime.
+   * @param inScope Metadata readback already owns the same course slot.
+   * @returns One ordered read, or an immediate refusal of known unsettled authority.
+   */
+  const read = async (
+    request: AgentCourseRequest,
+    agent: Agent,
+    signal: AbortSignal,
+    inScope = false,
+  ) => {
+    if (!inScope) {
+      // Do not wait on a known-unsettled deciding write. A successful preflight grants nothing:
+      // the capture below still runs in order, after all prior course work.
+      const authority = ports.readSnapshot.readAuthority(request.courseId)
+      if (authority.kind === 'storage-unavailable') return authority
+    }
+    return readAgentCourse(
       request,
       {
         sessionId: agent.session.id,
         chatModelProvider: agent.model.current()?.provider ?? null,
       },
-      ports,
+      {
+        ...ports,
+        ...(inScope ? {} : { within: (work) => queue.within(request.courseId, work, signal) }),
+        readKnowledgeBase: (course) => readKnowledgeBase(agent, course, signal),
+      },
       signal,
     )
+  }
+  return Object.assign(read, { readAuthority: ports.readSnapshot.readAuthority })
 }
 
 type ReadingOpening = ReadingStorage & ReadingOpeningFields
@@ -87,19 +134,32 @@ export function createReading(storage: ReadingOpening) {
     createLastPlaceTransactions(writer, logger),
   )
   return Object.assign(lastPlace, {
+    bindSaveLastPlace(
+      queue: CourseWriteScope,
+      eligibility: CourseChangeEligibility,
+      ports: Omit<SaveLastPlacePorts, 'requireChange'>,
+    ) {
+      const requireChange = lastPlaceAdmission(writer, eligibility)
+      const save = lastPlace.bindSave(queue, { ...ports, requireChange })
+      return (...args: Parameters<typeof save>) => save(...args).catch(readingWriteFailure)
+    },
     bindMarkStudied(
-      queue: MarkStudiedQueue,
+      queue: CourseWriteScope,
       eligibility: CourseChangeEligibility,
       ports: Omit<MarkStudiedPorts, 'readMark' | 'put'>,
     ) {
-      const { failure, ...writes } = bindStudiedMarkWrite(
-        store,
-        writer,
-        eligibility,
-        requiredVersion,
-      )
+      const writes = bindStudiedMarkWrite(store, writer, eligibility, requiredVersion)
       const mark = createMarkStudied(queue, { ...ports, ...writes })
-      return (...args: Parameters<typeof mark>) => mark(...args).catch(failure)
+      return (...args: Parameters<typeof mark>) => mark(...args).catch(readingWriteFailure)
+    },
+    bindSaveDraft(
+      queue: CourseWriteScope,
+      eligibility: CourseChangeEligibility,
+      ports: Omit<SaveDraftPorts, 'read' | 'put'>,
+    ) {
+      const writes = bindDraftWrite(store, writer, eligibility, report)
+      const save = createSaveDraft(queue, { ...ports, ...writes })
+      return (...args: Parameters<typeof save>) => save(...args).catch(readingWriteFailure)
     },
   })
 }

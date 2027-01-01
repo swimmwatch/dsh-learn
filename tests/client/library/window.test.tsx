@@ -4,6 +4,10 @@ import type {
   CourseReply,
   LibraryRemote,
   ListReply,
+  PreferencesRemote,
+  ProgramRemote,
+  ResumeRemote,
+  StepRemote,
 } from '../../../packages/learn/src/client/host-types.ts'
 import { LibraryWindow } from '../../../packages/learn/src/client/library/window.ts'
 import type { CourseListPage, ListCoursesRequest } from '../../../packages/learn/src/host/types.ts'
@@ -62,11 +66,13 @@ function coursePage(title: string): CourseListPage {
  * Give each window its own document and controlled list replies so tests can deliver a response
  * after its cancellation, change visibility, or interleave it with watch notices.
  * @param getCourse - Independent About read for tests that control its completion order.
+ * @param reading - Optional material, Continue, and profile preference ports.
  * @returns Window controls and captured list attempts, including their cancellation signals.
  */
 function fixture(
   getCourse: LibraryRemote['getCourse'] = () =>
     Promise.resolve({ ok: false, error: { code: 'not-used' } }),
+  reading?: ResumeRemote & StepRemote & Partial<PreferencesRemote & ProgramRemote>,
 ) {
   const requests: {
     request: ListCoursesRequest
@@ -83,6 +89,7 @@ function fixture(
       getProgram() {
         throw new Error('Unexpected program read')
       },
+      ...reading,
       listCourses(request, signal) {
         const pending = Promise.withResolvers<ListReply>()
         requests.push({ request, signal, reply: pending.resolve, reject: pending.reject })
@@ -118,6 +125,332 @@ afterEach(() => {
   disposals.splice(0).forEach((dispose) => {
     dispose()
   })
+})
+
+// Failure changes library/window.ts: restore once from preferences through the ordinary Continue.
+test('restores by Continue once, then applies remote visibility without changing the route', async () => {
+  const calls: string[] = []
+  const getPanelPreferences = vi
+    .fn<PreferencesRemote['getPanelPreferences']>()
+    .mockImplementationOnce(() => {
+      calls.push('preferences')
+      return Promise.resolve({
+        ok: true,
+        value: { lastCourseId: 'original', outlineVisible: false },
+      })
+    })
+    .mockResolvedValue({
+      ok: true,
+      value: { lastCourseId: 'another-window', outlineVisible: true },
+    })
+  const savePanelPreferences = vi.fn<PreferencesRemote['savePanelPreferences']>()
+  const { library, opened, showCopy, setPageHidden } = fixture(undefined, {
+    getPanelPreferences,
+    savePanelPreferences,
+    getResumeTarget: ({ courseId }) => {
+      calls.push(`resume:${courseId}`)
+      return Promise.resolve({ ok: true, value: { kind: 'program', reason: 'nothing-prepared' } })
+    },
+    getStep: vi.fn<StepRemote['getStep']>(),
+    getProgram: ({ courseId }) => {
+      calls.push(`program:${courseId}`)
+      return Promise.resolve({ ok: false, error: { code: 'dsh-learn/storage-unavailable' } })
+    },
+  })
+  opened()
+  expect(calls).toEqual([])
+  showCopy()
+  showCopy()
+  await vi.waitFor(() => {
+    expect(calls).toEqual(['preferences', 'resume:original', 'program:original'])
+    expect(library.getSnapshot().program?.pending).toBe(false)
+  })
+  expect(library.getSnapshot().outline).toEqual({ beside: false, overlay: false })
+  opened(true)
+  expect(getPanelPreferences).toHaveBeenCalledTimes(1)
+  setPageHidden(true)
+  library.onChange({ kind: 'preferences' })
+  library.onChange({ kind: 'preferences' })
+  expect(getPanelPreferences).toHaveBeenCalledTimes(1)
+  setPageHidden(false)
+  await vi.waitFor(() => {
+    expect(library.getSnapshot().outline).toEqual({ beside: true, overlay: false })
+  })
+  expect(getPanelPreferences).toHaveBeenCalledTimes(2)
+  expect(library.getSnapshot().selection.courseId).toBe('original')
+  expect(savePanelPreferences).not.toHaveBeenCalled()
+  opened(false)
+  await vi.waitFor(() => {
+    expect(getPanelPreferences).toHaveBeenCalledTimes(3)
+  })
+  expect(calls.filter((call) => call.startsWith('resume:'))).toEqual(['resume:original'])
+})
+
+// Failure changes library/window.ts: refusal and late bootstrap cannot seize the user's route.
+test.for(['default', 'explicit-view'] as const)(
+  'uses the %s library view without saving or restoring stale defaults',
+  async (mode) => {
+    const pending =
+      Promise.withResolvers<Awaited<ReturnType<PreferencesRemote['getPanelPreferences']>>>()
+    const getPanelPreferences = vi.fn<PreferencesRemote['getPanelPreferences']>(
+      () => pending.promise,
+    )
+    const savePanelPreferences = vi
+      .fn<PreferencesRemote['savePanelPreferences']>()
+      .mockResolvedValue({
+        ok: true,
+        value: { lastCourseId: null, outlineVisible: false },
+      })
+    const getResumeTarget = vi.fn<ResumeRemote['getResumeTarget']>()
+    const { library, opened, showCopy, requests } = fixture(undefined, {
+      getPanelPreferences,
+      savePanelPreferences,
+      getResumeTarget,
+      getStep: vi.fn<StepRemote['getStep']>(),
+    })
+    showCopy()
+    opened()
+    if (mode === 'explicit-view') {
+      library.setView('all')
+      library.setOutlineOpen('beside', false)
+      pending.resolve({ ok: true, value: { lastCourseId: 'stale-course', outlineVisible: true } })
+    } else {
+      pending.resolve({ ok: false, error: { code: 'dsh-learn/storage-unavailable' } })
+    }
+    await vi.waitFor(() => {
+      expect(requests).toHaveLength(1)
+    })
+    expect(library.getSnapshot().selection.view).toBe(
+      mode === 'explicit-view' ? 'all' : 'my-learning',
+    )
+    expect(library.getSnapshot().selection.courseId).toBeNull()
+    expect(library.getSnapshot().outline.beside).toBe(mode === 'default')
+    expect(getResumeTarget).not.toHaveBeenCalled()
+    expect(savePanelPreferences.mock.calls.map(([request]) => request)).toEqual(
+      mode === 'explicit-view' ? [{ outlineVisible: false }] : [],
+    )
+  },
+)
+
+// Failure changes library/window.ts: an invalidation can refresh visibility, not inherit bootstrap.
+test.for(['preferences', 'baseline'] as const)('retires a held bootstrap on %s', async (notice) => {
+  type PreferenceReply = Awaited<ReturnType<PreferencesRemote['getPanelPreferences']>>
+  const first = Promise.withResolvers<PreferenceReply>()
+  const replacement = Promise.withResolvers<PreferenceReply>()
+  const getPanelPreferences = vi
+    .fn<PreferencesRemote['getPanelPreferences']>()
+    .mockReturnValueOnce(first.promise)
+    .mockReturnValueOnce(replacement.promise)
+  const savePanelPreferences = vi.fn<PreferencesRemote['savePanelPreferences']>()
+  const getResumeTarget = vi.fn<ResumeRemote['getResumeTarget']>()
+  const { library, opened, showCopy, requests } = fixture(undefined, {
+    getPanelPreferences,
+    savePanelPreferences,
+    getResumeTarget,
+    getStep: vi.fn<StepRemote['getStep']>(),
+  })
+  opened()
+  showCopy()
+  if (notice === 'preferences') library.onChange({ kind: 'preferences' })
+  else opened(false)
+  expect(getPanelPreferences).toHaveBeenCalledTimes(1)
+  first.resolve({ ok: true, value: { lastCourseId: 'stale-course', outlineVisible: true } })
+  await vi.waitFor(() => {
+    expect(getPanelPreferences).toHaveBeenCalledTimes(2)
+  })
+  expect(getResumeTarget).not.toHaveBeenCalled()
+  replacement.resolve({
+    ok: true,
+    value: { lastCourseId: 'another-window', outlineVisible: false },
+  })
+  await vi.waitFor(() => {
+    expect(library.getSnapshot().outline.beside).toBe(false)
+    expect(requests).toHaveLength(1)
+  })
+  expect(library.getSnapshot().selection).toMatchObject({ courseId: null, view: 'my-learning' })
+  expect(library.getSnapshot().step).toBeNull()
+  expect(getResumeTarget).not.toHaveBeenCalled()
+  expect(getPanelPreferences).toHaveBeenCalledTimes(2)
+  expect(savePanelPreferences).not.toHaveBeenCalled()
+})
+
+// Failure changes library/window.ts: refreshing the same initial course must not lose restoration.
+test.for(['preferences', 'baseline'] as const)(
+  'restores a held bootstrap confirmed after %s',
+  async (notice) => {
+    type PreferenceReply = Awaited<ReturnType<PreferencesRemote['getPanelPreferences']>>
+    const first = Promise.withResolvers<PreferenceReply>()
+    const replacement = Promise.withResolvers<PreferenceReply>()
+    const getPanelPreferences = vi
+      .fn<PreferencesRemote['getPanelPreferences']>()
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(replacement.promise)
+      .mockResolvedValue({
+        ok: true,
+        value: { lastCourseId: 'another-window', outlineVisible: true },
+      })
+    const savePanelPreferences = vi.fn<PreferencesRemote['savePanelPreferences']>()
+    const getResumeTarget = vi.fn<ResumeRemote['getResumeTarget']>().mockResolvedValue({
+      ok: true,
+      value: { kind: 'program', reason: 'nothing-prepared' },
+    })
+    const getProgram = vi.fn<ProgramRemote['getProgram']>().mockResolvedValue({
+      ok: false,
+      error: { code: 'dsh-learn/storage-unavailable' },
+    })
+    const { library, opened, showCopy, requests } = fixture(undefined, {
+      getPanelPreferences,
+      savePanelPreferences,
+      getResumeTarget,
+      getProgram,
+      getStep: vi.fn<StepRemote['getStep']>(),
+    })
+    opened()
+    showCopy()
+    if (notice === 'preferences') library.onChange({ kind: 'preferences' })
+    else opened(false)
+    first.resolve({ ok: true, value: { lastCourseId: 'original', outlineVisible: true } })
+    await vi.waitFor(() => {
+      expect(getPanelPreferences).toHaveBeenCalledTimes(2)
+    })
+    expect(requests).toHaveLength(0)
+    expect(getResumeTarget).not.toHaveBeenCalled()
+    replacement.resolve({ ok: true, value: { lastCourseId: 'original', outlineVisible: false } })
+    await vi.waitFor(() => {
+      expect(library.getSnapshot().program?.pending).toBe(false)
+    })
+    expect(getResumeTarget).toHaveBeenCalledExactlyOnceWith(
+      { courseId: 'original' },
+      expect.any(AbortSignal),
+    )
+    expect(getProgram).toHaveBeenCalledExactlyOnceWith(
+      { courseId: 'original' },
+      expect.any(AbortSignal),
+    )
+    expect(library.getSnapshot().outline).toEqual({ beside: false, overlay: false })
+    library.onChange({ kind: 'preferences' })
+    await vi.waitFor(() => {
+      expect(library.getSnapshot().outline.beside).toBe(true)
+    })
+    expect(library.getSnapshot().selection.courseId).toBe('original')
+    expect(getResumeTarget).toHaveBeenCalledTimes(1)
+    expect(savePanelPreferences).not.toHaveBeenCalled()
+  },
+)
+
+// Failure changes library/window.ts: repeated invalidations cannot substitute another selection.
+test('a later superseded choice cannot create an initial selection where there was none', async () => {
+  type PreferenceReply = Awaited<ReturnType<PreferencesRemote['getPanelPreferences']>>
+  const first = Promise.withResolvers<PreferenceReply>()
+  const second = Promise.withResolvers<PreferenceReply>()
+  const getPanelPreferences = vi
+    .fn<PreferencesRemote['getPanelPreferences']>()
+    .mockReturnValueOnce(first.promise)
+    .mockReturnValueOnce(second.promise)
+    .mockResolvedValue({ ok: true, value: { lastCourseId: 'external', outlineVisible: false } })
+  const getResumeTarget = vi.fn<ResumeRemote['getResumeTarget']>()
+  const { library, opened, showCopy, requests } = fixture(undefined, {
+    getPanelPreferences,
+    getResumeTarget,
+    getStep: vi.fn<StepRemote['getStep']>(),
+  })
+  showCopy()
+  opened()
+  library.onChange({ kind: 'preferences' })
+  first.resolve({ ok: false, error: { code: 'dsh-learn/storage-unavailable' } })
+  await vi.waitFor(() => {
+    expect(getPanelPreferences).toHaveBeenCalledTimes(2)
+  })
+  opened(false)
+  second.resolve({ ok: true, value: { lastCourseId: 'external', outlineVisible: true } })
+  await vi.waitFor(() => {
+    expect(library.getSnapshot().outline.beside).toBe(false)
+    expect(requests).toHaveLength(1)
+  })
+  expect(getResumeTarget).not.toHaveBeenCalled()
+  expect(library.getSnapshot().selection).toMatchObject({ courseId: null, view: 'my-learning' })
+})
+
+// Failure changes library/window.ts: unload retires queued preference dispatch.
+test('drops queued outline writes on unloading the window', async () => {
+  type PreferenceReply = Awaited<ReturnType<PreferencesRemote['getPanelPreferences']>>
+  const first = Promise.withResolvers<PreferenceReply>()
+  const write = Promise.withResolvers<PreferenceReply>()
+  const getPanelPreferences = vi.fn<PreferencesRemote['getPanelPreferences']>(() => first.promise)
+  const savePanelPreferences = vi.fn<PreferencesRemote['savePanelPreferences']>(() => write.promise)
+  const { library, opened, showCopy } = fixture(undefined, {
+    getPanelPreferences,
+    savePanelPreferences,
+    getResumeTarget: vi.fn<ResumeRemote['getResumeTarget']>(),
+    getStep: vi.fn<StepRemote['getStep']>(),
+  })
+  opened()
+  showCopy()
+  library.setOutlineOpen('beside', false)
+  await vi.waitFor(() => {
+    expect(savePanelPreferences).toHaveBeenCalledTimes(1)
+  })
+  library.setOutlineOpen('beside', true)
+  library.dispose()
+  first.resolve({ ok: true, value: { lastCourseId: null, outlineVisible: false } })
+  write.reject(new Error('Carrier closed while saving the previous choice'))
+  await Promise.resolve()
+  expect(library.getSnapshot().outline.beside).toBe(true)
+  expect(savePanelPreferences).toHaveBeenCalledTimes(1)
+})
+
+// Failure changes library/window.ts: eligibility must still hold when an intent reaches the owner.
+test('Continue refuses a current row that is not eligible', async () => {
+  const getResumeTarget = vi.fn<ResumeRemote['getResumeTarget']>()
+  const { library, opened, reply, showCopy } = fixture(undefined, {
+    getResumeTarget,
+    getStep: vi.fn<StepRemote['getStep']>(),
+  })
+  showCopy()
+  library.setView('all')
+  opened()
+  reply(0, normalPage)
+  await vi.waitFor(() => {
+    expect(library.getSnapshot().rowItems[0]).toBe(chosen)
+  })
+  const onArrival = vi.fn()
+  expect(library.continueCourse(chosen, onArrival)).toBe(false)
+  expect(getResumeTarget).not.toHaveBeenCalled()
+  expect(onArrival).not.toHaveBeenCalled()
+  expect(library.getSnapshot().program).toBeNull()
+})
+
+// Failure changes library/window.ts: a callback from a replaced row cannot navigate either surface.
+test('a replaced row cannot start Continue from the list or a newer About selection', async () => {
+  const getResumeTarget = vi.fn<ResumeRemote['getResumeTarget']>()
+  const { library, opened, reply, showCopy } = fixture(undefined, {
+    getResumeTarget,
+    getStep: vi.fn<StepRemote['getStep']>(),
+  })
+  showCopy()
+  library.setView('all')
+  opened()
+  const previous = coursePage('Previous title')
+  const current = coursePage('Current title')
+  const oldRow = previous.items[0]
+  const newRow = current.items[0]
+  if (!oldRow || !newRow) throw new Error('Missing course fixtures')
+  reply(0, previous)
+  await vi.waitFor(() => {
+    expect(library.getSnapshot().rowItems[0]).toBe(oldRow)
+  })
+  opened()
+  reply(1, current)
+  await vi.waitFor(() => {
+    expect(library.getSnapshot().rowItems[0]).toBe(newRow)
+  })
+  const onArrival = vi.fn()
+  expect(library.continueCourse(oldRow, onArrival)).toBe(false)
+  expect(library.openAbout(newRow)).toBe(true)
+  expect(library.continueCourse(oldRow, onArrival)).toBe(false)
+  expect(getResumeTarget).not.toHaveBeenCalled()
+  expect(onArrival).not.toHaveBeenCalled()
+  expect(library.getSnapshot().selection.about?.header.title).toBe('Current title')
 })
 
 // Failure changes library/window.ts: saved metadata, a dropped notice and the exact removed selection.

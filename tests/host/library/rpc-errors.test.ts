@@ -57,8 +57,11 @@ async function withAdapter(
   use: (rpc: DshLearnService) => void | Promise<void>,
   getCourse: GetCourse = vi.fn<GetCourse>(),
   getProgram: Ports['program']['getProgram'] = vi.fn(),
-  reading: Omit<Ports['reading'], 'markStudied'> &
-    Partial<Pick<Ports['reading'], 'markStudied'>> = {
+  reading: Omit<
+    Ports['reading'],
+    'getResumeTarget' | 'markStudied' | 'saveLastPlace' | 'saveDraft'
+  > &
+    Partial<Pick<Ports['reading'], 'getResumeTarget' | 'markStudied' | 'saveDraft'>> = {
     getStep: vi.fn(),
     getSource: vi.fn(),
   },
@@ -69,7 +72,13 @@ async function withAdapter(
     readSidebarAvailability: () => Promise.resolve({ kind: 'unknown' }),
     library: { listCourses, getCourse },
     program: { getProgram },
-    reading: { markStudied: vi.fn(), ...reading },
+    reading: {
+      getResumeTarget: vi.fn(),
+      markStudied: vi.fn(),
+      saveLastPlace: vi.fn(),
+      saveDraft: vi.fn(),
+      ...reading,
+    },
     changes: { watch },
   })
   try {
@@ -98,6 +107,43 @@ test('the list adapter maps typed validation issues to a diagnostic error', asyn
 const courseId = '51673b19-052a-4b6a-9c25-000000000001'
 
 const stepId = '51673b19-052a-4b6a-9c25-000000000005'
+
+// Failure changes host/rpc.ts: operation validation precedes the narrow ready reader binding.
+test('resume refuses a bad course address before consulting readiness', async () => {
+  const getResumeTarget = vi.fn<Ports['reading']['getResumeTarget']>().mockResolvedValue({
+    kind: 'storage-unavailable',
+    reason: 'not-open',
+  })
+  getResumeTarget.mockResolvedValueOnce({ kind: 'module-not-prepared', courseId, moduleId: stepId })
+  await withAdapter(
+    vi.fn(),
+    vi.fn(),
+    async (rpc) => {
+      await expect(rpc.getResumeTarget({ courseId: 'invalid' })).rejects.toMatchObject({
+        code: 'dsh-learn/invalid-input',
+        details: { issues: [{ path: 'courseId', reason: 'format', limit: null }] },
+      })
+      expect(getResumeTarget).not.toHaveBeenCalled()
+      await expect(rpc.getResumeTarget({ courseId }, AbortSignal.abort())).rejects.toHaveProperty(
+        'name',
+        'AbortError',
+      )
+      expect(getResumeTarget).not.toHaveBeenCalled()
+      await expect(rpc.getResumeTarget({ courseId })).rejects.toMatchObject({
+        code: 'dsh-learn/module-not-prepared',
+        details: { courseId, moduleId: stepId },
+      })
+      await expect(rpc.getResumeTarget({ courseId })).rejects.toMatchObject({
+        code: 'dsh-learn/storage-unavailable',
+        details: { reason: 'not-open' },
+      })
+      expect(getResumeTarget).toHaveBeenCalledTimes(2)
+    },
+    undefined,
+    undefined,
+    { getStep: vi.fn(), getSource: vi.fn(), getResumeTarget },
+  )
+})
 
 // Failure changes host/rpc.ts: typed mark results and refusals cross the source adapter.
 test('mark-studied maps its typed refusals and unwraps a confirmed result', async () => {
@@ -645,6 +691,48 @@ test('validates step and source input before admitting the current opening', asy
   }
 })
 
+// Failure changes host/index.ts or host/rpc.ts: validate edits before readiness and project refusals.
+test('panel preferences refuse an empty edit even without a ready opening', async () => {
+  const host = new Context()
+  const mount = host.plugin(composition)
+  try {
+    await mount
+    const readiness = host.get(STORE_READINESS) as StoreReadiness
+    readiness.report('route-missing')
+    const rpc = host.get('dshLearn') as DshLearnService
+    await expect(rpc.savePanelPreferences({})).rejects.toMatchObject({
+      code: 'dsh-learn/invalid-input',
+      details: {
+        issues: [
+          { path: 'lastCourseId', reason: 'required', limit: null },
+          { path: 'outlineVisible', reason: 'required', limit: null },
+        ],
+      },
+    })
+    const unavailable = {
+      code: 'dsh-learn/storage-unavailable',
+      details: { reason: 'route-missing' },
+    }
+    await expect(rpc.getPanelPreferences()).rejects.toMatchObject(unavailable)
+    await expect(rpc.savePanelPreferences({ outlineVisible: false })).rejects.toMatchObject(
+      unavailable,
+    )
+  } finally {
+    await mount.dispose()
+  }
+})
+
+// Failure changes host/rpc.ts: a mount without the optional port must not claim a read or a write.
+test('panel preference routes without a provider report an unavailable opening', async () => {
+  await withAdapter(vi.fn(), vi.fn(), async (rpc) => {
+    const unavailable = { code: 'dsh-learn/storage-unavailable', details: { reason: 'not-open' } }
+    await expect(rpc.getPanelPreferences()).rejects.toMatchObject(unavailable)
+    await expect(rpc.savePanelPreferences({ outlineVisible: false })).rejects.toMatchObject(
+      unavailable,
+    )
+  })
+})
+
 // Failure changes host/index.ts: semantic validation and caller lifetime precede store admission.
 test('mark readiness does not admit malformed input, a cancelled call, or a closing opening', async () => {
   const host = new Context()
@@ -677,6 +765,104 @@ test('mark readiness does not admit malformed input, a cancelled call, or a clos
       details: { courseId },
     })
     expect(observed).toHaveBeenCalledExactlyOnceWith(request, undefined)
+  } finally {
+    await mount.dispose()
+  }
+})
+
+// Failure changes host/index.ts or host/rpc.ts: validate before readiness; expose only confirmed place.
+test('save-last-place validates without a ready store and forwards only an admitted opening', async () => {
+  const host = new Context()
+  const mount = host.plugin(composition)
+  try {
+    await mount
+    const rpc = host.get('dshLearn') as DshLearnService
+    const readiness = host.get(STORE_READINESS) as StoreReadiness
+    const request = { courseId, stepId }
+    const value = { courseId, stepId, openedAt: '2026-01-02T03:04:05.000Z' }
+    const saveLastPlace = vi.fn<Ports['reading']['saveLastPlace']>()
+    host.provide(STORE_OPEN, { saveLastPlace })
+    readiness.report('route-missing')
+    await expect(rpc.saveLastPlace({ ...request, courseId: 'invalid' })).rejects.toMatchObject({
+      code: 'dsh-learn/invalid-input',
+      details: { issues: [{ path: 'courseId', reason: 'format', limit: null }] },
+    })
+    await expect(rpc.saveLastPlace(request)).rejects.toMatchObject({
+      code: 'dsh-learn/storage-unavailable',
+      details: { reason: 'route-missing' },
+    })
+    expect(saveLastPlace).not.toHaveBeenCalled()
+
+    readiness.gateActive = () => true
+    readiness.opened()
+    const { signal } = new AbortController()
+    saveLastPlace.mockResolvedValueOnce({ kind: 'saved', value })
+    await expect(rpc.saveLastPlace(request, signal)).resolves.toStrictEqual(value)
+    expect(saveLastPlace).toHaveBeenCalledExactlyOnceWith(request, signal)
+  } finally {
+    await mount.dispose()
+  }
+})
+
+// Failure changes host/index.ts, host/rpc.ts or the owned draft error details.
+test('admits only valid draft input and translates the confirmed value and typed refusals', async () => {
+  const host = new Context()
+  const mount = host.plugin(composition)
+  try {
+    await mount
+    const rpc = host.get('dshLearn') as DshLearnService
+    const readiness = host.get(STORE_READINESS) as StoreReadiness
+    const answer = { kind: 'text', value: 'draft only' } as const
+    const request = { courseId, stepId, stepVersion: 1, revision: 0, variantId: null, answer }
+    const value = {
+      stepVersion: 1,
+      revision: 1,
+      variantId: null,
+      answer,
+      updatedAt: '2026-01-02T03:04:05.000Z',
+    }
+    const saveDraft = vi.fn<Ports['reading']['saveDraft']>()
+    host.provide(STORE_OPEN, { saveDraft })
+    readiness.report('route-missing')
+    await expect(rpc.saveDraft({ ...request, variantId: 'foreign' })).rejects.toMatchObject({
+      code: 'dsh-learn/invalid-input',
+      details: { issues: [{ path: 'variantId', reason: 'unknown-value', limit: null }] },
+    })
+    await expect(rpc.saveDraft(request, AbortSignal.abort(new Error('Cancelled')))).rejects.toThrow(
+      'Cancelled',
+    )
+    await expect(rpc.saveDraft(request)).rejects.toMatchObject({
+      code: 'dsh-learn/storage-unavailable',
+      details: { reason: 'route-missing' },
+    })
+    expect(saveDraft).not.toHaveBeenCalled()
+    readiness.gateActive = () => true
+    readiness.opened()
+    saveDraft.mockResolvedValueOnce({ kind: 'saved', value })
+    const signal = new AbortController().signal
+    await expect(rpc.saveDraft(request, signal)).resolves.toStrictEqual(value)
+    expect(saveDraft).toHaveBeenCalledExactlyOnceWith(request, signal)
+    for (const [outcome, code, details] of [
+      [{ kind: 'draft-conflict', current: value }, 'dsh-learn/draft-conflict', { current: value }],
+      [
+        { kind: 'step-version-outdated', stepId, requestedVersion: 1, currentVersion: 2 },
+        'dsh-learn/step-version-outdated',
+        { stepId, requestedVersion: 1, currentVersion: 2 },
+      ],
+      [
+        { kind: 'wrong-step-kind', stepId, stepKind: 'text' },
+        'dsh-learn/wrong-step-kind',
+        { stepId, kind: 'text' },
+      ],
+      [
+        { kind: 'write-failed', reason: 'backend-error' },
+        'dsh-learn/write-failed',
+        { reason: 'backend-error' },
+      ],
+    ] as const) {
+      saveDraft.mockResolvedValueOnce(outcome)
+      await expect(rpc.saveDraft(request)).rejects.toMatchObject({ code, details })
+    }
   } finally {
     await mount.dispose()
   }
@@ -894,6 +1080,10 @@ test('keeps typed reading refusals through an in-flight store error and a draine
       details: { reason: 'read-failed' },
     })
     scope.mockRestore()
+    await expect(rpc.getResumeTarget({ courseId })).rejects.toMatchObject({
+      code: 'dsh-learn/course-not-found',
+      details: { courseId },
+    })
     await queue.dispose()
     await expect(rpc.getSource(sourceRequest)).rejects.toMatchObject({
       code: 'dsh-learn/storage-unavailable',
@@ -903,6 +1093,50 @@ test('keeps typed reading refusals through an in-flight store error and a draine
       courseFiles: { readCourse(courseId: string): unknown }
     }
     expect(() => courseFiles.readCourse(courseId)).toThrow('Course opening closed')
+  })
+})
+
+// Failure changes the ready Host binding or the resume snapshot's diagnostic admission.
+test('a bound resume lookup returns Program for a course still awaiting diagnosis', async () => {
+  const { plan, createdAt, preferences } = publication('Fixture', 'Unused text', 0)
+  await withSimulatedOpening(async (host, _queue, courses) => {
+    courses.set(courseId, {
+      v: 1,
+      owner: courseId,
+      data: {
+        courseId,
+        title: 'Geometry',
+        shortDescription: null,
+        description: null,
+        iconFileId: null,
+        origin: {
+          kind: 'package',
+          packageTitle: 'Original',
+          package: {
+            packageId: stepId,
+            sourceCourseId: stepId,
+            packageVersion: 1,
+            checksum: `sha256:${'ab'.repeat(32)}`,
+          },
+        },
+        state: 'active',
+        currentPlanVersion: 1,
+        currentCompositions: [],
+        preferences,
+        mainSessionId: null,
+        lastPackageVersion: 0,
+        rules: plan.rules,
+        changeNumber: 1,
+        createdAt,
+        creationKey: 'fixture-course',
+        deletion: null,
+      },
+    })
+    const rpc = host.get('dshLearn') as DshLearnService
+    await expect(rpc.getResumeTarget({ courseId })).resolves.toStrictEqual({
+      kind: 'program',
+      reason: 'awaiting-diagnostic',
+    })
   })
 })
 

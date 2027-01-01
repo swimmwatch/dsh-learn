@@ -15,7 +15,7 @@ import {
   storeGeneration,
 } from '../../packages/learn/src/host/storage/generation-history.ts'
 import { nativeDomain } from '../../packages/learn/src/host/storage/native-domain.ts'
-import { setAsideV2 } from '../../packages/learn/src/host/storage/set-aside-record.ts'
+import { setAsideV2, setAsideV6 } from '../../packages/learn/src/host/storage/set-aside-record.ts'
 
 const CUTOVER_GENERATION = 8
 // Runtime input v1: SHA-256 of JSON.stringify(sorted export-name:input-JSON-Schema strings).
@@ -25,6 +25,15 @@ const runtimeInputV1Digests = new Map<number, string>([
   [9, 'a24d9863e4781900066d5f02e6eb8fa6a731426f9b0ead412b00d7e0236ff251'],
   [10, '1acbcd3b2ac9ab42c74e836a9082658cbb49762a708b79fa1945373755272a2a'],
   [11, 'a16d10cec3a537dd0ac702c70089cb0d2b525b37f514ff8925a1039e41bac930'],
+  [12, 'a80d14b30a1ca31a2ef3d980716efdd3124e8fcb4cf99d69a1307e75c0860cbf'],
+  [13, 'de5b67bbb59f916218e2284dd1e121f60796a368829be36706ffbdc17d3d275a'],
+  [14, '9e976175f3c1d827ded86f6d27a105dc036e0de7c259a84a449e105035975c2c'],
+  [15, '906c0dd9adeec967fb673340dd55ecea01041422e0e23a5c37fa5ea710aa3b31'],
+  [16, 'a6903a1e233db909cbea0a81b880ef6367ca8e272bc6efd8c0b1559155f0a1ce'],
+  [17, 'ab8c759ee135aa01560aefcfc291e5efe8a737f5e4610686bf5f8abf2e2ee869'],
+  [18, '523afd70451beb16ab2fb2dfdd1cb228a7164b2e47a3cc932e1934e0c83974d1'],
+  [19, '4a4a5c62e7095758f81e0dde8c80e1e07f8103588155e702f92c88b80dc08489'],
+  [20, '7d6d1fb5dc3f0fbfc2d9666e2e54d163c5a8392da322ea5a1ae956d5f9fae387'],
 ])
 
 // Archived TypeScript return-type digests, frozen at the runtime cutover. Do not append here.
@@ -52,6 +61,15 @@ const publishedHistoryDigests = [
   '8db36e4e1db54507a479ecafed4a765f5ed111364e0dd5466ba5a4e4bc6680aa',
   '44bf62d30d99eec3765d727b790a3ae21319670bcd881b79e289ec5cc4556fc6',
   '6d112bc165a1e47b920643c6bce2de3614a391569bfcc2689ae51cf55487247a',
+  '9c23b3df0161e447f34af23e711eb4133e1a77f13448e7aa5a0be0ad4d44193a',
+  '45987f258c086b111a7f6b81e184e70525dddc15128630dda7dc5d7d9443724e',
+  'a9378e5b16e8973a90743c3c0dff18d9745c21984142ab4d143dc5fb860bef67',
+  'eab42335c18b6d630ab15abda62b7d5d492b67550895f3e9ee5dd918429675cb',
+  '61fd5894fc52cb168cf34ec7885e484c74ccb8a132403b732fa6b1f66bfefbf8',
+  'a6d5a21bfd99b785288998671c3f3d95957801ca4a9fb158f501ce2d37c53dc7',
+  '764beb39cf76fa7645445bf3a2a0076e0cdd2559e2af90adc5669104c6f55cb7',
+  '67531eac09aefdf1d513fd26ed4925eb20b20e50cb0b0efefaf6b27c1d639074',
+  'b58a05100e24d638729e613c6e7033054813fb29e0b303e1accd1db887961de6',
 ]
 
 type StorageModule = Readonly<Record<string, unknown>>
@@ -63,7 +81,9 @@ function isStorageModule(value: unknown): value is StorageModule {
 async function readFeatureStorageModules(
   host = fileURLToPath(new URL('../../packages/learn/src/host/', import.meta.url)),
 ) {
-  const files = globSync('*/storage/**/*.ts', { cwd: host }).sort()
+  const files = globSync(['*/storage/**/*.ts', 'storage/profile-record-shapes.ts'], {
+    cwd: host,
+  }).sort()
   return Promise.all(
     files.map(async (file) => {
       const url = pathToFileURL(resolve(host, file))
@@ -113,6 +133,7 @@ function strictRecordInputs(modules: readonly StorageModule[]) {
   const parsers = new Map<string, RecordParser>()
   const inputs = [
     `set_aside_records/v2:${JSON.stringify(setAsideV2.toJSONSchema({ io: 'input' }))}`,
+    `set_aside_records/v6:${JSON.stringify(setAsideV6.toJSONSchema({ io: 'input' }))}`,
   ]
   for (const module of modules) {
     for (const [name, parser] of Object.entries(module)) {

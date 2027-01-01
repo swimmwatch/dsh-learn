@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict'
-import { join } from 'node:path'
+import { randomUUID } from 'node:crypto'
+import { mkdirSync, realpathSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import { Readable } from 'node:stream'
 import { isDeepStrictEqual } from 'node:util'
 
+import { parseConversationLinkRecord } from '../../../packages/learn/src/host/authoring/storage/course-agent-records.ts'
 import { parseCourseChangeRecord } from '../../../packages/learn/src/host/authoring/storage/course-change-record.ts'
 import { parsePlanVersionRecord } from '../../../packages/learn/src/host/authoring/storage/plan-version-record.ts'
 import { parseCourseRecord } from '../../../packages/learn/src/host/library/storage/course-record.ts'
@@ -15,6 +18,10 @@ import {
 import { authoredTextChecksum } from '../../../packages/learn/src/host/reading/storage/authored-step-record.ts'
 import { parseModuleCompositionRecord } from '../../../packages/learn/src/host/reading/storage/composition-record.ts'
 import { parseCourseFileRecord } from '../../../packages/learn/src/host/reading/storage/course-file-record.ts'
+import {
+  exerciseCheckKey,
+  parseExerciseCheckRecord,
+} from '../../../packages/learn/src/host/reading/storage/fixture-exercise-records.ts'
 import { parseStepContentRecord } from '../../../packages/learn/src/host/reading/storage/step-content-record.ts'
 import { measureStoredText } from '../../../packages/learn/src/host/reading/storage/stored-text-schema.ts'
 import { bindCourseFilePlacement } from '../../../packages/learn/src/host/storage/course-file-placement.ts'
@@ -26,7 +33,10 @@ import {
 } from '../../../packages/learn/src/host/storage/profile-store-lock.ts'
 import { readCourseFile } from '../../../packages/learn/src/host/storage/read-course-file.ts'
 import { envelopeSchema } from '../../../packages/learn/src/host/storage/record-envelope.ts'
-import { profileKey } from '../../../packages/learn/src/host/storage/record-formats.ts'
+import {
+  conversationLinkKey,
+  profileKey,
+} from '../../../packages/learn/src/host/storage/record-formats.ts'
 import { stageCourseFile } from '../../../packages/learn/src/host/storage/stage-course-file.ts'
 import {
   STORE_READINESS,
@@ -35,7 +45,7 @@ import {
 import { readStoreGeneration } from '../../../packages/learn/src/host/storage/store-state.ts'
 import { writeConfirmed } from '../../../packages/learn/src/host/storage/store-write-errors.ts'
 import type { SourceRef } from '../../../packages/learn/src/host/types.ts'
-import { RUSSIAN_READING_SAMPLE } from '../../../scripts/stand/layout.ts'
+import { RUSSIAN_READING_SAMPLE, standLayout } from '../../../scripts/stand/layout.ts'
 import type { Context as NativeContext } from '../../integration/fixtures/native-store.ts'
 import { initializeSample, type Learn } from './publication.ts'
 import {
@@ -55,7 +65,9 @@ import {
 } from './reread-data.ts'
 import {
   asyncLesson,
+  asyncTextExercise,
   companionCourses,
+  nativeReadingChats,
   pythonDescription,
   pythonModules,
   pythonShortDescription,
@@ -167,11 +179,11 @@ const textBlock = (
   sources,
   modelSupplement: false,
 })
-const stepSlot = (stepId: string) => ({
+const stepSlot = (stepId: string, checkVersion: number | null = null) => ({
   stepId,
   stepVersion: 1,
   presentationRevision: 0,
-  checkVersion: null,
+  checkVersion,
   learnerActions: [],
 })
 
@@ -197,7 +209,9 @@ const authority = {
 } satisfies NonNullable<ReturnType<typeof parseCourseRecord>>
 
 function fixtureEnvelope<T>(table: Table, key: string, data: T) {
-  const owner = key.split('/', table === 'step_contents' ? 2 : 1).join('/')
+  const owner = key
+    .split('/', table === 'step_contents' || table === 'exercise_checks' ? 2 : 1)
+    .join('/')
   return { v: nativeDomain.tables[table].recordVersion, owner, data }
 }
 
@@ -479,7 +493,7 @@ function textStep(
   stepId: string,
   markdown: string,
   blocks: Block[] = [textBlock('body', markdown)],
-): Step {
+): Extract<Step, { kind: 'text' }> {
   return {
     ...created,
     stepId,
@@ -503,6 +517,51 @@ function putTextStep(
 ) {
   const content = textStep(created, stepId, markdown, blocks)
   return put('step_contents', `${created.courseId}/${stepId}/1/0`, parseStepContentRecord, content)
+}
+
+/**
+ * Stage the fixture's private check metadata and condition before publishing their composition.
+ * @param put The existing authority-last fixture writer (also verifies the exact repeat).
+ * @param created The fixture course and publication time.
+ * @param stepId The reserved text exercise marker of the async lesson.
+ * @param markdown Displayed condition of that same fixture edition.
+ * @returns Pointer to the staged content and check.
+ */
+async function putFixtureExercise(
+  put: ReturnType<typeof seedRows>['put'],
+  created: FixtureIdentity,
+  stepId: string,
+  markdown: string,
+) {
+  const base = textStep(created, stepId, markdown)
+  const exercise = { ...asyncTextExercise.spec, origin: base.origin }
+  const step = stepSlot(stepId, 1)
+  const { check: fixtureCheck } = asyncTextExercise
+  const check = {
+    ...fixtureCheck,
+    key: { ...fixtureCheck.key, accepted: [...fixtureCheck.key.accepted] },
+    mistakeNotes: [],
+    samples: [],
+  } satisfies NonNullable<ReturnType<typeof parseExerciseCheckRecord>>['content']
+  await put(
+    'exercise_checks',
+    exerciseCheckKey(created.courseId, stepId, 1, 1),
+    parseExerciseCheckRecord,
+    {
+      ...created,
+      stepId,
+      stepVersion: 1,
+      checkVersion: 1,
+      content: check,
+      checksum: authoredTextChecksum(JSON.stringify(check)),
+    },
+  )
+  await put('step_contents', `${created.courseId}/${stepId}/1/0`, parseStepContentRecord, {
+    ...base,
+    kind: 'exercise',
+    exercise,
+  })
+  return step
 }
 
 /**
@@ -545,7 +604,7 @@ async function seedLegacy(rows: ReturnType<typeof seedRows>) {
   const lesson = (lessonId: string, title: string, steps: string[]) => ({
     lessonId,
     title,
-    steps: steps.map(stepSlot),
+    steps: steps.map((stepId) => stepSlot(stepId)),
   })
   for (const [moduleId, lessons] of [
     [
@@ -681,6 +740,10 @@ async function seedDesignModule(
     const markers = []
     for (const [position, markdown] of steps.entries()) {
       const stepId = readingRecordId(lessonSlot + position + 1)
+      if (steps === asyncLesson && position === asyncTextExercise.index) {
+        markers.push(await putFixtureExercise(rows.put, created, stepId, markdown))
+        continue
+      }
       markers.push(stepSlot(stepId))
       if (steps === asyncLesson && position === 0)
         await seedAsyncIntro(rows, created, stepId, markdown)
@@ -712,12 +775,14 @@ async function seedDesignModule(
  * @param directory The private placement root, re-verified during writes.
  * @param course Board-derived course and module facts.
  * @param index The position in the library order, independent of record identity.
+ * @param mainSessionId Native initial link only for the opted-in Python course.
  */
 async function seedDesignCourse(
   store: Store,
   directory: OwnedDirectory,
   course: FixtureCourse,
   index: number,
+  mainSessionId: string | null = null,
 ) {
   const { key, title, shortDescription, description } = course
   const slot = readingCourseSlot(key)
@@ -737,6 +802,7 @@ async function seedDesignCourse(
   const rules = { ...sampleCourse.plan.rules, passThreshold: course.passThreshold }
   const active = {
     ...authority,
+    mainSessionId,
     ...created,
     ...courseTexts,
     currentCompositions,
@@ -744,6 +810,16 @@ async function seedDesignCourse(
     creationKey: `disposable-russian-reading-${String(key)}`,
   }
   await seed(store, directory, active, async (rows) => {
+    if (mainSessionId !== null) {
+      const key = conversationLinkKey(courseId, mainSessionId)
+      const link = { courseId, sessionId: mainSessionId, linkedAt: createdAt }
+      await rows.put('conversation_links', key, parseConversationLinkRecord, link)
+      const stored: unknown = store.table('conversation_links').get(key)
+      assert(
+        isDeepStrictEqual(stored, fixtureEnvelope('conversation_links', key, link)),
+        'The exact synthetic course chat link was not confirmed',
+      )
+    }
     for (const { module, moduleSlot } of prepared)
       await seedDesignModule(rows, created, moduleSlot, module)
     await rows.put('plan_versions', `${courseId}/1`, parsePlanVersionRecord, {
@@ -778,8 +854,9 @@ async function seedDesignCourse(
  * modules are only in the plan: no composition or preparation record claims that work has begun.
  * @param store The admitted native fixture store.
  * @param directory The fixture's re-verified native placement root.
+ * @param mainSessionId The exact native synthetic course chat, if selected by scenario 10.
  */
-async function seedRussianCourses(store: Store, directory: OwnedDirectory) {
+async function seedRussianCourses(store: Store, directory: OwnedDirectory, mainSessionId?: string) {
   const python: FixtureCourse = {
     key: readingCourseKeys.python,
     title: pythonTitle,
@@ -799,7 +876,7 @@ async function seedRussianCourses(store: Store, directory: OwnedDirectory) {
       })),
     })),
   }
-  await seedDesignCourse(store, directory, python, 0)
+  await seedDesignCourse(store, directory, python, 0, mainSessionId)
   for (const [
     index,
     [key, title, maxPoints, passThreshold, topic, text],
@@ -834,6 +911,132 @@ function occupiedSlots(store: Store, courseId: string) {
     }
   }
   return slots
+}
+
+// Borrow the same public Host services as the pinned DSH chat importer. A renamed
+// blank Session is not an ordinary sidebar row and has no Archive action.
+type FixtureWorkspace = {
+  id: string
+  path: string
+  title: string
+  sessionIds: readonly string[]
+  attachSession(id: string): Promise<void>
+}
+type FixtureWorkspaces = {
+  create(path: string, title: string): Promise<FixtureWorkspace>
+}
+type FixtureSessionData = { readonly header: { readonly id: string } }
+type FixtureSessionServices = {
+  data: {
+    create(
+      header: { version: 4; id: string; createdAt: number; cwd: string; isSeeded: false },
+      options: { seed: ReturnType<typeof syntheticHistory>; signal: AbortSignal },
+    ): Promise<FixtureSessionData>
+  }
+  agents: {
+    createFromData(
+      data: FixtureSessionData,
+      options: { mode: 'create'; signal: AbortSignal },
+    ): Promise<{ dispose(): Promise<void> }>
+  }
+}
+
+/**
+ * One already closed synthetic transcript using the native import seed contract; it never runs a turn.
+ * @param title - Public fixture label of this synthetic conversation.
+ * @param time - Milliseconds shared by the ordered, contiguous imported events.
+ * @returns A minimal closed history before any native Session admission.
+ */
+function syntheticHistory(title: string, time: number) {
+  const turn = 1
+  const step = 1
+  return [
+    { type: 'turn/start', data: { turn } },
+    { type: 'step/start', data: { turn, step } },
+    {
+      type: 'system/message',
+      surfaceOp: 'append',
+      data: {
+        turn,
+        step,
+        message: {
+          id: randomUUID(),
+          role: 'system',
+          content: [],
+          source: { kind: 'system-prompt' },
+        },
+      },
+    },
+    {
+      type: 'user/message',
+      surfaceOp: 'append',
+      data: {
+        id: randomUUID(),
+        role: 'user',
+        content: [{ type: 'text', text: 'Synthetic fixture history.' }],
+        source: { kind: 'user' },
+      },
+    },
+    { type: 'step/end', data: { turn, step } },
+    { type: 'turn/end', data: { turn, reason: { kind: 'aborted', reason: { kind: 'legacy' } } } },
+    { type: 'session/title', data: { title, messageSeqs: [], source: { kind: 'user' } } },
+  ].map((event, seq) => ({ ...event, seq, time }))
+}
+
+/**
+ * Provision only the first scenario-10 activation, through the same native owners as the UI.
+ * @param get - Plugin service lookup on the verified profile.
+ * @param store - Current-generation Learn fixture opening.
+ * @param directory - Verified fixture directory and cancellation/ownership fence.
+ * @param signal - This disposable activation only.
+ * @returns The exact initial course conversation to publish with the fixture authority.
+ */
+async function seedNativeReadingChats(
+  get: (name: string) => unknown,
+  store: Store,
+  directory: OwnedDirectory,
+  signal: AbortSignal,
+) {
+  const courseId = readingRecordId(readingCourseSlot(readingCourseKeys.python))
+  assert(occupiedSlots(store, courseId).size === 0, 'Scenario 10 requires a fresh sample course')
+  const workspaces = get('workspaceRegistry') as FixtureWorkspaces | undefined
+  const data = get('sessionData') as FixtureSessionServices['data'] | undefined
+  const agents = get('agents') as FixtureSessionServices['agents'] | undefined
+  assert(workspaces && data && agents, 'Native fixture chat services are unavailable')
+  const { workspace } = standLayout(resolve(directory.path, '../../../..'))
+  const second = join(workspace, nativeReadingChats.retained.workspace)
+  try {
+    directory.verify()
+    assert(realpathSync(workspace) === workspace)
+    mkdirSync(second, { mode: 0o700 })
+    const linked = await workspaces.create(workspace, nativeReadingChats.linked.workspace)
+    const retained = await workspaces.create(second, nativeReadingChats.retained.workspace)
+    assert(linked.path === workspace && retained.path === second && linked.id !== retained.id)
+    const create = async (target: FixtureWorkspace, chat: { title: string; workspace: string }) => {
+      directory.verify()
+      assert(target.title === chat.workspace && target.sessionIds.length === 0)
+      const sessionId = randomUUID()
+      const time = Date.now()
+      const record = await data.create(
+        { version: 4, id: sessionId, createdAt: time, cwd: target.path, isSeeded: false },
+        { seed: syntheticHistory(chat.title, time), signal },
+      )
+      // The public Agent admission owns the imported data and its durable Session announcement.
+      const imported = await agents.createFromData(record, { mode: 'create', signal })
+      await imported.dispose()
+      directory.verify()
+      assert(record.header.id === sessionId)
+      await target.attachSession(sessionId)
+      assert(isDeepStrictEqual(target.sessionIds, [sessionId]))
+      return sessionId
+    }
+    const linkedId = await create(linked, nativeReadingChats.linked)
+    const retainedId = await create(retained, nativeReadingChats.retained)
+    assert(linkedId !== retainedId)
+    return linkedId
+  } catch {
+    throw new Error('Could not confirm the two exact native synthetic fixture chats')
+  }
 }
 
 /**
@@ -885,6 +1088,7 @@ async function useReadingOpening<T>(
  * @param profile The already verified disposable profile directory.
  * @param signal The lifetime of this fixture activation.
  * @param russian Explicit authored-course port for the named Russian reading variant, not the legacy fixture.
+ * @param nativeSetup Admitted only by the initial named Russian fixture activation.
  * @returns Map change state for the named variant; the legacy rich sample has no change command.
  */
 export function initializeReadingFixture(
@@ -892,14 +1096,18 @@ export function initializeReadingFixture(
   profile: string,
   signal: AbortSignal,
   russian?: Learn,
+  nativeSetup = false,
 ) {
   return useReadingOpening(get, profile, signal, async (store, directory) => {
     if (russian === undefined) {
       await seed(store, directory, authority, seedLegacy)
       return 'initial' as const
     }
+    const linkedChat = nativeSetup
+      ? await seedNativeReadingChats(get, store, directory, signal)
+      : undefined
     const state = await initializeSample(russian, signal, RUSSIAN_READING_SAMPLE)
-    await seedRussianCourses(store, directory)
+    await seedRussianCourses(store, directory, linkedChat)
     return state
   })
 }
