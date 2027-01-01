@@ -3588,9 +3588,14 @@ if (completeDsl85Step6) assertCompletionSelection()
  */
 async function runNativeReadingPhase({ page }: { page: Page }, info: TestInfo) {
   test.setTimeout(240_000)
-  expect(process.env.DSH_LEARN_STEP6_CHANGE_SAMPLE).not.toBe('1')
-  expect(process.env.DSH_LEARN_DESIGN_FULL_IDS).toBeFalsy()
-  expect(process.env.DSH_LEARN_DESIGN_CAPTURED_IDS).toBeFalsy()
+  const hasSampleChange = process.env.DSH_LEARN_STEP6_CHANGE_SAMPLE === '1'
+  const hasBoardSelection =
+    Boolean(process.env.DSH_LEARN_DESIGN_FULL_IDS) ||
+    Boolean(process.env.DSH_LEARN_DESIGN_CAPTURED_IDS)
+  expect(
+    hasSampleChange || hasBoardSelection,
+    'Native reading requires a board-free sample without changes',
+  ).toBe(false)
   const completed = await (async () => {
     assertProduct2Stand(43180)
     await signIn(page, RUSSIAN_DESIGN_BATCH)

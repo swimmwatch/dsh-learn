@@ -45,11 +45,7 @@ import {
 import { readStoreGeneration } from '../../../packages/learn/src/host/storage/store-state.ts'
 import { writeConfirmed } from '../../../packages/learn/src/host/storage/store-write-errors.ts'
 import type { SourceRef } from '../../../packages/learn/src/host/types.ts'
-import {
-  nativeReadingWitness,
-  RUSSIAN_READING_SAMPLE,
-  standLayout,
-} from '../../../scripts/stand/layout.ts'
+import { RUSSIAN_READING_SAMPLE, standLayout } from '../../../scripts/stand/layout.ts'
 import type { Context as NativeContext } from '../../integration/fixtures/native-store.ts'
 import { initializeSample, type Learn } from './publication.ts'
 import {
@@ -1092,6 +1088,7 @@ async function useReadingOpening<T>(
  * @param profile The already verified disposable profile directory.
  * @param signal The lifetime of this fixture activation.
  * @param russian Explicit authored-course port for the named Russian reading variant, not the legacy fixture.
+ * @param nativeSetup Admitted only by the initial named Russian fixture activation.
  * @returns Map change state for the named variant; the legacy rich sample has no change command.
  */
 export function initializeReadingFixture(
@@ -1099,13 +1096,14 @@ export function initializeReadingFixture(
   profile: string,
   signal: AbortSignal,
   russian?: Learn,
+  nativeSetup = false,
 ) {
   return useReadingOpening(get, profile, signal, async (store, directory) => {
     if (russian === undefined) {
       await seed(store, directory, authority, seedLegacy)
       return 'initial' as const
     }
-    const linkedChat = nativeReadingWitness(process.env)
+    const linkedChat = nativeSetup
       ? await seedNativeReadingChats(get, store, directory, signal)
       : undefined
     const state = await initializeSample(russian, signal, RUSSIAN_READING_SAMPLE)

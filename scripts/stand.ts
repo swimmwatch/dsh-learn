@@ -431,7 +431,11 @@ async function startProcess(port: number, sample?: SampleCourseArguments, sample
     ...standWebArguments(port, sample),
   ]
   const variant = sample?.variant
-  const launchEnv = { ...env, ...(variant === undefined ? {} : { [SAMPLE_VARIANT_ENV]: variant }) }
+  const childEnv = standEnv(layout, process.env, variant)
+  const launchEnv = {
+    ...childEnv,
+    ...(variant === undefined ? {} : { [SAMPLE_VARIANT_ENV]: variant }),
+  }
   if (process.platform === 'linux') return startNamespace({ port, sampleRun }, args, launchEnv)
   const child = spawn(process.execPath, args, {
     cwd: layout.workspace,
@@ -619,6 +623,9 @@ function verifyNativeReadingStart(port: number, withModel: boolean): void {
     throw new StandOperatorError(
       'The native reading witness requires the owned 43180 sample without a model',
     )
+  // Unlike ordinary restart, initial fixture creation may not adopt even a retired profile.
+  if (hasDisposableData())
+    throw new StandOperatorError('The native reading witness requires a fresh disposable profile')
 }
 
 const ownerProfile = join(homedir(), '.dsh', 'profiles', 'web')

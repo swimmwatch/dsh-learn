@@ -511,6 +511,9 @@ export async function checkAxe(
         }
         const courseList = '[data-dsh-learn-list="ready"]'
         const listRegions = [
+          ['.dsh-learn-course-row--compact .dsh-learn-course-continue', 'compact row Continue'],
+          ['.dsh-learn-course-row--full .dsh-learn-course-continue', 'full row Continue'],
+          ['.dsh-learn-course-card .dsh-learn-course-continue', 'recent card Continue'],
           ['.dsh-learn-course-continue', 'course Continue action'],
           ['.dsh-learn-course-title-action', 'course title action'],
           ['.dsh-learn-course-materials', 'material progress label'],

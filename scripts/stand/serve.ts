@@ -191,6 +191,9 @@ function startChild(
 ): void {
   const { command, args, sampleRun } = launch
   const sampleVariant = sampleRun === undefined ? undefined : process.env[SAMPLE_VARIANT_ENV]
+  const ownedLinuxRun = process.platform === 'linux' && closeStop !== undefined
+  const boundOrigin = args.slice(-5).join(' ') === '--no-open --host 127.0.0.1 --port 43180'
+  const admittedVariant = ownedLinuxRun && boundOrigin ? sampleVariant : undefined
   const log = join(layout.logs, `stand-${new Date().toISOString().replaceAll(':', '-')}.log`)
   // 'wx' refuses an existing file, including a planted symlink.
   const fd = openSync(log, 'wx', 0o600)
@@ -199,7 +202,7 @@ function startChild(
   const child = spawn(command, args, {
     cwd: layout.workspace,
     env: {
-      ...standEnv(layout, process.env),
+      ...standEnv(layout, process.env, admittedVariant),
       ...(sampleRun ? { [SAMPLE_RUN_ENV]: sampleRun } : {}),
       ...(sampleVariant === undefined ? {} : { [SAMPLE_VARIANT_ENV]: sampleVariant }),
     },

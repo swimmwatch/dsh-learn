@@ -189,11 +189,13 @@ const INHERITED = new Set([
  * Build the stand process environment.
  * @param layout - stand paths.
  * @param inherited - the launching environment.
+ * @param sampleVariant - Named fixture admitted for this specific launch; absent for setup commands and restarts.
  * @returns the environment for every stand process.
  */
 export function standEnv(
   layout: StandLayout,
   inherited: Record<string, string | undefined>,
+  sampleVariant?: string,
 ): Record<string, string> {
   const env: Record<string, string> = {}
   for (const [key, value] of Object.entries(inherited)) {
@@ -201,8 +203,8 @@ export function standEnv(
     const name = key.toUpperCase()
     if (INHERITED.has(name)) env[key] = value
   }
-  // Carry only the exact existing opt-in; fixture activation still requires the named sample.
-  if (nativeReadingWitness(inherited)) {
+  // The already admitted initial launch carries the opt-in, never a later ordinary start.
+  if (sampleVariant === RUSSIAN_READING_SAMPLE && nativeReadingWitness(inherited)) {
     env.DSH_LEARN_STEP6_CONTINUE_READING = 'russian-design-batch'
     env.DSH_LEARN_DESIGN_READING_WITNESS = NATIVE_MATERIAL_ONLY
     env.DSH_LEARN_RUSSIAN_DESIGN_PORT = '43180'

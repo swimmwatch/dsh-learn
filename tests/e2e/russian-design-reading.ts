@@ -1221,17 +1221,19 @@ export async function witnessNativeDraft(ctx: NativeDraftContext) {
     await verifyResumedDraft(ctx, ops, saved, () => resume.press('Enter'))
     await ctx.restart()
     await verifyResumedDraft(ctx, ops, saved, ctx.reopen, true)
-    await readingReceipt(ctx.info, 'dsl12-native-reading', {
-      archive: 'exact linked synthetic chat archived and unavailable; deletion not tested',
-      workspaceAndChatSwitchedDuringEdit: true,
-      draft: 'keyboard input, two native acknowledgements and exact addressed readback',
-      activity: 'confirmed native last place, recent lesson and restored preference',
-      unchanged: ['marks', 'points', 'progress', 'attempts', 'active retained chat', 'roster'],
-      restart: 'positive native retirement and the same profile without fixture activation',
-    })
   } finally {
     ops.close()
   }
+  await readingReceipt(ctx.info, 'dsl12-native-reading', {
+    use: 'test observations; valid only with Playwright exit 0',
+    archive: 'exact linked synthetic chat archived and unavailable; deletion not tested',
+    draft:
+      'keyboard input before and after the workspace/chat switch, two native acknowledgements and exact readback',
+    switchLimit: 'The first reply may already be acknowledged at the switch',
+    activity: 'confirmed native last place, recent lesson and restored preference',
+    unchanged: ['marks', 'points', 'progress', 'attempts', 'active retained chat', 'roster'],
+    restart: 'positive native retirement and the same profile without fixture activation',
+  })
 }
 
 /**
