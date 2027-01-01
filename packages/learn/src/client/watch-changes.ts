@@ -23,7 +23,7 @@ export type ChangeNotice =
       step?: 'selected' | { readonly stepId: string }
     }
   | { kind: 'preparation'; courseId: string }
-  | { kind: 'draft'; courseId: string; stepId: string; revision: number }
+  | { kind: 'draft'; courseId: string; stepId: string }
   | { kind: 'preferences' }
 
 const topics = {
@@ -139,7 +139,7 @@ function draftNotice(
 ): ChangeNotice | undefined {
   if (typeof courseId !== 'string' || typeof stepId !== 'string') return
   if (typeof revision !== 'number' || !Number.isSafeInteger(revision) || revision < 1) return
-  return { kind: 'draft', courseId, stepId, revision }
+  return { kind: 'draft', courseId, stepId }
 }
 
 function progressNotice(courseId: unknown, stepId: unknown): ChangeNotice {

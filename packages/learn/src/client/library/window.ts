@@ -101,6 +101,7 @@ type ProgramIntent = {
 }
 type ResumeArrival = (destination: 'library' | 'program' | { lessonId: string }) => void
 type DraftRead = NonNullable<ReturnType<DraftAutosave['trackRead']>>
+type DraftRefresh = { step: ReadyStep; attempted: boolean }
 type ResumeMaterial = {
   opening: Extract<StepReadState, { kind: 'loading' }>
   material: Exclude<StepResult, { kind: 'gone' }>
@@ -548,7 +549,8 @@ export class LibraryWindow {
   #programIntent: ProgramIntent | undefined
   #studyProgramDirty = false
   #stepDirty: false | { progressAttempt: StudyAttempt | undefined } = false
-  #draftRefresh: { step: ReadyStep; revision: number | undefined } | undefined
+  #draftRefresh: DraftRefresh | undefined
+  #readingDraftRefresh: DraftRefresh | undefined
   #stepArrival: StepArrival | undefined
   readonly #studyAttempts = new Map<string, StudyAttempt>()
   #previousStepTarget: ProgramRoute['target'] = null
@@ -1561,21 +1563,35 @@ export class LibraryWindow {
 
   #loadStep(shown: StepReadState, patch?: Partial<Snapshot>, progressAttempt?: StudyAttempt): void {
     const { address } = shown
-    // An ordinary read dispatched after the event also reads the draft, when it can adopt it.
-    if (this.#draftRefresh?.step.address === address && this.#drafts?.canRefresh()) {
-      this.#draftRefresh = undefined
-    }
     if (shown.kind === 'loading') {
       this.#placeOpening = undefined
       this.#stepDelay.start(this.#publishElapsedDelay)
       this.#publish({ ...patch, step: shown })
     }
     const study = this.#studyReadContext(address, progressAttempt)
-    const draftRead = this.#drafts?.trackRead(address) ?? (() => undefined)
+    const draftRead = this.#captureDraftRead(address)
     void this.#stepRead?.load(address, (result) => {
+      const refresh = this.#readingDraftRefresh
+      this.#readingDraftRefresh = undefined
       const minimum = this.#drafts?.minimumVersion(address)
       this.#acceptLoadedStep(shown, admittedDraftRead(result, minimum), study, draftRead, minimum)
+      if (refresh) this.#readDraftIfVisible()
     })
+  }
+
+  #captureDraftRead(address: StepAddress): DraftRead {
+    const pending = this.#draftRefresh
+    const current = pending ? this.#draftRefreshStep(pending) : undefined
+    const refresh = current?.address === address && this.#drafts?.canRefresh() ? pending : undefined
+    this.#readingDraftRefresh = refresh
+    const read = this.#drafts?.trackRead(address)
+    return (step, view, removed) => {
+      // Only a read sent after the still-pending invalidation can confirm a reset revision.
+      const causal = refresh !== undefined && this.#draftRefresh === refresh
+      const adopted = read?.(step, view, removed, causal)
+      if (causal && adopted) this.#draftRefresh = undefined
+      return adopted
+    }
   }
 
   #studyReadContext(address: StepAddress, progressAttempt?: StudyAttempt): StudyReadContext {
@@ -1736,6 +1752,7 @@ export class LibraryWindow {
   #cancelStepAttempt(): void {
     this.#stepDelay.cancel()
     this.#stepRead?.cancel()
+    this.#readingDraftRefresh = undefined
   }
 
   /**
@@ -1865,31 +1882,35 @@ export class LibraryWindow {
     if (step.notice === undefined || step.notice === 'presentation') return step
   }
 
-  #refreshDraft({ courseId, stepId, revision }: Extract<ChangeNotice, { kind: 'draft' }>): void {
+  #refreshDraft({ courseId, stepId }: Extract<ChangeNotice, { kind: 'draft' }>): void {
     const step = this.#currentDraftStep()
     if (!step || step.address.courseId !== courseId || step.address.stepId !== stepId) return
     if (this.#snapshot.materialLoadingCopy !== undefined && !this.#drafts?.canRefresh()) return
-    const pending = this.#draftRefresh
-    // The cursor already consumed this event; only the current address needs a deferred read.
-    if (pending?.step !== step) this.#draftRefresh = { step, revision }
-    else if (pending.revision !== undefined) pending.revision = Math.max(pending.revision, revision)
+    // Revision orders writes to one readable record, not events across resets or semantic editions.
+    this.#draftRefresh = { step, attempted: false }
     this.#readDraftIfVisible()
   }
 
   #readDraftIfVisible(): void {
     const pending = this.#draftRefresh
     if (!pending || this.#snapshot.materialLoadingCopy === undefined) return
-    const step = this.#currentDraftStep()
-    if (
-      step?.address !== pending.step.address ||
-      step.view.stepVersion !== pending.step.view.stepVersion
-    ) {
+    const step = this.#draftRefreshStep(pending)
+    if (!step) {
       this.#draftRefresh = undefined
       return
     }
-    if (!this.#drafts?.canRefresh()) return
-    this.#draftRefresh = undefined
-    if (this.#drafts.canRefresh(pending.revision)) this.#loadStep(step)
+    if (this.#readingDraftRefresh === pending || pending.attempted || !this.#drafts?.canRefresh())
+      return
+    // Keep an unproved invalidation, but do not spin on an unavailable read during this exposure.
+    pending.attempted = true
+    this.#loadStep(step)
+  }
+
+  #draftRefreshStep({ step: original }: DraftRefresh): ReadyStep | undefined {
+    const step = this.#currentDraftStep()
+    if (step?.address === original.address && step.view.stepVersion === original.view.stepVersion) {
+      return step
+    }
   }
 
   readonly #onDraftChanged = (): void => {
@@ -1897,7 +1918,7 @@ export class LibraryWindow {
     this.#readDraftIfVisible()
   }
 
-  readonly #onDraftRefusal = (step: ReadyStep, refusal: 'version' | 'removed'): void => {
+  readonly #onDraftRefusal = (step: StepReadState, refusal: 'version' | 'removed'): void => {
     if (refusal === 'version') this.#loadStep(step)
     else {
       this.#cancelStepAttempt()
@@ -1973,7 +1994,7 @@ export class LibraryWindow {
   #invalidateBaselineStep(): void {
     const step = this.#currentDraftStep()
     if (step && this.#drafts) {
-      this.#draftRefresh = { step, revision: undefined }
+      this.#draftRefresh = { step, attempted: false }
       this.#readDraftIfVisible()
     } else this.#invalidateStep()
   }
@@ -2028,6 +2049,8 @@ export class LibraryWindow {
     const loadingCopy = this.#pageVisible ? this.#visibleCopies.keys().next().value : undefined
     const materialLoadingCopy = this.#pageVisible ? this.#firstMaterialCopy() : undefined
     const previous = this.#snapshot
+    if (materialLoadingCopy === undefined && this.#draftRefresh)
+      this.#draftRefresh.attempted = false
     if (
       previous.loadingCopy !== loadingCopy ||
       previous.materialLoadingCopy !== materialLoadingCopy

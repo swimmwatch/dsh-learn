@@ -67,9 +67,10 @@ export class DraftAutosave {
   readonly #remote: DraftRemote['saveDraft']
   readonly #ready: () => boolean
   readonly #notify: () => void
-  readonly #onRefusal: (step: ReadyStep, refusal: ReadRefusal) => void
+  readonly #onRefusal: (step: StepReadState, refusal: ReadRefusal) => void
   readonly #earlierInput = new Map<number, string>()
   #selectedStep: string | undefined
+  #replacement: { step: StepReadState; offered: number } | undefined
   #presented: { step: ReadyStep; entry: Entry } | undefined
   #closed = false
 
@@ -77,7 +78,7 @@ export class DraftAutosave {
     remote: DraftRemote['saveDraft'],
     ready: () => boolean,
     notify: () => void,
-    onRefusal: (step: ReadyStep, refusal: ReadRefusal) => void,
+    onRefusal: (step: StepReadState, refusal: ReadRefusal) => void,
   ) {
     this.#remote = remote
     this.#ready = ready
@@ -97,9 +98,17 @@ export class DraftAutosave {
     const key = step ? stepKey(step.address) : undefined
     if (key !== this.#selectedStep) this.#earlierInput.clear()
     this.#selectedStep = key
+    this.#replacement = this.#openingReplacement(step, key)
     const previous = this.#active
     this.#presented = this.#currentEntry(step, removed)
     if (previous && previous !== this.#active) this.#flush(previous)
+  }
+
+  #openingReplacement(step: StepReadState | null, key: string | undefined) {
+    if (step?.kind !== 'loading') return
+    const previous = step.previous
+    if (previous?.notice !== 'version' || stepKey(previous.address) !== key) return
+    return { step, offered: previous.publishedNavigation.stepVersion }
   }
 
   #currentEntry(step: StepReadState | null, removed: boolean) {
@@ -108,7 +117,10 @@ export class DraftAutosave {
     const { courseId, stepId, stepVersion, exercise } = step.view
     const entry = this.#entry({ courseId, stepId, stepVersion }, exercise.draft)
     const fence = saveFence(step.notice, removed)
-    if (fence === 'edition') this.#retainEditionInput(entry)
+    if (fence === 'edition') {
+      this.#retainEditionInput(entry)
+      if (entry.notice === 'version') return { step, entry }
+    }
     if (fence) this.#block(entry, fence)
     else if (step.notice === undefined) this.#fencePriorEditions(entry)
     return { step, entry }
@@ -122,15 +134,10 @@ export class DraftAutosave {
     }
   }
 
-  /**
-   * @param revision The event's revision, absent for a fresh no-replay baseline.
-   * @returns Whether the selected exercise can accept a new storage read.
-   */
-  canRefresh(revision?: number): boolean {
+  /** @returns Whether the selected exercise can accept a new storage read. */
+  canRefresh(): boolean {
     const entry = this.#active
-    return (
-      entry !== undefined && clean(entry) && (revision === undefined || revision > entry.revision)
-    )
+    return entry !== undefined && clean(entry)
   }
 
   /**
@@ -154,6 +161,7 @@ export class DraftAutosave {
       step: StepReadState,
       view: Extract<StepView, { kind: 'exercise' }>,
       removed: boolean,
+      invalidated = false,
     ) => {
       if (queue.changes !== changes || step.kind !== 'ready') return
       // Both views have passed the same addressed load; presentation may still retain older data.
@@ -161,11 +169,13 @@ export class DraftAutosave {
       const fence = saveFence(step.notice, removed)
       if (!shown.isCurrentVersion || shown.stepVersion !== view.stepVersion || fence) return
       const entry = queue.editions.get(view.stepVersion)
-      if (entry && clean(entry)) this.#adoptSlot(entry, view.exercise.draft)
+      if (!entry || !clean(entry)) return
+      this.#adoptSlot(entry, view.exercise.draft, invalidated)
+      return true
     }
   }
 
-  #adoptSlot(entry: Entry, slot: DraftSlot): void {
+  #adoptSlot(entry: Entry, slot: DraftSlot, invalidated: boolean): void {
     if (slot.state === 'failed') {
       Object.assign(entry, {
         revision: 0,
@@ -174,7 +184,7 @@ export class DraftAutosave {
         confirmed: '',
         notice: 'unreadable',
       })
-    } else if (slot.state === 'loaded' && slot.draft.revision > entry.revision) {
+    } else if (slot.state === 'loaded' && (invalidated || slot.draft.revision > entry.revision)) {
       const {
         revision,
         variantId,
@@ -324,8 +334,9 @@ export class DraftAutosave {
 
   #retainEditionInput(entry: Entry): void {
     const { stepVersion } = entry.address
+    // A nominally clean old entry may still match the cache from before an uncertain commit.
+    // Only the write settlement or leaving the step can retire an already captured copy.
     if (dirty(entry)) this.#earlierInput.set(stepVersion, entry.value)
-    else this.#earlierInput.delete(stepVersion)
   }
 
   #changed(entry: Entry): void {
@@ -461,15 +472,25 @@ export class DraftAutosave {
 
   #refuseVersion(entry: Entry, version: number): void {
     this.#block(entry, 'version')
-    entry.queue.minimumVersion = Math.max(entry.queue.minimumVersion ?? version, version)
+    const minimum = Math.max(entry.queue.minimumVersion ?? version, version)
+    entry.queue.minimumVersion = minimum
     const active = this.#presented
-    if (active?.entry.queue !== entry.queue) return
-    if (active.entry.address.stepVersion >= entry.queue.minimumVersion) return
+    if (active?.entry.queue !== entry.queue) {
+      this.#supersedeReplacement(entry, minimum)
+      return
+    }
+    if (active.entry.address.stepVersion >= minimum) return
     if (active.entry.notice === 'record-newer' || active.entry.notice === 'removed') return
     // A manual read may already have admitted an intermediate edition in this same lane.
     this.#retainEditionInput(active.entry)
     this.#block(active.entry, 'version')
     this.#onRefusal(active.step, 'version')
+  }
+
+  #supersedeReplacement(entry: Entry, minimum: number): void {
+    const replacement = this.#replacement
+    if (!replacement || stepKey(entry.address) !== this.#selectedStep) return
+    if (minimum > replacement.offered) this.#onRefusal(replacement.step, 'version')
   }
 
   #refuseRemoval(entry: Entry): void {

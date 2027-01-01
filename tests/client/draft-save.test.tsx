@@ -1051,11 +1051,14 @@ test.for(['automatic', 'manual before reply', 'manual during reply'])(
 )
 
 test('a refused replay preserves the latest old input even when it equals the pre-replay draft', async () => {
+  type DraftReply = Awaited<ReturnType<DraftRemote['saveDraft']>>
+  const replay = Promise.withResolvers<DraftReply>()
+  const reread = Promise.withResolvers<Awaited<ReturnType<StepRemote['getStep']>>>()
   const save = vi
     .fn<DraftRemote['saveDraft']>()
     .mockRejectedValueOnce(new Error('Reply lost after commit'))
-    .mockResolvedValueOnce(outdated())
-  const { pane, input, getStep } = await openDraft(save, {
+    .mockReturnValueOnce(replay.promise)
+  const { pane, input, getStep, mounted } = await openDraft(save, {
     state: 'loaded',
     draft: getDraft('Answer A', 1),
   })
@@ -1073,19 +1076,80 @@ test('a refused replay preserves the latest old input even when it equals the pr
       },
     },
   }
-  getStep.mockResolvedValueOnce(ready(current))
   const copyText = observeClipboard()
   enter(input, 'Answer B')
   await tick(1_000)
   enter(input, 'Answer A')
-  await tick(10_000)
   expect(save.mock.calls.map(([request]) => request.answer.value)).toEqual(['Answer B', 'Answer B'])
+  getStep.mockResolvedValueOnce(ready(current)).mockReturnValueOnce(reread.promise)
+  await commit(() => {
+    mounted.open({ topic: 'course', cursor: { epoch: 'one', sequence: 1 }, courseId: 'course-a' })
+  })
+  expect(input.readOnly).toBe(true)
+  await commit(() => {
+    replay.resolve(outdated())
+  })
+  await commit(() => {
+    mounted.open({
+      topic: 'preparation',
+      cursor: { epoch: 'one', sequence: 2 },
+      courseId: 'course-a',
+    })
+  })
+  expect(mounted.programRequests).toHaveLength(3)
+  expect(input.value).toBe('Answer A')
+  expect(pane.getByRole('button', { name: 'Copy' })).toBeDefined()
+  await commit(() => {
+    reread.resolve(ready(current))
+  })
   expect(pane.getByRole<HTMLInputElement>('textbox', { name: 'Answer' }).value).toBe('')
   expect(pane.getByText('Answer A')).toBeDefined()
   for (const button of pane.getAllByRole('button', { name: 'Copy' })) {
     await commit(() => fireEvent.click(button))
   }
   expect(copyText.mock.calls).toEqual([['Answer B'], ['Answer A']])
+  await tick(10_000)
+  expect(save).toHaveBeenCalledTimes(2)
+})
+
+test('a late version floor supersedes an explicit same-step opening of a lower edition', async () => {
+  const saveReply = Promise.withResolvers<Awaited<ReturnType<DraftRemote['saveDraft']>>>()
+  const oldRead = Promise.withResolvers<Awaited<ReturnType<StepRemote['getStep']>>>()
+  const currentRead = Promise.withResolvers<Awaited<ReturnType<StepRemote['getStep']>>>()
+  const save = vi.fn<DraftRemote['saveDraft']>().mockReturnValueOnce(saveReply.promise)
+  const { pane, input, getStep, mounted } = await openDraft(save)
+  enter(input, 'Copy from version one')
+  await tick(1_000)
+  const second = ready({ ...exerciseView, stepVersion: 2 })
+  getStep.mockResolvedValueOnce(second).mockReturnValueOnce(oldRead.promise)
+  await commit(() => {
+    mounted.open({ topic: 'course', cursor: { epoch: 'one', sequence: 1 }, courseId: 'course-a' })
+  })
+  await commit(() => fireEvent.click(pane.getByRole('button', { name: 'Show updated step' })))
+  const oldSignal = getStep.mock.lastCall?.[1]
+  getStep.mockReturnValueOnce(currentRead.promise)
+  await commit(() => {
+    saveReply.resolve(outdated(3))
+  })
+  await commit(() => {
+    oldRead.resolve(second)
+  })
+  expect(oldSignal?.aborted).toBe(true)
+  expect(pane.queryByRole('button', { name: 'Retry' })).toBeNull()
+  const latest = getDraft('Already saved on version three', 7)
+  await commit(() => {
+    const material = exerciseWithDraft({ state: 'loaded', draft: { ...latest, stepVersion: 3 } })
+    currentRead.resolve(ready({ ...material, stepVersion: 3 }))
+  })
+  expect(pane.getByRole<HTMLInputElement>('textbox', { name: 'Answer' }).value).toBe(
+    latest.answer.value,
+  )
+  expect(pane.getByText('Copy from version one')).toBeDefined()
+  expect(getStep.mock.calls.map(([address]) => address)).toEqual(
+    Array.from({ length: 4 }, () => ({ courseId: 'course-a', stepId: 'first' })),
+  )
+  await tick(10_000)
+  expect(save).toHaveBeenCalledTimes(1)
 })
 
 test.for(['readable', 'record-newer'])(
@@ -1368,7 +1432,7 @@ test.for(['draft', 'fresh baseline'])('defers a %s behind the narrow outline', a
   expect(save).not.toHaveBeenCalled()
 })
 
-test('a hidden self invalidation does not reread after the same autosave is acknowledged', async () => {
+test('an acknowledgement cannot identify a hidden draft event at the same revision', async () => {
   const pending = Promise.withResolvers<Awaited<ReturnType<DraftRemote['saveDraft']>>>()
   const save = vi.fn<DraftRemote['saveDraft']>().mockReturnValueOnce(pending.promise)
   const { getStep, input, mounted, tab, wrap } = await openDraft(save)
@@ -1386,15 +1450,23 @@ test('a hidden self invalidation does not reread after the same autosave is ackn
   await commit(() => {
     pending.resolve(ready(getDraft('Own confirmed answer', 1)))
   })
+  getStep.mockResolvedValueOnce(
+    ready(
+      exerciseWithDraft({
+        state: 'loaded',
+        draft: getDraft('Already replaced at revision one', 1),
+      }),
+    ),
+  )
   await commit(() => {
     tab.rerender(wrap())
   })
-  expect(getStep).toHaveBeenCalledTimes(1)
-  expect(input.value).toBe('Own confirmed answer')
+  expect(getStep).toHaveBeenCalledTimes(2)
+  expect(input.value).toBe('Already replaced at revision one')
   expect(save).toHaveBeenCalledTimes(1)
 })
 
-test.for(['clean', 'edited'])(
+test.for(['clean', 'edited', 'failed hidden', 'failed after reveal'])(
   'an ordinary read supersedes a queued draft invalidation only on a compatible %s basis',
   async (basis) => {
     const save = vi.fn<DraftRemote['saveDraft']>()
@@ -1416,18 +1488,77 @@ test.for(['clean', 'edited'])(
       state: 'loaded',
       draft: getDraft('Refreshed by course', 3),
     })
-    getStep.mockResolvedValueOnce(
-      ready(basis === 'edited' ? { ...refreshed, stepVersion: 2 } : refreshed),
-    )
+    const failure = { ok: false, error: { code: 'gateway/internal' } } as const
+    const lateRead = Promise.withResolvers<Awaited<ReturnType<StepRemote['getStep']>>>()
+    if (basis === 'failed hidden' || basis === 'failed after reveal') {
+      if (basis === 'failed hidden') getStep.mockResolvedValueOnce(failure)
+      else getStep.mockReturnValueOnce(lateRead.promise)
+      getStep.mockResolvedValueOnce(ready(refreshed))
+    } else
+      getStep.mockResolvedValueOnce(
+        ready(basis === 'edited' ? { ...refreshed, stepVersion: 2 } : refreshed),
+      )
     await commit(() => {
       mounted.open({ topic: 'course', cursor: { epoch: 'one', sequence: 2 }, courseId: 'course-a' })
     })
+    expect(getStep).toHaveBeenCalledTimes(2)
     await commit(() => fireEvent.click(outline))
+    if (basis === 'failed after reveal') {
+      expect(getStep).toHaveBeenCalledTimes(2)
+      await commit(() => {
+        lateRead.resolve(failure)
+      })
+    }
     const shown = pane.getByRole<HTMLInputElement>('textbox', { name: 'Answer' })
     expect(shown.value).toBe(
       basis === 'edited' ? 'Still typed on version one' : 'Refreshed by course',
     )
-    expect(getStep).toHaveBeenCalledTimes(2)
+    expect(getStep).toHaveBeenCalledTimes(basis.startsWith('failed') ? 3 : 2)
     expect(save).not.toHaveBeenCalled()
   },
 )
+
+test('an invalidated clean draft adopts revision one without accepting a pre-event reply', async () => {
+  const stale = Promise.withResolvers<Awaited<ReturnType<StepRemote['getStep']>>>()
+  const save = vi.fn<DraftRemote['saveDraft']>()
+  const { input, getStep, mounted } = await openDraft(save, {
+    state: 'loaded',
+    draft: getDraft('Cached revision eight', 8),
+  })
+  getStep.mockReturnValueOnce(stale.promise)
+  await commit(() => {
+    mounted.open({ topic: 'course', cursor: { epoch: 'one', sequence: 1 }, courseId: 'course-a' })
+  })
+  expect(input.value).toBe('Cached revision eight')
+  getStep.mockResolvedValueOnce(
+    ready(
+      exerciseWithDraft({
+        state: 'loaded',
+        draft: getDraft('Durable replacement at revision one', 1),
+      }),
+    ),
+  )
+  await commit(() => {
+    mounted.open({
+      topic: 'draft',
+      cursor: { epoch: 'one', sequence: 2 },
+      courseId: 'course-a',
+      stepId: 'first',
+      revision: 1,
+    })
+  })
+  expect(input.value).toBe('Durable replacement at revision one')
+  await commit(() => {
+    stale.resolve(
+      ready(
+        exerciseWithDraft({
+          state: 'loaded',
+          draft: getDraft('Old snapshot from before the event', 8),
+        }),
+      ),
+    )
+  })
+  expect(input.value).toBe('Durable replacement at revision one')
+  expect(getStep).toHaveBeenCalledTimes(3)
+  expect(save).not.toHaveBeenCalled()
+})
