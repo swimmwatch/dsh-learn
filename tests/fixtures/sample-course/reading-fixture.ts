@@ -597,7 +597,7 @@ async function seedLegacy(rows: ReturnType<typeof seedRows>) {
   const lesson = (lessonId: string, title: string, steps: string[]) => ({
     lessonId,
     title,
-    steps: steps.map(stepSlot),
+    steps: steps.map((stepId) => stepSlot(stepId)),
   })
   for (const [moduleId, lessons] of [
     [
