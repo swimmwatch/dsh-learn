@@ -73,6 +73,7 @@ import {
   witnessMissingReadingInterruptions,
   witnessNativeChoice,
   witnessNativeChoiceLoss,
+  witnessNativeChoiceTransition,
   witnessNativeDraft,
 } from './russian-design-reading.ts'
 import { captureReadyDesign } from './russian-design-ready.ts'
@@ -4209,15 +4210,29 @@ const nativeChoiceWitness =
 const nativeChoiceLoss =
   process.env.DSH_LEARN_STEP6_CONTINUE_READING === RUSSIAN_DESIGN_BATCH &&
   process.env.DSH_LEARN_DESIGN_READING_WITNESS === NATIVE_CHOICE_LOSS_WITNESS
+const nativeChoiceTransition =
+  process.env.DSH_LEARN_DESIGN_READING_WITNESS === 'dsl21-choice-transition'
 
-if (nativeChoiceWitness || nativeChoiceLoss) {
+if (nativeChoiceTransition) {
+  expect(process.env.DSH_LEARN_STEP6_CONTINUE_READING).toBe(RUSSIAN_DESIGN_BATCH)
+  expect(process.env.DSH_LEARN_DESIGN_FULL_IDS).toBeFalsy()
+  expect(process.env.DSH_LEARN_DESIGN_CAPTURED_IDS).toBeFalsy()
+  expect(process.env.DSH_LEARN_STEP6_CHANGE_SAMPLE).not.toBe('1')
+  expect(process.env.DSH_LEARN_RUSSIAN_DESIGN_PORT).toBeUndefined()
+  expect(completeDsl85Step6).toBe(false)
+}
+
+if (nativeChoiceWitness || nativeChoiceLoss || nativeChoiceTransition) {
   test.describe('placeholder Russian native choice', () => {
-    test.use({ locale: 'ru-RU', ...(nativeChoiceLoss ? { serviceWorkers: 'block' } : {}) })
-    const title = nativeChoiceLoss
-      ? 'keep one real choice result after its native HTTP submit reply is lost'
-      : 'grade the shared choice lesson through the actual Learn panel'
+    const strictChoice = nativeChoiceLoss || nativeChoiceTransition
+    test.use({ locale: 'ru-RU', ...(strictChoice ? { serviceWorkers: 'block' } : {}) })
+    const title = nativeChoiceTransition
+      ? 'observe native choice task-fetch transitions at 640'
+      : nativeChoiceLoss
+        ? 'keep one real choice result after its native HTTP submit reply is lost'
+        : 'grade the shared choice lesson through the actual Learn panel'
     test(title, async ({ page }, info) => {
-      test.setTimeout(90_000)
+      test.setTimeout(nativeChoiceTransition ? 150_000 : 90_000)
       expect(process.env.DSH_LEARN_STEP6_CHANGE_SAMPLE).not.toBe('1')
       expect(process.env.DSH_LEARN_DESIGN_FULL_IDS).toBeFalsy()
       expect(process.env.DSH_LEARN_DESIGN_CAPTURED_IDS).toBeFalsy()
@@ -4226,7 +4241,7 @@ if (nativeChoiceWitness || nativeChoiceLoss) {
           true,
         )
       const port = russianReadingPort(process.env)
-      assertProduct2Stand(port, nativeChoiceLoss)
+      assertProduct2Stand(port, strictChoice)
       await signIn(page, RUSSIAN_DESIGN_BATCH)
       const previewNotice = page.getByRole('dialog', {
         name: 'Уведомление о предварительном просмотре',
@@ -4242,14 +4257,16 @@ if (nativeChoiceWitness || nativeChoiceLoss) {
       })
       const panel = page.locator(`${panelSelector}:visible`)
       const verify = () => {
-        assertProduct2Stand(port, nativeChoiceLoss)
+        assertProduct2Stand(port, strictChoice)
         expect(new URL(page.url()).origin === `http://127.0.0.1:${String(port)}`).toBe(true)
       }
       if (nativeChoiceLoss) {
         await witnessNativeChoiceLoss({ page, panel, info }, verify, () => openLibrary(page))
       } else {
         await openLibrary(page)
-        await witnessNativeChoice(panel, verify)
+        if (nativeChoiceTransition)
+          await witnessNativeChoiceTransition({ page, panel, info }, verify)
+        else await witnessNativeChoice(panel, verify)
       }
     })
   })
@@ -4259,6 +4276,7 @@ if (
   process.env.DSH_LEARN_STEP6_CONTINUE_READING === RUSSIAN_DESIGN_BATCH &&
   !nativeChoiceWitness &&
   !nativeChoiceLoss &&
+  !nativeChoiceTransition &&
   !(completeDsl85Step6 && recheckCompletion)
 ) {
   const readingWitness = process.env.DSH_LEARN_DESIGN_READING_WITNESS

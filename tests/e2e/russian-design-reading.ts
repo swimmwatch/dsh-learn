@@ -1,4 +1,5 @@
 import { writeFileSync } from 'node:fs'
+import { setTimeout as delay } from 'node:timers/promises'
 
 import {
   expect,
@@ -3536,6 +3537,121 @@ export async function witnessNativeChoice(panel: Locator, verify: () => void) {
   await expect(panel.getByText('Шаг завершён, баллы не начислены.', { exact: true })).toBeVisible()
 }
 
+const choiceDeliverySamples = [
+  { position: 3, holdMs: 200 },
+  { position: 4, holdMs: 2_000 },
+] as const
+
+/**
+ * Diagnose delivery to the client after the Host has already answered. No form is edited.
+ * @param ctx - Native fixed-width Learn pane and private diagnostic evidence location.
+ * @param sample - Exact fixture marker and experimental client hold, not a latency threshold.
+ * @param verify - Re-prove the existing strict listener and authenticated page before forwarding.
+ */
+async function observeChoiceDelivery(
+  ctx: InterruptionContext,
+  sample: (typeof choiceDeliverySamples)[number],
+  verify: () => void,
+) {
+  const { page, panel, info } = ctx
+  const { position, holdMs } = sample
+  const { bar, skeleton, ready, stepFailure } = readingLocators(panel)
+  const marker = bar.getByRole('button', {
+    name: new RegExp(`^Шаг ${String(position)} из 6, `, 'u'),
+  })
+  const address = addressedPythonStep(position)
+  const matches = (input: unknown) => exactRussianReadAddress(input, address)
+  const label = `choice-task-fetch-diagnostic-step-${String(position)}`
+  const before = await transitionFrame(panel, info, `${label}-before`, false)
+  verify()
+  const held = await armRussianDesignRead(
+    page,
+    'getStep',
+    (input) => {
+      if (!matches(input)) return false
+      verify()
+      return true
+    },
+    'hold',
+  )
+  let reads = 0
+  const countRead = (request: Request) => {
+    const read = unaryAddress(request, 'getStep')
+    if (read && matches(read.input)) reads++
+  }
+  page.on('request', countRead)
+  try {
+    let observedHoldMs: number
+    try {
+      await marker.press('Enter')
+      await expect
+        .poll(held.seen, { timeout: 6_000, message: 'Native choice reply is held' })
+        .toBe(true)
+      const observedAt = performance.now()
+      await delay(holdMs)
+      await expect(marker).toHaveAttribute('aria-current', 'step')
+      await expect(skeleton).toBeVisible()
+      await expect(ready).toHaveCount(0)
+      await expect(stepFailure).toHaveCount(0)
+      const pending = await transitionFrame(panel, info, `${label}-held`, false)
+      expectStablePendingFrame(before, pending, 640)
+      observedHoldMs = Math.round(performance.now() - observedAt)
+    } finally {
+      held.release()
+      await held.close()
+    }
+    await expect(marker).toHaveAttribute('aria-current', 'step')
+    await expect(skeleton).toHaveCount(0)
+    await expect(stepFailure).toHaveCount(0)
+    const controls = await releasedChoiceControls(panel, position)
+    const after = await transitionFrame(panel, info, `${label}-released`, false)
+    expectStablePendingFrame(before, after, 640)
+    expect(reads).toBe(1)
+    await readingReceipt(info, label, { reads, holdMs, observedHoldMs, controls })
+  } finally {
+    page.off('request', countRead)
+  }
+}
+
+/**
+ * @param panel - The pane after releasing the real choice read.
+ * @param position - Exact fixture marker determining the form kind.
+ * @returns Geometry of the available unchecked choice and Next controls.
+ */
+async function releasedChoiceControls(panel: Locator, position: 3 | 4) {
+  const single = position === 3
+  const form = single
+    ? panel.getByRole('radiogroup', { name: 'Выберите один вариант из списка', exact: true })
+    : panel.getByRole('group', { name: 'Выберите все подходящие ответы из списка', exact: true })
+  const role = single ? 'radio' : 'checkbox'
+  const options = form.getByRole(role)
+  const next = panel.getByRole('button', { name: 'Следующий шаг', exact: true })
+  await expect(form).toBeVisible()
+  await expect(options).toHaveCount(single ? 6 : 5)
+  await expect(form.getByRole(role, { checked: true })).toHaveCount(0)
+  await expect(options.first()).toBeEnabled()
+  await expect(next).toBeEnabled()
+  const firstOption = await options.first().boundingBox()
+  const nextBox = await next.boundingBox()
+  if (!firstOption || !nextBox) throw new Error('Missing native choice or Next geometry')
+  expect(nextBox.y).toBeGreaterThan(firstOption.y)
+  return { firstOption, next: nextBox }
+}
+
+/**
+ * @param ctx - Existing authenticated Russian fixture pane.
+ * @param verify - Existing strict stand and page binding check.
+ */
+export async function witnessNativeChoiceTransition(ctx: InterruptionContext, verify: () => void) {
+  const { panel, page } = ctx
+  verify()
+  await selectNativePythonStep(panel)
+  await page.setViewportSize({ width: 2300, height: 900 })
+  const splitter = page.locator('div[data-side="rightbar"]:visible')
+  expect(await resizePane(panel, splitter, 640)).toBe(640)
+  for (const sample of choiceDeliverySamples) await observeChoiceDelivery(ctx, sample, verify)
+}
+
 async function observeReleasedStep(
   panel: Locator,
   control: Awaited<ReturnType<typeof controlNextRead>>,
@@ -3595,9 +3711,14 @@ async function interruptionFrame(
  * geometry does not need scroll compensation; the skeleton itself can change body height.
  * @param initial - The previously ready lesson at its top.
  * @param pending - The held request at the same width, before starting the next action.
+ * @param width - The exact width assigned to this witness.
  */
-function expectStablePendingFrame(initial: InterruptionFrame, pending: InterruptionFrame) {
-  expect(initial.width).toBe(480)
+function expectStablePendingFrame(
+  initial: InterruptionFrame,
+  pending: InterruptionFrame,
+  width = 480,
+) {
+  expect(initial.width).toBe(width)
   expect(initial.scroll).toBe(0)
   expect(pending).toMatchObject({ width: initial.width, scroll: initial.scroll })
   for (const region of ['header', 'rail', 'content'] as const) {
