@@ -1015,3 +1015,41 @@ No unchanged milestone 1 surfaces except affected shared-style consumers, later 
     the exact prior original-export results through Dot. No owner decision is needed for this
     source checkpoint. **0/8**, 02 remains open; 07/08 not entered. No fixtures, guards, test
     code, profiles, browser, stand, exports, PR or merge changed in this step.
+- 2027-01-02 UTC — **G1/02 denial diagnostic, separate from the measured case.** The diagnostic
+  annotates only the existing `unplanned-native-operation` denial, with four exact local unary
+  POST labels and `unknown`. The three picker/workspace labels are named in pinned DSH
+  `0.3.0-rc.4` package `dsh-api-workspace-controller/lib/typert.remote-client.d.ts:32–37,55–60`.
+  The stock startup lead `models/catalog` is requested by
+  `dsh-client-ui-model-selection/src/client/service.ts:44–50` and `src/client/catalog.ts:48–57`,
+  and served by `dsh-api-settings-controller/src/models.ts:139–146`. It requests catalog metadata,
+  not inference. `dsh-client-connection/src/client/rpc.ts:31–75` maps unary calls to HTTP POST.
+  No named category becomes an allowance. No claim about native mux or unobserved redirect hops.
+  - **Independent review before any browser:** Sol `xhigh` confirmed the unchanged setup
+    admission, ownership and seal, and byte-identical measured guard and suite. Classification
+    never reads headers or body, records no request-derived strings, and still calls the same
+    single `abort()` in `finally`; an abort failure cannot continue or retry. Four deterministic
+    tests exercised the registered callback against exact and ambiguous requests, exceptions
+    and abort failure. Final focused `vitest --project stand` selection of
+    `dsl86-program-setup.test.ts` and `browser-safety.test.ts`: **33 passed, exit `0`**. Scoped
+    types, ESLint, format and exact one-case collection passed. An initial hash preflight stopped
+    before browser execution; independent review rechecked the tightened final test assertions,
+    with both runtime source hashes unchanged.
+  - **One diagnostic-only attempt, exit `1`, 11:01:02–11:01:24 UTC.** The preserved own
+    `dsl86-g1-named-paging` fixture on 43186 ran through stock named startup (30.18 s, exit `0`,
+    status `0`, HTTP `401`) on the same Learn archive `006e0d4d6ab8`. The existing refusal
+    stopped all 12 classified requests: **`models/catalog`: 2; `unknown`: 10**;
+    `directoryPicker/list`, `workspace/create` and `directoryPicker/createDirectory`: `0` each.
+    These counts belong to this invocation, not the earlier split attempt. Setup create
+    attempts/admissions/acknowledgements `0/0/0`; exact workspace and conversation unproved;
+    no seal; context closed with the guard active. No measurement, Learn opening, preference
+    write, material read or study action. No raw request data was recorded by the diagnostic.
+  - The first result and prior failures are retained; stdout/stderr/exit/time and `run-110102/`
+    fixed-count JSON are in the owned auxiliary checkout under the `g1-setup-denial-diagnostic`
+    receipt. Reviewed diagnostic code and tests remain local; no unverified setup candidate
+    is published. Stop and status exited `0`, status `stopped`, TCP/UDP 43186 free. No new or
+    foreign profile, model, export, PR or merge. **0/8**, 02 open; 04 not replayed; 07/08 not entered.
+  - **Next:** the exact catalog call explains two new refusals, not the remaining ten, and
+    does not establish that forwarding it is necessary or allowed. Keep both guards and the
+    fixture unchanged. Reconcile startup's remaining named operations from pinned source or
+    already-authorized sanitized evidence before proposing a different setup. No added admission,
+    repeated diagnostic, or measured run on this evidence alone.
