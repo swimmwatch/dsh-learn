@@ -63,3 +63,12 @@ or [About read states](../../../tests/client/library/about-read-states.test.tsx)
   reopening the retained generation-11 fixture under generation 21 would write its stamp and
   run recovery; preserve the prior native evidence. Pager rev 2350 exact originals and a safe
   current synthetic fixture remain needed. The 01 criteria and status stay open.
+- 2027-01-02 UTC — With the new, separately owned named Russian fixture and exact archive
+  `dsh-learn-006e0d4d6ab8.tgz`, the first browser command exited `1` before entering Learn:
+  the workspace picker was inert. After reusing the exact native Preview acknowledgement, one
+  corrected 01/02 command exited `0`; 01 proved Base Light 640 search, six About topics, Back
+  with retained query and opener focus (scroll `0 → 0`), a locally held/refused description
+  read and exact native Retry. New browser receipts: `g1-f2409e43/browser-corrected/` and
+  `corrected-run-094238/` in `dsl86-g1-current-audit`. Native total/pages and pager geometry
+  were not observed: the previous mixed-17 witness does not apply to the approved named-13
+  fixture. No exact rev 2350 match, other theme/width pass, or full axe/contrast result.

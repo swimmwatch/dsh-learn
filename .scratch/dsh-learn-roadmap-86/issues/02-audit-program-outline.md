@@ -53,3 +53,11 @@ No source or test change unless later issued as a precise eligible correction.
   specimen. This is not the historical `#ebebeb` backdrop; neither the prior failure nor exact CSS
   ownership is superseded. See `g1-operational/test-evidence/`. Full theme/width transitions,
   keyboard and pointer states, and exact board pairs remain open.
+- 2027-01-02 UTC — On the current stock Russian fixture and archive
+  `dsh-learn-006e0d4d6ab8.tgz`, the first selected 01/02 command exited `1` at workspace setup;
+  one corrected command exited `0`. Base Light 640: real Program returned six modules and
+  18 lessons; the controlled Program wait/refusal and outline-only Retry retained the active
+  lesson and exact material node, with no extra step reads in recovery. See test-owned
+  `native-program-and-outline-retry.json` and `outline-only-refusal.json` in `corrected-run-094238/`
+  under the preserved `dsl86-g1-current-audit` checkout. The result does not verify DSL-12
+  restored place, current Claude metric colors, exact pairs or remaining transition/focus states.

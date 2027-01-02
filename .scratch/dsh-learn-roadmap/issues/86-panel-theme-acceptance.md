@@ -711,3 +711,50 @@ No unchanged milestone 1 surfaces except affected shared-style consumers, later 
     and native mark untouched. Dot must confirm a supported placement that does not reset or
     reuse the retained profile. The 640 CHOICE count disagreement is recorded above without
     choosing a value; it remains a separate future comparison input.
+- 2027-01-02 UTC — **G1 clean placement accepted and exercised.** In the same Task, Dot approved
+  a separate exact-source worktree `dsl86-g1-current-audit` at `f2409e4334fe12fc90ca3b29f6eda9ac9f816d57`.
+  Its initial `.local/stand` was absent, and the reserved 43186 had no listener. The original
+  generation-11 profile, native mark and receipts were not opened, moved, copied or upgraded.
+  Frozen install passed. Stock `stand start --port 43186 --with-sample-course=russian-reading`
+  exited `0` in 32.47 s; owned status exited `0`, unauthenticated loopback returned HTTP `401`.
+  DSH/SDK `0.3.0-rc.4`, stock Better Sidebar `0.36.0` pin; Learn archive
+  `dsh-learn-006e0d4d6ab8.tgz` SHA-256 `006e0d4d6ab87c4199f4ac7b4919903d68f4b7b9a0ac82aa14100d4c4b66a77b`
+  matches the checked product. No model or credential import. This establishes server setup,
+  not visual matches or a total-course observation.
+  - The existing G1 native toggle requires Claude even for the Base witnesses. Only the exact
+    previously approved Claude Style `0.24.0` archive was admitted (SHA-256
+    `e98ec4a9baf98aba7a8682a30cbc477a5b90551c799bf71db82678baa576f16e`, 130/130 matched).
+    The first isolation call exited `1` before the installer (missing forbidden-root argument);
+    the corrected isolated add with scripts ignored exited `0`. Package presence is not paint.
+  - Chromium 146, stock sandbox and capture settings. Only 01 About/Back and 02 Program/outline
+    were selected. The first command exited `1`: both cases stopped at the inert Russian workspace
+    chooser before opening Learn, with no page or console errors. No read witness or 04 run.
+    Full first stdout/stderr were lost to runner output-directory cleanup; preserve the exit,
+    time, diagnostic files and sanitized summary separately. The narrowly reviewed correction
+    reuses DSL-21's existing exact native Preview acknowledgement ahead of the same workspace
+    picker. No change to a product, fixture, guard, capture or test selection.
+  - **One corrected run, exit `0`, 2/2 (09:42:38–09:43:11 UTC).** Actual Base Light 640:
+    **01** exact synthetic Python search and native About, six topics; Back retained query and
+    opener focus, scroll `0 → 0`; controlled description wait/refusal and exact native Retry.
+    **02** six modules, 18 lessons; controlled Program wait/refusal and outline-only Retry
+    retained the selected lesson and the same material node, with zero extra step reads in that
+    recovery window. Both diagnostic lists empty and both native theme lifecycle receipts show
+    restoration to initially enabled Claude. These are functional no-capture checks; no new
+    Claude contrast/layout result. Opening material may save place in the fresh fixture, but
+    neither selected scenario invokes a study mark. No DSL-12 restore or DSL-21 Choice case ran.
+    Reference `g1-f2409e43/` and `corrected-run-094238/` in the preserved auxiliary worktree;
+    the separate `browser-corrected/` logs and test-owned JSON are retained. The test-only
+    correction passed types, format, scoped ESLint and independent review.
+  - **Unrun boundaries:** the fresh named fixture is specified as 13 courses; the existing 01
+    paging test requires the mixed set of 17 and `5/5/5/2`. It was not invoked. Do not mask the
+    mismatch or infer an observed total. The board-free 03 stock scene opens displayed material
+    but requires zero non-read operations; current Learn can persist `saveLastPlace` on that
+    opening. Do not override that observer. The historical 03 saved-link/05 entry findings are
+    retained; their Learn entry/link sources did not change and neither case was repeated here.
+  - Exact pager rev 2350 and study/status/C-13 rev 2351 originals or sanitized manifests still
+    needed via Dot. No substitution, matching visual credit, or export. Future CHOICE 640 still
+    needs the agreed source and fixture, and four 1440 requests still need exact prior outcome
+    receipts (0/4 originals verified). No 06 reopening, 07 edit, 08 run, PR or merge. Ordinary
+    `stand stop` and `status` exited `0`; status reported stopped, and separate TCP/UDP check
+    confirmed 43186 free. Both profiles and evidence are retained. Count unchanged: **0/8**
+    (G1 0/5; 06 disposition only; 07 and 08 not started).

@@ -2795,6 +2795,19 @@ async function checkSourceRecoveryFixture(page: Page, info: TestInfo) {
 }
 
 /**
+ * A fresh Russian profile can block the workspace picker with the native preview notice.
+ * @param page - Authenticated disposable stand page.
+ */
+async function dismissRussianPreviewNotice(page: Page) {
+  const previewNotice = page.getByRole('dialog', {
+    name: 'Уведомление о предварительном просмотре',
+    exact: true,
+  })
+  await clickIfVisible(previewNotice, 'Продолжить')
+  await expect(previewNotice).toBeHidden()
+}
+
+/**
  * Register through the native picker when the selected witness can start on a fresh stand.
  * @param page - Authenticated disposable stand page.
  * @param options - Capture and stand conditions that permit workspace registration.
@@ -4240,6 +4253,7 @@ if (auditDsl86) {
         expect(process.env.DSH_LEARN_STEP6_CHANGE_SAMPLE).not.toBe('1')
         assertProduct2Stand(port)
         await signIn(page, RUSSIAN_DESIGN_BATCH, String(port))
+        await dismissRussianPreviewNotice(page)
         await selectDesignWorkspace(page, {
           legacyWitness: false,
           narrowRecovery: false,
@@ -4354,12 +4368,7 @@ if (nativeChoiceWitness || nativeChoiceLoss || nativeChoiceTransition) {
       const port = russianReadingPort(process.env)
       assertProduct2Stand(port, strictChoice)
       await signIn(page, RUSSIAN_DESIGN_BATCH)
-      const previewNotice = page.getByRole('dialog', {
-        name: 'Уведомление о предварительном просмотре',
-        exact: true,
-      })
-      await clickIfVisible(previewNotice, 'Продолжить')
-      await expect(previewNotice).toBeHidden()
+      await dismissRussianPreviewNotice(page)
       await selectDesignWorkspace(page, {
         legacyWitness: false,
         narrowRecovery: false,
