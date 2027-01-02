@@ -653,3 +653,50 @@ No unchanged milestone 1 surfaces except affected shared-style consumers, later 
     the DSL-12 handoff, statuses, dependencies and criteria unchanged. No check, export, stand,
     install, new task or merge. 08 remains held until both actual merges and verified lasting
     integration, including DSL-21.
+- 2027-01-02 UTC — **Current-main reconciliation; proceed with G1 first.** Both dependency Tasks
+  are `resolved` on `origin/main` `cda513409a890bb879fa325cafbda5077962b369`: [DSL-12 PR #200](https://github.com/swimmwatch/dsh-learn/pull/200)
+  merged as `8203b0bd9b9ee65e6e4b90066a23de04f0e34d87`; [DSL-21 PR #202](https://github.com/swimmwatch/dsh-learn/pull/202)
+  merged at current main. Both exact PR heads had CI 5/5; the checked DSL-21 head
+  `f7e40ba4d719b92d405645939cf0cf7f129f2fd0` and current main have no file differences.
+  Dot supplied the verified lasting receipts (DSL-12 previously; DSL-21 update and status exit
+  `0`, 30.938 s update, `dsh-learn-006e0d4d6ab8.tgz`, HTTP `401`). No lasting operation here.
+  - Main integrated into the own branch at `ee3a544b06792b152cefdaad50ff94d90a6d8580`. Both sides
+    of the `tests/e2e/stand.spec.ts` conflict were preserved: separate DSL-86/Gruvbox and native
+    reading/choice registrations, with all opt-out conditions retained. Product, scripts,
+    package and lockfile match main. No Task status, ownership, prior receipt or blocker list
+    changed. Typecheck, scoped ESLint/format, and default, DSL-86 03/05-only, Gruvbox-only and
+    DSL-21 transition collection succeeded without browser execution. Exact logs and exits:
+    `.local/task-runs/dsh-learn-roadmap-86/main-cda51340/`. These are integration checks, not
+    installed product results. Progress remains **0/8** (G1 0/5, 06–08 each open).
+  - **First unfinished:** reconcile the existing 01 ready list/About evidence against changed
+    consumers on this base, starting with the existing focused mounted read states. Only an
+    affected, eligible current native read witness may follow; do not replay 04's real mark or
+    substitute the historical 17-course profile for an exact matching visual fixture. Keep
+    02/04's previous passed subsets, 03/05's failures, and Gruvbox's verified functional subset
+    as historical receipts. No new theme approval or repeat merely for a screenshot.
+  - `main-cda51340/design-inputs.md` reconciles the known references. Exact pager rev 2350 and
+    study/status and C-13 rev 2351 originals still need permitted copies or sanitized manifests
+    through Dot. For the later CHOICE check, request the authoritative 640 reference and matching
+    synthetic fixture plus ID-specific earlier export dispositions for the four 1440 roots;
+    outcomes are still unknown, 0/4 originals verified, so no export. Keep the 16 unrun DSL-12
+    visual cells and all unverified CHOICE pairs separate from native historical evidence.
+  - **07 before 08:** no patch for the identified Claude-owned link ink or unresolved native
+    sidebar findings. A correction requires a current Learn-owned failure, matching input and
+    disjoint paths. 06's exact Gruvbox approval/disposition stands; other candidates are not
+    approved or executed. The dependency merges remove only that prerequisite: do not enter 08
+    until G1/07 and the affected evidence gates are addressed. No PR or merge of DSL-86 to main.
+  - **Current 01 checkpoint:** the first mounted read-state command ran against stale generated
+    Remote descriptors and exited `1` (7 passed, 19 failed in fixture registration). The ordinary
+    current build regenerated those descriptors without a tracked edit; rerunning the same two
+    files exited `0`, 26/26. This is a mounted test/fixture recovery, not a visual pass or a Learn
+    defect. Preserve both exact outputs and exits under `main-cda51340/` as
+    `g1-01-mounted.*`, `build-current.*`, and `g1-01-mounted-rebuilt.*`.
+  - **Current installed witness boundary:** `main-cda51340/g1-delta.md` identifies the existing
+    board-free `native-material-only` rail for a missing 03 observation, not an 04 replay or a
+    visual pair. The strict 43186 binding does not prove a named seed is required: the bare and
+    named options use the same Web arguments; their seed selection differs separately. However,
+    current storage moves from generation `11` to `21` and a supported older-profile open can
+    recover records and write a new stamp. Do not treat this as read-only use of the retained
+    historical stand or risk the confirmed mark. Prove a safe supported current-build fixture and
+    ordinary lifecycle before a live run; no reset, cross-port launch, new environment, synthetic
+    write or guard weakening was used here.
