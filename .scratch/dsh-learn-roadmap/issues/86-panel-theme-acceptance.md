@@ -1518,3 +1518,25 @@ No unchanged milestone 1 surfaces except affected shared-style consumers, later 
     passes. On mismatch or uncertainty, stop with the receipts; no repeat under a new ID.
     **0/8**, installed gaps and 640/Library mismatches separate, no material action, 04 replay,
     07/08, visual acceptance, PR or merge.
+- 2027-01-02 UTC — **Four current CHOICE originals: stopped at revision preflight; no submit.**
+  On Dot-verified `af9efa4e`, the sole owned Penpot connector loaded the exact DSH Learn file.
+  One normal page-selection action timed out, but subsequent exact route predicates and
+  Plugin API readback confirmed the approved Desktop page; no second click. The app reported
+  2.19.5 and file revision 2351. All four expected top-level CHOICE loading roots matched
+  the indexed names and canvas sizes (`1440×1390` shown, `1440×1036` hidden).
+  - The single published-runner read-only revision acquisition failed. Only the sanitized
+    `read_only_revision_failed` category was retained; HTTP, timeout, guard and response
+    validation causes cannot be distinguished. No complete revision token was written, and
+    the Plugin API revision does not replace it. Before/after runner revision equality was
+    not measured. No approval was created, the deliberate offline plan was not invoked,
+    and no runner `run`, claim, submit intent, export POST, ZIP or output directory followed.
+    The owned connector stop returned `stopped`; no retry.
+  - **For all four roots:** confirmed non-submission for this operation and **0/4** new PNGs;
+    earlier outcomes remain unknown. The exact candidate manifest and byte-checked historic
+    copies were retained without changing the prior files or exclusions. Sanitized receipt:
+    `g1-current-references/choice-deliberate-live/disposition.md`. Next for Dot: establish a
+    supported source for the full runner revision token and a safe precise refusal category
+    before considering another action; do not infer the cause or repeat this preflight here.
+  - Prior Library originals and CHOICE/Library fixture mismatches remain separate from this
+    check. No installed 01/02 completion, design edit, stand, material action or 04 replay.
+    **0/8**, no 07/08, visual acceptance, PR or merge.
