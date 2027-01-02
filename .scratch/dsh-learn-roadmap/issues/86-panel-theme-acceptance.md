@@ -758,3 +758,51 @@ No unchanged milestone 1 surfaces except affected shared-style consumers, later 
     `stand stop` and `status` exited `0`; status reported stopped, and separate TCP/UDP check
     confirmed 43186 free. Both profiles and evidence are retained. Count unchanged: **0/8**
     (G1 0/5; 06 disposition only; 07 and 08 not started).
+- 2027-01-02 UTC — **G1 source and next-witness reconciliation.** Checked `main` `cda51340`
+  and the published current witness `0752867051caf5ed195317706d35dedf0e8b998b`; both refs were
+  unchanged, port 43186 was free. The earlier product base was `5cfbfdace`. Since then Learn's
+  list/About, Program/outline, material, and study-write owners changed; the pager component,
+  Program metric stylesheet, source dialog/link stylesheet and Learn sidebar descriptor did not.
+  The DSL-86 diff against current main remains test/record only. The first browser setup failure
+  and corrected 2/2 result remain separate; neither is an exact visual comparison.
+
+  | Ticket | Verified or attributed | Remaining G1 evidence |
+  | --- | --- | --- |
+  | [01 Library/About](../../dsh-learn-roadmap-86/issues/01-audit-library-about.md) | Current mounted 26/26 and installed Base Light 640 search, six-topic About, wait/refusal, Retry and opener focus. The `0 → 0` scroll and old mixed-17 pagination do not prove current named paging. | Exact 13 IDs, `5/5/3` and terminal Next, actual pager/row geometry, scrolled Back, affected focus/contrast/axe, and the revision-2350 exact comparisons. |
+  | [02 Program/outline](../../dsh-learn-roadmap-86/issues/02-audit-program-outline.md) | Current Base Light 640 Program had six modules and 18 lessons; controlled failure/Retry retained material and selection with no extra step reads in recovery. | The existing settled [Program metrics probe](../../../tests/e2e/dsl86-g1-audit.ts#L1001-L1042) can observe the changed Program on a supported stock start, without opening material. Current Claude Light 300/480/1440 paint and backdrop attribution, other affected transitions/focus and exact pairs still open. Historical `4.49156242:1` on `#ebebeb` and `5.354566:1` on white remain different specimens; neither supersedes the other. |
+  | [03 Text and saved sources](../../dsh-learn-roadmap-86/issues/03-audit-text-and-sources.md) | Historical Claude Light 640 link `4.0962972694792:1` against `4.5:1`; winning ink attributed to Claude Style. Learn's link and source dialog paths did not change. No current vendor replay. | Changed material and overflow, short-token contrast/axe, lazy focus/scroll and outline-beside-material witnesses. The board-free rail's [zero non-read check](../../../tests/e2e/stand.spec.ts#L4490-L4520) is incompatible with a planned `saveLastPlace` observation unless an existing admitted witness is shown. Do not waive that check or use a pure read to claim the write was verified. |
+  | [04 Study/progress](../../dsh-learn-roadmap-86/issues/04-audit-study-progress.md) | Historical one acknowledged mark, 1% progress, zero points. The mark service/write inputs changed on main; the retained receipt does not prove a current mark, and its real effect must never be replayed. | Pending/refusal, same-operation lost-ack status, visible focus, solid-track and metric paint, and exact study/status/C-13 inputs. None was inferred from the current Program reply. |
+  | [05 Native entry](../../dsh-learn-roadmap-86/issues/05-audit-sidebar-entry.md) | Historical glyph present on selected tab and wide launcher; native naming, axe and focus failed, narrow route unresolved. Learn's descriptor and package pins are unchanged. No current vendor retest and no demonstrated Learn defect. | Carry the exact native/unknown attribution and failure limits. Affected Learn evidence would first require an owned change or new, bounded evidence identifying its role; no external report or package change here. |
+
+  - **First next, conditional on supported placement: named 13 paging alone.** The current
+    [named fixture entry](../../../tests/fixtures/sample-course/reading-fixture.ts#L1115-L1133)
+    seeds Map plus Python and 11 companions. The existing
+    [ordinary paging helper](../../../tests/e2e/stand.spec.ts#L1740-L1818) independently asserts
+    offsets `0/5/10`, limit `5`, counts `5/5/3`, total `13`, `hasMore` true/true/false and 13 distinct
+    rows. It is not a standalone board-free DSL-86 selection; the mixed `auditPaging` still
+    expects 17 exact rows. Reuse the guarded G1 route for an explicit named-only case when the
+    placement is available: assert the 13 fixed fixture IDs, exact addresses and selected page,
+    distinguish the local hold/refusal from native Retry, measure actual pager/first-row order
+    and focus, and make no study write or capture. Leave the mixed-17 case intact. This is native
+    functional evidence only; it is not the Board's sample data or a visual match.
+  - **No safe stock run admitted on the preserved profiles in this step.** The original stays
+    untouched. On the newer stopped profile, Program has already opened material. Current Learn
+    can [persist a last place](../../../packages/learn/src/client/library/window.ts#L756-L769)
+    on display; an acknowledgement was not recorded by the prior narrow audit. Named startup's
+    [repeat inventory check](../../../tests/fixtures/sample-course/reading-fixture.ts#L582-L609)
+    refuses extra course records, including a confirmed last place. A no-sample restart, in turn,
+    does not meet the [existing 43186 sample-run guard](../../../tests/e2e/stand.spec.ts#L378-L417).
+    Do not delete place/draft rows, reseed to normalize, switch ports, or weaken either guard.
+    Prefer the next approved ordinary fresh named placement with paging selected **before**
+    opening material. No new placement or run attempted here; no failure at restart is claimed.
+  - **Exact input handoffs pending through Dot:** the [DSL-80 r2350 table](../../dsh-learn-roadmap-80/issues/01-approve-eight-pager-boards.md#L41-L58)
+    identifies the eight approved Courses/My Learning originals and their digests/dimensions;
+    obtain the exact eight PNGs or the retained `DSL-80-Penpot-2350-PNGs.zip` with `exports.tsv`
+    and `geometry.tsv`. Library overview images are not originals. For [DSL-11 r2351](11-mark-studied-progress.md#L250-L297),
+    obtain the five exact study/status PNGs and `desktop-originals.tsv`, plus the exact C-13 sheet
+    `e24280e9-9035-8039-8008-eaad05c12691` and sanitized `verified.jsonl:24` (SHA-256
+    `9e302796a402b5764d6aadbfd69d4e976b5259566335e7eacb9ea48ad16fe05b`). Match state and data as
+    well as width; do not treat archived 2295 sheets as these revisions. No re-export, substitute or
+    comparison. DSL-21's 640 contradiction and four unknown 1440 requests remain future handoff
+    only, 0/4 originals verified. No browser, test, theme, profile access or product change in this
+    source-only step. **0/8**; 01–05 open, 06 disposition only, 07/08 not entered.
