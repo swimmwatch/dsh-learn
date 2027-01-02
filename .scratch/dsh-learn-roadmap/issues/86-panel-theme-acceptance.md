@@ -1239,3 +1239,30 @@ No unchanged milestone 1 surfaces except affected shared-style consumers, later 
     No need to recapture same-state mismatches.
     Stand untouched, 43186 free. **0/8**; 01/02 installed gaps separate, 04 not replayed,
     07/08 gated. No new acceptance, PR or merge.
+- 2027-01-02 UTC — **Retained 1440 originals reconciled in the Task-owned evidence.**
+  Read only the 14 named PNGs from the approved handoffs. Independently checked PNG structure
+  and chunk CRCs, dimensions, byte counts and SHA-256; exclusive private copies read back
+  byte-for-byte. Opened all 14 for state inspection. The earlier 14 approved pager/study/C-13
+  originals and their receipts were not changed. No editor, export job or product stand ran.
+
+  | Reference group | Retained here | Revision provenance |
+  | --- | ---: | --- |
+  | DSL-80 Library, My Learning initial loading | 1 | The owner-provided exact r2351 source attestation, `1440×850`, 27,654 bytes and SHA-256 all match the delivered PNG. This is not a local read of the original exporter ledger. |
+  | Remaining DSL-80 Library: six loading and three requested-page-2 failures | 9 | The source-owning Session reports exact matches in the prior r2351 registers. The named handoff contains the PNGs but no per-root source registry surfaced there; local hashes and dimensions establish the copies, not an independent match to r2351. |
+  | DSL-79 About, Program and Text loading with outline shown/hidden | 4 | All fields match the approved `png-artifacts.tsv` rows 43–46. Their export revision is unrecorded; neither the later live file's r2351 nor a need to re-export follows from these rows. |
+  | Four 1440 CHOICE task-fetch, S5/S6 × outline shown/hidden | 0 | All four historic submit outcomes remain unknown. Keep their existing exclusions. |
+
+  - Visual readback shows seven Library placeholders and three distinct errors with the page-2
+    notice and Retry. The two My Learning loading renders both show «Курсы»; their pixels do
+    not identify page 2. About and Program loading are distinct; both Text renders retain lesson
+    2.1, with the outline visible in only one. Sample counts and prototype controls do not
+    establish a same-state product pair. No installed evidence or visual acceptance added.
+  - Independent Sol `xhigh` review checked the source boundary. Private evidence:
+    `g1-current-references/retained-originals-20270102/{inventory.tsv,visual-review.md}` and
+    the 14 exact PNGs in that directory. No files are missing from the former 14-row plan;
+    it remains retired. The only r2351 follow-up for the nine is a sanctioned extract from the
+    existing source verification: exact file/page/revision plus the nine root-to-SHA-256
+    mappings and verification status. For the other four, retain revision unknown unless
+    an actual source receipt is found; no staleness has been established. No new export request.
+    The 640 CHOICE and Library fixture mismatches, installed 01/02 gaps, and 04 no-replay
+    remain separate. **0/8**, 07/08 gated. No design, guard, PR or merge change.
