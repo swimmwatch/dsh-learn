@@ -909,3 +909,46 @@ No unchanged milestone 1 surfaces except affected shared-style consumers, later 
     focus/scroll open with historical link attribution unchanged; 04 old mark preserved without
     replay; 05 native failures and attribution limits unchanged. 06 disposition only; 07 and 08
     not entered. The verified 14 original identities are unchanged; no export, PR or merge.
+- 2027-01-02 UTC — **02 split setup and measured scope.** Dot approved ordinary stock
+  synthetic conversation preparation on the already owned 43186 stand, expressly outside the
+  strict measured scope. This does not reclassify the prior fresh-context failure or authorize
+  weakening that guard. On `f7e97bdacce5c3cb1514585019ea3bea347f2d47` / main `cda51340`, the
+  same latest owned profile passed stock named restart (exit `0`, 31.98 s), status `0` and
+  anonymous HTTP `401`. Learn archive `006e0d4d6ab8` and installed Claude Style `0.24.0`
+  (130/130 byte-equal) match the prior approved artifacts; no new install, model, key import,
+  reset, other profile or stand. Initial receipt: `g1-program-metrics-split/readiness.md`.
+  - The candidate added a distinct `dsl86-g1-program-metrics-prepared` selection around the
+    ordinary `signInForProgramMetrics` setup in `tests/e2e/stand.spec.ts`. The private setup
+    candidate in `tests/e2e/dsl86-program-setup.ts` checks the canonical workspace and selected
+    synthetic conversation against stock workspace readback. It allows at most one exact
+    own native create/reuse request during setup, no retry/redirect, and correlates its result
+    without recording opaque identities. A native create/reuse acknowledgement would not prove
+    a newly allocated record. It seals creation before admitting the unchanged strict measured
+    guard in the same context and before opening Learn. The original fresh-context guard and its
+    first failure are intact. Scoped format, ESLint, TypeScript, one-case collection and
+    independent review passed; these are not installed outcomes.
+  - **First split-context run exited `1`** (`10:38:51–10:39:13 UTC`). Setup finished at
+    `exact-workspace-or-chat-not-proved`: `createAttempts=0`, `createAdmitted=0`,
+    `createAcknowledged=0`; workspace/chat proof and sealing all false. The setup guard
+    refused 12 requests as `unplanned-native-operation`. That category is the fallback for
+    owned-origin HTTP traffic outside the recognized stock read and named operation branches;
+    it does not identify the operations, show whether they were reads or writes, or establish that
+    any particular request was required. No create was attempted or sent in this run. Context
+    closed; no page errors, 12 sanitized console diagnostics. No broadening or retry.
+  - **Measured phase not entered.** No measured conversation-ownership or preference receipt,
+    no material or study action, no 300/480/1440 metrics, paint, focus, geometry or capture.
+    This is distinct from the original fresh-context failure, which saw two create attempts
+    blocked by the measured guard. Do not equate either failure with a Learn/Claude defect or
+    a successful guarded 02. First split stdout/stderr/exit/time and `run-103851/` setup JSON
+    retained in `g1-program-metrics-split/` in the preserved auxiliary. Candidate stays local;
+    tracked patch SHA-256 `0c3c8d3ff69a5a434794b550151d5751179cbdeb89e02f6eee27a602fe425869`,
+    setup helper SHA-256 `696088cb1a2fe082b2020c9c91547c5f0965dc5dd6c055daf3ecf073d849531c`.
+  - **Next technical prerequisite:** identify which exact stock bootstrap operations were refused
+    and prove their pinned read/write contract, then prove the canonical workspace and selected
+    synthetic conversation without widening the measured guard. The retained category-only
+    receipt is insufficient to change the setup allowance; no guessed routes, raw browser
+    context or general allowance. A separately reviewed diagnostic would retain fixed operation
+    categories only and stop before any unknown request dispatch. The existing permission for
+    setup and the exact `lastCourseId` is unchanged. Normal stop/status exit `0`, status
+    `stopped`, independent TCP/UDP 43186 free. Older and current profiles preserved. **0/8**;
+    02 open, 04 not replayed, no 07/08, new theme, export, PR or merge.

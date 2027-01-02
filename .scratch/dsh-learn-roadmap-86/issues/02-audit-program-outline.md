@@ -77,3 +77,12 @@ No source or test change unless later issued as a precise eligible correction.
   supported no-create entry to an already-selected owned synthetic conversation is required
   before retry. Neither the old Base Light 640 pass nor the two historical Claude specimens was
   replayed or superseded. Stand stopped, 43186 free; status unchanged.
+- 2027-01-02 UTC — Dot separately approved ordinary synthetic setup before the unchanged
+  measured guard. The first distinct prepared mode exited `1` in setup: 12 requests were
+  refused as unplanned, create attempted/admitted/acknowledged `0/0/0`, exact workspace and
+  conversation not proved, and context closed. The measured phase was never entered; no
+  preference admission or contrast/geometry evidence may be inferred. First evidence in
+  `g1-program-metrics-split/browser-first/` and `run-103851/` (auxiliary worktree). The category
+  receipt does not identify the exact blocked stock operations; classify them from sanctioned
+  evidence before considering a scoped technical correction. Neither guard was weakened.
+  Stand stopped, 43186 free, no retry; 02 remains open.
