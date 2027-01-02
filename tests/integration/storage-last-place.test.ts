@@ -9,6 +9,7 @@ import { LastPlaceService } from '../../packages/learn/src/host/reading/service/
 import { createLastPlaceRepository } from '../../packages/learn/src/host/reading/storage/last-place-repository.ts'
 import {
   createLastPlaceTransactions,
+  lastPlaceAdmission,
   writeLastPlace,
 } from '../../packages/learn/src/host/reading/storage/last-place-write.ts'
 import { createGenerationFence } from '../../packages/learn/src/host/storage/generation-fence.ts'
@@ -88,6 +89,48 @@ test('reads the exact last-place value after native SQLite reopen', async () => 
     (store) => {
       const repository = createLastPlaceRepository(store, vi.fn())
       expect(repository.read(courseId)).toStrictEqual({ kind: 'readable', value: data })
+    },
+  )
+})
+
+// Failure changes last-place-write.ts: an ordinary readable slot does not bypass recovery admission.
+test('refuses a place while recovery withholds course mutations without changing its native slot', async () => {
+  await reopen(
+    async (store) => {
+      const slots = store.table('last_places')
+      await slots.put(courseId, value)
+      const writer = createRecordWriter(store, current, () => [])
+      const service = new LastPlaceService(
+        createLastPlaceRepository(store, vi.fn()),
+        createLastPlaceTransactions(writer),
+      )
+      let eligible = false
+      const save = service.bindSave(
+        { within: (_id, run) => run(new AbortController().signal) },
+        {
+          subject: () => Promise.resolve({ kind: 'current', diagnostic: () => false }),
+          requireChange: lastPlaceAdmission(writer, { canChangeCourse: () => eligible }),
+          now: () => at,
+        },
+      )
+      await expect(save({ courseId, stepId })).rejects.toMatchObject({
+        outcome: { kind: 'storage-unavailable', reason: 'not-open' },
+      })
+      expect(slots.get(courseId)).toStrictEqual(value)
+      expect(store.table('set_aside_records').size).toBe(0)
+      eligible = true
+      await expect(save({ courseId, stepId })).resolves.toStrictEqual({
+        kind: 'saved',
+        value: { courseId, stepId, openedAt: at },
+      })
+    },
+    (store) => {
+      expect(store.table('last_places').get(courseId)).toStrictEqual({
+        v: 1,
+        owner: courseId,
+        data: { courseId, stepId, openedAt: '2026-01-03T03:04:05.000Z' },
+      })
+      expect(store.table('set_aside_records').size).toBe(0)
     },
   )
 })

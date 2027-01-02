@@ -1,7 +1,8 @@
 /// <reference lib="dom" />
 import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 
 import {
   expect,
@@ -24,11 +25,19 @@ import {
   type RussianDesignOverridePort,
   russianReadingPort,
 } from '../../scripts/stand/browser-safety.ts'
-import { RUSSIAN_READING_SAMPLE, SOURCE_REREAD_SAMPLE } from '../../scripts/stand/layout.ts'
+import {
+  NATIVE_MATERIAL_ONLY,
+  nativeReadingWitness,
+  RUSSIAN_READING_SAMPLE,
+  SOURCE_REREAD_SAMPLE,
+  STAND_PROFILE,
+  standLayout,
+} from '../../scripts/stand/layout.ts'
 import { sampleCourseArguments, standWebArguments } from '../../scripts/stand/sample-course.ts'
 import { ownsSampleProcess, readSampleState } from '../../scripts/stand/sample-course-command.ts'
 import { selectFixtureOrigin } from '../fixtures/rpc/packages/rpc-fixture/src/client/stand-origin.ts'
 import {
+  nativeReadingChats,
   readingCourseKeys,
   readingCourseSlot,
   readingLessonSlot,
@@ -57,7 +66,7 @@ import {
   tabTo,
   transitionFrame,
 } from './library-appearance.ts'
-import { confirmSampleChange } from './library-fixture-change.ts'
+import { confirmSampleChange, restartNativeReadingStand } from './library-fixture-change.ts'
 import { captureAboutProgramDesign, isAboutProgramDesign } from './russian-design-about-program.ts'
 import { designCapture, type DesignCell, type DesignContext } from './russian-design-batch.ts'
 import { NARROW_OUTLINE_RECOVERY, russianDesignSupplementCells } from './russian-design-cells.ts'
@@ -68,24 +77,35 @@ import {
 import {
   captureReadingDesign,
   LEGACY_IMAGE_WITNESS,
-  NATIVE_MATERIAL_ONLY,
+  NATIVE_CHOICE_WITNESS,
+  observeRetainedReading,
   POPULATED_OUTLINE_ONLY,
   witnessLibraryTrackUpdate,
   witnessMissingReadingInterruptions,
+  witnessNativeChoice,
+  witnessNativeChoiceLoss,
+  witnessNativeChoiceTransition,
+  witnessNativeDraft,
 } from './russian-design-reading.ts'
 import { captureReadyDesign } from './russian-design-ready.ts'
 import {
   armRussianDesignRead,
   controlNextRead,
   exactRussianReadAddress,
+  NATIVE_CHOICE_LOSS_WITNESS,
   nativeRows,
   projectRussianLibrary,
   responseField,
+  type retainedUnexpectedCategory,
   RUSSIAN_COMPLETED_BADGE,
   unaryAddress,
 } from './russian-reading-route.ts'
 import { proveNativeSourceReread } from './russian-source-reread.ts'
-import { checkTextStepAppearance, openReadingSample } from './text-step-appearance.ts'
+import {
+  checkLessonStrip,
+  checkTextStepAppearance,
+  openReadingSample,
+} from './text-step-appearance.ts'
 
 const stand = resolve('.local', 'stand')
 const fixtureOrigin = selectFixtureOrigin(process.env.DSH_LEARN_RPC_FIXTURE_PORT)
@@ -135,6 +155,7 @@ declare global {
 }
 
 const DSL83_OBSERVATION = 'dsl83-tab-boundary'
+const DSL12_APPEARANCE = 'dsl12-retained-appearance'
 type SignInTarget = boolean | 'product-2' | typeof DSL83_OBSERVATION | typeof RUSSIAN_DESIGN_BATCH
 
 function readStandLaunchUrl(observeDsl83: boolean): URL {
@@ -223,13 +244,20 @@ const observations = new WeakMap<Page, BrowserObservation>()
 
 function observePage(page: Page, observation: BrowserObservation) {
   const { pageErrors, consoleErrors, privateValues } = observation
+  const scoped =
+    nativeReadingWitness(process.env) ||
+    nativeChoiceLoss ||
+    process.env.DSH_LEARN_STEP6_CONTINUE_READING === DSL12_APPEARANCE
   page.on('pageerror', (error) => {
-    pageErrors.push(browserErrorDetail(error, privateValues))
+    pageErrors.push(scoped ? 'Native reading page error' : browserErrorDetail(error, privateValues))
   })
   page.on('console', (message) => {
     if (message.type() !== 'error') return
     const { lineNumber: line, columnNumber: column } = message.location()
-    consoleErrors.push({ line, column, text: redactBrowserDetail(message.text(), privateValues) })
+    const text = scoped
+      ? 'Native reading browser error'
+      : redactBrowserDetail(message.text(), privateValues)
+    consoleErrors.push({ line, column, text })
   })
   observations.set(page, observation)
 }
@@ -350,47 +378,57 @@ async function openLibrary(page: Page) {
 /**
  * Prove the sample runner and its listener child before allowing private sign-in.
  * @param port - Fixed product port unless explicitly selected by the Russian design batch.
+ * @param exactRussianSample - Also prove the exact launch arguments for the loss trial.
  */
-function assertProduct2Stand(port: ReturnType<typeof russianReadingPort> = RUSSIAN_READING_PORT) {
+function assertProduct2Stand(
+  port: ReturnType<typeof russianReadingPort> = RUSSIAN_READING_PORT,
+  exactRussianSample = false,
+) {
   const run = join(stand, 'run')
-  const designOverride = port !== RUSSIAN_READING_PORT
-  const state = readSampleState(run, join(run, 'state.json'), designOverride ? port : undefined)
+  const strictBinding = port !== RUSSIAN_READING_PORT || exactRussianSample
+  const state = readSampleState(run, join(run, 'state.json'), strictBinding ? port : undefined)
   if (!state?.sampleRun) throw new Error('The disposable sample runner is not recorded')
   const runner = resolve('scripts/stand/serve.ts')
   const ownership = { pid: state.pid, runner, root: stand, sampleRun: state.sampleRun }
-  const target = designOverride
+  const target = strictBinding
     ? { ...ownership, webArguments: designStandArguments(port) }
     : ownership
   if (!ownsSampleProcess(target))
     throw new Error('The sample runner is not the owned disposable process')
-  assertProductListenerChild(productListenerPid(port), state.pid, designOverride)
+  assertProductListenerChild(productListenerPid(port, strictBinding), state.pid, strictBinding)
 }
 
-function assertProductListenerChild(pid: number, runner: number, designOverride: boolean) {
+function assertProductListenerChild(pid: number, runner: number, strictBinding: boolean) {
   const status = readFileSync(`/proc/${String(pid)}/status`, 'utf8')
   const parent = Number(/^PPid:\s*(\d+)$/m.exec(status)?.[1])
   const workspace = join(stand, 'workspace')
   const listenerWorkspace = realpathSync(`/proc/${String(pid)}/cwd`)
   const expectedWorkspace = realpathSync(workspace)
-  if (designOverride && expectedWorkspace !== workspace)
+  if (strictBinding && expectedWorkspace !== workspace)
     throw new Error('The design workspace is not canonical')
   if (parent !== runner || listenerWorkspace !== expectedWorkspace)
     throw new Error('The listener is not the owned runner child in the disposable workspace')
 }
 
-function designStandArguments(port: RussianDesignOverridePort) {
+function designStandArguments(port: RussianDesignOverridePort | typeof RUSSIAN_READING_PORT) {
   const option = `--with-sample-course=${RUSSIAN_READING_SAMPLE}`
   const sample = sampleCourseArguments(resolve('.'), 'start', [option], true)
   if (sample?.variant !== RUSSIAN_READING_SAMPLE) throw new Error('Expected the Russian sample')
   return standWebArguments(port, sample)
 }
 
-function productListenerPid(port: ReturnType<typeof russianReadingPort>) {
-  const override = port !== RUSSIAN_READING_PORT
-  const listener = execFileSync('ss', [override ? '-Hltnp' : '-ltnp', `sport = :${String(port)}`], {
-    encoding: 'utf8',
-  })
-  if (override) return russianDesignListenerPid(listener, port)
+function productListenerPid(
+  port: ReturnType<typeof russianReadingPort>,
+  strictBinding = port !== RUSSIAN_READING_PORT,
+) {
+  const listener = execFileSync(
+    'ss',
+    [strictBinding ? '-Hltnp' : '-ltnp', `sport = :${String(port)}`],
+    {
+      encoding: 'utf8',
+    },
+  )
+  if (strictBinding) return russianDesignListenerPid(listener, port)
   const pids = [...listener.matchAll(/pid=(\d+)/g)].map((match) => Number(match[1]))
   const [pid] = pids
   if (pids.length !== 1 || pid === undefined)
@@ -2664,6 +2702,7 @@ async function checkRussianCompletedBadge(
   }
 }
 
+/** @returns The existing browser phase selected by the operator's exact opt-in. */
 function ordinaryMode() {
   const change = process.env.DSH_LEARN_STEP6_CHANGE_SAMPLE === '1'
   const phase = process.env.DSH_LEARN_STEP6_CONTINUE_READING
@@ -2671,6 +2710,7 @@ function ordinaryMode() {
     '1',
     'appearance',
     DSL83_OBSERVATION,
+    DSL12_APPEARANCE,
     RUSSIAN_READING_SAMPLE,
     RUSSIAN_COMPLETED_BADGE,
     RUSSIAN_ALL_PAGE_TWO,
@@ -2681,6 +2721,7 @@ function ordinaryMode() {
   if (phase === 'appearance') return 'appearance'
   const namedPhases = [
     DSL83_OBSERVATION,
+    DSL12_APPEARANCE,
     RUSSIAN_READING_SAMPLE,
     RUSSIAN_COMPLETED_BADGE,
     RUSSIAN_ALL_PAGE_TWO,
@@ -2693,9 +2734,10 @@ async function checkInstalledAppearance(
   info: TestInfo,
   theme: 'base' | 'claude',
   mode: ReturnType<typeof ordinaryMode>,
+  probeCompact = false,
 ) {
   if (mode === 'default' || mode === 'change') {
-    await checkLibraryAppearance(panel, info, theme, mode === 'change')
+    await checkLibraryAppearance(panel, info, theme, mode === 'change', probeCompact)
   }
   if (mode !== 'default') await checkTextStepAppearance(panel, info, theme, mode === 'appearance')
 }
@@ -2714,6 +2756,10 @@ test('replaces the placeholder with the ready DSH Learn library', ({ page }, inf
     'Exact design captures only',
   )
   const mode = ordinaryMode()
+  if (mode === DSL12_APPEARANCE) {
+    test.setTimeout(360_000)
+    return checkRetainedAppearance({ page, panel: page.locator(`${panelSelector}:visible`), info })
+  }
   if (mode === RUSSIAN_ALL_PAGE_TWO) return checkRussianReading(page, info, 'all-page-two')
   if (mode === RUSSIAN_READING_SAMPLE || mode === RUSSIAN_COMPLETED_BADGE) {
     test.setTimeout(240_000)
@@ -3439,6 +3485,704 @@ async function prepareCompletionWitness(ctx: TransitionContext) {
   return activity
 }
 
+const nativeChatRows = '[role="treeitem"][data-row-key^="session:"]'
+const activeNativeChat = '[data-conversation-variant="main"][data-conversation-session]:visible'
+
+/** @returns Canonical profile of the proved no-sample runner, before reading its private sign-in handoff. */
+function retainedAppearanceProfile() {
+  const layout = standLayout(stand)
+  const profile = join(layout.home, 'profiles', STAND_PROFILE)
+  const state = readSampleState(layout.run, join(layout.run, 'state.json'), 43180)
+  const canonical = realpathSync(profile) === profile
+  if (!canonical || !state || state.sampleRun !== undefined)
+    throw new Error('Expected the canonical retained profile on 43180 without a sample process')
+  const workspace = join(layout.workspace, nativeReadingChats.retained.workspace)
+  if (realpathSync(workspace) !== workspace)
+    throw new Error('The retained synthetic workspace is not canonical')
+  const owned = ownsSampleProcess({
+    pid: state.pid,
+    runner: resolve('scripts/stand/serve.ts'),
+    root: stand,
+    webArguments: standWebArguments(43180),
+  })
+  if (!owned) throw new Error('The retained profile does not have the ordinary owned runner')
+  assertProductListenerChild(productListenerPid(43180), state.pid, true)
+  return profile
+}
+
+/**
+ * Verify the already installed approved release without changing the profile or reading credentials.
+ * @param profile - The canonical owned disposable web profile.
+ * @returns Whether exact package identity is available within that profile.
+ */
+function hasRetainedClaude(profile: string): boolean {
+  try {
+    const manifest = realpathSync(join(profile, 'node_modules', 'dsh-claude-style', 'package.json'))
+    const local = relative(profile, manifest)
+    if (isAbsolute(local) || local === '..' || local.startsWith(`..${sep}`)) return false
+    const bytes = readFileSync(manifest)
+    const digest = createHash('sha256').update(bytes).digest('hex')
+    // The full approved archive and installed file inventory are checked by the coordinator.
+    if (digest !== '93656707cf69b03de1a1444839a09f74d84dc21055c36a29ed1b7ac06d1f5b24') return false
+    const value: unknown = JSON.parse(bytes.toString('utf8'))
+    const name = responseField(value, 'name')
+    return name === 'dsh-claude-style' && responseField(value, 'version') === '0.24.0'
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Admit exactly the retained synthetic roster, including the previous Archive result.
+ * @param page - Authenticated owned page; no opaque values leave its DOM.
+ * @returns The existing native chat scope and a proof to recheck after theme/navigation.
+ */
+async function retainedAppearanceChat(page: Page) {
+  await showNativeReadingRoster(page)
+  const rows = page.locator(nativeChatRows)
+  const row = (title: string) => rows.filter({ has: page.getByText(title, { exact: true }) })
+  const linked = row(nativeReadingChats.linked.title)
+  const retained = row(nativeReadingChats.retained.title)
+  const assertActive = async () => {
+    await expect(rows).toHaveCount(2)
+    await expect(linked).toHaveAttribute(
+      'aria-description',
+      /^Archived sessions cannot be opened\./u,
+    )
+    await expect(retained).toHaveAttribute('aria-selected', 'true')
+    const owns = await retained.evaluate((node) => {
+      const current = document.querySelector(
+        '[data-conversation-variant="main"][data-conversation-session]',
+      )
+      const id = current?.getAttribute('data-conversation-session')
+      return Boolean(id) && node.getAttribute('data-row-key') === `session:${id ?? ''}`
+    })
+    expect(owns, 'The same retained synthetic conversation owns the panel').toBe(true)
+  }
+  await assertActive()
+  return { ...(await trackNativeChat(page)), assertActive }
+}
+
+const retainedAppearanceWidths = [300, 480, 640, 1440] as const
+type RetainedSurface =
+  | 'my-learning'
+  | 'all-courses'
+  | 'about'
+  | 'program'
+  | 'reading'
+  | 'outline'
+  | 'about-pending'
+  | 'about-refusal'
+  | 'program-pending'
+  | 'program-refusal'
+type RetainedReading = ReturnType<typeof observeRetainedReading>
+type RetainedAudit = (surface: RetainedSurface, check: () => Promise<void>) => Promise<void>
+
+/**
+ * Audit initial pending and initial refusal on separate native openings, never on a Retry.
+ * @param panel - The admitted pane; no overlay changes the fixture's durable results.
+ * @param surface - Named course region with pending and refusal boards.
+ * @param enter - Existing native action for the same course.
+ * @param confirm - Observe the same course acknowledgement when the native read succeeds.
+ * @param reopenFrom - Return to the exact native opener after the initial pending reply settles.
+ * @param ready - Only visible after the genuine ready reply is painted.
+ * @param audit - Capture and audit only the reached scoped surface.
+ * @param verify - Reprove the retained runner and owning pane before each route registration.
+ */
+async function retainedCourseFaults(
+  panel: Locator,
+  surface: 'about' | 'program',
+  enter: () => Promise<void>,
+  confirm: (action: () => Promise<void>) => Promise<void>,
+  reopenFrom: () => Promise<void>,
+  ready: Locator,
+  audit: RetainedAudit,
+  verify: () => Promise<void>,
+) {
+  const operation = surface === 'about' ? 'getCourse' : 'getProgram'
+  const matches = (input: unknown) => exactRussianReadAddress(input, { courseId: russianCourseId })
+  const region = panel.locator(
+    surface === 'about' ? '.dsh-learn-about-read' : '.dsh-learn-program-structure',
+  )
+  const retryButton = region.getByRole('button', { name: 'Retry loading', exact: true })
+  const held = await armRussianDesignRead(panel.page(), operation, matches, 'hold', verify)
+  try {
+    await confirm(async () => {
+      try {
+        await enter()
+        await expect.poll(held.seen).toBe(true)
+        await audit(`${surface}-pending`, async () => {
+          await expect(region.locator(`[data-dsh-learn-skeleton="${surface}"]`)).toBeVisible()
+          await expect(retryButton).toHaveCount(0)
+        })
+      } finally {
+        held.release()
+      }
+    })
+  } finally {
+    await held.close()
+  }
+  await expect(ready).toBeVisible()
+  await reopenFrom()
+  const refusal = await armRussianDesignRead(panel.page(), operation, matches, 'refuse', verify)
+  try {
+    await enter()
+    await expect.poll(refusal.seen).toBe(true)
+    await audit(`${surface}-refusal`, async () => {
+      await expect(region.getByRole('alert')).toBeVisible()
+      await tabTo(panel, retryButton)
+    })
+  } finally {
+    await refusal.close()
+  }
+  await confirm(() => retryButton.press('Enter'))
+  await expect(ready).toBeVisible()
+}
+
+/** @param panel - The proved retained pane, on a named native route from this witness. */
+async function enterRetainedLearning(panel: Locator) {
+  const { home, back } = russianJourney(panel)
+  const overlay = panel
+    .locator('.dsh-learn-outline-pane')
+    .getByRole('navigation', { name: 'Course outline' })
+  const menu = panel.getByRole('button', { name: 'Course outline', exact: true })
+  if (await overlay.isVisible()) {
+    await expect(
+      overlay.getByRole('button', { name: 'Unpin course outline', exact: true }),
+    ).toHaveCount(0)
+    await overlay.locator('[aria-current="page"]').press('Escape')
+    await expect(menu).toBeFocused()
+    await expect(overlay).toBeHidden()
+  }
+  const visibleBack = back.filter({ visible: true })
+  if (await visibleBack.isVisible()) await visibleBack.press('Enter')
+  const heading = panel.getByRole('heading', { name: 'My Learning', exact: true })
+  if (!(await heading.isVisible())) await home.filter({ visible: true }).press('Enter')
+  await expect(heading).toBeVisible()
+  await expect(panel.locator('[data-dsh-learn-list="ready"]:visible')).toBeVisible()
+}
+
+/**
+ * Match the existing neutral-capture convention without changing fixture state or viewport width.
+ * @param panel - The proved Learn pane, with a named reached state already exposed.
+ * @param path - The test-private Base Light crop, distinct from the focused capture.
+ */
+async function captureRetainedNeutral(panel: Locator, path: string) {
+  await panel.page().mouse.move(0, 0)
+  const neutral = await panel.evaluate((node) => {
+    const active = node.ownerDocument.activeElement
+    if (active instanceof HTMLElement && node.contains(active)) active.blur()
+    const bounds = node.getBoundingClientRect()
+    return (bounds.left > 0 || bounds.top > 0) && !node.contains(node.ownerDocument.activeElement)
+  })
+  expect(neutral, 'The neutral Base Light capture excludes pointer and keyboard focus').toBe(true)
+  await panel.screenshot({ path, scale: 'css', animations: 'disabled' })
+}
+
+/**
+ * Navigate only the affected settled surfaces; compare the genuine card/list projection and
+ * open the already-saved exercise again, never an adjacent step or an unconfirmed draft.
+ * @param panel - The pane on the retained synthetic conversation.
+ * @param reading - Native read and same-place acknowledgement observer.
+ * @param width - Exact measured pane width for this cell.
+ * @param audit - Records each affected surface separately.
+ * @param verify - The guard for each exact read override, after the native retained opening.
+ */
+async function retainedAppearanceSurfaces(
+  panel: Locator,
+  reading: RetainedReading,
+  width: number,
+  audit: RetainedAudit,
+  verify: () => Promise<void>,
+) {
+  const { home, all, back, topics, lesson } = russianJourney(panel)
+  const ready = panel.locator('[data-dsh-learn-list="ready"]')
+  const recent = panel.getByRole('list', { name: 'Recent courses', exact: true })
+  const rows = panel.getByRole('list', { name: 'Learning now', exact: true })
+  const pager = panel.getByRole('navigation', { name: 'Course pages', exact: true })
+  const title = { name: russianTitle, exact: true }
+  const continuation = { name: `Continue ${russianTitle}`, exact: true }
+  const search = panel.getByRole('textbox', { name: 'Search by course title' })
+  const about = panel.getByRole('button', { name: 'Continue', exact: true })
+  const program = panel.getByRole('button', { name: 'Course Content', exact: true })
+  const outlineMenu = panel.getByRole('button', { name: 'Course outline', exact: true })
+  await enterRetainedLearning(panel)
+  await audit('my-learning', async () => {
+    await expect(recent.getByText('2.1 Введение в асинхронность', { exact: true })).toBeVisible()
+    await expect(
+      recent.getByText('Completed 0 of 6 steps in the lesson', { exact: true }),
+    ).toBeVisible()
+    await expect(recent.getByRole('button', continuation)).toBeVisible()
+    await expect(rows.getByRole('button', continuation)).toBeVisible()
+    const positions = await libraryGeometry(panel)
+    expect(positions.pager?.y).toBeLessThan(positions.firstRow?.y ?? 0)
+    expect(positions.activity?.y).toBeLessThan(positions.pager?.y ?? 0)
+    const compact = rows.getByRole('button', continuation)
+    await compact.scrollIntoViewIfNeeded()
+    await rows.getByRole('button', title).press('Tab')
+    await expect(compact).toBeFocused()
+    expect(await compact.evaluate((node) => node.matches(':focus-visible'))).toBe(true)
+    await checkContrast(panel, 'retained-continue')
+  })
+  await all.click()
+  await expect(ready).toBeVisible()
+  const allRows = panel.getByRole('list', { name: 'Courses', exact: true })
+  await audit('all-courses', async () => {
+    await expect(allRows.getByRole('button', continuation)).toBeVisible()
+    await expect(pager).toBeVisible()
+    const positions = await libraryGeometry(panel)
+    expect(positions.pager?.y).toBeLessThan(positions.firstRow?.y ?? 0)
+    await tabTo(panel, search)
+    await checkContrast(panel)
+  })
+  const openAbout = () => allRows.getByRole('button', title).press('Enter')
+  const confirmAbout = (action: () => Promise<void>) => reading.about(action)
+  const returnToAll = async () => {
+    await back.press('Enter')
+    await expect(allRows.getByRole('button', title)).toBeVisible()
+  }
+  await retainedCourseFaults(
+    panel,
+    'about',
+    openAbout,
+    confirmAbout,
+    returnToAll,
+    topics,
+    audit,
+    verify,
+  )
+  await expect(topics).toBeVisible()
+  await audit('about', async () => {
+    await tabTo(panel, about)
+    await checkContrast(panel, 'retained-continue')
+    await panel.page().keyboard.press('Tab')
+    await expect(program).toBeFocused()
+    await checkContrast(panel, 'about')
+  })
+  await retainedCourseFaults(
+    panel,
+    'program',
+    () => program.press('Enter'),
+    (action) => action(),
+    async () => {
+      await enterRetainedLearning(panel)
+      await all.press('Enter')
+      await expect(allRows.getByRole('button', title)).toBeVisible()
+      await confirmAbout(openAbout)
+      await expect(program).toBeVisible()
+    },
+    lesson,
+    audit,
+    verify,
+  )
+  await expect(lesson).toBeVisible()
+  await audit('program', async () => {
+    await tabTo(panel, lesson)
+    await checkContrast(panel, 'program')
+  })
+  await home.click()
+  await expect(ready).toBeVisible()
+  await reading.reading(() => recent.getByRole('button', continuation).press('Enter'), false)
+  await audit('reading', async () => {
+    await expect(outlineMenu).toHaveAttribute('aria-expanded', 'false')
+    await checkLessonStrip(panel, width, 6)
+    const input = panel.getByRole('textbox', { name: 'Answer', exact: true })
+    await expect.poll(async () => (await input.inputValue()) === 'event loop').toBe(true)
+    await tabTo(panel, input)
+    expect(await input.evaluate((node) => node.matches(':focus-visible'))).toBe(true)
+    await checkContrast(panel, 'retained-draft')
+    await tabTo(panel, panel.getByRole('button', { name: 'Next step', exact: true }))
+    await checkContrast(panel, 'reading')
+  })
+  if (width === 1440) return // Opening the wide outline would persist a different preference.
+  await outlineMenu.press('Enter')
+  const outline = panel.getByRole('navigation', { name: 'Course outline', exact: true })
+  const current = outline.locator('[aria-current="page"]')
+  await audit('outline', async () => {
+    await expect(current).toHaveAccessibleName(/^2\.1 Введение в асинхронность(?: |$)/u)
+    await expect(current).toBeFocused()
+    expect(await current.evaluate((node) => node.matches(':focus-visible'))).toBe(true)
+    await checkContrast(panel, 'outline')
+  })
+  await current.press('Escape')
+  await expect(outlineMenu).toBeFocused()
+  await expect(outline).toBeHidden()
+}
+
+/**
+ * Independently record each theme/scheme/width and its reached surfaces. Failures are not waivers;
+ * keep other cells runnable and leave each unentered surface marked unrun.
+ * @param ctx - The existing ordinary Playwright page, pane and artifact location.
+ * @param ctx.page - Signed in through the existing exact-port handoff.
+ * @param ctx.panel - The scoped installed Learn pane.
+ * @param ctx.info - Private appearance receipts, without identifiers or user content.
+ */
+async function checkRetainedAppearance({ page, panel, info }: TransitionContext) {
+  const profile = retainedAppearanceProfile()
+  const claude = hasRetainedClaude(profile)
+  const results: Record<
+    string,
+    { width: number | null; surfaces: Partial<Record<RetainedSurface, string>>; interrupted?: true }
+  > = {}
+  const surfaces: RetainedSurface[] = [
+    'my-learning',
+    'all-courses',
+    'about',
+    'about-pending',
+    'about-refusal',
+    'program',
+    'program-pending',
+    'program-refusal',
+    'reading',
+    'outline',
+  ]
+  const themes = ['base', 'claude'] as const
+  const schemes = ['light', 'dark'] as const
+  for (const theme of themes)
+    for (const scheme of schemes)
+      for (const width of retainedAppearanceWidths) {
+        const reason =
+          theme === 'claude' && !claude
+            ? 'unrun: approved installed release unavailable'
+            : 'unrun: not reached'
+        results[`${theme}-${scheme}-${String(width)}`] = {
+          width: null,
+          surfaces: Object.fromEntries(surfaces.map((surface) => [surface, reason])),
+        }
+      }
+  let stage = 'install retained startup guard'
+  let primaryFailure: string | null = null
+  let presentationCleanup: 'not-needed' | 'restored' | 'failed' = 'not-needed'
+  let observerCleanup: 'settled' | 'unsettled' = 'settled'
+  let pageCleanup: 'closed' | 'failed' = 'closed'
+  const unexpected: Partial<
+    Record<string, Partial<Record<ReturnType<typeof retainedUnexpectedCategory>, number>>>
+  > = {}
+  const reading = observeRetainedReading(page, (category) => {
+    const counts = (unexpected[stage] ??= {})
+    counts[category] = (counts[category] ?? 0) + 1
+  })
+  /** Keep cleanup evidence separate from the primary failure, even if the observer is unsettled. */
+  async function closeRetainedPage() {
+    stage = 'retained cleanup'
+    reading.sealGuard()
+    try {
+      await page.context().close()
+    } catch {
+      pageCleanup = 'failed'
+    }
+    try {
+      reading.close()
+    } catch {
+      observerCleanup = 'unsettled'
+    }
+  }
+  /** Fail on a cleanup-only error without replacing an earlier native stage failure. */
+  function verifyRetainedExit() {
+    if (primaryFailure !== null) throw new Error(`Retained appearance stopped: ${primaryFailure}`)
+    expect(observerCleanup, 'Retained observer cleanup').toBe('settled')
+    expect(pageCleanup, 'Retained page cleanup').toBe('closed')
+    expect(presentationCleanup, 'Retained viewport cleanup').toBe('restored')
+  }
+  try {
+    await reading.installGuard()
+    stage = 'native sign-in'
+    await signIn(page, false, '43180')
+    reading.verifySettled()
+    stage = 'native retained roster'
+    await clickIfVisible(page, 'Close')
+    const chat = await retainedAppearanceChat(page)
+    reading.admitFixture()
+    stage = 'open retained Learn pane'
+    await reading.reading(async () => {
+      await openLibrary(page)
+      stage = 'initial retained acknowledgement'
+    }, true)
+    expect(await chat.originalScope(panel)).toBe(true)
+    const viewport = page.viewportSize()
+    const original = await panel.boundingBox()
+    if (!viewport || !original) throw new Error('Cannot observe the retained appearance pane')
+    const splitter = page.locator('div[data-side="rightbar"]:visible')
+    await page.setViewportSize({ width: 2300, height: viewport.height })
+    try {
+      stage = 'establish native theme'
+      await checkThemes()
+      reading.sealGuard()
+      await chat.assertActive()
+      await openLibrary(page)
+      expect(await chat.originalScope(panel)).toBe(true)
+    } finally {
+      reading.sealGuard()
+      try {
+        await page.emulateMedia({ colorScheme: null })
+        try {
+          await openLibrary(page)
+          expect(await resizePane(panel, splitter, original.width)).toBe(original.width)
+        } finally {
+          await page.setViewportSize(viewport)
+        }
+        presentationCleanup = 'restored'
+      } catch {
+        presentationCleanup = 'failed'
+      }
+    }
+
+    /** Establish the original theme branch without changing native appearance checks. */
+    async function checkThemes() {
+      if (claude) {
+        await withInstalledClaude(page, info, chat.selectOriginalChat, () => inspect('claude'), {
+          checkBase: () => inspect('base'),
+          beforeRestore: () => {
+            reading.sealGuard()
+          },
+        })
+      } else {
+        await expect(page.locator('body[data-dsh-claude-style]')).toHaveCount(0)
+        await inspect('base')
+      }
+    }
+
+    /** @param theme - The proved native installed presentation for this portion of the matrix. */
+    async function inspect(theme: 'base' | 'claude') {
+      await openLibrary(page)
+      expect(await chat.originalScope(panel)).toBe(true)
+      await page.addScriptTag({ content: axe.source })
+      const verify = async () => {
+        retainedAppearanceProfile()
+        reading.verifySettled()
+        await chat.assertActive()
+        expect(await chat.originalScope(panel)).toBe(true)
+      }
+      for (const scheme of schemes)
+        for (const width of retainedAppearanceWidths) {
+          const key = `${theme}-${scheme}-${String(width)}`
+          const cell = results[key]
+          if (!cell) throw new Error('Missing retained appearance cell')
+          try {
+            stage = `${key} retained ownership and settled observer`
+            await verify()
+            await enterRetainedLearning(panel)
+            stage = `${key} exact width and native route`
+            await setRussianAppearanceScheme(page, scheme)
+            cell.width = await resizePane(panel, splitter, width)
+            expect(cell.width).toBe(width)
+            if (width === 1440)
+              cell.surfaces.outline = 'unrun: would change saved outline preference'
+            await retainedAppearanceSurfaces(
+              panel,
+              reading,
+              width,
+              async (surface, check) => {
+                cell.surfaces[surface] = 'fail'
+                const before = info.errors.length
+                const passed = await check().then(
+                  () => true,
+                  () => false,
+                )
+                expect.soft(passed, `${key} ${surface} controls and geometry`).toBe(true)
+                expect
+                  .soft((await panel.boundingBox())?.width, `${key} ${surface} width`)
+                  .toBe(width)
+                await panel.screenshot({ path: info.outputPath(`dsl12-${key}-${surface}.png`) })
+                await checkAxe(panel, {
+                  reading: surface === 'reading' || surface === 'outline',
+                  assert: expect.soft,
+                })
+                if (theme === 'base' && scheme === 'light') {
+                  await captureRetainedNeutral(
+                    panel,
+                    info.outputPath(`dsl12-${key}-${surface}-neutral.png`),
+                  )
+                }
+                if (info.errors.length === before) cell.surfaces[surface] = 'pass'
+              },
+              verify,
+            )
+            await chat.assertActive()
+            stage = `${key} retained acknowledgements`
+            reading.verifySettled()
+          } finally {
+            // Audit failures are soft and isolated. An ambiguous route or acknowledgement stops
+            // the matrix rather than carrying a write allowance or unknown page into another cell.
+            if (surfaces.some((surface) => cell.surfaces[surface] === 'unrun: not reached'))
+              cell.interrupted = true
+          }
+        }
+    }
+  } catch {
+    // Raw locator failures can include the signed navigation or opaque native state.
+    primaryFailure = stage
+  } finally {
+    await closeRetainedPage()
+    writeFileSync(
+      info.outputPath('dsl12-retained-appearance.json'),
+      JSON.stringify({
+        use: 'surface observations; require separately reported Playwright outcome',
+        claudeInstalled: claude,
+        startupAdmission: 'No visual-only native create admission was proved',
+        primaryFailure,
+        unexpected,
+        guard:
+          'Context HTTP guard for owned Learn RPC and native session creation; service workers blocked',
+        cleanup: {
+          presentation: presentationCleanup,
+          page: pageCleanup,
+          observer: observerCleanup,
+        },
+        remaining: [
+          'material pending/refusals and late recent anchors: no independently guaranteed read on the retained route',
+          'empty or failed draft and wide outline shown: require changing retained state',
+          'two recent cards and later outline lesson: would need another saved last place',
+          'eligibility and other progress states: no matching native records',
+        ],
+        results,
+      }),
+      { flag: 'wx', mode: 0o600 },
+    )
+  }
+  verifyRetainedExit()
+}
+
+/** @param page - Select an observable roster including the exact archived row after Archive. */
+async function showNativeReadingRoster(page: Page) {
+  await clickIfVisible(page, /^(Open sidebar|Открыть боковую панель)$/u)
+  const options = page.getByRole('button', {
+    name: /^(View options|Посмотреть варианты)$/u,
+    exact: true,
+  })
+  for (const name of [
+    /^(In one list|В одном списке)$/u,
+    /^(All conversations \(show archived\)|Все разговоры \(показать в архиве\))$/u,
+  ]) {
+    await options.click()
+    await page.getByText(name, { exact: true }).click()
+  }
+}
+
+/**
+ * Match only the native archive of the exact linked fixture row, and require its durable reply.
+ * @param page - Owned page with the two verified native fixture chats.
+ * @param row - Exact inactive synthetic course conversation, proved against its original identity.
+ * @param linkedId - Opaque native identity kept in memory.
+ */
+async function archiveNativeReadingChat(page: Page, row: Locator, linkedId: string) {
+  const acknowledgement = page
+    .waitForResponse((response) => {
+      const request = response.request()
+      if (request.url() !== 'http://127.0.0.1:43180/api/workspace/archiveSession') return false
+      if (request.method() !== 'POST' || request.redirectedFrom() !== null) return false
+      if (request.serviceWorker() !== null || request.frame() !== page.mainFrame()) return false
+      const body: unknown = request.postDataJSON()
+      if (responseField(body, 'method') !== 'workspace/archiveSession') return false
+      const args = responseField(responseField(body, 'payload'), 'args')
+      return exactRussianReadAddress(responseField(args, 'request'), { sessionId: linkedId })
+    })
+    .catch(() => undefined)
+  await row.click({ button: 'right' })
+  await page
+    .getByRole('menuitem', { name: /^(Archive session|Архив сеанса)$/u, exact: true })
+    .click()
+  const response = await acknowledgement
+  if (!response?.ok()) throw new Error('The exact fixture Archive was not acknowledged')
+  const reply: unknown = await response.json().catch(() => undefined)
+  const result = responseField(reply, 'result')
+  expect(responseField(result, 'ok')).toBe(true)
+  const archive = responseField(responseField(result, 'value'), 'archivedSessionIds')
+  const exact = Array.isArray(archive) && archive.length === 1 && archive[0] === linkedId
+  expect(exact, 'Only the linked fixture chat was archived').toBe(true)
+}
+
+/** @param ctx - Existing board-free Russian witness on the reserved port, with no route overrides. */
+async function checkNativeReadingDraft(ctx: TransitionContext) {
+  const { page, panel } = ctx
+  const rows = page.locator(nativeChatRows)
+  const row = (title: string) => rows.filter({ has: page.getByText(title, { exact: true }) })
+  const linked = row(nativeReadingChats.linked.title)
+  const retained = row(nativeReadingChats.retained.title)
+  const current = page.locator(activeNativeChat)
+  const sessionId = async (item: Locator) =>
+    (await item.getAttribute('data-row-key'))?.slice('session:'.length)
+  const assertActive = async (item: Locator, id: string) => {
+    await expect(item).toHaveAttribute('aria-selected', 'true')
+    await expect
+      .poll(async () => (await current.getAttribute('data-conversation-session')) === id)
+      .toBe(true)
+  }
+  await showNativeReadingRoster(page)
+  const linkedId = await sessionId(linked)
+  const retainedId = await sessionId(retained)
+  if (!linkedId || !retainedId || linkedId === retainedId)
+    throw new Error('The two exact synthetic fixture chats could not be established')
+  await linked.click()
+  await assertActive(linked, linkedId)
+  const verifyRoster = async (archived: boolean) => {
+    await expect(rows).toHaveCount(2)
+    expect((await sessionId(linked)) === linkedId).toBe(true)
+    expect((await sessionId(retained)) === retainedId).toBe(true)
+    await assertActive(archived ? retained : linked, archived ? retainedId : linkedId)
+    await expect(retained).not.toHaveAttribute('aria-description', /.+/u)
+    if (archived)
+      await expect(linked).toHaveAttribute(
+        'aria-description',
+        /^(Archived sessions cannot be opened\.|Архивированные сеансы невозможно открыть\.)/u,
+      )
+    else await expect(linked).not.toHaveAttribute('aria-description', /.+/u)
+  }
+  await witnessNativeDraft({
+    ...ctx,
+    async open() {
+      await openLibrary(page)
+      await expect(panel).toBeVisible()
+      expect(await resizePane(panel, page.locator('div[data-side="rightbar"]:visible'), 1440)).toBe(
+        1440,
+      )
+    },
+    async switchWhileEditing() {
+      // The fixture registered the two rows in distinct, verified workspace directories.
+      await retained.click()
+      await assertActive(retained, retainedId)
+      await openLibrary(page)
+    },
+    async archive() {
+      await assertActive(retained, retainedId)
+      await expect(linked).toHaveAttribute('aria-selected', 'false')
+      expect((await sessionId(linked)) === linkedId).toBe(true)
+      assertProduct2Stand(43180)
+      await archiveNativeReadingChat(page, linked, linkedId)
+    },
+    verifyRoster,
+    async restart() {
+      assertProduct2Stand(43180)
+      const statePath = join(stand, 'run', 'state.json')
+      const run = join(stand, 'run')
+      const before = readSampleState(run, statePath, 43180)
+      const profile = join(standLayout(stand).home, 'profiles', STAND_PROFILE)
+      if (realpathSync(profile) !== profile) throw new Error('The reading profile is not canonical')
+      const fingerprint = () => {
+        const { dev, ino, birthtimeNs } = lstatSync(profile, { bigint: true })
+        return `${String(dev)}:${String(ino)}:${String(birthtimeNs)}`
+      }
+      const identity = fingerprint()
+      // Ordinary `start` admits this same profile only after its namespace is retired.
+      await page.goto('about:blank')
+      const pid = await restartNativeReadingStand()
+      const after = readSampleState(run, statePath, 43180)
+      if (after?.pid !== pid || after.sampleRun !== undefined || before?.pid === pid)
+        throw new Error('Could not prove the new ordinary process on the same stand')
+      if (fingerprint() !== identity)
+        throw new Error('The restarted profile is not the same directory')
+      assertProductListenerChild(productListenerPid(43180), pid, true)
+    },
+    async reopen() {
+      await signIn(page, RUSSIAN_DESIGN_BATCH)
+      await clickIfVisible(page.getByRole('dialog'), /^(Close|Закрыть)$/u)
+      await showNativeReadingRoster(page)
+      await verifyRoster(true)
+      await openLibrary(page)
+    },
+  })
+}
+
 if (completeDsl85Step6) assertCompletionSelection()
 
 if (auditGruvbox) {
@@ -3533,10 +4277,119 @@ if (auditDsl86) {
   })
 }
 
+/**
+ * Drive the existing reading-only phase without a board, appearance fixture or routed response.
+ * @param fixtures - The ordinary Playwright page fixture.
+ * @param fixtures.page - Canonical disposable page, initially unopened.
+ * @param info - Private destination for the allowlisted witness result.
+ */
+async function runNativeReadingPhase({ page }: { page: Page }, info: TestInfo) {
+  test.setTimeout(240_000)
+  const hasSampleChange = process.env.DSH_LEARN_STEP6_CHANGE_SAMPLE === '1'
+  const hasBoardSelection =
+    Boolean(process.env.DSH_LEARN_DESIGN_FULL_IDS) ||
+    Boolean(process.env.DSH_LEARN_DESIGN_CAPTURED_IDS)
+  expect(
+    hasSampleChange || hasBoardSelection,
+    'Native reading requires a board-free sample without changes',
+  ).toBe(false)
+  const completed = await (async () => {
+    assertProduct2Stand(43180)
+    await signIn(page, RUSSIAN_DESIGN_BATCH)
+    await clickIfVisible(page, /^(Continue|Продолжить)$/u)
+    await clickIfVisible(page, /^(Close|Закрыть)$/u)
+    await page.setViewportSize({ width: 2300, height: 900 })
+    await checkNativeReadingDraft({ page, panel: page.locator(`${panelSelector}:visible`), info })
+  })().then(
+    () => true,
+    () => false,
+  )
+  // The raw error can include the launcher, archive address or chat markup.
+  expect(completed, 'The native draft and archive witness did not complete').toBe(true)
+}
+
+function registerRussianPhase(
+  name: string,
+  capture: (fixtures: { page: Page }, info: TestInfo) => Promise<void>,
+) {
+  test(name, nativeReadingWitness(process.env) ? runNativeReadingPhase : capture)
+}
+
+const nativeChoiceWitness =
+  process.env.DSH_LEARN_STEP6_CONTINUE_READING === RUSSIAN_DESIGN_BATCH &&
+  process.env.DSH_LEARN_DESIGN_READING_WITNESS === NATIVE_CHOICE_WITNESS
+const nativeChoiceLoss =
+  process.env.DSH_LEARN_STEP6_CONTINUE_READING === RUSSIAN_DESIGN_BATCH &&
+  process.env.DSH_LEARN_DESIGN_READING_WITNESS === NATIVE_CHOICE_LOSS_WITNESS
+const nativeChoiceTransition =
+  process.env.DSH_LEARN_DESIGN_READING_WITNESS === 'dsl21-choice-transition'
+
+if (nativeChoiceTransition) {
+  expect(process.env.DSH_LEARN_STEP6_CONTINUE_READING).toBe(RUSSIAN_DESIGN_BATCH)
+  expect(process.env.DSH_LEARN_DESIGN_FULL_IDS).toBeFalsy()
+  expect(process.env.DSH_LEARN_DESIGN_CAPTURED_IDS).toBeFalsy()
+  expect(process.env.DSH_LEARN_STEP6_CHANGE_SAMPLE).not.toBe('1')
+  expect(process.env.DSH_LEARN_RUSSIAN_DESIGN_PORT).toBeUndefined()
+  expect(completeDsl85Step6).toBe(false)
+}
+
+if (nativeChoiceWitness || nativeChoiceLoss || nativeChoiceTransition) {
+  test.describe('placeholder Russian native choice', () => {
+    const strictChoice = nativeChoiceLoss || nativeChoiceTransition
+    test.use({ locale: 'ru-RU', ...(strictChoice ? { serviceWorkers: 'block' } : {}) })
+    const title = nativeChoiceTransition
+      ? 'observe native choice task-fetch transitions at 640'
+      : nativeChoiceLoss
+        ? 'keep one real choice result after its native HTTP submit reply is lost'
+        : 'grade the shared choice lesson through the actual Learn panel'
+    test(title, async ({ page }, info) => {
+      test.setTimeout(nativeChoiceTransition ? 150_000 : 90_000)
+      expect(process.env.DSH_LEARN_STEP6_CHANGE_SAMPLE).not.toBe('1')
+      expect(process.env.DSH_LEARN_DESIGN_FULL_IDS).toBeFalsy()
+      expect(process.env.DSH_LEARN_DESIGN_CAPTURED_IDS).toBeFalsy()
+      if (nativeChoiceLoss)
+        expect(process.env.DSH_LEARN_RUSSIAN_DESIGN_PORT === undefined, 'No port override').toBe(
+          true,
+        )
+      const port = russianReadingPort(process.env)
+      assertProduct2Stand(port, strictChoice)
+      await signIn(page, RUSSIAN_DESIGN_BATCH)
+      const previewNotice = page.getByRole('dialog', {
+        name: 'Уведомление о предварительном просмотре',
+        exact: true,
+      })
+      await clickIfVisible(previewNotice, 'Продолжить')
+      await expect(previewNotice).toBeHidden()
+      await selectDesignWorkspace(page, {
+        legacyWitness: false,
+        narrowRecovery: false,
+        port,
+        libraryCapture: true,
+      })
+      const panel = page.locator(`${panelSelector}:visible`)
+      const verify = () => {
+        assertProduct2Stand(port, strictChoice)
+        expect(new URL(page.url()).origin === `http://127.0.0.1:${String(port)}`).toBe(true)
+      }
+      if (nativeChoiceLoss) {
+        await witnessNativeChoiceLoss({ page, panel, info }, verify, () => openLibrary(page))
+      } else {
+        await openLibrary(page)
+        if (nativeChoiceTransition)
+          await witnessNativeChoiceTransition({ page, panel, info }, verify)
+        else await witnessNativeChoice(panel, verify)
+      }
+    })
+  })
+}
+
 if (
   process.env.DSH_LEARN_STEP6_CONTINUE_READING === RUSSIAN_DESIGN_BATCH &&
   !auditDsl86 &&
   !auditGruvbox &&
+  !nativeChoiceWitness &&
+  !nativeChoiceLoss &&
+  !nativeChoiceTransition &&
   !(completeDsl85Step6 && recheckCompletion)
 ) {
   const readingWitness = process.env.DSH_LEARN_DESIGN_READING_WITNESS
@@ -3581,7 +4434,7 @@ if (
       if (controlsWitness) run = checkRemainingNativeControls
       if (transitionAppearance) run = checkTransitionAppearance
       if (libraryTrack) run = witnessLibraryTrackUpdate
-      test(phase.name, async ({ page }, info) => {
+      registerRussianPhase(phase.name, async ({ page }, info) => {
         test.setTimeout(240_000)
         const panel = page.locator(`${panelSelector}:visible`)
         const capture = designCapture(
@@ -3703,6 +4556,23 @@ if (completeDsl85Step6) {
 }
 
 /**
+ * Opening the sidebar can restore the saved reading route rather than open the library.
+ * @param panel - The default smoke test's visible Learn pane.
+ * @param ready - The existing readiness marker for the library.
+ */
+async function enterDefaultLibrary(panel: Locator, ready: Locator) {
+  const settledReading = panel.locator(
+    '.dsh-learn-reading:has(.dsh-learn-step-material:not([data-unsettled]):visible)',
+  )
+  const returnToLearning = settledReading
+    .locator('.dsh-learn-reading-return')
+    .and(settledReading.getByRole('button', { name: 'My Learning', exact: true }))
+    .filter({ visible: true })
+  await expect(ready.filter({ visible: true }).or(returnToLearning)).toBeVisible()
+  if (await returnToLearning.isVisible()) await returnToLearning.click()
+}
+
+/**
  * Continuation modes reuse the existing workspace and observe Learn operations from the start;
  * attaching the observer later could miss an unexpected call during native navigation.
  * @param page - Browser for the ordinary disposable library scenario.
@@ -3715,6 +4585,7 @@ async function checkReadyLibrary(
   mode: Exclude<
     ReturnType<typeof ordinaryMode>,
     | typeof DSL83_OBSERVATION
+    | typeof DSL12_APPEARANCE
     | typeof RUSSIAN_READING_SAMPLE
     | typeof RUSSIAN_COMPLETED_BADGE
     | typeof RUSSIAN_ALL_PAGE_TWO
@@ -3727,6 +4598,8 @@ async function checkReadyLibrary(
   const toggle = page.locator('[data-plugin-package="dsh-claude-style"]').getByRole('switch')
   const skin = page.locator('body[data-dsh-claude-style]')
   const requiredPort = readOnly ? '43180' : undefined
+  const panel = page.locator(`${panelSelector}:visible`)
+  const ready = panel.locator('[data-dsh-learn-list="ready"]')
   await test.step('Sign in to the disposable stand', () => signIn(page, false, requiredPort))
   await test.step('Open DSH Learn from the native sidebar', async () => {
     await clickIfVisible(page, 'Continue')
@@ -3751,9 +4624,8 @@ async function checkReadyLibrary(
     } else await addWorkspace(page, join(stand, 'workspace'), 'workspace')
     await clickIfVisible(page, 'Close')
     await openLibrary(page)
+    if (mode === 'default') await enterDefaultLibrary(panel, ready)
   })
-  const panel = page.locator(`${panelSelector}:visible`)
-  const ready = panel.locator('[data-dsh-learn-list="ready"]')
   await expect(ready).toBeAttached()
 
   let restoreChat: (() => Promise<void>) | undefined
@@ -3770,7 +4642,7 @@ async function checkReadyLibrary(
   await page.addScriptTag({ content: axe.source })
   await expect(skin).toHaveCount(0)
   if (mode === 'change' || mode === 'continue') await checkReadingJourney(panel)
-  await checkInstalledAppearance(panel, info, 'base', mode)
+  await checkInstalledAppearance(panel, info, 'base', mode, mode === 'default')
   if (restoreChat !== undefined) {
     await withInstalledClaude(page, info, restoreChat, async () => {
       await openLibrary(page)
@@ -3785,35 +4657,49 @@ async function checkReadyLibrary(
 }
 
 /**
- * Use only a preinstalled disabled theme and always restore the original state after checking it.
+ * Use only a preinstalled theme and always restore the original state after checking it.
  * @param page - The authenticated disposable page.
  * @param info - Private destination for unrun cells or cleanup errors.
  * @param selectOriginalChat - Existing owned chat selector, with its identifiers kept in the page.
  * @param check - Appearance checks after the skin is confirmed loaded.
  * @param options - Policy for a missing approved skin.
  * @param options.allowMissingPreinstalledSkin - Record the unobserved matrix instead of failing.
+ * @param options.checkBase - Only the retained appearance route establishes Base first, even if Claude was selected.
+ * @param options.beforeRestore - Seal retained write admission before any native theme cleanup.
  */
 async function withInstalledClaude(
   page: Page,
   info: TestInfo,
   selectOriginalChat: () => Promise<void>,
   check: () => Promise<void>,
-  { allowMissingPreinstalledSkin = false } = {},
+  {
+    allowMissingPreinstalledSkin = false,
+    checkBase,
+    beforeRestore,
+  }: {
+    allowMissingPreinstalledSkin?: boolean
+    checkBase?: () => Promise<void>
+    beforeRestore?: () => void
+  } = {},
 ) {
   const plugins = page.getByRole('button', { name: 'Plugins', exact: true })
   const toggle = page.locator('[data-plugin-package="dsh-claude-style"]').getByRole('switch')
   const skin = page.locator('body[data-dsh-claude-style]')
   const shortWait = { timeout: 5000 }
-  await test.step('Use the preinstalled theme in the same disposable profile, then restore it', async () => {
-    const restoreTheme = () =>
-      test.step('Restore the disabled theme and remove the Claude skin', async () => {
-        if (!(await toggle.isVisible())) await plugins.click(shortWait)
-        await expect(toggle).toBeEnabled(shortWait)
-        if (await toggle.isChecked(shortWait)) await toggle.click(shortWait)
-        await expect(toggle).not.toBeChecked(shortWait)
-        await expect(skin).toHaveCount(0, shortWait)
+  async function recordRestoreError(error: unknown) {
+    const privateValues = observations.get(page)?.privateValues ?? []
+    try {
+      await info.attach('theme-restoration-error', {
+        body: checkBase
+          ? 'The retained theme could not be restored'
+          : browserErrorDetail(error, privateValues),
+        contentType: 'text/plain',
       })
-
+    } catch {
+      // Recording the secondary failure must not replace the original assertion.
+    }
+  }
+  await test.step('Use the preinstalled theme in the same disposable profile, then restore it', async () => {
     await plugins.click(shortWait)
     const available = allowMissingPreinstalledSkin
       ? await toggle.waitFor(shortWait).then(
@@ -3831,28 +4717,46 @@ async function withInstalledClaude(
       return
     }
     await expect(toggle).toBeEnabled(shortWait)
-    await expect(toggle).not.toBeChecked(shortWait)
+    const initial = await toggle.isChecked(shortWait)
+    if (!checkBase) expect(initial).toBe(false)
+    const applyTheme = async (enabled: boolean) => {
+      if (!(await toggle.isVisible())) await plugins.click(shortWait)
+      await expect(toggle).toBeEnabled(shortWait)
+      if ((await toggle.isChecked(shortWait)) !== enabled) await toggle.click(shortWait)
+      if (enabled) await expect(toggle).toBeChecked(shortWait)
+      else await expect(toggle).not.toBeChecked(shortWait)
+      await expect(skin).toHaveCount(enabled ? 1 : 0, shortWait)
+    }
+    const restoreTheme = () => {
+      beforeRestore?.()
+      return test.step('Restore the original native theme', async () => {
+        await applyTheme(initial)
+        if (checkBase)
+          await info.attach('retained-native-theme-restored', {
+            body: initial ? 'restored: Claude Style' : 'restored: Base',
+            contentType: 'text/plain',
+          })
+      })
+    }
     try {
-      await toggle.click(shortWait)
-      await expect(toggle).toBeChecked(shortWait)
-      await expect(skin).toBeAttached(shortWait)
+      if (checkBase) {
+        await applyTheme(false)
+        await selectOriginalChat()
+        await checkBase()
+      }
+      await applyTheme(true)
       await selectOriginalChat()
       await check()
     } catch (error) {
       try {
         await restoreTheme()
       } catch (cleanupError) {
-        const privateValues = observations.get(page)?.privateValues ?? []
-        await info
-          .attach('theme-restoration-error', {
-            body: browserErrorDetail(cleanupError, privateValues),
-            contentType: 'text/plain',
-          })
-          .catch(() => undefined)
+        await recordRestoreError(cleanupError)
       }
       throw error
     }
     await restoreTheme()
+    if (checkBase) await selectOriginalChat()
   })
 }
 

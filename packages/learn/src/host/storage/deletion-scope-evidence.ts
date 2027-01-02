@@ -7,6 +7,7 @@ import {
   finalCourseFileName,
   temporaryCourseFileName,
 } from './course-file-names.ts'
+import { indexRetirementGeneration } from './generation-history.ts'
 import { nativeDomain } from './native-domain.ts'
 import * as formats from './record-formats.ts'
 
@@ -43,6 +44,44 @@ export const deletionScopeEvidence = z.strictObject({
   inventory: inventoryEvidence,
 })
 export type DeletionScopeEvidence = z.infer<typeof deletionScopeEvidence>
+
+export const indexRetirementEvidence = z
+  .array(
+    z.strictObject({
+      confirmationId: formats.recordId,
+      key: z.string(),
+      checksum: formats.recordChecksum,
+      pointId: formats.recordId,
+      pointChecksum: formats.recordChecksum,
+      phase: z.enum(['attempted', 'absent']),
+    }),
+  )
+  .min(1)
+export type IndexRetirementEvidence = z.infer<typeof indexRetirementEvidence>[number]
+
+/**
+ * @param receipts Optional outcomes kept outside the immutable approved scope.
+ * @param scope Original approval with exact collection record addresses and checksums.
+ * @param confirmationId Identity of the actual deciding request, including damaged-course removal.
+ * @returns Whether every receipt belongs to one distinct original approved collection.
+ */
+export function validIndexRetirement(
+  receipts: readonly IndexRetirementEvidence[] | undefined,
+  scope: DeletionScopeEvidence | undefined,
+  confirmationId: string | undefined,
+) {
+  if (!receipts) return true
+  if (!scope || scope.generation < indexRetirementGeneration) return false
+  if (new Set(receipts.map(({ key }) => key)).size !== receipts.length) return false
+  return receipts.every((receipt) => {
+    if (receipt.confirmationId !== confirmationId) return false
+    if (formats.courseAtNativeKey('knowledge_bases', receipt.key) !== scope.courseId) return false
+    return scope.inventory.rows.some(
+      ({ table, key, checksum }) =>
+        table === 'knowledge_bases' && key === receipt.key && checksum === receipt.checksum,
+    )
+  })
+}
 
 export const deletionEvidenceChecksum = (value: unknown) =>
   formats.formatChecksum(createHash('sha256').update(JSON.stringify(value)).digest('hex'))

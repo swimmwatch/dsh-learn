@@ -32,6 +32,7 @@ export function useCourseList(library: LibraryWindow, visible: boolean) {
         : undefined
   return {
     ...snapshot,
+    activeCopy,
     listPage,
     primaryCopy,
     setMaterialVisible,

@@ -1,8 +1,9 @@
-import { expect, type Page, type Request, type Route } from '@playwright/test'
+import { expect, type Page, type Request, type Response, type Route } from '@playwright/test'
 
 import {
   browserErrorDetail,
   RUSSIAN_DESIGN_BATCH,
+  RUSSIAN_READING_PORT,
   russianReadingPort,
 } from '../../scripts/stand/browser-safety.ts'
 import { RUSSIAN_READING_SAMPLE, SOURCE_REREAD_SAMPLE } from '../../scripts/stand/layout.ts'
@@ -15,7 +16,9 @@ import {
 import { russianReadingVisualByCourseId } from '../fixtures/sample-course/russian-reading-visual.ts'
 
 export const RUSSIAN_COMPLETED_BADGE = 'russian-completed-badge'
+export const NATIVE_CHOICE_LOSS_WITNESS = 'dsl21-native-choice-loss'
 type DesignRead = 'listCourses' | 'getCourse' | 'getProgram' | 'getStep'
+export type NativeReadingWrite = 'saveDraft' | 'saveLastPlace' | 'savePanelPreferences'
 const refusal = {
   ok: false,
   error: {
@@ -48,17 +51,142 @@ function exact(value: unknown, fields: Record<string, unknown>) {
 
 export { exact as exactRussianReadAddress }
 
+export const retainedLearnReads: ReadonlySet<string> = new Set([
+  'listCourses',
+  'getCourse',
+  'getProgram',
+  'getStep',
+  'getSource',
+  'watchChanges',
+  'getResumeTarget',
+  'getPanelPreferences',
+])
+
+const retainedOrigin = 'http://127.0.0.1:43180'
+const learnPrefix = '/api/dsh-learn/'
+const nativeCreate = '/api/session/create'
+const nativeInitialize = '/api/workspace/initializeDefault'
+
+/**
+ * @param url - Browser context URL.
+ * @returns Whether this is an audited path on the owned stand.
+ */
+export function retainedTraffic(url: URL) {
+  return (
+    url.origin === retainedOrigin &&
+    (url.pathname === nativeCreate ||
+      url.pathname === nativeInitialize ||
+      url.pathname.startsWith(learnPrefix))
+  )
+}
+
+/**
+ * Classify exact native HTTP reads; other browser traffic is not part of this scoped guard.
+ * @param url - Request URL, kept private.
+ * @param method - Browser request method.
+ * @param redirected - Whether the request came from a redirect.
+ * @returns Whether this is an exact documented read/watch operation on the retained stand.
+ */
+function retainedReadTraffic(url: URL, method: string, redirected: boolean) {
+  const operation = url.pathname.slice(learnPrefix.length)
+  return (
+    retainedTraffic(url) &&
+    url.pathname.startsWith(learnPrefix) &&
+    method === 'POST' &&
+    !redirected &&
+    retainedLearnReads.has(operation) &&
+    url.href === `${retainedOrigin}${learnPrefix}${operation}`
+  )
+}
+
+/**
+ * @param url - An audited request URL.
+ * @param method - Browser request method.
+ * @param redirected - Whether the request came from a redirect.
+ * @param consumeWrite - Only supplied after native fixture proof; matches and consumes the exact pending action.
+ * @returns Whether the audited request may reach the Host.
+ */
+export function admitRetainedTraffic(
+  url: URL,
+  method: string,
+  redirected: boolean,
+  consumeWrite?: () => boolean,
+) {
+  if (retainedReadTraffic(url, method, redirected)) return true
+  if (!retainedTraffic(url) || method !== 'POST' || redirected) return false
+  const { pathname } = url
+  const permitted =
+    pathname === `${learnPrefix}saveLastPlace` || pathname === `${learnPrefix}savePanelPreferences`
+  return permitted && url.href === `${retainedOrigin}${pathname}` && consumeWrite?.() === true
+}
+
+/**
+ * End the write scope before draining slower siblings after a native action fails or times out.
+ * @param result - The fail-fast result of this action's observed requests and UI action.
+ * @param pending - The same started observers, drained before any product recovery begins.
+ * @param verify - Check that every armed write was consumed on apparent success.
+ * @param revoke - Revoke synchronously; a failed action seals all further write admission.
+ * @returns The verified action result.
+ */
+export async function finishRetainedAction<T>(
+  result: Promise<T>,
+  pending: readonly Promise<unknown>[],
+  verify: () => void,
+  revoke: (failed: boolean) => void,
+): Promise<T> {
+  let failed = true
+  try {
+    const confirmed = await result
+    verify()
+    failed = false
+    return confirmed
+  } finally {
+    revoke(failed)
+    if (failed) await Promise.allSettled(pending)
+  }
+}
+
+/**
+ * @param path - Parsed request pathname, kept in memory only.
+ * @returns A fixed category for unexpected operations, never the input pathname.
+ */
+export function retainedUnexpectedCategory(path: string) {
+  switch (path) {
+    case nativeCreate:
+      return 'native-session-create'
+    case nativeInitialize:
+      return 'native-workspace-initialize'
+    case '/api/dsh-learn/saveLastPlace':
+      return 'unplanned-place'
+    case '/api/dsh-learn/savePanelPreferences':
+      return 'unplanned-preference'
+    case '/api/dsh-learn/saveDraft':
+      return 'unplanned-draft'
+    default:
+      return 'other-learn-operation'
+  }
+}
+
 /**
  * Read only the documented unary address. Never return credentials, other headers or the URL.
  * @param request - A request observed by the current Playwright page.
  * @param operation - An allowlisted Learn unary.
+ * @param port - Reserved owned port already proved by the calling test, if not the existing Russian selection.
  * @returns The request address and private response correlation field, when valid.
  */
 export function unaryAddress(
   request: Pick<Request, 'method' | 'url' | 'redirectedFrom' | 'postDataJSON'>,
-  operation: DesignRead | 'getSource',
+  operation:
+    | DesignRead
+    | 'getSource'
+    | 'getResumeTarget'
+    | 'getPanelPreferences'
+    | 'submitAnswer'
+    | 'resolveSubmission'
+    | NativeReadingWrite,
+  port = russianReadingPort(process.env),
 ) {
-  const origin = `http://127.0.0.1:${String(russianReadingPort(process.env))}`
+  const origin = `http://127.0.0.1:${String(port)}`
   if (request.method() !== 'POST' || request.url() !== `${origin}/api/dsh-learn/${operation}`)
     return undefined
   if (request.redirectedFrom() !== null) return undefined
@@ -75,6 +203,20 @@ export function unaryAddress(
   const payload = responseField(body, 'payload')
   const args = responseField(payload, 'args')
   return { rpcId, input: responseField(args, 'request') }
+}
+
+/**
+ * Match exact input instead of treating a write name as authorization for other fixture data.
+ * @param actual - Untrusted native write argument.
+ * @param expected - The addressed write and exact field values expected for one learner action.
+ * @returns Whether only the expected fields and values are present.
+ */
+export function exactNativeReadingWrite(actual: unknown, expected: Record<string, unknown>) {
+  const { answer, ...fields } = expected
+  if (answer === undefined) return exact(actual, fields)
+  const supplied = responseField(actual, 'answer')
+  const value = responseField(answer, 'value')
+  return exact(actual, { ...fields, answer: supplied }) && exact(supplied, { kind: 'text', value })
 }
 
 class RouteEvidenceError extends Error {}
@@ -101,6 +243,7 @@ function routeEvidenceError(stage: string, error: unknown) {
  * @param page - The single signed-in disposable page.
  * @param operation - The only pathname registered for this handler.
  * @param handle - Return false to leave an unselected address to normal routing.
+ * @param retained - Already admitted retained observation, only for the two scoped course reads.
  * @returns Cleanup for this exact registration, never another handler or page.
  */
 async function routeRead(
@@ -112,8 +255,10 @@ async function routeRead(
     input: unknown,
     ownsPage: () => boolean,
   ) => Promise<boolean>,
+  retained = false,
 ) {
-  const origin = `http://127.0.0.1:${String(russianReadingPort(process.env))}`
+  const port = retained ? 43180 : russianReadingPort(process.env)
+  const origin = `http://127.0.0.1:${String(port)}`
   function ownsPage() {
     const url = new URL(page.url())
     if (url.username || url.password) return false
@@ -123,8 +268,13 @@ async function routeRead(
   const badgeProjection = phase === RUSSIAN_COMPLETED_BADGE && operation === 'listCourses'
   const designCapture = phase === RUSSIAN_DESIGN_BATCH
   const nativeReread = phase === SOURCE_REREAD_SAMPLE && operation === 'getStep'
-  const fixtureRead =
-    badgeProjection || designCapture || nativeReread || phase === RUSSIAN_READING_SAMPLE
+  const fixtureRead = [
+    retained,
+    badgeProjection,
+    designCapture,
+    nativeReread,
+    phase === RUSSIAN_READING_SAMPLE,
+  ].includes(true)
   if (!fixtureRead || !ownsPage())
     throw new Error('Russian reading routing requires the authenticated disposable fixture page')
   const endpoint = `${origin}/api/dsh-learn/${operation}`
@@ -132,7 +282,7 @@ async function routeRead(
     let stage = 'Match the owned unary read'
     try {
       const request = route.request()
-      const address = ownsPage() ? unaryAddress(request, operation) : undefined
+      const address = ownsPage() ? unaryAddress(request, operation, port) : undefined
       if (address && request.frame() === page.mainFrame()) {
         stage = 'Handle the selected unary read'
         if (await handle(route, address.rpcId, address.input, ownsPage)) return
@@ -154,26 +304,329 @@ async function routeRead(
 
 /**
  * Fail closed on a redirect, a transport error or a reply without native request correlation.
- * @param route - The original matched read, never a new endpoint or custom request.
+ * @param route - The original matched unary, never a new endpoint or custom request.
  * @param rpcId - Correlation field from that request.
+ * @param stage - Fixed operation label for sanitized diagnostics.
  * @returns Genuine acknowledged response and its value, kept in memory only.
  */
-async function acknowledgedRead(route: Route, rpcId: string) {
-  const response = await route.fetch({ maxRedirects: 0, timeout: 5000 }).catch((error: unknown) => {
-    throw routeEvidenceError('Forward the exact native read', error)
-  })
+async function acknowledgedRead(route: Route, rpcId: string, stage = 'Native read') {
+  const response = await route
+    .fetch({ maxRedirects: 0, maxRetries: 0, timeout: 5000 })
+    .catch((error: unknown) => {
+      throw routeEvidenceError(`${stage}: forward the exact unary`, error)
+    })
   try {
-    if (!response.ok()) throw new RouteEvidenceError('Native read: expected HTTP success')
-    const body: unknown = await response.json()
-    if (!record(body) || body.type !== 'server-response' || body.rpcId !== rpcId)
-      throw new RouteEvidenceError('Native read: expected a correlated response')
-    const result = body.result
-    if (!record(result) || result.ok !== true)
-      throw new RouteEvidenceError('Native read: expected an acknowledged result')
-    return { response, body, result, value: result.value }
+    const acknowledgement = await correlatedReply(response, rpcId, stage)
+    return { response, ...acknowledgement }
   } catch (error) {
     await response.dispose().catch(() => undefined)
-    throw routeEvidenceError('Decode the acknowledged native read', error)
+    throw routeEvidenceError(`${stage}: decode acknowledgement`, error)
+  }
+}
+
+async function correlatedReply(reply: Pick<Response, 'ok' | 'json'>, rpcId: string, stage: string) {
+  if (!reply.ok()) throw new RouteEvidenceError(`${stage}: expected HTTP success`)
+  const body: unknown = await reply.json()
+  if (!record(body) || body.type !== 'server-response' || body.rpcId !== rpcId)
+    throw new RouteEvidenceError(`${stage}: expected a correlated response`)
+  const result = body.result
+  if (!record(result) || result.ok !== true)
+    throw new RouteEvidenceError(`${stage}: expected an acknowledged result`)
+  return { body, result, value: result.value }
+}
+
+const choiceLossOrigin = `http://127.0.0.1:${String(RUSSIAN_READING_PORT)}`
+const submitPath = `${learnPrefix}submitAnswer`
+const resolvePath = `${learnPrefix}resolveSubmission`
+type StepAddress = { courseId: string; stepId: string }
+type ChoiceResolutionAddress = StepAddress & { submissionId: string }
+
+function ownsChoiceLossPage(page: Page) {
+  const url = new URL(page.url())
+  if (url.username || url.password || url.search || url.hash) return false
+  return url.origin === choiceLossOrigin
+}
+
+function fromChoiceFrame(page: Page, request: Request) {
+  if (!ownsChoiceLossPage(page) || request.serviceWorker() !== null) return false
+  try {
+    return request.frame() === page.mainFrame()
+  } catch {
+    // A request without an established frame cannot consume the allowance.
+    return false
+  }
+}
+
+function choiceLossRequest(url: URL) {
+  return url.origin === choiceLossOrigin && url.pathname === submitPath
+}
+
+function choiceLossTraffic(url: URL) {
+  return (
+    url.origin === choiceLossOrigin && (url.pathname === submitPath || url.pathname === resolvePath)
+  )
+}
+
+/**
+ * The Host can durably close even an absent submission ID. Admit only a known accepted choice.
+ * @param route - The original browser status request, continued without overrides if allowed.
+ * @param request - The unmodified browser unary address.
+ * @param accepted - Exact identity established by the genuine submit acknowledgement, if any.
+ * @param verify - Re-prove frame, page origin and listener ownership before continuing.
+ */
+export async function continueAcceptedChoiceResolution(
+  route: Pick<Route, 'continue'>,
+  request: Parameters<typeof unaryAddress>[0],
+  accepted: ChoiceResolutionAddress | undefined,
+  verify: () => void,
+) {
+  if (!accepted) throw new RouteEvidenceError('Choice status: no prior native acceptance')
+  const call = unaryAddress(request, 'resolveSubmission', RUSSIAN_READING_PORT)
+  if (!call || !exact(call.input, accepted))
+    throw new RouteEvidenceError('Choice status: unexpected unary address')
+  verify()
+  await route.continue()
+}
+
+function choiceSubmissionId(input: unknown, step: StepAddress, optionId: string) {
+  const submissionId = responseField(input, 'submissionId')
+  if (typeof submissionId !== 'string') return
+  if (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/iu.test(submissionId)) return
+  const answer = responseField(input, 'answer')
+  if (
+    !exact(input, {
+      ...step,
+      submissionId,
+      stepVersion: 1,
+      presentationRevision: 0,
+      variantId: null,
+      answer,
+    })
+  )
+    return
+  const optionIds = responseField(answer, 'optionIds')
+  if (!exact(answer, { kind: 'single-choice', optionIds }) || !Array.isArray(optionIds)) return
+  if (optionIds.length === 1 && optionIds[0] === optionId) return submissionId
+}
+
+function sameChoice(value: unknown, step: StepAddress, submissionId: string) {
+  return (
+    responseField(value, 'submissionId') === submissionId &&
+    responseField(value, 'stepId') === step.stepId &&
+    responseField(value, 'rejection') === null
+  )
+}
+
+/**
+ * Bind one ordinary getStep acknowledgement before navigation; never send a protocol request.
+ * @param page - The authenticated page used for the loss witness.
+ * @param step - Exact fixture address for the browser read.
+ * @param open - Native action that issues that read.
+ * @returns The correlated native step, only for in-memory checks.
+ */
+export async function readChoiceLossStep(page: Page, step: StepAddress, open: () => Promise<void>) {
+  try {
+    const [reply] = await Promise.all([
+      page.waitForResponse(
+        (response) => {
+          const request = response.request()
+          const address = unaryAddress(request, 'getStep')
+          return (
+            address !== undefined && exact(address.input, step) && fromChoiceFrame(page, request)
+          )
+        },
+        { timeout: 12_000 },
+      ),
+      open(),
+    ])
+    const address = unaryAddress(reply.request(), 'getStep')
+    if (address) return (await correlatedReply(reply, address.rpcId, 'Choice step read')).value
+  } catch {
+    // Playwright diagnostics can include the page's private selectors or request identifiers.
+  }
+  throw new RouteEvidenceError('Choice loss: no acknowledged native step read')
+}
+
+/**
+ * Admit exactly one original page submit and status only after its acknowledged acceptance.
+ * Refuse all other local submit/status requests before they reach the Host.
+ * @param page - The single authenticated disposable page, with service workers blocked.
+ * @param step - The exact fixture choice step, verified fresh before arming.
+ * @param optionId - The one independently expected answer option.
+ * @param verify - Re-prove the existing stand and page immediately before a guarded release.
+ * @returns Controls and fixed evidence for this route registration.
+ */
+export async function armRussianChoiceLoss(
+  page: Page,
+  step: StepAddress,
+  optionId: string,
+  verify: () => void,
+) {
+  if (
+    process.env.DSH_LEARN_STEP6_CONTINUE_READING !== RUSSIAN_DESIGN_BATCH ||
+    process.env.DSH_LEARN_DESIGN_READING_WITNESS !== NATIVE_CHOICE_LOSS_WITNESS ||
+    process.env.DSH_LEARN_RUSSIAN_DESIGN_PORT !== undefined ||
+    !ownsChoiceLossPage(page)
+  )
+    throw new RouteEvidenceError('Choice loss requires the explicit authenticated fixture on 43182')
+
+  let armed = false
+  let original: Request | undefined
+  let submissionId: string | undefined
+  let acceptedAddress: ChoiceResolutionAddress | undefined
+  let fault: RouteEvidenceError | undefined
+  let abortIssued = false
+  let abortConfirmed = false
+  const evidence = {
+    originals: 0,
+    forwards: 0,
+    accepted: false,
+    aborted: false,
+    browserReply: false,
+    resolveBeforeFailure: false,
+    sameIdGradedAfterFailure: false,
+  }
+  const afterFailure = new WeakSet<Request>()
+  const resolutions: Promise<boolean | undefined>[] = []
+
+  const onRequest = (request: Request) => {
+    if (choiceLossRequest(new URL(request.url()))) evidence.originals++
+    if (submissionId === undefined) return
+    const call = unaryAddress(request, 'resolveSubmission')
+    if (!call || !exact(call.input, { ...step, submissionId }) || !fromChoiceFrame(page, request))
+      return
+    if (evidence.aborted) afterFailure.add(request)
+    else evidence.resolveBeforeFailure = true
+  }
+  const onFailed = (request: Request) => {
+    if (request !== original || !abortIssued) return
+    evidence.aborted = request.failure()?.errorText === 'net::ERR_ABORTED'
+  }
+  const onResponse = (reply: Response) => {
+    const request = reply.request()
+    if (request === original) evidence.browserReply = true
+    if (!afterFailure.has(request) || submissionId === undefined) return
+    const call = unaryAddress(request, 'resolveSubmission')
+    if (!call) return
+    const id = submissionId
+    const read = correlatedReply(reply, call.rpcId, 'Choice status read')
+      .then(({ value }) => {
+        const graded = sameChoice(value, step, id) && responseField(value, 'status') === 'graded'
+        return (evidence.sameIdGradedAfterFailure ||= graded)
+      })
+      .catch(() => undefined)
+    resolutions.push(read)
+  }
+
+  const canAbortDelivery = (request: Request) =>
+    !fault && !evidence.browserReply && fromChoiceFrame(page, request)
+  const canAdmitSubmit = () => armed && !original && !fault
+
+  async function dropAcknowledgement(route: Route, rpcId: string, id: string) {
+    evidence.forwards++
+    const { response, value } = await acknowledgedRead(route, rpcId, 'Choice submit')
+    try {
+      const status = responseField(value, 'status')
+      const accepted =
+        sameChoice(value, step, id) && (status === 'accepted' || status === 'checking')
+      if (!accepted || response.url() !== `${choiceLossOrigin}${submitPath}`)
+        throw new RouteEvidenceError('Choice submit: no correlated native acceptance')
+      evidence.accepted = true
+      acceptedAddress = { ...step, submissionId: id }
+      if (!canAbortDelivery(route.request()))
+        throw new RouteEvidenceError('Choice submit: delivery scope was lost after acceptance')
+      abortIssued = true
+      await route.abort('aborted').catch(() => {
+        throw new RouteEvidenceError('Choice submit: could not abort the original browser delivery')
+      })
+    } finally {
+      await response.dispose()
+    }
+    abortConfirmed = true
+  }
+
+  /**
+   * Never release an unproved local submit to normal routing, even after an uncertain forward.
+   * @param route The pending original browser route, never a direct RPC client.
+   */
+  const submit = async (route: Route) => {
+    const request = route.request()
+    try {
+      const call = canAdmitSubmit() ? unaryAddress(request, 'submitAnswer') : undefined
+      const id = call && choiceSubmissionId(call.input, step, optionId)
+      if (!call || !id || !fromChoiceFrame(page, request))
+        throw new RouteEvidenceError('Choice loss: unexpected or duplicate submit; not forwarded')
+      original = request
+      submissionId = id
+      verify()
+      await dropAcknowledgement(route, call.rpcId, id)
+    } catch (error) {
+      fault ??= routeEvidenceError('Choice submit: guard or route failure', error)
+      if (!abortIssued || request !== original) await route.abort().catch(() => undefined)
+    }
+  }
+
+  const resolve = async (route: Route) => {
+    const request = route.request()
+    try {
+      const accepted = armed && !fault ? acceptedAddress : undefined
+      await continueAcceptedChoiceResolution(route, request, accepted, () => {
+        if (!fromChoiceFrame(page, request))
+          throw new RouteEvidenceError('Choice status: outside the owned page or frame')
+        verify()
+      })
+    } catch (error) {
+      fault ??= routeEvidenceError('Choice status: guard or route failure', error)
+      await route.abort().catch(() => undefined)
+    }
+  }
+
+  await page
+    .route(choiceLossTraffic, (route) => {
+      return choiceLossRequest(new URL(route.request().url())) ? submit(route) : resolve(route)
+    })
+    .catch(() => {
+      throw new RouteEvidenceError(
+        'Choice loss: could not install the exact submit and status guard',
+      )
+    })
+  page.on('request', onRequest)
+  page.on('requestfailed', onFailed)
+  page.on('response', onResponse)
+  return {
+    evidence,
+    arm() {
+      if (fault) throw fault
+      armed = true
+    },
+    async waitForLoss() {
+      const settled = () => (abortConfirmed && evidence.aborted) || fault !== undefined
+      await expect
+        .poll(settled, { message: 'Confirmed abort and original browser failure', timeout: 6500 })
+        .toBe(true)
+      if (fault) throw fault
+    },
+    matchesOutcome(value: unknown) {
+      return submissionId !== undefined && sameChoice(value, step, submissionId)
+    },
+    async close() {
+      armed = false
+      try {
+        // Close before unregistering: even after a failure there is no fallthrough to a write.
+        await page.close().catch(() => {
+          throw new RouteEvidenceError('Choice loss: could not close the guarded page')
+        })
+        if (fault) throw fault
+      } finally {
+        page.off('request', onRequest)
+        page.off('requestfailed', onFailed)
+        page.off('response', onResponse)
+      }
+    },
+    async settleResolutions() {
+      if (fault) throw fault
+      await Promise.all(resolutions)
+    },
   }
 }
 
@@ -183,6 +636,7 @@ async function acknowledgedRead(route: Route, rpcId: string) {
  * @param operation - A listed Learn read, never a write or a stream.
  * @param matches - Exact request address for the design state.
  * @param mode - Hold a genuine native reply or deliver one documented storage refusal.
+ * @param verifyRetained - Positive retained runner, authenticated chat and pane check before the scoped course read.
  * @returns The observed gate and cleanup for this read only.
  */
 export async function armRussianDesignRead(
@@ -190,35 +644,51 @@ export async function armRussianDesignRead(
   operation: DesignRead,
   matches: (input: unknown) => boolean,
   mode: 'hold' | 'refuse',
+  verifyRetained?: () => Promise<void>,
 ) {
   const phase = process.env.DSH_LEARN_STEP6_CONTINUE_READING
   const sourceRecoveryRead =
     phase === SOURCE_REREAD_SAMPLE && operation === 'getStep' && mode === 'hold'
-  if (phase !== RUSSIAN_DESIGN_BATCH && !sourceRecoveryRead)
+  const retained =
+    verifyRetained !== undefined &&
+    phase === 'dsl12-retained-appearance' &&
+    (operation === 'getCourse' || operation === 'getProgram')
+  if (retained) await verifyRetained()
+  else if (phase !== RUSSIAN_DESIGN_BATCH && !sourceRecoveryRead)
     throw new RouteEvidenceError('Design reads require the explicit capture-only mode')
   const gate = Promise.withResolvers<undefined>()
   let observed = false
+  let closing = false
   let delivery: Promise<void> | undefined
-  const remove = await routeRead(page, operation, async (route, rpcId, input) => {
-    if (delivery || !matches(input)) return false
-    delivery = (async () => {
-      if (mode === 'refuse') {
-        await route.fulfill({ json: { type: 'server-response', rpcId, result: refusal } })
-        observed = true
-        return
+  const remove = await routeRead(
+    page,
+    operation,
+    async (route, rpcId, input) => {
+      if (closing || delivery || !matches(input)) return false
+      if (retained) {
+        const courseId = readingRecordId(readingCourseSlot(readingCourseKeys.python))
+        if (!exact(input, { courseId })) return false
       }
-      const { response } = await acknowledgedRead(route, rpcId)
-      try {
-        observed = true
-        await gate.promise
-        await route.fulfill({ response })
-      } finally {
-        await response.dispose()
-      }
-    })()
-    await delivery
-    return true
-  })
+      delivery = (async () => {
+        if (mode === 'refuse') {
+          await route.fulfill({ json: { type: 'server-response', rpcId, result: refusal } })
+          observed = true
+          return
+        }
+        const { response } = await acknowledgedRead(route, rpcId)
+        try {
+          observed = true
+          await gate.promise
+          await route.fulfill({ response })
+        } finally {
+          await response.dispose()
+        }
+      })()
+      await delivery
+      return true
+    },
+    retained,
+  )
   const release = () => {
     gate.resolve(undefined)
   }
@@ -226,6 +696,7 @@ export async function armRussianDesignRead(
     seen: () => observed,
     release,
     async close() {
+      closing = true
       release()
       try {
         await delivery

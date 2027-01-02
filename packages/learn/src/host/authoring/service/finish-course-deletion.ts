@@ -18,7 +18,34 @@ export type ArchiveCourseConversation = (
   signal: AbortSignal,
 ) => Promise<{ kind: 'archived' } | ArchiveFailure>
 
-type SettlementFailure = typeof COURSE_CLEANUP_FAILURE.scope | typeof COURSE_CLEANUP_FAILURE.storage
+export interface ApprovedIndexTarget {
+  readonly courseId: string
+  readonly baseNumber: number
+  readonly checksum: string
+  readonly confirmationId: string
+}
+
+export type IndexRetirementAttempt = {
+  confirmationId: string
+  key: string
+  checksum: string
+  pointId: string
+  pointChecksum: string
+  phase: 'attempted'
+}
+export type IndexRetirementEvidence = Omit<IndexRetirementAttempt, 'phase'> & {
+  phase: 'attempted' | 'absent'
+}
+export type IndexRetirementChange = 'begin' | 'settle' | 'no-launch'
+export type WriteIndexRetirement = (
+  courseId: string,
+  attempt: IndexRetirementAttempt,
+  change: IndexRetirementChange,
+  signal?: AbortSignal,
+  current?: () => boolean,
+) => Promise<boolean>
+
+type SettlementFailure = (typeof COURSE_CLEANUP_FAILURE)['scope' | 'storage' | 'record']
 type Settlement = SettlementFailure | 'interrupted' | undefined
 interface VerifiedCleanup {
   kind: 'verified'
@@ -192,6 +219,17 @@ export function finishCourseDeletion(repository: DeletionCleanupRepository, effe
     return () => (result ??= clean())
   }
 
+  async function recoverCourse(courseId: string, signal: AbortSignal) {
+    await repository.within(
+      courseId,
+      async (active) => {
+        const proof = await stopAndProve(courseId, active)
+        if (proof.kind === 'verified') await removeOwnedData(effects, proof, courseId, active)
+      },
+      signal,
+    )
+  }
+
   return {
     /**
      * @param acknowledgement The original invocation's acknowledgement from this open store.
@@ -212,17 +250,11 @@ export function finishCourseDeletion(repository: DeletionCleanupRepository, effe
       })
       return result ?? { ...pending(null), failedSessions: skipped() }
     },
-    recover: async (signal: AbortSignal) => {
+    recover: async (signal: AbortSignal, courseId?: string) => {
+      if (courseId !== undefined) return recoverCourse(courseId, signal)
       for (const courseId of repository.pendingCourseIds()) {
         if (signal.aborted) break
-        await repository.within(
-          courseId,
-          async (active) => {
-            const proof = await stopAndProve(courseId, active)
-            if (proof.kind === 'verified') await removeOwnedData(effects, proof, courseId, active)
-          },
-          signal,
-        )
+        await recoverCourse(courseId, signal)
       }
     },
   }

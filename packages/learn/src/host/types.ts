@@ -37,11 +37,42 @@ export interface GetProgramRequest {
   courseId: CourseId
 }
 
+export interface GetResumeTargetRequest {
+  courseId: CourseId
+}
+
+export type ResumeTarget =
+  | {
+      kind: 'step'
+      stepId: string
+      reason: 'first-step' | 'last-place' | 'step-removed' | 'lesson-removed'
+    }
+  | { kind: 'program'; reason: 'awaiting-diagnostic' | 'nothing-prepared' | 'module-removed' }
+
 export interface GetStepRequest {
   courseId: CourseId
   stepId: string
   stepVersion?: number
   presentationRevision?: number
+}
+
+export interface SaveLastPlaceRequest {
+  courseId: CourseId
+  stepId: string
+}
+
+export interface LastPlaceView extends SaveLastPlaceRequest {
+  openedAt: string
+}
+
+export interface PanelPreferencesView {
+  lastCourseId: CourseId | null
+  outlineVisible: boolean
+}
+
+export interface SavePanelPreferencesRequest {
+  lastCourseId?: CourseId
+  outlineVisible?: boolean
 }
 
 export interface MarkStudiedRequest {
@@ -113,23 +144,282 @@ export interface StudiedView {
   studiedAt: string
 }
 
-export interface StepView {
+export interface SaveDraftRequest {
+  courseId: CourseId
+  stepId: string
+  stepVersion: number
+  variantId: string | null
+  answer: { kind: string; value: string }
+  revision: number
+}
+
+export interface DraftView {
+  stepVersion: number
+  answer: { kind: 'text'; value: string }
+  variantId: string | null
+  revision: number
+  updatedAt: string
+}
+
+export type ChoiceKind = 'single-choice' | 'multiple-choice'
+
+export interface ChoiceAnswer {
+  kind: ChoiceKind
+  optionIds: string[]
+}
+
+export interface ResolveSubmissionRequest {
+  courseId: CourseId
+  stepId: string
+  submissionId: string
+}
+
+export interface SubmitAnswerRequest extends ResolveSubmissionRequest {
+  stepVersion: number
+  presentationRevision: number
+  variantId: string | null
+  answer: { kind: string; optionIds: string[] }
+}
+
+export interface SubmissionRejection {
+  reason:
+    | 'not-found'
+    | 'variant-unknown'
+    | 'step-version-outdated'
+    | 'answer-empty'
+    | 'answer-format'
+    | 'already-checking'
+  issues: ValidationIssue[]
+  currentStepVersion: number | null
+  activeSubmissionId: string | null
+  practiceReason: null
+}
+
+export interface AttemptBudget {
+  limit: number | null
+  used: number
+  reserved: number
+  remaining: number | null
+}
+
+export interface EffectiveResult {
+  points: number
+  maxPoints: number
+  completed: boolean
+  bestAttemptNumber: number | null
+  lastAttemptNumber: number | null
+  lastPoints: number | null
+  completedByAttemptNumber: number | null
+}
+
+export interface ChoiceCheckResult {
+  points: number
+  success: boolean
+  checkVersion: number
+  message: string
+  comment: string | null
+  assessedBy: 'formal'
+  correctParts: { correct: number; total: number } | null
+  wrongGapIds: null
+  criteria: []
+  code: null
+}
+
+export interface SubmissionAnswerView {
+  answer: ChoiceAnswer
+  runLanguageProfileId: null
+  file: null
+  variant: ChoiceVariantView | null
+  shownForm: ChoiceForm | null
+}
+
+export interface AttemptView {
+  attemptNumber: number
+  submissionId: string
+  stepVersion: number
+  presentationRevision: number
+  answer: SubmissionAnswerView
+  submittedAt: string
+  gradedAt: string
+  maxPoints: number
+  result: ChoiceCheckResult
+  verdict: 'correct' | 'partial' | 'incorrect'
+  reviewedBy: null
+  originalResult: null
+  regrades: []
+  isBest: boolean
+  isLast: boolean
+  isCurrentVersion: boolean
+  contentLost: false
+}
+
+export interface SubmissionView {
+  submissionId: string
+  stepId: string
+  status: Exclude<SubmissionStatus, 'stopped'>
+  rejection: SubmissionRejection | null
+  stepVersion: number | null
+  presentationRevision: number | null
+  acceptedAt: string | null
+  answer: SubmissionAnswerView | null
+  failureReason: 'checker-error' | 'result-out-of-range' | 'host-restarted' | 'interrupted' | null
+  checkRound: number | null
+  canRetryCheck: false
+  reviewedBy: null
+  attempt: AttemptView | null
+  effective: EffectiveResult | null
+  budget: AttemptBudget | null
+  warnBeforeSubmit: boolean | null
+  metrics: CourseMetrics | null
+}
+
+// The mounted text fixture keeps its existing narrower types until it handles choice.
+export interface NativeSaveDraftRequest extends Omit<SaveDraftRequest, 'answer'> {
+  answer: SaveDraftRequest['answer'] | ChoiceAnswer
+}
+
+export interface NativeDraftView extends Omit<DraftView, 'answer'> {
+  answer: DraftView['answer'] | ChoiceAnswer
+}
+
+export interface ResetDraftRequest {
+  courseId: CourseId
+  stepId: string
+  stepVersion: number
+  revision: number
+  languageProfileId?: string
+}
+
+export type DraftSlot = { state: 'none' | 'failed' } | { state: 'loaded'; draft: DraftView }
+
+interface PreviousAnswer {
+  stepVersion: number
+  shownForm: FixtureExerciseView['spec']['form']
+  variant: FixtureExerciseView['variant']
+  answer: DraftView['answer']
+  updatedAt: string
+}
+
+export interface FixtureExerciseView {
+  spec: {
+    form: { kind: 'text' }
+    maxPoints: number
+    grading: { kind: 'exact' }
+    scoringText: string
+    successText: string
+    hasVariants: false
+    origin: {
+      origin: 'transferred' | 'adapted' | 'created'
+      source: SourceRef | null
+      changes: string | null
+      checkIsOwn: boolean
+      licence: string | null
+    }
+  }
+  checkVersion: number
+  openTests: []
+  dataset: null
+  variant: null
+  countingRule: CourseView['rules']['countingRule']
+  budget: { limit: number | null; used: 0; reserved: 0; remaining: number | null }
+  effective: {
+    points: 0
+    maxPoints: number
+    completed: false
+    bestAttemptNumber: null
+    lastAttemptNumber: null
+    lastPoints: null
+    completedByAttemptNumber: null
+  }
+  warnBeforeSubmit: boolean
+  draft: DraftSlot
+  previousAnswer: PreviousAnswer | null
+  lastSubmission: null
+  unreadableCount: 0
+  practice: null
+  review: null
+}
+
+export interface ChoiceForm {
+  kind: ChoiceKind
+  options: { itemId: string; markdown: string }[]
+  shuffled: boolean
+  shownCount: number | null
+}
+
+export interface ChoiceSpec extends Omit<
+  FixtureExerciseView['spec'],
+  'form' | 'grading' | 'hasVariants'
+> {
+  form: ChoiceForm
+  grading: { kind: 'exact' } | { kind: 'per-part'; pointsPerPart: number }
+  hasVariants: boolean
+}
+
+export interface ChoiceVariantView {
+  variantId: string
+  values: []
+  orders: [{ list: 'options'; gapId: null; itemIds: string[] }]
+}
+
+export type NativeDraftSlot =
+  Exclude<DraftSlot, { state: 'loaded' }> | { state: 'loaded'; draft: NativeDraftView }
+
+export interface ExerciseView extends Omit<
+  FixtureExerciseView,
+  | 'spec'
+  | 'variant'
+  | 'draft'
+  | 'previousAnswer'
+  | 'budget'
+  | 'effective'
+  | 'lastSubmission'
+  | 'unreadableCount'
+> {
+  spec: FixtureExerciseView['spec'] | ChoiceSpec
+  variant: ChoiceVariantView | null
+  draft: NativeDraftSlot
+  budget: AttemptBudget
+  effective: EffectiveResult
+  lastSubmission: SubmissionView | null
+  unreadableCount: number
+  previousAnswer:
+    | (Omit<PreviousAnswer, 'shownForm' | 'variant' | 'answer'> & {
+        shownForm: ExerciseView['spec']['form']
+        variant: ExerciseView['variant']
+        answer: NativeDraftView['answer']
+      })
+    | null
+}
+
+interface StepMaterialView {
   courseId: CourseId
   courseTitle: string
   stepId: string
   lesson: { moduleId: ModuleId; lessonId: string; number: string; title: string } | null
   position: number | null
-  kind: 'text'
   stepVersion: number
   presentationRevision: number
   isCurrentVersion: boolean
   blocks: ContentBlock[]
   completed: boolean
   video: null
-  studied: StudiedView | null
-  exercise: null
   next: NextTarget
 }
+
+export type StepView = StepMaterialView &
+  (
+    | { kind: 'text'; studied: StudiedView | null; exercise: null }
+    | { kind: 'exercise'; studied: null; exercise: FixtureExerciseView }
+  )
+
+export type NativeStepView =
+  | Exclude<StepView, { kind: 'exercise' }>
+  | (StepMaterialView & {
+      kind: 'exercise'
+      studied: null
+      exercise: ExerciseView
+    })
 
 export interface CourseMetrics {
   score: number
@@ -381,6 +671,8 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
       currentVersion: number
     }
     'dsh-learn/wrong-step-kind': { stepId: string; kind: StepKind }
+    'dsh-learn/draft-conflict': { current: NativeDraftView }
+    'dsh-learn/action-not-allowed': { reason: 'already-checking'; activeSubmissionId: string }
     'dsh-learn/write-failed': { reason: 'disk-full' | 'backend-error' }
   }
 }

@@ -140,7 +140,7 @@ This Task owns no operation: it uses those of Tasks 38, 47, 48 and 49 together a
 
 - Service tests with stored results: every reason, joined and unlimited places, a rest inside a decided place, a new place, more than 200 gaps by `materialIds`, two materials in one question, a list that changes while the question is open, a restart between answer and plan.
 - An integration test of the plan: no approval with an undecided gap, after «Заменить материал» or after «Отложить»; approval after «Продолжить с прочитанным». A source that was not read at all is refused, and a range with some unread pages names them.
-- On the disposable stand, with a real model, MinerU and faster-whisper on homelab-worker (AVX2 since 2026-12-24), otherwise on the owner's laptop after asking him: scenario 11 with a partly damaged scan and a recording with a stretch of unclear speech. Check that the agent names the places and does not invent their content, and says nothing about a silent pause. Run `pnpm run check`.
+- On the disposable stand, with a real model, MinerU and faster-whisper on the test host (AVX2-capable since 2026-12-24), otherwise on the owner's laptop after asking him: scenario 11 with a partly damaged scan and a recording with a stretch of unclear speech. Check that the agent names the places and does not invent their content, and says nothing about a silent pause. Run `pnpm run check`.
 
 ## Out of Scope
 

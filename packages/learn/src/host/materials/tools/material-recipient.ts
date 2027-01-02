@@ -6,11 +6,6 @@ import {
 } from '../../library/index.ts'
 import type { LearnMaterialReadTextRequest } from '../../types.ts'
 import {
-  authorizeMaterialOutput,
-  materialDataScope,
-  type MaterialOutputEvidence,
-} from '../service/authorize-material-output.ts'
-import {
   materialPageIssues,
   materialPageWindow,
   type MaterialTextReadPorts,
@@ -18,14 +13,6 @@ import {
 } from '../service/read-material-page.ts'
 
 export type MaterialTextCaller = { conversation: string; signal: AbortSignal }
-export type ObserveMaterialEvidence<C> = (caller: C) => MaterialOutputEvidence
-
-const unproved: MaterialOutputEvidence = {
-  recipient: { kind: 'unknown', label: null },
-  consent: null,
-}
-const refusal = ({ recipient }: MaterialOutputEvidence) =>
-  new CourseToolError({ kind: 'consent-required', recipient: recipient.label })
 
 /**
  * Prefer whole fragments and offset pagination; only an indivisible oversized page needs a cursor.
@@ -67,30 +54,6 @@ function fitPage(
   }
 }
 
-function observe<C>(caller: C, evidence?: ObserveMaterialEvidence<C>) {
-  try {
-    return evidence?.(caller) ?? unproved
-  } catch {
-    return unproved
-  }
-}
-
-/**
- * Use only current proof; return a safe refusal without evidence, data scope or lookup errors.
- * @param caller The current trusted caller for this release.
- * @param evidence The proof lookup, if supplied by the Host.
- * @param dataScope The exact scope of the data being released, if available.
- * @returns A content-free error or null for authorization of this reply only.
- */
-export function materialReleaseRefusal<C>(
-  caller: C,
-  evidence: ObserveMaterialEvidence<C> | undefined,
-  dataScope: () => string | null,
-) {
-  const current = observe(caller, evidence)
-  return authorizeMaterialOutput(current, dataScope) ? null : refusal(current)
-}
-
 async function load(
   ports: MaterialTextReadPorts,
   request: LearnMaterialReadTextRequest,
@@ -105,38 +68,26 @@ async function load(
 }
 
 /**
- * No native proof port exists in the pinned tool context: selection is only a provider notice.
- * @param ports Course-scoped repository callbacks, not consulted without an evidence port.
- * @param evidence Trusted Host lookup for this caller, not a tool input or a captured approval.
- * @param answers The existing answer owner shared with the guarded and ordinary continuations.
- * @returns The unregistered tool handler; the default refuses without loading stored data.
+ * Native admission and the verified course snapshot govern the text page, not provider metadata.
+ * @param ports Course-scoped repository callbacks for the addressed material and stored result.
+ * @param answers The existing answer owner for an oversized page.
+ * @returns The text handler for an admitted live tool caller.
  */
-export function bindMaterialTextRead<C extends MaterialTextCaller>(
+export function bindMaterialTextRead(
   ports: MaterialTextReadPorts,
-  evidence: ObserveMaterialEvidence<C> | undefined,
   answers: Pick<CourseToolAnswers, 'materialTextOverflow'>,
 ) {
-  return async (request: LearnMaterialReadTextRequest, caller: C) => {
-    if (!evidence) throw refusal(unproved)
+  return async (request: LearnMaterialReadTextRequest, caller: MaterialTextCaller) => {
     const issues = materialPageIssues(request)
     if (issues.length > 0) throw new CourseToolError({ kind: 'invalid-input', issues })
     const result = await load(ports, request, caller.signal)
-    let data: string | undefined
-    const dataScope = (snapshot: Parameters<typeof materialDataScope>[1]) =>
-      (data ??= materialDataScope(request.courseId, snapshot))
-    // No asynchronous work, old authorization or alternative handler between this check and release.
-    const denied = materialReleaseRefusal(caller, evidence, () =>
-      result.kind === 'readable' ? dataScope(result.value) : null,
-    )
-    if (denied) throw denied
+    // Cancellation wins over both a late snapshot and a sanitized repository failure.
+    caller.signal.throwIfAborted()
     if (result.kind !== 'readable') throw new CourseToolError(result)
+    const { materialId, materialVersion, resultNumber } = result.value
+    const address = { courseId: request.courseId, materialId, materialVersion, resultNumber }
     return fitPage(materialPageWindow(result.value, request), (answer, next) =>
-      answers.materialTextOverflow(
-        caller.conversation,
-        answer,
-        { courseId: request.courseId, data: dataScope(result.value) },
-        next,
-      ),
+      answers.materialTextOverflow(caller.conversation, answer, address, next),
     )
   }
 }

@@ -543,8 +543,29 @@ test('two delayed activity cards fill the reserved area above the same learning 
     next.focus()
 
     const items = normalPage.items.flatMap((item) => [
-      { ...item, lastActivityAt: '2026-03-02T10:00:00Z' },
-      { ...item, courseId: 'Syntax', title: 'Syntax', lastActivityAt: '2026-03-01T10:00:00Z' },
+      {
+        ...item,
+        lastActivityAt: '2026-03-02T10:00:00Z',
+        currentLesson: {
+          lesson: { moduleId: 'async', lessonId: 'await', number: '2.1', title: 'Await' },
+          completedSteps: 2,
+          totalSteps: 6,
+          nextLessonTitle: null,
+        },
+        metrics: { ...item.metrics, progressPercent: 16, score: 18, maxScore: 100 },
+      },
+      {
+        ...item,
+        courseId: 'Syntax',
+        title: 'Syntax',
+        lastActivityAt: '2026-03-01T10:00:00Z',
+        currentLesson: {
+          lesson: { moduleId: 'language', lessonId: 'groups', number: '1.2', title: 'Groups' },
+          completedSteps: 3,
+          totalSteps: 3,
+          nextLessonTitle: 'Grouping alternatives',
+        },
+      },
     ])
     await act(async () => {
       recent.resolve({ ok: true, value: { ...emptyPage, total: 2, limit: 2, items } })
@@ -552,6 +573,13 @@ test('two delayed activity cards fill the reserved area above the same learning 
     })
     const cards = screen.getByRole('list', { name: 'Recent courses' })
     expect(cards.parentElement).toBe(region)
+    expect(within(cards).getByText('2.1 Await')).toBeDefined()
+    expect(within(cards).getByText('Completed 2 of 6 steps in the lesson')).toBeDefined()
+    expect(within(cards).getByText('1.2 Groups')).toBeDefined()
+    expect(within(cards).getByText('Next lesson: Grouping alternatives')).toBeDefined()
+    expect(within(cards).queryByText('Completed 3 of 3 steps in the lesson')).toBeNull()
+    expect(within(cards).getByText('Materials: 16%')).toBeDefined()
+    expect(within(cards).getByText('Points: 18 of 100')).toBeDefined()
     expect(
       within(cards)
         .getAllByRole('heading')
@@ -562,7 +590,13 @@ test('two delayed activity cards fill the reserved area above the same learning 
     expect(pager.nextElementSibling).toBe(rows)
     expect(screen.getByRole('navigation', { name: 'Library views' })).toBe(menu)
     expect(document.activeElement).toBe(next)
+    expect(within(rows).getByRole('button', { name: 'Concurrency in Python' })).toBeDefined()
+    expect(within(rows).getByRole('button', { name: 'Syntax' })).toBeDefined()
     expect(within(rows).getAllByRole('listitem')).toHaveLength(5)
+    expect(mounted.requests).toEqual([
+      { section: 'in-progress', offset: 0 },
+      { section: 'in-progress', hasActivity: true, sort: '-lastActivityAt', limit: 2 },
+    ])
   } finally {
     await mounted.dispose()
   }

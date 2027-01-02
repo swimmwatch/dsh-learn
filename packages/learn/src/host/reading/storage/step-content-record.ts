@@ -1,6 +1,7 @@
 import { z } from 'zod'
 
 import { sourceRef } from '../../authoring/index.ts'
+import { choiceForm, choiceScoring } from '../../storage/choice-record-fields.ts'
 import * as formats from '../../storage/record-formats.ts'
 import { storedContentBlock } from './text-blocks.ts'
 
@@ -21,19 +22,56 @@ const blocks = z
   .min(1)
   .refine((items) => new Set(items.map(({ blockId }) => blockId)).size === items.length)
 
-const stepContentRecord = z.strictObject({
+const textExerciseSpec = z.strictObject({
+  form: z.strictObject({ kind: z.literal('text') }),
+  maxPoints: formats.recordVersion,
+  grading: z.strictObject({ kind: z.literal('exact') }),
+  scoringText: z.string().min(1),
+  successText: z.string().min(1),
+  hasVariants: z.literal(false),
+  origin: contentOrigin,
+})
+const choiceExerciseSpec = z
+  .strictObject({
+    ...textExerciseSpec.shape,
+    ...choiceScoring,
+    form: choiceForm,
+    hasVariants: z.boolean(),
+  })
+  .refine(({ form, hasVariants, maxPoints, grading }) => {
+    const { kind, shownCount, shuffled, options } = form
+    if (hasVariants !== (shuffled || shownCount !== null)) return false
+    if (shownCount !== null && shownCount > options.length) return false
+    if (grading.kind === 'exact') return true
+    return kind === 'multiple-choice' && maxPoints > 0 && maxPoints % grading.pointsPerPart === 0
+  })
+
+const common = {
   courseId: formats.recordId,
   stepId: formats.recordId,
-  kind: z.literal('text'),
   stepVersion: formats.recordVersion,
   presentationRevision: formats.recordCounter,
   blocks,
   video: z.null(),
-  exercise: z.null(),
   origin: contentOrigin,
   checksum: formats.recordChecksum,
   createdAt: formats.recordTimestamp,
+}
+const textContent = z.strictObject({ ...common, kind: z.literal('text'), exercise: z.null() })
+const exerciseContent = z.strictObject({
+  ...common,
+  kind: z.literal('exercise'),
+  exercise: z.union([textExerciseSpec, choiceExerciseSpec]),
 })
+const legacyExerciseContent = exerciseContent.extend({ exercise: textExerciseSpec })
+const stepContentRecord = z.discriminatedUnion('kind', [textContent, exerciseContent])
+
+// Only the old theory shape can cross the version boundary; its data is not rewritten.
+export const stepContentTranslations = new Map<number, (data: unknown) => unknown>([
+  [1, (data) => (textContent.safeParse(data).success ? data : undefined)],
+  [2, (data) => (legacyStepContent.safeParse(data).success ? data : undefined)],
+])
+const legacyStepContent = z.discriminatedUnion('kind', [textContent, legacyExerciseContent])
 
 export const stepContentKey = (
   courseId: string,

@@ -64,22 +64,27 @@ test('derives exact disclosure and archive options without offering the current 
   expect(preview).toHaveProperty('shown', expect.stringContaining('Оригиналы'))
   expect(preview).toHaveProperty('shown', expect.stringContaining('История переписки'))
   expect(preview).toHaveProperty('shown', expect.not.stringContaining('Unlinked chat'))
+  expect(preview).toHaveProperty('shown', expect.not.stringContaining('Поисковый индекс'))
+  expect(preview).toHaveProperty('shown', expect.not.stringContaining('Черновики ответов'))
 })
 
 test('discloses damage and irreversibility without inventing a change number or unsupported action', async () => {
+  const step = `${courseId}/550e8400-e29b-41d4-a716-446655440000/1`
+  const rows = [
+    { table: 'diagnostics', key: 'one', checksum },
+    { table: 'drafts', key: step, checksum },
+    { table: 'exercise_checks', key: `${step}/1`, checksum },
+    { table: 'conversation_links', key: 'two', checksum },
+    { table: 'knowledge_bases', key: `${courseId}/1`, checksum },
+  ] as const
   const preview = await previewCourseDeletion(
     {
       read: () => ({
         kind: 'damaged',
         scope: {
           ...scope,
-          inventory: {
-            files: [],
-            rows: [
-              { table: 'diagnostics', key: 'one', checksum },
-              { table: 'conversation_links', key: 'two', checksum },
-            ],
-          },
+          generation: 13,
+          inventory: { files: [], rows },
         },
         links: evidence.links,
       }),
@@ -101,6 +106,11 @@ test('discloses damage and irreversibility without inventing a change number or 
   expect(preview.shown).toContain('Удаление необратимо')
   expect(preview.shown).not.toContain('Оплата')
   expect(preview.removed).toContain('Диагностика этого курса')
+  expect(preview.removed).toContain('Черновики ответов этого курса')
+  expect(preview.removed).toContain('Модули, уроки и содержание шагов')
+  expect(preview.shown).toContain('Черновики ответов этого курса')
+  expect(preview.shown).not.toContain('550e8400-e29b-41d4-a716-446655440000')
+  expect(preview.removed).toContain('Поисковый индекс базы знаний этого курса')
   expect(preview.removed).toContain('Выбор этого курса в панели')
   expect(preview.conversationRemoval).toBe('unsupported')
   expect(preview.conversations.map(({ sessionId }) => sessionId)).toStrictEqual([

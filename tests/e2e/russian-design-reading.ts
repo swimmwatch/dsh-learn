@@ -1,4 +1,5 @@
 import { writeFileSync } from 'node:fs'
+import { setTimeout as delay } from 'node:timers/promises'
 
 import {
   expect,
@@ -12,7 +13,10 @@ import {
 import axe from 'axe-core'
 
 import { RUSSIAN_DESIGN_BATCH, russianReadingPort } from '../../scripts/stand/browser-safety.ts'
+import { NATIVE_MATERIAL_ONLY } from '../../scripts/stand/layout.ts'
 import {
+  asyncSingleChoiceHeading,
+  asyncTextExercise,
   readingCourseKeys,
   readingCourseSlot,
   readingLessonSlot,
@@ -29,11 +33,21 @@ import {
 import type { DesignCell, DesignContext } from './russian-design-batch.ts'
 import { NARROW_OUTLINE_RECOVERY } from './russian-design-cells.ts'
 import {
+  admitRetainedTraffic,
+  armRussianChoiceLoss,
   armRussianDesignRead,
   controlNextRead,
+  exactNativeReadingWrite,
   exactRussianReadAddress,
+  finishRetainedAction,
+  type NativeReadingWrite,
   projectRussianLibraryTrack,
   projectRussianOutline,
+  readChoiceLossStep,
+  responseField,
+  retainedLearnReads,
+  retainedTraffic,
+  retainedUnexpectedCategory,
   unaryAddress,
 } from './russian-reading-route.ts'
 import { checkLessonStrip, checkMarkerKeyboardFocus } from './text-step-appearance.ts'
@@ -61,7 +75,7 @@ const wideHiddenError = `02 Errors / Error / text / load / ${String(wide)} / pro
 const theoryLabel = /^(Теория · 0 баллов|Theory · 0 points)$/u
 export const LEGACY_IMAGE_WITNESS = 'legacy-image'
 export const POPULATED_OUTLINE_ONLY = 'populated-outline-only'
-export const NATIVE_MATERIAL_ONLY = 'native-material-only'
+export const NATIVE_CHOICE_WITNESS = 'dsl21-native-choice'
 const populatedOutlineWitness = 'populated-outline'
 const russianImage = {
   course: 'Python: от основ к практике',
@@ -929,6 +943,436 @@ async function selectNativePythonStep(panel: Locator) {
   const open = await openFixtureProgram(panel)
   await open.click()
   await readyHeading(panel, firstMaterial)
+}
+
+const exerciseAddress = {
+  ...courseAddress,
+  stepId: readingRecordId(readingLessonSlot(pythonModule, 1) + asyncTextExercise.index + 1),
+}
+type NativeRead = 'getProgram' | 'getStep' | 'getResumeTarget' | 'getPanelPreferences'
+
+/**
+ * @param page The owned Playwright page; observe requests and acknowledgements, never send them.
+ * @param port The exact proved retained fixture port when using the appearance route.
+ * @param onUnexpected Optional category-only observation for the retained appearance receipt.
+ * @returns Scoped expectations for the next exact writes and readbacks on this page.
+ */
+function nativeReadingOperations(
+  page: Page,
+  port?: 43180,
+  onUnexpected?: (category: ReturnType<typeof retainedUnexpectedCategory>) => void,
+) {
+  const expected: { operation: NativeReadingWrite; input: Record<string, unknown> }[] = []
+  let unexpected = 0
+  const reject = (path: string) => {
+    unexpected++
+    onUnexpected?.(retainedUnexpectedCategory(path))
+  }
+  const main = (request: Request) =>
+    request.serviceWorker() === null && request.frame() === page.mainFrame()
+  const consume = (request: Request, path: string) => {
+    const index = expected.findIndex(({ operation: name, input }) => {
+      if (path !== `/api/dsh-learn/${name}` || !main(request)) return false
+      const address = unaryAddress(request, name, port)
+      return address !== undefined && exactNativeReadingWrite(address.input, input)
+    })
+    if (index < 0) return false
+    expected.splice(index, 1)
+    return true
+  }
+  const observe = (request: Request) => {
+    const { pathname } = new URL(request.url())
+    if (pathname === '/api/session/create') {
+      reject(pathname)
+      return
+    }
+    const prefix = '/api/dsh-learn/'
+    if (!pathname.startsWith(prefix)) return
+    const operation = pathname.slice(prefix.length)
+    if (retainedLearnReads.has(operation)) return
+    if (!consume(request, pathname)) reject(pathname)
+  }
+  if (port === undefined) page.on('request', observe)
+  let retainedAdmitted = false
+  let revokedWrites = 0
+  const revokeRetainedWrites = (seal: boolean) => {
+    if (seal) retainedAdmitted = false
+    revokedWrites += expected.length
+    expected.length = 0
+  }
+
+  async function reply(
+    operation: NativeRead | NativeReadingWrite,
+    input?: Record<string, unknown>,
+  ) {
+    const response = await page
+      .waitForResponse((response) => {
+        const req = response.request()
+        const address = unaryAddress(req, operation, port)
+        if (!address || !main(req)) return false
+        return input === undefined
+          ? address.input === undefined
+          : exactNativeReadingWrite(address.input, input)
+      })
+      .catch(() => undefined)
+    if (!response?.ok()) throw new Error(`Missing native ${operation} acknowledgement`)
+    const wire: unknown = await response.json().catch(() => undefined)
+    const result = responseField(wire, 'result')
+    if (responseField(result, 'ok') !== true) throw new Error(`Native ${operation} was refused`)
+    return responseField(result, 'value')
+  }
+  const verifySettled = () => {
+    expect(unexpected, 'No unplanned Learn operations in the native witness').toBe(0)
+    expect(expected.length, 'All planned writes occurred at their exact address').toBe(0)
+    expect(revokedWrites, 'No retained write expectation expired unconsumed').toBe(0)
+  }
+  return {
+    reply,
+    verifySettled,
+    /** Intercept the owned HTTP routes before navigation, including the first request of a popup. */
+    async installRetainedGuard() {
+      if (port !== 43180) throw new Error('Expected the retained visual guard')
+      await page.context().route(retainedTraffic, async (route) => {
+        const request = route.request()
+        const url = new URL(request.url())
+        /** @returns Whether this request consumed the one pending exact write in the original frame. */
+        const consumeRetained = () => {
+          try {
+            return consume(request, url.pathname)
+          } catch {
+            // A navigation request may not have a frame; it cannot consume a write allowance.
+            return false
+          }
+        }
+        const admit = admitRetainedTraffic(
+          url,
+          request.method(),
+          request.redirectedFrom() !== null,
+          retainedAdmitted ? consumeRetained : undefined,
+        )
+        if (!admit) reject(url.pathname)
+        try {
+          if (admit) await route.continue()
+          else await route.abort()
+        } catch {
+          // A route that cannot be handled is not evidence of an admitted operation.
+          if (admit) reject(url.pathname)
+        }
+      })
+    },
+    admitRetainedFixture() {
+      verifySettled()
+      retainedAdmitted = true
+    },
+    revokeRetainedWrites,
+    write(operation: NativeReadingWrite, input: Record<string, unknown>) {
+      if (port === 43180 && !retainedAdmitted) throw new Error('Retained write admission is sealed')
+      expected.push({ operation, input })
+      return reply(operation, input)
+    },
+    close() {
+      if (port === undefined) page.off('request', observe)
+      verifySettled()
+    },
+  }
+}
+
+/**
+ * Read the retained synthetic exercise without editing it. Only normal UI navigation to the
+ * same exercise/course may re-acknowledge the place and preference in this phase.
+ * @param page - The authenticated owned retained profile on 43180.
+ * @param onUnexpected - Receives only a fixed operation category, not the native request.
+ * @returns The scoped observer and native read actions, never a request sender.
+ */
+export function observeRetainedReading(
+  page: Page,
+  onUnexpected: (category: ReturnType<typeof retainedUnexpectedCategory>) => void,
+) {
+  const ops = nativeReadingOperations(page, 43180, onUnexpected)
+  let draftTime: string | undefined
+  const settle = <T>(result: Promise<T>, pending: readonly Promise<unknown>[]) =>
+    finishRetainedAction(result, pending, ops.verifySettled, ops.revokeRetainedWrites)
+  /**
+   * Bind native request and acknowledgement watchers before either form of navigation.
+   * @param action - Only an existing open or Continue affordance; never changes the draft.
+   * @param opening - Initial window restore reads the stored course instead of choosing it.
+   * @returns The caller's action result once the exact storage boundary is confirmed.
+   */
+  const reading = async <T>(action: () => Promise<T>, opening: boolean) => {
+    ops.verifySettled()
+    const preference = opening
+      ? ops.reply('getPanelPreferences')
+      : ops.write('savePanelPreferences', { lastCourseId: courseAddress.courseId })
+    const target = ops.reply('getResumeTarget', courseAddress)
+    const step = ops.reply('getStep', exerciseAddress)
+    const program = ops.reply('getProgram', courseAddress)
+    const place = ops.write('saveLastPlace', exerciseAddress)
+    const pending = [
+      Promise.resolve().then(action),
+      preference,
+      target,
+      step,
+      program,
+      place,
+    ] as const
+    const [opened, preferences, resume, material, outline, savedPlace] = await settle(
+      Promise.all(pending),
+      pending,
+    )
+    requirePreferences(preferences, false)
+    expect(responseField(resume, 'reason')).toBe('last-place')
+    expect(responseField(resume, 'stepId') === exerciseAddress.stepId).toBe(true)
+    const slot = requireUnchangedStudy(material, outline)
+    expect(responseField(slot, 'state')).toBe('loaded')
+    const time = requireDraft(responseField(slot, 'draft'), 'event loop', 2)
+    if (draftTime !== undefined) expect(time === draftTime, 'The same draft is retained').toBe(true)
+    draftTime = time
+    requirePlace(savedPlace, exerciseAddress)
+    return opened
+  }
+  return {
+    reading,
+    installGuard: () => ops.installRetainedGuard(),
+    admitFixture() {
+      ops.admitRetainedFixture()
+    },
+    sealGuard() {
+      ops.revokeRetainedWrites(true)
+    },
+    verifySettled: ops.verifySettled,
+    async about(action: () => Promise<void>) {
+      ops.verifySettled()
+      const preference = ops.write('savePanelPreferences', { lastCourseId: courseAddress.courseId })
+      const pending = [Promise.resolve().then(action), preference] as const
+      const [, saved] = await settle(Promise.all(pending), pending)
+      requirePreferences(saved, false)
+    },
+    close() {
+      ops.close()
+    },
+  }
+}
+
+function requirePlace(value: unknown, address: typeof exerciseAddress) {
+  expect(responseField(value, 'courseId') === address.courseId).toBe(true)
+  expect(responseField(value, 'stepId') === address.stepId).toBe(true)
+  expect(Number.isFinite(Date.parse(String(responseField(value, 'openedAt'))))).toBe(true)
+}
+
+function requirePreferences(value: unknown, visible: boolean) {
+  expect(responseField(value, 'lastCourseId') === courseAddress.courseId).toBe(true)
+  expect(responseField(value, 'outlineVisible')).toBe(visible)
+}
+
+function requireDraft(value: unknown, text: string, revision: number) {
+  expect(responseField(value, 'stepVersion')).toBe(1)
+  expect(responseField(value, 'variantId')).toBeNull()
+  expect(responseField(value, 'revision')).toBe(revision)
+  const answer = responseField(value, 'answer')
+  expect(exactRussianReadAddress(answer, { kind: 'text', value: text })).toBe(true)
+  const updatedAt = String(responseField(value, 'updatedAt'))
+  expect(Number.isFinite(Date.parse(updatedAt))).toBe(true)
+  return updatedAt
+}
+
+/**
+ * @param step - Acknowledged exercise projection; no grading interaction is performed.
+ * @param program - Acknowledged course summary from the same opening.
+ * @returns The single exercise draft slot, kept in memory.
+ */
+function requireUnchangedStudy(step: unknown, program: unknown) {
+  expect(responseField(program, 'courseId') === courseAddress.courseId).toBe(true)
+  const metrics = responseField(program, 'metrics')
+  const exercise = responseField(step, 'exercise')
+  const budget = responseField(exercise, 'budget')
+  const result = responseField(exercise, 'effective')
+  expect({
+    progress: responseField(metrics, 'progressPercent'),
+    score: responseField(metrics, 'score'),
+    mark: responseField(step, 'studied') === null,
+    complete: responseField(step, 'completed'),
+    points: responseField(result, 'points'),
+    attempts: responseField(budget, 'used'),
+    reserved: responseField(budget, 'reserved'),
+    submission: responseField(exercise, 'lastSubmission') === null,
+  }).toEqual({
+    progress: 0,
+    score: 0,
+    mark: true,
+    complete: false,
+    points: 0,
+    attempts: 0,
+    reserved: 0,
+    submission: true,
+  })
+  expect(responseField(step, 'stepId') === exerciseAddress.stepId).toBe(true)
+  return responseField(exercise, 'draft')
+}
+
+type NativeOperations = ReturnType<typeof nativeReadingOperations>
+type NativeDraftContext = Pick<DesignContext, 'page' | 'panel' | 'info'> & {
+  open(): Promise<void>
+  switchWhileEditing(): Promise<void>
+  archive(): Promise<void>
+  verifyRoster(archived: boolean): Promise<void>
+  restart(): Promise<void>
+  reopen: () => Promise<void>
+}
+
+/**
+ * Prove each initial placement before another action can supersede it.
+ * @param ctx - Owned pane with the initial published Russian course.
+ * @param ops - Native observation used for independent acknowledgements.
+ */
+async function openDraftExercise(ctx: NativeDraftContext, ops: NativeOperations) {
+  const programRead = ops.reply('getProgram', courseAddress)
+  const courseSaved = ops.write('savePanelPreferences', { lastCourseId: courseAddress.courseId })
+  const firstPlace = ops.write('saveLastPlace', firstStep)
+  const open = await openFixtureProgram(ctx.panel)
+  await open.press('Enter')
+  await readyHeading(ctx.panel, firstMaterial)
+  requirePlace(await firstPlace, firstStep)
+  requirePreferences(await courseSaved, true)
+  const { bar, menu } = readingLocators(ctx.panel)
+  const outlineSaved = ops.write('savePanelPreferences', { outlineVisible: false })
+  await expect(menu).toHaveAttribute('aria-expanded', 'true')
+  await menu.press('Enter')
+  requirePreferences(await outlineSaved, false)
+  await expect(menu).toHaveAttribute('aria-expanded', 'false')
+  const read = ops.reply('getStep', exerciseAddress)
+  const place = ops.write('saveLastPlace', exerciseAddress)
+  await bar
+    .getByRole('button', { name: /^(Шаг 5 из 6, задание|Step 5 of 6, exercise)/u })
+    .press('Enter')
+  const slot = requireUnchangedStudy(await read, await programRead)
+  requirePlace(await place, exerciseAddress)
+  expect(responseField(slot, 'state')).toBe('none')
+}
+
+function savedAnswer(ops: NativeOperations, text: string, revision: number) {
+  return ops.write('saveDraft', {
+    ...exerciseAddress,
+    stepVersion: 1,
+    variantId: null,
+    revision,
+    answer: { kind: 'text', value: text },
+  })
+}
+
+function exerciseInput(panel: Locator) {
+  return readingLocators(panel).material.getByRole('textbox', { name: /^(Ответ|Answer)$/u })
+}
+
+async function typeNativeDraft(ctx: NativeDraftContext, ops: NativeOperations) {
+  const input = exerciseInput(ctx.panel)
+  await expect.poll(async () => (await input.inputValue()) === '', 'Draft starts empty').toBe(true)
+  const partial = 'event'
+  const suffix = ' loop'
+  const text = partial + suffix
+  const firstSave = savedAnswer(ops, partial, 0)
+  await input.pressSequentially(partial)
+  await ctx.switchWhileEditing()
+  await expect
+    .poll(async () => (await input.inputValue()) === partial, 'Edit survives the switch')
+    .toBe(true)
+  requireDraft(await firstSave, partial, 1)
+  // The new copy shares the text, not the original input's caret position.
+  await input.press('End')
+  const save = savedAnswer(ops, text, 1)
+  await input.pressSequentially(suffix)
+  const updatedAt = requireDraft(await save, text, 2)
+  return { text, updatedAt }
+}
+
+/**
+ * Both explicit Continue and initial window restore must read rather than manufacture the draft.
+ * @param ctx - The same owned Playwright context and verified native roster.
+ * @param ops - Observes exact native acknowledgements without interception.
+ * @param saved - The last reply from actual keyboard input, held in memory.
+ * @param action - Either the visible Continue control or entry in the restarted page.
+ * @param reopened - Fresh-window restore reads preferences instead of choosing a course.
+ */
+async function verifyResumedDraft(
+  ctx: NativeDraftContext,
+  ops: NativeOperations,
+  saved: Awaited<ReturnType<typeof typeNativeDraft>>,
+  action: () => Promise<void>,
+  reopened = false,
+) {
+  const preferences = reopened ? ops.reply('getPanelPreferences') : undefined
+  const courseChoice = reopened
+    ? undefined
+    : ops.write('savePanelPreferences', { lastCourseId: courseAddress.courseId })
+  const target = ops.reply('getResumeTarget', courseAddress)
+  const step = ops.reply('getStep', exerciseAddress)
+  const program = ops.reply('getProgram', courseAddress)
+  const place = ops.write('saveLastPlace', exerciseAddress)
+  await action()
+  if (preferences) requirePreferences(await preferences, false)
+  const address = await target
+  expect(responseField(address, 'kind')).toBe('step')
+  expect(responseField(address, 'reason')).toBe('last-place')
+  expect(responseField(address, 'stepId') === exerciseAddress.stepId).toBe(true)
+  const slot = requireUnchangedStudy(await step, await program)
+  expect(responseField(slot, 'state')).toBe('loaded')
+  const confirmed = requireDraft(responseField(slot, 'draft'), saved.text, 2)
+  expect(confirmed === saved.updatedAt, 'Return reads the same acknowledged draft').toBe(true)
+  requirePlace(await place, exerciseAddress)
+  if (courseChoice) requirePreferences(await courseChoice, false)
+  const { bar, menu } = readingLocators(ctx.panel)
+  await expect(menu).toHaveAttribute('aria-expanded', 'false')
+  await expect(bar.locator('[aria-current="step"]')).toHaveAccessibleName(
+    /^(Шаг 5 из 6, задание|Step 5 of 6, exercise)/u,
+  )
+  await expect
+    .poll(
+      async () => (await exerciseInput(ctx.panel).inputValue()) === saved.text,
+      'Restored field shows the acknowledged edit',
+    )
+    .toBe(true)
+  await ctx.verifyRoster(true)
+}
+
+/** @param ctx - Bound native UI and lifecycle controls for the owned disposable sample. */
+export async function witnessNativeDraft(ctx: NativeDraftContext) {
+  const ops = nativeReadingOperations(ctx.page)
+  try {
+    await ctx.open()
+    await ctx.verifyRoster(false)
+    await openDraftExercise(ctx, ops)
+    const saved = await typeNativeDraft(ctx, ops)
+    await ctx.archive()
+    await ctx.verifyRoster(true)
+    const { panel } = ctx
+    await readingLocators(panel)
+      .bar.getByRole('button', { name: /^(Моё обучение|My Learning)$/u })
+      .press('Enter')
+    const recent = panel.getByRole('list', { name: /^(Недавние курсы|Recent courses)$/u })
+    const card = recent.getByRole('listitem').filter({ hasText: russianImage.course })
+    await expect(card.getByText(firstLesson, { exact: true })).toBeVisible()
+    await expect(
+      card.getByText(/^(Пройдено 0 из 6 шагов урока|Completed 0 of 6 steps in the lesson)$/u),
+    ).toBeVisible()
+    const resume = card.getByRole('button', {
+      name: /^(Продолжить курс |Continue )Python: от основ к практике$/u,
+      exact: true,
+    })
+    await verifyResumedDraft(ctx, ops, saved, () => resume.press('Enter'))
+    await ctx.restart()
+    await verifyResumedDraft(ctx, ops, saved, ctx.reopen, true)
+  } finally {
+    ops.close()
+  }
+  await readingReceipt(ctx.info, 'dsl12-native-reading', {
+    use: 'test observations; valid only with Playwright exit 0',
+    archive: 'exact linked synthetic chat archived and unavailable; deletion not tested',
+    draft:
+      'keyboard input before and after the workspace/chat switch, two native acknowledgements and exact readback',
+    switchLimit: 'The first reply may already be acknowledged at the switch',
+    activity: 'confirmed native last place, recent lesson and restored preference',
+    unchanged: ['marks', 'points', 'progress', 'attempts', 'active retained chat', 'roster'],
+    restart: 'positive native retirement and the same profile without fixture activation',
+  })
 }
 
 /**
@@ -2889,6 +3333,325 @@ function addressedPythonStep(ordinal: number) {
   return { ...courseAddress, stepId: readingRecordId(readingLessonSlot(pythonModule, 1) + ordinal) }
 }
 
+/**
+ * Report only comparisons: a malformed wire value must not spill into an assertion diff.
+ * @param step - Correlated native step reply.
+ * @param address - Fixed fixture address.
+ * @param graded - Whether the independent expected fixture grade should already count.
+ */
+function verifyChoiceStep(
+  step: unknown,
+  address: ReturnType<typeof addressedPythonStep>,
+  graded: boolean,
+) {
+  const exercise = responseField(step, 'exercise')
+  const budget = responseField(exercise, 'budget')
+  const effective = responseField(exercise, 'effective')
+  expect(responseField(step, 'courseId') === address.courseId, 'Exact fixture course').toBe(true)
+  expect(responseField(step, 'stepId') === address.stepId, 'Exact fixture step').toBe(true)
+  expect(responseField(step, 'stepVersion') === 1, 'Expected semantic version').toBe(true)
+  expect(responseField(step, 'presentationRevision') === 0, 'Expected presentation').toBe(true)
+  expect(responseField(exercise, 'variant') === null, 'No variant').toBe(true)
+  expect(responseField(exercise, 'unreadableCount') === 0, 'No unreadable submissions').toBe(true)
+  expect(responseField(step, 'completed') === graded, 'Expected completion').toBe(true)
+  expect(responseField(budget, 'reserved') === 0, 'No reserved attempts').toBe(true)
+  expect(responseField(budget, 'used') === (graded ? 1 : 0), 'Expected used attempts').toBe(true)
+  expect(responseField(effective, 'points') === (graded ? 2 : 0), 'Expected points').toBe(true)
+  expect(
+    responseField(effective, 'lastAttemptNumber') === (graded ? 1 : null),
+    'Expected last attempt',
+  ).toBe(true)
+}
+
+/**
+ * One fresh choice, one deliberate send, then only ordinary read navigation. The visible grade
+ * must already exist before readback; that read cannot turn a failed recovery into a visible pass.
+ * @param ctx - The authenticated reading pane and private receipt destination.
+ * @param verify - Re-prove the existing stand and page for the original send.
+ * @param openLibrary - Existing native library entry, after its write guards are installed.
+ */
+export async function witnessNativeChoiceLoss(
+  ctx: InterruptionContext,
+  verify: () => void,
+  openLibrary: () => Promise<void>,
+) {
+  const { page, panel, info } = ctx
+  verify()
+  const { bar, lesson } = readingLocators(panel)
+  const marker = bar.getByRole('button', { name: /^Шаг 3 из 6, /u })
+  const summary = lesson.locator('.dsh-learn-lesson-summary')
+  const send = panel.getByRole('button', { name: 'Отправить на проверку', exact: true })
+  const group = panel.getByRole('radiogroup', { name: 'Выберите один вариант из списка' })
+  const option = group.getByRole('radio', { name: /^Одновременно получить ответы/u })
+  const address = addressedPythonStep(3)
+  const loss = await armRussianChoiceLoss(page, address, 'http', verify)
+  let visibleResult = false
+  let nativeReadback = false
+  let observedRecovery = false
+  try {
+    await openLibrary()
+    await selectNativePythonStep(panel)
+    const before = await readChoiceLossStep(page, address, () => marker.press('Enter'))
+    await readyHeading(panel, asyncSingleChoiceHeading)
+    await expect(marker).toHaveAttribute('aria-current', 'step')
+    verifyChoiceStep(before, address, false)
+    const exercise = responseField(before, 'exercise')
+    expect(responseField(exercise, 'lastSubmission') === null).toBe(true)
+    const draft = responseField(exercise, 'draft')
+    expect(responseField(draft, 'state') === 'none', 'No saved answer before the trial').toBe(true)
+    await expect(summary.getByText('Шаги: 0/6', { exact: true })).toBeVisible()
+    await expect(summary.getByText('Баллы: 0/5', { exact: true })).toBeVisible()
+    await expect(send).toBeDisabled()
+    await expect(option).not.toBeChecked()
+    await option.press('Space')
+    await expect(option).toBeChecked()
+    await expect(send).toBeEnabled()
+    verify()
+    loss.arm()
+    await send.click()
+    await loss.waitForLoss()
+
+    await expect(panel.getByText('Ответ верный', { exact: true })).toBeVisible()
+    await expect(panel.getByText('Попытка 1: 2 из 2 баллов', { exact: true })).toBeVisible()
+    await expect(send).toBeDisabled()
+    await expect(summary.getByText('Шаги: 1/6', { exact: true })).toBeVisible()
+    await expect(summary.getByText('Баллы: 2/5', { exact: true })).toBeVisible()
+    visibleResult = true
+    await loss.settleResolutions()
+    const { resolveBeforeFailure, sameIdGradedAfterFailure } = loss.evidence
+    observedRecovery = !resolveBeforeFailure && sameIdGradedAfterFailure
+
+    const otherMarker = bar.getByRole('button', { name: /^Шаг 2 из 6, /u })
+    await otherMarker.press('Enter')
+    await expect(otherMarker).toHaveAttribute('aria-current', 'step')
+    const after = await readChoiceLossStep(page, address, () => marker.press('Enter'))
+    const last = responseField(responseField(after, 'exercise'), 'lastSubmission')
+    expect(loss.matchesOutcome(last), 'The native result belongs to the original submission').toBe(
+      true,
+    )
+    expect(responseField(last, 'status') === 'graded', 'Native outcome is graded').toBe(true)
+    verifyChoiceStep(after, address, true)
+    nativeReadback = true
+  } finally {
+    try {
+      await loss.close()
+    } finally {
+      await readingReceipt(info, 'native-choice-reply-loss', {
+        ...loss.evidence,
+        visibleResult,
+        nativeReadback,
+        recovery: observedRecovery
+          ? 'Same-ID graded status requested after browser failure, with visible result; stream not controlled'
+          : 'Loss-triggered recovery unproved; a change-stream race is possible',
+      })
+    }
+  }
+  const { originals, forwards, accepted, aborted, browserReply } = loss.evidence
+  expect({ originals, forwards, accepted, aborted, browserReply }).toEqual({
+    originals: 1,
+    forwards: 1,
+    accepted: true,
+    aborted: true,
+    browserReply: false,
+  })
+}
+
+/**
+ * Drive the shared course by its real lesson markers, without a projected or fulfilled result.
+ * @param panel - The Russian Learn pane in the verified disposable workspace.
+ * @param verify - Re-prove the launcher child and page origin before the next learner action.
+ */
+export async function witnessNativeChoice(panel: Locator, verify: () => void) {
+  verify()
+  await selectNativePythonStep(panel)
+  const { bar, lesson } = readingLocators(panel)
+  const send = panel.getByRole('button', { name: 'Отправить на проверку', exact: true })
+  const single = panel.getByRole('radiogroup', { name: 'Выберите один вариант из списка' })
+  const multiple = panel.getByRole('group', { name: 'Выберите все подходящие ответы из списка' })
+  const next = panel.getByRole('button', { name: 'Следующий шаг', exact: true })
+  const summary = lesson.locator('.dsh-learn-lesson-summary')
+  const open = async (position: number, form: Locator) => {
+    verify()
+    const marker = bar.getByRole('button', {
+      name: new RegExp(`^Шаг ${String(position)} из 6, `, 'u'),
+    })
+    await marker.press('Enter')
+    await expect(marker).toHaveAttribute('aria-current', 'step')
+    await expect(form).toBeVisible()
+  }
+  const submit = async (title: string, attempt: string) => {
+    verify()
+    await send.click()
+    await expect(panel.getByText(title, { exact: true })).toBeVisible()
+    await expect(panel.getByText(attempt, { exact: true })).toBeVisible()
+    await expect(send).toBeDisabled()
+  }
+
+  await open(3, single)
+  await readyHeading(panel, asyncSingleChoiceHeading)
+  await expect(send).toBeDisabled()
+  const http = single.getByRole('radio', { name: /^Одновременно получить ответы/u })
+  verify()
+  await http.press('Space')
+  await expect(http).toBeFocused()
+  await expect(http).toBeChecked()
+  await submit('Ответ верный', 'Попытка 1: 2 из 2 баллов')
+
+  await open(4, multiple)
+  await expect(next).toBeEnabled()
+  const before = await summary.innerText()
+  verify()
+  await send.click()
+  await expect(
+    panel.getByText('Выберите хотя бы один вариант ответа.', { exact: true }),
+  ).toBeVisible()
+  await expect(summary).toHaveText(before, { useInnerText: true })
+  await expect(next).toBeEnabled()
+
+  const sleep = multiple.getByRole('checkbox', { name: /^await asyncio\.sleep/u })
+  const asyncHttp = multiple.getByRole('checkbox', { name: /^await session\.get/u })
+  const blocking = multiple.getByRole('checkbox', { name: /^time\.sleep/u })
+  verify()
+  await sleep.check()
+  await submit('Ответ частично верный', 'Попытка 1: 1 из 2 баллов')
+  await expect(sleep).toBeChecked()
+  verify()
+  await panel.getByRole('button', { name: 'Изменить ответ', exact: true }).click()
+  await asyncHttp.check()
+  await submit('Ответ верный', 'Попытка 2: 2 из 2 баллов')
+  verify()
+  await panel.getByRole('button', { name: 'Новая попытка', exact: true }).click()
+  await expect(sleep).toBeChecked()
+  await asyncHttp.uncheck()
+  await blocking.check()
+  await submit('Ответ неверный', 'Попытка 3: 0 из 2 баллов')
+  await expect(panel.getByText('Лучший результат: 2 из 2 баллов', { exact: true })).toBeVisible()
+  await expect(sleep).toBeChecked()
+  await expect(blocking).toBeChecked()
+  await expect(next).toBeEnabled()
+
+  await open(6, single)
+  verify()
+  await single.getByRole('radio', { name: /^Вызвать await asyncio\.sleep/u }).check()
+  await submit('Ответ верный', 'Попытка 1: 0 из 0 баллов')
+  await expect(panel.getByText('Шаг завершён, баллы не начислены.', { exact: true })).toBeVisible()
+}
+
+const choiceDeliverySamples = [
+  { position: 3, holdMs: 200 },
+  { position: 4, holdMs: 2_000 },
+] as const
+
+/**
+ * Diagnose delivery to the client after the Host has already answered. No form is edited.
+ * @param ctx - Native fixed-width Learn pane and private diagnostic evidence location.
+ * @param sample - Exact fixture marker and experimental client hold, not a latency threshold.
+ * @param verify - Re-prove the existing strict listener and authenticated page before forwarding.
+ */
+async function observeChoiceDelivery(
+  ctx: InterruptionContext,
+  sample: (typeof choiceDeliverySamples)[number],
+  verify: () => void,
+) {
+  const { page, panel, info } = ctx
+  const { position, holdMs } = sample
+  const { bar, skeleton, ready, stepFailure } = readingLocators(panel)
+  const marker = bar.getByRole('button', {
+    name: new RegExp(`^Шаг ${String(position)} из 6, `, 'u'),
+  })
+  const address = addressedPythonStep(position)
+  const matches = (input: unknown) => exactRussianReadAddress(input, address)
+  const label = `choice-task-fetch-diagnostic-step-${String(position)}`
+  const before = await transitionFrame(panel, info, `${label}-before`, false)
+  verify()
+  const held = await armRussianDesignRead(
+    page,
+    'getStep',
+    (input) => {
+      if (!matches(input)) return false
+      verify()
+      return true
+    },
+    'hold',
+  )
+  let reads = 0
+  const countRead = (request: Request) => {
+    const read = unaryAddress(request, 'getStep')
+    if (read && matches(read.input)) reads++
+  }
+  page.on('request', countRead)
+  try {
+    let observedHoldMs: number
+    try {
+      await marker.press('Enter')
+      await expect
+        .poll(held.seen, { timeout: 6_000, message: 'Native choice reply is held' })
+        .toBe(true)
+      const observedAt = performance.now()
+      await delay(holdMs)
+      await expect(marker).toHaveAttribute('aria-current', 'step')
+      await expect(skeleton).toBeVisible()
+      await expect(ready).toHaveCount(0)
+      await expect(stepFailure).toHaveCount(0)
+      const pending = await transitionFrame(panel, info, `${label}-held`, false)
+      expectStablePendingFrame(before, pending, 640)
+      observedHoldMs = Math.round(performance.now() - observedAt)
+    } finally {
+      held.release()
+      await held.close()
+    }
+    await expect(marker).toHaveAttribute('aria-current', 'step')
+    await expect(skeleton).toHaveCount(0)
+    await expect(stepFailure).toHaveCount(0)
+    const controls = await releasedChoiceControls(panel, position)
+    const after = await transitionFrame(panel, info, `${label}-released`, false)
+    expectStablePendingFrame(before, after, 640)
+    expect(reads).toBe(1)
+    await readingReceipt(info, label, { reads, holdMs, observedHoldMs, controls })
+  } finally {
+    page.off('request', countRead)
+  }
+}
+
+/**
+ * @param panel - The pane after releasing the real choice read.
+ * @param position - Exact fixture marker determining the form kind.
+ * @returns Geometry of the available unchecked choice and Next controls.
+ */
+async function releasedChoiceControls(panel: Locator, position: 3 | 4) {
+  const single = position === 3
+  const form = single
+    ? panel.getByRole('radiogroup', { name: 'Выберите один вариант из списка', exact: true })
+    : panel.getByRole('group', { name: 'Выберите все подходящие ответы из списка', exact: true })
+  const role = single ? 'radio' : 'checkbox'
+  const options = form.getByRole(role)
+  const next = panel.getByRole('button', { name: 'Следующий шаг', exact: true })
+  await expect(form).toBeVisible()
+  await expect(options).toHaveCount(single ? 6 : 5)
+  await expect(form.getByRole(role, { checked: true })).toHaveCount(0)
+  await expect(options.first()).toBeEnabled()
+  await expect(next).toBeEnabled()
+  const firstOption = await options.first().boundingBox()
+  const nextBox = await next.boundingBox()
+  if (!firstOption || !nextBox) throw new Error('Missing native choice or Next geometry')
+  expect(nextBox.y).toBeGreaterThan(firstOption.y)
+  return { firstOption, next: nextBox }
+}
+
+/**
+ * @param ctx - Existing authenticated Russian fixture pane.
+ * @param verify - Existing strict stand and page binding check.
+ */
+export async function witnessNativeChoiceTransition(ctx: InterruptionContext, verify: () => void) {
+  const { panel, page } = ctx
+  verify()
+  await selectNativePythonStep(panel)
+  await page.setViewportSize({ width: 2300, height: 900 })
+  const splitter = page.locator('div[data-side="rightbar"]:visible')
+  expect(await resizePane(panel, splitter, 640)).toBe(640)
+  for (const sample of choiceDeliverySamples) await observeChoiceDelivery(ctx, sample, verify)
+}
+
 async function observeReleasedStep(
   panel: Locator,
   control: Awaited<ReturnType<typeof controlNextRead>>,
@@ -2948,9 +3711,14 @@ async function interruptionFrame(
  * geometry does not need scroll compensation; the skeleton itself can change body height.
  * @param initial - The previously ready lesson at its top.
  * @param pending - The held request at the same width, before starting the next action.
+ * @param width - The exact width assigned to this witness.
  */
-function expectStablePendingFrame(initial: InterruptionFrame, pending: InterruptionFrame) {
-  expect(initial.width).toBe(480)
+function expectStablePendingFrame(
+  initial: InterruptionFrame,
+  pending: InterruptionFrame,
+  width = 480,
+) {
+  expect(initial.width).toBe(width)
   expect(initial.scroll).toBe(0)
   expect(pending).toMatchObject({ width: initial.width, scroll: initial.scroll })
   for (const region of ['header', 'rail', 'content'] as const) {
@@ -2983,7 +3751,7 @@ async function observeCompetingStep(ctx: InterruptionContext, motion: Interrupti
     const pending = await interruptionFrame(ctx, `${label}-next-held`, motion)
     if (motion === 'reduced') expectStablePendingFrame(initial, pending)
     await third.press('Enter')
-    await readyHeading(panel, 'Порядок результатов')
+    await readyHeading(panel, asyncSingleChoiceHeading)
     await expect(third).toBeFocused()
     await expect(third).toHaveAttribute('aria-current', 'step')
     const accepted = await interruptionFrame(ctx, `${label}-new-target`, motion)
@@ -2992,7 +3760,7 @@ async function observeCompetingStep(ctx: InterruptionContext, motion: Interrupti
       await readingReceipt(info, `${label}-settlement-reduced`, control.state)
       await expect(second).not.toHaveAttribute('aria-current', 'step')
     }
-    await readyHeading(panel, 'Порядок результатов')
+    await readyHeading(panel, asyncSingleChoiceHeading)
     await expect(third).toBeFocused()
     await expect(third).toHaveAttribute('aria-current', 'step')
     await expect(skeleton).toHaveCount(0)

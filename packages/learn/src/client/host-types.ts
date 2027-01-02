@@ -6,16 +6,29 @@
 import type {
   CourseListPage,
   CourseView,
+  ExerciseView,
   GetCourseRequest,
   GetProgramRequest,
+  GetResumeTargetRequest,
   GetSourceRequest,
   GetStepRequest,
+  LastPlaceView,
   ListCoursesRequest,
   MarkStudiedRequest,
+  NativeDraftView,
+  NativeSaveDraftRequest,
+  NativeStepView,
+  PanelPreferencesView,
   ProgramView,
+  ResetDraftRequest,
+  ResolveSubmissionRequest,
+  ResumeTarget,
+  SaveLastPlaceRequest,
+  SavePanelPreferencesRequest,
   SourceView,
-  StepView,
   StudiedResult,
+  SubmissionView,
+  SubmitAnswerRequest,
   WatchChangesRequest,
 } from 'dsh-learn/types'
 import type { ReactNode } from 'react'
@@ -60,14 +73,47 @@ export type ListReply = ReadReply<CourseListPage>
 export type CourseReply = ReadReply<CourseView>
 export type CourseHeader = Pick<CourseView, 'courseId' | 'title' | 'shortDescription' | 'icon'>
 export type ProgramReply = ReadReply<ProgramView>
-export type StepReply = ReadReply<StepView>
+export type StepReply = ReadReply<NativeStepView>
 
 export interface ProgramRemote {
   getProgram: (request: GetProgramRequest, signal: AbortSignal) => Promise<ProgramReply>
 }
 
+export interface ResumeRemote {
+  getResumeTarget: (
+    request: GetResumeTargetRequest,
+    signal: AbortSignal,
+  ) => Promise<ReadReply<ResumeTarget>>
+}
+
 export interface StepRemote {
   getStep: (request: GetStepRequest, signal: AbortSignal) => Promise<StepReply>
+}
+
+export interface PlaceRemote {
+  saveLastPlace: (
+    request: SaveLastPlaceRequest,
+    signal: AbortSignal,
+  ) => Promise<ReadReply<LastPlaceView>>
+}
+
+export interface DraftRemote {
+  saveDraft: (
+    request: Omit<NativeSaveDraftRequest, 'answer'> & Pick<NativeDraftView, 'answer'>,
+    signal: AbortSignal,
+  ) => Promise<ReadReply<NativeDraftView>>
+}
+
+export interface ChoiceRemote {
+  submitAnswer: (
+    request: SubmitAnswerRequest,
+    signal: AbortSignal,
+  ) => Promise<ReadReply<SubmissionView>>
+  resolveSubmission: (
+    request: ResolveSubmissionRequest,
+    signal: AbortSignal,
+  ) => Promise<ReadReply<SubmissionView>>
+  resetDraft: (request: ResetDraftRequest, signal: AbortSignal) => Promise<ReadReply<ExerciseView>>
 }
 
 export interface StudyRemote {
@@ -75,6 +121,14 @@ export interface StudyRemote {
     request: MarkStudiedRequest,
     signal: AbortSignal,
   ) => Promise<ReadReply<StudiedResult>>
+}
+
+export interface PreferencesRemote {
+  getPanelPreferences: (signal: AbortSignal) => Promise<ReadReply<PanelPreferencesView>>
+  savePanelPreferences: (
+    request: SavePanelPreferencesRequest,
+    signal: AbortSignal,
+  ) => Promise<ReadReply<PanelPreferencesView>>
 }
 
 export interface SourceRemote {
@@ -117,7 +171,18 @@ interface ScopedPanelContext extends PanelContext {
   remote: RemoteService
   get(
     key: 'remote.dsh-learn',
-  ): LibraryRemote & Partial<ProgramRemote & StepRemote & SourceRemote & StudyRemote>
+  ): LibraryRemote &
+    Partial<
+      ProgramRemote &
+        StepRemote &
+        SourceRemote &
+        StudyRemote &
+        PlaceRemote &
+        DraftRemote &
+        ChoiceRemote &
+        ResumeRemote &
+        PreferencesRemote
+    >
 }
 
 export interface ClientContext extends PanelContext {

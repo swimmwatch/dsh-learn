@@ -37,10 +37,16 @@ export type PublishedCourseStore = {
 }
 export type PublishedModuleReaders = CourseProgramReaders & {
   readProgress?: (
-    courseId: string,
+    course: ActiveCourse,
     modules: PublishedModule[],
     report: RecordDiagnosticSink,
-  ) => number
+    activity?: {
+      awaitingDiagnostic: boolean
+      readers: CourseProgramReaders
+    },
+  ) => Pick<ActiveCourseCandidate, 'progressPercent' | 'lastActivityAt' | 'currentLesson'> & {
+    score?: number
+  }
 }
 
 const agentTables = [
@@ -225,22 +231,8 @@ function courseFacts<T extends CourseModuleFacts>(course: ActiveCourse, modules:
     origin: origin.kind,
     modules,
     passThreshold: rules.passThreshold,
-    // Neither exercise scores nor activity dates are supplied by theory marks.
     score: 0,
     lastActivityAt: null,
-  }
-}
-
-function captureProgress(
-  { readers, report }: Pick<SnapshotSource, 'readers' | 'report'>,
-  courseId: string,
-  modules: PublishedModule[],
-) {
-  try {
-    return readers.readProgress?.(courseId, modules, report) ?? 0
-  } catch {
-    // Keep an unreadable progress fact on this course without resampling the opening after paging.
-    return null
   }
 }
 
@@ -249,12 +241,14 @@ function captureProgress(
  * @param source Same-opening record access and readers of active dependencies.
  * @param course Readable course authority.
  * @param diagnostics Classified recipient facts, used only for installed courses.
- * @returns Candidate metadata with either a confirmed percentage or a scoped read failure.
+ * @param includeActivity Only library rows consume saved-place facts, not the addressed About view.
+ * @returns Candidate metadata with the existing study metrics and the requested activity facts.
  */
 function readActive(
   source: SnapshotSource,
   course: ActiveCourse,
   diagnostics: () => readonly RecipientDiagnosticFact[] | undefined,
+  includeActivity = false,
 ): CapturedActiveCourse | UnreadableCourse {
   const { store, report, readers } = source
   const { courseId, title, description, rules, changeNumber } = course
@@ -273,7 +267,11 @@ function readActive(
     course.origin.kind === 'package' ? diagnostics() : undefined,
   )
   if ('problem' in facts) return facts
-  return { ...facts, progressPercent: captureProgress(source, courseId, authority.modules) }
+  const activity = includeActivity
+    ? { awaitingDiagnostic: facts.awaitingDiagnostic, readers }
+    : undefined
+  const study = readers.readProgress?.(course, authority.modules, report, activity)
+  return { ...facts, ...(study ?? { progressPercent: 0 }) }
 }
 
 /**
@@ -385,10 +383,15 @@ export function bindCourseListSnapshot(
     let diagnostics: ReturnType<typeof readRecipientDiagnostics> | undefined
     const { courses, unreadable } = capture(ready, report, (course) => {
       if (pending.has(course.courseId)) return
-      return readActive(source, course, () => {
-        diagnostics ??= readRecipientDiagnostics(ready, report)
-        return diagnostics.get(course.courseId)
-      })
+      return readActive(
+        source,
+        course,
+        () => {
+          diagnostics ??= readRecipientDiagnostics(ready, report)
+          return diagnostics.get(course.courseId)
+        },
+        true,
+      )
     })
     return {
       kind: 'snapshot',
@@ -448,12 +451,13 @@ export function bindAgentCourseListSnapshot(
       }
       if (pendingDeletionCourseIds.has(course.courseId)) return
       const modules = authority.modules.map(listModuleFacts)
-      const progressPercent = captureProgress(
-        { readers, report: reportAgent },
-        course.courseId,
-        authority.modules,
-      )
-      return applyRecipientDiagnostic({ ...courseFacts(course, modules), progressPercent })
+      const progress = readers.readProgress?.(course, authority.modules, reportAgent)
+      const progressPercent = progress ? progress.progressPercent : 0
+      return applyRecipientDiagnostic({
+        ...courseFacts(course, modules),
+        progressPercent,
+        score: progress?.score ?? 0,
+      })
     })
     const { unreadableProfileRecords } = captured
     const agentRecords = readers.agentRecords(ready, reportAgent)

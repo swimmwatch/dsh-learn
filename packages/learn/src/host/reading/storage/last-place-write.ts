@@ -1,4 +1,6 @@
 import type { createRecordWriter } from '../../storage/record-writer.ts'
+import type { CourseChangeEligibility } from '../../storage/startup-recovery.ts'
+import { storageUnavailable } from '../../storage/store-error.ts'
 import { isUnknownWriteFailure } from '../../storage/store-write-errors.ts'
 import type { TransactionManager } from '../service/last-place.ts'
 import { lastPlaceContract as contract } from './last-place-repository.ts'
@@ -6,6 +8,22 @@ import { lastPlaceContract as contract } from './last-place-repository.ts'
 type WriteState = 'started' | 'confirmed' | 'cancelled' | 'refused' | 'unknown-state'
 type WriteDiagnostic = { correlation: string; state: WriteState }
 type WriteLogger = { info(format: string, metadata: WriteDiagnostic): void }
+
+/**
+ * @param writer The opening's writer, which classifies fenced courses.
+ * @param eligibility Recovery's gate for new mutations.
+ * @returns The admission check to run while the course scope is held.
+ */
+export function lastPlaceAdmission(
+  writer: Pick<ReturnType<typeof createRecordWriter>, 'requireCourseMutation'>,
+  eligibility: CourseChangeEligibility,
+) {
+  return (courseId: string) => {
+    if (eligibility.canChangeCourse(courseId)) return
+    writer.requireCourseMutation(courseId)
+    throw storageUnavailable('not-open', 'Запись недоступна.')
+  }
+}
 
 /**
  * @param writer The guarded writer for this store.

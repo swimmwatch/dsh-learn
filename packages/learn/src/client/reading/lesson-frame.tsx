@@ -4,7 +4,7 @@ import {
   IconPlayOutlineMedium,
   IconQuestionOutlineMedium,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import type { ProgramView, StepKind } from 'dsh-learn/types'
+import type { ProgramView, StepKind, StepView } from 'dsh-learn/types'
 import { type ReactNode, useCallback, useId, useLayoutEffect, useRef, useState } from 'react'
 
 import type { Translate } from '../host-types.ts'
@@ -15,8 +15,11 @@ import { Outline } from './outline.tsx'
 type OutlineLayout = 'beside' | 'overlay'
 interface LessonFrameProps {
   t: Translate
-  program: ProgramView
-  target: NonNullable<ProgramRoute['target']>
+  program: ProgramView | undefined
+  target: ProgramRoute['target']
+  courseTitle: string
+  heading: Pick<NonNullable<StepView['lesson']>, 'title' | 'number'>
+  stepId: string | undefined
   outline: Readonly<Record<OutlineLayout, boolean>>
   outlineRead: NonNullable<ProgramRoute['refreshFailure']>['kind'] | undefined
   pending: boolean
@@ -39,6 +42,24 @@ const kindNames: Record<StepKind, string> = {
 
 // Leave space for a 240px outline and at least 592px of reading area.
 const BESIDE_MIN_WIDTH = 832
+
+/**
+ * @param previousLayout The layout before this commit, to leave resize to its existing fallback.
+ * @param layout The current layout in this copy.
+ * @param open Whether the active outline is still present.
+ * @param detached The focused element captured at outline detachment, if this copy owned it.
+ * @returns Whether focus fell back to the document rather than another live control.
+ */
+function lostBesideOutlineFocus(
+  previousLayout: OutlineLayout,
+  layout: OutlineLayout,
+  open: boolean,
+  detached: Element | null,
+): boolean {
+  if (previousLayout !== 'beside' || layout !== 'beside' || open || !detached) return false
+  const owner = detached.ownerDocument
+  return owner.activeElement === owner.body
+}
 
 function MenuIcon() {
   return (
@@ -76,7 +97,8 @@ const kindIcons = {
  * @param props.onStep - Select the addressed step in this lesson.
  * @returns Keyboard controls in the lesson's published step order.
  */
-function LessonMarkers({ t, target, onStep }: Pick<LessonFrameProps, 't' | 'target' | 'onStep'>) {
+function LessonMarkers({ t, target, onStep }: Pick<LessonFrameProps, 't' | 'onStep' | 'target'>) {
+  if (!target) return null
   const { lesson, stepId } = target
   return (
     <div role="group" aria-label={t('lessonSteps')} className="dsh-learn-markers">
@@ -108,6 +130,37 @@ function LessonMarkers({ t, target, onStep }: Pick<LessonFrameProps, 't' | 'targ
 }
 
 /**
+ * @param props - The current material header and any stronger outline evidence.
+ * @param props.t - Formats confirmed figures without creating placeholders.
+ * @param props.target - The full published lesson when outline is available.
+ * @param props.heading - The lesson proved by the outline or material before opening this frame.
+ * @returns The same reading heading, omitting figures until they are confirmed.
+ */
+function LessonHeading({ t, target, heading }: Pick<LessonFrameProps, 't' | 'target' | 'heading'>) {
+  const lesson = target?.lesson
+  const counts = lesson
+    ? t('lessonStepsCompleted')
+        .replace('{done}', String(lesson.completedSteps))
+        .replace('{total}', String(lesson.totalSteps))
+    : undefined
+  const points = lesson
+    ? t('lessonPointsEarned')
+        .replace('{score}', String(lesson.score))
+        .replace('{max}', String(lesson.maxPoints))
+    : undefined
+  return (
+    <header className="dsh-learn-lesson-summary">
+      <h2 tabIndex={-1}>
+        <span aria-hidden="true">{heading.number} </span>
+        {heading.title}
+      </h2>
+      {counts && <span>{counts}</span>}
+      {points && <span>{points}</span>}
+    </header>
+  )
+}
+
+/**
  * @param props - Selected lesson and the window's read-only navigation intents.
  * @returns The reading frame with separate lesson material and outline areas.
  */
@@ -116,6 +169,9 @@ export function LessonFrame(props: LessonFrameProps) {
     t,
     program,
     target,
+    courseTitle,
+    heading,
+    stepId,
     outline,
     outlineRead,
     pending,
@@ -134,12 +190,21 @@ export function LessonFrame(props: LessonFrameProps) {
   const outlineRef = useRef<HTMLElement>(null)
   const focusOnOpen = useRef(false)
   const resizeFocus = useRef<Element | null>(null)
+  const detachedFocus = useRef<Element | null>(null)
   const outlineId = useId()
   const open = outline[layout]
   const overlay = open && layout === 'overlay'
-  const { stepId } = target
-  const paintSurface = onOutlinePaint ? `${layout}:${stepId}` : undefined
-  const previousOutline = useRef({ paintSurface, open, outlineRead })
+  const paintSurface = onOutlinePaint ? `${layout}:${String(stepId)}` : undefined
+  const previousOutline = useRef({ layout, paintSurface, open, outlineRead })
+  const setOutlineRef = useCallback((node: HTMLElement | null) => {
+    const previous = outlineRef.current
+    if (!node && previous) {
+      // Capture ownership before React removes the focused control from this copy.
+      const active = previous.ownerDocument.activeElement
+      if (previous.contains(active)) detachedFocus.current = active
+    }
+    outlineRef.current = node
+  }, [])
   useLayoutEffect(() => {
     onMaterialVisibility(!overlay)
     return () => {
@@ -168,10 +233,21 @@ export function LessonFrame(props: LessonFrameProps) {
   useLayoutEffect(() => {
     const previous = resizeFocus.current
     resizeFocus.current = null
+    const detached = detachedFocus.current
+    detachedFocus.current = null
+    const lostOutlineFocus = lostBesideOutlineFocus(
+      previousOutline.current.layout,
+      layout,
+      open,
+      detached,
+    )
     // Keep live controls in place; only a control hidden by the new layout needs a fallback.
-    if (previous && (!previous.isConnected || previous.closest('[hidden]'))) {
+    const lostResizeFocus = previous && (!previous.isConnected || previous.closest('[hidden]'))
+    if (lostOutlineFocus || lostResizeFocus) {
       menu.current?.focus({ preventScroll: true })
     }
+  }, [layout, open])
+  useLayoutEffect(() => {
     if (open && focusOnOpen.current) {
       focusOnOpen.current = false
       const nav = outlineRef.current
@@ -183,7 +259,7 @@ export function LessonFrame(props: LessonFrameProps) {
   // A new read or destination can retire paint without changing the open outline's shape.
   useLayoutEffect(() => {
     const previous = previousOutline.current
-    previousOutline.current = { paintSurface, open, outlineRead }
+    previousOutline.current = { layout, paintSurface, open, outlineRead }
     // Keep observing while hidden, but acknowledge only changes on the same visible surface.
     const nav = outlineRef.current
     if (!nav || !onOutlinePaint || previous.paintSurface !== paintSurface) return
@@ -194,7 +270,7 @@ export function LessonFrame(props: LessonFrameProps) {
       : nav
     const scrollport = nav.closest<HTMLElement>('[data-dsh-learn-panel]')
     if (region && scrollport) return onOutlinePaint(region, scrollport)
-  }, [onOutlinePaint, open, outlineRead, paintSurface, pending, program])
+  }, [layout, onOutlinePaint, open, outlineRead, paintSurface, pending, program])
   function closeOutline(): void {
     menu.current?.focus()
     onOutline(layout, false)
@@ -210,13 +286,6 @@ export function LessonFrame(props: LessonFrameProps) {
     if (overlay) menu.current?.focus()
     onLesson(moduleId, lessonId)
   }
-  const { lesson } = target
-  const completed = t('lessonStepsCompleted')
-    .replace('{done}', String(lesson.completedSteps))
-    .replace('{total}', String(lesson.totalSteps))
-  const points = t('lessonPointsEarned')
-    .replace('{score}', String(lesson.score))
-    .replace('{max}', String(lesson.maxPoints))
   return (
     <div
       ref={observeWidth}
@@ -267,22 +336,16 @@ export function LessonFrame(props: LessonFrameProps) {
       {notice}
       <div className="dsh-learn-reading-layout">
         <div hidden={overlay} className="dsh-learn-lesson-pane">
-          <header className="dsh-learn-lesson-summary">
-            <h2 tabIndex={-1}>
-              <span aria-hidden="true">{lesson.number} </span>
-              {lesson.title}
-            </h2>
-            <span>{completed}</span>
-            <span>{points}</span>
-          </header>
+          <LessonHeading t={t} target={target} heading={heading} />
           {material(!overlay)}
         </div>
         <div id={outlineId} hidden={!open} className="dsh-learn-outline-pane">
           {open && (
             <Outline
               t={t}
-              outlineRef={outlineRef}
+              onOutlineRef={setOutlineRef}
               program={program}
+              title={courseTitle}
               target={target}
               failure={outlineRead}
               pending={pending}

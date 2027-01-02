@@ -22,7 +22,7 @@ const questionId = '347d9d19-1a73-4306-9fd8-3287bfd59319'
 const sessionId = 'synthetic-current'
 const callId = 'fixture-native-call'
 const at = '2026-01-02T03:04:05.000Z'
-const stamp = { v: 1, owner: '', data: { generation: 11, pluginVersion: '1.0.0', updatedAt: at } }
+const stamp = { v: 1, owner: '', data: { generation: 21, pluginVersion: '1.0.0', updatedAt: at } }
 const course = {
   v: 1,
   owner: courseId,
@@ -331,7 +331,7 @@ test.for([[], [archiveSession]])(
       })
       expect(store.table('courses').get(courseId)).toStrictEqual(damage)
       expect(store.table('confirmations').get(questionId)).toMatchObject({
-        data: { subject: { kind: 'delete-damaged-course', basis: { courseId, generation: 11 } } },
+        data: { subject: { kind: 'delete-damaged-course', basis: { courseId, generation: 21 } } },
       })
       await store.close()
       const reopened = await reopen()
@@ -568,8 +568,9 @@ test.for(['lost-answer', 'new-generation', 'changed-authority', 'damaged-authori
 
 test.for(['answer', 'course'] as const)(
   'handles guarded cancellation at the %s dispatch',
-  async (stage, { onTestFinished }) => {
-    await withDecisionStore(onTestFinished, async (store) => {
+  async (stage) => {
+    // Both injected dispatch failures are observed within one native SQLite opening.
+    await withStampedDecisionStore(':memory:', async (store) => {
       await store.table('courses').put(courseId, course)
       const writer = writerFor(store)
       const nativeWrite = writer.write.bind(writer)

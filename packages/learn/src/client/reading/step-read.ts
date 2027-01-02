@@ -1,4 +1,4 @@
-import type { StepView } from 'dsh-learn/types'
+import type { NativeStepView as StepView } from 'dsh-learn/types'
 
 import type { StepRemote } from '../host-types.ts'
 import { loadStep, type StepAddress, type StepFailure, type StepResult } from './api.ts'
@@ -46,6 +46,17 @@ export function acceptsStepEdition(shown: ReadyStep | undefined, view: StepView)
   return view.presentationRevision >= published.presentationRevision
 }
 
+function retainChoicePresentation(previous: StepView, current: StepView): StepView {
+  if (previous.kind !== 'exercise' || current.kind !== 'exercise') return previous
+  const { spec, variant, draft, previousAnswer } = previous.exercise
+  if (spec.form.kind === 'text') return previous
+  // The new presentation's learning facts belong to this version, not its form or draft pins.
+  return {
+    ...previous,
+    exercise: { ...current.exercise, spec, variant, draft, previousAnswer },
+  }
+}
+
 /**
  * @param shown - Displayed material and any newer navigation already accepted.
  * @param view - Reply for the same step from the current reread.
@@ -71,7 +82,14 @@ function reconcileStep(shown: ReadyStep, view: StepView): ReadyStep {
   return {
     kind: 'ready',
     address: shown.address,
-    view: { ...previous, courseTitle, lesson, position, next, completed },
+    view: {
+      ...retainChoicePresentation(previous, view),
+      courseTitle,
+      lesson,
+      position,
+      next,
+      completed,
+    },
     notice: 'presentation',
     publishedNavigation: { stepVersion, presentationRevision, next },
   }
@@ -88,15 +106,24 @@ export function retainedStep(state: StepReadState | null): ReadyStep | undefined
 /**
  * @param shown - State at dispatch, including any readable edition to preserve on removal.
  * @param result - The current request's reply for the addressed step.
+ * @param minimum - The current semantic edition proved by a scoped draft refusal, if any.
  * @returns The next material state, retaining the shown edition on a background read.
  */
 export function settleStep(
   shown: StepReadState,
   result: Exclude<StepResult, { kind: 'gone' }>,
+  minimum?: number,
 ): StepReadState {
   const { address } = shown
   if (result.kind === 'ready') {
-    return shown.kind === 'ready' ? reconcileStep(shown, result.view) : { address, ...result }
+    const { view } = result
+    if (shown.kind !== 'ready') return { address, ...result }
+    if (minimum === undefined || shown.view.stepVersion >= minimum)
+      return reconcileStep(shown, view)
+    // Only the addressed version refusal authorizes direct replacement. It cannot revoke a
+    // compatibility/removal fence or undo newer navigation already proved by an ordinary read.
+    if (shown.notice === 'record-newer' || shown.notice === 'removed') return shown
+    return acceptsStepEdition(shown, view) ? { kind: 'ready', address, view } : shown
   }
   return retainAfterRefusal(shown, result)
 }

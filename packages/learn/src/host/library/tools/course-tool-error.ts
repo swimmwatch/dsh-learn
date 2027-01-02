@@ -4,6 +4,11 @@ import {
   type RecordReadReason,
 } from '../../../shared/course-read-errors.ts'
 import { LEARN_INVALID_INPUT_CODE } from '../../../shared/input-limits.ts'
+import {
+  isKnowledgeBaseCheck,
+  type KnowledgeBaseCheckCode,
+  knowledgeBaseChecks,
+} from '../../../shared/knowledge-base-checks.ts'
 import type {
   EntityKind,
   MaterialUnavailableReason,
@@ -17,7 +22,6 @@ const NATIVE_ERROR_PREFIX = 'Error: '
 const REDACTED = '[redacted]'
 const UUID = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/u
 const MATERIAL_VERSION_NUMBER = /^[1-9]\d{0,15}$/u
-const MAX_RECIPIENT_LABEL = 200
 const READ_FIRST = 'read authoritative state before retrying'
 const SAFE_VERSION = /^\d{1,8}\.\d{1,8}\.\d{1,8}(?:-(?:alpha|beta|rc)\.\d{1,8})?$/u
 const CLEANUP_FAILURES = new Map(
@@ -53,7 +57,10 @@ const diagnosticCheckDetail = {
 } as const
 
 type PreconditionCode =
-  keyof typeof diagnosticCheckDetail | 'main-conversation-taken' | 'material-in-plan'
+  | keyof typeof diagnosticCheckDetail
+  | 'main-conversation-taken'
+  | 'material-in-plan'
+  | KnowledgeBaseCheckCode
 
 type CourseFailure =
   | ContentFailure
@@ -72,6 +79,24 @@ type CourseFailure =
     }
   | { kind: 'confirmation-unavailable'; reason: 'subagent' | 'no-live-agent' | 'no-answerer' }
 
+type OperationConflict = {
+  kind: 'operation-state-conflict'
+  operationId: string
+  state: 'running' | 'stopped' | 'failed' | 'done'
+}
+
+type BuildFailure =
+  | {
+      kind: 'preview-outdated'
+      previewId: string
+      reason: 'missing' | 'other-conversation' | 'basis-changed'
+    }
+  | {
+      kind: 'processor-unavailable'
+      processorId: string
+      reason: 'search-model' | 'vector-store' | 'local-pair-unverified'
+    }
+
 type DurabilityFailure =
   | { kind: 'storage-unavailable'; reason: StorageUnavailableReason }
   | { kind: 'write-failed'; reason: 'disk-full' | 'backend-error' }
@@ -79,8 +104,9 @@ type DurabilityFailure =
 type Failure =
   | DurabilityFailure
   | CourseFailure
+  | BuildFailure
   | { kind: 'invalid-input'; issues: readonly ValidationIssue[] }
-  | { kind: 'consent-required'; recipient: string | null }
+  | { kind: 'output-too-large' }
 
 const safeId = (id: string) => (UUID.test(id) ? id : REDACTED)
 
@@ -95,12 +121,6 @@ function safeEntityId(entity: EntityKind, id: string): string {
   const version = id.slice(separator + 1)
   if (!MATERIAL_VERSION_NUMBER.test(version)) return REDACTED
   return Number.isSafeInteger(Number(version)) ? id : REDACTED
-}
-
-function safeRecipient(label: string | null) {
-  if (label === null || label.length > MAX_RECIPIENT_LABEL) return null
-  if (label.trim() === '' || /[\p{Cc}\p{Zl}\p{Zp}]/u.test(label)) return null
-  return label
 }
 
 function safeIssues(issues: readonly ValidationIssue[]) {
@@ -198,6 +218,7 @@ const ENTITY_NEXT: Partial<Record<EntityKind, string>> = {
   question: 'read learn_course_read:diagnostic',
   material: 'find the material with learn_material_read:list',
   'material-version': 'find the material version with learn_material_read:list',
+  operation: 'read with learn_course_read:operations without operationId',
 }
 
 function acquisitionFailure(code: string, reason: MaterialUnavailableReason, material: boolean) {
@@ -223,8 +244,20 @@ function unmetPrecondition(
   code: string,
   failure: Extract<CourseFailure, { kind: 'precondition-failed' }>,
 ) {
+  const first = failure.failedChecks[0]?.code
+  if (isKnowledgeBaseCheck(first)) {
+    const codes = new Set(failure.failedChecks.map(({ code }) => code))
+    return {
+      prefix: errorLine(
+        code,
+        'The knowledge base cannot be built yet',
+        'resolve the failed preview checks',
+      ),
+      details: { failedChecks: knowledgeBaseChecks(codes) },
+    }
+  }
   const diagnosticChecks = failure.failedChecks.flatMap(({ code: check }) => {
-    if (check === 'main-conversation-taken' || check === 'material-in-plan') return []
+    if (check !== 'goal-missing' && check !== 'learner-material-missing') return []
     return [{ code: check, detail: diagnosticCheckDetail[check], moduleIds: [], stepIds: [] }]
   })
   if (diagnosticChecks.length)
@@ -236,7 +269,7 @@ function unmetPrecondition(
       ),
       details: { failedChecks: diagnosticChecks },
     }
-  const inPlan = failure.failedChecks[0]?.code === 'material-in-plan'
+  const inPlan = first === 'material-in-plan'
   const check = inPlan ? 'material-in-plan' : 'main-conversation-taken'
   const detail = inPlan
     ? 'Change the in-force plan to revise this material.'
@@ -304,6 +337,33 @@ function courseError(code: string, failure: CourseFailure) {
   }
 }
 
+function operationConflict(code: string, { operationId, state }: OperationConflict) {
+  return {
+    prefix: errorLine(code, 'The operation is no longer available for this action', READ_FIRST),
+    details: { operationId: safeId(operationId), state, executor: 'none', allowedActions: [] },
+  }
+}
+
+function buildError(code: string, failure: BuildFailure) {
+  if (failure.kind === 'preview-outdated')
+    return {
+      prefix: errorLine(
+        code,
+        'The knowledge-base preview is not current here',
+        'call learn_preview:knowledge-base again',
+      ),
+      details: { previewId: safeId(failure.previewId), reason: failure.reason },
+    }
+  return {
+    prefix: errorLine(
+      code,
+      'The local search pair is unavailable',
+      'verify or restore the same local pair',
+    ),
+    details: { processorId: failure.processorId, reason: failure.reason },
+  }
+}
+
 /**
  * @param code Stable native tool error code.
  * @param failure Classified error, still subject to the model-facing allowlist.
@@ -311,14 +371,14 @@ function courseError(code: string, failure: CourseFailure) {
  */
 function describe(code: string, failure: Failure) {
   switch (failure.kind) {
-    case 'consent-required':
+    case 'output-too-large':
       return {
         prefix: errorLine(
           code,
-          'Material disclosure is not authorized',
-          'explain the refusal without excerpts and do not retry or switch handlers until it is resolved',
+          'The complete answer does not fit in the tool response',
+          'report the size limit without treating an incomplete answer as authority',
         ),
-        details: { purpose: 'material-processing', recipient: safeRecipient(failure.recipient) },
+        details: { reason: failure.kind },
       }
     case 'invalid-input': {
       const issues = safeIssues(failure.issues)
@@ -333,6 +393,9 @@ function describe(code: string, failure: Failure) {
     case 'ABORTED':
     case 'TOOL_OUTCOME_UNKNOWN':
       return durability(code, failure)
+    case 'preview-outdated':
+    case 'processor-unavailable':
+      return buildError(code, failure)
     default:
       return courseError(code, failure)
   }
@@ -342,13 +405,18 @@ export class CourseToolError extends Error {
   readonly code: string
   readonly details: object
 
-  constructor(failure: Failure) {
+  constructor(failure: Failure | OperationConflict) {
     const { kind } = failure
     let code: string
     if (kind === 'invalid-input') code = LEARN_INVALID_INPUT_CODE
+    // This is a safe diagnostic for the existing tool failure, not a new preview error code.
+    else if (kind === 'output-too-large') code = 'TOOL_OUTCOME_UNKNOWN'
     else if (kind === 'ABORTED' || kind === 'TOOL_OUTCOME_UNKNOWN') code = kind
     else code = `dsh-learn/${kind}`
-    const { prefix, details } = describe(code, failure)
+    const { prefix, details } =
+      failure.kind === 'operation-state-conflict'
+        ? operationConflict(code, failure)
+        : describe(code, failure)
     super(`${prefix}${JSON.stringify(details)}`)
     this.name = 'CourseToolError'
     this.code = code

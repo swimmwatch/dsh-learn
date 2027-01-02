@@ -299,3 +299,28 @@ test('supplied recent courses keep their ordered rows and show only supplied les
   expect(screen.queryByRole('list', { name: 'Недавние курсы' })).toBeNull()
   expect(rows().getAllByRole('listitem')).toHaveLength(3)
 })
+
+// The compact label owns its arrow in the same visible run; the action still names the course.
+test('compact Continue keeps its label and arrow together without changing its name or action', () => {
+  const onContinue = vi.fn()
+  render(
+    <CourseItems
+      items={[course]}
+      unreadable={[]}
+      recentItems={[course]}
+      t={t('ru')}
+      onOpenAbout={onOpenAbout}
+      onContinue={onContinue}
+    />,
+  )
+  const rows = within(screen.getByRole('list', { name: 'Прохожу сейчас' }))
+  const cards = within(screen.getByRole('list', { name: 'Недавние курсы' }))
+  const name = 'Продолжить курс Синтаксис'
+  const action = rows.getByRole('button', { name })
+  expect(action.textContent).toBe('Продолжить →')
+  expect(action.childNodes).toHaveLength(1)
+  expect(action.firstChild?.nodeType).toBe(Node.TEXT_NODE)
+  expect(cards.getByRole('button', { name }).textContent).toBe('Продолжить')
+  fireEvent.click(action)
+  expect(onContinue).toHaveBeenCalledExactlyOnceWith(course)
+})

@@ -1,13 +1,17 @@
+import type { RecordReadReason } from '../../../shared/course-read-errors.ts'
 import {
   applyRecipientDiagnostic,
   courseRecordContract,
   type PublishedCourseStore,
+  type PublishedModuleReaders,
+  readPublishedModules,
   readRecipientDiagnostics,
 } from '../../library/index.ts'
 import { classifyRecord } from '../../storage/record-envelope.ts'
 import { recordReadReason } from '../../storage/record-read-errors.ts'
 import type { RecordDiagnosticSink } from '../../storage/record-reader.ts'
 import { requireSettledCourseAuthority } from '../../storage/record-writer.ts'
+import { StoreError } from '../../storage/store-error.ts'
 import { readConfirmed } from '../../storage/store-write-errors.ts'
 
 export type ActiveCourse = Extract<
@@ -86,4 +90,51 @@ export function readCourseDiagnostic(
   const diagnostics = origin === 'package' ? readRecipientDiagnostics(store, report) : undefined
   const result = applyRecipientDiagnostic({ courseId, title, origin }, diagnostics?.get(courseId))
   return 'problem' in result ? recordReadReason(result.problem) : result.awaitingDiagnostic
+}
+
+/**
+ * Selection requires the current readable course, not its progress or last place. Diagnostic
+ * waiting is itself readable and can restore through the ordinary Program fallback.
+ * @param store Same opening as the preference record and its writers.
+ * @param report Metadata-only diagnostics for broken authority.
+ * @param readers Owners of the current plan and composition records.
+ * @param readPending The exact course's deletion status, including uncertainty.
+ * @returns Addressed selection admission from one synchronous capture.
+ */
+export function bindPanelCourseAdmission(
+  store: PublishedCourseStore,
+  report: RecordDiagnosticSink,
+  readers: PublishedModuleReaders,
+  readPending: ReadPendingCourseDeletion,
+) {
+  const confirmed = confirmedCourseTables(store)
+  /**
+   * @param courseId The addressed authority, with no reads of unrelated marks or history.
+   * @returns The admission decision before returning control to the caller.
+   */
+  function capture(courseId: string) {
+    const unreadable = (reason: RecordReadReason) =>
+      ({ kind: 'content-unavailable', entity: 'course', id: courseId, reason }) as const
+    try {
+      // Keep the previous addressed read's ordering before consulting the deletion decision.
+      requireSettledCourseAuthority(store, courseId)
+      const state = readCourseState(confirmed, courseId, report, readPending)
+      if (state.kind === 'course-unreadable') return unreadable(state.reason)
+      if (state.kind !== 'active') return state
+      const publication = readPublishedModules(confirmed, state.course, readers)
+      if ('problem' in publication) {
+        report(publication)
+        return unreadable(recordReadReason(publication.problem))
+      }
+      const diagnostic = readCourseDiagnostic(confirmed, state.course, report)
+      return typeof diagnostic === 'boolean'
+        ? ({ kind: 'active' } as const)
+        : unreadable(diagnostic)
+    } catch (error) {
+      if (error instanceof StoreError && error.outcome.kind === 'storage-unavailable')
+        return error.outcome
+      throw error
+    }
+  }
+  return (courseId: string) => Promise.resolve(capture(courseId))
 }

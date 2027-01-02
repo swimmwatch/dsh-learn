@@ -85,6 +85,37 @@ test('rejects the source course key for a locally installed course', () => {
   expect(parseCourseRecord(packageOrigin.package.sourceCourseId, installed)).toBeUndefined()
 })
 
+test('a retirement receipt requires the existing deleting proof and a supported birth', () => {
+  const confirmationId = 'c17416dd-2dad-41ed-a16d-da3bed82b5df'
+  const checksum = `sha256:${'a'.repeat(64)}`
+  const key = `${courseId}/1`
+  const indexRetirement = [
+    { confirmationId, key, checksum, pointId: moduleId, pointChecksum: checksum, phase: 'absent' },
+  ]
+  const scope = {
+    courseId,
+    generation: 15,
+    authorityChecksum: checksum,
+    inventory: {
+      rows: [
+        { table: 'confirmations', key: confirmationId, checksum },
+        { table: 'knowledge_bases', key, checksum },
+      ],
+      files: [],
+    },
+  }
+  const proof = { confirmationId, callingSessionId: 'original-learner', scope }
+  const marked = { ...draft, state: 'deleting', deletion: { ...deletion, indexRetirement } }
+  expect(
+    parseCourseRecord(courseId, { ...marked, deletion: { ...marked.deletion, proof } }),
+  ).toBeDefined()
+  expect(parseCourseRecord(courseId, marked)).toBeUndefined()
+  const older = { ...proof, scope: { ...scope, generation: 14 } }
+  expect(
+    parseCourseRecord(courseId, { ...marked, deletion: { ...marked.deletion, proof: older } }),
+  ).toBeUndefined()
+})
+
 test('rejects two current compositions for the same module', () => {
   const currentCompositions = [...active.currentCompositions, { moduleId, compositionNumber: 3 }]
   expect(parseCourseRecord(courseId, { ...active, currentCompositions })).toBeUndefined()

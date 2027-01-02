@@ -1,7 +1,7 @@
 import type { createRecordWriter } from '../../storage/record-writer.ts'
 import { preservation } from '../../storage/set-aside-record.ts'
 import type { CourseChangeEligibility } from '../../storage/startup-recovery.ts'
-import { storageUnavailable, StoreError } from '../../storage/store-error.ts'
+import { storageUnavailable } from '../../storage/store-error.ts'
 import { readConfirmed, refuseNewerCourseWrite } from '../../storage/store-write-errors.ts'
 import type { MarkStudiedPorts } from '../service/mark-studied.ts'
 import { type MarkReadStore, putStudiedMark, readStudiedMark } from './studied-mark-record.ts'
@@ -29,7 +29,7 @@ export function bindStudiedMarkWrite(
   writer: StudiedMarkWriter,
   eligibility: CourseChangeEligibility,
   requiredVersion: string | undefined,
-): StudiedMarkWritePorts & { failure: (error: unknown) => StoreError['outcome'] } {
+): StudiedMarkWritePorts {
   return {
     readMark(courseId, stepId) {
       const mark = readStudiedMark(store, courseId, stepId)
@@ -52,10 +52,6 @@ export function bindStudiedMarkWrite(
         throw storageUnavailable('not-open', 'Запись недоступна.')
       }
       return putStudiedMark(writer, mark, signal)
-    },
-    failure(error) {
-      if (error instanceof StoreError) return error.outcome
-      throw error
     },
   }
 }

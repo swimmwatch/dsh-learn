@@ -444,7 +444,7 @@ The summary, its confirmation and the support for unverified prerequisites in th
   live restart blocked.** Checked the published `0d9510e05ef83bd064b9e11cbed8bc5996b5c1a0` in a fresh
   detached DSL-15 slot, reserved loopback port `43182`, with both earlier stand states untouched.
   `pnpm run stand start --port 43182 --with-sample-course` activated all entries, HTTP 401, exit 0.
-  `pnpm run stand:browser /home/harness/.cloakbrowser/chromium-146.0.7680.177.5/chrome` ran the
+  `pnpm run stand:browser "$HOME/.cloakbrowser/chromium-146.0.7680.177.5/chrome"` ran the
   ordinary native-sidebar/library smoke once: 1 passed, exit 0, light/dark axe passed, page and
   console errors empty. The sample was provisioned but the course journeys were not exercised in
   this mode. No screen/design acceptance applies to DSL-15. Actual commands, exits, sanitized

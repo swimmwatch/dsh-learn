@@ -1,6 +1,6 @@
 export { COURSE_FILE_PLACEMENTS as managedFilePlacements } from './course-file-names.ts'
 
-export const storeGeneration = 11
+export const indexRetirementGeneration = 15
 
 const initialHistory = [
   {
@@ -122,11 +122,83 @@ const gapDecisionHistory = [
   },
 ] as const
 
-export const generationHistory = [
+const studiedMarkHistory = [
   ...gapDecisionHistory,
   {
     ...gapDecisionHistory[9],
-    generation: storeGeneration,
+    generation: 11,
     tables: { ...gapDecisionHistory[9].tables, studied_marks: 1, set_aside_records: 4 },
   },
+] as const
+
+const knowledgeBaseHistory = [
+  ...studiedMarkHistory,
+  {
+    ...studiedMarkHistory[10],
+    generation: 12,
+    tables: {
+      ...studiedMarkHistory[10].tables,
+      operations: 1,
+      processing_parts: 1,
+      knowledge_bases: 1,
+    },
+  },
+] as const
+
+const indexRetirementInventory = {
+  ...knowledgeBaseHistory[11],
+  generation: indexRetirementGeneration,
+} as const
+const reconciliationInventory = { ...indexRetirementInventory, generation: 16 } as const
+export const baseRetirementGeneration = 17
+const supersededBaseInventory = {
+  ...reconciliationInventory,
+  generation: baseRetirementGeneration,
+} as const
+const panelPreferencesInventory = {
+  ...supersededBaseInventory,
+  generation: 18,
+  tables: { ...supersededBaseInventory.tables, panel_preferences: 1, set_aside_records: 5 },
+} as const
+const fixtureExerciseInventory = {
+  ...panelPreferencesInventory,
+  generation: 19,
+  tables: { ...panelPreferencesInventory.tables, step_contents: 2, exercise_checks: 1, drafts: 1 },
+} as const
+const draftPreservationInventory = {
+  ...fixtureExerciseInventory,
+  generation: 20,
+  tables: { ...fixtureExerciseInventory.tables, set_aside_records: 6 },
+} as const
+const choiceInventory = {
+  ...draftPreservationInventory,
+  generation: 21,
+  tables: {
+    ...draftPreservationInventory.tables,
+    step_contents: 3,
+    exercise_checks: 2,
+    drafts: 2,
+    condition_variants: 1,
+    submissions: 1,
+    closed_submissions: 1,
+  },
+} as const
+export const storeGeneration = choiceInventory.generation
+
+export const generationHistory = [
+  ...knowledgeBaseHistory,
+  // The strict operation shape accepts a canonical restarted closure without new record versions.
+  { ...knowledgeBaseHistory[11], generation: 13 },
+  // An admitted local portion may record processing before the agent calls the local pair.
+  { ...knowledgeBaseHistory[11], generation: 14 },
+  // The existing deletion authorities retain attempted and independently settled index effects.
+  indexRetirementInventory,
+  // Same-base operations can retain immutable source pins without adding a record family.
+  reconciliationInventory,
+  // A superseded base retains its exact native retirement evidence, not new operation history.
+  supersededBaseInventory,
+  panelPreferencesInventory,
+  fixtureExerciseInventory,
+  draftPreservationInventory,
+  choiceInventory,
 ] as const

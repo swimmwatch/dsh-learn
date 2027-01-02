@@ -11,7 +11,7 @@ import {
 } from './about-content-copy.ts'
 import { courseDiagnosticInstruction } from './course-items-copy.ts'
 
-type KnownSummary = Pick<CourseView, 'counts' | 'metrics'>
+type KnownSummary = Pick<CourseView, 'counts' | 'metrics' | 'canContinue'>
 export type CourseSummary = (KnownSummary & { description?: never }) | CourseView
 
 const summaryStyles = {
@@ -107,9 +107,15 @@ export function AboutDetails({ item, t, onProgram }: { item: CourseView } & Prog
  * @param props.item - The summary facts available for this course.
  * @param props.t - About translator.
  * @param props.onProgram - Open the course program if available.
+ * @param props.onContinue - Open the eligible course's confirmed target.
  * @returns The course summary without inventing detail from a library row.
  */
-export function AboutSummary({ item, t, onProgram }: { item: CourseSummary } & ProgramAction) {
+export function AboutSummary({
+  item,
+  t,
+  onProgram,
+  onContinue,
+}: { item: CourseSummary; onContinue?: (() => void) | undefined } & ProgramAction) {
   const headingId = useId()
   const { modules, preparedModules, preparedLessons, preparedSteps } = item.counts
   const { passThreshold, maxScore, score, progressPercent } = item.metrics
@@ -149,6 +155,16 @@ export function AboutSummary({ item, t, onProgram }: { item: CourseSummary } & P
         <div>{t('libraryCourseMaterials').replace('{progress}', String(progressPercent))}</div>
       </div>
       {confirmed?.awaitingDiagnostic && <AboutDiagnostic title={confirmed.title} t={t} />}
+      {item.canContinue && onContinue && (
+        <Button
+          className="dsh-learn-about-summary-action"
+          type="button"
+          variant="primary"
+          onClick={onContinue}
+        >
+          {t('libraryContinue')}
+        </Button>
+      )}
       {onProgram && (
         <Button
           className="dsh-learn-about-outline dsh-learn-about-summary-action"

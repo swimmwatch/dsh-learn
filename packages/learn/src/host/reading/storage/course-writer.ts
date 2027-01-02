@@ -3,12 +3,22 @@ import { nativeDomain } from '../../storage/native-domain.ts'
 import { isNativeRowKey } from '../../storage/record-formats.ts'
 import type { createRecordReader } from '../../storage/record-reader.ts'
 import { createRecordWriter } from '../../storage/record-writer.ts'
+import { StoreError } from '../../storage/store-error.ts'
 import { bindLastPlaces } from './course-inventory.ts'
 
 type Report = Parameters<typeof createRecordReader>[3]
 export type CourseInventory = (
   report: Report,
 ) => Pick<ReturnType<typeof createRecordReader>, 'course'>[]
+
+/**
+ * @param error Native write or pre-dispatch failure.
+ * @returns Only an already-classified storage failure; unexpected exceptions stay exceptional.
+ */
+export function readingWriteFailure(error: unknown): StoreError['outcome'] {
+  if (error instanceof StoreError) return error.outcome
+  throw error
+}
 
 /**
  * @param store The open Learn domain.

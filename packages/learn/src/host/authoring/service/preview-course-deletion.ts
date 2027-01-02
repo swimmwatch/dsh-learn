@@ -68,9 +68,15 @@ const kept = Object.freeze([
 
 const rowEffects = [
   [['plan_versions'], 'План и его версии'],
-  [['compositions', 'step_contents'], 'Модули, уроки и содержание шагов'],
+  [
+    ['compositions', 'step_contents', 'exercise_checks', 'condition_variants'],
+    'Модули, уроки и содержание шагов',
+  ],
+  [['knowledge_bases'], 'Поисковый индекс базы знаний этого курса'],
   [['learner_profiles'], 'Профиль ученика этого курса'],
   [['diagnostics'], 'Диагностика этого курса'],
+  [['drafts'], 'Черновики ответов этого курса'],
+  [['submissions', 'closed_submissions'], 'Отправки и попытки этого курса'],
   [['last_places'], 'Последнее место в курсе'],
   [['course_changes', 'confirmations'], 'История изменений и подтверждения курса'],
   [['conversation_links'], 'Связи курса с беседами'],

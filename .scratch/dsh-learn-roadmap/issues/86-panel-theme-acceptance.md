@@ -140,6 +140,19 @@ including their effect on strict acceptance; no vendor patch, theme-specific wor
 result, broader screen matrix, or replay of the retained DSL-85 pairs. The DSL-84 saved-source
 link remains a separate handoff above.
 
+## DSL-21 CHOICE visual handoff
+
+2027-01-02 11:32:47 MSK (08:32:47 UTC) — **«Да, принять и перенести».** The [DSL-21 disposition](21-choice-exercises.md#t5-owner-disposition) assigns all exact CHOICE visual pairs and theme, contrast and focus verification to this existing Task without a pass, waiver or start. Dot reviews this handoff before the separate DSL-21 PR phase. Keep the indexed states and widths, Base Light/Dark and Claude Style Light/Dark, semantic 3:1 contrast, keyboard focus, axe and page-error requirements. Use actual matched state and data, not a cosmetic mock. The [design matrix](../../dsh-learn-roadmap-21/map.md#design-evidence) names all other pairs and references. No new Task, status change, or execution is implied.
+
+| Reference group | Exact board IDs | Evidence and what remains |
+| --- | --- | --- |
+| 640 px S5 normal and S6 normal | `6355b972-e08b-8059-8008-f1051e895cfc`, `6355b972-e08b-8059-8008-f1051e8aa8c4` | Both show 2/6 and 4/6 with one completed marker; the native counts and markers share confirmation facts. S6's async third choice differs from the verified blocking-option fixture. Reconcile the reference and matching synthetic input before calling a pair exact; do not change the confirmed grading rule or falsify totals. |
+| 640 px S5 loading and S6 loading | `bb65c48f-7d07-8089-8008-f32faaa62303`, `bb65c48f-7d07-8089-8008-f32fa9bf3e0e` | Same completion/count discrepancy. The verified native client delivery diagnostic has no paired image; it is not these visual comparisons. |
+| 1440 px S5 loading, outline shown and hidden | `78092807-2bb1-80e8-8008-f34737c9fbe3`, `78092807-2bb1-80e8-8008-f34739555629` | Originals unverified; prior export outcomes unknown. Do not retry without reliable reconciliation, and do not substitute. |
+| 1440 px S6 loading, outline shown and hidden | `78092807-2bb1-80e8-8008-f347352f1985`, `78092807-2bb1-80e8-8008-f34736c24aad` | Same limitation; across both 1440 groups, 0/4 originals verified. |
+
+DSL-21's live grading, lost reply, Base library accessibility and client loading evidence retains its original scope. Unverified native restart, formal failure, server checking and unsent draft/order persistence are limitations in DSL-21, not functional work assigned here. No foreign or retained profile is part of this visual handoff.
+
 ## Acceptance Criteria
 
 - [ ] Record the latest applicable compatible Claude Style version and the version that actually loads, with the exact base/Claude matrix and fixture. The historical version reports and one archived light capture are not substituted for runtime evidence.

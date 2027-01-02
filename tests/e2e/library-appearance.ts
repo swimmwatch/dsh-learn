@@ -1,4 +1,6 @@
 /// <reference lib="dom" />
+import { writeFileSync } from 'node:fs'
+
 import { expect, type Locator, test, type TestInfo } from '@playwright/test'
 import type { NodeResult, Result } from 'axe-core'
 
@@ -26,6 +28,8 @@ export async function checkContrast(
     | 'marker'
     | 'outline'
     | 'reading'
+    | 'retained-continue'
+    | 'retained-draft'
     | 'refusal-heading'
     | 'completed-badge'
     | 'populated-progress' = 'library',
@@ -190,6 +194,27 @@ export async function checkContrast(
       ]
     }
     if (view === 'reading') return measureReading()
+    const retained = measureRetainedControl()
+    if (retained) return retained
+    /** @returns Focus and text contrast for specifically affected, already focused native controls. */
+    function measureRetainedControl() {
+      if (view === 'retained-continue') {
+        const active = sample(
+          ':is(.dsh-learn-course-continue, .dsh-learn-about-summary-action):focus-visible',
+        )
+        return [text('Continue label', active), focus(active)]
+      }
+      if (view !== 'retained-draft') return
+      const field = sample('.dsh-learn-step-material input:focus-visible')
+      const wrap = field.parentElement
+      if (!wrap) throw new Error('Expected the focused draft input surface')
+      const outer = backgrounds(wrap.parentElement)
+      const style = getComputedStyle(wrap)
+      if (parseFloat(style.borderTopWidth) <= 0)
+        throw new Error('Expected a rendered draft boundary')
+      const boundary = [...backgrounds(wrap), style.borderTopColor]
+      return [text('Saved draft text', field), contrast('Focused draft boundary', boundary, outer)]
+    }
     if (view === 'refusal-heading') return measureRefusalHeading()
     /** @returns The About action and selected tab contrast on their actual paint stacks. */
     function measureAbout() {
@@ -327,6 +352,160 @@ async function checkScrollAndFocus(panel: Locator) {
       element.scrollTop = 0
     })
   }
+}
+
+/**
+ * Measure the actual CSS-pixel scroll client box, not the pane's outer border rectangle.
+ * @param action - Exact native compact Continue button in the current library list.
+ * @returns Bounded geometry and hit ownership without DOM, labels, or identifiers.
+ */
+function compactContinueFrame(action: Locator) {
+  return action.evaluate((button) => {
+    const pane = button.closest('[data-dsh-learn-panel]')
+    const text = button.firstChild
+    if (!(pane instanceof HTMLElement)) throw new Error('Expected an owned library scrollport')
+    if (!(text instanceof Text) || text.nextSibling || text.data !== 'Continue →')
+      throw new Error('Expected the original Continue copy and arrow in one visible text run')
+
+    const outer = pane.getBoundingClientRect()
+    const x = outer.left + pane.clientLeft
+    const y = outer.top + pane.clientTop
+    const client = new DOMRect(x, y, pane.clientWidth, pane.clientHeight)
+    const viewport = new DOMRect(0, 0, innerWidth, innerHeight)
+    const edges = (rect: DOMRect) => [rect.left, rect.top, rect.right, rect.bottom]
+    const range = document.createRange()
+    const textBox = (start: number, end: number) => {
+      range.setStart(text, start)
+      range.setEnd(text, end)
+      return range.getBoundingClientRect()
+    }
+    const box = button.getBoundingClientRect()
+    const style = getComputedStyle(button)
+    const width = Number.parseFloat(style.outlineWidth)
+    const offset = Number.parseFloat(style.outlineOffset)
+    const outside = Math.max(0, width + offset)
+    const outline = new DOMRect(
+      box.left - outside,
+      box.top - outside,
+      box.width + 2 * outside,
+      box.height + 2 * outside,
+    )
+    const contains = (container: DOMRect, rect: DOMRect) =>
+      rect.left >= container.left &&
+      rect.top >= container.top &&
+      rect.right <= container.right &&
+      rect.bottom <= container.bottom
+    const part = (rect: DOMRect) => ({
+      box: edges(rect),
+      inside:
+        rect.width > 0 && rect.height > 0 && contains(client, rect) && contains(viewport, rect),
+      hit: button.contains(
+        document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2),
+      ),
+    })
+    const anchors = [
+      '.dsh-learn-view-header',
+      '.dsh-learn-recent-area',
+      '.dsh-learn-pager',
+      '.dsh-learn-course-rows',
+    ].map((selector) => {
+      const bounds = pane.querySelector(selector)?.getBoundingClientRect()
+      if (!bounds) throw new Error('Expected the filled library anchors')
+      // Express anchors in content coordinates so real scrolling is not a layout jump.
+      return [
+        bounds.x - x + pane.scrollLeft,
+        bounds.y - y + pane.scrollTop,
+        bounds.width,
+        bounds.height,
+      ].map(Math.round)
+    })
+    return {
+      client: edges(client),
+      viewport: edges(viewport),
+      anchors,
+      scrollTop: pane.scrollTop,
+      maxScrollTop: pane.scrollHeight - pane.clientHeight,
+      focused: button === document.activeElement && button.matches(':focus-visible'),
+      renderedOutline: width > 0 && style.outlineStyle !== 'none',
+      button: part(box),
+      label: part(textBox(0, 'Continue'.length)),
+      arrow: part(textBox('Continue '.length, text.length)),
+      outline: part(outline),
+    }
+  })
+}
+
+/**
+ * Focus the exact first fixture row reported by the prior audit; no clicks or exclusions.
+ * @param panel - The default My Learning pane after its ordinary ready check.
+ * @returns The focused action and its baseline, or no probe outside the filled fixture.
+ */
+async function focusFilledCompactContinue(panel: Locator) {
+  const title = 'Python: от основ к практике'
+  const titleButton = panel.page().getByRole('button', { name: title, exact: true })
+  // Keep the ordinary empty/legacy profiles valid. The diagnostic run requires the exact receipt.
+  if ((await panel.getByRole('button', { name: title, exact: true }).count()) === 0) return
+
+  const list = panel.getByRole('list', { name: 'Learning now', exact: true })
+  const rows = list.getByRole('listitem').and(list.locator('.dsh-learn-course-row--compact'))
+  const row = rows.filter({ has: titleButton })
+  await expect(row).toHaveCount(1)
+  const first = rows.first().and(row)
+  const action = first.getByRole('button', { name: `Continue ${title}`, exact: true })
+  const before = await compactContinueFrame(action)
+  await first.scrollIntoViewIfNeeded()
+  await first.getByRole('button', { name: title, exact: true }).press('Tab')
+  return { action, before }
+}
+
+/**
+ * Resample the same action after the screenshot, immediately before the single panel audit.
+ * @param probe - Exact focused fixture action and pre-scroll anchors.
+ * @param probe.action - The first compact Continue that received keyboard focus.
+ * @param probe.before - Native geometry sampled before scrolling or pressing Tab.
+ * @param info - Private destination for geometry with no fixture text or identifiers.
+ * @param scheme - Light or Dark as already selected by the ordinary audit.
+ */
+async function checkCompactContinueAtAudit(
+  { action, before }: NonNullable<Awaited<ReturnType<typeof focusFilledCompactContinue>>>,
+  info: TestInfo,
+  scheme: 'light' | 'dark',
+) {
+  const after = await compactContinueFrame(action)
+  const parts = (frame: typeof after) => [frame.button, frame.label, frame.arrow, frame.outline]
+  const beforeClipped = parts(before).some((part) => !part.inside)
+  const name = `my-learning-compact-${scheme}-1`
+  const path = info.outputPath(`${name}.json`)
+  writeFileSync(
+    path,
+    JSON.stringify({
+      beforeClipped,
+      beforeScrollTop: before.scrollTop,
+      beforeArrow: before.arrow.box,
+      beforeAnchors: before.anchors,
+      after,
+    }),
+    { mode: 0o600, flag: 'wx' },
+  )
+  await info.attach(name, { contentType: 'application/json', path })
+  if (beforeClipped)
+    expect(after.scrollTop, 'Native panel scrolled from the clipped initial position').not.toBe(
+      before.scrollTop,
+    )
+  expect(after.focused, 'Exact Continue retains visible keyboard focus at audit').toBe(true)
+  expect(after.renderedOutline).toBe(true)
+  expect(after.scrollTop).toBeGreaterThanOrEqual(0)
+  expect(Math.round(after.scrollTop)).toBeLessThanOrEqual(after.maxScrollTop)
+  expect(after.anchors, 'Header, recent area, pager and list retain their anchors').toEqual(
+    before.anchors,
+  )
+  for (const part of parts(after))
+    expect(
+      part.inside,
+      'The entire control and its focus paint fit the client box and viewport',
+    ).toBe(true)
+  for (const part of [after.button, after.label, after.arrow])
+    expect(part.hit, 'Representative points belong to the native control').toBe(true)
 }
 
 /**
@@ -509,6 +688,67 @@ export async function checkAxe(
             reason: contrastReasons.find((reason) => reason === key) ?? 'not reported',
           }
         }
+        const courseList = '[data-dsh-learn-list="ready"]'
+        const compactAction = '.dsh-learn-course-row--compact button.dsh-learn-course-continue'
+        const listRegions = [
+          ['.dsh-learn-course-row--compact .dsh-learn-course-continue', 'compact row Continue'],
+          ['.dsh-learn-course-row--full .dsh-learn-course-continue', 'full row Continue'],
+          ['.dsh-learn-course-card .dsh-learn-course-continue', 'recent card Continue'],
+          ['.dsh-learn-course-continue', 'course Continue action'],
+          ['.dsh-learn-course-title-action', 'course title action'],
+          ['.dsh-learn-course-materials', 'material progress label'],
+          ['.dsh-learn-course-facts', 'course facts'],
+          ['.dsh-learn-course-summary', 'course summary'],
+          ['.dsh-learn-course-row', 'course row'],
+        ] as const
+        function listRegion(node: Element | null) {
+          if (!node) return 'unresolved node'
+          if (!element.contains(node)) return 'outside Learn pane'
+          if (!node.closest(courseList)) return 'outside course list'
+          return listRegions.find(([selector]) => node.closest(selector))?.[1] ?? 'course list'
+        }
+        /**
+         * Diagnose both clipping boundaries without exporting a selector, DOM or text.
+         * @param finding - Raw Axe finding, retained inside the browser.
+         * @returns The scoped, bounded course-list summary for one finding.
+         */
+        function listContrastNode(finding: NodeResult) {
+          const node = auditedElement(finding)
+          const check = [...finding.any, ...finding.all, ...finding.none].find(
+            ({ id }) => id === 'color-contrast',
+          )
+          const region = listRegion(node)
+          if (!node?.closest(courseList) || !element.contains(node)) return { region }
+          const { left, top, right, bottom } = node.getBoundingClientRect()
+          const pane = element.getBoundingClientRect()
+          const style = getComputedStyle(node)
+          const ownArrow = node.matches(`${compactAction} > span[aria-hidden="true"]`)
+          const compactNode = node.matches(compactAction)
+            ? 'button'
+            : ownArrow
+              ? 'decorative-span'
+              : undefined
+          return {
+            region,
+            compactNode,
+            focusedCompactAction: compactNode
+              ? node.closest(compactAction) === document.activeElement
+              : undefined,
+            ...contrastData(check?.data),
+            foreground: paint(style.color),
+            ownBackground: paint(style.backgroundColor),
+            related: check?.relatedNodes
+              ?.slice(0, 3)
+              .map((item) => listRegion(auditedElement(item))),
+            viewportEdges: [left, top, right - innerWidth, bottom - innerHeight].map(Math.round),
+            paneEdges: [
+              left - pane.left,
+              top - pane.top,
+              right - pane.right,
+              bottom - pane.bottom,
+            ].map(Math.round),
+          }
+        }
         /**
          * Emit geometry and safe classifications only; never text, selectors, or markup.
          * @param node - Audited element or a related element supplied by axe.
@@ -629,8 +869,10 @@ export async function checkAxe(
          * @returns Diagnostic summaries safe to include in a failure report.
          */
         function summarize(findings: readonly Result[]) {
+          const detailedRegion = sourceDialog || readingPane
+          const hasCourseList = element.querySelector(courseList) !== null
           return findings.map(({ id, nodes }) => {
-            if ((sourceDialog || readingPane) && id === 'color-contrast') {
+            if (detailedRegion && id === 'color-contrast') {
               const css = getComputedStyle(element)
               const scheme = ['light', 'dark', 'light dark', 'dark light', 'normal'].find(
                 (scheme) => scheme === css.colorScheme,
@@ -647,13 +889,19 @@ export async function checkAxe(
                   : compactReadingContrast(nodes),
               }
             }
-            const names =
-              sourceDialog || readingPane
-                ? nodes.map((node) => contrastRegion(auditedElement(node)))
-                : nodes.map(
-                    ({ element: node }) =>
-                      regions.find(([selector]) => node?.closest(selector))?.[1] ?? 'other',
-                  )
+            if (id === 'color-contrast' && hasCourseList) {
+              return {
+                id,
+                nodeCount: nodes.length,
+                nodes: nodes.slice(0, 12).map(listContrastNode),
+              }
+            }
+            const names = detailedRegion
+              ? nodes.map((node) => contrastRegion(auditedElement(node)))
+              : nodes.map(
+                  ({ element: node }) =>
+                    regions.find(([selector]) => node?.closest(selector))?.[1] ?? 'other',
+                )
             return { id, regions: names }
           })
         }
@@ -1021,12 +1269,14 @@ async function checkSampleProgramAppearance(
  * @param info - Private per-run artifact destination.
  * @param theme - The native theme setting already applied by the caller.
  * @param sample - Whether both real opt-in courses are present.
+ * @param probeCompact - Only the default ordinary path may probe the filled My Learning fixture.
  */
 export async function checkLibraryAppearance(
   panel: Locator,
   info: TestInfo,
   theme: 'base' | 'claude',
   sample: boolean,
+  probeCompact = false,
 ) {
   let light: string | undefined
   for (const scheme of ['light', 'dark'] as const) {
@@ -1040,7 +1290,9 @@ export async function checkLibraryAppearance(
       if (light !== undefined) await expect.poll(color).not.toBe(light)
       else light = await color()
       if (sample) await checkScrollAndFocus(panel)
+      const compact = probeCompact ? await focusFilledCompactContinue(panel) : undefined
       await panel.screenshot({ path: info.outputPath(`panel-${theme}-${scheme}.png`) })
+      if (compact) await checkCompactContinueAtAudit(compact, info, scheme)
       await checkAxe(panel)
       if (sample) await capturePaneWidths(panel, info, `${theme}-${scheme}`)
     })

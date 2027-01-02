@@ -1234,6 +1234,7 @@ interface SubmissionView {
   status: SubmissionStatus // Исход
   rejection: SubmissionRejection | null // Почему не принята. Есть только при rejected
   stepVersion: number | null // Версия задания. null при rejected
+  presentationRevision: number | null // Редакция показа из принятого снимка, не текущая редакция шага. null при rejected
   acceptedAt: Timestamp | null // Когда принята
   answer: AnswerView | null // Проверяемый снимок
   failureReason: CheckFailureReason | null // Причина сбоя

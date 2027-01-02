@@ -1,4 +1,5 @@
 import type {
+  CourseListPage,
   CourseMetrics,
   CourseView,
   LibrarySection,
@@ -22,6 +23,7 @@ export interface ActiveCourseListFacts {
   passThreshold: number
   progressPercent: number
   lastActivityAt: string | null
+  currentLesson?: CourseListPage['items'][number]['currentLesson']
   awaitingDiagnostic: boolean
 }
 
@@ -205,8 +207,8 @@ function projectSummary(course: ActiveCourseListFacts) {
  * @returns The library item without reading text or any files.
  */
 export function projectCourseListItem(course: ActiveCourseListFacts) {
-  const { createdAt, lastActivityAt } = course
-  return { ...projectSummary(course), createdAt, lastActivityAt, currentLesson: null }
+  const { createdAt, lastActivityAt, currentLesson = null } = course
+  return { ...projectSummary(course), createdAt, lastActivityAt, currentLesson }
 }
 
 /**

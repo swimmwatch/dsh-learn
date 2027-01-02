@@ -33,6 +33,10 @@ import {
 import { bindCourseDeletionDecision } from './authoring/storage/course-deletion-decision.ts'
 import { bindCourseDeletionStatus } from './authoring/storage/course-deletion-status.ts'
 import { bindCourseDraftWrites } from './authoring/storage/course-draft-writes.ts'
+import {
+  activeCourseIndexWork,
+  bindCourseIndexProvenance,
+} from './authoring/storage/course-index-provenance.ts'
 import { bindCourseLearnerRecords } from './authoring/storage/course-learner-profile.ts'
 import { bindCourseUpdate, readSavedDraftPreferences } from './authoring/storage/course-update.ts'
 import { bindDraftLearnerFacts } from './authoring/storage/draft-learner-facts.ts'
@@ -51,10 +55,8 @@ import {
   registerCourseDeletionReplies,
 } from './authoring/tools/course-deletion-reply.ts'
 import { bindCourseDiscard } from './authoring/tools/course-deletion-tool.ts'
-import {
-  type ReadCourseOpeningMessage,
-  registerCourseOpeningMessages,
-} from './authoring/tools/course-opening-message.ts'
+import { bindCourseIndexCleanup } from './authoring/tools/course-index-cleanup.ts'
+import { registerCourseOpeningMessages } from './authoring/tools/course-opening-message.ts'
 import { bindCourseLinkTool, bindCourseUpdateTool } from './authoring/tools/course-write-tools.ts'
 import { LIBRARY_CHANGES, LibraryChanges } from './library/events/index.ts'
 import {
@@ -73,23 +75,43 @@ import {
   registerCourseTools,
 } from './library/tools/register-course-tools.ts'
 import {
+  bindBuildExecutors,
+  bindInterruptedKnowledgeBases,
+  bindKnowledgeBaseRecords,
   bindMaterialChatSnapshots,
   bindMaterialGapPublication,
   bindMaterialListSnapshot,
   bindMaterialOperations,
   bindMaterialPublication,
+  bindMaterialSearchSnapshot,
   bindMaterialUpdate,
+  bindReadBuildOperations,
   bindSourceSnapshot,
+  bindStopKnowledgeBase,
   createSourceService,
+  LOCAL_SEARCH_OBSERVATION,
+  type LocalSearchObservationSource,
   type MaterialOperations,
+  qdrantVectorStore,
   readConfirmedMaterialGapDecisions,
+  registerLocalSearchCommands,
+  scopeKnowledgeBaseOperationReads,
 } from './materials/index.ts'
-import { createPracticeChoice } from './practice/index.ts'
+import {
+  bindChoiceSubmissionAccess,
+  createChoiceSubmissions,
+  createPracticeChoice,
+  isPendingChoice,
+  type PendingChoiceSubmission,
+  readChoiceSubmissions,
+  resolveSubmissionIssues,
+} from './practice/index.ts'
 import { bindPracticeChoice } from './practice/storage/practice-choice-record.ts'
 import {
   bindAgentCourseReader,
   bindAgentCourseSnapshot,
   bindCourseFileAccess,
+  bindPanelCourseAdmission,
   bindProgramSnapshot,
   bindPublishedProgress,
   bindStepSnapshot,
@@ -101,7 +123,10 @@ import {
   type createStoredText,
   fileAccessFailure,
   publishedStepAddressIssues,
+  readingWriteFailure,
   readModuleComposition,
+  resetDraftIssues,
+  saveDraftIssues,
   stepRequestIssues,
 } from './reading/index.ts'
 import {
@@ -115,6 +140,7 @@ import {
 import { DshLearnService } from './rpc.ts'
 import { type BundleInventory, readSidebarAvailability } from './sidebar-availability.ts'
 import { createGenerationFence } from './storage/generation-fence.ts'
+import { bindPanelPreferences, panelPreferenceUpdateIssues } from './storage/panel-preferences.ts'
 import { activatePrivateStore, type Assemble, type StoreAssembly } from './storage/private-store.ts'
 import { STORE_OPEN } from './storage/profile-store-lock.ts'
 import { attemptProfileStore } from './storage/profile-store-startup.ts'
@@ -124,7 +150,13 @@ import { storageUnavailable, StoreError } from './storage/store-error.ts'
 import { STORE_READINESS, StoreReadiness } from './storage/store-readiness.ts'
 import { isUnknownWriteFailure } from './storage/store-write-errors.ts'
 import { openCourseFile } from './storage/stream-course-file.ts'
-import type { FileLink, GetSourceRequest, GetStepRequest, SourceChip } from './types.ts'
+import type {
+  FileLink,
+  GetResumeTargetRequest,
+  GetSourceRequest,
+  GetStepRequest,
+  SourceChip,
+} from './types.ts'
 
 type Context = Parameters<typeof applySqlite>[0]
 // The optional public rc.4 WebServer registration port; no runtime WebServer dependency.
@@ -137,12 +169,23 @@ type WebServer = {
   }): () => void
 }
 type ReadyStore = AuthoredCoursePort &
+  Pick<ReturnType<typeof createChoiceSubmissions>, 'submitAnswer' | 'resolveSubmission'> &
   ReturnType<typeof bindPublishedReads> &
+  ReturnType<ReturnType<typeof createReading>['bindDraftCommands']> &
   ReturnType<typeof bindCourseSnapshots> & {
     readProgramSnapshot: ReturnType<typeof bindProgramSnapshot>
     replace: ReturnType<typeof createReading>['replace']
     markStudied: ReturnType<ReturnType<typeof createReading>['bindMarkStudied']>
+    saveLastPlace: ReturnType<ReturnType<typeof createReading>['bindSaveLastPlace']>
+    getPanelPreferences: (
+      signal?: AbortSignal,
+    ) => ReturnType<ReturnType<typeof bindPanelPreferences>['get']>
+    savePanelPreferences: (
+      request: Parameters<ReturnType<typeof bindPanelPreferences>['save']>[0],
+      signal?: AbortSignal,
+    ) => ReturnType<ReturnType<typeof bindPanelPreferences>['save']>
     agent: CourseOperations
+    indexCleanup: ReturnType<typeof bindCourseIndexCleanup>
     material: MaterialOperations
   }
 export const name = 'dsh-learn'
@@ -181,6 +224,7 @@ function bindFileOpener(
  * @param scope.directory Proof of the private directory's identity.
  * @param scope.queue Bounds reads and file reopening to the current lifetime.
  * @param readPending Acknowledged deletion state that can override readable content.
+ * @param variants Existing exercise storage for recorded conditions, under the same queue.
  * @returns Step, source and file reads bound to one store lifetime.
  */
 function bindPublishedReads(
@@ -190,8 +234,9 @@ function bindPublishedReads(
   readText: ReturnType<typeof createStoredText>['read'],
   { directory, queue }: StoreAssembly['scope'],
   readPending: NonNullable<Parameters<typeof bindStepSnapshot>[4]>,
+  variants: NonNullable<Parameters<typeof bindStepSnapshot>[5]>,
 ) {
-  const steps = bindStepSnapshot(store, report, readers, readText, readPending)
+  const steps = bindStepSnapshot(store, report, readers, readText, readPending, variants)
   const materials = bindSourceSnapshot(store, report, directory)
   const files = bindCourseFileAccess(
     store,
@@ -228,7 +273,7 @@ function bindPublishedReads(
     } catch (error) {
       signal?.throwIfAborted()
       if (queue.signal.aborted) return { kind: 'storage-unavailable', reason: 'not-open' } as const
-      return fileAccessFailure(error)
+      return readingWriteFailure(error)
     }
   }
   return {
@@ -242,16 +287,24 @@ function bindPublishedReads(
     },
     getStep: (request: GetStepRequest, signal?: AbortSignal) =>
       within(request.courseId, (active) => reading.getStep(request, active), signal),
+    getResumeTarget: (request: GetResumeTargetRequest, signal?: AbortSignal) =>
+      within(request.courseId, (active) => steps.readResumeTarget(request, active), signal),
     getSource: (request: GetSourceRequest, signal?: AbortSignal) =>
       within(request.courseId, (active) => sources.getSource(request, active), signal),
     readStudiedSubject: steps.readStudiedSubject,
+    readDraftSubject: steps.readDraftSubject,
+    readChoiceSubject: steps.readChoiceSubject,
   }
 }
 
-const courseDeletionEffects = (archiveConversation: ArchiveCourseConversation) => ({
-  // There are no background course workers or persisted panel selection at this milestone.
+const courseDeletionEffects = (
+  archiveConversation: ArchiveCourseConversation,
+  clearLastSelectionIf: ReturnType<typeof bindPanelPreferences>['clearLastSelectionIf'] = () =>
+    Promise.resolve(),
+) => ({
+  // The legacy inventory has no local build attempts or persisted panel selection.
   stopCourseWork: () => Promise.resolve(),
-  clearLastSelectionIf: () => Promise.resolve(),
+  clearLastSelectionIf,
   archiveConversation,
 })
 
@@ -261,7 +314,7 @@ const courseDeletionEffects = (archiveConversation: ArchiveCourseConversation) =
  * @param ctx - Native context for conversation facts and live-agent lookup.
  * @param changes - Publisher for confirmed library invalidation.
  * @param afterReply - Handoff for cleanup that must follow the tool reply.
- * @param readOpening - Live claim evidence from the calling model step.
+ * @param opening - Native opening-message and execution-turn correlation.
  * @param store - Records of the same private opening used by recovery.
  * @param generation - Fence for writes in this opening.
  * @param report - Sink for bounded record diagnostics.
@@ -274,7 +327,7 @@ function composeCourseAgent(
   ctx: Context,
   changes: LibraryChanges,
   afterReply: CourseDeletionReplies,
-  readOpening: ReadCourseOpeningMessage,
+  opening: ReturnType<typeof registerCourseOpeningMessages>,
   store: StoreAssembly['store'],
   generation: StoreAssembly['generation'],
   report: Parameters<typeof bindCourseSnapshots>[1],
@@ -283,9 +336,21 @@ function composeCourseAgent(
   const native = bindNativeCourseConversations(ctx)
   const capture = bindCourseDeletionFiles(directory)
   const remove = bindCourseDeletionFileRemoval(directory)
+  const { readPinnedFragments } = bindSourceSnapshot(store, report, directory)
+  const vectorStore = qdrantVectorStore()
+  const indexCleanup: ReturnType<typeof bindCourseIndexCleanup> = bindCourseIndexCleanup({
+    vectorStore,
+    scope: (id) => cleanup.indexScope(id),
+    change: (...args) => cleanup.changeIndexRetirement(...args),
+    readPoint: (target, signal) => readIndexPoint(target, signal),
+    resume: (id) => finish.recover(queue.signal, id),
+  })
   const cleanup = bindCourseDeletionCleanup(store, queue, capture, remove)
   const status = bindCourseDeletionStatus(cleanup)
   const fence = createGenerationFence(generation)
+  const preferences = bindPanelPreferences(store, fence, queue, report, () => {
+    changes.publish({ topic: 'preferences' })
+  })
   const writer = createRecordWriter(
     store,
     fence,
@@ -302,6 +367,22 @@ function composeCourseAgent(
     canChangeMaterial,
   )
   const { requireSettled: requireTranscriptSettled } = materialPublication.transcripts
+  const buildRecords = bindKnowledgeBaseRecords(store, writer, {
+    pending: status.readPending,
+    canChange: canChangeMaterial,
+  })
+  const buildPorts = { ...buildRecords, within: queue.within.bind(queue) }
+  const execution = bindBuildExecutors(buildPorts, requireTranscriptSettled, queue.signal)
+  const readIndexPoint = bindCourseIndexProvenance(
+    buildRecords.read,
+    readPinnedFragments,
+    execution.deletionQuiescent,
+  )
+  const buildReads = scopeKnowledgeBaseOperationReads(buildRecords, {
+    generation,
+    executionReadable: execution.readable,
+    requireTranscriptSettled,
+  })
   const materialList = bindMaterialListSnapshot(store, (opening, id) => {
     requireTranscriptSettled(id)
     return readConfirmedMaterialGapDecisions(opening, id)
@@ -318,7 +399,13 @@ function composeCourseAgent(
     report,
     status.readPending,
   )
-  const finish = finishCourseDeletion(cleanup, courseDeletionEffects(native.archive))
+  const finish = finishCourseDeletion(cleanup, {
+    ...courseDeletionEffects(native.archive, preferences.clearLastSelectionIf),
+    stopCourseWork(id) {
+      execution.retireDeletingCourse(id)
+      return Promise.resolve()
+    },
+  })
   const deciding = bindCourseDeletionDecision(
     store,
     capture,
@@ -328,7 +415,9 @@ function composeCourseAgent(
   )
   const decide = decideCourseDeletion(
     { ...deciding, read: status.read },
-    describeCourseDeletion(native, otherCourseTitles),
+    describeCourseDeletion(native, otherCourseTitles, (id) =>
+      activeCourseIndexWork(buildRecords.read, id),
+    ),
   )
   // Storage outlives tool registration and does not require the Agent registry.
   const isLive = (agent: CourseToolCaller['agent']) =>
@@ -339,12 +428,17 @@ function composeCourseAgent(
     afterReply,
     checkLive: isLive,
     confirmed: changes.courseRemoved,
+    prepareIndex: indexCleanup.prepare,
     signal: queue.signal,
   })
   return {
     status,
+    writer,
+    preferences,
+    indexCleanup,
     recover: finish.recover,
     recoverMaterial: materialPublication.transcripts.recover,
+    recoverBuilds: bindInterruptedKnowledgeBases(buildPorts, requireTranscriptSettled),
     /**
      * @param eligibility The write admission settled for this same opening.
      * @returns The operations using the opening's shared transcript and decision gates.
@@ -354,14 +448,29 @@ function composeCourseAgent(
       const { readGaps, text } = bindMaterialChatSnapshots(
         store,
         queue,
-        bindSourceSnapshot(store, report, directory).readPinnedFragments,
+        readPinnedFragments,
         requireTranscriptSettled,
       )
+      const search = bindMaterialSearchSnapshot(
+        store,
+        queue,
+        readPinnedFragments,
+        requireTranscriptSettled,
+        status.readPending,
+      )
       return bindMaterialOperations({
+        vectorStore,
         publication: materialPublication,
         update: bindMaterialUpdate(writer, queue, canChangeMaterial, materialPublication),
         list: materialList,
         text,
+        search,
+        build: { ...buildPorts, eligible: search.inScope },
+        previewHistory: (id) => buildReads.admitRead(id)(),
+        captureTurn: opening.captureTurn,
+        execution,
+        localSearchObservation: () =>
+          ctx.get(LOCAL_SEARCH_OBSERVATION) as LocalSearchObservationSource | undefined,
         requireTranscriptSettled,
         gaps: (callId) =>
           bindMaterialGapPublication(store, writer, queue, {
@@ -378,9 +487,13 @@ function composeCourseAgent(
      * Reuse one opening's conversation gate for reads, link changes and tool restoration;
      * otherwise a visible but unacknowledged draft could restore tool access too soon.
      * @param eligibility Course-write permissions settled by startup recovery.
+     * @param materials The same opening's material read and build facts.
      * @returns The agent operations for this ready store opening.
      */
-    operations: (eligibility: CourseChangeEligibility) => {
+    operations: (
+      eligibility: CourseChangeEligibility,
+      materials: ReturnType<typeof bindMaterialOperations>,
+    ) => {
       const metadata = bindCourseUpdate(writer, directory, eligibility, queue, status.readPending)
       const links = bindCourseConversationLinks(store, writer, queue, {
         readPending: status.readPending,
@@ -428,24 +541,35 @@ function composeCourseAgent(
         },
       )
       const update = updateCourse(metadata, queue, learner.readSharedDetail)
-      const detail = bindAgentCourseReader({
-        readSnapshot: bindAgentCourseSnapshot(store, {
-          readLinks,
-          readPendingDeletion: status.readPending,
-          captureUnconfirmedCourseIds: links.captureUnconfirmedCourseIds,
-          readDraftFacts: bindDraftLearnerFacts(
-            { get: (id) => writer.read('learner_profiles', id) },
-            () => learnerContext.read('draft-learner-facts'),
-          ),
-          readDraftMaterials: (id) => {
-            const snapshot = materialList(id)
-            return snapshot.kind === 'storage-unavailable'
-              ? { kind: 'unreadable', reason: 'record-damaged' }
-              : snapshot
-          },
-        }),
-        readConversations: native.read,
-      })
+      const detail = bindAgentCourseReader(
+        {
+          readSnapshot: bindAgentCourseSnapshot(store, {
+            readLinks,
+            readPendingDeletion: status.readPending,
+            captureUnconfirmedCourseIds: links.captureUnconfirmedCourseIds,
+            readDraftFacts: bindDraftLearnerFacts(
+              { get: (id) => writer.read('learner_profiles', id) },
+              () => learnerContext.read('draft-learner-facts'),
+            ),
+            readDraftMaterials: (id) => {
+              const snapshot = materialList(id)
+              return snapshot.kind === 'storage-unavailable'
+                ? { kind: 'unreadable', reason: 'record-damaged' }
+                : snapshot
+            },
+          }),
+          readConversations: native.read,
+        },
+        async (...args) => {
+          try {
+            return await materials.courseBuilds(...args)
+          } catch (error) {
+            if (!(error instanceof StoreError)) throw error
+            return 'unreadable'
+          }
+        },
+        queue,
+      )
       const link = linkCourseConversation(links, native.read)
       const readDiagnosticSnapshot = bindDiagnosticHistorySnapshot(
         store,
@@ -466,10 +590,16 @@ function composeCourseAgent(
         list,
         detail,
         diagnostic: (courseId) => readDiagnosticHistory(readDiagnosticSnapshot, courseId),
+        buildOperations: bindReadBuildOperations(buildReads),
+        stopBuild: bindStopKnowledgeBase(buildPorts, requireTranscriptSettled, execution.retire),
         create: createCourseDraft(bindCourseDraftWrites(store, writer, links, status)),
-        readOpening,
+        readOpening: opening.read,
         readConversations: native.read,
-        update: bindCourseUpdateTool(update, detail, changes.courseUpdated),
+        update: bindCourseUpdateTool(
+          update,
+          (request, agent, signal) => detail(request, agent, signal, true),
+          changes.courseUpdated,
+        ),
         link: bindCourseLinkTool(link),
         discard,
         practice,
@@ -488,7 +618,7 @@ function composeCourseAgent(
  * @param ctx - Native context used by the assembled service.
  * @param changes - Publisher for confirmed library changes.
  * @param afterReply - Deferred deletion handoff shared with the tools.
- * @param readOpening - Read-only native opening-message correlation.
+ * @param opening - Native opening-message and execution-turn correlation.
  * @returns An assembler whose recovery and ready service describe one private opening.
  */
 const assembleStore =
@@ -496,7 +626,7 @@ const assembleStore =
     ctx: Context,
     changes: LibraryChanges,
     afterReply: CourseDeletionReplies,
-    readOpening: ReadCourseOpeningMessage,
+    opening: ReturnType<typeof registerCourseOpeningMessages>,
   ): Assemble =>
   (store, generation, logger, scope) => {
     const { directory, queue } = scope
@@ -508,19 +638,21 @@ const assembleStore =
     const report: Parameters<typeof bindCourseSnapshots>[1] = ({ table, problem }) => {
       logger.warn('Private store %o', { table, problem })
     }
-    const { status, recover, recoverMaterial, operations, material } = composeCourseAgent(
-      ctx,
-      changes,
-      afterReply,
-      readOpening,
-      store,
-      generation,
-      report,
-      scope,
-    )
+    const {
+      status,
+      writer,
+      preferences,
+      indexCleanup,
+      recover,
+      recoverMaterial,
+      recoverBuilds,
+      operations,
+      material,
+    } = composeCourseAgent(ctx, changes, afterReply, opening, store, generation, report, scope)
     const { readPending, allowChanges } = status
     const publication = authored.steps.recoverNumberedPublications
     const captureLeftovers = bindCourseLeftovers({ ...readingStorage, scope })
+    let unresolvedChoices: PendingChoiceSubmission[] = []
     return {
       steps: {
         resumeDeletions: recover,
@@ -529,6 +661,14 @@ const assembleStore =
           courses: status.bindRecoveryCourses(publication.courses),
         },
         finishTechnicalWrites: recoverMaterial,
+        stopInterruptedOperations: recoverBuilds,
+        captureUnresolvedSubmissions(signal) {
+          signal.throwIfAborted()
+          unresolvedChoices = readChoiceSubmissions(store).flatMap((record) =>
+            record.kind === 'readable' && isPendingChoice(record.data) ? [record.data] : [],
+          )
+          return Promise.resolve()
+        },
         captureLeftovers: (eligibility, signal) =>
           captureLeftovers(allowChanges(eligibility), signal),
       },
@@ -548,6 +688,7 @@ const assembleStore =
           listPendingCourseIds: status.capturePendingIds,
           readPendingCourseDeletion: readPending,
         })
+        const readPanelCourse = bindPanelCourseAdmission(store, report, readers, readPending)
         const readProgramSnapshot = bindProgramSnapshot(store, report, readers, readPending)
         const available = () => !queue.signal.aborted
         const guarded = allowChanges(eligibility)
@@ -555,6 +696,7 @@ const assembleStore =
           guarded,
           available,
         )
+        const variants = reading.bindChoiceVariants()
         const published = bindPublishedReads(
           store,
           report,
@@ -562,8 +704,25 @@ const assembleStore =
           readStoredText,
           scope,
           readPending,
+          variants,
         )
         const studiedProgram = createProgramService(readProgramSnapshot)
+        const submission = createChoiceSubmissions(queue, {
+          // Choice writes do not activate numbered changes; the subject checks deletion in queue.
+          repository: bindChoiceSubmissionAccess(store, writer),
+          subject: published.readChoiceSubject,
+          now: () => new Date().toISOString(),
+          lifetime: queue.signal,
+          publish: (event) => {
+            changes.publish(event)
+          },
+          canRetryWrite: (error) =>
+            error instanceof StoreError && error.outcome.kind === 'write-failed',
+          onBackgroundFailure: () => {
+            logger.warn('Choice check did not reach an acknowledged terminal state')
+          },
+        })
+        submission.recover(unresolvedChoices)
         const markStudied = reading.bindMarkStudied(queue, guarded, {
           subject: published.readStudiedSubject,
           program: (request) => studiedProgram.getProgram(request),
@@ -584,6 +743,7 @@ const assembleStore =
             )
           },
         )
+        const materials = material(guarded)
         return Object.assign(reading, guarded, {
           publishCourseContent: publish,
           readAuthoredCourse: status.bindAuthoredReadback(readAuthoredCourse),
@@ -591,9 +751,27 @@ const assembleStore =
           ...courses,
           ...published,
           markStudied,
+          submitAnswer: submission.submitAnswer,
+          resolveSubmission: submission.resolveSubmission,
+          getPanelPreferences: (signal) => preferences.get(readPanelCourse, signal),
+          savePanelPreferences: (request, signal) =>
+            preferences.save(request, readPanelCourse, signal),
+          saveLastPlace: reading.bindSaveLastPlace(queue, guarded, {
+            subject: published.readStudiedSubject,
+            now: () => new Date().toISOString(),
+          }),
+          ...reading.bindDraftCommands(queue, guarded, {
+            subject: published.readDraftSubject,
+            variants,
+            publish: (courseId, stepId, revision) => {
+              changes.publish({ topic: 'draft', courseId, stepId, revision })
+            },
+            now: () => new Date().toISOString(),
+          }),
           readProgramSnapshot,
-          agent: operations(eligibility),
-          material: material(guarded),
+          agent: operations(eligibility, materials),
+          indexCleanup,
+          material: materials,
         } satisfies ReadyStore)
       },
     }
@@ -653,7 +831,35 @@ export async function apply(ctx: Context): Promise<void> {
     changes,
     library,
     program,
+    preferences: {
+      get: (signal) => readReady(signal, (store) => store.getPanelPreferences(signal)),
+      async save(request, signal) {
+        const issues = panelPreferenceUpdateIssues(request)
+        if (issues.length) return { kind: 'invalid-input', issues }
+        return readReady(signal, (store) => store.savePanelPreferences(request, signal))
+      },
+    },
+    practice: {
+      async submitAnswer(request, signal) {
+        signal?.throwIfAborted()
+        const issues = resolveSubmissionIssues(request)
+        if (issues.length) return { kind: 'invalid-input', issues }
+        return readReady(signal, (store) => store.submitAnswer(request, signal)).catch(
+          readingWriteFailure,
+        )
+      },
+      async resolveSubmission(request, signal) {
+        signal?.throwIfAborted()
+        const issues = resolveSubmissionIssues(request)
+        if (issues.length) return { kind: 'invalid-input', issues }
+        return readReady(signal, (store) => store.resolveSubmission(request, signal)).catch(
+          readingWriteFailure,
+        )
+      },
+    },
     reading: {
+      getResumeTarget: (request, signal) =>
+        readReady(signal, (store) => store.getResumeTarget(request, signal)),
       async getStep(request, signal) {
         signal?.throwIfAborted()
         const issues = stepRequestIssues(request)
@@ -672,6 +878,24 @@ export async function apply(ctx: Context): Promise<void> {
         if (issues.length) return { kind: 'invalid-input', issues }
         return readReady(signal, (store) => store.markStudied(request, signal))
       },
+      async saveLastPlace(request, signal) {
+        signal?.throwIfAborted()
+        const issues = publishedStepAddressIssues(request)
+        if (issues.length) return { kind: 'invalid-input', issues }
+        return readReady(signal, (store) => store.saveLastPlace(request, signal))
+      },
+      async saveDraft(request, signal) {
+        signal?.throwIfAborted()
+        const issues = saveDraftIssues(request)
+        if (issues.length) return { kind: 'invalid-input', issues }
+        return readReady(signal, (store) => store.saveDraft(request, signal))
+      },
+      async resetDraft(request, signal) {
+        signal?.throwIfAborted()
+        const issues = resetDraftIssues(request)
+        if (issues.length) return { kind: 'invalid-input', issues }
+        return readReady(signal, (store) => store.resetDraft(request, signal))
+      },
     },
     readSidebarAvailability: sidebarAvailability,
     useStore: async (use) => {
@@ -684,7 +908,7 @@ export async function apply(ctx: Context): Promise<void> {
   activatePrivateStore(
     ctx,
     readiness,
-    assembleStore(ctx, changes, replies.reserve, opening.read),
+    assembleStore(ctx, changes, replies.reserve, opening),
     (store, { directory, queue }, prior) =>
       finishPreMaterialDeletions(
         bindPriorDeletions(
@@ -697,29 +921,68 @@ export async function apply(ctx: Context): Promise<void> {
         courseDeletionEffects(bindNativeCourseConversations(ctx).archive),
       ),
   )
+  function agentFailure(error: unknown): never {
+    if (isUnknownWriteFailure(error)) throw new CourseToolError({ kind: 'TOOL_OUTCOME_UNKNOWN' })
+    if (error instanceof StoreError || error instanceof CourseOperationFailure)
+      throw new CourseToolError(error.outcome)
+    throw error
+  }
   async function agentCall<T>(use: (store: ReadyStore) => T | Promise<T>): Promise<T> {
     try {
       const result = await useStore(async (store) => use(store))
       if (result.kind === 'ready') return result.value
       throw new CourseToolError(result)
     } catch (error) {
-      if (isUnknownWriteFailure(error)) throw new CourseToolError({ kind: 'TOOL_OUTCOME_UNKNOWN' })
-      if (error instanceof StoreError || error instanceof CourseOperationFailure)
-        throw new CourseToolError(error.outcome)
-      throw error
+      agentFailure(error)
     }
   }
-  ctx.inject(['tools', 'skills', 'systemPrompt', 'agents'], (scope) =>
-    registerCourseTools(scope, {
+  async function agentRelease<T>(use: (store: ReadyStore) => (() => T) | Promise<() => T>) {
+    const release = await agentCall(use)
+    return () => {
+      try {
+        return release()
+      } catch (error) {
+        agentFailure(error)
+      }
+    }
+  }
+  ctx.inject(['tools', 'skills', 'systemPrompt', 'agents'], (scope) => {
+    registerLocalSearchCommands(scope, async (call, command) => {
+      // Unrelated Bash can revoke an existing arm, but does not open a Learn store.
+      if (!command && !ctx.get(STORE_OPEN)) return
+      return agentCall(async ({ material, indexCleanup }) => {
+        const caller = { ...call, parent: call.parent, toolStep: call.toolStep }
+        const { session } = call.agent
+        if (indexCleanup.addresses(session, command)) {
+          const lease = await material.qualifiedLocalStore(caller)
+          const retirement = indexCleanup.capture(session, command, lease)
+          if (retirement) return retirement
+          if (command) {
+            const denied = indexCleanup.recordedDelete(session, command, lease)
+            if (denied) return denied
+          }
+        }
+        if (command) return material.captureLocalCommand(caller, command)
+      })
+    })
+    return registerCourseTools(scope, {
       list: (...args) => agentCall(({ agent }) => agent.list(...args)),
       course: (...args) => agentCall(({ agent }) => agent.course(...args)),
+      checkCourse: (...args) => agentRelease(({ agent }) => agent.checkCourse(...args)),
       diagnostic: (...args) => agentCall(({ agent }) => agent.diagnostic(...args)),
       readDiagnosticPage: (caller, render) =>
         agentCall(({ agent }) => agent.readDiagnosticPage(caller, render)),
+      readOperations: (...args) => agentRelease(({ agent }) => agent.readOperations(...args)),
+      checkOperations: (...args) => agentRelease(({ agent }) => agent.checkOperations(...args)),
+      stopBuild: (...args) => agentCall(({ agent }) => agent.stopBuild(...args)),
       create: (...args) => agentCall(({ agent }) => agent.create(...args)),
       update: (...args) => agentCall(({ agent }) => agent.update(...args)),
       link: (...args) => agentCall(({ agent }) => agent.link(...args)),
-      discard: (...args) => agentCall(({ agent }) => agent.discard(...args)),
+      discard: (request, caller, retain) =>
+        agentCall(async ({ agent, material }) => {
+          const lease = retain ? await material.qualifiedLocalStore(caller) : undefined
+          return agent.discard(request, caller, retain, lease)
+        }),
       profileRead: (...args) => agentCall(({ agent }) => agent.profileRead(...args)),
       learnerWrite: (...args) => agentCall(({ agent }) => agent.learnerWrite(...args)),
       hasCourseLink: (...args) => agentCall(({ agent }) => agent.hasCourseLink(...args)),
@@ -728,6 +991,9 @@ export async function apply(ctx: Context): Promise<void> {
         update: (...args) => agentCall(({ material }) => material.update(...args)),
         list: (...args) => agentCall(({ material }) => material.list(...args)),
         text: (...args) => agentCall(({ material }) => material.text(...args)),
+        search: (...args) => agentCall(({ material }) => material.search(...args)),
+        preview: (...args) => agentCall(({ material }) => material.preview(...args)),
+        start: (...args) => agentCall(({ material }) => material.start(...args)),
         more: (...args) => agentCall(({ material }) => material.more(...args)),
         decide: (...args) => agentCall(({ material }) => material.decide(...args)),
       },
@@ -737,8 +1003,8 @@ export async function apply(ctx: Context): Promise<void> {
         replies.prepareStep(session, step)
         opening.prepare(session, step)
       },
-    }),
-  )
+    })
+  })
   let startup: Promise<void> | undefined
   ctx.effect(() => async () => {
     changes.dispose()

@@ -8,7 +8,7 @@ import {
   MAX_FACT_VALUES,
 } from '../../shared/learner-facts.ts'
 import { PRACTICE_CHOICES } from '../../shared/practice-choice.ts'
-import { profileKey, recordLanguageTag, recordTimestamp } from './record-formats.ts'
+import { profileKey, recordId, recordLanguageTag, recordTimestamp } from './record-formats.ts'
 
 export const contextFactKey = z.enum(CONTEXT_FACT_KEYS)
 
@@ -82,3 +82,21 @@ export function parsePracticeChoiceRecord(key: string, value: unknown) {
 }
 
 parsePracticeChoiceRecord.recordSchema = practiceChoice
+
+const panelPreferences = z.strictObject({
+  lastCourseId: recordId.nullable(),
+  outlineVisible: z.boolean(),
+  updatedAt: recordTimestamp,
+})
+
+/**
+ * @param key The stored singleton address.
+ * @param value Untrusted persisted data.
+ * @returns The exact stored selection and beside preference, without read defaults.
+ */
+export function parsePanelPreferencesRecord(key: string, value: unknown) {
+  const row = panelPreferences.safeParse(value).data
+  if (key === profileKey) return row
+}
+
+parsePanelPreferencesRecord.recordSchema = panelPreferences

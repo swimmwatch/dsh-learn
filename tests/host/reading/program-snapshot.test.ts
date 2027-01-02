@@ -4,6 +4,7 @@ import type { parseCourseRecord } from '../../../packages/learn/src/host/library
 import { createProgramService } from '../../../packages/learn/src/host/reading/index.ts'
 import type { StepFact } from '../../../packages/learn/src/host/reading/service/program.ts'
 import { bindProgramSnapshot } from '../../../packages/learn/src/host/reading/storage/program-snapshot.ts'
+import { asyncTextExercise } from '../../fixtures/sample-course/russian-reading-data.ts'
 import { publication } from '../../fixtures/storage/course-crash-profile.ts'
 
 const courseId = '93e371c6-5518-4d58-bf62-3b3667e2a41f'
@@ -36,7 +37,7 @@ const active = {
 /**
  * Use a composition from an earlier plan to keep navigation tied to published pointers, not the latest plan number.
  * @param data - Override the addressed course authority without changing the dependent fixture rows.
- * @param checkVersion - Optional executable check pinned to the composed step.
+ * @param checkVersion - Optional check metadata pinned to the composed step.
  * @returns Program read seam and spies that reveal which facts it requested or tried to change.
  */
 function fixture(data: CourseData = active, checkVersion: number | null = null) {
@@ -45,13 +46,20 @@ function fixture(data: CourseData = active, checkVersion: number | null = null) 
   const get = vi.fn((id: string) => (id === courseId ? { v: 1, owner: courseId, data } : undefined))
   const marks = new Map<string, unknown>()
   const getMark = vi.fn((key: string) => marks.get(key))
+  const contents = vi.fn<(key: string) => unknown>()
+  const checks = vi.fn<(key: string) => unknown>()
+  const getters = new Map([
+    ['studied_marks', getMark],
+    ['step_contents', contents],
+    ['exercise_checks', checks],
+  ])
   const diagnostics = vi.fn<() => Iterable<[string, unknown]>>(() => [])
   const entries = vi.fn<() => Iterable<[string, unknown]>>()
   const write = vi.fn(() => {
     throw new Error('Program must not write')
   })
   const table = vi.fn<Parameters<typeof bindProgramSnapshot>[0]['table']>((name) => ({
-    get: name === 'studied_marks' ? getMark : get,
+    get: getters.get(name) ?? get,
     entries: name === 'diagnostics' ? diagnostics : entries,
     put: write,
     delete: write,
@@ -124,6 +132,8 @@ function fixture(data: CourseData = active, checkVersion: number | null = null) 
     write,
     get,
     getMark,
+    contents,
+    checks,
     marks,
     report,
     diagnostics,
@@ -342,15 +352,156 @@ test('preserves unexpected authority reader and diagnostic failures', async () =
   await expect(read(courseId)).rejects.toBe(reportFault)
 })
 
-// Failure changes reading/storage/program-snapshot.ts: incompatible authority is not a text marker.
-test('refuses a published exercise without reading its content or returning a partial program', async () => {
-  const { read, table, write } = fixture(active, 1)
-  await expect(read(courseId)).resolves.toStrictEqual({
-    kind: 'content-unavailable',
+const stepOwner = `${courseId}/${wasFirst}`
+const checksum = `sha256:${'ab'.repeat(32)}`
+const origin = { origin: 'created', source: null, changes: null, checkIsOwn: true, licence: null }
+const theory = {
+  courseId,
+  stepId: wasFirst,
+  stepVersion: 1,
+  presentationRevision: 0,
+  kind: 'text',
+  exercise: null,
+  video: null,
+  blocks: [
+    {
+      blockId: 'body',
+      kind: 'text',
+      text: { kind: 'inline', text: 'Angles' },
+      modelSupplement: false,
+      sources: [],
+    },
+  ],
+  checksum,
+  origin,
+  createdAt,
+}
+const exercise = { ...theory, kind: 'exercise', exercise: { ...asyncTextExercise.spec, origin } }
+const check = {
+  v: 1,
+  owner: stepOwner,
+  data: {
     courseId,
+    stepId: wasFirst,
+    stepVersion: 1,
+    checkVersion: 1,
+    content: asyncTextExercise.check,
+    checksum,
+    createdAt,
+  },
+}
+const futureCheck = { v: 3, owner: stepOwner, data: { stepVersion: '1' } }
+
+// Failure changes reading/storage/program-snapshot.ts: incompatible authority is not a text marker.
+test.each([
+  {
+    cause: 'missing content',
+    content: undefined,
+    checkRow: undefined,
+    readsCheck: false,
     reason: 'record-damaged',
+  },
+  {
+    cause: 'theory with a check pointer',
+    content: theory,
+    checkRow: check,
+    readsCheck: false,
+    reason: 'record-damaged',
+  },
+  {
+    cause: 'missing check',
+    content: exercise,
+    checkRow: undefined,
+    readsCheck: true,
+    reason: 'record-damaged',
+  },
+  {
+    cause: 'newer check with opaque payload',
+    content: exercise,
+    checkRow: futureCheck,
+    readsCheck: true,
+    reason: 'record-newer',
+  },
+  {
+    cause: 'newer check with a conflicting owner',
+    content: exercise,
+    checkRow: { ...futureCheck, owner: `${courseId}/${movedFirst}` },
+    readsCheck: true,
+    reason: 'record-damaged',
+  },
+  {
+    cause: 'check claiming a newer format with an unreadable envelope',
+    content: exercise,
+    checkRow: { ...futureCheck, owner: null },
+    readsCheck: true,
+    reason: 'record-damaged',
+  },
+])(
+  'refuses $cause without returning a partial Program',
+  async ({ content, checkRow, readsCheck, reason }) => {
+    const { read, table, write, contents, checks } = fixture(active, 1)
+    if (content) contents.mockReturnValue({ v: 2, owner: stepOwner, data: content })
+    checks.mockReturnValue(checkRow)
+    await expect(read(courseId)).resolves.toStrictEqual({
+      kind: 'content-unavailable',
+      courseId,
+      reason,
+    })
+    expect(contents.mock.calls).toStrictEqual([[`${stepOwner}/1/0`]])
+    expect(checks.mock.calls).toStrictEqual(readsCheck ? [[`${stepOwner}/1/1`]] : [])
+    expect(table.mock.calls).toStrictEqual([
+      ['courses'],
+      ['step_contents'],
+      ...(readsCheck ? [['exercise_checks']] : []),
+    ])
+    expect(write).not.toHaveBeenCalled()
+  },
+)
+
+test('projects the proved check-bound marker without reading or writing a learner draft', async () => {
+  const { read, table, write, contents, checks } = fixture(active, 1)
+  contents.mockReturnValue({ v: 2, owner: stepOwner, data: exercise })
+  checks.mockReturnValue(check)
+  await expect(read(courseId)).resolves.toMatchObject({
+    kind: 'snapshot',
+    course: {
+      modules: [
+        { lessons: null },
+        {
+          lessons: [
+            {
+              steps: [
+                {
+                  stepId: movedFirst,
+                  kind: 'text',
+                  exerciseType: null,
+                  completed: false,
+                  score: 0,
+                  maxPoints: 0,
+                },
+                {
+                  stepId: wasFirst,
+                  kind: 'exercise',
+                  exerciseType: 'text',
+                  completed: false,
+                  score: 0,
+                  maxPoints: 1,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    },
   })
-  expect(table.mock.calls).toEqual([['courses']])
+  expect(contents.mock.calls).toStrictEqual([[`${stepOwner}/1/0`]])
+  expect(checks.mock.calls).toStrictEqual([[`${stepOwner}/1/1`]])
+  expect(table.mock.calls).toStrictEqual([
+    ['courses'],
+    ['step_contents'],
+    ['exercise_checks'],
+    ['studied_marks'],
+  ])
   expect(write).not.toHaveBeenCalled()
 })
 

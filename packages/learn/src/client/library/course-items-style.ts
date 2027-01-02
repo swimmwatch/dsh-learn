@@ -70,7 +70,14 @@ export const courseItemStyles = `
 }
 :is(.dsh-learn-course-row--full, .dsh-learn-course-row--compact) > .dsh-learn-course-icon { grid-area: cover; }
 :is(.dsh-learn-course-row--full, .dsh-learn-course-row--compact) > .dsh-learn-course-title { grid-area: title; }
-.dsh-learn-course-row > .dsh-learn-course-about-action { grid-area: actions; }
+.dsh-learn-course-actions { grid-area: actions; display: grid; gap: 8px; }
+.dsh-learn-course-row--compact .dsh-learn-course-continue {
+  justify-self: start;
+  color: var(--dsh-learn-selection);
+}
+.dsh-learn-course-row--compact:has(.dsh-learn-course-continue) {
+  grid-template-areas: 'cover title' '. actions' '. details';
+}
 .dsh-learn-course-row-details {
   grid-area: details;
   display: grid;
@@ -78,16 +85,21 @@ export const courseItemStyles = `
   min-inline-size: 0;
 }
 .dsh-learn-course-row--full > .dsh-learn-course-row-details { margin-inline: 12px; }
-.dsh-learn-course-row--full > .dsh-learn-course-about-action {
+.dsh-learn-course-row--full .dsh-learn-course-actions > button {
   justify-self: stretch;
   min-block-size: 42px;
   height: auto;
 }
+.dsh-learn-course-card .dsh-learn-course-continue { min-block-size: 44px; }
 @container (min-width: 22rem) {
-  .dsh-learn-course-row--full > .dsh-learn-course-about-action {
-    justify-self: start;
+  .dsh-learn-course-row--full .dsh-learn-course-actions {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .dsh-learn-course-row--full .dsh-learn-course-about-action {
     min-inline-size: 120px;
   }
+  .dsh-learn-course-row--full .dsh-learn-course-continue { min-inline-size: 156px; }
 }
 @container (min-width: 65rem) {
   .dsh-learn-course-row--full {
@@ -101,13 +113,17 @@ export const courseItemStyles = `
     height: 80px;
   }
   .dsh-learn-course-row--full > .dsh-learn-course-title { font-size: 18px; }
-  .dsh-learn-course-row--full > .dsh-learn-course-about-action { justify-self: stretch; }
+  .dsh-learn-course-row--full .dsh-learn-course-actions { display: grid; }
+  .dsh-learn-course-card .dsh-learn-course-continue { justify-self: start; min-block-size: 36px; }
   .dsh-learn-course-rows:has(> .dsh-learn-course-row--compact) { gap: 8px; }
   .dsh-learn-course-row--compact {
     grid-template-columns: auto auto minmax(0, 1fr);
     grid-template-areas: 'cover title title' 'cover actions details';
     row-gap: 2px;
     padding-block: 4px;
+  }
+  .dsh-learn-course-row--compact:has(.dsh-learn-course-continue) {
+    grid-template-areas: 'cover title title' 'cover actions details';
   }
   .dsh-learn-course-row--compact > .dsh-learn-course-row-details { align-self: center; }
 }
@@ -152,7 +168,7 @@ export const courseItemStyles = `
   justify-self: start;
 }
 /* Native Outline lacks the pressed fill that Ghost supplies for the Recent action. */
-.dsh-learn-course-row > .dsh-learn-course-about-action:active:not(:disabled) {
+.dsh-learn-course-row .dsh-learn-course-about-action:active:not(:disabled) {
   background: var(--dsw-alias-interactive-bg-active);
 }
 .dsh-learn-course-card .dsh-learn-course-title,

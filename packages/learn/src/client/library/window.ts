@@ -2,28 +2,45 @@ import type {
   CourseListPage,
   CourseView,
   ListCoursesRequest,
+  NativeStepView as StepView,
   ProgramView,
+  ResumeTarget,
+  SavePanelPreferencesRequest,
   StudiedResult,
 } from 'dsh-learn/types'
 
 import { courseSearch } from '../../shared/course-search.ts'
 import { exceedsRequestByteLimit } from '../../shared/input-limits.ts'
 import type {
+  ChoiceRemote,
   CourseHeader,
+  DraftRemote,
   LibraryRemote,
+  PlaceRemote,
+  PreferencesRemote,
   ProgramRemote,
+  ResumeRemote,
   StepRemote,
   StudyRemote,
 } from '../host-types.ts'
 import {
   acceptsStepEdition,
   canRetryStep,
+  type ChoiceDraftSurface,
+  ChoiceSubmissions,
+  type ChoiceSubmissionSurface,
   type CourseSummary,
+  DraftAutosave,
+  type DraftSurface,
+  loadPanelPreferences,
   loadProgram,
+  loadResumeTarget,
   loadStep,
   type ProgramNotice,
   type ProgramRoute,
   retainedStep,
+  savePanelPreferences,
+  savePlace,
   saveStudied,
   settleStep,
   type StepAddress,
@@ -86,8 +103,87 @@ type ProgramIntent = {
   readonly accept: (route: ReadyProgramRoute) => void
   readonly retryStep: boolean
 }
+type ResumeArrival = (destination: 'library' | 'program' | { lessonId: string }) => void
+type DraftRead = (
+  step: StepReadState,
+  view: Extract<ReadyStep['view'], { kind: 'exercise' }>,
+  removed: boolean,
+) => boolean | undefined
+type DraftScope = StepAddress & { readonly stepVersion?: number | undefined }
+type DraftRefresh = { readonly scope: DraftScope; attempted: boolean }
+type ScopedDraftRead = {
+  readonly scope: DraftScope
+  readonly invalidation: DraftRefresh | undefined
+}
+type ResumeMaterial = {
+  opening: Extract<StepReadState, { kind: 'loading' }>
+  material: Exclude<StepResult, { kind: 'gone' }>
+  onArrival: ResumeArrival
+  study: StudyReadContext
+  draftRead: DraftRead
+}
+type ResumeRemoteSet = ProgramRemote & ResumeRemote & StepRemote
+type ResumeIntent = {
+  onArrival: ResumeArrival
+  remote: ResumeRemoteSet
+}
+type ResumeRead = ResumeIntent & {
+  courseId: string
+  read: CarrierRead
+  inconsistent: Set<string>
+}
+
+function resumeNotice(reason: ResumeTarget['reason']): ProgramNotice | undefined {
+  switch (reason) {
+    case 'awaiting-diagnostic':
+    case 'step-removed':
+    case 'lesson-removed':
+    case 'module-removed':
+      return reason
+    case 'first-step':
+    case 'last-place':
+    case 'nothing-prepared': // The ordinary empty program already explains this.
+      return undefined
+  }
+}
 
 type ReadyStep = Extract<StepReadState, { kind: 'ready' }>
+type StepArrival = (step: StepReadState) => void
+const sameStepAddress = (left: StepAddress, right: StepAddress) =>
+  left.courseId === right.courseId && left.stepId === right.stepId
+const matchesDraftScope = (left: DraftScope, scope: DraftScope) =>
+  sameStepAddress(left, scope) &&
+  (scope.stepVersion === undefined || left.stepVersion === scope.stepVersion)
+
+const currentPlaceMaterial = (step: StepReadState | null) =>
+  step?.kind === 'ready' && step.notice === undefined && step.view.isCurrentVersion
+    ? step
+    : undefined
+
+function stepReadBasis(shown: StepReadState, current: StepReadState | null): StepReadState {
+  // A read already in flight cannot erase a write refusal for this same opening.
+  if (current?.kind !== 'ready' || current.address !== shown.address) return shown
+  return current.notice === 'record-newer' ? current : shown
+}
+
+function admittedDraftRead(result: StepResult, minimum: number | undefined): StepResult {
+  if (result.kind !== 'ready' || minimum === undefined) return result
+  const { view } = result
+  return view.isCurrentVersion && view.stepVersion >= minimum
+    ? result
+    : { kind: 'failed', reason: 'unavailable' }
+}
+
+function withdrawnStep(program: ProgramRoute | null, step: StepReadState | null): boolean {
+  const target = program?.target
+  return target?.removed === true && target.stepId === step?.address.stepId
+}
+
+function unavailableProgramNotice(notice: ProgramNotice | undefined): ProgramNotice {
+  // A program reread can confirm absence; it cannot replace a more specific save refusal.
+  return notice === 'not-prepared' ? notice : 'target-unavailable'
+}
+
 type StudyPhase = 'saving' | 'checking' | 'unknown' | 'saved' | 'write-failed'
 export type StudyDisplay =
   | 'idle'
@@ -164,13 +260,6 @@ function canApplyStudyRefusal(step: ReadyStep, versionRefusal: boolean): boolean
   return step.notice === 'version' || step.notice === 'presentation'
 }
 
-function withStudied(
-  view: ReadyStep['view'],
-  studied: NonNullable<ReadyStep['view']['studied']>,
-): ReadyStep['view'] {
-  return { ...view, studied, completed: true }
-}
-
 function sameLessonSteps(
   previous: StudiedResult['lesson'],
   next: StudiedResult['lesson'],
@@ -207,6 +296,9 @@ type Snapshot = {
   readonly selection: Selection
   readonly program: ProgramRoute | null
   readonly step: StepReadState | null
+  readonly draft?: DraftSurface | undefined
+  readonly choiceDraft?: ChoiceDraftSurface | undefined
+  readonly choiceSubmission?: ChoiceSubmissionSurface | undefined
   readonly programAnnouncement: ReadDelay['takeAnnouncement']
   readonly stepAnnouncement: ReadDelay['takeAnnouncement']
   readonly stepRetrying: boolean
@@ -214,6 +306,7 @@ type Snapshot = {
   readonly study?: StudyDisplay | undefined
   readonly programNotice?: ProgramNotice | undefined
   readonly outline: { readonly beside: boolean; readonly overlay: boolean }
+  readonly preferenceSaveFailed?: boolean
   readonly result: ListResult | { readonly kind: 'watch-failed'; readonly previous: ListResult }
   readonly effectiveQuery: string
   readonly readIntent: ReadIntent
@@ -282,6 +375,7 @@ interface PendingRead extends CarrierRead {
 }
 
 type CarrierRecovery = 'possible' | 'retry' | undefined
+const programWithdrawal = { missing: 'not-found', deleting: 'deleting' } as const
 
 function correlateCarrierFailure(kind: string, read: CarrierRead): CarrierRecovery {
   // The unary reply and the native waiting notice can arrive in either order.
@@ -307,6 +401,51 @@ function confirmedList(snapshot: Snapshot): ConfirmedList | undefined {
 
 function isReadyProgram(route: ProgramRoute | null): route is ReadyProgramRoute {
   return route?.result.kind === 'ready'
+}
+
+function readyProgramRoute(
+  program: ProgramView,
+  target: ProgramRoute['target'],
+): ReadyProgramRoute {
+  const { title, metrics, changeNumber } = program
+  return {
+    course: { title, metrics },
+    result: { kind: 'ready', program },
+    pending: false,
+    acceptedChangeNumber: changeNumber,
+    target,
+  }
+}
+
+function admitsPlace(program: ProgramRoute, material: ReadyStep): boolean {
+  // The addressed material proves its own lesson when no companion outline could be read.
+  if (!isReadyProgram(program)) return material.view.lesson !== null
+  const { target } = program
+  return (
+    target?.stepId === material.address.stepId &&
+    !target.removed &&
+    !program.result.program.awaitingDiagnostic
+  )
+}
+
+function confirmsPlacement(program: ProgramView, view: ReadyStep['view']): boolean {
+  if (program.awaitingDiagnostic) return false
+  const target = locateStep(program, view.stepId)
+  if (!target) return false
+  const { lesson } = view
+  return target.lesson.lessonId === lesson?.lessonId && target.moduleId === lesson.moduleId
+}
+
+function programPlacement(
+  program: ProgramView,
+  target: ProgramRoute['target'],
+  step: StepReadState | null,
+): { target: ProgramRoute['target']; removed: boolean } {
+  const stepId = target?.stepId ?? step?.address.stepId
+  if (stepId === undefined) return { target: null, removed: false }
+  const current = locateStep(program, stepId)
+  if (current) return { target: current, removed: false }
+  return { target: target ? { ...target, removed: true } : null, removed: true }
 }
 
 /**
@@ -414,7 +553,7 @@ export class LibraryWindow {
   #pageVisible: boolean
   #dirty = true
   #contentsDirty = false
-  #studyListDirty = false
+  #libraryProjectionDirty = false
   #revision = 0
   #pending: PendingRead | undefined
   #searchTimer: ReturnType<typeof setTimeout> | undefined
@@ -425,47 +564,160 @@ export class LibraryWindow {
   #aboutRead: CarrierRead | undefined
   #aboutCarrier: 'possible' | 'interrupted' | null = null
   #programRead: CarrierRead | undefined
+  #resumeRead: ResumeRead | undefined
+  #resumeRetry: ResumeIntent | undefined
   #programRecovery: CarrierRecovery
   #programIntent: ProgramIntent | undefined
   #studyProgramDirty = false
   #stepDirty: false | { progressAttempt: StudyAttempt | undefined } = false
+  #draftRefresh: DraftRefresh | undefined
+  #readingDraft: ScopedDraftRead | undefined
+  #stepArrival: StepArrival | undefined
   readonly #studyAttempts = new Map<string, StudyAttempt>()
   #previousStepTarget: ProgramRoute['target'] = null
+  #placeIntent: Extract<StepReadState, { kind: 'loading' }> | undefined
+  #placeOpening: { address: StepAddress; shown: boolean } | undefined
+  #pendingPlace: StepAddress | undefined
+  readonly #placeLifetime = new AbortController()
+  #placeWriting = false
+  readonly #preferencesLifetime = new AbortController()
+  #preferencesInitial = true
+  #supersededInitialCourse: string | null | undefined
+  #preferencesDirty = true
+  #preferencesReading = false
+  #mayRestoreCourse = true
+  #courseToSave: string | undefined
+  #outlineSaving = false
+  #preferenceWriteTail = Promise.resolve(true)
+  readonly #preferenceWrites = { lastCourseId: 0, outlineVisible: 0 }
+  readonly #failedPreferenceWrites = new Set<keyof SavePanelPreferencesRequest>()
 
+  /**
+   * @param remotes - Scoped owner-panel reads and acknowledged writes for this window.
+   * @param remotes.listCourses - Current library and recent-card queries.
+   * @param remotes.getCourse - About details for one course.
+   * @param remotes.getProgram - Current program and reading outline.
+   * @param remotes.getResumeTarget - Published target for Continue.
+   * @param remotes.getStep - Addressed material read.
+   * @param remotes.markStudied - Explicit confirmed theory mark.
+   * @param remotes.saveLastPlace - Persist an acknowledged visible opening.
+   * @param remotes.saveDraft - Save the addressed fixture input without coupling it to a copy.
+   * @param remotes.submitAnswer Submit the opened choice through the native writer.
+   * @param remotes.resolveSubmission Read the same submission without another attempt.
+   * @param remotes.resetDraft Reset choice at its confirmed revision.
+   * @param remotes.getPanelPreferences - Read the profile defaults or confirmed choice.
+   * @param remotes.savePanelPreferences - Send only the explicitly changed field.
+   * @param page - The containing document whose visibility bounds display acknowledgement.
+   */
   constructor(
     {
       listCourses,
       getCourse,
       getProgram,
+      getResumeTarget,
       getStep,
       markStudied,
+      saveLastPlace,
+      saveDraft,
+      submitAnswer,
+      resolveSubmission,
+      resetDraft,
+      getPanelPreferences,
+      savePanelPreferences: savePreferences,
     }: Pick<LibraryRemote, 'listCourses' | 'getCourse'> &
-      Partial<ProgramRemote & StepRemote & StudyRemote>,
+      Partial<
+        ProgramRemote &
+          ResumeRemote &
+          StepRemote &
+          StudyRemote &
+          PlaceRemote &
+          PreferencesRemote &
+          DraftRemote &
+          ChoiceRemote
+      >,
     page: Document,
   ) {
     this.#read = listCourses
     this.#readCourse = getCourse
     this.#getProgram = getProgram
+    this.#resumeRemote =
+      getProgram && getResumeTarget && getStep
+        ? { getProgram, getResumeTarget, getStep }
+        : undefined
     this.#stepRead = getStep === undefined ? undefined : new StepRead(getStep)
     this.#getStep = getStep
+    this.readPreviousCondition =
+      getStep &&
+      (async (request, signal) => {
+        const result = await loadStep(getStep, request, signal)
+        if (result.kind === 'ready') return result.view
+      })
     this.#markStudied = markStudied
+    this.#saveLastPlace = saveLastPlace
+    this.#getPanelPreferences = getPanelPreferences
+    this.#savePanelPreferences = savePreferences
+    this.#drafts = saveDraft
+      ? new DraftAutosave(
+          saveDraft,
+          () => this.#watchState === 'opened',
+          this.#onDraftChanged,
+          this.#onDraftRefusal,
+          this.#refreshChoice,
+        )
+      : undefined
     this.#document = page
+    this.#choiceSubmissions = this.#composeChoice({ submitAnswer, resolveSubmission, resetDraft })
     this.#pageVisible = !page.hidden
     page.addEventListener('visibilitychange', this.#updatePageVisibility)
+    page.defaultView?.addEventListener('pagehide', this.flushDraft)
   }
 
   readonly #read: LibraryRemote['listCourses']
   readonly #readCourse: LibraryRemote['getCourse']
   readonly #getProgram: ProgramRemote['getProgram'] | undefined
+  readonly #resumeRemote: ResumeRemoteSet | undefined
   readonly #stepRead: StepRead | undefined
   readonly #getStep: StepRemote['getStep'] | undefined
+  readonly readPreviousCondition:
+    | ((
+        request: StepAddress & { stepVersion: number },
+        signal: AbortSignal,
+      ) => Promise<StepView | undefined>)
+    | undefined
   readonly #markStudied: StudyRemote['markStudied'] | undefined
+  readonly #saveLastPlace: PlaceRemote['saveLastPlace'] | undefined
+  readonly #getPanelPreferences: PreferencesRemote['getPanelPreferences'] | undefined
+  readonly #savePanelPreferences: PreferencesRemote['savePanelPreferences'] | undefined
   readonly #document: Document
+  readonly #drafts: DraftAutosave | undefined
+  readonly #choiceSubmissions: ChoiceSubmissions | undefined
+
+  #composeChoice({
+    submitAnswer,
+    resolveSubmission,
+    resetDraft,
+  }: { [K in keyof ChoiceRemote]: ChoiceRemote[K] | undefined }) {
+    const drafts = this.#drafts
+    if (!drafts || !submitAnswer || !resolveSubmission || !resetDraft) return
+    return new ChoiceSubmissions({
+      remote: { submitAnswer, resolveSubmission, resetDraft },
+      browser: this.#document.defaultView,
+      drafts,
+      notify: this.#onDraftChanged,
+      refresh: this.#refreshChoice,
+    })
+  }
+
+  readonly flushDraft = (): void => this.#drafts?.flush()
 
   readonly getSnapshot = (): Snapshot => this.#snapshot
 
   get hasProgram(): boolean {
     return this.#getProgram !== undefined
+  }
+
+  get hasContinue(): boolean {
+    return this.#resumeRemote !== undefined
   }
 
   readonly subscribe = (listener: () => void): (() => void) => {
@@ -490,7 +742,7 @@ export class LibraryWindow {
   }
 
   /**
-   * Update indicator eligibility without changing the copy's lifetime or starting a read.
+   * Update material eligibility independently of the copy's lifetime.
    * @param copy - The currently attached panel copy.
    * @param visible - The measured lesson layout exposes the material region.
    */
@@ -498,10 +750,91 @@ export class LibraryWindow {
     if (!this.#visibleCopies.has(copy)) return
     this.#visibleCopies.set(copy, visible)
     this.#updateLoadingCopy()
+    this.#readDraftIfVisible()
+  }
+
+  /**
+   * @param copy - The visible copy committing material, not a read callback.
+   * @param step - The exact material this copy rendered; settlement may have superseded it.
+   */
+  acknowledgeStepDisplay(copy: object | null, step: StepReadState | null): void {
+    const { materialLoadingCopy } = this.#snapshot
+    const opening = this.#placeOpening
+    if (!copy || copy !== materialLoadingCopy || !opening || opening.shown) return
+    if (step !== this.#snapshot.step || !this.#currentPlace(opening.address)) return
+    const send = this.#saveLastPlace
+    if (!send) return
+    opening.shown = true
+    this.#pendingPlace = opening.address
+    if (!this.#placeWriting) void this.#flushPlaces(send)
+  }
+
+  #currentPlace(address: StepAddress): ReadyStep | undefined {
+    if (this.#placeOpening?.address !== address) return
+    const { step, program } = this.#snapshot
+    const material = currentPlaceMaterial(step)
+    if (material?.address !== address || !program) return
+    if (admitsPlace(program, material)) return material
+  }
+
+  /**
+   * Taking the latest shown address consumes one opening, not every intermediate selection.
+   * @param send - The current window's scoped native writer.
+   */
+  async #flushPlaces(send: PlaceRemote['saveLastPlace']): Promise<void> {
+    this.#placeWriting = true
+    const { signal } = this.#placeLifetime
+    while (this.#pendingPlace && !signal.aborted) {
+      const address = this.#pendingPlace
+      this.#pendingPlace = undefined
+      let outcome = await savePlace(send, address, signal)
+      if (outcome?.kind === 'write-failed' && this.#mayRetryPlace(address)) {
+        outcome = await savePlace(send, address, signal)
+      }
+      if (outcome?.kind === 'saved') {
+        // A return read may have captured the old place while the write was still pending.
+        this.#libraryProjectionDirty = true
+        if (this.#queueLibraryProjection()) this.#readIfVisible()
+      } else {
+        const step = this.#currentPlace(address)
+        if (step) this.#recoverPlace(step, outcome)
+      }
+    }
+    this.#placeWriting = false
+  }
+
+  #mayRetryPlace(address: StepAddress): boolean {
+    if (this.#pendingPlace) return false
+    return (
+      this.#snapshot.materialLoadingCopy !== undefined && this.#currentPlace(address) !== undefined
+    )
+  }
+
+  #recoverPlace(step: ReadyStep, refusal: Awaited<ReturnType<typeof savePlace>>): void {
+    const { courseId } = step.address
+    if (refusal?.kind === 'gone') this.#refreshProgram(courseId)
+    if (refusal?.kind !== 'failed') return
+    switch (refusal.reason) {
+      case 'record-newer':
+        // The place can be newer even when the displayed material can still be read.
+        this.#publish({ step: settleStep(step, refusal) })
+        break
+      case 'diagnostic-required':
+        this.#invalidateStep()
+        break
+      case 'not-prepared':
+        this.#publish({ programNotice: 'not-prepared' })
+        this.#refreshProgram(courseId)
+        break
+      case 'removed':
+        this.#refreshProgram(courseId)
+        break
+    }
   }
 
   /** @param view - Library view intent. */
   setView(view: LibraryView): void {
+    this.#mayRestoreCourse = false
     if (view === this.#snapshot.selection.view) return
     this.#cancelQueuedSearch()
     this.#select({ view, offset: 0, searchDraft: null }, 'view')
@@ -512,6 +845,7 @@ export class LibraryWindow {
    * @param search - Literal title text being edited.
    */
   queueSearch(search: string): void {
+    this.#mayRestoreCourse = false
     const selection = { ...this.#snapshot.selection, searchDraft: search }
     const differentQuery = hasDifferentSearchDraft(selection)
     if (differentQuery && this.#pending) {
@@ -529,6 +863,7 @@ export class LibraryWindow {
 
   /** @param search - Submitted title query. */
   setSearch(search: string): void {
+    this.#mayRestoreCourse = false
     this.#cancelQueuedSearch()
     const { selection } = this.#snapshot
     if (search !== selection.search) this.#select({ search, searchDraft: null }, 'search')
@@ -548,6 +883,7 @@ export class LibraryWindow {
    * @param offset - Requested page offset.
    */
   setOffset(offset: number): void {
+    this.#mayRestoreCourse = false
     const confirmed = confirmedList(this.#snapshot)
     if (!confirmed) {
       this.#select({ offset }, 'page')
@@ -584,6 +920,8 @@ export class LibraryWindow {
       this.#publish({ selection: { ...selection, about }, returnedAbout: null })
       return
     }
+    this.#mayRestoreCourse = false
+    this.#courseToSave = courseId
     this.#cancelQueuedSearch()
     this.#cancelAbout()
     this.#cancelProgramRead()
@@ -684,7 +1022,10 @@ export class LibraryWindow {
       this.#publish({ aboutPending: false, aboutError: 'unavailable' })
     } else if (courseView && course.changeNumber < courseView.changeNumber) {
       this.#publish({ aboutPending: false })
-    } else this.#publish({ aboutPending: false, aboutError: null, courseView: course })
+    } else {
+      this.#publish({ aboutPending: false, aboutError: null, courseView: course })
+      this.#saveCourseChoice(courseId)
+    }
   }
 
   #cancelAbout(): void {
@@ -698,6 +1039,7 @@ export class LibraryWindow {
   returnToLibrary(): void {
     const { selection } = this.#snapshot
     if (!selection.about) return
+    this.#courseToSave = undefined
     this.#cancelAbout()
     this.#publish({
       selection: { ...selection, about: null },
@@ -717,6 +1059,8 @@ export class LibraryWindow {
 
   /** @param courseId - Selected course, independently of the active conversation. */
   setCourse(courseId: string | null): void {
+    this.#mayRestoreCourse = false
+    this.#courseToSave = undefined
     if (this.#snapshot.selection.courseId === courseId) return
     this.#cancelProgramRead()
     this.#publish({
@@ -730,27 +1074,71 @@ export class LibraryWindow {
 
   /** @param course - Known title and any summary facts of the selected course. */
   openProgram(course: CourseSummary): void {
+    this.#mayRestoreCourse = false
+    this.#selectCourseChoice(course.courseId)
+    this.#openCourseRoute(course)
+  }
+
+  /**
+   * @param item - The still-present row, card, or summary providing confirmed eligibility.
+   * @param onArrival - Update focus in the initiating copy only, before committing a new heading.
+   * @returns Whether this entry still owns a usable Continue action.
+   */
+  continueCourse(item: CourseItem | CourseView, onArrival: ResumeArrival): boolean {
+    const remote = this.#resumeRemote
+    if (!remote || !item.canContinue) return false
+    const { selection, rowItems, recentItems, courseView } = this.#snapshot
+    if (selection.about) {
+      if (item !== (courseView ?? selection.about.row)) return false
+    } else {
+      const current = (entry: CourseItem) => entry === item
+      if (!rowItems.some(current) && !recentItems?.some(current)) return false
+    }
+    this.#mayRestoreCourse = false
+    this.#selectCourseChoice(item.courseId)
+    onArrival('program')
+    this.#openCourseRoute(item, { remote, onArrival })
+    return true
+  }
+
+  /**
+   * Share the ordinary program arrival and reserve its one wait for an optional target lookup.
+   * @param course - Header and metrics already known in the selected entry.
+   * @param resume - The initiating copy's Continue intent, if resuming.
+   */
+  #openCourseRoute(course: CourseSummary, resume?: ResumeIntent): void {
     const { courseId, title, metrics } = course
-    this.#startProgram(courseId, {
-      selection: { ...this.#snapshot.selection, about: null, courseId },
-      returnedAbout: null,
-      courseView: null,
-      aboutPending: false,
-      aboutError: null,
-      goneNotice: null,
-      outline: { ...this.#snapshot.outline, overlay: false },
-      program: {
-        course: { title, metrics },
-        result: { kind: 'loading' },
-        target: null,
-        pending: true,
+    const { selection } = this.#snapshot
+    const fromList = resume !== undefined && !selection.about
+    if (fromList) this.#cancelQueuedSearch()
+    const restored = fromList ? this.#restoreRetainedList() : undefined
+    this.#startProgram(
+      courseId,
+      {
+        ...restored,
+        selection: { ...(restored?.selection ?? selection), about: null, courseId },
+        returnedAbout: null,
+        courseView: null,
+        aboutPending: false,
+        aboutError: null,
+        goneNotice: null,
+        outline: { ...this.#snapshot.outline, overlay: false },
+        program: {
+          course: { title, metrics },
+          result: { kind: 'loading' },
+          target: null,
+          pending: true,
+        },
+        programNotice: undefined,
+        step: null,
       },
-      programNotice: undefined,
-      step: null,
-    })
+      resume,
+    )
   }
 
   returnToLearning(): void {
+    // Last-place writes have no stream event. Refresh the retained list and cards on return.
+    this.#flagContents()
     this.setCourse(null)
     this.setView(learningView)
     this.#readIfVisible()
@@ -826,20 +1214,19 @@ export class LibraryWindow {
       this.#publish(patch)
       return
     }
-    this.#stepDirty = false
     const previous = retainedStep(step)
     if (previous && previous.address.stepId === step?.address.stepId) {
       this.#previousStepTarget = priorTarget
     }
     const loading = { kind: 'loading', address: { courseId, stepId }, previous } as const
-    this.#loadStep(loading, patch)
+    this.#restartStep(loading, 'opening', patch)
   }
 
   replaceStep(): void {
     const { step } = this.#snapshot
     if (step?.kind !== 'ready' || (step.notice !== 'version' && step.notice !== 'presentation'))
       return
-    this.#restartStep({ kind: 'loading', address: { ...step.address }, previous: step })
+    this.#restartStep({ kind: 'loading', address: { ...step.address }, previous: step }, 'opening')
   }
 
   #studyPresentation({ step, program }: Snapshot): Pick<Snapshot, 'studyBusy' | 'study'> {
@@ -940,7 +1327,7 @@ export class LibraryWindow {
       this.#forgetRemovedCourse(address.courseId, reply.reason)
       this.#invalidateContents()
     } else if (reply.kind === 'version') {
-      this.#restartStep({ kind: 'loading', address, previous: step })
+      this.#restartStep({ kind: 'loading', address, previous: step }, 'refresh')
     } else if (reply.reason === 'removed') {
       this.#acceptMissingStep(step, settleStep(step, reply))
     } else {
@@ -1032,10 +1419,8 @@ export class LibraryWindow {
     studied: ReadyStep['view']['studied'],
   ): void {
     if (view && current && current === before) {
-      const step = settleStep(current, {
-        kind: 'ready',
-        view: studied ? withStudied(view, studied) : view,
-      })
+      // The admitted readback already projects its own mark and completion.
+      const step = settleStep(current, { kind: 'ready', view })
       // Reconciliation can retain the displayed edition but must also keep its new notice.
       this.#publishStudyMark(retainedStep(step), studied, { step })
     } else this.#publishStudyMark(current, studied)
@@ -1060,10 +1445,10 @@ export class LibraryWindow {
     patch: Partial<Snapshot> = {},
   ): void {
     let updated = patch
-    if (step && step.notice !== 'removed') {
+    if (step?.view.kind === 'text' && step.notice !== 'removed') {
       const { view } = step
       if (studied && !view.studied)
-        updated = { ...patch, step: { ...step, view: withStudied(view, studied) } }
+        updated = { ...patch, step: { ...step, view: { ...view, studied, completed: true } } }
       if (!studied && view.studied)
         updated = { ...patch, step: { ...step, view: { ...view, studied, completed: false } } }
     }
@@ -1096,7 +1481,7 @@ export class LibraryWindow {
   nextStep(onAccepted?: (lessonId: string | null) => void): void {
     const { step, program, studyBusy } = this.#snapshot
     if (studyBusy) return
-    if (step?.kind !== 'ready' || step.notice === 'removed' || !isReadyProgram(program)) return
+    if (step?.kind !== 'ready' || step.notice === 'removed' || !program) return
     this.#navigateProgram(program, true, (current) => {
       const active = this.#snapshot.step
       if (
@@ -1145,16 +1530,17 @@ export class LibraryWindow {
     })
   }
 
-  /** Keep the failed slot until the current program confirms the same step address again. */
-  retryStep(): void {
+  /**
+   * Keep the failed slot until the current program confirms the same step address again.
+   * @param onArrival - The initiating copy's focus handoff when no lesson heading exists yet.
+   */
+  retryStep(onArrival?: StepArrival): void {
     const { step, program, stepRetrying } = this.#snapshot
-    if (
-      stepRetrying ||
-      step?.kind !== 'failed' ||
-      !isReadyProgram(program) ||
-      !canRetryStep(step.reason)
-    )
+    if (stepRetrying || step?.kind !== 'failed' || !canRetryStep(step.reason)) return
+    if (!isReadyProgram(program)) {
+      this.#restartStep({ kind: 'loading', address: step.address }, 'opening', undefined, onArrival)
       return
+    }
     // A background read already in flight must not settle or bypass this explicit validation.
     this.#cancelStepAttempt()
     this.#stepDirty = false
@@ -1168,6 +1554,11 @@ export class LibraryWindow {
     )
   }
 
+  /**
+   * Retry can establish a new opening only after the current program admits the same address.
+   * @param program - A fresh program accepted for this course.
+   * @param step - The failed destination of the still-current explicit retry.
+   */
   #retryVerifiedStep(program: ProgramView, step: Extract<StepReadState, { kind: 'failed' }>): void {
     // Admission takes precedence over a missing step, as in the material read itself.
     if (program.awaitingDiagnostic) {
@@ -1188,7 +1579,10 @@ export class LibraryWindow {
       } else this.#reportUnavailableTarget(false)
       return
     }
-    this.#restartStep({ kind: 'loading', address: step.address, previous: step.previous })
+    this.#restartStep(
+      { kind: 'loading', address: step.address, previous: step.previous },
+      'opening',
+    )
   }
 
   /** @param shown - Material whose source asked for a fresh read, not a replacement. */
@@ -1199,8 +1593,8 @@ export class LibraryWindow {
   }
 
   returnToProgram(): void {
-    const { program, outline } = this.#snapshot
-    if (!program?.target) return
+    const { program, outline, step } = this.#snapshot
+    if (!program || (!program.target && !step)) return
     this.#cancelStepRead()
     this.#programIntent = undefined
     this.#publish({
@@ -1211,25 +1605,136 @@ export class LibraryWindow {
     })
   }
 
-  #restartStep(loading: Extract<StepReadState, { kind: 'loading' }>): void {
+  #restartStep(
+    loading: Extract<StepReadState, { kind: 'loading' }>,
+    intent: 'opening' | 'refresh',
+    patch?: Partial<Snapshot>,
+    onArrival?: StepArrival,
+  ): void {
     this.#stepDirty = false
-    this.#loadStep(loading)
+    this.#stepArrival = onArrival
+    this.#placeIntent = intent === 'opening' ? loading : undefined
+    this.#loadStep(loading, patch)
   }
 
+  /**
+   * Capture draft authority before publishing the pending view; its old editable form then leaves.
+   * @param shown - Material or exact addressed opening owned by this read.
+   * @param patch - Companion route update for a foreground opening.
+   * @param progressAttempt - Optional attempt whose study facts this read can confirm.
+   */
   #loadStep(shown: StepReadState, patch?: Partial<Snapshot>, progressAttempt?: StudyAttempt): void {
     const { address } = shown
+    const previous = retainedStep(shown)
+    const opening =
+      this.#placeIntent === shown && (!previous || !sameStepAddress(previous.address, address))
+    this.#retireOpeningDraft()
+    const draftRead = this.#captureDraftRead(address, opening)
     if (shown.kind === 'loading') {
+      this.#placeOpening = undefined
       this.#stepDelay.start(this.#publishElapsedDelay)
       this.#publish({ ...patch, step: shown })
     }
+    const dispatch = (adoptDraft: DraftRead) => {
+      const study = this.#studyReadContext(address, progressAttempt)
+      void this.#stepRead?.load(address, (result) => {
+        const readDraft = this.#readingDraft
+        this.#readingDraft = undefined
+        const minimum = this.#drafts?.minimumVersion(address)
+        const admitted = admittedDraftRead(result, minimum)
+        if (this.#openingDraftChanged(readDraft, admitted)) {
+          dispatch(this.#captureDraftRead(address, opening))
+          return
+        }
+        this.#acceptLoadedStep(shown, admitted, study, adoptDraft, minimum)
+        this.#retireOpeningDraft()
+        if (readDraft) this.#readDraftIfVisible()
+      })
+    }
+    dispatch(draftRead)
+  }
+
+  #draftReadScope(address: StepAddress, opening: boolean): DraftScope | undefined {
+    if (opening) return this.#drafts ? address : undefined
+    const current = this.#currentDraftStep()
+    const matched = current && sameStepAddress(current.address, address)
+    if (matched && this.#drafts?.canRefresh()) return current.view
+  }
+
+  /**
+   * Capture the independent draft and choice observations for this one material read.
+   * @param address Stable step, before semantic edition admission.
+   * @param opening Whether this starts a foreground opening without a retained slot.
+   * @returns A settlement callback from the window's current read only.
+   */
+  #captureDraftRead(address: StepAddress, opening: boolean): DraftRead {
+    const scope = this.#draftReadScope(address, opening)
+    const pending = this.#draftRefresh
+    const invalidation =
+      scope && pending && matchesDraftScope(scope, pending.scope) ? pending : undefined
+    // The address stays eligible even when its first invalidation arrives during loading.
+    this.#readingDraft = scope ? { scope, invalidation } : undefined
+    const read = this.#drafts?.trackRead(address)
+    const readChoice = this.#choiceSubmissions?.trackRead(address)
+    const adopt: DraftRead = (step, view, removed) => {
+      const latest = this.#draftRefresh
+      const matching = latest !== undefined && matchesDraftScope(view, latest.scope)
+      // A newer event is a barrier for the whole draft slot, not for rendering the step.
+      if (matching && latest !== pending) return
+      const causal = matching && latest === invalidation
+      // Reopening reads durable state anew. Repairs while away need not reach this scope.
+      const adopted = read?.(step, view, removed, opening || causal)
+      if (causal && adopted) this.#draftRefresh = undefined
+      return adopted
+    }
+    return (step, view, removed) => {
+      if (step.kind === 'ready' && (step.view === view || step.notice === 'presentation'))
+        readChoice?.(view)
+      return adopt(step, view, removed)
+    }
+  }
+
+  #retireOpeningDraft(): void {
+    if (this.#draftRefresh?.scope.stepVersion === undefined) this.#draftRefresh = undefined
+  }
+
+  /**
+   * Without a displayed slot to retain, keep the same foreground wait until the addressed
+   * snapshot is at least as fresh as the last event. A retained edition uses its existing path.
+   * @param read - The current material read and the invalidation observed at dispatch.
+   * @param result - The candidate reply after address and minimum-version admission.
+   * @returns Whether to replace this pre-event snapshot without retiring the foreground wait.
+   */
+  #openingDraftChanged(read: ScopedDraftRead | undefined, result: StepResult): boolean {
+    const pending = this.#draftRefresh
+    if (!read || read.scope.stepVersion !== undefined || !pending || read.invalidation === pending)
+      return false
+    if (result.kind !== 'ready') return false
+    const { view } = result
+    if (
+      view.kind !== 'exercise' ||
+      !view.isCurrentVersion ||
+      !matchesDraftScope(view, pending.scope)
+    )
+      return false
+    return this.#drafts?.canRefreshOpening(view) === true
+  }
+
+  #studyReadContext(address: StepAddress, progressAttempt?: StudyAttempt): StudyReadContext {
     const attempt = this.#studyAttempts.get(studyKey(address))
     const pending = attempt?.confirmed ? undefined : attempt
     const checksUnknown = pending?.phase === 'checking' || pending?.phase === 'unknown'
     // A generic change can precede the write; only matching scoped progress proves ordering.
     const surfacesInvalidated = pending !== undefined && pending === progressAttempt
-    void this.#stepRead?.load(address, (result) => {
-      this.#acceptLoadedStep(shown, result, { pending, checksUnknown, surfacesInvalidated })
-    })
+    return { pending, checksUnknown, surfacesInvalidated }
+  }
+
+  #offerPlaceDisplay(shown: StepReadState, step: StepReadState): void {
+    // A pending opening can survive a repeated read, but loading alone can be automatic recovery.
+    if (this.#placeIntent !== shown) return
+    this.#placeIntent = undefined
+    if (currentPlaceMaterial(step)?.address !== shown.address) return
+    this.#placeOpening = { address: shown.address, shown: false }
   }
 
   /**
@@ -1237,17 +1742,29 @@ export class LibraryWindow {
    * @param shown - Material or pending route whose read was started.
    * @param result - The current ordinary read outcome, already gated by the read owner.
    * @param study - Causal study and surface invalidation facts captured at dispatch.
+   * @param draftRead - Authority to adopt a stored draft only if no local change raced the read.
+   * @param minimum - The semantic-version floor from a scoped save refusal, if present.
    */
-  #acceptLoadedStep(shown: StepReadState, result: StepResult, study: StudyReadContext): void {
+  #acceptLoadedStep(
+    shown: StepReadState,
+    result: StepResult,
+    study: StudyReadContext,
+    draftRead: DraftRead,
+    minimum: number | undefined,
+  ): void {
     this.#stepDelay.cancel()
+    const onArrival = this.#stepArrival
+    this.#stepArrival = undefined
     if (result.kind === 'gone') {
       this.#forgetRemovedCourse(shown.address.courseId, result.reason)
       this.#invalidateContents()
       return
     }
-    const step = settleStep(shown, result)
+    const basis = stepReadBasis(shown, this.#snapshot.step)
+    const step = settleStep(basis, result, minimum)
+    this.#offerPlaceDisplay(shown, step)
     // A regressing edition cannot settle status or replace a mark learned while it was in flight.
-    if (result.kind === 'ready' && step === shown) {
+    if (result.kind === 'ready' && step === basis) {
       this.#publish({})
       return
     }
@@ -1256,10 +1773,21 @@ export class LibraryWindow {
     else {
       if (step.kind === 'ready' || step.previous === undefined) this.#previousStepTarget = null
       if (result.kind === 'ready') {
+        this.#adoptDraftRead(draftRead, step, result.view, this.#snapshot.program)
         const studied = this.#acceptStudyFromRead(shown, result.view, study)
+        onArrival?.(step)
         this.#publishStudyMark(retainedStep(step), studied, { step })
       } else this.#publish({ step })
     }
+  }
+
+  #adoptDraftRead(
+    draftRead: DraftRead,
+    step: StepReadState,
+    view: ReadyStep['view'],
+    program: ProgramRoute | null,
+  ): void {
+    if (view.kind === 'exercise') draftRead(step, view, withdrawnStep(program, step))
   }
 
   #acceptStudyFromRead(
@@ -1338,22 +1866,135 @@ export class LibraryWindow {
   }
 
   #cancelStepRead(): void {
+    this.#stepArrival = undefined
+    this.#placeIntent = undefined
+    this.#placeOpening = undefined
     this.#cancelStepAttempt()
     this.#stepDirty = false
+    this.#draftRefresh = undefined
     this.#previousStepTarget = null
   }
 
   #cancelStepAttempt(): void {
     this.#stepDelay.cancel()
     this.#stepRead?.cancel()
+    this.#readingDraft = undefined
   }
 
   /**
-   * @param layout - Beside-step preference or transient overlay, never persisted.
+   * @param layout - Persist only the beside-step choice, not the transient overlay.
    * @param open - Whether to show this form of the outline.
    */
   setOutlineOpen(layout: 'beside' | 'overlay', open: boolean): void {
+    if (this.#snapshot.outline[layout] === open) return
     this.#publish({ outline: { ...this.#snapshot.outline, [layout]: open } })
+    if (layout === 'beside') void this.#savePreference('outlineVisible', { outlineVisible: open })
+  }
+
+  #saveCourseChoice(courseId: string): void {
+    if (this.#courseToSave !== courseId) return
+    this.#courseToSave = undefined
+    void this.#savePreference('lastCourseId', { lastCourseId: courseId })
+  }
+
+  #selectCourseChoice(courseId: string): void {
+    if (this.#snapshot.selection.about?.header.courseId !== courseId) this.#courseToSave = courseId
+  }
+
+  #settleCourseChoice(
+    courseId: string,
+    outcome: Awaited<ReturnType<typeof loadProgram>>,
+    resumed?: ResumeMaterial,
+  ): void {
+    if (outcome.kind === 'missing' || outcome.kind === 'deleting') {
+      if (this.#courseToSave === courseId) this.#courseToSave = undefined
+    } else if (outcome.kind === 'ready' || resumed?.material.kind === 'ready')
+      this.#saveCourseChoice(courseId)
+  }
+
+  /**
+   * A native reply acknowledges a choice; its full view does not own this window's route.
+   * @param field - The field this intent owns, independently of other in-flight edits.
+   * @param request - Only the supplied value.
+   */
+  async #savePreference(
+    field: keyof SavePanelPreferencesRequest,
+    request: SavePanelPreferencesRequest,
+  ): Promise<void> {
+    const remote = this.#savePanelPreferences
+    if (!remote) return
+    const revision = ++this.#preferenceWrites[field]
+    if (field === 'outlineVisible') this.#outlineSaving = true
+    const { signal } = this.#preferencesLifetime
+    // Transport timing must not reorder two quick choices made in this window.
+    const pending = this.#preferenceWriteTail.then(() =>
+      signal.aborted ? false : savePanelPreferences(remote, request, signal),
+    )
+    this.#preferenceWriteTail = pending
+    const saved = await pending
+    if (signal.aborted || revision !== this.#preferenceWrites[field]) return
+    if (field === 'outlineVisible') this.#outlineSaving = false
+    if (saved) this.#failedPreferenceWrites.delete(field)
+    else this.#failedPreferenceWrites.add(field)
+    this.#publish({ preferenceSaveFailed: this.#failedPreferenceWrites.size > 0 })
+    this.#readPreferencesIfVisible()
+  }
+
+  #readPreferencesIfVisible(): void {
+    if (!this.#getPanelPreferences || this.#watchState !== 'opened') return
+    if (this.#snapshot.loadingCopy === undefined || !this.#preferencesDirty) return
+    if (this.#preferencesReading || this.#outlineSaving) return
+    this.#preferencesDirty = false
+    this.#preferencesReading = true
+    void this.#loadPreferences(this.#getPanelPreferences)
+  }
+
+  #canApplyOutline(revision: number): boolean {
+    return (
+      revision === this.#preferenceWrites.outlineVisible &&
+      !this.#failedPreferenceWrites.has('outlineVisible')
+    )
+  }
+
+  /**
+   * A superseded opening read cannot route; a fresh reply can confirm the same selection.
+   * @param remote - The scoped native preference read.
+   */
+  async #loadPreferences(remote: PreferencesRemote['getPanelPreferences']): Promise<void> {
+    const revision = this.#preferenceWrites.outlineVisible
+    const { signal } = this.#preferencesLifetime
+    const value = await loadPanelPreferences(remote, signal)
+    if (signal.aborted) return
+    this.#preferencesReading = false
+    const courseId = value?.lastCourseId
+    if (this.#preferencesDirty) {
+      this.#rememberInitialCourse(courseId ?? null)
+      this.#readIfVisible()
+      return
+    }
+    const restore = this.#acceptInitialPreferences(courseId)
+    if (value && this.#canApplyOutline(revision)) {
+      this.#publish({ outline: { ...this.#snapshot.outline, beside: value.outlineVisible } })
+    }
+    const remoteResume = this.#resumeRemote
+    if (restore && courseId && remoteResume) {
+      this.#openCourseRoute({ courseId, title: '' }, { remote: remoteResume, onArrival: () => {} })
+      return
+    }
+    this.#readIfVisible()
+  }
+
+  #rememberInitialCourse(courseId: string | null): void {
+    if (!this.#preferencesInitial || !this.#mayRestoreCourse) return
+    if (this.#supersededInitialCourse === undefined) this.#supersededInitialCourse = courseId
+  }
+
+  #acceptInitialPreferences(courseId: string | null | undefined): boolean {
+    const restore = this.#preferencesInitial && this.#mayRestoreCourse
+    this.#preferencesInitial = false
+    const initialCourse = this.#supersededInitialCourse
+    this.#supersededInitialCourse = undefined
+    return restore && (initialCourse === undefined || initialCourse === courseId)
   }
 
   retry(): void {
@@ -1367,9 +2008,75 @@ export class LibraryWindow {
     this.#invalidate()
   }
 
-  #refreshSelectedCourse(courseId: string): void {
+  #refreshSelectedCourse(courseId: string, compositionChanged = false): void {
     if (this.#snapshot.selection.about?.header.courseId === courseId) this.#invalidateAbout()
-    this.#refreshProgram(courseId)
+    this.#refreshProgram(courseId, compositionChanged)
+  }
+
+  #currentDraftStep(): ReadyStep | undefined {
+    const { step } = this.#snapshot
+    if (step?.kind !== 'ready' || step.view.kind !== 'exercise' || !step.view.isCurrentVersion)
+      return
+    if (step.notice === undefined || step.notice === 'presentation') return step
+  }
+
+  #refreshDraft({ courseId, stepId }: Extract<ChangeNotice, { kind: 'draft' }>): void {
+    const step = this.#currentDraftStep()
+    const scope = step?.view ?? this.#loadingDraftScope()
+    if (!scope || !sameStepAddress(scope, { courseId, stepId })) return
+    if (step && this.#snapshot.materialLoadingCopy !== undefined && !this.#drafts?.canRefresh())
+      return
+    // Revision orders writes to one readable record, not events across resets or semantic editions.
+    this.#queueDraftRefresh(scope)
+  }
+
+  #queueDraftRefresh({ courseId, stepId, stepVersion }: DraftScope): void {
+    this.#draftRefresh = { scope: { courseId, stepId, stepVersion }, attempted: false }
+    this.#readDraftIfVisible()
+  }
+
+  #readDraftIfVisible(): void {
+    const pending = this.#draftRefresh
+    if (!pending || this.#snapshot.materialLoadingCopy === undefined) return
+    if (this.#readingDraft?.invalidation === pending || this.#loadingDraftScope()) return
+    const step = this.#draftRefreshStep(pending)
+    if (!step) {
+      this.#draftRefresh = undefined
+      return
+    }
+    if (pending.attempted || !this.#drafts?.canRefresh()) return
+    // Keep an unproved invalidation, but do not spin on an unavailable read during this exposure.
+    pending.attempted = true
+    this.#loadStep(step)
+  }
+
+  #draftRefreshStep({ scope }: DraftRefresh): ReadyStep | undefined {
+    const step = this.#currentDraftStep()
+    if (step && matchesDraftScope(step.view, scope)) return step
+  }
+
+  #loadingDraftScope(): DraftScope | undefined {
+    // Continue owns its addressed material even while it awaits the companion outline.
+    if (this.#resumeRead || this.#snapshot.step?.kind === 'loading')
+      return this.#readingDraft?.scope
+  }
+
+  readonly #onDraftChanged = (): void => {
+    this.#publish({})
+    this.#readDraftIfVisible()
+  }
+
+  readonly #refreshChoice = (address: StepAddress): void => {
+    const step = this.#currentDraftStep()
+    if (step && sameStepAddress(step.address, address)) this.#queueDraftRefresh(step.view)
+  }
+
+  readonly #onDraftRefusal = (step: StepReadState, refusal: 'version' | 'removed'): void => {
+    if (refusal === 'version') this.#loadStep(step)
+    else {
+      this.#cancelStepAttempt()
+      this.#acceptMissingStep(step, settleStep(step, { kind: 'failed', reason: 'removed' }))
+    }
   }
 
   /** @param notice - Result of handling a change frame or a stream lifecycle transition. */
@@ -1380,6 +2087,16 @@ export class LibraryWindow {
         break
       case 'preparation':
         this.#refreshSelectedCourse(notice.courseId)
+        break
+      case 'draft':
+        this.#refreshDraft(notice)
+        break
+      case 'submission':
+        this.#choiceSubmissions?.invalidated(notice)
+        break
+      case 'preferences':
+        this.#preferencesDirty = true
+        this.#readPreferencesIfVisible()
         break
       default:
         this.#onWatchLifecycle(notice)
@@ -1399,6 +2116,7 @@ export class LibraryWindow {
       return
     }
     this.#watchState = 'closed'
+    this.#choiceSubmissions?.disconnected()
     if (result.kind === 'fatal') return
     if (this.#pending) this.#dirty = true
     this.#cancelRead()
@@ -1406,9 +2124,13 @@ export class LibraryWindow {
     this.#publish({ result: { kind: 'watch-failed', previous: listResult(result) } })
   }
 
+  /** @param resumed Whether replay, rather than a new baseline, covers missed changes. */
   #acceptOpening(resumed: boolean): void {
     // Replay can repair a resumed snapshot; without replay, invalidate reads that may have missed changes.
     this.#watchState = 'opened'
+    this.#drafts?.reopen()
+    this.#choiceSubmissions?.opened()
+    if (!resumed) this.#preferencesDirty = true
     if (resumed) this.#readAboutIfVisible()
     else if (this.#snapshot.selection.about) this.#invalidateAbout()
     const { result } = this.#snapshot
@@ -1422,12 +2144,20 @@ export class LibraryWindow {
     }
     if (resumed) this.#recoverProgram()
     else {
-      this.#refreshProgram(this.#snapshot.selection.courseId)
-      this.#invalidateStep()
+      this.#refreshProgram(this.#snapshot.selection.courseId, true)
+      this.#invalidateBaselineStep()
     }
   }
 
+  #invalidateBaselineStep(): void {
+    const step = this.#currentDraftStep()
+    if (step && this.#drafts) this.#queueDraftRefresh(step.view)
+    else this.#invalidateStep()
+  }
+
   dispose(): void {
+    this.#choiceSubmissions?.close()
+    this.#drafts?.close()
     this.#watchState = 'closed'
     this.#cancelQueuedSearch()
     this.#cancelRead()
@@ -1436,13 +2166,18 @@ export class LibraryWindow {
     this.#cancelProgramRead()
     for (const { abort } of this.#studyAttempts.values()) abort.abort()
     this.#studyAttempts.clear()
+    this.#placeLifetime.abort()
+    this.#preferencesLifetime.abort()
+    this.#pendingPlace = undefined
     this.#document.removeEventListener('visibilitychange', this.#updatePageVisibility)
+    this.#document.defaultView?.removeEventListener('pagehide', this.flushDraft)
     this.#listeners.clear()
     this.#visibleCopies.clear()
   }
 
   #waitForOpening(): void {
     this.#watchState = 'waiting'
+    this.#choiceSubmissions?.disconnected()
     if (this.#pending) this.#pending.interrupted = true
     if (this.#programRead) this.#programRead.interrupted = true
     if (this.#programRecovery === 'possible') this.#programRecovery = 'retry'
@@ -1463,6 +2198,7 @@ export class LibraryWindow {
 
   readonly #updatePageVisibility = (): void => {
     this.#pageVisible = !this.#document.hidden
+    if (!this.#pageVisible) this.flushDraft()
     this.#updateLoadingCopy()
     this.#readIfVisible()
   }
@@ -1471,6 +2207,8 @@ export class LibraryWindow {
     const loadingCopy = this.#pageVisible ? this.#visibleCopies.keys().next().value : undefined
     const materialLoadingCopy = this.#pageVisible ? this.#firstMaterialCopy() : undefined
     const previous = this.#snapshot
+    if (materialLoadingCopy === undefined && this.#draftRefresh)
+      this.#draftRefresh.attempted = false
     if (
       previous.loadingCopy !== loadingCopy ||
       previous.materialLoadingCopy !== materialLoadingCopy
@@ -1559,6 +2297,7 @@ export class LibraryWindow {
   }
 
   #flagContents(): void {
+    this.#libraryProjectionDirty = false
     this.#contentsDirty = true
     this.#cancelRecent()
     this.#recentDirty = true
@@ -1570,12 +2309,12 @@ export class LibraryWindow {
     const { removed, courseId, step: affected } = notice
     if (removed !== undefined) this.#forgetRemovedCourse(removed)
     if (courseId !== undefined && affected && affected !== 'selected') {
-      this.#refreshStudySurfaces(courseId)
+      this.#refreshStudySurfaces(courseId, 'published')
       this.#invalidateAffectedStep(courseId, affected)
       return
     }
     if (courseId !== undefined) {
-      this.#refreshSelectedCourse(courseId)
+      this.#refreshSelectedCourse(courseId, affected === 'selected')
     }
     this.#invalidateAffectedStep(courseId, affected)
     if (this.#snapshot.result.kind !== 'fatal') this.#invalidateContents()
@@ -1594,10 +2333,10 @@ export class LibraryWindow {
     }
   }
 
-  #refreshStudySurfaces(courseId: string): void {
+  #refreshStudySurfaces(courseId: string, publication?: 'published'): void {
     if (this.#snapshot.selection.about?.header.courseId === courseId) this.#invalidateAbout()
-    this.#invalidateStudyProgram(courseId)
-    this.#studyListDirty = true
+    this.#invalidateStudyProgram(courseId, publication)
+    this.#libraryProjectionDirty = true
     this.#readIfVisible()
   }
 
@@ -1641,7 +2380,7 @@ export class LibraryWindow {
         returnedAbout: null,
       })
     } else if (selection.courseId === courseId) {
-      this.#cancelProgramRead()
+      this.#cancelProgramRead('library')
       this.#publish({
         ...entries,
         selection: { ...selection, courseId: null },
@@ -1669,24 +2408,27 @@ export class LibraryWindow {
     this.#recentRead = undefined
   }
 
-  #cancelProgramRead(): void {
+  #cancelProgramRead(withdrawal?: 'library'): void {
+    if (withdrawal) this.#resumeRead?.onArrival(withdrawal)
     this.#cancelStepRead()
     this.#programDelay.cancel()
     this.#programRead?.abort.abort()
     this.#programRead = undefined
     this.#programRecovery = undefined
     this.#programIntent = undefined
+    this.#resumeRead = undefined
+    this.#resumeRetry = undefined
     this.#studyProgramDirty = false
   }
 
   #navigateProgram(
-    route: ReadyProgramRoute,
+    route: ProgramRoute,
     verify: boolean,
     accept: ProgramIntent['accept'],
     retryStep = false,
   ): void {
     const reading = this.#programRead !== undefined
-    if (!reading && !verify) {
+    if (!reading && !verify && isReadyProgram(route)) {
       accept(route)
       return
     }
@@ -1701,15 +2443,32 @@ export class LibraryWindow {
     if (refresh) this.#refreshProgram(this.#snapshot.selection.courseId)
   }
 
-  #refreshProgram(courseId: string | null): void {
+  #refreshProgram(courseId: string | null, invalidateResume = false): void {
     const { program, selection } = this.#snapshot
     if (program === null || courseId === null || selection.courseId !== courseId) return
-    this.#startProgram(courseId, { program: { ...program, pending: true } })
+    const active = this.#resumeRead
+    if (active) {
+      // An authoritative invalidation supersedes the whole opening, not just its outline.
+      // Keep the original foreground wait and focus intent; old replies lose their carrier.
+      if (invalidateResume) {
+        active.read.abort.abort()
+        const read = this.#newProgramRead()
+        this.#beginResume({ ...active, read })
+      }
+      return
+    }
+    this.#startProgram(courseId, { program: { ...program, pending: true } }, this.#resumeRetry)
   }
 
-  #invalidateStudyProgram(courseId: string): void {
+  #invalidateStudyProgram(courseId: string, publication?: 'published'): void {
     const { selection, program } = this.#snapshot
     if (selection.courseId !== courseId || program === null) return
+    // Only the stream can invalidate a pending opening; local acknowledgement is reconciled
+    // against the in-flight material read instead.
+    if (publication && this.#resumeRead) {
+      this.#refreshProgram(courseId, true)
+      return
+    }
     this.#studyProgramDirty = true
     this.#readStudyProgramIfVisible()
   }
@@ -1727,7 +2486,29 @@ export class LibraryWindow {
     }
   }
 
-  #startProgram(courseId: string, patch: Partial<Snapshot> & { program: ProgramRoute }): void {
+  #newProgramRead(): CarrierRead {
+    const read = { abort: new AbortController(), interrupted: this.#watchState === 'waiting' }
+    this.#programRead = read
+    return read
+  }
+
+  #beginResume(intent: Omit<ResumeRead, 'inconsistent'>): void {
+    const attempt = { ...intent, inconsistent: new Set<string>() }
+    this.#resumeRead = attempt
+    void this.#loadResume(attempt)
+  }
+
+  /**
+   * A new foreground selection cancels every addressed read owned by the previous route.
+   * @param courseId - Address of the course read.
+   * @param patch - One publication of the pending route and its known summary.
+   * @param resume - Present when the foreground read first resolves a Continue destination.
+   */
+  #startProgram(
+    courseId: string,
+    patch: Partial<Snapshot> & { program: ProgramRoute },
+    resume?: ResumeIntent,
+  ): void {
     const getProgram = this.#getProgram
     if (!getProgram) return
     if (patch.selection) {
@@ -1737,13 +2518,122 @@ export class LibraryWindow {
       this.#studyProgramDirty = false
     }
     this.#programRead?.abort.abort()
-    const read = { abort: new AbortController(), interrupted: this.#watchState === 'waiting' }
-    this.#programRead = read
+    const read = this.#newProgramRead()
+    this.#resumeRetry = undefined
     this.#programRecovery = undefined
     if (patch.program.result.kind === 'ready') this.#programDelay.cancel()
     else this.#programDelay.start(this.#publishElapsedDelay)
     this.#publish(patch)
-    void this.#loadProgram(getProgram, courseId, read)
+    if (resume) this.#beginResume({ courseId, read, ...resume })
+    else void this.#loadProgram(getProgram, courseId, read)
+  }
+
+  /**
+   * Hold the existing program wait until both required reads settle. Recheck a vanished address
+   * only while this carrier still owns the foreground; a repeated address is a real refusal.
+   * @param attempt - The single foreground lifetime across lookup, material and program.
+   */
+  async #loadResume(attempt: ResumeRead): Promise<void> {
+    this.#readingDraft = undefined
+    this.#retireOpeningDraft()
+    const { courseId, read, onArrival, remote } = attempt
+    const { getProgram, getResumeTarget } = remote
+    const target = await loadResumeTarget(getResumeTarget, courseId, read.abort.signal)
+    if (this.#programRead !== read) return
+    if (target.kind === 'step') await this.#loadResumeStep(attempt, target)
+    else if (target.kind === 'program')
+      await this.#loadProgram(getProgram, courseId, read, resumeNotice(target.reason))
+    else if (target.kind === 'not-prepared')
+      await this.#loadProgram(getProgram, courseId, read, 'not-prepared')
+    else {
+      this.#resumeRetry = { remote, onArrival }
+      this.#finishProgram(courseId, read, target)
+    }
+  }
+
+  /**
+   * @param attempt - Foreground admission and addresses already refused after lookup.
+   * @param target - The addressed material, with its local explanation.
+   * @param outline - The existing outline when only the addressed draft must be reread.
+   */
+  async #loadResumeStep(
+    attempt: ResumeRead,
+    target: Extract<ResumeTarget, { kind: 'step' }>,
+    outline?: Awaited<ReturnType<typeof loadProgram>>,
+  ): Promise<void> {
+    const { courseId, read, inconsistent, remote } = attempt
+    const address = { courseId, stepId: target.stepId }
+    const opening = { kind: 'loading', address } as const
+    const study = this.#studyReadContext(address)
+    const draftRead = this.#captureDraftRead(address, true)
+    const reply = await loadStep(remote.getStep, address, read.abort.signal)
+    if (this.#programRead !== read) return
+    const material = admittedDraftRead(reply, this.#drafts?.minimumVersion(address))
+    if (material.kind === 'gone') {
+      this.#finishProgram(courseId, read, {
+        kind: material.reason === 'deleting' ? 'deleting' : 'missing',
+      })
+    } else if (
+      material.kind === 'failed' &&
+      material.reason === 'removed' &&
+      !inconsistent.has(address.stepId)
+    ) {
+      inconsistent.add(address.stepId)
+      await this.#loadResume(attempt)
+    } else
+      await this.#loadResumeOutline(
+        attempt,
+        { opening, material, onArrival: attempt.onArrival, study, draftRead },
+        target,
+        outline,
+      )
+  }
+
+  /**
+   * Confirm the address across both reads before publishing material from this opening.
+   * @param attempt - The original Continue lifetime, including contradictions already retried.
+   * @param resumed - The addressed material and its readback context.
+   * @param target - The addressed target and its local explanation.
+   * @param knownOutline - The companion outline, reusable if only the draft changed.
+   */
+  async #loadResumeOutline(
+    attempt: ResumeRead,
+    resumed: ResumeMaterial,
+    target: Extract<ResumeTarget, { kind: 'step' }>,
+    knownOutline?: Awaited<ReturnType<typeof loadProgram>>,
+  ): Promise<void> {
+    const { courseId, remote, read, inconsistent } = attempt
+    const {
+      opening: { address },
+      material,
+    } = resumed
+    const outline =
+      knownOutline ?? (await loadProgram(remote.getProgram, { courseId }, read.abort.signal))
+    if (this.#programRead !== read) return
+    if (
+      outline.kind === 'ready' &&
+      material.kind === 'ready' &&
+      !confirmsPlacement(outline.program, material.view)
+    ) {
+      if (inconsistent.has(address.stepId)) {
+        this.#readingDraft = undefined
+        this.#retireOpeningDraft()
+        this.#finishProgram(courseId, read, outline, 'target-unavailable')
+        return
+      }
+      inconsistent.add(address.stepId)
+      await this.#loadResume(attempt)
+    } else if (
+      outline.kind !== 'missing' &&
+      outline.kind !== 'deleting' &&
+      this.#openingDraftChanged(this.#readingDraft, material)
+    ) {
+      await this.#loadResumeStep(attempt, target, outline)
+    } else {
+      this.#readingDraft = undefined
+      this.#finishProgram(courseId, read, outline, resumeNotice(target.reason), resumed)
+      this.#retireOpeningDraft()
+    }
   }
 
   /**
@@ -1752,36 +2642,101 @@ export class LibraryWindow {
    * @param getProgram - Read capability captured when the attempt starts.
    * @param courseId - Course addressed by this attempt, also used for removal cleanup.
    * @param read - Attempt identity and evidence of a carrier interruption during the read.
+   * @param notice - The Continue fallback explanation, if any.
    */
   async #loadProgram(
     getProgram: ProgramRemote['getProgram'],
     courseId: string,
     read: CarrierRead,
+    notice?: ProgramNotice,
   ): Promise<void> {
     const outcome = await loadProgram(getProgram, { courseId }, read.abort.signal)
-    const { program } = this.#snapshot
+    this.#finishProgram(courseId, read, outcome, notice)
+  }
+
+  /**
+   * Retire the shared wait only when its full outcome is ready or refused.
+   * @param courseId - Address of the active or withdrawn course.
+   * @param read - Foreground identity, checked before each publication.
+   * @param outcome - Settled normal program read or a refusal of an earlier required read.
+   * @param notice - Existing local message for a confirmed fallback.
+   * @param resumed - The addressed material when both reads belong to Continue.
+   */
+  #finishProgram(
+    courseId: string,
+    read: CarrierRead,
+    outcome: Awaited<ReturnType<typeof loadProgram>>,
+    notice?: ProgramNotice,
+    resumed?: ResumeMaterial,
+  ): void {
+    const { program, programNotice } = this.#snapshot
     if (this.#programRead !== read || program === null) return
+    this.#settleCourseChoice(courseId, outcome, resumed)
+    if (outcome.kind === 'missing' || outcome.kind === 'deleting') {
+      this.#forgetRemovedCourse(courseId, programWithdrawal[outcome.kind])
+      this.#invalidateContents()
+      return
+    }
     this.#programDelay.cancel()
     this.#programRead = undefined
+    this.#resumeRead = undefined
     const intent = this.#programIntent
     this.#programIntent = undefined
     this.#programRecovery = correlateCarrierFailure(outcome.kind, read)
     const result = outcome.kind === 'carrier-possible' ? ({ kind: 'failed' } as const) : outcome
-    if (result.kind === 'ready') {
-      this.#acceptProgram(program, result.program, intent)
+    const { result: previous } = program
+    const nextNotice = notice ?? programNotice
+    if (resumed) {
+      this.#acceptResumeMaterial(program, result, resumed, notice)
+      this.#recoverProgram()
       return
     }
-    const { result: previous } = program
-    const { kind } = result
-    if (kind === 'missing' || kind === 'deleting') {
-      this.#forgetRemovedCourse(courseId, kind === 'missing' ? 'not-found' : kind)
-      this.#invalidateContents()
+    if (result.kind === 'ready') {
+      this.#acceptProgram(program, result.program, intent, nextNotice)
       return
     }
     if (previous.kind === 'ready') {
       this.#publish({ program: { ...program, pending: false, refreshFailure: result } })
-    } else this.#publish({ program: { ...program, pending: false, result } })
+    } else
+      this.#publish({ program: { ...program, pending: false, result }, programNotice: nextNotice })
     this.#recoverProgram()
+  }
+
+  /**
+   * Compose one visible arrival without pretending a failed outline proved markers or totals.
+   * @param route - Known course header reserved during the foreground wait.
+   * @param result - The companion outline, possibly refused independently of the step.
+   * @param resumed - The exact material reply and the initiating copy's focus callback.
+   * @param notice - Reason for a removed saved target, if applicable.
+   */
+  #acceptResumeMaterial(
+    route: ProgramRoute,
+    result: Exclude<ProgramRoute['result'], { kind: 'loading' }>,
+    resumed: ResumeMaterial,
+    notice: ProgramNotice | undefined,
+  ): void {
+    const { opening, material, onArrival, study, draftRead } = resumed
+    const { address } = opening
+    const lesson = material.kind === 'ready' ? material.view.lesson : undefined
+    const accepted =
+      result.kind === 'ready'
+        ? readyProgramRoute(result.program, locateStep(result.program, address.stepId))
+        : { ...route, result, pending: false }
+    const step = settleStep(opening, material)
+    this.#placeIntent = opening
+    this.#offerPlaceDisplay(opening, step)
+    const lessonId = accepted.target?.lesson.lessonId ?? lesson?.lessonId
+    if (lessonId !== undefined) onArrival({ lessonId })
+    const patch = {
+      program: accepted,
+      programNotice: notice,
+      step,
+    }
+    if (material.kind === 'ready') {
+      this.#adoptDraftRead(draftRead, step, material.view, accepted)
+      const studied = this.#acceptStudyFromRead(opening, material.view, study)
+      this.#publishStudyMark(retainedStep(step), studied, patch)
+    } else this.#publish(patch)
   }
 
   /**
@@ -1790,30 +2745,33 @@ export class LibraryWindow {
    * @param route - Previous screen and last accepted program revision.
    * @param program - Candidate revision returned by the current read.
    * @param intent - A one-shot navigation action detached from the window before publication.
+   * @param notice - The selected Continue reason, if an initial program fallback reached this route.
    */
   #acceptProgram(
     route: ProgramRoute,
     program: ProgramView,
     intent: ProgramIntent | undefined,
+    notice: ProgramNotice | undefined,
   ): void {
     const { acceptedChangeNumber, target } = route
     if (acceptedChangeNumber !== undefined && program.changeNumber < acceptedChangeNumber) {
       this.#publish({ program: { ...route, pending: false } })
       return
     }
-    const { title, metrics } = program
-    const current = target === null ? null : locateStep(program, target.stepId)
-    const removed = current === null && target !== null
-    const accepted: ReadyProgramRoute = {
-      course: { title, metrics },
-      result: { kind: 'ready', program },
-      pending: false,
-      acceptedChangeNumber: program.changeNumber,
-      target: removed ? { ...target, removed: true } : current,
-    }
+    const { step } = this.#snapshot
+    const placement = programPlacement(program, target, step)
+    const { removed } = placement
+    const accepted = readyProgramRoute(program, placement.target)
     if (removed && !intent?.retryStep) {
-      this.#publish({ program: accepted, programNotice: 'target-unavailable' })
-    } else this.#publish({ program: accepted })
+      // When the initial outline was unavailable, there is no previous program target to mark.
+      const retained =
+        !target && step ? settleStep(step, { kind: 'failed', reason: 'removed' }) : step
+      this.#publish({
+        program: accepted,
+        programNotice: unavailableProgramNotice(this.#snapshot.programNotice),
+        step: retained,
+      })
+    } else this.#publish({ program: accepted, programNotice: notice })
     // Consume before running: an unavailable click can trigger one confirming read, not a loop.
     intent?.accept(accepted)
   }
@@ -1824,17 +2782,13 @@ export class LibraryWindow {
    * During a different draft, keep invalidations queued for the selection that survives the edit.
    */
   #readIfVisible(): void {
+    this.#readPreferencesIfVisible()
     this.#readAboutIfVisible()
     this.#readStepIfVisible()
+    this.#readDraftIfVisible()
     this.#readStudyProgramIfVisible()
-    if (
-      this.#watchState !== 'opened' ||
-      this.#snapshot.loadingCopy === undefined ||
-      this.#snapshot.result.kind === 'fatal' ||
-      hasDifferentSearchDraft(this.#snapshot.selection)
-    )
-      return
-    this.#queueVisibleStudyList()
+    if (!this.#canReadLibrary()) return
+    this.#queueLibraryProjection()
     const pending = this.#pending
     if (pending?.emptySection !== undefined) {
       if (pending.revision === this.#revision) {
@@ -1851,11 +2805,25 @@ export class LibraryWindow {
     else this.#readRecentIfNeeded()
   }
 
-  #queueVisibleStudyList(): void {
+  #canReadLibrary(): boolean {
+    const { loadingCopy, result, selection } = this.#snapshot
+    const restoring =
+      this.#getPanelPreferences && this.#preferencesInitial && this.#mayRestoreCourse
+    return (
+      this.#watchState === 'opened' &&
+      loadingCopy !== undefined &&
+      result.kind !== 'fatal' &&
+      !restoring &&
+      !hasDifferentSearchDraft(selection)
+    )
+  }
+
+  #queueLibraryProjection(): boolean {
     const { selection } = this.#snapshot
-    if (!this.#studyListDirty || selection.about || selection.courseId !== null) return
-    this.#studyListDirty = false
+    if (!this.#libraryProjectionDirty || selection.about || selection.courseId !== null)
+      return false
     this.#flagContents()
+    return true
   }
 
   #readRecentIfNeeded(): void {
@@ -1959,13 +2927,38 @@ export class LibraryWindow {
     this.#publish({})
   }
 
-  #publish(patch: Partial<Snapshot>): void {
-    const previous = this.#snapshot.step?.address
-    if (previous && patch.step !== undefined && patch.step?.address !== previous) {
-      const key = studyKey(previous)
-      const phase = this.#studyAttempts.get(key)?.phase
-      if (phase === 'saved' || phase === 'write-failed') this.#studyAttempts.delete(key)
+  #draftPresentation(
+    patch: Partial<Snapshot>,
+    { program, step }: Pick<Snapshot, 'program' | 'step'>,
+  ) {
+    if (patch.step !== undefined || patch.program !== undefined) {
+      const removed = withdrawnStep(program, step)
+      this.#drafts?.select(step, removed)
     }
+    return { draft: this.#drafts?.surface, ...this.#choicePresentation(step) }
+  }
+
+  #choicePresentation(state: Snapshot['step']): Pick<Snapshot, 'choiceDraft' | 'choiceSubmission'> {
+    const choiceDraft = this.#drafts?.choice
+    const ready = state?.kind === 'ready' ? state : undefined
+    const choiceSubmission =
+      ready?.view.kind === 'exercise' && choiceDraft
+        ? this.#choiceSubmissions?.present(ready.view, choiceDraft, ready.notice === 'presentation')
+        : undefined
+    return { choiceDraft, choiceSubmission }
+  }
+
+  #retireStudyFeedback(step: Snapshot['step'] | undefined): void {
+    const previous = this.#snapshot.step?.address
+    if (!previous || step === undefined || step?.address === previous) return
+    const key = studyKey(previous)
+    const phase = this.#studyAttempts.get(key)?.phase
+    if (phase === 'saved' || phase === 'write-failed') this.#studyAttempts.delete(key)
+  }
+
+  /** @param patch State accepted by the owning window operation, before copy projection. */
+  #publish(patch: Partial<Snapshot>): void {
+    this.#retireStudyFeedback(patch.step)
     const next = {
       ...this.#snapshot,
       ...patch,
@@ -1976,7 +2969,11 @@ export class LibraryWindow {
       stepAnnouncement: this.#stepDelay.takeAnnouncement,
       stepRetrying: this.#programIntent?.retryStep === true,
     }
-    this.#snapshot = { ...next, ...this.#studyPresentation(next) }
+    this.#snapshot = {
+      ...next,
+      ...this.#draftPresentation(patch, next),
+      ...this.#studyPresentation(next),
+    }
     this.#listeners.forEach((listener) => {
       listener()
     })

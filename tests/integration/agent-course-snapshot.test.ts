@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -17,6 +18,7 @@ import {
   type DiagnosticRecord,
   diagnosticRecordContract,
 } from '../../packages/learn/src/host/library/index.ts'
+import * as Materials from '../../packages/learn/src/host/materials/index.ts'
 import {
   bindAgentCourseSnapshot,
   readAgentCourse,
@@ -26,6 +28,7 @@ import { createGenerationFence } from '../../packages/learn/src/host/storage/gen
 import { nativeDomain } from '../../packages/learn/src/host/storage/native-domain.ts'
 import { createRecordWriter } from '../../packages/learn/src/host/storage/record-writer.ts'
 import { publication } from '../fixtures/storage/course-crash-profile.ts'
+import { call, mounted, rendered, valueOf } from './fixtures/material-chat.ts'
 import { withNativeStore } from './fixtures/native-store.ts'
 
 const id = (number: number) => `51673b19-052a-4b6a-9c25-${String(number).padStart(12, '0')}`
@@ -100,6 +103,215 @@ const composition = {
   operationId: null,
 }
 const row = (data: unknown, v = 1, owner = courseId) => ({ v, owner, data })
+
+// An unexpected failure during build readback is not proof of empty or unreadable inventory.
+test('masks an unexpected build readback failure without returning course data', async () => {
+  const bindMaterials = Materials.bindMaterialOperations
+  const observation = vi.fn<Parameters<typeof bindMaterials>[0]['localSearchObservation']>()
+  using binding = vi
+    .spyOn(Materials, 'bindMaterialOperations')
+    .mockImplementation((ports) => bindMaterials({ ...ports, localSearchObservation: observation }))
+  await mounted(async (ctx, agent, _sibling, home, store) => {
+    await store.table('courses').put(courseId, row(draft))
+    ctx.provide('workingDirectory', { get: () => home, host: () => undefined })
+    const read = () => call(ctx, agent, 'learn_course_read', { view: 'course', courseId })
+    expect(valueOf(await read()).answer).toMatchObject({ state: 'draft', operations: [] })
+    valueOf(
+      await call(ctx, agent, 'learn_material_write', {
+        kind: 'add',
+        courseId,
+        source: { kind: 'chat-text', text: 'Readable sample.' },
+        title: 'Source',
+        addedBy: 'agent',
+        purpose: 'basis',
+      }),
+    )
+    const privateText = 'Private observation lookup diagnostic'
+    observation.mockImplementationOnce(() => {
+      throw new Error(privateText)
+    })
+    const failed = await read()
+    expect(failed).toMatchObject({
+      isError: true,
+      error: { info: { code: 'TOOL_OUTCOME_UNKNOWN' } },
+    })
+    expect(failed).not.toHaveProperty('value')
+    expect(rendered(failed)).not.toContain(privateText)
+    expect(binding).toHaveBeenCalledOnce()
+    expect(observation).toHaveBeenCalledOnce()
+  })
+})
+
+// The mounted reads must agree with the confirmed admission, not infer a build from a preview.
+test('projects an admitted draft build and removes the plan wait on an addressed stop', async () => {
+  await mounted(async (ctx, agent, sibling, home, store) => {
+    await store.table('courses').put(courseId, row(draft))
+    const workspace = vi.fn(() => home)
+    ctx.provide('workingDirectory', { get: workspace, host: () => undefined })
+    ctx.provide('workspaceRegistry', { archivedSessionIds: [] })
+    const observed: { evidence?: object } = {}
+    let opening: unknown
+    ctx.provide('dshLearnLocalSearchObservation', {
+      read(scope: { opening: unknown }) {
+        opening = scope.opening
+        return observed.evidence
+      },
+    })
+    const readCourse = async (caller = agent) =>
+      valueOf(await call(ctx, caller, 'learn_course_read', { view: 'course', courseId })).answer
+    const list = async () =>
+      valueOf(await call(ctx, agent, 'learn_material_read', { view: 'list', courseId, offset: 20 }))
+        .answer
+    expect(await readCourse()).toMatchObject({ state: 'draft', operations: [] })
+    const renamed = await call(ctx, agent, 'learn_course_write', {
+      kind: 'update',
+      courseId,
+      title: 'Renamed draft',
+    })
+    expect(valueOf(renamed).answer).toMatchObject({
+      texts: { title: 'Renamed draft' },
+      operations: [],
+    })
+    const { answer: added } = valueOf(
+      await call(ctx, agent, 'learn_material_write', {
+        kind: 'add',
+        courseId,
+        source: { kind: 'chat-text', text: 'Readable sample.' },
+        title: 'Source',
+        addedBy: 'agent',
+        purpose: 'basis',
+      }),
+    )
+    assert(added && typeof added === 'object' && 'materialId' in added)
+    const preview = () => call(ctx, agent, 'learn_preview', { view: 'knowledge-base', courseId })
+    expect(valueOf(await preview()).answer).toMatchObject({
+      failedChecks: [{ code: 'processor-not-ready' }],
+    })
+    const withoutWait = ['goal', 'explanation-language', 'materials', 'diagnostic']
+    expect(await readCourse()).toMatchObject({ missingForPlan: withoutWait, operations: [] })
+    observed.evidence = {
+      session: agent.session,
+      workspace: home,
+      opening,
+      observedAt: performance.now(),
+      basis: {
+        courseId,
+        generation: 1,
+        model: {
+          processorId: 'qwen-embedding',
+          location: 'local',
+          modelName: 'Qwen3-Embedding-4B-Q4_K_M/1',
+        },
+        sources: [
+          {
+            version: { materialId: added.materialId, materialVersion: 1 },
+            resultNumber: 1,
+            fragmentCount: 1,
+          },
+        ],
+      },
+      modelVerified: true,
+      storeVerified: true,
+    }
+    expect(await readCourse()).toMatchObject({
+      missingForPlan: ['goal', 'explanation-language', 'materials', 'knowledge-base', 'diagnostic'],
+      operations: [],
+    })
+    // Both samples initially match; a workspace switch before release withholds the wait.
+    workspace
+      .mockReturnValueOnce(home)
+      .mockReturnValueOnce(home)
+      .mockReturnValueOnce(join(home, 'elsewhere'))
+    expect(await readCourse()).toMatchObject({ missingForPlan: withoutWait, operations: [] })
+    expect(await readCourse(sibling)).toMatchObject({ missingForPlan: withoutWait, operations: [] })
+    const qualified = await preview()
+    const ready = valueOf(qualified).answer
+    expect(ready).toMatchObject({ failedChecks: [], expectedSeconds: null })
+    expect(rendered(qualified)).toContain(
+      'admit the first build in the current course-creation flow',
+    )
+    assert(ready && typeof ready === 'object' && 'previewId' in ready)
+    const { answer: started } = valueOf(
+      await call(ctx, agent, 'learn_work_start', {
+        kind: 'knowledge-base',
+        courseId,
+        previewId: ready.previewId,
+      }),
+    )
+    assert(started && typeof started === 'object' && 'operation' in started)
+    const { operation } = started
+    assert(operation && typeof operation === 'object' && 'operationId' in operation)
+    const { operationId } = operation
+    expect(await readCourse(sibling)).toMatchObject({
+      missingForPlan: ['goal', 'explanation-language', 'materials', 'knowledge-base', 'diagnostic'],
+      operations: [
+        {
+          operationId,
+          state: 'running',
+          executor: 'other-conversation',
+          partCounts: { ready: 0, unfinished: 1, total: 1 },
+        },
+      ],
+    })
+    expect(await list()).toMatchObject({
+      items: [],
+      total: 1,
+      knowledgeBase: {
+        state: 'building',
+        operationId,
+        expectedSeconds: null,
+        sources: [
+          {
+            version: { materialId: added.materialId, materialVersion: 1 },
+            title: 'Source',
+            indexedCount: 0,
+            fragmentCount: 1,
+          },
+        ],
+      },
+    })
+    valueOf(await call(ctx, sibling, 'learn_stop', { kind: 'operation', courseId, operationId }))
+    expect(await readCourse()).toMatchObject({
+      missingForPlan: withoutWait,
+      operations: [
+        { operationId, state: 'stopped', stopReason: 'learner', allowedActions: ['resume'] },
+      ],
+    })
+    expect(await list()).toMatchObject({ knowledgeBase: { state: 'none', operationId } })
+    valueOf(
+      await call(ctx, agent, 'learn_material_write', {
+        kind: 'add',
+        courseId,
+        source: { kind: 'chat-text', text: 'Readable late input.' },
+        title: 'Late source',
+        addedBy: 'agent',
+        purpose: 'basis',
+      }),
+    )
+    expect(await readCourse()).toMatchObject({
+      missingForPlan: withoutWait,
+      operations: [{ operationId, state: 'stopped' }],
+    })
+    const words = await call(ctx, agent, 'learn_material_read', {
+      view: 'search',
+      courseId,
+      query: 'late',
+    })
+    expect(valueOf(words).answer).toMatchObject({
+      searchMode: 'words',
+      fragments: [{ text: 'Readable late input.', foundBy: 'words' }],
+    })
+    expect([...store.table('operations').entries()]).toHaveLength(1)
+    assert(typeof operationId === 'string')
+    await store.table('operations').put(operationId, row({ courseId, operationId }))
+    expect(await readCourse()).toMatchObject({
+      missingForPlan: withoutWait,
+      operations: [],
+      unreadable: [{ table: 'operations', key: '[knowledge-base-inventory]', problem: 'damaged' }],
+    })
+  })
+})
+
 const profile = { ...emptyLearnerProfile(courseId), updatedAt: createdAt }
 const completeProfile = { ...profile, goal: 'Private learner goal', scope: 'Private learner scope' }
 const sharedLanguage = row(
@@ -180,17 +392,7 @@ const planKey = `${courseId}/2`
 const compositionKey = `${courseId}/${moduleId}/1`
 const storeFixture = (
   tables: Partial<
-    Record<
-      | 'courses'
-      | 'plan_versions'
-      | 'compositions'
-      | 'last_places'
-      | 'course_changes'
-      | 'diagnostics'
-      | 'studied_marks'
-      | 'set_aside_records',
-      Map<string, unknown>
-    >
+    Record<Parameters<NonNullable<SnapshotInputs[0]>['table']>[0], Map<string, unknown>>
   > = {},
 ): NonNullable<SnapshotInputs[0]> => ({
   table(name) {

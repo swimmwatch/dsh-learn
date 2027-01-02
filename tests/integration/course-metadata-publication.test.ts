@@ -24,6 +24,7 @@ import {
   createAuthoredStepContent,
   createStoredText,
 } from '../../packages/learn/src/host/reading/index.ts'
+import { bindAuthoredModuleReadback } from '../../packages/learn/src/host/reading/storage/read-authored-module.ts'
 import { parseStepContentRecord } from '../../packages/learn/src/host/reading/storage/step-content-record.ts'
 import { CourseWriteQueue } from '../../packages/learn/src/host/storage/course-write-queue.ts'
 import { createGenerationFence } from '../../packages/learn/src/host/storage/generation-fence.ts'
@@ -211,7 +212,7 @@ test('shares the fresh draft and numbered-recovery fences and reports newer cont
         await rows.delete(key)
       }
       const owner = `${courseId}/${otherId}`
-      await store.table('step_contents').put(`${owner}/1/0`, { v: 2, owner, data: {} })
+      await store.table('step_contents').put(`${owner}/1/0`, { v: 4, owner, data: {} })
       const startup = await prepareStartupRecovery(bound.steps, 'current', queue.signal)
       expect(startup.eligibility.canChangeCourse(courseId)).toBe(false)
       changes.length = 0
@@ -348,6 +349,88 @@ test('prepares hidden native dependents without replacing occupied versions', as
   onTestFinished,
 }) => {
   await expect(authoredPublicationFixture(onTestFinished, false)).resolves.toBeUndefined()
+})
+
+test('refuses fixture exercise content in the authored theory readback', async ({
+  onTestFinished,
+}) => {
+  const open = await temporaryDatabase(onTestFinished)
+  await open(async (store) => {
+    const moduleId = otherId
+    const compositionNumber = 1
+    const step = {
+      stepId: otherId,
+      stepVersion: 1,
+      presentationRevision: 0,
+      checkVersion: null,
+      learnerActions: [],
+    }
+    const key = `${courseId}/${step.stepId}/1/0`
+    const origin = {
+      origin: 'created',
+      source: null,
+      changes: null,
+      checkIsOwn: true,
+      licence: null,
+    }
+    const data = {
+      courseId,
+      stepId: step.stepId,
+      stepVersion: 1,
+      presentationRevision: 0,
+      kind: 'exercise',
+      video: null,
+      origin,
+      blocks: [
+        {
+          kind: 'text',
+          blockId: 'body',
+          text: { kind: 'inline', text: 'Question' },
+          sources: [],
+          modelSupplement: false,
+        },
+      ],
+      checksum: `sha256:${'42'.repeat(32)}`,
+      createdAt,
+      exercise: {
+        form: { kind: 'text' },
+        maxPoints: 1,
+        grading: { kind: 'exact' },
+        scoringText: 'One point.',
+        successText: 'Give one answer.',
+        hasVariants: false,
+        origin,
+      },
+    }
+    await store.table('compositions').put(`${courseId}/${moduleId}/1`, {
+      v: 1,
+      owner: courseId,
+      data: {
+        courseId,
+        moduleId,
+        compositionNumber,
+        planVersion: 1,
+        createdAt,
+        reason: 'proposed-change',
+        operationId: null,
+        lessons: [{ lessonId: otherId, title: 'Question', steps: [step] }],
+      },
+    })
+    expect(parseStepContentRecord(key, data)).toStrictEqual(data)
+    await store.table('step_contents').put(key, { v: 2, owner: `${courseId}/${step.stepId}`, data })
+    const readback = bindAuthoredModuleReadback(
+      (table, key) => store.table(table).get(key),
+      () => Promise.reject(new Error('Authored readback must refuse before reading the exercise')),
+    )
+    await expect(readback(courseId, 1, { moduleId, compositionNumber })).rejects.toMatchObject({
+      outcome: {
+        kind: 'content-unavailable',
+        entity: 'step-version',
+        id: key,
+        reason: 'record-damaged',
+      },
+    })
+  })
 })
 
 test('publishes the whole authored view at the deciding ACK and preserves history on reopen', async ({

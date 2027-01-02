@@ -88,7 +88,7 @@ export const pythonModules = [
   { title: 'Итоговый модуль', weight: 10, maxPoints: 10, lessons: [] },
 ]
 
-export const asyncLesson = [
+const asyncTheory = [
   `# Зачем нужна асинхронность
 
 ## Пока одна операция ждёт, другая может работать
@@ -146,16 +146,196 @@ CPU-bound задача устроена иначе: например, больш
 - Почему gather перекрывает три ожидания, а три await подряд — нет?
 - Поможет ли asyncio ускорить долгий расчёт без ввода-вывода?`,
   '# Три независимых ожидания\n\nПроследите, когда каждая корутина приостанавливается и когда цикл событий возвращает ей управление. Сравните с последовательным примером.',
-  '# Порядок результатов\n\nПоменяйте задержки трёх источников. Объясните, почему порядок результатов соответствует аргументам asyncio.gather, а не моментам завершения.',
-  '# Две зависимые операции\n\nОпределите, где ожидание должно остаться последовательным, если адрес второго запроса появляется только в результате первого.',
-  '# Ввод-вывод или вычисление?\n\nСравните чтение ответа по сети и перебор большого диапазона чисел. В каком случае цикл событий сможет заняться другой работой во время ожидания?',
-  '# Самопроверка\n\nПочему недостаточно добавить async перед функцией с time.sleep? Опишите, чем заменить блокирующее ожидание.',
 ]
 
 export const waitingDiagram = `<svg xmlns="http://www.w3.org/2000/svg" width="480" height="160" viewBox="0 0 480 160">
 <rect width="480" height="160" fill="#eef2ff"/>
 <path d="M40 40h120m16 0h120m16 0h120M40 80h120m-120 22h120m-120 22h120" fill="none" stroke="#3450a1" stroke-width="12"/>
 </svg>`
+
+export const asyncTextExercise = {
+  index: 4,
+  spec: {
+    form: { kind: 'text' },
+    grading: { kind: 'exact' },
+    hasVariants: false,
+    maxPoints: 1,
+    scoringText: 'Один балл за точный ответ.',
+    successText: 'Назовите случай, в котором цикл событий продолжит работу.',
+  },
+  check: {
+    key: {
+      kind: 'text',
+      pattern: null,
+      accepted: ['ввод-вывод'],
+      parts: null,
+      caseSensitive: false,
+    },
+    mistakeNotes: [],
+    correctComment: null,
+    incorrectComment: null,
+    variantRule: null,
+    solution: { kind: 'inline', text: 'Во время ожидания ввода-вывода.' },
+    samples: [],
+  },
+} as const
+
+export type AsyncChoiceExercise = {
+  markdown: string
+  spec: Omit<ChoiceSpec, 'origin'>
+  correctIds: string[]
+  mistakeNotes: { itemId: string; message: string }[]
+  correctComment: string
+  incorrectComment: string | null
+  solution: string
+}
+
+export const asyncSingleChoiceHeading =
+  'В каком случае asyncio поможет сократить общее время работы программы, если сравнить ожидание ввода-вывода и вычисления на процессоре?'
+
+const asyncSingleChoice = {
+  markdown: `# ${asyncSingleChoiceHeading}`,
+  spec: {
+    form: {
+      kind: 'single-choice',
+      shuffled: false,
+      shownCount: null,
+      options: [
+        {
+          itemId: 'http',
+          markdown:
+            'Одновременно получить **ответы** от нескольких HTTP API через асинхронный клиент: пока один сервер отвечает, цикл событий может обрабатывать другие запросы.',
+        },
+        {
+          itemId: 'hashes',
+          markdown:
+            'Быстрее **вычислить хеши** миллионов строк в обычном цикле Python, просто добавив `async` перед объявлением функции.',
+        },
+        {
+          itemId: 'archive',
+          markdown:
+            'Сжать большой **архив** на одном ядре без пауз на ввод-вывод, заменив обычную функцию на корутину.',
+        },
+        {
+          itemId: 'requests',
+          markdown:
+            'Ускорить последовательные **HTTP-запросы** через `requests.get()`, вызвав их внутри `async def` без асинхронного клиента.',
+        },
+        {
+          itemId: 'images',
+          markdown:
+            'Обработать тяжёлые **изображения** параллельно на всех ядрах, запустив обычные вычисления через `asyncio.gather()`.',
+        },
+        {
+          itemId: 'blocking',
+          markdown:
+            'Не блокировать **цикл событий** во время `time.sleep(2)`, если вызвать эту функцию из корутины.',
+        },
+      ],
+    },
+    maxPoints: 2,
+    grading: { kind: 'exact' },
+    hasVariants: false,
+    scoringText: '2 балла за точный ответ.',
+    successText: 'Выберите один случай, в котором ожидания могут перекрываться.',
+  },
+  correctIds: ['http'],
+  mistakeNotes: [{ itemId: 'hashes', message: 'Само объявление async не ускоряет вычисления.' }],
+  correctComment: 'Цикл событий работает, пока клиент ждёт ответ.',
+  incorrectComment: 'Различайте ожидание ввода-вывода и занятость процессора.',
+  solution: 'Первый вариант: независимые ожидания ответов от HTTP API могут перекрываться.',
+} satisfies AsyncChoiceExercise
+
+const asyncMultipleChoice = {
+  markdown:
+    'Какие операции позволяют циклу событий выполнять другие задачи во время ожидания?\n\nСчитайте, что асинхронные функции вызываются с `await`, а библиотеки настроены правильно.',
+  spec: {
+    form: {
+      kind: 'multiple-choice',
+      shuffled: false,
+      shownCount: null,
+      options: [
+        {
+          itemId: 'async-sleep',
+          markdown:
+            '`await asyncio.sleep(2)`: приостановить текущую корутину на две секунды, не останавливая выполнение остальных задач.',
+        },
+        {
+          itemId: 'async-http',
+          markdown:
+            '`await session.get(url)` в aiohttp: дождаться **ответа сервера** через асинхронный HTTP-клиент.',
+        },
+        {
+          itemId: 'sync-query',
+          markdown:
+            'Вызвать `connection.fetch(query)` в синхронном драйвере **базы данных** прямо в корутине: ждать результата запроса в потоке цикла событий.',
+        },
+        {
+          itemId: 'blocking',
+          markdown:
+            '`time.sleep(2)` внутри `async def`: сделать паузу перед следующим `await`, оставив цикл событий свободным для других корутин.',
+        },
+        {
+          itemId: 'squares',
+          markdown:
+            'Вычислять **сумму квадратов** в длинном обычном цикле Python внутри `async def`: объявление `async` автоматически распределит вычисления между задачами.',
+        },
+      ],
+    },
+    maxPoints: 2,
+    grading: { kind: 'per-part', pointsPerPart: 1 },
+    hasVariants: false,
+    scoringText: '1 балл за каждый верный вариант. Если выбран лишний вариант — 0 баллов.',
+    successText:
+      'Выберите все операции, которые отдают управление циклу событий, и ни одной лишней.',
+  },
+  correctIds: ['async-sleep', 'async-http'],
+  mistakeNotes: [
+    { itemId: 'blocking', message: 'Блокирующая пауза задерживает весь цикл событий.' },
+  ],
+  correctComment: 'Верно: корутина приостанавливается, а цикл событий продолжает работу.',
+  incorrectComment: 'Проверьте, где ожидание действительно отдаёт управление.',
+  solution: 'Асинхронная пауза и ожидание асинхронного HTTP-клиента освобождают цикл событий.',
+} satisfies AsyncChoiceExercise
+
+const asyncZeroChoice = {
+  markdown:
+    '# Самопроверка\n\nЧем заменить блокирующее ожидание внутри корутины, чтобы цикл событий продолжал работать?',
+  spec: {
+    form: {
+      kind: 'single-choice',
+      shuffled: true,
+      shownCount: null,
+      options: [
+        { itemId: 'block', markdown: 'Вызвать `time.sleep(1)` внутри `async def`.' },
+        { itemId: 'yield', markdown: 'Вызвать `await asyncio.sleep(1)`.' },
+      ],
+    },
+    maxPoints: 0,
+    grading: { kind: 'exact' },
+    hasVariants: true,
+    scoringText: 'Это задание не начисляет баллы.',
+    successText: 'Выберите ожидание, которое не блокирует цикл событий.',
+  },
+  correctIds: ['yield'],
+  mistakeNotes: [],
+  correctComment: 'Верно: корутина уступает управление циклу событий.',
+  incorrectComment: null,
+  solution: 'await asyncio.sleep(1) приостанавливает только текущую корутину.',
+} satisfies AsyncChoiceExercise
+
+export const asyncLesson: readonly (string | AsyncChoiceExercise)[] = [
+  ...asyncTheory,
+  asyncSingleChoice,
+  asyncMultipleChoice,
+  '# Ввод-вывод или вычисление?\n\nСравните чтение ответа по сети и перебор большого диапазона чисел. В каком случае цикл событий сможет заняться другой работой во время ожидания?',
+  asyncZeroChoice,
+]
+
+export const nativeReadingChats = {
+  linked: { workspace: 'workspace', title: 'DSL-12 synthetic course chat' },
+  retained: { workspace: 'dsl-12-reading', title: 'DSL-12 synthetic retained chat' },
+} as const
 
 // Plan maxima and thresholds are independent of progress: the current read model has no learning results.
 export const companionCourses = [
@@ -248,3 +428,4 @@ export const companionCourses = [
     'Найдите свой текущий каталог и перечислите файлы внутри него.',
   ],
 ] as const
+import type { ChoiceSpec } from '../../../packages/learn/src/host/types.ts'
