@@ -21,7 +21,7 @@
 
 - [x] The existing fixture produces the agreed CHOICE and C-13 scenario data without changing unrelated cases, with real mounted choice flows and role-correct feedback available for product comparison. Test-only states never become a production API.
 
-### Separate product acceptance (T5, not run)
+### Separate product acceptance (T5)
 
 - [ ] The existing real product route observes correct/partial/wrong and zero-point success, known check failure, lost response and restart. The result is counted once; draft/order and prior best survive, and empty input leaves confirmed progress and Next unchanged.
 - [ ] The final comparison uses the exact indexed width/state pairs including the four 1440 loading originals, or marks their exact witness as outstanding rather than substituting another state. Check short/long pending and retry, stable Next/selection, keyboard focus and disabled/error states in the prescribed Base and Claude Style Light/Dark; keep meaningful 3:1, existing axe and page-error requirements.
@@ -74,3 +74,9 @@ Use the existing focused fixture readback for the ticket and the [later standard
 
 - The [whole-Task receipt](../../dsh-learn-roadmap/issues/21-choice-exercises.md#g5-confirmed) records the approved correction, the 04 and 06 regressions, and the 05 exact one-retry boundary. The same final Spec and Standards reviewers closed their blocking findings on the combined candidate `4ccbb9465d21296291f68f8e85bb1ca0bdbba829`. The fixture, later browser route and original-export evidence were unchanged by that correction.
 - The final locked aggregate on that candidate, base `ebd2721644829b395023e1e80d2d972f12a66f0f`, exited 0: 4,187 passed, three skipped, 16,551/16,551 branches, 183/183 offline stand helpers. This resolves implementation at 7/7. Actual live HTTP loss/restart, known formal failure, short/long waits, visual/theme, axe and page-error witnesses are still T5. Four exact 1440 originals remain unverified; no retry or substitute.
+
+### T5 owner disposition
+
+- 2027-01-02 11:32:47 MSK (08:32:47 UTC) — **«Да, принять и перенести».** The owner accepted the confirmed live and offline DSL-21 evidence, not the unchecked parts of the criteria. See [the Task receipt](../../dsh-learn-roadmap/issues/21-choice-exercises.md#t5-owner-disposition). The real choice and lost HTTP reply witnesses passed; the 640 px client delivery check did not measure server checking.
+- **Unverified live:** own-process restart during confirmed `checking` with one outcome; genuine terminal formal failure without a spent attempt; short and long server-side checking with retry and unchanged choice and Next; saved unsent choice and order across live reload/restart. SQLite and mounted coverage are not substitutes. These functional limitations are not transferred.
+- All exact CHOICE visual pairs and theme, contrast and focus checks transfer to the [existing DSL-86 handoff](../../dsh-learn-roadmap/issues/86-panel-theme-acceptance.md#dsl-21-choice-visual-handoff). Both sets of four (contradictory 640 px references and the missing 1440 px loading originals, 0/4) remain unverified. No retry of unknown prior exports and no substitute. The mixed live and visual checkboxes above stay unchecked, and neither the scoring nor the verified fixture changes.
