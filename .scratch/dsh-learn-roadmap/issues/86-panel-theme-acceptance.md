@@ -1285,3 +1285,60 @@ No unchanged milestone 1 surfaces except affected shared-style consumers, later 
   - No editor, export, fixture, runtime or stand operation. The 640/Library data mismatch and
     installed 01/02 gaps remain separate; 04 not replayed, **0/8**, 07/08 gated. No new visual
     acceptance, PR or merge.
+- 2027-01-02 UTC — **Exporter route diagnosis, source only; no correction authorized yet.**
+  The existing [editor check](../../../scripts/penpot-export/browser.js#L23-L50) requires a
+  top-level document, the expected HTTP(S) origin, exactly one matching query file identity,
+  and the workspace hash. Revision reads also require a sole valid team identity. The
+  [browser transport](../../../scripts/penpot-export/browser.js#L232-L251) keeps requests
+  same-origin and refuses redirects. The prior approved connector exposed the exact design and
+  Plugin API r2351, but did not satisfy the workspace hash check. The ordinary Recent-to-file
+  attempt did not reopen the file. This proves an observed guard refusal, not whether the
+  legitimate current editing route is unsupported or the active context was ineligible.
+  - The [pinned 2.19.5 references](../../../docs/agents/design-acceptance.md#L43-L56) are for
+    the exporter service protocol; the [earlier successful editor batches](11-mark-studied-progress.md#L257-L268)
+    are historical. Neither identifies the currently deployed frontend build, canonical
+    route parser, or normal file-opening link for the observed context. The
+    [repository fixture](../../../tests/tooling/penpot-export-browser.test.ts#L7-L22) models the
+    old accepted route; it is not vendor source. **No authoritative equivalent current route
+    established from the allowed evidence.** Do not diagnose a stale verifier or broaden it
+    on the strength of the absent hash alone. No editor, network probe, credential or config read.
+  - **Conditional correction, not an implementation:** if the exact deployed frontend and its
+    normal editor route/identity contract are proved, change only that route check. Require an
+    exact documented editor form, top-level and exact approved origin/file, unambiguous identity
+    fields in their documented locations, retained team validation and exclusion of dashboard/
+    viewer contexts and redirects. Keep the approved editor and manifest ownership proof outside
+    the parser. The existing runner scopes page/root from the manifest and checks ZIP membership;
+    it does not verify the open page or that the board belongs to it. Preserve manifest scope,
+    same-origin transport and the existing
+    [revision/readback and ledger sequence](../../../scripts/penpot-export/run.py#L225-L281).
+    That sequence compares the runner's baseline after each batch; neither a Plugin API read
+    nor the existing POST pins a revision. Do not silently add an alternate parser or loosen
+    identity to make a positive case pass.
+  - A later approved change belongs in `scripts/penpot-export/browser.js`, with the existing
+    deterministic browser-payload harness. Test one exact documented positive route; reject
+    wrong origin/file, missing or duplicate/conflicting file/team
+    identity, wrong route including dashboard/viewer, child frame and ambiguous parsing with
+    no fetch. Preserve redirect rejection and separately assert no redirected follow-up.
+    Independent Sol `xhigh` review found that two existing
+    [file-identity negatives](../../../tests/tooling/penpot-export-browser.test.ts#L134-L147)
+    also omit the workspace hash; isolate one invalid predicate per case in a future change.
+    The team check is currently a revision-read requirement, not a match to a separately pinned
+    team. No proposed route may rely on broader or ambiguous identity lookup. Existing mocks
+    are not proof of the deployed route. No code or test changed or run in this source-only step.
+  - **References and mismatches:** the [retained DSL-21 reconciliation](../../dsh-learn-roadmap-21/issues/07-verify-choice-on-the-shared-fixture.md#L35-L38)
+    still supplies no reliable old submit outcome or original for any of the four 1440 CHOICE
+    roots. Keep **0/4** and all exclusions. Only an exact retained original and verified receipt
+    supplies a raster; reliable old request reconciliation or an independently authoritative
+    distinct root may establish a different future export disposition. A tool correction would
+    not change this. At 640, preserve the approved S5/S6 fixture and scoring: the CHOICE source
+    has the completion-marker discrepancy and ready S6 async vs blocking. In Library preserve
+    actual `13 / 5/5/3` versus ready `12/6` (`10/5` for My Learning in the reference). Mark each
+    pair unverified unless an authoritative exact same-state reference and corresponding
+    approved input are identified; do not synthesize totals, score, options or rows.
+  - **Next for Dot:** obtain a sanitized frontend version/build identity and its matching
+    official route source or documented editor-open contract; an owner-assisted normal opening
+    in the existing authorized editor could later supply independent route/identity predicates
+    without sharing a URL or granting a submit. Verify a concrete proposal before code. The
+    old 14-row plan stays retired: 10 Library r2351 confirmed, four retained with unrecorded
+    revision and no demonstrated staleness. No new independent G1 run justified; 01/02 were
+    not retried, 04 not replayed, **0/8**, 07/08 gated. No PR, merge or visual acceptance.
