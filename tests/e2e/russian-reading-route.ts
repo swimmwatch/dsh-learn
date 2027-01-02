@@ -167,6 +167,11 @@ export function retainedUnexpectedCategory(path: string) {
   }
 }
 
+type UnaryRequest = Pick<Request, 'method' | 'url'> & {
+  redirectedFrom(): object | null
+  postDataJSON(): unknown
+}
+
 /**
  * Read only the documented unary address. Never return credentials, other headers or the URL.
  * @param request - A request observed by the current Playwright page.
@@ -175,7 +180,7 @@ export function retainedUnexpectedCategory(path: string) {
  * @returns The request address and private response correlation field, when valid.
  */
 export function unaryAddress(
-  request: Pick<Request, 'method' | 'url' | 'redirectedFrom' | 'postDataJSON'>,
+  request: UnaryRequest,
   operation:
     | DesignRead
     | 'getSource'
@@ -305,11 +310,18 @@ async function routeRead(
 /**
  * Fail closed on a redirect, a transport error or a reply without native request correlation.
  * @param route - The original matched unary, never a new endpoint or custom request.
+ * @param route.fetch - Forward the original unary using the restricted native route options.
  * @param rpcId - Correlation field from that request.
  * @param stage - Fixed operation label for sanitized diagnostics.
  * @returns Genuine acknowledged response and its value, kept in memory only.
  */
-async function acknowledgedRead(route: Route, rpcId: string, stage = 'Native read') {
+async function acknowledgedRead<
+  T extends Pick<Response, 'ok' | 'json'> & { dispose(): Promise<void> },
+>(
+  route: { fetch(options: Parameters<Route['fetch']>[0]): Promise<T> },
+  rpcId: string,
+  stage = 'Native read',
+) {
   const response = await route
     .fetch({ maxRedirects: 0, maxRetries: 0, timeout: 5000 })
     .catch((error: unknown) => {
@@ -333,6 +345,200 @@ async function correlatedReply(reply: Pick<Response, 'ok' | 'json'>, rpcId: stri
   if (!record(result) || result.ok !== true)
     throw new RouteEvidenceError(`${stage}: expected an acknowledged result`)
   return { body, result, value: result.value }
+}
+
+const choiceNavigationPort = 43186
+const choiceNavigationOrigin = `http://127.0.0.1:${String(choiceNavigationPort)}`
+type NavigationIntent =
+  | { operation: 'getStep' | 'saveLastPlace'; input: StepAddress }
+  | {
+      operation: 'savePanelPreferences'
+      input: { lastCourseId: string } | { outlineVisible: boolean }
+    }
+type NavigationRequest = Parameters<typeof unaryAddress>[0] & {
+  frame(): object
+  serviceWorker(): object | null
+}
+type NavigationResponse = Pick<Response, 'ok' | 'json' | 'url'> & { dispose(): Promise<void> }
+type NavigationRoute<T extends NavigationResponse> = {
+  request(): NavigationRequest
+  fetch(options: Parameters<Route['fetch']>[0]): Promise<T>
+  fulfill(options: { response: T }): Promise<void>
+  abort(): Promise<void>
+}
+type NavigationPage = { url(): string; mainFrame(): object }
+
+function exactStepIntent(input: unknown): StepAddress | undefined {
+  const courseId = responseField(input, 'courseId')
+  const stepId = responseField(input, 'stepId')
+  if (typeof courseId !== 'string' || typeof stepId !== 'string' || !courseId || !stepId) return
+  const address = { courseId, stepId }
+  if (exact(input, address)) return address
+}
+
+function exactPreferenceIntent(input: unknown) {
+  const course = responseField(input, 'lastCourseId')
+  const outline = responseField(input, 'outlineVisible')
+  if (typeof course === 'string' && course && exact(input, { lastCourseId: course }))
+    return { lastCourseId: course }
+  if (typeof outline === 'boolean' && exact(input, { outlineVisible: outline }))
+    return { outlineVisible: outline }
+}
+
+function navigateAddress(
+  operation: NavigationIntent['operation'],
+  input: unknown,
+): Record<string, string | boolean> {
+  let address
+  switch (operation) {
+    case 'getStep':
+    case 'saveLastPlace':
+      address = exactStepIntent(input)
+      break
+    case 'savePanelPreferences':
+      address = exactPreferenceIntent(input)
+      break
+  }
+  if (address) return address
+  throw new RouteEvidenceError('Invalid owned choice navigation intent')
+}
+
+function proveNavigationFrame(page: NavigationPage, request: NavigationRequest, frame: object) {
+  const url = new URL(page.url())
+  const clean = url.href === `${choiceNavigationOrigin}${url.pathname}`
+  const direct = request.serviceWorker() === null && request.frame() === frame
+  if (!clean || !direct || page.mainFrame() !== frame)
+    throw new RouteEvidenceError('Owned choice navigation frame is not current')
+}
+
+function nativeNavigationAck(operation: NavigationIntent['operation'], value: unknown) {
+  if (operation === 'saveLastPlace') {
+    const time = responseField(value, 'openedAt')
+    if (typeof time !== 'string') return false
+    return Number.isFinite(Date.parse(time))
+  }
+  if (operation === 'savePanelPreferences') {
+    const course = responseField(value, 'lastCourseId')
+    const outline = responseField(value, 'outlineVisible')
+    return (course === null || typeof course === 'string') && typeof outline === 'boolean'
+  }
+  return true
+}
+
+/**
+ * Own one exact navigation unary offered by a caller's scoped route. No other request falls
+ * through this handler. This does not register routes or fence sign-in or other traffic. The
+ * close operation drains work submitted to this handler, not future Playwright deliveries;
+ * the caller owns closing the page/context and must not remove its fence on an open page.
+ * An unconfirmed forward is never authority to retry.
+ * @param page - The one disposable page bound by the caller before private sign-in.
+ * @param intent - A single authorized read, last place, or one-field panel preference.
+ * @param verify - Return true only after a synchronous live proof of the caller-owned launcher, listener, workspace and actor.
+ * @returns The scoped route handler and a close/drain operation with a sanitized disposition.
+ */
+export function scopeOwnedChoiceNavigation(
+  page: NavigationPage,
+  intent: NavigationIntent,
+  verify: () => boolean,
+) {
+  const frame = page.mainFrame()
+  const { operation, input } = intent
+  const address = navigateAddress(operation, input)
+  const endpoint = `${choiceNavigationOrigin}${learnPrefix}${operation}`
+  let sealed = false
+  let refused = false
+  let forwarded = false
+  let delivered = false
+  let claimed = false
+  let abortFailed = false
+  let disposalFailure: RouteEvidenceError | undefined
+  const active = new Set<Promise<void>>()
+
+  const track = (pending: Promise<void>) => {
+    active.add(pending)
+    const settled = () => active.delete(pending)
+    void pending.then(settled, settled)
+    return pending
+  }
+
+  const abort = async (route: Pick<Route, 'abort'>) => {
+    refused = true
+    sealed = true
+    try {
+      await route.abort()
+    } catch {
+      abortFailed = true
+      throw new RouteEvidenceError('Could not abort owned choice navigation')
+    }
+  }
+
+  const requireOpen = () => {
+    if (sealed) throw new RouteEvidenceError('Owned choice navigation scope is closed')
+  }
+  const proveScope = (request: NavigationRequest) => {
+    requireOpen()
+    proveNavigationFrame(page, request, frame)
+    if (!Object.is(verify(), true))
+      throw new RouteEvidenceError('Owned choice navigation scope is not proved')
+    requireOpen()
+  }
+
+  const dispose = async (response: NavigationResponse) => {
+    try {
+      await response.dispose()
+    } catch {
+      const state = delivered ? 'delivered' : 'undelivered'
+      disposalFailure = new RouteEvidenceError(
+        `Could not dispose the ${state} owned choice navigation response`,
+      )
+    }
+  }
+
+  /** @param route - The sole claimed route, kept in memory until its original response settles. */
+  async function forward<T extends NavigationResponse>(route: NavigationRoute<T>) {
+    try {
+      const request = route.request()
+      const matching = unaryAddress(request, operation, choiceNavigationPort)
+      if (!matching || !exact(matching.input, address))
+        throw new RouteEvidenceError('Unexpected owned choice navigation unary')
+      proveScope(request)
+      forwarded = true
+      const { response, value } = await acknowledgedRead(route, matching.rpcId)
+      try {
+        const addressed = Object.keys(address).every(
+          (key) => responseField(value, key) === address[key],
+        )
+        if (response.url() !== endpoint || !addressed || !nativeNavigationAck(operation, value))
+          throw new RouteEvidenceError('Unexpected owned choice navigation acknowledgement')
+        proveScope(request)
+        await route.fulfill({ response })
+        delivered = true
+      } finally {
+        // A cleanup fault after fulfilment must not try to settle the same route again.
+        await dispose(response)
+      }
+    } catch {
+      await abort(route)
+    }
+  }
+
+  return {
+    handle<T extends NavigationResponse>(route: NavigationRoute<T>) {
+      if (sealed || claimed) return track(abort(route))
+      // Mark the slot before even entering the route adapter; no parallel request can claim it.
+      claimed = true
+      return track(Promise.resolve().then(() => (sealed ? abort(route) : forward(route))))
+    },
+    async close() {
+      sealed = true
+      while (active.size > 0) await Promise.allSettled(active)
+      if (abortFailed) throw new RouteEvidenceError('Could not abort owned choice navigation')
+      if (disposalFailure) throw disposalFailure
+      if (delivered && !refused) return 'acknowledged'
+      if (forwarded) return 'unconfirmed'
+      return refused ? 'refused' : 'not-seen'
+    },
+  }
 }
 
 const choiceLossOrigin = `http://127.0.0.1:${String(RUSSIAN_READING_PORT)}`

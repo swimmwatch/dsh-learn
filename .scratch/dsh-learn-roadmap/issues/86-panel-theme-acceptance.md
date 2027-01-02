@@ -1723,3 +1723,83 @@ No unchanged milestone 1 surfaces except affected shared-style consumers, later 
     material action, 04/07/08, PR or merge. Next for Dot: after the existing gates, establish
     a reviewed ordinary owned fixture route and measure real panel width, layout, paint and
     focus without forcing example counters. No remaining owner decision on those counters.
+- 2027-01-02 UTC — **A dedicated native CHOICE route, with lifecycle still gated.** On
+  `c385a27b`, the Task's reserved port 43186 had no listener. A metadata-only check found
+  the canonical stand directory, home, workspace and run directories still present. No
+  profile, launcher or credential content was read. The [stock layout](../../../scripts/stand/layout.ts#L42-L52)
+  fixes the disposable root per checkout, and [the startup CLI](../../../scripts/stand.ts#L1738-L1773)
+  does not accept a replacement root or profile. Under the [preservation rule](../../../README.md#L123-L132),
+  no retained home was restarted, moved, copied or reset. A free port is not a fresh fixture.
+  The distinct normal run needs an explicitly assigned fresh Task-owned canonical lifecycle;
+  this test seam does not provide one or prove a successful native bootstrap.
+  - Independent source review confirmed the ordinary lesson action calls
+    [the first-marker resolver](../../../packages/learn/src/client/library/window.ts#L476-L496)
+    and [opens that step before other lesson markers are available](../../../packages/learn/src/client/library/window.ts#L1160-L1207).
+    The first marker is text. The owner clarified that rendering it normally on the new
+    isolated synthetic fixture, then selecting real marker 3/4, is allowed, as are the ordinary
+    last-place and outline-preference effects in that fixture. It does not mark the text
+    studied or submit an answer. No fabricated resume, private route or forced input is needed.
+    The logical `getStep` read uses the normal unary POST; the scoped test is to hold the
+    genuine addressed reply, not send an answer or change the HTTP method.
+  - The private test-only candidate isolated S5/S6 and the two outline modes from 04. Review
+    found that its traffic observer checked unexpected writes only after the requests had
+    gone to the Host. It did not prevent extra/unknown writes or verify the allowed preference
+    and last-place acknowledgements before measurement. A strict one-shot hold for the exact
+    CHOICE reply does not solve that separate problem. The [existing retained-route guard](../../../tests/e2e/russian-reading-route.ts#L54-L120)
+    is bound to the old 43180 scope and has a different operation set; it was not copied,
+    relaxed or port-transplanted. Only a fresh owned fixture with an independently reviewed
+    entry and pre-forward scope can support this test. The scope must allow only the proven
+    necessary synthetic navigation effects, deny unexpected writes before forwarding, and
+    hold one correlated native CHOICE reply without substitution or retry. Independent
+    Sol `xhigh` review after the navigation clarification kept both the lifecycle and
+    traffic gates closed. The future check must verify the exact owned launch and that
+    no model was configured; the sample web arguments alone do not prove that condition.
+  - The candidate was not integrated. Its private offline trial listed just the selected
+    case in each of four invocations and rejected a mixed selector. 31 focused offline tests
+    passed, but scoped lint on the rejected draft still reported complexity. After restoring
+    all six draft paths, the existing browser-safety suite passed 29/29 and the baseline
+    placeholder selection still listed one case. Those are offline checks, not a native trial.
+    No stand, browser or mounted rerun; historical profiles and 43182 selection unchanged.
+- 2027-01-02 UTC — **Native seam recovery, lifecycle surveyed separately.** The stock
+  per-checkout stand root cannot be moved or overridden. A fresh private worktree of this
+  same Task is nevertheless a supported placement: the stock README covers it, and the
+  earlier clean-placement receipt above records a successful launch with the same reserved
+  port without touching the old profile. The proposed auxiliary worktree name was absent
+  below the owned canonical parent, and 43186 had no listener. No worktree was created and
+  no port, profile or runtime changed. Before use, pin the reviewed source there, record
+  the auxiliary ownership and serialize the existing port reservation through Dot, check
+  that the new stand root is absent, and recheck isolation and the port at launch. This
+  is a technical placement decision, not a second Task or a new product requirement.
+  - The launch is not yet demonstrated offline. The stock path builds/packs Learn, then
+    [adds the pinned Sidebar, local Learn archive and fixture](../../../scripts/stand.ts#L304-L331)
+    without an offline switch, in an [isolated home/cache](../../../scripts/stand/layout.ts#L168-L222).
+    A local Learn archive does not prove that the sidebar and transitive dependencies are
+    available there without network. The owner clarified that the ordinary pinned Sidebar
+    acquisition documented in the [stock stand setup](../../../README.md#L105-L109) is allowed
+    from the verified official source during provisioning; prefer the authorized cached
+    artifact if available. Preserve the exact version and record integrity and loaded
+    identity. That permission is not a native product network route, model access, an
+    alternate downloader, or a reason to copy a saved profile. No install or probe ran.
+  - The reviewed [test-only pre-admission adapter](../../../tests/e2e/russian-reading-route.ts#L350-L544)
+    is for one exact 43186 page/frame action supplied by its caller: `getStep`, `saveLastPlace`,
+    or one-field `savePanelPreferences`. It claims before forwarding, requires synchronous
+    caller proof before forwarding and before releasing a correlated genuine acknowledgement,
+    and refuses mismatches, duplicates or a closed scope without fallback, redirect or retry.
+    A cleanup fault after delivery cannot cause a second settlement. It does not register
+    routes, perform sign-in, prove the fixture actor by itself, or guard unrelated traffic.
+    The historical 43180/43182 paths and existing Playwright selection are unchanged.
+  - Eleven deterministic [adapter cases](../../../tests/stand/browser-safety.test.ts#L261-L463)
+    cover admission, denial, overlapping requests, response proof and cleanup. The lead ran
+    `pnpm run test:stand`: **195/195**, 9 files, 3.17 s wall, exit `0`; the focused browser-safety
+    file had **40/40**. Scoped ESLint, Prettier and whitespace passed; the implementer's full
+    typecheck passed. Independent Sol `xhigh` review cleared the two-file diff for offline
+    integration only after the cleanup regression passed. Actual streams retained in
+    `g1-native-choice-seam/`. No aggregate or native result is claimed.
+  - **No native launch or held-case replay.** There is no reviewed 43186 consumer that
+    registers the scope before the browser actions, proves the real owned actor/workspace,
+    accounts for normal synthetic bootstrap, and denies unexpected writes through teardown.
+    The next technical step for Dot is to review that specific wiring against the proposed
+    auxiliary lifecycle and verified artifact source. Only then run one S5 shown trial and
+    use actual timing to scope any remaining cases. No owner decision is needed on routine
+    dependency acquisition or normal text entry. Prior originals/profiles preserved;
+    **0/4** installed CHOICE comparisons, **0/8** acceptance, no 04/07/08, PR or merge.

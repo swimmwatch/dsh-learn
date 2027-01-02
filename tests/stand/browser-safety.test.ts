@@ -22,6 +22,7 @@ import {
   finishRetainedAction,
   retainedTraffic,
   retainedUnexpectedCategory,
+  scopeOwnedChoiceNavigation,
   unaryAddress,
 } from '../e2e/russian-reading-route.ts'
 
@@ -130,6 +131,335 @@ test('only an owned exact status for an acknowledged choice continues unchanged'
   await continueAcceptedChoiceResolution(route, request, exact, verify)
   assert.deepEqual(route.continue.mock.calls, [[]])
   assert.equal(verify.mock.calls.length, 1)
+})
+
+const navigationOrigin = 'http://127.0.0.1:43186'
+const navigationFrame = {}
+const navigationAddress = { courseId: 'fixture-course', stepId: 'fixture-choice' }
+const navigationPage = {
+  url: () => `${navigationOrigin}/`,
+  mainFrame: () => navigationFrame,
+}
+
+/**
+ * @param operation - Original wire method, including deliberately unapproved methods.
+ * @param input - Wire request value from this fake browser boundary.
+ * @param value - Reply value from the fake native forward.
+ * @returns Observed adapter calls without starting Playwright or a listener.
+ */
+function nativeNavigationRoute(operation: string, input: unknown, value: unknown) {
+  const endpoint = `${navigationOrigin}/api/dsh-learn/${operation}`
+  const request = {
+    url: () => endpoint,
+    method: () => 'POST',
+    redirectedFrom: (): object | null => null,
+    postDataJSON: () => ({
+      type: 'client-request',
+      method: `dsh-learn/${operation}`,
+      rpcId: 'fixture-request',
+      payload: { args: { request: input } },
+    }),
+    frame: () => navigationFrame,
+    serviceWorker: (): object | null => null,
+  }
+  const response = {
+    url: () => endpoint,
+    ok: () => true,
+    json: (): Promise<unknown> =>
+      Promise.resolve({
+        type: 'server-response',
+        rpcId: 'fixture-request',
+        result: { ok: true, value },
+      }),
+    dispose: vi.fn(async () => {}),
+  }
+  const route = {
+    request: () => request,
+    fetch: vi.fn(() => Promise.resolve(response)),
+    fulfill: vi.fn(async () => {}),
+    abort: vi.fn(async () => {}),
+  }
+  return { request, response, route }
+}
+
+// Failure changes the exact pre-forward navigation gate, not Playwright or native RPC.
+test('one owned choice read forwards once and delivers only the original acknowledged response', async () => {
+  const owned = nativeNavigationRoute('getStep', navigationAddress, navigationAddress)
+  const verify = vi.fn(() => true)
+  const scope = scopeOwnedChoiceNavigation(
+    navigationPage,
+    { operation: 'getStep', input: navigationAddress },
+    verify,
+  )
+  await scope.handle(owned.route)
+  assert.equal(await scope.close(), 'acknowledged')
+  assert.deepEqual(owned.route.fetch.mock.calls, [
+    [{ maxRedirects: 0, maxRetries: 0, timeout: 5000 }],
+  ])
+  assert.deepEqual(owned.route.fulfill.mock.calls, [[{ response: owned.response }]])
+  assert.deepEqual(owned.route.abort.mock.calls, [])
+  assert.equal(owned.response.dispose.mock.calls.length, 1)
+  assert.equal(verify.mock.calls.length, 2)
+})
+
+test('only each armed navigation write can return its matching native acknowledgement', async () => {
+  for (const [operation, input, value] of [
+    [
+      'saveLastPlace',
+      navigationAddress,
+      { ...navigationAddress, openedAt: '2027-01-02T13:00:00.000Z' },
+    ],
+    [
+      'savePanelPreferences',
+      { lastCourseId: 'fixture-course' },
+      { lastCourseId: 'fixture-course', outlineVisible: true },
+    ],
+    [
+      'savePanelPreferences',
+      { outlineVisible: false },
+      { lastCourseId: 'fixture-course', outlineVisible: false },
+    ],
+  ] as const) {
+    const scope = bindNavigationWrite(operation, input)
+    const native = nativeNavigationRoute(operation, input, value)
+    await scope.handle(native.route)
+    assert.equal(await scope.close(), 'acknowledged')
+    assert.equal(native.route.fetch.mock.calls.length, 1)
+    assert.deepEqual(native.route.fulfill.mock.calls, [[{ response: native.response }]])
+  }
+})
+
+function bindNavigationWrite(
+  operation: 'saveLastPlace' | 'savePanelPreferences',
+  input: typeof navigationAddress | { lastCourseId: string } | { outlineVisible: boolean },
+) {
+  if (operation === 'saveLastPlace' && 'courseId' in input)
+    return scopeOwnedChoiceNavigation(navigationPage, { operation, input }, () => true)
+  if (operation === 'savePanelPreferences' && !('courseId' in input))
+    return scopeOwnedChoiceNavigation(navigationPage, { operation, input }, () => true)
+  throw new Error('Invalid test case')
+}
+
+test('a wire success without the native navigation acknowledgement is not delivered or retried', async () => {
+  for (const [operation, input, value] of [
+    ['saveLastPlace', navigationAddress, { ...navigationAddress }],
+    ['savePanelPreferences', { outlineVisible: true }, { outlineVisible: true }],
+    [
+      'savePanelPreferences',
+      { outlineVisible: true },
+      { lastCourseId: null, outlineVisible: false },
+    ],
+  ] as const) {
+    const scope = bindNavigationWrite(operation, input)
+    const native = nativeNavigationRoute(operation, input, value)
+    await scope.handle(native.route)
+    assert.equal(await scope.close(), 'unconfirmed')
+    assert.equal(native.route.fetch.mock.calls.length, 1)
+    assert.equal(native.route.abort.mock.calls.length, 1)
+    assert.equal(native.route.fulfill.mock.calls.length, 0)
+    assert.equal(native.response.dispose.mock.calls.length, 1)
+  }
+})
+
+test('foreign, redirected, malformed, and unarmed calls are aborted before any forwarding', async () => {
+  const expected = { operation: 'saveLastPlace', input: navigationAddress } as const
+  const native = nativeNavigationRoute('saveLastPlace', navigationAddress, navigationAddress)
+  const path = `${navigationOrigin}/api/dsh-learn/saveLastPlace`
+  const malformed = {
+    ...native.request,
+    postDataJSON: () => {
+      throw new Error('private malformed request')
+    },
+  }
+  const probes = [
+    { ...native.request, url: () => path.replace('43186', '43182') },
+    { ...native.request, url: () => `${path}?other=1` },
+    { ...native.request, method: () => 'GET' },
+    { ...native.request, redirectedFrom: () => ({}) },
+    { ...native.request, frame: () => ({}) },
+    { ...native.request, serviceWorker: () => ({}) },
+    malformed,
+    ...['getSource', 'markStudied', 'submitAnswer', 'saveDraft', 'newUnknownMethod'].map(
+      (operation) => nativeNavigationRoute(operation, navigationAddress, undefined).request,
+    ),
+    nativeNavigationRoute('saveLastPlace', { ...navigationAddress, stepId: 'other' }, undefined)
+      .request,
+    nativeNavigationRoute('saveLastPlace', { ...navigationAddress, extra: true }, undefined)
+      .request,
+  ]
+  for (const request of probes) {
+    const verify = vi.fn(() => true)
+    const scope = scopeOwnedChoiceNavigation(navigationPage, expected, verify)
+    const abort = vi.fn(async () => {})
+    await scope.handle({ ...native.route, request: () => request, abort })
+    const later = nativeNavigationRoute('saveLastPlace', navigationAddress, navigationAddress)
+    await scope.handle(later.route)
+    assert.equal(await scope.close(), 'refused')
+    assert.equal(abort.mock.calls.length, 1)
+    assert.equal(later.route.abort.mock.calls.length, 1)
+    assert.equal(later.route.fetch.mock.calls.length, 0)
+    assert.equal(verify.mock.calls.length, 0)
+  }
+  assert.equal(native.route.fetch.mock.calls.length, 0)
+})
+
+test('a concurrent duplicate never forwards and prevents release of the original response', async () => {
+  const first = nativeNavigationRoute('getStep', navigationAddress, navigationAddress)
+  const duplicate = nativeNavigationRoute('getStep', navigationAddress, navigationAddress)
+  const arrived = Promise.withResolvers<undefined>()
+  const native = Promise.withResolvers<typeof first.response>()
+  first.route.fetch.mockImplementation(() => {
+    arrived.resolve(undefined)
+    return native.promise
+  })
+  const scope = scopeOwnedChoiceNavigation(
+    navigationPage,
+    { operation: 'getStep', input: navigationAddress },
+    () => true,
+  )
+  const original = scope.handle(first.route)
+  await arrived.promise
+  await scope.handle(duplicate.route)
+  native.resolve(first.response)
+  await original
+  assert.equal(await scope.close(), 'unconfirmed')
+  assert.equal(duplicate.route.fetch.mock.calls.length, 0)
+  assert.equal(duplicate.route.abort.mock.calls.length, 1)
+  assert.equal(first.route.fetch.mock.calls.length, 1)
+  assert.equal(first.route.fulfill.mock.calls.length, 0)
+  assert.equal(first.route.abort.mock.calls.length, 1)
+  assert.equal(first.response.dispose.mock.calls.length, 1)
+})
+
+test('owner proof is required before dispatch and must still hold before release', async () => {
+  for (const failAt of [1, 2]) {
+    const native = nativeNavigationRoute('getStep', navigationAddress, navigationAddress)
+    const verify = vi.fn(() => true)
+    verify.mockImplementation(() => {
+      if (verify.mock.calls.length === failAt) throw new Error('private ownership failure')
+      return true
+    })
+    const scope = scopeOwnedChoiceNavigation(
+      navigationPage,
+      { operation: 'getStep', input: navigationAddress },
+      verify,
+    )
+    await scope.handle(native.route)
+    assert.equal(await scope.close(), failAt === 1 ? 'refused' : 'unconfirmed')
+    assert.equal(native.route.fetch.mock.calls.length, failAt - 1)
+    assert.equal(native.route.fulfill.mock.calls.length, 0)
+    assert.equal(native.route.abort.mock.calls.length, 1)
+  }
+})
+
+test('a negative caller ownership result is refused before forwarding', async () => {
+  const native = nativeNavigationRoute('getStep', navigationAddress, navigationAddress)
+  const intent = { operation: 'getStep', input: navigationAddress } as const
+  const scope = scopeOwnedChoiceNavigation(navigationPage, intent, () => false)
+  await scope.handle(native.route)
+  assert.equal(await scope.close(), 'refused')
+  assert.equal(native.route.fetch.mock.calls.length, 0)
+  assert.equal(native.route.abort.mock.calls.length, 1)
+})
+
+test('close seals and drains an in-flight call without releasing or retrying it', async () => {
+  const target = nativeNavigationRoute('getStep', navigationAddress, navigationAddress)
+  const afterClose = nativeNavigationRoute('getStep', navigationAddress, navigationAddress)
+  const arrived = Promise.withResolvers<undefined>()
+  const native = Promise.withResolvers<typeof target.response>()
+  target.route.fetch.mockImplementation(() => {
+    arrived.resolve(undefined)
+    return native.promise
+  })
+  const scope = scopeOwnedChoiceNavigation(
+    navigationPage,
+    { operation: 'getStep', input: navigationAddress },
+    () => true,
+  )
+  const handling = scope.handle(target.route)
+  await arrived.promise
+  const closing = scope.close()
+  native.resolve(target.response)
+  assert.equal(await closing, 'unconfirmed')
+  await handling
+  await scope.handle(afterClose.route)
+  assert.equal(target.response.dispose.mock.calls.length, 1)
+  assert.equal(target.route.abort.mock.calls.length, 1)
+  assert.equal(target.route.fulfill.mock.calls.length, 0)
+  assert.equal(afterClose.route.fetch.mock.calls.length, 0)
+  assert.equal(afterClose.route.abort.mock.calls.length, 1)
+})
+
+test('close does not finish while a denied browser route is still being aborted', async () => {
+  const armed = { operation: 'getStep', input: navigationAddress } as const
+  const first = nativeNavigationRoute('getStep', navigationAddress, navigationAddress)
+  const wrong = nativeNavigationRoute('getSource', navigationAddress, undefined)
+  const aborting = Promise.withResolvers<undefined>()
+  const stopped = Promise.withResolvers<undefined>()
+  wrong.route.abort.mockImplementation(() => {
+    aborting.resolve(undefined)
+    return stopped.promise
+  })
+  const scope = scopeOwnedChoiceNavigation(navigationPage, armed, () => true)
+  await scope.handle(first.route)
+  const denied = scope.handle(wrong.route)
+  await aborting.promise
+  const complete = vi.fn(() => {})
+  const closing = scope.close().then(complete)
+  await Promise.resolve()
+  await Promise.resolve()
+  assert.equal(complete.mock.calls.length, 0)
+  stopped.resolve(undefined)
+  await Promise.all([denied, closing])
+  assert.deepEqual(complete.mock.calls, [['unconfirmed']])
+  assert.equal(wrong.route.fetch.mock.calls.length, 0)
+})
+
+test('a different native response URL, correlation or refusal cannot release a navigation reply', async () => {
+  const intent = { operation: 'getStep', input: navigationAddress } as const
+  for (const [rpcId, ok, foreignUrl] of [
+    ['another-request', true, false],
+    ['fixture-request', false, false],
+    ['fixture-request', true, true],
+  ] as const) {
+    const native = nativeNavigationRoute('getStep', navigationAddress, navigationAddress)
+    const { response } = native
+    native.route.fetch.mockResolvedValue({
+      ...response,
+      url: () => (foreignUrl ? `${response.url()}?other=1` : response.url()),
+      json: () =>
+        Promise.resolve({
+          type: 'server-response',
+          rpcId,
+          result: { ok, value: navigationAddress },
+        }),
+    })
+    const scope = scopeOwnedChoiceNavigation(navigationPage, intent, () => true)
+    await scope.handle(native.route)
+    assert.equal(await scope.close(), 'unconfirmed')
+    assert.equal(native.route.fetch.mock.calls.length, 1)
+    assert.equal(native.route.fulfill.mock.calls.length, 0)
+    assert.equal(native.route.abort.mock.calls.length, 1)
+    assert.equal(response.dispose.mock.calls.length, 1)
+  }
+})
+
+test('a disposal failure after delivery reports cleanup without settling the route twice', async () => {
+  const native = nativeNavigationRoute('getStep', navigationAddress, navigationAddress)
+  native.response.dispose.mockRejectedValue(new Error('private response disposal failure'))
+  const scope = scopeOwnedChoiceNavigation(
+    navigationPage,
+    { operation: 'getStep', input: navigationAddress },
+    () => true,
+  )
+  await scope.handle(native.route)
+  await assert.rejects(scope.close(), {
+    message: 'Could not dispose the delivered owned choice navigation response',
+  })
+  assert.equal(native.route.fetch.mock.calls.length, 1)
+  assert.equal(native.route.fulfill.mock.calls.length, 1)
+  assert.equal(native.route.abort.mock.calls.length, 0)
+  assert.equal(native.response.dispose.mock.calls.length, 1)
 })
 
 // Failure changes the owned Russian unary route, not the browser request implementation.
