@@ -1461,3 +1461,23 @@ No unchanged milestone 1 surfaces except affected shared-style consumers, later 
     the retired 14-row plan was not reopened. Await Dot's separate decision only if ledger
     reconciliation establishes a genuine residual. **0/8**, installed gaps unchanged;
     no material access, 04 replay, 07/08, visual acceptance, PR or merge.
+- 2027-01-02 UTC — **Four current CHOICE originals: offline admission refused, no submit.**
+  The owner explicitly requested a fresh current snapshot, not a reconstruction of the old
+  jobs. The four exact 1440 S5/S6 loading roots, with outline shown/hidden, were put in a separate
+  prospective private plan. All four are also in the unchanged historical unknown-outcome set.
+  Under the [export contract](../../../docs/agents/design-acceptance.md#L43-L52), the prospective
+  plan retained all 22 exclusions. The unmodified [offline validator](../../../scripts/penpot-export/run.py#L70-L89)
+  exited `1`: `Duplicate or previously addressed board`. Independent Sol `xhigh` review
+  confirmed the exclusion applies before browser or output initialization. The remote
+  [request body](../../../scripts/penpot-export/browser.js#L76-L97) has no revision or snapshot
+  selector, so a new output directory or the corrected editor-route validator cannot make these
+  same file/page/root addresses distinct. No exclusion was dropped and no old record was changed.
+  - **For each of the four roots:** this new operation was not submitted; the historical
+    outcome remains unknown; **0/4 originals verified**. No revision request, connector, runner
+    `run`, ZIP, PNG or output directory. Owner intent, rejected private plan, old manifest digest
+    and offline exit/stdout/stderr are in `g1-current-references/choice-current-admission-20270102/`.
+    Next: obtain an exact verified retained original or reliable reconciliation of the previous
+    request for the affected root; a genuinely distinct authoritative root would need its own
+    reviewed scope. Do not retry or use a substitute to clear the exclusion.
+  - No change to prior originals, 640/Library mismatches, installed 01/02 gaps or guards.
+    Stand untouched, **0/8**, no material, 04 replay, 07/08, visual acceptance, PR or merge.
