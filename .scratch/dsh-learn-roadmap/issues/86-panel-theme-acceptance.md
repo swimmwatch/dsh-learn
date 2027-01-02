@@ -1203,3 +1203,39 @@ No unchanged milestone 1 surfaces except affected shared-style consumers, later 
     Library mismatches need matching approved input, not a new capture of the same content.
     No installed or visual acceptance credit. **0/8**, 01/02 gaps unchanged, 04 not replayed,
     07/08 gated. No design, fixture, guard, repository exporter, PR or merge change.
+- 2027-01-02 UTC — **Normal editor re-entry checked; no export submitted.** The kit
+  documents opening the required file in the existing editor and keeping its tab open;
+  it does not prescribe a legacy hash route. The historical [DSL-11 r2351 success](11-mark-studied-progress.md#L257-L268)
+  proves the runner worked in that session, not that today's ordinary file opening produces
+  the same route. The independent review confirmed the unchanged [route and revision guard](../../../scripts/penpot-export/browser.js#L23-L50).
+  - The owned connector was inactive before normal startup. In the exact DSH Learn context,
+    the Penpot logo opened Recent in the same browser. The executor distinguished the exact
+    DSH Learn tile from its copy. Ordinary activation of the tile and its heading was refused
+    by the browser's target-coverage check; focus and Enter did not navigate. No force click,
+    different file, handcrafted URL, login, account operation or guard change. A successful
+    normal re-entry was not established; the starting context still lacked the required hash.
+    No repeat revision request or new runner token. Source revision 2351 is from the prior
+    Plugin API readback, not a new token. The owned connector was stopped.
+  - **Corrected the 14-row inventory without changing the saved plan.** The earlier plan
+    checked absence in the designated r2295 archive; it did not cover later Task receipts.
+    All seven Library loading and three requested-page-2 candidates match the
+    [DSL-80 address register](../../dsh-learn-roadmap-80/map.md#L55-L76) and
+    [complete retained r2351 original registry](../../dsh-learn-roadmap-80/issues/03-stabilize-pager-and-activity.md#L45-L50):
+    **10/14 already have r2351 originals recorded**. The four About/Program/Text loading roots
+    also have exact retained originals documented in the [DSL-79 verification](../../dsh-learn-roadmap-79/issues/06-browser-transition-regression.md#L114-L119),
+    [DSL-81 rail receipt](../../dsh-learn-roadmap-81/issues/03-about-and-program-course-rails.md#L17-L22)
+    and [DSL-82 retained material receipt](../../dsh-learn-roadmap-82/issues/03-center-reading-column.md#L177-L182).
+    They were not verified here as r2351 bytes or shown stale; request their exact revision and
+    immutable original receipts before treating any as a new export. No other worktree or
+    its PNGs were opened. The corrected per-root disposition is in private
+    `g1-current-references/normal-entry-reconciliation.tsv`.
+  - The unchanged offline plan still parses (`14`, four batches `4/4/4/2`), but is **retired
+    as a submission plan**. Keep the four uncertain CHOICE roots excluded, and the 14 previous
+    approved originals untouched. Actual new requests / ZIPs / verified PNGs: **0 / 0 / 0**.
+    Next: collect the sanctioned original/ledger handoff for those exact retained roots;
+    submit only any proved residual, and only through a naturally accepted ordinary editor
+    context after runner revision verification. The existing runner compares its own revision
+    token after each batch; a separate API preflight does not pin the revision in the POST.
+    No need to recapture same-state mismatches.
+    Stand untouched, 43186 free. **0/8**; 01/02 installed gaps separate, 04 not replayed,
+    07/08 gated. No new acceptance, PR or merge.
