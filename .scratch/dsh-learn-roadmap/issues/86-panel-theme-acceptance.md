@@ -1610,3 +1610,54 @@ No unchanged milestone 1 surfaces except affected shared-style consumers, later 
     Library 12/6 and My Learning 10/5 plus cards still do not pair with the named 13-course
     fixture. No unexpected roots, stand, design edits, material action, 04 replay, 07/08,
     visual acceptance, PR or merge. Installed 01/02 gaps are unchanged; **0/8**.
+- 2027-01-02 UTC — **Current CHOICE reference pairing and independent G1 trial.** On
+  `fdb5f35c` (recorded integrated base `cda51340`), the four r2351 originals above were
+  independently inspected. S5 and S6 are the third and fourth active markers respectively,
+  not the fifth and sixth markers. Both outline variants keep the Russian lesson header
+  and task-loading skeleton; the ready options are not in these four PNGs. Each shows
+  `2/6` steps and `4/6` points with only one completed marker. The authoritative
+  [PROG/SCORE reconciliation](../../../docs/business-logic/attempts-scores-progress.md#L447-L456)
+  already classifies those figures as illustrative, not product inputs. At 640, the same
+  progress mismatch and the ready S6 async-vs-blocking option difference remain separate.
+  Do not seed false completion, substitute a ready board, or change scoring or Penpot.
+  - The [existing Russian fixture](../../../tests/fixtures/sample-course/russian-reading-data.ts#L193-L299)
+    has the matching lesson and native S5/S6 positions. It has two text markers, not
+    text plus video, and a five-point maximum in that lesson (two two-point CHOICE steps,
+    one [one-point text exercise](../../../tests/fixtures/sample-course/russian-reading-data.ts#L156-L164)
+    and one zero-point exercise). One confirmed correct opposite CHOICE would yield `1/6`
+    and `2/5` for this fixture, not the board's values. That is a source-derived example,
+    not a seeded or observed result. The shown-outline originals also have a different course
+    title. Thus even a matching loading/outline geometry witness would not be an exact pair.
+    The existing [installed transition witness](../../../tests/e2e/stand.spec.ts#L4362-L4423)
+    uses a 640 CSS px client-delivery hold on its own isolated setup; the
+    [historical run](21-choice-exercises.md#L281-L287) observed 292 and 2,066 ms. It is not a
+    1440 installed comparison or a no-write guard. Normal rendering or entry can save last
+    place, course and outline preference; the retained named audit is paging only.
+    No reviewed exact 1440, four-state, no-write route is established. Changing the port or
+    using another profile, forcing data in the UI or claiming the historical hold as a current
+    capture would not close it. **0/4** exact installed 1440 pairs: no new product screenshot,
+    focus, contrast or axe result for any of the four states.
+  - Library remains separate: the [approved DSL-80 rule](80-polish-course-library.md#L109-L119)
+    puts current PRD/LIB over legacy row counts. The named native fixture stays 13 courses
+    (`5/5/3`); the 12/6 All Courses and 10/5 plus cards My Learning originals are not exact
+    native product pairs. The [existing My Learning visual projection](../../../tests/fixtures/sample-course/russian-reading-visual.ts#L29-L85)
+    can supply 10 in-progress and two independent recent cards as synthetic inputs only.
+    It does not cover All Courses or prove native progress/Continue. Neither it nor the
+    original exports changes native counts or paging requirements.
+  - Independent no-write 05 trial: `pnpm run build` exited `0` in 17.37 s; the existing
+    [built-client descriptor case](../../../tests/client/panel.test.tsx#L76-L112) ran alone
+    under Vitest's Client project in 2.64 s (1 passed, 7 not selected, exit `0`). It verified
+    localized labels and a decorative, non-focusable glyph in a mounted adapter, not native
+    tab naming, focus contrast or axe. The separate [mounted lesson-marker case](../../../tests/client/lesson-frame.test.tsx#L178-L208)
+    also passed (1 passed, 7 not selected, exit `0`, 2.82 s), checking current/completed labels,
+    Russian counters and local selection without another read or write. Its three-step test
+    input is not the six-marker CHOICE specimen. No estimate for a full native matrix is
+    justified from these trials while the supported route and 07/08 gates remain closed.
+    Exact commands and independent source review are in `g1-current-reference-pairing/`.
+  - Next for Dot: keep the exact-source pairing gaps explicit. After the established gates,
+    use a reviewed owned fixture and read-only route with measured panel width, no fake
+    progress and separately scoped focus/contrast/axe. A geometry-only witness can exclude
+    the settled sample figures but cannot count as a full exact-state pair. No Learn-owned
+    defect was proved by these mismatches, so no product correction was made. No stand or
+    retained profile reopened, no 01/02 replay, no new export, no 04/07/08 or acceptance.
+    Installed 01–05 gaps remain open, **0/8**; no PR or merge.
