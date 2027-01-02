@@ -1390,3 +1390,37 @@ No unchanged milestone 1 surfaces except affected shared-style consumers, later 
     Ten Library r2351 originals and four of unrecorded revision retained without re-export;
     the four 1440 CHOICE requests remain excluded and the former plan retired. **0/8**;
     no material access, 04 replay, 07/08, visual acceptance, PR or merge.
+- 2027-01-02 UTC — **Exact Desktop editor context check.** The expected DSH Learn file
+  comes from the [DSL-80 live design receipt](../../dsh-learn-roadmap-80/issues/01-approve-eight-pager-boards.md#L41-L47);
+  the target `06 Desktop — 1440` comes from the [independent page register](../../dsh-learn-roadmap-80/map.md#L33-L38).
+  The page register supplies a design identity, not team membership, editor authority or
+  deployed frontend build. Source review found no independent team binding or trusted
+  frontend build identity in the permitted receipts. Server version, source-file revision
+  and the already observed query form cannot substitute for either.
+  - The documented Plugin API `penpot.version` in the active app reports **2.19.5**. This
+    is the app's own current version, not an inference from the export server. No independent
+    build digest or deployment-to-upstream commit binding was available. Plugin API
+    `currentFile` matched the expected file and listed the approved Desktop page; an
+    active page root was exposed. The first read was before selecting Desktop, so it
+    establishes file/page membership only, not the active Desktop context.
+  - The operator selected `06 Desktop — 1440` once via the visible editor page list. The
+    click command timed out; the subsequent read-only route predicates matched the expected
+    origin, file and indexed page, without a second click. An intermediate Plugin API read
+    reported a suspended tab, but the post-selection read in the ordinarily focused tab
+    then confirmed exact `currentFile` and `currentPage`, the active canvas root and both
+    approved Desktop board anchors. Source revision was **2351**, not a runner revision token.
+    No dashboard, forced action, route rewrite, credential/config read or extra network probe.
+    The operator stopped only the connector opened for this check; stop returned `stopped`.
+  - The documented File/Page metadata used for this check does not attest effective edit
+    rights or return a team binding. Readable canvas data do not establish edit authority;
+    no trial write is appropriate. Independent review kept the exporter no-go unless team
+    and effective editor scope are independently established. The prior route proposal
+    remains conditional, with no change to identity, redirects, manifest, revision or ledger.
+  - **Next for Dot:** obtain a sanitized authoritative team/project-to-file binding and effective
+    editor-access attestation, and a deployment build receipt if exact equivalence with the
+    upstream router is required. No owner-assisted page click is needed: the normal page
+    selection already succeeded. Do not retry navigation or infer authority from its success.
+    No code, design, export, stand or runner operation. Ten Library r2351 originals and four of
+    unrecorded revision retained, no documented staleness; the four uncertain CHOICE requests
+    remain excluded. **0/8**, installed gaps unchanged, 04 not replayed, 07/08 gated. No visual
+    acceptance, PR or merge.
