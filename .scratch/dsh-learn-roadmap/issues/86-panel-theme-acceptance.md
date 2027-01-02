@@ -1661,3 +1661,65 @@ No unchanged milestone 1 surfaces except affected shared-style consumers, later 
     defect was proved by these mismatches, so no product correction was made. No stand or
     retained profile reopened, no 01/02 replay, no new export, no 04/07/08 or acceptance.
     Installed 01–05 gaps remain open, **0/8**; no PR or merge.
+- 2027-01-02 UTC — **Partial visual comparison, with sample data excluded.** On `4784081e`,
+  an offline raw-pixel measurement rechecked the four verified r2351 PNG hashes. S5 and S6
+  have identical geometry within each outline mode: three groups of three 14 px bars at
+  `y=202/224/246`, `308/330/352`, `414/436/458`, widths `989/831/593` px. The bar left edge
+  is `x=338` with the 240 px outline and `x=218` without it. Flat pixels are `#ebeef2` on
+  `#ffffff`; this is reference paint, not a product contrast or focus measurement. Report
+  geometry without requiring the illustrative titles, progress or scoring to match.
+  - Independent source review: [Learn skeleton declarations](../../../packages/learn/src/client/library/read-skeleton.tsx#L13-L35)
+    agree on 14 px bars, 8 px row gaps and 48 px group gaps, but cap the middle group's last
+    bar at `56%` for material instead of the board's approximately `60%`. That is a real
+    Learn-owned decorative declaration difference, not a demonstrated product defect.
+    [Lesson layout styles](../../../packages/learn/src/client/reading/lesson-styles.ts#L68-L111)
+    use a 240 px outline and center the material; this predicts the direction and half-width
+    shift, not exact installed coordinates. Semantic theme layers and the reduced-motion rule
+    stay in force; do not make a sampled flat reference color into a hardcoded product value.
+    The full PNG heights include a prototype footer, not a required product control or height.
+  - Independent installed-route review found no ready supported native four-state seam.
+    The historical [CHOICE client-delivery witness](../../../tests/e2e/stand.spec.ts#L4362-L4423)
+    is bound to another Task's approved 640-only route and forbids a port override; no
+    port transplant or retained-profile reuse. The Task's existing 43186 suite does not
+    admit those four CHOICE cells, and its general selection includes the forbidden 04
+    replay. Ordinary setup writes may be allowed in a reviewed new owned synthetic run,
+    but do not grant an unreviewed route. No unchanged no-write observer was rerun or weakened.
+  - Library remains a separate comparison. The ten retained r2351 cases are loading and
+    requested-page-2 failure, not the eight r2350 ready pager originals. The retained r2351
+    All Courses page-2 drawing shows skeleton bars; the accepted [DSL-80 rule](80-polish-course-library.md#L109-L119)
+    keeps confirmed rows and the pager during an in-flight later page. Its skeleton is not
+    the product target. The earlier installed Base Light 640 named check (above, 24 px
+    pager clearance and three focus samples above 3:1) was kept as historical evidence,
+    not replayed; 13 courses and `5/5/3` remain the native input without projection.
+  - The private mounted probe held the existing scoped step read on all four S5/S6 ×
+    shown/hidden 1440 inputs. It exercised the Learn Client with a fake host, the Russian
+    fixture's six steps and five-point maximum, and no fabricated completed step or points:
+    `0/6` and `0/5`, not the sample `2/6` and `4/6`. It observed the correct current marker
+    (3 or 4), heading, one decorative 3×3 skeleton, one live loading announcement and no
+    stale answer form. The menu and outline state agreed with the shown/hidden cell. Only
+    the ordinary preference write hit the in-memory stub; no durable fixture was created.
+    The shown CSS branch uses a 240 px grid rail and the hidden branch flex; the region keeps
+    its declared 1056 px maximum and 22 rem minimum block size while unsettled. Mocked width
+    selects the React branch, not physical coordinates; jsdom does not resolve the container
+    query or perform native paint, typography or contrast. The first probe failed due to a
+    test-only `rem` versus `px` representation assertion; no product file changed.
+  - Final probe: **4/4** mounted (S5 shown/hidden, S6 shown/hidden), exit `0`, 3.95 s wall;
+    zero local axe violations with `color-contrast` disabled. Learn's loading label is
+    `Загрузка материала…`; the reference caption is `Задание`. These are different surface
+    copy, not a reason to require the sample text or infer an accessibility failure. The
+    180 ms transition uses a fake clock and is not elapsed installed or server time. The
+    lead reran the final mounted probe: **4/4**, exit `0`; independent Sol `xhigh` review
+    verified the scope, retained first failure and evidence distinctions without a live rerun.
+  - Existing local cases also passed: **5** adjacent lesson/step cases, **1** 640 overlay
+    focus/selection case with mocked width, and **6** Library cases (initial wait/retry,
+    confirmed-page retention, next-page failure/exact Retry, pager, recent cards and
+    structural axe). The 640 test uses a three-step lesson, not a CHOICE pixel pair. The
+    Library checks use mounted synthetic reads, not a new installed 13-course run. Commands,
+    first failure and final outputs are retained in `g1-geometry-mounted/receipt.md`; source
+    pixel measurements are in `g1-geometry-comparison/reference-geometry.stdout`.
+  - **0/4 installed/pixel pairs; 0/8 acceptance.** No new native CSS rectangles, theme/contrast,
+    keyboard or installed axe claims. No stand, browser or durable fixture was created;
+    prior profiles and evidence stay preserved. No new export, design edit, 01/02 replay,
+    material action, 04/07/08, PR or merge. Next for Dot: after the existing gates, establish
+    a reviewed ordinary owned fixture route and measure real panel width, layout, paint and
+    focus without forcing example counters. No remaining owner decision on those counters.
