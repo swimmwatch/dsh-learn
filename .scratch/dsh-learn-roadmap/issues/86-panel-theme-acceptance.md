@@ -1173,3 +1173,33 @@ No unchanged milestone 1 surfaces except affected shared-style consumers, later 
     or 07/08. No general approval or criteria waiver is sought.
   - **0/8, G1 0/5.** Prior first failures and evidence are unchanged; 01/02 not retried, 04 not
     replayed, no 07/08, no runtime, guard, fixture, profile, export, PR or merge change.
+- 2027-01-02 UTC — **Current Penpot reference inventory; export blocked before submit.**
+  The owner approved a fresh current snapshot, not replay of uncertain old requests. Through
+  the authorized editor, the Plugin API read **DSH Learn, revision 2351**. The indexed page/root,
+  board names and canvas widths/heights were checked live for the export candidates. This is
+  current source metadata, not an exporter baseline/readback token or a verified raster.
+
+  | Reference scope | Result of the current inventory | Export disposition |
+  | --- | --- | --- |
+  | Approved r2350 pager and r2351 study/status + C-13 | 14 exact old originals retained, with their original revision, hash and raster sizes. Live Courses ready 640/1440 still says `1–6 из 12`; My Learning says `1–5 из 10`. | No duplicate; the Library specimen is still not the named `13 / 5/5/3` fixture. |
+  | Four 1440 CHOICE task-fetch, S5/S6 × outline shown/hidden | Current names/dimensions match the [indexed roots](../../dsh-learn-roadmap-21/map.md#L67-L76). All four are the **same root IDs** as the uncertain historic requests; canvas `1440×1390` shown and `1440×1036` hidden. | Still **0/4 originals, 4/4 old outcomes unknown**. Keep the four IDs excluded. A new output directory or snapshot label cannot distinguish a new POST for those IDs: the runner does not submit a revision. |
+  | Four disputed 640 CHOICE normal/task-fetch originals | Same indexed roots. All four live boards display `Шаги: 2/6` and `Баллы: 4/6`. Normal S6 still contains the async option, not the verified blocking-option text; pending boards contain no option text. The one-marker disagreement remains historical evidence, not a new raster observation. | No exact fixture pair established; no duplicate, substitute or artificial matching state. |
+  | Independent missing 1440 Library/About/Program/Text originals | 14 distinct live root boards: seven Library loading, three requested-page-2 errors, About loading, syllabus loading and two Text loading (outline shown/hidden). The existing indexed milestone groups total 195 states: 23 had no designated r2295 archive raster; five of those already have verified r2351 originals, four are the excluded CHOICE roots, and 14 are these independent candidates. | Offline plan passed, batches `4/4/4/2` on the desktop page. **0/14 exported** because the same revision preflight is required for every batch. Other r2295 material stays historical; no blanket claim of staleness or current parity. |
+
+  - The unchanged [exporter route guard](../../../scripts/penpot-export/browser.js#L23-L39)
+    refused the standard editor context (`editor-origin-file-guard`): the open authorized tab
+    lacked the required workspace hash route. The read-only revision check stopped before its
+    HTTP request; there is no verified runner token. No documented alternate normal opening
+    route was found. Did not rewrite the URL, change the guard, use a fallback exporter or
+    invoke `run`. The [existing runner](../../../scripts/penpot-export/run.py#L225-L281)
+    unit suite passed **17/17** offline. There were **zero new export requests, ZIPs, PNGs or
+    verified ledgers**; nothing new to inspect visually. Prior ledgers remain intact.
+  - Private evidence in `g1-current-references/`: `scope.tsv` maps exact root/state/geometry,
+    `boards.json` retains the 14 candidate rows and 22 exclusions, `plan.stdout` and
+    `preflight.md` preserve the verdict. The owned connector returned `stopped`; no stand run.
+    Next: prove a normal supported editor context for the unchanged runner before any submit
+    for those 14 independent roots. The four 1440 CHOICE rows still need their exact prior
+    outcome or an independently identified authoritative distinct root. The 640 CHOICE and
+    Library mismatches need matching approved input, not a new capture of the same content.
+    No installed or visual acceptance credit. **0/8**, 01/02 gaps unchanged, 04 not replayed,
+    07/08 gated. No design, fixture, guard, repository exporter, PR or merge change.
