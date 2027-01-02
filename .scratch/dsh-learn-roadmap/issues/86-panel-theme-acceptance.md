@@ -1886,3 +1886,49 @@ No unchanged milestone 1 surfaces except affected shared-style consumers, later 
     Exact pinned-source notes are retained in `g1-native-choice-bootstrap/source-evidence.md`.
     Port 43186 remained free at the metadata checkpoint; **0/4** installed CHOICE comparisons,
     **0/8** acceptance, no material mutation, 04/07/08, PR or merge.
+- 2027-01-02 UTC — **Stock activation authorization, exact actor and document scope.**
+  The ordinary activation of the single genuinely acknowledged fresh synthetic session is
+  in scope. This resolves the activation permission choice without changing stock flags or
+  approving any other actor, model or write. The remaining admission is technical: prove
+  the exact Workspace/session relationship and the initiating browser document before
+  forwarding follow. The proposed auxiliary worktree is still absent and the Task port has
+  no listener; no launch or install was attempted.
+  - The pinned Playwright 1.66.1 public WebSocket route exposes page/context selection and
+    a URL/message channel, not the initiating frame or document. Page scope can still match
+    a subframe of that page. The passive WebSocket observer only counts events. The existing
+    [isolated browser configuration](../../../playwright.config.ts#L11-L36) uses a worker
+    block only for a different retained scenario; even that setting does not prove which
+    frame or document within a page initiated the route. An exact native follow address
+    identifies its destination session, not the browser document that sent it.
+  - The [reviewed HTTP adapter](../../../tests/e2e/russian-reading-route.ts#L428-L541) only
+    handles one supplied request. It cannot fence sign-in or mux traffic, verify a fresh
+    browser actor by itself, or turn a late page event into a pre-forward proof. Ordinary
+    no-model setup on the owned synthetic fixture still requires its own effective install
+    and isolation evidence; a port, process argument or visible pane is not enough.
+  - Independent G1 alternative, not run: Base Light launcher with the native sidebar at
+    **actual 320 CSS px after Learn closes**. The [existing splitter helper](../../../tests/e2e/dsl86-g1-audit.ts#L64-L70)
+    supports the closed sidebar, whereas the [earlier witness](../../../tests/e2e/dsl86-g1-audit.ts#L1633-L1651)
+    resized the open pane and only recorded the closed width (321 px in the retained result).
+    A separately verified no-model entry could check Guide/More and keyboard reopen at
+    exact closed width without entering lesson material. A wide fallback is not the case.
+    This avoids the CHOICE action and 04, but does not waive safe ownership at startup.
+  - **Independent Sol `xhigh` review agrees: no supported stock consumer established.**
+    The pinned public CDP network event has an optional initiator and a network request ID,
+    but the Playwright route does not expose a matching ID at its pre-forward decision.
+    Worker-wide egress is not proved by the frame routing shim. A later DOM/snapshot check,
+    known destination session, or network event cannot authorize forwarding. A future
+    attempt needs supported pre-connect document attribution or verified isolation excluding
+    other documents and workers before scripts run and until close. Do not patch stock flags,
+    use private browser hooks, or admit unknown/foreign mux traffic. No consumer was added.
+  - Independent G1/03 local work: one existing [exact source-pin recovery test](../../../tests/client/step-source-image.test.tsx#L533-L584)
+    passed (`pnpm exec vitest run --project client` with the exact file and name filter,
+    1 passed, 20 not selected, exit `0`, 2.91 s wall). It verifies rejection of a stale
+    closed-source reply and an incorrect locator, exact-pin Retry with a new signal,
+    restored focus and no second material read, against mounted substitutes only. This is
+    neither the native contrast result nor a new source/material mutation. Evidence is in
+    `g1-choice-actor-isolation/`. No fresh native timing forecast can be based on that test.
+  - **No native trial**: no worktree creation, install, sign-in or browser launch. The
+    previous offline adapter and no-write audit are unchanged, as are retained originals
+    and profiles. **0/4** installed CHOICE comparisons, **0/8** acceptance, no 04/07/08,
+    PR or merge. No further owner decision about ordinary Workspace/session creation
+    or exact stock activation is needed; the remaining issue is document attribution.
