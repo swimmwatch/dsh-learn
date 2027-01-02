@@ -1843,3 +1843,46 @@ No unchanged milestone 1 surfaces except affected shared-style consumers, later 
     No worktree creation, install, sign-in or browser launch. Prior 195/195 stays an offline
     result of the preceding revision; no rerun. No profile or original changed; **0/4**
     installed pairs, **0/8** acceptance, no material mutation, 04/07/08, PR or merge.
+- 2027-01-02 UTC — **One-time synthetic bootstrap authorization clarified.** The owner
+  confirmed that a normal documented one-time creation of a fresh owned Workspace and
+  session is in scope. This resolves the permission choice above, not the proof of the
+  actual request, destination, response and live actor. It is separate from the previous
+  no-write audit. An acknowledged exact path is required for Workspace creation; a returned
+  session ID alone does not prove workspace membership, effective directory or Learn pane
+  ownership. An uncertain reply or an attach failure is not proof of non-creation and is
+  not a reason to repeat. The deny-by-default boundary remains in force.
+  - Pinned UI source shows that the ordinary picker calls `workspace/create` for the
+    selected path and proceeds to session opening as soon as the Workspace reply returns.
+    A future reviewed consumer must bind and arm the one exact session allowance after
+    validating the Workspace reply, before releasing that unchanged reply to the UI.
+    A delayed observer cannot establish the boundary. The source also exposes a handled
+    default-initialization refusal branch; that is a candidate for scoped review, not a
+    runtime observation or permission to forward an unaddressed default operation.
+  - The pinned workspace controller's public `documentsDirectory` setting selects a parent
+    under which the service makes its own default workspace, not the exact fixture directory.
+    The stock stand CLI does not expose that setting or an arbitrary patch; the fixture enable
+    patch only enables the fixture. The source-supported narrow route would leave the default
+    request unforwarded and use the exact-path picker. Require a genuine fresh Workspace reply
+    with the canonical path and no pre-existing sessions, then one native session create for
+    that acknowledged workspace. Verify membership, effective directory and pane ownership
+    separately. No fake response, custom request or altered stock auth/redirect is allowed.
+  - A separate transport gate remains: stock Session follow requests `activate:true` and
+    `assistantStream:true`. In the pinned Host, follow may promote a prepared session before
+    it returns the first snapshot. A genuine fresh create acknowledgement shows a live
+    session at creation, not the observation source of a later follow. The exposed stream
+    does not attest that precondition through context close; wrapping every stream as a read
+    or rewriting the activation flag would change the contract. The WebSocket routing API
+    by itself also lacks the initiating frame evidence of the HTTP Request API.
+  - **Independent Sol `xhigh` verdict after the clarification: no consumer diff or trial.**
+    The scoped HTTP plan is viable from source only; neither its browser entry nor its
+    native acknowledgement chain was exercised. The next technical gate is supported proof
+    that each admitted follow belongs to the single freshly acknowledged, live synthetic
+    actor and cannot promote another session, or an explicitly scoped review of the exact
+    stock activation for that actor. Independently bind the WebSocket to the isolated
+    document and refuse foreign or unknown traffic before forwarding. Do not infer this
+    proof from the route, port, lagging snapshot or an unchanged `verify()` callback.
+  - No worktree, install, sign-in, test, profile change, native request or stand launch.
+    The previous offline 195/195 and no-write audit are unchanged, not new runtime evidence.
+    Exact pinned-source notes are retained in `g1-native-choice-bootstrap/source-evidence.md`.
+    Port 43186 remained free at the metadata checkpoint; **0/4** installed CHOICE comparisons,
+    **0/8** acceptance, no material mutation, 04/07/08, PR or merge.
