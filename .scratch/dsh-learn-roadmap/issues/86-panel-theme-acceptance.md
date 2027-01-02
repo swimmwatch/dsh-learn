@@ -1266,3 +1266,22 @@ No unchanged milestone 1 surfaces except affected shared-style consumers, later 
     an actual source receipt is found; no staleness has been established. No new export request.
     The 640 CHOICE and Library fixture mismatches, installed 01/02 gaps, and 04 no-replay
     remain separate. **0/8**, 07/08 gated. No design, guard, PR or merge change.
+- 2027-01-02 UTC — **Library r2351 provenance reconciled.** The DSL-80 source owner supplied
+  a compact extract attesting the exact file/page and nine root-to-SHA-256 pairs from both
+  verified r2351 registers. Recomputed SHA-256 from the Task's own retained PNGs: **9/9 exact
+  full-root and digest matches**, with dimensions and byte counts agreeing with the private
+  inventory. No direct read of the source registers by Dot or this Task. With the earlier
+  independently matched initial My Learning frame, **10/10 retained Library originals** now
+  have r2351 provenance by source attestation plus local byte verification. The nine exact
+  rows are in `g1-current-references/retained-originals-20270102/library-r2351-reconciliation.tsv`;
+  the initial inventory was not rewritten. The independent Sol `xhigh` reviewer separately
+  recomputed all nine local PNG hashes and confirmed the distinction between matched bytes
+  and source-attested revision.
+  - The four retained About/Program/Text originals still have unrecorded export revision;
+    no staleness has been established. No remaining Library original request from the former
+    14-row plan; it stays retired. Of the separate four missing 1440 CHOICE originals, none is
+    verified and all four old requests remain excluded pending original evidence or reliable
+    reconciliation; no retry or substitute. The prior 14 pager/study/C-13 originals are unchanged.
+  - No editor, export, fixture, runtime or stand operation. The 640/Library data mismatch and
+    installed 01/02 gaps remain separate; 04 not replayed, **0/8**, 07/08 gated. No new visual
+    acceptance, PR or merge.
