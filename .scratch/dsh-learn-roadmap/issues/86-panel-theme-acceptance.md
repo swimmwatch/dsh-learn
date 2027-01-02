@@ -1092,3 +1092,38 @@ No unchanged milestone 1 surfaces except affected shared-style consumers, later 
     no mark replay, 06 disposition only, 07/08 not entered. 43186 confirmed free; no run needed
     cleanup. Scheduled maintenance is downstream of actual DSL-86 completion, not a waiver.
     No criteria, profiles, guards, exports, PR or merge changed in this step.
+- 2027-01-02 UTC — **Isolated 01 About-only preflight: blocked before launch.** Dot approved
+  only the one normal `savePanelPreferences({lastCourseId})` for the selected course on the
+  already owned synthetic fixture, not a bootstrap, workspace, Session, theme or material
+  effect. Independently traced the existing stock entry on `98f069c4`:
+  - The [43186 ordinary route](../../../tests/e2e/stand.spec.ts#L4279-L4294) signs in,
+    closes Preview and selects the workspace before opening Learn. Its named-paging
+    [request observer](../../../tests/e2e/stand.spec.ts#L810-L825) counts Learn POST requests;
+    it cannot deny an outgoing request or account for stock DSH mutations. At this port,
+    [workspace selection](../../../tests/e2e/stand.spec.ts#L2849-L2859) calls `addWorkspace`
+    with reuse; the [picker fallback](../../../tests/e2e/stand.spec.ts#L347-L367) can still
+    register a workspace. Earlier paging did not certify this bootstrap as read-only, and
+    its theme lifecycle is not part of this approval.
+  - The [existing retained pre-navigation guard](../../../tests/e2e/russian-design-reading.ts#L1032-L1066)
+    is bound to 43180, not to the named fixture. Neither moving to it nor transplanting its
+    admission is an eligible method. The failed strict and prepared 02 paths and their
+    separate diagnostic remain unchanged and were not repeated. The selected-course
+    preference approval does not change any of those startup constraints.
+  - **Expected, not observed:** ready About in the same authenticated pane; an actually
+    positive Library scroll with a visible opener; same settled search and page after
+    keyboard Back; matching scroll and opener position relative to the pane, restored
+    keyboard focus; separately one exact acknowledged preference and no other effects.
+    The [existing About audit](../../../tests/e2e/dsl86-g1-audit.ts#L352-L386) uses an
+    [exact-title search with one result](../../../tests/e2e/dsl86-g1-audit.ts#L88-L109),
+    reached `0 → 0` earlier, and does not prove a nonzero scroll range. The existing
+    nonzero observation code is still part of the Program/material route, not a runnable
+    About-only witness. No new test or browser receipt, no preference sent, no material or
+    study action; the earlier five mounted passes are unchanged and are not installed evidence.
+  - Next prerequisite is a proven stock bootstrap for this exact fixture under the current
+    admission boundary, independent of the 02 attempts. Only then check an actual nonzero
+    scroll range and visible opener on the unchanged fixture before entering ready About.
+    A short filtered page may not overflow; otherwise report that as a fixture limitation,
+    not a pass or grounds to alter the fixture. No additional approval is inferred.
+    The four exact 1440 CHOICE originals remain unverified; no retry/export/substitution.
+    **0/8**, 01 and 02 open; 04 not replayed; 07/08 gated. Stand remained stopped, 43186
+    independently free, no running process to clean up. No code change, PR or merge.

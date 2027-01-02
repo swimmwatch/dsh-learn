@@ -92,3 +92,11 @@ or [About read states](../../../tests/client/library/about-read-states.test.tsx)
   assigned/mocked geometry, not an installed nonzero-scroll, focus ring or visual pair. No native
   run: ready About may write `savePanelPreferences.lastCourseId` on this base, outside this
   check's scope. Earlier installed `0 → 0` and named paging are unchanged. 01 remains open.
+- 2027-01-02 UTC — Dot separately allowed the one normal selected-course `lastCourseId` in an
+  isolated installed About-only case. Independent preflight found no proven guarded stock
+  entry for the exact existing 43186 fixture: the ordinary route only observes Learn POSTs
+  and can fall through to workspace registration; the existing retained guard is fixed to a
+  different stand. Do not retry 02 or treat its earlier diagnostic as setup. No stand or
+  browser started, so actual scroll, page/search retention, visible opener positions, focus
+  and native preference acknowledgement are unavailable. 43186 remained free; mounted checks
+  and `0 → 0` observation unchanged. 01 remains open.
