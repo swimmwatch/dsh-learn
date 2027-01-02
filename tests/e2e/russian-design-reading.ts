@@ -33,6 +33,7 @@ import type { DesignCell, DesignContext } from './russian-design-batch.ts'
 import { NARROW_OUTLINE_RECOVERY } from './russian-design-cells.ts'
 import {
   admitRetainedTraffic,
+  armRussianChoiceLoss,
   armRussianDesignRead,
   controlNextRead,
   exactNativeReadingWrite,
@@ -41,6 +42,7 @@ import {
   type NativeReadingWrite,
   projectRussianLibraryTrack,
   projectRussianOutline,
+  readChoiceLossStep,
   responseField,
   retainedLearnReads,
   retainedTraffic,
@@ -3328,6 +3330,123 @@ function competingMarker(panel: Locator, ordinal: number) {
 
 function addressedPythonStep(ordinal: number) {
   return { ...courseAddress, stepId: readingRecordId(readingLessonSlot(pythonModule, 1) + ordinal) }
+}
+
+/**
+ * Report only comparisons: a malformed wire value must not spill into an assertion diff.
+ * @param step - Correlated native step reply.
+ * @param address - Fixed fixture address.
+ * @param graded - Whether the independent expected fixture grade should already count.
+ */
+function verifyChoiceStep(
+  step: unknown,
+  address: ReturnType<typeof addressedPythonStep>,
+  graded: boolean,
+) {
+  const exercise = responseField(step, 'exercise')
+  const budget = responseField(exercise, 'budget')
+  const effective = responseField(exercise, 'effective')
+  expect(responseField(step, 'courseId') === address.courseId, 'Exact fixture course').toBe(true)
+  expect(responseField(step, 'stepId') === address.stepId, 'Exact fixture step').toBe(true)
+  expect(responseField(step, 'stepVersion') === 1, 'Expected semantic version').toBe(true)
+  expect(responseField(step, 'presentationRevision') === 0, 'Expected presentation').toBe(true)
+  expect(responseField(exercise, 'variant') === null, 'No variant').toBe(true)
+  expect(responseField(exercise, 'unreadableCount') === 0, 'No unreadable submissions').toBe(true)
+  expect(responseField(step, 'completed') === graded, 'Expected completion').toBe(true)
+  expect(responseField(budget, 'reserved') === 0, 'No reserved attempts').toBe(true)
+  expect(responseField(budget, 'used') === (graded ? 1 : 0), 'Expected used attempts').toBe(true)
+  expect(responseField(effective, 'points') === (graded ? 2 : 0), 'Expected points').toBe(true)
+  expect(
+    responseField(effective, 'lastAttemptNumber') === (graded ? 1 : null),
+    'Expected last attempt',
+  ).toBe(true)
+}
+
+/**
+ * One fresh choice, one deliberate send, then only ordinary read navigation. The visible grade
+ * must already exist before readback; that read cannot turn a failed recovery into a visible pass.
+ * @param ctx - The authenticated reading pane and private receipt destination.
+ * @param verify - Re-prove the existing stand and page for the original send.
+ */
+export async function witnessNativeChoiceLoss(ctx: InterruptionContext, verify: () => void) {
+  const { page, panel, info } = ctx
+  verify()
+  await selectNativePythonStep(panel)
+  const { bar, lesson } = readingLocators(panel)
+  const marker = bar.getByRole('button', { name: /^Шаг 3 из 6, /u })
+  const summary = lesson.locator('.dsh-learn-lesson-summary')
+  const send = panel.getByRole('button', { name: 'Отправить на проверку', exact: true })
+  const group = panel.getByRole('radiogroup', { name: 'Выберите один вариант из списка' })
+  const option = group.getByRole('radio', { name: /^Одновременно получить ответы/u })
+  const address = addressedPythonStep(3)
+  const loss = await armRussianChoiceLoss(page, address, 'http', verify)
+  let visibleResult = false
+  let nativeReadback = false
+  let observedRecovery = false
+  try {
+    const before = await readChoiceLossStep(page, address, () => marker.press('Enter'))
+    await readyHeading(panel, asyncSingleChoiceHeading)
+    await expect(marker).toHaveAttribute('aria-current', 'step')
+    verifyChoiceStep(before, address, false)
+    const exercise = responseField(before, 'exercise')
+    expect(responseField(exercise, 'lastSubmission') === null).toBe(true)
+    const draft = responseField(exercise, 'draft')
+    expect(responseField(draft, 'state') === 'none', 'No saved answer before the trial').toBe(true)
+    await expect(summary.getByText('Шаги: 0/6', { exact: true })).toBeVisible()
+    await expect(summary.getByText('Баллы: 0/5', { exact: true })).toBeVisible()
+    await expect(send).toBeDisabled()
+    await expect(option).not.toBeChecked()
+    await option.press('Space')
+    await expect(option).toBeChecked()
+    await expect(send).toBeEnabled()
+    verify()
+    loss.arm()
+    await send.click()
+    await loss.waitForLoss()
+
+    await expect(panel.getByText('Ответ верный', { exact: true })).toBeVisible()
+    await expect(panel.getByText('Попытка 1: 2 из 2 баллов', { exact: true })).toBeVisible()
+    await expect(send).toBeDisabled()
+    await expect(summary.getByText('Шаги: 1/6', { exact: true })).toBeVisible()
+    await expect(summary.getByText('Баллы: 2/5', { exact: true })).toBeVisible()
+    visibleResult = true
+    await loss.settleResolutions()
+    const { resolveBeforeFailure, sameIdGradedAfterFailure } = loss.evidence
+    observedRecovery = !resolveBeforeFailure && sameIdGradedAfterFailure
+
+    const otherMarker = bar.getByRole('button', { name: /^Шаг 2 из 6, /u })
+    await otherMarker.press('Enter')
+    await expect(otherMarker).toHaveAttribute('aria-current', 'step')
+    const after = await readChoiceLossStep(page, address, () => marker.press('Enter'))
+    const last = responseField(responseField(after, 'exercise'), 'lastSubmission')
+    expect(loss.matchesOutcome(last), 'The native result belongs to the original submission').toBe(
+      true,
+    )
+    expect(responseField(last, 'status') === 'graded', 'Native outcome is graded').toBe(true)
+    verifyChoiceStep(after, address, true)
+    nativeReadback = true
+  } finally {
+    try {
+      await loss.close()
+    } finally {
+      await readingReceipt(info, 'native-choice-reply-loss', {
+        ...loss.evidence,
+        visibleResult,
+        nativeReadback,
+        recovery: observedRecovery
+          ? 'Same-ID graded status requested after browser failure, with visible result; stream not controlled'
+          : 'Loss-triggered recovery unproved; a change-stream race is possible',
+      })
+    }
+  }
+  const { originals, forwards, accepted, aborted, browserReply } = loss.evidence
+  expect({ originals, forwards, accepted, aborted, browserReply }).toEqual({
+    originals: 1,
+    forwards: 1,
+    accepted: true,
+    aborted: true,
+    browserReply: false,
+  })
 }
 
 /**

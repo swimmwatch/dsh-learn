@@ -72,6 +72,7 @@ import {
   witnessLibraryTrackUpdate,
   witnessMissingReadingInterruptions,
   witnessNativeChoice,
+  witnessNativeChoiceLoss,
   witnessNativeDraft,
 } from './russian-design-reading.ts'
 import { captureReadyDesign } from './russian-design-ready.ts'
@@ -79,6 +80,7 @@ import {
   armRussianDesignRead,
   controlNextRead,
   exactRussianReadAddress,
+  NATIVE_CHOICE_LOSS_WITNESS,
   nativeRows,
   projectRussianLibrary,
   responseField,
@@ -232,6 +234,7 @@ function observePage(page: Page, observation: BrowserObservation) {
   const { pageErrors, consoleErrors, privateValues } = observation
   const scoped =
     nativeReadingWitness(process.env) ||
+    nativeChoiceLoss ||
     process.env.DSH_LEARN_STEP6_CONTINUE_READING === DSL12_APPEARANCE
   page.on('pageerror', (error) => {
     pageErrors.push(scoped ? 'Native reading page error' : browserErrorDetail(error, privateValues))
@@ -363,20 +366,29 @@ async function openLibrary(page: Page) {
 /**
  * Prove the sample runner and its listener child before allowing private sign-in.
  * @param port - Fixed product port unless explicitly selected by the Russian design batch.
+ * @param exactRussianSample - Also prove the exact launch arguments for the loss trial.
  */
-function assertProduct2Stand(port: ReturnType<typeof russianReadingPort> = RUSSIAN_READING_PORT) {
+function assertProduct2Stand(
+  port: ReturnType<typeof russianReadingPort> = RUSSIAN_READING_PORT,
+  exactRussianSample = false,
+) {
   const run = join(stand, 'run')
   const designOverride = port !== RUSSIAN_READING_PORT
   const state = readSampleState(run, join(run, 'state.json'), designOverride ? port : undefined)
   if (!state?.sampleRun) throw new Error('The disposable sample runner is not recorded')
   const runner = resolve('scripts/stand/serve.ts')
   const ownership = { pid: state.pid, runner, root: stand, sampleRun: state.sampleRun }
-  const target = designOverride
-    ? { ...ownership, webArguments: designStandArguments(port) }
-    : ownership
+  const target =
+    designOverride || exactRussianSample
+      ? { ...ownership, webArguments: designStandArguments(port) }
+      : ownership
   if (!ownsSampleProcess(target))
     throw new Error('The sample runner is not the owned disposable process')
-  assertProductListenerChild(productListenerPid(port), state.pid, designOverride)
+  assertProductListenerChild(
+    productListenerPid(port),
+    state.pid,
+    designOverride || exactRussianSample,
+  )
 }
 
 function assertProductListenerChild(pid: number, runner: number, designOverride: boolean) {
@@ -391,7 +403,7 @@ function assertProductListenerChild(pid: number, runner: number, designOverride:
     throw new Error('The listener is not the owned runner child in the disposable workspace')
 }
 
-function designStandArguments(port: RussianDesignOverridePort) {
+function designStandArguments(port: RussianDesignOverridePort | typeof RUSSIAN_READING_PORT) {
   const option = `--with-sample-course=${RUSSIAN_READING_SAMPLE}`
   const sample = sampleCourseArguments(resolve('.'), 'start', [option], true)
   if (sample?.variant !== RUSSIAN_READING_SAMPLE) throw new Error('Expected the Russian sample')
@@ -4193,17 +4205,27 @@ function registerRussianPhase(
 const nativeChoiceWitness =
   process.env.DSH_LEARN_STEP6_CONTINUE_READING === RUSSIAN_DESIGN_BATCH &&
   process.env.DSH_LEARN_DESIGN_READING_WITNESS === NATIVE_CHOICE_WITNESS
+const nativeChoiceLoss =
+  process.env.DSH_LEARN_STEP6_CONTINUE_READING === RUSSIAN_DESIGN_BATCH &&
+  process.env.DSH_LEARN_DESIGN_READING_WITNESS === NATIVE_CHOICE_LOSS_WITNESS
 
-if (nativeChoiceWitness) {
+if (nativeChoiceWitness || nativeChoiceLoss) {
   test.describe('placeholder Russian native choice', () => {
-    test.use({ locale: 'ru-RU' })
-    test('grade the shared choice lesson through the actual Learn panel', async ({ page }) => {
+    test.use({ locale: 'ru-RU', ...(nativeChoiceLoss ? { serviceWorkers: 'block' } : {}) })
+    const title = nativeChoiceLoss
+      ? 'keep one real choice result after its native HTTP submit reply is lost'
+      : 'grade the shared choice lesson through the actual Learn panel'
+    test(title, async ({ page }, info) => {
       test.setTimeout(90_000)
       expect(process.env.DSH_LEARN_STEP6_CHANGE_SAMPLE).not.toBe('1')
       expect(process.env.DSH_LEARN_DESIGN_FULL_IDS).toBeFalsy()
       expect(process.env.DSH_LEARN_DESIGN_CAPTURED_IDS).toBeFalsy()
+      if (nativeChoiceLoss)
+        expect(process.env.DSH_LEARN_RUSSIAN_DESIGN_PORT === undefined, 'No port override').toBe(
+          true,
+        )
       const port = russianReadingPort(process.env)
-      assertProduct2Stand(port)
+      assertProduct2Stand(port, nativeChoiceLoss)
       await signIn(page, RUSSIAN_DESIGN_BATCH)
       const previewNotice = page.getByRole('dialog', {
         name: 'Уведомление о предварительном просмотре',
@@ -4219,10 +4241,12 @@ if (nativeChoiceWitness) {
       })
       await openLibrary(page)
       const panel = page.locator(`${panelSelector}:visible`)
-      await witnessNativeChoice(panel, () => {
-        assertProduct2Stand(port)
+      const verify = () => {
+        assertProduct2Stand(port, nativeChoiceLoss)
         expect(new URL(page.url()).origin === `http://127.0.0.1:${String(port)}`).toBe(true)
-      })
+      }
+      if (nativeChoiceLoss) await witnessNativeChoiceLoss({ page, panel, info }, verify)
+      else await witnessNativeChoice(panel, verify)
     })
   })
 }
@@ -4230,6 +4254,7 @@ if (nativeChoiceWitness) {
 if (
   process.env.DSH_LEARN_STEP6_CONTINUE_READING === RUSSIAN_DESIGN_BATCH &&
   !nativeChoiceWitness &&
+  !nativeChoiceLoss &&
   !(completeDsl85Step6 && recheckCompletion)
 ) {
   const readingWitness = process.env.DSH_LEARN_DESIGN_READING_WITNESS
