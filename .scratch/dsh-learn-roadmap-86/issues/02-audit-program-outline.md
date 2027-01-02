@@ -68,3 +68,12 @@ No source or test change unless later issued as a precise eligible correction.
   persist `lastCourseId` through `savePanelPreferences` before material opens. No permission to
   suppress or allow this write in the non-mutating paging run. The two historical backdrop
   specimens and the current Base Light 640 Program receipt remain separate and unchanged.
+- 2027-01-02 UTC — With one exact normal `lastCourseId` write approved, the guarded 02-only
+  attempt on Pack `006e0d4d6ab8` exited `1`: in the fresh browser context native sign-in attempted
+  session creation twice; both requests were blocked before dispatch. Preference admission `0`,
+  no acknowledgement, material reads `0`, context closed. Claude Light 300/480/1440 metrics and
+  both winning rules remain unrun on the current fixture; no effect, screenshot, or visual pass
+  is inferred. `g1-program-metrics/browser-first/` and `run-101938/` retain first evidence. A
+  supported no-create entry to an already-selected owned synthetic conversation is required
+  before retry. Neither the old Base Light 640 pass nor the two historical Claude specimens was
+  replayed or superseded. Stand stopped, 43186 free; status unchanged.

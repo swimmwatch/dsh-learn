@@ -864,3 +864,48 @@ No unchanged milestone 1 surfaces except affected shared-style consumers, later 
     is the exact settled Program metric check after confirming a permitted isolated
     `lastCourseId` preference write or an equivalent existing no-write entry. Exact visual
     comparisons still need matching data and states, not another export. No PR or merge.
+- 2027-01-02 UTC — **02 current settled Program metric witness.** Dot approved only the normal
+  synthetic `savePanelPreferences({ lastCourseId })` effect of entering the exact Python course.
+  The latest `dsl86-g1-named-paging` profile was reused, not either older profile. On base
+  `79e27e65aec5ab085221821c65401d47bf6f5529` / main `cda51340`, the existing named inventory gate
+  passed: stock start on 43186 exit `0` in 30.66 s, status exit `0`, anonymous HTTP `401`.
+  Learn archive remains `dsh-learn-006e0d4d6ab8.tgz`; the existing Claude Style `0.24.0` matched
+  the previously approved archive (130/130), with no reinstall, profile edit, reset, imported
+  credentials, other listener or model call. Setup receipt: `g1-program-metrics/readiness.md`.
+  The 01 zero-write case and its receipts remain independent and were not replayed.
+  - The dedicated `dsl86-g1-program-metrics` selection registers only 02, with the established
+    port/listener, sample and capture guards. The proposed one-shot admission checks the owned
+    main frame, exact native unary address, and known Python `lastCourseId` as the sole payload
+    field. It forwards the actual browser request once, with redirects and retries disabled;
+    only a correlated successful native acknowledgement carrying the same course can pass.
+    Material reads, extra Learn writes, native create and default-workspace initialization
+    are not allowed by this scope. No manual preference call, screenshot, product change,
+    theme toggle or 04 selector. Existing test guards were not relaxed.
+  - **First and only browser attempt exited `1`** (`10:19:38–10:19:58 UTC`): the fresh context
+    tried native session creation twice during entry. Both requests were stopped before dispatch.
+    Exact receipt: `admitted=0`, `acknowledged=false`, `blocked=2`, `blockedNativeSessionCreate=2`,
+    `blockedDefaultWorkspace=0`, `materialReads=0`, `contextClosed=true`. The four recorded
+    state dimensions remain separate: preference not admitted, no material read, metrics not
+    reached, and browser context closed. Page errors were empty; the two console diagnostic
+    entries were sanitized. There is no 300/480/1440 label, geometry, paint, contrast or cascade
+    receipt and no visual comparison; do not infer a preference write or active Claude paint.
+    Runner logs and exact first result are retained in `g1-program-metrics/browser-first/`,
+    structured receipt in `run-101938/` in the auxiliary checkout. No retry.
+  - Scoped format, ESLint, TypeScript and one-case collection passed after the test-only repairs;
+    the older selectors also collected independently. The attempted test diff remains local,
+    unmerged and unshipped (`g1-program-metrics/metrics-browser.patch`, SHA-256
+    `fb83c35082ce4fb6e3f8ebc9dac2edcc4bd1aaa17f7032391471496c3ffa6ff3`). Independent review
+    confirmed the exact typed write, no redirects/retries, material block and close-with-guard
+    path; it did not prove full transport-envelope closure, active workspace identity beyond the
+    existing named selection, or the winning background declaration. Only this record and 02's
+    audit note are published. Ordinary stand stop and status exited `0`, status `stopped`, and
+    TCP/UDP 43186 is free. No old profile was touched and the reused profile is preserved.
+  - **Next technical prerequisite:** prove an existing supported entry into an already-selected
+    owned synthetic conversation without a fresh native session-create POST. Do not widen the
+    existing admission, copy a profile, or retry the same fresh-context method. This is separate
+    from the already settled permission for the `lastCourseId` effect. The historical white and
+    off-white contrast specimens retain their old scopes. **0/8:** 01 native paging/About evidence
+    retained, exact pairs and scrolled Back open; 02 current metrics unrun; 03 material and
+    focus/scroll open with historical link attribution unchanged; 04 old mark preserved without
+    replay; 05 native failures and attribution limits unchanged. 06 disposition only; 07 and 08
+    not entered. The verified 14 original identities are unchanged; no export, PR or merge.
