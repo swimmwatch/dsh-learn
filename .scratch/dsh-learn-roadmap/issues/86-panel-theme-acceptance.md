@@ -592,3 +592,51 @@ No unchanged milestone 1 surfaces except affected shared-style consumers, later 
     open another worktree or infer successful admission. No test, stand, theme install, model or
     merge ran for this handoff. Consolidated verification waits for both actual DSL-12/DSL-21
     merges on `main` and their verified lasting integration.
+- 2027-01-02 08:32:47 UTC (11:32:47 MSK) — **DSL-21 owner handoff:** «Да, принять и перенести»
+  applies to DSL-21. Under [Reconciling the open Tasks](../../../WORKFLOW.md#reconciling-the-open-tasks),
+  carry only the outstanding exact CHOICE visual work into the existing
+  [08 held states](../../dsh-learn-roadmap-86/issues/08-verify-integrated-stage-two.md#inputs-and-exact-held-states).
+  The owner accepted DSL-21's demonstrated functionality with its explicit unverified live
+  limits, not the visuals. The [published T5 record](https://github.com/swimmwatch/dsh-learn/blob/36f4fea5ae5a4899b803d1ea15d713f0936c53e9/.scratch/dsh-learn-roadmap/issues/21-choice-exercises.md#t5-evidence-boundary--waiting-for-the-owner)
+  is the prior evidence boundary, not a consolidated stage-2 pass or a transfer of those limits.
+  - **Entire transferred CHOICE visual matrix — unverified.** Use the [pinned indexed design evidence](https://github.com/swimmwatch/dsh-learn/blob/36f4fea5ae5a4899b803d1ea15d713f0936c53e9/.scratch/dsh-learn-roadmap-21/map.md#design-evidence)
+    and the existing [DSL-86 state mapping](../../dsh-learn-roadmap-86/spec.md#acceptance-mapping).
+    The source records 34 inspected Light originals and four outstanding loading roots; original
+    inspection is not an installed comparison. For S5 single and S6 multiple choice at applicable
+    300/480/640/1440 CSS px, keep every indexed same-state pair and all four installed modes: Base
+    Light/Dark and Claude Style Light/Dark, including keyboard focus, contrast and scoped axe.
+    Carry normal/ready, selected and saved draft, required feedback, submit/checking, graded
+    feedback and scoring (incorrect, partial, correct and zero-point), load/check pending,
+    save/submit refusal, check failure, retained selection and recovery as applicable. Preserve
+    the indexed outline shown/hidden variants and the existing component/contract references
+    for states without a full board; do not invent pairs. No CHOICE visual or theme case is accepted.
+  - **Four inspected 640 px originals are not a matching reference.** They show 2/6 completions
+    but only one completed marker; the S6 original's third option is correct/async, while the
+    verified two-part/two-point native fixture uses a blocking third option. See the [published
+    reference discrepancy](https://github.com/swimmwatch/dsh-learn/blob/36f4fea5ae5a4899b803d1ea15d713f0936c53e9/.scratch/dsh-learn-roadmap/issues/21-choice-exercises.md#t5-current-main-verification-and-exact-visual-constraint)
+    and its Task-local `t5/matching-native-640.md` receipt. Through Dot, confirm the authoritative
+    agreed original and matching approved real synthetic fixture before any comparison. Do not
+    simulate progress, relabel the option or change the confirmed grading rule to force a match.
+  - **Separate four 1440 px `Pending / task-fetch` originals — 0/4 verified**, all on page
+    `6355b972-e08b-8059-8008-f10543f0f470`. Prior export outcomes remain unknown. Reconcile the
+    exact saved manifest/request receipts through Dot before considering any export: no blind
+    retry, substitute width or inferred successful export.
+
+    | Outline | S5 single root | S6 multiple root |
+    | --- | --- | --- |
+    | Shown | `78092807-2bb1-80e8-8008-f34737c9fbe3` | `78092807-2bb1-80e8-8008-f347352f1985` |
+    | Hidden | `78092807-2bb1-80e8-8008-f34739555629` | `78092807-2bb1-80e8-8008-f34736c24aad` |
+
+  - **Live limits remain in DSL-21, accepted as unverified, not transferred:** restart during
+    confirmed checking, genuine terminal failure without spending an attempt, short/long server
+    checking and retry/retained choice and Next, and unsent choice/order persistence across live
+    reload or restart. The earlier held client reads do not measure server checking. No new
+    functional scope, waiver, or acceptance is inferred from this handoff.
+  - For later 08, request through Dot the sanitized 640 matching receipt and original IDs,
+    the 1440 export outcome/manifest for those exact roots, and the agreed native fixture
+    reference. The source also names `design/prepare-originals.tsv` for original dimensions and
+    digests. The referenced Task-local artifacts were not accessed here. Use neutral labels,
+    relative paths and synthetic data; do not copy any profile or private data. This entry leaves
+    the DSL-12 handoff, statuses, dependencies and criteria unchanged. No check, export, stand,
+    install, new task or merge. 08 remains held until both actual merges and verified lasting
+    integration, including DSL-21.
