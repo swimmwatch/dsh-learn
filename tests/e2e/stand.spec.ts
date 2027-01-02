@@ -373,31 +373,26 @@ function assertProduct2Stand(
   exactRussianSample = false,
 ) {
   const run = join(stand, 'run')
-  const designOverride = port !== RUSSIAN_READING_PORT
-  const state = readSampleState(run, join(run, 'state.json'), designOverride ? port : undefined)
+  const strictBinding = port !== RUSSIAN_READING_PORT || exactRussianSample
+  const state = readSampleState(run, join(run, 'state.json'), strictBinding ? port : undefined)
   if (!state?.sampleRun) throw new Error('The disposable sample runner is not recorded')
   const runner = resolve('scripts/stand/serve.ts')
   const ownership = { pid: state.pid, runner, root: stand, sampleRun: state.sampleRun }
-  const target =
-    designOverride || exactRussianSample
-      ? { ...ownership, webArguments: designStandArguments(port) }
-      : ownership
+  const target = strictBinding
+    ? { ...ownership, webArguments: designStandArguments(port) }
+    : ownership
   if (!ownsSampleProcess(target))
     throw new Error('The sample runner is not the owned disposable process')
-  assertProductListenerChild(
-    productListenerPid(port),
-    state.pid,
-    designOverride || exactRussianSample,
-  )
+  assertProductListenerChild(productListenerPid(port, strictBinding), state.pid, strictBinding)
 }
 
-function assertProductListenerChild(pid: number, runner: number, designOverride: boolean) {
+function assertProductListenerChild(pid: number, runner: number, strictBinding: boolean) {
   const status = readFileSync(`/proc/${String(pid)}/status`, 'utf8')
   const parent = Number(/^PPid:\s*(\d+)$/m.exec(status)?.[1])
   const workspace = join(stand, 'workspace')
   const listenerWorkspace = realpathSync(`/proc/${String(pid)}/cwd`)
   const expectedWorkspace = realpathSync(workspace)
-  if (designOverride && expectedWorkspace !== workspace)
+  if (strictBinding && expectedWorkspace !== workspace)
     throw new Error('The design workspace is not canonical')
   if (parent !== runner || listenerWorkspace !== expectedWorkspace)
     throw new Error('The listener is not the owned runner child in the disposable workspace')
@@ -410,12 +405,18 @@ function designStandArguments(port: RussianDesignOverridePort | typeof RUSSIAN_R
   return standWebArguments(port, sample)
 }
 
-function productListenerPid(port: ReturnType<typeof russianReadingPort>) {
-  const override = port !== RUSSIAN_READING_PORT
-  const listener = execFileSync('ss', [override ? '-Hltnp' : '-ltnp', `sport = :${String(port)}`], {
-    encoding: 'utf8',
-  })
-  if (override) return russianDesignListenerPid(listener, port)
+function productListenerPid(
+  port: ReturnType<typeof russianReadingPort>,
+  strictBinding = port !== RUSSIAN_READING_PORT,
+) {
+  const listener = execFileSync(
+    'ss',
+    [strictBinding ? '-Hltnp' : '-ltnp', `sport = :${String(port)}`],
+    {
+      encoding: 'utf8',
+    },
+  )
+  if (strictBinding) return russianDesignListenerPid(listener, port)
   const pids = [...listener.matchAll(/pid=(\d+)/g)].map((match) => Number(match[1]))
   const [pid] = pids
   if (pids.length !== 1 || pid === undefined)
@@ -4239,14 +4240,17 @@ if (nativeChoiceWitness || nativeChoiceLoss) {
         port,
         libraryCapture: true,
       })
-      await openLibrary(page)
       const panel = page.locator(`${panelSelector}:visible`)
       const verify = () => {
         assertProduct2Stand(port, nativeChoiceLoss)
         expect(new URL(page.url()).origin === `http://127.0.0.1:${String(port)}`).toBe(true)
       }
-      if (nativeChoiceLoss) await witnessNativeChoiceLoss({ page, panel, info }, verify)
-      else await witnessNativeChoice(panel, verify)
+      if (nativeChoiceLoss) {
+        await witnessNativeChoiceLoss({ page, panel, info }, verify, () => openLibrary(page))
+      } else {
+        await openLibrary(page)
+        await witnessNativeChoice(panel, verify)
+      }
     })
   })
 }

@@ -3367,11 +3367,15 @@ function verifyChoiceStep(
  * must already exist before readback; that read cannot turn a failed recovery into a visible pass.
  * @param ctx - The authenticated reading pane and private receipt destination.
  * @param verify - Re-prove the existing stand and page for the original send.
+ * @param openLibrary - Existing native library entry, after its write guards are installed.
  */
-export async function witnessNativeChoiceLoss(ctx: InterruptionContext, verify: () => void) {
+export async function witnessNativeChoiceLoss(
+  ctx: InterruptionContext,
+  verify: () => void,
+  openLibrary: () => Promise<void>,
+) {
   const { page, panel, info } = ctx
   verify()
-  await selectNativePythonStep(panel)
   const { bar, lesson } = readingLocators(panel)
   const marker = bar.getByRole('button', { name: /^Шаг 3 из 6, /u })
   const summary = lesson.locator('.dsh-learn-lesson-summary')
@@ -3384,6 +3388,8 @@ export async function witnessNativeChoiceLoss(ctx: InterruptionContext, verify: 
   let nativeReadback = false
   let observedRecovery = false
   try {
+    await openLibrary()
+    await selectNativePythonStep(panel)
     const before = await readChoiceLossStep(page, address, () => marker.press('Enter'))
     await readyHeading(panel, asyncSingleChoiceHeading)
     await expect(marker).toHaveAttribute('aria-current', 'step')

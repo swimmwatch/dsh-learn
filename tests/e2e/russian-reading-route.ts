@@ -337,7 +337,9 @@ async function correlatedReply(reply: Pick<Response, 'ok' | 'json'>, rpcId: stri
 
 const choiceLossOrigin = `http://127.0.0.1:${String(RUSSIAN_READING_PORT)}`
 const submitPath = `${learnPrefix}submitAnswer`
+const resolvePath = `${learnPrefix}resolveSubmission`
 type StepAddress = { courseId: string; stepId: string }
+type ChoiceResolutionAddress = StepAddress & { submissionId: string }
 
 function ownsChoiceLossPage(page: Page) {
   const url = new URL(page.url())
@@ -357,6 +359,33 @@ function fromChoiceFrame(page: Page, request: Request) {
 
 function choiceLossRequest(url: URL) {
   return url.origin === choiceLossOrigin && url.pathname === submitPath
+}
+
+function choiceLossTraffic(url: URL) {
+  return (
+    url.origin === choiceLossOrigin && (url.pathname === submitPath || url.pathname === resolvePath)
+  )
+}
+
+/**
+ * The Host can durably close even an absent submission ID. Admit only a known accepted choice.
+ * @param route - The original browser status request, continued without overrides if allowed.
+ * @param request - The unmodified browser unary address.
+ * @param accepted - Exact identity established by the genuine submit acknowledgement, if any.
+ * @param verify - Re-prove frame, page origin and listener ownership before continuing.
+ */
+export async function continueAcceptedChoiceResolution(
+  route: Pick<Route, 'continue'>,
+  request: Parameters<typeof unaryAddress>[0],
+  accepted: ChoiceResolutionAddress | undefined,
+  verify: () => void,
+) {
+  if (!accepted) throw new RouteEvidenceError('Choice status: no prior native acceptance')
+  const call = unaryAddress(request, 'resolveSubmission', RUSSIAN_READING_PORT)
+  if (!call || !exact(call.input, accepted))
+    throw new RouteEvidenceError('Choice status: unexpected unary address')
+  verify()
+  await route.continue()
 }
 
 function choiceSubmissionId(input: unknown, step: StepAddress, optionId: string) {
@@ -419,13 +448,13 @@ export async function readChoiceLossStep(page: Page, step: StepAddress, open: ()
 }
 
 /**
- * Admit exactly one original page submit; retain no wire data in the receipt. An unexpected
- * local submit is refused before forwarding, never allowed through during failure or cleanup.
+ * Admit exactly one original page submit and status only after its acknowledged acceptance.
+ * Refuse all other local submit/status requests before they reach the Host.
  * @param page - The single authenticated disposable page, with service workers blocked.
  * @param step - The exact fixture choice step, verified fresh before arming.
  * @param optionId - The one independently expected answer option.
- * @param verify - Re-prove the existing stand and page immediately before forwarding.
- * @returns Controls and fixed evidence for this one route registration.
+ * @param verify - Re-prove the existing stand and page immediately before a guarded release.
+ * @returns Controls and fixed evidence for this route registration.
  */
 export async function armRussianChoiceLoss(
   page: Page,
@@ -444,6 +473,7 @@ export async function armRussianChoiceLoss(
   let armed = false
   let original: Request | undefined
   let submissionId: string | undefined
+  let acceptedAddress: ChoiceResolutionAddress | undefined
   let fault: RouteEvidenceError | undefined
   let abortIssued = false
   let abortConfirmed = false
@@ -502,6 +532,7 @@ export async function armRussianChoiceLoss(
       if (!accepted || response.url() !== `${choiceLossOrigin}${submitPath}`)
         throw new RouteEvidenceError('Choice submit: no correlated native acceptance')
       evidence.accepted = true
+      acceptedAddress = { ...step, submissionId: id }
       if (!canAbortDelivery(route.request()))
         throw new RouteEvidenceError('Choice submit: delivery scope was lost after acceptance')
       abortIssued = true
@@ -518,7 +549,7 @@ export async function armRussianChoiceLoss(
    * Never release an unproved local submit to normal routing, even after an uncertain forward.
    * @param route The pending original browser route, never a direct RPC client.
    */
-  const handler = async (route: Route) => {
+  const submit = async (route: Route) => {
     const request = route.request()
     try {
       const call = canAdmitSubmit() ? unaryAddress(request, 'submitAnswer') : undefined
@@ -535,9 +566,30 @@ export async function armRussianChoiceLoss(
     }
   }
 
-  await page.route(choiceLossRequest, handler).catch(() => {
-    throw new RouteEvidenceError('Choice loss: could not install the exact submit route')
-  })
+  const resolve = async (route: Route) => {
+    const request = route.request()
+    try {
+      const accepted = armed && !fault ? acceptedAddress : undefined
+      await continueAcceptedChoiceResolution(route, request, accepted, () => {
+        if (!fromChoiceFrame(page, request))
+          throw new RouteEvidenceError('Choice status: outside the owned page or frame')
+        verify()
+      })
+    } catch (error) {
+      fault ??= routeEvidenceError('Choice status: guard or route failure', error)
+      await route.abort().catch(() => undefined)
+    }
+  }
+
+  await page
+    .route(choiceLossTraffic, (route) => {
+      return choiceLossRequest(new URL(route.request().url())) ? submit(route) : resolve(route)
+    })
+    .catch(() => {
+      throw new RouteEvidenceError(
+        'Choice loss: could not install the exact submit and status guard',
+      )
+    })
   page.on('request', onRequest)
   page.on('requestfailed', onFailed)
   page.on('response', onResponse)
@@ -572,6 +624,7 @@ export async function armRussianChoiceLoss(
       }
     },
     async settleResolutions() {
+      if (fault) throw fault
       await Promise.all(resolutions)
     },
   }
