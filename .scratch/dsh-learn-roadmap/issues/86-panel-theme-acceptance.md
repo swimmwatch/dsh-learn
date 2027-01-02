@@ -1342,3 +1342,51 @@ No unchanged milestone 1 surfaces except affected shared-style consumers, later 
     old 14-row plan stays retired: 10 Library r2351 confirmed, four retained with unrecorded
     revision and no demonstrated staleness. No new independent G1 run justified; 01/02 were
     not retried, 04 not replayed, **0/8**, 07/08 gated. No PR, merge or visual acceptance.
+- 2027-01-02 UTC — **Primary-source follow-up: Penpot's tagged frontend supports query routing.**
+  Dot verified the [2.19.5 router](https://github.com/penpot/penpot/blob/2.19.5/frontend/src/app/main/router.cljs#L23-L53)
+  and [location handling](https://github.com/penpot/penpot/blob/2.19.5/frontend/src/app/main/router.cljs#L78-L92),
+  also present at the pinned release commit: the `screen` query selects the route, and the
+  application base is checked by exact origin and pathname, not necessarily `/`.
+  [Registered screens](https://github.com/penpot/penpot/blob/2.19.5/frontend/src/app/main/ui/routes.cljs#L31-L75)
+  include `workspace`. The [legacy migration](https://github.com/penpot/penpot/blob/2.19.5/frontend/src/app/main/ui/routes.cljs#L229-L272)
+  replaces recognized hash URLs with query routing; absence of the old hash is not an error on
+  that frontend. The [dashboard file action](https://github.com/penpot/penpot/blob/2.19.5/frontend/src/app/main/ui/dashboard/grid.cljs#L309-L315)
+  uses [workspace navigation](https://github.com/penpot/penpot/blob/2.19.5/frontend/src/app/main/data/common.cljs#L505-L523),
+  which passes file, team and page identity when available. It can derive a page from current
+  state or the first file page and omits unset values. Parameter order and the existence of
+  every identity field are not guarantees of the upstream parser. The earlier exporter-server
+  version report is separate from the current frontend identity.
+  - **Review boundary:** upstream's duplicate handling is not the exporter's contract.
+    Any later proposal must bind one documented editor base and top-level approved origin,
+    one workspace screen, the exact approved file, and unambiguous team/page identities for
+    the approved case. Wait for the loaded workspace: upstream may supply a default page
+    after the first navigation, and a workspace route may still be read-only. Reject missing,
+    duplicated (even equal), conflicting or misplaced
+    identity fields, legacy/query collisions, dashboard/viewer, foreign origins/files and
+    child frames before fetch. Do not equate the active editor page with every manifest batch;
+    each intended page/root must independently be approved. Independent Sol `xhigh` review
+    found that today's runner supplies expected origin/file and manifest target pages, not an
+    independent expected team or allowed active-editor page set. Syntax alone does not prove
+    those identities, and reading expected values from the same URL is not independent proof.
+    Keep exact manifest scope,
+    same-origin transport with redirect refusal, and existing revision/readback and ledger
+    behavior. Test the one proved canonical route and single-fault negative cases using the
+    existing deterministic payload harness, plus refusal to follow redirects or retry a submit.
+    None of those tests could prove the deployed frontend version or a legitimate file opening.
+  - **One read-only observation of the normal connector-opened tab:** top-level, expected
+    origin, deployment base predicate, exactly one `screen=workspace` and one matching file
+    identity all true. One syntactically valid team UUID and one page UUID, no duplicate
+    identity query or conflicting hash. The page did **not** match the approved indexed set;
+    independent intended-team equality was not established. The visible editor check did not
+    establish a loaded editor, and no frontend build/version label was found. Initial
+    Navigation Timing reported zero redirects; it cannot prove the full chain. No navigation,
+    runner revision request, other probe, credential/config access or export; the connector
+    was inactive before opening and the executor stopped only the one opened here.
+  - **Decision: no change.** The observed query form is consistent with the tagged contract,
+    not proof of the deployed build or the authorized loaded editor/page. Dot needs a
+    trusted sanitized frontend build/version attestation and a normal fully loaded opening
+    of the exact approved file/page with independently scoped team identity. Only then review
+    a precise change. No exporter, test, design or guard edits; no stand or native retries.
+    Ten Library r2351 originals and four of unrecorded revision retained without re-export;
+    the four 1440 CHOICE requests remain excluded and the former plan retired. **0/8**;
+    no material access, 04 replay, 07/08, visual acceptance, PR or merge.
