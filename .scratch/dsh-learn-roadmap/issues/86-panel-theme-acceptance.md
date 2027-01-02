@@ -1575,3 +1575,38 @@ No unchanged milestone 1 surfaces except affected shared-style consumers, later 
     alternative routes or a POST. No editor, new live preflight, approval, claim or export ran
     during this correction. Earlier outcomes and prior originals are unchanged; **0/8**, no
     stand, material action, 04 replay, 07/08, visual acceptance, PR or merge.
+- 2027-01-02 UTC — **Four current CHOICE originals verified, one deliberate export.** On
+  Dot-verified `e33a6733`, the standard connector opened the exact DSH Learn file and selected
+  `06 Desktop — 1440` through the page list. The one selection timed out but subsequent route
+  and Plugin API checks confirmed it without a second click. Penpot 2.19.5, source revision
+  **2351**, and the exact names, canvas sizes and top-level membership of all four scoped
+  CHOICE loading roots matched. The one corrected `revision` command exited `0`; the complete
+  four-field result stayed private and matched the live design revision. This success does
+  not diagnose the earlier failed read.
+  - The offline plan exited `0`: four boards, one page-scoped batch, unspent approval, all
+    historical exclusions unchanged. The one `run` exited `0`: one durable reservation, one
+    submit intent and accepted job, one ZIP and one verified batch for four PNGs. The full
+    pre-submit runner metadata matched the approval; the post-ZIP readback matched the full
+    baseline before PNG certification. The operator stopped the owned connector; no repeat.
+  - Independently checked the ZIP member set, byte-for-byte match of the four extracted files,
+    PNG dimensions and SHA-256 against the complete register. ZIP: 223925 bytes, SHA-256
+    `9e760199375bbe9e0b12e900d5f54c333ea54e53d3fe79aebd3530cbdc3eb896`.
+
+  | CHOICE loading, 1440 | Dimensions | Bytes | SHA-256 |
+  | --- | --- | ---: | --- |
+  | S5, outline shown | 1440×1390 | 100704 | `cd109bb04a26db8a34679dc33768d938cb8d97db6d35af3d05c5244e7f3dd74a` |
+  | S5, outline hidden | 1440×1036 | 29480 | `e90df8982872dd5c7b44c83d5c2d4d6d7ab8539525eedb4478e2a0b2a0415abe` |
+  | S6, outline shown | 1440×1390 | 100654 | `9d561b0e980285ce0421ecb3d1e9b1bbcb5a06e152add8159f0adb5d44d15f9b` |
+  | S6, outline hidden | 1440×1036 | 29474 | `7c6c7909074a38511792ee57aac933ae00eb84d3bfa9b7d0f00e8615c26b4577` |
+
+  - Inspected each original: correct active-step variants, outline present or absent as
+    indexed, and loading skeleton with lesson header. Prototype action strip remains in
+    each full original; it is not an implemented-product requirement. The separate operation
+    holds the original ZIP/PNGs and verified register; sanitized checks are retained in
+    `g1-current-references/choice-corrected-preflight/`. The four historical request outcomes
+    remain unknown; historical evidence and previously retained originals are unchanged.
+  - This fills the four-original reference gap only. At 640, the CHOICE fixture's one marker
+    and blocking load do not pair with the indexed 2/6 and asynchronous S6 states.
+    Library 12/6 and My Learning 10/5 plus cards still do not pair with the named 13-course
+    fixture. No unexpected roots, stand, design edits, material action, 04 replay, 07/08,
+    visual acceptance, PR or merge. Installed 01/02 gaps are unchanged; **0/8**.
