@@ -1424,3 +1424,40 @@ No unchanged milestone 1 surfaces except affected shared-style consumers, later 
     unrecorded revision retained, no documented staleness; the four uncertain CHOICE requests
     remain excluded. **0/8**, installed gaps unchanged, 04 not replayed, 07/08 gated. No visual
     acceptance, PR or merge.
+- 2027-01-02 UTC — **Project exporter route correction; deterministic scope only.**
+  The prior ordinary navigation established the intended file/page and the current app's
+  declared version 2.19.5. The tagged frontend sources above establish query `workspace`
+  routing; no deployment image or commit equality is asserted. The owner's exact read-only
+  export scope does not confer editor or sharing privileges. Independent expected team/page
+  identities are not introduced by deriving them from the observed URL; the server remains
+  authoritative and the operator's approved manifest still supplies exact target pages/roots.
+  - [`browser.js`](../../../scripts/penpot-export/browser.js#L23-L62) now admits the documented
+    query workspace form on the observed root base. It requires the existing top-level,
+    exact HTTP(S) origin and exact single file identity, a single `screen=workspace`, single
+    valid team and page UUIDs, only the four scoped query keys, and no fragment. Canonical
+    legacy `#/workspace` remains supported without a query screen; ambiguous legacy tails,
+    extra fields and non-root contexts are rejected. No prior supported noncanonical legacy
+    variant was established. Active-page identity is not substituted for the manifest page.
+    Team/page syntax is not an entitlement claim. The transport, revision lookup and result
+    handling after the route check, Python runner, manifest, readback and ledger are unchanged.
+  - [Deterministic payload checks](../../../tests/tooling/penpot-export-browser.test.ts#L64-L186)
+    exercise both valid routes, exact manifest wire values and refusal before fetch for
+    foreign context, invalid or ambiguous identity, dashboard/viewer and legacy/query
+    collision. The modern revision case uses the unchanged team lookup. A synthetic HTTP 401
+    returns only status, and a [simulated redirect rejection](../../../tests/tooling/penpot-export-browser.test.ts#L390-L411)
+    returns a controlled error after one attempt, with no follow-up or retry. This is a mock of
+    the project payload boundary, not a browser or server permission test.
+  - The implementer's red checks first showed one rejected valid query case, then nine missing
+    validation cases. The final focused `vitest run --project node --reporter=dot` payload
+    suite passed **72/72**; unchanged Python runner checks **17/17**. `node --check`, scoped
+    ESLint/Prettier and `git diff --check` passed. The added mock initially failed lint on an
+    unnecessary `async`; after correction the focused checks passed. Private stdout/stderr,
+    exit status and baseline checks are in `g1-query-exporter-correction/`. No aggregate claimed.
+    Independent Sol `xhigh` review cleared the final route and test diff after verification
+    of the simulated redirect refusal and the final lint-only adjustment. No live authority
+    or compatibility beyond the documented, observed route is asserted.
+  - No editor, live export, stand or product runtime check. The four unresolved old CHOICE
+    requests stay excluded. Ten Library r2351 and four historical originals are retained;
+    the retired 14-row plan was not reopened. Await Dot's separate decision only if ledger
+    reconciliation establishes a genuine residual. **0/8**, installed gaps unchanged;
+    no material access, 04 replay, 07/08, visual acceptance, PR or merge.

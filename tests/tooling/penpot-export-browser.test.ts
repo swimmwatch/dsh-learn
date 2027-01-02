@@ -9,11 +9,14 @@ const file = '11111111-1111-1111-1111-111111111111'
 const team = '22222222-2222-2222-2222-222222222222'
 const project = '33333333-3333-3333-3333-333333333333'
 const page = '44444444-4444-4444-4444-444444444444'
+const activePage = '88888888-8888-8888-8888-888888888888'
 const objectId = '55555555-5555-5555-5555-555555555555'
 const job = '66666666-6666-6666-6666-666666666666'
 const asset = '77777777-7777-7777-7777-777777777777'
 const path = `/assets/by-id/${asset}`
 const editor = `${origin}/?team-id=${team}&file-id=${file}#/workspace`
+const workspaceQuery = `screen=workspace&team-id=${team}&file-id=${file}&page-id=${activePage}`
+const workspace = `${origin}/?${workspaceQuery}`
 const wireType = 'application/transit+json'
 const marker = '/* PENPOT_EXPORT_REQUEST */ null'
 const source = readFileSync(
@@ -58,9 +61,12 @@ function editorMock(href = editor, topFrame = true) {
   return { fetch, run }
 }
 
-test('the payload is a single injectable expression for one page group', async () => {
+test.each([
+  ['legacy editor', editor],
+  ['query workspace on a different page', workspace],
+])('submits the manifest page group from the %s', async (_title, href) => {
   assert.equal(source.split(marker).length, 2)
-  const { fetch, run } = editorMock()
+  const { fetch, run } = editorMock(href)
   fetch.mockResolvedValue(
     transit(
       { '~:id': `~u${job}`, '~:state': 'queued', '~:backend': 'browser', '~:total': 1 },
@@ -134,16 +140,49 @@ test('preserves ordered objects in a four-item page group', async () => {
 test.each([
   ['different origin', editor.replace(origin, 'https://other.example.test'), true],
   ['different file', editor.replace(file, team), true],
-  ['ambiguous file', `${origin}/?file-id=${file}&file-id=${team}`, true],
-  ['missing file', `${origin}/?team-id=${team}`, true],
+  ['ambiguous file', `${origin}/?team-id=${team}&file-id=${file}&file-id=${team}#/workspace`, true],
+  ['missing file', `${origin}/?team-id=${team}#/workspace`, true],
   ['different route', editor.replace('#/workspace', '#/dashboard'), true],
+  ['non-root legacy path', editor.replace(`${origin}/`, `${origin}/workspace`), true],
+  ['fragment identity', `${editor}?page-id=${activePage}`, true],
+  ['legacy workspace with a query dashboard', editor.replace('?', '?screen=dashboard&'), true],
+  ['duplicate legacy team', editor.replace('?', `?team-id=${team}&`), true],
+  ['duplicate legacy page', editor.replace('?', `?page-id=${page}&page-id=${page}&`), true],
   ['child frame', editor, false],
 ])('does not send a request from this editor context: %s', async (_title, href, topFrame) => {
   const { fetch, run } = editorMock(href, topFrame)
-  assert.deepEqual(await run({ op: 'submit', page, ids: [objectId] }), {
-    error: 'editor-origin-file-guard',
-  })
+  const result = await run({ op: 'submit', page, ids: [objectId] })
   assert.equal(fetch.mock.calls.length, 0)
+  assert.deepEqual(result, { error: 'editor-origin-file-guard' })
+})
+
+test.each([
+  ['different origin', workspace.replace(origin, 'https://other.example.test'), true],
+  ['different file', workspace.replace(file, project), true],
+  ['child frame', workspace, false],
+  ['non-root path', `${origin}/workspace?${workspaceQuery}`, true],
+  ['dashboard', workspace.replace('screen=workspace', 'screen=dashboard'), true],
+  ['viewer', workspace.replace('screen=workspace', 'screen=viewer'), true],
+  ['missing screen', workspace.replace('screen=workspace&', ''), true],
+  ['duplicate screen', `${workspace}&screen=workspace`, true],
+  ['conflicting screen', `${workspace}&screen=dashboard`, true],
+  ['duplicate file', `${workspace}&file-id=${file}`, true],
+  ['duplicate team', `${workspace}&team-id=${team}`, true],
+  ['duplicate page under an encoded key', `${workspace}&page%2Did=${activePage}`, true],
+  ['missing file', workspace.replace(`&file-id=${file}`, ''), true],
+  ['missing team', workspace.replace(`&team-id=${team}`, ''), true],
+  ['missing page', workspace.replace(`&page-id=${activePage}`, ''), true],
+  ['malformed team', workspace.replace(team, 'invalid'), true],
+  ['malformed page', workspace.replace(activePage, 'invalid'), true],
+  ['unrecognized query key', `${workspace}&route=workspace`, true],
+  ['workspace fragment collision', `${workspace}#/workspace`, true],
+  ['dashboard fragment', `${workspace}#/dashboard`, true],
+  ['bare fragment delimiter', `${workspace}#`, true],
+])('does not send a request from this query context: %s', async (_title, href, topFrame) => {
+  const { fetch, run } = editorMock(href, topFrame)
+  const result = await run({ op: 'submit', page, ids: [objectId] })
+  assert.equal(fetch.mock.calls.length, 0)
+  assert.deepEqual(result, { error: 'editor-origin-file-guard' })
 })
 
 test.each([[[]], [[file, team, project, page, objectId]], [[file, 'invalid']], [file]])(
@@ -155,8 +194,8 @@ test.each([[[]], [[file, team, project, page, objectId]], [[file, 'invalid']], [
   },
 )
 
-test('reads the file revision with the active editor team and Transit epoch', async () => {
-  const { fetch, run } = editorMock()
+test('reads the file revision with the query workspace team and Transit epoch', async () => {
+  const { fetch, run } = editorMock(workspace)
   fetch.mockResolvedValue(
     transit([
       ['^ ', '~:id', `~u${objectId}`, '~:revn', 80],
@@ -184,7 +223,7 @@ test('reads the file revision with the active editor team and Transit epoch', as
   })
   assert.equal(
     fetch.mock.calls[0]?.[0],
-    `${origin}/api/main/methods/get-team-recent-files?team-id=${team}`,
+    `${origin}/api/main/methods/get-team-recent-files?team-id=22222222-2222-2222-2222-222222222222`,
   )
 })
 
@@ -348,15 +387,27 @@ test.each([
   assert.equal(fetch.mock.calls.length, 1)
 })
 
-test('returns only HTTP status on a server error without reading any body', async () => {
-  const { fetch, run } = editorMock()
+test('returns only HTTP status when the server refuses a query workspace submit', async () => {
+  const { fetch, run } = editorMock(workspace)
   const response = transit(
     { '~:code': 'private-code', '~:message': 'private error' },
     HTTP_UNAUTHORIZED,
   )
   fetch.mockResolvedValue(response)
-  assert.deepEqual(await run({ op: 'poll', id: job }), { http: HTTP_UNAUTHORIZED })
+  assert.deepEqual(await run({ op: 'submit', page, ids: [objectId] }), { http: HTTP_UNAUTHORIZED })
+  assert.equal(fetch.mock.calls.length, 1)
   assert.equal(response.bodyUsed, false)
+})
+
+test('does not retry a query workspace submit rejected by the redirect policy', async () => {
+  const { fetch, run } = editorMock(workspace)
+  fetch.mockImplementation((_target, init) => {
+    assert.equal(init.redirect, 'error')
+    return Promise.reject(new TypeError('Redirect refused by fetch'))
+  })
+  assert.deepEqual(await run({ op: 'submit', page, ids: [objectId] }), { error: 'fetch-TypeError' })
+  assert.equal(fetch.mock.calls.length, 1)
+  assert.equal(fetch.mock.calls[0]?.[0], `${origin}/api/export/jobs`)
 })
 
 test('maps browser transport errors to a controlled code', async () => {

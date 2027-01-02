@@ -20,6 +20,29 @@
     return typeof value === 'string' ? value.replace(/^~u/u, '') : undefined
   }
 
+  function isWorkspaceRoute(url) {
+    if (url.pathname !== '/') return false
+    const { hash, searchParams } = url
+    const legacy = hash === '#/workspace'
+    const screens = searchParams.getAll('screen')
+    if (legacy) {
+      if (screens.length !== 0) return false
+    } else {
+      // URL.hash is empty for both an absent fragment and a trailing bare '#'.
+      if (url.href.includes('#')) return false
+      if (screens.length !== 1 || screens[0] !== 'workspace') return false
+    }
+    for (const key of searchParams.keys()) {
+      if (!['screen', 'file-id', 'team-id', 'page-id'].includes(key)) return false
+    }
+    // The active page is a route field, not the manifest's export target.
+    return ['team-id', 'page-id'].every((key) => {
+      const ids = searchParams.getAll(key)
+      if (legacy && ids.length === 0) return true
+      return ids.length === 1 && isId(ids[0])
+    })
+  }
+
   function editorLocation() {
     if (window !== window.top || !isId(request?.file)) {
       throw new PayloadError('editor-origin-file-guard')
@@ -32,7 +55,7 @@
     if (url.protocol !== 'https:' && url.protocol !== 'http:') {
       throw new PayloadError('editor-origin-file-guard')
     }
-    if (!/^#\/workspace(?:[/?]|$)/u.test(url.hash)) {
+    if (!isWorkspaceRoute(url)) {
       throw new PayloadError('editor-origin-file-guard')
     }
     return url
