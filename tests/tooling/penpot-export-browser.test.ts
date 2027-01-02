@@ -221,10 +221,18 @@ test('reads the file revision with the query workspace team and Transit epoch', 
     revn: 39,
     modifiedMs: 1704067200000,
   })
+  assert.equal(fetch.mock.calls.length, 1)
+  const [target, init] = fetch.mock.calls[0] ?? []
   assert.equal(
-    fetch.mock.calls[0]?.[0],
+    target,
     `${origin}/api/main/methods/get-team-recent-files?team-id=22222222-2222-2222-2222-222222222222`,
   )
+  assert.ok(init)
+  assert.equal(init.method, 'GET')
+  assert.equal(init.mode, 'same-origin')
+  assert.equal(init.credentials, 'same-origin')
+  assert.equal(init.redirect, 'error')
+  assert.equal(init.body, undefined)
 })
 
 test('reads revision from the follow-up project and accepts a Transit ISO instant', async () => {

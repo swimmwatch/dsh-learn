@@ -1540,3 +1540,38 @@ No unchanged milestone 1 surfaces except affected shared-style consumers, later 
   - Prior Library originals and CHOICE/Library fixture mismatches remain separate from this
     check. No installed 01/02 completion, design edit, stand, material action or 04 replay.
     **0/8**, no 07/08, visual acceptance, PR or merge.
+- 2027-01-02 UTC — **Revision preflight diagnosis; offline correction only.** The preserved
+  report contains only the outer `read_only_revision_failed` category. Before this correction,
+  the Python bridge also collapsed structured browser errors without HTTP status into one
+  generic error. These two loss points explain why no precise diagnostic survived; they do
+  not identify the original runtime failure. No response body or private browser data was
+  recovered, and the original preflight was not retried.
+  - Source review identified a separate compatibility risk: standard Transit JSON can cache
+    keys, while the existing browser parser only recognizes literal metadata keys. This is
+    reproducible offline with a synthetic compact response and an exact later file row:
+    `revision-schema`, while the same row with literal keys succeeds. It is not evidence
+    of what happened in the earlier tab. No decoder or metadata route was changed.
+  - The [tagged team-recent method](https://github.com/penpot/penpot/blob/eaac3f58c42a56943c9e8e2ed4aedf580d4542dd/backend/src/app/rpc/commands/files.clj#L776-L818)
+    is an authorized read and returns file ID, project ID, revision and modification instant.
+    It is limited to ten recent rows per project and need not include the expected file.
+    The [existing project read](https://github.com/penpot/penpot/blob/eaac3f58c42a56943c9e8e2ed4aedf580d4542dd/backend/src/app/rpc/commands/files.clj#L273-L313)
+    requires a known project and project read permission; it is not discovery or a fallback.
+    The [tagged Plugin API File](https://github.com/penpot/penpot/blob/eaac3f58c42a56943c9e8e2ed4aedf580d4542dd/plugins/libs/plugin-types/index.d.ts#L1618-L1695)
+    exposes the design revision, not the project and modification fields of the full token.
+  - [`revision MANIFEST NEW_TOKEN_FILE`](../../../docs/agents/design-acceptance.md#deliberate-current-originals)
+    uses one guarded same-origin GET through the existing authorized editor. It has no export
+    admission or submit path. It writes only the four validated revision fields to a new private
+    file on success. Failure reports the CLI stage, an allowlisted browser code (e.g. editor,
+    request, transport, Transit or revision schema), a valid HTTP status, or a fixed invalid
+    result category. No raw response, credentials, URL or unrecognized exception text.
+  - Focused offline checks on the final candidate: Python runner **42/42**, browser-payload
+    suite **72/72**, scoped ESLint, Prettier, Markdown lint and whitespace checks passed.
+    Independent Sol `xhigh` review reproduced both suites and found no blocking issue in
+    error handling or the read-only CLI path. Actual test streams and source provenance
+    are in `g1-revision-diagnostics/`.
+  - After Dot checks this publication, the supported next action is the read-only `revision`
+    command on the exact authorized open context, retaining only its safe category on refusal.
+    Stop on access refusal, missing file or invalid metadata; do not use partial tokens,
+    alternative routes or a POST. No editor, new live preflight, approval, claim or export ran
+    during this correction. Earlier outcomes and prior originals are unchanged; **0/8**, no
+    stand, material action, 04 replay, 07/08, visual acceptance, PR or merge.

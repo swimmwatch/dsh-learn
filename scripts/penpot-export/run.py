@@ -19,16 +19,30 @@ import time
 import urllib.parse
 import zipfile
 import zlib
+from http import HTTPStatus
 
 
 BATCH_SIZE = 4
 MAX_BOARD_WIDTH = 15000
+HTTP_STATUS_LIMIT = 600
+JS_MAX_SAFE_INTEGER = 2**53 - 1
 ZIP_LIMIT = 8 * 1024 * 1024
 PNG_LIMIT = 12 * 1024 * 1024
 PNG_SIGNATURE = b'\x89PNG\r\n\x1a\n'
 UUID_PATTERN = r'[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}'
 REQUEST_MARKER = '/* PENPOT_EXPORT_REQUEST */ null'
 CLI = ['agent-browser', '--session', 'penpot-editor', '--restore-save', 'never', '--json']
+# Only fixed codes emitted by browser.js may cross the diagnostics boundary.
+COMMON_BROWSER_ERRORS = {'editor-origin-file-guard', 'fetch-TimeoutError', 'fetch-AbortError',
+                         'fetch-TypeError', 'unexpected-client-error'}
+TRANSIT_ERRORS = {'request-guard', 'transit-map', 'transit-content-type', 'invalid-response-json'}
+ASSET_ERRORS = {'asset-uri', 'asset-guard'}
+BROWSER_ERRORS = {
+    'revision': TRANSIT_ERRORS | {'revision-schema', 'revision-metadata-schema'},
+    'submit': TRANSIT_ERRORS | {'job-schema'},
+    'poll': TRANSIT_ERRORS | ASSET_ERRORS | {'job-schema'},
+    'download': ASSET_ERRORS | {'zip-content-type', 'zip-body', 'zip-byte-limit'},
+}
 CHECKOUT_ROOT = pathlib.Path(__file__).resolve().parents[2]
 DELIBERATE_ROOT = CHECKOUT_ROOT / '.local/penpot-export/deliberate-current'
 DELIBERATE_KIND = 'penpot-deliberate-current-v1'
@@ -100,7 +114,7 @@ def parse_json(raw, label):
         raise ExportError(f'Invalid {label} JSON') from None
 
 
-def plan(spec, *, deliberate=False):
+def plan(spec, *, deliberate=False, revision_only=False):
     require(isinstance(spec, dict) and set(spec) == {'origin', 'file', 'boards', 'exclude'},
             'Expected origin, file, boards and exclude in the manifest')
     require(origin_ok(spec['origin']) and id_ok(spec['file']), 'Invalid editor origin or file UUID')
@@ -113,7 +127,7 @@ def plan(spec, *, deliberate=False):
         require(isinstance(row, dict) and {'page', 'id'} <= row.keys() <= {'page', 'id', 'width'},
                 'Expected page and id, with optional width, for each board')
         require(id_ok(row['page']) and id_ok(row['id']), 'Invalid page or board UUID')
-        require(row['id'] not in seen and (deliberate or row['id'] not in excluded),
+        require(row['id'] not in seen and (deliberate or revision_only or row['id'] not in excluded),
                 'Duplicate or previously addressed board')
         if deliberate:
             require(row['id'] in excluded and type(row.get('width')) is int,
@@ -330,22 +344,28 @@ def cli_result(arguments, source=None, timeout=24):
 
 
 def browser_request(spec, source, op, timeout=24, **args):
+    require(isinstance(op, str) and op in BROWSER_ERRORS, 'Invalid browser operation')
     request = dict(origin=spec['origin'], file=spec['file'], op=op, **args)
     rendered = source.replace(REQUEST_MARKER, json.dumps(request), 1)
     reply = cli_result(['eval', '--stdin'], rendered, timeout).get('result')
-    require(isinstance(reply, dict), f'{op}: invalid browser result')
+    invalid = f'{op}: invalid browser result'
+    require(isinstance(reply, dict), invalid)
+    if reply.keys() == {'error'}:
+        code = reply['error']
+        if isinstance(code, str) and (code in COMMON_BROWSER_ERRORS or code in BROWSER_ERRORS[op]):
+            raise ExportError(f'{op}: {code}')
     status = reply.get('http')
-    if type(status) is int:
-        require(200 <= status <= 299, f'{op}: HTTP {status}')
-    else:
-        raise ExportError(f'{op}: rejected by editor guard or invalid export response')
+    require('error' not in reply and type(status) is int and HTTPStatus.CONTINUE <= status < HTTP_STATUS_LIMIT,
+            invalid)
+    require(HTTPStatus.OK <= status < HTTPStatus.MULTIPLE_CHOICES, f'{op}: HTTP {status}')
     return reply
 
 
 def revision(request, file_id, project=None):
     result = request('revision', **({'project': project} if project else {}))
     require(result.get('file') == file_id and id_ok(result.get('project')), 'Wrong revision target')
-    require(all(type(result.get(key)) is int and result[key] >= 0 for key in ('revn', 'modifiedMs')),
+    require(all(type(result.get(key)) is int and 0 <= result[key] <= JS_MAX_SAFE_INTEGER
+                for key in ('revn', 'modifiedMs')),
             'Invalid revision metadata')
     return {key: result[key] for key in ('file', 'project', 'revn', 'modifiedMs')}
 
@@ -532,19 +552,24 @@ def run_export(request, output, spec, batches, *, expected_revision=None, delibe
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument('action', choices=('plan', 'run'))
+    parser.add_argument('action', choices=('plan', 'run', 'revision'))
     parser.add_argument('manifest', type=pathlib.Path)
     parser.add_argument('output', type=pathlib.Path, nargs='?')
     parser.add_argument('--deliberate-current', metavar='APPROVAL_NAME')
     args = parser.parse_args(argv)
     deliberate = args.deliberate_current is not None
-    if deliberate:
+    revision_only = args.action == 'revision'
+    if revision_only:
+        require(not deliberate and args.output is not None,
+                'Revision requires a new token file and does not take an approval')
+    elif deliberate:
         require(args.output is None, 'Deliberate operations use the fixed output, not an output argument')
     else:
         require((args.action == 'run') == (args.output is not None), 'Only run requires an output directory')
     raw = read_bounded(args.manifest, 'Manifest')
     spec = parse_json(raw, 'manifest')
-    batches = plan(spec, deliberate=deliberate)
+    # Revision still validates the manifest, but it does not admit excluded roots for export.
+    batches = plan(spec, deliberate=deliberate, revision_only=revision_only)
     if deliberate:
         require(len(batches) == 1, 'A deliberate operation must fit a single page-scoped batch')
         approval, approval_hash, output, receipt, scope = deliberate_preflight(args.deliberate_current, raw, spec)
@@ -561,12 +586,28 @@ def main(argv=None):
     require(source.count(REQUEST_MARKER) == 1, 'Invalid browser request template')
     if not deliberate:
         output = args.output
-        require(not output.exists() and not output.is_symlink(), 'Output already exists; reconcile its ledger')
+        if revision_only:
+            require(not output.resolve().is_relative_to(DELIBERATE_ROOT.resolve()),
+                    'Revision output must stay outside the deliberate operation tree')
+            require_absent(output, 'Revision output already exists')
+        else:
+            require(not output.exists() and not output.is_symlink(), 'Output already exists; reconcile its ledger')
     active = cli_result(['session', 'info'])
     runtime = active.get('runtime')
     require(active.get('active') is True and isinstance(runtime, dict) and runtime.get('browserLaunched') is True,
             'No active Penpot editor; use the standard connector first')
-    count = run_export(lambda op, **options: browser_request(spec, source, op, **options), output, spec, batches,
+
+    def request(op, **options):
+        return browser_request(spec, source, op, **options)
+
+    if revision_only:
+        token = revision(request, spec['file'])
+        fd = os.open(output, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, 'w', encoding='utf-8') as stream:
+            stream.write(json.dumps(token) + '\n')
+        print('Revision verified; private token saved.')
+        return
+    count = run_export(request, output, spec, batches,
                        expected_revision=expected_revision, deliberate_binding=binding)
     print(f'{count} boards verified; inspect their visual content before acceptance.')
 

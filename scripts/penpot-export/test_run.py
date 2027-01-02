@@ -18,6 +18,7 @@ import unittest
 import warnings
 import zipfile
 import zlib
+from http import HTTPStatus
 from unittest.mock import patch
 
 import run
@@ -122,6 +123,156 @@ class ExportPlanTests(unittest.TestCase):
                     run.main(['run', str(manifest), str(output)])
             cli.assert_called_once_with(['session', 'info'])
             self.assertFalse(output.exists())
+
+
+def browser_result(result):
+    reply = {'success': True, 'data': {'result': result}}
+    return subprocess.CompletedProcess(['synthetic'], 0, json.dumps(reply), 'raw diagnostic')
+
+
+class BrowserRequestTests(unittest.TestCase):
+    def request(self, operation):
+        return run.browser_request(spec([row(1)]), '/* PENPOT_EXPORT_REQUEST */ null', operation)
+
+    def test_revision_preserves_the_editor_refusal_code(self):
+        result = {'error': 'editor-origin-file-guard'}
+        with patch.object(run.subprocess, 'run', return_value=browser_result(result)):
+            with self.assertRaisesRegex(run.ExportError, r'^revision: editor-origin-file-guard$'):
+                self.request('revision')
+
+    def test_only_exact_payload_codes_for_the_requested_operation_are_reported(self):
+        cases = {
+            'revision': ('revision-schema', 'revision-metadata-schema', 'transit-map', 'transit-content-type',
+                         'request-guard', 'invalid-response-json', 'fetch-TimeoutError', 'fetch-AbortError',
+                         'fetch-TypeError', 'unexpected-client-error'),
+            'submit': ('job-schema',),
+            'poll': ('asset-uri', 'asset-guard'),
+            'download': ('zip-content-type', 'zip-body', 'zip-byte-limit'),
+        }
+        for operation, codes in cases.items():
+            for code in codes:
+                with self.subTest(operation=operation, code=code):
+                    with patch.object(run.subprocess, 'run', return_value=browser_result({'error': code})), \
+                            self.assertRaises(run.ExportError) as error:
+                        self.request(operation)
+                    self.assertEqual(str(error.exception), f'{operation}: {code}')
+
+        for result in ('untrusted response text', {'error': ['revision-schema']}, {'error': 'zip-body'},
+                       {'error': 'revision-schema\nhttps://unsafe.example.invalid/private?token=fake'},
+                       {'error': 'revision-schema', 'http': HTTPStatus.OK}):
+            with self.subTest(result=result), self.assertRaisesRegex(run.ExportError, r'^revision: invalid browser result$'):
+                with patch.object(run.subprocess, 'run', return_value=browser_result(result)):
+                    self.request('revision')
+
+    def test_uses_only_valid_integer_http_statuses_without_response_text(self):
+        for status in (HTTPStatus.UNAUTHORIZED, HTTPStatus.SERVICE_UNAVAILABLE):
+            result = {'http': status, 'body': 'untrusted response body'}
+            with self.subTest(status=status):
+                with patch.object(run.subprocess, 'run', return_value=browser_result(result)), \
+                        self.assertRaises(run.ExportError) as error:
+                    self.request('revision')
+                self.assertEqual(str(error.exception), f'revision: HTTP {status.value}')
+        for status in (False, None, '401', 200.0, 0, 99, 600, 123456789):
+            with self.subTest(status=status), self.assertRaisesRegex(run.ExportError, r'^revision: invalid browser result$'):
+                with patch.object(run.subprocess, 'run', return_value=browser_result({'http': status})):
+                    self.request('revision')
+
+    def test_cli_process_and_envelope_failures_use_fixed_diagnostics(self):
+        untrusted = 'untrusted CLI text https://unsafe.example.invalid/private?token=fake'
+        cases = (
+            (subprocess.TimeoutExpired('synthetic', 1, output=untrusted), 'browser command timed out'),
+            (OSError(untrusted), 'browser CLI unavailable or invalid response'),
+            (subprocess.CompletedProcess([], 0, untrusted, untrusted), 'invalid CLI response'),
+            (subprocess.CompletedProcess([], 0, json.dumps({'success': False, 'error': untrusted}), untrusted),
+             'browser CLI failed'),
+            (subprocess.CompletedProcess([], 0, json.dumps({'success': True, 'data': untrusted}), untrusted),
+             'invalid CLI data'),
+        )
+        for result, diagnostic in cases:
+            values = {'side_effect': result} if isinstance(result, Exception) else {'return_value': result}
+            with self.subTest(diagnostic=diagnostic):
+                with patch.object(run.subprocess, 'run', **values), self.assertRaises(run.ExportError) as error:
+                    self.request('revision')
+                self.assertEqual(str(error.exception), f'eval: {diagnostic}')
+
+
+class ReadRevisionTests(unittest.TestCase):
+    def setUp(self):
+        self.root = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.manifest = self.root / 'boards.json'
+        self.output = self.root / 'revision.json'
+        self.manifest.write_text(json.dumps(spec([row(1)], [ident(1)])), encoding='utf-8')
+        self.stdout = self.enterContext(patch('sys.stdout', io.StringIO()))
+        active = json.dumps({'success': True, 'data': {'active': True, 'runtime': {'browserLaunched': True}}})
+        self.active_session = subprocess.CompletedProcess(['synthetic'], 0, active, '')
+        self.token = {'file': ident(900), 'project': ident(901), 'revn': 42, 'modifiedMs': 1730000000000}
+
+    def invoke(self, *args):
+        run.main(['revision', str(self.manifest), str(self.output), *args])
+
+    def test_saves_only_validated_token_with_no_submit_or_reservation(self):
+        result = dict(self.token, http=HTTPStatus.OK, untrusted='not a token field')
+        previous = self.manifest.read_bytes()
+        with patch.object(run.subprocess, 'run', side_effect=[self.active_session, browser_result(result)]) as cli:
+            self.invoke()
+        prefix = ['agent-browser', '--session', 'penpot-editor', '--restore-save', 'never', '--json']
+        self.assertEqual([call.args[0] for call in cli.call_args_list],
+                         [prefix + ['session', 'info'], prefix + ['eval', '--stdin']])
+        payload = cli.call_args.kwargs['input'].splitlines()[1].removeprefix('  const request = ')
+        self.assertEqual(json.loads(payload), {
+            'origin': 'https://penpot.example.invalid', 'file': ident(900), 'op': 'revision',
+        })
+        self.assertEqual(json.loads(self.output.read_text(encoding='utf-8')), self.token)
+        self.assertEqual(stat.S_IMODE(self.output.stat().st_mode), 0o600)
+        self.assertEqual(self.stdout.getvalue(), 'Revision verified; private token saved.\n')
+        self.assertEqual(self.manifest.read_bytes(), previous)
+        self.assertEqual(set(self.root.iterdir()), {self.manifest, self.output})
+
+    def test_refused_or_incomplete_revision_never_writes_a_token(self):
+        cases = (
+            ({'error': 'editor-origin-file-guard'}, 'revision: editor-origin-file-guard'),
+            ({'http': HTTPStatus.UNAUTHORIZED}, 'revision: HTTP 401'),
+            (dict(self.token, http=HTTPStatus.OK, file=ident(902)), 'Wrong revision target'),
+            (dict(self.token, http=HTTPStatus.OK, project='untrusted project'), 'Wrong revision target'),
+            ({'http': HTTPStatus.OK, 'file': ident(900), 'project': ident(901), 'revn': 42}, 'Invalid revision metadata'),
+            (dict(self.token, http=HTTPStatus.OK, revn=True), 'Invalid revision metadata'),
+            (dict(self.token, http=HTTPStatus.OK, modifiedMs=-1), 'Invalid revision metadata'),
+            (dict(self.token, http=HTTPStatus.OK, modifiedMs=9007199254740992), 'Invalid revision metadata'),
+        )
+        for result, diagnostic in cases:
+            with self.subTest(result=result):
+                with patch.object(run.subprocess, 'run', side_effect=[self.active_session, browser_result(result)]), \
+                        self.assertRaises(run.ExportError) as error:
+                    self.invoke()
+                self.assertEqual(str(error.exception), diagnostic)
+                self.assertFalse(self.output.exists())
+        self.assertEqual(self.stdout.getvalue(), '')
+
+    def test_missing_session_stops_before_revision_eval(self):
+        data = {'active': True, 'runtime': {'browserLaunched': False}}
+        reply = subprocess.CompletedProcess([], 0, json.dumps({'success': True, 'data': data}), '')
+        with patch.object(run.subprocess, 'run', return_value=reply) as cli:
+            with self.assertRaisesRegex(run.ExportError, r'^No active Penpot editor; use the standard connector first$'):
+                self.invoke()
+        self.assertEqual(cli.call_count, 1)
+        self.assertFalse(self.output.exists())
+
+    def test_revision_refuses_approval_existing_output_and_deliberate_evidence_paths_offline(self):
+        with patch.object(run.subprocess, 'run') as cli:
+            with self.assertRaisesRegex(run.ExportError, 'does not take an approval'):
+                self.invoke('--deliberate-current', 'private.json')
+            self.output.write_text('prior evidence', encoding='utf-8')
+            with self.assertRaisesRegex(run.ExportError, r'^Revision output already exists$'):
+                self.invoke()
+            deliberate = self.root / 'deliberate-current'
+            receipts = deliberate / 'receipts'
+            receipts.mkdir(parents=True)
+            with patch.object(run, 'DELIBERATE_ROOT', deliberate):
+                with self.assertRaisesRegex(run.ExportError, 'outside the deliberate operation tree'):
+                    run.main(['revision', str(self.manifest), str(receipts / 'not-a-receipt.json')])
+            cli.assert_not_called()
+        self.assertEqual(self.output.read_text(encoding='utf-8'), 'prior evidence')
+        self.assertEqual(list(receipts.iterdir()), [])
 
 
 @unittest.skipUnless(sys.platform == 'linux', 'Deliberate operations require the Linux worker')
