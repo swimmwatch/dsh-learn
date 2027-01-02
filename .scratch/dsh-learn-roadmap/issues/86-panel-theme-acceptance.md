@@ -1803,3 +1803,43 @@ No unchanged milestone 1 surfaces except affected shared-style consumers, later 
     use actual timing to scope any remaining cases. No owner decision is needed on routine
     dependency acquisition or normal text entry. Prior originals/profiles preserved;
     **0/4** installed CHOICE comparisons, **0/8** acceptance, no 04/07/08, PR or merge.
+- 2027-01-02 UTC — **Consumer admission on `1aa1a779`, before any native trial.** The proposed
+  same-Task auxiliary placement is still absent and the existing 43186 reservation has no
+  listener. No lifecycle was started. The [stock process assertion](../../../tests/e2e/stand.spec.ts#L384-L418)
+  can verify the exact sample runner, listener child and filesystem workspace; it does not
+  attest the active browser Workspace or chat. The [existing chat relation probe](../../../tests/e2e/stand.spec.ts#L1003-L1048)
+  checks the pane against an already visible chat, not the creation or workspace ancestry
+  of that chat. Neither substitutes for the consumer's fail-closed ownership predicate.
+  - The [normal workspace helper](../../../tests/e2e/stand.spec.ts#L2813-L2863) can register
+    the directory when the workspace does not exist. The earlier guarded bootstrap still
+    left ten requests unclassified and never obtained a workspace/session create receipt.
+    Exact known native operations are not evidence that these ten were those operations.
+    Neither a page-local Learn unary guard nor post-dispatch traffic counts cover the native
+    workspace/session bootstrap or mux subscription. The missing gate is the exact supported
+    bootstrap and actor/workspace proof with a pre-forward scope from sign-in through teardown.
+  - Independent review of the pinned DSH 0.3.0-rc.4 workspace navigation found that an empty
+    native registry triggers `initializeDefault` and may then create a session. The default
+    service chooses a Documents-based path; its no-address request does not bind it to the
+    stand listener's working directory. Reusing an already visible chat does not prove a fresh
+    actor. The [named fixture only seeds a native actor in a separate mode](../../../tests/fixtures/sample-course/reading-fixture.ts#L1115-L1133),
+    and that mode is bound to the historical 43180 witness; it is not a stock 43186 seed.
+    There is no reviewed ready-made actor for the proposed fresh placement.
+  - A future scope needs either an already supported, independently verified synthetic
+    actor/workspace preparation or a separately reviewed, exact bootstrap within the new
+    owned fixture. Bind any necessary workspace registration to the canonical synthetic
+    directory and the session to its acknowledged workspace. Do not approve the no-address
+    default or the ten unknowns by name or by omission. The context-level scope must start
+    before the ordinary sign-in, cover the pinned native mux as well as HTTP, and last through
+    context close. Only then can it host one genuine selected CHOICE response hold. The
+    existing stock `withModel=false` branch remains the intended launch; it was not run and
+    does not establish a loaded identity or an observed no-model result.
+  - **Independent Sol `xhigh` verdict: no consumer or trial on this evidence.** The
+    implementer stopped at the source gate; no test-only or product code changed and no
+    new test was run. The next decision is whether to use an already verified and supported
+    synthetic actor, or to explicitly scope one ordinary `workspace/create` at the canonical
+    owned path and one `session/create` bound to its acknowledged workspace. Neither is
+    implied by permission to render text on an already owned fixture. Before a live attempt,
+    review that exact setup and its readback, the full context fence and denial cases offline.
+    No worktree creation, install, sign-in or browser launch. Prior 195/195 stays an offline
+    result of the preceding revision; no rerun. No profile or original changed; **0/4**
+    installed pairs, **0/8** acceptance, no material mutation, 04/07/08, PR or merge.
