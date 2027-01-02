@@ -149,27 +149,51 @@ async function controlled(
   }
 }
 
-/** @param ctx - Verified combined fixture on the owned native stand. */
-export async function auditPaging(ctx: Audit) {
-  const { panel, info } = ctx
-  await ctx.theme('base', 'light')
-  await home(panel).click()
+function pagingControls(panel: Locator) {
   const all = button(panel, 'Все курсы')
   const list = panel.locator('[data-dsh-learn-list]')
   const pager = panel.getByRole('navigation', { name: 'Страницы курсов' })
   const next = button(pager, 'Следующая страница')
   const rows = list.locator('.dsh-learn-course-rows:not(.dsh-learn-course-unreadable) > li')
-  await controlled(ctx, 'listCourses', { offset: 0 }, 'hold', all, async () => {
+  return { all, list, pager, next, rows }
+}
+
+function holdInitialPage(ctx: Audit, { all, list, rows }: ReturnType<typeof pagingControls>) {
+  return controlled(ctx, 'listCourses', { offset: 0 }, 'hold', all, async () => {
     await expect(list.locator('[data-dsh-learn-skeleton="list"]')).toBeVisible(wait)
     await expect(rows).toHaveCount(0, wait)
     return { target: 'All Courses', initialSkeleton: true }
   })
-  await expect(button(pager, 'Страница 1')).toHaveAttribute('aria-current', 'page')
-  await expect(rows).toHaveCount(5)
-  await controlled(ctx, 'listCourses', { offset: 5 }, 'refuse', next, async () => {
+}
+
+function refuseSecondPage(ctx: Audit, { list, next }: ReturnType<typeof pagingControls>) {
+  return controlled(ctx, 'listCourses', { offset: 5 }, 'refuse', next, async () => {
     await expect(list.getByRole('alert')).toContainText('Запрошена страница 2.')
     return { offset: 5, requestedPage: 2, localRetry: await retry(list).isEnabled() }
   })
+}
+
+function pagingFacts(value: unknown, count: number) {
+  return {
+    offset: responseField(value, 'offset'),
+    limit: responseField(value, 'limit'),
+    total: responseField(value, 'total'),
+    count,
+    hasMore: responseField(value, 'hasMore'),
+  }
+}
+
+/** @param ctx - Verified combined fixture on the owned native stand. */
+export async function auditPaging(ctx: Audit) {
+  const { panel, info } = ctx
+  await ctx.theme('base', 'light')
+  await home(panel).click()
+  const controls = pagingControls(panel)
+  const { list, pager, next, rows } = controls
+  await holdInitialPage(ctx, controls)
+  await expect(button(pager, 'Страница 1')).toHaveAttribute('aria-current', 'page')
+  await expect(rows).toHaveCount(5)
+  await refuseSecondPage(ctx, controls)
   const pages = []
   const actualIds: string[] = []
   for (const [offset, action, count] of [
@@ -184,13 +208,7 @@ export async function auditPaging(ctx: Audit) {
     await expect(button(pager, `Страница ${String(page)}`)).toHaveAttribute('aria-current', 'page')
     await expect(rows).toHaveCount(count)
     if (offset === 15) await expect(next).toBeDisabled()
-    const facts = {
-      offset: responseField(value, 'offset'),
-      limit: responseField(value, 'limit'),
-      total: responseField(value, 'total'),
-      count: items.length,
-      hasMore: responseField(value, 'hasMore'),
-    }
+    const facts = pagingFacts(value, items.length)
     expect(typeof facts.total === 'number' && facts.total === 17, 'Combined fixture total').toBe(
       true,
     )
@@ -222,6 +240,113 @@ export async function auditPaging(ctx: Audit) {
   await submit(panel, 'dsl86 no matching course')
   await expect(list.getByText('Ничего не найдено', { exact: true })).toBeVisible()
   await attach(info, 'native-empty-search', { empty: true })
+}
+
+// Keep the stock named-run identities independent of its seeder and the native response.
+const namedPagingIds = [
+  'f5b0d12e-bc67-4a81-b800-000000000001',
+  'f5b0d12e-bc67-4a81-b800-000000100000',
+  'f5b0d12e-bc67-4a81-b800-000000101000',
+  'f5b0d12e-bc67-4a81-b800-000000102000',
+  'f5b0d12e-bc67-4a81-b800-000000103000',
+  'f5b0d12e-bc67-4a81-b800-000000104000',
+  'f5b0d12e-bc67-4a81-b800-000000105000',
+  'f5b0d12e-bc67-4a81-b800-000000106000',
+  'f5b0d12e-bc67-4a81-b800-000000107000',
+  'f5b0d12e-bc67-4a81-b800-000000108000',
+  'f5b0d12e-bc67-4a81-b800-000000109000',
+  'f5b0d12e-bc67-4a81-b800-000000110000',
+  'f5b0d12e-bc67-4a81-b800-000000111000',
+]
+
+/** @param ctx - Stock named fixture before any material navigation. */
+export async function auditNamedPaging(ctx: Audit) {
+  const { panel, info } = ctx
+  await ctx.theme('base', 'light')
+  await home(panel).click()
+  const controls = pagingControls(panel)
+  const { list, pager, next } = controls
+  const previous = button(pager, 'Предыдущая страница')
+  const first = await ctx.read('listCourses', { offset: 0 }, () => holdInitialPage(ctx, controls))
+  const firstIds = await namedPagingPage(ctx, controls, first, 1, 0, 5, true)
+  await focusPagingControl(ctx, next, 'first-page-next')
+  await refuseSecondPage(ctx, controls)
+  const retryPage = retry(list)
+  await focusPagingControl(ctx, retryPage, 'page-two-retry')
+  const second = await ctx.read('listCourses', { offset: 5 }, () => retryPage.press('Enter'))
+  const secondIds = await namedPagingPage(ctx, controls, second, 2, 5, 5, true)
+  const third = await ctx.read('listCourses', { offset: 10 }, () => next.press('Enter'))
+  const thirdIds = await namedPagingPage(ctx, controls, third, 3, 10, 3, false)
+  await focusPagingControl(ctx, previous, 'terminal-page-previous')
+  expect([...firstIds, ...secondIds, ...thirdIds].toSorted()).toEqual(namedPagingIds)
+  await attach(info, 'native-named-fixture-identities', { exactIds: namedPagingIds })
+}
+
+/**
+ * Read the pager and first row in the same settled list that consumed the exact native reply.
+ * @param ctx - Owned pane and evidence destination.
+ * @param controls - Live pager and rows shared with the mixed-fixture audit.
+ * @param value - Observed native reply, not the synthetic refusal.
+ * @param selected - The expected sole current page.
+ * @param offset - Expected native offset.
+ * @param count - Expected native and rendered row count.
+ * @param hasMore - Expected native availability of a following page.
+ * @returns Observed course identities on this page.
+ */
+async function namedPagingPage(
+  ctx: Audit,
+  controls: ReturnType<typeof pagingControls>,
+  value: unknown,
+  selected: number,
+  offset: number,
+  count: number,
+  hasMore: boolean,
+) {
+  const { list, pager, next, rows } = controls
+  const items = nativeRows(value)
+  const facts = pagingFacts(value, items.length)
+  await attach(ctx.info, `native-named-page-${String(selected)}-reply`, facts)
+  expect(facts).toEqual({ offset, limit: 5, total: 13, count, hasMore })
+  await expect(list).toHaveAttribute('data-dsh-learn-list', 'ready')
+  const current = pager.locator('[aria-current="page"]')
+  await expect(current).toHaveAccessibleName(`Страница ${String(selected)}`)
+  const caption = `${String(offset + 1)}–${String(offset + count)} из 13 · Страница ${String(selected)} из 3`
+  await expect(pager.getByText(caption, { exact: true })).toBeVisible()
+  await expect(rows).toHaveCount(count)
+  if (hasMore) await expect(next).toBeEnabled()
+  else await expect(next).toBeDisabled()
+  const [pagerBox, rowBox] = await Promise.all([pager.boundingBox(), rows.first().boundingBox()])
+  await attach(ctx.info, `native-named-page-${String(selected)}`, {
+    ...facts,
+    caption,
+    selected,
+    width: 640,
+    pagerBox,
+    rowBox,
+    nextDisabled: await next.isDisabled(),
+  })
+  if (!pagerBox || !rowBox) throw new Error('Missing native named pager geometry')
+  expect.soft(pagerBox.y + pagerBox.height).toBeLessThanOrEqual(rowBox.y)
+  return items.map(({ courseId }) => courseId)
+}
+
+/**
+ * Return by keyboard to the control before sampling its actual focus-visible style.
+ * @param ctx - Owned browser and evidence destination.
+ * @param control - Enabled pager or Retry control being sampled.
+ * @param label - Stable evidence name for this control and page state.
+ */
+async function focusPagingControl(ctx: Audit, control: Locator, label: string) {
+  await expect(control).toBeEnabled()
+  await control.press('Tab')
+  await ctx.page.keyboard.press('Shift+Tab')
+  await expect(control).toBeFocused()
+  const focus = await paint(control, 'focus')
+  await attach(ctx.info, `native-named-${label}-focus`, focus)
+  expect.soft(focus.outline?.rendered, 'Visible keyboard focus').toBe(true)
+  expect.soft(focus.ratio, 'Keyboard focus contrast is measurable').not.toBeNull()
+  if (focus.ratio !== null)
+    expect.soft(focus.ratio, 'Keyboard focus contrast').toBeGreaterThanOrEqual(3)
 }
 
 /** @param ctx - Same native catalogue, with independent About and Back evidence. */

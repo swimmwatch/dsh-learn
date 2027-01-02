@@ -48,6 +48,7 @@ import { longText, sampleCourse } from '../fixtures/sample-course/sample.ts'
 import {
   auditAbout,
   auditGruvboxReadyList,
+  auditNamedPaging,
   auditNativeSidebar,
   auditPaging,
   auditProgram,
@@ -806,13 +807,15 @@ test('product-3 discovery skill withdrawal without a model', async ({ page }) =>
 
 type LearnRead = 'listCourses' | 'getCourse' | 'getProgram' | 'getStep'
 
-function observeLearnActivity(page: Page) {
-  const activity = { programReads: 0, unexpectedOperations: 0 }
+function observeLearnActivity(page: Page, namedPagingStartup = false) {
+  const activity = { programReads: 0, materialReads: 0, unexpectedOperations: 0 }
   page.on('request', (request) => {
     const { pathname } = new URL(request.url())
     if (request.method() !== 'POST' || !pathname.startsWith('/api/dsh-learn/')) return
     if (isLearnRead(request.url(), request.method(), 'getProgram')) activity.programReads++
     const operation = pathname.split('/').at(-1) ?? ''
+    if (operation === 'getStep' || operation === 'getSource') activity.materialReads++
+    if (namedPagingStartup && unaryAddress(request, 'getPanelPreferences', 43186)) return
     const reads = ['listCourses', 'getCourse', 'getProgram', 'getStep', 'getSource', 'watchChanges']
     if (!reads.includes(operation)) {
       activity.unexpectedOperations++
@@ -1516,9 +1519,16 @@ const sqlTitle = 'SQL: выборка и анализ данных'
 const transitionClaude = 'dsl85-transition-claude'
 const auditDsl86Mode = process.env.DSH_LEARN_DESIGN_READING_WITNESS
 const auditDsl86Unresolved = auditDsl86Mode === 'dsl86-g1-unresolved'
+const auditDsl86NamedPaging = auditDsl86Mode === 'dsl86-g1-named-paging'
 const auditGruvbox = auditDsl86Mode === 'dsl86-gruvbox-dark-medium'
-const auditDsl86 = auditDsl86Mode === 'dsl86-g1-operational' || auditDsl86Unresolved
+const auditDsl86 = [
+  auditDsl86Mode === 'dsl86-g1-operational',
+  auditDsl86Unresolved,
+  auditDsl86NamedPaging,
+].some(Boolean)
 const completeDsl85Step6 = process.env.DSH_LEARN_DSL85_STEP6_COMPLETION === '1'
+if (auditDsl86NamedPaging && completeDsl85Step6)
+  throw new Error('Named DSL86 paging cannot run with the DSL85 completion batch')
 const completionWidths = [300, 480, 1440] as const
 const requestedCompletionCells = process.env.DSH_LEARN_DSL85_THEME_CELLS?.split(',')
 const reducedCompletion = process.env.DSH_LEARN_DSL85_REDUCED_INTERRUPTION === '1'
@@ -2742,33 +2752,39 @@ async function checkInstalledAppearance(
   if (mode !== 'default') await checkTextStepAppearance(panel, info, theme, mode === 'appearance')
 }
 
-test('replaces the placeholder with the ready DSH Learn library', ({ page }, info) => {
-  test.skip(
-    auditDsl86 || auditGruvbox,
-    'Only the opt-in DSL86 installed audit may access the stand',
-  )
-  if (process.env.DSH_LEARN_STEP6_CONTINUE_READING === SOURCE_REREAD_SAMPLE) {
-    test.setTimeout(90_000)
-    return checkSourceRecoveryFixture(page, info)
-  }
-  test.skip(
-    process.env.DSH_LEARN_STEP6_CONTINUE_READING === RUSSIAN_DESIGN_BATCH,
-    'Exact design captures only',
-  )
-  const mode = ordinaryMode()
-  if (mode === DSL12_APPEARANCE) {
-    test.setTimeout(360_000)
-    return checkRetainedAppearance({ page, panel: page.locator(`${panelSelector}:visible`), info })
-  }
-  if (mode === RUSSIAN_ALL_PAGE_TWO) return checkRussianReading(page, info, 'all-page-two')
-  if (mode === RUSSIAN_READING_SAMPLE || mode === RUSSIAN_COMPLETED_BADGE) {
-    test.setTimeout(240_000)
-    return checkRussianReading(page, info, mode === RUSSIAN_COMPLETED_BADGE ? 'badge' : undefined)
-  }
-  return mode === DSL83_OBSERVATION
-    ? observeDsl83TabBoundary(page, info)
-    : checkReadyLibrary(page, info, mode)
-})
+if (!auditDsl86NamedPaging) {
+  test('replaces the placeholder with the ready DSH Learn library', ({ page }, info) => {
+    test.skip(
+      auditDsl86 || auditGruvbox,
+      'Only the opt-in DSL86 installed audit may access the stand',
+    )
+    if (process.env.DSH_LEARN_STEP6_CONTINUE_READING === SOURCE_REREAD_SAMPLE) {
+      test.setTimeout(90_000)
+      return checkSourceRecoveryFixture(page, info)
+    }
+    test.skip(
+      process.env.DSH_LEARN_STEP6_CONTINUE_READING === RUSSIAN_DESIGN_BATCH,
+      'Exact design captures only',
+    )
+    const mode = ordinaryMode()
+    if (mode === DSL12_APPEARANCE) {
+      test.setTimeout(360_000)
+      return checkRetainedAppearance({
+        page,
+        panel: page.locator(`${panelSelector}:visible`),
+        info,
+      })
+    }
+    if (mode === RUSSIAN_ALL_PAGE_TWO) return checkRussianReading(page, info, 'all-page-two')
+    if (mode === RUSSIAN_READING_SAMPLE || mode === RUSSIAN_COMPLETED_BADGE) {
+      test.setTimeout(240_000)
+      return checkRussianReading(page, info, mode === RUSSIAN_COMPLETED_BADGE ? 'badge' : undefined)
+    }
+    return mode === DSL83_OBSERVATION
+      ? observeDsl83TabBoundary(page, info)
+      : checkReadyLibrary(page, info, mode)
+  })
+}
 
 /**
  * @param page - Browser for the explicitly selected one-course fixture.
@@ -4228,20 +4244,25 @@ if (auditDsl86) {
   test.describe('placeholder DSL86 G1 installed audit', () => {
     test.use({ locale: 'ru-RU' })
 
+    // About and settled Program can persist the course preference; the named run is read-only.
+    const named = [['01 native library paging on the named fixture', auditNamedPaging]] as const
     const unresolved = [
       ['03 Claude Light saved-link cascade', auditSavedLink],
       ['05 native launcher and selected tab', auditNativeSidebar],
     ] as const
-    const witnesses = auditDsl86Unresolved
-      ? unresolved
-      : ([
-          ['01 native library paging and search', auditPaging],
-          ['01 native About and exact Back', auditAbout],
-          ['02 native Program and retained outline', auditProgram],
-          ['02 Claude Light settled Program row metrics', auditProgramMetrics],
-          ...unresolved,
-          ['04 single native study mark and readback', auditStudy],
-        ] as const)
+    const operational = [
+      ['01 native library paging and search', auditPaging],
+      ['01 native About and exact Back', auditAbout],
+      ['02 native Program and retained outline', auditProgram],
+      ['02 Claude Light settled Program row metrics', auditProgramMetrics],
+      ...unresolved,
+      ['04 single native study mark and readback', auditStudy],
+    ] as const
+    const witnesses = auditDsl86NamedPaging
+      ? named
+      : auditDsl86Unresolved
+        ? unresolved
+        : operational
 
     // Keep default (independent) test semantics with the stock single worker and no retries.
     for (const [title, witness] of witnesses) {
@@ -4251,7 +4272,12 @@ if (auditDsl86) {
         expect(process.env.DSH_LEARN_STEP6_CONTINUE_READING).toBe(RUSSIAN_DESIGN_BATCH)
         expect(port).toBe(43186)
         expect(process.env.DSH_LEARN_STEP6_CHANGE_SAMPLE).not.toBe('1')
+        if (auditDsl86NamedPaging) {
+          expect(process.env.DSH_LEARN_DESIGN_FULL_IDS).toBeFalsy()
+          expect(process.env.DSH_LEARN_DESIGN_CAPTURED_IDS).toBeFalsy()
+        }
         assertProduct2Stand(port)
+        const activity = auditDsl86NamedPaging ? observeLearnActivity(page, true) : undefined
         await signIn(page, RUSSIAN_DESIGN_BATCH, String(port))
         await dismissRussianPreviewNotice(page)
         await selectDesignWorkspace(page, {
@@ -4285,6 +4311,10 @@ if (auditDsl86) {
                 throw new Error('The clean DSL86 study page is no longer owned')
             },
           })
+        }).finally(() => {
+          if (!activity) return
+          expect.soft(activity.unexpectedOperations, 'No Learn writes').toBe(0)
+          expect.soft(activity.materialReads, 'No Learn material opened').toBe(0)
         })
       })
     }

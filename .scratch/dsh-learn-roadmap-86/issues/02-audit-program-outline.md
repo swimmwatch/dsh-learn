@@ -61,3 +61,10 @@ No source or test change unless later issued as a precise eligible correction.
   `native-program-and-outline-retry.json` and `outline-only-refusal.json` in `corrected-run-094238/`
   under the preserved `dsl86-g1-current-audit` checkout. The result does not verify DSL-12
   restored place, current Claude metric colors, exact pairs or remaining transition/focus states.
+- 2027-01-02 UTC — The current named paging run did not select the 300/480/1440 Claude Light
+  Program metrics. The established route opens About and Program; current
+  [About settlement](../../../packages/learn/src/client/library/window.ts#L1019-L1027) and
+  [Program settlement](../../../packages/learn/src/client/library/window.ts#L1894-L1913) can
+  persist `lastCourseId` through `savePanelPreferences` before material opens. No permission to
+  suppress or allow this write in the non-mutating paging run. The two historical backdrop
+  specimens and the current Base Light 640 Program receipt remain separate and unchanged.

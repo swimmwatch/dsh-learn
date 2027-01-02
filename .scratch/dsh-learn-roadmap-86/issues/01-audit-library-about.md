@@ -72,3 +72,13 @@ or [About read states](../../../tests/client/library/about-read-states.test.tsx)
   `corrected-run-094238/` in `dsl86-g1-current-audit`. Native total/pages and pager geometry
   were not observed: the previous mixed-17 witness does not apply to the approved named-13
   fixture. No exact rev 2350 match, other theme/width pass, or full axe/contrast result.
+- 2027-01-02 UTC — The separate stock named-13 case passed once on current Learn/Base Light
+  at actual 640 px: 13 exact identities, offsets `0/5/10`, native pages `5/5/3`, selected labels,
+  terminal Next disabled, and three measured pager/focus samples. Held first reply was native;
+  page-2 refusal was local and native Retry recovered exact offset `5`. The first row started
+  24 px below the pager on each page. Next/Retry/Previous focus measured `8.6406996779:1`,
+  `8.70917431095:1`, `8.70917431095:1`, respectively. Zero unexpected Learn operations, material
+  reads or page/console errors. See `g1-named-paging/browser-first/` and `run-100154/` in
+  `dsl86-g1-named-paging`. The eight approved r2350 originals were verified by identity; visible
+  sample counts differ from the native fixture. No screenshot pairing, scrolled Back, complete
+  axe or other-width/mode acceptance. 01 remains open.

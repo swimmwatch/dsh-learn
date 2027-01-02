@@ -806,3 +806,61 @@ No unchanged milestone 1 surfaces except affected shared-style consumers, later 
     comparison. DSL-21's 640 contradiction and four unknown 1440 requests remain future handoff
     only, 0/4 originals verified. No browser, test, theme, profile access or product change in this
     source-only step. **0/8**; 01–05 open, 06 disposition only, 07/08 not entered.
+- 2027-01-02 UTC — **Named G1 placement and exact original handoff.** The authorized auxiliary
+  `dsl86-g1-named-paging` checkout started from `394c2c9475fca25c3d44fe8c718a2f6c627a8fcb` on main
+  `cda513409a890bb879fa325cafbda5077962b369`. Its canonical `.local/stand` was absent and 43186
+  free. The stock `stand start --port 43186 --with-sample-course=russian-reading` exited `0`
+  in 33.46 s; status `0` and anonymous HTTP `401`. Learn was the exact same archive
+  `dsh-learn-006e0d4d6ab8.tgz` (SHA-256 `006e0d4d6ab87c4199f4ac7b4919903d68f4b7b9a0ac82aa14100d4c4b66a77b`).
+  Only approved Claude `0.24.0` was installed (130/130 byte-equal, scripts ignored); old profiles
+  were not opened, copied or changed. No key import or model call.
+  - **14/14 exact original identities verified:** all eight pager r2350 PNGs against the
+    [approval table](../../dsh-learn-roadmap-80/issues/01-approve-eight-pager-boards.md#L41-L58)
+    and only the `after` rows of `exports.tsv`; five r2351 study/status PNGs against the
+    [DSL-11 receipt](11-mark-studied-progress.md#L250-L297) and external `verified.jsonl`; C-13 r2351
+    `e24280e9-9035-8039-8008-eaad05c12691`, 1200×2887, against `verified.jsonl:24` and SHA-256
+    `9e302796a402b5764d6aadbfd69d4e976b5259566335e7eacb9ea48ad16fe05b`. The exact archived files
+    matched their digest, byte count and dimensions. No other input, re-export, substitute or copy
+    of archived images needed; inherited r2295 references remain distinct. See auxiliary
+    `g1-named-paging/originals.md` for the identity ledger. The five study/status originals and
+    C-13 were identity-checked, not compared or reopened visually in this step.
+  - **Bounded original inspection, not an installed pair:** Courses and My Learning r2350 at
+    640/1440 show the pager above the list. Courses sample `1–6 of 12`, My Learning `1–5 of 10`
+    plus two separate cards. The retained `geometry.tsv` reports +100 px displaced rows and no
+    invariant errors across eight; four originals were visually inspected here. Native 13/5/5/3
+    is not these sample counts or same-state content. Do not compare screenshots merely because
+    width and pager order match. Visual pairing remains open; 04 and future exact CHOICE were
+    not exercised and no 1440 CHOICE export was requested.
+  - **02 did not qualify as non-mutating.** The existing Claude Light metric route selects About
+    and then a ready Program. Current Learn sets `courseToSave` and persists the chosen course
+    through `savePanelPreferences` on [About ready](../../../packages/learn/src/client/library/window.ts#L1019-L1027)
+    or [Program ready](../../../packages/learn/src/client/library/window.ts#L1894-L1913), before
+    entering material. It is not a study mark or a last-place write, but it is a native write.
+    No 02 browser retry or read-only exception was admitted here. The exact 300/480/1440 metrics
+    remain unrun on the current fixture; use the existing path only when an ordinary isolated
+    preference write is in scope, or when an existing non-mutating path with equivalent input is
+    proved. For the same reason a new scrolled About/Back run was not added to the paging case.
+  - **01 named-13 paging passed on Base Light, actual 640 CSS px.** The stock Playwright selection
+    `dsl86-g1-named-paging` ran exactly one case (first run, exit `0`, 10:01:54–10:02:11 UTC).
+    Exact native course identities: 13; offsets `0/5/10`, limit `5`, counts `5/5/3`, `hasMore`
+    `true/true/false`. All three visible range captions and the sole selected page matched.
+    Next was enabled on pages 1/2 and disabled on 3. The held initial reply was native; the
+    page-2 refusal was local, and Retry returned the native offset-5 reply. On all three pages
+    the pager bottom was y=`360.6875` and first row top y=`384.6875`: 24 px clearance.
+    Keyboard focus samples: first-page Next `8.6406996779:1`, page-2 Retry `8.70917431095:1`,
+    terminal Previous `8.70917431095:1` (unrounded receipts, all above `3:1`). This is native
+    functional/paint evidence, not a screenshot or a full accessibility or visual pass.
+  - The observer passed with zero unexpected Learn operations and zero material reads; the
+    application-level preference read was admitted only by the exact unary read guard. Zero
+    diagnostic console/page errors; native theme lifecycle restored initially enabled Claude.
+    Retained suite stdout/stderr/exit/time under `g1-named-paging/browser-first/`, per-case JSON
+    under `run-100154/`; the auxiliary checkout and all three stopped profiles are preserved.
+    Initial scoped ESLint failed on destructured JSDoc; corrected focused type, lint/format and
+    named/older collection checks passed, and independent review cleared the two test files.
+    The historical mixed-17 case was not replayed; no product/fixture change. Stand stop and
+    status exited `0`, status `stopped`, independent TCP/UDP check confirmed 43186 free.
+  - **0/8:** 01 gained this subset; 02 remains as above. 03/05 historical attribution unchanged,
+    no 04 mark replay, 06 remains disposition only, 07/08 not entered. Next independent candidate
+    is the exact settled Program metric check after confirming a permitted isolated
+    `lastCourseId` preference write or an equivalent existing no-write entry. Exact visual
+    comparisons still need matching data and states, not another export. No PR or merge.
