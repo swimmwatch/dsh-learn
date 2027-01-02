@@ -55,6 +55,31 @@ The existing worker-only Python runner is retained for its standard-library ZIP/
 
 The async [route](https://github.com/penpot/penpot/blob/eaac3f58c42a56943c9e8e2ed4aedf580d4542dd/exporter/src/app/router.cljs#L18-L59) and [job handler](https://github.com/penpot/penpot/blob/eaac3f58c42a56943c9e8e2ed4aedf580d4542dd/exporter/src/app/handlers/jobs.cljs#L20-L60) are pinned to Penpot 2.19.5 as a protocol reference, not a claim about the deployed version. The runner does not use the synchronous export endpoint.
 
+#### Deliberate current originals
+
+The ordinary runner rejects every excluded root. Only a separate owner decision for an exact new current operation may admit a single page-scoped batch of up to four historically unknown roots. This is not a retry or reconciliation of the old jobs: the old outcomes stay unknown, the manifest retains all exclusions, and previous evidence and ledgers remain unchanged. Do not mix in verified, unexcluded or substitute roots.
+
+On the Linux worker, use the Task's one designated checkout and the fixed private root `.local/penpot-export/deliberate-current/` relative to that checkout, not the invocation directory. The authorized operator prepares its real `approvals/`, `history/`, `receipts/` and `outputs/` directories before preflight. There is no flag or environment setting to change that root. Keep the owner-reviewed approval and historical evidence there; identify the approval by a plain filename in `approvals/`. Preserve the two historical files byte for byte under `history/`; do not transform them to pass preflight. Keep `receipts/` for the runner's receipts only.
+
+The separate owner-approved JSON record has these exact fields:
+
+- `kind`: `penpot-deliberate-current-v1`; `operationId`: a new canonical lowercase UUID for this owner decision.
+- `manifestSha256`: SHA-256 of the exact `boards.json` bytes, binding origin, file, page, root order, exact pixel widths and all exclusions. Each deliberate root appears in both `boards` and `exclude`.
+- `output`: the exact string `outputs/<operationId>`. It must not exist. Do not supply a positional output path in this mode.
+- `revision`: exact expected current `file`, `project`, `revn` and `modifiedMs` as returned by the existing revision check. The operator must obtain this token from separately authorized evidence; `plan` cannot fetch it.
+- `history`: `exclusionManifest` and `unknownEvidence` each give a `name` in `history/` and the `sha256` of its preserved bytes. The old exclusion manifest contains the same `origin`, `file` and complete `exclude` list. `roots` names each historical root in manifest order as `page`, `id`, `width` and the 1-based `line` in the preserved `scope.tsv` with columns `status`, `label`, `root`, `width`, `height`. The runner checks status `old-submit-unknown-no-retry` and the exact root UUID and width in their columns. The owner verifies the file and page binding against the historical evidence and board index; the TSV does not attest those fields.
+
+```sh
+python3 scripts/penpot-export/run.py plan "$manifest" --deliberate-current "$approval_name"
+python3 scripts/penpot-export/run.py run "$manifest" --deliberate-current "$approval_name"
+```
+
+`plan` is a read-only offline preflight: it checks the exact scope, historical bytes, absent output and unspent operation and roots. It can be repeated before a claim and does not check the live revision or reserve anything. `run` repeats those checks, then takes an exclusive lock on `receipts/`, rechecks the receipts under that lock and exclusively creates `receipts/<operationId>.json`. It syncs the receipt and each directory through the checkout root while holding the lock. A lock or sync failure stops before contacting the browser. The sealed receipt spends both the operation ID and each root for that exact origin and file. Changing the ID, page, order, width or revision, or requesting any overlapping subset or superset, does not permit reuse. Renaming the approval or moving the output does not help. An unreadable or unrecognized receipt blocks deliberate runs until reconciled; there is no reclaim command. Never remove, replace or relocate a receipt to retry.
+
+Before the one possible POST the existing authorized editor lookup must match the complete approved revision; after the ZIP the normal revision check still applies. The POST itself does not select or pin a revision on the server. A receipt is not a successful submit, a verified original, or evidence that the earlier requests reached Penpot. Apply the usual ZIP, PNG, ledger and visual checks to the new output only. If anything is uncertain, stop and reconcile; a failure, an interruption, a revision mismatch or an uncertain POST never releases a claim.
+
+This procedure trusts the operator and the private evidence tree in the designated checkout. It is not owner authentication by signature, a distributed replay registry, or a guard against someone who can forge approvals, delete receipts or move to another checkout. Keep the approval, immutable historical bytes and receipts together under that one Task-local root.
+
 ## Steps
 
 1. **While building.** The implementer opens the boards before writing code and compares his own pairs before `ticket-self-check`. A part that the panel cannot show like the board is asked about then, not reported afterwards.

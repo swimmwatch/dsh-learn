@@ -1481,3 +1481,40 @@ No unchanged milestone 1 surfaces except affected shared-style consumers, later 
     reviewed scope. Do not retry or use a substitute to clear the exclusion.
   - No change to prior originals, 640/Library mismatches, installed 01/02 gaps or guards.
     Stand untouched, **0/8**, no material, 04 replay, 07/08, visual acceptance, PR or merge.
+- 2027-01-02 UTC — **Deliberate current-snapshot export correction, offline only.** At
+  15:19:43 and 15:20:04 MSK the owner explicitly requested adapting the project exporter after
+  Dot explained why accidental repeats after an uncertain submission are blocked. The exact
+  wording is in private `g1-deliberate-current-export/scope.md`. The approval covers one
+  separately intended current operation for the exact four scoped CHOICE roots after Dot
+  verifies the published code, not resuming a historic job or changing a past outcome. The
+  first offline refusal and existing query-route correction remain unchanged as evidence.
+  - The historical evidence is the original saved exclusion manifest and its existing
+    `scope.tsv` rows for the four unknown outcomes, not recreated job messages. The planned
+    scope is one exact page-scoped batch. A current runner revision token must be matched
+    before the one possible POST and checked again after the ZIP; neither this token nor
+    the separate local operation identity selects a snapshot in the server request body.
+  - The [deliberate mode](../../../docs/agents/design-acceptance.md#deliberate-current-originals)
+    requires a separate approval that binds exact manifest bytes, historic bytes and typed
+    unknown rows, revision token and fixed private output. Ordinary mode still rejects the
+    same exclusions. Offline `plan` only validates; `run` rechecks under the fixed receipt
+    directory lock, creates one exclusive receipt and syncs its file and enclosing directories
+    before the browser step. A consumed operation ID or any overlapping root for the same
+    origin/file blocks a second admission in the designated checkout, even under a new ID,
+    output name or altered page. A failed or uncertain run does not release the receipt.
+    Inconsistent receipts fail closed. This is local operator/evidence trust, not server
+    authorization or a distributed registry. Route, same-origin and redirect protections,
+    normal revision/readback, PNG/ZIP verification and ledger rules are unchanged.
+  - Independent Sol `xhigh` review cleared the final diff after red/green corrections for
+    exact historic status, overlapping scope, durable directory sync and inconsistent
+    receipts. Lead and reviewer each verified **34/34** offline Python runner cases;
+    unchanged browser payload **72/72**. The scoped Markdown lint and whitespace checks
+    passed. Exact commands, sanitized outputs and scoped evidence are in
+    `g1-deliberate-current-export/`. No aggregate or live export is claimed.
+  - No actual approval artifact, claim, editor, export, stand or product runtime was created.
+    The four old CHOICE outcomes remain unknown, and all prior originals stay untouched.
+    After Dot verifies the exact published diff, the next authorized step is to read the
+    complete live revision token for the exact loaded file/page, bind only the agreed four
+    roots to one private approval, confirm the offline plan, and run once if every check
+    passes. On mismatch or uncertainty, stop with the receipts; no repeat under a new ID.
+    **0/8**, installed gaps and 640/Library mismatches separate, no material action, 04 replay,
+    07/08, visual acceptance, PR or merge.

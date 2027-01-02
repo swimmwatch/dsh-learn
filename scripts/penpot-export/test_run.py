@@ -1,12 +1,19 @@
 """Synthetic exporter checks; no browser, session, network or retained assets."""
 
 import base64
+import concurrent.futures
+import errno
+import hashlib
 import io
 import json
+import os
 import pathlib
+import stat
 import struct
 import subprocess
+import sys
 import tempfile
+import threading
 import unittest
 import warnings
 import zipfile
@@ -115,6 +122,375 @@ class ExportPlanTests(unittest.TestCase):
                     run.main(['run', str(manifest), str(output)])
             cli.assert_called_once_with(['session', 'info'])
             self.assertFalse(output.exists())
+
+
+@unittest.skipUnless(sys.platform == 'linux', 'Deliberate operations require the Linux worker')
+class DeliberateCurrentTests(unittest.TestCase):
+    def setUp(self):
+        self.checkout = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.trust = self.checkout / '.local/penpot-export/deliberate-current'
+        for name in ('approvals', 'history', 'outputs', 'receipts'):
+            (self.trust / name).mkdir(parents=True)
+        self.enterContext(patch.object(run, 'DELIBERATE_ROOT', self.trust, create=True))
+        self.enterContext(patch.object(run, 'CHECKOUT_ROOT', self.checkout, create=True))
+        self.cli = self.enterContext(patch.object(run, 'cli_result'))
+        self.stdout = self.enterContext(patch('sys.stdout', io.StringIO()))
+        self.operation = ident(888)
+        self.manifest = self.checkout / 'current.json'
+        self.spec = spec([row(1), row(2)], [ident(1), ident(2), ident(3)])
+        self.old = self.trust / 'history' / 'prior-manifest.json'
+        self.old.write_text(json.dumps(spec([row(4)], self.spec['exclude'])), encoding='utf-8')
+        self.unknown = self.trust / 'history' / 'prior-outcomes.tsv'
+        self.unknown.write_text(
+            'outcome\tlabel\troot\twidth\theight\n'
+            f'old-submit-unknown-no-retry\tboard A\t{ident(1)}\t2\t1\n'
+            f'old-submit-unknown-no-retry\tboard B\t{ident(2)}\t2\t1\n'
+            f'old-submit-unknown-no-retry\tboard C\t{ident(3)}\t2\t1\n', encoding='utf-8')
+        self.output = self.trust / 'outputs' / self.operation
+        self.receipt = self.trust / 'receipts' / (self.operation + '.json')
+        self.approval = self.trust / 'approvals' / 'approved.json'
+        self.token = dict(file=ident(900), project=ident(901), revn=42, modifiedMs=10)
+        self.record = dict(kind='penpot-deliberate-current-v1', operationId=self.operation,
+                           output=f'outputs/{self.operation}', revision=self.token,
+                           history=dict(exclusionManifest=self.evidence(self.old),
+                                        unknownEvidence=self.evidence(self.unknown),
+                                        roots=[dict(row(1), line=2), dict(row(2), line=3)]))
+        self.save_scope()
+
+    @staticmethod
+    def evidence(path):
+        return dict(name=path.name, sha256=hashlib.sha256(path.read_bytes()).hexdigest())
+
+    def save_approval(self):
+        self.approval.write_text(json.dumps(self.record), encoding='utf-8')
+
+    def save_scope(self):
+        self.manifest.write_text(json.dumps(self.spec), encoding='utf-8')
+        self.record['manifestSha256'] = hashlib.sha256(self.manifest.read_bytes()).hexdigest()
+        self.save_approval()
+
+    def invoke(self, action, *extra, approval='approved.json'):
+        run.main([action, str(self.manifest), *map(str, extra), '--deliberate-current', approval])
+
+    def test_exact_approved_plan_is_offline_and_leaves_all_evidence_unchanged(self):
+        before = {p: p.read_bytes() for p in (self.old, self.unknown, self.manifest, self.approval)}
+        with self.assertRaisesRegex(run.ExportError, 'previously addressed'):
+            run.main(['plan', str(self.manifest)])
+        self.invoke('plan')
+        self.invoke('plan')  # Preflight reads; it never spends the approval.
+        self.assertIn('2 boards; 1 page-scoped batches', self.stdout.getvalue())
+        self.assertIn('only run consumes', self.stdout.getvalue())
+        self.cli.assert_not_called()
+        self.assertFalse(self.output.exists())
+        self.assertFalse(self.receipt.exists())
+        self.assertEqual({p: p.read_bytes() for p in before}, before)
+
+    def fake_run(self, request):
+        self.cli.return_value = {'active': True, 'runtime': {'browserLaunched': True}}
+        with patch.object(run.time, 'sleep'), patch.object(run, 'browser_request', side_effect=request):
+            self.invoke('run')
+
+    def test_exact_run_claims_before_post_and_keeps_old_history_and_new_output_separate(self):
+        historical = {p: p.read_bytes() for p in (self.old, self.unknown)}
+        calls = []
+        ids = [ident(1), ident(2)]
+        raw = archive([(id_ + '.png', png()) for id_ in ids])
+
+        def request(manifest, _source, op, **options):
+            calls.append((op, options))
+            self.assertEqual(manifest, self.spec)  # Exclusions were never removed to make it run.
+            if op == 'revision':
+                return dict(http=200, **self.token)
+            if op == 'submit':
+                receipt = json.loads(self.receipt.read_bytes())
+                self.assertEqual(receipt['event'], 'reserved')
+                self.assertEqual({k: receipt[k] for k in self.record}, self.record)
+                self.assertEqual(receipt['approvalSha256'], self.evidence(self.approval)['sha256'])
+                events = [json.loads(line) for line in (self.output / 'ledger.jsonl').read_text().splitlines()]
+                self.assertEqual([event['event'] for event in events],
+                                 ['deliberate-current', 'revision-baseline', 'submit-intent'])
+                self.assertEqual(events[0]['operationId'], self.operation)
+                self.assertEqual(events[1]['revn'], 42)
+                return dict(http=200, id=ident(902), state='queued', backend='browser', total=2)
+            if op == 'poll':
+                return dict(http=200, id=ident(902), state='ended', done=2, total=2,
+                            path='/assets/by-id/' + ident(903))
+            return dict(http=200, zip=base64.b64encode(raw).decode(), bytes=len(raw))
+
+        self.fake_run(request)
+        self.cli.assert_called_once_with(['session', 'info'])
+        self.assertEqual([op for op, _ in calls], ['revision', 'submit', 'poll', 'download', 'revision'])
+        self.assertEqual(calls[0], ('revision', {}))
+        self.assertEqual(calls[1], ('submit', dict(page=ident(100), ids=ids)))
+        self.assertEqual(calls[-1], ('revision', dict(project=ident(901))))
+        self.assertEqual({p: p.read_bytes() for p in historical}, historical)
+        result = json.loads((self.output / 'manifest.json').read_bytes())
+        self.assertEqual((result['revn'], result['count'], [board['id'] for board in result['boards']]),
+                         (42, 2, ids))
+
+    def test_plan_rejects_changes_to_the_approved_manifest_before_any_claim(self):
+        approved = self.manifest.read_bytes()
+        changes = (
+            (b'penpot.example.invalid', b'other.example.invalid'),
+            (ident(900).encode(), ident(906).encode()),
+            (ident(100).encode(), ident(101).encode()),
+            (ident(1).encode(), ident(4).encode()),
+            (b'"width": 2', b'"width": 22'),
+            (b', "' + ident(3).encode() + b'"', b''),
+        )
+        for old, new in changes:
+            with self.subTest(field=old):
+                self.manifest.write_bytes(approved.replace(old, new))
+                with self.assertRaisesRegex(run.ExportError, 'manifest digest mismatch'):
+                    self.invoke('plan')
+        self.assertFalse(self.receipt.exists())
+        self.cli.assert_not_called()
+
+    def test_plan_rejects_dropped_old_exclusions_even_if_new_manifest_digest_matches(self):
+        self.spec['exclude'].remove(ident(3))
+        self.save_scope()
+        with self.assertRaisesRegex(run.ExportError, 'retained exclusions or target'):
+            self.invoke('plan')
+        self.cli.assert_not_called()
+        self.assertFalse(self.receipt.exists())
+
+    def test_plan_checks_old_evidence_bytes_and_exact_root_reference(self):
+        prior = self.unknown.read_bytes()
+        self.unknown.write_bytes(prior + b'changed\n')
+        with self.assertRaisesRegex(run.ExportError, 'Historical evidence digest mismatch'):
+            self.invoke('plan')
+        self.unknown.write_bytes(prior)
+        self.record['history']['roots'][0]['line'] = 3  # Exists but is for the other root.
+        self.save_approval()
+        with self.assertRaisesRegex(run.ExportError, 'not an exact historical unknown row'):
+            self.invoke('plan')
+        self.record['history']['roots'][0].update(line=2, page=ident(101))
+        self.save_approval()
+        with self.assertRaisesRegex(run.ExportError, 'roots do not match the scope'):
+            self.invoke('plan')
+        self.cli.assert_not_called()
+        self.assertFalse(self.receipt.exists())
+
+    def test_digest_bound_row_still_needs_unknown_status_root_column_and_exact_width(self):
+        prior = self.unknown.read_bytes()
+        alterations = ((b'old-submit-unknown-no-retry', b'previously-verified'),
+                       (f'board A\t{ident(1)}'.encode(), f'{ident(1)}\t{ident(4)}'.encode()),
+                       (f'{ident(1)}\t2\t1'.encode(), f'{ident(1)}\t20\t1'.encode()))
+        for old, new in alterations:
+            with self.subTest(field=old):
+                self.unknown.write_bytes(prior.replace(old, new, 1))
+                self.record['history']['unknownEvidence'] = self.evidence(self.unknown)
+                self.save_approval()
+                with self.assertRaisesRegex(run.ExportError, 'not an exact historical unknown row'):
+                    self.invoke('plan')
+        self.assertFalse(self.receipt.exists())
+        self.cli.assert_not_called()
+
+    def test_only_bound_output_is_allowed_and_an_existing_output_is_not_reused(self):
+        with self.assertRaisesRegex(run.ExportError, 'not an output argument'):
+            self.invoke('run', self.output.with_name('different-output'))
+        self.record['output'] = 'outputs/different-output'
+        self.save_approval()
+        with self.assertRaisesRegex(run.ExportError, 'does not bind the fixed output'):
+            self.invoke('plan')
+        self.record['output'] = f'outputs/{self.operation}'
+        self.save_approval()
+        self.output.mkdir()
+        with self.assertRaisesRegex(run.ExportError, 'Output already exists'):
+            self.invoke('run')
+        self.cli.assert_not_called()
+        self.assertFalse(self.receipt.exists())
+
+    def test_unknown_submit_stays_spent_after_output_moves_and_approval_is_copied_or_replaced(self):
+        calls = []
+
+        def request(_manifest, _source, op, **_options):
+            calls.append(op)
+            if op == 'revision':
+                return dict(http=200, **self.token)
+            raise run.ExportError('synthetic unknown submit outcome')
+
+        with self.assertRaisesRegex(run.ExportError, 'unknown submit outcome'):
+            self.fake_run(request)
+        self.assertEqual(calls, ['revision', 'submit'])
+        self.assertFalse((self.output / 'manifest.json').exists())
+        self.assertIn('"event": "stopped"', (self.output / 'ledger.jsonl').read_text())
+        keep = self.receipt.read_bytes()
+        moved = self.output.with_name('retained-output')
+        self.output.rename(moved)
+        self.approval.with_name('copy.json').write_bytes(self.approval.read_bytes())
+        self.record['revision']['revn'] = 43
+        self.save_approval()
+        for name in ('approved.json', 'copy.json'):
+            for action in ('plan', 'run'):
+                with self.subTest(approval=name, action=action):
+                    with self.assertRaisesRegex(run.ExportError, 'already consumed'):
+                        self.invoke(action, approval=name)
+        self.assertFalse(self.output.exists())
+        self.assertEqual(self.receipt.read_bytes(), keep)
+        self.cli.assert_called_once_with(['session', 'info'])
+
+    def test_unreadable_receipt_is_still_spent(self):
+        self.receipt.write_bytes(b'')
+        with self.assertRaisesRegex(run.ExportError, 'already consumed'):
+            self.invoke('run')
+        self.record.update(operationId=ident(887), output=f'outputs/{ident(887)}')
+        self.save_approval()
+        with self.assertRaisesRegex(run.ExportError, 'Unreadable or invalid deliberate receipt'):
+            self.invoke('run')
+        self.cli.assert_not_called()
+        self.assertFalse(self.output.exists())
+
+    def test_changed_operation_id_and_overlapping_scope_stay_spent(self):
+        self.cli.return_value = {'active': False}
+        with self.assertRaisesRegex(run.ExportError, 'No active Penpot editor'):
+            self.invoke('run')
+        self.record.update(operationId=ident(887), output=f'outputs/{ident(887)}')
+        self.record['revision']['revn'] = 43
+        for rows, lines in (([row(1, page=101)], [2]), ([row(3), row(2), row(1)], [4, 3, 2])):
+            with self.subTest(rows=rows):
+                self.spec['boards'] = rows
+                self.record['history']['roots'] = [dict(board, line=line) for board, line in zip(rows, lines)]
+                self.save_scope()
+                for action in ('plan', 'run'):
+                    with self.assertRaisesRegex(run.ExportError, 'overlaps a consumed deliberate scope'):
+                        self.invoke(action)
+        self.assertEqual(list(self.receipt.parent.iterdir()), [self.receipt])
+        self.cli.assert_called_once_with(['session', 'info'])
+
+    def test_receipt_must_bind_its_name_and_scope_to_a_well_formed_approval(self):
+        invalid = dict(event='reserved', time='2027-01-02T00:00:00+00:00',
+                       scope=dict(origin=self.spec['origin'], file=ident(900), page=ident(100),
+                                  roots=[ident(3)]),
+                       approvalSha256=self.evidence(self.approval)['sha256'], **self.record)
+        self.record.update(operationId=ident(887), output=f'outputs/{ident(887)}')
+        self.save_approval()
+        matching_scope = dict(invalid['scope'], roots=[ident(1), ident(2)])
+        bad_fields = ({}, {'scope': dict(matching_scope, file=ident(906))},
+                      {'scope': dict(matching_scope, page=ident(101))}, {'output': 'outputs/unbound'},
+                      {'history': None}, {'revision': None}, {'manifestSha256': 'wrong'},
+                      {'approvalSha256': None}, {'time': 'invalid+00:00'})
+        for fields in bad_fields:
+            with self.subTest(fields=fields):
+                # Put the requested roots out of the stored scope where possible; corruption is
+                # not an excuse to consider any operation unspent.
+                entry = invalid | ({'scope': matching_scope} if fields else {}) | fields
+                self.receipt.write_text(json.dumps(entry), encoding='utf-8')
+                with self.assertRaisesRegex(run.ExportError, 'Unreadable or invalid deliberate receipt'):
+                    self.invoke('plan')
+        self.receipt.write_text(json.dumps(invalid | {'scope': matching_scope}), encoding='utf-8')
+        self.receipt.rename(self.receipt.with_name(ident(889) + '.json'))
+        with self.assertRaisesRegex(run.ExportError, 'Unreadable or invalid deliberate receipt'):
+            self.invoke('run')
+        self.cli.assert_not_called()
+
+    def test_alternate_approval_paths_and_symlinked_receipt_directory_are_refused(self):
+        with self.assertRaisesRegex(run.ExportError, 'Expected an evidence filename'):
+            self.invoke('plan', approval='approvals/approved.json')
+        alternate = self.checkout / 'alternate-receipts'
+        self.receipt.parent.rename(alternate)
+        self.receipt.parent.symlink_to(alternate, target_is_directory=True)
+        with self.assertRaisesRegex(run.ExportError, 'noncanonical deliberate evidence directory'):
+            self.invoke('run')
+        self.assertEqual(list(alternate.iterdir()), [])
+        self.cli.assert_not_called()
+
+    def test_concurrent_claim_is_never_replaced_after_offline_check(self):
+        open_ = os.open
+
+        def competing_claim(path, *args, **kwargs):
+            if path == self.receipt.name and args[0] & os.O_EXCL:
+                self.receipt.write_bytes(b'other runner reserved this operation')
+            return open_(path, *args, **kwargs)
+
+        with patch.object(run.os, 'open', side_effect=competing_claim):
+            with self.assertRaisesRegex(run.ExportError, 'already consumed'):
+                self.invoke('run')
+        self.assertEqual(self.receipt.read_bytes(), b'other runner reserved this operation')
+        self.cli.assert_not_called()
+
+    def test_two_preflighted_overlapping_runs_cannot_both_reserve(self):
+        import fcntl
+
+        self.cli.return_value = {'active': False}
+        self.approval.with_name('other.json').write_text(
+            json.dumps(self.record | dict(operationId=ident(887), output=f'outputs/{ident(887)}')),
+            encoding='utf-8')
+        barrier = threading.Barrier(2, timeout=5)
+        lock = fcntl.flock
+
+        def lock_after_both_preflights(fd, mode):
+            barrier.wait()
+            return lock(fd, mode)
+
+        def reserve(name):
+            try:
+                self.invoke('run', approval=name)
+            except run.ExportError as error:
+                return str(error)
+            self.fail('Synthetic unavailable editor must stop the runner')
+
+        with patch.object(fcntl, 'flock', side_effect=lock_after_both_preflights):
+            with concurrent.futures.ThreadPoolExecutor(2) as workers:
+                outcomes = set(workers.map(reserve, ('approved.json', 'other.json')))
+        self.assertEqual(outcomes, {'No active Penpot editor; use the standard connector first',
+                                    'Requested root overlaps a consumed deliberate scope; reconcile its receipt'})
+        self.assertEqual(len(list(self.receipt.parent.iterdir())), 1)
+        self.cli.assert_called_once_with(['session', 'info'])
+
+    def test_failed_receipt_file_sync_never_connects_and_keeps_the_claim(self):
+        directories = [self.receipt.parent, self.trust, self.trust.parent, self.trust.parent.parent, self.checkout]
+        names = {path.stat().st_ino: path.name for path in directories}
+        synced = []
+
+        def fail_file_sync(fd):
+            metadata = os.fstat(fd)
+            if stat.S_ISDIR(metadata.st_mode):
+                synced.append(names[metadata.st_ino])
+            else:
+                synced.append('file')
+                raise OSError('synthetic failed receipt sync')
+
+        with patch.object(run.os, 'fsync', side_effect=fail_file_sync):
+            with self.assertRaisesRegex(OSError, 'failed receipt sync'):
+                self.invoke('run')
+        self.assertEqual(synced, ['file', 'receipts', 'deliberate-current', 'penpot-export', '.local', self.checkout.name])
+        with self.assertRaisesRegex(run.ExportError, 'already consumed'):
+            self.invoke('run')
+        self.cli.assert_not_called()
+        self.assertFalse(self.output.exists())
+
+    def test_unsupported_ancestor_sync_stops_before_browser_and_keeps_the_claim(self):
+        ancestor = self.trust.parent.stat().st_ino
+        sync = os.fsync
+
+        def fail_ancestor_sync(fd):
+            if os.fstat(fd).st_ino == ancestor:
+                raise OSError(errno.ENOTSUP, 'synthetic directory sync unavailable')
+            return sync(fd)
+
+        with patch.object(run.os, 'fsync', side_effect=fail_ancestor_sync):
+            with self.assertRaisesRegex(OSError, 'directory sync unavailable'):
+                self.invoke('run')
+        with self.assertRaisesRegex(run.ExportError, 'already consumed'):
+            self.invoke('run')
+        self.cli.assert_not_called()
+        self.assertFalse(self.output.exists())
+
+    def test_different_current_revision_spends_operation_without_any_post(self):
+        calls = []
+
+        def request(_manifest, _source, op, **_options):
+            calls.append(op)
+            return dict(http=200, **(self.token | {'modifiedMs': 11}))
+
+        with self.assertRaisesRegex(run.ExportError, 'Current revision does not match'):
+            self.fake_run(request)
+        self.assertEqual(calls, ['revision'])
+        self.assertTrue(self.receipt.is_file())
+        self.assertFalse((self.output / 'manifest.json').exists())
+        with self.assertRaisesRegex(run.ExportError, 'already consumed'):
+            self.invoke('plan')
 
 
 class ExportBytesTests(unittest.TestCase):
