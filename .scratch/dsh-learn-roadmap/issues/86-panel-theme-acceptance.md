@@ -1127,3 +1127,49 @@ No unchanged milestone 1 surfaces except affected shared-style consumers, later 
     The four exact 1440 CHOICE originals remain unverified; no retry/export/substitution.
     **0/8**, 01 and 02 open; 04 not replayed; 07/08 gated. Stand remained stopped, 43186
     independently free, no running process to clean up. No code change, PR or merge.
+- 2027-01-02 UTC — **G1 remaining-evidence inventory and next route.** Reconciled the
+  [01–08 map](../../dsh-learn-roadmap-86/map.md), the
+  [unchanged acceptance rules](../../dsh-learn-roadmap-86/spec.md#L92-L183), and the actual
+  receipts below. Entries describe verified layers and gaps, not completed tickets.
+
+  | Ticket | Verified evidence and layer | What remains, and what can establish it |
+  | --- | --- | --- |
+  | [01 Library / About](../../dsh-learn-roadmap-86/issues/01-audit-library-about.md) | Named fixture: installed Base Light 640 paging `13`, `5/5/3`, exact Retry, 24 px pager gap and sampled focus. Earlier About 640: six topics, read states and opener focus, but `0 → 0`. Mounted: 26 read-state and five Back passes, with assigned/mocked geometry. Eight r2350 source originals verified, not paired. | Nonzero installed Back (actual overflow, query/page, visible opener positions and focus) needs a proven safe stock entry on the same fixture and separately acknowledged single preference. Other affected list/About states and transitions, applicable four-mode/width paint, focus, axe and exact Base Light pairs still needed. The named `13/5` and archived `12/6` ready specimens are not a pair. |
+  | [02 Program / outline](../../dsh-learn-roadmap-86/issues/02-audit-program-outline.md) | Narrow installed Base Light 640 subset: six modules/18 lessons and outline-only Retry retained the material node without another step read. Earlier Claude metrics are distinct specimens, not current ownership. Strict/prepared attempts and diagnostic did not reach measurement. | Current exact Claude Light 300/480/1440 settled boxes, ink/background winners, `4.5:1`, plus outstanding states, transition geometry, outline-only loss and exact pairs at applicable widths/modes. A different, verified safe installed method is needed; no retry or expanded allowance. |
+  | [03 Text and sources](../../dsh-learn-roadmap-86/issues/03-audit-text-and-sources.md) | Earlier installed 640 image recovery and scoped dialog/focus witnesses; Russian Claude Light 640 download ink was attributed to Claude Style and failed `4.0962972694792:1`; modal background package owner unproved. Mounted stale-reply suppression is not installed. | Current text/image/local recovery and outline state/width/mode pairs; Base Light/Dark syntax and both incomplete short tokens; Claude Light 300 lazy scroll and 480 Light/Dark clipping; six 300/480 scroll-focus cells; exact current source focus/paint/axe, not a vendor replay. Installed material needed; no material action under this step. |
+  | [04 Study / progress](../../dsh-learn-roadmap-86/issues/04-audit-study-progress.md) | One confirmed installed mark, `0/6 → 1/6`, `1%`, points `0`. Five study/status originals and C-13 r2351 verified by identity. | Pending/refusal, lost acknowledgement and same-operation keyboard status without resend, progress/track/overlay paint and matching pairs. The real mark is sealed against replay; mounted/synthetic or historical DSL-11 is not a native outcome. |
+  | [05 Native entry](../../dsh-learn-roadmap-86/issues/05-audit-sidebar-entry.md) | Approved Learn descriptor already asserted in DSL-83; glyph present in eight native selected-tab and four wide-launcher specimens. Historical tab/launcher name, axe and focus failures; narrow path not reached. | Actual four-mode reachability at 320 (requested width is not proof), 640 launcher and eight tab name/axe/focus cells, exact paint/ownership on installed native UI. No Penpot substitute, vendor test or fix; another mounted glyph assertion would not resolve them. |
+  | [06 Extra themes](../../dsh-learn-roadmap-86/issues/06-verify-extra-themes.md) | Exact Gruvbox and Brutal Garden archive/source matches; only Gruvbox approved. Dark Medium 640 activation, paging and sampled contrast verified on legacy 17; command failed on the capture precheck, no PNG or separate axe. | Eligible exact Gruvbox representative handoff only after the gate. Brutal Garden not run and Liquid Pistachio deferred: applicability/asset and actual glass-background evidence not established; no new install or decision request now. Not a blocker for Base/Claude. |
+  | [07 Learn correction](../../dsh-learn-roadmap-86/issues/07-correct-proven-learn-defect.md) | No current qualifying Learn-owned defect demonstrated. | Gated by 01–05. A correction still needs a reproduced owned cause, matching visual/native input and exact disjoint paths. If no eligible cause at disposition, record no edit without converting failures into passes. |
+  | [08 Integrated stage two](../../dsh-learn-roadmap-86/issues/08-verify-integrated-stage-two.md) | DSL-12 and DSL-21 merges are confirmed; their own witnesses are not this integrated pass. | Still gated by 07. Exact packed/loaded versions, integrated Continue/restore/draft and CHOICE behavior, four-mode states and affected widths, DSL-12's 16 unrun visual cells and the unverified CHOICE pairs remain. No replay or implied acceptance. |
+
+  - **No new independent test selected.** The current merged-code aggregate passed 4,187
+    Node/Client cases and 184 offline helpers, and the five new mounted Back cases already
+    cover the component return. The [existing source-dialog test](../../../tests/client/step-source-image.test.tsx#L203-L244)
+    uses a substitute service; it cannot measure native ink, clipping or scroll. Entering the
+    installed material route can also write last place. The approved
+    [descriptor assertion](../../../tests/client/panel.test.tsx#L76-L108) was already checked;
+    it cannot establish native launcher or tab behavior. No permitted existing offline or
+    independent installed check was found that adds a remaining criterion without replaying
+    a success or requiring out-of-scope effects. Independent Sol `xhigh` review agreed; even
+    owner-assisted observation requires a separately verified safe entry and exact effect
+    boundary on the same fixture. No test, stand or browser started.
+  - **One next route: reconcile authoritative retained reference evidence, offline.** If the
+    owner has it, request the four existing exact 1440 CHOICE `task-fetch` PNGs with file/page/root,
+    original export revision, dimensions, SHA-256 and verified export ledger binding each PNG
+    to its root; alternatively a reliable prior non-submission receipt can resolve only that
+    request's unknown outcome, not supply an original or authorize an export here. Use the already
+    [indexed S5/S6 shown/hidden roots](../../dsh-learn-roadmap-21/map.md#L67-L76). Separately, for the
+    conflicting 640 CHOICE specimens, the owner can identify the authoritative exact same-state
+    reference and its approved fixture for S5/S6 or confirm none matches. The known discrepancies are
+    the `2/6` display with only one completed marker and S6's async option vs the verified blocking
+    fixture. Do not select one by visual resemblance, change the fixture or reopen DSL-21.
+    The Library `12/6` vs `13/5` reference mismatch is independent and still unpaired.
+  - **Cost/effect:** once evidence is supplied, at most 20 min for a single offline reconciliation
+    of four root/ledger/digest/dimension rows and the exact 640 reference disposition; zero
+    browser calls or writes to the stand, zero new exports. If any attachment or provenance is
+    missing, leave the affected row unverified. Exact originals would unblock only preparation
+    of those visual pairs, not the G1 guarded installed path, theme/axe/contrast, native outcomes,
+    or 07/08. No general approval or criteria waiver is sought.
+  - **0/8, G1 0/5.** Prior first failures and evidence are unchanged; 01/02 not retried, 04 not
+    replayed, no 07/08, no runtime, guard, fixture, profile, export, PR or merge change.
