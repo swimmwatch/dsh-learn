@@ -82,3 +82,13 @@ or [About read states](../../../tests/client/library/about-read-states.test.tsx)
   `dsl86-g1-named-paging`. The eight approved r2350 originals were verified by identity; visible
   sample counts differ from the native fixture. No screenshot pairing, scrolled Back, complete
   axe or other-width/mode acceptance. 01 remains open.
+- 2027-01-02 UTC — **Mounted Back subset passed (5 selected, 12 excluded, exit `0`).** The existing
+  [About navigation tests](../../../tests/client/library/about-navigation.test.tsx#L545-L769)
+  verify the preserved query/page after late replies, assigned per-copy scroll `137/68`, and
+  distinct pointer/keyboard focus restoration. The [replacement opener case](../../../tests/client/library/about-navigation.test.tsx#L867-L953)
+  verifies scroll `186` with mocked rectangles and semantic DOM order after list failure.
+  The existing reduced-motion and cancellation case also restores the opener and offset `137`.
+  See `g1-mounted-back-c1c1ea71/mounted.{stdout,stderr,exit}`. This is jsdom with fake Host and
+  assigned/mocked geometry, not an installed nonzero-scroll, focus ring or visual pair. No native
+  run: ready About may write `savePanelPreferences.lastCourseId` on this base, outside this
+  check's scope. Earlier installed `0 → 0` and named paging are unchanged. 01 remains open.

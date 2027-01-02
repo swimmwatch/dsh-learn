@@ -1053,3 +1053,42 @@ No unchanged milestone 1 surfaces except affected shared-style consumers, later 
     fixture unchanged. Reconcile startup's remaining named operations from pinned source or
     already-authorized sanitized evidence before proposing a different setup. No added admission,
     repeated diagnostic, or measured run on this evidence alone.
+- 2027-01-02 UTC — **Independent G1/01 Back evidence, mounted only.** Checked Task head
+  `c1c1ea71295e4cfacaf0c6afa73037787d0d3af5` against unchanged main `cda51340`. Source review found
+  no existing ready-About installed route eligible under the no-additional-native-write boundary:
+  [ready About saves the selected course](../../../packages/learn/src/client/library/window.ts#L1019-L1027)
+  via [the normal `lastCourseId` preference](../../../packages/learn/src/client/library/window.ts#L1894-L1932).
+  The earlier native `0 → 0` observation is not scrolled Back. The existing
+  [nonzero native sequence](../../../tests/e2e/stand.spec.ts#L1918-L1958) opens ready About and
+  continues into Program/reading; it is not an isolated no-write case. A refused or held About
+  could avoid readiness but is not the required ready-About state. No browser or stand started.
+  - **5 focused cases passed, 12 excluded by the filter, exit `0`** in the existing client
+    `about-navigation.test.tsx` (Vitest 5.1.2, 2.89 s). Both late-reply variants preserve the
+    retained query and selected page (1 or 2), reselect the opener and restore the two assigned
+    offsets `137/68`; only the invalidated Page 2 requests the exact refresh. The copy-local
+    case preserves Page 2 and search without new list reads and verifies the separate pointer
+    and keyboard focus rules. On replacement of the opener after a list failure, the component
+    restores focus and computes scroll `186` from the mocked rectangles; DOM order remains
+    Back → title → description → navigation. Reduced-motion and canceled-animation cases
+    preserve focus and assigned scroll `137` without replay. Evidence and exact filter in
+    `.local/task-runs/dsh-learn-roadmap-86/g1-mounted-back-c1c1ea71/`. No rerun of the 26 prior
+    read-state cases and no test or product changes.
+  - Independent Sol `xhigh` reviewed the [mounted interaction](../../../tests/client/library/about-navigation.test.tsx#L641-L769)
+    and [replacement anchor](../../../tests/client/library/about-navigation.test.tsx#L867-L953).
+    Assigned `scrollTop`, mocked rectangles, fake Host responses, and DOM order are evidence of
+    Learn behavior in jsdom, not actual installed scroll range or before/after geometry, theme
+    paint, focus ring, axe or a width/state pair. The current action grid can change the real
+    opener position. Keep the approved r2350 pager references distinct from the native 13-course
+    data and C-13/study r2351 distinct from inherited r2295. No matching visual comparison ran.
+  - **Separate CHOICE handoff:** Dot relayed the closed DSL-21 read-only `prepare-originals.tsv`
+    rows 39–42: all four indexed 1440 `task-fetch` roots are still missing exact originals;
+    the prior request outcomes remain unknown. No original export revision, digest or PNG
+    dimensions were established; index dimensions are source-board geometry only. Do not retry,
+    export or substitute anything. The 640 source/fixture discrepancy remains unchanged.
+  - **0/8.** 01 gained mounted evidence only and still needs an independently eligible installed
+    About-only path with actual nonzero scroll, search/page, before/after geometry and focus;
+    do not broaden the existing write scope. 02 remains open with both prior failure receipts
+    and diagnostic unchanged; no new run without a verified method. 03/04/05 limits unchanged,
+    no mark replay, 06 disposition only, 07/08 not entered. 43186 confirmed free; no run needed
+    cleanup. Scheduled maintenance is downstream of actual DSL-86 completion, not a waiver.
+    No criteria, profiles, guards, exports, PR or merge changed in this step.
