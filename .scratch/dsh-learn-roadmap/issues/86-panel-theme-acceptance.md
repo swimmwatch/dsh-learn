@@ -1932,3 +1932,42 @@ No unchanged milestone 1 surfaces except affected shared-style consumers, later 
     and profiles. **0/4** installed CHOICE comparisons, **0/8** acceptance, no 04/07/08,
     PR or merge. No further owner decision about ordinary Workspace/session creation
     or exact stock activation is needed; the remaining issue is document attribution.
+- 2027-01-02 UTC — **Stock context and fixture isolation, independent G1 checks.** Changed
+  method on `be24a7a4`: check the documented lifetime and ownership of the disposable stand,
+  browser context and synthetic actor; no second investigation of WebSocket routing internals.
+  Two distinct, existing mounted cases ran with one focused Vitest Client invocation:
+  the [02 confirmed-counter refresh](../../../tests/client/program-page.test.tsx#L216-L286)
+  retains the prepared lesson row and focus while the course material percentage and step
+  count update without changing confirmed points; the [03 prose/code measure](../../../tests/client/step-material.test.tsx#L2749-L2770)
+  caps ordinary prose without capping the containing fenced code item. **2/2 passed**, 118 not
+  selected, exit `0`, 3.01 s wall. These do not repeat the prior source-pin or CHOICE probes,
+  and do not establish native `getProgram`, text paint, scroll, axe or contrast. Exact outputs
+  and exit are retained in `g1-stock-isolation/`.
+  - The fresh independent Sol `xhigh` review checked the stock [disposable isolation rules](../../../README.md#L123-L134),
+    [namespace launcher](../../../scripts/stand/disposable-namespace.ts#L21-L48) and
+    [browser configuration](../../../playwright.config.ts#L11-L36). The fresh homes,
+    loopback, PID namespace, Chromium sandbox and local single-use context separate this
+    stand from other data and runs. One Playwright worker is runner concurrency, not one
+    initiating document. The established configuration does not prevent child/new/replaced
+    documents or all browser workers before scripts and through context close; sign-in
+    checks and events after dispatch are not that guarantee. No alternate private adapter
+    or guard relaxation was proposed.
+  - The [normal Russian sample](../../../tests/fixtures/sample-course/index.ts#L67-L89)
+    does not create a native actor. The [special seed](../../../tests/fixtures/sample-course/reading-fixture.ts#L1015-L1060)
+    intentionally contains two workspace/session pairs and is not an exclusive 43186 actor.
+    Ordinary creation and activation of the exact one acknowledged actor are authorized,
+    but the stock fixture provides neither document exclusion nor proof that only that
+    actor is reachable. The no-model launch option does not change those facts.
+  - One additional [unavailable-image case](../../../tests/client/step-source-image.test.tsx#L468-L499)
+    passed alone, exit `0`, 3.04 s wall (20 not selected): no image or Retry, preserved alt,
+    caption, source and neighboring text, and no source fetch. This is a separate mounted
+    `fileUnavailable` branch, not the earlier failed fetch/retry or exact-pin witness.
+  - **No supported stock isolation for the required native gate; stop this investigation.**
+    Keep the four CHOICE cells and independent closed-sidebar 320 px cell explicitly unrun
+    for disposition. For a future native check, use a supported owned fixture that excludes
+    other documents and workers from first script to close and binds its sole acknowledged
+    Workspace/session; or run the separate launcher case once legitimate isolated entry is
+    established. No further question about ordinary setup or activation. No candidate code,
+    auxiliary worktree, stand, browser or native trial. Preserve prior evidence and profiles;
+    **0/4** installed CHOICE comparisons, **0/8** acceptance, no material mutation, 04/07/08,
+    PR or merge. No native time forecast from the short local cases.
