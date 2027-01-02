@@ -1,4 +1,5 @@
 import { writeFileSync } from 'node:fs'
+import { setTimeout as delay } from 'node:timers/promises'
 
 import {
   expect,
@@ -14,6 +15,7 @@ import axe from 'axe-core'
 import { RUSSIAN_DESIGN_BATCH, russianReadingPort } from '../../scripts/stand/browser-safety.ts'
 import { NATIVE_MATERIAL_ONLY } from '../../scripts/stand/layout.ts'
 import {
+  asyncSingleChoiceHeading,
   asyncTextExercise,
   readingCourseKeys,
   readingCourseSlot,
@@ -32,6 +34,7 @@ import type { DesignCell, DesignContext } from './russian-design-batch.ts'
 import { NARROW_OUTLINE_RECOVERY } from './russian-design-cells.ts'
 import {
   admitRetainedTraffic,
+  armRussianChoiceLoss,
   armRussianDesignRead,
   controlNextRead,
   exactNativeReadingWrite,
@@ -40,6 +43,7 @@ import {
   type NativeReadingWrite,
   projectRussianLibraryTrack,
   projectRussianOutline,
+  readChoiceLossStep,
   responseField,
   retainedLearnReads,
   retainedTraffic,
@@ -71,6 +75,7 @@ const wideHiddenError = `02 Errors / Error / text / load / ${String(wide)} / pro
 const theoryLabel = /^(Теория · 0 баллов|Theory · 0 points)$/u
 export const LEGACY_IMAGE_WITNESS = 'legacy-image'
 export const POPULATED_OUTLINE_ONLY = 'populated-outline-only'
+export const NATIVE_CHOICE_WITNESS = 'dsl21-native-choice'
 const populatedOutlineWitness = 'populated-outline'
 const russianImage = {
   course: 'Python: от основ к практике',
@@ -3328,6 +3333,325 @@ function addressedPythonStep(ordinal: number) {
   return { ...courseAddress, stepId: readingRecordId(readingLessonSlot(pythonModule, 1) + ordinal) }
 }
 
+/**
+ * Report only comparisons: a malformed wire value must not spill into an assertion diff.
+ * @param step - Correlated native step reply.
+ * @param address - Fixed fixture address.
+ * @param graded - Whether the independent expected fixture grade should already count.
+ */
+function verifyChoiceStep(
+  step: unknown,
+  address: ReturnType<typeof addressedPythonStep>,
+  graded: boolean,
+) {
+  const exercise = responseField(step, 'exercise')
+  const budget = responseField(exercise, 'budget')
+  const effective = responseField(exercise, 'effective')
+  expect(responseField(step, 'courseId') === address.courseId, 'Exact fixture course').toBe(true)
+  expect(responseField(step, 'stepId') === address.stepId, 'Exact fixture step').toBe(true)
+  expect(responseField(step, 'stepVersion') === 1, 'Expected semantic version').toBe(true)
+  expect(responseField(step, 'presentationRevision') === 0, 'Expected presentation').toBe(true)
+  expect(responseField(exercise, 'variant') === null, 'No variant').toBe(true)
+  expect(responseField(exercise, 'unreadableCount') === 0, 'No unreadable submissions').toBe(true)
+  expect(responseField(step, 'completed') === graded, 'Expected completion').toBe(true)
+  expect(responseField(budget, 'reserved') === 0, 'No reserved attempts').toBe(true)
+  expect(responseField(budget, 'used') === (graded ? 1 : 0), 'Expected used attempts').toBe(true)
+  expect(responseField(effective, 'points') === (graded ? 2 : 0), 'Expected points').toBe(true)
+  expect(
+    responseField(effective, 'lastAttemptNumber') === (graded ? 1 : null),
+    'Expected last attempt',
+  ).toBe(true)
+}
+
+/**
+ * One fresh choice, one deliberate send, then only ordinary read navigation. The visible grade
+ * must already exist before readback; that read cannot turn a failed recovery into a visible pass.
+ * @param ctx - The authenticated reading pane and private receipt destination.
+ * @param verify - Re-prove the existing stand and page for the original send.
+ * @param openLibrary - Existing native library entry, after its write guards are installed.
+ */
+export async function witnessNativeChoiceLoss(
+  ctx: InterruptionContext,
+  verify: () => void,
+  openLibrary: () => Promise<void>,
+) {
+  const { page, panel, info } = ctx
+  verify()
+  const { bar, lesson } = readingLocators(panel)
+  const marker = bar.getByRole('button', { name: /^Шаг 3 из 6, /u })
+  const summary = lesson.locator('.dsh-learn-lesson-summary')
+  const send = panel.getByRole('button', { name: 'Отправить на проверку', exact: true })
+  const group = panel.getByRole('radiogroup', { name: 'Выберите один вариант из списка' })
+  const option = group.getByRole('radio', { name: /^Одновременно получить ответы/u })
+  const address = addressedPythonStep(3)
+  const loss = await armRussianChoiceLoss(page, address, 'http', verify)
+  let visibleResult = false
+  let nativeReadback = false
+  let observedRecovery = false
+  try {
+    await openLibrary()
+    await selectNativePythonStep(panel)
+    const before = await readChoiceLossStep(page, address, () => marker.press('Enter'))
+    await readyHeading(panel, asyncSingleChoiceHeading)
+    await expect(marker).toHaveAttribute('aria-current', 'step')
+    verifyChoiceStep(before, address, false)
+    const exercise = responseField(before, 'exercise')
+    expect(responseField(exercise, 'lastSubmission') === null).toBe(true)
+    const draft = responseField(exercise, 'draft')
+    expect(responseField(draft, 'state') === 'none', 'No saved answer before the trial').toBe(true)
+    await expect(summary.getByText('Шаги: 0/6', { exact: true })).toBeVisible()
+    await expect(summary.getByText('Баллы: 0/5', { exact: true })).toBeVisible()
+    await expect(send).toBeDisabled()
+    await expect(option).not.toBeChecked()
+    await option.press('Space')
+    await expect(option).toBeChecked()
+    await expect(send).toBeEnabled()
+    verify()
+    loss.arm()
+    await send.click()
+    await loss.waitForLoss()
+
+    await expect(panel.getByText('Ответ верный', { exact: true })).toBeVisible()
+    await expect(panel.getByText('Попытка 1: 2 из 2 баллов', { exact: true })).toBeVisible()
+    await expect(send).toBeDisabled()
+    await expect(summary.getByText('Шаги: 1/6', { exact: true })).toBeVisible()
+    await expect(summary.getByText('Баллы: 2/5', { exact: true })).toBeVisible()
+    visibleResult = true
+    await loss.settleResolutions()
+    const { resolveBeforeFailure, sameIdGradedAfterFailure } = loss.evidence
+    observedRecovery = !resolveBeforeFailure && sameIdGradedAfterFailure
+
+    const otherMarker = bar.getByRole('button', { name: /^Шаг 2 из 6, /u })
+    await otherMarker.press('Enter')
+    await expect(otherMarker).toHaveAttribute('aria-current', 'step')
+    const after = await readChoiceLossStep(page, address, () => marker.press('Enter'))
+    const last = responseField(responseField(after, 'exercise'), 'lastSubmission')
+    expect(loss.matchesOutcome(last), 'The native result belongs to the original submission').toBe(
+      true,
+    )
+    expect(responseField(last, 'status') === 'graded', 'Native outcome is graded').toBe(true)
+    verifyChoiceStep(after, address, true)
+    nativeReadback = true
+  } finally {
+    try {
+      await loss.close()
+    } finally {
+      await readingReceipt(info, 'native-choice-reply-loss', {
+        ...loss.evidence,
+        visibleResult,
+        nativeReadback,
+        recovery: observedRecovery
+          ? 'Same-ID graded status requested after browser failure, with visible result; stream not controlled'
+          : 'Loss-triggered recovery unproved; a change-stream race is possible',
+      })
+    }
+  }
+  const { originals, forwards, accepted, aborted, browserReply } = loss.evidence
+  expect({ originals, forwards, accepted, aborted, browserReply }).toEqual({
+    originals: 1,
+    forwards: 1,
+    accepted: true,
+    aborted: true,
+    browserReply: false,
+  })
+}
+
+/**
+ * Drive the shared course by its real lesson markers, without a projected or fulfilled result.
+ * @param panel - The Russian Learn pane in the verified disposable workspace.
+ * @param verify - Re-prove the launcher child and page origin before the next learner action.
+ */
+export async function witnessNativeChoice(panel: Locator, verify: () => void) {
+  verify()
+  await selectNativePythonStep(panel)
+  const { bar, lesson } = readingLocators(panel)
+  const send = panel.getByRole('button', { name: 'Отправить на проверку', exact: true })
+  const single = panel.getByRole('radiogroup', { name: 'Выберите один вариант из списка' })
+  const multiple = panel.getByRole('group', { name: 'Выберите все подходящие ответы из списка' })
+  const next = panel.getByRole('button', { name: 'Следующий шаг', exact: true })
+  const summary = lesson.locator('.dsh-learn-lesson-summary')
+  const open = async (position: number, form: Locator) => {
+    verify()
+    const marker = bar.getByRole('button', {
+      name: new RegExp(`^Шаг ${String(position)} из 6, `, 'u'),
+    })
+    await marker.press('Enter')
+    await expect(marker).toHaveAttribute('aria-current', 'step')
+    await expect(form).toBeVisible()
+  }
+  const submit = async (title: string, attempt: string) => {
+    verify()
+    await send.click()
+    await expect(panel.getByText(title, { exact: true })).toBeVisible()
+    await expect(panel.getByText(attempt, { exact: true })).toBeVisible()
+    await expect(send).toBeDisabled()
+  }
+
+  await open(3, single)
+  await readyHeading(panel, asyncSingleChoiceHeading)
+  await expect(send).toBeDisabled()
+  const http = single.getByRole('radio', { name: /^Одновременно получить ответы/u })
+  verify()
+  await http.press('Space')
+  await expect(http).toBeFocused()
+  await expect(http).toBeChecked()
+  await submit('Ответ верный', 'Попытка 1: 2 из 2 баллов')
+
+  await open(4, multiple)
+  await expect(next).toBeEnabled()
+  const before = await summary.innerText()
+  verify()
+  await send.click()
+  await expect(
+    panel.getByText('Выберите хотя бы один вариант ответа.', { exact: true }),
+  ).toBeVisible()
+  await expect(summary).toHaveText(before, { useInnerText: true })
+  await expect(next).toBeEnabled()
+
+  const sleep = multiple.getByRole('checkbox', { name: /^await asyncio\.sleep/u })
+  const asyncHttp = multiple.getByRole('checkbox', { name: /^await session\.get/u })
+  const blocking = multiple.getByRole('checkbox', { name: /^time\.sleep/u })
+  verify()
+  await sleep.check()
+  await submit('Ответ частично верный', 'Попытка 1: 1 из 2 баллов')
+  await expect(sleep).toBeChecked()
+  verify()
+  await panel.getByRole('button', { name: 'Изменить ответ', exact: true }).click()
+  await asyncHttp.check()
+  await submit('Ответ верный', 'Попытка 2: 2 из 2 баллов')
+  verify()
+  await panel.getByRole('button', { name: 'Новая попытка', exact: true }).click()
+  await expect(sleep).toBeChecked()
+  await asyncHttp.uncheck()
+  await blocking.check()
+  await submit('Ответ неверный', 'Попытка 3: 0 из 2 баллов')
+  await expect(panel.getByText('Лучший результат: 2 из 2 баллов', { exact: true })).toBeVisible()
+  await expect(sleep).toBeChecked()
+  await expect(blocking).toBeChecked()
+  await expect(next).toBeEnabled()
+
+  await open(6, single)
+  verify()
+  await single.getByRole('radio', { name: /^Вызвать await asyncio\.sleep/u }).check()
+  await submit('Ответ верный', 'Попытка 1: 0 из 0 баллов')
+  await expect(panel.getByText('Шаг завершён, баллы не начислены.', { exact: true })).toBeVisible()
+}
+
+const choiceDeliverySamples = [
+  { position: 3, holdMs: 200 },
+  { position: 4, holdMs: 2_000 },
+] as const
+
+/**
+ * Diagnose delivery to the client after the Host has already answered. No form is edited.
+ * @param ctx - Native fixed-width Learn pane and private diagnostic evidence location.
+ * @param sample - Exact fixture marker and experimental client hold, not a latency threshold.
+ * @param verify - Re-prove the existing strict listener and authenticated page before forwarding.
+ */
+async function observeChoiceDelivery(
+  ctx: InterruptionContext,
+  sample: (typeof choiceDeliverySamples)[number],
+  verify: () => void,
+) {
+  const { page, panel, info } = ctx
+  const { position, holdMs } = sample
+  const { bar, skeleton, ready, stepFailure } = readingLocators(panel)
+  const marker = bar.getByRole('button', {
+    name: new RegExp(`^Шаг ${String(position)} из 6, `, 'u'),
+  })
+  const address = addressedPythonStep(position)
+  const matches = (input: unknown) => exactRussianReadAddress(input, address)
+  const label = `choice-task-fetch-diagnostic-step-${String(position)}`
+  const before = await transitionFrame(panel, info, `${label}-before`, false)
+  verify()
+  const held = await armRussianDesignRead(
+    page,
+    'getStep',
+    (input) => {
+      if (!matches(input)) return false
+      verify()
+      return true
+    },
+    'hold',
+  )
+  let reads = 0
+  const countRead = (request: Request) => {
+    const read = unaryAddress(request, 'getStep')
+    if (read && matches(read.input)) reads++
+  }
+  page.on('request', countRead)
+  try {
+    let observedHoldMs: number
+    try {
+      await marker.press('Enter')
+      await expect
+        .poll(held.seen, { timeout: 6_000, message: 'Native choice reply is held' })
+        .toBe(true)
+      const observedAt = performance.now()
+      await delay(holdMs)
+      await expect(marker).toHaveAttribute('aria-current', 'step')
+      await expect(skeleton).toBeVisible()
+      await expect(ready).toHaveCount(0)
+      await expect(stepFailure).toHaveCount(0)
+      const pending = await transitionFrame(panel, info, `${label}-held`, false)
+      expectStablePendingFrame(before, pending, 640)
+      observedHoldMs = Math.round(performance.now() - observedAt)
+    } finally {
+      held.release()
+      await held.close()
+    }
+    await expect(marker).toHaveAttribute('aria-current', 'step')
+    await expect(skeleton).toHaveCount(0)
+    await expect(stepFailure).toHaveCount(0)
+    const controls = await releasedChoiceControls(panel, position)
+    const after = await transitionFrame(panel, info, `${label}-released`, false)
+    expectStablePendingFrame(before, after, 640)
+    expect(reads).toBe(1)
+    await readingReceipt(info, label, { reads, holdMs, observedHoldMs, controls })
+  } finally {
+    page.off('request', countRead)
+  }
+}
+
+/**
+ * @param panel - The pane after releasing the real choice read.
+ * @param position - Exact fixture marker determining the form kind.
+ * @returns Geometry of the available unchecked choice and Next controls.
+ */
+async function releasedChoiceControls(panel: Locator, position: 3 | 4) {
+  const single = position === 3
+  const form = single
+    ? panel.getByRole('radiogroup', { name: 'Выберите один вариант из списка', exact: true })
+    : panel.getByRole('group', { name: 'Выберите все подходящие ответы из списка', exact: true })
+  const role = single ? 'radio' : 'checkbox'
+  const options = form.getByRole(role)
+  const next = panel.getByRole('button', { name: 'Следующий шаг', exact: true })
+  await expect(form).toBeVisible()
+  await expect(options).toHaveCount(single ? 6 : 5)
+  await expect(form.getByRole(role, { checked: true })).toHaveCount(0)
+  await expect(options.first()).toBeEnabled()
+  await expect(next).toBeEnabled()
+  const firstOption = await options.first().boundingBox()
+  const nextBox = await next.boundingBox()
+  if (!firstOption || !nextBox) throw new Error('Missing native choice or Next geometry')
+  expect(nextBox.y).toBeGreaterThan(firstOption.y)
+  return { firstOption, next: nextBox }
+}
+
+/**
+ * @param ctx - Existing authenticated Russian fixture pane.
+ * @param verify - Existing strict stand and page binding check.
+ */
+export async function witnessNativeChoiceTransition(ctx: InterruptionContext, verify: () => void) {
+  const { panel, page } = ctx
+  verify()
+  await selectNativePythonStep(panel)
+  await page.setViewportSize({ width: 2300, height: 900 })
+  const splitter = page.locator('div[data-side="rightbar"]:visible')
+  expect(await resizePane(panel, splitter, 640)).toBe(640)
+  for (const sample of choiceDeliverySamples) await observeChoiceDelivery(ctx, sample, verify)
+}
+
 async function observeReleasedStep(
   panel: Locator,
   control: Awaited<ReturnType<typeof controlNextRead>>,
@@ -3387,9 +3711,14 @@ async function interruptionFrame(
  * geometry does not need scroll compensation; the skeleton itself can change body height.
  * @param initial - The previously ready lesson at its top.
  * @param pending - The held request at the same width, before starting the next action.
+ * @param width - The exact width assigned to this witness.
  */
-function expectStablePendingFrame(initial: InterruptionFrame, pending: InterruptionFrame) {
-  expect(initial.width).toBe(480)
+function expectStablePendingFrame(
+  initial: InterruptionFrame,
+  pending: InterruptionFrame,
+  width = 480,
+) {
+  expect(initial.width).toBe(width)
   expect(initial.scroll).toBe(0)
   expect(pending).toMatchObject({ width: initial.width, scroll: initial.scroll })
   for (const region of ['header', 'rail', 'content'] as const) {
@@ -3422,7 +3751,7 @@ async function observeCompetingStep(ctx: InterruptionContext, motion: Interrupti
     const pending = await interruptionFrame(ctx, `${label}-next-held`, motion)
     if (motion === 'reduced') expectStablePendingFrame(initial, pending)
     await third.press('Enter')
-    await readyHeading(panel, 'Порядок результатов')
+    await readyHeading(panel, asyncSingleChoiceHeading)
     await expect(third).toBeFocused()
     await expect(third).toHaveAttribute('aria-current', 'step')
     const accepted = await interruptionFrame(ctx, `${label}-new-target`, motion)
@@ -3431,7 +3760,7 @@ async function observeCompetingStep(ctx: InterruptionContext, motion: Interrupti
       await readingReceipt(info, `${label}-settlement-reduced`, control.state)
       await expect(second).not.toHaveAttribute('aria-current', 'step')
     }
-    await readyHeading(panel, 'Порядок результатов')
+    await readyHeading(panel, asyncSingleChoiceHeading)
     await expect(third).toBeFocused()
     await expect(third).toHaveAttribute('aria-current', 'step')
     await expect(skeleton).toHaveCount(0)

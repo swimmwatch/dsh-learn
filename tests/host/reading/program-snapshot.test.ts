@@ -390,7 +390,7 @@ const check = {
     createdAt,
   },
 }
-const futureCheck = { v: 2, owner: stepOwner, data: { stepVersion: '1' } }
+const futureCheck = { v: 3, owner: stepOwner, data: { stepVersion: '1' } }
 
 // Failure changes reading/storage/program-snapshot.ts: incompatible authority is not a text marker.
 test.each([

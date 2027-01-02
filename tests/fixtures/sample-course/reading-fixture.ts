@@ -64,6 +64,7 @@ import {
   rereadSource,
 } from './reread-data.ts'
 import {
+  type AsyncChoiceExercise,
   asyncLesson,
   asyncTextExercise,
   companionCourses,
@@ -523,8 +524,9 @@ function putTextStep(
  * Stage the fixture's private check metadata and condition before publishing their composition.
  * @param put The existing authority-last fixture writer (also verifies the exact repeat).
  * @param created The fixture course and publication time.
- * @param stepId The reserved text exercise marker of the async lesson.
+ * @param stepId The reserved exercise marker of the async lesson.
  * @param markdown Displayed condition of that same fixture edition.
+ * @param choice Authored choice inputs, absent for the retained DSL-12 text exercise.
  * @returns Pointer to the staged content and check.
  */
 async function putFixtureExercise(
@@ -532,29 +534,42 @@ async function putFixtureExercise(
   created: FixtureIdentity,
   stepId: string,
   markdown: string,
+  choice?: AsyncChoiceExercise,
 ) {
   const base = textStep(created, stepId, markdown)
-  const exercise = { ...asyncTextExercise.spec, origin: base.origin }
+  const exercise = { ...(choice?.spec ?? asyncTextExercise.spec), origin: base.origin }
   const step = stepSlot(stepId, 1)
   const { check: fixtureCheck } = asyncTextExercise
-  const check = {
-    ...fixtureCheck,
-    key: { ...fixtureCheck.key, accepted: [...fixtureCheck.key.accepted] },
-    mistakeNotes: [],
-    samples: [],
-  } satisfies NonNullable<ReturnType<typeof parseExerciseCheckRecord>>['content']
+  type CheckContent = NonNullable<ReturnType<typeof parseExerciseCheckRecord>>['content']
+  const record = <Content extends CheckContent>(content: Content) => ({
+    ...created,
+    stepId,
+    stepVersion: 1,
+    checkVersion: 1,
+    content,
+    checksum: authoredTextChecksum(JSON.stringify(content)),
+  })
+  const check = choice
+    ? record({
+        key: { kind: choice.spec.form.kind, correctIds: choice.correctIds },
+        mistakeNotes: choice.mistakeNotes,
+        correctComment: choice.correctComment,
+        incorrectComment: choice.incorrectComment,
+        variantRule: null,
+        solution: { kind: 'inline', text: choice.solution },
+        samples: [],
+      } satisfies CheckContent)
+    : record({
+        ...fixtureCheck,
+        key: { ...fixtureCheck.key, accepted: [...fixtureCheck.key.accepted] },
+        mistakeNotes: [],
+        samples: [],
+      } satisfies CheckContent)
   await put(
     'exercise_checks',
     exerciseCheckKey(created.courseId, stepId, 1, 1),
     parseExerciseCheckRecord,
-    {
-      ...created,
-      stepId,
-      stepVersion: 1,
-      checkVersion: 1,
-      content: check,
-      checksum: authoredTextChecksum(JSON.stringify(check)),
-    },
+    check,
   )
   await put('step_contents', `${created.courseId}/${stepId}/1/0`, parseStepContentRecord, {
     ...base,
@@ -656,7 +671,7 @@ type FixtureModule = {
   title: string
   weight: number
   maxPoints: number
-  lessons: readonly { title: string; steps: readonly string[] }[]
+  lessons: readonly { title: string; steps: readonly (string | AsyncChoiceExercise)[] }[]
 }
 type FixtureCourse = {
   key: number
@@ -738,16 +753,22 @@ async function seedDesignModule(
   for (const [lessonIndex, { title, steps }] of module.lessons.entries()) {
     const lessonSlot = readingLessonSlot(moduleSlot, lessonIndex + 1)
     const markers = []
-    for (const [position, markdown] of steps.entries()) {
+    for (const [position, material] of steps.entries()) {
       const stepId = readingRecordId(lessonSlot + position + 1)
+      if (typeof material !== 'string') {
+        markers.push(
+          await putFixtureExercise(rows.put, created, stepId, material.markdown, material),
+        )
+        continue
+      }
       if (steps === asyncLesson && position === asyncTextExercise.index) {
-        markers.push(await putFixtureExercise(rows.put, created, stepId, markdown))
+        markers.push(await putFixtureExercise(rows.put, created, stepId, material))
         continue
       }
       markers.push(stepSlot(stepId))
       if (steps === asyncLesson && position === 0)
-        await seedAsyncIntro(rows, created, stepId, markdown)
-      else await putTextStep(rows.put, created, stepId, markdown)
+        await seedAsyncIntro(rows, created, stepId, material)
+      else await putTextStep(rows.put, created, stepId, material)
     }
     lessons.push({ title, lessonId: readingRecordId(lessonSlot), steps: markers })
   }

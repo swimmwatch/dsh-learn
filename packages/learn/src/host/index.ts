@@ -97,7 +97,15 @@ import {
   registerLocalSearchCommands,
   scopeKnowledgeBaseOperationReads,
 } from './materials/index.ts'
-import { createPracticeChoice } from './practice/index.ts'
+import {
+  bindChoiceSubmissionAccess,
+  createChoiceSubmissions,
+  createPracticeChoice,
+  isPendingChoice,
+  type PendingChoiceSubmission,
+  readChoiceSubmissions,
+  resolveSubmissionIssues,
+} from './practice/index.ts'
 import { bindPracticeChoice } from './practice/storage/practice-choice-record.ts'
 import {
   bindAgentCourseReader,
@@ -115,7 +123,9 @@ import {
   type createStoredText,
   fileAccessFailure,
   publishedStepAddressIssues,
+  readingWriteFailure,
   readModuleComposition,
+  resetDraftIssues,
   saveDraftIssues,
   stepRequestIssues,
 } from './reading/index.ts'
@@ -159,13 +169,14 @@ type WebServer = {
   }): () => void
 }
 type ReadyStore = AuthoredCoursePort &
+  Pick<ReturnType<typeof createChoiceSubmissions>, 'submitAnswer' | 'resolveSubmission'> &
   ReturnType<typeof bindPublishedReads> &
+  ReturnType<ReturnType<typeof createReading>['bindDraftCommands']> &
   ReturnType<typeof bindCourseSnapshots> & {
     readProgramSnapshot: ReturnType<typeof bindProgramSnapshot>
     replace: ReturnType<typeof createReading>['replace']
     markStudied: ReturnType<ReturnType<typeof createReading>['bindMarkStudied']>
     saveLastPlace: ReturnType<ReturnType<typeof createReading>['bindSaveLastPlace']>
-    saveDraft: ReturnType<ReturnType<typeof createReading>['bindSaveDraft']>
     getPanelPreferences: (
       signal?: AbortSignal,
     ) => ReturnType<ReturnType<typeof bindPanelPreferences>['get']>
@@ -213,6 +224,7 @@ function bindFileOpener(
  * @param scope.directory Proof of the private directory's identity.
  * @param scope.queue Bounds reads and file reopening to the current lifetime.
  * @param readPending Acknowledged deletion state that can override readable content.
+ * @param variants Existing exercise storage for recorded conditions, under the same queue.
  * @returns Step, source and file reads bound to one store lifetime.
  */
 function bindPublishedReads(
@@ -222,8 +234,9 @@ function bindPublishedReads(
   readText: ReturnType<typeof createStoredText>['read'],
   { directory, queue }: StoreAssembly['scope'],
   readPending: NonNullable<Parameters<typeof bindStepSnapshot>[4]>,
+  variants: NonNullable<Parameters<typeof bindStepSnapshot>[5]>,
 ) {
-  const steps = bindStepSnapshot(store, report, readers, readText, readPending)
+  const steps = bindStepSnapshot(store, report, readers, readText, readPending, variants)
   const materials = bindSourceSnapshot(store, report, directory)
   const files = bindCourseFileAccess(
     store,
@@ -260,7 +273,7 @@ function bindPublishedReads(
     } catch (error) {
       signal?.throwIfAborted()
       if (queue.signal.aborted) return { kind: 'storage-unavailable', reason: 'not-open' } as const
-      return fileAccessFailure(error)
+      return readingWriteFailure(error)
     }
   }
   return {
@@ -280,6 +293,7 @@ function bindPublishedReads(
       within(request.courseId, (active) => sources.getSource(request, active), signal),
     readStudiedSubject: steps.readStudiedSubject,
     readDraftSubject: steps.readDraftSubject,
+    readChoiceSubject: steps.readChoiceSubject,
   }
 }
 
@@ -419,6 +433,7 @@ function composeCourseAgent(
   })
   return {
     status,
+    writer,
     preferences,
     indexCleanup,
     recover: finish.recover,
@@ -625,6 +640,7 @@ const assembleStore =
     }
     const {
       status,
+      writer,
       preferences,
       indexCleanup,
       recover,
@@ -636,6 +652,7 @@ const assembleStore =
     const { readPending, allowChanges } = status
     const publication = authored.steps.recoverNumberedPublications
     const captureLeftovers = bindCourseLeftovers({ ...readingStorage, scope })
+    let unresolvedChoices: PendingChoiceSubmission[] = []
     return {
       steps: {
         resumeDeletions: recover,
@@ -645,6 +662,13 @@ const assembleStore =
         },
         finishTechnicalWrites: recoverMaterial,
         stopInterruptedOperations: recoverBuilds,
+        captureUnresolvedSubmissions(signal) {
+          signal.throwIfAborted()
+          unresolvedChoices = readChoiceSubmissions(store).flatMap((record) =>
+            record.kind === 'readable' && isPendingChoice(record.data) ? [record.data] : [],
+          )
+          return Promise.resolve()
+        },
         captureLeftovers: (eligibility, signal) =>
           captureLeftovers(allowChanges(eligibility), signal),
       },
@@ -672,6 +696,7 @@ const assembleStore =
           guarded,
           available,
         )
+        const variants = reading.bindChoiceVariants()
         const published = bindPublishedReads(
           store,
           report,
@@ -679,8 +704,25 @@ const assembleStore =
           readStoredText,
           scope,
           readPending,
+          variants,
         )
         const studiedProgram = createProgramService(readProgramSnapshot)
+        const submission = createChoiceSubmissions(queue, {
+          // Choice writes do not activate numbered changes; the subject checks deletion in queue.
+          repository: bindChoiceSubmissionAccess(store, writer),
+          subject: published.readChoiceSubject,
+          now: () => new Date().toISOString(),
+          lifetime: queue.signal,
+          publish: (event) => {
+            changes.publish(event)
+          },
+          canRetryWrite: (error) =>
+            error instanceof StoreError && error.outcome.kind === 'write-failed',
+          onBackgroundFailure: () => {
+            logger.warn('Choice check did not reach an acknowledged terminal state')
+          },
+        })
+        submission.recover(unresolvedChoices)
         const markStudied = reading.bindMarkStudied(queue, guarded, {
           subject: published.readStudiedSubject,
           program: (request) => studiedProgram.getProgram(request),
@@ -709,6 +751,8 @@ const assembleStore =
           ...courses,
           ...published,
           markStudied,
+          submitAnswer: submission.submitAnswer,
+          resolveSubmission: submission.resolveSubmission,
           getPanelPreferences: (signal) => preferences.get(readPanelCourse, signal),
           savePanelPreferences: (request, signal) =>
             preferences.save(request, readPanelCourse, signal),
@@ -716,8 +760,9 @@ const assembleStore =
             subject: published.readStudiedSubject,
             now: () => new Date().toISOString(),
           }),
-          saveDraft: reading.bindSaveDraft(queue, guarded, {
+          ...reading.bindDraftCommands(queue, guarded, {
             subject: published.readDraftSubject,
+            variants,
             publish: (courseId, stepId, revision) => {
               changes.publish({ topic: 'draft', courseId, stepId, revision })
             },
@@ -794,6 +839,24 @@ export async function apply(ctx: Context): Promise<void> {
         return readReady(signal, (store) => store.savePanelPreferences(request, signal))
       },
     },
+    practice: {
+      async submitAnswer(request, signal) {
+        signal?.throwIfAborted()
+        const issues = resolveSubmissionIssues(request)
+        if (issues.length) return { kind: 'invalid-input', issues }
+        return readReady(signal, (store) => store.submitAnswer(request, signal)).catch(
+          readingWriteFailure,
+        )
+      },
+      async resolveSubmission(request, signal) {
+        signal?.throwIfAborted()
+        const issues = resolveSubmissionIssues(request)
+        if (issues.length) return { kind: 'invalid-input', issues }
+        return readReady(signal, (store) => store.resolveSubmission(request, signal)).catch(
+          readingWriteFailure,
+        )
+      },
+    },
     reading: {
       getResumeTarget: (request, signal) =>
         readReady(signal, (store) => store.getResumeTarget(request, signal)),
@@ -826,6 +889,12 @@ export async function apply(ctx: Context): Promise<void> {
         const issues = saveDraftIssues(request)
         if (issues.length) return { kind: 'invalid-input', issues }
         return readReady(signal, (store) => store.saveDraft(request, signal))
+      },
+      async resetDraft(request, signal) {
+        signal?.throwIfAborted()
+        const issues = resetDraftIssues(request)
+        if (issues.length) return { kind: 'invalid-input', issues }
+        return readReady(signal, (store) => store.resetDraft(request, signal))
       },
     },
     readSidebarAvailability: sidebarAvailability,

@@ -17,6 +17,7 @@ import {
 import { fixtureFile } from '../e2e/russian-design-reading.ts'
 import {
   admitRetainedTraffic,
+  continueAcceptedChoiceResolution,
   exactNativeReadingWrite,
   finishRetainedAction,
   retainedTraffic,
@@ -52,9 +53,14 @@ test('only the Russian design batch can opt into its exact reserved ports', () =
 test('the reserved design port requires one exact loopback listener with one PID', () => {
   const other = 'LISTEN 0 511 127.0.0.1:43180 0.0.0.0:* users:(("node",pid=121,fd=29))'
   const owned = 'LISTEN 0 511 127.0.0.1:43186 0.0.0.0:* users:(("node",pid=121,fd=29))'
+  const loss = 'LISTEN 0 511 127.0.0.1:43182 0.0.0.0:* users:(("node",pid=121,fd=29))'
   assert.equal(russianDesignListenerPid(other, 43180), 121)
   assert.equal(russianDesignListenerPid(owned, 43186), 121)
   assert.equal(russianDesignListenerPid(owned.replace('43186', '43188'), 43188), 121)
+  assert.equal(russianDesignListenerPid(loss, 43182), 121)
+  assert.throws(() => russianDesignListenerPid(`${loss}\nLISTEN 0 511 [::]:43182 [::]:*`, 43182), {
+    message: 'Expected exactly one identified loopback design listener',
+  })
   assert.throws(() => russianDesignListenerPid(owned, 43188), {
     message: 'Expected exactly one identified loopback design listener',
   })
@@ -70,6 +76,60 @@ test('the reserved design port requires one exact loopback listener with one PID
       message: 'Expected exactly one identified loopback design listener',
     })
   }
+})
+
+// Failure changes the loss witness's status admission, not the browser or Host transport.
+test('only an owned exact status for an acknowledged choice continues unchanged', async () => {
+  const exact = {
+    courseId: 'fixture-course',
+    stepId: 'fixture-step',
+    submissionId: 'fixture-submit',
+  }
+  const endpoint = 'http://127.0.0.1:43182/api/dsh-learn/resolveSubmission'
+  const request = {
+    url: () => endpoint,
+    method: () => 'POST',
+    redirectedFrom: () => null,
+    postDataJSON: () => ({
+      type: 'client-request',
+      method: 'dsh-learn/resolveSubmission',
+      rpcId: 'fixture-rpc',
+      payload: { args: { request: exact } },
+    }),
+  }
+  const route = { continue: vi.fn(async () => {}) }
+  const verify = vi.fn(() => {})
+  await assert.rejects(continueAcceptedChoiceResolution(route, request, undefined, verify), {
+    message: 'Choice status: no prior native acceptance',
+  })
+  for (const foreign of [
+    { ...request, url: () => `${endpoint}?other` },
+    { ...request, method: () => 'GET' },
+    ...[
+      { ...exact, submissionId: 'other' },
+      { ...exact, stepId: 'other' },
+      { ...exact, courseId: 'other' },
+      { ...exact, extra: true },
+    ].map((input) => ({
+      ...request,
+      postDataJSON: () => ({ ...request.postDataJSON(), payload: { args: { request: input } } }),
+    })),
+  ]) {
+    await assert.rejects(continueAcceptedChoiceResolution(route, foreign, exact, verify), {
+      message: 'Choice status: unexpected unary address',
+    })
+  }
+  assert.equal(verify.mock.calls.length, 0)
+  const lostOwnership = () => {
+    throw new Error('Ownership lost')
+  }
+  await assert.rejects(continueAcceptedChoiceResolution(route, request, exact, lostOwnership), {
+    message: 'Ownership lost',
+  })
+  assert.deepEqual(route.continue.mock.calls, [])
+  await continueAcceptedChoiceResolution(route, request, exact, verify)
+  assert.deepEqual(route.continue.mock.calls, [[]])
+  assert.equal(verify.mock.calls.length, 1)
 })
 
 // Failure changes the owned Russian unary route, not the browser request implementation.

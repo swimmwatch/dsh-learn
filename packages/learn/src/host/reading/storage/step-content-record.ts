@@ -1,6 +1,7 @@
 import { z } from 'zod'
 
 import { sourceRef } from '../../authoring/index.ts'
+import { choiceForm, choiceScoring } from '../../storage/choice-record-fields.ts'
 import * as formats from '../../storage/record-formats.ts'
 import { storedContentBlock } from './text-blocks.ts'
 
@@ -30,6 +31,20 @@ const textExerciseSpec = z.strictObject({
   hasVariants: z.literal(false),
   origin: contentOrigin,
 })
+const choiceExerciseSpec = z
+  .strictObject({
+    ...textExerciseSpec.shape,
+    ...choiceScoring,
+    form: choiceForm,
+    hasVariants: z.boolean(),
+  })
+  .refine(({ form, hasVariants, maxPoints, grading }) => {
+    const { kind, shownCount, shuffled, options } = form
+    if (hasVariants !== (shuffled || shownCount !== null)) return false
+    if (shownCount !== null && shownCount > options.length) return false
+    if (grading.kind === 'exact') return true
+    return kind === 'multiple-choice' && maxPoints > 0 && maxPoints % grading.pointsPerPart === 0
+  })
 
 const common = {
   courseId: formats.recordId,
@@ -46,14 +61,17 @@ const textContent = z.strictObject({ ...common, kind: z.literal('text'), exercis
 const exerciseContent = z.strictObject({
   ...common,
   kind: z.literal('exercise'),
-  exercise: textExerciseSpec,
+  exercise: z.union([textExerciseSpec, choiceExerciseSpec]),
 })
+const legacyExerciseContent = exerciseContent.extend({ exercise: textExerciseSpec })
 const stepContentRecord = z.discriminatedUnion('kind', [textContent, exerciseContent])
 
 // Only the old theory shape can cross the version boundary; its data is not rewritten.
 export const stepContentTranslations = new Map<number, (data: unknown) => unknown>([
   [1, (data) => (textContent.safeParse(data).success ? data : undefined)],
+  [2, (data) => (legacyStepContent.safeParse(data).success ? data : undefined)],
 ])
+const legacyStepContent = z.discriminatedUnion('kind', [textContent, legacyExerciseContent])
 
 export const stepContentKey = (
   courseId: string,

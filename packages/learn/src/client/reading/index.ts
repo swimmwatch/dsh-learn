@@ -13,7 +13,8 @@ export {
   type StepAddress,
   type StepResult,
 } from './api.ts'
-export { DraftAutosave, type DraftSurface } from './draft-autosave.ts'
+export { ChoiceSubmissions, type ChoiceSubmissionSurface } from './choice-submission.ts'
+export { type ChoiceDraftSurface, DraftAutosave, type DraftSurface } from './draft-autosave.ts'
 export { SafeMarkdown } from './safe-markdown.tsx'
 export {
   acceptsStepEdition,

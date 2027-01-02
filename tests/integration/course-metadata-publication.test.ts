@@ -212,7 +212,7 @@ test('shares the fresh draft and numbered-recovery fences and reports newer cont
         await rows.delete(key)
       }
       const owner = `${courseId}/${otherId}`
-      await store.table('step_contents').put(`${owner}/1/0`, { v: 3, owner, data: {} })
+      await store.table('step_contents').put(`${owner}/1/0`, { v: 4, owner, data: {} })
       const startup = await prepareStartupRecovery(bound.steps, 'current', queue.signal)
       expect(startup.eligibility.canChangeCourse(courseId)).toBe(false)
       changes.length = 0

@@ -1,14 +1,18 @@
 import type {
-  DraftView,
+  ExerciseView,
   GetProgramRequest,
   GetSourceRequest,
   GetStepRequest,
   MarkStudiedRequest,
+  NativeDraftView,
+  NativeStepView,
   ProgramView,
-  SaveDraftRequest,
+  ResetDraftRequest,
+  ResolveSubmissionRequest,
   SavePanelPreferencesRequest,
   SourceView,
-  StepView,
+  SubmissionView,
+  SubmitAnswerRequest,
 } from 'dsh-learn/types'
 
 import {
@@ -20,6 +24,7 @@ import { SHORT_ANSWER_LIMIT, singleLineAnswer } from '../../shared/fixture-text.
 import { LEARN_INVALID_INPUT_CODE } from '../../shared/input-limits.ts'
 import { sameSource } from '../../shared/source-reference.ts'
 import {
+  type ChoiceRemote,
   type DraftRemote,
   GATEWAY_INTERNAL,
   type PlaceRemote,
@@ -151,8 +156,29 @@ function positiveDraftNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 1
 }
 
-function conflictAnswer(answer: unknown): DraftView['answer'] | undefined {
-  if (!detailRecord(answer) || answer.kind !== 'text' || typeof answer.value !== 'string') return
+function choiceConflictAnswer(
+  answer: Record<string, unknown>,
+  kind: 'single-choice' | 'multiple-choice',
+): NativeDraftView['answer'] | undefined {
+  const { optionIds } = answer
+  if (!Array.isArray(optionIds)) return
+  const values: readonly unknown[] = optionIds
+  if (kind === 'single-choice' && values.length > 1) return
+  const ids = values.filter((id): id is string => typeof id === 'string')
+  const distinct = new Set(ids)
+  if (ids.length === values.length && distinct.size === ids.length) return { kind, optionIds: ids }
+}
+
+type SaveDraftRequest = Parameters<DraftRemote['saveDraft']>[0]
+type DraftAddress = Omit<ResetDraftRequest, 'languageProfileId'>
+
+function conflictAnswer(
+  answer: unknown,
+  kind: NativeDraftView['answer']['kind'],
+): NativeDraftView['answer'] | undefined {
+  if (!detailRecord(answer) || answer.kind !== kind) return
+  if (kind !== 'text') return choiceConflictAnswer(answer, kind)
+  if (typeof answer.value !== 'string') return
   const { value } = answer
   const length = Array.from(value).length
   if (length <= SHORT_ANSWER_LIMIT && singleLineAnswer.test(value)) return { kind: 'text', value }
@@ -160,21 +186,27 @@ function conflictAnswer(answer: unknown): DraftView['answer'] | undefined {
 
 /**
  * @param details Remote conflict details, not the native error's display text.
- * @param stepVersion Edition of the request that was refused.
+ * @param request Exact edition of the refused command.
+ * @param kind Answer kind of the refused command.
  * @returns Only a complete, same-edition draft can authorize a learner's choice.
  */
-function conflictDraft(details: unknown, stepVersion: number): DraftView | undefined {
+function conflictDraft(
+  details: unknown,
+  request: DraftAddress,
+  kind: NativeDraftView['answer']['kind'],
+): NativeDraftView | undefined {
   if (!detailRecord(details) || !detailRecord(details.current)) return
+  const { stepVersion } = request
   const { variantId, revision, updatedAt, answer, stepVersion: version } = details.current
   if (version !== stepVersion) return
   if (variantId !== null && typeof variantId !== 'string') return
   if (!positiveDraftNumber(revision)) return
-  const parsed = conflictAnswer(answer)
+  const parsed = conflictAnswer(answer, kind)
   if (parsed && typeof updatedAt === 'string')
     return { stepVersion, variantId, revision, updatedAt, answer: parsed }
 }
 
-function outdatedVersion(details: unknown, request: SaveDraftRequest): number | undefined {
+function outdatedVersion(details: unknown, request: DraftAddress): number | undefined {
   if (!detailRecord(details)) return
   const { stepId, requestedVersion, currentVersion } = details
   if (stepId !== request.stepId || requestedVersion !== request.stepVersion) return
@@ -182,9 +214,70 @@ function outdatedVersion(details: unknown, request: SaveDraftRequest): number | 
     return currentVersion
 }
 
-function scopedDraftRefusal(code: string, details: unknown, request: SaveDraftRequest) {
+/**
+ * @param remote Native revision-scoped reset command.
+ * @param request The edition and confirmed revision being reset.
+ * @param kind Exercise kind of that exact edition.
+ * @param signal Window lifetime.
+ * @returns The confirmed empty exercise or a scoped refusal without changing the prior revision.
+ */
+export async function resetChoice(
+  remote: ChoiceRemote['resetDraft'],
+  request: ResetDraftRequest,
+  kind: NativeDraftView['answer']['kind'],
+  signal: AbortSignal,
+) {
+  try {
+    const reply = await remote(request, signal)
+    if (!reply.ok) return resetRefusal(reply.error, request, kind)
+    if (confirmedReset(reply.value, request, kind))
+      return { kind: 'reset', exercise: reply.value } as const
+  } catch {
+    // The same confirmed basis is still eligible for a deliberate, repeat-safe reset.
+  }
+  return { kind: 'blocked' } as const
+}
+
+function confirmedReset(
+  { draft, spec, variant }: ExerciseView,
+  request: ResetDraftRequest,
+  kind: NativeDraftView['answer']['kind'],
+): boolean {
+  if (draft.state !== 'loaded' || spec.form.kind !== kind) return false
+  const { stepVersion, revision, variantId } = draft.draft
+  const confirmedVariant = variant?.variantId ?? null
+  return (
+    stepVersion === request.stepVersion &&
+    revision > request.revision &&
+    variantId === confirmedVariant
+  )
+}
+
+function resetRefusal(
+  { code, details }: Extract<StepReply, { ok: false }>['error'],
+  request: ResetDraftRequest,
+  kind: NativeDraftView['answer']['kind'],
+) {
+  if (
+    code === 'dsh-learn/action-not-allowed' &&
+    detailRecord(details) &&
+    details.reason === 'already-checking' &&
+    typeof details.activeSubmissionId === 'string'
+  )
+    return { kind: 'checking', id: details.activeSubmissionId } as const
+  if (code === COURSE_READ_ERROR.unreadable && readRecordReason(details) === 'record-newer')
+    return { kind: 'record-newer' } as const
+  return scopedDraftRefusal(code, details, request, kind)
+}
+
+function scopedDraftRefusal(
+  code: string,
+  details: unknown,
+  request: DraftAddress,
+  kind: NativeDraftView['answer']['kind'],
+) {
   if (code === 'dsh-learn/draft-conflict') {
-    const current = conflictDraft(details, request.stepVersion)
+    const current = conflictDraft(details, request, kind)
     if (current) return { kind: 'conflict', current } as const
   } else if (code === 'dsh-learn/step-version-outdated') {
     const version = outdatedVersion(details, request)
@@ -210,7 +303,10 @@ export async function saveDraft(
 ) {
   try {
     const reply = await remote(request, signal)
-    if (reply.ok) return { kind: 'saved', revision: reply.value.revision } as const
+    if (reply.ok) {
+      const { revision, updatedAt } = reply.value
+      return { kind: 'saved', revision, updatedAt } as const
+    }
     const { code, details } = reply.error
     switch (code) {
       case WRITE_FAILED:
@@ -223,9 +319,62 @@ export async function saveDraft(
         if (readRecordReason(details) === 'record-newer') return { kind: 'record-newer' } as const
         break
     }
-    return scopedDraftRefusal(code, details, request)
+    return scopedDraftRefusal(code, details, request, request.answer.kind)
   } catch {
     return { kind: 'unconfirmed' } as const
+  }
+}
+
+/**
+ * @param remote Native submission command.
+ * @param request Immutable answer bound to one persisted tab ID.
+ * @param signal Window lifetime.
+ * @returns Only an acknowledgement for the exact submitted ID and step.
+ */
+export async function sendChoice(
+  remote: ChoiceRemote['submitAnswer'],
+  request: SubmitAnswerRequest,
+  signal: AbortSignal,
+) {
+  try {
+    const reply = await remote(request, signal)
+    if (reply.ok) return matchingSubmission(reply.value, request)
+  } catch {
+    // Transport failure never proves that the Host did not accept the request.
+  }
+}
+
+function matchingSubmission(value: SubmissionView, request: ResolveSubmissionRequest) {
+  if (value.stepId === request.stepId && value.submissionId === request.submissionId) return value
+}
+
+/**
+ * @param remote Native submission read.
+ * @param request The existing submission ID and exact stable step.
+ * @param signal Window lifetime.
+ * @returns The exact status, a definite end to recovery, or undefined if still unknown.
+ */
+export async function resolveChoice(
+  remote: ChoiceRemote['resolveSubmission'],
+  request: ResolveSubmissionRequest,
+  signal: AbortSignal,
+) {
+  try {
+    const reply = await remote(request, signal)
+    if (reply.ok) return matchingSubmission(reply.value, request)
+    const { code, details } = reply.error
+    switch (code) {
+      case LEARN_INVALID_INPUT_CODE:
+        return 'invalid-id'
+      case COURSE_READ_ERROR.unreadable:
+        return readRecordReason(details) === 'record-newer' ? 'record-newer' : 'unreadable'
+      case COURSE_READ_ERROR.missing:
+      case COURSE_READ_ERROR.deleting:
+      case COURSE_READ_ERROR.entityNotFound:
+        return 'gone'
+    }
+  } catch {
+    // Let explicit status or an accepted reopening retry the same ID, never submit again.
   }
 }
 
@@ -276,7 +425,7 @@ export type StepFailure =
   | 'record-newer'
   | 'removed'
 export type StepResult =
-  | { readonly kind: 'ready'; readonly view: StepView }
+  | { readonly kind: 'ready'; readonly view: NativeStepView }
   | { readonly kind: 'failed'; readonly reason: StepFailure }
   | { readonly kind: 'gone'; readonly reason: 'not-found' | 'deleting' }
 

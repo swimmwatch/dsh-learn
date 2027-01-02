@@ -1,3 +1,4 @@
+import { bindChoiceSubmissionRecords } from '../../practice/index.ts'
 import { nativeDomain, type openNativeDomain } from '../../storage/native-domain.ts'
 import {
   classifyRecord,
@@ -8,8 +9,14 @@ import {
 import { isNativeRowKey, recordVersion } from '../../storage/record-formats.ts'
 import { createRecordReader } from '../../storage/record-reader.ts'
 import { compositionKey, parseModuleCompositionRecord } from './composition-record.ts'
+import { parseConditionVariant } from './condition-variant-record.ts'
 import { parseCourseFileRecord } from './course-file-record.ts'
-import { parseDraftRecord, parseExerciseCheckRecord } from './fixture-exercise-records.ts'
+import {
+  draftTranslations,
+  exerciseCheckTranslations,
+  parseDraftRecord,
+  parseExerciseCheckRecord,
+} from './fixture-exercise-records.ts'
 import { lastPlaceContract } from './last-place-repository.ts'
 import { parseStepContentRecord, stepContentTranslations } from './step-content-record.ts'
 import { bindStudiedMarkRecords } from './studied-mark-record.ts'
@@ -21,24 +28,39 @@ const courseParsers = {
   step_contents: parseStepContentRecord,
   exercise_checks: parseExerciseCheckRecord,
   drafts: parseDraftRecord,
+  condition_variants: parseConditionVariant,
   course_files: parseCourseFileRecord,
 } as const
-const stepOwned = new Set<CourseTable>(['step_contents', 'exercise_checks', 'drafts'])
+const stepOwned = new Set<CourseTable>([
+  'step_contents',
+  'exercise_checks',
+  'drafts',
+  'condition_variants',
+])
+const translations = new Map<CourseTable, ReadonlyMap<number, (data: unknown) => unknown>>([
+  ['step_contents', stepContentTranslations],
+  ['exercise_checks', exerciseCheckTranslations],
+  ['drafts', draftTranslations],
+])
 
 type CourseTable = keyof typeof courseParsers
 type Report = Parameters<typeof createRecordReader>[3]
 type CourseOwned = { courseId: string; stepId?: string }
 type CompositionPointer = { moduleId: string; compositionNumber: number }
 
-function agreesWithFixtureAddress(key: string, raw: unknown, owner: string) {
-  const [courseId, stepId, version, check] = key.split('/')
+function agreesWithFixtureAddress(table: CourseTable, key: string, raw: unknown, owner: string) {
+  const [courseId, stepId, version, detail] = key.split('/')
   const statedOwner = recordOwnerSchema.safeParse(ownRecordField(raw, 'owner')).data
   if (statedOwner !== undefined && statedOwner !== owner) return false
   const data = ownRecordField(raw, 'data')
-  const expected = { courseId, stepId, stepVersion: Number(version) }
-  return Object.entries(
-    check === undefined ? expected : { ...expected, checkVersion: Number(check) },
-  ).every(([field, value]) => {
+  const expected = {
+    courseId,
+    stepId,
+    stepVersion: Number(version),
+    ...(table === 'exercise_checks' ? { checkVersion: Number(detail) } : {}),
+    ...(table === 'condition_variants' ? { variantId: detail } : {}),
+  }
+  return Object.entries(expected).every(([field, value]) => {
     const declared = ownRecordField(data, field)
     return declared === undefined || declared === value
   })
@@ -73,13 +95,16 @@ export function courseContract<T extends CourseTable>(
       const statedVersion = recordVersion.safeParse(ownRecordField(raw, 'v')).data
       if (statedVersion !== undefined && statedVersion > version) return false
     }
-    return agreesWithFixtureAddress(key, raw, owner)
+    return agreesWithFixtureAddress(table, key, raw, owner)
   }
+  const translate = translations.get(table)
   return {
     version,
     parse: courseParsers[table],
-    ...(table === 'step_contents' ? { translations: stepContentTranslations } : {}),
-    ...(table === 'drafts' || table === 'exercise_checks' ? { verifyOwner } : {}),
+    ...(translate ? { translations: translate } : {}),
+    ...(table === 'drafts' || table === 'exercise_checks' || table === 'condition_variants'
+      ? { verifyOwner }
+      : {}),
     ownerOf: ({ courseId, stepId }) => (stepId === undefined ? courseId : `${courseId}/${stepId}`),
     ownerFromKey,
   }
@@ -115,7 +140,11 @@ export function bindReadingCourseRecords(
   const readers = (Object.keys(courseParsers) as CourseTable[]).map((table) =>
     createRecordReader(table, store.table(table), courseContract(table), report),
   )
-  return [...readers, bindStudiedMarkRecords(store, report)]
+  return [
+    ...readers,
+    ...bindChoiceSubmissionRecords(store, report),
+    bindStudiedMarkRecords(store, report),
+  ]
 }
 
 /**

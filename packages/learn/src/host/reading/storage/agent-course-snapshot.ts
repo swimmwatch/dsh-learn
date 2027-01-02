@@ -27,7 +27,7 @@ import type {
 } from '../service/read-agent-course.ts'
 import { readModuleComposition } from './course-inventory.ts'
 import { lastPlaceContract } from './last-place-repository.ts'
-import { readPublishedStudy } from './program-snapshot.ts'
+import { publishedScore, readPublishedStudy } from './published-study.ts'
 import { bindStudiedMarkRecords } from './studied-mark-record.ts'
 
 type ActiveCourse = Extract<NonNullable<ReturnType<typeof parseCourseRecord>>, { state: 'active' }>
@@ -39,7 +39,9 @@ type ActiveSummary = Extract<CourseListFacts, { state: 'active' }>
 type TableName =
   'courses' | 'plan_versions' | 'compositions' | 'last_places' | 'course_changes' | 'diagnostics'
 type Store = {
-  table(name: TableName | 'studied_marks' | 'set_aside_records'): {
+  table(
+    name: TableName | 'studied_marks' | 'set_aside_records' | 'submissions' | 'closed_submissions',
+  ): {
     get(key: string): unknown
     entries(): Iterable<[string, unknown]>
   }
@@ -112,7 +114,7 @@ function program(
     maxPoints,
     lessons: compositions.get(moduleId)?.lessons ?? null,
   }))
-  const facts = readPublishedStudy(store, course.courseId, published, ignoreDiagnostic)
+  const facts = readPublishedStudy(store, course, published, ignoreDiagnostic)
   unreadable.push(...markDiagnostics(store, course.courseId))
   const progress = calculateProgramProgress(facts)
   const modules = progress.modules.map(
@@ -126,7 +128,13 @@ function program(
   return {
     modules,
     selectedLessons: facts.find((module) => module.moduleId === moduleId)?.lessons ?? [],
-    metrics: courseMetrics(course, modules, compositions, progress.progressPercent),
+    metrics: courseMetrics(
+      course,
+      modules,
+      compositions,
+      progress.progressPercent,
+      publishedScore(facts),
+    ),
   }
 }
 
@@ -136,13 +144,15 @@ function program(
  * @param modules The full plan, including modules still unprepared.
  * @param compositions Confirmed preparation used to distinguish prepared and planned maxima.
  * @param progressPercent Weighted progress calculated from the same authoritative publication.
- * @returns Course metrics for the current text-only publication.
+ * @param score Counted points from the same published exercises.
+ * @returns Course metrics for the current publication.
  */
 function courseMetrics(
   course: ActiveCourse,
   modules: AgentCourseSnapshot['modules'],
   compositions: ReadonlyMap<string, Composition>,
   progressPercent: number,
+  score: number,
 ) {
   const facts: ActiveSummary = {
     ...course,
@@ -158,7 +168,7 @@ function courseMetrics(
       return { maxPoints, prepared }
     }),
     passThreshold: course.rules.passThreshold,
-    score: 0,
+    score,
     progressPercent,
     lastActivityAt: null,
     awaitingDiagnostic: false, // Not used by the shared metrics projection.

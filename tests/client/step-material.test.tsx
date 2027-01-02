@@ -7,7 +7,15 @@ import type {
   StepReply,
 } from '../../packages/learn/src/client/host-types.ts'
 import { apply } from '../../packages/learn/src/client/index.ts'
-import type { ProgramView, StepView } from '../../packages/learn/src/host/types.ts'
+import { LibraryWindow } from '../../packages/learn/src/client/library/window.ts'
+import type {
+  ExerciseView,
+  NativeDraftView,
+  NativeStepView,
+  ProgramView,
+  StepView,
+  SubmissionView,
+} from '../../packages/learn/src/host/types.ts'
 import { accessibilityViolations } from './axe.ts'
 import { mountPlugin, noRecentItems, normalPage, type ProgramRead } from './mounted-panel.ts'
 
@@ -85,6 +93,223 @@ const firstView: StepView = {
   next: { kind: 'step', stepId: 'second', skippedModuleTitles: [] },
 }
 const success = <T,>(value: T) => ({ ok: true, value }) as const
+const choice = {
+  spec: {
+    form: {
+      kind: 'multiple-choice',
+      options: [
+        { itemId: 'b', markdown: '**Second** option' },
+        { itemId: 'a', markdown: 'First option' },
+      ],
+      shuffled: false,
+      shownCount: null,
+    },
+    maxPoints: 2,
+    grading: { kind: 'per-part', pointsPerPart: 1 },
+    scoringText: 'One point per part.',
+    successText: 'Choose the exact set.',
+    hasVariants: false,
+    origin: { origin: 'created', source: null, changes: null, checkIsOwn: true, licence: null },
+  },
+  checkVersion: 1,
+  openTests: [],
+  dataset: null,
+  variant: null,
+  countingRule: 'best',
+  budget: { limit: null, used: 0, reserved: 0, remaining: null },
+  effective: {
+    points: 0,
+    maxPoints: 2,
+    completed: false,
+    bestAttemptNumber: null,
+    lastAttemptNumber: null,
+    lastPoints: null,
+    completedByAttemptNumber: null,
+  },
+  warnBeforeSubmit: false,
+  draft: { state: 'none' },
+  previousAnswer: null,
+  lastSubmission: null,
+  unreadableCount: 0,
+  practice: null,
+  review: null,
+} satisfies ExerciseView
+
+const choiceStep: Extract<NativeStepView, { kind: 'exercise' }> = {
+  ...firstView,
+  kind: 'exercise',
+  studied: null,
+  exercise: choice,
+}
+const pendingChoiceKey = 'dsh-learn:choice-submission:["course-a","first"]'
+const chosenAnswer = { kind: 'multiple-choice', optionIds: ['b'] } as const
+const acceptedChoice = {
+  submissionId: '4ddd67bf-0d8c-41d8-9d28-46f6a31c801a',
+  stepId: 'first',
+  status: 'accepted',
+  rejection: null,
+  stepVersion: 1,
+  presentationRevision: 0,
+  acceptedAt: '2027-01-01T10:00:00Z',
+  answer: {
+    answer: { ...chosenAnswer, optionIds: ['b'] },
+    runLanguageProfileId: null,
+    file: null,
+    variant: null,
+    shownForm: null,
+  },
+  failureReason: null,
+  checkRound: 1,
+  canRetryCheck: false,
+  reviewedBy: null,
+  attempt: null,
+  effective: choice.effective,
+  budget: { ...choice.budget, reserved: 1 },
+  warnBeforeSubmit: false,
+  metrics: null,
+} satisfies SubmissionView
+const partialChoice = {
+  ...acceptedChoice,
+  status: 'graded',
+  budget: { ...choice.budget, used: 2 },
+  effective: {
+    ...choice.effective,
+    points: 2,
+    bestAttemptNumber: 1,
+    lastAttemptNumber: 2,
+    lastPoints: 1,
+  },
+  metrics: program.metrics,
+  attempt: {
+    attemptNumber: 2,
+    submissionId: acceptedChoice.submissionId,
+    stepVersion: 1,
+    presentationRevision: 0,
+    answer: acceptedChoice.answer,
+    submittedAt: '2027-01-01T10:00:00Z',
+    gradedAt: '2027-01-01T10:00:01Z',
+    maxPoints: 2,
+    result: {
+      points: 1,
+      success: false,
+      checkVersion: 1,
+      message: 'One part correct.',
+      comment: 'Try the complete set.',
+      assessedBy: 'formal',
+      correctParts: { correct: 1, total: 2 },
+      wrongGapIds: null,
+      criteria: [],
+      code: null,
+    },
+    verdict: 'partial',
+    reviewedBy: null,
+    originalResult: null,
+    regrades: [],
+    isBest: false,
+    isLast: true,
+    isCurrentVersion: true,
+    contentLost: false,
+  },
+} satisfies SubmissionView
+const loadedChoice = {
+  state: 'loaded',
+  draft: {
+    answer: { ...chosenAnswer, optionIds: ['b'] },
+    variantId: null,
+    stepVersion: 1,
+    revision: 1,
+    updatedAt: '2027-01-01T09:59:59Z',
+  },
+} satisfies ExerciseView['draft']
+
+type ChoiceMethods = NonNullable<Parameters<typeof mountPlugin>[1]['choice']>
+const choiceMethods = () => ({
+  submitAnswer: vi.fn<ChoiceMethods['submitAnswer']>(),
+  resolveSubmission: vi.fn<ChoiceMethods['resolveSubmission']>(),
+  resetDraft: vi.fn<ChoiceMethods['resetDraft']>(),
+})
+
+/**
+ * @param methods Native choice calls, independently controlled by the witness.
+ * @param exercise The addressed view that the ordinary program and material reads admit.
+ * @param io Overrides for the existing native material or draft port.
+ * @returns The same public commands that a mounted panel copy receives, before React repaints.
+ */
+async function openChoiceWindow(
+  methods: ReturnType<typeof choiceMethods>,
+  exercise: ExerciseView = choice,
+  io?: Pick<ConstructorParameters<typeof LibraryWindow>[0], 'getStep' | 'saveDraft'>,
+) {
+  const library = new LibraryWindow(
+    {
+      listCourses: () => Promise.resolve(success(normalPage)),
+      getCourse: vi.fn(),
+      getProgram: () => Promise.resolve(success(program)),
+      getStep: () => Promise.resolve(success({ ...choiceStep, exercise })),
+      saveDraft: vi.fn(),
+      ...methods,
+      ...io,
+    },
+    document,
+  )
+  const detach = library.attachCopy({})
+  disposals.push(() => {
+    detach()
+    library.dispose()
+    return Promise.resolve()
+  })
+  library.onChange({ kind: 'opened', resumed: true })
+  library.openProgram({
+    courseId: program.courseId,
+    title: program.title,
+    metrics: program.metrics,
+  })
+  await vi.waitFor(() => {
+    expect(library.getSnapshot().program?.result.kind).toBe('ready')
+  })
+  library.selectLesson('module', 'lesson', vi.fn())
+  await vi.waitFor(() => {
+    expect(library.getSnapshot().step?.kind).toBe('ready')
+  })
+  const surface = library.getSnapshot().choiceSubmission
+  if (!surface) throw new Error('Missing published choice commands')
+  return { library, surface }
+}
+
+/**
+ * Native refusals have no attempt, confirmed answer, or effective result.
+ * @param submissionId The caller's exact ID.
+ * @param reason Independent native refusal literal.
+ * @param extra Reason-specific details supplied by the test.
+ * @returns A terminal native refusal without grading facts.
+ */
+function refusedChoice(
+  submissionId: string,
+  reason: NonNullable<SubmissionView['rejection']>['reason'],
+  extra?: Partial<NonNullable<SubmissionView['rejection']>>,
+) {
+  return {
+    ...acceptedChoice,
+    submissionId,
+    status: 'rejected',
+    stepVersion: null,
+    presentationRevision: null,
+    acceptedAt: null,
+    answer: null,
+    checkRound: null,
+    effective: null,
+    budget: null,
+    warnBeforeSubmit: null,
+    rejection: {
+      reason,
+      issues: [],
+      currentStepVersion: null,
+      activeSubmissionId: null,
+      practiceReason: null,
+      ...extra,
+    },
+  } satisfies SubmissionView
+}
 const disposals: (() => Promise<void>)[] = []
 
 afterEach(async () => {
@@ -92,6 +317,7 @@ afterEach(async () => {
   vi.useRealTimers()
   vi.restoreAllMocks()
   for (const dispose of disposals.splice(0)) await dispose()
+  sessionStorage.clear()
 })
 
 /**
@@ -99,15 +325,18 @@ afterEach(async () => {
  * a frame independently, then settle the latest material request without relying on timers.
  * @param readProgram - Outline read seam, independent of the deferred material.
  * @param list - Independent list replies when a witness also exercises the return route.
+ * @param options Optional locale and native choice and draft responses.
  * @returns The panel with explicit frame and material reply controls.
  */
 async function openProgram(
   readProgram: ProgramRead = () => success(program),
   list?: Parameters<typeof mountPlugin>[1]['list'],
+  options?: Partial<Pick<Parameters<typeof mountPlugin>[1], 'language' | 'saveDraft' | 'choice'>>,
 ) {
   const pending: PromiseWithResolvers<StepReply>[] = []
   const mounted = await mountPlugin(apply, {
     language: 'en',
+    ...options,
     program: readProgram,
     ...(list === undefined ? {} : { list }),
     step: () => {
@@ -120,13 +349,14 @@ async function openProgram(
   const Copy = mounted.tab.component
   const { container } = render(<Copy visible />)
   const panel = within(container)
-  async function notify(topic: string, sequence: number) {
+  async function notify(topic: string, sequence: number, fields?: Record<string, unknown>) {
     await act(() => {
       mounted.open({
         topic,
         cursor: { epoch: 'one', sequence },
         resumed: false,
         courseId: 'course-a',
+        ...fields,
       })
       return Promise.resolve()
     })
@@ -141,7 +371,8 @@ async function openProgram(
   }
   await notify('opened', 0)
   fireEvent.click(panel.getByRole('button', { name: 'Concurrency in Python' }))
-  fireEvent.click(panel.getByRole('button', { name: 'Content' }))
+  const contents = options?.language === 'ru' ? 'Содержание' : 'Content'
+  fireEvent.click(panel.getByRole('button', { name: contents }))
   return { mounted, Copy, container, panel, notify, answer }
 }
 
@@ -150,6 +381,2196 @@ async function openLesson(readProgram?: ProgramRead) {
   fireEvent.click(await opened.panel.findByRole('button', { name: programLessonName }))
   return opened
 }
+
+test('composes the ordered choice after the condition and keeps Next on required feedback', async () => {
+  const { panel, answer } = await openProgram(undefined, undefined, { saveDraft: vi.fn() })
+  fireEvent.click(await panel.findByRole('button', { name: programLessonName }))
+  await answer(success(choiceStep))
+  const condition = panel.getByText('Foundations.')
+  const form = panel.getByRole('form', { name: 'Select all applicable options' })
+  expect(condition.compareDocumentPosition(form) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(
+    within(form)
+      .getAllByRole('checkbox')
+      .map((input) => input.getAttribute('value')),
+  ).toEqual(['b', 'a'])
+  expect(form.contains(within(form).getByText('Maximum: 2 points'))).toBe(true)
+  expect(form.contains(within(form).getByText('One point per part.'))).toBe(true)
+  expect(form.contains(within(form).getByText('Choose the exact set.'))).toBe(true)
+  const next = panel.getByRole('button', { name: 'Next step' })
+  fireEvent.click(within(form).getByRole('button', { name: 'Send for checking' }))
+  expect(within(form).getByRole('alert').textContent).toContain('Select at least one option.')
+  expect(panel.getByRole('button', { name: 'Next step' })).toBe(next)
+  expect(next.hasAttribute('disabled')).toBe(false)
+})
+
+test('autosaves the displayed native choice and retains the input on write failure', async () => {
+  const saveDraft = vi.fn<NonNullable<Parameters<typeof mountPlugin>[1]['saveDraft']>>()
+  saveDraft.mockResolvedValueOnce({ ok: false, error: { code: 'dsh-learn/write-failed' } })
+  saveDraft.mockImplementationOnce((request) =>
+    Promise.resolve(
+      success({
+        ...loadedChoice.draft,
+        answer: request.answer,
+      }),
+    ),
+  )
+  const { panel, answer } = await openProgram(undefined, undefined, { saveDraft })
+  fireEvent.click(await panel.findByRole('button', { name: programLessonName }))
+  await answer(success(choiceStep))
+  const option = panel.getByRole<HTMLInputElement>('checkbox', { name: 'Second option' })
+  const next = panel.getByRole('button', { name: 'Next step' })
+  const notices = next
+    .closest('section')
+    ?.querySelector<HTMLElement>('.dsh-learn-choice-draft-notice')
+  if (!notices) throw new Error('Missing reserved draft notice')
+  const retry = within(notices).getByRole('button', { hidden: true })
+  expect(panel.queryByRole('button', { name: 'Retry saving' })).toBeNull()
+  fireEvent.click(option)
+  await act(() => {
+    window.dispatchEvent(new Event('pagehide'))
+    return Promise.resolve()
+  })
+  expect(saveDraft.mock.calls[0]?.[0]).toEqual({
+    courseId: 'course-a',
+    stepId: 'first',
+    stepVersion: 1,
+    revision: 0,
+    variantId: null,
+    answer: { kind: 'multiple-choice', optionIds: ['b'] },
+  })
+  expect(await panel.findByText('Could not save the draft')).toBeTruthy()
+  expect(option.checked).toBe(true)
+  expect(panel.getByRole('button', { name: 'Retry saving' })).toBe(retry)
+  expect(panel.getByRole('button', { name: 'Next step' })).toBe(next)
+  expect(notices.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  fireEvent.click(retry)
+  expect(saveDraft.mock.calls[1]?.[0]).toEqual(saveDraft.mock.calls[0]?.[0])
+  await act(() => Promise.resolve())
+  expect(panel.queryByRole('button', { name: 'Retry saving' })).toBeNull()
+  expect(option.checked).toBe(true)
+})
+
+test.for([
+  [1, 'An attempt cannot be read and does not count towards points.'],
+  [2, '2 attempts cannot be read and do not count towards points.'],
+] as const)('reports %s unreadable native submissions', async ([unreadableCount, message]) => {
+  const { panel } = await openChoiceExercise({ ...choice, unreadableCount })
+  expect(panel.getByRole('alert').textContent).toBe(message)
+  expect(panel.getByRole('button', { name: 'Next step' }).hasAttribute('disabled')).toBe(false)
+})
+
+test('historical choice material is read-only and keeps a previous short answer separate', async () => {
+  const methods = choiceMethods()
+  const { panel, answer, Copy } = await openProgram(undefined, undefined, {
+    saveDraft: vi.fn(),
+    choice: methods,
+  })
+  fireEvent.click(await panel.findByRole('button', { name: programLessonName }))
+  await answer(
+    success({
+      ...choiceStep,
+      stepVersion: 2,
+      isCurrentVersion: false,
+      exercise: {
+        ...choice,
+        previousAnswer: {
+          ...loadedChoice.draft,
+          answer: { kind: 'text', value: 'Earlier answer as typed' },
+          shownForm: { kind: 'text' },
+          variant: null,
+        },
+      },
+    }),
+  )
+  expect(panel.getByText('Saved answer for version 1')).toBeTruthy()
+  expect(panel.getByText('Earlier answer as typed')).toBeTruthy()
+  expect(panel.getByRole('checkbox', { name: 'Second option' }).hasAttribute('disabled')).toBe(true)
+  const hidden = within(render(<Copy visible={false} />).container)
+  expect(hidden.queryByRole('button', { name: 'Retry saving' })).toBeNull()
+  expect(methods.submitAnswer).not.toHaveBeenCalled()
+})
+
+test('held commands cannot dispatch twice or change a retained input before a mounted copy repaints', async () => {
+  const methods = choiceMethods()
+  const send = Promise.withResolvers<Awaited<ReturnType<ChoiceMethods['submitAnswer']>>>()
+  methods.submitAnswer.mockReturnValue(send.promise)
+  methods.resolveSubmission.mockResolvedValueOnce(success(partialChoice))
+  const { surface, library } = await openChoiceWindow(methods, { ...choice, draft: loadedChoice })
+  surface.recheck()
+  surface.statusDialog(true)
+  surface.edit()
+  expect(methods.resolveSubmission).not.toHaveBeenCalled()
+  surface.send()
+  surface.send()
+  surface.select(['a'])
+  const first = methods.submitAnswer.mock.calls[0]?.[0]
+  if (!first) throw new Error('Missing submitted choice')
+  expect(library.getSnapshot().choiceSubmission?.selected).toEqual(['b'])
+  library.onChange({
+    kind: 'submission',
+    courseId: 'course-a',
+    stepId: 'first',
+    submissionId: first.submissionId,
+  })
+  methods.resolveSubmission.mockReset().mockResolvedValueOnce(
+    success({
+      ...partialChoice,
+      submissionId: first.submissionId,
+      attempt: { ...partialChoice.attempt, submissionId: first.submissionId },
+    }),
+  )
+  send.resolve(success({ ...acceptedChoice, submissionId: first.submissionId }))
+  await vi.waitFor(() => {
+    expect(library.getSnapshot().choiceSubmission?.last?.status).toBe('graded')
+  })
+  surface.send()
+  expect(methods.submitAnswer).toHaveBeenCalledTimes(1)
+  expect(methods.resolveSubmission).toHaveBeenCalledTimes(1)
+  expect(library.getSnapshot().choiceSubmission?.last?.attempt?.attemptNumber).toBe(2)
+})
+
+test('rechecks a restored ID at most once while held and ignores its reply after window disposal', async () => {
+  const id = '4ddd67bf-0d8c-41d8-9d28-46f6a31c801a'
+  sessionStorage.setItem(pendingChoiceKey, id)
+  const methods = choiceMethods()
+  const read = Promise.withResolvers<Awaited<ReturnType<ChoiceMethods['resolveSubmission']>>>()
+  methods.resolveSubmission.mockReturnValue(read.promise)
+  const { library, surface } = await openChoiceWindow(methods, { ...choice, draft: loadedChoice })
+  expect(surface.unknown).toBe(true)
+  surface.recheck()
+  surface.recheck()
+  expect(methods.resolveSubmission).toHaveBeenCalledTimes(1)
+  library.dispose()
+  read.resolve(success(partialChoice))
+  await read.promise
+  expect(sessionStorage.getItem(pendingChoiceKey)).toBe(id)
+  expect(library.getSnapshot().choiceSubmission?.last).toBeNull()
+  expect(methods.submitAnswer).not.toHaveBeenCalled()
+})
+
+test('a late reset after disposal neither clears the draft nor restarts a check', async () => {
+  const methods = choiceMethods()
+  const reset = Promise.withResolvers<Awaited<ReturnType<ChoiceMethods['resetDraft']>>>()
+  methods.resetDraft.mockReturnValue(reset.promise)
+  const { library, surface } = await openChoiceWindow(methods, {
+    ...choice,
+    draft: loadedChoice,
+    lastSubmission: partialChoice,
+  })
+  surface.reset?.()
+  surface.reset?.()
+  expect(methods.resetDraft).toHaveBeenCalledTimes(1)
+  library.dispose()
+  reset.resolve({
+    ok: false,
+    error: {
+      code: 'dsh-learn/action-not-allowed',
+      details: {
+        reason: 'already-checking',
+        activeSubmissionId: '4ddd67bf-0d8c-41d8-9d28-46f6a31c801a',
+      },
+    },
+  })
+  await reset.promise
+  expect(methods.resolveSubmission).not.toHaveBeenCalled()
+  expect(library.getSnapshot().choiceSubmission?.selected).toEqual(['b'])
+})
+
+test('a late reset releases processing without clearing a newly admitted edition', async () => {
+  const methods = choiceMethods()
+  const reset = Promise.withResolvers<Awaited<ReturnType<ChoiceMethods['resetDraft']>>>()
+  methods.resetDraft.mockReturnValue(reset.promise)
+  const { panel, answer, notify } = await openChoiceExercise(
+    { ...choice, draft: loadedChoice, lastSubmission: partialChoice },
+    methods,
+  )
+  fireEvent.click(panel.getByRole('button', { name: 'Start over' }))
+  expect(methods.resetDraft).toHaveBeenCalledTimes(1)
+  await notify('course', 1, { changeNumber: 2 })
+  const updated = {
+    ...choiceStep,
+    stepVersion: 2,
+    exercise: {
+      ...choice,
+      draft: { ...loadedChoice, draft: { ...loadedChoice.draft, stepVersion: 2 } },
+    },
+  } satisfies NativeStepView
+  await answer(success(updated))
+  fireEvent.click(panel.getByRole('button', { name: 'Show updated step' }))
+  await answer(success(updated))
+  await act(async () => {
+    reset.resolve(
+      success({
+        ...choice,
+        draft: {
+          ...loadedChoice,
+          draft: {
+            ...loadedChoice.draft,
+            revision: 2,
+            answer: { kind: 'multiple-choice', optionIds: [] },
+          },
+        },
+      }),
+    )
+    await reset.promise
+  })
+  const option = panel.getByRole<HTMLInputElement>('checkbox', { name: 'Second option' })
+  expect(option.checked).toBe(true)
+  expect(option.disabled).toBe(false)
+  expect(panel.queryByText('Could not confirm the reset. You can try again.')).toBeNull()
+})
+
+test('a late send acknowledgement does not clear a persisted ID after window disposal', async () => {
+  const methods = choiceMethods()
+  const sent = Promise.withResolvers<Awaited<ReturnType<ChoiceMethods['submitAnswer']>>>()
+  methods.submitAnswer.mockReturnValue(sent.promise)
+  const { library, surface } = await openChoiceWindow(methods, { ...choice, draft: loadedChoice })
+  surface.send()
+  const id = methods.submitAnswer.mock.calls[0]?.[0].submissionId
+  if (!id) throw new Error('Missing native submission')
+  library.dispose()
+  sent.resolve(success({ ...acceptedChoice, submissionId: id }))
+  await sent.promise
+  expect(sessionStorage.getItem(pendingChoiceKey)).toBe(id)
+  expect(methods.resolveSubmission).not.toHaveBeenCalled()
+})
+
+test('closed or already occupied tab storage does not dispatch a new Send', async () => {
+  const methods = choiceMethods()
+  const { library, surface } = await openChoiceWindow(methods, { ...choice, draft: loadedChoice })
+  sessionStorage.setItem(pendingChoiceKey, 'held-id')
+  surface.send()
+  expect(methods.submitAnswer).not.toHaveBeenCalled()
+  expect(library.getSnapshot().choiceSubmission?.issue).toBe('storage')
+  sessionStorage.removeItem(pendingChoiceKey)
+  library.dispose()
+  surface.send()
+  expect(methods.submitAnswer).not.toHaveBeenCalled()
+})
+
+test('ordinary navigation retains unsaved earlier input but rejects obsolete edit and reset intents', async () => {
+  const methods = choiceMethods()
+  type Save = NonNullable<Parameters<typeof mountPlugin>[1]['saveDraft']>
+  const save = Promise.withResolvers<Awaited<ReturnType<Save>>>()
+  const saveDraft = vi.fn<Save>(() => save.promise)
+  const exercise = { ...choice, draft: loadedChoice, lastSubmission: partialChoice }
+  let version = 1
+  const { library, surface } = await openChoiceWindow(methods, exercise, {
+    saveDraft,
+    getStep: () =>
+      Promise.resolve(
+        success({
+          ...choiceStep,
+          stepVersion: version,
+          exercise: version === 1 ? exercise : choice,
+        }),
+      ),
+  })
+  const previous = library.getSnapshot().choiceDraft
+  if (!previous) throw new Error('Missing published choice draft')
+  previous.edit?.(['a'])
+  library.flushDraft()
+  surface.reset?.()
+  expect(methods.resetDraft).not.toHaveBeenCalled()
+  expect(saveDraft.mock.calls[0]?.[0]).toMatchObject({
+    stepVersion: 1,
+    answer: { optionIds: ['a'] },
+  })
+  await vi.waitFor(() => {
+    expect(library.getSnapshot().choiceSubmission?.busy).toBe(false)
+  })
+  library.returnToProgram()
+  surface.reset?.()
+  expect(methods.resetDraft).not.toHaveBeenCalled()
+  version = 2
+  library.selectLesson('module', 'lesson', vi.fn())
+  await vi.waitFor(() => {
+    expect(library.getSnapshot().choiceDraft?.earlierInput[0]).toMatchObject([
+      1,
+      { answer: { optionIds: ['a'] } },
+    ])
+  })
+  previous.edit?.(['b'])
+  expect(library.getSnapshot().choiceDraft?.answer.optionIds).toEqual([])
+  save.resolve({ ok: false, error: { code: 'dsh-learn/write-failed' } })
+  await save.promise
+  expect(saveDraft).toHaveBeenCalledTimes(1)
+})
+
+test('cannot adopt an unproved conflict even from a previously published command', async () => {
+  const methods = choiceMethods()
+  const saveDraft = vi
+    .fn<NonNullable<Parameters<typeof mountPlugin>[1]['saveDraft']>>()
+    .mockResolvedValueOnce({
+      ok: false,
+      error: {
+        code: 'dsh-learn/draft-conflict',
+        details: {
+          current: {
+            ...loadedChoice.draft,
+            revision: 2,
+            variantId: 'aa5aae85-d482-42e6-825a-0ad4ec9a082a',
+            answer: { kind: 'multiple-choice', optionIds: ['c'] },
+          },
+        },
+      },
+    })
+  const { library, surface } = await openChoiceWindow(methods, choice, { saveDraft })
+  surface.select(['a'])
+  library.flushDraft()
+  await vi.waitFor(() => {
+    expect(library.getSnapshot().choiceDraft?.conflict).toBeDefined()
+  })
+  library.getSnapshot().choiceDraft?.conflict?.choose(false)
+  expect(library.getSnapshot().choiceDraft?.answer.optionIds).toEqual(['a'])
+  expect(saveDraft).toHaveBeenCalledTimes(1)
+})
+
+test.for([
+  ['missing options', undefined, false],
+  ['multiple indices in a radio answer', ['a', 'b'], false],
+  ['duplicated options', ['a', 'a'], false],
+  ['a non-string option', [1], false],
+  ['a valid single selection', ['a'], true],
+] as const)('handles a single-choice draft conflict with %s', async ([, optionIds, valid]) => {
+  const methods = choiceMethods()
+  const saveDraft = vi.fn<NonNullable<Parameters<typeof mountPlugin>[1]['saveDraft']>>()
+  saveDraft.mockResolvedValueOnce({
+    ok: false,
+    error: {
+      code: 'dsh-learn/draft-conflict',
+      details: {
+        current: {
+          ...loadedChoice.draft,
+          revision: 3,
+          answer: { kind: 'single-choice', optionIds },
+        },
+      },
+    },
+  })
+  const spec = {
+    ...choice.spec,
+    grading: { kind: 'exact' },
+    form: { ...choice.spec.form, kind: 'single-choice' },
+  } as const
+  const { panel } = await openChoiceExercise({ ...choice, spec }, methods, saveDraft)
+  const option = panel.getByRole<HTMLInputElement>('radio', { name: 'Second option' })
+  fireEvent.click(option)
+  await act(() => {
+    window.dispatchEvent(new Event('pagehide'))
+    return Promise.resolve()
+  })
+  expect(saveDraft.mock.calls[0]?.[0]).toMatchObject({
+    answer: { kind: 'single-choice', optionIds: ['b'] },
+    revision: 0,
+  })
+  expect(option.checked).toBe(true)
+  if (valid) {
+    expect(panel.getByText('First option', { selector: 'li p' })).toBeTruthy()
+    fireEvent.click(panel.getByRole('button', { name: 'Keep saved answer' }))
+    expect(panel.getByRole<HTMLInputElement>('radio', { name: 'First option' }).checked).toBe(true)
+  } else {
+    expect(panel.getByRole('alert').textContent).toBe('Could not save the draft')
+    expect(panel.queryByRole('button', { name: 'Keep saved answer' })).toBeNull()
+  }
+})
+
+test.for([
+  {
+    code: 'dsh-learn/action-not-allowed',
+    details: { reason: 'already-checking' },
+    visible: 'Could not confirm the reset. You can try again.',
+  },
+  {
+    code: 'dsh-learn/action-not-allowed',
+    details: {
+      reason: 'already-checking',
+      activeSubmissionId: '4ddd67bf-0d8c-41d8-9d28-46f6a31c801a',
+    },
+    visible: 'Checking answer…',
+  },
+  {
+    code: 'dsh-learn/draft-conflict',
+    details: {
+      current: {
+        ...loadedChoice.draft,
+        revision: 2,
+        answer: { kind: 'multiple-choice', optionIds: ['a'] },
+      },
+    },
+    visible: 'The draft changed in another window. Choose which answer to keep.',
+  },
+  {
+    code: 'dsh-learn/step-version-outdated',
+    details: { stepId: 'first', requestedVersion: 1, currentVersion: 2 },
+    visible: 'This answer was entered for an earlier version of this exercise.',
+  },
+  {
+    code: 'dsh-learn/entity-not-found',
+    details: { entity: 'step', id: 'first' },
+    visible: 'That lesson or step is no longer available.',
+  },
+  {
+    code: 'dsh-learn/content-unavailable',
+    details: { reason: 'record-newer' },
+    visible: 'This course was changed by a newer version of DSH Learn. Update the plugin.',
+  },
+  {
+    code: 'dsh-learn/content-unavailable',
+    details: { reason: 'record-damaged' },
+    visible: 'Could not confirm the reset. You can try again.',
+  },
+])(
+  'keeps the previous answer through native reset refusal $code $details',
+  async ({ code, details, visible }) => {
+    const methods = choiceMethods()
+    methods.resetDraft.mockResolvedValueOnce({ ok: false, error: { code, details } })
+    methods.resolveSubmission.mockResolvedValueOnce(success(acceptedChoice))
+    const { panel } = await openChoiceExercise(
+      { ...choice, draft: loadedChoice, lastSubmission: partialChoice },
+      methods,
+    )
+    fireEvent.click(panel.getByRole('button', { name: 'Start over' }))
+    expect(await panel.findByText(visible)).toBeTruthy()
+    expect(methods.resetDraft.mock.calls[0]?.[0]).toEqual({
+      courseId: 'course-a',
+      stepId: 'first',
+      stepVersion: 1,
+      revision: 1,
+    })
+    expect(panel.getByRole<HTMLInputElement>('checkbox', { name: 'Second option' }).checked).toBe(
+      true,
+    )
+    expect(methods.submitAnswer).not.toHaveBeenCalled()
+  },
+)
+
+test('locks the form during reset without announcing that an answer is being checked', async () => {
+  const methods = choiceMethods()
+  const reset = Promise.withResolvers<Awaited<ReturnType<ChoiceMethods['resetDraft']>>>()
+  methods.resetDraft.mockReturnValueOnce(reset.promise)
+  const { panel } = await openChoiceExercise(
+    { ...choice, draft: loadedChoice, lastSubmission: partialChoice },
+    methods,
+  )
+  const startOver = panel.getByRole('button', { name: 'Start over' })
+  fireEvent.click(startOver)
+  expect(startOver.hasAttribute('disabled')).toBe(true)
+  const selected = panel.getByRole<HTMLInputElement>('checkbox', { name: 'Second option' })
+  expect(selected.checked).toBe(true)
+  expect(selected.disabled).toBe(true)
+  expect(panel.getByRole('button', { name: 'Next step' }).hasAttribute('disabled')).toBe(false)
+  expect(panel.queryByText('Checking answer…')).toBeNull()
+  expect(methods.submitAnswer).not.toHaveBeenCalled()
+  expect(methods.resolveSubmission).not.toHaveBeenCalled()
+  await act(async () => {
+    reset.resolve({ ok: false, error: { code: 'gateway/internal' } })
+    await reset.promise
+  })
+  expect(startOver.hasAttribute('disabled')).toBe(false)
+})
+
+test('requires a confirmed reset for the current unvaried choice', async () => {
+  const methods = choiceMethods()
+  const exercise = { ...choice, draft: loadedChoice, lastSubmission: partialChoice }
+  methods.resetDraft
+    .mockResolvedValueOnce(success({ ...exercise, draft: { state: 'none' } }))
+    .mockResolvedValueOnce(
+      success({
+        ...exercise,
+        draft: {
+          state: 'loaded',
+          draft: {
+            ...loadedChoice.draft,
+            revision: 2,
+            answer: { kind: 'multiple-choice', optionIds: [] },
+          },
+        },
+      }),
+    )
+  const { panel } = await openChoiceExercise(exercise, methods)
+  const reset = panel.getByRole('button', { name: 'Start over' })
+  fireEvent.click(reset)
+  expect(await panel.findByText('Could not confirm the reset. You can try again.')).toBeTruthy()
+  const retained = panel.getByRole<HTMLInputElement>('checkbox', { name: 'Second option' })
+  expect(retained.checked).toBe(true)
+  fireEvent.click(reset)
+  await act(() => Promise.resolve())
+  expect(retained.checked).toBe(false)
+  expect(panel.queryByText('Partially correct')).toBeNull()
+  expect(panel.getByText('Best result: 2 of 2 points')).toBeTruthy()
+  expect(methods.submitAnswer).not.toHaveBeenCalled()
+})
+
+test('sends the visible snapshot while autosave is held and keeps checking after a save refusal', async () => {
+  type Save = NonNullable<Parameters<typeof mountPlugin>[1]['saveDraft']>
+  const save = Promise.withResolvers<Awaited<ReturnType<Save>>>()
+  const saveDraft = vi.fn<Save>(() => save.promise)
+  const delivery = Promise.withResolvers<Awaited<ReturnType<ChoiceMethods['submitAnswer']>>>()
+  const submitAnswer = vi.fn<ChoiceMethods['submitAnswer']>(({ submissionId }) => {
+    expect(sessionStorage.getItem(pendingChoiceKey)).toBe(submissionId)
+    return delivery.promise
+  })
+  const { panel, answer } = await openProgram(undefined, undefined, {
+    saveDraft,
+    choice: { submitAnswer, resolveSubmission: vi.fn(), resetDraft: vi.fn() },
+  })
+  fireEvent.click(await panel.findByRole('button', { name: programLessonName }))
+  await answer(success(choiceStep))
+  fireEvent.click(panel.getByRole('checkbox', { name: 'Second option' }))
+  await act(() => {
+    window.dispatchEvent(new Event('pagehide'))
+    return Promise.resolve()
+  })
+  expect(saveDraft).toHaveBeenCalledTimes(1)
+  const send = panel.getByRole('button', { name: 'Send for checking' })
+  fireEvent.click(send)
+  fireEvent.click(send)
+  expect(submitAnswer).toHaveBeenCalledTimes(1)
+  expect(submitAnswer.mock.calls[0]?.[0]).toMatchObject({
+    courseId: 'course-a',
+    stepId: 'first',
+    stepVersion: 1,
+    presentationRevision: 0,
+    variantId: null,
+    answer: { kind: 'multiple-choice', optionIds: ['b'] },
+  })
+  expect(panel.getAllByText('Checking answer…')).toHaveLength(1)
+  expect(send.hasAttribute('disabled')).toBe(true)
+  expect(panel.getByRole('button', { name: 'Next step' }).hasAttribute('disabled')).toBe(false)
+  await act(async () => {
+    save.resolve({ ok: false, error: { code: 'dsh-learn/write-failed' } })
+    await save.promise
+  })
+  expect(panel.getAllByText('Checking answer…')).toHaveLength(1)
+  expect(panel.getByRole<HTMLInputElement>('checkbox', { name: 'Second option' }).checked).toBe(
+    true,
+  )
+  expect(submitAnswer).toHaveBeenCalledTimes(1)
+})
+
+test('compares drafts against their own choice subsets before adopting the stored draft', async () => {
+  const localVariant = {
+    variantId: 'aa5aae85-d482-42e6-825a-0ad4ec9a082a',
+    values: [],
+    orders: [{ list: 'options', gapId: null, itemIds: ['b', 'a'] }],
+  } satisfies NonNullable<ExerciseView['variant']>
+  const remoteVariant = {
+    ...localVariant,
+    variantId: 'e0859102-2667-411d-aa7b-50f54b185db4',
+    orders: [{ list: 'options', gapId: null, itemIds: ['c', 'a'] }],
+  } satisfies NonNullable<ExerciseView['variant']>
+  const localSpec = {
+    ...choice.spec,
+    hasVariants: true,
+    form: { ...choice.spec.form, shownCount: 2 },
+  }
+  const stored = {
+    ...loadedChoice.draft,
+    revision: 2,
+    variantId: remoteVariant.variantId,
+    answer: { kind: 'multiple-choice', optionIds: ['c'] },
+  } satisfies NativeDraftView
+  const saveDraft = vi
+    .fn<NonNullable<Parameters<typeof mountPlugin>[1]['saveDraft']>>()
+    .mockResolvedValueOnce({
+      ok: false,
+      error: { code: 'dsh-learn/draft-conflict', details: { current: stored } },
+    })
+  const methods = choiceMethods()
+  const delivery = Promise.withResolvers<Awaited<ReturnType<ChoiceMethods['submitAnswer']>>>()
+  methods.submitAnswer.mockReturnValue(delivery.promise)
+  const { panel, answer, notify } = await openChoiceExercise(
+    { ...choice, spec: localSpec, variant: localVariant },
+    methods,
+    saveDraft,
+  )
+  const own = panel.getByRole<HTMLInputElement>('checkbox', { name: 'Second option' })
+  fireEvent.click(own)
+  await act(() => {
+    window.dispatchEvent(new Event('pagehide'))
+    return Promise.resolve()
+  })
+  expect(panel.queryByText('c', { exact: true })).toBeNull()
+  expect(panel.getByRole('button', { name: 'Keep saved answer' }).hasAttribute('disabled')).toBe(
+    true,
+  )
+  const remoteSpec = {
+    ...localSpec,
+    form: {
+      ...localSpec.form,
+      options: [
+        { itemId: 'c', markdown: 'Remote-only option' },
+        { itemId: 'a', markdown: 'First option' },
+      ],
+    },
+  }
+  const remoteExercise: ExerciseView = {
+    ...choice,
+    spec: remoteSpec,
+    variant: remoteVariant,
+    draft: { state: 'loaded', draft: stored },
+  }
+  const readBacks: ExerciseView[] = [
+    { ...remoteExercise, draft: { state: 'none' } },
+    { ...remoteExercise, draft: { state: 'loaded', draft: { ...stored, revision: 3 } } },
+    { ...remoteExercise, variant: null },
+    { ...remoteExercise, spec: localSpec },
+    {
+      ...remoteExercise,
+      spec: { ...remoteSpec, form: { ...remoteSpec.form, kind: 'single-choice' } },
+    },
+  ]
+  for (const [index, exercise] of readBacks.entries()) {
+    await answer(success({ ...choiceStep, exercise }))
+    expect(panel.getByText('The saved options are not available for comparison.')).toBeTruthy()
+    expect(panel.getByRole('button', { name: 'Keep saved answer' }).hasAttribute('disabled')).toBe(
+      true,
+    )
+    expect(own.checked).toBe(true)
+    await notify('draft', index + 1, { stepId: 'first', revision: 2 })
+  }
+  await answer(success({ ...choiceStep, presentationRevision: 2, exercise: remoteExercise }))
+  expect(panel.getByText('Remote-only option').closest('li')).toBeTruthy()
+  expect(own.checked).toBe(true)
+  expect(panel.queryByRole('checkbox', { name: 'Remote-only option' })).toBeNull()
+  expect(saveDraft).toHaveBeenCalledTimes(1)
+  fireEvent.click(panel.getByRole('button', { name: 'Keep saved answer' }))
+  expect(
+    panel.getByRole<HTMLInputElement>('checkbox', { name: 'Remote-only option' }).checked,
+  ).toBe(true)
+  expect(saveDraft).toHaveBeenCalledTimes(1)
+  fireEvent.click(panel.getByRole('button', { name: 'Send for checking' }))
+  expect(methods.submitAnswer.mock.calls[0]?.[0]).toMatchObject({
+    stepVersion: 1,
+    presentationRevision: 2,
+    variantId: 'e0859102-2667-411d-aa7b-50f54b185db4',
+    answer: { kind: 'multiple-choice', optionIds: ['c'] },
+  })
+})
+
+test('guards a second Send after a fast graded result until the learner deliberately edits', async () => {
+  const submitAnswer =
+    vi.fn<NonNullable<Parameters<typeof mountPlugin>[1]['choice']>['submitAnswer']>()
+  const resolveSubmission =
+    vi.fn<NonNullable<Parameters<typeof mountPlugin>[1]['choice']>['resolveSubmission']>()
+  const resetDraft = vi.fn<NonNullable<Parameters<typeof mountPlugin>[1]['choice']>['resetDraft']>()
+  const saveDraft: NonNullable<Parameters<typeof mountPlugin>[1]['saveDraft']> = (request) =>
+    Promise.resolve(
+      success({
+        answer: request.answer,
+        variantId: request.variantId,
+        stepVersion: 1,
+        revision: 1,
+        updatedAt: '2027-01-01T09:59:59Z',
+      }),
+    )
+  submitAnswer.mockImplementation(({ submissionId }) => {
+    expect(sessionStorage.getItem(pendingChoiceKey)).toBe(submissionId)
+    return Promise.resolve(success({ ...acceptedChoice, submissionId }))
+  })
+  resolveSubmission.mockImplementation(({ submissionId }) =>
+    Promise.resolve(
+      success({
+        ...partialChoice,
+        submissionId,
+        attempt: { ...partialChoice.attempt, submissionId },
+      }),
+    ),
+  )
+  const { panel, answer, notify } = await openProgram(undefined, undefined, {
+    saveDraft,
+    choice: { submitAnswer, resolveSubmission, resetDraft },
+  })
+  fireEvent.click(await panel.findByRole('button', { name: programLessonName }))
+  await answer(success(choiceStep))
+  fireEvent.click(panel.getByRole('checkbox', { name: 'Second option' }))
+  const send = panel.getByRole('button', { name: 'Send for checking' })
+  const next = panel.getByRole('button', { name: 'Next step' })
+  fireEvent.click(send)
+  const firstRequest = submitAnswer.mock.calls[0]?.[0]
+  if (!firstRequest) throw new Error('Missing first submission')
+  expect(await panel.findByText('Checking answer…')).toBeTruthy()
+  await notify('submission', 1, {
+    stepId: 'first',
+    submissionId: firstRequest.submissionId,
+    status: 'graded',
+  })
+  await panel.findByText('Partially correct')
+  fireEvent.click(send)
+  fireEvent.submit(panel.getByRole('form', { name: 'Select all applicable options' }))
+  expect(submitAnswer).toHaveBeenCalledTimes(1)
+  const request = submitAnswer.mock.calls[0]?.[0]
+  expect(request?.submissionId).toMatch(
+    /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u,
+  )
+  expect(request).toMatchObject({
+    courseId: 'course-a',
+    stepId: 'first',
+    stepVersion: 1,
+    presentationRevision: 0,
+    variantId: null,
+    answer: { kind: 'multiple-choice', optionIds: ['b'] },
+  })
+  expect(sessionStorage.getItem(pendingChoiceKey)).toBeNull()
+  expect(panel.getByText('Attempt 2: 1 of 2 points')).toBeTruthy()
+  expect(panel.getByText('Best result: 2 of 2 points')).toBeTruthy()
+  expect(panel.getByRole('button', { name: 'Next step' })).toBe(next)
+  expect(next.hasAttribute('disabled')).toBe(false)
+  expect(panel.getByRole<HTMLInputElement>('checkbox', { name: 'Second option' }).checked).toBe(
+    true,
+  )
+  fireEvent.click(panel.getByRole('button', { name: 'Edit answer' }))
+  expect(send.hasAttribute('disabled')).toBe(false)
+  fireEvent.click(send)
+  const secondRequest = submitAnswer.mock.calls[1]?.[0]
+  if (!secondRequest) throw new Error('Missing second submission')
+  await notify('submission', 2, {
+    stepId: 'first',
+    submissionId: secondRequest.submissionId,
+    status: 'graded',
+  })
+  await panel.findByText('Partially correct')
+  expect(submitAnswer).toHaveBeenCalledTimes(2)
+  expect(submitAnswer.mock.calls[0]?.[0].submissionId).not.toBe(
+    submitAnswer.mock.calls[1]?.[0].submissionId,
+  )
+})
+
+test('recovers a restored ID once, checks it explicitly and settles only its native invalidation', async () => {
+  sessionStorage.setItem(pendingChoiceKey, '4ddd67bf-0d8c-41d8-9d28-46f6a31c801a')
+  const submitAnswer =
+    vi.fn<NonNullable<Parameters<typeof mountPlugin>[1]['choice']>['submitAnswer']>()
+  const resolveSubmission =
+    vi.fn<NonNullable<Parameters<typeof mountPlugin>[1]['choice']>['resolveSubmission']>()
+  const resetDraft = vi.fn<NonNullable<Parameters<typeof mountPlugin>[1]['choice']>['resetDraft']>()
+  resolveSubmission.mockResolvedValueOnce({ ok: false, error: { code: 'gateway/internal' } })
+  resolveSubmission.mockResolvedValueOnce(success(acceptedChoice))
+  resolveSubmission.mockResolvedValueOnce(success(partialChoice))
+  const { panel, answer, notify } = await openProgram(undefined, undefined, {
+    saveDraft: vi.fn(),
+    choice: { submitAnswer, resolveSubmission, resetDraft },
+  })
+  fireEvent.click(await panel.findByRole('button', { name: programLessonName }))
+  await answer(success({ ...choiceStep, exercise: { ...choice, draft: loadedChoice } }))
+  const dialog = within(
+    await within(document.body).findByRole('dialog', { name: 'Could not get a response' }),
+  )
+  expect(resolveSubmission).toHaveBeenCalledTimes(1)
+  expect(resolveSubmission.mock.calls[0]?.[0]).toEqual({
+    courseId: 'course-a',
+    stepId: 'first',
+    submissionId: '4ddd67bf-0d8c-41d8-9d28-46f6a31c801a',
+  })
+  expect(sessionStorage.getItem(pendingChoiceKey)).toBe('4ddd67bf-0d8c-41d8-9d28-46f6a31c801a')
+  const send = panel.getByRole('button', { name: 'Send for checking', hidden: true })
+  expect(send.hasAttribute('disabled')).toBe(true)
+  expect(submitAnswer).not.toHaveBeenCalled()
+  expect(resetDraft).not.toHaveBeenCalled()
+  fireEvent.click(dialog.getByRole('button', { name: 'Check status' }))
+  const indicator = await panel.findByText('Checking answer…')
+  expect(indicator.getAttribute('role')).toBe('status')
+  expect(send.textContent).toBe('Send for checking')
+  expect(panel.getByRole<HTMLInputElement>('checkbox', { name: 'Second option' }).checked).toBe(
+    true,
+  )
+  const next = panel.getByRole('button', { name: 'Next step' })
+  expect(next.hasAttribute('disabled')).toBe(false)
+  await notify('submission', 1, {
+    stepId: 'first',
+    submissionId: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
+    status: 'graded',
+  })
+  expect(resolveSubmission).toHaveBeenCalledTimes(2)
+  await notify('submission', 2, {
+    stepId: 'first',
+    submissionId: '4ddd67bf-0d8c-41d8-9d28-46f6a31c801a',
+    status: 'graded',
+  })
+  expect(await panel.findByText('Partially correct')).toBeTruthy()
+  expect(resolveSubmission).toHaveBeenCalledTimes(3)
+  expect(panel.queryByText('Checking answer…')).toBeNull()
+  expect(panel.getByRole('button', { name: 'Next step' })).toBe(next)
+  expect(sessionStorage.getItem(pendingChoiceKey)).toBeNull()
+})
+
+test('preserves the prior best and order after technical failure, then adopts a confirmed reset', async () => {
+  const submitAnswer =
+    vi.fn<NonNullable<Parameters<typeof mountPlugin>[1]['choice']>['submitAnswer']>()
+  const resolveSubmission =
+    vi.fn<NonNullable<Parameters<typeof mountPlugin>[1]['choice']>['resolveSubmission']>()
+  const resetDraft = vi.fn<NonNullable<Parameters<typeof mountPlugin>[1]['choice']>['resetDraft']>()
+  submitAnswer.mockImplementation(({ submissionId }) =>
+    Promise.resolve(
+      success({
+        ...acceptedChoice,
+        submissionId,
+        status: 'failed',
+        budget: { ...choice.budget, used: 2 },
+        effective: partialChoice.effective,
+        failureReason: 'checker-error',
+      }),
+    ),
+  )
+  const variant = {
+    variantId: 'aa5aae85-d482-42e6-825a-0ad4ec9a082a',
+    values: [],
+    orders: [{ list: 'options', gapId: null, itemIds: ['a', 'b'] }],
+  } satisfies NonNullable<ExerciseView['variant']>
+  resetDraft.mockResolvedValue(
+    success({
+      ...choice,
+      spec: {
+        ...choice.spec,
+        form: {
+          ...choice.spec.form,
+          shuffled: true,
+          options: [...choice.spec.form.options].reverse(),
+        },
+      },
+      variant,
+      effective: partialChoice.effective,
+      draft: {
+        state: 'loaded',
+        draft: {
+          ...loadedChoice.draft,
+          revision: 2,
+          variantId: variant.variantId,
+          answer: { kind: 'multiple-choice', optionIds: [] },
+        },
+      },
+    }),
+  )
+  const { panel, answer } = await openProgram(undefined, undefined, {
+    saveDraft: vi.fn(),
+    choice: { submitAnswer, resolveSubmission, resetDraft },
+  })
+  fireEvent.click(await panel.findByRole('button', { name: programLessonName }))
+  await answer(
+    success({
+      ...choiceStep,
+      exercise: {
+        ...choice,
+        draft: loadedChoice,
+        lastSubmission: partialChoice,
+        effective: partialChoice.effective,
+      },
+    }),
+  )
+  fireEvent.click(panel.getByRole('button', { name: 'Edit answer' }))
+  const send = panel.getByRole('button', { name: 'Send for checking' })
+  fireEvent.click(send)
+  await panel.findByText('Check did not complete')
+  expect(panel.getByText('Best result: 2 of 2 points')).toBeTruthy()
+  expect(panel.getAllByRole('checkbox').map((input) => input.getAttribute('value'))).toEqual([
+    'b',
+    'a',
+  ])
+  expect(panel.getByRole<HTMLInputElement>('checkbox', { name: 'Second option' }).checked).toBe(
+    true,
+  )
+  expect(send.hasAttribute('disabled')).toBe(false)
+  fireEvent.click(send)
+  await panel.findByText('Check did not complete')
+  expect(submitAnswer).toHaveBeenCalledTimes(2)
+  expect(submitAnswer.mock.calls[0]?.[0].submissionId).not.toBe(
+    submitAnswer.mock.calls[1]?.[0].submissionId,
+  )
+  await act(() => {
+    fireEvent.click(panel.getByRole('button', { name: 'Start over' }))
+    return Promise.resolve()
+  })
+  expect(resetDraft.mock.calls[0]?.[0]).toEqual({
+    courseId: 'course-a',
+    stepId: 'first',
+    stepVersion: 1,
+    revision: 1,
+  })
+  expect(
+    panel.getAllByRole<HTMLInputElement>('checkbox').map((input) => [input.value, input.checked]),
+  ).toEqual([
+    ['a', false],
+    ['b', false],
+  ])
+  expect(panel.getByText('Best result: 2 of 2 points')).toBeTruthy()
+  expect(panel.queryByText('Check did not complete')).toBeNull()
+  expect(resolveSubmission).not.toHaveBeenCalled()
+})
+
+async function openChoiceExercise(
+  exercise: ExerciseView,
+  methods = choiceMethods(),
+  saveDraft: NonNullable<Parameters<typeof mountPlugin>[1]['saveDraft']> = vi.fn(),
+) {
+  const opened = await openProgram(undefined, undefined, { saveDraft, choice: methods })
+  fireEvent.click(await opened.panel.findByRole('button', { name: programLessonName }))
+  await opened.answer(success({ ...choiceStep, exercise }))
+  return opened
+}
+
+test.each([
+  ['en', 'Unlimited attempts', 'Maximum: 2 points', 'Best result: 0 of 2 points'],
+  ['ru', 'Число попыток не ограничено', 'Максимум баллов: 2', 'Лучший результат: 0 из 2 баллов'],
+] as const)(
+  'shows the confirmed unlimited attempt rule separately in %s',
+  async (language, rule, max, best) => {
+    const { panel, answer, notify } = await openProgram(undefined, undefined, {
+      language,
+      choice: choiceMethods(),
+      saveDraft: vi.fn(),
+    })
+    fireEvent.click(await panel.findByRole('button', { name: programLessonName }))
+    await answer(success(choiceStep))
+    expect(panel.getByText(max)).toBeTruthy()
+    expect(panel.getByText(best)).toBeTruthy()
+    expect(panel.getByText(rule)).toBeTruthy()
+    // An unrelated numeric limit must not be mislabeled as unlimited. Limited UI belongs to DSL-24.
+    await notify('course', 1)
+    await answer(
+      success({
+        ...choiceStep,
+        exercise: { ...choice, budget: { limit: 3, used: 0, reserved: 0, remaining: 3 } },
+      }),
+    )
+    expect(panel.queryByText(rule)).toBeNull()
+  },
+)
+
+test.each([
+  ['unchanged draft', 1, false],
+  ['unchanged draft', 2, false],
+  ['older changed draft', 1, false],
+  ['newer saved draft', 1, true],
+  ['unsaved local draft', 1, true],
+] as const)(
+  'reconciles the other window’s grade with %s on the retained revision (reply version %i)',
+  async (draftCase, stepVersion, editable) => {
+    const methods = choiceMethods()
+    const saveDraft = vi.fn()
+    const firstAnswer = { kind: 'multiple-choice', optionIds: ['a'] } as const
+    const savedAnswer =
+      draftCase === 'older changed draft' || draftCase === 'newer saved draft'
+        ? firstAnswer
+        : chosenAnswer
+    const draft = {
+      ...loadedChoice,
+      draft: {
+        ...loadedChoice.draft,
+        answer: { ...savedAnswer, optionIds: [...savedAnswer.optionIds] },
+        updatedAt:
+          draftCase === 'newer saved draft' ? '2027-01-01T10:00:02Z' : loadedChoice.draft.updatedAt,
+      },
+    }
+    const { panel, answer, notify } = await openChoiceExercise(
+      { ...choice, draft },
+      methods,
+      saveDraft,
+    )
+    if (draftCase === 'unsaved local draft') {
+      vi.useFakeTimers()
+      fireEvent.click(panel.getByRole('checkbox', { name: 'Second option' }))
+      fireEvent.click(panel.getByRole('checkbox', { name: 'First option' }))
+    }
+    const sentAnswer = draftCase === 'unsaved local draft' ? firstAnswer : savedAnswer
+    const showsFirst = sentAnswer.optionIds[0] === 'a'
+    const pinned = () =>
+      panel.getAllByRole<HTMLInputElement>('checkbox').map((input) => [input.value, input.checked])
+    expect(panel.getByText('Best result: 0 of 2 points')).toBeTruthy()
+    await notify('course', 1)
+    await answer(
+      success({
+        ...choiceStep,
+        stepVersion,
+        presentationRevision: 1,
+        blocks: [
+          {
+            kind: 'text',
+            blockId: 'intro',
+            markdown: 'Updated exercise condition.',
+            modelSupplement: false,
+            sources: [],
+          },
+        ],
+        exercise: {
+          ...choice,
+          draft,
+          spec: {
+            ...choice.spec,
+            form: {
+              ...choice.spec.form,
+              options: [
+                { itemId: 'a', markdown: 'Updated first option' },
+                { itemId: 'b', markdown: 'Updated second option' },
+              ],
+            },
+          },
+          budget: partialChoice.budget,
+          effective: partialChoice.effective,
+          lastSubmission: {
+            ...partialChoice,
+            stepVersion,
+            presentationRevision: 1,
+            attempt: { ...partialChoice.attempt, stepVersion, presentationRevision: 1 },
+          },
+        },
+      }),
+    )
+    expect(panel.getByRole('button', { name: 'Show updated step' })).toBeTruthy()
+    expect(panel.getByText('Foundations.')).toBeTruthy()
+    expect(panel.queryByText('Updated exercise condition.')).toBeNull()
+    expect(panel.getByRole('checkbox', { name: 'Second option' })).toBeTruthy()
+    expect(pinned()).toEqual([
+      ['b', !showsFirst],
+      ['a', showsFirst],
+    ])
+    if (stepVersion === 2) {
+      expect(panel.getByText('Best result: 0 of 2 points')).toBeTruthy()
+      expect(panel.queryByText('One part correct.')).toBeNull()
+      return
+    }
+    expect(panel.getByText('Best result: 2 of 2 points')).toBeTruthy()
+    const send = panel.getByRole('button', { name: 'Send for checking' })
+    if (editable) {
+      expect(panel.queryByText('One part correct.')).toBeNull()
+      expect(panel.queryByRole('button', { name: 'Edit answer' })).toBeNull()
+      expect(send.hasAttribute('disabled')).toBe(false)
+    } else {
+      expect(panel.getByText('One part correct.')).toBeTruthy()
+      expect(send.hasAttribute('disabled')).toBe(true)
+      fireEvent.click(send)
+      expect(methods.submitAnswer).not.toHaveBeenCalled()
+      fireEvent.click(panel.getByRole('button', { name: 'Edit answer' }))
+    }
+    expect(saveDraft).not.toHaveBeenCalled()
+    fireEvent.click(send)
+    expect(methods.submitAnswer).toHaveBeenCalledWith(
+      expect.objectContaining({ stepVersion: 1, presentationRevision: 0, answer: sentAnswer }),
+      expect.anything(),
+    )
+  },
+)
+
+test('sends the revision of the refreshed draft form while the original lesson presentation remains', async () => {
+  const methods = choiceMethods()
+  methods.submitAnswer.mockImplementation(({ submissionId }) =>
+    Promise.resolve(success({ ...acceptedChoice, submissionId })),
+  )
+  const { panel, answer, notify } = await openProgram(undefined, undefined, {
+    saveDraft: vi.fn(),
+    choice: methods,
+  })
+  fireEvent.click(await panel.findByRole('button', { name: programLessonName }))
+  await answer(
+    success({
+      ...choiceStep,
+      presentationRevision: 1,
+      exercise: { ...choice, draft: loadedChoice },
+    }),
+  )
+  await notify('draft', 1, { stepId: 'first', revision: 2 })
+  await answer(
+    success({
+      ...choiceStep,
+      presentationRevision: 2,
+      exercise: {
+        ...choice,
+        spec: {
+          ...choice.spec,
+          form: {
+            ...choice.spec.form,
+            options: [
+              { itemId: 'b', markdown: 'Updated second option' },
+              { itemId: 'a', markdown: 'Updated first option' },
+            ],
+          },
+        },
+        draft: { state: 'loaded', draft: { ...loadedChoice.draft, revision: 2 } },
+      },
+    }),
+  )
+  expect(
+    panel.getByRole<HTMLInputElement>('checkbox', { name: 'Updated second option' }).checked,
+  ).toBe(true)
+  expect(panel.getByRole('button', { name: 'Show updated step' })).toBeTruthy()
+  fireEvent.click(panel.getByRole('button', { name: 'Send for checking' }))
+  expect(methods.submitAnswer.mock.calls[0]?.[0]).toMatchObject({
+    stepVersion: 1,
+    presentationRevision: 2,
+    variantId: null,
+    answer: { kind: 'multiple-choice', optionIds: ['b'] },
+  })
+})
+
+test.for([
+  ['compatible shown order', 'multiple-choice', 'multiple-choice', 1, false, true],
+  ['different shown order', 'multiple-choice', 'multiple-choice', 1, true, true],
+  ['different retained answer kind', 'single-choice', 'multiple-choice', 1, false, false],
+  ['different retained form kind', 'multiple-choice', 'single-choice', 1, false, false],
+  ['missing retained form', 'multiple-choice', null, 1, false, false],
+  ['missing presentation pin', 'multiple-choice', 'multiple-choice', null, false, false],
+] as const)(
+  'retries a failed check after a presentation edit only on a proved basis: %s',
+  async ([, answerKind, formKind, presentationRevision, reverse, canRetry]) => {
+    const methods = choiceMethods()
+    methods.submitAnswer.mockImplementation(({ submissionId }) =>
+      Promise.resolve(success({ ...acceptedChoice, submissionId })),
+    )
+    const failed = {
+      ...acceptedChoice,
+      status: 'failed',
+      presentationRevision,
+      failureReason: 'checker-error',
+      effective: partialChoice.effective,
+      answer: {
+        ...acceptedChoice.answer,
+        answer: { ...acceptedChoice.answer.answer, kind: answerKind },
+        shownForm: formKind === null ? null : { ...choice.spec.form, kind: formKind },
+      },
+    } satisfies SubmissionView
+    const { panel, answer, notify } = await openProgram(undefined, undefined, {
+      saveDraft: vi.fn(),
+      choice: methods,
+    })
+    fireEvent.click(await panel.findByRole('button', { name: programLessonName }))
+    await answer(
+      success({
+        ...choiceStep,
+        presentationRevision: 1,
+        exercise: { ...choice, draft: loadedChoice, lastSubmission: failed },
+      }),
+    )
+    expect(panel.getByText('Check did not complete')).toBeTruthy()
+    await notify('draft', 1, { stepId: 'first', revision: 2 })
+    const updated = [
+      { itemId: 'b', markdown: 'Updated second option' },
+      { itemId: 'a', markdown: 'Updated first option' },
+    ]
+    const options = reverse ? [...updated].reverse() : updated
+    await answer(
+      success({
+        ...choiceStep,
+        presentationRevision: 2,
+        exercise: {
+          ...choice,
+          spec: { ...choice.spec, form: { ...choice.spec.form, options } },
+          draft: { state: 'loaded', draft: { ...loadedChoice.draft, revision: 2 } },
+          lastSubmission: failed,
+        },
+      }),
+    )
+    expect(panel.getByText('Check did not complete')).toBeTruthy()
+    expect(panel.getByText('Best result: 2 of 2 points')).toBeTruthy()
+    const send = panel.getByRole('button', { name: 'Send for checking' })
+    if (!canRetry) {
+      expect(panel.getByText('The submitted options cannot be displayed.')).toBeTruthy()
+      expect(send.hasAttribute('disabled')).toBe(true)
+      expect(panel.queryByRole('button', { name: 'Back to answer' })).toBeNull()
+      expect(panel.getByRole('button', { name: 'Start over' })).toBeTruthy()
+      fireEvent.click(send)
+      expect(methods.submitAnswer).not.toHaveBeenCalled()
+      return
+    }
+    expect(panel.getAllByRole('checkbox').map((input) => input.getAttribute('value'))).toEqual([
+      'b',
+      'a',
+    ])
+    expect(panel.getByRole<HTMLInputElement>('checkbox', { name: 'Second option' }).checked).toBe(
+      true,
+    )
+    expect(panel.queryByRole('checkbox', { name: 'Updated second option' })).toBeNull()
+    fireEvent.click(send)
+    expect(methods.submitAnswer.mock.calls[0]?.[0]).toMatchObject({
+      stepVersion: 1,
+      presentationRevision: 1,
+      variantId: null,
+      answer: { kind: 'multiple-choice', optionIds: ['b'] },
+    })
+  },
+)
+
+test('a reset without a presentation pin waits for the addressed form before allowing another Send', async () => {
+  const methods = choiceMethods()
+  const exercise = { ...choice, draft: loadedChoice, lastSubmission: partialChoice }
+  const reset = {
+    ...exercise,
+    spec: {
+      ...choice.spec,
+      form: {
+        ...choice.spec.form,
+        options: [
+          { itemId: 'b', markdown: 'After reset' },
+          { itemId: 'a', markdown: 'First option' },
+        ],
+      },
+    },
+    draft: {
+      state: 'loaded',
+      draft: {
+        ...loadedChoice.draft,
+        revision: 2,
+        answer: { kind: 'multiple-choice', optionIds: [] },
+      },
+    },
+  } satisfies ExerciseView
+  methods.resetDraft.mockResolvedValueOnce(success(reset))
+  methods.submitAnswer.mockImplementation(({ submissionId }) =>
+    Promise.resolve(success({ ...acceptedChoice, submissionId })),
+  )
+  const { panel, answer } = await openChoiceExercise(exercise, methods)
+  fireEvent.click(panel.getByRole('button', { name: 'Start over' }))
+  const option = await panel.findByRole<HTMLInputElement>('checkbox', { name: 'After reset' })
+  const send = panel.getByRole('button', { name: 'Send for checking' })
+  expect(option.disabled).toBe(true)
+  fireEvent.click(send)
+  expect(methods.submitAnswer).not.toHaveBeenCalled()
+  await answer(success({ ...choiceStep, presentationRevision: 3, exercise: reset }))
+  expect(option.disabled).toBe(false)
+  fireEvent.click(option)
+  fireEvent.click(send)
+  expect(methods.submitAnswer.mock.calls[0]?.[0]).toMatchObject({
+    stepVersion: 1,
+    presentationRevision: 3,
+    variantId: null,
+    answer: { kind: 'multiple-choice', optionIds: ['b'] },
+  })
+})
+
+test('makes one automatic status request after lost delivery, retries on opened, and never resends', async () => {
+  const methods = choiceMethods()
+  const { submitAnswer, resolveSubmission } = methods
+  submitAnswer.mockRejectedValueOnce(new Error('carrier'))
+  resolveSubmission.mockResolvedValueOnce({
+    ok: false,
+    error: { code: 'dsh-learn/storage-unavailable' },
+  })
+  resolveSubmission.mockImplementation(({ submissionId }) =>
+    Promise.resolve(success(refusedChoice(submissionId, 'not-found'))),
+  )
+  const { panel, mounted } = await openChoiceExercise({ ...choice, draft: loadedChoice }, methods)
+  const send = panel.getByRole('button', { name: 'Send for checking' })
+  fireEvent.click(send)
+  const dialog = within(
+    await within(document.body).findByRole('dialog', { name: 'Could not get a response' }),
+  )
+  const id = sessionStorage.getItem(pendingChoiceKey)
+  expect(typeof id).toBe('string')
+  expect(resolveSubmission).toHaveBeenCalledTimes(1)
+  expect(resolveSubmission.mock.calls[0]?.[0]).toEqual({
+    courseId: 'course-a',
+    stepId: 'first',
+    submissionId: id,
+  })
+  fireEvent.click(send)
+  expect(submitAnswer).toHaveBeenCalledTimes(1)
+  fireEvent.keyDown(dialog.getByRole('button', { name: 'Check status' }), { key: 'Escape' })
+  await act(() => {
+    mounted.interrupt()
+    return Promise.resolve()
+  })
+  expect(resolveSubmission).toHaveBeenCalledTimes(1)
+  await act(() => {
+    mounted.reopen({ topic: 'opened', resumed: false, cursor: { epoch: 'two', sequence: 0 } })
+    return Promise.resolve()
+  })
+  expect(resolveSubmission).toHaveBeenCalledTimes(2)
+  expect(resolveSubmission.mock.calls[1]?.[0].submissionId).toBe(id)
+  expect(sessionStorage.getItem(pendingChoiceKey)).toBeNull()
+  expect(send.hasAttribute('disabled')).toBe(false)
+  expect(submitAnswer).toHaveBeenCalledTimes(1)
+})
+
+test('shows format refusal beside the retained form without changing points or Next', async () => {
+  const methods = choiceMethods()
+  methods.submitAnswer.mockImplementation(({ submissionId }) =>
+    Promise.resolve(
+      success(
+        refusedChoice(submissionId, 'answer-format', {
+          issues: [{ path: 'answer.optionIds', reason: 'duplicate', limit: null }],
+        }),
+      ),
+    ),
+  )
+  const { panel } = await openChoiceExercise(
+    { ...choice, draft: loadedChoice, effective: partialChoice.effective },
+    methods,
+  )
+  const next = panel.getByRole('button', { name: 'Next step' })
+  fireEvent.click(panel.getByRole('button', { name: 'Send for checking' }))
+  expect(await panel.findByText('This answer does not match the choice format.')).toBeTruthy()
+  expect(panel.getByText('Best result: 2 of 2 points')).toBeTruthy()
+  expect(panel.getByRole('button', { name: 'Next step' })).toBe(next)
+  expect(panel.getByRole<HTMLInputElement>('checkbox', { name: 'Second option' }).checked).toBe(
+    true,
+  )
+  expect(methods.resolveSubmission).not.toHaveBeenCalled()
+  expect(sessionStorage.getItem(pendingChoiceKey)).toBeNull()
+})
+
+test('follows a known restored check without a new submission and gives a changed draft precedence after grading', async () => {
+  const methods = choiceMethods()
+  methods.resolveSubmission.mockResolvedValue(success(partialChoice))
+  const { panel, notify } = await openChoiceExercise(
+    {
+      ...choice,
+      draft: {
+        ...loadedChoice,
+        draft: {
+          ...loadedChoice.draft,
+          revision: 2,
+          updatedAt: '2027-01-01T10:01:00Z',
+          answer: { kind: 'multiple-choice', optionIds: ['a'] },
+        },
+      },
+      lastSubmission: acceptedChoice,
+    },
+    methods,
+  )
+  expect(panel.getByText('Checking answer…')).toBeTruthy()
+  expect(methods.resolveSubmission).not.toHaveBeenCalled()
+  await notify('submission', 1, {
+    stepId: 'first',
+    submissionId: '4ddd67bf-0d8c-41d8-9d28-46f6a31c801a',
+    status: 'graded',
+  })
+  expect(panel.queryByText('Checking answer…')).toBeNull()
+  expect(panel.queryByText('Partially correct')).toBeNull()
+  expect(panel.getByRole<HTMLInputElement>('checkbox', { name: 'First option' }).checked).toBe(true)
+  expect(panel.getByRole('button', { name: 'Send for checking' }).hasAttribute('disabled')).toBe(
+    false,
+  )
+  expect(methods.submitAnswer).not.toHaveBeenCalled()
+})
+
+test('replaces an outdated choice edition without prefilling the new answer', async () => {
+  const methods = choiceMethods()
+  methods.submitAnswer.mockImplementation(({ submissionId }) =>
+    Promise.resolve(
+      success(refusedChoice(submissionId, 'step-version-outdated', { currentStepVersion: 2 })),
+    ),
+  )
+  const { panel, answer } = await openChoiceExercise({ ...choice, draft: loadedChoice }, methods)
+  await act(() => {
+    fireEvent.click(panel.getByRole('button', { name: 'Send for checking' }))
+    return Promise.resolve()
+  })
+  const spec = {
+    ...choice.spec,
+    form: { ...choice.spec.form, options: [{ itemId: 'b', markdown: 'Version two option' }] },
+  }
+  await answer(
+    success({
+      ...choiceStep,
+      stepVersion: 2,
+      exercise: {
+        ...choice,
+        spec,
+        previousAnswer: { ...loadedChoice.draft, shownForm: choice.spec.form, variant: null },
+      },
+    }),
+  )
+  expect(panel.getByText('Saved answer for version 1')).toBeTruthy()
+  expect(panel.getByText('Second').closest('li')).toBeTruthy()
+  expect(
+    panel.getByRole<HTMLInputElement>('checkbox', { name: 'Version two option' }).checked,
+  ).toBe(false)
+  expect(methods.submitAnswer).toHaveBeenCalledTimes(1)
+})
+
+test.for(['outdated refusal', 'successful recovery'] as const)(
+  'a late version-one %s cannot fence the admitted version two',
+  async (settlement) => {
+    const methods = choiceMethods()
+    const sent = Promise.withResolvers<Awaited<ReturnType<ChoiceMethods['submitAnswer']>>>()
+    methods.submitAnswer.mockReturnValue(sent.promise)
+    type Save = NonNullable<Parameters<typeof mountPlugin>[1]['saveDraft']>
+    const saveDraft = vi.fn<Save>((request) =>
+      Promise.resolve(
+        success({
+          answer: request.answer,
+          variantId: request.variantId,
+          stepVersion: 2,
+          revision: 1,
+          updatedAt: '2027-01-01T10:01:00Z',
+        }),
+      ),
+    )
+    const { panel, answer, notify } = await openChoiceExercise(
+      { ...choice, draft: loadedChoice },
+      methods,
+      saveDraft,
+    )
+    fireEvent.click(panel.getByRole('button', { name: 'Send for checking' }))
+    const request = methods.submitAnswer.mock.calls[0]?.[0]
+    if (!request) throw new Error('Missing version-one request')
+    await notify('course', 1, { changeNumber: 2 })
+    const updated = { ...choiceStep, stepVersion: 2 }
+    await answer(success(updated))
+    fireEvent.click(panel.getByRole('button', { name: 'Show updated step' }))
+    await answer(success(updated))
+    await act(async () => {
+      const outcome =
+        settlement === 'outdated refusal'
+          ? refusedChoice(request.submissionId, 'step-version-outdated', { currentStepVersion: 2 })
+          : { ...acceptedChoice, submissionId: request.submissionId }
+      sent.resolve(success(outcome))
+      await sent.promise
+    })
+    if (settlement === 'successful recovery') {
+      methods.resolveSubmission.mockResolvedValueOnce(
+        success({
+          ...partialChoice,
+          submissionId: request.submissionId,
+          attempt: { ...partialChoice.attempt, submissionId: request.submissionId },
+        }),
+      )
+      await notify('submission', 2, {
+        stepId: 'first',
+        submissionId: request.submissionId,
+        status: 'graded',
+      })
+      expect(panel.queryByText('Partially correct')).toBeNull()
+    }
+    const option = panel.getByRole<HTMLInputElement>('checkbox', { name: 'First option' })
+    fireEvent.click(option)
+    await act(() => {
+      window.dispatchEvent(new Event('pagehide'))
+      return Promise.resolve()
+    })
+    expect(option.checked).toBe(true)
+    expect(saveDraft.mock.calls[0]?.[0]).toMatchObject({
+      courseId: 'course-a',
+      stepId: 'first',
+      stepVersion: 2,
+      revision: 0,
+      answer: { kind: 'multiple-choice', optionIds: ['a'] },
+    })
+  },
+)
+
+test('keeps unsaved earlier input apart from a new displayed edition', async () => {
+  const methods = choiceMethods()
+  const saveDraft = vi.fn<NonNullable<Parameters<typeof mountPlugin>[1]['saveDraft']>>()
+  saveDraft.mockResolvedValue({ ok: false, error: { code: 'dsh-learn/write-failed' } })
+  const { panel, answer, notify } = await openChoiceExercise(choice, methods, saveDraft)
+  fireEvent.click(panel.getByRole('checkbox', { name: 'Second option' }))
+  await notify('course', 1, { changeNumber: 2 })
+  const nextChoice = {
+    ...choice,
+    spec: {
+      ...choice.spec,
+      form: { ...choice.spec.form, options: [{ itemId: 'b', markdown: 'Version two option' }] },
+    },
+  }
+  await answer(success({ ...choiceStep, stepVersion: 2, exercise: nextChoice }))
+  fireEvent.click(panel.getByRole('button', { name: 'Show updated step' }))
+  await answer(success({ ...choiceStep, stepVersion: 2, exercise: nextChoice }))
+  expect(panel.getByText('Unsaved input for version 1')).toBeTruthy()
+  expect(panel.getByText('Second').closest('li')).toBeTruthy()
+  expect(
+    panel.getByRole<HTMLInputElement>('checkbox', { name: 'Version two option' }).checked,
+  ).toBe(false)
+  expect(methods.submitAnswer).not.toHaveBeenCalled()
+})
+
+test.for([
+  ['2027-01-01T09:59:00Z', 'Second option', true],
+  ['2027-01-01T10:01:00Z', 'First option', false],
+] as const)(
+  'shows the authoritative result or a materially newer draft saved at %s',
+  async ([updatedAt, selected, result]) => {
+    const { panel } = await openChoiceExercise({
+      ...choice,
+      lastSubmission: partialChoice,
+      draft: {
+        state: 'loaded',
+        draft: {
+          ...loadedChoice.draft,
+          updatedAt,
+          answer: { kind: 'multiple-choice', optionIds: ['a'] },
+        },
+      },
+    })
+    expect(panel.getByRole<HTMLInputElement>('checkbox', { name: selected }).checked).toBe(true)
+    expect(Boolean(panel.queryByText('Partially correct'))).toBe(result)
+    expect(panel.getByRole('button', { name: 'Send for checking' }).hasAttribute('disabled')).toBe(
+      result,
+    )
+  },
+)
+
+test.for(['older draft', 'later reset', 'missing public proof', 'incomplete public form'] as const)(
+  'restores the latest confirmed result against a different subset: %s',
+  async (scenario) => {
+    const localVariant = {
+      variantId: 'aa5aae85-d482-42e6-825a-0ad4ec9a082a',
+      values: [],
+      orders: [{ list: 'options', gapId: null, itemIds: ['b', 'a'] }],
+    } satisfies NonNullable<ExerciseView['variant']>
+    const resultVariant = {
+      ...localVariant,
+      variantId: 'e0859102-2667-411d-aa7b-50f54b185db4',
+      orders: [{ list: 'options', gapId: null, itemIds: ['c', 'a'] }],
+    } satisfies NonNullable<ExerciseView['variant']>
+    const shownForm = {
+      ...choice.spec.form,
+      shownCount: 2,
+      options: [
+        { itemId: 'c', markdown: 'Submitted-only option' },
+        { itemId: 'a', markdown: 'First option' },
+      ],
+    }
+    const submitted = {
+      ...partialChoice.answer,
+      variant: resultVariant,
+      shownForm:
+        scenario === 'missing public proof'
+          ? null
+          : scenario === 'incomplete public form'
+            ? choice.spec.form
+            : shownForm,
+      answer: { kind: 'multiple-choice', optionIds: ['c'] },
+    } satisfies NonNullable<SubmissionView['answer']>
+    const methods = choiceMethods()
+    const saveDraft = vi.fn<NonNullable<Parameters<typeof mountPlugin>[1]['saveDraft']>>()
+    saveDraft.mockImplementation((request) =>
+      Promise.resolve(success({ ...request, revision: 3, updatedAt: '2027-01-01T10:02:00Z' })),
+    )
+    methods.submitAnswer.mockImplementation(({ submissionId }) =>
+      Promise.resolve(success({ ...acceptedChoice, submissionId })),
+    )
+    const { panel, answer } = await openProgram(undefined, undefined, {
+      saveDraft,
+      choice: methods,
+    })
+    fireEvent.click(await panel.findByRole('button', { name: programLessonName }))
+    await answer(
+      success({
+        ...choiceStep,
+        presentationRevision: 2,
+        exercise: {
+          ...choice,
+          spec: { ...choice.spec, hasVariants: true, form: { ...choice.spec.form, shownCount: 2 } },
+          variant: localVariant,
+          lastSubmission: {
+            ...partialChoice,
+            presentationRevision: 1,
+            answer: submitted,
+            attempt: { ...partialChoice.attempt, presentationRevision: 1, answer: submitted },
+          },
+          draft: {
+            state: 'loaded',
+            draft: {
+              ...loadedChoice.draft,
+              revision: 2,
+              variantId: localVariant.variantId,
+              updatedAt:
+                scenario === 'later reset' ? '2027-01-01T10:01:00Z' : '2027-01-01T09:59:00Z',
+              answer: {
+                kind: 'multiple-choice',
+                optionIds: scenario === 'later reset' ? [] : ['b'],
+              },
+            },
+          },
+        },
+      }),
+    )
+    const send = panel.getByRole('button', { name: 'Send for checking' })
+    if (scenario === 'later reset') {
+      expect(panel.queryByText('Partially correct')).toBeNull()
+      expect(panel.getByRole<HTMLInputElement>('checkbox', { name: 'Second option' }).checked).toBe(
+        false,
+      )
+      expect(send.hasAttribute('disabled')).toBe(false)
+      return
+    }
+    expect(panel.getByText('Partially correct')).toBeTruthy()
+    expect(send.hasAttribute('disabled')).toBe(true)
+    fireEvent.click(send)
+    expect(methods.submitAnswer).not.toHaveBeenCalled()
+    expect(saveDraft).not.toHaveBeenCalled()
+    if (scenario === 'missing public proof' || scenario === 'incomplete public form') {
+      expect(panel.getByText('The submitted options cannot be displayed.')).toBeTruthy()
+      expect(panel.queryByRole('checkbox', { checked: true })).toBeNull()
+      expect(panel.queryByRole('button', { name: 'Edit answer' })).toBeNull()
+      expect(panel.getByRole('button', { name: 'Start over' })).toBeTruthy()
+      return
+    }
+    expect(panel.getAllByRole('checkbox').map((input) => input.getAttribute('value'))).toEqual([
+      'c',
+      'a',
+    ])
+    expect(
+      panel.getByRole<HTMLInputElement>('checkbox', { name: 'Submitted-only option' }).checked,
+    ).toBe(true)
+    fireEvent.click(panel.getByRole('button', { name: 'Edit answer' }))
+    fireEvent.click(panel.getByRole('checkbox', { name: 'First option' }))
+    await act(() => {
+      window.dispatchEvent(new Event('pagehide'))
+      return Promise.resolve()
+    })
+    expect(saveDraft.mock.calls[0]?.[0]).toEqual({
+      courseId: 'course-a',
+      stepId: 'first',
+      stepVersion: 1,
+      revision: 2,
+      variantId: 'e0859102-2667-411d-aa7b-50f54b185db4',
+      answer: { kind: 'multiple-choice', optionIds: ['c', 'a'] },
+    })
+    fireEvent.click(send)
+    expect(methods.submitAnswer.mock.calls[0]?.[0]).toMatchObject({
+      presentationRevision: 1,
+      variantId: 'e0859102-2667-411d-aa7b-50f54b185db4',
+      answer: { kind: 'multiple-choice', optionIds: ['c', 'a'] },
+    })
+  },
+)
+
+test('retries a restored failure on its submitted subset instead of an older saved draft', async () => {
+  const methods = choiceMethods()
+  const saveDraft = vi.fn<NonNullable<Parameters<typeof mountPlugin>[1]['saveDraft']>>()
+  const draftVariantId = 'aa5aae85-d482-42e6-825a-0ad4ec9a082a'
+  const submittedVariantId = 'e0859102-2667-411d-aa7b-50f54b185db4'
+  const submitted = {
+    ...acceptedChoice.answer,
+    answer: { kind: 'multiple-choice', optionIds: ['c'] },
+    variant: {
+      variantId: submittedVariantId,
+      values: [],
+      orders: [{ list: 'options', gapId: null, itemIds: ['c', 'a'] }],
+    },
+    shownForm: {
+      ...choice.spec.form,
+      shownCount: 2,
+      options: [
+        { itemId: 'c', markdown: 'Submitted-only choice' },
+        { itemId: 'a', markdown: 'Original first choice' },
+      ],
+    },
+  } satisfies NonNullable<SubmissionView['answer']>
+  const failure = {
+    ...acceptedChoice,
+    status: 'failed',
+    presentationRevision: 3,
+    answer: submitted,
+    failureReason: 'checker-error',
+    effective: partialChoice.effective,
+  } satisfies SubmissionView
+  methods.submitAnswer.mockImplementation(({ submissionId }) => {
+    expect(sessionStorage.getItem(pendingChoiceKey)).toBe(submissionId)
+    return Promise.resolve(
+      success({ ...failure, submissionId, status: 'accepted', failureReason: null }),
+    )
+  })
+  const { panel, answer } = await openProgram(undefined, undefined, { saveDraft, choice: methods })
+  fireEvent.click(await panel.findByRole('button', { name: programLessonName }))
+  await answer(
+    success({
+      ...choiceStep,
+      presentationRevision: 7,
+      exercise: {
+        ...choice,
+        lastSubmission: failure,
+        spec: { ...choice.spec, hasVariants: true, form: { ...choice.spec.form, shownCount: 2 } },
+        variant: {
+          variantId: draftVariantId,
+          values: [],
+          orders: [{ list: 'options', gapId: null, itemIds: ['b', 'a'] }],
+        },
+        draft: { state: 'loaded', draft: { ...loadedChoice.draft, variantId: draftVariantId } },
+      },
+    }),
+  )
+  expect(panel.getByText('Check did not complete')).toBeTruthy()
+  expect(panel.getByText('Best result: 2 of 2 points')).toBeTruthy()
+  expect(panel.getAllByRole('checkbox').map((input) => input.getAttribute('value'))).toEqual([
+    'c',
+    'a',
+  ])
+  expect(
+    panel.getByRole<HTMLInputElement>('checkbox', { name: 'Submitted-only choice' }).checked,
+  ).toBe(true)
+  expect(panel.getByRole('checkbox', { name: 'Original first choice' })).toBeTruthy()
+  await act(() => {
+    window.dispatchEvent(new Event('pagehide'))
+    return Promise.resolve()
+  })
+  expect(saveDraft).not.toHaveBeenCalled()
+  fireEvent.click(panel.getByRole('button', { name: 'Send for checking' }))
+  expect(methods.submitAnswer).toHaveBeenCalledTimes(1)
+  const request = methods.submitAnswer.mock.calls[0]?.[0]
+  expect(request?.submissionId).not.toBe('4ddd67bf-0d8c-41d8-9d28-46f6a31c801a')
+  expect(request).toMatchObject({
+    courseId: 'course-a',
+    stepId: 'first',
+    stepVersion: 1,
+    presentationRevision: 3,
+    variantId: 'e0859102-2667-411d-aa7b-50f54b185db4',
+    answer: { kind: 'multiple-choice', optionIds: ['c'] },
+  })
+  expect(saveDraft).not.toHaveBeenCalled()
+})
+
+test('a current presentation pin alone cannot prove a failed selection absent from its form', async () => {
+  const methods = choiceMethods()
+  const failed = {
+    ...acceptedChoice,
+    status: 'failed',
+    failureReason: 'checker-error',
+    answer: {
+      ...acceptedChoice.answer,
+      answer: { kind: 'multiple-choice', optionIds: ['unshown'] },
+    },
+  } satisfies SubmissionView
+  const { panel } = await openChoiceExercise(
+    { ...choice, draft: loadedChoice, lastSubmission: failed },
+    methods,
+  )
+  expect(panel.getByText('Check did not complete')).toBeTruthy()
+  expect(panel.getByText('The submitted options cannot be displayed.')).toBeTruthy()
+  expect(panel.queryByText('unshown')).toBeNull()
+  expect(panel.queryByRole('checkbox', { checked: true })).toBeNull()
+  expect(panel.getByRole('button', { name: 'Start over' })).toBeTruthy()
+  const send = panel.getByRole('button', { name: 'Send for checking' })
+  expect(send.hasAttribute('disabled')).toBe(true)
+  fireEvent.click(send)
+  expect(methods.submitAnswer).not.toHaveBeenCalled()
+})
+
+test('uses native zero-point success and keeps a changed draft distinct from a graded result', async () => {
+  const result = {
+    ...partialChoice,
+    attempt: {
+      ...partialChoice.attempt,
+      verdict: 'correct',
+      maxPoints: 0,
+      result: {
+        ...partialChoice.attempt.result,
+        points: 0,
+        success: true,
+        message: 'Confirmed complete.',
+        correctParts: null,
+        comment: null,
+      },
+    },
+    effective: {
+      ...partialChoice.effective,
+      points: 0,
+      maxPoints: 0,
+      completed: true,
+      lastPoints: 0,
+    },
+  } satisfies SubmissionView
+  const { panel, container } = await openChoiceExercise({
+    ...choice,
+    spec: { ...choice.spec, maxPoints: 0 },
+    lastSubmission: result,
+  })
+  expect(panel.getByText('Step completed without awarding points.')).toBeTruthy()
+  expect(panel.getByText('Attempt 2: 0 of 0 points')).toBeTruthy()
+  expect(panel.queryByRole('button', { name: 'Start over' })).toBeNull()
+  expect(await accessibilityViolations(container)).toEqual([])
+  fireEvent.click(panel.getByRole('button', { name: 'New attempt' }))
+  const option = panel.getByRole<HTMLInputElement>('checkbox', { name: 'Second option' })
+  expect(option.checked).toBe(true)
+  expect(document.activeElement).toBe(option)
+  expect(panel.queryByText('Step completed without awarding points.')).toBeNull()
+})
+
+test('refuses to submit if the browser cannot persist an ID before dispatch', async () => {
+  const methods = choiceMethods()
+  vi.spyOn(window.Storage.prototype, 'setItem').mockImplementationOnce(() => {
+    throw new Error('Storage unavailable')
+  })
+  const { panel } = await openChoiceExercise({ ...choice, draft: loadedChoice }, methods)
+  fireEvent.click(panel.getByRole('button', { name: 'Send for checking' }))
+  expect(
+    await panel.findByText(
+      'Could not save the submission identifier in this tab. The answer was not sent.',
+    ),
+  ).toBeTruthy()
+  expect(panel.getByRole<HTMLInputElement>('checkbox', { name: 'Second option' }).checked).toBe(
+    true,
+  )
+  expect(methods.submitAnswer).not.toHaveBeenCalled()
+  expect(methods.resolveSubmission).not.toHaveBeenCalled()
+})
+
+test.for([
+  ['dsh-learn/invalid-input', undefined, null, false],
+  [
+    'dsh-learn/content-unavailable',
+    { reason: 'record-damaged' },
+    'An attempt cannot be read and does not count towards points.',
+    false,
+  ],
+  [
+    'dsh-learn/content-unavailable',
+    { reason: 'record-newer' },
+    'This course was changed by a newer version of DSH Learn. Update the plugin.',
+    true,
+  ],
+  ['dsh-learn/entity-not-found', undefined, 'That lesson or step is no longer available.', true],
+  ['dsh-learn/course-not-found', undefined, 'That lesson or step is no longer available.', true],
+  ['dsh-learn/course-deleting', undefined, 'That lesson or step is no longer available.', true],
+] as const)(
+  'settles native recovery refusal %s (%j)',
+  async ([code, details, message, blocked]) => {
+    sessionStorage.setItem(pendingChoiceKey, 'held-id')
+    const methods = choiceMethods()
+    methods.resolveSubmission.mockResolvedValue({ ok: false, error: { code, details } })
+    const { panel } = await openChoiceExercise({ ...choice, draft: loadedChoice }, methods)
+    expect(methods.resolveSubmission).toHaveBeenCalledTimes(1)
+    expect(methods.resolveSubmission.mock.calls[0]?.[0]).toEqual({
+      courseId: 'course-a',
+      stepId: 'first',
+      submissionId: 'held-id',
+    })
+    expect(within(document.body).queryByRole('dialog')).toBeNull()
+    expect(sessionStorage.getItem(pendingChoiceKey)).toBeNull()
+    expect(panel.getByRole('button', { name: 'Send for checking' }).hasAttribute('disabled')).toBe(
+      blocked,
+    )
+    if (message) expect(panel.getByText(message)).toBeTruthy()
+    expect(methods.submitAnswer).not.toHaveBeenCalled()
+  },
+)
+
+test.each(['accepted', 'checking'] as const)(
+  'keeps the %s form when another window saves a newer variant',
+  async (status) => {
+    const methods = choiceMethods()
+    const saveDraft = vi.fn()
+    const variant: NonNullable<ExerciseView['variant']> = {
+      variantId: 'shown-a',
+      values: [],
+      orders: [{ list: 'options', gapId: null, itemIds: ['b', 'a'] }],
+    }
+    const active: SubmissionView = {
+      ...acceptedChoice,
+      status,
+      answer: { ...acceptedChoice.answer, shownForm: choice.spec.form, variant },
+    }
+    const { panel, answer, notify } = await openChoiceExercise(
+      {
+        ...choice,
+        spec: { ...choice.spec, hasVariants: true, form: { ...choice.spec.form, shuffled: true } },
+        variant,
+        draft: { ...loadedChoice, draft: { ...loadedChoice.draft, variantId: 'shown-a' } },
+        lastSubmission: active,
+      },
+      methods,
+      saveDraft,
+    )
+    const inputs = () =>
+      panel.getAllByRole<HTMLInputElement>('checkbox').map((input) => [input.value, input.checked])
+    const next = panel.getByRole('button', { name: 'Next step' })
+    expect(inputs()).toEqual([
+      ['b', true],
+      ['a', false],
+    ])
+    await notify('draft', 1, { stepId: 'first', revision: 2 })
+    await answer(
+      success({
+        ...choiceStep,
+        exercise: {
+          ...choice,
+          spec: {
+            ...choice.spec,
+            hasVariants: true,
+            form: {
+              ...choice.spec.form,
+              shuffled: true,
+              options: [...choice.spec.form.options].reverse(),
+            },
+          },
+          variant: {
+            ...variant,
+            variantId: 'shown-b',
+            orders: [{ list: 'options', gapId: null, itemIds: ['a', 'b'] }],
+          },
+          draft: {
+            ...loadedChoice,
+            draft: {
+              ...loadedChoice.draft,
+              variantId: 'shown-b',
+              answer: { kind: 'multiple-choice', optionIds: ['a'] },
+              revision: 2,
+              updatedAt: '2027-01-01T10:00:02Z',
+            },
+          },
+          lastSubmission: active,
+        },
+      }),
+    )
+    expect(inputs()).toEqual([
+      ['b', true],
+      ['a', false],
+    ])
+    expect(panel.getAllByText('Checking answer…')).toHaveLength(1)
+    expect(panel.getByRole('button', { name: 'Send for checking' }).hasAttribute('disabled')).toBe(
+      true,
+    )
+    expect(next.hasAttribute('disabled')).toBe(false)
+
+    methods.resolveSubmission.mockResolvedValueOnce(
+      success({ ...partialChoice, answer: active.answer }),
+    )
+    await notify('submission', 2, {
+      stepId: 'first',
+      status: 'graded',
+      submissionId: active.submissionId,
+    })
+    expect(inputs()).toEqual([
+      ['a', true],
+      ['b', false],
+    ])
+    expect(panel.queryByText('Checking answer…')).toBeNull()
+    expect(saveDraft).not.toHaveBeenCalled()
+    expect(methods.resetDraft).not.toHaveBeenCalled()
+    expect(methods.submitAnswer).not.toHaveBeenCalled()
+  },
+)
+
+test('follows the competing active ID without adopting its answer into the draft', async () => {
+  const methods = choiceMethods()
+  methods.resolveSubmission
+    .mockResolvedValueOnce(success(acceptedChoice))
+    .mockResolvedValueOnce(success(partialChoice))
+  methods.submitAnswer.mockImplementation(({ submissionId }) =>
+    Promise.resolve(
+      success(
+        refusedChoice(submissionId, 'already-checking', {
+          activeSubmissionId: '4ddd67bf-0d8c-41d8-9d28-46f6a31c801a',
+        }),
+      ),
+    ),
+  )
+  const saved = {
+    ...loadedChoice,
+    draft: { ...loadedChoice.draft, answer: { kind: 'multiple-choice', optionIds: ['a'] } },
+  } satisfies ExerciseView['draft']
+  const { panel, notify } = await openChoiceExercise({ ...choice, draft: saved }, methods)
+  fireEvent.click(panel.getByRole('button', { name: 'Send for checking' }))
+  expect(await panel.findByText('Checking answer…')).toBeTruthy()
+  await notify('submission', 1, { stepId: 'first', status: 'checking' })
+  await notify('submission', 2, {
+    stepId: 'second',
+    submissionId: acceptedChoice.submissionId,
+    status: 'graded',
+  })
+  expect(methods.resolveSubmission).toHaveBeenCalledTimes(1)
+  expect(methods.resolveSubmission.mock.calls[0]?.[0]).toEqual({
+    courseId: 'course-a',
+    stepId: 'first',
+    submissionId: '4ddd67bf-0d8c-41d8-9d28-46f6a31c801a',
+  })
+  await notify('submission', 3, {
+    stepId: 'first',
+    submissionId: acceptedChoice.submissionId,
+    status: 'graded',
+  })
+  expect(panel.getByRole<HTMLInputElement>('checkbox', { name: 'First option' }).checked).toBe(true)
+  expect(panel.queryByText('Partially correct')).toBeNull()
+  expect(methods.submitAnswer).toHaveBeenCalledTimes(1)
+})
+
+test('a failed native Send and mismatched status cannot clear or replace the tab identity', async () => {
+  const methods = choiceMethods()
+  methods.submitAnswer.mockResolvedValueOnce({ ok: false, error: { code: 'gateway/internal' } })
+  methods.resolveSubmission.mockResolvedValueOnce(success({ ...partialChoice, stepId: 'second' }))
+  const { panel } = await openChoiceExercise({ ...choice, draft: loadedChoice }, methods)
+  fireEvent.click(panel.getByRole('button', { name: 'Send for checking' }))
+  const dialog = within(
+    await within(document.body).findByRole('dialog', { name: 'Could not get a response' }),
+  )
+  const id = methods.submitAnswer.mock.calls[0]?.[0].submissionId
+  if (!id) throw new Error('Missing persisted Send ID')
+  expect(methods.resolveSubmission.mock.calls[0]?.[0]).toEqual({
+    courseId: 'course-a',
+    stepId: 'first',
+    submissionId: id,
+  })
+  expect(sessionStorage.getItem(pendingChoiceKey)).toBe(id)
+  expect(panel.queryByText('Partially correct')).toBeNull()
+  expect(dialog.getByRole('button', { name: 'Check status' })).toBeTruthy()
+})
+
+test.for(['answer-empty', 'already-checking', 'step-version-outdated'] as const)(
+  'an exact native refusal %s closes the tab ID without recording a result',
+  async (reason) => {
+    const methods = choiceMethods()
+    methods.submitAnswer.mockImplementation(({ submissionId }) =>
+      Promise.resolve(success(refusedChoice(submissionId, reason))),
+    )
+    const { panel } = await openChoiceExercise({ ...choice, draft: loadedChoice }, methods)
+    const next = panel.getByRole('button', { name: 'Next step' })
+    const send = panel.getByRole('button', { name: 'Send for checking' })
+    await act(async () => {
+      fireEvent.click(send)
+      await Promise.resolve()
+    })
+    if (reason === 'answer-empty')
+      expect(panel.getByText('Select at least one option.')).toBeTruthy()
+    expect(sessionStorage.getItem(pendingChoiceKey)).toBeNull()
+    expect(methods.resolveSubmission).not.toHaveBeenCalled()
+    expect(panel.getByRole('button', { name: 'Next step' })).toBe(next)
+    expect(panel.queryByText('Partially correct')).toBeNull()
+  },
+)
+
+test('a variant refusal after leaving the lesson cannot redirect the window or retry delivery', async () => {
+  const methods = choiceMethods()
+  const sent = Promise.withResolvers<Awaited<ReturnType<ChoiceMethods['submitAnswer']>>>()
+  methods.submitAnswer.mockReturnValue(sent.promise)
+  const { library, surface } = await openChoiceWindow(methods, { ...choice, draft: loadedChoice })
+  surface.send()
+  const id = methods.submitAnswer.mock.calls[0]?.[0].submissionId
+  if (!id) throw new Error('Missing Send ID')
+  library.returnToProgram()
+  sent.resolve(success(refusedChoice(id, 'variant-unknown')))
+  await vi.waitFor(() => {
+    expect(sessionStorage.getItem(pendingChoiceKey)).toBeNull()
+  })
+  library.onChange({ kind: 'opened', resumed: true })
+  expect(library.getSnapshot().step).toBeNull()
+  expect(methods.submitAnswer).toHaveBeenCalledTimes(1)
+  expect(methods.resolveSubmission).not.toHaveBeenCalled()
+})
+
+test('uses a fresh native last submission even if its timestamp ties a cached result', async () => {
+  const methods = choiceMethods()
+  methods.submitAnswer.mockImplementation(({ submissionId }) =>
+    Promise.resolve(success({ ...acceptedChoice, submissionId })),
+  )
+  methods.resolveSubmission.mockImplementation(({ submissionId }) =>
+    Promise.resolve(
+      success({
+        ...partialChoice,
+        submissionId,
+        attempt: { ...partialChoice.attempt, submissionId },
+      }),
+    ),
+  )
+  const { panel, answer, notify } = await openChoiceExercise(
+    { ...choice, draft: loadedChoice },
+    methods,
+  )
+  fireEvent.click(panel.getByRole('button', { name: 'Send for checking' }))
+  const request = methods.submitAnswer.mock.calls[0]?.[0]
+  if (!request) throw new Error('Missing local submission')
+  await panel.findByText('Checking answer…')
+  await notify('draft', 1, { stepId: 'first', revision: 1 })
+  await notify('submission', 2, {
+    stepId: 'first',
+    submissionId: request.submissionId,
+    status: 'graded',
+  })
+  expect(panel.getByText('Attempt 2: 1 of 2 points')).toBeTruthy()
+  await answer(
+    success({
+      ...choiceStep,
+      exercise: {
+        ...choice,
+        draft: loadedChoice,
+        lastSubmission: { ...acceptedChoice, submissionId: request.submissionId },
+      },
+    }),
+  )
+  expect(panel.queryByText('Checking answer…')).toBeNull()
+  expect(panel.getByText('Attempt 2: 1 of 2 points')).toBeTruthy()
+  await notify('draft', 3, { stepId: 'first', revision: 1 })
+  await answer(
+    success({
+      ...choiceStep,
+      exercise: {
+        ...choice,
+        draft: loadedChoice,
+        lastSubmission: {
+          ...partialChoice,
+          attempt: {
+            ...partialChoice.attempt,
+            attemptNumber: 3,
+            result: { ...partialChoice.attempt.result, message: 'A newer confirmed result.' },
+          },
+        },
+      },
+    }),
+  )
+  expect(panel.getByText('Attempt 3: 1 of 2 points')).toBeTruthy()
+  expect(panel.getByText('A newer confirmed result.')).toBeTruthy()
+  expect(panel.queryByText('Attempt 2: 1 of 2 points')).toBeNull()
+})
+
+test('recovers terminal status that arrived before the held accepted material', async () => {
+  const methods = choiceMethods()
+  methods.resolveSubmission.mockResolvedValueOnce(success(partialChoice))
+  const { panel, answer, notify } = await openProgram(undefined, undefined, {
+    saveDraft: vi.fn(),
+    choice: methods,
+  })
+  fireEvent.click(await panel.findByRole('button', { name: programLessonName }))
+  await notify('submission', 1, {
+    stepId: 'first',
+    submissionId: '4ddd67bf-0d8c-41d8-9d28-46f6a31c801a',
+    status: 'graded',
+  })
+  expect(methods.resolveSubmission).not.toHaveBeenCalled()
+  await answer(
+    success({
+      ...choiceStep,
+      exercise: { ...choice, draft: loadedChoice, lastSubmission: acceptedChoice },
+    }),
+  )
+  expect(await panel.findByText('Partially correct')).toBeTruthy()
+  expect(methods.resolveSubmission.mock.calls.map(([request]) => request)).toEqual([
+    { courseId: 'course-a', stepId: 'first', submissionId: '4ddd67bf-0d8c-41d8-9d28-46f6a31c801a' },
+  ])
+  expect(panel.queryByText('Checking answer…')).toBeNull()
+  expect(methods.submitAnswer).not.toHaveBeenCalled()
+})
+
+test('coalesces terminal invalidation with an in-flight status read of the accepted answer', async () => {
+  const methods = choiceMethods()
+  const id = '4ddd67bf-0d8c-41d8-9d28-46f6a31c801a'
+  const deferred = Promise.withResolvers<Awaited<ReturnType<ChoiceMethods['resolveSubmission']>>>()
+  methods.resolveSubmission
+    .mockReturnValueOnce(deferred.promise)
+    .mockResolvedValueOnce(success(partialChoice))
+  const { panel, mounted, notify } = await openChoiceExercise(
+    { ...choice, draft: loadedChoice, lastSubmission: acceptedChoice },
+    methods,
+  )
+  await act(() => {
+    mounted.interrupt()
+    return Promise.resolve()
+  })
+  expect(
+    within(document.body).getByRole('dialog', { name: 'Could not get a response' }),
+  ).toBeTruthy()
+  expect(methods.resolveSubmission).toHaveBeenCalledTimes(1)
+  await act(() => {
+    mounted.reopen({ topic: 'opened', resumed: false, cursor: { epoch: 'two', sequence: 0 } })
+    return Promise.resolve()
+  })
+  await notify('submission', 1, {
+    cursor: { epoch: 'two', sequence: 1 },
+    stepId: 'first',
+    submissionId: id,
+    status: 'graded',
+  })
+  expect(methods.resolveSubmission).toHaveBeenCalledTimes(1)
+  await act(async () => {
+    deferred.resolve(success({ ...acceptedChoice, status: 'checking' }))
+    await deferred.promise
+  })
+  expect(await panel.findByText('Partially correct')).toBeTruthy()
+  expect(methods.resolveSubmission.mock.calls.map(([request]) => request)).toEqual([
+    { courseId: 'course-a', stepId: 'first', submissionId: id },
+    { courseId: 'course-a', stepId: 'first', submissionId: id },
+  ])
+  expect(methods.submitAnswer).not.toHaveBeenCalled()
+})
 
 // Failure changes the reading styles or the step area's composition of safe Markdown and attribution.
 test('leads with centered material headings and preserves native reading and attribution', async () => {

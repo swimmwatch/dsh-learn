@@ -6,7 +6,7 @@
 import type {
   CourseListPage,
   CourseView,
-  DraftView,
+  ExerciseView,
   GetCourseRequest,
   GetProgramRequest,
   GetResumeTargetRequest,
@@ -15,15 +15,20 @@ import type {
   LastPlaceView,
   ListCoursesRequest,
   MarkStudiedRequest,
+  NativeDraftView,
+  NativeSaveDraftRequest,
+  NativeStepView,
   PanelPreferencesView,
   ProgramView,
+  ResetDraftRequest,
+  ResolveSubmissionRequest,
   ResumeTarget,
-  SaveDraftRequest,
   SaveLastPlaceRequest,
   SavePanelPreferencesRequest,
   SourceView,
-  StepView,
   StudiedResult,
+  SubmissionView,
+  SubmitAnswerRequest,
   WatchChangesRequest,
 } from 'dsh-learn/types'
 import type { ReactNode } from 'react'
@@ -68,7 +73,7 @@ export type ListReply = ReadReply<CourseListPage>
 export type CourseReply = ReadReply<CourseView>
 export type CourseHeader = Pick<CourseView, 'courseId' | 'title' | 'shortDescription' | 'icon'>
 export type ProgramReply = ReadReply<ProgramView>
-export type StepReply = ReadReply<StepView>
+export type StepReply = ReadReply<NativeStepView>
 
 export interface ProgramRemote {
   getProgram: (request: GetProgramRequest, signal: AbortSignal) => Promise<ProgramReply>
@@ -93,7 +98,22 @@ export interface PlaceRemote {
 }
 
 export interface DraftRemote {
-  saveDraft: (request: SaveDraftRequest, signal: AbortSignal) => Promise<ReadReply<DraftView>>
+  saveDraft: (
+    request: Omit<NativeSaveDraftRequest, 'answer'> & Pick<NativeDraftView, 'answer'>,
+    signal: AbortSignal,
+  ) => Promise<ReadReply<NativeDraftView>>
+}
+
+export interface ChoiceRemote {
+  submitAnswer: (
+    request: SubmitAnswerRequest,
+    signal: AbortSignal,
+  ) => Promise<ReadReply<SubmissionView>>
+  resolveSubmission: (
+    request: ResolveSubmissionRequest,
+    signal: AbortSignal,
+  ) => Promise<ReadReply<SubmissionView>>
+  resetDraft: (request: ResetDraftRequest, signal: AbortSignal) => Promise<ReadReply<ExerciseView>>
 }
 
 export interface StudyRemote {
@@ -159,6 +179,7 @@ interface ScopedPanelContext extends PanelContext {
         StudyRemote &
         PlaceRemote &
         DraftRemote &
+        ChoiceRemote &
         ResumeRemote &
         PreferencesRemote
     >

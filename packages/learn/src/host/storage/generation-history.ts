@@ -170,7 +170,20 @@ const draftPreservationInventory = {
   generation: 20,
   tables: { ...fixtureExerciseInventory.tables, set_aside_records: 6 },
 } as const
-export const storeGeneration = draftPreservationInventory.generation
+const choiceInventory = {
+  ...draftPreservationInventory,
+  generation: 21,
+  tables: {
+    ...draftPreservationInventory.tables,
+    step_contents: 3,
+    exercise_checks: 2,
+    drafts: 2,
+    condition_variants: 1,
+    submissions: 1,
+    closed_submissions: 1,
+  },
+} as const
+export const storeGeneration = choiceInventory.generation
 
 export const generationHistory = [
   ...knowledgeBaseHistory,
@@ -187,4 +200,5 @@ export const generationHistory = [
   panelPreferencesInventory,
   fixtureExerciseInventory,
   draftPreservationInventory,
+  choiceInventory,
 ] as const

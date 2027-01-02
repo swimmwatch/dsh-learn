@@ -303,10 +303,12 @@
 | `status` | Заполнено | `null` |
 | --- | --- | --- |
 | `rejected` | `rejection`, при повторе — тот же, что в первый раз | всё остальное, кроме `submissionId` и `stepId` |
-| `accepted`, `checking` | у открытой работы с начала проверки `reviewedBy`, `stepVersion`, `acceptedAt`, `answer`, прежние `effective` и `warnBeforeSubmit`, `budget` с занятым местом | `rejection`, `failureReason`, `attempt`, `metrics` |
+| `accepted`, `checking` | у открытой работы с начала проверки `reviewedBy`, `stepVersion`, `presentationRevision`, `acceptedAt`, `answer`, прежние `effective` и `warnBeforeSubmit`, `budget` с занятым местом | `rejection`, `failureReason`, `attempt`, `metrics` |
 | `graded` | то же, `attempt` с результатом, новые `effective`, `budget`, `warnBeforeSubmit`, `metrics` | `rejection`, `failureReason` |
 | `failed` | как у `accepted`, `failureReason`, место свободно. `canRetryCheck` бывает `true` только у открытой работы | `rejection`, `attempt`, `metrics` |
 | `stopped` | как у `accepted`, место свободно. Только код и SQL | `rejection`, `failureReason`, `attempt`, `metrics` |
+
+После технического сбоя выбора панель может снова отправить показанный ответ с новым идентификатором. Она берёт `presentationRevision` из принятого снимка вместе с доказанным порядком вариантов и не подставляет текущую редакцию шага. Если форму снимка нельзя подтвердить, панель показывает сбой, но не предлагает повторную отправку с этой формой.
 
 #### Результат по типам заданий
 
@@ -438,6 +440,7 @@ sequenceDiagram
     "status": "accepted",
     "rejection": null,
     "stepVersion": 2,
+    "presentationRevision": 0,
     "acceptedAt": "2026-12-24T10:21:00.000Z",
     "answer": {
       "answer": { "kind": "numeric", "value": "3,14" },
@@ -484,6 +487,7 @@ sequenceDiagram
       "practiceReason": null
     },
     "stepVersion": null,
+    "presentationRevision": null,
     "acceptedAt": null,
     "answer": null,
     "failureReason": null,
@@ -558,6 +562,7 @@ sequenceDiagram
     "status": "graded",
     "rejection": null,
     "stepVersion": 2,
+    "presentationRevision": 0,
     "acceptedAt": "2026-12-24T10:21:00.000Z",
     "answer": {
       "answer": { "kind": "numeric", "value": "3,14" },
@@ -688,6 +693,7 @@ sequenceDiagram
     "status": "accepted",
     "rejection": null,
     "stepVersion": 1,
+    "presentationRevision": 0,
     "acceptedAt": "2026-12-24T11:00:00.000Z",
     "answer": {
       "answer": { "kind": "open-work", "mode": "text", "text": "Медиана устойчива к выбросам, потому что…" },
@@ -830,6 +836,7 @@ sequenceDiagram
   "status": "stopped",
   "rejection": null,
   "stepVersion": 1,
+  "presentationRevision": 0,
   "acceptedAt": "2026-12-24T12:00:00.000Z",
   "answer": {
     "answer": {

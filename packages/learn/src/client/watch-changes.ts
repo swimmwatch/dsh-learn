@@ -24,6 +24,7 @@ export type ChangeNotice =
     }
   | { kind: 'preparation'; courseId: string }
   | { kind: 'draft'; courseId: string; stepId: string }
+  | { kind: 'submission'; courseId: string; stepId: string; submissionId: string }
   | { kind: 'preferences' }
 
 const topics = {
@@ -35,6 +36,7 @@ const topics = {
   lessonsOpened: 'lessons-opened',
   progress: 'progress',
   draft: 'draft',
+  submission: 'submission',
   preferences: 'preferences',
 } as const satisfies Record<string, ChangeEvent['topic']>
 
@@ -85,6 +87,7 @@ function readFrame(value: unknown) {
     courseId: value.courseId,
     stepId: value.stepId,
     revision: value.revision,
+    submissionId: value.submissionId,
   }
 }
 
@@ -151,6 +154,17 @@ function progressNotice(courseId: unknown, stepId: unknown): ChangeNotice {
 function dispatchNotice(frame: ReturnType<typeof readFrame>): ChangeNotice | undefined {
   if (frame.topic === topics.preferences) return { kind: 'preferences' }
   if (frame.topic === topics.draft) return draftNotice(frame.courseId, frame.stepId, frame.revision)
+  if (frame.topic === topics.submission) {
+    const { courseId, stepId, submissionId } = frame
+    if (
+      typeof courseId === 'string' &&
+      typeof stepId === 'string' &&
+      typeof submissionId === 'string'
+    ) {
+      return { kind: 'submission', courseId, stepId, submissionId }
+    }
+    return
+  }
   return noticeFor(frame)
 }
 

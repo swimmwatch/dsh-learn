@@ -51,12 +51,12 @@ export function russianReadingPort(env: NodeJS.ProcessEnv) {
 /**
  * Count socket rows as well as identified PIDs so an unreported owner cannot hide another listener.
  * @param snapshot - Headerless TCP listener rows for the reserved design port.
- * @param port - Reserved override selected by the batch guard.
+ * @param port - Reserved port selected by the batch guard.
  * @returns The single identified loopback listener PID.
  */
 export function russianDesignListenerPid(
   snapshot: string,
-  port: RussianDesignOverridePort,
+  port: ReturnType<typeof russianReadingPort>,
 ): number {
   const rows = snapshot.trim().split('\n')
   const [row] = rows

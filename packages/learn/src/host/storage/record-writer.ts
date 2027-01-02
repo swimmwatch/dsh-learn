@@ -4,7 +4,7 @@ import type { CourseRecordScope, createGenerationFence } from './generation-fenc
 import type { nativeDomain, openNativeDomain } from './native-domain.ts'
 import { classifyRecord, type OccupiedRecord, type RecordContract } from './record-envelope.ts'
 import { isKnowledgeBaseTable, type KnowledgeBaseTable } from './record-formats.ts'
-import { preservation, type PreservationTimeProvider } from './set-aside-record.ts'
+import { preservation, type ReplacementPermission } from './set-aside-record.ts'
 import { storageUnavailable } from './store-error.ts'
 import {
   isUnknownWriteFailure,
@@ -26,6 +26,9 @@ type ObservedTable =
   | 'diagnostics'
   | 'studied_marks'
   | 'drafts'
+  | 'condition_variants'
+  | 'submissions'
+  | 'closed_submissions'
   | MaterialTable
   | KnowledgeBaseTable
 type MainReservation = { before: string | null; proposed: string | null }
@@ -36,6 +39,8 @@ type ObservedPut = {
 } & WriteAuthority
 type WriteAuthority = {
   relation?: MainReservation | undefined
+  submissionOwner?: string | undefined
+  priorSubmission?: unknown
   materialBasisChanged: boolean
 }
 const unknownConfirmedPut = () =>
@@ -74,8 +79,30 @@ const tracksPut = (
   table === 'course_files' ||
   table === 'confirmations' ||
   table === 'diagnostics' ||
+  table === 'condition_variants' ||
+  isChoiceSubmissionTable(table) ||
   tracksMaterial(table) ||
   isKnowledgeBaseTable(table)
+
+const checkedSlots: ReadonlySet<NativeTableName> = new Set([
+  'learner_profiles',
+  'course_files',
+  'confirmations',
+  'diagnostics',
+  'studied_marks',
+  'drafts',
+  'condition_variants',
+])
+const tracksConfirmedSlot = (table: NativeTableName): table is ObservedTable =>
+  checkedSlots.has(table) ||
+  isKnowledgeBaseTable(table) ||
+  tracksMaterial(table) ||
+  isChoiceSubmissionTable(table)
+
+const isChoiceSubmissionTable = (table: NativeTableName) =>
+  table === 'submissions' || table === 'closed_submissions'
+const submissionAuthority = (table: NativeTableName, owner: string, raw: unknown) =>
+  table === 'submissions' ? { submissionOwner: owner, priorSubmission: raw } : {}
 
 function observePuts(store: object) {
   const existing = observedPuts.get(store)
@@ -106,12 +133,38 @@ export function isRecordPutSettled(store: object, table: ObservedTable, key: str
 }
 
 /**
+ * @param store The original native opening.
+ * @param key Exact submission UUID, never a course or answer identifier.
+ * @returns The preceding confirmed row while an in-place transition is not acknowledged.
+ */
+export function priorConfirmedSubmission(store: object, key: string): unknown {
+  const observed = observedPuts.get(store)
+  const slot = recordSlot('submissions', key)
+  return (observed?.pending.get(slot) ?? observed?.unknown.get(slot))?.priorSubmission
+}
+
+/**
  * @param store The exact ready native opening used by its writers.
  * @param courseId The addressed deciding record, even if its put is not visible yet.
  */
 export function requireSettledCourseAuthority(store: object, courseId: string) {
   if (!isRecordPutSettled(store, 'courses', courseId))
     throw storageUnavailable('read-failed', 'Хранилище недоступно.')
+}
+
+/**
+ * Refuse an absence or latest-variant decision while a put for this edition is unconfirmed.
+ * @param store The original opening used by the condition variant writer.
+ * @param editionPrefix The native exact version prefix, including its trailing separator.
+ */
+export function requireSettledChoiceEdition(store: object, editionPrefix: string) {
+  const observed = observePuts(store)
+  const prefix = recordSlot('condition_variants', editionPrefix)
+  for (const slots of [observed.pending, observed.unknown]) {
+    for (const slot of slots.keys()) {
+      if (slot.startsWith(prefix)) throw storageUnavailable('read-failed', 'Хранилище недоступно.')
+    }
+  }
 }
 
 /**
@@ -140,6 +193,30 @@ export function materialBasisGeneration(store: object, courseId: string, materia
 function unsettledPuts(store: object) {
   const observed = observedPuts.get(store)
   return observed ? [...observed.pending.values(), ...observed.unknown.values()] : []
+}
+
+/**
+ * An opaque ID may be absent from native entries while the deciding put is unsettled.
+ * @param store The opening used by the submission writer.
+ * @param courseId The owner of pending submission and closure writes for this course.
+ */
+export function requireSettledCourseSubmissions(store: object, courseId: string) {
+  if (
+    unsettledPuts(store).some(
+      (put) => put.courseId === courseId && isChoiceSubmissionTable(put.table),
+    )
+  )
+    throw storageUnavailable('read-failed', 'Хранилище недоступно.')
+}
+
+/**
+ * Numbering an accepted check needs study history for this step, not unrelated closures.
+ * @param store The original opening used by the submission writer.
+ * @param owner The exact course/step owner of the in-progress submission.
+ */
+export function requireSettledStepSubmissions(store: object, owner: string) {
+  if (unsettledPuts(store).some((put) => put.submissionOwner === owner))
+    throw storageUnavailable('read-failed', 'Хранилище недоступно.')
 }
 
 /**
@@ -185,19 +262,23 @@ export function requireSettledKnowledgeBase(store: object, courseId: string) {
  * @returns Whether this opening has no pending or unknown history put for this course.
  */
 export function isCourseHistorySettled(store: object, courseId: string) {
-  return !unsettledPuts(store).some(
-    ({ table, courseId: owner, materialPublication }) =>
-      owner === courseId &&
-      (materialPublication ||
-        isKnowledgeBaseTable(table) ||
-        table === 'course_files' ||
-        table === 'course_changes' ||
-        table === 'studied_marks' ||
-        table === 'drafts' ||
-        table === 'confirmations' ||
-        table === 'diagnostics'),
-  )
+  return !unsettledPuts(store).some((put) => put.courseId === courseId && affectsCourseHistory(put))
 }
+
+const courseHistoryTables: ReadonlySet<ObservedTable> = new Set([
+  'course_files',
+  'course_changes',
+  'studied_marks',
+  'drafts',
+  'condition_variants',
+  'submissions',
+  'closed_submissions',
+  'confirmations',
+  'diagnostics',
+])
+
+const affectsCourseHistory = ({ table, materialPublication }: ObservedPut) =>
+  materialPublication || isKnowledgeBaseTable(table) || courseHistoryTables.has(table)
 
 /**
  * Compare the last settled relation with the validated intent, never a read of provisional bytes.
@@ -338,17 +419,7 @@ export function createRecordWriter(
   }
 
   function requireConfirmedSlot(table: NativeTableName, key: string) {
-    if (
-      (table === 'learner_profiles' ||
-        table === 'course_files' ||
-        table === 'confirmations' ||
-        table === 'diagnostics' ||
-        isKnowledgeBaseTable(table) ||
-        table === 'studied_marks' ||
-        table === 'drafts' ||
-        tracksMaterial(table)) &&
-      !isRecordPutSettled(store, table, key)
-    )
+    if (tracksConfirmedSlot(table) && !isRecordPutSettled(store, table, key))
       throw storageUnavailable('read-failed', 'Хранилище недоступно.')
   }
 
@@ -356,7 +427,7 @@ export function createRecordWriter(
     intent: Write<T>,
     raw: unknown,
     owner: string,
-    replace?: PreservationTimeProvider,
+    replace?: ReplacementPermission,
   ) {
     const { table, key, courseId, contract } = intent
     const previous = raw === undefined ? undefined : classifyRecord(key, raw, contract)
@@ -429,7 +500,7 @@ export function createRecordWriter(
      * @param replace Explicit permission and time for preserving a replaceable damaged slot.
      * @returns Whether the native put was dispatched and acknowledged.
      */
-    async write<T>(intent: Write<T>, replace?: PreservationTimeProvider) {
+    async write<T>(intent: Write<T>, replace?: ReplacementPermission) {
       const { table, key, courseId, contract, signal = { aborted: false } } = intent
       requireConfirmedSlot(table, key)
       if (table === 'diagnostics') requireSettledCourseDiagnostics(store, courseId)
@@ -462,6 +533,7 @@ export function createRecordWriter(
         },
         {
           relation: mainReservation(contract.mainReservation, previous, data),
+          ...submissionAuthority(table, owner, raw),
           materialBasisChanged: materialBasisChanged(contract.materialBasis, previous, data),
         },
       )

@@ -129,7 +129,8 @@ const contract: RecordContract<Preserved> = {
   },
 }
 
-export type PreservationTimeProvider = (previous: UnreadableRecord) => string | undefined
+export type ReplacementPermission =
+  ((previous: UnreadableRecord) => string | undefined) | { draftDamagedAt: string }
 type PreservationRows = {
   get(key: string): unknown
   put(key: string, value: unknown): Promise<void>
@@ -205,13 +206,22 @@ export const preservation = {
   requiredTime(
     address: PreservationAddress,
     previous: OccupiedRecord<unknown> | undefined,
-    replacement?: PreservationTimeProvider,
+    replacement?: ReplacementPermission,
   ) {
-    if (previous?.kind !== 'unreadable') return
+    if (previous === undefined) return
     const { courseId } = address
-    const newer = previous.problem === 'newer-version'
-    const at = replaceableSource(address, previous.owner) ? replacement?.(previous) : undefined
-    if (newer || at === undefined) throw dependentRecordError('course', courseId, previous)
+    // Reading can prove a decoded draft unusable for its published form. It still
+    // needs an owned source and the same preservation ACK as structurally damaged data.
+    const owned = replaceableSource(address, previous.owner)
+    const draftAt =
+      address.table === 'drafts' && typeof replacement === 'object'
+        ? replacement.draftDamagedAt
+        : undefined
+    if (previous.kind === 'readable') return owned ? draftAt : undefined
+    const time = typeof replacement === 'function' ? replacement : () => draftAt
+    const at = owned ? time(previous) : undefined
+    if (previous.problem === 'newer-version' || at === undefined)
+      throw dependentRecordError('course', courseId, previous)
     return at
   },
   async write(rows: PreservationRows, owner: string, source: PreservationSource) {

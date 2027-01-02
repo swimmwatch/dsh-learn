@@ -37,15 +37,16 @@ export type PublishedCourseStore = {
 }
 export type PublishedModuleReaders = CourseProgramReaders & {
   readProgress?: (
-    courseId: string,
+    course: ActiveCourse,
     modules: PublishedModule[],
     report: RecordDiagnosticSink,
     activity?: {
-      course: ActiveCourse
       awaitingDiagnostic: boolean
       readers: CourseProgramReaders
     },
-  ) => Pick<ActiveCourseCandidate, 'progressPercent' | 'lastActivityAt' | 'currentLesson'>
+  ) => Pick<ActiveCourseCandidate, 'progressPercent' | 'lastActivityAt' | 'currentLesson'> & {
+    score?: number
+  }
 }
 
 const agentTables = [
@@ -230,7 +231,6 @@ function courseFacts<T extends CourseModuleFacts>(course: ActiveCourse, modules:
     origin: origin.kind,
     modules,
     passThreshold: rules.passThreshold,
-    // The current publication has no exercise result records.
     score: 0,
     lastActivityAt: null,
   }
@@ -268,9 +268,9 @@ function readActive(
   )
   if ('problem' in facts) return facts
   const activity = includeActivity
-    ? { course, awaitingDiagnostic: facts.awaitingDiagnostic, readers }
+    ? { awaitingDiagnostic: facts.awaitingDiagnostic, readers }
     : undefined
-  const study = readers.readProgress?.(courseId, authority.modules, report, activity)
+  const study = readers.readProgress?.(course, authority.modules, report, activity)
   return { ...facts, ...(study ?? { progressPercent: 0 }) }
 }
 
@@ -451,9 +451,13 @@ export function bindAgentCourseListSnapshot(
       }
       if (pendingDeletionCourseIds.has(course.courseId)) return
       const modules = authority.modules.map(listModuleFacts)
-      const progress = readers.readProgress?.(course.courseId, authority.modules, reportAgent)
+      const progress = readers.readProgress?.(course, authority.modules, reportAgent)
       const progressPercent = progress ? progress.progressPercent : 0
-      return applyRecipientDiagnostic({ ...courseFacts(course, modules), progressPercent })
+      return applyRecipientDiagnostic({
+        ...courseFacts(course, modules),
+        progressPercent,
+        score: progress?.score ?? 0,
+      })
     })
     const { unreadableProfileRecords } = captured
     const agentRecords = readers.agentRecords(ready, reportAgent)

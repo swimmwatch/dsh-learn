@@ -11,14 +11,15 @@ import type { CourseListPage } from '../../types.ts'
 import { calculateProgramProgress } from '../model/program-progress.ts'
 import type { ProgramRead, StepFact } from '../service/program.ts'
 import {
+  type ActiveCourse,
   confirmedCourseTables,
   readCourseDiagnostic,
   readCourseState,
   type ReadPendingCourseDeletion,
 } from './course-read-facts.ts'
-import { fixtureCheckProblem, readStepEdition } from './step-edition.ts'
+import { publishedScore, readPublishedStudy } from './published-study.ts'
+import { readExerciseCheck, readStepEdition } from './step-edition.ts'
 import { readPublishedActivity } from './step-snapshot.ts'
-import { readStudiedMark, studiedMarkKey } from './studied-mark-record.ts'
 
 type PublishedModules = Extract<
   ReturnType<typeof readPublishedModules>,
@@ -30,52 +31,17 @@ function unreadable(courseId: string, reason: RecordReadReason): ProgramRead {
 }
 
 /**
- * Read the exact current step addresses only. The first theory mark survives a version or move;
- * a practice check does not supply a result, and the fixture has no attempt facts.
- * @param store The original opening, not an adapter that loses unsettled-slot tracking.
- * @param courseId The owning course of the current composition.
- * @param modules Already captured, ordered authority, without a second course read.
- * @param report Metadata only for an unreadable mark owned by this course.
- * @returns Published modules with completion on each current step reference.
- */
-export function readPublishedStudy(
-  store: Parameters<typeof readStudiedMark>[0],
-  courseId: string,
-  modules: readonly PublishedModules[number][],
-  report: RecordDiagnosticSink,
-) {
-  return modules.map(({ lessons, ...module }) => ({
-    ...module,
-    lessons:
-      lessons?.map(({ steps, ...lesson }) => ({
-        ...lesson,
-        steps: steps.map(({ stepId, checkVersion }) => {
-          if (checkVersion !== null) return { stepId, completed: false }
-          const mark = readStudiedMark(store, courseId, stepId)
-          if (mark.kind === 'unreadable' && mark.owner === courseId)
-            report({
-              table: 'studied_marks',
-              key: studiedMarkKey(courseId, stepId),
-              problem: mark.problem,
-            })
-          return { stepId, completed: mark.kind === 'readable' }
-        }),
-      })) ?? null,
-  }))
-}
-
-/**
  * @param store The original opening used by the mark writer.
  * @returns A progress reader for consumers that already captured the effective publication.
  */
 export function bindPublishedProgress(
   store: Parameters<typeof readPublishedActivity>[0],
 ): NonNullable<PublishedModuleReaders['readProgress']> {
-  return (courseId, modules, report, activity) => {
+  return (course, modules, report, activity) => {
     const place = activity
       ? readPublishedActivity(
           store,
-          activity.course,
+          course,
           modules,
           activity.awaitingDiagnostic,
           report,
@@ -83,11 +49,12 @@ export function bindPublishedProgress(
         )
       : { lastActivityAt: null, lesson: undefined }
     const { lastActivityAt, lesson } = place
-    const progress = readProgress(store, courseId, modules, report)
+    const progress = readProgress(store, course, modules, report)
     if (!progress) return { lastActivityAt, progressPercent: null, currentLesson: null }
     return {
       lastActivityAt,
       progressPercent: progress.progressPercent,
+      score: progress.score,
       currentLesson: currentLesson(progress, lesson),
     }
   }
@@ -95,13 +62,13 @@ export function bindPublishedProgress(
 
 function readProgress(
   store: Pick<PublishedCourseStore, 'table'>,
-  courseId: string,
+  course: ActiveCourse,
   modules: PublishedModules,
   report: RecordDiagnosticSink,
 ) {
   try {
-    const facts = readPublishedStudy(store, courseId, modules, report)
-    return calculateProgramProgress(facts)
+    const facts = readPublishedStudy(store, course, modules, report)
+    return { ...calculateProgramProgress(facts), score: publishedScore(facts) }
   } catch {
     // A selected course can refuse metrics without losing its known place in the ordering.
     return null
@@ -150,7 +117,7 @@ function readExerciseMarkers(
   modules: PublishedModules,
   report: RecordDiagnosticSink,
 ) {
-  const exercises = new Map<string, number>()
+  const exercises = new Map<string, Pick<StepFact, 'exerciseType' | 'maxPoints'>>()
   for (const { lessons } of modules) {
     for (const { steps } of lessons ?? []) {
       for (const step of steps) {
@@ -159,14 +126,16 @@ function readExerciseMarkers(
         const content = readStepEdition(store, courseId, step, report)
         if (typeof content === 'string') return content
         if (content.kind !== 'exercise') return RECORD_READ_REASON.damaged
-        const problem = fixtureCheckProblem(
+        const check = readExerciseCheck(
           store,
           courseId,
           { ...step, checkVersion: step.checkVersion },
           report,
         )
-        if (problem) return problem
-        exercises.set(step.stepId, content.exercise.maxPoints)
+        if (typeof check === 'string') return check
+        const { form, maxPoints } = content.exercise
+        if (check.key.kind !== form.kind) return RECORD_READ_REASON.damaged
+        exercises.set(step.stepId, { exerciseType: form.kind, maxPoints })
       }
     }
   }
@@ -189,7 +158,11 @@ function capture(
   courseId: string,
   report: RecordDiagnosticSink,
   readers: PublishedModuleReaders,
-  readStudy: (courseId: string, modules: PublishedModules) => ReturnType<typeof readPublishedStudy>,
+  readStudy: (
+    course: ActiveCourse,
+    modules: PublishedModules,
+    usesChoice: (stepId: string) => boolean,
+  ) => ReturnType<typeof readPublishedStudy>,
   readPending?: ReadPendingCourseDeletion,
 ): ProgramRead {
   const state = readCourseState(store, courseId, report, readPending)
@@ -203,6 +176,7 @@ function capture(
   }
   const exercises = readExerciseMarkers(store, courseId, authority.modules, report)
   if (typeof exercises === 'string') return unreadable(courseId, exercises)
+  const usesChoice = (id: string) => exercises.get(id)?.exerciseType !== 'text'
   const {
     title,
     changeNumber,
@@ -218,17 +192,17 @@ function capture(
       changeNumber,
       passThreshold,
       awaitingDiagnostic,
-      modules: readStudy(courseId, authority.modules).map(({ lessons, ...module }) => ({
+      modules: readStudy(data, authority.modules, usesChoice).map(({ lessons, ...module }) => ({
         ...module,
         // The text marker does not require the separate content record or its files.
         lessons:
           lessons?.map(({ steps, ...lesson }) => ({
             ...lesson,
             steps: steps.map<StepFact>((step) => {
-              const maxPoints = exercises.get(step.stepId)
-              return maxPoints === undefined
-                ? { ...step, kind: 'text', exerciseType: null, score: 0, maxPoints: 0 }
-                : { ...step, kind: 'exercise', exerciseType: 'text', score: 0, maxPoints }
+              const exercise = exercises.get(step.stepId)
+              return exercise === undefined
+                ? { ...step, kind: 'text', exerciseType: null, maxPoints: 0 }
+                : { ...step, kind: 'exercise', ...exercise }
             }),
           })) ?? null,
       })),
@@ -250,8 +224,11 @@ export function bindProgramSnapshot(
   readPending?: ReadPendingCourseDeletion,
 ) {
   const confirmed = confirmedCourseTables(store)
-  const readStudy = (courseId: string, modules: PublishedModules) =>
-    readPublishedStudy(store, courseId, modules, report)
+  const readStudy = (
+    course: ActiveCourse,
+    modules: PublishedModules,
+    usesChoice: (stepId: string) => boolean,
+  ) => readPublishedStudy(store, course, modules, report, usesChoice)
   return async (courseId: string): Promise<ProgramRead> => {
     let outcome: ProgramRead
     try {

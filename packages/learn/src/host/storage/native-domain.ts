@@ -3,6 +3,8 @@ import { z } from 'zod'
 
 import {
   draftPreservationVersion,
+  draftRecordVersion,
+  exerciseCheckRecordVersion,
   isNativeRowKey,
   panelPreferencesTable,
   stepContentRecordVersion,
@@ -33,8 +35,11 @@ export const nativeDomain = {
     plan_versions: rawRecord,
     compositions: rawRecord,
     step_contents: { ...rawRecord, recordVersion: stepContentRecordVersion },
-    exercise_checks: rawRecord,
-    drafts: rawRecord,
+    exercise_checks: { ...rawRecord, recordVersion: exerciseCheckRecordVersion },
+    drafts: { ...rawRecord, recordVersion: draftRecordVersion },
+    condition_variants: rawRecord,
+    submissions: rawRecord,
+    closed_submissions: rawRecord,
     course_files: rawRecord,
     course_changes: rawRecord,
     last_places: rawRecord,

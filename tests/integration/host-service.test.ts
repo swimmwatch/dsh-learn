@@ -286,7 +286,7 @@ async function exerciseNativeReading(
   ] as const) {
     const rows = store.table(table)
     const futureRow = {
-      v: table === 'step_contents' ? 3 : 2,
+      v: table === 'step_contents' ? 4 : 2,
       owner,
       data: 'unreadable future fixture',
     }
@@ -919,6 +919,9 @@ test.each<{
             'step_contents',
             'exercise_checks',
             'drafts',
+            'condition_variants',
+            'submissions',
+            'closed_submissions',
             'course_files',
             'course_changes',
             'last_places',

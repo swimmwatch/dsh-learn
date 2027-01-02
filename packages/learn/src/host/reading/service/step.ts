@@ -2,7 +2,7 @@ import type { RecordReadReason } from '../../../shared/course-read-errors.ts'
 import type { sourceRef } from '../../authoring/index.ts'
 import { isCourseId } from '../../library/index.ts'
 import type {
-  FixtureExerciseView,
+  ExerciseView,
   GetStepRequest as StepRequest,
   StorageUnavailableReason,
   StudiedView,
@@ -45,7 +45,7 @@ export type StepRead =
       current: ReturnType<typeof locateStep>
       blocks: ReadBlock[]
       studied: StudiedView | null
-      exercise?: FixtureExerciseView | undefined
+      exercise?: ExerciseView | undefined
     }
 
 interface Ports<Chip, Link> {
@@ -127,9 +127,14 @@ async function projectBlock<Chip, Link>(
   return { ...image, file, sources: chips }
 }
 
-function projectStudy(studied: StudiedView | null, exercise: FixtureExerciseView | undefined) {
+function projectStudy(studied: StudiedView | null, exercise: ExerciseView | undefined) {
   return exercise
-    ? ({ kind: 'exercise', completed: false, studied: null, exercise } as const)
+    ? ({
+        kind: 'exercise',
+        completed: exercise.effective.completed,
+        studied: null,
+        exercise,
+      } as const)
     : ({ kind: 'text', completed: studied !== null, studied, exercise: null } as const)
 }
 
