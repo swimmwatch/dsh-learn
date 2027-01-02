@@ -1602,16 +1602,65 @@ async function reopenWide(
   else if (await moreEntry(more, menuLauncher)) await menuLauncher.press('Enter')
 }
 
-/** @param ctx - Native right sidebar session; widths are panel CSS pixels, not viewport widths. */
-export async function auditNativeSidebar(ctx: Audit) {
-  const { page, panel, info } = ctx
-  await page.addScriptTag({ content: axe.source })
+function nativeSidebarControls(page: Page) {
   const sidebar = page.locator('[data-sidebar-right-panel]:visible')
   const title = page.locator('[data-dockkit-tab-title]').filter({ hasText: /^DSH Learn$/u })
   const chip = sidebar.getByRole('tab').filter({ has: title })
   const launcher = button(sidebar, /^DSH Learn(?:$|\s.*)/u)
   const more = button(sidebar, /^(Дополнительные инструменты|More tools)$/u)
   const menuLauncher = page.getByRole('menuitem', { name: 'DSH Learn', exact: true })
+  return { sidebar, chip, launcher, more, menuLauncher }
+}
+
+/**
+ * Measure the closed surface itself; opening the tab at 320 px alone does not prove reachability.
+ * @param ctx - Base Light page with Learn initially selected in the native sidebar.
+ */
+export async function auditBaseLightLauncher(ctx: Pick<Audit, 'page' | 'panel' | 'info'>) {
+  const { page, panel, info } = ctx
+  const { sidebar, chip, launcher, more, menuLauncher } = nativeSidebarControls(page)
+  const width = 320
+  await expect(chip).toHaveAttribute('aria-selected', 'true')
+  await chip.locator('[data-dockkit-tab-close]').click()
+  await expect(chip).toHaveCount(0)
+  await expect(panel).toBeHidden()
+  const expand = button(page, /^(Открыть правую боковую панель|Open right sidebar)$/u)
+  if (await visibleWithin(expand, 2500)) await expand.click()
+  await expect(sidebar).toBeVisible()
+  await auditWidth(sidebar, width)
+
+  const direct = await visibleWithin(launcher, 2500)
+  const viaMore = direct ? false : await moreEntry(more, menuLauncher)
+  const closedWidth = await sidebar.evaluate((node) => node.getBoundingClientRect().width)
+  const route = direct ? 'guide' : viaMore ? 'more' : null
+  await attach(info, 'base-light-320-closed-tab', { closedWidth, route })
+  expect(closedWidth).toBe(width)
+  await expect(chip).toHaveCount(0)
+  expect(route, 'Learn must be reachable through the actual closed Guide or More').not.toBeNull()
+
+  const entry = direct ? launcher : menuLauncher
+  if (direct) {
+    // Sample the native keyboard focus state before Enter, not focus created by a click.
+    await entry.press('Tab')
+    await page.keyboard.press('Shift+Tab')
+  } else await entry.focus() // More is already open from keyboard input; keep focus inside it.
+  await expect(entry).toBeFocused()
+  await attach(info, 'base-light-320-launcher-focus', { route, focus: await paint(entry, 'focus') })
+  await entry.screenshot({ path: info.outputPath('base-light-320-launcher.png'), scale: 'css' })
+  await page.keyboard.press('Enter')
+  await expect(chip).toHaveAttribute('aria-selected', 'true')
+  await expect(panel).toBeVisible()
+  const openedWidth = await sidebar.evaluate((node) => node.getBoundingClientRect().width)
+  await attach(info, 'base-light-320-native-reopen', { openedWidth, route, selected: true })
+  expect(openedWidth).toBe(width)
+  await chip.screenshot({ path: info.outputPath('base-light-320-selected-tab.png'), scale: 'css' })
+}
+
+/** @param ctx - Native right sidebar session; widths are panel CSS pixels, not viewport widths. */
+export async function auditNativeSidebar(ctx: Audit) {
+  const { page, panel, info } = ctx
+  await page.addScriptTag({ content: axe.source })
+  const { sidebar, chip, launcher, more, menuLauncher } = nativeSidebarControls(page)
   for (const skin of ['base', 'claude'] as const) {
     for (const scheme of ['light', 'dark'] as const) {
       await ctx.theme(skin, scheme)

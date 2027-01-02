@@ -1971,3 +1971,64 @@ No unchanged milestone 1 surfaces except affected shared-style consumers, later 
     auxiliary worktree, stand, browser or native trial. Preserve prior evidence and profiles;
     **0/4** installed CHOICE comparisons, **0/8** acceptance, no material mutation, 04/07/08,
     PR or merge. No native time forecast from the short local cases.
+- 2027-01-02 18:23:41 MSK — Owner: «Давай не делать лишнего, господи, я уже тебе говорил это сто раз. Не надо лишнего усложнять. Давай доделаем задачу и делай только то, что нужно. Не нужно лишние какие-то проверки делать».
+  Dot distinguished normal visual acceptance in the stock owned disposable fixture from the
+  earlier test-specific no-write admission. Normal following of the selected synthetic chat
+  is not a DSH Learn visual criterion. The historic refusals and guards remain unchanged;
+  they are not proof of unsafe ordinary operation. Use only a separate fresh same-Task checkout
+  and its canonical stock no-model stand on reserved 43186. No protected profile, extra traffic
+  investigation, interception, or repeat of 04. Start with one previously unverified G1 cell;
+  later groups remain behind their existing gates.
+  - Fresh Task-owned auxiliary checkout, exact source `d8205914`: frozen install passed,
+    no prior stand root; stock `stand start --port 43186 --with-sample-course=russian-reading`
+    without model exited `0` in 33.28 s. Readiness reported loopback 43186 and an unauthenticated
+    `401`. The stock status port caption uses the default value; the actual one loopback
+    listener on 43186 and the owned archive were confirmed. Packed Learn archive SHA-256
+    `006e0d4d6ab87c4199f4ac7b4919903d68f4b7b9a0ac82aa14100d4c4b66a77b`.
+  - First ordinary visual trial: stock exact-ID All Courses requested-page-2 refusal,
+    **1 passed / 5 skipped**, exit `0`, 10.6 s case / 13.4 s suite. The installed Learn
+    panel was Russian Base Light at **1440×900**, scroll origin zero, no overflow or focus
+    in the pane and pointer outside. The existing fixture injects only the read refusal for
+    offset 5; Retry reached the genuine correlated native offset-5 reply and ready page.
+    No projected Library rows; page and console error arrays empty. The trial is an
+    actual installed product case, not a pass of the earlier no-write audit.
+  - Compared the captured panel (SHA-256
+    `e092fba06ff825b8d11c7ef76d4ce3412273d2d1cefb790cc143227cfa59702f`) with the exact
+    r2351 retained original (SHA-256
+    `8934b278b58a30531775c8ac9bb4882ee5ce5b0dc6fdc839bd0bf455ec44a6b4`). Search row and
+    content-column placement are close, the page-2 notice, selected filter and Retry remain
+    visible and the pager is absent as expected. The rail items are higher in Learn, the
+    error block begins lower, and the wording and button outline differ. Separate actual
+    state and geometry evidence, not pixel equality, new contrast/axe or a full 01 pass.
+    The historical 13-course fixture and its ready-page evidence are unchanged.
+  - **05 Base Light closed sidebar: failed at exactly 320 CSS px.** The independently reviewed
+    one-case selector used the stock fixture ownership check before sign-in, ordinary navigation,
+    and resized the sidebar after closing Learn. The retained measurement is `320`, with neither
+    the direct Guide nor the More route reaching Learn (`route: null`); exit `1`, 14.459 s wall.
+    No wide fallback or replay; keyboard reopen and its focus paint not reached. This reproduces
+    the narrower reachability failure on the real surface, not a universal launcher claim or
+    evidence of a Learn-owned defect. The test-only diff passed one-case listing, scoped lint,
+    format, both project typechecks and coverage floors (99.85% and 100%).
+  - **About and Program loading: two new partial visual pairs, phase failed.** The installed
+    Russian Base Light panel captured genuine `getCourse` and `getProgram` replies held by the
+    existing stock fixture. About was 1440×900, SHA-256
+    `f29c682a546566611c28bcc2b529095d55669c39df0f1eac9d7806616476b1dc`; Program was
+    1440×850, SHA-256 `745491634b5a9e6e85fbea7d3af1ed91134f329802836b2d1674dbc092b149c7`.
+    Both were neutral captures at scroll origin, with the exact original hashes verified;
+    those originals' export revision remains unrecorded. About preserves the heading, rail
+    and loading region, with a retained course summary and Continue rather than the sample's
+    wider skeleton. Program preserves the rail and skeleton grouping, but its title, return
+    label, metrics and content insets differ. Prototype controls are not product requirements.
+    Neither pair is pixel-identical. The suite exited `1` in 18.535 s: the stock phase's final
+    `unexpectedOperations === 0` assertion failed after the captures; the sanitized output
+    does not identify the operation. Empty page/console error arrays do not resolve that
+    failure. The assertion remained unchanged, and the phase was not retried. No scrolled
+    About Back proof or settled Claude Program metrics claim follows from these images.
+  - Kept the scoped captures and first failures. The owned stand stopped normally; status
+    reported no remaining stand process, and 43186 was released. The auxiliary run and older
+    profiles were retained, not reset. No CHOICE, new export, model, material write or 04;
+    07/08 remain gated, **0/4** installed CHOICE comparisons, **0/8** acceptance, no PR/merge.
+    Private evidence: `g1-stock-visual/disposition.md` and `g1-stock-visual/native-captures/`.
+    Next G1 work is to resolve the actual About/Program harness assertion using the retained
+    case and to triage the observed narrow entry at its owner, without repeating today's
+    passed Library case or adding checks for internal DSH traffic.

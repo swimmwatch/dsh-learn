@@ -47,6 +47,7 @@ import {
 import { longText, sampleCourse } from '../fixtures/sample-course/sample.ts'
 import {
   auditAbout,
+  auditBaseLightLauncher,
   auditGruvboxReadyList,
   auditNamedPaging,
   auditNativeSidebar,
@@ -1520,6 +1521,7 @@ const transitionClaude = 'dsl85-transition-claude'
 const auditDsl86Mode = process.env.DSH_LEARN_DESIGN_READING_WITNESS
 const auditDsl86Unresolved = auditDsl86Mode === 'dsl86-g1-unresolved'
 const auditDsl86NamedPaging = auditDsl86Mode === 'dsl86-g1-named-paging'
+const auditDsl86BaseLightLauncher = auditDsl86Mode === 'dsl86-g1-base-light-320-launcher'
 const auditGruvbox = auditDsl86Mode === 'dsl86-gruvbox-dark-medium'
 const auditDsl86 = [
   auditDsl86Mode === 'dsl86-g1-operational',
@@ -1529,6 +1531,8 @@ const auditDsl86 = [
 const completeDsl85Step6 = process.env.DSH_LEARN_DSL85_STEP6_COMPLETION === '1'
 if (auditDsl86NamedPaging && completeDsl85Step6)
   throw new Error('Named DSL86 paging cannot run with the DSL85 completion batch')
+if (auditDsl86BaseLightLauncher && completeDsl85Step6)
+  throw new Error('The single DSL86 launcher witness cannot run with the DSL85 completion batch')
 const completionWidths = [300, 480, 1440] as const
 const requestedCompletionCells = process.env.DSH_LEARN_DSL85_THEME_CELLS?.split(',')
 const reducedCompletion = process.env.DSH_LEARN_DSL85_REDUCED_INTERRUPTION === '1'
@@ -2752,7 +2756,7 @@ async function checkInstalledAppearance(
   if (mode !== 'default') await checkTextStepAppearance(panel, info, theme, mode === 'appearance')
 }
 
-if (!auditDsl86NamedPaging) {
+if (!auditDsl86NamedPaging && !auditDsl86BaseLightLauncher) {
   test('replaces the placeholder with the ready DSH Learn library', ({ page }, info) => {
     test.skip(
       auditDsl86 || auditGruvbox,
@@ -4214,6 +4218,33 @@ async function checkNativeReadingDraft(ctx: TransitionContext) {
 
 if (completeDsl85Step6) assertCompletionSelection()
 
+if (auditDsl86BaseLightLauncher) {
+  test.describe('placeholder DSL86 G1/05 launcher', () => {
+    test.use({ locale: 'ru-RU' })
+
+    test('Base Light: closed sidebar launcher at 320 CSS px', async ({ page }, info) => {
+      const port = russianReadingPort(process.env)
+      expect(port).toBe(43186)
+      assertProduct2Stand(port)
+      await signIn(page, RUSSIAN_DESIGN_BATCH, String(port))
+      await dismissRussianPreviewNotice(page)
+      await selectDesignWorkspace(page, {
+        legacyWitness: false,
+        narrowRecovery: false,
+        port,
+        libraryCapture: false,
+      })
+      await page.setViewportSize({ width: 2300, height: 900 })
+      await setRussianAppearanceScheme(page, 'light')
+      await expect(page.locator('body[data-dsh-claude-style]')).toHaveCount(0)
+      await openLibrary(page)
+      const panel = page.locator(`${panelSelector}:visible`)
+      await expect(panel).toBeVisible()
+      await auditBaseLightLauncher({ page, panel, info })
+    })
+  })
+}
+
 if (auditGruvbox) {
   test('placeholder DSL86 Gruvbox Dark Medium: ready All Courses at 640 CSS px', async ({
     page,
@@ -4425,6 +4456,7 @@ if (nativeChoiceWitness || nativeChoiceLoss || nativeChoiceTransition) {
 if (
   process.env.DSH_LEARN_STEP6_CONTINUE_READING === RUSSIAN_DESIGN_BATCH &&
   !auditDsl86 &&
+  !auditDsl86BaseLightLauncher &&
   !auditGruvbox &&
   !nativeChoiceWitness &&
   !nativeChoiceLoss &&
