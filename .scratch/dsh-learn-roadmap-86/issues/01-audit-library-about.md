@@ -52,3 +52,14 @@ or [About read states](../../../tests/client/library/about-read-states.test.tsx)
   to the opener. Scroll was `0 → 0`, not a scrolled restoration witness. Pending/refusal and Retry
   were page-local controlled reads, not native outages. See `g1-operational/test-evidence/`.
   Other widths/modes, full transition, color/axe coverage and exact visual pairs are not accepted.
+- 2027-01-02 UTC — On current main `cda513409a890bb879fa325cafbda5077962b369`, integrated as
+  `ee3a544b06792b152cefdaad50ff94d90a6d8580`, the first existing mounted list/About run exited `1`
+  (7 passed, 19 failed at fixture registration against stale generated Remote descriptors).
+  The ordinary `pnpm run build` exited `0`; the same two mounted files then passed 26/26, exit `0`.
+  No product, test or fixture source was changed. First failure, build and recheck are separate
+  receipts in `.local/task-runs/dsh-learn-roadmap-86/main-cda51340/`: `g1-01-mounted.*`,
+  `build-current.*`, `g1-01-mounted-rebuilt.*`. This verifies the mounted read states only,
+  not width, live layout/focus/contrast/axe or exact visual comparison. No current live rerun:
+  reopening the retained generation-11 fixture under generation 21 would write its stamp and
+  run recovery; preserve the prior native evidence. Pager rev 2350 exact originals and a safe
+  current synthetic fixture remain needed. The 01 criteria and status stay open.

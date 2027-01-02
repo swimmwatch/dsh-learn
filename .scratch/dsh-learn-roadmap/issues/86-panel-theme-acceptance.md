@@ -146,7 +146,7 @@ link remains a separate handoff above.
 
 | Reference group | Exact board IDs | Evidence and what remains |
 | --- | --- | --- |
-| 640 px S5 normal and S6 normal | `6355b972-e08b-8059-8008-f1051e895cfc`, `6355b972-e08b-8059-8008-f1051e8aa8c4` | Both show 2/6 and 4/6 with one completed marker; the native counts and markers share confirmation facts. S6's async third choice differs from the verified blocking-option fixture. Reconcile the reference and matching synthetic input before calling a pair exact; do not change the confirmed grading rule or falsify totals. |
+| 640 px S5 normal and S6 normal | `6355b972-e08b-8059-8008-f1051e895cfc`, `6355b972-e08b-8059-8008-f1051e8aa8c4` | The merged handoff mentions 2/6 and 4/6; the [T5 matching record](21-choice-exercises.md#t5-current-main-verification-and-exact-visual-constraint) reports 2/6 for all four 640 references, each with one completed marker. Neither statement is an agreed visual baseline. S6's async third choice differs from the verified blocking-option fixture. Reconcile both discrepancies with the exact originals and agreed synthetic input; do not falsify totals or change grading. |
 | 640 px S5 loading and S6 loading | `bb65c48f-7d07-8089-8008-f32faaa62303`, `bb65c48f-7d07-8089-8008-f32fa9bf3e0e` | Same completion/count discrepancy. The verified native client delivery diagnostic has no paired image; it is not these visual comparisons. |
 | 1440 px S5 loading, outline shown and hidden | `78092807-2bb1-80e8-8008-f34737c9fbe3`, `78092807-2bb1-80e8-8008-f34739555629` | Originals unverified; prior export outcomes unknown. Do not retry without reliable reconciliation, and do not substitute. |
 | 1440 px S6 loading, outline shown and hidden | `78092807-2bb1-80e8-8008-f347352f1985`, `78092807-2bb1-80e8-8008-f34736c24aad` | Same limitation; across both 1440 groups, 0/4 originals verified. |
@@ -700,3 +700,14 @@ No unchanged milestone 1 surfaces except affected shared-style consumers, later 
     historical stand or risk the confirmed mark. Prove a safe supported current-build fixture and
     ordinary lifecycle before a live run; no reset, cross-port launch, new environment, synthetic
     write or guard weakening was used here.
+  - **Integration check and review:** the locked `pnpm run check` completed on the merged code,
+    exit `0` (4,187 Node/Client passed, 3 skipped, 16,551/16,551 branches, 184 offline stand
+    helpers passed). `main-cda51340/locked-aggregate.{stdout,stderr,exit}` preserves the result.
+    Independent review approved the conflict resolution and confirmed that the generation-11
+    profile cannot be opened on 21 without recovery and the stamp write. Neither the review nor
+    offline green covers an installed audit, 06 evidence, or consolidated stage 2. For the next
+    authorized live step, recommend the stock runner with the approved current Russian fixture
+    in a fresh DSL-86-owned disposable profile on its reserved port, preserving the old profile
+    and native mark untouched. Dot must confirm a supported placement that does not reset or
+    reuse the retained profile. The 640 CHOICE count disagreement is recorded above without
+    choosing a value; it remains a separate future comparison input.
