@@ -952,3 +952,66 @@ No unchanged milestone 1 surfaces except affected shared-style consumers, later 
     setup and the exact `lastCourseId` is unchanged. Normal stop/status exit `0`, status
     `stopped`, independent TCP/UDP 43186 free. Older and current profiles preserved. **0/8**;
     02 open, 04 not replayed, no 07/08, new theme, export, PR or merge.
+- 2027-01-02 UTC — **Source-only method change after the split setup refusal.** The 12 fallback
+  refusals remain unnamed: no refused request's method, endpoint or intent can be recovered
+  from that receipt. The earlier G1 ordinary entry
+  [signed in, dismissed Preview and selected the workspace before opening Learn](../../../tests/e2e/stand.spec.ts#L4279-L4293).
+  The passing [DSL-21 T5 receipt](21-choice-exercises.md#L273-L278) confirms the same ordinary
+  Preview/workspace path; neither receipt is a native bootstrap wire inventory or proof of
+  zero-create at entry. Neither failed method was retried.
+  - **Pinned stock contracts, not observed rejected requests.** In installed DSH `0.3.0-rc.4`,
+    package-relative `dsh-client-connection/src/client/rpc.ts:31–75` distinguishes unary POST
+    transport from streams. `dsh-api-workspace-controller/src/client/index.ts:48–56,79–95`
+    supplies `workspace/follow` as a mux read subscription; it is not an HTTP fallback request.
+    `dsh-client-ui-workspace/src/client/navigation.ts:474–537` waits for both workspace and
+    session snapshots, then restores an existing selection directly where eligible, reconnects
+    the recent workspace, or calls default initialization only with an empty registry.
+
+    | Named operation | Pinned intent and boundary |
+    | --- | --- |
+    | POST `session/list`, `session/projections` | Reads of summaries and projections (`dsh-api-session-controller/src/index.ts:207–216,428–436`); already in the setup's fixed read set. Not proven among the denials. |
+    | POST `session/create` | Native create or reuse, not a read (`dsh-api-session-controller/src/index.ts:233–241`). Stock blank restoration may send recorded `agentPreset` as well as `workspaceId`/`sessionId` (`dsh-client-ui-workspace/src/client/navigation.ts:250–305`); that shape is not the previous candidate's minimal admission, and this source fact authorizes no change. Observed zero attempts in the split run. |
+    | POST `workspace/initializeDefault` | First-use durable workspace initialization/reuse, not a read and not Session creation (`dsh-api-workspace-controller/src/index.ts:97–113`). The candidate has a distinct denial for this operation. |
+    | POST `directoryPicker/list`, `workspace/create`, `directoryPicker/createDirectory` | Ordinary picker path when invoked: directory read; durable workspace registration or reuse; directory creation, respectively (`dsh-api-workspace-controller/src/directory-picker.ts:45–100`, `src/commands.ts:46–59`; client `navigation.ts:450–463`). The prepared attempt does not establish that the picker path ran. |
+
+  - The retained setup candidate's `dsl86-program-setup.ts:5–18,192–200,253–267` accepts
+    local GET/HEAD and six fixed POST reads; a method, exact URL or redirect mismatch can also
+    enter the fallback, so the 12 counts need not represent 12 distinct endpoint names. None
+    of the source-confirmed operations is asserted to be one of the denials. **No static basis
+    for an allowance change or a new runtime attempt.**
+  - **Diagnostic review only.** An independent reviewer confirmed that a future classification
+    could remain fail-closed if it only annotates the existing HTTP denial: a synchronous,
+    bounded match to fixed source-proven categories, unknown/ambiguous/redirected otherwise,
+    then the same one-shot `route.abort()`, even if classification fails. No request-derived
+    strings, raw paths, payloads, headers, IDs, exception text or I/O in the diagnostic. An
+    abort failure is a failed check, never `continue`, fallback, fetch or retry. Keep the
+    existing denied count and ownership/seal gating, and the measured guard byte-for-byte;
+    close the context with the guards still active. This does not cover messages on the
+    stock native mux or earlier unobserved redirect hops. No diagnostic implemented or run.
+  - **Independent exact originals.** Reconciled the four 1440 CHOICE `Pending / task-fetch`
+    roots in the [DSL-21 manifest](../../dsh-learn-roadmap-21/map.md#L67-L76), page
+    `6355b972-e08b-8059-8008-f10543f0f470`: S5 outline shown
+    `78092807-2bb1-80e8-8008-f34737c9fbe3`, hidden `78092807-2bb1-80e8-8008-f34739555629`;
+    S6 shown `78092807-2bb1-80e8-8008-f347352f1985`, hidden
+    `78092807-2bb1-80e8-8008-f34736c24aad`. All four are 1440 wide in the
+    [index](../../design-preparation-2026-11-17/handoff-state-index.json#L1-L10). Its source graph
+    revision 2066 and receipt revisions 2076/2084 are not an export revision for any missing PNG.
+    The [prior request reconciliation](../../dsh-learn-roadmap-21/issues/07-verify-choice-on-the-shared-fixture.md#L35-L38)
+    still says 0/4 originals verified, 4/4 request outcomes unknown. Require the exact prior
+    result/non-submission evidence by root or a revision-verified original and ledger. Per
+    [export rules](../../../docs/agents/design-acceptance.md#export-board-originals), no export,
+    retry, alternate width or substitute. The verified 14 other originals are unchanged.
+  - **Independent G1 source disposition.** The existing 01 All Courses capture explicitly
+    [labels the 13/5 vs 12/6 mismatch partial](../../../tests/e2e/russian-design-ready.ts#L132-L164).
+    The sanctioned [library projection](../../../tests/e2e/russian-reading-route.ts#L982-L1028)
+    only handles recent/section reads, not rewriting the native All Courses sample to close
+    the visual gap. Source check of mounted Back in
+    [about-navigation.test.tsx](../../../tests/client/library/about-navigation.test.tsx#L723-L738)
+    confirms the test asserts copy-local nonzero scroll, search and page; it is not installed
+    evidence and wasn't rerun. Actual scrolled Back needs its isolated safe About flow; two
+    stored offsets cannot be inferred from native `0 → 0`. Keep 03's material write barrier,
+    the old 04 mark and 05 attribution untouched. No independent new installed pass found.
+    Next: reconcile authorized safe bootstrap metadata by fixed operation category, and obtain
+    the exact prior original-export results through Dot. No owner decision is needed for this
+    source checkpoint. **0/8**, 02 remains open; 07/08 not entered. No fixtures, guards, test
+    code, profiles, browser, stand, exports, PR or merge changed in this step.
